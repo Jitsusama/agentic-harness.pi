@@ -91,4 +91,63 @@ describe("a look whose store changes under it", () => {
 			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
 		).not.toContain(TOKEN);
 	});
+
+	// A fact the store no longer has can't be marked, so only what the
+	// look's own rule found holds its note back.
+	it("writes no note of a fact its rule held whose scope was dropped before it could be marked", async () => {
+		await home.retain({ scope: SCOPE, text: `uses ${TOKEN}` });
+		const hold = home.hold.bind(home);
+		vi.spyOn(home, "hold").mockImplementationOnce(async (holds) => {
+			await home.concludeScope(SCOPE, "drop");
+			return await hold(holds);
+		});
+		const seen = fileAtEachLook();
+
+		await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen.join("\n")).not.toContain(TOKEN);
+	});
+
+	// The round on #2780, A: a fact marked before, for what this look's
+	// rule doesn't find again (the tool it came from, a value another
+	// session knew), was held only by what the store answered, which
+	// left out a fact no longer active.
+	it("writes no note of a fact marked before that was invalidated before the store was asked", async () => {
+		await home.retain({ scope: SCOPE, text: "clean" });
+		const marked = await home.retain({
+			scope: SCOPE,
+			text: "what another's tool said",
+		});
+		await home.hold([{ id: marked.id, reason: "reads-others" }]);
+		const hold = home.hold.bind(home);
+		vi.spyOn(home, "hold").mockImplementationOnce(async (holds) => {
+			await home.invalidate(marked.id);
+			return await hold(holds);
+		});
+		const seen = fileAtEachLook();
+
+		const shared = await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(seen.length).toBeGreaterThan(1);
+		expect(seen.join("\n")).not.toContain("another's tool");
+		expect(shared, "the next look wrote what is left").toEqual({
+			kind: "written",
+			notes: 1,
+		});
+	});
 });
