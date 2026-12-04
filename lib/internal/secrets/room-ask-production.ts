@@ -505,21 +505,33 @@ function builtNaming(
 /** What a refusal says of a command the guard finds a change to production in. */
 const CHANGES = "its command would change a production project";
 
+/** A letter as JSON escapes it (`\u002d`), which a server reads in a body. */
+const BY_JSON = /\\u([0-9a-f]{4})/gi;
+
+/** `word` as a server reads it: each `%XX` and each `\uXXXX` as its letter. */
+function asRead(word: string): string {
+	return unescaped(word).replaceAll(BY_JSON, (_, hex: string) =>
+		String.fromCharCode(Number.parseInt(hex, 16)),
+	);
+}
+
 /**
  * The words of `argv`'s one call with each `%XX` read as its letter,
- * as a server reads an address, or nothing where they hold none.
- * The call's words and not the command's: a shell's line is one
- * word of the command, which the guard reads again as a script, and
- * a letter read from its number there would be the shell's (a `#`
- * after a space ends the line for the guard and not for sh, which
- * never reads a number so; the second round on #2820).
+ * as a server reads an address, and each `\uXXXX` as a server reads
+ * a JSON body (`prod\u002dproject`; the fourth round on #2820), or
+ * nothing where they hold none. The call's words and not the
+ * command's: a shell's line is one word of the command, which the
+ * guard reads again as a script, and a letter read from its number
+ * there would be the shell's (a `#` after a space ends the line for
+ * the guard and not for sh, which never reads a number so; the
+ * second round on #2820).
  */
 function asAServerReads(
 	argv: readonly string[],
 	given: string,
 ): readonly string[] | undefined {
 	const words = oneCall(argv, given);
-	const read = words.map(unescaped);
+	const read = words.map(asRead);
 	return read.some((word, at) => word !== words[at]) ? read : undefined;
 }
 
@@ -550,12 +562,16 @@ function changesProduction(
  * more than a read of it, or nothing. The guard reads a method from
  * the words by rules of its own, which differ from the program's
  * (`methodSent`, room-ask-sends.ts, says where), so it is asked of
- * the call as this list reads it: the method sent, a body where one
- * is implied, and the addresses, with the projects the command
- * names as written and as a server reads it. So a read by a POST is
- * still a read, by the guard's own list of them. httpie and xh
- * written no method send a POST where anything is sent, a piped
- * input among it, so a read of production is written with its GET.
+ * the call as this list reads it: the method, a body where one is
+ * implied, and the addresses, with the projects the command names
+ * as written, as a server reads it, and as curl joins what `--get`
+ * puts in the address (`-d projectId=prod- --json project` names
+ * one in no word; the fourth round on #2820). So a read by a POST
+ * is still a read, by the guard's own list of them, and httpie's or
+ * xh's OPTIONS one by its reading of those two, as on main. httpie
+ * and xh written no method send a POST where anything is sent, a
+ * piped input among it, so a call of theirs to production writes
+ * its method.
  */
 function sentToProduction(
 	argv: readonly string[],
@@ -565,15 +581,15 @@ function sentToProduction(
 ): string | undefined {
 	const sent = fetched(oneCall(argv, given));
 	if (sent === undefined) return undefined;
-	const named = [
-		...namedProjects(commandOf(argv), judged.projects),
-		...namedProjects(commandOf(read), judged.projects),
-	];
+	const { program, method, addresses, put, one } = sent;
+	const named = [commandOf(argv), commandOf(read), put, asRead(put)].flatMap(
+		(text) => namedProjects(text, judged.projects),
+	);
 	if (named.length === 0) return undefined;
-	const { program, method, addresses } = sent;
 	if (method === undefined) {
-		return `its command has ${program} name a production project and writes no GET or HEAD before its address, where ${program} sends a POST if anything is sent`;
+		return `its command has ${program} name a production project and writes no method before its address, where ${program} sends a POST if anything is sent`;
 	}
+	if (one && method === "OPTIONS") return undefined;
 	const body = method === "POST" ? ["-d", "x"] : [];
 	const asSent = commandOf(["curl", "-X", method, ...body, ...addresses]);
 	return judgeProductionCloud(asSent, judged, named) ? CHANGES : undefined;

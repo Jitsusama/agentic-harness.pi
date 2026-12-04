@@ -342,6 +342,17 @@ describe("a command that may reach a cloud's production", () => {
 		);
 	});
 
+	it("is refused where it names them so often past an escape", () => {
+		const past = (count: number) => [
+			"curl",
+			...Array.from({ length: count }, () => "x%2Fprod-project"),
+		];
+		expect(reachesProduction(past(32), { projects })).toBeUndefined();
+		expect(reachesProduction(past(33), { projects })).toBe(
+			"its command names a production project outside any call that can be read",
+		);
+	});
+
 	it("takes a method a shell would build for a change, and lets a read holding the secret's variable through", () => {
 		expect(
 			reachesProduction(

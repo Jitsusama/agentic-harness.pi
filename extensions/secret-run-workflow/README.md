@@ -256,10 +256,13 @@ And whether a fetching program's call that names one is more than
 a read is told by this list's own reading of its options, which is
 the program's: the production guard's reads `-4XDELETE` as no
 option, the first of two methods, and a value after an option it
-doesn't know as an option (`--output-dir -XGET`). httpie and xh
-send a POST where anything is sent, so a read of production is
-written with its `GET`. kubectl's `-f`, helm's chart and `--repo`, and
-`gh api` are held to an https address of such a host wherever a
+doesn't know as an option (`--output-dir -XGET`). Of two methods
+the one that is no POST is judged, an upload is a PUT, and a body
+under a written GET is more than a read. httpie and xh send a POST
+where anything is sent, so a call of theirs to production writes
+its method. A project is read too as curl joins what `--get` puts
+in the address, and as a JSON body's `\u002d` is read. kubectl's
+`-f`, helm's chart and `--repo`, and `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm
 and gh follow a redirect wherever it leads and can't be told not to,

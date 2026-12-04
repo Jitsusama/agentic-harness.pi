@@ -365,17 +365,21 @@ function writes(program: string, one: boolean, call: Call): boolean {
 }
 
 /**
- * The method a fetching program's call sends, by this list's own
- * reading of its options, or nothing where httpie or xh is written
- * none and chooses by what it is sent. A method that is no read
- * counts wherever it is written, since a program goes by the last
- * of two; a read written with none is a read whatever is sent with
- * it; and with none written curl and wget send a POST with a body
- * or a form, and curl a PUT with an upload. The production check
- * goes by this for a fetching program, and not by the guard's own
- * reading of the words, which reads `-4XDELETE` as no option, the
- * first of two methods, a form beside `--get` as a GET, and a word
- * of httpie's with a space in its name as no body (the third round
+ * The method a fetching program's call is judged to send, by this
+ * list's own reading of its options, or nothing where httpie or xh
+ * is written none and chooses by what it is sent. Where curl or
+ * wget is written a method that is no read, that one, and of two
+ * the one that is no POST: a program goes by its last, and a POST
+ * is the one write the production guard may still call a read (to
+ * `:getIamPolicy`), so it is answered only where nothing else is
+ * written. With none such, a call the list reads as no more than a
+ * read is a GET, a body under a written GET being more (`writes`);
+ * an upload is a PUT, whatever POST is written beside it; and
+ * anything else a POST. The production check goes by this for a
+ * fetching program, and not by the guard's own reading of the
+ * words, which reads `-4XDELETE` as no option, the first of two
+ * methods, a form beside `--get` as a GET, and a word of httpie's
+ * with a space in its name as no body (the third and fourth rounds
  * on #2820).
  */
 export function methodSent(
@@ -389,12 +393,13 @@ export function methodSent(
 			? first.toUpperCase()
 			: undefined;
 	}
-	const said = call.given
+	const more = call.given
 		.filter((given) => METHOD_BY.includes(given.name))
-		.map(taken);
-	const more = said.find((method) => !READS.test(method));
-	if (more !== undefined) return more.toUpperCase();
-	if (said.length > 0 || !writes(program, one, call)) return "GET";
+		.map((given) => taken(given).toUpperCase())
+		.filter((method) => !READS.test(method));
+	const other = more.find((method) => method !== "POST");
+	if (other !== undefined) return other;
+	if (!writes(program, one, call)) return "GET";
 	return call.given.some(
 		(given) => given.name === "-T" || given.name === "--upload-file",
 	)
