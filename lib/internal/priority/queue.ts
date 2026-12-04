@@ -69,14 +69,9 @@ import {
 	SYSTEM_EVALUATION,
 	THERE_HERE,
 } from "./needs.ts";
-import {
-	markedRunSteps,
-	programPart,
-	type RunStep,
-	runSteps,
-	stepsOf,
-	withoutComments,
-} from "./steps.ts";
+import { programsRun } from "./programs-run.ts";
+import { MOST_SHELLS_DEEP, shellBodies } from "./shell-bodies.ts";
+import { markedRunSteps, type RunStep, runSteps, stepsOf } from "./steps.ts";
 import {
 	GIT_WALK,
 	onlyPushesDry,
@@ -88,7 +83,6 @@ import {
 	searchesWorldWhole,
 	type Where,
 } from "./world-walk.ts";
-import { wrappedPrograms } from "./wrapped-program.ts";
 
 export {
 	CAPPED_NIX,
@@ -241,188 +235,6 @@ const TEC_BUILDS =
 /** A test of what runs, one step a line, as `kindOf` joins them. */
 interface ReadsRuns {
 	readonly test: (runs: string) => boolean;
-}
-
-/**
- * A word a step's program comes after that {@link programPart} doesn't
- * take off: the shell's words opening a part of a compound command, a
- * case's arm and a backquote, and the programs that run the next word
- * as theirs, each with its options and the words those take. sudo's
- * long options that take a word read it apart as well as joined by
- * `=`. A Nix shell runs what follows its `-c`, while `nix-offload`
- * runs it on another machine, so it isn't one (1OGSE7 on #2702). Of
- * flock's options only `-w` and `-E` take a word, and long options
- * read as words of their own (lean 000026 on #2707, A and D). A long
- * option's name ends where its word starts, so `--class` isn't read in
- * `--classdata` (lean 000039 on #2709, B).
- */
-const RUNS_NEXT =
-	/^\s*(?:do|then|else|if|elif|while|until|!|\{|`|case\s+\S+\s+in|\(?[^\s()|;&`$]+\)|sudo(?:\s+-[ugCDhprtTU]\s+\S+|\s+--(?:user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout)\s+\S+|\s+-[A-Za-z]+|\s+--[\w-]+(?:=\S+)?)*|command|nohup|exec|setsid(?:\s+-[\w-]+)*|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|time(?:\s+-p)?|xargs(?:\s+-[adEILnPs]\s*\S+|\s+-[0rtpxoi]+|\s+--[\w-]+(?:=\S+)?)*|stdbuf(?:\s+-[ioe]\s*\S+)*|ionice(?:\s+-[cnpPu]\s*\S+|\s+--(?:class|classdata|pid|pgid|uid)(?:\s+|=)\S+|\s+-t|\s+--ignore)*|taskset(?:\s+-[\w-]+)*\s+\S+|chrt(?:\s+-[\w-]+)*\s+\d+|flock(?:\s+-[wE]\s*\S+|\s+--(?:timeout|wait|conflict-exit-code)(?:\s+|=)\S+|\s+-[\w-]+(?:=\S+)?)*\s+\S+|systemd-run(?:\s+(?:-[pEuMH]|--(?:unit|property|setenv|uid|gid|nice|slice|description|working-directory|machine|host|on-[\w-]+|timer-property|path-property|socket-property|service-type))\s+\S+|\s+-[\w-]+(?:=\S+)?)*|nix\s+(?:shell|develop)(?:\s+(?!-c\b|--command\b)\S+)*\s+(?:-c|--command))\s+/;
-
-/**
- * Where a step runs a command within its own, past its program: what
- * find runs on each file it finds, and a substitution's command.
- */
-const RUNS_WITHIN = /(?<found>\s-(?:exec|execdir|ok|okdir)\s+)|\$\(\s*|`\s*/g;
-
-/**
- * A step whose program is find, the one whose `-exec` runs a command
- * here: `nix-offload there --run -- find . -exec` runs it on another
- * machine (lean 000026 on #2707, B).
- */
-const FINDS = /^(?:\S*\/)?find(?=\s)/;
-
-/**
- * The most commands read within one step, as {@link MOST_PREFIXES} is
- * of prefixes: past it a step's later ones read light.
- */
-const MOST_WITHIN = 32;
-
-/**
- * The most prefixes read off one step: more than anyone writes, and few
- * enough that a step of thousands of `do` words is read in a moment.
- * Past it a step reads light, even one that builds: that fails open,
- * but only for a step nobody writes.
- */
-const MOST_PREFIXES = 32;
-
-/**
- * The program a step runs, past every prefix in whatever order they
- * come: `do timeout 3000 tec build` and `nice timeout 60 tec build`
- * mix the two kinds, and reading each kind once left both light (lean
- * 000027 on #2702).
- */
-function programRun(step: string): string {
-	let bare = step;
-	for (let read = 0; read < MOST_PREFIXES; read += 1) {
-		const next = programPart(bare).replace(RUNS_NEXT, "");
-		if (next === bare) break;
-		bare = next;
-	}
-	return bare;
-}
-
-/**
- * The programs a step runs: its own, and each it runs within
- * ({@link RUNS_WITHIN}), as `find . -exec tec build {} +` and
- * `cp $(tec build //a:b) out` do. An `-exec` is read once the step or
- * a substitution before it runs find, as `cp $(find . -exec tec build
- * {} +) out` does (lean 000039 on #2709, A).
- */
-export function programsRun(step: string): string[] {
-	const own = programRun(step);
-	const programs = [own];
-	let finds = FINDS.test(own);
-	for (const within of step.matchAll(RUNS_WITHIN)) {
-		if (programs.length > MOST_WITHIN) break;
-		if (within.groups?.found !== undefined && !finds) continue;
-		const program = programRun(step.slice(within.index + within[0].length));
-		finds ||= FINDS.test(program);
-		programs.push(program);
-	}
-	return programs;
-}
-
-/**
- * A shell given its commands as one quoted word after `-c`, as `bash -c
- * 'tec build //a:b'`, `sh -ec "nix build"`, `sh -ce 'make'`, `bash -O
- * globstar -c 'x'` and `bash -c $'x'` are, or any other quoted string or
- * escape, read past whole, so a shell named inside one, as `echo "bash
- * -c 'x y'"` names it, is never taken for one run. An option read one way
- * that the next word refutes ends there, so no reading backtracks far
- * (lean 000004 on #2715, C); an option's word never opens with `-`, or
- * each `-o -o` reads two ways and twenty take seconds. `watch` and
- * `flock` hand their quoted words to a shell too, as `watch -n 60 'tec
- * build'` and `flock /tmp/l -c 'tec build'` do (round 000001 on #2765,
- * D).
- */
-const SHELL_BODIES =
-	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+\w[\w-]*|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*|(?:watch|flock)(?:\s+[^\s'"`]+)*?)\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
-
-/** What stands for a shell's quoted word, to ask whether the shell runs it. */
-const BODY_MARK = "PI_SHELL_BODY";
-
-/** A step that runs a shell on {@link BODY_MARK}. */
-const RUNS_BODY = new RegExp(
-	String.raw`^\s*(?:\S*\/)?(?:(?:ba|da|z|k)?sh|watch|flock)\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
-);
-
-/** The shells {@link RUNS_BODY} names, as a wrapper may run them. */
-const SHELLS: ReadonlySet<string> = new Set([
-	"bash",
-	"dash",
-	"flock",
-	"ksh",
-	"sh",
-	"watch",
-	"zsh",
-]);
-
-/**
- * Whether `step` runs a shell on {@link BODY_MARK}: as its program, or
- * past a wrapper the queue doesn't strip, as `jobs-broker run -- bash
- * -c` and `/usr/bin/nice sh -c` do (round 000020 on #2764, B).
- */
-function runsBody(step: string): boolean {
-	const run = programRun(step);
-	// The step as written too, since stripping a bare `env` leaves its
-	// `-C /x` before the shell.
-	return (
-		RUNS_BODY.test(run) ||
-		RUNS_BODY.test(programPart(step)) ||
-		[step, run].some((typed) =>
-			wrappedPrograms(typed, SHELLS).some((words) =>
-				RUNS_BODY.test(words.join(" ")),
-			),
-		)
-	);
-}
-
-/**
- * The most shells' words asked about in one command, each costing a read
- * of the command up to it, and the most shells deep.
- */
-const MOST_BODIES = 8;
-export const MOST_SHELLS_DEEP = 3;
-
-/** The escapes `$'...'` reads that the queue cares for; any other stands for itself. */
-const ANSI_ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t" };
-
-/** A shell's quoted word as the shell reads it. */
-function unquoted(body: string): string {
-	if (body.startsWith("'")) return body.slice(1, -1);
-	if (body.startsWith("$'"))
-		return body
-			.slice(2, -1)
-			.replace(/\\([\s\S])/g, (_, one: string) => ANSI_ESCAPES[one] ?? one);
-	return body.slice(1, -1).replace(/\\([\\"$`\n])/g, "$1");
-}
-
-/**
- * The commands `command` runs through a shell given them as one quoted
- * word, as `timeout 600 bash -c 'tec build //a:b'` does, unquoted as the
- * shell reads them. A shell counts only where it is the program its
- * step runs, as the shell reads the command up to it: one under
- * `nix-offload there` or `ssh` runs elsewhere, one after `echo` is
- * printed, and one in a comment or a heredoc runs nowhere. A quoted
- * word is otherwise prose ({@link kindOf}), so `bash -c 'tec build'`
- * waited for no turn at all (lean 000039 on #2709).
- */
-export function shellBodies(command: string): string[] {
-	const text = withoutComments(command);
-	const bodies: string[] = [];
-	let asked = 0;
-	for (const found of text.matchAll(SHELL_BODIES)) {
-		const body = found.groups?.body;
-		if (body === undefined) continue;
-		if (asked >= MOST_BODIES) break;
-		asked += 1;
-		const before = text.slice(0, found.index + found[0].length - body.length);
-		const step = runSteps(`${before}${BODY_MARK}`).at(-1);
-		if (step === undefined || !runsBody(step)) continue;
-		bodies.push(unquoted(body));
-	}
-	return bodies;
 }
 
 /**

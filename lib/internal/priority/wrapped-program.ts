@@ -207,10 +207,12 @@ const TAKES_TWO: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Wrappers whose first word past their options is a file of theirs, as
- * the lock `flock` takes, never a program (round 000015 on #2768, C).
+ * Wrappers whose first word past their options is their own, never a
+ * program: the lock `flock` takes (round 000015 on #2768, C) and the
+ * duration `timeout` takes, so `timeout --foreground ssh room tec build`
+ * runs tec here (the same round's F6).
  */
-const TAKES_A_FILE: ReadonlySet<string> = new Set(["flock"]);
+const FIRST_WORD_THEIRS: ReadonlySet<string> = new Set(["flock", "timeout"]);
 
 /** Programs that run a later word on another machine. */
 const SENDS_AWAY: ReadonlySet<string> = new Set(["mosh", "nix-offload", "ssh"]);
@@ -252,13 +254,18 @@ function mayBeValue(before: string | undefined, wrapper: string): boolean {
  * The folders a wrapper's words move its program into, as `env -C X`,
  * `--working-directory=X` and `direnv exec X` give. Nothing else moves
  * it: an assignment naming a folder, or the lock file `flock` is given,
- * leaves it where the shell stands (round 000001 on #2765, G).
+ * leaves it where the shell stands (round 000001 on #2765, G). `here`
+ * is where the shell stands, which a bwrap with no `--chdir` keeps.
  */
-export function movedFolders(words: readonly string[]): readonly string[] {
+export function movedFolders(
+	words: readonly string[],
+	here?: string,
+): readonly string[] {
 	const folders: string[] = [];
 	for (const [index, word] of words.entries()) {
 		const name = nameOf(word);
-		if (name === "bwrap") folders.push(...bwrapFolder(words.slice(index + 1)));
+		if (name === "bwrap")
+			folders.push(...bwrapFolder(words.slice(index + 1), here));
 		if (name === "chroot")
 			folders.push(...chrootFolder(words.slice(index + 1)));
 		folders.push(...foldersAt(word, words[index - 1], words[index + 1]));
@@ -270,9 +277,14 @@ export function movedFolders(words: readonly string[]): readonly string[] {
  * Where bwrap runs its program, outside: the folder its `--chdir` names,
  * through the bind that shows it inside, as `--bind X /src --chdir /src`
  * runs in X. A folder it only binds runs nothing there (round 000019 on
- * #2769, D).
+ * #2769, D). With no `--chdir` it runs at the caller's own path inside,
+ * so a bind onto that path, as `--bind ~/world/x "$PWD"`, runs there
+ * (1OGSE7 on #2769's fix).
  */
-function bwrapFolder(words: readonly string[]): readonly string[] {
+function bwrapFolder(
+	words: readonly string[],
+	here: string | undefined,
+): readonly string[] {
 	const binds: [outside: string, inside: string][] = [];
 	let chdir: string | undefined;
 	for (const [index, word] of words.entries()) {
@@ -283,12 +295,33 @@ function bwrapFolder(words: readonly string[]): readonly string[] {
 		}
 		if (word === "--chdir") chdir = words[index + 1];
 	}
-	if (chdir === undefined) return [];
+	if (chdir === undefined) return callersThrough(binds, here);
 	const at = chdir;
 	const bind = binds
 		.filter(([, inside]) => at === inside || at.startsWith(`${inside}/`))
 		.at(-1);
 	return bind === undefined ? [at] : [`${bind[0]}${at.slice(bind[1].length)}`];
+}
+
+/** A word naming the caller's own folder, as `"$PWD"` and `$(pwd)` do. */
+const CALLERS_FOLDER = /^(["']?)(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)\1$/;
+
+/**
+ * Where a bwrap with no `--chdir` runs, outside: the caller's folder,
+ * `here`, through the last bind whose inside holds it, or nowhere moved
+ * where no bind does.
+ */
+function callersThrough(
+	binds: readonly (readonly [outside: string, inside: string])[],
+	here: string | undefined,
+): readonly string[] {
+	for (const [outside, inside] of [...binds].reverse()) {
+		if (CALLERS_FOLDER.test(inside)) return [outside];
+		if (here === undefined) continue;
+		if (here === inside || here.startsWith(`${inside}/`))
+			return [`${outside}${here.slice(inside.length)}`];
+	}
+	return [];
 }
 
 /**
@@ -361,37 +394,39 @@ export function wrappedPrograms(
 	if (!WRAPPERS.has(nameOf(words[first]))) return [words.slice(first)];
 	const runs: string[][] = [];
 	// The wrapper whose options are being read, the last one run, and
-	// its file: still to come, or maybe the word just read, when that word
-	// may have been an option's value instead (round 000019 on #2769, A).
+	// its own first word, as flock's lock file: still to come, or maybe
+	// the word just read, when that word may have been an option's value
+	// instead (round 000019 on #2769, A).
 	let wrapper = nameOf(words[first]);
-	let file: "owed" | "maybe-read" | "read" = fileOf(wrapper);
+	let own: "owed" | "maybe-read" | "read" = ownWordOf(wrapper);
 	for (let index = first + 1; index < words.length; index += 1) {
 		const word = words[index] ?? "";
 		const value =
 			mayBeValue(words[index - 1], wrapper) ||
 			TAKES_TWO.has(words[index - 2] ?? "");
 		const bare = !word.startsWith("-");
-		if (file === "owed" && bare) {
-			file = value ? "maybe-read" : "read";
+		if (own === "owed" && bare) {
+			own = value ? "maybe-read" : "read";
 			continue;
 		}
-		// Past a word that may have been the file, the next may be the file
-		// or the program: read as maybe the program, never as a sender.
-		const mayBeFile = file === "maybe-read" && bare;
-		if (mayBeFile) file = "read";
+		// Past a word that may have been the wrapper's own, the next may be
+		// its own or the program: read as maybe the program, never as a
+		// sender.
+		const mayBeOwn = own === "maybe-read" && bare;
+		if (mayBeOwn) own = "read";
 		const name = programNamed(word);
 		if (name === undefined) continue;
-		if (SENDS_AWAY.has(name) && !value && !mayBeFile) break;
+		if (SENDS_AWAY.has(name) && !value && !mayBeOwn) break;
 		if (names.has(name)) runs.push(words.slice(index));
-		if (WRAPPERS.has(name) && !value && !mayBeFile) {
+		if (WRAPPERS.has(name) && !value && !mayBeOwn) {
 			wrapper = name;
-			file = fileOf(name);
+			own = ownWordOf(name);
 		}
 	}
 	return runs;
 }
 
-/** Whether `wrapper` is still owed a file of its own, as flock's lock. */
-function fileOf(wrapper: string): "owed" | "read" {
-	return TAKES_A_FILE.has(wrapper) ? "owed" : "read";
+/** Whether `wrapper` is still owed a first word of its own, as flock's lock. */
+function ownWordOf(wrapper: string): "owed" | "read" {
+	return FIRST_WORD_THEIRS.has(wrapper) ? "owed" : "read";
 }
