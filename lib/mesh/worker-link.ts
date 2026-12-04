@@ -560,6 +560,48 @@ export function heldAwayIn(refusal: Refused): string | undefined {
 		: name.toUpperCase();
 }
 
+/** How long an address given up for a refused presence waits to be offered again. */
+export const OFFER_AGAIN_FIRST_MS = 60 * 1000;
+
+/** The longest an address given up waits between offers, doubling to it. */
+export const OFFER_AGAIN_MOST_MS = 15 * 60 * 1000;
+
+/** Offers an address given up for a refused presence to the node again. */
+export interface OfferingAgain {
+	/** Say `address` was given up, true the first time it is. */
+	givenUp(address: string): boolean;
+}
+
+/**
+ * Offer each address given up for a refused presence again, after a
+ * minute and then on a doubling wait up to fifteen, through `offer`.
+ * The node's refusal names the address, not the session holding it, and
+ * by my reading of mycelium's `be` a presence this session left before a
+ * park, or on a connection not yet closed, can turn its own new one
+ * away; given up for good, the address would stay lost to the session
+ * that rightly holds it (1OGSE7's round 000001 on #2740, Q). Its own
+ * presence taken without the address replaces that old one, so the
+ * next offer is taken, while one another session holds is refused and
+ * given up again.
+ */
+export function offeringAgain(
+	offer: (address: string) => void,
+	firstMs: number = OFFER_AGAIN_FIRST_MS,
+	mostMs: number = OFFER_AGAIN_MOST_MS,
+): OfferingAgain {
+	const waits = new Map<string, number>();
+	return {
+		givenUp(address) {
+			const was = waits.get(address);
+			const wait = was === undefined ? firstMs : Math.min(was * 2, mostMs);
+			waits.set(address, wait);
+			// Unreferenced, so a session ending isn't held open for it.
+			setTimeout(() => offer(address), wait).unref();
+			return was === undefined;
+		},
+	};
+}
+
 /** What the session is told of something the node refused. */
 export function refusalText(refusal: Refused): string {
 	switch (refusal.what) {

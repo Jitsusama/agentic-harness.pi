@@ -193,6 +193,11 @@ export interface Peer {
 	 * left alone, so a later quest of that name is judged afresh.
 	 */
 	heldElsewhere(address: string): boolean;
+	/**
+	 * Answer again to an address given up with `heldElsewhere`, to offer
+	 * it to the node once more. True only when it had been given up.
+	 */
+	answerAgain(address: string): boolean;
 	/** Say whether it is in the middle of a run. */
 	setBusy(busy: boolean): void;
 	/** Say whether its person paused it. */
@@ -1024,6 +1029,11 @@ export function localPeer(at: Surroundings): Peer {
 			heldAway.add(held);
 			refresh();
 			return !answers();
+		},
+		answerAgain(address) {
+			if (!heldAway.delete(address.toUpperCase())) return false;
+			refresh();
+			return true;
 		},
 		setBusy(running) {
 			if (running && !busy) since = new Date(now()).toISOString();

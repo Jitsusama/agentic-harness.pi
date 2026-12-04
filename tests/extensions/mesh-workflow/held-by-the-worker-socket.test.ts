@@ -1,8 +1,9 @@
 /**
  * A lane on a worker whose presence the node's worker socket refuses,
  * since a session it holds answers to the lane's quest's address, signs
- * as itself from then on, so the node takes its presence and it reads no
- * mail as that address; a refusal for anything else moves nothing.
+ * as itself, so the node takes its presence and it reads no mail as that
+ * address, offering it again later in case the address was its own all
+ * along; a refusal for anything else moves nothing.
  */
 
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import {
 	HELD_ELSEWHERE,
 	WORKER_REFUSED,
 } from "../../../extensions/mesh-workflow/delivery.ts";
-import { heldAwayIn } from "../../../lib/mesh/worker-link.ts";
+import { heldAwayIn, offeringAgain } from "../../../lib/mesh/worker-link.ts";
 import {
 	type Answer,
 	type Connection,
@@ -84,11 +85,43 @@ describe("a worker's presence refused for an address another session holds", () 
 				data: expect.objectContaining({
 					address: "7M6JKG",
 					why: expect.stringContaining(
-						"a session it holds answers to 7M6JKG, so this session no longer answers to it and signs as 24B025FE",
+						"a session it holds answers to 7M6JKG, so this session no longer answers to it and signs as 24B025FE, offering it again",
 					),
 				}),
 			},
 		]);
+	});
+
+	it("offers the address again a minute on, and gives it up again when refused", async () => {
+		// Real time runs on, so the sockets work; the minute is jumped.
+		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout"] });
+		try {
+			const held = await node(refusing("7M6JKG", TAKEN));
+			const { entries } = await startSession(onAWorker(), {
+				isIdle: () => true,
+			});
+			await vi.waitFor(() =>
+				expect(presented(held.connections).at(-1), "yielded").toEqual([
+					"24B025FE",
+				]),
+			);
+			const before = presented(held.connections).length;
+
+			vi.advanceTimersByTime(60 * 1000);
+
+			await vi.waitFor(() =>
+				expect(
+					presented(held.connections).slice(before),
+					"offered again, then given up again",
+				).toEqual([["7M6JKG", "24B025FE"], ["24B025FE"]]),
+			);
+			expect(
+				entries.filter((one) => one.type === HELD_ELSEWHERE),
+				"the yield said once",
+			).toHaveLength(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("keeps its quest's address when the node refuses for another reason", async () => {
@@ -108,6 +141,42 @@ describe("a worker's presence refused for an address another session holds", () 
 			entries.filter((one) => one.type === HELD_ELSEWHERE),
 			"a yield was said that never happened",
 		).toEqual([]);
+	});
+});
+
+describe("offering an address given up again", () => {
+	it("offers it after the first wait, then on a doubling one up to the most", () => {
+		vi.useFakeTimers();
+		try {
+			const offered: string[] = [];
+			const offering = offeringAgain(
+				(address) => offered.push(address),
+				1000,
+				3000,
+			);
+
+			expect(offering.givenUp("7M6JKG"), "the first time").toBe(true);
+			vi.advanceTimersByTime(999);
+			expect(offered, "not before the wait").toEqual([]);
+			vi.advanceTimersByTime(1);
+			expect(offered, "after it").toEqual(["7M6JKG"]);
+
+			expect(offering.givenUp("7M6JKG"), "again").toBe(false);
+			vi.advanceTimersByTime(1999);
+			expect(offered, "the wait doubled").toHaveLength(1);
+			vi.advanceTimersByTime(1);
+			expect(offered, "after the doubled wait").toHaveLength(2);
+
+			offering.givenUp("7M6JKG");
+			vi.advanceTimersByTime(3000);
+			expect(offered, "no longer than the most").toHaveLength(3);
+
+			expect(offering.givenUp("5UTLKM"), "another's first time").toBe(true);
+			vi.advanceTimersByTime(1000);
+			expect(offered.at(-1), "on its own first wait").toBe("5UTLKM");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

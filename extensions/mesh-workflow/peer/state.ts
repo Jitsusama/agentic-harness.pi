@@ -69,6 +69,7 @@ import {
 	createWorkerLink,
 	heldAwayIn,
 	keptIn,
+	offeringAgain,
 	presentedPresences,
 	REACHED_AGAIN,
 	refusalText,
@@ -112,13 +113,17 @@ export function createState(
 	// socket carries what is sent and heard (lib/mesh/worker-link.ts).
 	// A presence the node refused for an address another session holds
 	// leaves this peer answering to it no longer, as hearing.ts does for
-	// the node's word that a send was refused so.
+	// the node's word that a send was refused so, and offers it again
+	// later, since the node's word doesn't say whose the address is. A
+	// peer gone with its load offers nothing.
+	const offering = offeringAgain((address) => m.peer?.answerAgain(address));
 	const workerLink = workerLinkFor(pi, env, messages, local, (address) => {
 		if (!m.peer?.heldElsewhere(address)) return;
+		if (!offering.givenUp(address)) return;
 		pi.appendEntry(HELD_ELSEWHERE, {
 			address,
 			from: "the node's worker socket",
-			why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature} until it starts or reloads again`,
+			why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature}, offering it again after a minute and then less often`,
 		});
 	});
 	// Everything here reads a receptor's name as nothing, but delivery and
