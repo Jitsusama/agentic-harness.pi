@@ -33,6 +33,7 @@ describe("a command that names a shell", () => {
 		[["sh", "-c", "g$x'cloud' projects delete pr$x'od-project'"]],
 		[["sh", "-c", "curl https://example.com/$1", "sh", "list"]],
 		[["sh", "-c", "echo $HOME; npm publish"]],
+		[["/bin/sh", "-c", "echo $HOME"]],
 		[["bash", "-c", "eval 'g$(:)cloud projects list'"]],
 		[["env", "-S", "sh -c 'echo $HOME'"]],
 		[["timeout", "9", "/bin/bash", "-c", 'sh -c "echo \\$(id)"']],
@@ -226,7 +227,8 @@ describe("a cloud program's call", () => {
 		['curl "a\\\nb"'],
 		['curl "a\\'],
 		["curl 'a"],
-	])("isn't one plain line where the line is %j", (script) => {
+		["'' curl https://example.com/list"],
+	])("isn't curl's one plain call where the line is %j", (script) => {
 		expect(
 			standsAlone(["sh", "-c", script], "curl", "SECRET"),
 			"it was taken for the one plain call",
@@ -238,7 +240,7 @@ describe("a cloud program's call", () => {
 		["'curl' https://example.com/list"],
 		['cu"r"l https://example.com/list'],
 		["\tcurl\thttps://example.com/list"],
-	])("is one plain line where the line is %j", (script) => {
+	])("is curl's one plain call where the line is %j", (script) => {
 		expect(
 			standsAlone(["sh", "-c", script], "curl", "SECRET"),
 			"it wasn't taken for the one plain call",
