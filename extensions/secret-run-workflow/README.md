@@ -125,7 +125,8 @@ Joel's back (`gcloud auth print-access-token`, a verb that makes one
 such as `gcloud sql generate-login-token`, `gcloud storage sign-url`
 or `kubectl create token`, the value of a secret printed by kubectl
 or by Secret Manager's `versions access`, where a room may create or
-delete a cluster's secret and list it with no output option, a
+delete a cluster's secret and list it with no output option, what a
+key opens or signs (`gcloud kms decrypt`, `mac-sign`), a
 file's object printed whole by kubectl, `kubectl config view` with
 an output option, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
@@ -191,9 +192,15 @@ What stays open is a secret read by a program the room starts where
 the secret lives: a pod it makes with `kubectl run`, `apply` or
 `debug` may mount a cluster's secret and print it, `kubectl exec`
 reads what a pod already holds, and a Cloud Run job may be given one
-with `--set-secrets`. The rule above holds what kubectl and gcloud
-themselves print, and the plain spelling of a pod's token folder;
-who may start what in a cluster is that cluster's own access rule.
+with `--set-secrets`. So may one that kubectl shows on the way to
+a deploy: `kubectl diff` of a file that names a secret made by
+`kubectl apply` may print its last applied values. The rule above
+holds only what it names: a cluster's secret as `get`, `describe`
+and the other verbs that name it print it, its labels among them, a
+file's object printed whole, Secret Manager's `versions access`,
+kms's verbs that decrypt or sign, and the plain spelling of a pod's
+token folder. Who may start what in a cluster is that cluster's own access
+rule.
 
 Home also holds a machine to the two bounds a session holds itself to
 below, one ask waiting at a time and none for the same item and command

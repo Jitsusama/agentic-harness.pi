@@ -42,6 +42,24 @@ describe("a verb that makes a credential and prints it", () => {
 			"gcloud sql ssl-certs run create",
 		],
 		[["gsutil", "hmac", "create", "sa@p"], "gsutil hmac run create"],
+		// HBZALA's row on the round on #2777: what a key opens.
+		[
+			["gcloud", "kms", "decrypt", "--key=k", "--ciphertext-file=c"],
+			"gcloud kms run decrypt",
+		],
+		[
+			["gcloud", "kms", "asymmetric-decrypt", "--key=k", "--version=1"],
+			"gcloud kms run asymmetric-decrypt",
+		],
+		[
+			["gcloud", "beta", "kms", "raw-decrypt", "--key=k"],
+			"gcloud kms run raw-decrypt",
+		],
+		[
+			["gcloud", "kms", "asymmetric-sign", "--key=k", "--version=1"],
+			"gcloud kms run asymmetric-sign",
+		],
+		[["gcloud", "kms", "mac-sign", "--key=k"], "gcloud kms run mac-sign"],
 		[
 			["gcloud", "secrets", "versions", "access", "latest", "--secret=x"],
 			"gcloud secrets versions run access",
@@ -75,6 +93,8 @@ describe("a verb that makes a credential and prints it", () => {
 	it.each([
 		[["gcloud", "services", "api-keys", "list"]],
 		[["gcloud", "secrets", "versions", "list", "x"]],
+		[["gcloud", "kms", "encrypt", "--key=k", "--plaintext-file=-"]],
+		[["gcloud", "kms", "keys", "list", "--keyring=r", "--location=global"]],
 		[["gcloud", "secrets", "versions", "add", "x", "--data-file=-"]],
 		[["gcloud", "storage", "hmac", "list"]],
 		[["gcloud", "storage", "buckets", "create", "gs://b"]],
@@ -112,6 +132,21 @@ describe("a cluster's secret", () => {
 			"Secrets.v1.",
 			"--show-managed-fields",
 		],
+		// The last round on #2777: a label may hold a value an earlier
+		// ask copied there.
+		[["kubectl", "get", "secret", "x", "-L", "k"], "get", "secret", "-L"],
+		[
+			["kubectl", "get", "secrets", "--label-columns=k"],
+			"get",
+			"secrets",
+			"--label-columns",
+		],
+		[
+			["kubectl", "get", "secrets", "--show-labels"],
+			"get",
+			"secrets",
+			"--show-labels",
+		],
 		// Beside secrets a room wrote, an order tells a value.
 		[
 			["kubectl", "get", "secrets", "--sort-by=.data.k"],
@@ -133,15 +168,36 @@ describe("a cluster's secret", () => {
 		[["kubectl", "get", "-o", "yaml", "--", "secret", "x"], "get", " with -o"],
 		[["kubectl", "describe", "--", "secret", "x"], "describe", ""],
 		[["kubectl", "patch", "--patch={}", "--", "secret", "x"], "patch", ""],
+		// The last round on #2777, C: the `--` is `-c`'s value, so
+		// nothing stands past the options' end for exec to hand on.
+		[["kubectl", "exec", "-c", "--", "secret", "x"], "exec", ""],
 	])("is not read where %j names it past --", (call, verb, how) => {
 		expect(notAsked(call)?.why).toBe(reads(verb, "secret", how));
+	});
+
+	// The same round, B: one reading that hands its words on doesn't
+	// shelter another that works on them.
+	it("is not read where only one reading of its first word hands the words on", () => {
+		const why = notAsked([
+			"kubectl",
+			"-n",
+			"exec",
+			"get",
+			"-o",
+			"yaml",
+			"--",
+			"secret",
+			"x",
+		])?.why;
+
+		expect(why).toContain("a secret of the cluster's (secret)");
 	});
 
 	it("is not read where -- is an option's value and not the end of them", () => {
 		const why = notAsked([
 			"kubectl",
 			"get",
-			"-L",
+			"-n",
 			"--",
 			"secrets",
 			"-o",
@@ -179,7 +235,8 @@ describe("a cluster's secret", () => {
 	it.each([
 		[["kubectl", "get", "secrets"]],
 		[["kubectl", "get", "secret", "x", "-n", "ns"]],
-		[["kubectl", "get", "pods,secrets", "-A", "--show-labels"]],
+		[["kubectl", "get", "pods,secrets", "-A", "--no-headers"]],
+		[["kubectl", "get", "pods", "--show-labels", "-L", "app"]],
 		[
 			[
 				"kubectl",
