@@ -185,6 +185,15 @@ async function councilRound(
 	);
 	if (start.cancelled !== undefined)
 		return { refused: refuse(start.cancelled) };
+	// Asked of the ledger again now its start is taken: a council another
+	// session asked on this head writes its entry only as it opens, which
+	// may be while this one cut its tree and made its prompt. Two rosters
+	// on one head cost twice and find the same.
+	const twin = await councilRefused(change, proposal.headCommit, params);
+	if (twin !== undefined) {
+		await start.release?.();
+		return { refused: refuse(twin) };
+	}
 	return {
 		roster,
 		chosen,

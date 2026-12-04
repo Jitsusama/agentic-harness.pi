@@ -39,6 +39,31 @@ const nextTicket = vi.hoisted(() => ({ id: undefined as string | undefined }));
 /** A read of the line to fail once, with this code, as the machine might. */
 const readFault = vi.hoisted(() => ({ code: undefined as string | undefined }));
 
+/** How many takes of the line's lock find it held too long, from now. */
+const lockHeld = vi.hoisted(() => ({ times: 0 }));
+
+vi.mock(
+	"../../../../lib/core/internal/file-lock.ts",
+	async (importOriginal) => {
+		const lock =
+			await importOriginal<
+				typeof import("../../../../lib/core/internal/file-lock.ts")
+			>();
+		const withFileLock = (async (
+			...args: Parameters<typeof lock.withFileLock>
+		) => {
+			if (lockHeld.times > 0) {
+				lockHeld.times -= 1;
+				throw Object.assign(new Error("held, as the test asked"), {
+					code: "ELOCKHELD",
+				});
+			}
+			return lock.withFileLock(...args);
+		}) as typeof lock.withFileLock;
+		return { ...lock, withFileLock };
+	},
+);
+
 vi.mock("node:fs/promises", async (original) => {
 	const fs = await original<typeof import("node:fs/promises")>();
 	const readFile = (async (...args: Parameters<typeof fs.readFile>) => {
@@ -70,6 +95,7 @@ let path: string;
 beforeEach(() => {
 	// A fault a failed test left armed must not reach the next one.
 	readFault.code = undefined;
+	lockHeld.times = 0;
 	nextTicket.id = undefined;
 	folder = mkdtempSync(join(tmpdir(), "council-starts-"));
 	path = join(folder, "starts", "last.json");
@@ -440,6 +466,18 @@ describe("a line that can't be read or written", () => {
 		await expect(awaitCouncilStart(path, claim("ISXEG8"))).rejects.toThrow(
 			/EISDIR|ENOTEMPTY|EEXIST|directory/,
 		);
+	});
+
+	// With starts side by side, several sessions taking the record's
+	// lock in one moment is the likeliest way a look fails.
+	it("keeps looking past a lock held too long, however many times", async () => {
+		lockHeld.times = 6;
+
+		const start = await awaitCouncilStart(path, claim("ISXEG8"));
+
+		expect(lockHeld.times, "each held lock was met").toBe(0);
+		expect(start.cancelled).toBeUndefined();
+		expect(line().started.by).toBe("ISXEG8");
 	});
 
 	// An unreadable line used to fail every round on the machine.

@@ -109,6 +109,26 @@ describe("a place taken at the ask", () => {
 		expect(line().replaced ?? {}).not.toHaveProperty(older.id);
 	});
 
+	it("is dated by its own ask, whatever an ask that ended was dated", async () => {
+		// What an install from before 4 December leaves once a start on the
+		// change failed: the change's first ask, kept for six hours.
+		const first = await takePlace(path, asked("A2VLJN"));
+		await failPlace(path, { held: first, ...asked("A2VLJN") }, "it threw");
+		const hoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+		writeFileSync(
+			lineFile(),
+			JSON.stringify({ ...line(), firstAsked: { "o/r#A2VLJN": hoursAgo } }),
+		);
+
+		const again = await takePlace(path, asked("A2VLJN"));
+
+		expect(
+			Date.parse(again.askedAt),
+			"a start's history reads this as when it was asked",
+		).toBeGreaterThanOrEqual(Date.parse(first.askedAt));
+		expect(line()).not.toHaveProperty("firstAsked");
+	});
+
 	it("goes when a round stopped on purpose leaves it", async () => {
 		const held = await takePlace(path, asked("A2VLJN"));
 

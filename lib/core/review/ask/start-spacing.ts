@@ -59,8 +59,7 @@ const UNSEEN_TICKET_MS = 2 * 60_000;
 
 /**
  * How long the line keeps what it remembers: a ticket still reading its
- * change while its process lives, a change's first ask, and a ticket a
- * newer ask replaced. Long enough for a session to reload and ask
+ * change while its process lives, and a ticket a newer ask replaced. Long enough for a session to reload and ask
  * again, and short enough that tickets a reload abandoned in a host
  * that runs for days don't pile up.
  */
@@ -162,8 +161,6 @@ interface Started {
 interface Line {
 	readonly started?: Started;
 	readonly waiting: readonly Ticket[];
-	/** When each change still reading, or lately asked, was first asked about. */
-	readonly firstAsked?: Readonly<Record<string, string>>;
 	/** Tickets a newer ask replaced, with when, so their rounds can end. */
 	readonly replaced?: Readonly<Record<string, string>>;
 	/** Rounds whose start failed before they opened, newest last. */
@@ -486,7 +483,6 @@ function look(line: Line, at: LookAt): Look {
 	);
 	const lingering = at.tells ? [] : ended;
 	const failing = at.tells ? ended.map((each) => endedStart(each, now)) : [];
-	const firstAsked = remembered(line.firstAsked, now);
 	// An older ask of this session's for the same change and kind gives
 	// way now, once this one has read its change and starts.
 	const older = others.filter((each) => sameAsk(each, ticket));
@@ -507,9 +503,6 @@ function look(line: Line, at: LookAt): Look {
 		ticket: ticket.id,
 		...(before === undefined ? {} : { follows: before }),
 	};
-	// Its change has had its start, so an ask after this one is asked
-	// afresh rather than from this one's first ask.
-	const { [ticket.change]: _started, ...asked } = firstAsked;
 	// A start given back before is no longer its last word: this one
 	// came, so a failure after it is no failed start.
 	const { [ticket.id]: _givenBack, ...stillGivenBack } = carried.gaveBack ?? {};
@@ -521,11 +514,7 @@ function look(line: Line, at: LookAt): Look {
 			...(failing.length === 0 ? {} : { ended: failing }),
 		},
 		next: {
-			...remembering(
-				{ started, waiting: [...still, ...lingering] },
-				asked,
-				replaced,
-			),
+			...remembering({ started, waiting: [...still, ...lingering] }, replaced),
 			...carriedRest,
 			...(Object.keys(stillGivenBack).length === 0
 				? {}
@@ -623,17 +612,19 @@ export async function takePlace(
 		const others = line.waiting.filter(
 			(each) => alive(each.pid) || each.owed !== undefined,
 		);
-		const firstAsked = remembered(line.firstAsked, now);
 		const replaced = remembered(line.replaced, now);
-		// Placed as an older ask of this session's for the change was, but
-		// beside it rather than in its place: the older one gives way only
-		// at this one's first look, once it has read its change, so an ask
-		// again that fails reading it leaves the first still waiting.
+		// Dated as an older ask of this session's for the change that still
+		// reads it, and beside it rather than in its place: the older one
+		// gives way only at this one's first look, once it has read its
+		// change, so an ask again that fails reading it leaves the first
+		// still there. An ask that ended, failed or stopped, dates nothing:
+		// while the line ordered rounds a change kept its first ask for six
+		// hours, which would now read in the history as a wait of hours for
+		// a round asked again after a refusal and started in seconds.
 		const mine: Ticket = {
 			...ticket,
 			askedAt: earliest([
 				asked,
-				firstAsked[ticket.change],
 				...others
 					.filter((each) => sameAsk(each, ticket))
 					.map((each) => each.askedAt),
@@ -645,7 +636,6 @@ export async function takePlace(
 					...(line.started === undefined ? {} : { started: line.started }),
 					waiting: [...others, mine],
 				},
-				firstAsked,
 				replaced,
 			),
 			...carriedOn(line, now, ticket),
@@ -781,22 +771,13 @@ async function tellLate(
 	if (newly) await claim.onLate(owed);
 }
 
-/**
- * The line with what it remembers: each waiting change's first ask,
- * folded into those remembered, and the tickets lately replaced.
- */
+/** The line with what it remembers: the tickets lately replaced. */
 function remembering(
 	line: Pick<Line, "started" | "waiting">,
-	firstAsked: Record<string, string>,
 	replaced: Record<string, string>,
 ): Line {
-	const asked = { ...firstAsked };
-	for (const each of line.waiting) {
-		asked[each.change] = earliest([each.askedAt, asked[each.change]]);
-	}
 	return {
 		...line,
-		...(Object.keys(asked).length === 0 ? {} : { firstAsked: asked }),
 		...(Object.keys(replaced).length === 0 ? {} : { replaced }),
 	};
 }
@@ -953,8 +934,6 @@ async function readLine(at: string, _now = Date.now()): Promise<Line> {
 				? parsed.started
 				: undefined;
 		const waiting = parsed.waiting.filter(isTicket);
-		const firstAsked =
-			"firstAsked" in parsed ? timesIn(parsed.firstAsked) : undefined;
 		const replaced =
 			"replaced" in parsed ? timesIn(parsed.replaced) : undefined;
 		const failed =
@@ -967,7 +946,6 @@ async function readLine(at: string, _now = Date.now()): Promise<Line> {
 		return {
 			...(started === undefined ? {} : { started }),
 			waiting,
-			...(firstAsked === undefined ? {} : { firstAsked }),
 			...(replaced === undefined ? {} : { replaced }),
 			...(failed.length === 0 ? {} : { failed }),
 			...(told === undefined ? {} : { told }),

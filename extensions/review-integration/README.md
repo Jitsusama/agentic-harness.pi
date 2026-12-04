@@ -429,6 +429,13 @@ config: `startSpacingMinutes` under `ask`, and `roundsAtOnce`,
 `youngRoundGB` and `freeFloorPercent` under `mac`. So does a mark
 in the `urgent` file beside the record of starts.
 
+A round that was already waiting when this install came keeps the
+rule it loaded, and reads those settings still: it spaces itself from
+the newest start, and every round started here moves that on, so it
+waits longer rather than shorter. Ask it again from a session that has
+loaded this install, which replaces the waiting ask, and take the
+settings out only once no session runs the older one.
+
 The record of starts (`line.json` beside the council-starts state)
 keeps what a round still needs of it: its place from the moment it is
 asked, so a round that fails before it opens stays there as failed
