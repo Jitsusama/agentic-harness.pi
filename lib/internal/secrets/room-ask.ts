@@ -249,6 +249,11 @@ export interface Filing {
 	readonly waitsMs?: number;
 	/** The clock the bounds are kept by, where a test says another. */
 	readonly now?: () => number;
+	/**
+	 * Told what went wrong beside the answer, for this machine's own
+	 * record: nothing of it goes to the other machine.
+	 */
+	readonly says?: (line: string) => void;
 }
 
 /**
@@ -353,7 +358,10 @@ export async function fileRoomAsk(
 			// One that couldn't be kept is left lying, where it says Joel's
 			// no for the hour itself (room-ask-bounds.ts), and the answer is
 			// still his: the other machine holds itself to it too.
-			if (answer.state === "refused") left = !(await keepNo(bounded, what));
+			if (answer.state === "refused") {
+				left = !(await keepNo(bounded, what));
+				if (left) at.says?.(NO_UNKEPT);
+			}
 			return answerSaid(answer);
 		}
 		// The daemon leaves this mark as it starts the command, on Joel's yes.
@@ -369,6 +377,10 @@ export async function fileRoomAsk(
 		if (!left) takeAsk(folder, id);
 	}
 }
+
+/** What this machine is told where Joel's no couldn't be written beside the asks. */
+export const NO_UNKEPT =
+	"Joel's no couldn't be kept beside the asks, so the answered ask is left among them to say it for the hour";
 
 /** How `pi-room-ask` is asked, said on `--help`. */
 export const ROOM_ASK_HELP = `pi-room-ask: files a secret ask a session on another machine sent, on this one.

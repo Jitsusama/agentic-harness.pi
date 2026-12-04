@@ -13,18 +13,25 @@ import {
 	readFileSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { withFileLock } from "../../../../lib/core/internal/file-lock.ts";
 import { NEVER_THROUGH } from "../../../../lib/internal/fence/fence.ts";
 import {
 	type Filing,
 	fileRoomAsk,
+	NO_UNKEPT,
 } from "../../../../lib/internal/secrets/room-ask.ts";
-import { NO_STANDS_MS } from "../../../../lib/internal/secrets/room-ask-bounds.ts";
-import { until } from "../../../support/until.ts";
+import {
+	keepNo,
+	NO_STANDS_MS,
+} from "../../../../lib/internal/secrets/room-ask-bounds.ts";
+import { LONGEST_MINUTES } from "../../../../lib/internal/secrets/secret-ask.ts";
+import { quietFor, until } from "../../../support/until.ts";
 
 /** What an ask refused before Joel saw it says first. */
 const UNSEEN = "refused before it reached Joel: ";
@@ -94,15 +101,18 @@ function filed(): Record<string, unknown>[] {
 		});
 }
 
+/** Writes the answer `said` to the ask `id`, at the moment `at` on the cases' clock. */
+function answered(id: string, said: object, at = clock): void {
+	const path = join(asks(), `${id}.answer.json`);
+	writeFileSync(path, JSON.stringify({ version: 1, id, ...said }));
+	utimesSync(path, at / 1000, at / 1000);
+}
+
 /** Answers the ask from `machine`, as the daemon would, once it is there. */
 async function answer(machine: string, said: object): Promise<void> {
 	const from = () => filed().find((ask) => ask.from === machine);
 	await until(`an ask from ${machine} is filed`, () => from() !== undefined);
-	const id = String(from()?.id);
-	writeFileSync(
-		join(asks(), `${id}.answer.json`),
-		JSON.stringify({ version: 1, id, ...said }),
-	);
+	answered(String(from()?.id), said);
 }
 
 /** Files an ask and has Joel say no to it. */
@@ -142,6 +152,9 @@ describe("one ask waiting for a machine at a time", () => {
 			fileRoomAsk(body(), filing()),
 			fileRoomAsk(body({ item: "op://Work/Other/token" }), filing()),
 		];
+		// The one refused ends first, the other waiting on Joel; answered
+		// before both were judged, the first would no longer be waiting.
+		await Promise.race(both);
 		await answer("room-8", { state: "ran", exit: 0, why: "" });
 
 		const ended = await Promise.all(both);
@@ -358,26 +371,44 @@ describe("Joel's no, standing for the hour", () => {
 		).toEqual([]);
 	});
 
-	/** Leaves an ask of `machine`'s among the asks, answered as `state`. */
+	/**
+	 * Leaves an ask of `machine`'s among the asks, answered as `state`
+	 * at `answered`, or as it was asked.
+	 */
 	function leftAnswered(
 		state: string,
-		over: { machine?: string; asked?: number; argv?: string[] } = {},
+		over: {
+			machine?: string;
+			asked?: number;
+			answered?: number;
+			argv?: string[];
+		} = {},
 	): void {
+		const asked = over.asked ?? clock;
 		mkdirSync(asks(), { recursive: true });
 		writeFileSync(
 			join(asks(), "left.ask.json"),
 			JSON.stringify({
 				id: "left",
-				asked_ms: over.asked ?? clock,
+				asked_ms: asked,
 				from: over.machine ?? "room-8",
 				item: "op://Work/Registry/token",
 				argv: over.argv ?? ["curl", "https://example.com/list"],
 			}),
 		);
-		writeFileSync(
-			join(asks(), "left.answer.json"),
-			JSON.stringify({ version: 1, id: "left", state, why: "" }),
-		);
+		answered("left", { state, why: "" }, over.answered ?? asked);
+	}
+
+	/** Files the cases' ask, has it run, and says how it ended. */
+	async function ran(): Promise<string> {
+		const ended = fileRoomAsk(body(), filing());
+		await until("it is filed", () => filed().some((ask) => ask.id !== "left"));
+		answered(String(filed().find((ask) => ask.id !== "left")?.id), {
+			state: "ran",
+			exit: 0,
+			why: "",
+		});
+		return (await ended).state;
 	}
 
 	// The round on #2730, B: the no was kept only once the filing that
@@ -411,32 +442,99 @@ describe("Joel's no, standing for the hour", () => {
 		async (_what, leave) => {
 			leave();
 
-			const ended = fileRoomAsk(body(), filing());
-			await until("it is filed", () => filed().length === 2);
-			const id = String(filed().find((ask) => ask.id !== "left")?.id);
-			writeFileSync(
-				join(asks(), `${id}.answer.json`),
-				JSON.stringify({ version: 1, id, state: "ran", exit: 0, why: "" }),
-			);
-
-			expect((await ended).state).toBe("ran");
+			expect(await ran()).toBe("ran");
 		},
 	);
+
+	// The round on #2736, F: a no left lying stood from when it was
+	// asked, so it lapsed sooner than his no by as long as Joel took.
+	it("holds a re-ask for the hour from when Joel answered, not from when he was asked", async () => {
+		const tookHim = 10 * 60_000;
+		leftAnswered("refused", {
+			asked: clock - tookHim - NO_STANDS_MS + 1,
+			answered: clock - NO_STANDS_MS + 1,
+		});
+
+		expect(await fileRoomAsk(body(), filing())).toEqual({
+			state: "refused",
+			why: NO_STANDS,
+		});
+
+		clock += 1;
+		expect(await ran()).toBe("ran");
+	});
+
+	// The same round, D: an answered ask left lying stayed among the
+	// asks until the login ended.
+	it("takes an answered ask left lying away once it can say nothing more, and not before", async () => {
+		const longest = 5_000 + LONGEST_MINUTES * 60_000 + 60_000;
+		leftAnswered("refused", { asked: clock - longest - NO_STANDS_MS + 1 });
+
+		expect(await ran()).toBe("ran");
+		expect(filed().map((ask) => ask.id)).toEqual(["left"]);
+
+		clock += 1;
+		expect(await ran()).toBe("ran");
+		expect(readdirSync(asks()).filter((name) => name !== ".writing")).toEqual(
+			[],
+		);
+	});
+
+	it("takes away no answered ask of another machine's", async () => {
+		leftAnswered("refused", { machine: "room-9", asked: 0 });
+
+		expect(await ran()).toBe("ran");
+
+		expect(filed().map((ask) => ask.id)).toEqual(["left"]);
+	});
 
 	// The same round, D: a no that couldn't be written threw, which the
 	// other machine read as an ask that couldn't be filed, and the ask
 	// was taken back, so neither machine held itself to Joel's no.
-	it("says Joel's no and holds to it where the no can't be written", async () => {
+	it("says Joel's no and holds to it where the no can't be written, and tells this machine so", async () => {
 		mkdirSync(join(kept(), "room-8.no.json"), { recursive: true });
+		const said: string[] = [];
 
-		await refusedByJoel();
+		await refusedByJoel(body(), { says: (line) => said.push(line) });
 		const again = await fileRoomAsk(body(), filing());
 
 		expect(again).toEqual({ state: "refused", why: NO_STANDS });
+		expect(said).toEqual([NO_UNKEPT]);
 		expect(
 			readdirSync(asks()).filter((name) => name.endsWith(".answer.json")),
 			"the answered ask wasn't left to say the no",
 		).toHaveLength(1);
+	});
+
+	it("tells this machine nothing of a no it kept", async () => {
+		const said: string[] = [];
+
+		await refusedByJoel(body(), { says: (line) => said.push(line) });
+
+		expect(said).toEqual([]);
+	});
+
+	// The same round, E: two filings of one machine may each have a no
+	// to keep, and each reads the record before it writes it.
+	it("keeps a no only once the machine's lock is free", async () => {
+		mkdirSync(kept(), { recursive: true });
+		const at = { runtime, machine: "Room-8", now: () => clock };
+		const record = join(kept(), "room-8.no.json");
+
+		const keeping = await withFileLock(join(kept(), "room-8"), async () => {
+			const keeping = keepNo(at, "what");
+			await quietFor(20);
+			expect(existsSync(record), "written under another's lock").toBe(false);
+			return { keeping };
+		});
+
+		expect(
+			await keeping.keeping,
+			"the no wasn't kept once the lock came free",
+		).toBe(true);
+		expect(JSON.parse(readFileSync(record, "utf8"))).toEqual([
+			{ what: "what", at: clock },
+		]);
 	});
 
 	it("reads a record that isn't one as no refusal", async () => {

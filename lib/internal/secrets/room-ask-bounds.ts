@@ -26,6 +26,13 @@
  * outside the lock, while an answered ask had already stopped counting
  * as waiting, so a re-ask in between was filed, and a filing killed or
  * failing there lost the no (the round on #2730, B and D).
+ *
+ * An answered ask left lying says its no from when the answer was
+ * written, and is taken away by the next filing for its machine once
+ * it can say nothing more: until 4 December it said the no from when
+ * it was asked, up to the ten minutes Joel may take sooner than he
+ * said it, and lay there until the login ended (the round on #2736, F
+ * and D).
  */
 
 import { createHash } from "node:crypto";
@@ -35,11 +42,12 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	statSync,
 } from "node:fs";
 import { join } from "node:path";
 import { isLockHeld, withFileLock } from "../../core/internal/file-lock.ts";
 import { writeWhole } from "../write-whole.ts";
-import { answerOf } from "./secret-ask.ts";
+import { answerOf, takeAsk } from "./secret-ask.ts";
 
 /** How long Joel's no to an item and command stands for a machine. */
 export const NO_STANDS_MS = 60 * 60 * 1000;
@@ -142,15 +150,21 @@ function standing(at: Bounded): Refusal[] {
 	);
 }
 
-/**
- * The refusals the asks' folder itself still says: each ask of the
- * machine's lying there answered "refused", from when it was asked,
- * which is the latest the ask says and so the soonest the no lapses.
- * The filing that waited on one keeps the no and takes the ask back,
- * so one is here only until that filing reads its answer, or for good
- * where the filing was killed or couldn't keep it.
- */
-function answeredNo(asks: string, at: Bounded): Refusal[] {
+/** An ask of the machine's lying among the asks with its answer. */
+interface Answered {
+	readonly id: string;
+	/** How it was answered. */
+	readonly state: string;
+	/** When it was asked, as the ask says. */
+	readonly asked: number;
+	/** When it was answered: when its answer was written, never before it was asked. */
+	readonly answered: number;
+	/** What was asked, or nothing where the ask doesn't say it whole. */
+	readonly what: string | undefined;
+}
+
+/** The machine's asks lying in the asks' folder, each with an answer beside it. */
+function answered(asks: string, at: Bounded): Answered[] {
 	let names: string[];
 	try {
 		names = readdirSync(asks);
@@ -158,15 +172,17 @@ function answeredNo(asks: string, at: Bounded): Refusal[] {
 		// No folder yet: nothing was answered.
 		return [];
 	}
-	const now = at.now();
-	const refusals: Refusal[] = [];
+	const found: Answered[] = [];
 	for (const name of names) {
 		if (!name.endsWith(".ask.json")) continue;
 		const id = name.slice(0, -".ask.json".length);
-		if (answerOf(asks, id)?.state !== "refused") continue;
+		const state = answerOf(asks, id)?.state;
+		if (state === undefined) continue;
 		let said: unknown;
+		let written: number;
 		try {
 			said = JSON.parse(readFileSync(join(asks, name), "utf8"));
+			written = statSync(join(asks, `${id}.answer.json`)).mtimeMs;
 		} catch {
 			// Taken back as it was read, or not an ask.
 			continue;
@@ -177,14 +193,52 @@ function answeredNo(asks: string, at: Bounded): Refusal[] {
 		const item: unknown = Reflect.get(said, "item");
 		const argv: unknown = Reflect.get(said, "argv");
 		if (typeof from !== "string" || named(from) !== named(at.machine)) continue;
-		if (typeof asked !== "number" || now - asked >= NO_STANDS_MS) continue;
-		if (typeof item !== "string" || !Array.isArray(argv)) continue;
-		if (!argv.every((word): word is string => typeof word === "string")) {
-			continue;
-		}
-		refusals.push({ what: whatAsked(item, argv), at: asked });
+		if (typeof asked !== "number") continue;
+		const whole =
+			typeof item === "string" &&
+			Array.isArray(argv) &&
+			argv.every((word): word is string => typeof word === "string");
+		found.push({
+			id,
+			state,
+			asked,
+			answered: Math.max(asked, written),
+			what: whole ? whatAsked(item, argv) : undefined,
+		});
 	}
-	return refusals;
+	return found;
+}
+
+/**
+ * The refusals the asks' folder itself still says: each ask of the
+ * machine's lying there answered "refused", from when its answer was
+ * written. The filing that waited on one keeps the no and takes the
+ * ask back, so one is here only until that filing reads its answer, or
+ * where the filing was killed or couldn't keep it.
+ */
+function answeredNo(asks: string, at: Bounded): Refusal[] {
+	const now = at.now();
+	return answered(asks, at).flatMap((one) =>
+		one.state === "refused" &&
+		one.what !== undefined &&
+		now - one.answered < NO_STANDS_MS
+			? [{ what: one.what, at: one.answered }]
+			: [],
+	);
+}
+
+/**
+ * Takes away the machine's answered asks that say nothing more: asked
+ * longer ago than the longest one waits and runs, so no filing still
+ * reads its answer, and than a no stands after that. One left lying
+ * for its no, or by a filing that was killed, would else stay among
+ * the asks until the login ended.
+ */
+function sweepAnswered(asks: string, at: Bounded, longestMs: number): void {
+	const now = at.now();
+	for (const one of answered(asks, at)) {
+		if (now - one.asked >= longestMs + NO_STANDS_MS) takeAsk(asks, one.id);
+	}
 }
 
 /**
@@ -232,6 +286,7 @@ export async function fileWithinBounds<T>(
 	chmodSync(kept, 0o700);
 	try {
 		return await withFileLock(join(kept, named(at.machine)), async () => {
+			sweepAnswered(asks, at, longestMs);
 			if (askWaits(asks, at, longestMs)) {
 				return {
 					refused:

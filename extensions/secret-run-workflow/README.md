@@ -62,10 +62,13 @@ well one that names a cloud tool where the guard finds no call of it
 (`kubectl-1.29` and `helm3` name theirs), a production project past
 quotes or capitals, or one named anywhere but among the words given to
 a cloud program its command starts with (in a script for python, say,
-whatever cloud word follows it, or to a program run through `env` or
-by a path), since the guard says nothing of what it can't read. A curl
-that takes its options from a file (`-K`, `--config`) is refused too,
-since the file can set what it does.
+whatever cloud word follows it, to a program run through `env` or by a
+path, or among the words `docker run` hands the program in an image),
+since the guard says nothing of what it can't read. A curl or wget told
+what to do where the guard doesn't read it is refused too: by a file of
+options (`-K`, `--config`, or a `CURL_HOME`, `HOME` or `WGETRC` the
+command sets), from variables (`--variable`, `--expand-url`), by a line
+of settings (`wget -e`), or by an option's name cut short (`--req`).
 A read, and work on any other project, is put to Joel as any ask is.
 What a shell builds as it runs is read by nothing: a call may hold the
 secret's own variable, so `curl $M` is a read whatever `$M` holds, and
@@ -76,7 +79,8 @@ below, one ask waiting at a time and none for the same item and command
 within an hour of Joel's no (`lib/internal/secrets/room-ask-bounds.ts`).
 His no stands from the moment it is answered: an ask lying answered
 "refused" says it until the filing that waited on it has kept it, and
-for the hour where that filing was killed or couldn't write it.
+for the hour from his answer where that filing was killed or couldn't
+write it; the machine's next filing after that takes it away.
 A session's own bounds live on its machine, and whatever reaches that
 machine's worker socket can raise the want without them. Home's go by
 the machine's name as its own node gives it, not by the session's

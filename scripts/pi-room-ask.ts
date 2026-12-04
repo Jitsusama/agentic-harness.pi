@@ -102,6 +102,7 @@ try {
 		released: () => {
 			release.made = true;
 		},
+		says: (line) => process.stderr.write(`pi-room-ask: ${line}\n`),
 	});
 } catch (error) {
 	// Whatever went wrong, the caller still reads one line saying so.
