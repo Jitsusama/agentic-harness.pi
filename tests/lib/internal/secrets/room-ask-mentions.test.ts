@@ -138,7 +138,9 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			"its command names a production project outside any call that can be read",
 		],
 		[
-			["curl", "--fail", "https://example.com/{prod,dev}-project"],
+			// With --globoff, or the list's own refusal of a list in
+			// curl's address is said first.
+			["curl", "--fail", "-g", "https://example.com/{prod,dev}-project"],
 			"its command names a production project by a list or a range",
 		],
 		[
