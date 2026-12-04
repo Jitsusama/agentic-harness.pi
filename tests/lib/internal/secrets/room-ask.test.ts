@@ -245,6 +245,24 @@ describe("filing an ask from another machine", () => {
 		expect(filed(), "the ask was left behind").toEqual([]);
 	});
 
+	// The round on #2741, A: a shell may fill in the secret, under the
+	// name the ask gives it, and nothing else.
+	it("files an ask whose shell fills in the secret under the name the ask gives it", async () => {
+		const ended = fileRoomAsk(
+			body({
+				argv: [
+					"sh",
+					"-c",
+					'curl -H "Authorization: Bearer $TOKEN" https://example.com',
+				],
+			}),
+			filing(),
+		);
+		await answerWhenFiled({ state: "ran", exit: 0, why: "" });
+
+		expect((await ended).state).toBe("ran");
+	});
+
 	it("says a session where the other machine's word for who asked is no address", async () => {
 		const ended = fileRoomAsk(
 			body(),
@@ -286,6 +304,12 @@ describe("filing an ask from another machine", () => {
 			body({ argv: ["python3", "-c", "run('gcloud')"] }),
 			{},
 			"its command names gcloud where what it would do can't be read, and nothing that may reach production is asked for from another machine",
+		],
+		[
+			"a command whose shell would fill in more than the secret",
+			body({ argv: ["sh", "-c", "curl https://example.com/$OTHER"] }),
+			{},
+			"its command has a shell fill in more than $TOKEN, so what it would do can't be read, and nothing that may reach production is asked for from another machine",
 		],
 		[
 			"a list of production projects that can't be read",

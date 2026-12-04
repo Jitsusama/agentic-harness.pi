@@ -29,14 +29,13 @@ describe("a command that may reach a cloud's production", () => {
 
 	it.each([
 		[["gcloud", "compute", "instances", "list"]],
-		[["gcloud", "compute", "instances", "list", "--project", "prod-project"]],
+		[["gcloud", "compute", "instances", "list", "--project=prod-project"]],
 		[["gcloud", "compute", "instances", "delete", "x", "--project=other"]],
-		[["/run/current-system/sw/bin/kubectl", "get", "pods"]],
 		[["curl", "https://example.com/v1/projects/prod-project/things"]],
 		[["curl", "x?p=123456789012"]],
 		[["docker", "push", "example/image"]],
-		[["sh", "-c", "gcloud auth list && kubectl get pods"]],
-		[["gcloud", "compute", "ssh", "vm", "--command", "gcloud version"]],
+		[["sh", "-c", "gcloud auth list"]],
+		[["gcloud", "compute", "ssh", "vm"]],
 	])(
 		"is let through where %j only reads, or reaches no production project",
 		(argv) => {
@@ -193,9 +192,11 @@ describe("a command that may reach a cloud's production", () => {
 		const calls = (times: number) =>
 			Array.from({ length: times }, () => "gcloud auth list").join("; ");
 
-		expect(
-			reachesProduction(["sh", "-c", calls(32)], { projects }),
-		).toBeUndefined();
+		// Each of 32 is tried and found read, so the command is refused
+		// for holding more than one call, not for naming one unread.
+		expect(reachesProduction(["sh", "-c", calls(32)], { projects })).toBe(
+			"its command runs gcloud as more than its one plain call, so what it would do can't be read",
+		);
 		expect(reachesProduction(["sh", "-c", calls(33)], { projects })).toBe(
 			"its command names gcloud where what it would do can't be read",
 		);
@@ -235,15 +236,7 @@ describe("a command that may reach a cloud's production", () => {
 		[["python3", "-c", "delete('prod-project')"]],
 		[["node", "-e", "fetch('https://example.com/prod-project', del)"]],
 		[["echo", "123456789012"]],
-		[["sh", "-c", "gcl$(printf o)ud projects delete prod-project"]],
-		[["sh", "-c", "curl https://example.com/prod-project; rm prod-project"]],
-		[
-			[
-				"sh",
-				"-c",
-				"gcloud projects list --project prod-project; python3 x.py prod-project",
-			],
-		],
+		[["sh", "-c", "rm -r /srv/prod-project; ls"]],
 	])(
 		"is refused where %j names a production project outside every call the guard reads",
 		(argv) => {
@@ -256,9 +249,15 @@ describe("a command that may reach a cloud's production", () => {
 	// The round on #2730, A: the guard keeps a command's words whole for
 	// its first call, so a bare cloud word after another program made
 	// that program's own text read as the call's.
+	// Since 4 December a cloud program the guard reads a call of must be
+	// the command's one call, so each of these is refused for that, and
+	// none needs its project sought (room-ask-plain.test.ts).
 	it.each([
-		[["python3", "-c", "delete('prod-project')", "curl"]],
-		[["python3", "-c", "delete('prod-project')", "kubectl", "get", "pods"]],
+		[["python3", "-c", "delete('prod-project')", "curl"], "curl"],
+		[
+			["python3", "-c", "delete('prod-project')", "kubectl", "get", "pods"],
+			"kubectl",
+		],
 		[
 			[
 				"node",
@@ -266,6 +265,7 @@ describe("a command that may reach a cloud's production", () => {
 				"fetch('https://x/prod-project',{method:'DELETE'})",
 				"curl",
 			],
+			"curl",
 		],
 		[
 			[
@@ -275,16 +275,29 @@ describe("a command that may reach a cloud's production", () => {
 				"curl",
 				"prod-project",
 			],
+			"curl",
 		],
-		[["make", "PROJECT=prod-project", "destroy", "curl"]],
-		[["sh", "-c", "python3 -c \"delete('prod-project')\" curl"]],
-		[["./curl", "https://example.com/prod-project"]],
-		[["env", "curl", "https://example.com/prod-project"]],
+		[["make", "PROJECT=prod-project", "destroy", "curl"], "curl"],
+		[["sh", "-c", "python3 -c \"delete('prod-project')\" curl"], "curl"],
+		[["./curl", "https://example.com/prod-project"], "curl"],
+		[["env", "curl", "https://example.com/prod-project"], "curl"],
+		[
+			["sh", "-c", "curl https://example.com/prod-project; rm prod-project"],
+			"curl",
+		],
+		[
+			[
+				"sh",
+				"-c",
+				"gcloud projects list --project=prod-project; python3 x.py prod-project",
+			],
+			"gcloud",
+		],
 	])(
-		"is refused where %j names a production project to anything but a cloud program its command starts with",
-		(argv) => {
+		"is refused where %j names a production project beside a call of %s that isn't the command's one call",
+		(argv, program) => {
 			expect(reachesProduction(argv, { projects })).toBe(
-				"its command names a production project outside any call that can be read",
+				`its command runs ${program} as more than its one plain call, so what it would do can't be read`,
 			);
 		},
 	);
@@ -292,9 +305,8 @@ describe("a command that may reach a cloud's production", () => {
 	it.each([
 		[["curl", "https://example.com/prod-project"]],
 		[["gcloud", "projects", "describe", "prod-project"]],
-		[["sh", "-c", "TOKEN=$SECRET gcloud projects describe 123456789012"]],
-		[["kubectl", "get", "pods", "--context", "gke_prod-project_us_c"]],
-		[["python3", "-c", "print('hello')", "curl"]],
+		[["sh", "-c", "gcloud projects describe 123456789012"]],
+		[["kubectl", "get", "pods", "--context=gke_prod-project_us_c"]],
 	])(
 		"lets %j through, which names production only to a cloud program its command starts with, or not at all",
 		(argv) => {
@@ -338,12 +350,12 @@ describe("a command that may reach a cloud's production", () => {
 	// The same round, A: an image tool's call but a push is a read to the
 	// guard, and after `run` or `exec` its words are another program's.
 	it.each([
-		[["docker", "run", "image", "python3", "-c", "delete('prod-project')"]],
-		[["podman", "exec", "box", "sh", "-c", "rm -r /srv/prod-project"]],
-		[["nerdctl", "run", "--rm", "example.com/prod-project/tool"]],
+		[["docker", "run", "image", "deploy", "prod-project"]],
+		[["podman", "exec", "box", "rm", "/srv/prod-project"]],
+		[["nerdctl", "run", "example.com/prod-project/tool"]],
 		[["buildah", "run", "box", "--", "deploy", "123456789012"]],
 		[["docker", "--context=x", "run", "image", "deploy", "prod-project"]],
-		[["docker", "image", "build", "--build-arg", "P=prod-project", "."]],
+		[["docker", "image", "build", "--build-arg=P=prod-project", "."]],
 	])(
 		"is refused where %j names a production project among words an image tool hands on",
 		(argv) => {
@@ -353,13 +365,11 @@ describe("a command that may reach a cloud's production", () => {
 		},
 	);
 
-	// The round on #2738, D: this refusal stood among those above, as
-	// though the words were handed on. They aren't: which of a tool's
-	// options take a word is the tool's to say, so the verb can't be told.
+	// The round on #2738, D: an option that holds no value of its own
+	// leaves the verb untold. One before a plain word is refused for
+	// that alone (room-ask-plain.test.ts).
 	it.each([
-		[["docker", "--context", "x", "pull", "example.com/prod-project/image"]],
-		[["docker", "-D", "run", "pull", "example.com/prod-project/tool"]],
-		[["docker", "-D", "pull", "example.com/prod-project/image"]],
+		[["docker", "-D", "--context=x", "pull", "example.com/prod-project/x"]],
 	])(
 		"is refused where %j names a production project after an image tool's option that doesn't hold its own value",
 		(argv) => {
@@ -377,12 +387,9 @@ describe("a command that may reach a cloud's production", () => {
 				"helm",
 				"template",
 				"x",
-				"--post-renderer",
-				"sh",
-				"--post-renderer-args",
-				"-c",
-				"--post-renderer-args",
-				"python3 -c \"delete('prod-project')\"",
+				"--post-renderer=/bin/sh",
+				"--post-renderer-args=-c",
+				"--post-renderer-args=python3 -c \"delete('prod-project')\"",
 			],
 		],
 		[
@@ -391,8 +398,7 @@ describe("a command that may reach a cloud's production", () => {
 				"template",
 				"x",
 				"--post-renderer=/tmp/render",
-				"--set",
-				"project=prod-project",
+				"--set=project=prod-project",
 			],
 		],
 	])(
@@ -410,9 +416,9 @@ describe("a command that may reach a cloud's production", () => {
 		[["docker", "image", "inspect", "example.com/prod-project/image"]],
 		[["podman", "image", "pull", "example.com/prod-project/image"]],
 		[["docker", "--context=x", "pull", "example.com/prod-project/image"]],
-		[["helm", "template", "x", "--set", "project=prod-project"]],
-		[["helm", "template", "x", "--post-renderer", "cat"]],
-		[["docker", "run", "image", "python3", "-c", "print('hello')"]],
+		[["helm", "template", "x", "--set=project=prod-project"]],
+		[["helm", "template", "x", "--post-renderer=cat"]],
+		[["docker", "run", "image", "echo", "hello"]],
 	])(
 		"lets %j through, a tool reading with its own words or naming no production",
 		(argv) => {
@@ -447,7 +453,10 @@ describe("a command that may reach a cloud's production", () => {
 			).join("; ");
 
 		expect(
-			reachesProduction(["sh", "-c", reads(16)], { projects }),
+			reachesProduction(
+				["curl", ...Array.from({ length: 32 }, () => "x/prod-project")],
+				{ projects },
+			),
 		).toBeUndefined();
 		expect(reachesProduction(["sh", "-c", reads(33)], { projects })).toBe(
 			"its command names gcloud where what it would do can't be read",
