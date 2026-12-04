@@ -11,6 +11,14 @@
  * did: what it could be made into is worked out here, and searched as
  * the word itself is (the round on #2748, A).
  *
+ * Since 4 December a room may not ask for those programs at all
+ * (room-ask-programs.ts), and a shell is handed only a line that
+ * holds no list or pattern outside quotes. What is made here still
+ * stands for what curl makes of an address; how a shell would have
+ * read a quoted brace or a set of characters is no longer anyone's
+ * to reach (the round on #2753, A to D), and the rules for it are
+ * the next change's to take out.
+ *
  * Only what is made from the word alone is worked out. A pattern is
  * matched against a name, never against the files on this machine, and
  * what a `$` would fill in is refused before it is read
@@ -20,6 +28,21 @@
 /** The most words one word is made into before it is taken as unread. */
 const MOST_MADE = 256;
 
+/**
+ * The most characters read in looking for one word's choices before
+ * it is taken as unread. A word of braces that never close is read
+ * again from each, and every word made from it again: 8 KiB of them
+ * took minutes, on the machine every ask is judged on (the round on
+ * #2753, G). An honest body of that size, braces closed, takes a
+ * hundredth of this.
+ */
+const MOST_STEPS = 4_000_000;
+
+/** How many characters a making has read so far. */
+interface Spent {
+	steps: number;
+}
+
 /** A choice a word holds: where it stands, and each thing it may be. */
 interface Choice {
 	readonly from: number;
@@ -28,13 +51,17 @@ interface Choice {
 }
 
 /** Where the brace opened at `from` closes, or nothing where it doesn't. */
-function closes(text: string, from: number): number | undefined {
+function closes(text: string, from: number, spent: Spent): number | undefined {
 	let depth = 0;
 	for (let at = from; at < text.length; at += 1) {
 		if (text[at] === "{") depth += 1;
 		if (text[at] === "}") depth -= 1;
-		if (depth === 0) return at;
+		if (depth === 0) {
+			spent.steps += at - from;
+			return at;
+		}
 	}
+	spent.steps += text.length - from;
 	return undefined;
 }
 
@@ -57,18 +84,26 @@ function parts(list: string): string[] {
 /**
  * Each step from `first` to `last`, where both are one letter or both
  * are whole numbers; one more than `MOST_MADE` at most, which is
- * enough to say there are too many.
+ * enough to say there are too many. A number written with a nought
+ * before it keeps its width, as curl's `[001-003]` does: until 4
+ * December `[012-012]` was made into `12`, and a name ending `012`
+ * went unmade (the round on #2753, E). Numbers past what a count
+ * holds exactly are no range to curl or to a shell, and none here.
  */
 function steps(first: string, last: string): string[] | undefined {
 	const letters = /^[A-Za-z]$/.test(first) && /^[A-Za-z]$/.test(last);
-	const numbers = /^\d+$/.test(first) && /^\d+$/.test(last);
+	const numbers = /^\d{1,15}$/.test(first) && /^\d{1,15}$/.test(last);
 	if (!(letters || numbers)) return undefined;
 	const from = letters ? first.charCodeAt(0) : Number(first);
 	const to = letters ? last.charCodeAt(0) : Number(last);
 	const count = Math.min(Math.abs(to - from), MOST_MADE) + 1;
+	const padded = /^0\d/.test(first) || /^0\d/.test(last);
+	const width = padded ? Math.max(first.length, last.length) : 0;
 	return Array.from({ length: count }, (_, at) => {
 		const step = from + (to < from ? -at : at);
-		return letters ? String.fromCharCode(step) : String(step);
+		return letters
+			? String.fromCharCode(step)
+			: String(step).padStart(width, "0");
 	});
 }
 
@@ -77,10 +112,11 @@ function steps(first: string, last: string): string[] | undefined {
  * braces (`{a..c}`), or a range in brackets as curl reads one
  * (`[a-c]`, `[1-9:2]`).
  */
-function choiceIn(text: string): Choice | undefined {
+function choiceIn(text: string, spent: Spent): Choice | undefined {
 	let from = text.indexOf("{");
 	for (; from !== -1; from = text.indexOf("{", from + 1)) {
-		const to = closes(text, from);
+		if (spent.steps > MOST_STEPS) return undefined;
+		const to = closes(text, from, spent);
 		if (to === undefined) continue;
 		const inner = text.slice(from + 1, to);
 		const listed = parts(inner);
@@ -99,15 +135,17 @@ function choiceIn(text: string): Choice | undefined {
 /**
  * Every word `text` may be made into by its lists and ranges, itself
  * alone where it holds none, or nothing where there are more than
- * `MOST_MADE`.
+ * `MOST_MADE` or finding them reads past `MOST_STEPS`.
  */
 export function madeFrom(text: string): string[] | undefined {
+	const spent: Spent = { steps: 0 };
 	let made = [text];
 	for (;;) {
 		const next: string[] = [];
 		let chose = false;
 		for (const each of made) {
-			const choice = choiceIn(each);
+			const choice = choiceIn(each, spent);
+			if (spent.steps > MOST_STEPS) return undefined;
 			if (!choice) {
 				next.push(each);
 				continue;

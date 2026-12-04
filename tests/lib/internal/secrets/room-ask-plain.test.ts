@@ -10,7 +10,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { standsAlone } from "../../../../lib/internal/secrets/room-ask-plain.ts";
+import {
+	oneCall,
+	standsAlone,
+} from "../../../../lib/internal/secrets/room-ask-plain.ts";
 import { reachesProduction } from "../../../../lib/internal/secrets/room-ask-production.ts";
 
 const projects = [{ id: "prod-project", number: "123456789012" }];
@@ -282,6 +285,10 @@ describe("a name a word would be made into", () => {
 		[["tmux", "new", "rm -r /srv/prod-{project,x}"]],
 		[["curl", "https://example.com/{a,{b,prod-project}}"]],
 		[["curl", "https://example.com/{a,pro{d,d}-project}"]],
+		// The round on #2753, E: a number written with a nought before it
+		// keeps its width.
+		[["curl", "https://example.com/v1/123456789[012-012]"]],
+		[["curl", "https://example.com/v1/1234567890[09-12]"]],
 	])(
 		"is refused where %j names a production project by a list or a range",
 		(argv) => {
@@ -310,7 +317,29 @@ describe("a name a word would be made into", () => {
 		);
 	});
 
+	// The same round, G: braces that never close were read again from
+	// each, with no bound.
+	it("is refused where finding a word's choices reads past what is read", () => {
+		expect(
+			reachesProduction(
+				["curl", "-d", "{".repeat(6000), "https://example.com/list"],
+				{ projects },
+			),
+		).toBe(
+			`its command makes more words from a list or a range than are read${UNREAD}`,
+		);
+	});
+
 	it.each([
+		[["curl", "https://example.com/v1/12345678[99999999999999999999-9]"]],
+		[
+			[
+				"curl",
+				"-d",
+				`{"a":${"[".repeat(2000)}1${"]".repeat(2000)}}`,
+				"https://x.example",
+			],
+		],
 		[
 			[
 				"curl",
@@ -576,4 +605,31 @@ describe("a cloud program's call", () => {
 			expect(reachesProduction(argv, { projects })).toBeUndefined();
 		},
 	);
+});
+
+describe("the words of a command's one call", () => {
+	it("are its own, or those of the one plain command a shell is handed", () => {
+		expect(oneCall(["curl", "https://example.com"], "TOKEN")).toEqual([
+			"curl",
+			"https://example.com",
+		]);
+		expect(
+			oneCall(
+				["bash", "-c", 'gh api user -H "Authorization: Bearer $TOKEN"'],
+				"TOKEN",
+			),
+		).toEqual(["gh", "api", "user", "-H", "Authorization: Bearer $TOKEN"]);
+	});
+
+	it("are the command's own where it hands a shell anything else", () => {
+		const piped = ["sh", "-c", "curl https://example.com | sort"];
+
+		expect(oneCall(piped, "TOKEN")).toEqual(piped);
+		expect(oneCall(["sh", "-x", "-c", "curl"], "TOKEN")).toEqual([
+			"sh",
+			"-x",
+			"-c",
+			"curl",
+		]);
+	});
 });

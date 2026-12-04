@@ -110,9 +110,43 @@ an option's name cut short (`--req`), or by a file named from parts
 of its address (curl's `#1`). An image tool's verb is its first word past options
 that hold their own value, or the word after `image`.
 A read, and work on any other project, is put to Joel as any ask is.
-What stays unread is another program's own text (a script for python,
-git's settings) and what a file holds, Joel's own settings among
-them: his line shows the whole command.
+
+A room asks only for a program on a list
+(`lib/internal/secrets/room-ask-programs.ts`): curl, wget, xh, http,
+https, gh, gcloud, gsutil, bq, kubectl, helm, crane, skopeo, and
+docker, podman, nerdctl and buildah by their registry verbs. It is
+named bare, as the command itself or as that one plain command, and
+any other is refused by name. What a program does with its words is
+its own to say, and six rounds of review each found another that made
+a word into a call (git's alias, tmux, make, `timeout`), so the door
+opens for what is known and not for what no rule has caught yet.
+Of a listed program a room asks nothing that hands a credential of
+Joel's back (`gcloud auth print-access-token`, `kubectl config view
+--raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D`, an
+httpie `--session`), changes how it is set up at home (`gcloud config
+set`, `get-credentials`, a `login`, `helm repo add`), runs a
+program the command doesn't show (`helm --post-renderer`, gcloud's
+`--ssh-flag` and words past `--`, `gh pr checkout`, `--web`, a first
+word of gh's, kubectl's or helm's that isn't its own, which would run
+an extension or a plugin) or names the server it speaks to, which
+would be sent what it keeps of Joel's (`kubectl --server`, `docker
+--host`). A word after an option may be its value or the program's
+next word, so a call is read both ways and held by each: `kubectl -n
+get config view --raw` is refused, and a value is written against its
+option. An option no row names is still let by; a closed list of each
+program's options is the next change.
+No word names a path outside the ask's own folder, where
+the room has no files: from the root or a home folder, through `..`,
+or as a `file:` address, `/dev/null` and `/dev/stdin` let by. So
+`gh api` takes `repos/o/r`, with no `/` before it.
+A program is added by one line in that file, with no rule to write.
+What rooms asked for and were refused is counted by name in this
+machine's state (`secret-run/room-asks-unlisted.json`,
+`lib/internal/secrets/room-ask-unlisted.ts`), so the list grows from
+what was asked: git, terraform, npm, cargo, cachix and nix are not on
+it yet.
+What stays unread is what a file in the ask's folder holds and Joel's
+own settings: his line shows the whole command.
 
 Home also holds a machine to the two bounds a session holds itself to
 below, one ask waiting at a time and none for the same item and command

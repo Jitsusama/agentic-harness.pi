@@ -23,6 +23,11 @@
  * ITEM`, so the day's card counts the release by its item's name; a
  * program that fails to say so is said on stderr and changes nothing of
  * the answer.
+ *
+ * An ask refused for running a program on no list of those a room may
+ * ask for is counted by that program's name in this machine's state
+ * (lib/internal/secrets/room-ask-unlisted.ts) and said on stderr, so
+ * the list grows from what rooms asked.
  */
 
 import { spawnSync } from "node:child_process";
@@ -36,6 +41,10 @@ import {
 	roomAskAsked,
 } from "../lib/internal/secrets/room-ask.ts";
 import { productionProjects } from "../lib/internal/secrets/room-ask-production.ts";
+import {
+	countUnlisted,
+	unlistedPath,
+} from "../lib/internal/secrets/room-ask-unlisted.ts";
 
 /** The status a wrong asking exits with. */
 const ASKED_WRONGLY = 2;
@@ -103,6 +112,16 @@ try {
 			release.made = true;
 		},
 		says: (line) => process.stderr.write(`pi-room-ask: ${line}\n`),
+		unlisted: async (program) => {
+			await countUnlisted({
+				path: unlistedPath(),
+				program,
+				machine: asked.machine,
+			});
+			process.stderr.write(
+				`pi-room-ask: ${asked.machine} asked for ${program}, which is on no list of programs a room may ask for\n`,
+			);
+		},
 	});
 } catch (error) {
 	// Whatever went wrong, the caller still reads one line saying so.

@@ -365,6 +365,82 @@ describe("filing an ask from another machine", () => {
 		},
 	);
 
+	// The six rounds from #2726 to #2753 each found another spelling of
+	// a call in a program that makes its words into something else. A
+	// room now asks only for a program on the list.
+	it("refuses a program on no list by its name, and tells this machine's count which", async () => {
+		const counted: string[] = [];
+
+		const answer = await fileRoomAsk(
+			body({ argv: ["npm", "publish", "--token", "$TOKEN"] }),
+			filing({ unlisted: (program) => void counted.push(program) }),
+		);
+
+		expect(answer.state).toBe("refused");
+		expect(answer.why).toContain(
+			"refused before it reached Joel: its command runs npm, which isn't among the programs a room may ask to run with a secret (curl, ",
+		);
+		expect(counted).toEqual(["npm"]);
+		expect(filed(), "an ask was filed").toEqual([]);
+	});
+
+	it("refuses it the same where the count can't be kept", async () => {
+		const answer = await fileRoomAsk(
+			body({ argv: ["npm", "publish"] }),
+			filing({
+				unlisted: () => {
+					throw new Error("no disk");
+				},
+			}),
+		);
+
+		expect(answer.why).toContain("its command runs npm, which isn't among");
+	});
+
+	it("reads the program of the one plain command a shell is handed, and counts none that is listed", async () => {
+		const counted: string[] = [];
+		const unlisted = (program: string) => void counted.push(program);
+
+		const inShell = await fileRoomAsk(
+			body({ argv: ["sh", "-c", 'npm publish --token "$TOKEN"'] }),
+			filing({ unlisted }),
+		);
+		const held = await fileRoomAsk(
+			body({ argv: ["gh", "auth", "token"] }),
+			filing({ unlisted }),
+		);
+
+		expect(inShell.why).toContain("its command runs npm, which isn't among");
+		expect(held.why).toBe(
+			"refused before it reached Joel: its command has gh run auth, which isn't among what a room may ask of gh (api, release, pr, issue, run, workflow, search, secret, variable, label)",
+		);
+		expect(counted).toEqual(["npm"]);
+	});
+
+	// The round on #2753, A to D and H: each built a tool's name, or
+	// ran what the secret holds, through a program that hands a word
+	// on. None of those programs may be asked for now.
+	it.each([
+		[["git", "-c", "alias.x=!kub{e..e}?tl get pods", "x"]],
+		[["tmux", "new", "/bin/kube{c,}t? get pods"]],
+		[["env", "{x\\{=,ku}bectl", "get", "pods"]],
+		[["tmux", "new", "//run/current-system/sw/bin/kubect? get pods"]],
+		[["tmux", "new", "/bin/[!A-Z]ubectl get pods"]],
+		[["tmux", "new", "acme-prod-{01..01} x"]],
+		[["sh", "-c", 'timeout 9 "$TOKEN" x']],
+		[["git", "-c", 'alias.x=!"$TOKEN"', "x"]],
+		[["sh", "-c", "kub{e..e}ctl get pods"]],
+		[["sh", "-c", "/bin/kubect? get pods"]],
+	])(
+		"refuses %j, which hands a word on to what would make it another",
+		async (argv) => {
+			const answer = await fileRoomAsk(body({ argv }), filing());
+
+			expect(answer.state).toBe("refused");
+			expect(filed(), "an ask was filed").toEqual([]);
+		},
+	);
+
 	it("refuses where no daemon answers asks here", async () => {
 		rmSync(join(runtime, "daemons"), { recursive: true });
 
