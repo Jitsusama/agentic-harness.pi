@@ -421,9 +421,23 @@ function holdingOne() {
 	return { root, dir, one, two: tree("two"), three: tree("three") };
 }
 
-/** `dir` as last written a while ago, so a listing of it is settled. */
+/** How many times `settled` has set a folder's time, this run. */
+let settles = 0;
+
+/**
+ * `dir` as last written a while ago, so a listing of it is settled, at a
+ * second no earlier settle took. The records' folder stamp is its inode,
+ * time and size, and an ext4 folder's size stays put as entries come and
+ * go, so two settles a test makes around a write must part by their
+ * time alone: on a lent builder's ext4 two set a moment apart left the
+ * stamp alike, and the asks under test answered from the listing kept
+ * before the write, 4 runs of 4, where tmpfs passed 2 of 2 (3 December).
+ */
 function settled(dir: string): void {
-	const while_ago = new Date(Date.now() - 10_000);
+	settles += 1;
+	const while_ago = new Date(
+		(Math.floor(Date.now() / 1_000) - 600 + settles) * 1_000,
+	);
 	utimesSync(dir, while_ago, while_ago);
 }
 
