@@ -16,7 +16,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	afterAll,
@@ -38,10 +38,6 @@ import {
 } from "../../../../lib/core/lsp/standalone/own-scope.ts";
 import { StandaloneServer } from "../../../../lib/core/lsp/standalone/server.ts";
 import { stayingWithPi } from "../../../../lib/internal/process/stays-with-pi.ts";
-import {
-	managerReach,
-	reaching,
-} from "../../../../lib/internal/process/user-manager.ts";
 import { systemProgram } from "../../../../lib/internal/sandbox/system-program.ts";
 import { until } from "../../../support/until.ts";
 
@@ -86,6 +82,15 @@ describe("the slice a pi sits in", () => {
 	it("is none outside a user manager", () => {
 		expect(sliceOf("0::/system.slice/sshd.service\n")).toBeUndefined();
 	});
+
+	// A cloud room's pi: started by another account's manager.
+	it("is none below another account's manager, which this one can't ask", () => {
+		const lane = `${MANAGER}/agents.slice/mycelium-pi-a12c6bf8.scope\n`;
+
+		expect(sliceOf(lane, 1001), "the worker, under 1000's").toBeUndefined();
+		expect(sliceOf(lane, 1000), "the account it serves").toBe("agents.slice");
+		expect(sliceOf(lane), "an account nobody said").toBe("agents.slice");
+	});
 });
 
 describe("how a language server starts", () => {
@@ -125,6 +130,7 @@ describe("how a language server starts", () => {
 		["off Linux", { platform: "darwin" }],
 		["without a cgroup to read", { cgroup: undefined }],
 		["in no slice", { cgroup: `${MANAGER}/init.scope\n` }],
+		["below another account's user manager, as on a cloud room", { uid: 1001 }],
 		["without systemd-run in the system's profile", { find: () => undefined }],
 		["without a runtime folder", { env: {} }],
 		["where no user manager answers", { exists: () => false }],
@@ -151,15 +157,17 @@ const here = await scopeSettingHere({
 /**
  * Whether systemd should make this machine's scopes: Linux, the user's
  * bus, systemd-run in the system's profile and a slice above this
- * process. Read apart from the code under test, so a broken probe
- * fails these cases rather than skipping them.
+ * process under this account's own manager. Read apart from the probe
+ * under test, so a broken probe fails these cases rather than skipping
+ * them.
  */
 const scoped =
 	process.platform === "linux" &&
 	runtime !== undefined &&
 	existsSync(join(runtime, "bus")) &&
 	systemdRunKnowsExpansion() &&
-	sliceOf(readFileSync("/proc/self/cgroup", "utf8")) !== undefined;
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8"), process.getuid?.()) !==
+		undefined;
 
 /**
  * Whether the system's systemd-run takes --expand-environment, which
@@ -200,16 +208,6 @@ function ownWayToTheManager() {
 	};
 }
 
-/** What `systemctl --user` says of `words`, reaching the manager as pi does. */
-function systemctl(...words: string[]) {
-	const [command, ...args] = reaching(managerReach(process.env), [
-		"systemctl",
-		"--user",
-		...words,
-	]);
-	return spawnSync(command, args, { encoding: "utf8" });
-}
-
 /**
  * Each systemd-run spawned until `stop`, and whether it was spawned
  * staying with pi, through node's own spawn every child goes through.
@@ -217,20 +215,12 @@ function systemctl(...words: string[]) {
 function watchingSystemdRuns() {
 	// Node's own spawn, which its types leave out.
 	const prototype = ChildProcess.prototype as unknown as {
-		spawn: (
-			this: ChildProcess,
-			options: { file: string; args?: readonly string[] },
-		) => unknown;
+		spawn: (this: ChildProcess, options: { file: string }) => unknown;
 	};
 	const spawn = prototype.spawn;
 	const staying: boolean[] = [];
 	prototype.spawn = function watched(options) {
-		// By its own path, or after the `env` that takes it round by the
-		// account's bus where pi is in a process namespace of its own.
-		const words = [options.file, ...(options.args ?? [])];
-		if (words.some((word) => word.endsWith("/systemd-run"))) {
-			staying.push(stayingWithPi());
-		}
+		if (options.file.endsWith("/systemd-run")) staying.push(stayingWithPi());
 		return spawn.call(this, options);
 	};
 	return {
@@ -240,6 +230,24 @@ function watchingSystemdRuns() {
 		},
 	};
 }
+
+/**
+ * Whether this process was started by another account's user manager,
+ * as a cloud room's pi is: in a slice, and not one of its own account's.
+ */
+const lent =
+	process.platform === "linux" &&
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8")) !== undefined &&
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8"), process.getuid?.()) ===
+		undefined;
+
+describe.skipIf(!lent)("below another account's user manager", () => {
+	it("tries no scope, and starts a server directly where it is", () => {
+		expect(here.unmade, "no scope was tried, so none failed").toBeUndefined();
+		expect(here.forget, "nothing tried to forget").toBeUndefined();
+		expect(serverStart(["true"], here)).toEqual({ command: "true", args: [] });
+	});
+});
 
 describe.skipIf(!scoped)("the first scope tried", () => {
 	it("says why it failed where a bus seems to be but no user manager answers", async () => {
@@ -428,13 +436,7 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		expect(cgroup.split("/").at(-1)).toMatch(
 			/^pi-lsp-\d+-[0-9a-f]{8}\.scope$/u,
 		);
-		// Round by the account's bus, as on a cloud room, the scope is the
-		// account's own manager's, in a slice named as pi's is.
-		const beside = (path: string) =>
-			managerReach(process.env).lead.length === 0
-				? dirname(path)
-				: basename(dirname(path));
-		expect([beside(before), beside(after)]).toContain(beside(cgroup));
+		expect([dirname(before), dirname(after)]).toContain(dirname(cgroup));
 	}, 15_000);
 
 	it("runs a fenced one in a scope of its own, its fence's text read by bash alone", async () => {
@@ -514,7 +516,11 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		server = await StandaloneServer.start(config, dir, process.execPath);
 		const scope = serverCgroup().split("/").at(-1) ?? "";
 
-		const shown = systemctl("show", "--property=Description", "--value", scope);
+		const shown = spawnSync(
+			"systemctl",
+			["--user", "show", "--property=Description", "--value", scope],
+			{ encoding: "utf8" },
+		);
 		expect(shown.stdout.trim()).toBe(SCOPE_DESCRIPTION);
 	}, 15_000);
 
@@ -556,7 +562,9 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 			server = undefined;
 
 			await until("the process it left to end", () => !alive(left), 10_000);
-			const state = systemctl("is-active", scope);
+			const state = spawnSync("systemctl", ["--user", "is-active", scope], {
+				encoding: "utf8",
+			});
 			// What systemctl says of a scope that has gone, never its silence.
 			expect(state.stdout.trim()).toMatch(/^(inactive|failed)$/u);
 		} finally {
