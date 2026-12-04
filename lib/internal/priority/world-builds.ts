@@ -153,7 +153,7 @@ function worldBuildWithin(
 					// moves nothing (G). One only the shell can work out moves it
 					// there where it names World by home or by path (round 000015 on
 					// #2768, B). A bwrap with no `--chdir` keeps where it stands.
-					const moved = movedFolders(before, here).some(
+					const moved = movedFolders(before, here, where.home).some(
 						(folder) =>
 							inWorld(movedTo(here, folder, where.home)) || namesWorld(folder),
 					);
