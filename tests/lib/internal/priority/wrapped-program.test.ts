@@ -43,13 +43,26 @@ describe("the programs a wrapped step may run", () => {
 		expect(runs("timeout --foreground ssh room tec build")).toEqual([]);
 		expect(runs("systemd-run --user --scope ssh room tec build")).toEqual([]);
 		expect(
-			runs("sudo -E nice -n 5 ssh room tec build"),
+			runs("env -u X timeout --foreground ssh room tec build"),
 			"the nearest wrapper's options",
 		).toEqual([]);
 		expect(
 			runs("nice -i ssh room tec build"),
 			"another wrapper's no-value option may take one here",
 		).toEqual(["tec"]);
+	});
+
+	it("reads flock's first word as its lock file", () => {
+		expect(runs("flock -n ssh nix build .#x"), "a lock named ssh").toEqual([
+			"nix",
+		]);
+		expect(runs("flock -w 5 /tmp/l nix build .#x"), "past a value").toEqual([
+			"nix",
+		]);
+		expect(
+			runs("flock /tmp/l ssh room nix build .#x"),
+			"then a sender",
+		).toEqual([]);
 	});
 });
 
@@ -62,6 +75,16 @@ describe("the folders a wrapper moves its program to", () => {
 		["systemd-run --user --working-directory=../x nix build", ["../x"]],
 		["unshare --wd /x nix build", ["/x"]],
 		["direnv exec ~/x nix build", ["~/x"]],
+		["systemd-run --user -p WorkingDirectory=/x nix build", ["/x"]],
+		["systemd-run --user -pWorkingDirectory=/x nix build", ["/x"]],
+		["systemd-run --property=WorkingDirectory=/x nix build", ["/x"]],
+		["systemd-run --property WorkingDirectory=/x nix build", ["/x"]],
+		["env -iC /x nix build", ["/x"]],
+		["sudo -bD /x nix build", ["/x"]],
+		["unshare -rw /x nix build", ["/x"]],
+		["env --chd /x nix build", ["/x"]],
+		["systemd-run --working-dir=/x nix build", ["/x"]],
+		["chroot /x", ["chroot", "/x"]],
 	])("%s moves to %j", (step, folders) => {
 		expect(movedFolders(step.split(" ")), step).toEqual(folders);
 	});

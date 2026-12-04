@@ -71,6 +71,7 @@ const NIX_BUILDS = [
 	"timeout -s KILL 600 nix build .#x",
 	"systemd-run --user --scope nix-build -A x",
 	"sudo -u mosh nix build .#x",
+	"flock -n ssh nix build .#x",
 ] as const;
 
 const NIX_NAMING_WORLD = [
@@ -93,6 +94,16 @@ const NIX_NAMING_WORLD = [
 	"systemd-run --user --scope --working-directory=/home/joel/world/trees/fix/src nix build .#x",
 	"env -C ../../world/trees/fix/src nix build .#x",
 	"systemd-run --user --scope --working-directory=../../world nix build .#x",
+	// Round 000015 on #2768: a property, a folder only the shell works
+	// out, grouped and shortened options, and a tree run inside.
+	"systemd-run --user --scope -p WorkingDirectory=/home/joel/world/trees/fix/src nix build .#x",
+	"systemd-run --user --property=WorkingDirectory=~/world/trees/fix/src nix build .#x",
+	"env -C ~/world/trees/$T/src nix build .#x",
+	'direnv exec "$HOME/world/trees/$TREE/src" nix build .#x',
+	"env -iC ~/world/trees/fix/src nix build .#x",
+	"env --chd ~/world/trees/fix/src nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /src --chdir /src nix build .#x",
+	"chroot ~/world/trees/fix/src nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
@@ -138,6 +149,7 @@ const NAMING_WORLD_IN_PLACE = [
 	"env WORLD=~/world/trees/fix/src nix build .#x",
 	"flock ~/world/.lock nix build .#x",
 	"timeout 60 flock /home/joel/world/.lock nix build .#x",
+	"systemd-run --user -p WorkingDirectory=/home/joel/src/x nix build .#x",
 ] as const;
 
 /** A zone's dev environment built here, by dev or by Nix, however wrapped. */

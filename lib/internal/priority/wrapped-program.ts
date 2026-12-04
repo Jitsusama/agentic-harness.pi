@@ -143,24 +143,53 @@ const TAKES_NO_VALUE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 ]);
 
 /**
- * Options of the known wrappers that run the program in another folder,
- * given as the next word or after `=`: env's, sudo's and bwrap's
+ * Long options of the known wrappers that run the program in another
+ * folder, given as the next word or after `=`: env's, sudo's and bwrap's
  * `--chdir`, systemd-run's `--working-directory`, unshare's and
- * parallel's `--wd`, firejail's `--private-cwd`.
+ * parallel's `--wd`, firejail's `--private-cwd`. Any prefix of one at
+ * least {@link SHORTEST_LONG_PREFIX} long counts, as getopt_long takes
+ * `--chd` (round 000015 on #2768, D).
  */
-const MOVES_TO: ReadonlySet<string> = new Set([
-	"-C",
-	"-D",
-	"-w",
+const MOVES_TO: readonly string[] = [
 	"--chdir",
 	"--private-cwd",
 	"--wd",
 	"--workdir",
 	"--working-directory",
-]);
+];
 
-/** A short option of {@link MOVES_TO} with its folder joined on, as `-C/x`. */
+/** The fewest characters of a long option read as naming one. */
+const SHORTEST_LONG_PREFIX = 4;
+
+/**
+ * Short options that run the program in another folder, env's and
+ * bwrap's `-C`, sudo's `-D` and unshare's `-w`, alone or last of a group
+ * (`-iC`), taking the next word (round 000015 on #2768, D).
+ */
+const MOVES_TO_GROUPED = /^-[A-Za-z]*[CDw]$/;
+
+/** A short option moving the program with its folder joined on, as `-C/x`. */
 const MOVES_TO_JOINED = /^-[CDw](?<to>[^=].*)$/;
+
+/**
+ * systemd-run's property naming the program's folder, as
+ * `-p WorkingDirectory=X` and `--property=WorkingDirectory=X` give
+ * (round 000015 on #2768, A).
+ */
+const WORKING_DIRECTORY = /^(?:-p|--property=)?WorkingDirectory=(?<to>.+)$/;
+
+/**
+ * Wrappers that run their program inside a tree they are given, as
+ * `chroot X` and `bwrap --bind X /src` do, so each word of theirs may be
+ * where it runs (round 000015 on #2768, E).
+ */
+const RUNS_INSIDE: ReadonlySet<string> = new Set(["bwrap", "chroot"]);
+
+/**
+ * Wrappers whose first word past their options is a file of theirs, as
+ * the lock `flock` takes, never a program (round 000015 on #2768, C).
+ */
+const TAKES_A_FILE: ReadonlySet<string> = new Set(["flock"]);
 
 /** Programs that run a later word on another machine. */
 const SENDS_AWAY: ReadonlySet<string> = new Set(["mosh", "nix-offload", "ssh"]);
@@ -198,24 +227,50 @@ function mayBeValue(before: string | undefined, wrapper: string): boolean {
  */
 export function movedFolders(words: readonly string[]): readonly string[] {
 	const folders: string[] = [];
+	// The wrapper whose words are being read, the last one named.
+	let wrapper = "";
 	for (const [index, word] of words.entries()) {
-		const equals = word.indexOf("=");
-		if (word.startsWith("--") && equals > 0) {
-			if (MOVES_TO.has(word.slice(0, equals))) {
-				folders.push(word.slice(equals + 1));
-			}
-			continue;
-		}
-		const next = words[index + 1];
-		const direnvExec = word === "exec" && nameOf(words[index - 1]) === "direnv";
-		if (next !== undefined && (MOVES_TO.has(word) || direnvExec)) {
-			folders.push(next);
-			continue;
-		}
-		const joined = MOVES_TO_JOINED.exec(word)?.groups?.to;
-		if (joined !== undefined) folders.push(joined);
+		if (WRAPPERS.has(nameOf(word))) wrapper = nameOf(word);
+		folders.push(
+			...foldersAt(word, words[index - 1], words[index + 1], wrapper),
+		);
 	}
 	return folders;
+}
+
+/**
+ * The folders one word of `wrapper`'s moves its program into, given the
+ * words beside it.
+ */
+function foldersAt(
+	word: string,
+	before: string | undefined,
+	next: string | undefined,
+	wrapper: string,
+): readonly string[] {
+	if (RUNS_INSIDE.has(wrapper)) return [word];
+	const property = WORKING_DIRECTORY.exec(word)?.groups?.to;
+	if (property !== undefined) return [property];
+	const equals = word.indexOf("=");
+	if (word.startsWith("--") && equals > 0) {
+		return namesMove(word.slice(0, equals)) ? [word.slice(equals + 1)] : [];
+	}
+	const takesNext =
+		namesMove(word) ||
+		MOVES_TO_GROUPED.test(word) ||
+		(word === "exec" && nameOf(before) === "direnv");
+	if (takesNext) return next === undefined ? [] : [next];
+	const joined = MOVES_TO_JOINED.exec(word)?.groups?.to;
+	return joined === undefined ? [] : [joined];
+}
+
+/** Whether a long option is one of {@link MOVES_TO}, or a long enough prefix of one. */
+function namesMove(option: string): boolean {
+	return (
+		option.startsWith("--") &&
+		option.length >= SHORTEST_LONG_PREFIX &&
+		MOVES_TO.some((moves) => moves.startsWith(option))
+	);
 }
 
 /**
@@ -248,15 +303,25 @@ export function wrappedPrograms(
 	if (first < 0) return [];
 	if (!WRAPPERS.has(nameOf(words[first]))) return [words.slice(first)];
 	const runs: string[][] = [];
-	// The wrapper whose options are being read, the last one run.
+	// The wrapper whose options are being read, the last one run, and
+	// whether its file is still to come.
 	let wrapper = nameOf(words[first]);
+	let fileOwed = TAKES_A_FILE.has(wrapper);
 	for (let index = first + 1; index < words.length; index += 1) {
-		const name = programNamed(words[index] ?? "");
-		if (name === undefined) continue;
+		const word = words[index] ?? "";
 		const value = mayBeValue(words[index - 1], wrapper);
+		if (fileOwed && !value && !word.startsWith("-")) {
+			fileOwed = false;
+			continue;
+		}
+		const name = programNamed(word);
+		if (name === undefined) continue;
 		if (SENDS_AWAY.has(name) && !value) break;
 		if (names.has(name)) runs.push(words.slice(index));
-		if (WRAPPERS.has(name) && !value) wrapper = name;
+		if (WRAPPERS.has(name) && !value) {
+			wrapper = name;
+			fileOwed = TAKES_A_FILE.has(name);
+		}
 	}
 	return runs;
 }
