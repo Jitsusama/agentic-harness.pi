@@ -11,7 +11,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { devEnvOf, NAMED_ELSEWHERE } from "./dev-envs.ts";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
-import { MOST_SHELLS_DEEP, programsRun, shellBodies } from "./queue.ts";
+import { programsRun } from "./programs-run.ts";
+import { MOST_SHELLS_DEEP, shellBodies } from "./shell-bodies.ts";
 import {
 	markedRunSteps,
 	programPart,
@@ -151,8 +152,8 @@ function worldBuildWithin(
 					// `cd` is (round 000001 on #2765, E); any other word naming World
 					// moves nothing (G). One only the shell can work out moves it
 					// there where it names World by home or by path (round 000015 on
-					// #2768, B).
-					const moved = movedFolders(before).some(
+					// #2768, B). A bwrap with no `--chdir` keeps where it stands.
+					const moved = movedFolders(before, here).some(
 						(folder) =>
 							inWorld(movedTo(here, folder, where.home)) || namesWorld(folder),
 					);

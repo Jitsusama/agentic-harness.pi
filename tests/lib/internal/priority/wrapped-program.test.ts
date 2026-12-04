@@ -12,6 +12,17 @@ import {
 
 const BUILDERS = new Set(["nix", "tec"]);
 
+/**
+ * A step's words before its builder, as the World-build refusal gives
+ * them to {@link movedFolders}, so a builder's own option never reads as
+ * a move (round 000015 on #2768, F6).
+ */
+function beforeBuilder(step: string): readonly string[] {
+	const words = step.split(" ");
+	const builder = words.findIndex((word) => BUILDERS.has(word));
+	return builder < 0 ? words : words.slice(0, builder);
+}
+
 /** The first word of each program a step may run. */
 function runs(step: string): readonly (string | undefined)[] {
 	return wrappedPrograms(step, BUILDERS).map((words) => words[0]);
@@ -40,10 +51,10 @@ describe("the programs a wrapped step may run", () => {
 
 	it("knows the options that take no value", () => {
 		expect(runs("env -i ssh room tec build"), "env -i").toEqual([]);
-		expect(runs("timeout --foreground ssh room tec build")).toEqual([]);
+		expect(runs("timeout --foreground 60 ssh room tec build")).toEqual([]);
 		expect(runs("systemd-run --user --scope ssh room tec build")).toEqual([]);
 		expect(
-			runs("env -u X timeout --foreground ssh room tec build"),
+			runs("env -u X timeout --foreground 60 ssh room tec build"),
 			"the nearest wrapper's options",
 		).toEqual([]);
 		expect(
@@ -67,6 +78,17 @@ describe("the programs a wrapped step may run", () => {
 			runs("flock -xn ssh room nix build .#x"),
 			"a group of options taking none",
 		).toEqual(["nix"]);
+	});
+
+	it("reads timeout's first word as its duration", () => {
+		expect(
+			runs("timeout --foreground ssh room tec build"),
+			"a duration named ssh",
+		).toEqual(["tec"]);
+		expect(
+			runs("timeout -s KILL 60 ssh room tec build"),
+			"past a value, then a sender",
+		).toEqual([]);
 	});
 
 	it("keeps a doubted lock file the safe way", () => {
@@ -118,8 +140,27 @@ describe("the folders a wrapper moves its program to", () => {
 		["systemd-run --property='WorkingDirectory=/x' nix build", ["/x"]],
 		["systemd-run --prop=WorkingDirectory=/x nix build", ["/x"]],
 		["bwrap --bind /w/x /src --chdir /src/a nix build", ["/w/x/a", "/src/a"]],
+		['bwrap --bind /w/x "$PWD" nix build', ["/w/x"]],
+		["bwrap --bind /w/x $(pwd) nix build", ["/w/x"]],
 	])("%s moves to %j", (step, folders) => {
-		expect(movedFolders(step.split(" ")), step).toEqual(folders);
+		expect(movedFolders(beforeBuilder(step)), step).toEqual(folders);
+	});
+
+	it("reads a bwrap with no --chdir at the caller's own path", () => {
+		expect(
+			movedFolders(
+				beforeBuilder("bwrap --bind /w/x /home/j/src nix build"),
+				"/home/j/src/a",
+			),
+			"a bind holding where it stands",
+		).toEqual(["/w/x/a"]);
+		expect(
+			movedFolders(
+				beforeBuilder("bwrap --bind /w/x /elsewhere nix build"),
+				"/home/j/src",
+			),
+			"a bind elsewhere",
+		).toEqual([]);
 	});
 
 	it.each([
@@ -129,7 +170,8 @@ describe("the folders a wrapper moves its program to", () => {
 		"nice -n 19 nix build",
 		"systemd-run --user --unit=x nix build",
 		"bwrap --ro-bind /w /w nix build",
+		"env nix build -C /x",
 	])("%s moves nowhere", (step) => {
-		expect(movedFolders(step.split(" ")), step).toEqual([]);
+		expect(movedFolders(beforeBuilder(step)), step).toEqual([]);
 	});
 });

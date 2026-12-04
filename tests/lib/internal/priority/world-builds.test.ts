@@ -108,6 +108,9 @@ const NIX_NAMING_WORLD = [
 	"chroot ~/world/trees/fix/src nix build .#x",
 	"systemd-run --user -p 'WorkingDirectory=~/world/trees/fix/src' nix build .#x",
 	"env -vC/home/joel/world/trees/fix/src nix build .#x",
+	// A bwrap with no --chdir runs at the caller's path, bound from World.
+	'bwrap --bind ~/world/trees/fix/src "$PWD" nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
@@ -139,7 +142,8 @@ const LEFT_ALONE = [
 	`timeout 900 ssh -o BatchMode=yes equilibrius 'nix build --no-link "github:Jitsusama/mycelium/abc#checks.aarch64-darwin.mycelium" > /tmp/x.out 2>&1'`,
 	// A sender after a wrapper's option that takes no value sends away.
 	"env -i ssh room tec build //a:b",
-	"timeout --foreground ssh room tec build //a:b",
+	"timeout --foreground 60 ssh room tec build //a:b",
+	"timeout -s KILL 60 ssh room tec build //a:b",
 	"systemd-run --user --scope ssh room tec build //a:b",
 	"sudo -E nice -n 5 ssh room tec build //a:b",
 ] as const;
