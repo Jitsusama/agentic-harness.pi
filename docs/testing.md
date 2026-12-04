@@ -245,6 +245,36 @@ machine's tools, since the keeper keeps any program that passed. A refusal names
 command that clears it. A merge outside `review_offer`, on GitHub's page,
 skips it, as it skips core.nix's `merge-net ready`.
 
+A cloud room runs no keeper and borrows no builder, so there both
+gates run their check themselves, each time a merge is asked
+(`scripts/gate-here.sh`): `scripts/lent-check-run.sh` against the same
+base, then, for a change a host runs, the whole of `pnpm test:host` on
+the runtime `PI_HOST_RUNTIME` or the hosts' link names. Each runs in a
+checkout the gate cuts from its own store of hashed objects at the very
+commit, never the session's, with its temporary files under `/tmp`,
+and all it says is kept under the gate's state folder, in `here/`. No
+pass is kept, so there is no record to forge and a merge asked again
+runs again. A room's sessions run as the account the gate runs as, so
+one could reach into a run under way: what a session on a room may
+reach is the room's own bar to keep. Any other machine with no keeper,
+a Mac among them, is refused as before. The runs take minutes, so a
+room's `review.merge.gates` entry names its time:
+
+```json
+{
+  "review": {
+    "merge": {
+      "gates": {
+        "github:Jitsusama/agentic-harness.pi": {
+          "command": "bash <the install>/scripts/merge-gate.sh",
+          "minutes": 90
+        }
+      }
+    }
+  }
+}
+```
+
 New library modules should ship with tests that assert
 **observable behaviour through the public API**, never
 internals. A test that would still pass after a legitimate

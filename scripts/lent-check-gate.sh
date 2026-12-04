@@ -29,6 +29,15 @@
 # of the keeper or of every lender, since a lever any session can pull
 # undoes the gate: harness merges wait, and the refusal names the one who
 # mends it (1OGSE7's ruling of 3 December, on its council's E for #2718).
+#
+# A cloud room runs no keeper and borrows no builder, so there the gate
+# runs scripts/lent-check-run.sh itself, at the commit and against the
+# same base, in a checkout it cuts from its own store, each time it is
+# asked (gate-here.sh says why, and what it doesn't guard). That takes
+# minutes, so a room's `review.merge.gates` entry names its time, as
+# `{ "command": "bash .../scripts/merge-gate.sh", "minutes": 90 }`: the
+# check was about two minutes of a room for a small change on 4 December,
+# and host-gate.sh's run of test:host follows it in the same time.
 set -euo pipefail
 
 # The changed paths are read whole with mapfile -d, which came in bash 4.4.
@@ -49,6 +58,8 @@ NO_KEEPER=69
 # host-gate.sh reads it, never from the checkout.
 # shellcheck source=gate-objects.sh
 source "$here/gate-objects.sh"
+# shellcheck source=gate-here.sh
+source "$here/gate-here.sh"
 gate_objects lent-check-gate "$sha"
 listed=$(mktemp "$gate_home/listed.XXXXXX")
 trap 'rm -f "$listed"' EXIT
@@ -80,9 +91,27 @@ set +e
 ran=$(nix-offload passed ran "$head_id")
 kept=$?
 set -e
-if [[ $kept == "$NO_KEEPER" ]]; then
+if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
+  # The run finds its tools here, so it takes none of its own.
+  gate_tools_here
+  said=$gate_said/$head_id.lent-check.log
+  echo "lent-check-gate: this room runs no keeper, so the check runs here at $sha against $base"
+  set +e
+  gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \
+    env LENT_CHECK_INSIDE=1 bash scripts/lent-check-run.sh "$base"
+  ended=$?
+  set -e
+  if [[ $ended == 0 ]]; then
+    echo "lent-check-gate: the check passed here at $sha against $base"
+    hand_on
+  fi
+  gate_here_said "$said" >&2
+  echo "lent-check-gate: the check run here at $sha against $base ended $ended, so it doesn't merge." >&2
+  echo "All it said is in $said." >&2
+  exit 1
+elif [[ $kept == "$NO_KEEPER" ]]; then
   why="this machine runs no nix-offload keeper, so no check can be taken as passed"
-  clear="Merge it from a machine that runs one. $mends"
+  clear="Merge it from a machine that runs one, or from a cloud room, where the gate runs the check itself. $mends"
 elif [[ $kept != 0 ]]; then
   why="nix-offload couldn't say what passed at $sha (it exited $kept)"
   clear="$clear. $mends"
