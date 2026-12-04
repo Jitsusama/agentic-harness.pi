@@ -152,6 +152,15 @@ describe("an address a room has a program fetch", () => {
 		[["http", "--ignore-netrc", "https://example.com/list", "Host:localhost"]],
 		[["xh", "--ignore-netrc", "get", "https://example.com/x", "host;"]],
 		[["https", "--ignore-netrc", "example.com/x", "Host:example.org"]],
+		// On any line of the word.
+		[
+			[
+				"http",
+				"--ignore-netrc",
+				"https://example.com/list",
+				"X-A:b\nHost:localhost",
+			],
+		],
 	])("is refused where %j names its server by a Host header", (call) => {
 		expect(notAsked(call)?.why).toContain(
 			"so its address doesn't say which server is asked; a room's ask names its server in the address and its headers in the command",
@@ -165,6 +174,90 @@ describe("an address a room has a program fetch", () => {
 		expect(notAsked(call)?.why).toContain(
 			"which may name another server than its address or ask for another method",
 		);
+	});
+
+	// A word of a room's command may hold a line's end, and curl and
+	// wget send what a header's option takes as written: the rest is
+	// a header of its own (the round on #2808, F21).
+	it.each([
+		["curl", "--header"],
+		["curl", "-H"],
+		["curl", "--user-agent"],
+		["curl", "-A"],
+		["curl", "--referer"],
+		["curl", "-e"],
+		["curl", "--cookie"],
+		["curl", "-b"],
+		["curl", "--range"],
+		["curl", "-r"],
+		["curl", "--oauth2-bearer"],
+		["curl", "--aws-sigv4"],
+		["wget", "--header"],
+		["wget", "--user-agent"],
+		["wget", "-U"],
+		["wget", "--referer"],
+	])("refuses a line's end in what %s's %s takes", (program, option) => {
+		const value = "x\nX-HTTP-Method-Override: DELETE";
+		const call =
+			program === "curl"
+				? ["curl", option, value, "https://example.com/x"]
+				: [
+						"wget",
+						"--no-netrc",
+						"--max-redirect=0",
+						option.startsWith("--")
+							? `${option}=${value}`
+							: `${option}${value}`,
+						"https://example.com/x",
+					];
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${program} a line's end in what ${option} takes \\(.*\\), which is sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+				"s",
+			),
+		);
+	});
+
+	// curl sends the method as written, so more than a word is a path
+	// of its own before the address's.
+	it.each([
+		[["curl", "-X", "DELETE /v1/other", "https://example.com/x"]],
+		[
+			[
+				"curl",
+				"--request",
+				"GET /x HTTP/1.1\nHost: localhost",
+				"https://example.com/x",
+			],
+		],
+		[["curl", "-X", "", "https://example.com/x"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"--method=POST /x",
+				"https://example.com/list",
+			],
+		],
+	])("is refused where %j names a method that is more than a word", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a method that is more than a word \\(.*\\), so its address doesn't say what is asked; a room's ask names its server in the address and its headers in the command$`,
+				"s",
+			),
+		);
+	});
+
+	it.each([
+		// A body may hold a line's end.
+		[["curl", "-d", "a\nb", "https://example.com/x"]],
+		[["curl", "--json", '{\n"a": 1\n}', "https://example.com/x"]],
+		[["curl", "-A", "agent/1.0 (room)", "https://example.com/x"]],
+		[["curl", "-X", "PATCH", "https://example.com/x"]],
+		[["curl", "-X=put", "https://example.com/x"]],
+	])("is let by where %j sends a plain head", (call) => {
+		expect(notAsked(call)).toBeUndefined();
 	});
 
 	// A redirect leads where the far end says, which may be home.
