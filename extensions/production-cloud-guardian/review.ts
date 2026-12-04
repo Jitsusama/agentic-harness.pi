@@ -52,17 +52,23 @@ const RECORDED = "Production Cloud Change, Recorded";
 /** How many script files a refusal names. */
 const MOST_NAMED = 3;
 
+/** How many calls the person is shown, of however many were found. */
+const MOST_SHOWN = 20;
+
 /**
  * The one line an agent is told when the change isn't made. Where the
  * change was found in a script file the command runs, the line names
- * the files read, since the command's own words show no such change.
+ * the files it was found in, or failing those the files read, since
+ * the command's own words show no such change.
  */
 export function refusalLine(
 	findings: ProductionFindings & Partial<ScriptedFindings>,
 ): string {
 	// A path is a file's own words where a script names it: only a
 	// plain one is said in the guard's voice.
-	const scripts = (findings.scripts ?? []).map((path) =>
+	const found = findings.graveIn ?? [];
+	const read = found.length === 0 ? (findings.scripts ?? []) : found;
+	const scripts = read.map((path) =>
 		/^[\w./~+@-]{1,200}$/.test(path) ? path : "a file with no plain name",
 	);
 	const more = scripts.length > MOST_NAMED ? " and others" : "";
@@ -74,8 +80,9 @@ export function refusalLine(
 }
 
 /**
- * What the person is shown: the projects, the calls that write, the
- * command. The command's own text goes in fences longer than any run of
+ * What the person is shown: the projects, the calls that write, as
+ * many as {@link MOST_SHOWN} with a count of the rest, the command.
+ * The command's own text goes in fences longer than any run of
  * backticks in it, so a command can't close a fence and draw its own
  * panel.
  */
@@ -89,6 +96,7 @@ export function explain(
 					`Reached through the active gcloud configuration or kubectl context: ${findings.pointed.join(", ")}`,
 					"",
 				];
+	const calls = findings.grave.length === 0 ? findings.writes : findings.grave;
 	return [
 		`**${TITLE}**`,
 		"",
@@ -99,9 +107,12 @@ export function explain(
 			? ["Not a read, recorded:"]
 			: ["Deletes, or changes access or keys:"]),
 		"",
-		...(findings.grave.length === 0 ? findings.writes : findings.grave).flatMap(
-			(w) => [...fenced(w.slice(0, 200), ""), ""],
-		),
+		...calls
+			.slice(0, MOST_SHOWN)
+			.flatMap((w) => [...fenced(w.slice(0, 200), ""), ""]),
+		...(calls.length > MOST_SHOWN
+			? [`And ${calls.length - MOST_SHOWN} more, not shown.`, ""]
+			: []),
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),

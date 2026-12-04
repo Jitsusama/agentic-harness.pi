@@ -22,6 +22,52 @@ const writes = (command: string, ambient?: CloudAmbient) =>
 const grave = (command: string, ambient?: CloudAmbient) =>
 	judge(command, ambient)?.grave;
 
+// The round on #2759: a program held in a variable ran unread.
+describe("a cloud program held in a variable", () => {
+	it.each([
+		[
+			'K="kubectl --context acme-prod"; $K delete ns x',
+			"its call, flags and all",
+		],
+		['K="kubectl --context acme-prod"; ${K} delete ns x', "in braces"],
+		['K="kubectl --context acme-prod"; "$K" delete ns x', "in quotes"],
+		["export K='kubectl --context acme-prod'; $K delete ns x", "exported"],
+		[
+			"KUBECTL=kubectl; $KUBECTL --context acme-prod delete ns x",
+			"its name alone",
+		],
+	])("is read as the call it stands for: `%s`, %s", (command) => {
+		expect(grave(command)).toEqual(["kubectl --context acme-prod delete ns x"]);
+	});
+
+	it("is read by its path where it is set to one", () => {
+		expect(
+			grave("K=/usr/bin/kubectl; $K --context acme-prod delete ns x"),
+		).toEqual(["/usr/bin/kubectl --context acme-prod delete ns x"]);
+	});
+
+	it("finds nothing where what it stands for only reads", () => {
+		expect(judge("K='kubectl --context acme-prod' && $K get ns")).toBeNull();
+	});
+
+	// Stated limits: set after its use in the text, or from outside.
+	it("isn't followed where it is set after it is used, or nowhere", () => {
+		expect(judge('$K delete ns x; K="kubectl --context acme-prod"')).toBeNull();
+		expect(judge("$KUBECTL --context acme-prod delete ns x")).toBeNull();
+	});
+
+	it("is kept for no more than sixty-four names", () => {
+		const set = (count: number) =>
+			Array.from(
+				{ length: count },
+				(_, at) => `V${at}="kubectl --context acme-prod"`,
+			).join("; ");
+
+		expect(grave(`${set(64)}; $V63 delete ns x`)).toHaveLength(1);
+		expect(judge(`${set(65)}; $V64 delete ns x`)).toBeNull();
+	});
+});
+
 describe("naming a production project", () => {
 	it("finds a project by its id or its number", () => {
 		expect(namedProjects("--project acme-prod", PROJECTS)).toEqual([

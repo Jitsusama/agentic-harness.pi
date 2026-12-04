@@ -188,6 +188,47 @@ describe("a command that runs a script file", () => {
 		expect(JSON.stringify(result)).not.toContain("odd name");
 	});
 
+	// The round on #2759: with four files read, the refusal named the
+	// first three, and the one that held the delete went unsaid.
+	it("names the files the change was found in before the files only read", () => {
+		const findings = {
+			command: "bash a.sh; bash b.sh; bash c.sh; bash d.sh",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: [DELETE],
+			grave: [DELETE],
+			scripts: ["a.sh", "b.sh", "c.sh", "d.sh"],
+			unread: [],
+			graveIn: ["d.sh"],
+		};
+
+		expect(refusalLine(findings)).toContain(
+			"Not run: this, or a script file it runs (d.sh), deletes",
+		);
+		expect(refusalLine({ ...findings, graveIn: [] })).toContain(
+			"a script file it runs (a.sh, b.sh, c.sh and others), deletes",
+		);
+	});
+
+	it("shows the person twenty calls and counts the rest", () => {
+		const calls = Array.from({ length: 25 }, (_, at) => `${DELETE} vm-${at}`);
+		const findings = {
+			command: "bash many.sh",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: calls,
+			grave: calls,
+		};
+		const shown = explain(findings);
+
+		expect(shown).toContain("vm-19\n");
+		expect(shown).not.toContain("vm-20");
+		expect(shown).toContain("And 5 more, not shown.");
+		expect(explain({ ...findings, grave: calls.slice(0, 20) })).not.toContain(
+			"not shown",
+		);
+	});
+
 	it("names no more than three script files in a refusal", () => {
 		const parsed = guardian.parse(`${DELETE}; ${SEVENTEEN.join("; ")}`, here);
 		if (!parsed) throw new Error("nothing found");

@@ -13,7 +13,8 @@ const PROD: CloudJudgement = {
 const DELETE =
 	"gcloud compute instances delete cp-1 --project acme-prod --quiet";
 
-const BARE = "gcloud compute instances delete $1";
+// What bare.sh runs where it is handed `cp-1` as its first word.
+const BARE = "gcloud compute instances delete cp-1";
 
 /** What a program's script is said as, by what ran it and what it names. */
 const said = (by: string, names: string, path: string) =>
@@ -220,7 +221,10 @@ describe("the script file a command runs", () => {
 		["cd ops && bash there.sh", ["ops/there.sh", "there.sh"]],
 		["cd ops; ./there.sh", ["ops/there.sh", "./there.sh"]],
 		["pushd ops/ && bash ./there.sh", ["ops/there.sh", "./there.sh"]],
-		["cd ops && cd deep && bash x.sh", ["ops/deep/x.sh", "x.sh"]],
+		[
+			"cd ops && cd deep && bash x.sh",
+			["ops/deep/x.sh", "deep/x.sh", "ops/x.sh", "x.sh"],
+		],
 		["cd /srv/ops && bash there.sh", ["/srv/ops/there.sh", "there.sh"]],
 		["(cd ops && true); bash there.sh", ["ops/there.sh", "there.sh"]],
 		["cd ops && bash /srv/there.sh", ["/srv/there.sh"]],
@@ -246,19 +250,79 @@ describe("the script file a command runs", () => {
 		["cd $(pwd)/ops && bash there.sh", "a folder from a substitution"],
 		["cd - && bash there.sh", "the folder before"],
 		["cd && bash there.sh", "the home folder, by no word"],
-		["cd ops && popd && bash there.sh", "a folder gone back from"],
-		[
-			"cd ops && cd $X && cd deep && bash there.sh",
-			"a folder after one unknown",
-		],
 	])("is looked for only where the command began after `%s`: %s", (command) => {
 		expect(scriptsRun(command).map((run) => run.path)).toEqual(["there.sh"]);
 	});
 
-	it("says which folder each was looked for under", () => {
-		expect(scriptsRun("cd ops && bash there.sh")).toEqual([
-			{ path: "ops/there.sh", kind: "shell", by: "bash", folder: "ops" },
-			{ path: "there.sh", kind: "shell", by: "bash", folder: "" },
+	// The round on #2759: a change of folder that can't be read once
+	// dropped every folder known, so `cd ops; cd "$X"; cd ops` hid a file.
+	it.each([
+		[
+			"cd ops && popd && bash there.sh",
+			"a folder gone back from",
+			["ops/there.sh", "there.sh"],
+		],
+		[
+			'cd ops && cd "$X" && bash there.sh',
+			"a folder that can't be read",
+			["ops/there.sh", "there.sh"],
+		],
+		[
+			"cd ops && cd $X && cd deep && bash there.sh",
+			"one that can't be read, then another",
+			["ops/deep/there.sh", "deep/there.sh", "ops/there.sh", "there.sh"],
+		],
+		[
+			"(cd ops && true); cd deep; bash there.sh",
+			"one changed to within brackets, then another",
+			["ops/deep/there.sh", "deep/there.sh", "ops/there.sh", "there.sh"],
+		],
+	])(
+		"is still looked for under each folder known after `%s`: %s",
+		(command, _what, paths) => {
+			expect(scriptsRun(command).map((run) => run.path)).toEqual(paths);
+		},
+	);
+
+	it("is looked for under no more than eight folders, where the command began among them", () => {
+		const moves = Array.from({ length: 6 }, (_, at) => `cd d${at}`).join("; ");
+		const paths = scriptsRun(`${moves}; bash there.sh`).map((run) => run.path);
+
+		expect(paths).toHaveLength(8);
+		expect(paths).toContain("there.sh");
+		expect(paths).toContain("d0/d1/d2/d3/d4/d5/there.sh");
+	});
+
+	it("says which folder each was looked for under, and the words it was handed", () => {
+		expect(scriptsRun("cd ops && bash there.sh now 'and then'")).toEqual([
+			{
+				path: "ops/there.sh",
+				kind: "shell",
+				by: "bash",
+				args: ["now", "and then"],
+				folder: "ops",
+			},
+			{
+				path: "there.sh",
+				kind: "shell",
+				by: "bash",
+				args: ["now", "and then"],
+				folder: "",
+			},
+		]);
+	});
+
+	it("is found once for each set of words it is handed", () => {
+		expect(
+			scriptsRun("./kc.sh get ns; ./kc.sh delete ns x; ./kc.sh get ns"),
+		).toEqual([
+			{ path: "./kc.sh", kind: "named", args: ["get", "ns"], folder: "" },
+			{
+				path: "./kc.sh",
+				kind: "named",
+				args: ["delete", "ns", "x"],
+				folder: "",
+			},
 		]);
 	});
 });
@@ -423,21 +487,30 @@ describe("the limits on the script files read for one command", () => {
 		expect(found?.grave).toEqual([DELETE]);
 	});
 
-	it("looks for no more than sixty-four paths, fetched or not", () => {
+	it("looks for no more than a hundred and twenty-eight paths, fetched or not", () => {
 		const { fetched, found } = fetchedBy(
-			`${DELETE}; ${many(70)}`,
+			`${DELETE}; ${many(134)}`,
 			() => undefined,
 		);
 
-		expect(fetched).toHaveLength(64);
+		expect(fetched).toHaveLength(128);
 		expect(found?.unread).toEqual([
-			"s64.sh",
-			"s65.sh",
-			"s66.sh",
-			"s67.sh",
-			"s68.sh",
-			"s69.sh",
+			"s128.sh",
+			"s129.sh",
+			"s130.sh",
+			"s131.sh",
+			"s132.sh",
+			"s133.sh",
 		]);
+	});
+
+	it("counts a file run again with other words as another of the sixteen", () => {
+		const runs = Array.from({ length: 20 }, (_, at) => `bash list.sh a${at}`);
+		const { fetched, found } = fetchedBy(`${DELETE}; ${runs.join("; ")}`, read);
+
+		expect(fetched).toHaveLength(16);
+		expect(found?.scripts).toEqual(["list.sh"]);
+		expect(found?.unread).toEqual(["list.sh"]);
 	});
 
 	it("follows scripts no deeper than four, and says which it left", () => {

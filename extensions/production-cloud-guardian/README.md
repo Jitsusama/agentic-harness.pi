@@ -41,16 +41,23 @@ back ask first, and records the rest without stopping the work.
   with the file's text read as shell, and the scripts that file
   runs, four deep and sixteen in all, the command's own first. A
   relative path after a plain `cd DIR` is read under `DIR`, and
-  where the command started as well. A project named in the
-  command or in any file read holds for a bare call in them all.
+  under each folder the command may stand in by then, eight at
+  most, where it started always among them. A shell script is
+  read with the words it is handed in place of `"$@"`, `$*` and
+  `$1` to `$9`, so `./kc.sh delete ns x` is judged as the call
+  it makes. A variable set to a cloud program's call stands for
+  its words, and what a `trap` runs is read. A project named in
+  the command or in any file read holds for a bare call in them
+  all.
   A file handed to python, node, deno, bun, ruby or perl, or whose
   first line names one, can't be read as calls: where its text
   names gcloud, gsutil, bq, kubectl, helm, terraform, tofu or
   pulumi and production is named or pointed at, it is recorded,
   and asked about where the words after the program's name, read
   as a call, are what this guard asks about at a prompt. The panel
-  and the refusal name the files read, and the panel those left
-  unread past a limit.
+  and the refusal name the files read, those that hold what is
+  asked about first, and the panel those left unread past a limit.
+  The panel shows twenty calls and counts the rest.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -277,17 +284,24 @@ gets past. It also misses:
 
 - **Scripts it can't find:** a path with a variable or a
   substitution in it, but for a leading `$HOME` or `$PWD`; a
-  folder changed to other than by a plain `cd DIR`; a script
+  folder changed to other than by a plain `cd DIR`, or the ninth
+  a command may stand in; a script
   found by its bare name on `PATH`, or run through `uv run`,
   `npx` and the like; one fed on standard input, `bash < FILE`,
   or to a runner, `xargs bash FILE`; one on another machine,
   `ssh host bash FILE`; a file over 256 KB; a script past four
   deep or sixteen files, which passes unsaid where nothing else
   in the command is found.
-- **What a script is handed:** a script that runs a cloud
-  program with the words it was given, `exec kubectl "$@"` run
-  as `./kc.sh delete ns x`, that holds the program's name in a
-  variable, or that runs it from a `trap`, is read without them.
+- **What a script is handed:** the words are put where the
+  script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
+  else: a `shift`, a default as in `${1:-x}`, a word past the
+  ninth, or an array built from them is read without them. A
+  function's own `"$@"` is read as the script's, so a script
+  handed a grave word may be asked about for a call that never
+  takes it. A program's name held in a variable is followed
+  where it is set by a plain `NAME=words` earlier in the same
+  text, not where it is set after, read from the environment or
+  built up.
 - **Files that change:** a file is read when the command is
   judged and run after, so one the command fetches or writes and
   then runs, `curl -o x.sh URL && bash x.sh`, is judged as it

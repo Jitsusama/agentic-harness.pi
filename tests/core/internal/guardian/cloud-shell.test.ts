@@ -11,6 +11,27 @@ function spent(script: string, left = 1_000_000): number {
 	return left - budget.left;
 }
 
+/** The commands `script` runs, each as its words. */
+const commands = (script: string) =>
+	shellCommands(script).map((one) => one.words.map((w) => w.text).join(" "));
+
+describe("what a trap runs", () => {
+	it.each([
+		["trap 'gcloud projects delete x' EXIT", "gcloud projects delete x"],
+		["trap -- 'gcloud projects delete x' EXIT INT", "gcloud projects delete x"],
+		["trap cleanup EXIT", "cleanup"],
+	])("is read as a command: `%s`", (script, ran) => {
+		expect(commands(script)).toContain(ran);
+	});
+
+	it.each(["trap - EXIT", "trap -p", "trap '' INT", "trap"])(
+		"is nothing where the trap sets none: `%s`",
+		(script) => {
+			expect(commands(script)).toHaveLength(1);
+		},
+	);
+});
+
 describe("a reader's budget", () => {
 	it("is spent by a script's length, and again by each script within it", () => {
 		const plain = spent("gcloud compute instances list");

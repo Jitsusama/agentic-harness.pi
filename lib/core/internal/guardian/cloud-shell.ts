@@ -6,7 +6,7 @@
  * command a script runs, and only those. Commands inside `$( )`,
  * backticks and `( )` subshells run as surely as the rest, as do those
  * after a lone `&`, a line continued with a backslash, a script handed to
- * `bash -c`, `eval` or a shell's heredoc, a quoted command handed to a
+ * `bash -c`, `eval`, `trap` or a shell's heredoc, a quoted command handed to a
  * runner such as `watch` or to `gcloud compute ssh --command`, and every
  * quoted word, heredoc and here-string on a line that pipes into a shell,
  * as `cat <<EOF | bash` does. A quoted word or a heredoc fed to anything
@@ -168,6 +168,11 @@ function scriptsWithin(
 					.map((w) => w.text)
 					.join(" "),
 			);
+		}
+		// `trap 'script' EXIT` runs its first word when the signal comes.
+		if (name === "trap") {
+			const code = words.slice(at + 1).find((w) => w.text !== "--");
+			if (code && !code.text.startsWith("-")) read(code.text);
 		}
 		if (word.quoted && runner) read(word.text);
 		if (RUNNERS.has(name)) runner = true;
