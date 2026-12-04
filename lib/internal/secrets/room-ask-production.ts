@@ -507,17 +507,18 @@ const CHANGES = "its command would change a production project";
  * What is said ahead of the list's own words (room-ask-programs.ts)
  * of a command the list refuses, or nothing where the list's words
  * are the ones to say. A change to production the guard itself finds
- * is said as one, so a room that tried a production write is told so
- * and this machine's record shows it (HBZALA's ruling of 4 December).
- * And a shell handed anything but one plain command, or a word that
- * holds more for it to fill in than the secret, is told that: a
+ * is said as one, so a room that tried a production write is told
+ * so by the answer home sends (HBZALA's ruling of 4 December).
+ * And a shell handed anything but one plain command, a word that
+ * holds more for it to fill in than the secret, or the secret joined
+ * to a letter, is told that: a
  * shell is no listed program, and with one plain command it is let by
  * for the program that command runs.
  */
 export function saidAhead(
 	argv: readonly string[],
 	judged: CloudJudgement,
-	given = "SECRET",
+	given: string,
 ): string | undefined {
 	if (judgeProductionCloud(commandOf(argv), judged)) return CHANGES;
 	const line = lineUnread(argv, given);
@@ -550,7 +551,8 @@ export function saidAhead(
  * mention and no call. Until 5 December it was asked of every command
  * and sought those names in one the list refused anyway. A production
  * project is sought in every word. A shell's line that is no one
- * plain command never comes here: the list refuses its shell, and
+ * plain command never comes here: the list refuses its shell, or
+ * the line's first word where that is no program written out, and
  * `saidAhead` says why the line is unread.
  */
 export function reachesProduction(

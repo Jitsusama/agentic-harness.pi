@@ -3,8 +3,8 @@
  * address its command shows, and no other: curl is given no list or
  * range to make addresses of and no file's name to add to one, no
  * program a tab to take out of one or a space off its end, and curl
- * no data it joins into a name the command doesn't hold (the rounds on #2808
- * and HBZALA's measures on curl 8.23), httpie no word after its
+ * no data it joins into a name the command doesn't hold (the rounds
+ * on #2808 and HBZALA's measures on curl 8.23), httpie no word after its
  * address that reads as the address does (measured on httpie 3.2.4),
  * and wget no name before its host that holds a line's end (measured
  * on wget 1.25.0).
