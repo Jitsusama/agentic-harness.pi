@@ -60,7 +60,7 @@ describe("a question from an asker gone elsewhere", () => {
 		expect(sent[1]?.message.content).toMatch(/^Asked again: this question/);
 	});
 
-	it("is asked its last time once its asker is back, though answers to it were refused", async () => {
+	it("is asked again in full once its asker is back, though answers to it were refused", async () => {
 		goneFrom("room-a", "ZQ7K2M", 0);
 		const { sent, tools } = await start();
 		const question = asked();
@@ -87,6 +87,12 @@ describe("a question from an asker gone elsewhere", () => {
 		later();
 		await vi.waitFor(() => expect(sent).toHaveLength(4));
 		expect(sent[3]?.message.content).toMatch(/^Asked again: this question/);
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(5));
+		later();
+		// Time for several looks, none of which may ask it again.
+		await new Promise((done) => setTimeout(done, 100));
+		expect(sent, "asked no more").toHaveLength(5);
 	});
 
 	it("says once on screen that it holds a question back", async () => {
@@ -134,6 +140,32 @@ describe("a question from an asker gone elsewhere", () => {
 		later();
 
 		await vi.waitFor(() => expect(heldSaid(), "held again").toBe(2));
+	});
+
+	it("says on screen when it lets a once held question go past its last asking", async () => {
+		const notify = vi.fn();
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start(onScreen(notify));
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		await vi.waitFor(() =>
+			expect(String(notify.mock.calls.at(-1)?.[0])).toMatch(
+				/^Mesh: holding back/,
+			),
+		);
+		goneFrom("room-a", "ZQ7K2M", 0);
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(3));
+		later();
+
+		await vi.waitFor(() =>
+			expect(String(notify.mock.calls.at(-1)?.[0])).toMatch(/^Mesh: let go /),
+		);
 	});
 
 	it("says on screen when it lets a held question go at the hour", async () => {
