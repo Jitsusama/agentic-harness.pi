@@ -136,13 +136,17 @@ export function writeIfUnchanged(
 	text: string,
 ): boolean {
 	const folder = dirname(path);
-	const stats = lstatSync(folder, { throwIfNoEntry: false });
-	if (stats === undefined) {
+	try {
+		// Made, never looked for first: another writer of the record may
+		// make it between a look and the making (the round on #2739, C).
 		mkdirSync(folder);
-	} else if (!stats.isDirectory()) {
-		throw new Error(
-			`${ATTACHMENTS_FOLDER} beside the record is a link or no folder, so nothing is written through it`,
-		);
+	} catch (error) {
+		if (codeOf(error) !== "EEXIST") throw error;
+		if (!lstatSync(folder).isDirectory()) {
+			throw new Error(
+				`${ATTACHMENTS_FOLDER} beside the record is a link or no folder, so nothing is written through it`,
+			);
+		}
 	}
 	if (textNow(path) !== seen) return false;
 	atomicWriteFile(path, text);

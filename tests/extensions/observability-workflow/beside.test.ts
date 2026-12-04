@@ -17,13 +17,16 @@ import {
 	fromSays,
 	pastSays,
 } from "../../../extensions/observability-workflow/beside.ts";
+import { withFileLock } from "../../../lib/core/internal/file-lock.ts";
 import type { RunRecord } from "../../../lib/core/observability/types.ts";
 import type {
 	RunsView,
 	SharedRuns,
 } from "../../../lib/internal/carry/shared-runs.ts";
+import { quietFor } from "../../support/until.ts";
 
 const QUEST = "QEST-20261204-RUNS03";
+const OTHER = "QEST-20261204-RUNS04";
 const WRITTEN = "2026-12-04T09:00:00.000Z";
 const ZERO = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 /** What a reading that took all there was says it left out. */
@@ -199,14 +202,27 @@ describe("a session's runs, kept beside its quest's record", () => {
 			"a",
 			"c",
 		]);
+		// The round on #2739, D: one such run read as none reaching it.
 		expect(await room.unkept(ctx)).toBe(
-			"This machine's runs for this quest are not reaching its record, so its other machines don't see them: 1 of them is no run a file may hold.",
+			"Some of this machine's runs for this quest were left out of its record, where its other machines read them: 1 of those last recorded is no run a file may hold.",
 		);
 	});
 
-	// The same round, D: each row of a round took the lock and wrote the
-	// file anew.
-	it("write the rows recorded while a write is under way together", async () => {
+	it("tell a reader the same of a run a file can't hold that was recorded alone", async () => {
+		const room = besideAs("room-4");
+
+		await room.keep(run("not an id", "b"), ctx);
+
+		expect(await room.unkept(ctx)).toBe(
+			"Some of this machine's runs for this quest were left out of its record, where its other machines read them: none of those last recorded is a run a file may hold.",
+		);
+		expect(logged).toEqual([
+			"A run was not added to this quest's run table for its other machines: none of those last recorded is a run a file may hold.",
+		]);
+	});
+
+	/** A session's part as room-4 that counts the writes it makes. */
+	function counted(): { room: Beside; writes: () => number } {
 		let writes = 0;
 		const room = createBeside({
 			record: async () => ({ quest: QUEST, dir: questDir }),
@@ -217,6 +233,13 @@ describe("a session's runs, kept beside its quest's record", () => {
 				return join(root, "state", quest);
 			},
 		});
+		return { room, writes: () => writes };
+	}
+
+	// The round on #2737, D: each row of a round took the lock and wrote
+	// the file anew.
+	it("write a round's rows that end at once in one write", async () => {
+		const { room, writes } = counted();
 
 		await Promise.all(
 			["a", "b", "c", "d", "judge"].map((id) =>
@@ -224,10 +247,73 @@ describe("a session's runs, kept beside its quest's record", () => {
 			),
 		);
 
-		expect(writes).toBe(1);
+		expect(writes()).toBe(1);
 		expect(
 			(await besideAs("optimus").elsewhere(ctx))?.from[0]?.runs,
 		).toHaveLength(5);
+	});
+
+	// The round on #2739, E: the case above records nothing while a
+	// write is under way, which this one does.
+	it("write the rows recorded while a write is under way together, in the next", async () => {
+		const { room, writes } = counted();
+		mkdirSync(join(root, "state"), { recursive: true });
+
+		const kept = await withFileLock(join(root, "state", QUEST), async () => {
+			const first = room.keep(run("council-1", "a"), ctx);
+			// The lock is asked for again every 20 ms: five of those go by,
+			// and the first write waits on it.
+			await quietFor(20);
+			const rest = ["b", "c", "d", "judge"].map((id) =>
+				room.keep(run("council-1", id), ctx),
+			);
+			return { all: Promise.all([first, ...rest]) };
+		});
+		await kept.all;
+
+		expect(writes()).toBe(2);
+		expect(
+			(await besideAs("optimus").elsewhere(ctx))?.from[0]?.runs,
+		).toHaveLength(5);
+	});
+
+	// The same round, A: the quest was asked for as the write came, once
+	// for every run that waited.
+	it("go each to the quest its session was on as it was recorded", async () => {
+		const otherDir = join(root, OTHER);
+		mkdirSync(otherDir);
+		mkdirSync(join(root, "state"), { recursive: true });
+		let on = { quest: QUEST, dir: questDir };
+		const room = createBeside({
+			record: async () => on,
+			machine: () => "room-4",
+			log: (_dir, line) => logged.push(line),
+			lock: (quest) => join(root, "state", quest),
+		});
+		const reader = (quest: string, dir: string) =>
+			createBeside({
+				record: async () => ({ quest, dir }),
+				machine: () => "optimus",
+			}).elsewhere(ctx);
+
+		const kept = await withFileLock(join(root, "state", QUEST), async () => {
+			const first = room.keep(run("council-1", "a"), ctx);
+			await quietFor(20);
+			const second = room.keep(run("council-1", "b"), ctx);
+			on = { quest: OTHER, dir: otherDir };
+			const third = room.keep(run("council-2", "a"), ctx);
+			return { all: Promise.all([first, second, third]) };
+		});
+		await kept.all;
+
+		expect(
+			(await reader(QUEST, questDir))?.from[0]?.runs.map(
+				(row) => row.subagentId,
+			),
+		).toEqual(["a", "b"]);
+		expect(
+			(await reader(OTHER, otherDir))?.from[0]?.runs.map((row) => row.runId),
+		).toEqual(["council-2"]);
 	});
 
 	it("fail nothing where the record can't be found", async () => {

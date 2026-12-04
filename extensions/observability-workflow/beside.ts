@@ -15,7 +15,11 @@
  *
  * Runs recorded while a write is under way go in the next write
  * together, so a round's rows ending at once cost one or two writes of
- * the file and not one each (the same round, D).
+ * the file and not one each (the same round, D). Each goes to the
+ * quest its session was on as it was recorded: until 4 December the
+ * quest was asked for as the write came, once for all that waited, so
+ * a run recorded before its session took up another quest went to
+ * that one's table (the round on #2739, A).
  *
  * Another machine's runs are said as what its file says, apart from
  * this machine's own and in none of its totals: the file was written
@@ -114,11 +118,28 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 			));
 	/** What each quest's log was last told, to tell it once. */
 	const told = new Map<string, string>();
-	/** Why each quest's runs didn't reach its record, at the last write. */
+	/** What a reader is told of each quest's runs the last write left out. */
 	const failing = new Map<string, string>();
-	/** The runs recorded since the last write began. */
-	const waiting: RunRecord[] = [];
+	/**
+	 * The runs recorded since the last write began, each with the quest
+	 * its session was on as it was recorded.
+	 */
+	const waiting: {
+		readonly run: RunRecord;
+		readonly at: Promise<QuestRecord | undefined>;
+	}[] = [];
 	let keeping: Promise<void> = Promise.resolve();
+
+	/** The quest a session is on now; none where it can't be found. */
+	const questOf = (ctx: ExtensionContext): Promise<QuestRecord | undefined> => {
+		const none = (): undefined => undefined;
+		try {
+			return record(ctx).catch(none);
+		} catch {
+			// No record to speak of: the run is kept in no quest's table.
+			return Promise.resolve(undefined);
+		}
+	};
 
 	const tell = (at: QuestRecord, line: string | undefined): void => {
 		if (line === undefined) {
@@ -134,12 +155,11 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 		}
 	};
 
-	/** Writes every run waiting, in one write, for the session's quest. */
-	const keepWaiting = async (ctx: ExtensionContext): Promise<void> => {
-		const runs = waiting.splice(0);
-		if (runs.length === 0) return;
-		const at = await record(ctx);
-		if (at === undefined) return;
+	/** Writes `runs` to the table of the quest at `at`, in one write. */
+	const keepFor = async (
+		at: QuestRecord,
+		runs: readonly RunRecord[],
+	): Promise<void> => {
 		let kept: Kept;
 		try {
 			kept = await keepRuns({
@@ -152,35 +172,43 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 		} catch (error) {
 			const said = error instanceof Error ? error.message : String(error);
 			const why = said.trim().replace(/\s+/g, " ").slice(0, 300);
-			failing.set(at.quest, why);
+			failing.set(at.quest, noneReach(why));
 			tell(at, `${UNKEPT}: ${why}.`);
 			return;
 		}
 		const why = whyUnkept(kept);
 		if (why === undefined) failing.delete(at.quest);
-		else failing.set(at.quest, why);
+		else failing.set(at.quest, wrote(kept) ? someLeftOut(why) : noneReach(why));
 		tell(at, keptSays(kept));
+	};
+
+	/** Writes every run waiting, each quest's in one write of its table. */
+	const keepWaiting = async (): Promise<void> => {
+		const quests = new Map<string, { at: QuestRecord; runs: RunRecord[] }>();
+		for (const { run, at } of waiting.splice(0)) {
+			const found = await at;
+			if (found === undefined) continue;
+			const quest = quests.get(found.quest) ?? { at: found, runs: [] };
+			quest.runs.push(run);
+			quests.set(found.quest, quest);
+		}
+		for (const { at, runs } of quests.values()) await keepFor(at, runs);
 	};
 
 	return {
 		keep(run, ctx) {
 			if (ctx === null) return Promise.resolve();
-			waiting.push(run);
-			keeping = keeping
-				.then(() => keepWaiting(ctx))
-				.catch(() => {
-					// Telemetry: a run that didn't reach the record is still in
-					// this machine's own table, and no run waits on it.
-				});
+			waiting.push({ run, at: questOf(ctx) });
+			keeping = keeping.then(keepWaiting).catch(() => {
+				// Telemetry: a run that didn't reach the record is still in
+				// this machine's own table, and no run waits on it.
+			});
 			return keeping;
 		},
 		async unkept(ctx) {
 			try {
 				const at = await record(ctx);
-				const why = at === undefined ? undefined : failing.get(at.quest);
-				return why === undefined
-					? undefined
-					: `This machine's runs for this quest are not reaching its record, so its other machines don't see them: ${why}.`;
+				return at === undefined ? undefined : failing.get(at.quest);
 			} catch {
 				// No record to speak of: nothing was kept, and nothing failed.
 				return undefined;
@@ -207,9 +235,30 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 const UNKEPT =
 	"A run was not added to this quest's run table for its other machines";
 
+/** Whether the record was sound, whatever the runs were. */
+function wrote(kept: Kept): boolean {
+	return kept.kind === "written" || kept.kind === "unheld";
+}
+
+/** What a reader is told where no run reaches the record. */
+function noneReach(why: string): string {
+	return `This machine's runs for this quest are not reaching its record, so its other machines don't see them: ${why}.`;
+}
+
+/**
+ * What a reader is told where the record took what it was given and
+ * some runs were no rows for it. Until 4 December one such run read as
+ * none reaching the record (the round on #2739, D).
+ */
+function someLeftOut(why: string): string {
+	return `Some of this machine's runs for this quest were left out of its record, where its other machines read them: ${why}.`;
+}
+
 /** Why runs didn't reach the record: undefined where every one did. */
 function whyUnkept(kept: Kept): string | undefined {
 	switch (kept.kind) {
+		case "unheld":
+			return "none of those last recorded is a run a file may hold";
 		case "behind":
 			return "other sessions of the quest wrote the table each time this one looked";
 		case "unwritable":
@@ -219,7 +268,7 @@ function whyUnkept(kept: Kept): string | undefined {
 		default:
 			return kept.unheld === 0
 				? undefined
-				: `${kept.unheld} of them ${kept.unheld === 1 ? "is" : "are"} no run a file may hold`;
+				: `${kept.unheld} of those last recorded ${kept.unheld === 1 ? "is" : "are"} no run a file may hold`;
 	}
 }
 

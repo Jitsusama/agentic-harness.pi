@@ -97,12 +97,14 @@ export default function observabilityWorkflow(pi: ExtensionAPI) {
 				// working. Without this, fan-out could not be traced to the
 				// work that caused it.
 				const stamped = { ...record, ...whereFrom(ctxRef) };
-				const session = ctxRef;
+				// Asked for its quest now, not once this machine's table has
+				// it: the session may be on another quest by then.
+				const kept = beside.keep(stamped, ctxRef);
 				const write = (
 					store?.recordRun(stamped).catch(() => {
 						// Best-effort telemetry: never disturb the run.
 					}) ?? Promise.resolve()
-				).then(() => beside.keep(stamped, session));
+				).then(() => kept);
 				pendingWrites.add(write);
 				void write.finally(() => pendingWrites.delete(write));
 			});
