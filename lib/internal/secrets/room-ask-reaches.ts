@@ -125,10 +125,21 @@ const ABOVE_WHOLE: readonly string[] = [
 ];
 
 /**
+ * The same people and groups by the older address Google still
+ * answers at (HBZALA's probe of #2804).
+ */
+const ABOVE_BY_PATH: readonly (readonly [string, RegExp])[] = [
+	["www.googleapis.com", /^(?:\/|\.\/)*(?:batch\/+)?admin(?:\/|$)/i],
+];
+
+/**
  * How a path ends where Google reads with a POST: who may reach a
  * thing, and what the caller may do to it.
  */
 const READS_BY_POST = /:(?:getIamPolicy|testIamPermissions)$/;
+
+/** A space or a control character, which no address Google reads holds: such a path is read as no read. */
+const NO_ADDRESS = /[\s\p{Cc}]/u;
 
 /**
  * Those of them that keep objects, whose names are whatever a person
@@ -148,6 +159,14 @@ const KEEPS_OBJECTS: readonly string[] = [
  */
 const NAMES_ABOVE =
 	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
+
+/**
+ * The rules compute keeps for an organization or a folder, which its
+ * address names by a number alone (HBZALA's probe of #2804); a
+ * project's own are under `projects/`.
+ */
+const RULES_ABOVE =
+	/(?:^|\/)locations\/global\/(?:firewallPolicies|securityPolicies)(?:[/:?#]|$)/i;
 
 /** Where a path goes on to name one project, and what follows is that project's. */
 const IN_A_PROJECT = /\/projects\/[^/?#]/i;
@@ -240,10 +259,19 @@ function namesAbove(address: string): boolean {
 			return false;
 		}
 		const named = unescaped(parts?.[2] ?? "");
-		if (READS_BY_POST.test(named.replace(/[?#].*$/s, ""))) return false;
+		const path = named.replace(/[?#].*$/s, "");
+		if (READS_BY_POST.test(path) && !NO_ADDRESS.test(path)) return false;
 		if (isAmong(host, ABOVE_WHOLE)) return true;
+		if (
+			ABOVE_BY_PATH.some(
+				([at, begins]) => isAmong(host, [at]) && begins.test(path),
+			)
+		) {
+			return true;
+		}
 		const within = IN_A_PROJECT.exec(named);
-		return NAMES_ABOVE.test(within ? named.slice(0, within.index) : named);
+		const before = within ? named.slice(0, within.index) : named;
+		return NAMES_ABOVE.test(before) || RULES_ABOVE.test(before);
 	});
 }
 

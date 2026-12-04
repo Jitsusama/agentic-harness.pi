@@ -88,7 +88,32 @@ describe("what a room may have a fetching program send above the project", () =>
 		[
 			"https://admin.googleapis.com/admin/directory/v1/customer/c/roleassignments",
 		],
-		// A read by POST is one only where the path ends in it.
+		// The same people and groups by Google's older address.
+		["https://www.googleapis.com/admin/directory/v1/groups"],
+		["https://WWW.googleapis.com//ADMIN/directory/v1/users/u"],
+		["https://www.googleapis.com/./admin/directory/v1/groups"],
+		["https://www.googleapis.com/%61dmin/reports/v1/x"],
+		["https://www.googleapis.com/batch/admin/directory_v1"],
+		// The rules compute keeps for an organization or a folder,
+		// which its address names by a number alone.
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1/addRule",
+		],
+		[
+			"https://compute.googleapis.com/compute/beta/locations/global/securityPolicies/1/addRule",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies?parentId=folders/1",
+		],
+		// A read by POST is one only where the path ends in it, and
+		// holds nothing no address of Google's does.
+		[`${RESOURCES}/organizations/1 :getIamPolicy`],
+		[`${RESOURCES}/organizations/1%20:getIamPolicy`],
+		[`${RESOURCES}/organizations/1%09:getIamPolicy`],
+		[`${RESOURCES}/organizations/1%00:testIamPermissions`],
 		[`${RESOURCES}/organizations/1:setIamPolicy?x=:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy#:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy%23:getIamPolicy`],
@@ -190,6 +215,21 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 		],
 		[["curl", "https://admin.googleapis.com/admin/directory/v1/groups"]],
+		[["curl", "https://www.googleapis.com/admin/directory/v1/groups"]],
+		[
+			[
+				"curl",
+				"-X",
+				"POST",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1:getIamPolicy",
+			],
+		],
+		[
+			[
+				"curl",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+			],
+		],
 		// A read of what stands above, however it is written.
 		[["curl", FOLDER]],
 		[["curl", "-X", "GET", FOLDER]],
@@ -239,6 +279,26 @@ describe("what a room may have a fetching program send above the project", () =>
 				"https://storage.googleapis.com/storage/v1/b/x/folders",
 			],
 		],
+		// A project's own rules, and what else the older address serves.
+		[
+			[
+				"curl",
+				"-X",
+				"DELETE",
+				"https://compute.googleapis.com/compute/v1/projects/dev-x/global/firewallPolicies/p",
+			],
+		],
+		[["curl", "-d", "{}", "https://www.googleapis.com/administer/x"]],
+		[["curl", "-d", "{}", "https://run.googleapis.com/admin/v1/x"]],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://example.googleapis.com/v1/projects/dev-x/locations/global/firewallPolicies/p",
+			],
+		],
+		[["curl", "-d", "{}", "https://www.googleapis.com/storage/v1/b/x/o"]],
 		// A word that holds the name is not the name.
 		[["curl", "-d", "{}", "https://run.googleapis.com/v2/myfolders/x"]],
 		// Another host's organizations are no part of Google's cloud.

@@ -286,14 +286,114 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"],
 			"--log-filter=folders/1/x",
 		],
+		// Named by its whole address, which gcloud takes too.
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+			],
+			"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"HTTPS://logging.googleapis.com/v2/folders/1/sinks/s",
+			],
+			"HTTPS://logging.googleapis.com/v2/folders/1/sinks/s",
+		],
+		// Only a role is let by as --role's value, and only there.
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=folders/1/roles/r",
+			],
+			"--role=folders/1/roles/r",
+		],
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=organizations/1/roles/r/x",
+			],
+			"--role=organizations/1/roles/r/x",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "organizations/1/roles/r"],
+			"organizations/1/roles/r",
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=organizations/1/roles/r",
+			],
+			"--description=organizations/1/roles/r",
+		],
+		// A row's reads are no cover for the group's other words.
+		[
+			[
+				"gcloud",
+				"scc",
+				"findings",
+				"update-marks",
+				"organizations/1/sources/2/findings/3",
+			],
+			"organizations/1/sources/2/findings/3",
+		],
+		// A file of the room's own named so is written with ./ first.
+		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
 	])(
 		"is refused where %j names what stands over every project and is no read",
 		async (argv, word) => {
 			expect(await refusal(argv)).toContain(
-				`its command names ${word} in a call of gcloud's that is no read, and a write there ${ABOVE}`,
+				`its command names ${word} in a call of gcloud's that is no read, and a write there ${ABOVE}; a file of that name is written with ./ before it`,
 			);
 		},
 	);
+
+	it("refuses an organization's rules, which their address names by a number", async () => {
+		const argv = [
+			"gcloud",
+			"compute",
+			"network-firewall-policies",
+			"delete",
+			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+		];
+		expect(await refusal(argv)).toContain(
+			`in a call of gcloud's that is no read, and a write there ${ABOVE}`,
+		);
+	});
+
+	it("says an organization's role written apart from --role is an option apart", async () => {
+		const argv = [
+			"gcloud",
+			"projects",
+			"add-iam-policy-binding",
+			"dev-x",
+			"--member=user:a@b.c",
+			"--role",
+			"organizations/1/roles/r",
+		];
+		expect(await refusal(argv)).toContain(
+			"its command writes an option apart from its value in gcloud's call",
+		);
+	});
 
 	it.each([
 		[["gcloud", "logging", "sinks", "describe", "organizations/1/sinks/s"]],
@@ -311,6 +411,62 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "storage", "cp", "x.txt", "gs://bucket/folders/y"]],
 		[["gcloud", "storage", "rm", "gs://bucket/organizations/1"]],
 		[["gcloud", "logging", "sinks", "delete", "projects/dev-x/sinks/folders"]],
+		// An organization's own role, granted on one project.
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=organizations/123/roles/r",
+			],
+		],
+		// Reads the guard takes for none, which a row holds to a read.
+		[["gcloud", "scc", "findings", "group", "organizations/1", "--filter=x"]],
+		[["gcloud", "scc", "assets", "group", "organizations/1"]],
+		[["gcloud", "beta", "scc", "findings", "group", "folders/1"]],
+		[
+			[
+				"gcloud",
+				"scc",
+				"findings",
+				"list-marks",
+				"organizations/1/sources/2/findings/3",
+			],
+		],
+		[["gcloud", "scc", "muteconfigs", "get", "organizations/1/muteConfigs/m"]],
+		// A whole address that names a project first, or is read.
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"https://logging.googleapis.com/v2/projects/dev-x/sinks/folders/s",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"compute",
+				"network-firewall-policies",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/projects/dev-x/global/firewallPolicies/p",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"describe",
+				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+			],
+		],
+		// A file of the room's own, written so.
+		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
+		[["gcloud", "builds", "submit", "--source=./organizations/x"]],
 	])(
 		"is let by where %j reads what stands above, or names a project's own thing",
 		async (argv) => {

@@ -10,6 +10,7 @@ import {
 	OPENS,
 	RUNS,
 	SETS_UP,
+	verbsOf,
 } from "./room-ask-held.ts";
 import type { Listed } from "./room-ask-listed.ts";
 
@@ -38,10 +39,64 @@ const MODULE_READS = [
  * organization, a folder or a billing account at the start of a
  * thing's name, bare or as an address (`//host/organizations/1`).
  * One further in (`gs://bucket/folders/x`, `projects/x/…/folders/y`)
- * is a name someone gave a thing of a project's.
+ * is a name someone gave a thing of a project's. A file or a folder
+ * of the room's own named so is written with `./` before it, as the
+ * refusal says.
  */
 const NAMED_ABOVE =
 	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:organizations|folders|billingAccounts)\/[^/]/i;
+
+/** A thing's name written as its whole address, which gcloud takes too: what follows the host. */
+const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/i;
+
+/**
+ * How an address's path names what stands over every project: the
+ * three above, and the rules compute keeps for an organization or a
+ * folder, which its address names by a number alone.
+ */
+const ADDRESS_ABOVE =
+	/\/(?:(?:organizations|folders|billingAccounts)\/[^/]|locations\/global\/(?:firewallPolicies|securityPolicies)(?:\/|$))/i;
+
+/** Where an address goes on to name one project, and what follows is that project's. */
+const IN_A_PROJECT = /\/projects\/[^/]/i;
+
+/**
+ * A role an organization made for itself. Granted on one project
+ * with `--role`, it changes that project alone (HBZALA's probe of
+ * #2804).
+ */
+const ORGANIZATION_ROLE = /^organizations\/[^/]+\/roles\/[^/]+$/i;
+
+/** Whether `name`, a word or an option's value, names what stands over every project. */
+function isAbove(name: string): boolean {
+	const path = ADDRESS.exec(name)?.[1];
+	if (path === undefined) return NAMED_ABOVE.test(name);
+	const within = IN_A_PROJECT.exec(path);
+	return ADDRESS_ABOVE.test(within ? path.slice(0, within.index) : path);
+}
+
+/**
+ * Whether a row below holds the call to a word that reads what
+ * stands over every project: the row that begins deepest into its
+ * words, and a word it lets by. Such a call is read by the row, which
+ * knows reads the guard takes for none (`scc findings group`).
+ */
+function isReadByARow(words: readonly string[]): boolean {
+	const verbs = verbsOf(
+		"gcloud",
+		words.filter((word) => !word.startsWith("-")),
+	);
+	const [deepest] = (GCLOUD.held ?? [])
+		.filter(
+			(held) =>
+				held.why === ABOVE &&
+				held.only !== undefined &&
+				held.at.every((word, at) => verbs[at] === word),
+		)
+		.sort((one, other) => other.at.length - one.at.length);
+	const next = verbs[deepest?.at.length ?? 0];
+	return next !== undefined && deepest?.only?.includes(next) === true;
+}
 
 /**
  * The word of a gcloud call that names what stands over every
@@ -50,15 +105,20 @@ const NAMED_ABOVE =
  * is the production reading's to say (room-ask-production.ts): a
  * group the rows here don't hold may write there too
  * (`network-security security-profiles delete organizations/1/…`).
+ * Nothing is named by a call a row here holds to a read, nor by the
+ * role `--role` grants.
  */
 export function namedAbove(call: readonly string[]): string | undefined {
 	const [program, ...words] = call;
-	if (program !== "gcloud") return undefined;
-	return words.find((word) =>
-		NAMED_ABOVE.test(
-			word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word,
-		),
-	);
+	if (program !== "gcloud" || isReadByARow(words)) return undefined;
+	return words.find((word, at) => {
+		const option = word.startsWith("-");
+		const name = option ? word.slice(word.indexOf("=") + 1) : word;
+		const granted = option
+			? word.startsWith("--role=")
+			: words[at - 1] === "--role";
+		return isAbove(name) && !(granted && ORGANIZATION_ROLE.test(name));
+	});
 }
 
 /**
