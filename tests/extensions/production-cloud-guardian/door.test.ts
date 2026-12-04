@@ -493,6 +493,8 @@ describe("a grave call a caller spells another way", () => {
 		"bq --project_id=acme-prod query EXECUTE IMMEDIATE x",
 		"bq --project_id=acme-prod query GRANT `roles/bigquery.dataViewer` ON SCHEMA ds TO 'user:a@b.c'",
 		"gcloud firestore bulk-delete --collection-ids=users --project=acme-prod",
+		"kubectl --match-server-version delete pod a --context=gke_acme-prod_us_c",
+		"bq --project_id=acme-prod query DELETE `ds.a--b` WHERE true",
 		"gcloud billing projects unlink acme-prod --project=acme-prod",
 		"gcloud compute instance-groups managed delete-instances search-api --instances=a --project=acme-prod",
 		"gsutil hmac create -p acme-prod sa@acme-prod.iam.gserviceaccount.com",
@@ -509,6 +511,9 @@ describe("a grave call a caller spells another way", () => {
 			"gcloud dataflow jobs drain job-1 get-x --project=acme-prod",
 			"gcloud run services update-traffic search-api --to-latest --project=acme-prod",
 			"gsutil mb -pacme-prod gs://x",
+			"gcloud run deploy account-delete --image=i --project=acme-prod",
+			"gcloud pubsub topics publish nightly-delete --message=x --project=acme-prod",
+			"gcloud compute ssh h --project=acme-prod --command 'docker run --cap-drop ALL img'",
 		]) {
 			expect(outcome(call), call).toBe("recorded");
 		}

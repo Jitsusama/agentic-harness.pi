@@ -217,6 +217,9 @@ describe("which changes are grave", () => {
 			"gcloud sql users set-password u --instance i --project acme-prod",
 			"gcloud run deploy api --allow-unauthenticated --project acme-prod",
 			`http delete ${base}/zones/z/instances/a`,
+			`http --check-status DELETE ${base}/zones/z/instances/a`,
+			`xh --follow delete ${base}/zones/z/instances/a`,
+			"kubectl --match-server-version delete pod a --context gke_acme-prod_us_c",
 			"bq -q rm -f acme-prod:ds.t",
 			"kubectl --insecure-skip-tls-verify --context gke_acme-prod_us_c delete pod a",
 			"bq query --project_id acme-prod 'DELETE ds.t WHERE true'",
@@ -279,6 +282,8 @@ describe("calls over HTTP", () => {
 			`wget -qO- ${base}/zones`,
 			`http ${base}/zones`,
 			`xh GET ${base}/zones name==a`,
+			`http --check-status GET ${base}/zones`,
+			`http --follow ${base}/zones`,
 		]) {
 			expect(judge(command), command).toBeNull();
 		}
@@ -294,6 +299,9 @@ describe("calls over HTTP", () => {
 			`wget --post-data=x ${base}/zones/z/instances`,
 			`wget --method=DELETE ${base}/zones/z/instances/a`,
 			`http DELETE ${base}/zones/z/instances/a`,
+			`http --offline PUT ${base}/zones/z/instances/a`,
+			`xh --follow POST ${base}/zones/z/instances/a/stop`,
+			`http --check-status --download patch ${base}/zones/z/instances/a`,
 			`http ${base}/zones/z/instances name=a`,
 			`xh ${base}/zones/z/instances config:='{}'`,
 			`echo '{}' | http ${base}/zones/z/instances`,

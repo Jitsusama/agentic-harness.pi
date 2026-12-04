@@ -249,6 +249,39 @@ describe("a call that acts on more than its words", () => {
 		});
 	});
 
+	it("runs a query of many lines to production, its flags read many ways", () => {
+		const branches = Array.from(
+			{ length: 40 },
+			(_, i) => `  WHEN a = ${i} THEN 'x' -- which`,
+		);
+		const call = [
+			..."bq query --nouse_legacy_sql --destination_table ds.daily".split(" "),
+			..."--replace --max_rows 0 --label job:nightly".split(" "),
+			`-- daily\nSELECT CASE\n${branches.join("\n")}\nEND FROM ds.t`,
+			"--project_id=acme-prod",
+		];
+		expect(doorVerdict(call, list, {})).toMatchObject({
+			run: true,
+			call: "bq query",
+		});
+	});
+
+	it("runs a long change to production whose body is set out on lines", () => {
+		const rows = Array.from({ length: 300 }, () => "delete it");
+		const call = [
+			..."gcloud scheduler jobs create http tick --schedule x".split(" "),
+			..."--uri u --http-method POST --time-zone UTC".split(" "),
+			..."--attempt-deadline 30s --location l --description d".split(" "),
+			"--message-body",
+			JSON.stringify({ rows }, null, 2),
+			"--project=acme-prod",
+		];
+		expect(doorVerdict(call, list, {})).toMatchObject({
+			run: true,
+			call: "gcloud scheduler jobs create http",
+		});
+	});
+
 	it("answers soon for kubectl named over and over before one long word", () => {
 		const { answer, took } = timed(
 			[

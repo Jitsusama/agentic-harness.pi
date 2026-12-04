@@ -36,7 +36,7 @@ import {
 	doorVerdict,
 	keepInRecord,
 	recordedLine,
-	recordTakesLines,
+	recordRefuses,
 } from "../extensions/production-cloud-guardian/door.ts";
 import { readCloudAmbient } from "../lib/core/internal/guardian/cloud-ambient.ts";
 
@@ -59,10 +59,11 @@ function judged(words: readonly string[]): Answer {
 	if ("wrong" in asked) {
 		return { status: UNJUDGED, stderr: `pi-cloud-judge: ${asked.wrong}` };
 	}
-	if (!recordTakesLines(asked.record)) {
+	const closed = recordRefuses(asked.record);
+	if (closed !== undefined) {
 		return {
 			status: UNJUDGED,
-			stderr: `Not run: the record at ${asked.record} can't be written, so no cloud call passes here.`,
+			stderr: `Not run: the record at ${asked.record} can't be opened to read its end and add a line (${closed}), so no cloud call passes here.`,
 		};
 	}
 	const verdict = doorVerdict(asked.argv, asked.list, readCloudAmbient());

@@ -569,14 +569,18 @@ export function doorFailureLine(
 	});
 }
 
-/** Whether lines can be added to the record at `path`. */
-export function recordTakesLines(path: string): boolean {
+/**
+ * Why no line can be added to the record at `path`, as the system's
+ * code for it, or nothing where one can.
+ */
+export function recordRefuses(path: string): string | undefined {
 	try {
 		// Opened as a line is added, which reads the record's end first.
 		closeSync(openSync(path, "a+"));
-		return true;
-	} catch {
-		return false;
+		return undefined;
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		return typeof code === "string" ? code : "unknown";
 	}
 }
 

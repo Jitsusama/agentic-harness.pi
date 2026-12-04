@@ -13,6 +13,9 @@ describe("SQL that deletes or grants", () => {
 		"ALTER TABLE ds.t DROP CONSTRAINT k",
 		"ALTER TABLE ds.t# which\n DROP CONSTRAINT k",
 		"ALTER TABLE ds.t/**/DROP COLUMN c",
+		"DELETE `ds.a--b` WHERE true",
+		"ALTER TABLE `ds.a#b` DROP COLUMN c",
+		"DROP ALL ROW ACCESS POLICIES ON ds.t",
 		'GRANT `roles/x` ON TABLE ds.t TO "user:a@b.c"',
 		"EXECUTE IMMEDIATE x",
 	])("is found: %s", (text) => {
@@ -25,6 +28,7 @@ describe("SQL that deletes or grants", () => {
 		"DROP/* TABLE ds.t",
 		"DROPTABLE",
 		"SELECT dropped, tables FROM ds.t",
+		"docker run --cap-drop ALL img",
 	])("isn't found where none is: %s", (text) => {
 		expect(isGraveSql(text), text).toBe(false);
 	});
@@ -76,26 +80,45 @@ describe("SQL that deletes or grants", () => {
 	});
 
 	it.each([
-		["a start and no comment", "gcloud scheduler jobs create http j", 237],
-		["a start and three lines", "DROP\n\n\nx", 2610],
-		["a start and two comments closed", "DROP */ */", 1812],
+		["a start and no comment", "gcloud scheduler jobs create http j", 71],
+		["a start and lines that close no comment", "DROP\n\n\nx", 32],
+		["a start and a comment past the words it reads", "DROP a b c -- g\n", 44],
+		["a start beside a comment", "DROP -- g\nx", 47],
+		["a start beside a comment never closed", "DROP -- g", 37],
 		[
-			"a start and more lines than a gap reads",
-			`DROP${"\n".repeat(25)}`,
-			16_231,
+			"a start beside a comment closed too far on",
+			`DROP --${"g".repeat(210)}\nx y`,
+			1085,
 		],
-		["two starts", "DROP\nDROP", 2013],
-		["a start that follows a `THEN`", "THEN DELETE", 415],
-		["a revoke", "REVOKE a ON b\n", 1617],
+		["a start beside comments in blocks", "DROP/**//**//**/x", 77],
 		[
-			"a grant and two places its object may follow",
-			"GRANT a ON b ON c\n",
-			2022,
+			"a start beside a word longer than a name",
+			`DROP ${"x".repeat(300)}`,
+			1517,
 		],
 		[
-			"a grant and more such places than it reaches",
-			`GRANT${" ON".repeat(70)}\n`,
-			27_884,
+			"a start and more comments than its gaps read",
+			`DROP${" -- g\n".repeat(70)}`,
+			1876,
+		],
+		["two starts", "DROP x\nDROP # y\n", 100],
+		["a start that follows a `THEN`", "THEN DELETE", 55],
+		[
+			"a query of many lines and no comment",
+			`SELECT CASE a\n${"WHEN 1 THEN 'x'\n".repeat(25)}END`,
+			1609,
+		],
+		["a revoke", "REVOKE a ON b\n", 249],
+		["a revoke beside a comment", "REVOKE a ON b # c\n", 253],
+		[
+			"a grant and a comment after one place its object may follow",
+			"GRANT a ON # d\nb ON c",
+			291,
+		],
+		[
+			"a grant, a comment and more such places than it reaches",
+			`GRANT${" ON".repeat(70)} # d\n`,
+			1182,
 		],
 	])(
 		"is paid for by what %s could cost, before it is read",
@@ -106,7 +129,7 @@ describe("SQL that deletes or grants", () => {
 
 	it("costs a text of grants within comments more than a door reads", () => {
 		expect(() =>
-			isGraveSql("#GRANT a ON\n".repeat(100), { left: 6_000_000 }),
+			isGraveSql("#GRANT a ON\n".repeat(400), { left: 6_000_000 }),
 		).toThrow(ReadBudgetSpent);
 	});
 });

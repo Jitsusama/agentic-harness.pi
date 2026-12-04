@@ -119,7 +119,7 @@ const GCLOUD_WRITE =
  * `service-accounts sign-blob`.
  */
 const GCLOUD_GRAVE =
-	/^(delete|delete-.+|.+-delete|remove|remove-.+|destroy|purge|rm|unlink|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
+	/^(delete|delete-.+|bulk-delete|remove|remove-.+|destroy|purge|rm|unlink|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
 
 /**
  * gcloud's words that put a change among identities and keys, where any
@@ -619,7 +619,10 @@ function isKubeGrave(
 	path: readonly string[],
 	words: readonly string[],
 ): boolean {
-	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
+	// A flag that stands alone, read as holding the verb, would hide it.
+	const first = words.find((w) => w === "--" || !w.startsWith("-")) ?? "";
+	if ([path[0] ?? "", first].some((w) => /^(delete|drain)$/.test(w)))
+		return true;
 	if (path[0] === "auth" && path[1] === "reconcile") return true;
 	if (path[0] === "certificate" && path[1] !== "deny") return true;
 	if (path[0] === "create" && path[1] === "token") return true;
@@ -771,27 +774,25 @@ function isWgetRead(words: readonly string[]): boolean {
 	return /^(GET|HEAD)$/i.test(method ?? "");
 }
 
+/** httpie's flags that stand alone, of those that come before a method. */
+const HTTPIE_BARE = new Set(
+	"-f --form -j --json -I --ignore-stdin -v --verbose".split(" "),
+);
+
+/** A method that changes what it is sent to, wherever a call says it. */
+const HTTP_CHANGES = /^(POST|PUT|PATCH|DELETE)$/i;
+
 /**
  * An httpie or xh read: its method, said or implied, is GET, HEAD or
  * OPTIONS. Data items (`k=v`, `k:=json`, `k@file`), `--raw` or a pipe
  * feeding it imply a POST.
  */
 function isHttpieRead(call: CloudCall): boolean {
-	const path = positionals(
-		call.words,
-		new Set([
-			"-f",
-			"--form",
-			"-j",
-			"--json",
-			"-I",
-			"--ignore-stdin",
-			"-v",
-			"--verbose",
-		]),
-	);
-	const said = /^[A-Za-z]+$/.test(path[0] ?? "") ? path[0] : undefined;
-	const items = path.slice(said === undefined ? 1 : 2);
+	const path = positionals(call.words, HTTPIE_BARE);
+	const first = /^[A-Za-z]+$/.test(path[0] ?? "") ? path[0] : undefined;
+	// A flag that stands alone, read as holding the method, would hide it.
+	const said = call.words.find((w) => HTTP_CHANGES.test(w)) ?? first;
+	const items = path.slice(first === undefined ? 1 : 2);
 	const data =
 		items.some((item) => /^[^\s:=@]+(?:=(?!=)|:=|@)/.test(item)) ||
 		call.words.some((w) => /^--raw\b/.test(w));

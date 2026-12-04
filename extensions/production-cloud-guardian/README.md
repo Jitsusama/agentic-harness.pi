@@ -206,7 +206,8 @@ What it doesn't do:
   something local, deletes or grants still passes,
   and a caller who means to get round a list can: SQL that builds a
   table's name from parts or sets its words more than twenty
-  comments apart, a resource whose name reads as a verb,
+  comments apart, a `DELETE` that gives its table a second name
+  and no `FROM`, a resource whose name reads as a verb,
   a grant made on an organisation or a folder above the project.
 - **It reads words as each program's guide gives them,** not as
   its parser finds them in every corner. kubectl looks its command

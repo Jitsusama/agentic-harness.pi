@@ -207,7 +207,7 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 		]);
 		const refusal = judge([...into, "gcloud", "auth", "login"]);
 
-		const stderr = `Not run: the record at ${absent} can't be written, so no cloud call passes here.\n`;
+		const stderr = `Not run: the record at ${absent} can't be opened to read its end and add a line (ENOENT), so no cloud call passes here.\n`;
 		expect(read).toEqual({ code: 2, stdout: "", stderr });
 		expect(refusal).toEqual({ code: 2, stdout: "", stderr });
 		expect(existsSync(join(home, "absent")), "the folder was made").toBe(false);

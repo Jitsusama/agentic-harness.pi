@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	keepInRecord,
-	recordTakesLines,
+	recordRefuses,
 } from "../../../extensions/production-cloud-guardian/door.ts";
 
 let folder = "";
@@ -37,13 +37,13 @@ describe("the record", () => {
 
 	it("takes lines where its folder is, and none where it isn't", () => {
 		expect(
-			recordTakesLines(join(folder, "record.jsonl")),
+			recordRefuses(join(folder, "record.jsonl")),
 			"a record in a folder that is there",
-		).toBe(true);
+		).toBeUndefined();
 		expect(
-			recordTakesLines(join(folder, "absent", "record.jsonl")),
+			recordRefuses(join(folder, "absent", "record.jsonl")),
 			"a record in no folder",
-		).toBe(false);
+		).toBe("ENOENT");
 		expect(
 			keepInRecord(join(folder, "absent", "record.jsonl"), refusal(AT)),
 			"a line kept in no folder",
@@ -58,7 +58,7 @@ describe("the record", () => {
 			writeFileSync(record, "");
 			chmodSync(record, 0o200);
 
-			expect(recordTakesLines(record), "a record of mode 200").toBe(false);
+			expect(recordRefuses(record), "a record of mode 200").toBe("EACCES");
 			expect(keepInRecord(record, refusal(AT)), "a line kept in it").toBe(
 				false,
 			);
