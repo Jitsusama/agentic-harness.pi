@@ -25,8 +25,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ATTACHMENT_LIMITS } from "../../../../lib/core/internal/quest/record.ts";
+import { MACHINE_NAME_MOST } from "../../../../lib/internal/carry/beside-record.ts";
 import {
-	MACHINE_NAME_MOST,
 	type MachineNotes,
 	readSharedNotes,
 	SHARED_FILES_MOST,

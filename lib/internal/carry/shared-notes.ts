@@ -42,18 +42,9 @@
  * judged by the same rule before it is shown.
  */
 
-import {
-	closeSync,
-	constants,
-	existsSync,
-	fstatSync,
-	lstatSync,
-	mkdirSync,
-	openSync,
-	readFileSync,
-} from "node:fs";
-import { lstat, open, readdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	ATTACHMENT_LIMITS,
 	ATTACHMENTS_FOLDER,
@@ -62,10 +53,21 @@ import {
 import { type HeldReason, heldFact } from "../../memory/drop-rule.ts";
 import type { HeldEntry } from "../../memory/held-log.ts";
 import type { Fact, MemoryStore } from "../../memory/index.ts";
-import { isMachineName } from "../machine/machine.ts";
-import { atomicWriteFile, withQuestLock } from "../quest/io.ts";
 import { isRecord } from "../record.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
+import {
+	AHEAD_MOST_MS,
+	codeOf,
+	isMissing,
+	MACHINE_NAME_MOST,
+	namesAFile,
+	READ_ONLY,
+	regularFileText,
+	WRITTEN_AT,
+	whyUnopened,
+	whyUnwritten,
+	writeUnlessChanged,
+} from "./beside-record.ts";
 import { type Judged, judgedFirst, lookWith } from "./judged-notes.ts";
 import { type CarriedNote, isCarriedNote, noToolListed } from "./notes.ts";
 import { sameFacts, sameIds, sameNotes } from "./same-notes.ts";
@@ -95,36 +97,11 @@ export const SHARED_FILES_MOST = 16;
  */
 export const SHARED_NAMES_MOST = 64;
 
-/**
- * The longest a machine's name may be, a host's label: a file's name is
- * its writer's to choose, and it is said in a recall and the quest's
- * log.
- */
-export const MACHINE_NAME_MOST = 63;
-
 /** How often a write starts over when another session wrote meanwhile. */
 const WRITE_TRIES = 3;
 
 /** How many unread files a reading names before it counts the rest. */
 const DROPPED_NAMED = 8;
-
-/**
- * How far ahead of this machine's clock a file's time may be before it
- * is no time: the newest files are the ones read, so a file may not
- * claim to be written tomorrow.
- */
-const AHEAD_MOST_MS = 5 * 60_000;
-
-/**
- * The one shape a file's time may have, as `toISOString` writes it. The
- * time is said in a recall and the quest's log, so a file may put
- * nothing there but a time.
- */
-const WRITTEN_AT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/;
-
-/** How a file is opened to be read: no link followed, no pipe waited on. */
-const READ_AS_FILE =
-	constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /** A machine's notes for a quest, as its file holds them. */
 export interface SharedNotes {
@@ -221,11 +198,6 @@ export function sharedNotesPath(questDir: string, machine: string): string {
 	return join(questDir, ATTACHMENTS_FOLDER, sharedNotesName(machine));
 }
 
-/** Whether `name` can name a machine's file: a host's label or labels. */
-function namesAFile(name: string): boolean {
-	return isMachineName(name) && name.length <= MACHINE_NAME_MOST;
-}
-
 /** What the file at a path turned out to be. */
 type Read =
 	| {
@@ -267,36 +239,6 @@ async function readShared(
 	return typeof notes === "string"
 		? { kind: "unreadable", why: notes, text: file.text }
 		: { kind: "notes", notes, text: file.text };
-}
-
-/**
- * The text of the regular file at `path`, or why what is there isn't
- * read: opened without following a link and without waiting on a pipe,
- * and judged by what was opened rather than by its name.
- */
-async function regularFileText(
-	path: string,
-): Promise<{ text: string } | { why: string }> {
-	const file = await open(path, READ_AS_FILE);
-	try {
-		const stats = await file.stat();
-		if (!stats.isFile()) return { why: "it isn't a regular file" };
-		if (stats.size > ATTACHMENT_LIMITS.textBytes) {
-			return {
-				why: `it is ${stats.size} bytes, past the ${ATTACHMENT_LIMITS.textBytes} an attachment may be`,
-			};
-		}
-		return { text: await file.readFile("utf8") };
-	} finally {
-		await file.close();
-	}
-}
-
-/** Why a file wasn't opened, in words. */
-function whyUnopened(error: unknown): string {
-	// What opening a link without following it answers.
-	if (codeOf(error) === "ELOOP") return "it is a link, not a file";
-	return `it can't be read (${codeOf(error)})`;
 }
 
 /** How many characters a note holds, its text, tags and source together. */
@@ -555,27 +497,6 @@ function fileText(
 	return `${JSON.stringify(file, null, "\t")}\n`;
 }
 
-/** The error codes a record that may only be read answers a write with. */
-const READ_ONLY = new Set(["EACCES", "EPERM", "EROFS"]);
-
-/** The longest a failure's own words are said at. */
-const WHY_MOST = 300;
-
-/**
- * Why a write failed, in words: its error code where it has one, else
- * what the failure itself said, since the quest's lock and the staging
- * folder refuse in sentences that say what to do.
- */
-function whyUnwritten(error: unknown): string {
-	const code = codeOf(error);
-	if (code !== "unknown") return `the record can't be written (${code})`;
-	const said = error instanceof Error ? error.message : String(error);
-	const line = said.trim().replace(/\s+/g, " ").replace(/\.$/, "");
-	return line === ""
-		? "the record can't be written"
-		: `the record can't be written: ${line.slice(0, WHY_MOST)}`;
-}
-
 /**
  * The text a look read at the file's path, to tell a change since by:
  * undefined where it read none, the path empty or holding something
@@ -583,62 +504,6 @@ function whyUnwritten(error: unknown): string {
  */
 function textSeen(there: Read): string | undefined {
 	return there.kind === "none" ? undefined : there.text;
-}
-
-/**
- * Writes `text` to `path` under the quest's lock, unless what is there
- * is no longer what the look `seen` read, answering whether it wrote.
- * The folder it writes in must be a folder of the record's own, never a
- * link to one elsewhere.
- */
-function writeUnlessChanged(
-	questDir: string,
-	path: string,
-	seen: string | undefined,
-	text: string,
-): boolean {
-	return withQuestLock(questDir, () => {
-		const folder = dirname(path);
-		const stats = lstatSync(folder, { throwIfNoEntry: false });
-		if (stats === undefined) {
-			mkdirSync(folder);
-		} else if (!stats.isDirectory()) {
-			throw new Error(
-				`${ATTACHMENTS_FOLDER} beside the record is a link or no folder, so nothing is written through it`,
-			);
-		}
-		if (textNow(path) !== seen) return false;
-		atomicWriteFile(path, text);
-		return true;
-	});
-}
-
-/**
- * What the regular file at `path` holds now, or undefined where there is
- * none to read: gone, a link, a pipe or anything else, which is opened
- * as `regularFileText` opens it, so a pipe planted there can't hold the
- * quest's lock waiting for a writer.
- */
-function textNow(path: string): string | undefined {
-	let file: number;
-	try {
-		file = openSync(path, READ_AS_FILE);
-	} catch {
-		// Gone, or a link: there is no text to compare.
-		return undefined;
-	}
-	try {
-		const stats = fstatSync(file);
-		if (!stats.isFile() || stats.size > ATTACHMENT_LIMITS.textBytes) {
-			return undefined;
-		}
-		return readFileSync(file, "utf8");
-	} catch {
-		// Unreadable: there is no text to compare.
-		return undefined;
-	} finally {
-		closeSync(file);
-	}
 }
 
 /**
@@ -760,14 +625,4 @@ function writerOf(name: string): string | undefined {
 	}
 	const writer = name.slice("notes-from-".length, -".json".length);
 	return namesAFile(writer) ? writer : undefined;
-}
-
-function isMissing(error: unknown): boolean {
-	return codeOf(error) === "ENOENT" || codeOf(error) === "ENOTDIR";
-}
-
-/** A failure's error code, or `unknown` where it has none. */
-function codeOf(error: unknown): string {
-	if (!(error instanceof Error) || !("code" in error)) return "unknown";
-	return typeof error.code === "string" ? error.code : "unknown";
 }
