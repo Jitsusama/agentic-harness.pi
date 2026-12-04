@@ -406,10 +406,7 @@ describe("a cloud program's call", () => {
 			["helm", "--kube-insecure-skip-tls-verify", "install", "list", "./chart"],
 			"helm",
 		],
-		[
-			["http", "--check-status", "DELETE", "https://example.com/prod-project"],
-			"http",
-		],
+		[["http", "--check-status", "DELETE", "https://example.com/list"], "http"],
 		[["http", "--check-status", "https://example.com/list", "k=v"], "http"],
 		[["xh", "-v", "post", "https://example.com/list"], "xh"],
 		[
@@ -445,6 +442,20 @@ describe("a cloud program's call", () => {
 			expect(reachesProduction(argv, { projects })).toBe(apart(program));
 		},
 	);
+
+	it("is refused as a change where the guard finds the method past the option", () => {
+		expect(
+			reachesProduction(
+				[
+					"http",
+					"--check-status",
+					"DELETE",
+					"https://example.com/prod-project",
+				],
+				{ projects },
+			),
+		).toBe("its command would change a production project");
+	});
 
 	it.each([
 		[["kubectl", "get", "pods", "--namespace=kube-system", "-A"]],

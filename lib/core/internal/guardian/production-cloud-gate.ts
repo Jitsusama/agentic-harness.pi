@@ -24,7 +24,14 @@
  */
 
 import {
+	isCurlRead,
+	isHttpGrave,
+	isHttpieRead,
+	isWgetRead,
+} from "./cloud-http.ts";
+import {
 	lengthOf,
+	positionals,
 	programName,
 	type ReadBudget,
 	type ShellWord,
@@ -176,26 +183,18 @@ const SECOND_READS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> =
  * the next word, which errs toward asking.
  */
 const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
-	gcloud: new Set([
-		"-q",
-		"--quiet",
-		"--log-http",
-		"--no-user-output-enabled",
-		"--user-output-enabled",
-	]),
+	gcloud: new Set(
+		"-q --quiet --log-http --no-user-output-enabled --user-output-enabled".split(
+			" ",
+		),
+	),
 	gsutil: new Set(["-m", "-q", "-D", "-DD", "-d"]),
 	bq: new Set(["-q", "--quiet", "--headless", "--sync", "--nosync"]),
-	kubectl: new Set([
-		"--insecure-skip-tls-verify",
-		"--warnings-as-errors",
-		"-A",
-		"--all-namespaces",
-		"-w",
-		"--watch",
-		"-i",
-		"-t",
-		"-it",
-	]),
+	kubectl: new Set(
+		"--insecure-skip-tls-verify --warnings-as-errors -A --all-namespaces -w --watch -i -t -it".split(
+			" ",
+		),
+	),
 	helm: new Set(["--debug", "-A", "--all-namespaces"]),
 	docker: new Set(["-q", "--quiet", "-a", "--all", "--push", "--load"]),
 	podman: new Set(["-q", "--quiet", "-a", "--all"]),
@@ -465,30 +464,6 @@ function pointedAt(
 	return pointed;
 }
 
-/**
- * A call's words that aren't flags or a flag's value: a flag written
- * with `=`, or one `bare` names, holds no next word; any other holds
- * the next word unless it is a flag itself. After `--` every word is
- * the command's own.
- */
-function positionals(
-	words: readonly string[],
-	bare: ReadonlySet<string> = new Set(),
-): string[] {
-	const kept: string[] = [];
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (word === "--") return [...kept, ...words.slice(i + 1)];
-		if (!word.startsWith("-") || word === "-") {
-			kept.push(word);
-			continue;
-		}
-		if (word.includes("=") || bare.has(word)) continue;
-		if (!(words[i + 1] ?? "-").startsWith("-")) i += 1;
-	}
-	return kept;
-}
-
 /** Whether a cloud call only reads. */
 function isRead(call: CloudCall): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
@@ -502,7 +477,7 @@ function isRead(call: CloudCall): boolean {
 		case "xh":
 		case "http":
 		case "https":
-			return isHttpieRead(call);
+			return isHttpieRead(call.words, call.piped);
 		case "docker":
 		case "podman":
 		case "buildah":
@@ -560,7 +535,7 @@ function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
 		case "xh":
 		case "http":
 		case "https":
-			return isHttpGrave(call);
+			return isHttpGrave(call.words);
 		case "gcp-provider":
 			return path.some((w) => /^(delete|destroy|rm|remove)$/.test(w));
 		default:
@@ -610,23 +585,42 @@ function kubeResource(word: string): string {
 		.join("");
 }
 
+/** kubectl's flags that hold the next word, of those said before its verb. */
+const KUBE_HOLDS = new Set(
+	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename".split(
+		" ",
+	),
+);
+
 /**
  * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
  * a certificate's approval, a service account's token, or a change to
- * roles, bindings, service accounts or secrets.
+ * roles, bindings, service accounts or secrets. A flag that stands
+ * alone, read as holding the verb, would hide it, so each word such a
+ * flag may hold, up to the verb as read, is tried as the verb too.
  */
 function isKubeGrave(
 	path: readonly string[],
 	words: readonly string[],
 ): boolean {
-	// A flag that stands alone, read as holding the verb, would hide it.
-	const first = words.find((w) => w === "--" || !w.startsWith("-")) ?? "";
-	if ([path[0] ?? "", first].some((w) => /^(delete|drain)$/.test(w)))
-		return true;
+	if (words.some((w) => /^--prune\b/.test(w))) return true;
+	const bare = BARE_FLAGS.kubectl;
+	const paths = [path];
+	for (let i = 0; i < words.length && words[i] !== "--"; i++) {
+		const flag = words[i - 1] ?? "";
+		if ((words[i] ?? "").startsWith("-")) continue;
+		if (!flag.startsWith("-") || flag.includes("=") || bare?.has(flag)) break;
+		if (!KUBE_HOLDS.has(flag)) paths.push(positionals(words.slice(i), bare));
+	}
+	return paths.some(isKubePathGrave);
+}
+
+/** Whether kubectl's words past its flags, read one way, are grave. */
+function isKubePathGrave(path: readonly string[]): boolean {
+	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
 	if (path[0] === "auth" && path[1] === "reconcile") return true;
 	if (path[0] === "certificate" && path[1] !== "deny") return true;
 	if (path[0] === "create" && path[1] === "token") return true;
-	if (words.some((w) => /^--prune\b/.test(w))) return true;
 	return path
 		.slice(1)
 		.some((w) =>
@@ -634,27 +628,6 @@ function isKubeGrave(
 				kubeResource(w),
 			),
 		);
-}
-
-/** Google's RPCs that change who may reach a resource, or use its keys. */
-const HTTP_GRAVE_RPC = /(:setIamPolicy|:signBlob|:signJwt|\/keys\b)/;
-
-/** A grave HTTP call: a DELETE, or an IAM or key RPC. */
-function isHttpGrave(call: CloudCall): boolean {
-	const said = call.words.some(
-		(w, i) =>
-			/^(-[A-Za-z]*XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
-			(/^(-X|--request|--method)$/.test(w) &&
-				/^DELETE$/i.test(call.words[i + 1] ?? "")) ||
-			/^DELETE$/i.test(w),
-	);
-	return (
-		said ||
-		call.words.some(
-			(w) =>
-				/^https?:\/\//.test(w) && HTTP_GRAVE_RPC.test(w.split(/[?#]/)[0] ?? ""),
-		)
-	);
 }
 
 /**
@@ -701,106 +674,6 @@ function isImageToolRead(
 ): boolean {
 	if (path.slice(0, 3).includes("push")) return false;
 	return !words.includes("--push");
-}
-
-/** Google's read RPCs that go as a POST, by how a URL ends. */
-const HTTP_READ_RPC =
-	/(:testIamPermissions|:getIamPolicy|:search[A-Za-z]*|\/entries:list)$/;
-
-/** curl's short flags that take a value, the rest of the cluster or the next word. */
-const CURL_VALUED = new Set("AbcCdDeEFHKmoPQrTtuUwxXYyz".split(""));
-
-/**
- * A curl read: no method but GET or HEAD, and no body unless `-G` makes
- * it a query. A POST of no more than a read RPC's body reads too.
- */
-function isCurlRead(words: readonly string[]): boolean {
-	let method: string | undefined;
-	let body = false;
-	let get = false;
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		const next = words[i + 1];
-		const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
-		if (long) {
-			const [, name = "", value] = long;
-			if (name === "request") method = value ?? next;
-			if (/^(data.*|json|form.*|upload-file)$/.test(name)) body = true;
-			if (name === "get") get = true;
-			if (
-				value === undefined &&
-				/^(request|data.*|json|form.*|upload-file|header|output|user|url)$/.test(
-					name,
-				)
-			)
-				i += 1;
-			continue;
-		}
-		if (!/^-[A-Za-z]/.test(word)) continue;
-		for (let at = 1; at < word.length; at++) {
-			const flag = word[at] ?? "";
-			if (flag === "G") get = true;
-			if (flag === "I") method = method ?? "HEAD";
-			if (!CURL_VALUED.has(flag)) continue;
-			const attached = word.slice(at + 1);
-			const value = attached === "" ? next : attached;
-			if (attached === "") i += 1;
-			if (flag === "X") method = value;
-			if ("dFT".includes(flag)) body = true;
-			break;
-		}
-	}
-	const verb = (method ?? (body && !get ? "POST" : "GET")).toUpperCase();
-	if (verb === "GET" || verb === "HEAD") return true;
-	return verb === "POST" && readRpc(words);
-}
-
-/** Whether the call's URL is one of Google's read RPCs. */
-function readRpc(words: readonly string[]): boolean {
-	const urls = words.filter((w) => /^https?:\/\//.test(w));
-	return (
-		urls.length > 0 &&
-		urls.every((url) => HTTP_READ_RPC.test(url.split(/[?#]/)[0] ?? ""))
-	);
-}
-
-/** A wget read: no body and no method but GET or HEAD. */
-function isWgetRead(words: readonly string[]): boolean {
-	if (words.some((w) => /^--(post|body)-(data|file)\b/.test(w))) return false;
-	const at = words.findIndex((w) => /^--method\b/.test(w));
-	if (at < 0) return true;
-	const said = words[at] ?? "";
-	const method = said.includes("=") ? said.split("=")[1] : words[at + 1];
-	return /^(GET|HEAD)$/i.test(method ?? "");
-}
-
-/** httpie's flags that stand alone, of those that come before a method. */
-const HTTPIE_BARE = new Set(
-	"-f --form -j --json -I --ignore-stdin -v --verbose".split(" "),
-);
-
-/** A method that changes what it is sent to, wherever a call says it. */
-const HTTP_CHANGES = /^(POST|PUT|PATCH|DELETE)$/i;
-
-/**
- * An httpie or xh read: its method, said or implied, is GET, HEAD or
- * OPTIONS. Data items (`k=v`, `k:=json`, `k@file`), `--raw` or a pipe
- * feeding it imply a POST.
- */
-function isHttpieRead(call: CloudCall): boolean {
-	const path = positionals(call.words, HTTPIE_BARE);
-	const first = /^[A-Za-z]+$/.test(path[0] ?? "") ? path[0] : undefined;
-	// A flag that stands alone, read as holding the method, would hide it.
-	const said = call.words.find((w) => HTTP_CHANGES.test(w)) ?? first;
-	const items = path.slice(first === undefined ? 1 : 2);
-	const data =
-		items.some((item) => /^[^\s:=@]+(?:=(?!=)|:=|@)/.test(item)) ||
-		call.words.some((w) => /^--raw\b/.test(w));
-	const stdin =
-		call.piped && !call.words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
-	const method = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
-	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
-	return method === "POST" && readRpc(call.words);
 }
 
 /** What a read of the same thing would look like, to say in a refusal. */

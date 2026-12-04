@@ -311,7 +311,7 @@ describe("a call that acts on more than its words", () => {
 		// last word is SQL, read once for each way the other flags read.
 		const call = [
 			..."bq --project_id=acme-prod --z junk rm ds.t".split(" "),
-			..."--a b --c d --e f --g h".split(" "),
+			..."--a b --c d --e f --g h --i j --k l".split(" "),
 			"drop\n".repeat(6000),
 		];
 		expect(doorVerdict(call, list, {})).toMatchObject({

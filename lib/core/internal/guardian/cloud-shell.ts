@@ -481,3 +481,27 @@ function endOf(s: string, open: number, quote: string): number {
 	}
 	return s.length;
 }
+
+/**
+ * A call's words that aren't flags or a flag's value: a flag written
+ * with `=`, or one `bare` names, holds no next word; any other holds
+ * the next word unless it is a flag itself. After `--` every word is
+ * the command's own.
+ */
+export function positionals(
+	words: readonly string[],
+	bare: ReadonlySet<string> = new Set(),
+): string[] {
+	const kept: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (word === "--") return [...kept, ...words.slice(i + 1)];
+		if (!word.startsWith("-") || word === "-") {
+			kept.push(word);
+			continue;
+		}
+		if (word.includes("=") || bare.has(word)) continue;
+		if (!(words[i + 1] ?? "-").startsWith("-")) i += 1;
+	}
+	return kept;
+}

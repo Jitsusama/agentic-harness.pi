@@ -3,72 +3,87 @@
  *
  * The production-cloud gate asks this of the text of a `bq query` or a
  * `gcloud spanner databases execute-sql`. The text is a stranger's
- * where a door judges it, so every pattern here reads in time that
- * grows with the text's length and no faster.
+ * where a door judges it, so it is read by hand and forwards: space
+ * and comments are marked once, and each word a statement could start
+ * with is then followed a bounded way, never backing up. Reading takes
+ * time that grows with the text's length and no faster, whatever the
+ * text is made of, and a budget pays for each step as it is taken.
  */
 
 import { type ReadBudget, spend } from "./cloud-shell.ts";
 
-/**
- * What stands between two words of SQL: space, or a comment, which a
- * database reads as space, so `DROP/**\/TABLE` drops. A comment ends
- * at its first close and is read up to a length, a gap up to a count
- * of them, so each reads one way and text made of comments costs no
- * more to read than its own length.
- */
-const SQL_GAP =
-	"(?=\\s|/\\*|--|#)\\s*(?:(?:/\\*(?:[^*]|\\*(?!/)){0,200}\\*/|(?:--|#)[^\\n]{0,200}\\n)\\s*){0,20}";
-
-/**
- * A table's name between two gaps: one in backticks, whatever it
- * holds but space, or any run of characters none of which could open
- * a gap, so the name ends in one place and a gap after it is read
- * once, not once from every dash within it.
- */
-const SQL_NAME = "(?:`[^`\\s]{1,200}`|(?:(?!/\\*|--|#)\\S){1,200})";
-
-/**
- * SQL that deletes, changes who may read, or is built where it runs so
- * that what it does isn't in its words, as `bq query` or `gcloud
- * spanner databases execute-sql` would carry it.
- */
-const SQL_GRAVE = new RegExp(
-	[
-		"\\b(DROP (TABLE|DATABASE|SCHEMA|VIEW|COLUMN|MATERIALIZED|EXTERNAL|SNAPSHOT|FUNCTION|PROCEDURE|MODEL|INDEX|ROW|ALL ROW)",
-		"TRUNCATE TABLE",
-		"DELETE FROM",
-		`DELETE ${SQL_NAME} WHERE`,
-		"THEN DELETE",
-		"CREATE OR REPLACE (TABLE|VIEW|MATERIALIZED|EXTERNAL)",
-		`ALTER TABLE ${SQL_NAME} DROP`,
-		"(GRANT|REVOKE)\\s[\\s\\S]{1,200}?\\sON (SCHEMA|TABLE|VIEW|EXTERNAL|MATERIALIZED)",
-		"EXECUTE IMMEDIATE)\\b",
-	]
-		.join("|")
-		.replaceAll(" ", SQL_GAP),
-	"i",
-);
-
-/** A word a grave statement can open with; a grant's are kept apart. */
+/** A word a grave statement can open with. */
 const SQL_START =
-	/\b(?:DROP|TRUNCATE|DELETE|THEN|CREATE|ALTER|EXECUTE|(GRANT|REVOKE))\b/gi;
+	/\b(?:DROP|TRUNCATE|DELETE|THEN|CREATE|ALTER|EXECUTE|GRANT|REVOKE)\b/gi;
 
 /** Where a comment could open. */
 const COMMENT_START = /(?=--|#|\/\*)/g;
 
-/** How far past where it opens a comment is read for its close. */
-const COMMENT_REACH = 204;
+/** The most of a comment that is read, between its marks. */
+const MOST_COMMENT = 200;
 
-/** How many gaps a statement reads past the word it starts with. */
-const GAPS_READ = 3;
+/** The most comments one gap between two words holds. */
+const MOST_COMMENTS = 20;
+
+/** The longest name of a table that is read. */
+const MOST_NAME = 200;
+
+/** How far past a `GRANT` or `REVOKE` what it is made on may stand. */
+const GRANT_REACH = 200;
+
+/** A word of a statement, read where it stands and nowhere after. */
+const word = (words: string) => new RegExp(`(?:${words})\\b`, "iy");
+
+const DROPPED = word(
+	"TABLE|DATABASE|SCHEMA|VIEW|COLUMN|MATERIALIZED|EXTERNAL|SNAPSHOT|FUNCTION|PROCEDURE|MODEL|INDEX|ROW",
+);
+const REPLACED = word("TABLE|VIEW|MATERIALIZED|EXTERNAL");
+const GRANTED_ON = word("SCHEMA|TABLE|VIEW|EXTERNAL|MATERIALIZED");
+const ALL = word("ALL");
+const ROW = word("ROW");
+const TABLE = word("TABLE");
+const FROM = word("FROM");
+const WHERE = word("WHERE");
+const DELETE = word("DELETE");
+const DROP = word("DROP");
+const OR = word("OR");
+const REPLACE = word("REPLACE");
+const IMMEDIATE = word("IMMEDIATE");
 
 /** An `ON` that what a grant is made on may follow. */
 const GRANT_ON = /\sON\b/gi;
 
+/** A text marked for reading, and who pays for each step. */
+interface Marked {
+	readonly text: string;
+	/** Where the run of space that holds each character ends. */
+	readonly spaceEnds: Int32Array;
+	/** Where each comment a gap can read ends, by where it opens. */
+	readonly comments: ReadonlyMap<number, number>;
+	readonly budget: ReadBudget | undefined;
+	/** Where an `ON` stands with what a grant is made on after it. */
+	objects?: readonly number[];
+	/** The first of `objects` no grant read so far could reach. */
+	object: number;
+}
+
 /**
- * Where each comment in `text` that closes within a gap's reach ends,
- * by where it opens: the only comments a gap can read. A line break
- * closes none where none opened, so a script of many lines holds none.
+ * Where the run of space that holds each character of `text` ends: its
+ * own place for one that is no space, so a run is passed in one step
+ * from wherever a reading meets it.
+ */
+function spaceEndsIn(text: string): Int32Array {
+	const ends = new Int32Array(text.length + 1);
+	ends[text.length] = text.length;
+	for (let at = text.length - 1; at >= 0; at--)
+		ends[at] = /\s/.test(text.charAt(at)) ? (ends[at + 1] ?? at) : at;
+	return ends;
+}
+
+/**
+ * Where each comment in `text` ends, by where it opens: a block at its
+ * first close, a line at its break, and only those no longer than a
+ * gap reads. One that closes too far on, or never, is no comment.
  */
 function commentsIn(text: string): Map<number, number> {
 	const closes = { "\n": -1, "*/": -1 };
@@ -81,82 +96,177 @@ function commentsIn(text: string): Map<number, number> {
 	};
 	const ends = new Map<number, number>();
 	for (const { index: at } of text.matchAll(COMMENT_START)) {
-		const block = text[at] === "/";
-		const closed = block ? close("*/", at + 2) : close("\n", at + 1);
-		if (closed - at <= COMMENT_REACH) ends.set(at, closed + (block ? 2 : 1));
+		const mark = text[at] === "/" ? "*/" : "\n";
+		const from = at + (text[at] === "#" ? 1 : 2);
+		const closed = close(mark, from);
+		if (closed - from <= MOST_COMMENT) ends.set(at, closed + mark.length);
 	}
 	return ends;
 }
 
-/** Where the gap that opens at `from` ends: past space and comments. */
-function gapEnd(
-	text: string,
-	comments: ReadonlyMap<number, number>,
-	from: number,
-): number {
-	let at = from;
-	for (let read = 0; ; read++) {
-		while (/\s/.test(text[at] ?? "")) at++;
-		const end = read < 20 ? comments.get(at) : undefined;
-		if (end === undefined) return at;
-		at = end;
-	}
+/** Whether a comment's opening mark stands at `at`. */
+function opensComment(text: string, at: number): boolean {
+	const mark = text.charAt(at);
+	if (mark === "#") return true;
+	const next = text.charAt(at + 1);
+	return (mark === "-" && next === "-") || (mark === "/" && next === "*");
 }
 
 /**
- * Where what a statement could read ends, past the word it starts
- * with: a gap before each of its words, and each word between, to a
- * name's length.
+ * Where the gap that opens at `at` ends, or -1 where none opens: space,
+ * or a comment, which a database reads as space, so `DROP/**\/TABLE`
+ * drops. A comment's mark opens one even where the comment never
+ * closes, and then nothing a statement goes on with follows it.
  */
-function reachOf(
-	text: string,
-	comments: ReadonlyMap<number, number>,
-	from: number,
-): number {
-	let at = gapEnd(text, comments, from);
-	for (let gap = 1; gap < GAPS_READ; gap++) {
-		const stop = at + 200;
-		while (at < stop && /\S/.test(text[at] ?? "") && !comments.has(at)) at++;
-		at = gapEnd(text, comments, at);
+function gapEnd(marked: Marked, at: number): number {
+	const { text, spaceEnds, comments } = marked;
+	let end = spaceEnds[at] ?? at;
+	if (end === at && !opensComment(text, at)) return -1;
+	for (let read = 0; read < MOST_COMMENTS; read++) {
+		const closed = comments.get(end);
+		if (closed === undefined) break;
+		spend(marked.budget, 1);
+		end = spaceEnds[closed] ?? closed;
 	}
-	return at;
+	return end;
+}
+
+/** Where `one` ends if it stands at `at`, or -1. */
+function wordEnd(marked: Marked, at: number, one: RegExp): number {
+	spend(marked.budget, 1);
+	one.lastIndex = at;
+	return one.test(marked.text) ? one.lastIndex : -1;
 }
 
 /**
- * What reading `text` costs at its worst, in characters, past its own
- * length: nothing where no statement could start, which is most cloud
- * calls. Else each start reads the gaps and words that follow it, as
- * they stand in the text, there and back, once for each of two ways a
- * statement may go on. A grant reads the longest gap after an `ON`,
- * there and back, from each `ON` within 200 characters of it, 66 at
- * most.
+ * Where `words` end if they stand from `at`, a gap before each, or -1.
+ * The first is taken to follow a word, so its gap is read too.
  */
-function worstCost(text: string, starts: readonly RegExpExecArray[]): number {
-	if (starts.length === 0) return 0;
-	const comments = commentsIn(text);
-	let cost = 0;
-	for (const start of starts) {
-		const from = start.index + start[0].length;
-		cost += 8 + 4 * (reachOf(text, comments, from) - from);
+function wordsEnd(marked: Marked, at: number, ...words: RegExp[]): number {
+	let end = at;
+	for (const one of words) {
+		end = gapEnd(marked, end);
+		if (end < 0) return -1;
+		end = wordEnd(marked, end, one);
+		if (end < 0) return -1;
 	}
-	const grants = starts.filter((start) => start[1] !== undefined).length;
-	let longest = 0;
-	let ons = 0;
-	for (const on of text.matchAll(GRANT_ON)) {
-		const from = on.index + on[0].length;
-		longest = Math.max(longest, gapEnd(text, comments, from) - from);
-		ons++;
-	}
-	return cost + grants * (200 + Math.min(ons, 66) * (1 + 2 * longest));
+	return end;
 }
 
 /**
- * Whether `text` holds SQL that deletes, grants or hides what it
- * does. A caller with a budget pays for the reading first, by what
- * the text could cost and not by what it turns out to.
+ * Where a table's name that opens at `at` could end: one in backticks,
+ * whatever it holds but space, and any run of characters none of which
+ * could open a gap, which a name in backticks with more after it also
+ * is. Each ends in one place, so each is followed once.
+ */
+function nameEnds(marked: Marked, at: number): number[] {
+	const { text, spaceEnds } = marked;
+	const ends: number[] = [];
+	const spaced = (end: number) => (spaceEnds[end] ?? end) > end;
+	let plain = at;
+	while (
+		plain < at + MOST_NAME &&
+		plain < text.length &&
+		!spaced(plain) &&
+		!opensComment(text, plain)
+	)
+		plain++;
+	if (plain > at) ends.push(plain);
+	let ticked = at;
+	if (text.charAt(at) === "`") {
+		ticked = at + 1;
+		while (
+			ticked < at + 1 + MOST_NAME &&
+			ticked < text.length &&
+			text.charAt(ticked) !== "`" &&
+			!spaced(ticked)
+		)
+			ticked++;
+		if (ticked > at + 1 && text.charAt(ticked) === "`") ends.push(ticked + 1);
+	}
+	spend(marked.budget, plain - at + (ticked - at));
+	return ends;
+}
+
+/** Whether a name stands from `at`, a gap before it, and `words` after. */
+function namedThen(marked: Marked, at: number, ...words: RegExp[]): boolean {
+	const from = gapEnd(marked, at);
+	if (from < 0) return false;
+	return nameEnds(marked, from).some(
+		(end) => wordsEnd(marked, end, ...words) >= 0,
+	);
+}
+
+/**
+ * Whether a `GRANT` or `REVOKE` that ends at `after` is made on a
+ * table, a view or a schema: an `ON` that says so within its reach.
+ * Statements are read in the order they stand, so each `ON` is passed
+ * once for the whole text.
+ */
+function grantsOn(marked: Marked, after: number): boolean {
+	const { text, spaceEnds } = marked;
+	if ((spaceEnds[after] ?? after) === after) return false;
+	marked.objects ??= [...text.matchAll(GRANT_ON)]
+		.filter((on) => wordsEnd(marked, on.index + on[0].length, GRANTED_ON) >= 0)
+		.map((on) => on.index);
+	const objects = marked.objects;
+	while ((objects[marked.object] ?? Number.POSITIVE_INFINITY) < after + 2) {
+		spend(marked.budget, 1);
+		marked.object++;
+	}
+	const next = objects[marked.object];
+	return next !== undefined && next <= after + 1 + GRANT_REACH;
+}
+
+/** Whether a grave statement opens with the word `start` found. */
+function opensGrave(marked: Marked, start: RegExpExecArray): boolean {
+	const after = start.index + start[0].length;
+	switch (start[0].toUpperCase()) {
+		case "DROP":
+			return (
+				wordsEnd(marked, after, DROPPED) >= 0 ||
+				wordsEnd(marked, after, ALL, ROW) >= 0
+			);
+		case "TRUNCATE":
+			return wordsEnd(marked, after, TABLE) >= 0;
+		case "DELETE":
+			return (
+				wordsEnd(marked, after, FROM) >= 0 || namedThen(marked, after, WHERE)
+			);
+		case "THEN":
+			return wordsEnd(marked, after, DELETE) >= 0;
+		case "CREATE":
+			return wordsEnd(marked, after, OR, REPLACE, REPLACED) >= 0;
+		case "ALTER": {
+			const table = wordsEnd(marked, after, TABLE);
+			return table >= 0 && namedThen(marked, table, DROP);
+		}
+		case "EXECUTE":
+			return wordsEnd(marked, after, IMMEDIATE) >= 0;
+		default:
+			return grantsOn(marked, after);
+	}
+}
+
+/**
+ * Whether `text` holds SQL that deletes, changes who may read, or is
+ * built where it runs so that what it does isn't in its words. A
+ * caller with a budget pays the text's length to find where a
+ * statement could start, which is nowhere in most cloud calls, the
+ * same again to mark it where one could, and a step for each word,
+ * comment or letter of a name read after a start.
  */
 export function isGraveSql(text: string, budget?: ReadBudget): boolean {
+	spend(budget, text.length);
 	const starts = [...text.matchAll(SQL_START)];
-	spend(budget, text.length + worstCost(text, starts));
-	return starts.length > 0 && SQL_GRAVE.test(text);
+	if (starts.length === 0) return false;
+	spend(budget, text.length);
+	const marked: Marked = {
+		text,
+		spaceEnds: spaceEndsIn(text),
+		comments: commentsIn(text),
+		budget,
+		object: 0,
+	};
+	return starts.some((start) => opensGrave(marked, start));
 }

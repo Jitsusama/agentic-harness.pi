@@ -519,6 +519,19 @@ describe("a grave call a caller spells another way", () => {
 		}
 	});
 
+	it("records a script that says `--cap-drop ALL`, handed over as one word", () => {
+		const answer = doorVerdict(
+			[
+				..."gcloud compute ssh h --project=acme-prod --command".split(" "),
+				"docker run --cap-drop ALL img",
+			],
+			list,
+			{},
+		);
+		if (!answer.run) throw new Error(answer.stop);
+		expect(answer.recorded).toBeDefined();
+	});
+
 	it("still runs what only looks alike", () => {
 		for (const call of [
 			"gsutil ls gs://acme-prod-backups",

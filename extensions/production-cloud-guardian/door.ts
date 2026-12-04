@@ -579,7 +579,7 @@ export function recordRefuses(path: string): string | undefined {
 		closeSync(openSync(path, "a+"));
 		return undefined;
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
+		const code = isRecord(error) ? error.code : undefined;
 		return typeof code === "string" ? code : "unknown";
 	}
 }

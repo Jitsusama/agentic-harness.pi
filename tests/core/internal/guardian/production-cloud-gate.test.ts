@@ -284,6 +284,7 @@ describe("calls over HTTP", () => {
 			`xh GET ${base}/zones name==a`,
 			`http --check-status GET ${base}/zones`,
 			`http --follow ${base}/zones`,
+			`http --follow --timeout=3 ${base}/zones name==a`,
 		]) {
 			expect(judge(command), command).toBeNull();
 		}
@@ -305,6 +306,9 @@ describe("calls over HTTP", () => {
 			`http ${base}/zones/z/instances name=a`,
 			`xh ${base}/zones/z/instances config:='{}'`,
 			`echo '{}' | http ${base}/zones/z/instances`,
+			`http --follow ${base}/zones/z/instances name=a`,
+			`xh --follow ${base}/zones/z/instances config:='{}'`,
+			"http --session post DELETE https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
 		]) {
 			expect(writes(command), command).toHaveLength(1);
 		}
@@ -561,4 +565,33 @@ describe("grave changes spelled another way", () => {
 			expect(grave(command), command).toEqual([]);
 		}
 	});
+});
+
+describe("a kubectl verb behind a flag that stands alone", () => {
+	const K = "--context=gke_acme-prod_us_c";
+
+	it.each([
+		`kubectl ${K} --force delete pod a`,
+		`kubectl -n web --force drain node-1 ${K}`,
+		`kubectl ${K} --overwrite auth reconcile -f rbac.yaml`,
+		`kubectl ${K} --overwrite certificate approve csr-1`,
+		`kubectl ${K} --overwrite create token deployer`,
+		`kubectl ${K} --overwrite patch clusterrolebinding x --type=json`,
+	])("asks first: %s", (command) => {
+		expect(grave(command), command).toHaveLength(1);
+	});
+
+	it.each([
+		`kubectl ${K} -n drain apply -f k8s/`,
+		`kubectl ${K} --namespace delete rollout restart deploy/api`,
+		`kubectl ${K} wait --for delete pod/a`,
+		`kubectl ${K} exec api -- ls -l delete`,
+		`kubectl ${K} -A apply --field-manager delete -f k8s/`,
+		`kubectl ${K} --request-timeout 5s -- run -x delete`,
+	])(
+		"takes no flag's value for the verb where the verb is plain: %s",
+		(command) => {
+			expect(grave(command) ?? [], command).toHaveLength(0);
+		},
+	);
 });
