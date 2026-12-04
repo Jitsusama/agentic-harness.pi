@@ -100,6 +100,15 @@ const UNWRITTEN = "This quest's notes for other machines were not written";
 const UNRECORDED =
 	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next reading or sharing of them on this machine tries again.";
 
+/**
+ * Said where the store couldn't say what it owes the record: nothing
+ * is known unwritten, and the record wasn't asked, so it isn't said
+ * of the record that it can't be written (the second round on #2767,
+ * B).
+ */
+const UNASKED =
+	"What this machine's memory owes the record of holds for this quest couldn't be read: its store didn't answer. A hold it owes stays owed, and the next sharing of the quest's notes on this machine asks again.";
+
 /** How many versions of a machine's file keep a count of holds recorded. */
 const VERSIONS_COUNTED = 4;
 
@@ -453,8 +462,16 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 		// that took read as failed).
 		const settled = (settling.get(at.quest) ?? Promise.resolve())
 			.then(async () => {
-				const wrote = await recordOwed(store, at.quest, held);
-				keep(at, "held", wrote ? undefined : UNRECORDED);
+				const went = await recordOwed(store, at.quest, held);
+				keep(
+					at,
+					"held",
+					{
+						recorded: undefined,
+						"store unread": UNASKED,
+						"record unwritten": UNRECORDED,
+					}[went],
+				);
 			})
 			.catch(() => undefined);
 		settling.set(at.quest, settled);

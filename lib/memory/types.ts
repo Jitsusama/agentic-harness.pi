@@ -69,7 +69,8 @@ export interface MemoryStore {
 	invalidate(id: number): Promise<void>;
 	/**
 	 * Marks facts as held on this machine, each with why, answering the
-	 * ids newly marked. A fact marked before keeps its first reason. The
+	 * ids newly marked. A fact marked before keeps its first reason, and
+	 * an id the store has no fact for is not marked. The
 	 * mark stays until the fact is invalidated or its scope concluded,
 	 * whatever its text is amended to. Each newly marked is owed to the
 	 * record of holds until {@link recorded} says it was written there.

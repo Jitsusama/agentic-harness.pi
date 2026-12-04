@@ -167,9 +167,12 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 			const now = Date.now();
 			const marked: number[] = [];
 			for (const { id, reason } of holds) {
+				// Only a fact the store has: the trigger owes a mark by its
+				// fact's scope, so a mark with no fact would be newly
+				// marked and owed to nobody (the second round on #2767, C).
 				const made = await db.all<{ fact_id: number }>(
-					"INSERT INTO held (fact_id, reason, held_at) VALUES (?, ?, ?) ON CONFLICT (fact_id) DO NOTHING RETURNING fact_id",
-					[id, reason, now],
+					"INSERT INTO held (fact_id, reason, held_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM facts WHERE id = ?) ON CONFLICT (fact_id) DO NOTHING RETURNING fact_id",
+					[id, reason, now, id],
 				);
 				// The mark's own statement owes it (schema.sql's trigger).
 				if (made.length > 0) marked.push(id);

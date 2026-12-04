@@ -83,9 +83,17 @@ export function keepingHolds(): {
 }
 
 /**
+ * How writing what a store owes went: the record has them, or which
+ * side didn't answer. The store unread, no hold is known unwritten
+ * and the record wasn't asked, so it isn't said of the record that it
+ * can't be written (the second round on #2767, B).
+ */
+export type Recorded = "recorded" | "store unread" | "record unwritten";
+
+/**
  * Writes the holds `store` owes the record of holds for `quest` and,
- * where the record took them, says so to the store, answering whether
- * it did. A hold the record didn't take stays owed, so the quest's
+ * where the record took them, says so to the store, answering how it
+ * went. A hold the record didn't take stays owed, so the quest's
  * next carry or sharing on this machine writes it, in whichever
  * session: until 4 December a carry's unwritten holds were told to
  * nobody, and a sharing's were owed only as long as its session lived
@@ -105,14 +113,14 @@ export async function recordOwed(
 	store: MemoryStore,
 	quest: string,
 	record: (entries: readonly HeldEntry[]) => Promise<unknown> = logHeld,
-): Promise<boolean> {
+): Promise<Recorded> {
 	let owed: readonly { readonly id: number; readonly reason: string }[];
 	try {
 		owed = await store.owed({ kind: "quest", id: quest });
 	} catch {
-		return false;
+		return "store unread";
 	}
-	if (owed.length === 0) return true;
+	if (owed.length === 0) return "recorded";
 	try {
 		const took = await record(
 			owed.map(({ id, reason }) => ({
@@ -123,12 +131,12 @@ export async function recordOwed(
 				fact: id,
 			})),
 		);
-		if (took === false) return false;
+		if (took === false) return "record unwritten";
 	} catch {
-		return false;
+		return "record unwritten";
 	}
 	await store.recorded(owed.map(({ id }) => id)).catch(() => undefined);
-	return true;
+	return "recorded";
 }
 
 /**

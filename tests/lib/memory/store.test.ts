@@ -189,12 +189,20 @@ describe("memory store", () => {
 		]);
 	});
 
-	it("owes nothing for a hold of a fact it doesn't have", async () => {
-		expect(await store.hold([{ id: 4242, reason: "credential" }])).toEqual([
-			4242,
+	// The second round on #2767, C: it answered such an id as newly
+	// marked, and owed nothing for it.
+	it("marks nothing, and owes nothing, for a fact it doesn't have", async () => {
+		const fact = await store.retain({ scope: quest, text: "held" });
+
+		const marked = await store.hold([
+			{ id: 4242, reason: "credential" },
+			{ id: fact.id, reason: "credential" },
 		]);
 
-		expect(await store.owed(quest)).toEqual([]);
+		expect(marked, "each newly marked is owed").toEqual([fact.id]);
+		expect(await store.owed(quest)).toEqual([
+			{ id: fact.id, reason: "credential" },
+		]);
 	});
 
 	it("owes a hold still where the store is opened again", async () => {

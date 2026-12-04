@@ -48,7 +48,10 @@ hold of a leaving fact stays owed in the store, and the quest's
 next carry or sharing on this machine writes it, in whichever
 session that is. Neither stops for it: a store or a record that
 fails there leaves the hold owed and the carry or the sharing as it
-was.
+was. A sharing's quest log says which of the two failed: the record
+that couldn't be written, or the store that couldn't say what it
+owes, where the record wasn't asked. An id the store has no fact for
+is not marked, so each mark is owed.
 
 A fact held leaving is marked held in the store too, the mark the
 shared notes below make, and a fact so marked stays home on every
