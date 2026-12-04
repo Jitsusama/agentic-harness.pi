@@ -24,6 +24,13 @@
  * Another machine's runs are said as what its file says, apart from
  * this machine's own and in none of its totals: the file was written
  * elsewhere, by whoever could write it.
+ *
+ * On a room, a worker of a node elsewhere, the record goes nowhere:
+ * home takes nothing a worker writes into it. So a room's table is
+ * put in its node's outbox as well, each time it is written
+ * (`lib/internal/carry/runs-outbox.ts`), and home reads what its node
+ * took from there. Until 4 December a room's runs were seen at home
+ * never, though the room's log said nothing was wrong.
  */
 
 import { join } from "node:path";
@@ -32,6 +39,8 @@ import type {
 	RunRecord,
 	RunSummary,
 } from "../../lib/core/observability/types.ts";
+import { onRoom } from "../../lib/internal/away/room.ts";
+import { sendRunsHome } from "../../lib/internal/carry/runs-outbox.ts";
 import {
 	isWhole,
 	type Kept,
@@ -39,6 +48,7 @@ import {
 	type RunsView,
 	readSharedRuns,
 	type SharedRuns,
+	sharedRunsPath,
 	summarized,
 } from "../../lib/internal/carry/shared-runs.ts";
 import { thisMachineRead } from "../../lib/internal/machine/machine.ts";
@@ -48,6 +58,7 @@ import {
 	type QuestRecord,
 	questRecordOf,
 } from "../../lib/internal/quest/workspace/record-of.ts";
+import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 
 /** How many of a machine's runs a digest names, its latest. */
 const RUNS_NAMED = 5;
@@ -72,6 +83,10 @@ export interface BesideDeps {
 	 * is made beside; one in this extension's state unless given.
 	 */
 	readonly lock?: (quest: string) => string;
+	/** Whether this machine is a worker of a node elsewhere; asked of its environment unless given. */
+	readonly worker?: () => boolean;
+	/** Where quests' scratch folders are; this machine's unless given. */
+	readonly workspaces?: () => string;
 }
 
 /** A session's keeping and reading of its quest's run tables. */
@@ -116,6 +131,8 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 				"beside",
 				quest.replace(/[^A-Za-z0-9._-]/g, "_"),
 			));
+	const worker = deps.worker ?? (() => onRoom());
+	const workspaces = deps.workspaces ?? questWorkspacesRoot;
 	/** What each quest's log was last told, to tell it once. */
 	const told = new Map<string, string>();
 	/** What a reader is told of each quest's runs the last write left out. */
@@ -181,6 +198,22 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 		// the place of a record that no run reaches (the round on #2755,
 		// D).
 		if (kept.kind === "unheld" && failing.has(at.quest)) return;
+		// A worker's record goes nowhere, so its table is sent home as
+		// written; one that couldn't be is said as runs home doesn't see.
+		const unsent =
+			kept.kind === "written" && worker()
+				? await sendRunsHome({
+						workspaces: workspaces(),
+						quest: at.quest,
+						machine: machine(),
+						table: sharedRunsPath(at.dir, machine()),
+					})
+				: undefined;
+		if (unsent !== undefined) {
+			failing.set(at.quest, notSentHome(unsent));
+			tell(at, `${UNSENT}: ${unsent}.`);
+			return;
+		}
 		const why = whyUnkept(kept);
 		if (why === undefined) failing.delete(at.quest);
 		else failing.set(at.quest, wrote(kept) ? someLeftOut(why) : noneReach(why));
@@ -227,6 +260,9 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 					quest: at.quest,
 					questDir: at.dir,
 					machine: machine(),
+					// Home's node takes workers' tables into the quest's
+					// scratch; a worker's own node takes none.
+					...(worker() ? {} : { workspaces: workspaces() }),
 				});
 			} catch {
 				// Unreadable for a reason of this machine's own: the answer
@@ -239,6 +275,14 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 
 const UNKEPT =
 	"A run was not added to this quest's run table for its other machines";
+
+const UNSENT =
+	"This room's run table for this quest was not put where its node takes it home from";
+
+/** What a reader is told where a worker's table didn't reach its outbox. */
+function notSentHome(why: string): string {
+	return `This room's runs for this quest are not going home, so they are seen only here: its run table could not be put in the quest's outbox (${why}).`;
+}
 
 /** Whether the record was sound, whatever the runs were. */
 function wrote(kept: Kept): boolean {
@@ -294,20 +338,35 @@ export interface FoundElsewhere {
 	/** When that machine's file was written, as an ISO time. */
 	readonly written: string;
 	readonly summary: RunSummary;
+	/** Set where the table came home by its machine's outbox. */
+	readonly sentHome?: true;
 }
 
 /**
  * The run `runId` as the first of the quest's other machines to hold
- * it says, the machine written last looked at first.
+ * it says, the machine written last looked at first. A table beside
+ * the record is looked at before any sent home: a folder a table was
+ * sent home in is believed by its name, so one made there with a
+ * run's id and a later time would else be the one a run is said from,
+ * in place of the table of the machine that ran it.
  */
 export function foundElsewhere(
 	runId: string,
 	view: RunsView | undefined,
 ): FoundElsewhere | undefined {
-	for (const table of view?.from ?? []) {
+	const tables = view?.from ?? [];
+	for (const table of [
+		...tables.filter((table) => !table.sentHome),
+		...tables.filter((table) => table.sentHome),
+	]) {
 		const summary = summarized(runId, table.runs);
 		if (summary !== null) {
-			return { machine: table.machine, written: table.written, summary };
+			return {
+				machine: table.machine,
+				written: table.written,
+				summary,
+				...(table.sentHome ? { sentHome: true as const } : {}),
+			};
 		}
 	}
 	return undefined;
@@ -315,7 +374,7 @@ export function foundElsewhere(
 
 /** Whose file a run was read from, said after its summary. */
 export function fromSays(found: FoundElsewhere): string {
-	return `As ${found.machine}'s run table beside this quest's record says, written ${found.written}: it ran on that machine, and this machine's own table holds none of it.`;
+	return `As ${found.machine}'s run table ${found.sentHome ? "sent home for this quest" : "beside this quest's record"} says, written ${found.written}: it ran on that machine, and this machine's own table holds none of it.`;
 }
 
 /**
@@ -334,7 +393,7 @@ function tableLines(table: SharedRuns, named: boolean): string[] {
 			? ""
 			: `; ${table.dropped} older ${table.dropped === 1 ? "row is" : "rows are"} no longer in it`;
 	const lines = [
-		`- ${table.machine}, written ${table.written}: ${ids.length} ${ids.length === 1 ? "run" : "runs"}, ` +
+		`- ${table.machine}${table.sentHome ? " (a room, its table sent home)" : ""}, written ${table.written}: ${ids.length} ${ids.length === 1 ? "run" : "runs"}, ` +
 			`${table.runs.length} subagents, $${cost.toFixed(4)}` +
 			`${unmetered > 0 ? ` (${unmetered} unmetered, so a lower bound)` : ""}${gone}`,
 	];
@@ -358,13 +417,19 @@ export function elsewhereSays(view: RunsView | undefined): string | undefined {
 	const lines: string[] = [];
 	if (view.from.length > 0) {
 		lines.push(
-			"On this quest's other machines, as each one's run table beside its record says (read-only here, and in no figure above):",
+			view.from.some((table) => table.sentHome)
+				? "On this quest's other machines, as each one's run table for it says, beside its record or sent home (read-only here, and in no figure above):"
+				: "On this quest's other machines, as each one's run table beside its record says (read-only here, and in no figure above):",
 			...view.from.flatMap((table, at) => tableLines(table, at < TABLES_NAMED)),
 			"Pass a runId from one to summarize it.",
 		);
 	}
 	for (const { name, why } of view.unread) {
-		lines.push(`${name} beside this quest's record was not read: ${why}.`);
+		lines.push(
+			name.startsWith("outbox.from-")
+				? `${name}, a room's run table sent home, was not read: ${why}.`
+				: `${name} beside this quest's record was not read: ${why}.`,
+		);
 	}
 	const past = pastSays(view);
 	if (past !== undefined) lines.push(past);

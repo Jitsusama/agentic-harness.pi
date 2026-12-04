@@ -1,0 +1,152 @@
+/**
+ * What a row of a quest's run table is (`shared-runs.ts`): the checks
+ * a value passes to be read as a run, and the tighter one a table a
+ * worker sent home is held to (`runs-outbox.ts`).
+ *
+ * A row says how a run did and what it cost, in words held to one
+ * line each and numbers from nought up. Nothing else a file says of a
+ * run is kept.
+ */
+
+import type {
+	RunCost,
+	RunRecord,
+	RunTokens,
+} from "../../core/observability/types.ts";
+import { isRecord } from "../record.ts";
+
+/** The longest a row's word (an id, a model, a persona) may be. */
+export const SHARED_RUN_WORD_MOST = 200;
+
+const VERIFIED = new Set(["passed", "failed", "none"]);
+
+/** A whole number from nought up, as a count is. */
+export function isCount(value: unknown): value is number {
+	return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** A number from nought up that is a number, as a cost or a time is. */
+function isAmount(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/** What no word of a row may hold: it is said on a line of its own. */
+const UNSHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/**
+ * A row's word: text no longer than a word may be, empty or not, that
+ * holds nothing which could end the line it is said on.
+ */
+function isWord(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		value.length <= SHARED_RUN_WORD_MOST &&
+		!UNSHOWN.test(value)
+	);
+}
+
+/** A word that names something, so never empty. */
+function isName(value: unknown): value is string {
+	return isWord(value) && value !== "";
+}
+
+/** The letters a run's id is made of, and how long one may be. */
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+/**
+ * A run's id: a round's, a fleet's or an advisor's, each letters,
+ * digits, dots, dashes and underscores. It is the one word of another
+ * machine's row a reader is shown and asked to pass back, so it is no
+ * sentence (the round on #2737, C).
+ */
+function isRunId(value: unknown): value is string {
+	return typeof value === "string" && RUN_ID.test(value);
+}
+
+/** A run's five amounts, by channel and in all, or undefined. */
+function amountsIn(value: unknown): RunTokens | RunCost | undefined {
+	if (!isRecord(value)) return undefined;
+	const { input, output, cacheRead, cacheWrite, total } = value;
+	return isAmount(input) &&
+		isAmount(output) &&
+		isAmount(cacheRead) &&
+		isAmount(cacheWrite) &&
+		isAmount(total)
+		? { input, output, cacheRead, cacheWrite, total }
+		: undefined;
+}
+
+/**
+ * The run `value` is, with what a file may say of one and nothing
+ * else, or undefined where it is no run.
+ */
+export function sharedRunIn(value: unknown): RunRecord | undefined {
+	if (!isRecord(value)) return undefined;
+	const tokens = value.tokens === null ? null : amountsIn(value.tokens);
+	const cost = value.cost === null ? null : amountsIn(value.cost);
+	const { runId, subagentId, kind, model, persona, verifyOutcome } = value;
+	const { retriesToValid, warningCount, exitCode, startedAt } = value;
+	const thinkingLevel = value.thinkingLevel ?? null;
+	const sessionId = value.sessionId ?? null;
+	const endedAt = value.endedAt ?? null;
+	if (
+		!isRunId(runId) ||
+		!isName(subagentId) ||
+		!isName(kind) ||
+		!isWord(model) ||
+		!isWord(persona) ||
+		typeof verifyOutcome !== "string" ||
+		!VERIFIED.has(verifyOutcome) ||
+		!isCount(retriesToValid) ||
+		!isCount(warningCount) ||
+		!Number.isSafeInteger(exitCode) ||
+		tokens === undefined ||
+		cost === undefined ||
+		!isAmount(startedAt) ||
+		!(thinkingLevel === null || isWord(thinkingLevel)) ||
+		!(sessionId === null || isWord(sessionId)) ||
+		!(endedAt === null || isAmount(endedAt))
+	) {
+		return undefined;
+	}
+	return {
+		runId,
+		subagentId,
+		kind,
+		model,
+		persona,
+		verifyOutcome: verifyOutcome as RunRecord["verifyOutcome"],
+		retriesToValid,
+		warningCount,
+		exitCode: exitCode as number,
+		tokens,
+		cost,
+		startedAt,
+		thinkingLevel,
+		// Its subagents' sessions are the writer's own, and none is kept.
+		subagentSessionIds: null,
+		sessionId,
+		endedAt,
+	};
+}
+
+/** The letters every word of a table a worker sent home is made of. */
+const PLAIN = /^[A-Za-z0-9._\-/:]*$/;
+
+/**
+ * Whether every word of `run` is of the letters a table sent home
+ * may hold: a worker's file is a stranger's, so none of it is free
+ * text (HBZALA's ruling on the outbox, 4 December).
+ */
+export function isPlain(run: RunRecord): boolean {
+	const words = [
+		run.runId,
+		run.subagentId,
+		run.kind,
+		run.model,
+		run.persona,
+		run.thinkingLevel ?? "",
+		run.sessionId ?? "",
+	];
+	return words.every((word) => PLAIN.test(word));
+}
