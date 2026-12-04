@@ -126,8 +126,10 @@ describe("a command that runs a shell", () => {
 		[["sh", "-c", 'printf %s "$SECRET" | gh auth login --with-token']],
 		// `\x7b` is a brace, as above.
 		[["bash", "-c", 'echo "token=$\x7bSECRET}" > .npmrc; npm publish']],
-		[["sh", "-c", "/run/current-system/sw/bin/kubect? delete ns x"]],
-		[["bash", "-c", "ku{be,}ctl delete ns x"]],
+		[["sh", "-c", "/run/current-system/sw/bin/g? release list"]],
+		[["bash", "-c", "gh release {list,view}"]],
+		// The round on #2748, C: bash adds to a variable with `+=`.
+		[["bash", "-c", "PATH+=:/tmp/x gh release list"]],
 		[["sh", "-c", "ls ~/x"]],
 		[["sh", "-c", "printf 'kub\\145ctl delete ns x' | sh"]],
 		[["sh", "-c", "gh release list\nls"]],
@@ -166,8 +168,8 @@ describe("a command that runs a shell", () => {
 	});
 
 	it.each([
-		[["sh", "-c", "eval 'ku{be,}ctl delete ns x'"], "eval"],
-		[["sh", "-c", "trap 'ku{be,}ctl delete ns x' EXIT"], "trap"],
+		[["sh", "-c", "eval 'gh release {list,view}'"], "eval"],
+		[["sh", "-c", "trap 'gh release list' EXIT"], "trap"],
 		[["sh", "-c", "exec gh release list"], "exec"],
 		[["bash", "-c", "command gh release list"], "command"],
 		[["bash", "-c", "time gh release list"], "time"],
@@ -182,6 +184,16 @@ describe("a command that runs a shell", () => {
 		},
 	);
 
+	// The round on #2748, B: the program would be the item's to choose.
+	it.each([
+		[["sh", "-c", '"$SECRET" release list']],
+		[["sh", "-c", '"/run/current-system/sw/bin/$SECRET" release list']],
+	])("is refused where %j has it run what the secret holds", (argv) => {
+		expect(reachesProduction(argv, { projects })).toBe(
+			`its command has a shell run what $SECRET holds as its program${UNREAD}`,
+		);
+	});
+
 	it.each([
 		[["zsh", "-c", "gh release list"], "zsh"],
 		[["fish", "-c", "gh release list"], "fish"],
@@ -192,7 +204,7 @@ describe("a command that runs a shell", () => {
 		[["sh", "-c", "sh -c 'gh release list'"], "sh"],
 		[["sh", "-c", "timeout 9 bash release.sh"], "bash"],
 		[["kubectl", "exec", "pod", "--", "sh"], "sh"],
-		[["watch", "/run/current-system/sw/bin/kubect? delete ns x"], "watch"],
+		[["watch", "/run/current-system/sw/bin/g? release list"], "watch"],
 		[["ssh", "host", "gh release list"], "ssh"],
 		[["script", "-c", "gh release list"], "script"],
 		[["nix-shell", "--run", "gh release list"], "nix-shell"],
@@ -226,6 +238,95 @@ describe("a command that runs a shell", () => {
 		[["curl", "https://example.com/install/sh"]],
 		[["gh", "run", "view", "--log"]],
 	])("is let through where %j runs one plain command, or no shell", (argv) => {
+		expect(reachesProduction(argv, { projects })).toBeUndefined();
+	});
+});
+
+// The round on #2748, A: git's alias, tmux and make each hand a word
+// to a shell, and curl makes an address's lists and ranges into each
+// address in turn, so a name is sought in what a word may be made into.
+describe("a name a word would be made into", () => {
+	it.each([
+		[["git", "-c", "alias.x=!ku{be,}ctl delete ns x", "x"], "kubectl"],
+		[["tmux", "new", "env {x=,gcl}oud projects list"], "gcloud"],
+		[["make", "--eval=x:;hel{m,} uninstall y"], "helm"],
+		[["tmux", "new", "gclou{d..d} projects list"], "gcloud"],
+		[["sh", "-c", "'ku{be,}ctl' get pods"], "kubectl"],
+	])("is refused where %j names %s by a list", (argv, tool) => {
+		expect(reachesProduction(argv, { projects })).toBe(
+			`its command names ${tool} by a list or a range${UNREAD}`,
+		);
+	});
+
+	it.each([
+		[
+			["tmux", "new", "/run/current-system/sw/bin/kubect? delete ns x"],
+			"kubectl",
+		],
+		[
+			["git", "-c", "alias.x=!~/.nix-profile/bin/g*d projects list", "x"],
+			"gcloud",
+		],
+		[["tmux", "new", "../../bin/[h]elm uninstall y"], "helm"],
+		[["tmux", "new", "/bin/[!a-g]elm uninstall y"], "helm"],
+	])("is refused where %j names %s by a pattern", (argv, tool) => {
+		expect(reachesProduction(argv, { projects })).toBe(
+			`its command names ${tool} by a pattern${UNREAD}`,
+		);
+	});
+
+	it.each([
+		[["curl", "-X", "DELETE", "https://example.com/v1/{prod-,}project"]],
+		[["curl", "-X", "DELETE", "https://example.com/v1/prod-projec[t-t]"]],
+		[["curl", "https://example.com/v1/12345678901[2-3:1]"]],
+		[["tmux", "new", "rm -r /srv/prod-{project,x}"]],
+		[["curl", "https://example.com/{a,{b,prod-project}}"]],
+		[["curl", "https://example.com/{a,pro{d,d}-project}"]],
+	])(
+		"is refused where %j names a production project by a list or a range",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				`its command names a production project by a list or a range${UNREAD}`,
+			);
+		},
+	);
+
+	it("is refused where a word would be made into more words than are read", () => {
+		expect(
+			reachesProduction(["curl", "https://example.com/[1-300]"], { projects }),
+		).toBe(
+			`its command makes more words from a list or a range than are read${UNREAD}`,
+		);
+		expect(
+			reachesProduction(
+				[
+					"curl",
+					"https://example.com/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}",
+				],
+				{ projects },
+			),
+		).toBe(
+			`its command makes more words from a list or a range than are read${UNREAD}`,
+		);
+	});
+
+	it.each([
+		[
+			[
+				"curl",
+				"-d",
+				'{"a":1,"b":{"c":[1,2],"d":"x"}}',
+				"https://example.com/list",
+			],
+		],
+		[["curl", "-H", "Accept: */*", "https://example.com/list?a=1"]],
+		[["curl", "https://example.com/list/[1-3]"]],
+		[["gh", "api", "/repos/o/r/issues?state=open"]],
+		[["gsutil", "ls", "gs://bucket/*"]],
+		[["curl", "https://example.com/kubect?"]],
+		[["gh", "api", "repos/o/r", "--jq", ".[] | {name, id}"]],
+		[["curl", "https://example.com/{unclosed"]],
+	])("is let through where %j would be made into no such name", (argv) => {
 		expect(reachesProduction(argv, { projects })).toBeUndefined();
 	});
 });

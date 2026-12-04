@@ -319,6 +319,13 @@ describe("filing an ask from another machine", () => {
 			{},
 			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
 		],
+		// The same round's next, E: a credential's word must end the name.
+		[
+			"a secret given under a name that only starts as a credential's does",
+			body({ given: "TOKEN_FILE" }),
+			{},
+			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
+		],
 		[
 			"a secret given under a name no variable has",
 			body({ given: "API-TOKEN" }),

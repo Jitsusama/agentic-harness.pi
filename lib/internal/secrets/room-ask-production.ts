@@ -9,10 +9,12 @@
  * to Joel as any ask is. Until 3 December a list of words stood in for
  * the guard and refused every ask naming a cloud tool, reads and other
  * projects' work alike. The guard says nothing of what it can't read,
- * which is right for a mistake and too little for a stranger, so four
+ * which is right for a mistake and too little for a stranger, so five
  * things the words alone show are still refused: a cloud tool named
  * where the guard reads no call of it (in capitals, before a suffix or
- * a version, behind a dash, or inside another program's text), a
+ * a version, behind a dash, or inside another program's text), a tool
+ * or a production project named by what a word would be made into (a
+ * list in braces, a range, a pattern: room-ask-built.ts), a
  * production project named past quotes, backslashes or capitals, one
  * named plainly anywhere but among the words given to a cloud program
  * its command starts with, and a program that fetches (curl, wget, xh
@@ -46,6 +48,7 @@ import {
 	takesNoValue,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
+import { madeFrom, patternOf } from "./room-ask-built.ts";
 import { isReadPast, shellUnread, standsAlone } from "./room-ask-plain.ts";
 
 /**
@@ -457,13 +460,16 @@ const FETCHES: Readonly<Record<string, Fetches>> = {
 /**
  * The files those programs take their options from, whichever of them
  * a call is of: one may write the file another reads (the round on
- * #2743, I).
+ * #2743, I). httpie's and xh's are named by their folders, since a
+ * folder and a file's name may be told in two words (`wget -P`,
+ * `curl --output-dir`) (the round on #2748, D).
  */
 const SETTINGS_FILES: readonly string[] = [
 	"curlrc",
 	"wgetrc",
 	"wget2rc",
-	"httpie/config.json",
+	"httpie",
+	"config/xh",
 ];
 
 /**
@@ -496,6 +502,9 @@ function fetchUnread(argv: readonly string[]): string | undefined {
 		const named = [...SETTINGS_FILES, ...(fetches.named ?? [])];
 		if (named.some((name) => plain.some((w) => w.includes(name)))) {
 			return "its command names a file a program that fetches takes its options from";
+		}
+		if (call.program === "curl" && call.words.some((w) => /#\d/.test(w))) {
+			return "its command has curl name a file from parts of its address";
 		}
 		for (const word of call.words) {
 			const long = /^--([^=]+)/.exec(word)?.[1];
@@ -557,6 +566,44 @@ function optionApart(call: CloudCallFound): boolean {
 }
 
 /**
+ * Why the words name a cloud tool or a production project by what
+ * they would be made into rather than as they are written: by a list
+ * or a run in braces, a range in brackets as curl reads one in an
+ * address, or a shell's pattern for a file's name. Each part of a word
+ * set apart by spaces is read so, quotes read past, whoever would
+ * read it (room-ask-built.ts).
+ */
+function builtNaming(
+	argv: readonly string[],
+	projects: readonly ProductionProject[],
+): string | undefined {
+	const tokens = argv.flatMap((word) =>
+		readPast(word)
+			.map((each) => each.char)
+			.join("")
+			.split(/\s+/),
+	);
+	for (const token of tokens) {
+		const pattern = patternOf(token);
+		const matched = pattern
+			? TOOLS_LONGEST_FIRST.find((tool) => pattern.test(tool))
+			: undefined;
+		if (matched) return `its command names ${matched} by a pattern`;
+		const made = madeFrom(token);
+		if (made === undefined) {
+			return "its command makes more words from a list or a range than are read";
+		}
+		if (made.length === 1 && made[0] === token) continue;
+		const tool = namingsIn(made)[0]?.tool;
+		if (tool) return `its command names ${tool} by a list or a range`;
+		if (projectNamings(made, projects).length > 0) {
+			return "its command names a production project by a list or a range";
+		}
+	}
+	return undefined;
+}
+
+/**
  * Why a command from another machine is refused unseen for what it may
  * do to a cloud's production, or nothing where it may be put to Joel.
  * The production-cloud guard judges the command as it would one run
@@ -585,6 +632,8 @@ export function reachesProduction(
 	if (tool) {
 		return `its command names ${tool} where what it would do can't be read`;
 	}
+	const built = builtNaming(argv, judged.projects);
+	if (built) return `${built}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
 	if (namings.some((naming) => !naming.plain)) {
 		return "its command names a production project past quotes or capitals";
