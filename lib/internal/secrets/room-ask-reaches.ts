@@ -30,7 +30,7 @@
  */
 
 import { madeFrom } from "./room-ask-built.ts";
-import { ABOVE, unescaped } from "./room-ask-held.ts";
+import { ABOVE, flattened, unescaped } from "./room-ask-held.ts";
 import { type Call, type Options, said } from "./room-ask-options.ts";
 
 /** What a listed program reaches by its words. */
@@ -125,12 +125,17 @@ const ABOVE_WHOLE: readonly string[] = [
 ];
 
 /**
- * The same people and groups by the older address Google still
- * answers at (HBZALA's probe of #2804).
+ * The same people and groups by their path, on whichever of Google's
+ * hosts answers it, past the parts an upload or a batch is sent to
+ * (HBZALA's probes of #2804).
  */
-const ABOVE_BY_PATH: readonly (readonly [string, RegExp])[] = [
-	["www.googleapis.com", /^(?:\/|\.\/)*(?:batch\/+)?admin(?:\/|$)/i],
-];
+const DIRECTORY = /^\/(?:(?:upload|batch)\/)*admin(?:\/|$)/i;
+
+/**
+ * The one `admin/` that is a project's own: how its people sign in,
+ * which names the project for the production check.
+ */
+const PROJECTS_OWN = /^\/admin\/v\d\w*\/projects\/[^/]/i;
 
 /**
  * How a path ends where Google reads with a POST: who may reach a
@@ -253,7 +258,9 @@ function namesAbove(address: string): boolean {
 	const made = madeFrom(address);
 	if (made === undefined) return true;
 	return made.some((one) => {
-		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/i.exec(one);
+		// Whatever follows the host, a line's end among it: curl sends
+		// an address that holds one.
+		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(one);
 		const host = parts?.[1] ?? "";
 		if (!isAmong(host, GOOGLE_APIS) || isAmong(host, KEEPS_OBJECTS)) {
 			return false;
@@ -262,16 +269,14 @@ function namesAbove(address: string): boolean {
 		const path = named.replace(/[?#].*$/s, "");
 		if (READS_BY_POST.test(path) && !NO_ADDRESS.test(path)) return false;
 		if (isAmong(host, ABOVE_WHOLE)) return true;
-		if (
-			ABOVE_BY_PATH.some(
-				([at, begins]) => isAmong(host, [at]) && begins.test(path),
-			)
-		) {
+		const flat = flattened(path);
+		if (DIRECTORY.test(flat) && !PROJECTS_OWN.test(flat)) return true;
+		const within = IN_A_PROJECT.exec(named);
+		if (NAMES_ABOVE.test(within ? named.slice(0, within.index) : named)) {
 			return true;
 		}
-		const within = IN_A_PROJECT.exec(named);
-		const before = within ? named.slice(0, within.index) : named;
-		return NAMES_ABOVE.test(before) || RULES_ABOVE.test(before);
+		const inside = IN_A_PROJECT.exec(flat);
+		return RULES_ABOVE.test(inside ? flat.slice(0, inside.index) : flat);
 	});
 }
 

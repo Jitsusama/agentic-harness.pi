@@ -94,6 +94,23 @@ describe("what a room may have a fetching program send above the project", () =>
 		["https://www.googleapis.com/./admin/directory/v1/groups"],
 		["https://www.googleapis.com/%61dmin/reports/v1/x"],
 		["https://www.googleapis.com/batch/admin/directory_v1"],
+		["https://www.googleapis.com/upload/admin/directory/v1/users/u/photos"],
+		["https://content.googleapis.com/admin/directory/v1/groups"],
+		["https://content-admin.googleapis.com/admin/directory/v1/groups"],
+		["https://googleapis.com/admin/directory/v1/groups"],
+		["https://run.googleapis.com/admin/v1/x"],
+		// A part of the organization that someone named projects.
+		[
+			"https://www.googleapis.com/admin/directory/v1/customer/c/orgunits/projects/x",
+		],
+		// An address that holds a line's end, which curl sends. The
+		// door refuses an ask that holds one before this is asked
+		// (room-ask.ts); the reading stands without it.
+		[`${RESOURCES}/folders/5?x=\n`],
+		[`${RESOURCES}/folders/5?x=\u2028`],
+		[`${RESOURCES}/folders/5\u2029`],
+		["https://admin.googleapis.com/admin/directory/v1/groups\u2028"],
+		["https://www.googleapis.com/admin/\u2029directory/v1/groups"],
 		// The rules compute keeps for an organization or a folder,
 		// which its address names by a number alone.
 		[
@@ -107,6 +124,16 @@ describe("what a room may have a fetching program send above the project", () =>
 		],
 		[
 			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies?parentId=folders/1",
+		],
+		// As curl sends them: /./ taken out, and // as one.
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/./firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations//global/firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/%2e/global/.//firewallPolicies/1",
 		],
 		// A read by POST is one only where the path ends in it, and
 		// holds nothing no address of Google's does.
@@ -289,7 +316,16 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 		],
 		[["curl", "-d", "{}", "https://www.googleapis.com/administer/x"]],
-		[["curl", "-d", "{}", "https://run.googleapis.com/admin/v1/x"]],
+		[["curl", "-d", "{}", "https://run.googleapis.com/v2/admin/x"]],
+		// How a project's people sign in, which names the project.
+		[
+			[
+				"curl",
+				"-X",
+				"PATCH",
+				"https://identitytoolkit.googleapis.com/admin/v2/projects/dev-x/config",
+			],
+		],
 		[
 			[
 				"curl",

@@ -180,8 +180,9 @@ address, an organization's own role granted on one project aside;
 and the same made by its address, where curl, wget, httpie or xh
 sends more than a GET or a HEAD to one of Google's own that names
 an organization, a folder or a billing account before it names a
-project, or to its rules or its people and groups, a POST that
-reads who may reach a thing aside) or names
+project, or to its rules or its people and groups on whichever of
+Google's hosts answers for them, a POST that reads who may reach a
+thing aside) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's

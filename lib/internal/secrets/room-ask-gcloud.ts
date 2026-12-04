@@ -5,6 +5,7 @@
 
 import {
 	ABOVE,
+	flattened,
 	HANDS_BACK,
 	type Held,
 	OPENS,
@@ -47,7 +48,7 @@ const NAMED_ABOVE =
 	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:organizations|folders|billingAccounts)\/[^/]/i;
 
 /** A thing's name written as its whole address, which gcloud takes too: what follows the host. */
-const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/i;
+const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/is;
 
 /**
  * How an address's path names what stands over every project: the
@@ -69,8 +70,9 @@ const ORGANIZATION_ROLE = /^organizations\/[^/]+\/roles\/[^/]+$/i;
 
 /** Whether `name`, a word or an option's value, names what stands over every project. */
 function isAbove(name: string): boolean {
-	const path = ADDRESS.exec(name)?.[1];
-	if (path === undefined) return NAMED_ABOVE.test(name);
+	const written = ADDRESS.exec(name)?.[1];
+	if (written === undefined) return NAMED_ABOVE.test(name);
+	const path = flattened(written);
 	const within = IN_A_PROJECT.exec(path);
 	return ADDRESS_ABOVE.test(within ? path.slice(0, within.index) : path);
 }

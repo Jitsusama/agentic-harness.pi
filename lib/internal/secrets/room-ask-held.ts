@@ -119,7 +119,18 @@ function asAPath(word: string): string {
 	return unescaped(word)
 		.trim()
 		.replaceAll("\\", "/")
-		.replaceAll(/\/(?:\.?\/)+/g, "/");
+		.replaceAll(STEPS_IN_PLACE, "/");
+}
+
+/** Slashes with nothing or a lone dot between them, which name no further folder. */
+const STEPS_IN_PLACE = /\/(?:\.?\/)+/g;
+
+/**
+ * `path` as a program sends it and a server reads it: `/./` taken
+ * out and doubled slashes as one.
+ */
+export function flattened(path: string): string {
+	return path.replaceAll(STEPS_IN_PLACE, "/");
 }
 
 /** `word` with each `%41` read as the letter it stands for. */
