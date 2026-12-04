@@ -173,6 +173,11 @@ type Read =
 			readonly why: string;
 			/** What was read, where it was text that held no table. */
 			readonly text?: string;
+			/**
+			 * Set where what lies there is no file that could hold rows:
+			 * a link, a pipe or one past what an attachment may be.
+			 */
+			readonly noFile?: true;
 	  };
 
 /**
@@ -191,9 +196,13 @@ async function readShared(
 		file = await regularFileText(path);
 	} catch (error) {
 		if (isMissing(error)) return { kind: "none" };
-		return { kind: "unreadable", why: whyUnopened(error) };
+		return codeOf(error) === "ELOOP"
+			? { kind: "unreadable", why: whyUnopened(error), noFile: true }
+			: { kind: "unreadable", why: whyUnopened(error) };
 	}
-	if ("why" in file) return { kind: "unreadable", why: file.why };
+	if ("why" in file) {
+		return { kind: "unreadable", why: file.why, noFile: true };
+	}
 	const runs = sharedRunsIn(file.text, quest, machine, now);
 	return typeof runs === "string"
 		? { kind: "unreadable", why: runs, text: file.text }
@@ -500,7 +509,20 @@ export async function keepRuns(opts: {
 		// this machine's, and the write puts a file in its place without
 		// opening it. Until 4 December it was left, and this machine's
 		// runs reached the record never again (the round on #2739, B).
-		const nothingRead = there.kind === "unreadable" && there.text === undefined;
+		const nothingRead = there.kind === "unreadable" && there.noFile === true;
+		// A file that couldn't be opened for any other reason may hold
+		// this machine's rows, so it is left as it lies: written over, a
+		// refusal that passes lost every row before it (the round on
+		// #2755, A).
+		if (
+			there.kind === "unreadable" &&
+			there.text === undefined &&
+			!nothingRead
+		) {
+			return unwritable(
+				`what lies in its place is left as it lies: ${there.why}`,
+			);
+		}
 		const before: Before =
 			there.kind === "runs"
 				? there.runs

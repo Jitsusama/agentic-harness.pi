@@ -1,3 +1,10 @@
+/**
+ * A machine's run table beside a quest's record: its writing, its
+ * reading by the quest's other machines, and a run summed from it.
+ * Long because the three share one planted record and its rows, and
+ * each case of a write is read back through the reader beside it.
+ */
+
 import {
 	chmodSync,
 	lstatSync,
@@ -439,6 +446,32 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		).toBe(true);
 		expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
 	});
+
+	// The round on #2755, A: any file that couldn't be opened was written
+	// over, so a refusal that passes lost every row before it.
+	it.skipIf(process.getuid?.() === 0)(
+		"leave a file there that can't be opened as it lies, with every row it holds",
+		async () => {
+			await keep(run("council-1", "correctness"));
+			const path = sharedRunsPath(questDir, "room-4");
+			const before = fileText();
+			chmodSync(path, 0o000);
+			let kept: Awaited<ReturnType<typeof keepRuns>>;
+			try {
+				kept = await keep(run("council-2", "judge"));
+			} finally {
+				chmodSync(path, 0o644);
+			}
+
+			expect(kept).toEqual({
+				kind: "unwritable",
+				why: "what lies in its place is left as it lies: it can't be read (EACCES)",
+				readOnly: false,
+			});
+			expect(fileText(), "as it was").toBe(before);
+			expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
+		},
+	);
 
 	it("write over a file there that is past what an attachment may be", async () => {
 		plant("room-4", "x".repeat(ATTACHMENT_LIMITS.textBytes + 1));

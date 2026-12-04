@@ -110,11 +110,12 @@ source.
   machine's store holds in the same words isn't shown twice,
   and a note the drop rule holds isn't shown at all: the
   recall says how many were held back, and `held.jsonl` keeps
-  an entry for each, once for each of the last four versions
-  of the file it came in: an entry the record couldn't take
-  is written by the next recall and the quest's log is told
-  once, and another machine's file written anew writes none
-  again. `memory_reflect` reads this machine's
+  an entry for each, once for each of the four versions of
+  the file it came in that were read last: an entry the
+  record couldn't take is written by the session's next
+  recall, or its next sharing where it marked the fact, and
+  the quest's log is told once, and another machine's file
+  written anew writes none again. `memory_reflect` reads this machine's
   store alone.
 - **Judged once, and for a quarter of a second a recall**: a
   session keeps what the rule said of each note, by a digest

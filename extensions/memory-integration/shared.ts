@@ -88,11 +88,18 @@ const UNWRITTEN = "This quest's notes for other machines were not written";
 
 /**
  * What a quest's log is told where the record of holds wasn't written.
- * The holds stay uncounted, so the next look writes them; a record
- * that took some of the lines before it failed takes those again.
+ * The holds stay uncounted or owed, so the session's next reading or
+ * sharing of the notes writes them; a record that took some of the
+ * lines before it failed takes those again.
  */
 const UNRECORDED =
-	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next look at them tries again.";
+	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. This session's next reading or sharing of them tries again.";
+
+/**
+ * The most holds a quest's sharing owes the record at once. Past it
+ * the oldest go unrecorded: a session's memory is no log.
+ */
+const OWED_MOST = 1000;
 
 /** How many versions of a machine's file keep a count of holds recorded. */
 const VERSIONS_COUNTED = 4;
@@ -338,25 +345,26 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 	 * files read together, one machine writing its file anew recorded
 	 * every other machine's holds again (the round on #2723).
 	 *
-	 * A file's last few versions each keep their count. With only the
-	 * version last seen, two looks under way at once that read a file
-	 * either side of its writing each took the other's count away as it
-	 * ended, and both versions' holds were recorded again (the round on
-	 * #2735, A). A version older than those kept begins a count anew.
+	 * The few versions of a file last read each keep their count. With
+	 * only the version last seen, two looks under way at once that read
+	 * a file either side of its writing each took the other's count away
+	 * as it ended, and both versions' holds were recorded again (the
+	 * round on #2735, A). The one read longest ago goes first, never the
+	 * one being read: dropped by its time, a version older than those
+	 * kept lost its count as it was made and was recorded again at
+	 * every look (the round on #2755, C).
 	 */
 	const recorded = new Map<string, Map<string, Map<string, number>>>();
 	const countsOf = (file: string, written: string): Map<string, number> => {
 		const versions = recorded.get(file) ?? new Map();
 		recorded.set(file, versions);
-		const kept = versions.get(written);
-		if (kept !== undefined) return kept;
-		const counts = new Map<string, number>();
+		const counts = versions.get(written) ?? new Map<string, number>();
+		// Set anew, so the versions stand in the order they were read.
+		versions.delete(written);
 		versions.set(written, counts);
 		if (versions.size > VERSIONS_COUNTED) {
-			const [oldest] = [...versions.keys()].sort(
-				(one, other) => Date.parse(one) - Date.parse(other),
-			);
-			if (oldest !== undefined) versions.delete(oldest);
+			const [longestAgo] = versions.keys();
+			if (longestAgo !== undefined) versions.delete(longestAgo);
 		}
 		return counts;
 	};
@@ -398,6 +406,14 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 		judged.set(quest, before);
 		return before;
 	};
+	/**
+	 * The holds each quest's sharing marked that the record of holds
+	 * didn't take. A fact is marked held once, so nothing finds them
+	 * again: they are kept here and written with the quest's next
+	 * sharing. Until 4 December they were said to be tried again and
+	 * never were (the round on #2755, B).
+	 */
+	const owed = new Map<string, HeldEntry[]>();
 	/** The quests whose read-only record this session has said. */
 	const saidReadOnly = new Set<string>();
 
@@ -445,10 +461,24 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 			keep(at, "share", says);
 			return says;
 		} finally {
-			// Each is a fact newly marked in the store, so it is told once.
-			if (holds.length > 0) {
-				const wrote = (await held(holds)) !== false;
-				keep(at, "held", wrote ? undefined : UNRECORDED);
+			// Each is a fact newly marked in the store, so it is told once,
+			// with those an earlier sharing still owes. They are taken as
+			// they are read, so a sharing beside this one writes none twice.
+			const due = [...(owed.get(at.quest) ?? []), ...holds];
+			owed.delete(at.quest);
+			if (due.length > 0) {
+				let wrote = false;
+				try {
+					wrote = (await held(due)) !== false;
+				} finally {
+					if (!wrote) {
+						owed.set(
+							at.quest,
+							[...due, ...(owed.get(at.quest) ?? [])].slice(-OWED_MOST),
+						);
+					}
+					keep(at, "held", wrote ? undefined : UNRECORDED);
+				}
 			}
 		}
 		const says = sharedSays(shared);

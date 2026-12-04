@@ -176,6 +176,11 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 			tell(at, `${UNKEPT}: ${why}.`);
 			return;
 		}
+		// Runs no file may hold asked nothing of the record, so what the
+		// last write found of it stands: said as some left out, it took
+		// the place of a record that no run reaches (the round on #2755,
+		// D).
+		if (kept.kind === "unheld" && failing.has(at.quest)) return;
 		const why = whyUnkept(kept);
 		if (why === undefined) failing.delete(at.quest);
 		else failing.set(at.quest, wrote(kept) ? someLeftOut(why) : noneReach(why));

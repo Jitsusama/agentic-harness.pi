@@ -188,6 +188,20 @@ describe("a session's runs, kept beside its quest's record", () => {
 		).toBeUndefined();
 	});
 
+	// The round on #2755, D: runs no file may hold ask nothing of the
+	// record, and were said as though it had been found sound.
+	it("go on telling a reader that none reach the record where the next are runs no file may hold", async () => {
+		writeFileSync(join(questDir, "attachments"), "no folder");
+		const room = besideAs("room-4");
+		await room.keep(run("council-1", "a"), ctx);
+		const none = await room.unkept(ctx);
+
+		await room.keep(run("not an id", "b"), ctx);
+
+		expect(none).toContain("are not reaching its record");
+		expect(await room.unkept(ctx), "as the last write found").toBe(none);
+	});
+
 	it("tell a reader of runs a file can't hold, which were left out of a write", async () => {
 		const room = besideAs("room-4");
 

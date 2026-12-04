@@ -40,6 +40,9 @@ const SCOPE = { kind: "quest", id: QUEST } as const;
 const WRITTEN = "2026-12-02T09:00:00.000Z";
 /** A GitHub token's shape, made here so no file holds one. */
 const TOKEN = `github_pat_${"a1B2c3D4".repeat(4)}`;
+/** What a quest's log is told where the record of holds wasn't written. */
+const UNRECORDED =
+	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. This session's next reading or sharing of them tries again.";
 
 /** A session whose log's last quest entry names `quest`, or none. */
 function sessionOn(quest: string | undefined): ExtensionContext {
@@ -225,6 +228,41 @@ describe("a session's writing of its quest's notes", () => {
 		},
 	);
 
+	// The round on #2755, B: a fact is marked held once, so the holds a
+	// failed record didn't take were said to be tried again and never were.
+	it("records at its next sharing the holds a record that couldn't be written didn't take", async () => {
+		const answers = [false, false, true];
+		const asked: HeldEntry[][] = [];
+		const failing = sharingWith({
+			held: async (entries) => {
+				asked.push([...entries]);
+				return answers[asked.length - 1];
+			},
+		});
+		const leaving = (fact: number) => ({
+			quest: QUEST,
+			way: "leaving",
+			reason: "credential",
+			fact,
+		});
+		const one = await store.retain({ scope: SCOPE, text: `one ${TOKEN}` });
+		await failing.share(store, ctx);
+		const two = await store.retain({ scope: SCOPE, text: `two ${TOKEN}` });
+		await failing.share(store, ctx);
+		await failing.share(store, ctx);
+		await failing.share(store, ctx);
+
+		expect(asked, "each owed until the record took it, and not after").toEqual([
+			[leaving(one.id)],
+			[leaving(one.id), leaving(two.id)],
+			[leaving(one.id), leaving(two.id)],
+		]);
+		expect(
+			logged.filter((line) => line.includes("was not recorded")),
+			"told once",
+		).toEqual([`quest: ${UNRECORDED}`]);
+	});
+
 	it("still says what went wrong where the quest's log can't be written", async () => {
 		const unlogged = sharingWith({
 			log: () => {
@@ -325,7 +363,7 @@ describe("a session's reading of what its quest's other machines keep", () => {
 	// record was written, so one the log never took was never written.
 	it("records at a later reading the holds a record that couldn't be written didn't take", async () => {
 		plant("optimus", fileOf("optimus", ["clean", `the token is ${TOKEN}`]));
-		const answers = [false, true, true];
+		const answers = [false, false, true, true];
 		const asked: HeldEntry[][] = [];
 		const failing = sharingWith({
 			held: async (entries) => {
@@ -338,14 +376,16 @@ describe("a session's reading of what its quest's other machines keep", () => {
 		await failing.read(store, ctx);
 		await failing.read(store, ctx);
 		await failing.read(store, ctx);
+		await failing.read(store, ctx);
 
-		expect(asked, "asked again once, and not after it was written").toEqual([
+		expect(asked, "asked until it was written, and not after").toEqual([
+			[arriving],
 			[arriving],
 			[arriving],
 		]);
 		// The round on #2735, C: each look tried again and said nothing.
-		expect(logged, "told once, at the first that failed").toEqual([
-			"quest: What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next look at them tries again.",
+		expect(logged, "told once, though two looks failed").toEqual([
+			`quest: ${UNRECORDED}`,
 		]);
 	});
 
@@ -391,6 +431,30 @@ describe("a session's reading of what its quest's other machines keep", () => {
 		await sharing.read(store, ctx);
 
 		expect(held, "the first no longer is").toHaveLength(6);
+
+		// The round on #2755, C: the oldest by its time went, so a version
+		// older than those kept lost its count as it was made.
+		await sharing.read(store, ctx);
+
+		expect(held, "and is counted from then on").toHaveLength(6);
+	});
+
+	it("keeps the count of a version read again, whichever was made first", async () => {
+		const version = (hour: number) =>
+			fileOf("optimus", [`optimus's token is ${TOKEN}`, `at ${hour}`], {
+				written: `2026-12-02T1${hour}:00:00.000Z`,
+			});
+
+		for (const hour of [0, 1, 2, 3, 0, 4]) {
+			plant("optimus", version(hour));
+			await sharing.read(store, ctx);
+		}
+		expect(held, "one for each of the five").toHaveLength(5);
+
+		plant("optimus", version(0));
+		await sharing.read(store, ctx);
+
+		expect(held, "the first, read since the second, is kept").toHaveLength(5);
 	});
 
 	it("records them at a later reading where the record threw, and still says so", async () => {

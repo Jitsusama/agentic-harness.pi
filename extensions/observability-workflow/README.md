@@ -46,7 +46,8 @@ from real data rather than by re-parsing CLI args.
   recorded while a write is under way together, under a lock
   of its own. A run goes to the quest its session was on as
   it was recorded, and a link or a file too large in this
-  machine's place is written over, following nothing. Keeping
+  machine's place is written over, following nothing, while
+  a file that can't be opened is left as it lies. Keeping
   a run fails nothing: what went wrong is logged to the quest
   once per change and said in the digest until a run is kept,
   a run no file may hold said apart from a record that takes

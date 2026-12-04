@@ -49,6 +49,8 @@ let root: string;
 let questDir: string;
 let pi: FakePi;
 let ctx: ExtensionContext;
+/** The session's log, to move it onto another quest. */
+let session: SessionManager;
 beforeEach(async () => {
 	root = mkdtempSync(join(tmpdir(), "runs-wiring-"));
 	vi.stubEnv("XDG_STATE_HOME", join(root, "state"));
@@ -61,6 +63,7 @@ beforeEach(async () => {
 	mkdirSync(questDir, { recursive: true });
 	writeFileSync(join(questDir, "README.md"), "# A Quest\n");
 	const sessionManager = SessionManager.inMemory(root);
+	session = sessionManager;
 	sessionManager.appendCustomEntry("quest-workflow", { questId: QUEST });
 	ctx = { cwd: root, sessionManager } as unknown as ExtensionContext;
 	pi = fakePi();
@@ -127,6 +130,19 @@ describe("a session's runs and its quest's record", () => {
 			sessionId: ctx.sessionManager.getSessionId(),
 		});
 		expect(kept.runs[0]).not.toHaveProperty("cwd");
+	});
+
+	// The round on #2755, E: asked for once this machine's table had the
+	// run, a session that had moved on kept it in its next quest's table.
+	it("keeps a run in the table of the quest its session was on as it was recorded", async () => {
+		recordRunEverywhere(run("council-1", "correctness", 2));
+		session.appendCustomEntry("quest-workflow", {
+			questId: "QEST-20261204-NEXT05",
+		});
+
+		await until("the run to be kept beside the record it was made on", () =>
+			existsSync(sharedRunsPath(questDir, "room-4")),
+		);
 	});
 
 	it("summarizes a run this machine holds from its own table, whatever another machine's file says of it", async () => {
