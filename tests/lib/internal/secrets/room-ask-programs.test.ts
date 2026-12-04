@@ -271,6 +271,23 @@ describe("what a room asks of a listed program", () => {
 			"gcloud run connect-to-serial-port",
 			RUNS,
 		],
+		// HBZALA's probes of #2785: scp by its older name, and a verb
+		// that runs ssh into each instance it asks.
+		[
+			["gcloud", "compute", "copy-files", "vm:log.txt", "log.txt"],
+			"gcloud run copy-files",
+			RUNS,
+		],
+		[
+			["gcloud", "compute", "diagnose", "routes"],
+			"gcloud compute diagnose run routes",
+			RUNS,
+		],
+		[
+			["gcloud", "beta", "compute", "diagnose", "routes", "--quiet"],
+			"gcloud compute diagnose run routes",
+			RUNS,
+		],
 		// HBZALA's finding on #2766: verbs that make a credential and
 		// print it.
 		[

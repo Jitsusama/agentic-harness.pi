@@ -306,12 +306,16 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			// (the hold on #2785, and HBZALA's ruling on it). Refused
 			// here, such a call is no listed one, so every word of it
 			// is sought as a program's name, as before 4 December.
+			// `copy-files` is scp by its older name, and `compute
+			// diagnose routes` runs ssh into each instance it asks
+			// (HBZALA's probes of #2785: main let both by).
 			{
 				at: [],
-				not: ["ssh", "scp", "connect-to-serial-port"],
+				not: ["ssh", "scp", "copy-files", "connect-to-serial-port"],
 				anywhere: true,
 				why: RUNS,
 			},
+			{ at: ["compute", "diagnose"], not: ["routes"], why: RUNS },
 			// A secret's value, which gcloud prints for no room, as
 			// kubectl prints none of a cluster's.
 			{ at: ["secrets", "versions"], not: ["access"], why: HANDS_BACK },
