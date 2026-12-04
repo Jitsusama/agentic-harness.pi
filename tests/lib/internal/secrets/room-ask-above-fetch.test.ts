@@ -260,6 +260,11 @@ describe("what a room may have a fetching program send above the project", () =>
 		// A file sent to an address that ends in a name.
 		[["curl", "-T", "{a,b}.txt", "https://example.com/up/x"]],
 		[["curl", "-T", "a.txt", "https://example.com/up/a.txt?x=1"]],
+		// A slash past the path, or one escaped, ends in a name to
+		// curl (HBZALA's measure).
+		[["curl", "-T", "a.txt", "https://example.com/up/x?/"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/x#/"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/.;"]],
 		// No file sent, so nothing added.
 		[["curl", "-X", "POST", "https://example.com/up/"]],
 	])("lets %j by, whose address is sent as written", (call) => {
@@ -275,6 +280,16 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "-T", "a.txt", "https://example.com"]],
 		[["curl", "-T", "a.txt", "https://example.com/up/?x=1"]],
 		[["curl", "-g", "-T", "{a,b}.txt", "https://example.com/up/#top"]],
+		// A dot at the path's end, which curl takes out first
+		// (HBZALA's measure on curl 8.23).
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/.`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/%2e`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/%2E`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/./.`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/.#f`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/.?`]],
+		[["curl", "-T", "a.txt", "https://example.com/."]],
+		[["curl", "-T", "tagKeys", `${RESOURCES}/projects/dev-x/.`]],
 	])("refuses %j, to whose address curl adds a file's name", (call) => {
 		expect(notAsked(call)?.why).toMatch(
 			/^its command has curl send a file to an address with no name at its end \(.*\), to which curl adds the file's name, an address the command doesn't show; a room's ask writes the address out whole$/s,
@@ -352,6 +367,19 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "https://example.com/x?my_method=delete"]],
 		[["http", "GET", FOLDER, "filter==_method", "--ignore-netrc"]],
 		[["curl", "-H", "X-Method-Used: x", "https://example.com/x"]],
+		// curl joins --json's piece to what stands before it with
+		// nothing between, so a name at its start is none.
+		[
+			[
+				"curl",
+				"-G",
+				"--json",
+				"x=1",
+				"--json",
+				"%24httpMethod=DELETE",
+				"https://example.com/x",
+			],
+		],
 		// curl joins -d's pieces with an &, so a name written over
 		// two of them is none.
 		[

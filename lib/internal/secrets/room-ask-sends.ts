@@ -269,7 +269,7 @@ function fromAFile(given: Given): boolean {
  * The data `--get` puts in the address, as curl joins it: an `&`
  * before each piece but `--json`'s, which it adds with nothing
  * between, so a name may be written over two of them (the third
- * round on #2808; how curl joins is from its source as recalled).
+ * round on #2808; HBZALA's measure on curl 8.23).
  */
 function joined(data: readonly Given[]): string {
 	return data.reduce(
@@ -335,11 +335,12 @@ function madeByCurl(
 }
 
 /**
- * The address curl adds a file's name to, or nothing: one with no
- * name at its end, where a file is sent with `-T`. What curl sends
- * to is then no address the command shows, and a name above can be
- * the file's (the third round on #2808; from curl's manual as
- * recalled).
+ * The address curl adds a file's name to, or nothing: one whose
+ * path has no name at its end, or a dot there, written or escaped,
+ * which curl takes out first, where a file is sent with `-T`. What
+ * curl sends to is then no address the command shows, and a name
+ * above can be the file's (the third round on #2808; HBZALA's
+ * measure on curl 8.23).
  */
 function namedByAFile(
 	program: string,
@@ -354,7 +355,7 @@ function namedByAFile(
 				const path = address
 					.replace(/^(?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]*/i, "")
 					.replace(/[?#].*$/s, "");
-				return path === "" || path.endsWith("/") || address.endsWith("/");
+				return /^(?:\.|%2e)?$/i.test(path.slice(path.lastIndexOf("/") + 1));
 			})
 		: undefined;
 }
@@ -415,13 +416,10 @@ function asksAnother(
 	if (filed !== undefined) {
 		return `data for its address read from a file (${said(taken(filed))}), which may ask for another method than the one sent`;
 	}
-	// Each piece alone, and all as curl joins them.
-	const asking = [...data.map(taken), joined(data)].find((piece) =>
-		OVERRIDES_IN_DATA.test(unescaped(piece)),
-	);
-	return asking === undefined
-		? undefined
-		: asked("data for its address", asking);
+	const asking = joined(data);
+	return OVERRIDES_IN_DATA.test(unescaped(asking))
+		? asked("data for its address", asking)
+		: undefined;
 }
 
 /** What is said of `what` that asks for another method. */
