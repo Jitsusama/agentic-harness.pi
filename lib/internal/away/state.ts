@@ -198,12 +198,14 @@ export function onTyping(listener: () => void): () => void {
 
 /**
  * Say that this session listens for the person's lines and for their
- * return, so no line since a time means none was said. It is said once,
- * by whatever listens, and only where a line typed can reach it: it is
- * how the session is built, not what happened in it.
+ * return, so no line since a time means none was said, or with
+ * `heard` false that nothing does. It is said at each start, by
+ * whatever listens, and as heard only where a line typed can reach it:
+ * it is how the session is built, not what happened in it, and what an
+ * earlier start said outlives a reload.
  */
-export function hearLines(): void {
-	state().heard = true;
+export function hearLines(heard = true): void {
+	state().heard = heard;
 }
 
 /** Whether anything here listens for the person's lines and returns. */

@@ -192,6 +192,36 @@ describe("a write whose panel nobody answers in ten minutes", () => {
 		});
 	});
 
+	// The second round on #2751: nothing else gates pi's MCP road, so
+	// at a screen the write is asked about here, helper or not.
+	it.each([
+		["the tool itself", "mcp__tool_gateway__slack_update_canvas", {}],
+		[
+			"the helper",
+			"mcp__tool_gateway__run_tool",
+			{ tool_name: "slack_update_canvas" },
+		],
+		[
+			"a helper the helper runs",
+			"mcp__tool_gateway__tool_gateway_run_tool",
+			{
+				tool_name: "run_read_tool",
+				arguments: { name: "slack_update_canvas" },
+			},
+		],
+	])(
+		"asks here for a Slack write on pi's MCP road by %s",
+		async (_how, name, input) => {
+			const gated = gateGatewayWrite(UNANSWERED, name, input);
+			await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
+
+			expect(await gated).toMatchObject({
+				block: true,
+				reason: expect.stringContaining(WHY),
+			});
+		},
+	);
+
 	it("refuses a Slack write the gateway's own gate would ask about, until the person is seen", async () => {
 		const write = () =>
 			gateGatewayWrite(UNANSWERED, "tool_gateway_run_tool", {

@@ -132,6 +132,18 @@ describe("a session's lines", () => {
 		await spoken.fire("session_shutdown");
 	});
 
+	// The second round on #2751: what an earlier start said outlives a
+	// reload, so each start says it both ways.
+	it("stop being listened for once the session starts again with no terminal", async () => {
+		await session.fire("session_start");
+		const spoken = activate("rpc");
+
+		await spoken.fire("session_start");
+
+		expect(linesHeard(), "started again as rpc").toBe(false);
+		await spoken.fire("session_shutdown");
+	});
+
 	it.each([
 		[
 			"typed in its window",

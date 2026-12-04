@@ -16,7 +16,7 @@ import {
 } from "../../../lib/guardian/unanswered.ts";
 import { hearLines, resetAway } from "../../../lib/internal/away/state.ts";
 import { sessionWants } from "../../../lib/internal/session/wants.ts";
-import { watchKeys } from "../../../lib/ui/dock.ts";
+import { keysWatched, watchKeys } from "../../../lib/ui/dock.ts";
 import type { PromptCloser } from "../../../lib/ui/types.ts";
 
 const GUARD = "t-unseen";
@@ -117,6 +117,18 @@ describe("a panel left unanswered where one thing alone could see the person", (
 			takenBack: expect.stringContaining("hasn't been seen here since"),
 		});
 		expect(second.closer, "a panel for nobody").toBeUndefined();
+	});
+
+	// The second round on #2751: the lines half of this had a case, the
+	// keys half none.
+	it("counts no watch of a window pi draws to no terminal", () => {
+		unwatch = watchKeys({
+			hasUI: true,
+			mode: "rpc",
+			ui: { onTerminalInput: () => () => {} },
+		} as unknown as ExtensionContext);
+
+		expect(keysWatched(), "an rpc session's watch").toBe(false);
 	});
 
 	it("asks again once the window's watch has stopped", async () => {

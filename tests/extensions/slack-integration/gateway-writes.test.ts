@@ -122,6 +122,57 @@ describe("which gateway calls write to Slack", () => {
 		).toBeUndefined();
 	});
 
+	// The second round on #2751: what a helper is handed is the
+	// gateway's to read, and its helper takes arguments as JSON text.
+	it.each([
+		[
+			"its arguments as JSON text",
+			{
+				tool_name: "tool_gateway_run_read_tool",
+				arguments: JSON.stringify({ tool_name: "slack_post_message" }),
+			},
+		],
+		[
+			"the helper by its short name",
+			{ tool_name: "run_tool", arguments: { tool_name: "slack_post_message" } },
+		],
+		[
+			"both",
+			{
+				name: "run_read_tool",
+				arguments: JSON.stringify({ name: "slack_post_message" }),
+			},
+		],
+	])("reads a helper the helper runs with %s", (_how, input) => {
+		expect(gatewaySlackWrite("tool_gateway_run_tool", input)).toBe(
+			"slack_post_message",
+		);
+	});
+
+	it.each([
+		["text that is no JSON", "post it"],
+		["JSON text that is no record", '"slack_post_message"'],
+		["a number", 5],
+		["nothing", undefined],
+		["a record naming no tool", { text: "hi" }],
+	])(
+		"counts a helper the helper runs with %s for arguments as a write",
+		(_how, unread) => {
+			expect(
+				gatewaySlackWrite("tool_gateway_run_tool", {
+					tool_name: "tool_gateway_run_tool",
+					arguments: unread,
+				}),
+			).toMatch(/^slack_.*names_no_tool/);
+		},
+	);
+
+	it("takes a helper that names no tool, run by no helper, to run nothing", () => {
+		expect(
+			gatewaySlackWrite("tool_gateway_run_tool", { arguments: { text: "hi" } }),
+		).toBeUndefined();
+	});
+
 	it("counts helpers nested too deep to read as a write", () => {
 		const nested = (deep: number): unknown =>
 			deep === 0

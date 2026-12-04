@@ -45,6 +45,9 @@ const DEEPEST = 4;
 /** What a helper past {@link DEEPEST} is taken to run: unread, so a write. */
 const UNREAD = "slack_call_nested_too_deep_to_read";
 
+/** What a helper run by a helper is taken to run where it names no tool. */
+const UNNAMED = "slack_call_nested_names_no_tool";
+
 /** Gateway Slack tools that read, by how their names begin. */
 const READS = /^slack_(read_|search_|find_|who_am_i$)/;
 
@@ -54,11 +57,25 @@ const DRAFTS = new Set(["slack_send_message_draft"]);
 /** What pi's tool_call takes to stop a call. */
 type Blocked = { readonly block: true; readonly reason: string };
 
-/** A record's fields, or none when the value isn't one. */
+/**
+ * A record's fields, or none when the value isn't one. A record given
+ * as JSON text is read, since the gateway's helper takes its tool's
+ * arguments that way too.
+ */
 function fieldsOf(value: unknown): Record<string, unknown> {
-	return typeof value === "object" && value !== null
-		? Object.fromEntries(Object.entries(value))
+	const read: unknown = typeof value === "string" ? parsed(value) : value;
+	return typeof read === "object" && read !== null
+		? Object.fromEntries(Object.entries(read))
 		: {};
+}
+
+/** What JSON text holds, or nothing where it is no JSON. */
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 
 /** A gateway tool a call may run, and with what. */
@@ -75,7 +92,10 @@ interface GatewayCall {
  * takes its tool as `tool_name`; `name` is read too, and both where a
  * call gives both, since which of them the gateway runs is its to say.
  * A helper asked to run a helper is read through, and one too deep to
- * read counts as a write.
+ * read counts as a write. The name a helper is handed is the gateway's
+ * own, so there a helper's short name is one whatever road the call
+ * came by, and a helper so run that names no tool counts as a write:
+ * its arguments weren't read as the gateway may read them.
  */
 function gatewayCalls(
 	toolName: string,
@@ -88,12 +108,17 @@ function gatewayCalls(
 		return gatewayCalls(rest, input, true, depth);
 	}
 	const fields = fieldsOf(input);
-	if (!(mcp ? MCP_RUN_TOOLS : RUN_TOOLS).has(toolName))
-		return [{ tool: toolName, args: fields, mcp }];
+	const helpers = mcp || depth > 0 ? MCP_RUN_TOOLS : RUN_TOOLS;
+	if (!helpers.has(toolName)) return [{ tool: toolName, args: fields, mcp }];
 	if (depth >= DEEPEST) return [{ tool: UNREAD, args: fields, mcp }];
-	return [fields.tool_name, fields.name]
-		.filter((one) => typeof one === "string")
-		.flatMap((name) => gatewayCalls(name, fields.arguments, mcp, depth + 1));
+	const names = [fields.tool_name, fields.name].filter(
+		(one) => typeof one === "string",
+	);
+	if (names.length === 0 && depth > 0)
+		return [{ tool: UNNAMED, args: fields, mcp }];
+	return names.flatMap((name) =>
+		gatewayCalls(name, fields.arguments, mcp, depth + 1),
+	);
 }
 
 /** The Slack write among what a call may run, or undefined when none is. */
