@@ -15,12 +15,22 @@
  * again, shows the latest again. A session that never set it shows
  * nothing. A fleet's subagent is never given the tool: nobody watches
  * its screen, and its standing is its parent's to say.
+ *
+ * Two notes go beside a turn (`told.ts`). A line the person says after
+ * a stretch nobody attended, an hour since their last or ten minutes
+ * with work run while they were away, is told to open its reply with
+ * the standing. A
+ * turn that follows a change the session landed, with the Landed line
+ * still older than it, is told which landing and when.
  */
 
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { isAway } from "../../lib/internal/away/state.ts";
+import { PERSON_TALKED } from "../../lib/internal/priority/typed.ts";
+import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
@@ -35,10 +45,27 @@ import {
 	standingOf,
 } from "./standing.ts";
 import { stripRows } from "./strip.ts";
+import {
+	landedBehind,
+	lastLineOf,
+	OWED_MESSAGE,
+	owedNote,
+	owesStanding,
+	PERSON_LINE_ENTRY,
+	STALE_MESSAGE,
+	type Stretch,
+	staleNote,
+} from "./told.ts";
 import { STANDING_TOOL } from "./tool-words.ts";
 
 /** The dock's key for the strip. */
 const KEY = "standing";
+
+/**
+ * Which turn begun after a landing is told the Landed line is behind
+ * it: the second, so the first is the session's own to set the line in.
+ */
+const TOLD_AT_TURN = 2;
 
 export default function standingWidget(
 	pi: ExtensionAPI,
@@ -49,6 +76,42 @@ export default function standingWidget(
 	if (isSubagent(env)) return;
 	let standing: Standing = {};
 	let docked: Docked | undefined;
+	/** What has gone by since the person last said a line here. */
+	let stretch: Stretch = { ranAway: false };
+	/** The newest change landed that no turn was told of, and the turns begun since. */
+	let behind: { landing: Landing; turns: number } | undefined;
+
+	/** Say a note to the model beside the turn `how` names. */
+	const say = (
+		customType: string,
+		content: string,
+		how: "nextTurn" | "steer",
+	) => {
+		pi.sendMessage({ customType, content, display: true }, { deliverAs: how });
+	};
+
+	/**
+	 * The person said a line here at `at`: kept, so a reload still knows
+	 * when, and where a stretch nobody attended went before it, the turn
+	 * is told to open with the standing.
+	 */
+	const personSpoke = (at: number, how: "nextTurn" | "steer") => {
+		const note = owesStanding(stretch, at)
+			? owedNote(stretch, standing, at)
+			: undefined;
+		stretch = { lastLineAt: at, ranAway: false };
+		pi.appendEntry(PERSON_LINE_ENTRY, { at });
+		if (note !== undefined) say(OWED_MESSAGE, note, how);
+	};
+
+	/** A run began or ended: while the person is away, the stretch says so. */
+	const ran = () => {
+		stretch = {
+			...stretch,
+			...(stretch.ranSince === undefined ? { ranSince: Date.now() } : {}),
+			ranAway: stretch.ranAway || isAway(),
+		};
+	};
 
 	/**
 	 * Show the standing as it now is, or take the strip down when it says
@@ -81,7 +144,13 @@ export default function standingWidget(
 
 	/** The standing the session's branch keeps, shown. */
 	const restore = (ctx: ExtensionContext) => {
-		standing = standingOf(ctx.sessionManager.getBranch()) ?? {};
+		const branch = ctx.sessionManager.getBranch();
+		standing = standingOf(branch) ?? {};
+		const lastLineAt = lastLineOf(branch);
+		stretch = {
+			...(lastLineAt === undefined ? {} : { lastLineAt }),
+			ranAway: false,
+		};
 		show(ctx);
 	};
 
@@ -92,6 +161,45 @@ export default function standingWidget(
 	// A move in the session's tree leaves the branch the standing was
 	// kept on, so the strip shows the new branch's (council 000072, A).
 	pi.on("session_tree", async (_event, ctx) => restore(ctx));
+
+	// A line typed at the window. Into a run under way it is read at the
+	// run's next turn, and so is the note; idle, both start the next.
+	pi.on("input", async (event, ctx) => {
+		if (event.source !== "interactive") return;
+		personSpoke(Date.now(), ctx.isIdle() ? "nextTurn" : "steer");
+	});
+	// The person's own words from the launcher, as a hosted conversation
+	// hears them: an extension's message, never typed input, said on the
+	// bus just before the mesh delivers them. A note steered to an idle
+	// session is kept without starting a turn, so the turn their words
+	// start reads it first.
+	const unlistenTalk = pi.events?.on(PERSON_TALKED, () =>
+		personSpoke(Date.now(), "steer"),
+	);
+	pi.on("agent_start", async () => ran());
+	pi.on("agent_end", async () => ran());
+
+	// A change the session landed. A ticked plan item lands too, and has
+	// no page: the Landed line is for a merge, not for each item.
+	const unlistenLanded = pi.events
+		? onLanded(pi.events, (landing) => {
+				if (landing.url !== undefined) behind = { landing, turns: 0 };
+			})
+		: undefined;
+	pi.on("turn_start", async () => {
+		if (behind === undefined) return;
+		behind = { ...behind, turns: behind.turns + 1 };
+		if (behind.turns < TOLD_AT_TURN) return;
+		const landing = landedBehind(standing, behind.landing);
+		// Told once, or not at all where the line caught up by itself.
+		behind = undefined;
+		if (landing === undefined) return;
+		say(STALE_MESSAGE, staleNote(standing, landing, Date.now()), "steer");
+	});
+	pi.on("session_shutdown", async () => {
+		unlistenTalk?.();
+		unlistenLanded?.();
+	});
 
 	pi.registerTool({
 		name: "standing",

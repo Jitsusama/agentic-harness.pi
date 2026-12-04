@@ -30,9 +30,9 @@ export type ReturnHow = "alone" | "everywhere" | "elsewhere";
 
 const OPENINGS: Record<ReturnHow, (since: string) => string> = {
 	alone: (since) =>
-		`The user is back in this session; away mode has ended here (it began ${since}). Every other session stays away until they run /away off or say they are back, when you call away with back. Deal with what they said first.`,
+		`The user is back in this session; away mode has ended here (it began ${since}). Every other session stays away until they run /away off or say they are back, when you call away with back. Deal with what they said before anything that waited, opening with where things stand when a note beside this asks for it.`,
 	everywhere: (since) =>
-		`The user is back; away mode has ended (it began ${since}). Deal with what they said first.`,
+		`The user is back; away mode has ended (it began ${since}). Deal with what they said before anything that waited, opening with where things stand when a note beside this asks for it.`,
 	elsewhere: (since) =>
 		`The user is back at the machine (they said so in another window); away mode has ended here too (it began ${since}).`,
 };

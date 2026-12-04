@@ -39,7 +39,9 @@ describe("what the model is told on the person's return", () => {
 
 		const text = returnMessage(back) ?? "";
 
-		expect(text).toContain("Deal with what they said first.");
+		expect(text).toContain(
+			"Deal with what they said before anything that waited, opening with where things stand when a note beside this asks for it.",
+		);
 		expect(text).toContain("- #1 Send to #team (slack)");
 		expect(text).toContain("Nothing here is approved.");
 		expect(text).toContain("they will be asked in its own panel");
