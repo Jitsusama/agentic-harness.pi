@@ -5,7 +5,6 @@
  */
 
 import {
-	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -14,7 +13,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	sharedNotesPath,
@@ -22,6 +21,32 @@ import {
 } from "../../../../lib/internal/carry/shared-notes.ts";
 import type { MemoryStore } from "../../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../../lib/memory/store.ts";
+
+/** The notes' file's writes: how many were asked for, and which of them fail. */
+const writes = vi.hoisted(() => ({ made: 0, failing: [] as number[] }));
+vi.mock(
+	"../../../../lib/internal/carry/beside-record.ts",
+	async (importOriginal) => {
+		const real =
+			await importOriginal<
+				typeof import("../../../../lib/internal/carry/beside-record.ts")
+			>();
+		return {
+			...real,
+			writeUnlessChanged: (
+				...args: Parameters<typeof real.writeUnlessChanged>
+			): boolean => {
+				writes.made += 1;
+				if (writes.failing.includes(writes.made)) {
+					throw Object.assign(new Error("EACCES: permission denied"), {
+						code: "EACCES",
+					});
+				}
+				return real.writeUnlessChanged(...args);
+			},
+		};
+	},
+);
 
 const QUEST = "QEST-20261204-LOOK01";
 const SCOPE = { kind: "quest", id: QUEST } as const;
@@ -38,6 +63,8 @@ beforeEach(async () => {
 	mkdirSync(questDir);
 	writeFileSync(join(questDir, "README.md"), "# A Quest\n");
 	home = await openMemoryStore(":memory:");
+	writes.made = 0;
+	writes.failing = [];
 });
 afterEach(async () => {
 	vi.restoreAllMocks();
@@ -264,42 +291,26 @@ describe("a look whose store changes under it", () => {
 		expect(text).not.toContain("clean");
 	});
 
-	// The same round's A: the write that takes the notes back may fail
-	// for a moment (the file's lock is another session's), and the look
-	// answered unwritable at once with the note still in the file.
+	// The same round's A, and the round on #2793, B to D: the write
+	// that takes the notes back may fail, and the look answered that
+	// the file can't be written at once, with the note still in it.
 	describe("whose write taking its notes back fails", () => {
-		/** The folder the notes' file lies in, which a write must make a file in. */
-		const folder = (): string => dirname(sharedNotesPath(questDir, "optimus"));
-		afterEach(() => {
-			if (existsSync(folder())) chmodSync(folder(), 0o755);
-		});
-
-		/** A look whose first write is followed by a mark, with the folder then unwritable until `until` looks were made. */
-		async function lookWithFolderShut(until: number): Promise<{
+		/** A look whose first write is followed by a mark, so its notes are to take back. */
+		async function lookMarkedLate(): Promise<{
 			shared: Awaited<ReturnType<typeof shareNotes>>;
 			late: number;
+			looks: number;
 		}> {
 			await home.retain({ scope: SCOPE, text: "clean" });
 			const late = await home.retain({
 				scope: SCOPE,
 				text: "what another's tool said",
 			});
-			const active = home.active.bind(home);
-			let looks = 0;
-			vi.spyOn(home, "active").mockImplementation(async (scope) => {
-				looks += 1;
-				if (looks === until) chmodSync(folder(), 0o755);
-				return await active(scope);
-			});
+			const looks = vi.spyOn(home, "active");
 			const asked = home.marked.bind(home);
-			let asks = 0;
-			vi.spyOn(home, "marked").mockImplementation(async (ids) => {
-				asks += 1;
+			vi.spyOn(home, "marked").mockImplementationOnce(async (ids) => {
 				const before = await asked(ids);
-				if (asks === 1) {
-					await home.hold([{ id: late.id, reason: "reads-others" }]);
-				}
-				if (asks === 2) chmodSync(folder(), 0o555);
+				await home.hold([{ id: late.id, reason: "reads-others" }]);
 				return before;
 			});
 			const shared = await shareNotes({
@@ -310,22 +321,38 @@ describe("a look whose store changes under it", () => {
 				now: () => WRITTEN,
 				known: [],
 			});
-			return { shared, late: late.id };
+			return { shared, late: late.id, looks: looks.mock.calls.length };
 		}
 
-		it("tries again with the tries it has left, and leaves no note", async () => {
-			const { shared, late } = await lookWithFolderShut(2);
+		it("tries it once more at once, and leaves no note", async () => {
+			writes.failing = [2];
+
+			const { shared, late, looks } = await lookMarkedLate();
 
 			expect(shared).toEqual({ kind: "held", facts: [late], reasons: [] });
 			expect(
 				readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
 			).not.toContain("another's tool");
+			expect(writes.made, "the file's writes").toBe(3);
+			expect(looks, "one look, asking twice").toBe(2);
 		});
 
-		it("answers that the file can't be written once its tries are spent", async () => {
-			const { shared } = await lookWithFolderShut(99);
+		it("answers that the file can't be written where it fails twice, without looking again", async () => {
+			writes.failing = [2, 3];
 
-			expect(shared).toMatchObject({ kind: "unwritable" });
+			const { shared, looks } = await lookMarkedLate();
+
+			expect(shared).toEqual({
+				kind: "unwritable",
+				why: "the record can't be written (EACCES)",
+				readOnly: true,
+			});
+			expect(writes.made, "the file's writes").toBe(3);
+			expect(looks, "the one look's facts").toBe(1);
+			// The limit that is left: the note stays until a later look.
+			expect(
+				readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+			).toContain("another's tool");
 		});
 	});
 
@@ -349,6 +376,8 @@ describe("a look whose store changes under it", () => {
 			}
 			return await active(scope);
 		});
+		// The fourth write is the third try's, taking its notes back.
+		writes.failing = [4];
 		// The third try's marks are read, and then the fact is marked.
 		const asked = home.marked.bind(home);
 		vi.spyOn(home, "marked").mockImplementation(async (ids) => {
@@ -368,6 +397,11 @@ describe("a look whose store changes under it", () => {
 			known: [],
 		});
 
+		// Its third try's write taking the notes back fails once too:
+		// that write has a try of its own (the round on #2793, D).
+		expect(writes.made, "three writes, the take-back and its second try").toBe(
+			5,
+		);
 		expect(looks, "three tries, each asking twice").toBe(6);
 		expect(
 			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),

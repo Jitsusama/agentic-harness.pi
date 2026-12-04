@@ -410,9 +410,6 @@ export async function shareNotes(opts: {
 	const scope = { kind: "quest", id: quest } as const;
 	const path = sharedNotesPath(questDir, machine);
 	const known = opts.known ?? knownSecrets();
-	// Why a note this look wrote, of a fact marked since, couldn't be
-	// taken back, while it is still in the file.
-	let owed: Shared | undefined;
 	for (let tried = 0; tried < WRITE_TRIES; tried++) {
 		const now = opts.now?.() ?? new Date();
 		const there = await readShared(path, quest, machine, now);
@@ -467,13 +464,8 @@ export async function shareNotes(opts: {
 		try {
 			wrote = writeUnlessChanged(questDir, path, textSeen(there), text);
 		} catch (error) {
-			if (owed === undefined) return unwritten(error);
-			owed = unwritten(error);
-			continue;
+			return unwritten(error);
 		}
-		// Written, or written over by another session: either way the
-		// note owed back is no longer what the file holds.
-		owed = undefined;
 		// A mark changes no fact, so it is asked after by itself (the
 		// round on #2784, B). No store is asked between the marks read
 		// above and the write, so a later one shows only here.
@@ -487,20 +479,22 @@ export async function shareNotes(opts: {
 				(one, other) => one - other,
 			);
 			made = composed(facts, late, [...new Set(found.values())]);
+			const none = fileText(quest, machine, now, made, late);
 			try {
-				wrote = writeUnlessChanged(
-					questDir,
-					path,
-					text,
-					fileText(quest, machine, now, made, late),
-				);
-			} catch (error) {
-				// The file's lock may be the marking session's for a
-				// moment: the note is in the file, so the tries left
-				// are spent on taking it back before this is the
-				// answer (the round on #2792, A).
-				owed = unwritten(error);
-				continue;
+				wrote = writeUnlessChanged(questDir, path, text, none);
+			} catch {
+				// The note is in the file, so the write is tried once
+				// more, at once and whichever try this is, before the
+				// look answers that it can't be written (the round on
+				// #2792, A). Once, since a write that throws has
+				// waited the file's lock out already; looking again
+				// for it would wait that out each time (the round on
+				// #2793, B and D).
+				try {
+					wrote = writeUnlessChanged(questDir, path, text, none);
+				} catch (error) {
+					return unwritten(error);
+				}
 			}
 		}
 		// Another session of the quest wrote meanwhile, or changed a fact
@@ -510,7 +504,7 @@ export async function shareNotes(opts: {
 			return made.outcome;
 		}
 	}
-	return owed ?? { kind: "behind" };
+	return { kind: "behind" };
 }
 
 /** What a look answers where its file couldn't be written. */
