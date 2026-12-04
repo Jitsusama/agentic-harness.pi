@@ -141,7 +141,7 @@ function asked(overrides: Partial<StackStartAsk> = {}): StackStartAsk {
 		unheld: [],
 		headless: [],
 		harness: () => ({ root: "/pkg", entryLoads: ["/pkg/fence.ts"] }),
-		signal: AbortSignal.timeout(HELD_AFTER_MS), // the test's own cut-off for a held round: it ends only one held past it, never one the test waits on
+		signal: AbortSignal.timeout(HELD_AFTER_MS), // any time: the test's own cut-off for a held round, which ends only one held past it, never one the test waits on
 		...overrides,
 	};
 }
