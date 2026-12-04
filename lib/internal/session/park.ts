@@ -78,6 +78,7 @@ import { isRecord } from "../record.ts";
 import { writeWhole } from "../write-whole.ts";
 import { carriedEnvironment } from "./carried-environment.ts";
 import { type Holding, whatHolds } from "./free.ts";
+import { restartProgram } from "./restart-program.ts";
 
 /**
  * The variable that turns parking on (`on`) or keeps it off whatever the
@@ -156,13 +157,14 @@ export function tellHolderSteers(
 /**
  * The command that starts a session again from its log, giving it again
  * the flags it was started with that say which model it runs
- * ({@link CARRIED_FLAGS}).
+ * ({@link CARRIED_FLAGS}), by the pi its node names (`restart-program.ts`).
  */
 export function restartCommand(
 	sessionFile: string,
 	args: readonly string[] = [],
+	program: string = restartProgram(),
 ): string[] {
-	return ["pi", "--session", sessionFile, ...carriedFlags(args)];
+	return [program, "--session", sessionFile, ...carriedFlags(args)];
 }
 
 /**
