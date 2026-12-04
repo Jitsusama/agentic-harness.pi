@@ -51,6 +51,10 @@ describe("the order a room's ask is refused in", () => {
 		[["tmux", "new", "/run/current-system/sw/bin/kubect? delete ns x"], "tmux"],
 		[["make", "--eval=x:;hel{m,} uninstall y"], "make"],
 		[["echo", "'; gcloud projects delete x; echo '"], "echo"],
+		// Whatever its words would have a shell fill in: it is no
+		// shell read here, and its program is what refuses it.
+		[["zsh", "-c", "gh api $OTHER"], "zsh"],
+		[["python3", "-c", "print('x$TOKEN')"], "python3"],
 		// A tool by another name is another program.
 		[["kubectl-1.29", "delete", "ns", "x"], "kubectl-1.29"],
 		[["terraform1.5", "apply"], "terraform1.5"],
