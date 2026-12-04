@@ -202,7 +202,11 @@ export interface SharedView {
 	readonly dropped: readonly { readonly name: string; readonly why: string }[];
 	/** What else was not read, each a sentence without its period. */
 	readonly more: readonly string[];
-	/** Each note the drop rule held back, for the held log: never its text. */
+	/**
+	 * Each note the drop rule held back, for the held log: never its
+	 * text. They follow `from`'s order, each machine's `heldHere` of
+	 * them together, so a reader can tell whose file each came from.
+	 */
 	readonly holds: readonly HeldEntry[];
 }
 
@@ -721,13 +725,13 @@ export async function readSharedNotes(opts: {
 	const facts = await store.active({ kind: "quest", id: quest });
 	const kept = new Set(facts.map((fact) => fact.text));
 	const known = opts.known ?? knownSecrets();
-	const holds: HeldEntry[] = [];
+	const heldOf = new Map<SharedNotes, HeldEntry[]>();
 	const look = lookWith(known, opts.judged, opts.elapsed);
 	const files = read.slice(0, SHARED_FILES_MOST);
 	const judgedOf = new Map<SharedNotes, MachineNotes>();
 	for (const notes of judgedFirst(files, opts.judged)) {
 		const shown: CarriedNote[] = [];
-		let heldHere = 0;
+		const holds: HeldEntry[] = [];
 		for (const note of notes.notes) {
 			if (kept.has(note.text)) continue;
 			const why = look.judge(noteOnly(note), notes.machine);
@@ -736,13 +740,14 @@ export async function readSharedNotes(opts: {
 				shown.push(note);
 				continue;
 			}
-			heldHere += 1;
 			holds.push({ quest, way: "arriving", reason: why });
 		}
-		judgedOf.set(notes, { ...notes, notes: shown, heldHere });
+		heldOf.set(notes, holds);
+		judgedOf.set(notes, { ...notes, notes: shown, heldHere: holds.length });
 	}
 	// Shown as they were read, the machines written last first.
 	const from = files.flatMap((notes) => judgedOf.get(notes) ?? []);
+	const holds = files.flatMap((notes) => heldOf.get(notes) ?? []);
 	more.push(...look.end());
 	return { from, dropped: dropped.slice(0, DROPPED_NAMED), more, holds };
 }

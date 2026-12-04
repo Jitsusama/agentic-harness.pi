@@ -146,6 +146,28 @@ describe("a look at what a quest's other machines keep", () => {
 		expect(third.more).toEqual([UNREAD(1)]);
 	});
 
+	// A reader tells whose file a hold came from by where it stands, so
+	// the holds follow the machines as they are shown, whichever was
+	// judged first.
+	it("says its holds in the order it shows the machines, whichever it judged first", async () => {
+		plant("busy", ["b1", "the ticket 881234 was closed"]);
+		plant("optimus", ["one", `a token ${VALUE}`]);
+		const judged = nothingJudged();
+		// Busy took the last look's time, so it is judged after optimus.
+		judged.took.set("busy", 200);
+
+		const view = await look(judged, ticking(1), [
+			{ name: "TOKEN", value: VALUE },
+		]);
+
+		expect(view.shown, "busy is shown first").toEqual(["b1", "one"]);
+		expect(view.heldHere).toEqual([1, 1]);
+		expect(view.holds.map((hold) => hold.reason)).toEqual([
+			"support-case",
+			"credential",
+		]);
+	});
+
 	it("keeps what a machine's notes took where a look reached none of them, and forgets it once they cost nothing", async () => {
 		plant("busy", ["b1", "b2", "b3"]);
 		plant("optimus", ["one", "two"]);

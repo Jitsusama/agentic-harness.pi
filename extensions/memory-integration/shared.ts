@@ -293,7 +293,10 @@ export interface SharingDeps {
 	readonly machine?: () => string;
 	/** Appends a line to a quest's harness log; the real one unless given. */
 	readonly log?: (questDir: string, line: string) => void;
-	/** Records what the drop rule held; the held log unless given. */
+	/**
+	 * Records what the drop rule held, answering false where it couldn't
+	 * be written; the held log unless given.
+	 */
 	readonly held?: (entries: readonly HeldEntry[]) => Promise<unknown>;
 	/**
 	 * The clock a reading's judging is timed by, in milliseconds; the
@@ -351,28 +354,45 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 	 */
 	const logged = new Map<string, string>();
 	/**
-	 * How many holds of each kind this session has recorded for each
-	 * reading of the same files. A look that ran out of time finds only
-	 * some of a reading's holds and a later look the rest, so what is
-	 * recorded is each look's holds past those already written, never a
-	 * reading once whatever it had found by then.
+	 * How many holds of each kind this session has recorded for the
+	 * version of each machine's file it last read. A look that ran out
+	 * of time finds only some of a file's holds and a later look the
+	 * rest, so what is recorded is each look's holds past those already
+	 * written, never a file once whatever a look had found by then.
+	 *
+	 * They are counted a machine's file at a time. Counted by all the
+	 * files read together, one machine writing its file anew recorded
+	 * every other machine's holds again (the round on #2723).
 	 */
-	const recorded = new Map<string, Map<string, number>>();
+	const recorded = new Map<
+		string,
+		{ readonly written: string; readonly counts: Map<string, number> }
+	>();
+	/**
+	 * The holds of one machine's file past those recorded for it, counted
+	 * as recorded, each with the way to take its count back.
+	 */
 	const unrecorded = (
-		reading: string,
+		file: string,
+		written: string,
 		holds: readonly HeldEntry[],
-	): HeldEntry[] => {
-		const before = recorded.get(reading) ?? new Map<string, number>();
-		recorded.set(reading, before);
+	): { readonly hold: HeldEntry; readonly forget: () => void }[] => {
+		const kept = recorded.get(file);
+		const counts =
+			kept?.written === written ? kept.counts : new Map<string, number>();
+		recorded.set(file, { written, counts });
 		const found = new Map<string, number>();
-		const fresh: HeldEntry[] = [];
+		const fresh: { hold: HeldEntry; forget: () => void }[] = [];
 		for (const hold of holds) {
 			const kind = JSON.stringify(hold);
 			const count = (found.get(kind) ?? 0) + 1;
 			found.set(kind, count);
-			if (count > (before.get(kind) ?? 0)) {
-				before.set(kind, count);
-				fresh.push(hold);
+			if (count > (counts.get(kind) ?? 0)) {
+				counts.set(kind, count);
+				fresh.push({
+					hold,
+					forget: () => counts.set(kind, (counts.get(kind) ?? 1) - 1),
+				});
 			}
 		}
 		return fresh;
@@ -495,11 +515,29 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 			const trouble = notRead(view).join(" ");
 			keep(at, "read", trouble === "" ? undefined : trouble);
 			if (view.holds.length > 0) {
-				const key = `${at.quest} ${view.from
-					.map((notes) => `${notes.machine}@${notes.written}`)
-					.join(" ")}`;
-				const fresh = unrecorded(key, view.holds);
-				if (fresh.length > 0) await held(fresh);
+				let taken = 0;
+				const fresh = view.from.flatMap((notes) => {
+					const theirs = view.holds.slice(taken, taken + notes.heldHere);
+					taken += notes.heldHere;
+					return unrecorded(
+						`${at.quest} ${notes.machine}`,
+						notes.written,
+						theirs,
+					);
+				});
+				if (fresh.length > 0) {
+					// Counted before the write, so a look under way beside this
+					// one records none of them twice, and taken back where the
+					// record wasn't written, so a later look writes them: left
+					// counted, a hold the log never took was never recorded
+					// (the round on #2723).
+					let wrote = false;
+					try {
+						wrote = (await held(fresh.map((one) => one.hold))) !== false;
+					} finally {
+						if (!wrote) for (const one of fresh) one.forget();
+					}
+				}
 			}
 			return view;
 		},
