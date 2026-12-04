@@ -726,6 +726,10 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// presence behind, so it isn't known by its asking: what is written
 	// to it is read by nobody (KP0L6A, 3 December).
 	const askerGone = asker ? goneAsker(at, asker, unbarred, standing) : [];
+	// An answer read by nobody doesn't count as the question handed, so its
+	// last asking is still to come once its asker is back (round 000002 on
+	// #2790, A).
+	if (asker && askerGone.length > 0) at.refused?.(asker.id);
 	const known = [
 		...(asker && askerGone.length === 0 ? [homeOf(asker.from)] : []),
 		...(proposalAsker ? [proposalAsker] : []),

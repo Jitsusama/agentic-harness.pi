@@ -95,14 +95,45 @@ describe("answers owed", () => {
 		]);
 	});
 
-	it("owes a question held back no longer than the hour", () => {
+	it("owes a question held back no longer than the hour, saying it let it go", () => {
 		const owing = createOwing();
+		const letGo: string[] = [];
 		owing.owe(question(), asked);
 		expect(
-			owing.due(asked + OWED_FOR_MS + 1, () => true),
+			owing.due(
+				asked + OWED_FOR_MS + 1,
+				() => true,
+				(message) => letGo.push(message.id),
+			),
 			"held",
 		).toEqual([]);
-		expect(owing.due(asked + OWED_FOR_MS + 2), "let go").toEqual([]);
+		expect(letGo, "let go at the first look past the hour").toEqual([
+			question().id,
+		]);
+	});
+
+	it("says it let a question go past its last asking", () => {
+		const owing = createOwing();
+		const letGo: string[] = [];
+		owing.owe(question(), asked);
+		for (let one = 1; one <= MOST_ASKED_AGAIN + 1; one++)
+			owing.due(asked + one * ASK_AGAIN_MS, undefined, (message) =>
+				letGo.push(message.id),
+			);
+		expect(letGo, "let go once").toEqual([question().id]);
+	});
+
+	it("doesn't count an asking whose answer was refused", () => {
+		const owing = createOwing();
+		owing.owe(question(), asked);
+		for (let one = 1; one <= MOST_ASKED_AGAIN; one++) {
+			owing.due(asked + one * ASK_AGAIN_MS);
+			owing.refused(question().id);
+		}
+		expect(
+			owing.due(asked + (MOST_ASKED_AGAIN + 1) * ASK_AGAIN_MS),
+			"still asked",
+		).toEqual([{ message: question(), handed: 1 }]);
 	});
 
 	it("counts from when it was last handed over", () => {

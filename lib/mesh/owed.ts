@@ -55,12 +55,23 @@ export interface Owing {
 	 */
 	withdrawn(id: string, now?: number): void;
 	/**
+	 * An answer to the question with this id was refused, read by nobody,
+	 * so its last hand-over is not counted against the times it may be
+	 * asked again (round 000002 on #2790, A).
+	 */
+	refused(id: string): void;
+	/**
 	 * The questions to hand again now, with how many times each has
 	 * been handed before; each is counted as handed again. One `held`
 	 * says is not to be handed now is left as it was, still owed, and not
-	 * counted.
+	 * counted. Each owed no more, at the hour or past its last asking, is
+	 * told to `letGo`.
 	 */
-	due(now?: number, held?: (message: Message) => boolean): readonly Again[];
+	due(
+		now?: number,
+		held?: (message: Message) => boolean,
+		letGo?: (message: Message) => void,
+	): readonly Again[];
 }
 
 /** A question handed again, and the times it was handed before. */
@@ -118,7 +129,15 @@ export function createOwing(): Owing {
 			owed.delete(id);
 			answered.set(id, now);
 		},
-		due(now = Date.now(), held = (_message: Message) => false) {
+		refused(id) {
+			const one = owed.get(id);
+			if (one && one.handed > 1) one.handed -= 1;
+		},
+		due(
+			now = Date.now(),
+			held = (_message: Message) => false,
+			letGo = (_message: Message) => undefined,
+		) {
 			for (const [id, at] of answered) {
 				if (now - at > OWED_FOR_MS) answered.delete(id);
 			}
@@ -126,12 +145,14 @@ export function createOwing(): Owing {
 			for (const [id, one] of owed) {
 				if (now - Date.parse(one.message.at) > OWED_FOR_MS) {
 					owed.delete(id);
+					letGo(one.message);
 					continue;
 				}
 				if (now - one.last < ASK_AGAIN_MS) continue;
 				if (held(one.message)) continue;
 				if (one.handed > MOST_ASKED_AGAIN) {
 					owed.delete(id);
+					letGo(one.message);
 					continue;
 				}
 				again.push({ message: one.message, handed: one.handed });

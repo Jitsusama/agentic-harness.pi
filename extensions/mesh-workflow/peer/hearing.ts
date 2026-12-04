@@ -904,6 +904,19 @@ export function createHearing(m: MeshState, f: Handing) {
 		return held !== undefined;
 	};
 
+	/**
+	 * A question owed no more, at the hour or past its last asking: one
+	 * said on screen as held back is said let go, so the screen doesn't
+	 * end on it held (round 000002 on #2790, B).
+	 */
+	const owedNoMore = (message: Message): void => {
+		if (!saidGone.delete(message.id) || !m.ctx?.hasUI) return;
+		m.ctx.ui.notify(
+			`Mesh: let go [${shortId(message)}], held back while ${message.from} was gone`,
+			"info",
+		);
+	};
+
 	/** Where the question's asker went, when it is taken as gone. */
 	const isAskerGone = (message: Message): GoneElsewhere | undefined => {
 		const claims = m.paths.claims;
@@ -925,7 +938,9 @@ export function createHearing(m: MeshState, f: Handing) {
 		// arrive after the answer they ask for. Its run ending unanswered
 		// is what the asking again is for.
 		const again =
-			(m.ctx?.isIdle?.() ?? true) ? m.owing.due(undefined, askerGone) : [];
+			(m.ctx?.isIdle?.() ?? true)
+				? m.owing.due(undefined, askerGone, owedNoMore)
+				: [];
 		if (again.length > 0) {
 			const minutes = Math.round(ASK_AGAIN_MS / 60_000);
 			f.note(

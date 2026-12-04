@@ -30,6 +30,14 @@ describe("a question from an asker gone elsewhere", () => {
 			to: ["@7M6JKG"],
 			text: "ready?",
 		});
+	// A session with a screen, whose notices go to `notify`.
+	const onScreen = (notify: (...said: unknown[]) => void) => ({
+		hasUI: true,
+		ui: new Proxy(
+			{},
+			{ get: (_, name) => (name === "notify" ? notify : () => undefined) },
+		),
+	});
 	const askedAgain = (sent: readonly { message: { content: unknown } }[]) =>
 		sent.map((one) => String(one.message.content)).join("\n");
 
@@ -52,16 +60,39 @@ describe("a question from an asker gone elsewhere", () => {
 		expect(sent[1]?.message.content).toMatch(/^Asked again: this question/);
 	});
 
+	it("is asked its last time once its asker is back, though answers to it were refused", async () => {
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent, tools } = await start();
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		const refused = async (call: string) => {
+			goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+			const answer = await tools
+				.get("mesh_send")
+				?.execute(call, { intent: "fyi", text: "yes", re: question.id });
+			expect(answer?.content[0]?.text, "refused").toMatch(/^Not sent: /);
+			goneFrom("room-a", "ZQ7K2M", 0);
+		};
+		await refused("call-1");
+		vi.useFakeTimers({ toFake: ["Date"] });
+		for (const [call, count] of [
+			["call-2", 2],
+			["call-3", 3],
+		] as const) {
+			later();
+			await vi.waitFor(() => expect(sent).toHaveLength(count));
+			await refused(call);
+		}
+
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(4));
+		expect(sent[3]?.message.content).toMatch(/^Asked again: this question/);
+	});
+
 	it("says once on screen that it holds a question back", async () => {
 		const notify = vi.fn();
 		goneFrom("room-a", "ZQ7K2M", 0);
-		const { sent } = await start({
-			hasUI: true,
-			ui: new Proxy(
-				{},
-				{ get: (_, name) => (name === "notify" ? notify : () => undefined) },
-			),
-		});
+		const { sent } = await start(onScreen(notify));
 		const question = asked();
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
@@ -78,6 +109,53 @@ describe("a question from an asker gone elsewhere", () => {
 			String(text).startsWith("Mesh: holding back"),
 		);
 		expect(held, "said once").toHaveLength(1);
+	});
+
+	it("says so again once it is held back after it was asked again", async () => {
+		const notify = vi.fn();
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start(onScreen(notify));
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		const gone = () =>
+			goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+		const heldSaid = () =>
+			notify.mock.calls.filter(([text]) =>
+				String(text).startsWith("Mesh: holding back"),
+			).length;
+
+		gone();
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		await vi.waitFor(() => expect(heldSaid(), "held").toBe(1));
+		goneFrom("room-a", "ZQ7K2M", 0);
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		gone();
+		later();
+
+		await vi.waitFor(() => expect(heldSaid(), "held again").toBe(2));
+	});
+
+	it("says on screen when it lets a held question go at the hour", async () => {
+		const notify = vi.fn();
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start(onScreen(notify));
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		await vi.waitFor(() =>
+			expect(String(notify.mock.calls.at(-1)?.[0])).toMatch(
+				/^Mesh: holding back/,
+			),
+		);
+		vi.setSystemTime(Date.parse(question.at) + 61 * 60 * 1000);
+
+		await vi.waitFor(() =>
+			expect(String(notify.mock.calls.at(-1)?.[0])).toMatch(/^Mesh: let go /),
+		);
 	});
 
 	it("is asked nothing again where its asker has gone since it asked", async () => {
