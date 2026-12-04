@@ -169,8 +169,18 @@ an extension or a plugin), opens a port at home on Joel's access
 `start-iap-tunnel`, `crane registry serve`), changes what stands
 over every project and so names none for the production check to
 see (a grant on the organization, a folder or a billing
-account, which a room may list and describe) or names the server it
-speaks to, which
+account, and a write to what gcloud's `scc`, `resource-manager
+tags`, `billing budgets`, `iam workforce-pools` and `identity`
+keep there, each of which a room may list and describe; the rules
+`compute firewall-policies`, `compute org-security-policies` and
+`network-security org-address-groups` keep for an organization; any
+other gcloud call that is no read and names an organization, a
+folder or a billing account at the start of a word; and the same
+made by its address, where curl, wget, httpie or xh sends more than
+a GET or a HEAD to one of Google's own that names an organization,
+a folder or a billing account before it names a project, a POST
+that reads who may reach a thing aside) or names
+the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
 next word, so a call is read both ways and held by each: `kubectl -n
@@ -192,9 +202,9 @@ alone, because a name anyone can register leads to home's loopback,
 and over https the far end has shown it is the host named. So curl
 follows a redirect only with `--proto =https`, wget is written with
 `--max-redirect=0`, and httpie and xh follow none. wget is written
-with `--no-netrc` and httpie and xh with `--ignore-netrc`, since each
-signs a call with what home's `.netrc` holds for its host, or for
-any host. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
+with `--no-netrc` and httpie and xh with `--ignore-netrc` as the
+call's last word, since each signs a call with what home's `.netrc`
+holds for its host, or for any host. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
 are held to the same wherever a word of theirs holds an address, and
 an image tool to a registry that is none of home's. kubectl, helm
 and gh follow a redirect wherever it leads and can't be told not to,

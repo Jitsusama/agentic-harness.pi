@@ -311,7 +311,7 @@ describe("an address a room has a program fetch", () => {
 		"is refused where %j leaves httpie or xh reading home's .netrc",
 		(call) => {
 			expect(notAsked(call)?.why).toBe(
-				`its command has ${call[0]} read home's .netrc for the host it calls, which ${HANDS_BACK} where that host or its headers show it; it is written with --ignore-netrc`,
+				`its command has ${call[0]} read home's .netrc for the host it calls, which ${HANDS_BACK} where that host or its headers show it; it is written with --ignore-netrc as its last word`,
 			);
 		},
 	);
