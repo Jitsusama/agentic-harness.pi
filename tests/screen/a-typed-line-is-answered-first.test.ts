@@ -17,7 +17,10 @@ import {
 	fauxToolCall,
 	type Message,
 } from "@earendil-works/pi-ai";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type {
+	AgentToolResult,
+	ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ANSWER_FIRST } from "../../extensions/job-workflow/answer-first.ts";
@@ -47,7 +50,7 @@ function heldTool(given: ExtensionAPI): void {
 		parameters: Type.Object({}),
 		execute: (_toolCallId, _params, signal) => {
 			running = true;
-			return new Promise((resolve) => {
+			return new Promise<AgentToolResult<undefined>>((resolve) => {
 				const done = () =>
 					resolve({
 						content: [{ type: "text", text: "held done" }],
