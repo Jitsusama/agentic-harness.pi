@@ -616,9 +616,12 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		await git(tree, "push", "-q", "origin", "renamed:other-name");
 		await leaveAlone(setup, tree, IDLE);
 		const asked: string[][] = [];
-		const recording: typeof exec = (command, args, options) => {
+		const recording: typeof exec = (
+			command: string,
+			args: readonly string[],
+		) => {
 			asked.push([...args]);
-			return exec(command, args, options);
+			return exec(command, args);
 		};
 
 		const outcome = await sweepWhileOpen(setup, { exec: recording });
