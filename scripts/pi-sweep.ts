@@ -116,13 +116,18 @@ interface ResolveContext {
  * A resolve hook for `module.registerHooks` that resolves this package,
  * imported by its name from outside the install at `packageDir`, as that
  * install: a provider module then runs on the harness that runs the
- * sweep, as it does in a host, where pi's loader binds the name. Left to
- * node, the name leads to the copy the module's own package installed,
- * a second harness, and one node can't load: it lies under node_modules,
- * where node strips no types. On 4 December an install of joel.gerber.pi
- * left that copy in place of the link to this install it had before, and
- * each run after passed World's provider over and failed. Every other
- * import is left to node.
+ * sweep. Left to node, the name leads to what the module's own package
+ * holds in its node_modules. pi-packages puts a link to this install
+ * there in place of pnpm's copy (core.nix, `share_neighbours`), but only
+ * in a run whose config names both packages; the copy is a second
+ * harness, and one node can't load, since node strips no types under
+ * node_modules. On 4 December an install of joel.gerber.pi alone left
+ * the copy, and each run after passed World's provider over and failed.
+ * Every other import is left to node. Shown for an `import` on the
+ * sweep's own thread, which is how a provider module is loaded; what a
+ * module brings in by `require`, in a worker or in a node of its own
+ * wasn't looked at. A host still rests on the link: with the copy there
+ * its sessions load both, and this no longer says so.
  */
 export function harnessFromHere(packageDir: string) {
 	const root = pathToFileURL(join(packageDir, "package.json")).href;

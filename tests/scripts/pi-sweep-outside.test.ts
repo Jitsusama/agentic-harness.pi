@@ -1244,7 +1244,7 @@ it("resolves this package, named from outside its install, as the install, keepi
 			},
 		});
 	}
-	// An import with no parent, as the first of a run.
+	// No parent given: not the install's own, so bound as well.
 	expect(
 		resolvedFrom("agentic-harness.pi/core/work", undefined)?.context.parentURL,
 	).toBe("file:///harness/package.json");
@@ -1256,6 +1256,14 @@ it("leaves the install's own imports, and every other package, to node", () => {
 		resolvedFrom("agentic-harness.pi/core/exec", own)?.context.parentURL,
 		"the install naming itself",
 	).toBe(own);
+	// A folder beside the install whose name only starts as its does.
+	expect(
+		resolvedFrom(
+			"agentic-harness.pi/core/exec",
+			"file:///harness-copy/sweep-providers.ts",
+		)?.context.parentURL,
+		"a module in a folder beside the install",
+	).toBe("file:///harness/package.json");
 	const module = "file:///packages/world/sweep-providers.ts";
 	for (const specifier of [
 		"agentic-harness.pi-more",
