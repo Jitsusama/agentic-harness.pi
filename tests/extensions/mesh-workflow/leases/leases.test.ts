@@ -131,7 +131,9 @@ describe("a wait on a hold", () => {
 		const { at, from, mine } = leasing();
 		const hold = from({ intent: "hold", text: "hold qemu" });
 		at.sent(mine({ re: hold.id, text: "waiting" }));
-		const late = Date.now() + MOST_HOLD_MS;
+		// From the hold's own stamp: ids are stamped a millisecond past the
+		// last, so after the file's earlier sends it runs ahead of the clock.
+		const late = Date.parse(hold.at) + MOST_HOLD_MS;
 
 		const looks = await Promise.all([at.lapsed(late), at.lapsed(late)]);
 
