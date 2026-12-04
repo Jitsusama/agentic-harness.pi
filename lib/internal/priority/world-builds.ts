@@ -20,7 +20,7 @@ import {
 } from "./steps.ts";
 import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
-import { wrappedPrograms } from "./wrapped-program.ts";
+import { movedFolders, wrappedPrograms } from "./wrapped-program.ts";
 
 /** The programs that build World, read past any wrapper. */
 const BUILDERS: ReadonlySet<string> = new Set([
@@ -140,20 +140,19 @@ function worldBuildWithin(
 			// The queue strips only the wrappers it names bare, and may leave a
 			// wrapper's option behind, so the step as written is read too, each
 			// past every wrapper, by path and with options of its own. A
-			// wrapper's words naming World, as `env -C ~/world/x` and
-			// `systemd-run --working-directory=~/world/x` do, may move the build
-			// there, which reads as building there (round 000020 on #2764, C).
+			// wrapper that moves the build into World, as `env -C ~/world/x` and
+			// `systemd-run --working-directory=~/world/x` do, builds there
+			// (round 000020 on #2764, C).
 			const wrapped = [step, ...programs].flatMap((typed) => {
 				const all = typed.trim().split(/\s+/);
 				return wrappedPrograms(typed, BUILDERS).map((words) => {
 					const before = all.slice(0, all.length - words.length);
-					// A folder the wrapper is given, relative ones read from here, as
-					// `cd` is (round 000001 on #2765, E).
-					const moved =
-						namesWorld(before.join(" ")) ||
-						before.some((word) =>
-							inWorld(movedTo(here, word.replace(/^-[^=]*=/, ""), where.home)),
-						);
+					// The folder it is moved to, a relative one read from here, as
+					// `cd` is (round 000001 on #2765, E); any other word naming World
+					// moves nothing (G).
+					const moved = movedFolders(before).some((folder) =>
+						inWorld(movedTo(here, folder, where.home)),
+					);
 					return { words, moved };
 				});
 			});
