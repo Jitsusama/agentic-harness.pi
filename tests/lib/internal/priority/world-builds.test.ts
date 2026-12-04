@@ -59,6 +59,7 @@ const TEC_BUILDS = [
 	"nice watch 'tec test //a:b'",
 	"parallel tec build ::: //a:b //c:d",
 	"chronic tec build //a:b",
+	"flock -xn /tmp/l tec build //a:b",
 ] as const;
 
 const NIX_BUILDS = [
@@ -71,7 +72,8 @@ const NIX_BUILDS = [
 	"timeout -s KILL 600 nix build .#x",
 	"systemd-run --user --scope nix-build -A x",
 	"sudo -u mosh nix build .#x",
-	"flock -n ssh nix build .#x",
+	"/usr/bin/flock -xn /tmp/l nix build .#x",
+	"flock -w5 /tmp/l nix build .#x",
 ] as const;
 
 const NIX_NAMING_WORLD = [
@@ -104,6 +106,8 @@ const NIX_NAMING_WORLD = [
 	"env --chd ~/world/trees/fix/src nix build .#x",
 	"bwrap --bind ~/world/trees/fix/src /src --chdir /src nix build .#x",
 	"chroot ~/world/trees/fix/src nix build .#x",
+	"systemd-run --user -p 'WorkingDirectory=~/world/trees/fix/src' nix build .#x",
+	"env -vC/home/joel/world/trees/fix/src nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
@@ -150,6 +154,8 @@ const NAMING_WORLD_IN_PLACE = [
 	"flock ~/world/.lock nix build .#x",
 	"timeout 60 flock /home/joel/world/.lock nix build .#x",
 	"systemd-run --user -p WorkingDirectory=/home/joel/src/x nix build .#x",
+	"bwrap --ro-bind ~/world /world --chdir /tmp nix build .#x",
+	"bwrap --setenv WORLD ~/world/trees/fix/src nix build .#x",
 ] as const;
 
 /** A zone's dev environment built here, by dev or by Nix, however wrapped. */

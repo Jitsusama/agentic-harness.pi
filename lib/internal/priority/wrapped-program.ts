@@ -168,22 +168,43 @@ const SHORTEST_LONG_PREFIX = 4;
  */
 const MOVES_TO_GROUPED = /^-[A-Za-z]*[CDw]$/;
 
-/** A short option moving the program with its folder joined on, as `-C/x`. */
-const MOVES_TO_JOINED = /^-[CDw](?<to>[^=].*)$/;
+/**
+ * A short option moving the program with its folder joined on, alone or
+ * last of a group, as `-C/x` and `-vC/x` give (round 000019 on #2769, B).
+ */
+const MOVES_TO_JOINED = /^-[A-Za-z]*?[CDw](?<to>[^=].*)$/;
 
 /**
  * systemd-run's property naming the program's folder, as
- * `-p WorkingDirectory=X` and `--property=WorkingDirectory=X` give
- * (round 000015 on #2768, A).
+ * `-p WorkingDirectory=X`, `--property=WorkingDirectory=X` and a prefix
+ * of `--property` give, quoted or not (round 000015 on #2768, A; round
+ * 000019 on #2769, C).
  */
-const WORKING_DIRECTORY = /^(?:-p|--property=)?WorkingDirectory=(?<to>.+)$/;
+const WORKING_DIRECTORY =
+	/^(?:-p|--pr[a-z]*=)?['"]?WorkingDirectory=(?<to>[^'"]+)['"]?$/;
 
 /**
- * Wrappers that run their program inside a tree they are given, as
- * `chroot X` and `bwrap --bind X /src` do, so each word of theirs may be
- * where it runs (round 000015 on #2768, E).
+ * bwrap's options naming a folder outside and where it is seen inside,
+ * as `--bind X /src` does.
  */
-const RUNS_INSIDE: ReadonlySet<string> = new Set(["bwrap", "chroot"]);
+const BINDS: ReadonlySet<string> = new Set([
+	"--bind",
+	"--bind-try",
+	"--dev-bind",
+	"--dev-bind-try",
+	"--ro-bind",
+	"--ro-bind-try",
+]);
+
+/** bwrap's options taking two words, the binds and a few others. */
+const TAKES_TWO: ReadonlySet<string> = new Set([
+	...BINDS,
+	"--bind-data",
+	"--file",
+	"--ro-bind-data",
+	"--setenv",
+	"--symlink",
+]);
 
 /**
  * Wrappers whose first word past their options is a file of theirs, as
@@ -211,12 +232,20 @@ const PROGRAM_FOLDER = /(?:^|\/)\.?s?bin$/;
 /**
  * Whether a word may be an option's value: it follows an option given
  * alone that `wrapper` may take a value for, as `ssh` follows `-C` in
- * `env -C ssh tec build`. Past `--` nothing is an option's.
+ * `env -C ssh tec build`. A group of short options takes none where
+ * none of its letters does (`flock -xn`). Past `--` nothing is an
+ * option's.
  */
 function mayBeValue(before: string | undefined, wrapper: string): boolean {
 	if (before === undefined || before === "--") return false;
 	if (!before.startsWith("-") || before.includes("=")) return false;
-	return !(TAKES_NO_VALUE.get(wrapper)?.has(before) ?? false);
+	const alone = TAKES_NO_VALUE.get(wrapper);
+	if (alone === undefined) return true;
+	if (alone.has(before)) return false;
+	const group = /^-(?<letters>[A-Za-z]{2,})$/.exec(before)?.groups?.letters;
+	return (
+		group === undefined || [...group].some((letter) => !alone.has(`-${letter}`))
+	);
 }
 
 /**
@@ -227,28 +256,56 @@ function mayBeValue(before: string | undefined, wrapper: string): boolean {
  */
 export function movedFolders(words: readonly string[]): readonly string[] {
 	const folders: string[] = [];
-	// The wrapper whose words are being read, the last one named.
-	let wrapper = "";
 	for (const [index, word] of words.entries()) {
-		if (WRAPPERS.has(nameOf(word))) wrapper = nameOf(word);
-		folders.push(
-			...foldersAt(word, words[index - 1], words[index + 1], wrapper),
-		);
+		const name = nameOf(word);
+		if (name === "bwrap") folders.push(...bwrapFolder(words.slice(index + 1)));
+		if (name === "chroot")
+			folders.push(...chrootFolder(words.slice(index + 1)));
+		folders.push(...foldersAt(word, words[index - 1], words[index + 1]));
 	}
 	return folders;
 }
 
 /**
- * The folders one word of `wrapper`'s moves its program into, given the
- * words beside it.
+ * Where bwrap runs its program, outside: the folder its `--chdir` names,
+ * through the bind that shows it inside, as `--bind X /src --chdir /src`
+ * runs in X. A folder it only binds runs nothing there (round 000019 on
+ * #2769, D).
  */
+function bwrapFolder(words: readonly string[]): readonly string[] {
+	const binds: [outside: string, inside: string][] = [];
+	let chdir: string | undefined;
+	for (const [index, word] of words.entries()) {
+		const outside = words[index + 1];
+		const inside = words[index + 2];
+		if (BINDS.has(word) && outside !== undefined && inside !== undefined) {
+			binds.push([outside, inside]);
+		}
+		if (word === "--chdir") chdir = words[index + 1];
+	}
+	if (chdir === undefined) return [];
+	const at = chdir;
+	const bind = binds
+		.filter(([, inside]) => at === inside || at.startsWith(`${inside}/`))
+		.at(-1);
+	return bind === undefined ? [at] : [`${bind[0]}${at.slice(bind[1].length)}`];
+}
+
+/**
+ * Where chroot runs its program: the root it is given, past its options,
+ * since it moves to that root's top first.
+ */
+function chrootFolder(words: readonly string[]): readonly string[] {
+	const root = words.find((word) => !word.startsWith("-"));
+	return root === undefined ? [] : [root];
+}
+
+/** The folders one word moves its program into, given the words beside it. */
 function foldersAt(
 	word: string,
 	before: string | undefined,
 	next: string | undefined,
-	wrapper: string,
 ): readonly string[] {
-	if (RUNS_INSIDE.has(wrapper)) return [word];
 	const property = WORKING_DIRECTORY.exec(word)?.groups?.to;
 	if (property !== undefined) return [property];
 	const equals = word.indexOf("=");
@@ -304,24 +361,37 @@ export function wrappedPrograms(
 	if (!WRAPPERS.has(nameOf(words[first]))) return [words.slice(first)];
 	const runs: string[][] = [];
 	// The wrapper whose options are being read, the last one run, and
-	// whether its file is still to come.
+	// its file: still to come, or maybe the word just read, when that word
+	// may have been an option's value instead (round 000019 on #2769, A).
 	let wrapper = nameOf(words[first]);
-	let fileOwed = TAKES_A_FILE.has(wrapper);
+	let file: "owed" | "maybe-read" | "read" = fileOf(wrapper);
 	for (let index = first + 1; index < words.length; index += 1) {
 		const word = words[index] ?? "";
-		const value = mayBeValue(words[index - 1], wrapper);
-		if (fileOwed && !value && !word.startsWith("-")) {
-			fileOwed = false;
+		const value =
+			mayBeValue(words[index - 1], wrapper) ||
+			TAKES_TWO.has(words[index - 2] ?? "");
+		const bare = !word.startsWith("-");
+		if (file === "owed" && bare) {
+			file = value ? "maybe-read" : "read";
 			continue;
 		}
+		// Past a word that may have been the file, the next may be the file
+		// or the program: read as maybe the program, never as a sender.
+		const mayBeFile = file === "maybe-read" && bare;
+		if (mayBeFile) file = "read";
 		const name = programNamed(word);
 		if (name === undefined) continue;
-		if (SENDS_AWAY.has(name) && !value) break;
+		if (SENDS_AWAY.has(name) && !value && !mayBeFile) break;
 		if (names.has(name)) runs.push(words.slice(index));
-		if (WRAPPERS.has(name) && !value) {
+		if (WRAPPERS.has(name) && !value && !mayBeFile) {
 			wrapper = name;
-			fileOwed = TAKES_A_FILE.has(name);
+			file = fileOf(name);
 		}
 	}
 	return runs;
+}
+
+/** Whether `wrapper` is still owed a file of its own, as flock's lock. */
+function fileOf(wrapper: string): "owed" | "read" {
+	return TAKES_A_FILE.has(wrapper) ? "owed" : "read";
 }

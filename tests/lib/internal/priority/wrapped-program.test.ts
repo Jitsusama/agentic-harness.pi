@@ -56,12 +56,39 @@ describe("the programs a wrapped step may run", () => {
 		expect(runs("flock -n ssh nix build .#x"), "a lock named ssh").toEqual([
 			"nix",
 		]);
-		expect(runs("flock -w 5 /tmp/l nix build .#x"), "past a value").toEqual([
+		expect(runs("flock -w 5 ssh nix build .#x"), "past a value").toEqual([
 			"nix",
 		]);
 		expect(
 			runs("flock /tmp/l ssh room nix build .#x"),
 			"then a sender",
+		).toEqual([]);
+		expect(
+			runs("flock -xn ssh room nix build .#x"),
+			"a group of options taking none",
+		).toEqual(["nix"]);
+	});
+
+	it("keeps a doubted lock file the safe way", () => {
+		for (const step of [
+			"/usr/bin/flock -xn /tmp/l nix build .#x",
+			"flock -w5 /tmp/l nix build .#x",
+			"flock -E1 /tmp/l nix build .#x",
+			"flock -F /tmp/l nix build .#x",
+			"flock --no-fork /tmp/l nix build .#x",
+		]) {
+			expect(runs(step), step).toEqual(["nix"]);
+		}
+	});
+
+	it("reads a bwrap bind's two words as its own", () => {
+		expect(
+			runs("bwrap --ro-bind /usr/bin/ssh /usr/bin/ssh nix build .#x"),
+			"a bound sender sends nothing",
+		).toEqual(["nix"]);
+		expect(
+			runs("bwrap --ro-bind /usr/bin/env /usr/bin/env ssh room nix build"),
+			"the program past the bind runs",
 		).toEqual([]);
 	});
 });
@@ -84,7 +111,13 @@ describe("the folders a wrapper moves its program to", () => {
 		["unshare -rw /x nix build", ["/x"]],
 		["env --chd /x nix build", ["/x"]],
 		["systemd-run --working-dir=/x nix build", ["/x"]],
-		["chroot /x", ["chroot", "/x"]],
+		["chroot --userspec=a:b /x", ["/x"]],
+		["env -vC/x nix build", ["/x"]],
+		["sudo -bD/x nix build", ["/x"]],
+		['systemd-run -p "WorkingDirectory=$HOME/x" nix build', ["$HOME/x"]],
+		["systemd-run --property='WorkingDirectory=/x' nix build", ["/x"]],
+		["systemd-run --prop=WorkingDirectory=/x nix build", ["/x"]],
+		["bwrap --bind /w/x /src --chdir /src/a nix build", ["/w/x/a", "/src/a"]],
 	])("%s moves to %j", (step, folders) => {
 		expect(movedFolders(step.split(" ")), step).toEqual(folders);
 	});
@@ -95,6 +128,7 @@ describe("the folders a wrapper moves its program to", () => {
 		"flock ~/world/.lock nix build",
 		"nice -n 19 nix build",
 		"systemd-run --user --unit=x nix build",
+		"bwrap --ro-bind /w /w nix build",
 	])("%s moves nowhere", (step) => {
 		expect(movedFolders(step.split(" ")), step).toEqual([]);
 	});
