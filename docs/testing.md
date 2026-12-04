@@ -253,11 +253,17 @@ the runtime `PI_HOST_RUNTIME` or the hosts' link names. Each runs in a
 checkout the gate cuts from its own store of hashed objects at the very
 commit, never the session's, with its temporary files under `/tmp`,
 and all it says is kept under the gate's state folder, in `here/`. No
-pass is kept, so there is no record to forge and a merge asked again
-runs again. A room's sessions run as the account the gate runs as, so
-one could reach into a run under way: what a session on a room may
-reach is the room's own bar to keep. Any other machine with no keeper,
-a Mac among them, is refused as before. The runs take minutes, so a
+pass is kept, so there is no kept pass to forge and a merge asked
+again runs again. A run that is stopped removes its checkout and
+scratch, and one killed outright has them swept by a later run, three
+hours on. That is all it holds against a session: on a room today a
+session runs as the account the gate runs as, with no fence between
+them, so one can write the gate's store and reach into a run under way,
+and the head's own code runs there as that account. A check run on a
+room is as strong as the room's own bar. Once rooms are fenced as
+optimus is, the run needs a fence of its own and a scratch no session
+can write. Any other machine with no keeper, a Mac among them, is
+refused as before. The runs take minutes, so a
 room's `review.merge.gates` entry names its time:
 
 ```json

@@ -111,7 +111,7 @@ gate_objects host-gate "$sha"
 # so one could empty the list between the diff and the read, and hosted
 # code would read as untouched.
 listed=$(mktemp "$gate_home/listed.XXXXXX")
-trap 'rm -f "$listed"' EXIT
+trap 'gate_here_clear; rm -f "$listed"' EXIT
 base=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id")
 # The diff is its own step, so a diff that fails stops the gate rather
 # than passing as a change that touches nothing. A rename is listed as
@@ -171,7 +171,7 @@ if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
   gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \
     env PI_HOST_RUNTIME="$runtime" MYCELIUM_BIN="$attach" \
     PI_HOST_WORKERS="${PI_HOST_WORKERS:-$((cores / 2 > 0 ? cores / 2 : 1))}" \
-    bash -c 'pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile; exec pnpm test:host'
+    bash -c '{ pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile; } && exec pnpm test:host'
   ended=$?
   set -e
   if [[ $ended == 0 ]]; then

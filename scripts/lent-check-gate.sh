@@ -62,7 +62,7 @@ source "$here/gate-objects.sh"
 source "$here/gate-here.sh"
 gate_objects lent-check-gate "$sha"
 listed=$(mktemp "$gate_home/listed.XXXXXX")
-trap 'rm -f "$listed"' EXIT
+trap 'gate_here_clear; rm -f "$listed"' EXIT
 # exec replaces this shell, so its EXIT trap would never run: the list
 # goes first. host-gate is given the commit judged here.
 hand_on() {

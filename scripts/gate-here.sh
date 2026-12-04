@@ -16,12 +16,19 @@
 # the gate's store of hashed objects at the very commit, never the
 # session's checkout, whose files and objects a session can write. No
 # pass is kept, so a merge asked again runs its check again, and there is
-# no record to forge. A room's sessions run as the account the gate runs
-# as, so one could still reach into a run under way: a room is its
-# lane's own, and what a session there may reach is the room bar's to
-# keep, not this gate's. Any other machine with no keeper is refused as
-# before, a Mac among them, since a check is minutes of every core,
-# which a person's own machine doesn't give.
+# no kept pass to forge.
+#
+# That is all it holds against a session. On a room today a session
+# runs as the account the gate runs as with no fence between them (4
+# December: a lane's shell wrote ~/.local/state/pi and /tmp alike), so
+# one can write the gate's store and reach into a run under way, and the
+# head's own code runs here as that account, where a lender ran it
+# apart. A check run here is as strong as the room's own bar, which is
+# the room's to keep, not this gate's: once rooms are fenced as optimus
+# is, the run needs a fence of its own and a scratch no session writes
+# (council 000006 on #2811, F17 and F18). Any other machine with no
+# keeper is refused as before, a Mac among them, since a check is
+# minutes of every core, which a person's own machine doesn't give.
 
 # How the gcp-provider names each cloud room it seats, as spawn-held.ts's
 # ROOM_MACHINE_PREFIX has it.
@@ -50,11 +57,50 @@ gate_tools_here() {
     nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c)
 }
 
+# How long a run's checkout and scratch may lie before another run takes
+# them for left behind: past twice the 90 minutes a room's gate is given.
+GATE_LEFT_AFTER_MINUTES=180
+
+# The checkout and scratch of the run under way, for gate_here_clear.
+gate_here_tree=""
+gate_here_scratch=""
+
+# Removes the run's checkout and scratch, if it has any. The gates call
+# it from their EXIT trap, so a run that is stopped (Escape, or the
+# gate's minutes running out) leaves neither: bash runs that trap when a
+# signal ends it, though not when it is killed outright.
+gate_here_clear() {
+  local each
+  for each in "$gate_here_tree" "$gate_here_scratch"; do
+    [[ -n $each ]] || continue
+    # A test can leave a folder it took its own write bit from.
+    chmod -R u+w "$each" 2> /dev/null || true
+    rm -rf "$each"
+  done
+  gate_here_tree=""
+  gate_here_scratch=""
+}
+
+# Removes what a run killed outright left: each checkout under the
+# gate's home and each scratch under /tmp older than
+# GATE_LEFT_AFTER_MINUTES, which no run under way is.
+gate_here_sweep() {
+  local each
+  command -v find > /dev/null || return 0
+  while IFS= read -r -d '' each; do
+    chmod -R u+w "$each" 2> /dev/null || true
+    rm -rf "$each" 2> /dev/null || true
+  done < <(find "$gate_home" /tmp -maxdepth 1 -user "$(id -u)" \
+    \( -path "$gate_home/tree.*" -o -path '/tmp/gate.*' \) \
+    -mmin "+$GATE_LEFT_AFTER_MINUTES" -print0 2> /dev/null)
+}
+
 # gate_here LOG WORDS...: runs WORDS in a checkout of head_id cut from
 # the gate's store, all they say to LOG, and answers their exit; 70 when
-# the checkout couldn't be cut, which LOG then says. The checkout names
-# the session's origin as its own, as a clone would, and goes once the
-# run ends. The run's temporary files go under /tmp in a folder of its
+# the checkout or its scratch couldn't be made, which LOG then says. The
+# checkout names the session's origin as its own, as a clone would, and
+# goes once the run ends. The run is handed no GIT_ variable the gate
+# was, so its git reads the checkout and nothing a variable names. The run's temporary files go under /tmp in a folder of its
 # own: the tests open Unix sockets under theirs, and under a quest's,
 # which a session's TMPDIR is, their paths pass what a socket's may be,
 # which failed 8 to 11 test files of main itself on a room. The run reads
@@ -66,8 +112,16 @@ gate_here() {
   shift
   local tree scratch url status=0
   mkdir -p "$gate_said"
-  tree=$(mktemp -d "$gate_home/tree.XXXXXX")
-  scratch=$(mktemp -d /tmp/gate.XXXXXX)
+  gate_here_sweep
+  if ! tree=$(mktemp -d "$gate_home/tree.XXXXXX" 2> "$log"); then
+    return 70
+  fi
+  gate_here_tree=$tree
+  if ! scratch=$(mktemp -d /tmp/gate.XXXXXX 2> "$log"); then
+    gate_here_clear
+    return 70
+  fi
+  gate_here_scratch=$scratch
   url=$(git remote get-url origin)
   if ! {
     clean git init -q "$tree" &&
@@ -76,13 +130,12 @@ gate_here() {
         "+refs/gate/commits/$head_id:refs/gate/head" &&
       clean git -C "$tree" checkout -q --detach "$head_id"
   } > "$log" 2>&1; then
-    rm -rf "$tree" "$scratch"
+    gate_here_clear
     return 70
   fi
-  (cd "$tree" && TMPDIR=$scratch "$@") < /dev/null > "$log" 2>&1 || status=$?
-  # A test can leave a folder it took its own write bit from.
-  chmod -R u+w "$tree" "$scratch" 2> /dev/null || true
-  rm -rf "$tree" "$scratch"
+  (cd "$tree" && env ${inherited[@]+"${inherited[@]}"} TMPDIR="$scratch" "$@") \
+    < /dev/null > "$log" 2>&1 || status=$?
+  gate_here_clear
   return "$status"
 }
 

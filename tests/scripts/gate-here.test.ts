@@ -11,7 +11,7 @@
  * so each case commits one that says what it was run with.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
 	chmodSync,
 	copyFileSync,
@@ -21,6 +21,7 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,6 +35,7 @@ import {
 	removeAll,
 } from "../lib/internal/carry/support/machines.ts";
 import { git } from "../support/git-fixture.ts";
+import { until } from "../support/until.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone; it runs them from their paths below.
 import "../../scripts/gate-here.sh";
@@ -175,6 +177,21 @@ function runs(on: Machine): number {
 	return readFileSync(on.runs, "utf8").split("\n").filter(Boolean).length;
 }
 
+/** The checkouts a run left under the gate's home. */
+function trees(on: Machine): string[] {
+	return readdirSync(gateHome(on)).filter((name) => name.startsWith("tree."));
+}
+
+/** The scratch folder the run of `check` at `sha` said it was given. */
+function scratchOf(on: Machine, sha: string, check: string): string {
+	const said = /TMPDIR (\/tmp\/gate\.[A-Za-z0-9]+),/.exec(kept(on, sha, check));
+	if (said?.[1] === undefined) throw new Error("the run named no scratch");
+	return said[1];
+}
+
+/** How long a gate is given to start its check, under the case's own limit. */
+const STARTS_WITHIN_MS = 20_000;
+
 describe("lent-check-gate.sh on a cloud room", () => {
 	it("runs the check itself at the commit, in a checkout of its own, and hands on", async () => {
 		const on = await machine();
@@ -212,13 +229,70 @@ describe("lent-check-gate.sh on a cloud room", () => {
 
 		await answer(on, LENT_GATE, sha);
 
-		expect(
-			readdirSync(gateHome(on)).filter((name) => name.startsWith("tree.")),
-		).toEqual([]);
-		const scratch = /TMPDIR (\/tmp\/gate\.[A-Za-z0-9]+),/.exec(
-			kept(on, sha, "lent-check"),
-		)?.[1];
-		expect(scratch === undefined || existsSync(scratch), scratch).toBe(false);
+		expect(trees(on)).toEqual([]);
+		const scratch = scratchOf(on, sha, "lent-check");
+		expect(existsSync(scratch), scratch).toBe(false);
+	});
+
+	// A whole-suite run on a room on 4 December was cut off at fifty
+	// minutes and left its checkout and its scratch behind.
+	it("leaves neither behind when it is stopped mid-run", async () => {
+		const on = await machine();
+		const sha = await change(on, "lib/slow.ts");
+		const gate = spawn("bash", [LENT_GATE, sha], {
+			cwd: on.checkout,
+			detached: true,
+			stdio: "ignore",
+			env: {
+				PATH: `${on.bin}:${process.env.PATH ?? ""}`,
+				HOME: on.state,
+				XDG_STATE_HOME: on.state,
+				FAKE_HOST: ROOM,
+				FAKE_RUNS: on.runs,
+			},
+		});
+		const ended = new Promise<void>((settle) =>
+			gate.on("exit", () => settle()),
+		);
+		await until("the check's start", () => runs(on) === 1, STARTS_WITHIN_MS);
+		const scratch = scratchOf(on, sha, "lent-check");
+		expect(trees(on), "its checkout is there while it runs").toHaveLength(1);
+
+		// The whole group, as stopping a job stops it.
+		if (gate.pid === undefined) throw new Error("the gate never started");
+		process.kill(-gate.pid, "SIGTERM");
+		await ended;
+
+		expect(trees(on)).toEqual([]);
+		expect(existsSync(scratch), scratch).toBe(false);
+	}, 30_000);
+
+	it("sweeps a checkout a killed run left hours ago, and not a young one", async () => {
+		const on = await machine();
+		const sha = await change(on, "lib/tidy.ts");
+		const old = join(gateHome(on), "tree.killed");
+		const young = join(gateHome(on), "tree.running");
+		mkdirSync(join(old, "node_modules"), { recursive: true });
+		mkdirSync(young, { recursive: true });
+		const fourHoursAgo = new Date(Date.now() - 4 * 60 * 60_000);
+		utimesSync(old, fourHoursAgo, fourHoursAgo);
+
+		const answered = await answer(on, LENT_GATE, sha);
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(trees(on)).toEqual(["tree.running"]);
+	});
+
+	it("hands its run no GIT_ variable the gate was given", async () => {
+		const on = await machine();
+		const sha = await change(on, "lib/tidy.ts");
+
+		const answered = await answer(on, LENT_GATE, sha, ROOM, {
+			GIT_PLANTED: "a variable a session set",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(kept(on, sha, "lent-check")).toContain("handed no GIT_ variable");
 	});
 
 	it("refuses what fails there, with what the run said and where the rest is", async () => {
@@ -278,6 +352,22 @@ describe("lent-check-gate.sh on a cloud room", () => {
 		);
 		expect(runs(on)).toBe(0);
 	});
+
+	it.each([
+		"v2s-gcp-provide-pur3w9-1796380160",
+		"xv2s-gcp-provider-pur3w9-1796380160",
+		"V2S-GCP-PROVIDER-pur3w9-1796380160",
+		"v2s-gcp-provider",
+	])("takes %s for no room, however near a room's name", async (host) => {
+		const on = await machine();
+		const sha = await change(on, "lib/tidy.ts");
+
+		const answered = await answer(on, LENT_GATE, sha, host);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("runs no nix-offload keeper");
+		expect(runs(on)).toBe(0);
+	});
 });
 
 describe("host-gate.sh on a cloud room", () => {
@@ -312,6 +402,17 @@ describe("host-gate.sh on a cloud room", () => {
 		expect(answered.said).toContain(
 			`test:host run here on ${on.runtime} ended 1, so it doesn't merge.`,
 		);
+	});
+
+	it("refuses, running no suite, where the commit's dependencies can't be installed", async () => {
+		const on = await machine();
+		const sha = await change(on, "host/uninstalled.ts");
+
+		const answered = await answer(on, HOST_GATE, sha);
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain("so it doesn't merge.");
+		expect(runs(on), "test:host never ran").toBe(0);
 	});
 
 	it("runs nothing for a change that touches nothing hosts run", async () => {
