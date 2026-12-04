@@ -344,13 +344,21 @@ export interface FoundElsewhere {
 
 /**
  * The run `runId` as the first of the quest's other machines to hold
- * it says, the machine written last looked at first.
+ * it says, the machine written last looked at first. A table beside
+ * the record is looked at before any sent home: a folder a table was
+ * sent home in is believed by its name, so one made there with a
+ * run's id and a later time would else be the one a run is said from,
+ * in place of the table of the machine that ran it.
  */
 export function foundElsewhere(
 	runId: string,
 	view: RunsView | undefined,
 ): FoundElsewhere | undefined {
-	for (const table of view?.from ?? []) {
+	const tables = view?.from ?? [];
+	for (const table of [
+		...tables.filter((table) => !table.sentHome),
+		...tables.filter((table) => table.sentHome),
+	]) {
 		const summary = summarized(runId, table.runs);
 		if (summary !== null) {
 			return {

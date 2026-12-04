@@ -467,6 +467,30 @@ describe("a run this machine doesn't hold", () => {
 		);
 	});
 
+	it("is said from a table beside the record before one sent home, whichever was written last", () => {
+		const sent = {
+			...table("room-4", [run("council-1", "forged", 9)]),
+			written: new Date(Date.parse(WRITTEN) + 60_000).toISOString(),
+			sentHome: true as const,
+		};
+
+		const found = foundElsewhere("council-1", {
+			...view,
+			from: [sent, ...view.from],
+		});
+
+		expect(found).toMatchObject({
+			machine: "room-4",
+			written: WRITTEN,
+			summary: { subagentCount: 2, cost: { total: 5 } },
+		});
+		expect(found?.sentHome, "said as sent home").toBeUndefined();
+		expect(
+			foundElsewhere("council-1", { ...view, from: [sent] })?.sentHome,
+			"a run only a sent table holds is said from it",
+		).toBe(true);
+	});
+
 	it("is found nowhere where no machine's table holds it, or none was read", () => {
 		expect(foundElsewhere("council-9", view)).toBeUndefined();
 		expect(foundElsewhere("council-1", undefined)).toBeUndefined();

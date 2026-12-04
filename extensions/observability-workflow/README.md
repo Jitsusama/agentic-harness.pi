@@ -41,7 +41,8 @@ from real data rather than by re-parsing CLI args.
   The folder is believed by its name, and more than the node
   writes a quest's scratch, so such a table only adds a
   claim: it never stands in place of a table of that name
-  beside the record, and both are read where both are there.
+  beside the record, both are read where both are there, and
+  a run both hold is summarized from the one beside the record.
   It is held tighter than a table
   beside the record, since a worker may run on a machine
   others administer: every word of every row is letters,
