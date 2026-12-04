@@ -76,6 +76,15 @@ const THROUGH_A_LINK_IN_DOUBT = "$LINK";
 const HIDDEN_OPTIONS = "--args";
 
 /**
+ * The most places past an option bwrap doesn't know that its program is
+ * read as starting at. Each is walked through the mounts of every other,
+ * so the work grows with the cube of the options; past this many the
+ * folder is read as in doubt rather than walked (round 000005 on #2789,
+ * A).
+ */
+export const MOST_READINGS = 16;
+
+/**
  * bwrap's overlays onto one folder inside, of every `--overlay-src`
  * before them (bwrap 0.10's manual; no bwrap is vendored here to check).
  */
@@ -186,11 +195,14 @@ export function bwrapWords(words: readonly string[]): {
 	readonly options: readonly BwrapOption[];
 	readonly readings: readonly (readonly BwrapOption[])[];
 	readonly programAt: number;
+	/** Whether more places followed than {@link MOST_READINGS} reads. */
+	readonly tooMany: boolean;
 } {
 	const options: BwrapOption[] = [];
 	let programAt: number | undefined;
 	let sure: readonly BwrapOption[] | undefined;
 	const later: (readonly BwrapOption[])[] = [];
+	let tooMany = false;
 	let index = 0;
 	while (index < words.length) {
 		const word = words[index] ?? "";
@@ -200,7 +212,9 @@ export function bwrapWords(words: readonly string[]): {
 				name: word,
 				values: Array.from({ length: count }, (_, at) => words[index + 1 + at]),
 			});
-			if (sure !== undefined) later.push([...options]);
+			if (sure !== undefined && later.length < MOST_READINGS)
+				later.push([...options]);
+			else if (sure !== undefined) tooMany = true;
 			index += 1 + count;
 			continue;
 		}
@@ -220,6 +234,7 @@ export function bwrapWords(words: readonly string[]): {
 		options,
 		readings: sure === undefined ? [options] : [sure, ...later],
 		programAt: programAt ?? words.length,
+		tooMany,
 	};
 }
 
@@ -289,10 +304,12 @@ export function bwrapFolder(
 
 /**
  * The folder only the shell can name where bwrap, given `words` past its
- * name, reads options it isn't shown from a descriptor.
+ * name, reads options it isn't shown from a descriptor, or may start its
+ * program at more places than are walked.
  */
 function hiddenFolders(words: readonly string[]): readonly string[] {
-	return bwrapWords(words).options.some(({ name }) => name === HIDDEN_OPTIONS)
+	const { options, tooMany } = bwrapWords(words);
+	return tooMany || options.some(({ name }) => name === HIDDEN_OPTIONS)
 		? [UNKNOWN_FOLDER]
 		: [];
 }

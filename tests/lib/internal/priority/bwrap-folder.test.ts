@@ -12,6 +12,7 @@ import {
 	bwrapFolder,
 	bwrapInnerFolder,
 	bwrapWords,
+	MOST_READINGS,
 	type Standing,
 	UNKNOWN_FOLDER,
 	valuesOf,
@@ -224,6 +225,23 @@ describe("where a bwrap with no --chdir runs", () => {
 		expect(runsAt("--symlink /l /l --chdir /l"), "a link onto itself").toEqual([
 			UNKNOWN_FOLDER,
 		]);
+	});
+
+	it("walks only so many places past an option it doesn't know", () => {
+		const past = (binds: number, end = "env"): string =>
+			`--newer ${"--ro-bind /e /e ".repeat(binds)}${end}`;
+		expect(runsAt(past(MOST_READINGS)), "as many as it walks").not.toContain(
+			UNKNOWN_FOLDER,
+		);
+		expect(runsAt(past(MOST_READINGS + 1)), "one more").toContain(
+			UNKNOWN_FOLDER,
+		);
+		const started = performance.now();
+		expect(runsAt(past(400)), "four hundred").toContain(UNKNOWN_FOLDER);
+		expect(
+			performance.now() - started,
+			"milliseconds to read four hundred, walking every place in the cube of them",
+		).toBeLessThan(2000);
 	});
 
 	it("can't name where options it reads from a descriptor move it", () => {
