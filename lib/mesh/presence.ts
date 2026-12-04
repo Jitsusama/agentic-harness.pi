@@ -1099,8 +1099,14 @@ function presenceFrom(value: unknown): Presence | undefined {
 	// its owner. Read without a host and a conversation it would be a pi
 	// of its own, ended by signalling the whole host and counted as one
 	// process with every conversation there, so it is no peer to read
-	// (round 000008 on #2802, A).
-	if (one.hosted !== undefined && !hostedFrom(one.hosted)) return undefined;
+	// (round 000008 on #2802, A). A session on another machine is judged
+	// and ended only by its own node, so nothing here reaches its process:
+	// it stays a peer, read with no owner, rather than leaving every group
+	// and send because this version can't read its host (round 000014 on
+	// #2803, A).
+	const elsewhere = typeof one.machine === "string" && one.machine !== "";
+	const hostUnread = one.hosted !== undefined && !hostedFrom(one.hosted);
+	if (hostUnread && !elsewhere) return undefined;
 	const shaped = (value: unknown): value is string =>
 		typeof value === "string" && isAddress(value);
 	const said = (value: unknown): string | undefined =>
@@ -1130,7 +1136,9 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(landingsFrom(one.landings).length > 0
 			? { landings: landingsFrom(one.landings) }
 			: {}),
-		...(isOwner(one.owner) ? { owner: keepTicks(one.owner) } : {}),
+		...(isOwner(one.owner) && !hostUnread
+			? { owner: keepTicks(one.owner) }
+			: {}),
 		...(hostedFrom(one.hosted) ? { hosted: hostedFrom(one.hosted) } : {}),
 		...(title !== undefined ? { title } : {}),
 		...(isTerminalHandle(one.terminal) ? { terminal: one.terminal } : {}),

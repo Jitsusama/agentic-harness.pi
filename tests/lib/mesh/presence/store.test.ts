@@ -182,6 +182,35 @@ describe("presences", () => {
 		}
 	});
 
+	// Only its own node judges or ends a session elsewhere, so a host this
+	// version can't read costs it nothing but its owner (round 000014 on
+	// #2803, A).
+	it("keep a session elsewhere whose host will not read, with no owner", () => {
+		const presences = createPresences(root);
+		const owner = { pid: 101, startedAt: 1000, bootId: "boot", startTicks: 10 };
+		for (const [session, machine] of [
+			["s-1", "penelope"],
+			["s-2", ""],
+		] as const) {
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					...presence({ session }),
+					owner,
+					machine,
+					hosted: { host: "work-attended" },
+				}),
+				"utf8",
+			);
+		}
+
+		const elsewhere = presences.of("s-1");
+		expect(elsewhere?.machine, "its machine").toBe("penelope");
+		expect(elsewhere?.hosted, "its host").toBeUndefined();
+		expect(elsewhere?.owner, "its owner").toBeUndefined();
+		expect(presences.of("s-2"), "a machine named by nothing").toBeUndefined();
+	});
+
 	it("keep a hosted conversation's good extra beside a bad one", () => {
 		const presences = createPresences(root);
 		const view = ["node", "host-join.ts", "--", "pi"];
