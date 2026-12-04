@@ -125,12 +125,46 @@ describe("an address a room has a program fetch", () => {
 				"https://example.org/list",
 			],
 		],
-		[["http", "--ignore-netrc", "https://example.com/list", "Host:localhost"]],
+		[["http", "--ignore-netrc", "https://example.com/list", "Accept:host"]],
+		[["curl", "-H", "X-Host: example.org", "https://example.com/list"]],
 		[["xh", "--ignore-netrc", "post", "https://example.com/x", "a=b"]],
 		[["https", "--ignore-netrc", "PUT", "example.com/x", "path=v1/x"]],
 		[["https", "--ignore-netrc", "https://example.com/x"]],
 	])("is let by where %j reaches a host that is none of home's", (call) => {
 		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// HBZALA's probe of #2808: Google's front goes by the Host header,
+	// whatever host the address names.
+	it.each([
+		[["curl", "-H", "Host: admin.googleapis.com", "https://www.google.com/x"]],
+		[["curl", "--header", "host:localhost", "https://example.com/list"]],
+		[["curl", "-H", " HOST ;", "https://example.com/list"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"--header=Host: localhost",
+				"https://example.com/list",
+			],
+		],
+		[["http", "--ignore-netrc", "https://example.com/list", "Host:localhost"]],
+		[["xh", "--ignore-netrc", "get", "https://example.com/x", "host;"]],
+		[["https", "--ignore-netrc", "example.com/x", "Host:example.org"]],
+	])("is refused where %j names its server by a Host header", (call) => {
+		expect(notAsked(call)?.why).toContain(
+			"so its address doesn't say which server is asked; a room's ask names its server in the address and its headers in the command",
+		);
+	});
+
+	it.each([
+		[["curl", "-H", "@headers.txt", "https://example.com/list"]],
+		[["curl", "--header", " @headers.txt", "https://example.com/list"]],
+	])("is refused where %j has curl read a header from a file", (call) => {
+		expect(notAsked(call)?.why).toContain(
+			"which may name another server than its address or ask for another method",
+		);
 	});
 
 	// A redirect leads where the far end says, which may be home.

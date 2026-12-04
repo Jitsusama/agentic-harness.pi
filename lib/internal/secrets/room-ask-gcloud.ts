@@ -40,14 +40,14 @@ const MODULE_READS = [
  * organization, a folder or a billing account at the start of a
  * thing's name, bare or as an address (`//host/organizations/1`).
  * An organization and a folder are named by a number, so a folder of
- * the room's own called `folders/app` is none (the round on #2804,
- * F13); one called by a number is written with `./` before it, as
- * the refusal says. One further in (`gs://bucket/folders/x`,
+ * the room's own called `folders/app` or `folders/5.txt` is none
+ * (the round on #2804, F13); one called by a number alone is written
+ * with `./` before it, as the refusal says. One further in (`gs://bucket/folders/x`,
  * `projects/x/…/folders/y`) is a name someone gave a thing of a
  * project's.
  */
 const NAMED_ABOVE =
-	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:(?:organizations|folders)\/\d+|billingAccounts\/[^/]+)(?:\/|$)/i;
+	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:(?:organizations|folders)\/\d+(?![\w.-])|billingAccounts\/[^/])/i;
 
 /** A thing's name written as its whole address, which gcloud takes too: what follows the host. */
 const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/is;
