@@ -190,6 +190,9 @@ const NIX_NAMING_WORLD = [
 	'bwrap --bind "/home/joel/world" "$T" nix build .#x',
 	"bwrap --symlink /src /tmp/l --tmpfs /tmp --bind ~/world/trees/fix/src /tmp/l --chdir /tmp/l nix build .#x",
 	"bwrap --bind ~/world/trees/fix/src /src --symlink /src/sub /l --setenv HOME /l/.. --bind /tmp/c /home/joel/src/core.nix nix build .#x",
+	// A World tree bound past more places than are walked after an option
+	// bwrap's list lacks (round 000005 on #2789, A).
+	`bwrap --newer-than-these ${"--ro-bind /tmp/e /tmp/e ".repeat(20)}--bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x`,
 ] as const;
 
 const LEFT_ALONE = [
