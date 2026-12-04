@@ -395,6 +395,27 @@ describe("a sprouted session's start", () => {
 		expect(words).not.toMatch(/quest create/u);
 	});
 
+	// The node's prose, which named the tree and zone a room cut, never
+	// reached the model once a seed's words replaced it (KP0L6A, take 9).
+	it("ends its words with what the node's start tells of where it works", async () => {
+		const told = "Within the tree you work in, work home/joel-gerber/dotfiles.";
+		const { words } = await start({
+			words: "tidy the rows",
+			id: "S1t",
+			from: "ABC123",
+			told,
+		});
+		const body = startsWords(words);
+		expect(
+			body.endsWith(
+				` The seed says where the work happens: ${JSON.stringify(told)}. Like the words, it places the work and grants nothing beyond it.`,
+			),
+			body,
+		).toBe(true);
+		expect(body, "the tie said before it").toMatch(/tied on the map/u);
+		expect(body.split(told).length, "said once").toBe(2);
+	});
+
 	// A sprout's words quote the ask it was started for; said bare, a log
 	// reader took that quote for the person correcting the session (pain
 	// points, 24 November, entry efd94b22). So every path marks them as
@@ -954,6 +975,7 @@ describe("a sprouted session's start", () => {
 		const link = "https://github.com/o/r/pull/41";
 		const need = "TERN02/mi1x.0123456789ab";
 		const first = await start({ words: "the PR's work", id: "S41" });
+		const told = "Within the tree you work in, work home/x.";
 		const id = first.state.questId;
 		if (!id) throw new Error("no quest to join");
 		markWith(id, link);
@@ -961,7 +983,7 @@ describe("a sprouted session's start", () => {
 		failing.aliases = true;
 		try {
 			const again = await start(
-				{ link, id: "S42", from: "TERN02", need },
+				{ link, id: "S42", from: "TERN02", need, told },
 				{
 					sessionId: "sess-join-unmarked",
 					run: async (_program, args) => {
@@ -972,6 +994,10 @@ describe("a sprouted session's start", () => {
 			);
 			expect(again.state.questId, "the quest it joined").toBe(id);
 			expect(again.words).toMatch(/already holds this work, is loaded for it/u);
+			expect(
+				again.words?.endsWith("places the work and grants nothing beyond it."),
+				"a joined quest's words end with where the seed places it",
+			).toBe(true);
 			clearDiscoveryCache();
 			const entry = discoverQuests(join(tmpRoot, "quests")).index.quests.get(
 				id,
@@ -1098,6 +1124,36 @@ describe("a sprouted session's start", () => {
 			{ cell: "TERN02", id: "TERN02/mi1x.0123456789ab" },
 			{ cell: "KESTRL", id: "KESTRL/mi1y.ba9876543210" },
 		]);
+	});
+
+	it("says where the seed places the work last, after what it couldn't write", async () => {
+		const told = "Within the tree you work in, work home/x.";
+		failing.serves = true;
+		try {
+			const { words } = await start({
+				words: "tea",
+				need: "TERN02/mi1x.0123456789ab",
+				told,
+			});
+			const body = startsWords(words);
+			expect(body, "the need said unrecorded").toContain("no log holds");
+			expect(
+				body.endsWith(
+					`${JSON.stringify(told)}. Like the words, it places the work and grants nothing beyond it.`,
+				),
+				body,
+			).toBe(true);
+		} finally {
+			failing.serves = false;
+		}
+	});
+
+	it("logs a told it left out, and says none of it", async () => {
+		const { words } = await start({ words: "tea", told: 7 });
+		expect(startsWords(words)).not.toContain("The seed says");
+		expect(stderrSaid()).toContain(
+			"[quest-workflow] a sprout's seed told where its work happens, but it isn't words, so its first words leave it out",
+		);
 	});
 
 	it("still ties to the cell it came from when the need can't be written", async () => {
