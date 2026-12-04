@@ -5,6 +5,7 @@
 
 import {
 	ABOVE,
+	flattened,
 	HANDS_BACK,
 	type Held,
 	OPENS,
@@ -37,17 +38,20 @@ const MODULE_READS = [
 /**
  * How a word of gcloud's names what stands over every project: an
  * organization, a folder or a billing account at the start of a
- * thing's name. One further in (`gs://bucket/folders/x`,
- * `projects/x/…/folders/y`) is a name someone gave a thing of a
- * project's, and one written as an address (`//host/organizations/1`)
- * is refused before this is asked, as a path outside the ask's folder.
- * A file or a folder of the room's own named so is written with `./`
- * before it, as the refusal says.
+ * thing's name. An organization and a folder are named by a number,
+ * so a folder of the room's own called `folders/app` is none (the
+ * round on #2804, F13); one called by a number is written with `./`
+ * before it, as the refusal says. One further in
+ * (`gs://bucket/folders/x`, `projects/x/…/folders/y`) is a name
+ * someone gave a thing of a project's, and one written as an address
+ * (`//host/organizations/1`) is refused before this is asked, as a
+ * path outside the ask's folder.
  */
-const NAMED_ABOVE = /^(?:organizations|folders|billingAccounts)\/[^/]/i;
+const NAMED_ABOVE =
+	/^(?:(?:organizations|folders)\/\d+|billingAccounts\/[^/]+)(?:\/|$)/i;
 
 /** A thing's name written as its whole address, which gcloud takes too: what follows the host. */
-const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/i;
+const ADDRESS = /^https?:\/\/[^/]+(\/.*)$/is;
 
 /**
  * How an address's path names what stands over every project: the
@@ -67,10 +71,19 @@ const IN_A_PROJECT = /\/projects\/[^/]/i;
  */
 const ORGANIZATION_ROLE = /^organizations\/[^/]+\/roles\/[^/]+$/i;
 
-/** Whether `name`, a word or an option's value, names what stands over every project. */
+/**
+ * Whether `name`, a word or an option's value or one of a list
+ * written with commas, names what stands over every project.
+ */
 function isAbove(name: string): boolean {
-	const path = ADDRESS.exec(name)?.[1];
-	if (path === undefined) return NAMED_ABOVE.test(name);
+	return name.split(",").some(isOneAbove);
+}
+
+/** Whether `name`, one thing's, names what stands over every project. */
+function isOneAbove(name: string): boolean {
+	const written = ADDRESS.exec(name)?.[1];
+	if (written === undefined) return NAMED_ABOVE.test(name);
+	const path = flattened(written);
 	const within = IN_A_PROJECT.exec(path);
 	return ADDRESS_ABOVE.test(within ? path.slice(0, within.index) : path);
 }

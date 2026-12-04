@@ -30,7 +30,7 @@
  */
 
 import { madeFrom } from "./room-ask-built.ts";
-import { ABOVE, unescaped } from "./room-ask-held.ts";
+import { ABOVE, flattened, unescaped } from "./room-ask-held.ts";
 import { type Call, type Options, said } from "./room-ask-options.ts";
 
 /** What a listed program reaches by its words. */
@@ -118,6 +118,17 @@ const DOCKER_REACHES: readonly string[] = [
 /** Google's hosts for its cloud's own calls. */
 const GOOGLE_APIS: readonly string[] = ["googleapis.com", "*.googleapis.com"];
 
+/**
+ * A host of Google's by the name its calls have: the same call is
+ * answered behind `clients6.google.com` and behind a name that
+ * begins `content-` (the round on #2804, part B).
+ */
+function apiOf(authority: string): string {
+	return hostOf(authority)
+		.replace(/(^|\.)clients6\.google\.com$/, "$1googleapis.com")
+		.replace(/^content-/, "");
+}
+
 /** Those of them whose every write is to what stands over every project: the organization's groups, people and roles. */
 const ABOVE_WHOLE: readonly string[] = [
 	"cloudidentity.googleapis.com",
@@ -125,12 +136,18 @@ const ABOVE_WHOLE: readonly string[] = [
 ];
 
 /**
- * The same people and groups by the older address Google still
- * answers at (HBZALA's probe of #2804).
+ * The same people and groups by their path, on whichever of Google's
+ * hosts answers it, past the parts an upload or a batch is sent to
+ * (HBZALA's probes of #2804), and who may join a group by its own,
+ * the one path its host answers.
  */
-const ABOVE_BY_PATH: readonly (readonly [string, RegExp])[] = [
-	["www.googleapis.com", /^(?:\/|\.\/)*(?:batch\/+)?admin(?:\/|$)/i],
-];
+const DIRECTORY = /^\/(?:(?:upload|batch)\/)*(?:admin|groups\/v1)(?:\/|$)/i;
+
+/**
+ * The one `admin/` that is a project's own: how its people sign in,
+ * which names the project for the production check.
+ */
+const PROJECTS_OWN = /^\/admin\/v\d\w*\/projects\/[^/]/i;
 
 /**
  * How a path ends where Google reads with a POST: who may reach a
@@ -158,7 +175,7 @@ const KEEPS_OBJECTS: readonly string[] = [
  * from outside, an access policy.
  */
 const NAMES_ABOVE =
-	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
+	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|tagBindings|tagHolds|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
 
 /**
  * The rules compute keeps for an organization or a folder, which its
@@ -183,6 +200,13 @@ const HEADER_BY: readonly string[] = ["--header", "-H"];
 /** A header by which Google's calls take another method than the one sent. */
 const OVERRIDES = /^\s*x-(?:http-)?method(?:-override)?\s*[:;]/i;
 
+/** A header curl reads from a file, which may be that one. */
+const FROM_A_FILE = /^\s*@/;
+
+/** The same asked for in the address, by the names Google's calls have taken for it. */
+const OVERRIDES_IN_ADDRESS =
+	/[?&](?:\$?httpMethod|x-http-method(?:-override)?|_method)=/i;
+
 /** The options by which curl sends what `--get` puts in the address instead. */
 const DATA: readonly string[] = [
 	"--data",
@@ -193,14 +217,21 @@ const DATA: readonly string[] = [
 	"--data-ascii",
 ];
 
-/** The options by which curl and wget send more than a read, however else the call is written. */
-const SENDS: readonly string[] = [
+/** The options by which curl sends more than a read, however else the call is written. */
+const CURL_SENDS: readonly string[] = [
 	"--json",
 	"--form",
 	"-F",
 	"--form-string",
 	"--upload-file",
 	"-T",
+];
+
+/**
+ * Those by which wget does. Its own short options are other words
+ * than curl's: `-T` is how long it waits (the round on #2804, F17).
+ */
+const WGET_SENDS: readonly string[] = [
 	"--post-data",
 	"--post-file",
 	"--body-data",
@@ -221,7 +252,7 @@ function valueGiven(one: { name: string; value?: string }): string {
  * where anything is sent, a piped input among it, so for them only a
  * call that writes GET or HEAD before its address reads.
  */
-function writes(listed: Reach, call: Call): boolean {
+function writes(program: string, listed: Reach, call: Call): boolean {
 	if (listed.fetches === "one") {
 		const [first, second] = call.words;
 		return (
@@ -229,15 +260,17 @@ function writes(listed: Reach, call: Call): boolean {
 			call.words.some((word) => OVERRIDES.test(word))
 		);
 	}
+	const wget = program === "wget";
 	const inAddress = call.given.some(
 		(one) => one.name === "--get" || one.name === "-G",
 	);
 	return call.given.some(
 		(one) =>
-			SENDS.includes(one.name) ||
+			(wget ? WGET_SENDS : CURL_SENDS).includes(one.name) ||
 			(!inAddress && DATA.includes(one.name)) ||
 			(METHOD_BY.includes(one.name) && !READS.test(valueGiven(one))) ||
-			(HEADER_BY.includes(one.name) && OVERRIDES.test(valueGiven(one))),
+			(HEADER_BY.includes(one.name) &&
+				(OVERRIDES.test(valueGiven(one)) || FROM_A_FILE.test(valueGiven(one)))),
 	);
 }
 
@@ -253,8 +286,10 @@ function namesAbove(address: string): boolean {
 	const made = madeFrom(address);
 	if (made === undefined) return true;
 	return made.some((one) => {
-		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/i.exec(one);
-		const host = parts?.[1] ?? "";
+		// Whatever follows the host, a line's end among it: curl sends
+		// an address that holds one.
+		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(one);
+		const host = apiOf(parts?.[1] ?? "");
 		if (!isAmong(host, GOOGLE_APIS) || isAmong(host, KEEPS_OBJECTS)) {
 			return false;
 		}
@@ -262,16 +297,14 @@ function namesAbove(address: string): boolean {
 		const path = named.replace(/[?#].*$/s, "");
 		if (READS_BY_POST.test(path) && !NO_ADDRESS.test(path)) return false;
 		if (isAmong(host, ABOVE_WHOLE)) return true;
-		if (
-			ABOVE_BY_PATH.some(
-				([at, begins]) => isAmong(host, [at]) && begins.test(path),
-			)
-		) {
+		const flat = flattened(path);
+		if (DIRECTORY.test(flat) && !PROJECTS_OWN.test(flat)) return true;
+		const within = IN_A_PROJECT.exec(named);
+		if (NAMES_ABOVE.test(within ? named.slice(0, within.index) : named)) {
 			return true;
 		}
-		const within = IN_A_PROJECT.exec(named);
-		const before = within ? named.slice(0, within.index) : named;
-		return NAMES_ABOVE.test(before) || RULES_ABOVE.test(before);
+		const inside = IN_A_PROJECT.exec(flat);
+		return RULES_ABOVE.test(inside ? flat.slice(0, inside.index) : flat);
 	});
 }
 
@@ -516,10 +549,14 @@ export function reaches(
 	// ruling on the round on #2801, F): the grant gcloud is refused,
 	// made by its address. What a body names is not read: a call that
 	// makes a project under an organization names it there.
-	const above =
-		listed.fetches && writes(listed, call)
-			? addresses.find(namesAbove)
-			: undefined;
+	const sends = listed.fetches && writes(program, listed, call);
+	const above = listed.fetches
+		? addresses.find(
+				(address) =>
+					namesAbove(address) &&
+					(sends || OVERRIDES_IN_ADDRESS.test(unescaped(address))),
+			)
+		: undefined;
 	if (above !== undefined) {
 		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; it is read with ${listed.fetches === "one" ? "GET or HEAD written before its address" : "no method but GET or HEAD and nothing sent"}`;
 	}

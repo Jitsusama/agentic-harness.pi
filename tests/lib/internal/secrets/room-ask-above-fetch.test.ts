@@ -46,6 +46,9 @@ describe("what a room may have a fetching program send above the project", () =>
 		// `--get` puts data in the address; a form is still sent.
 		[["curl", "-G", "-F", "a=b", FOLDER]],
 		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
+		// A header read from a file may be the one below.
+		[["curl", "-H", "@headers.txt", FOLDER]],
+		[["curl", "--header", " @headers.txt", FOLDER]],
 		// Google takes the method a header names for the one sent.
 		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER]],
 		[["curl", "--header", "x-http-method-override:PATCH", FOLDER]],
@@ -88,12 +91,40 @@ describe("what a room may have a fetching program send above the project", () =>
 		[
 			"https://admin.googleapis.com/admin/directory/v1/customer/c/roleassignments",
 		],
+		// The same call behind another of Google's fronts.
+		["https://cloudresourcemanager.clients6.google.com/v3/folders/1"],
+		["https://clients6.google.com/v3/organizations/1"],
+		["https://content-cloudresourcemanager.googleapis.com/v3/folders/1"],
+		["https://content-cloudidentity.googleapis.com/v1/groups/1/memberships"],
+		["https://admin.clients6.google.com/admin/directory/v1/groups"],
+		// Who may join a group, and what binds a tag to a thing.
+		["https://groupssettings.googleapis.com/groups/v1/groups/g@example.com"],
+		["https://www.googleapis.com/groups/v1/groups/g@example.com"],
+		[`${RESOURCES}/tagBindings`],
+		[`${RESOURCES}/tagHolds`],
 		// The same people and groups by Google's older address.
 		["https://www.googleapis.com/admin/directory/v1/groups"],
 		["https://WWW.googleapis.com//ADMIN/directory/v1/users/u"],
 		["https://www.googleapis.com/./admin/directory/v1/groups"],
 		["https://www.googleapis.com/%61dmin/reports/v1/x"],
 		["https://www.googleapis.com/batch/admin/directory_v1"],
+		["https://www.googleapis.com/upload/admin/directory/v1/users/u/photos"],
+		["https://content.googleapis.com/admin/directory/v1/groups"],
+		["https://content-admin.googleapis.com/admin/directory/v1/groups"],
+		["https://googleapis.com/admin/directory/v1/groups"],
+		["https://run.googleapis.com/admin/v1/x"],
+		// A part of the organization that someone named projects.
+		[
+			"https://www.googleapis.com/admin/directory/v1/customer/c/orgunits/projects/x",
+		],
+		// An address that holds a line's end, which curl sends. The
+		// door refuses an ask that holds one before this is asked
+		// (room-ask.ts); the reading stands without it.
+		[`${RESOURCES}/folders/5?x=\n`],
+		[`${RESOURCES}/folders/5?x=\u2028`],
+		[`${RESOURCES}/folders/5\u2029`],
+		["https://admin.googleapis.com/admin/directory/v1/groups\u2028"],
+		["https://www.googleapis.com/admin/\u2029directory/v1/groups"],
 		// The rules compute keeps for an organization or a folder,
 		// which its address names by a number alone.
 		[
@@ -107,6 +138,16 @@ describe("what a room may have a fetching program send above the project", () =>
 		],
 		[
 			"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies?parentId=folders/1",
+		],
+		// As curl sends them: /./ taken out, and // as one.
+		[
+			"https://compute.googleapis.com/compute/v1/locations/global/./firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations//global/firewallPolicies/1",
+		],
+		[
+			"https://compute.googleapis.com/compute/v1/locations/%2e/global/.//firewallPolicies/1",
 		],
 		// A read by POST is one only where the path ends in it, and
 		// holds nothing no address of Google's does.
@@ -125,6 +166,20 @@ describe("what a room may have a fetching program send above the project", () =>
 			`and a write there ${ABOVE}`,
 		);
 	});
+
+	it.each([
+		[`${FOLDER}?$httpMethod=DELETE`],
+		[`${FOLDER}?alt=json&X-HTTP-Method-Override=PATCH`],
+		[`${FOLDER}?%24httpMethod=DELETE`],
+		[`${FOLDER}?_method=delete`],
+	])(
+		"refuses a read of %s, which asks for another method in its address",
+		(address) => {
+			expect(notAsked(["curl", address])?.why).toContain(
+				`and a write there ${ABOVE}`,
+			);
+		},
+	);
 
 	it("refuses a write where one of several addresses stands above", () => {
 		const call = ["curl", "-X", "POST", `${RESOURCES}/projects/dev-x`, FOLDER];
@@ -230,6 +285,19 @@ describe("what a room may have a fetching program send above the project", () =>
 				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
 			],
 		],
+		// Another of Google's fronts, read; and a host that only looks one.
+		[["curl", "https://cloudresourcemanager.clients6.google.com/v3/folders/1"]],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://clients6.google.com.example.com/v3/folders/1",
+			],
+		],
+		[["curl", "-d", "{}", "https://content-x.example.com/v3/folders/1"]],
+		// A method named in the address of a project's own thing.
+		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`]],
 		// A read of what stands above, however it is written.
 		[["curl", FOLDER]],
 		[["curl", "-X", "GET", FOLDER]],
@@ -240,6 +308,10 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "--get", "--data-urlencode", "query=x", `${RESOURCES}/folders`]],
 		[["wget", "--max-redirect=0", "--no-netrc", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--method=GET", FOLDER]],
+		// wget's -T is how long it waits, where curl's sends a file.
+		[["wget", "--max-redirect=0", "--no-netrc", "-T", "5", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "-T5", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--timeout=5", FOLDER]],
 		[["http", "GET", FOLDER, "--ignore-netrc"]],
 		[["xh", "head", FOLDER, "--ignore-netrc"]],
 		[
@@ -289,7 +361,16 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 		],
 		[["curl", "-d", "{}", "https://www.googleapis.com/administer/x"]],
-		[["curl", "-d", "{}", "https://run.googleapis.com/admin/v1/x"]],
+		[["curl", "-d", "{}", "https://run.googleapis.com/v2/admin/x"]],
+		// How a project's people sign in, which names the project.
+		[
+			[
+				"curl",
+				"-X",
+				"PATCH",
+				"https://identitytoolkit.googleapis.com/admin/v2/projects/dev-x/config",
+			],
+		],
 		[
 			[
 				"curl",
