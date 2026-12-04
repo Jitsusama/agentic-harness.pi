@@ -87,6 +87,17 @@ export function sharedSays(shared: Shared): string | undefined {
 const UNWRITTEN = "This quest's notes for other machines were not written";
 
 /**
+ * What a quest's log is told where the record of holds wasn't written.
+ * The holds stay uncounted, so the next look writes them; a record
+ * that took some of the lines before it failed takes those again.
+ */
+const UNRECORDED =
+	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next look at them tries again.";
+
+/** How many versions of a machine's file keep a count of holds recorded. */
+const VERSIONS_COUNTED = 4;
+
+/**
  * Words from another machine on one line: a line break or a control
  * character in them is drawn as a space, so none ends its own line and
  * opens another.
@@ -326,11 +337,29 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 	 * They are counted a machine's file at a time. Counted by all the
 	 * files read together, one machine writing its file anew recorded
 	 * every other machine's holds again (the round on #2723).
+	 *
+	 * A file's last few versions each keep their count. With only the
+	 * version last seen, two looks under way at once that read a file
+	 * either side of its writing each took the other's count away as it
+	 * ended, and both versions' holds were recorded again (the round on
+	 * #2735, A). A version older than those kept begins a count anew.
 	 */
-	const recorded = new Map<
-		string,
-		{ readonly written: string; readonly counts: Map<string, number> }
-	>();
+	const recorded = new Map<string, Map<string, Map<string, number>>>();
+	const countsOf = (file: string, written: string): Map<string, number> => {
+		const versions = recorded.get(file) ?? new Map();
+		recorded.set(file, versions);
+		const kept = versions.get(written);
+		if (kept !== undefined) return kept;
+		const counts = new Map<string, number>();
+		versions.set(written, counts);
+		if (versions.size > VERSIONS_COUNTED) {
+			const [oldest] = [...versions.keys()].sort(
+				(one, other) => Date.parse(one) - Date.parse(other),
+			);
+			if (oldest !== undefined) versions.delete(oldest);
+		}
+		return counts;
+	};
 	/**
 	 * The holds of one machine's file past those recorded for it, counted
 	 * as recorded, each with the way to take its count back.
@@ -340,10 +369,7 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 		written: string,
 		holds: readonly HeldEntry[],
 	): { readonly hold: HeldEntry; readonly forget: () => void }[] => {
-		const kept = recorded.get(file);
-		const counts =
-			kept?.written === written ? kept.counts : new Map<string, number>();
-		recorded.set(file, { written, counts });
+		const counts = countsOf(file, written);
 		const found = new Map<string, number>();
 		const fresh: { hold: HeldEntry; forget: () => void }[] = [];
 		for (const hold of holds) {
@@ -386,7 +412,7 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 
 	const keep = (
 		at: QuestRecord,
-		side: "share" | "read",
+		side: "share" | "read" | "held",
 		line: string | undefined,
 	): void => {
 		const key = `${side} ${at.quest}`;
@@ -420,7 +446,10 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 			return says;
 		} finally {
 			// Each is a fact newly marked in the store, so it is told once.
-			if (holds.length > 0) await held(holds);
+			if (holds.length > 0) {
+				const wrote = (await held(holds)) !== false;
+				keep(at, "held", wrote ? undefined : UNRECORDED);
+			}
 		}
 		const says = sharedSays(shared);
 		if (shared.kind === "unwritable" && shared.readOnly) {
@@ -499,6 +528,9 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 						wrote = (await held(fresh.map((one) => one.hold))) !== false;
 					} finally {
 						if (!wrote) for (const one of fresh) one.forget();
+						// Told once, where each look tried again and said
+						// nothing (the round on #2735, C).
+						keep(at, "held", wrote ? undefined : UNRECORDED);
 					}
 				}
 			}

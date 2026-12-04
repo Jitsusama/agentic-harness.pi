@@ -343,6 +343,54 @@ describe("a session's reading of what its quest's other machines keep", () => {
 			[arriving],
 			[arriving],
 		]);
+		// The round on #2735, C: each look tried again and said nothing.
+		expect(logged, "told once, at the first that failed").toEqual([
+			"quest: What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next look at them tries again.",
+		]);
+	});
+
+	// The same round, A: only the version last seen kept its count, so
+	// two looks that read a file either side of its writing each began
+	// the other's count anew.
+	it("records no hold again of a file read once more as it was before it was written anew", async () => {
+		const older = fileOf("optimus", [`optimus's token is ${TOKEN}`]);
+		const newer = fileOf("optimus", [`optimus's token is ${TOKEN}`, "more"], {
+			written: "2026-12-02T10:00:00.000Z",
+		});
+
+		plant("optimus", older);
+		await sharing.read(store, ctx);
+		plant("optimus", newer);
+		await sharing.read(store, ctx);
+		expect(held, "one for each version").toHaveLength(2);
+
+		// As the look that read the older ends after the newer's has.
+		plant("optimus", older);
+		await sharing.read(store, ctx);
+		plant("optimus", newer);
+		await sharing.read(store, ctx);
+
+		expect(held, "neither version's again").toHaveLength(2);
+	});
+
+	it("keeps a count for a file's last four versions, and begins one anew for an older", async () => {
+		const version = (hour: number) =>
+			fileOf("optimus", [`optimus's token is ${TOKEN}`, `at ${hour}`], {
+				written: `2026-12-02T1${hour}:00:00.000Z`,
+			});
+
+		for (const hour of [0, 1, 2, 3, 4]) {
+			plant("optimus", version(hour));
+			await sharing.read(store, ctx);
+		}
+		plant("optimus", version(1));
+		await sharing.read(store, ctx);
+		expect(held, "the second of five is still counted").toHaveLength(5);
+
+		plant("optimus", version(0));
+		await sharing.read(store, ctx);
+
+		expect(held, "the first no longer is").toHaveLength(6);
 	});
 
 	it("records them at a later reading where the record threw, and still says so", async () => {

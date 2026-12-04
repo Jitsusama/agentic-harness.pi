@@ -110,10 +110,11 @@ source.
   machine's store holds in the same words isn't shown twice,
   and a note the drop rule holds isn't shown at all: the
   recall says how many were held back, and `held.jsonl` keeps
-  an entry for each, once for each version of the file it
-  came in: an entry the record couldn't take is written by
-  the next recall, and another machine's file written anew
-  writes none again. `memory_reflect` reads this machine's
+  an entry for each, once for each of the last four versions
+  of the file it came in: an entry the record couldn't take
+  is written by the next recall and the quest's log is told
+  once, and another machine's file written anew writes none
+  again. `memory_reflect` reads this machine's
   store alone.
 - **Judged once, and for a quarter of a second a recall**: a
   session keeps what the rule said of each note, by a digest
@@ -127,7 +128,9 @@ source.
   recall goes on from there. The machines whose notes took
   least to judge last time are judged first, so one that
   writes its file anew before each recall waits behind the
-  others and doesn't keep their notes unread.
+  others and doesn't keep their notes unread. A machine met
+  for the first time is judged after those the last recall
+  met, so a file under a new name each recall waits too.
 - **Counted, not said, in the resident prompt**: it says how
   many other machines keep notes for the quest and how many
   notes, and to read them with `memory_recall`. Their text and
