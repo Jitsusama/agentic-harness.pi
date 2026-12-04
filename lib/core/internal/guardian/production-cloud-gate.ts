@@ -23,7 +23,12 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
-import { programName, type ShellWord, shellCommands } from "./cloud-shell.ts";
+import {
+	programName,
+	type ReadBudget,
+	type ShellWord,
+	shellCommands,
+} from "./cloud-shell.ts";
 
 /** A production project, by the two names a command may call it. */
 export interface ProductionProject {
@@ -45,6 +50,11 @@ export interface CloudAmbient {
 export interface CloudJudgement {
 	readonly projects: readonly ProductionProject[];
 	readonly ambient?: CloudAmbient;
+	/**
+	 * How much reading the command's words may cost, where they are a
+	 * stranger's (`cloud-shell.ts`); a session's guard gives none.
+	 */
+	readonly budget?: ReadBudget;
 }
 
 /**
@@ -98,7 +108,7 @@ const GCLOUD_READ =
  * cluster, so every later bare kubectl write reaches it.
  */
 const GCLOUD_WRITE =
-	/^(set|set-.+|create|delete|update|add|add-.+|remove|remove-.+|replace|ssh|scp|connect|proxy|start-iap-tunnel|tunnel|deploy|apply|start|stop|reset|resume|suspend|import|export|cp|mv|rm|rsync|patch|enable|disable|undelete|restore|resize|attach-.+|detach-.+|move|rollback|execute|submit|run|call|invoke|publish|ack|pull|seek|purge|send|sign-.+|reboot|access|clone|copy|promote|failover|upgrade|rotate|revoke|grant|approve|cancel|retry|trigger|login|init|install|get-credentials)$/;
+	/^(set|set-.+|create|create-.+|delete|update|update-.+|add|add-.+|remove|remove-.+|replace|write|drain|unlink|deprecate|bulk-.+|ssh|scp|connect|proxy|start-iap-tunnel|tunnel|deploy|apply|start|stop|reset|resume|suspend|import|export|cp|mv|rm|rsync|patch|enable|disable|undelete|restore|resize|attach-.+|detach-.+|move|rollback|execute|submit|run|call|invoke|publish|ack|pull|seek|purge|send|sign-.+|reboot|access|clone|copy|promote|failover|upgrade|rotate|revoke|grant|approve|cancel|retry|trigger|login|init|install|get-credentials)$/;
 
 /**
  * gcloud's verbs that delete, or change who may reach a project:
@@ -106,14 +116,37 @@ const GCLOUD_WRITE =
  * `service-accounts sign-blob`.
  */
 const GCLOUD_GRAVE =
-	/^(delete|delete-.+|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
+	/^(delete|delete-.+|.+-delete|remove|remove-.+|destroy|purge|rm|unlink|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
 
 /**
- * SQL that deletes, as `bq query` or `gcloud spanner databases
- * execute-sql` would carry it.
+ * What stands between two words of SQL: space, or a comment, which a
+ * database reads as space, so `DROP/**\/TABLE` drops. A comment is
+ * read up to a length, so text made of comments left open costs no
+ * more to read than its own length.
  */
-const SQL_GRAVE =
-	/\b(DROP\s+(TABLE|DATABASE|SCHEMA|VIEW|COLUMN)|TRUNCATE\s+TABLE|DELETE\s+FROM|DELETE\s+[`"\w.-]+\s+WHERE|CREATE\s+OR\s+REPLACE\s+(TABLE|VIEW)|ALTER\s+TABLE\s+\S+\s+DROP)\b/i;
+const SQL_GAP = "(?:\\s|/\\*[\\s\\S]{0,200}?\\*/|(?:--|#)[^\\n]{0,200}\\n)+";
+
+/**
+ * SQL that deletes, changes who may read, or is built where it runs so
+ * that what it does isn't in its words, as `bq query` or `gcloud
+ * spanner databases execute-sql` would carry it.
+ */
+const SQL_GRAVE = new RegExp(
+	[
+		"\\b(DROP (TABLE|DATABASE|SCHEMA|VIEW|COLUMN|MATERIALIZED|EXTERNAL|SNAPSHOT|FUNCTION|PROCEDURE|MODEL|INDEX|ROW|ALL)",
+		"TRUNCATE TABLE",
+		"DELETE FROM",
+		'DELETE [`"\\w.-]+ WHERE',
+		"THEN DELETE",
+		"CREATE OR REPLACE (TABLE|VIEW|MATERIALIZED|EXTERNAL)",
+		"ALTER TABLE \\S+ DROP",
+		"(GRANT|REVOKE)\\s[\\s\\S]{1,200}?\\sON (SCHEMA|TABLE|VIEW|EXTERNAL|MATERIALIZED)",
+		"EXECUTE IMMEDIATE)\\b",
+	]
+		.join("|")
+		.replaceAll(" ", SQL_GAP),
+	"i",
+);
 
 /**
  * gcloud's words that put a change among identities and keys, where any
@@ -169,7 +202,7 @@ const SECOND_READS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> =
  * the command's own. Any other flag written without `=` is taken to hold
  * the next word, which errs toward asking.
  */
-export const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
+const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
 	gcloud: new Set([
 		"-q",
 		"--quiet",
@@ -233,7 +266,8 @@ export function namedProjects(
 	for (const project of projects) {
 		const byNumber =
 			project.number !== undefined && namesWord(text, project.number);
-		if (namesWord(text, project.id) || byNumber) named.push(project.id);
+		const byName = namesWord(text, project.id) || namesRunOn(text, project.id);
+		if (byName || byNumber) named.push(project.id);
 	}
 	return named;
 }
@@ -251,6 +285,21 @@ function namesWord(text: string, word: string): boolean {
 }
 
 /**
+ * Whether `text` names `id` run on with something else, in the two
+ * ways a call does that mean the project all the same: a bucket named
+ * after it, `gs://<id>-backups`, which is how a project's buckets are
+ * named far more often than a second project is; and gsutil's `-p<id>`,
+ * the flag and its value in one word.
+ */
+function namesRunOn(text: string, id: string): boolean {
+	if (id === "") return false;
+	const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(
+		`gs://${escaped}[-_.]|(^|[\\s'"])-p${escaped}(?![A-Za-z0-9-])`,
+	).test(text);
+}
+
+/**
  * What a command does to production: null when it reaches no production
  * project or only reads; else the projects and every cloud call that
  * isn't a read. Every call counts once a project is named, since `gcloud
@@ -262,7 +311,7 @@ export function judgeProductionCloud(
 	judgement: CloudJudgement,
 ): ProductionFindings | null {
 	if (judgement.projects.length === 0) return null;
-	const calls = cloudCalls(command);
+	const calls = cloudCalls(command, judgement.budget);
 	if (calls.length === 0) return null;
 	const named = namedProjects(command, judgement.projects);
 	const pointedText = calls.flatMap((call) =>
@@ -331,8 +380,9 @@ export function cloudCallsFound(command: string): CloudCallFound[] {
  */
 export function cloudCallReads(
 	command: string,
+	budget?: ReadBudget,
 ): { program: string; read: boolean }[] {
-	return cloudCalls(command).map((call) => ({
+	return cloudCalls(command, budget).map((call) => ({
 		program: call.program,
 		read: isRead(call),
 	}));
@@ -358,9 +408,9 @@ interface CloudCall {
  * runs however it is quoted or wherever its path leads, since
  * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too.
  */
-function cloudCalls(command: string): CloudCall[] {
+function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 	const calls: CloudCall[] = [];
-	for (const found of shellCommands(command)) {
+	for (const found of shellCommands(command, 0, budget)) {
 		const words = found.words;
 		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
 		let whole = true;
@@ -405,7 +455,8 @@ function isCloudProgram(word: ShellWord): boolean {
  * call names where it goes only by a flag that holds something: one
  * with an empty value, or standing past a `--` where it is a word of
  * the command's own, leaves the tool on what it points at, so the call
- * is judged by that as well.
+ * is judged by that as well. Of a flag said twice a program takes the
+ * last, so the last is the one read.
  */
 function pointedAt(
 	call: CloudCall,
@@ -414,13 +465,15 @@ function pointedAt(
 	const pointed: string[] = [];
 	const end = call.words.indexOf("--");
 	const own = end < 0 ? call.words : call.words.slice(0, end);
-	const names = (flag: RegExp) =>
-		own.some((word, at) => {
+	const names = (flag: RegExp) => {
+		const said = own.flatMap((word, at) => {
 			const [name, ...value] = word.split("=");
-			if (!flag.test(name ?? "")) return false;
-			const held = value.length > 0 ? value.join("=") : (own[at + 1] ?? "");
-			return held !== "" && !held.startsWith("-");
+			if (!flag.test(name ?? "")) return [];
+			return [value.length > 0 ? value.join("=") : (own[at + 1] ?? "")];
 		});
+		const held = said.at(-1) ?? "";
+		return held !== "" && !held.startsWith("-");
+	};
 	if (
 		GCLOUD_PROJECT_PROGRAMS.has(call.program) &&
 		ambient?.gcloudProject &&
@@ -506,7 +559,9 @@ function isGrave(call: CloudCall): boolean {
 			return (
 				/^(rm|rb)$/.test(verb) ||
 				(verb === "rsync" && call.words.some((w) => /^-[A-Za-z]*d/.test(w))) ||
-				(/^(iam|acl|defacl)$/.test(verb) && path[1] !== "get")
+				(/^(iam|acl|defacl)$/.test(verb) && path[1] !== "get") ||
+				(verb === "hmac" && !/^(list|get)$/.test(path[1] ?? "")) ||
+				(verb === "kms" && path[1] === "authorize")
 			);
 		case "bq":
 			return (
@@ -561,8 +616,19 @@ function isGcloudGrave(
 }
 
 /**
+ * A kubectl resource word as its types read: in lower case, since
+ * kubectl takes `ClusterRoleBinding` for `clusterrolebindings`, and
+ * with no API group after a dot, as in
+ * `clusterrolebindings.rbac.authorization.k8s.io`.
+ */
+function kubeResource(word: string): string {
+	return word.toLowerCase().replace(/\.[a-z0-9.-]*(?=$|[,/])/g, "");
+}
+
+/**
  * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
- * or a change to roles, bindings, service accounts or secrets.
+ * a certificate's approval, a service account's token, or a change to
+ * roles, bindings, service accounts or secrets.
  */
 function isKubeGrave(
 	path: readonly string[],
@@ -570,12 +636,14 @@ function isKubeGrave(
 ): boolean {
 	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
 	if (path[0] === "auth" && path[1] === "reconcile") return true;
+	if (path[0] === "certificate" && path[1] !== "deny") return true;
+	if (path[0] === "create" && path[1] === "token") return true;
 	if (words.some((w) => /^--prune\b/.test(w))) return true;
 	return path
 		.slice(1)
 		.some((w) =>
 			/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/.test(
-				w,
+				kubeResource(w),
 			),
 		);
 }
@@ -603,14 +671,16 @@ function isHttpGrave(call: CloudCall): boolean {
 
 /**
  * A gcloud read: its own verb, within a few words past the product, is
- * a read, and no word past the product is a write. Flag values are left
- * out first, so `--message read` makes nothing a read.
+ * a read, and no word past the product is a write or a grave one, so
+ * `instance-groups managed delete-instances search-api` isn't a read
+ * for its group's name. Flag values are left out first, so `--message
+ * read` makes nothing a read.
  */
 function isGcloudRead(path: readonly string[]): boolean {
 	const verbs = path.filter((w) => !GCLOUD_TRACK.test(w)).slice(1);
 	return (
 		verbs.slice(0, GCLOUD_DEPTH).some((w) => GCLOUD_READ.test(w)) &&
-		!verbs.some((w) => GCLOUD_WRITE.test(w))
+		!verbs.some((w) => GCLOUD_WRITE.test(w) || GCLOUD_GRAVE.test(w))
 	);
 }
 
@@ -629,7 +699,9 @@ function isToolRead(
 	// A secret's value is read as gcloud's `secrets versions access` is,
 	// as more than a read.
 	if (program === "kubectl" && (verb === "get" || verb === "describe"))
-		return !path.slice(1).some((w) => /(^|[,/])secrets?($|[,/])/.test(w));
+		return !path
+			.slice(1)
+			.some((w) => /(^|[,/])secrets?($|[,/])/.test(kubeResource(w)));
 	return true;
 }
 

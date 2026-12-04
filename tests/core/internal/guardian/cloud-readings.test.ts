@@ -1,26 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
 	actsOnMoreThanItsWords,
+	type CloudReading,
 	cloudReadings,
-	MOST_UNSURE_FLAGS,
+	MOST_READINGS,
 	namedTarget,
+	namesTwice,
 	readingParts,
 } from "../../../../lib/core/internal/guardian/cloud-readings.ts";
 
-/** The readings of `call`, each as one line. */
+/** The readings of `call`, whole. */
+function read(call: string): readonly CloudReading[] {
+	const found = cloudReadings(call.split(" "));
+	if ("tooMany" in found) throw new Error(`${call} is past reading`);
+	return found.readings;
+}
+
+/** The readings of `call`, each as one line, in the order made. */
 function readings(call: string): string[] {
-	const read = cloudReadings(call.split(" "));
-	if ("unsure" in read) throw new Error(`${call} is past reading`);
-	return read.readings.map((reading) => reading.join(" "));
+	return read(call).map((reading) => reading.words.join(" "));
 }
 
 describe("a call with no flag of unknown arity", () => {
 	it("reads one way, as written", () => {
 		expect(readings("gcloud compute instances list")).toEqual([
 			"gcloud compute instances list",
-		]);
-		expect(readings("gcloud compute instances list --quiet --uri")).toEqual([
-			"gcloud compute instances list --quiet --uri",
 		]);
 		expect(readings("kubectl get pods --watch=true")).toEqual([
 			"kubectl get pods --watch=true",
@@ -36,6 +40,15 @@ describe("a call with no flag of unknown arity", () => {
 		]);
 	});
 
+	it("has a short one's value written with it where the two were run together", () => {
+		expect(readings("kubectl -nstaging get pods -ojson")).toEqual([
+			"kubectl -n=staging get pods -o=json",
+		]);
+		expect(readings("kubectl get pods -o=json")).toEqual([
+			"kubectl get pods -o=json",
+		]);
+	});
+
 	it("gives such a flag the word after it whatever the word is", () => {
 		expect(readings("kubectl --context --namespace get pods")).toEqual([
 			"kubectl --context=--namespace get pods",
@@ -45,13 +58,24 @@ describe("a call with no flag of unknown arity", () => {
 		]);
 	});
 
-	it("leaves a flag the gate knows to stand alone where it is", () => {
-		expect(readings("gcloud --quiet projects delete p")).toEqual([
-			"gcloud --quiet projects delete p",
-		]);
+	it("moves a flag known to stand alone past the words after it", () => {
 		expect(readings("kubectl exec -it pod -- sh")).toEqual([
-			"kubectl exec -it pod -- sh",
+			"kubectl exec pod -it -- sh",
 		]);
+		expect(readings("kubectl delete ns x --force --context=dev")).toEqual([
+			"kubectl delete ns x --context=dev --force",
+		]);
+	});
+
+	it("knows gsutil's and bq's own flags only before the command", () => {
+		expect(readings("gsutil -m -q rm gs://b")).toEqual([
+			"gsutil rm gs://b -m -q",
+		]);
+		expect(readings("bq --headless -q ls")).toEqual(["bq ls --headless -q"]);
+		// Past the command `-m` may be a flag of the command's that holds.
+		expect(readings("gsutil notification create -m k:v gs://b")).toHaveLength(
+			2,
+		);
 	});
 });
 
@@ -61,35 +85,75 @@ describe("a flag of unknown arity with a word after it", () => {
 			"kubectl --match-server-version=delete ns x",
 			"kubectl delete ns x --match-server-version",
 		]);
-	});
-
-	it("doubles the readings with each one", () => {
-		expect(readings("gcloud --a 1 compute --b 2 list")).toEqual([
-			"gcloud --a=1 compute --b=2 list",
-			"gcloud 1 compute --b=2 list --a",
-			"gcloud --a=1 compute 2 list --b",
-			"gcloud 1 compute 2 list --a --b",
+		expect(readings("gcloud --quiet projects delete p")).toEqual([
+			"gcloud --quiet=projects delete p",
+			"gcloud projects delete p --quiet",
 		]);
 	});
 
-	it("is read one way with a flag after it, or nothing", () => {
-		expect(readings("kubectl get pods --some-flag --watch")).toEqual([
-			"kubectl get pods --watch --some-flag",
-		]);
+	it("doubles the readings with each one, the first holding at every one and the last at none", () => {
+		const made = readings("gcloud --a 1 compute --b 2 list");
+
+		expect(made).toHaveLength(4);
+		expect(made[0]).toBe("gcloud --a=1 compute --b=2 list");
+		expect(made.at(-1)).toBe("gcloud 1 compute 2 list --a --b");
+		expect(new Set(made)).toEqual(
+			new Set([
+				"gcloud --a=1 compute --b=2 list",
+				"gcloud 1 compute --b=2 list --a",
+				"gcloud --a=1 compute 2 list --b",
+				"gcloud 1 compute 2 list --a --b",
+			]),
+		);
+	});
+
+	it("is read one way with nothing after it", () => {
 		expect(readings("kubectl get pods --some-flag")).toEqual([
 			"kubectl get pods --some-flag",
 		]);
 	});
 
-	it("is read both ways before the flag that names where the call goes", () => {
+	it("holds no flag in gcloud, whose parser gives a flag no word with a dash", () => {
+		expect(readings("gcloud compute instances list --quiet --uri")).toEqual([
+			"gcloud compute instances list --uri --quiet",
+		]);
+		expect(
+			readings("gcloud compute instances create x --no-address --project=p"),
+		).toEqual(["gcloud compute instances create x --project=p --no-address"]);
+		// A number is a value to it, dash and all.
+		expect(readings("gcloud x --offset -5 list")).toContain(
+			"gcloud x --offset=-5 list",
+		);
+	});
+
+	it("may hold a flag in kubectl and bq, whose parsers give a flag whatever comes next", () => {
+		expect(readings("kubectl get pods --some-flag --other")).toEqual([
+			"kubectl get pods --some-flag=--other",
+			"kubectl get pods --other --some-flag",
+		]);
 		expect(readings("kubectl delete ns x --cache-dir --context=dev")).toEqual([
 			"kubectl delete ns x --cache-dir=--context=dev",
 			"kubectl delete ns x --context=dev --cache-dir",
 		]);
-		expect(readings("kubectl delete ns x --cache-dir --context dev")).toEqual([
-			"kubectl delete ns x --cache-dir=--context dev",
-			"kubectl delete ns x --context=dev --cache-dir",
+		expect(readings("bq rm --job_id --project_id=p t")).toContain(
+			"bq rm --job_id=--project_id=p t",
+		);
+	});
+
+	it("is read with the flag it may hold read both ways too", () => {
+		// kubectl gives `--cache-dir` the `-n`, and runs `delete ns x`.
+		expect(readings("kubectl --cache-dir -n delete ns x")).toEqual([
+			"kubectl --cache-dir=-n delete ns x",
+			"kubectl -n=delete ns x --cache-dir",
 		]);
+		// The flag after a swallowed naming flag is one of its own again.
+		expect(readings("kubectl --a --context --b delete")).toEqual(
+			expect.arrayContaining([
+				"kubectl --a=--context --b=delete",
+				"kubectl --a=--context delete --b",
+				"kubectl --context=--b delete --a",
+			]),
+		);
 	});
 
 	it("is read both ways before a `--`, which it may hold", () => {
@@ -113,16 +177,41 @@ describe("a flag of unknown arity with a word after it", () => {
 	});
 });
 
+describe("the flags before a reading's command", () => {
+	const leads = (call: string) => read(call).map((reading) => reading.lead);
+
+	it("are those that stand before its first word of its own, as the reading writes them", () => {
+		expect(leads("gsutil -m -q rm gs://b")).toEqual([["-m", "-q"]]);
+		expect(leads("bq --project_id p --headless query x")).toEqual([
+			["--project_id=p", "--headless"],
+		]);
+	});
+
+	it("differ by reading where a flag may hold the command's word", () => {
+		expect(leads("gsutil -o rm gs://b")).toEqual([["-o=rm"], ["-o"]]);
+	});
+
+	it("are none of the flags past the command", () => {
+		expect(leads("gsutil cp -D a b")).toEqual([[], []]);
+	});
+});
+
 describe("a call past reading", () => {
-	it("is one with more unsure flags than are read", () => {
+	it("is one whose flags read more ways than are read", () => {
 		const flags = (count: number) =>
 			Array.from({ length: count }, (_, n) => `--flag-${n} v`).join(" ");
-		expect(
-			cloudReadings(`gcloud x ${flags(MOST_UNSURE_FLAGS + 1)}`.split(" ")),
-		).toEqual({ unsure: MOST_UNSURE_FLAGS + 1 });
-		expect(readings(`gcloud x ${flags(MOST_UNSURE_FLAGS)}`)).toHaveLength(
-			2 ** MOST_UNSURE_FLAGS,
-		);
+		const most = Math.log2(MOST_READINGS);
+
+		expect(cloudReadings(`gcloud x ${flags(most + 1)}`.split(" "))).toEqual({
+			tooMany: true,
+		});
+		expect(readings(`gcloud x ${flags(most)}`)).toHaveLength(MOST_READINGS);
+	});
+
+	it("is told so without every reading being made first", () => {
+		const flags = Array.from({ length: 200 }, (_, n) => `--flag-${n} v`);
+
+		expect(cloudReadings(["kubectl", ...flags])).toEqual({ tooMany: true });
 	});
 });
 
@@ -133,6 +222,7 @@ describe("what a reading names as where it goes", () => {
 		expect(named("gcloud compute instances list --project=p")).toBe("p");
 		expect(named("kubectl --context=dev get pods")).toBe("dev");
 		expect(named("bq --project_id=p ls")).toBe("p");
+		expect(named("bq -project_id=p ls")).toBe("p");
 	});
 
 	it("is nothing for a flag that holds nothing, stands past a `--`, or is another program's", () => {
@@ -141,6 +231,32 @@ describe("what a reading names as where it goes", () => {
 		expect(named("kubectl exec pod -- --context=dev")).toBeUndefined();
 		expect(named("kubectl get pods --project=p")).toBeUndefined();
 		expect(named("gsutil ls -p=p")).toBeUndefined();
+	});
+
+	it("is nothing for a flag that holds another flag", () => {
+		expect(named("kubectl --context=--x delete ns y")).toBeUndefined();
+	});
+
+	it("is nothing where the flag is said more than once, whichever holds a name", () => {
+		for (const reading of [
+			"kubectl --context=dev --context= delete ns x",
+			"kubectl --context= --context=dev delete ns x",
+			"gcloud x delete y --project=a --project=b",
+			"bq --project_id=a -project_id= rm t",
+		]) {
+			expect(named(reading), reading).toBeUndefined();
+			expect(namesTwice(reading.split(" ")), reading).toBe(true);
+		}
+	});
+
+	it("is said once by one flag, and by none past a `--`", () => {
+		for (const reading of [
+			"kubectl --context=dev delete ns x",
+			"kubectl --context=dev exec p -- kubectl --context=x get pods",
+			"gsutil -p=a -p=b ls",
+		]) {
+			expect(namesTwice(reading.split(" ")), reading).toBe(false);
+		}
 	});
 });
 
@@ -158,25 +274,65 @@ describe("a reading's parts", () => {
 });
 
 describe("a reading that acts on more than its words", () => {
-	const more = (reading: string) => actsOnMoreThanItsWords(reading.split(" "));
+	/** Why any reading of `call` does, the first found. */
+	const more = (call: string) =>
+		read(call)
+			.map((reading) => actsOnMoreThanItsWords(reading))
+			.find((why) => why !== undefined);
 
 	it("is none of the usual calls", () => {
-		for (const reading of [
+		for (const call of [
 			"gcloud compute instances list --project=p",
 			"kubectl get pods --context=dev",
+			"kubectl get pods -ojson",
+			"kubectl -nstaging get pods -lservice=web",
+			"kubectl logs -f pod",
 			"bq ls --project_id=p",
+			"bq --project_id=p --location=US --format=json --quiet query x",
+			"bq --dataset_id=d --job_id=j1 --headless --sync query x",
 			"bq query --apilog_off x",
 			"gsutil -m cp a b",
+			"gsutil -mq cp a b",
 			"gsutil ls -l gs://b",
+			"gsutil cp -D a b",
+			"gsutil logging set on -b gs://l -o prefix gs://b",
 		]) {
-			expect(more(reading), reading).toBeUndefined();
+			expect(more(call), call).toBeUndefined();
 		}
 	});
 
-	it("is not found in a word that only names such a flag", () => {
+	it("is not found in a word that only names such a flag, or past a `--`", () => {
 		expect(
 			more("gcloud compute instances describe --flags-file-vm"),
 		).toBeUndefined();
 		expect(more("kubectl exec pod -- --kubeconfig=k")).toBeUndefined();
+	});
+
+	it.each([
+		"gcloud compute instances list --flags-file=f.yaml",
+		"gcloud compute instances list --configuration=other",
+		"kubectl get pods --kubeconfig=k",
+		"kubectl get pods --kuberc=rc",
+		"kubectl logs -fs https://example.com pod",
+		"kubectl exec -its https://example.com pod",
+		"bq --flagfile=f ls",
+		"bq --apilog=- ls",
+		"bq -apilog - ls",
+		"bq --httplib2_debuglevel=1 ls",
+		"bq --run_with_pdb ls",
+		"bq ls --run_with_pdb",
+		"bq --disable_ssl_validation ls",
+		"bq --max_rows_per_request=5 ls",
+		"gsutil -o Boto:proxy=h ls gs://b",
+		"gsutil -D ls gs://b",
+		"gsutil -d ls gs://b",
+		"gsutil -md ls gs://b",
+		"gsutil --debug ls gs://b",
+		"gsutil --detailedDebug ls gs://b",
+		"gsutil -h x-goog-meta:a cp a gs://b",
+		"gsutil -i sa@p.iam.gserviceaccount.com ls",
+		"gsutil config -a",
+	])("is %s", (call) => {
+		expect(more(call)).toBeDefined();
 	});
 });

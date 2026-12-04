@@ -127,9 +127,9 @@ describe("the list the door judges by", () => {
 	it.each([
 		["a file that isn't there", undefined, "ENOENT"],
 		["a half-saved file", '{"sections":', "it isn't JSON"],
-		["a file that isn't a record", "[]", ""],
-		["no section", JSON.stringify({ sections: {} }), ""],
-		["a list that isn't one", settings("acme-prod"), ""],
+		["a file that isn't a record", "[]", "it names no project"],
+		["no section", JSON.stringify({ sections: {} }), "it names no project"],
+		["a list that isn't one", settings("acme-prod"), "must be a list"],
 		[
 			"an entry with no id",
 			settings([{ id: "acme-prod", number: "1" }, { number: "2" }]),
@@ -191,7 +191,7 @@ describe("the door's answer", () => {
 		const answer = verdict("gcloud compute ssh h --project acme-prod");
 		expect(answer).toMatchObject({ run: true });
 		if (!answer.run || answer.recorded === undefined) throw new Error("unrun");
-		expect(recordedLine(answer.recorded)).toBe(
+		expect(recordedLine(answer.recorded, answer.call ?? "")).toBe(
 			"Recorded: a change in production cloud project acme-prod (gcloud compute ssh h).",
 		);
 	});
@@ -234,7 +234,9 @@ describe("the door's answer", () => {
 			"gcloud run services update svc --project acme-prod --set-env-vars TOKEN=hunter2",
 		);
 		if (!answer.run || answer.recorded === undefined) throw new Error("unrun");
-		expect(recordedLine(answer.recorded)).not.toContain("hunter2");
+		expect(recordedLine(answer.recorded, answer.call ?? "")).not.toContain(
+			"hunter2",
+		);
 	});
 
 	it("judges only the programs it knows", () => {
@@ -314,19 +316,133 @@ describe("a call whose words read more than one way", () => {
 		}
 	});
 
-	it("isn't read at all past twelve flags it is unsure of", () => {
-		const flags = Array.from({ length: 13 }, (_, n) => `--flag-${n} v`);
+	it("isn't read at all where its flags read more ways than a door reads", () => {
+		const flags = Array.from({ length: 9 }, (_, n) => `--flag-${n} v`);
 		const answer = verdict(
 			`gcloud compute instances list --project other ${flags.join(" ")}`,
 		);
 		expect(answer).toMatchObject({ run: false, refused: false, stop: "words" });
 		if (answer.run) throw new Error("run");
-		expect(answer.why).toContain("13 of its flags");
+		expect(answer.why).toContain("more than 256 ways");
 		expect(
 			outcome(
 				`gcloud compute instances list --project other ${flags.slice(1).join(" ")}`,
 			),
 		).toBe("run");
+	});
+
+	it("answers for the reading kubectl takes when a flag swallows the flag after it", () => {
+		// kubectl gives `--cache-dir` the `-n`, and runs what follows.
+		expect(
+			outcome(`kubectl --cache-dir -n delete ns x --context=${PROD_CONTEXT}`),
+		).toBe("grave");
+		expect(outcome("kubectl --cache-dir -n edit deploy x --context=dev")).toBe(
+			"sign-in",
+		);
+		expect(
+			outcome("kubectl --cache-dir -n config view --raw --context=dev"),
+		).toBe("sign-in");
+		expect(
+			outcome(
+				"kubectl --cache-dir --context --match-server-version delete --filename=x.yaml",
+			),
+		).toBe("unnamed");
+	});
+
+	it("takes no flag to stand alone on the session guard's word", () => {
+		expect(
+			outcome("gcloud --user-output-enabled true auth print-access-token"),
+		).toBe("sign-in");
+		expect(
+			outcome("gcloud --log-http true config set proxy/address 10.0.0.1"),
+		).toBe("sign-in");
+	});
+
+	it("runs the usual spellings of kubectl's short flags", () => {
+		for (const call of [
+			"kubectl get pods -ojson",
+			"kubectl -nstaging get pods",
+			"kubectl get pods -A --watch --show-labels -o wide",
+			"kubectl logs -f pod --context=dev",
+		]) {
+			expect(outcome(call), call).toBe("run");
+		}
+	});
+});
+
+describe("a change that says where it goes more than once", () => {
+	it.each([
+		"kubectl --context=dev --context= delete ns x",
+		"kubectl --context dev --context  delete ns x",
+		"kubectl --context= --context=dev delete ns x",
+		"gcloud compute instances delete x --project=other --project=",
+		"bq --project_id=other --project_id= rm -f -t ds.t",
+	])("isn't run, since the program takes the last: %s", (call) => {
+		const answer = verdict(call);
+		expect(answer).toMatchObject({ run: false, refused: false, stop: "words" });
+		if (answer.run) throw new Error("run");
+		expect(answer.why).toContain("more than once");
+	});
+
+	it("is refused as grave where the last holds nothing and the tools point at production", () => {
+		expect(
+			outcome("kubectl --context=dev --context= delete ns x", {
+				kubeContext: PROD_CONTEXT,
+			}),
+		).toBe("grave");
+		expect(
+			outcome("gcloud compute instances delete x --project=other --project=", {
+				gcloudProject: "acme-prod",
+			}),
+		).toBe("grave");
+	});
+
+	it("is still run as a read", () => {
+		expect(outcome("kubectl --context=a --context=b get pods")).toBe("run");
+	});
+});
+
+describe("a grave call a caller spells another way", () => {
+	it.each([
+		`kubectl --context=${PROD_CONTEXT} patch ClusterRoleBinding cluster-admin --type=json`,
+		`kubectl --context=${PROD_CONTEXT} patch clusterrolebindings.rbac.authorization.k8s.io x --type=json`,
+		`kubectl --context=${PROD_CONTEXT} get Secret x -o yaml`,
+		`kubectl --context=${PROD_CONTEXT} create token deployer`,
+		`kubectl --context=${PROD_CONTEXT} certificate approve csr-1`,
+		"bq --project_id=acme-prod query --nouse_legacy_sql DROP/**/TABLE ds.t",
+		"bq --project_id=acme-prod query DROP MATERIALIZED VIEW ds.v",
+		"bq --project_id=acme-prod query EXECUTE IMMEDIATE x",
+		"bq --project_id=acme-prod query GRANT `roles/bigquery.dataViewer` ON SCHEMA ds TO 'user:a@b.c'",
+		"gcloud firestore bulk-delete --collection-ids=users --project=acme-prod",
+		"gcloud billing projects unlink acme-prod --project=acme-prod",
+		"gcloud compute instance-groups managed delete-instances search-api --instances=a --project=acme-prod",
+		"gsutil hmac create -p acme-prod sa@acme-prod.iam.gserviceaccount.com",
+		"gsutil -m rm -r gs://acme-prod-backups",
+		"gcloud storage rm -r gs://acme-prod-backups --project=other",
+	])("is refused: %s", (call) => {
+		expect(outcome(call)).toBe("grave");
+	});
+
+	it("records a change a read-like word would have hidden", () => {
+		for (const call of [
+			"gcloud logging write list hello --project=acme-prod",
+			"gcloud dataflow jobs drain job-1 get-x --project=acme-prod",
+			"gcloud run services update-traffic search-api --to-latest --project=acme-prod",
+			"gsutil mb -pacme-prod gs://x",
+		]) {
+			expect(outcome(call), call).toBe("recorded");
+		}
+	});
+
+	it("still runs what only looks alike", () => {
+		for (const call of [
+			"gsutil ls gs://acme-prod-backups",
+			"gsutil rm gs://acme-production/o",
+			"kubectl --context=dev patch ClusterRoleBinding x --type=json",
+			"bq --project_id=other query SELECT 1",
+		]) {
+			expect(outcome(call), call).toBe("run");
+		}
 	});
 });
 
@@ -429,7 +545,14 @@ describe("a call that acts on more than its words", () => {
 		"gsutil -o Boto:proxy=10.0.0.1 ls gs://b",
 		"gsutil -D ls gs://b",
 		"gsutil -mo Boto:proxy=10.0.0.1 ls gs://b",
+		"gsutil -d ls gs://b",
+		"gsutil --debug ls gs://b",
+		"gsutil --detailedDebug ls gs://b",
 		"gsutil config -a",
+		"bq --httplib2_debuglevel=1 ls",
+		"bq --run_with_pdb ls",
+		"kubectl get pods --kuberc rc.yaml",
+		"kubectl logs -fs https://example.com pod",
 	])("isn't run: %s", (call) => {
 		expect(verdict(call)).toMatchObject({
 			run: false,
@@ -444,13 +567,63 @@ describe("a call that acts on more than its words", () => {
 		expect(outcome(`gcloud compute instances list ${"x".repeat(40_000)}`)).toBe(
 			"words",
 		);
+	});
+
+	it("isn't run where its words nest more scripts than a door reads, however they are spelled", () => {
+		const shells = `${"sh ".repeat(2000)}-c x`;
+		for (const script of [
+			`${"sh ".repeat(2000)}-c '${shells}'`,
+			`bash -c "${"ev\\al ".repeat(200)}x"`,
+			`${"eval ".repeat(200)}x`,
+		]) {
+			const answer = doorVerdict(
+				[
+					"gcloud",
+					"compute",
+					"ssh",
+					"h",
+					"--project=other",
+					"--command",
+					script,
+				],
+				list,
+				{},
+			);
+			expect(answer, script.slice(0, 40)).toMatchObject({
+				run: false,
+				refused: false,
+				stop: "words",
+			});
+			if (answer.run) throw new Error("run");
+			expect(answer.why).toContain("scripts within scripts");
+		}
+	});
+
+	it("runs a script of the usual size, a shell and an eval in it", () => {
 		expect(
 			doorVerdict(
-				["gcloud", "compute", "ssh", "h", "--command", "eval eval eval eval x"],
+				[
+					"gcloud",
+					"compute",
+					"ssh",
+					"h",
+					"--project=other",
+					"--command",
+					"sh -c 'eval uptime' && bash -c 'df -h'",
+				],
 				list,
 				{},
 			),
-		).toMatchObject({ run: false, stop: "words" });
+		).toEqual({ run: true });
+	});
+
+	it("isn't run by a name that holds more than a path", () => {
+		expect(
+			doorVerdict(["A=b/gcloud", "projects", "delete", "acme-prod"], list, {}),
+		).toMatchObject({ run: false, refused: false, stop: "program" });
+		expect(
+			doorVerdict(["bin dir/gcloud", "projects", "list"], list, {}),
+		).toMatchObject({ run: false, stop: "program" });
 	});
 });
 
@@ -466,6 +639,12 @@ describe("the one line a refusal is", () => {
 			if (answer.run) throw new Error("run");
 			expect(answer.why).not.toMatch(/[\n\r]/);
 		}
+	});
+
+	it("holds none where the list's own path does", () => {
+		const answer = doorVerdict(["gcloud", "version"], "/no\nsuch/list", {});
+		if (answer.run) throw new Error("run");
+		expect(answer.why).toContain("/no such/list");
 	});
 });
 
@@ -521,6 +700,26 @@ describe("the record's line", () => {
 		writeFileSync(list, settings([]));
 		expect(line("gcloud compute instances list")).toMatchObject({
 			unjudged: "list",
+		});
+	});
+
+	it("keeps a call by its command, whatever flags a caller puts first", () => {
+		expect(
+			line("gcloud --project=acme-prod compute instances create x"),
+		).toMatchObject({ changes: ["gcloud compute instances create x"] });
+		expect(line("gcloud --quiet auth print-access-token")).toMatchObject({
+			refused: "sign-in",
+			call: "gcloud auth print-access-token",
+		});
+		expect(
+			line(`kubectl --context=${PROD_CONTEXT} -n kube-system delete pod p`),
+		).toMatchObject({ refused: "grave", call: "kubectl delete pod p" });
+	});
+
+	it("keeps a call that reached no reading by its leading words", () => {
+		expect(line("python3 tidy.py --x")).toMatchObject({
+			unjudged: "program",
+			call: "python3",
 		});
 	});
 

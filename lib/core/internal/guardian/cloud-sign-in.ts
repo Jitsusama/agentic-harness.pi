@@ -9,9 +9,10 @@
  * print-access-token`), by pointing the tool somewhere that receives it
  * (a proxy or an endpoint set with `gcloud config set`, a `--server`),
  * by having the tool start something local (an editor, an interactive
- * shell, a component's installer, git, ssh with a flag of the caller's),
- * or by having it serve the account's reach on a local port (`kubectl
- * proxy`). These are the ways known here. It is a list, so it holds
+ * shell, a component's installer, git, ssh with a flag of the caller's,
+ * a program kustomize is told to run), by having it print its requests
+ * with the token in them, or by having it serve the account's reach on
+ * a local port (`kubectl proxy`). These are the ways known here. It is a list, so it holds
  * only what it names: a way it misses passes, and what closes those is
  * a door that puts the token on each request itself and never runs the
  * tool with it.
@@ -60,6 +61,21 @@ const LOCAL_GROUPS = new Set([
 	"docker",
 ]);
 
+/** gcloud's flag that prints the token with each request it logs. */
+const SHOWS_TOKEN = /^--(no-)?log-http-redact-token(=|$)/;
+
+/** kubectl's flags that have its kustomize start a program. */
+const KUSTOMIZE_RUNS =
+	/^--(helm-command|enable-helm|enable-exec|enable-alpha-plugins)(=|$)/;
+
+/**
+ * The flags `kubectl config view` is passed with: the ones that pick
+ * what is shown and how. Any other isn't passed, since `--raw` and
+ * `--flatten` both print the credentials whole.
+ */
+const VIEW_FLAGS =
+	/^(--(minify|merge|output|context|namespace)(=.*)?|-[on].*)$/;
+
 /** gcloud's commands that run this machine's ssh or scp. */
 const SSH = /^(ssh|scp|copy-files)$/;
 
@@ -98,7 +114,16 @@ export function handsOverSignIn(
 function gcloudHandsOver(parts: ReadingParts): string | undefined {
 	const path = parts.path.filter((word) => !GCLOUD_TRACK.test(word));
 	const [group, verb, third] = path;
+	if (parts.flags.some((flag) => SHOWS_TOKEN.test(flag))) {
+		return "`--no-log-http-redact-token` prints the sign-in's token with each request";
+	}
 	if (group === undefined) return undefined;
+	if (group === "cloud-shell") {
+		return "`gcloud cloud-shell` reaches the person's own Cloud Shell, which is signed in as them";
+	}
+	if (group === "run" && path.slice(1, 4).includes("proxy")) {
+		return "`gcloud run services proxy` serves the account's reach to a service on a port of this machine, past this door";
+	}
 	if (group === "auth") {
 		return verb === "list"
 			? undefined
@@ -154,7 +179,7 @@ function gcloudConfigHandsOver(
 	if (verb === "set" || verb === "unset") {
 		return third !== undefined && POINTING.has(third)
 			? undefined
-			: "`gcloud config set` and `unset` of anything but a project, zone, region or cluster can send the token through a proxy or to another endpoint";
+			: "`gcloud config set` and `unset` of anything but a project, a zone, a region or a cluster can send the token through a proxy or to another endpoint";
 	}
 	if (verb === "configurations") {
 		return third === undefined || CONFIGURATION_READS.has(third)
@@ -166,11 +191,12 @@ function gcloudConfigHandsOver(
 
 function kubectlHandsOver(parts: ReadingParts): string | undefined {
 	const [verb, second] = parts.path;
-	// `-s` is kubectl's one short flag with an s: alone, with `=`, with
-	// its value run on, or in a cluster of short flags.
+	// `-s` alone, with `=`, or with its value run on. A run of short
+	// flags that may end in it is told apart in cloud-readings.ts, since
+	// `-ojson` and `-nstaging` hold an `s` too.
 	const serves =
 		hasFlag(parts.flags, "--server") ||
-		parts.flags.some((flag) => /^-[A-Za-z]*s/.test(flag));
+		parts.flags.some((flag) => /^-s/.test(flag));
 	if (serves) {
 		return "`kubectl --server` sends the sign-in's token to a server of the caller's choosing";
 	}
@@ -183,11 +209,14 @@ function kubectlHandsOver(parts: ReadingParts): string | undefined {
 	if (verb === "proxy") {
 		return "`kubectl proxy` serves the account's reach on a port of this machine, past this door";
 	}
+	if (parts.flags.some((flag) => KUSTOMIZE_RUNS.test(flag))) {
+		return "this flag has kubectl's kustomize start a program on this machine";
+	}
 	if (verb !== "config") return undefined;
 	if (second !== undefined && !KUBE_CONFIG_PASSES.has(second)) {
 		return "`kubectl config` writes other than `use-context` change the settings every later call is read by, or name a server or a program for the token";
 	}
-	return second === "view" && hasFlag(parts.flags, "--raw")
-		? "`kubectl config view --raw` prints the credentials kubectl keeps"
+	return second === "view" && parts.flags.some((flag) => !VIEW_FLAGS.test(flag))
+		? "`kubectl config view` is passed with `--minify` and `--output` alone: `--raw` and `--flatten` print the credentials kubectl keeps"
 		: undefined;
 }

@@ -6,7 +6,6 @@
 
 import { spawnSync } from "node:child_process";
 import {
-	chmodSync,
 	existsSync,
 	mkdtempSync,
 	readFileSync,
@@ -48,7 +47,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	chmodSync(home, 0o700);
 	rmSync(home, { recursive: true, force: true });
 });
 
@@ -68,8 +66,8 @@ function judge(args: readonly string[], env: Record<string, string> = {}) {
 function recorded(): unknown[] {
 	if (!existsSync(record)) return [];
 	return readFileSync(record, "utf8")
-		.trim()
 		.split("\n")
+		.filter((line) => line !== "")
 		.map((line) => JSON.parse(line));
 }
 
@@ -175,41 +173,44 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 		);
 	});
 
-	it("doesn't run a change whose record can't be written, and makes no folder for it", () => {
+	it("runs nothing while its record can't be opened, a read included, and makes no folder for it", () => {
 		const absent = join(home, "absent", "record.jsonl");
+		const into = ["--list", list, "--record", absent, "--"];
+
+		const read = judge([
+			...into,
+			..."gcloud compute instances list --project acme-prod".split(" "),
+		]);
+		const refusal = judge([...into, "gcloud", "auth", "login"]);
+
+		const stderr = `Not run: the record at ${absent} can't be written, so no cloud call passes here.\n`;
+		expect(read).toEqual({ code: 2, stdout: "", stderr });
+		expect(refusal).toEqual({ code: 2, stdout: "", stderr });
+		expect(existsSync(join(home, "absent")), "the folder was made").toBe(false);
+	});
+
+	// /dev/full opens and then takes no line, as a full disk does.
+	it("doesn't run a change whose line the record won't take", () => {
 		const ran = judge([
 			"--list",
 			list,
 			"--record",
-			absent,
+			"/dev/full",
 			"--",
 			..."gcloud compute ssh h --project acme-prod".split(" "),
 		]);
 		expect(ran.code).toBe(2);
 		expect(ran.stderr).toBe(
-			`Not run: this changes production cloud project acme-prod, and the record of it at ${absent} can't be written.\n`,
+			"Not run: this changes production cloud project acme-prod, and the record of it at /dev/full can't be written.\n",
 		);
-		expect(existsSync(join(home, "absent")), "the folder was made").toBe(false);
 	});
 
-	it("still runs a read whose record couldn't be written, having nothing to record", () => {
+	it("keeps a refusal's status when the record won't take its line, and says so", () => {
 		const ran = judge([
 			"--list",
 			list,
 			"--record",
-			join(home, "absent", "record.jsonl"),
-			"--",
-			..."gcloud compute instances list --project acme-prod".split(" "),
-		]);
-		expect(ran).toEqual({ code: 0, stdout: "", stderr: "" });
-	});
-
-	it("keeps a refusal's status when its record can't be written, and says so", () => {
-		const ran = judge([
-			"--list",
-			list,
-			"--record",
-			join(home, "absent", "record.jsonl"),
+			"/dev/full",
 			"--",
 			"gcloud",
 			"auth",
@@ -217,6 +218,19 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 		]);
 		expect(ran.code).toBe(1);
 		expect(ran.stderr).toMatch(/It couldn't be recorded\.\n$/);
+	});
+
+	it("keeps each call's line after the last, a second try that couldn't be judged left out", () => {
+		judged("gcloud auth print-access-token");
+		judged("gcloud compute ssh h --project acme-prod");
+		judged("kubectl delete ns x");
+		judged("kubectl delete ns x");
+
+		expect(recorded()).toMatchObject([
+			{ refused: "sign-in", call: "gcloud auth print-access-token" },
+			{ projects: ["acme-prod"], changes: ["gcloud compute ssh h"] },
+			{ unjudged: "unnamed", call: "kubectl delete ns x" },
+		]);
 	});
 
 	it("says how it is asked on --help alone, and judges a program named beside it", () => {

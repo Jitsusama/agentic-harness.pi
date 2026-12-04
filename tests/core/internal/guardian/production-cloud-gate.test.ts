@@ -395,4 +395,125 @@ describe("where gcloud and kubectl point unsaid", () => {
 			judge("gcloud compute instances list", { gcloudProject: "acme-prod" }),
 		).toBeNull();
 	});
+
+	it.each([
+		"kubectl --context= delete pod a",
+		"kubectl --context '' delete pod a",
+		"kubectl delete pod a --context --force",
+		"kubectl delete pod a -- --context=kind-local",
+		"kubectl --context=kind-local --context= delete pod a",
+		"kubectl --context kind-local --context '' delete pod a",
+	])(
+		"judges by the ambient one where the flag names nothing: %s",
+		(command) => {
+			expect(
+				grave(command, { kubeContext: "gke_acme-prod_us_c" }),
+				command,
+			).toHaveLength(1);
+		},
+	);
+
+	it("judges by the last of a flag said twice", () => {
+		expect(
+			judge("kubectl --context= --context=kind-local delete pod a", {
+				kubeContext: "gke_acme-prod_us_c",
+			}),
+		).toBeNull();
+		expect(
+			judge("gcloud compute instances delete a --project= --project x", {
+				gcloudProject: "acme-prod",
+			}),
+		).toBeNull();
+	});
+});
+
+describe("a project named run on with something else", () => {
+	it("is found in a bucket named after it", () => {
+		for (const text of [
+			"gsutil rm -r gs://acme-prod-backups",
+			"gcloud storage rm gs://acme-prod_tfstate/x",
+			"gsutil ls gs://acme-prod.appspot.com",
+		]) {
+			expect(namedProjects(text, PROJECTS), text).toEqual(["acme-prod"]);
+		}
+	});
+
+	it("is found in gsutil's project flag written with its value", () => {
+		expect(namedProjects("gsutil mb -pacme-prod gs://x", PROJECTS)).toEqual([
+			"acme-prod",
+		]);
+		expect(namedProjects("gsutil mb '-pacme-prod' gs://x", PROJECTS)).toEqual([
+			"acme-prod",
+		]);
+	});
+
+	it("isn't found in a longer bucket or flag, or a name that only ends alike", () => {
+		for (const text of [
+			"gsutil ls gs://acme-production/x",
+			"gsutil ls gs://my-acme-prod-backups",
+			"gsutil mb -pacme-prod-staging gs://x",
+			"kubectl get pods -lapp=x-pacme-prod",
+		]) {
+			expect(namedProjects(text, PROJECTS), text).toEqual([]);
+		}
+	});
+});
+
+describe("grave changes spelled another way", () => {
+	const P = "--project acme-prod";
+	const K = "kubectl --context gke_acme-prod_us_c";
+
+	it.each([
+		`gcloud firestore bulk-delete --collection-ids=users ${P}`,
+		"gcloud billing projects unlink acme-prod",
+		`${K} patch ClusterRoleBinding cluster-admin --type=json`,
+		`${K} patch clusterrolebindings.rbac.authorization.k8s.io x`,
+		`${K} edit Role.rbac.authorization.k8s.io/x`,
+		`${K} create token deployer`,
+		`${K} certificate approve csr-1`,
+		"gsutil hmac create -p acme-prod sa@acme-prod.iam.gserviceaccount.com",
+		"gsutil hmac delete -p acme-prod KEY",
+		"gsutil kms authorize -p acme-prod -k projects/acme-prod/locations/us/keyRings/r/cryptoKeys/k",
+		`bq --project_id=acme-prod query 'DROP/**/TABLE ds.t'`,
+		`bq --project_id=acme-prod query 'DROP -- gone\nTABLE ds.t'`,
+		`bq --project_id=acme-prod query 'DROP MATERIALIZED VIEW ds.v'`,
+		`bq --project_id=acme-prod query 'MERGE ds.t USING s ON a = b WHEN MATCHED THEN DELETE'`,
+		`bq --project_id=acme-prod query 'GRANT \`roles/x\` ON TABLE ds.t TO "user:a@b.c"'`,
+		`bq --project_id=acme-prod query 'EXECUTE IMMEDIATE CONCAT("DROP ", "TABLE ds.t")'`,
+	])("asks for %s", (command) => {
+		expect(grave(command), command).toHaveLength(1);
+	});
+
+	it("takes no call for a read on a word that follows a grave or changing verb", () => {
+		expect(
+			grave(
+				`gcloud compute instance-groups managed delete-instances search-api --instances=a ${P}`,
+			),
+		).toHaveLength(1);
+		for (const command of [
+			`gcloud logging write list hello ${P}`,
+			`gcloud dataflow jobs drain job-1 get-x ${P}`,
+			`gcloud run services update-traffic search-api --to-latest ${P}`,
+		]) {
+			expect(writes(command), command).toHaveLength(1);
+		}
+	});
+
+	it("doesn't ask for a read of a secret's kind by another case, and records it", () => {
+		expect(writes(`${K} get Secret x -o yaml`)).toHaveLength(1);
+		expect(judge(`${K} get ConfigMap x -o yaml`)).toBeNull();
+	});
+
+	it("leaves the usual changes and reads as they were", () => {
+		for (const command of [
+			"gsutil hmac list -p acme-prod",
+			"gsutil kms serviceaccount -p acme-prod",
+			`${K} certificate deny csr-1`,
+			`${K} create deployment d --image=i`,
+			`bq --project_id=acme-prod query 'SELECT dropped, table_id FROM ds.t'`,
+			`bq --project_id=acme-prod query 'INSERT INTO ds.t VALUES (1)'`,
+		]) {
+			expect(grave(command), command).toEqual([]);
+		}
+	});
 });

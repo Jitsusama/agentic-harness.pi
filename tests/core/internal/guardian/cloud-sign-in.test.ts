@@ -5,9 +5,9 @@ import { handsOverSignIn } from "../../../../lib/core/internal/guardian/cloud-si
 /** Why a door refuses `call`: the first of its readings that hands over. */
 function refused(call: string): string | undefined {
 	const read = cloudReadings(call.split(" "));
-	if ("unsure" in read) throw new Error(`${call} is past reading`);
+	if ("tooMany" in read) throw new Error(`${call} is past reading`);
 	return read.readings
-		.map((reading) => handsOverSignIn(reading))
+		.map((reading) => handsOverSignIn(reading.words))
 		.find((why) => why !== undefined);
 }
 
@@ -22,6 +22,11 @@ describe("gcloud calls that hand the sign-in over", () => {
 		"gcloud beta auth print-access-token",
 		"gcloud config config-helper --format json",
 		"gcloud sql generate-login-token",
+		"gcloud compute instances list --log-http --no-log-http-redact-token",
+		"gcloud cloud-shell ssh --authorize-session --command=id",
+		"gcloud cloud-shell scp cloudshell:a localhost:b",
+		"gcloud run services proxy s --region=r",
+		"gcloud beta run services proxy s",
 	])("refuses %s", (call) => {
 		expect(refused(call)).toBeDefined();
 	});
@@ -37,6 +42,12 @@ describe("gcloud calls that hand the sign-in over", () => {
 		).toBeDefined();
 		expect(refused("gcloud auth --quiet print-access-token")).toBeDefined();
 		expect(refused("gcloud -- auth print-access-token")).toBeDefined();
+	});
+
+	it("passes a logged call that leaves the token out, and a run that isn't a proxy", () => {
+		expect(refused("gcloud compute instances list --log-http")).toBeUndefined();
+		expect(refused("gcloud run services list")).toBeUndefined();
+		expect(refused("gcloud run deploy s --image=i")).toBeUndefined();
 	});
 
 	it("passes the one read of the group", () => {
@@ -184,7 +195,6 @@ describe("gcloud's ssh and scp", () => {
 		"gcloud compute ssh h --ssh-flag -oProxyCommand=sh",
 		"gcloud compute scp --scp-flag=-oProxyCommand=sh h:a b",
 		"gcloud beta compute ssh h -- -F cfg",
-		"gcloud cloud-shell ssh -- -oProxyCommand=sh",
 		"gcloud app instances ssh i --service s --version v -- -oProxyCommand=sh",
 		"gcloud compute copy-files h:a b --ssh-flag=-F",
 	])("refuses %s, a flag for this machine's own ssh", (call) => {
@@ -221,6 +231,10 @@ describe("kubectl", () => {
 		"kubectl config unset users",
 		"kubectl config delete-context p",
 		"kubectl config view --raw",
+		"kubectl config view --flatten",
+		"kubectl config view --minify --flatten",
+		"kubectl config view --raw=true",
+		"kubectl config view --some-flag",
 		"kubectl --match-server-version config set-cluster c",
 	])(
 		"refuses %s, a write of its settings or a read of what they keep",
@@ -233,6 +247,9 @@ describe("kubectl", () => {
 		for (const call of [
 			"kubectl config view",
 			"kubectl config view --minify",
+			"kubectl config view --minify -o json",
+			"kubectl config view -ojsonpath={.contexts}",
+			"kubectl config view --context=dev --output=yaml",
 			"kubectl config get-contexts",
 			"kubectl config current-context",
 			"kubectl config use-context dev",
@@ -249,12 +266,40 @@ describe("kubectl", () => {
 		"kubectl get pods --server https://example.com",
 		"kubectl get pods -s https://example.com",
 		"kubectl get pods -shttps://example.com",
+		"kubectl get pods -s=https://example.com",
 	])(
 		"refuses %s, which serves the account's reach or sends its token away",
 		(call) => {
 			expect(refused(call)).toBeDefined();
 		},
 	);
+});
+
+describe("kubectl's short flags and its kustomize", () => {
+	it("passes a short flag whose value, run on, holds an s", () => {
+		for (const call of [
+			"kubectl get pods -ojson",
+			"kubectl get pods -ojsonpath={.items}",
+			"kubectl -nstaging get pods",
+			"kubectl get pods -lservice=web",
+			"kubectl logs -fs pod",
+		]) {
+			expect(refused(call), call).toBeUndefined();
+		}
+	});
+
+	it.each([
+		"kubectl kustomize dir --enable-helm --helm-command=/tmp/x",
+		"kubectl kustomize dir --enable-exec",
+		"kubectl kustomize dir --enable-alpha-plugins",
+	])("refuses %s, which starts a program on this machine", (call) => {
+		expect(refused(call)).toMatch(/kustomize/);
+	});
+
+	it("passes a plain kustomize", () => {
+		expect(refused("kubectl kustomize dir")).toBeUndefined();
+		expect(refused("kubectl apply -k dir")).toBeUndefined();
+	});
 });
 
 describe("other programs", () => {

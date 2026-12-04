@@ -17,20 +17,22 @@
  * empty but for `--help`.
  *
  * The record is the one thing the person it is for sees, since the
- * line on stderr goes to the caller. So a change that can't be
- * recorded isn't run, and a call that is refused or can't be judged
- * is recorded too. The record's folder is never made here: a folder
+ * line on stderr goes to the caller. So a call that is refused or
+ * can't be judged is recorded too, and while the record can't be
+ * written no call is run, a read included: a record that had failed
+ * quietly would be found out only by the callers it is there to watch. The record's folder is never made here: a folder
  * made wherever a word points never returns under /proc, where node's
  * recursive mkdir retries without end.
  */
 
-import { appendFileSync } from "node:fs";
 import {
 	DOOR_HELP,
 	doorAsked,
 	doorRecordLine,
 	doorVerdict,
+	keepInRecord,
 	recordedLine,
+	recordTakesLines,
 } from "../extensions/production-cloud-guardian/door.ts";
 import { readCloudAmbient } from "../lib/core/internal/guardian/cloud-ambient.ts";
 
@@ -53,17 +55,15 @@ function judged(words: readonly string[]): Answer {
 	if ("wrong" in asked) {
 		return { status: UNJUDGED, stderr: `pi-cloud-judge: ${asked.wrong}` };
 	}
+	if (!recordTakesLines(asked.record)) {
+		return {
+			status: UNJUDGED,
+			stderr: `Not run: the record at ${asked.record} can't be written, so no cloud call passes here.`,
+		};
+	}
 	const verdict = doorVerdict(asked.argv, asked.list, readCloudAmbient());
 	const line = doorRecordLine(verdict, asked.argv, new Date(), asked.caller);
-	let kept = true;
-	if (line !== undefined) {
-		try {
-			appendFileSync(asked.record, `${line}\n`);
-		} catch {
-			// Said below: what was to be recorded decides what that costs.
-			kept = false;
-		}
-	}
+	const kept = line === undefined || keepInRecord(asked.record, line);
 	if (!verdict.run) {
 		return {
 			status: verdict.refused ? REFUSED : UNJUDGED,
@@ -72,7 +72,7 @@ function judged(words: readonly string[]): Answer {
 	}
 	if (verdict.recorded === undefined) return { status: 0 };
 	return kept
-		? { status: 0, stderr: recordedLine(verdict.recorded) }
+		? { status: 0, stderr: recordedLine(verdict.recorded, verdict.call ?? "") }
 		: {
 				status: UNJUDGED,
 				stderr: `Not run: this changes production cloud project ${verdict.recorded.projects.join(", ")}, and the record of it at ${asked.record} can't be written.`,

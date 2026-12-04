@@ -20,7 +20,8 @@
  *
  * - by a list it can read whole: one that is missing, half-saved,
  *   short an entry or a project's number, or empty refuses every call;
- * - one of the programs it knows, by words short enough to read;
+ * - one of the programs it knows, by words short enough to read, with
+ *   no more scripts within scripts than a bound allows;
  * - read every way its flags allow (cloud-readings.ts), answering for
  *   the gravest;
  * - with nothing among its flags that has the program act on more than
@@ -28,23 +29,42 @@
  * - and, for a change, by the project or context it names itself.
  *   Where the tools point is shared by every caller of the door and can
  *   move between the judging and the run, so a change that leaves it
- *   unsaid isn't run.
+ *   unsaid, or says it twice, isn't run.
+ *
+ * What it calls a read, a change and a grave change are the guard's
+ * lists of words, and what hands the sign-in over is a list too
+ * (cloud-sign-in.ts). A list holds what it names: a caller who means to
+ * get round one can, and what closes that is a door that makes each
+ * request itself and never runs the program with the sign-in.
  */
 
-import { readFileSync } from "node:fs";
+import {
+	closeSync,
+	fstatSync,
+	openSync,
+	readFileSync,
+	readSync,
+	writeSync,
+} from "node:fs";
 import {
 	judgeCloudArgv,
 	shellTextOf,
 } from "../../lib/core/internal/guardian/cloud-argv.ts";
 import {
 	actsOnMoreThanItsWords,
+	type CloudReading,
 	cloudReadings,
-	MOST_UNSURE_FLAGS,
+	MOST_READINGS,
 	namedTarget,
+	namesTwice,
 	namingFlag,
 	readingParts,
 } from "../../lib/core/internal/guardian/cloud-readings.ts";
-import { programName } from "../../lib/core/internal/guardian/cloud-shell.ts";
+import {
+	programName,
+	type ReadBudget,
+	ReadBudgetSpent,
+} from "../../lib/core/internal/guardian/cloud-shell.ts";
 import { handsOverSignIn } from "../../lib/core/internal/guardian/cloud-sign-in.ts";
 import {
 	type CloudAmbient,
@@ -56,7 +76,6 @@ import {
 } from "../../lib/core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { PRODUCTION_CLOUD_SLUG, parseProductionProjects } from "./config.ts";
-import { changeName } from "./record.ts";
 
 /** How the door is asked, said on `--help`. */
 export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run with the arguments it is about to get.
@@ -68,22 +87,26 @@ export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run w
                  id and number (sections["production-cloud"].projects)
   --record FILE  where each call that changes production, is refused or
                  can't be judged is recorded, one JSON line each, in a
-                 folder that is already there
+                 folder that is already there; a call that can't be
+                 judged the same way twice running is kept once
   --caller NAME  who asked, kept in the record's line
 
 PROGRAM is gcloud, gsutil, bq or kubectl, by that name or a path ending in
 it. It exits 0 when the program may run, 1 when the call deletes, or
 changes access or keys, in a production project, or would hand the sign-in
 itself to its caller, and 2 when it can't judge: asked wrongly, a list it
-can't read whole, a program it doesn't know, words it can't read one way,
-a change that doesn't name its project or context, or a record it can't
-write. Run the program only on 0, and give the judge a time to answer in.
-One line on stderr says why not, or what was recorded.
+can't read whole, a record it can't write, a program it doesn't know,
+words it can't read one way, or a change that doesn't name its project or
+context once. Run the program only on 0, and give the judge a time to
+answer in. One line on stderr says why not, or what was recorded.
 
-Keep the list and the record where the program's callers can't write.
-Run the program with none of its caller's environment: CLOUDSDK_*,
-KUBECONFIG, BOTO_CONFIG, a proxy, a pager or an editor each point it
-somewhere this never sees.
+Keep the list and the record where the program's callers can't write, and
+keep the record from growing without end. Run the program with none of
+its caller's environment: CLOUDSDK_*, KUBECONFIG, BOTO_CONFIG, a proxy or
+an editor each point it somewhere this never sees. Set PAGER=cat rather
+than leaving it unset, and give the program no terminal of its caller's:
+with no pager named, gcloud and gsutil show their help through less, which
+starts a shell.
 `;
 
 /** What the door was asked: help, a wrong asking, or a call to judge. */
@@ -203,11 +226,16 @@ const MOST_WORDS = 512;
 const MOST_CHARACTERS = 32_768;
 
 /**
- * How many times a call's words may say `eval`. Each one has the rest
- * of its script read again a level deeper, so a few dozen keep a judge
- * busy for hours as the account that keeps the sign-in.
+ * How much reading a call's words may cost over all their readings
+ * (`ReadBudget` in cloud-shell.ts): a few hundred times what a long
+ * call costs. An `eval` or a shell's `-c` has the rest of its script
+ * read again a level deeper, so words chosen to nest would keep a
+ * judge busy for hours as the account that keeps the sign-in.
  */
-const MOST_EVALS = 3;
+const MOST_READING = 2_000_000;
+
+/** A program's name as a door takes it: the letters of a path alone. */
+const PLAIN_PROGRAM = /^[A-Za-z0-9_.+/-]+$/;
 
 /** Why a call isn't run: what it does, or what kept it from judgement. */
 export type DoorStop =
@@ -224,19 +252,26 @@ export type DoorStop =
  * it couldn't be judged at all.
  */
 export type DoorVerdict =
-	| { readonly run: true; readonly recorded?: ProductionFindings }
+	| {
+			readonly run: true;
+			readonly recorded?: ProductionFindings;
+			readonly call?: string;
+	  }
 	| {
 			readonly run: false;
 			readonly refused: boolean;
 			readonly stop: DoorStop;
 			readonly why: string;
 			readonly projects?: readonly string[];
+			/** The call by the reading that stopped it, for the record. */
+			readonly call?: string;
 	  };
 
 /** A verdict that doesn't run, its line kept to one line. */
 function stopped(
 	stop: DoorStop,
 	why: string,
+	reading?: CloudReading,
 	projects?: readonly string[],
 ): DoorVerdict {
 	return {
@@ -246,6 +281,7 @@ function stopped(
 		// A word of the caller's may hold a line break, and this is one line.
 		why: `Not run: ${why}`.replace(/\p{Cc}+/gu, " "),
 		...(projects === undefined ? {} : { projects }),
+		...(reading === undefined ? {} : { call: readingName(reading) }),
 	};
 }
 
@@ -281,19 +317,38 @@ export function doorVerdict(
 			`${program || "a program with no name"} is none of the programs judged here (${[...DOOR_PROGRAMS].join(", ")}).`,
 		);
 	}
+	if (!PLAIN_PROGRAM.test(argv[0] ?? "")) {
+		return stopped(
+			"program",
+			"the program's name holds more than the letters of a path.",
+		);
+	}
 	const unread = tooMuchToRead(argv);
 	if (unread !== undefined) return stopped("words", unread);
 	const read = cloudReadings(argv);
-	if ("unsure" in read) {
+	if ("tooMany" in read) {
 		return stopped(
 			"words",
-			`${read.unsure} of its flags are followed by a word that may be their value or the command's own, more than the ${MOST_UNSURE_FLAGS} read here. Write each flag's value as --flag=value.`,
+			`its flags read more than ${MOST_READINGS} ways, since the word after a flag may be the flag's value or the command's own. Write each flag's value as --flag=value.`,
 		);
 	}
-	const judgement = { projects: listed.projects, ambient };
-	const verdicts = read.readings.map((reading) =>
-		readingVerdict(reading, judgement),
-	);
+	const judgement = {
+		projects: listed.projects,
+		ambient,
+		budget: { left: MOST_READING },
+	};
+	let verdicts: DoorVerdict[];
+	try {
+		verdicts = read.readings.map((reading) =>
+			readingVerdict(reading, judgement),
+		);
+	} catch (error) {
+		if (!(error instanceof ReadBudgetSpent)) throw error;
+		return stopped(
+			"words",
+			"its words hold more scripts within scripts than are read here.",
+		);
+	}
 	const gravest = verdicts.reduce((worst, verdict) =>
 		weight(verdict) > weight(worst) ? verdict : worst,
 	);
@@ -311,62 +366,71 @@ export function doorVerdict(
 /** Why a call's words are more than a door reads, or nothing. */
 function tooMuchToRead(argv: readonly string[]): string | undefined {
 	const characters = argv.reduce((sum, word) => sum + word.length, 0);
-	if (argv.length > MOST_WORDS || characters > MOST_CHARACTERS) {
-		return `its ${argv.length} words, ${characters} characters, are more than are read here (${MOST_WORDS} and ${MOST_CHARACTERS}).`;
-	}
-	const evals = argv.reduce(
-		(sum, word) => sum + (word.match(/\beval\b/g)?.length ?? 0),
-		0,
-	);
-	return evals > MOST_EVALS
-		? `its words say \`eval\` ${evals} times, more than the ${MOST_EVALS} read here.`
+	return argv.length > MOST_WORDS || characters > MOST_CHARACTERS
+		? `its ${argv.length} words, ${characters} characters, are more than are read here (${MOST_WORDS} and ${MOST_CHARACTERS}).`
 		: undefined;
 }
 
 /** The verdict for one reading of a call, with nothing left to choose. */
 function readingVerdict(
-	reading: readonly string[],
+	reading: CloudReading,
 	judgement: {
 		readonly projects: readonly ProductionProject[];
 		readonly ambient: CloudAmbient;
+		readonly budget: ReadBudget;
 	},
 ): DoorVerdict {
-	const handsOver = handsOverSignIn(reading);
+	const words = reading.words;
+	const handsOver = handsOverSignIn(words);
 	if (handsOver !== undefined) {
 		return stopped(
 			"sign-in",
 			`${handsOver}, and the sign-in is kept from the callers of this door.`,
+			reading,
 		);
 	}
-	const findings = judgeCloudArgv(reading, judgement);
+	const findings = judgeCloudArgv(words, judgement);
 	if (findings !== null && findings.grave.length > 0) {
 		return stopped(
 			"grave",
 			`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here; the person runs it themselves. If you only need to look, use ${READ_EXAMPLE}.`,
+			reading,
 			findings.projects,
 		);
 	}
 	const more = actsOnMoreThanItsWords(reading);
-	if (more !== undefined) return stopped("words", `${more}.`);
-	if (namesNothing(reading)) {
-		const flag = namingFlag(reading[0] ?? "");
+	if (more !== undefined) return stopped("words", `${more}.`, reading);
+	// The program's own call is the first the guard finds in its words.
+	const [own] = cloudCallReads(shellTextOf(words), judgement.budget);
+	const flag = namingFlag(words[0] ?? "");
+	if (own?.read !== true && namesTwice(words)) {
+		return stopped(
+			"words",
+			`this isn't a read, and it says ${flag} more than once. The program takes the last, which may hold nothing, so say it once.`,
+			reading,
+		);
+	}
+	if (own?.read !== true && namesNothing(words)) {
 		return stopped(
 			"unnamed",
 			`this isn't a read, and it doesn't say where it goes. Where the tools point here is shared by every caller and can move before the call runs, so a change is judged by what it names: add ${flag}=... to it.`,
+			reading,
 		);
 	}
-	return findings === null ? { run: true } : { run: true, recorded: findings };
+	return findings === null
+		? { run: true }
+		: { run: true, recorded: findings, call: readingName(reading) };
 }
 
 /** gcloud's commands that only tell of the tool itself. */
 const GCLOUD_OF_ITSELF = /^(version|help|info|topic)$/;
 
 /**
- * Whether a reading changes something without naming where: its
- * program has a flag that names it, the flag isn't there or holds
- * nothing, and the call isn't a read. A call for the tool's own
- * settings (`gcloud config set project`, `kubectl config use-context`)
- * or for word of the tool itself names nothing because it goes nowhere.
+ * Whether a reading that isn't a read leaves where it goes unsaid: its
+ * program has a flag that names it, and the flag isn't there, holds
+ * nothing, or holds another flag. A call for the tool's own settings
+ * (`gcloud config set project`, `kubectl config use-context`) or for
+ * word of the tool itself names nothing because it goes nowhere.
  */
 function namesNothing(reading: readonly string[]): boolean {
 	if (namingFlag(reading[0] ?? "") === undefined) return false;
@@ -376,40 +440,50 @@ function namesNothing(reading: readonly string[]): boolean {
 		program === "gcloud" ? path.filter((w) => !GCLOUD_TRACK.test(w)) : path;
 	if (first === undefined) return false;
 	if (first === "config" && program !== "bq") return false;
-	if (program === "gcloud" && GCLOUD_OF_ITSELF.test(first)) return false;
-	const [own] = cloudCallReads(shellTextOf(reading));
-	return own !== undefined && !own.read;
+	return !(program === "gcloud" && GCLOUD_OF_ITSELF.test(first));
 }
 
 /** The line that says a production change ran and was recorded. */
-export function recordedLine(findings: ProductionFindings): string {
-	const changes = findings.writes.map(changeName).filter((name) => name !== "");
-	return `Recorded: a change in production cloud project ${findings.projects.join(", ")} (${changes.join("; ")}).`;
+export function recordedLine(
+	findings: ProductionFindings,
+	call: string,
+): string {
+	return `Recorded: a change in production cloud project ${findings.projects.join(", ")} (${call}).`;
 }
 
-/** How many of a call's leading words name what it does, at most. */
+/** How many words name what a call does, its program's among them. */
 const NAMING_WORDS = 5;
 
-/**
- * A call as the record keeps it: its program's name and the plain
- * words after it that name what it does, up to the first flag or the
- * first word that could hold more than a name.
- */
-function callName(argv: readonly string[]): string {
-	const kept = [programName(argv[0] ?? "")];
-	for (const word of argv.slice(1, NAMING_WORDS)) {
-		if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(word)) break;
+/** A word that can be kept as a name: plain letters, nothing more. */
+const NAME_WORD = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+/** A program and the plain words of `words` up to the first that isn't. */
+function named(program: string, words: readonly string[]): string {
+	const kept = [programName(program)];
+	for (const word of words.slice(0, NAMING_WORDS - 1)) {
+		if (!NAME_WORD.test(word)) break;
 		kept.push(word);
 	}
 	return kept.join(" ");
 }
 
 /**
+ * A reading as the record keeps it: its program and the first words of
+ * its command, flags set aside, so a flag put first hides nothing of
+ * what was asked.
+ */
+function readingName(reading: CloudReading): string {
+	return named(reading.words[0] ?? "", readingParts(reading.words).path);
+}
+
+/**
  * The record's line for a judged call, or nothing for one that runs
- * and changes nothing in production. A change that runs is kept as the
- * guard's own record keeps it; a call that doesn't run is kept by why,
- * so the person the record is for sees an attempt on the sign-in, and a
- * list that stopped every call, without a caller choosing to say so.
+ * and changes nothing in production. A call is kept by the reading
+ * that decided it, or by its leading words where none did. A call that
+ * doesn't run is kept by why, so the person the record is for sees an
+ * attempt on the sign-in, and a list that stopped every call, without
+ * a caller choosing to say so. A change's line is written before the
+ * program runs: it says the call was given leave, not that it ran.
  */
 export function doorRecordLine(
 	verdict: DoorVerdict,
@@ -418,12 +492,13 @@ export function doorRecordLine(
 	caller?: string,
 ): string | undefined {
 	const who = caller === undefined ? {} : { caller };
+	const call = verdict.call ?? named(argv[0] ?? "", argv.slice(1));
 	if (!verdict.run) {
 		return JSON.stringify({
 			at: at.toISOString(),
 			...who,
 			[verdict.refused ? "refused" : "unjudged"]: verdict.stop,
-			call: callName(argv),
+			call,
 			...(verdict.projects === undefined ? {} : { projects: verdict.projects }),
 		});
 	}
@@ -433,6 +508,64 @@ export function doorRecordLine(
 		...who,
 		projects: verdict.recorded.projects,
 		pointed: verdict.recorded.pointed,
-		changes: verdict.recorded.writes.map(changeName),
+		changes: [call],
 	});
+}
+
+/** Whether lines can be added to the record at `path`. */
+export function recordTakesLines(path: string): boolean {
+	try {
+		closeSync(openSync(path, "a"));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** How much of a record's end is read to find its last line. */
+const LAST_LINE_WITHIN = 4096;
+
+/**
+ * Adds `line` to the record at `path`, and says whether the record
+ * holds it. A call that couldn't be judged, the same way as the line
+ * before it, isn't added again: a list left broken, or a script that
+ * tries one call over and over, is one thing for the person to read,
+ * and thousands of lines would bury the refusals beside it. A record
+ * cut short mid-line, as a full disk leaves it, gets its line break
+ * first, so the next line still reads.
+ */
+export function keepInRecord(path: string, line: string): boolean {
+	try {
+		const file = openSync(path, "a+");
+		try {
+			const size = fstatSync(file).size;
+			const tail = Buffer.alloc(Math.min(size, LAST_LINE_WITHIN));
+			readSync(file, tail, 0, tail.length, size - tail.length);
+			const text = tail.toString("utf8");
+			const whole = size === 0 || text.endsWith("\n");
+			if (whole && repeats(text.trimEnd().split("\n").at(-1), line))
+				return true;
+			writeSync(file, `${whole ? "" : "\n"}${line}\n`);
+		} finally {
+			closeSync(file);
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Whether `line` says of a call that couldn't be judged what `last` did. */
+function repeats(last: string | undefined, line: string): boolean {
+	const apart = (text: string | undefined): string | undefined => {
+		try {
+			const read: unknown = JSON.parse(text ?? "");
+			if (!isRecord(read) || read.unjudged === undefined) return undefined;
+			return JSON.stringify({ ...read, at: undefined });
+		} catch {
+			return undefined;
+		}
+	};
+	const said = apart(line);
+	return said !== undefined && said === apart(last);
 }

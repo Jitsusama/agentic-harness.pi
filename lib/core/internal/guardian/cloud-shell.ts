@@ -63,6 +63,27 @@ export function runsItsWords(name: string): boolean {
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
 
+/**
+ * How much reading a caller allows, where the words read are a
+ * stranger's. A script within a script is read again a level deeper,
+ * so words chosen to nest cost far more than their length: each script
+ * read spends its length here, and each command that hands a script on
+ * its words. A reader given a budget stops with `ReadBudgetSpent`
+ * once it is spent; one given none reads on, as a session's guard does.
+ */
+export interface ReadBudget {
+	left: number;
+}
+
+/** A reader's budget ran out before its script was read whole. */
+export class ReadBudgetSpent extends Error {}
+
+function spend(budget: ReadBudget | undefined, cost: number): void {
+	if (budget === undefined) return;
+	budget.left -= cost;
+	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
+}
+
 /** A heredoc waiting for its body, which starts at the next line. */
 interface Heredoc {
 	readonly delimiter: string;
@@ -72,13 +93,18 @@ interface Heredoc {
 }
 
 /** Every simple command `script` runs, in the order they are found. */
-export function shellCommands(script: string, depth = 0): ShellCommand[] {
+export function shellCommands(
+	script: string,
+	depth = 0,
+	budget?: ReadBudget,
+): ShellCommand[] {
 	if (depth > DEEPEST) return [];
-	const reader = new Reader(script, depth);
+	spend(budget, script.length + 1);
+	const reader = new Reader(script, depth, budget);
 	reader.read();
 	return reader.commands.flatMap((command) => [
 		command,
-		...scriptsWithin(command, depth),
+		...scriptsWithin(command, depth, budget),
 	]);
 }
 
@@ -92,18 +118,24 @@ export function programName(word: string): string {
  * `eval`'s words, and a runner's quoted word, as `watch 'gcloud ...'`.
  * Each is read as a script.
  */
-function scriptsWithin(command: ShellCommand, depth: number): ShellCommand[] {
+function scriptsWithin(
+	command: ShellCommand,
+	depth: number,
+	budget: ReadBudget | undefined,
+): ShellCommand[] {
 	const found: ShellCommand[] = [];
 	const words = command.words;
 	let runner = false;
 	for (const [at, word] of words.entries()) {
 		const name = word.quoted ? "" : programName(word.text);
+		// Each of these looks through the words after it.
+		if (SHELLS.has(name) || name === "gcloud") spend(budget, words.length);
 		if (SHELLS.has(name)) {
 			const flag = words
 				.slice(at + 1)
 				.findIndex((w) => /^-\w*c\w*$/.test(w.text));
 			const code = flag < 0 ? undefined : words[at + 1 + flag + 1];
-			if (code) found.push(...shellCommands(code.text, depth + 1));
+			if (code) found.push(...shellCommands(code.text, depth + 1, budget));
 		}
 		// `gcloud compute ssh --command '...'` hands its quoted word to the
 		// `ssh` runner below; only the joined `--command=...` needs reading
@@ -111,15 +143,15 @@ function scriptsWithin(command: ShellCommand, depth: number): ShellCommand[] {
 		if (name === "gcloud") {
 			for (const flag of words.slice(at + 1)) {
 				const code = /^--command=([\s\S]+)$/.exec(flag.text)?.[1];
-				if (code) found.push(...shellCommands(code, depth + 1));
+				if (code) found.push(...shellCommands(code, depth + 1, budget));
 			}
 		}
 		if (name === "eval") {
 			const rest = words.slice(at + 1).map((w) => w.text);
-			found.push(...shellCommands(rest.join(" "), depth + 1));
+			found.push(...shellCommands(rest.join(" "), depth + 1, budget));
 		}
 		if (word.quoted && runner) {
-			found.push(...shellCommands(word.text, depth + 1));
+			found.push(...shellCommands(word.text, depth + 1, budget));
 		}
 		if (RUNNERS.has(name)) runner = true;
 	}
@@ -149,10 +181,12 @@ class Reader {
 
 	private readonly script: string;
 	private readonly depth: number;
+	private readonly budget: ReadBudget | undefined;
 
-	constructor(script: string, depth: number) {
+	constructor(script: string, depth: number, budget?: ReadBudget) {
 		this.script = script;
 		this.depth = depth;
+		this.budget = budget;
 	}
 
 	read(): void {
@@ -237,7 +271,7 @@ class Reader {
 
 	/** Commands found in a part of the script read as a script of its own. */
 	private inner(code: string): void {
-		this.commands.push(...shellCommands(code, this.depth + 1));
+		this.commands.push(...shellCommands(code, this.depth + 1, this.budget));
 	}
 
 	private escaped(next: string): void {

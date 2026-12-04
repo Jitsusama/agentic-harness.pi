@@ -3,7 +3,10 @@
 The package's tests. They mirror the source: `extensions/` holds the tests
 of `../extensions/`, `lib/` those of `../lib/`, `core/` those of
 `../lib/core/`, and `packs/` and `scripts/` those of their namesakes, so
-an extension's or a library's tests are found by its path.
+an extension's or a library's tests are found by its path. One script's
+aren't: `scripts/pi-cloud-judge.ts` is tested beside the guard it asks,
+in `extensions/production-cloud-guardian/`, since `scripts/` holds as
+many files as a folder may.
 
 The rest are folders of their own:
 
