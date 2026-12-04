@@ -370,7 +370,7 @@ describe("web_read", () => {
 		fail(new Error("the page never answered"));
 
 		await vi.waitFor(() => expect(outcomes).toHaveLength(1));
-		expect(outcomes[0]?.failed).toBe(true);
+		expect(outcomes[0]?.failed, "the job ended as failed").toBe(true);
 		expect(outcomes[0]?.summary).toContain("the page never answered");
 	});
 
@@ -390,7 +390,9 @@ describe("web_read", () => {
 		await running;
 		const [, reading] = reads.readPage.mock.calls[0] ?? [];
 		expect(reading, "the read was given a signal").toBeInstanceOf(AbortSignal);
-		expect((reading as AbortSignal).aborted).toBe(false);
+		expect((reading as AbortSignal).aborted, "the read not yet stopped").toBe(
+			false,
+		);
 
 		stops[0]?.abort();
 

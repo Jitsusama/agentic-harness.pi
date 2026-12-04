@@ -107,14 +107,15 @@ describe("a Mac's process table", () => {
 	});
 
 	it("says some processes hide their marks, as Apple's programs show ps no environment", () => {
-		expect(darwinProcessTable(fakePs(() => [self, call])).marksHidden).toBe(
-			true,
-		);
+		expect(
+			darwinProcessTable(fakePs(() => [self, call])).marksHidden,
+			"the table says marks may be hidden",
+		).toBe(true);
 	});
 
 	it("marks its owner by its start, a mark that runs while it does", () => {
 		const table = darwinProcessTable(fakePs(() => [self, call]));
-		expect(readsProcesses(table)).toBe(true);
+		expect(readsProcesses(table), "the table reads processes").toBe(true);
 		expect(ownerMark(table)).toBe(`${process.pid}:${STARTED}`);
 	});
 
@@ -264,7 +265,7 @@ describe("a Mac's process table", () => {
 				() => true,
 			),
 		);
-		expect(readsProcesses(table)).toBe(false);
+		expect(readsProcesses(table), "the table reads no processes").toBe(false);
 		await expect(table.pids()).rejects.toThrow(TableUnread);
 		await expect(table.environ(process.pid)).rejects.toThrow(TableUnread);
 	});

@@ -8,6 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { sessionSlot } from "../core/session/index.ts";
+import { onRoom, ROOM_HELD } from "../internal/away/room.ts";
 import { hold, isAway } from "../internal/away/state.ts";
 import { guardMode } from "./policy.ts";
 import { OVERRIDE_HINT, reportGuard } from "./report.ts";
@@ -175,12 +176,16 @@ export function approvalUnder(
 	return { kind: "held", reason: heldReason(held.id, guard, title) };
 }
 
-/** What the model is told when its call is held. */
+/**
+ * What the model is told when its call is held; on a room, where nobody
+ * comes back to the screen, also to pass it to its orchestrator.
+ */
 function heldReason(id: number, guard: string, title: string): string {
 	return [
 		`Held as #${id} (${title}): the user is away, and the ${guard} guard needs them to approve this. Nothing was sent.`,
 		"Carry on with work that does not depend on it, and do not try another way round the gate.",
 		"When they are back they will see it listed; if it is still wanted then, make the call again and they will be asked.",
+		...(onRoom() ? [ROOM_HELD] : []),
 	].join(" ");
 }
 

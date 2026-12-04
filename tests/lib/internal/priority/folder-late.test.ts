@@ -105,7 +105,7 @@ describe("the machine's queue folder telling a late job's waiter", () => {
 	it("says a late job overdue only until it starts", () => {
 		const queue = waitingThree();
 		queue.keep(TIGHT, NOW + 6 * MINUTE_MS, () => undefined);
-		expect(recorded("first")?.overdue).toBe(true);
+		expect(recorded("first")).toMatchObject({ overdue: true });
 		queue.keep(ROOMY, NOW + 7 * MINUTE_MS, () => undefined);
 		expect(jobFile("first").started, "first has its turn").toBeDefined();
 		expect(recorded("first")?.overdue).toBeUndefined();

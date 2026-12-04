@@ -59,12 +59,13 @@ describe("the held record", () => {
 		const path = join(dir, "no-such-folder", "held.jsonl");
 		expect(
 			await logHeld([{ quest: "Q1", way: "leaving", reason: "talent" }], path),
+			"a record that can't be written answers false",
 		).toBe(false);
 	});
 
 	it("writes nothing when nothing was held", async () => {
 		const path = join(dir, "held.jsonl");
 		await logHeld([], path);
-		expect(existsSync(path)).toBe(false);
+		expect(existsSync(path), "no record file was written").toBe(false);
 	});
 });

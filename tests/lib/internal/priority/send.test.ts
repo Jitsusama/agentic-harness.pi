@@ -461,8 +461,14 @@ describe("whether a changed-checks run sends itself to the builder", () => {
 			placedFarKnown("by-quest", now, ask, "NEAR");
 			await settled();
 			expect(asked, "each quest asked for itself").toEqual(["FAR", "NEAR"]);
-			expect(placedFarKnown("by-quest", now + 1_000, ask, "FAR")).toBe(true);
-			expect(placedFarKnown("by-quest", now + 1_000, ask, "NEAR")).toBe(false);
+			expect(
+				placedFarKnown("by-quest", now + 1_000, ask, "FAR"),
+				"the far quest's answer kept",
+			).toBe(true);
+			expect(
+				placedFarKnown("by-quest", now + 1_000, ask, "NEAR"),
+				"the near quest's answer kept",
+			).toBe(false);
 			expect(
 				placedFarKnown("by-quest", now + 1_000, ask, undefined),
 				"no quest, so it runs here",

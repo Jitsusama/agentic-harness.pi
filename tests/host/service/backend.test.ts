@@ -312,7 +312,7 @@ describe("hostBackend", () => {
 			}),
 		);
 
-		expect(answer.keepsRaw).toBe(true);
+		expect(answer).toMatchObject({ keepsRaw: true });
 		await vi.waitFor(() =>
 			expect(said.at(-1)).toMatch(
 				/, keeping the raw file, as its asker asked, /,

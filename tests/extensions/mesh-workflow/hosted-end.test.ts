@@ -308,7 +308,7 @@ it("ends nothing when its call is stopped, its right lapses or its address chang
 		wakeParked: () => false,
 		sent: (message) => {
 			told.push(message.text);
-			setTimeout(() => stop.abort(), 10);
+			setTimeout(() => stop.abort(), 10); // any time: the end waits 60 s for its own words, so a stop after the message lands inside that wait
 		},
 		ownWords,
 		endProcess,

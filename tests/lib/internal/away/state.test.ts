@@ -208,7 +208,10 @@ describe("persistence", () => {
 			typedSince(new Date(Date.now() - 30_000).toISOString()),
 			"typing lowers a time to come",
 		).toBe(false);
-		expect(typedSince(new Date(line.getTime() - 1).toISOString())).toBe(true);
+		expect(
+			typedSince(new Date(line.getTime() - 1).toISOString()),
+			"typing seen since just before the line",
+		).toBe(true);
 	});
 
 	it("reads a kept time ahead of the clock as no line typed", () => {

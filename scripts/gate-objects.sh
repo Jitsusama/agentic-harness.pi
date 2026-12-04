@@ -1,7 +1,8 @@
 # shellcheck shell=bash
-# What both merge gates judge, read only from objects git hashed as they
-# came in. merge-gate.sh and host-gate.sh source it, and gate_objects sets
-# main_id and head_id, each found whole in gate_store.
+# What the merge gates judge, read only from objects git hashed as they
+# came in. merge-gate.sh, lent-check-gate.sh and host-gate.sh source it,
+# and gate_objects sets main_id and head_id, each found whole in
+# gate_store.
 #
 # Git never rehashes an object it reads, so a loose object a strict
 # session writes into the checkout's object folder under a commit's id
