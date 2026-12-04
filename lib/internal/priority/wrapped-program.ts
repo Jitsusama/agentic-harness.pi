@@ -242,7 +242,9 @@ function mayBeValue(before: string | undefined, wrapper: string): boolean {
  * leaves it where the shell stands (round 000001 on #2765, G). `here`
  * is where the shell stands and `home` its home, which a bwrap reads
  * its mounts against, from wherever an earlier wrapper moved it (round
- * 000001 on #2772, C).
+ * 000001 on #2772, C). A folder a wrapper inside a bwrap moves to is
+ * inside it, and so is read through its mounts too (round 000005 on
+ * #2775, E).
  */
 export function movedFolders(
 	words: readonly string[],
@@ -252,18 +254,30 @@ export function movedFolders(
 	const folders: string[] = [];
 	let standing: Standing | undefined =
 		here === undefined ? undefined : { folder: here };
+	let bwrap: { readonly at: number; readonly standing?: Standing } | undefined;
 	for (const [index, word] of words.entries()) {
 		const name = nameOf(word);
-		if (name === "bwrap")
+		if (name === "bwrap") {
 			folders.push(...bwrapFolder(words.slice(index + 1), standing, home));
+			bwrap = { at: index, ...(standing ? { standing } : {}) };
+		}
 		if (name === "chroot")
 			folders.push(...chrootFolder(words.slice(index + 1)));
 		for (const folder of foldersAt(word, words[index - 1], words[index + 1])) {
 			folders.push(folder);
+			if (bwrap)
+				folders.push(
+					...bwrapFolder(
+						[...words.slice(bwrap.at + 1, index), "--chdir", folder],
+						bwrap.standing,
+						home,
+					),
+				);
 			standing = standingAt(folder, standing, home);
 		}
 	}
-	return folders;
+	// bwrap's own --chdir is read as its folder and as a folder within it.
+	return [...new Set(folders)];
 }
 
 /**

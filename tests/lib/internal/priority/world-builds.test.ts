@@ -122,11 +122,19 @@ const NIX_NAMING_WORLD = [
 	"bwrap --bind /tmp/y /home/joel --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
 	'bwrap --overlay-src ~/world/trees/fix/src --tmp-overlay "$PWD" nix build .#x',
 	// Round 000005 on #2775: a sure World mount before one it can't read,
-	// a relative folder outside read from where bwrap was started, and an
-	// inside quoted in part.
+	// a relative folder outside read from where bwrap was started, and a
+	// wrapper inside bwrap moving into a World mount.
 	'bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y "$TMPDIR" nix build .#x',
 	"env -C /home/joel bwrap --bind world/trees/fix/src /home/joel nix build .#x",
-	'bwrap --bind ~/world/trees/fix/src "/home/joel/src"/core.nix nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src /src env -C /src nix build .#x",
+	// Round 000008 on #2776: a quoted inside with a space, which reaches
+	// the reader empty; a relative folder mounted from a folder in doubt;
+	// bwrap's HOME where no mount holds the caller's folder; and a
+	// relative inside, which bwrap reads from its root.
+	'bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y "/tmp/a b" nix build .#x',
+	'env -C "$T" bwrap --bind world/trees/fix/src "$PWD" nix build .#x',
+	"env -C /tmp bwrap --bind ~/world/trees/fix/src /home/joel nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src home/joel/src/core.nix nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 

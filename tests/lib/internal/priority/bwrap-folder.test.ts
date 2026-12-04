@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
 	bwrapFolder,
 	type Standing,
+	UNKNOWN_FOLDER,
 } from "../../../../lib/internal/priority/bwrap-folder.ts";
 
 const HOME = "/home/j";
@@ -85,6 +86,35 @@ describe("where a bwrap with no --chdir runs", () => {
 		).toEqual(["/w"]);
 	});
 
+	it("reads an inside left empty by its quotes as in doubt", () => {
+		expect(runsAt("--bind /w ''"), "a quoted word with a space").toEqual([
+			"/w",
+		]);
+	});
+
+	it("reads a relative inside from bwrap's root", () => {
+		expect(runsAt("--bind /w home/j/src/x")).toEqual(["/w"]);
+	});
+
+	it("runs in its HOME where no mount holds where it stands", () => {
+		const TMP: Standing = { folder: "/tmp/z" };
+		expect(runsAt("--bind /w /home/j", TMP), "the caller's HOME").toEqual([
+			"/w",
+		]);
+		expect(
+			runsAt("--setenv HOME /h --bind /w /h", TMP),
+			"a HOME bwrap sets",
+		).toEqual(["/w"]);
+		expect(
+			runsAt("--setenv HOME /h --bind /w /home/j", TMP),
+			"the caller's HOME once bwrap sets another",
+		).toEqual([]);
+	});
+
+	it("can't say where a relative folder outside is from a folder in doubt", () => {
+		expect(runsAt("--bind w /a", { doubt: true })).toEqual([UNKNOWN_FOLDER]);
+	});
+
 	it("moves nothing where no mount holds it", () => {
 		expect(runsAt("--bind /w /elsewhere")).toEqual([]);
 		expect(runsAt("--ro-bind /w /home/j/src/xy")).toEqual([]);
@@ -97,6 +127,12 @@ describe("where a bwrap with --chdir runs", () => {
 		expect(runsAt("--bind /w/x /src --chdir /src/a")).toEqual(["/w/x/a"]);
 		expect(runsAt("--bind /w/x /src/ --chdir /src/a")).toEqual(["/w/x/a"]);
 		expect(runsAt('--bind /w "$PWD" --chdir "$PWD"')).toEqual(["/w"]);
+	});
+
+	it("reads a relative --chdir from bwrap's root", () => {
+		expect(runsAt("--bind /w /home/j/src --chdir home/j/src/a")).toEqual([
+			"/w/a",
+		]);
 	});
 
 	it("leaves a folder no mount holds to the option itself", () => {

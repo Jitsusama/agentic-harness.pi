@@ -9,6 +9,7 @@
 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { UNKNOWN_FOLDER } from "./bwrap-folder.ts";
 import { devEnvOf, NAMED_ELSEWHERE } from "./dev-envs.ts";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { programsRun } from "./programs-run.ts";
@@ -152,10 +153,14 @@ function worldBuildWithin(
 					// `cd` is (round 000001 on #2765, E); any other word naming World
 					// moves nothing (G). One only the shell can work out moves it
 					// there where it names World by home or by path (round 000015 on
-					// #2768, B). A bwrap with no `--chdir` keeps where it stands.
+					// #2768, B). A bwrap with no `--chdir` keeps where it stands. A
+					// relative folder a bwrap mounts from a folder in doubt may be
+					// anywhere, World too (round 000008 on #2776, C).
 					const moved = movedFolders(before, here, where.home).some(
 						(folder) =>
-							inWorld(movedTo(here, folder, where.home)) || namesWorld(folder),
+							folder === UNKNOWN_FOLDER ||
+							inWorld(movedTo(here, folder, where.home)) ||
+							namesWorld(folder),
 					);
 					return { words, moved };
 				});

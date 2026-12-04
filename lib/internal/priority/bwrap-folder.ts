@@ -56,6 +56,16 @@ const CALLERS_FOLDER = /^(["']?)(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)\1$/;
 /** A word that names the caller's folder some other way, as `"$PWD"/` or `$(pwd -P)`. */
 const NAMES_CALLERS = /\$\{?PWD\b|\bpwd\b|^~\+/;
 
+/**
+ * What bwrap gives as a folder outside where the shell's folder is in
+ * doubt and the folder is relative: one only the shell could name, which
+ * the refusal reads as in World (round 000008 on #2776, C).
+ */
+export const UNKNOWN_FOLDER = "<a folder only the shell can name>";
+
+/** bwrap's own root, which it reads a relative inside and `--chdir` from. */
+const ROOT: Standing = { folder: "/" };
+
 /** A mount: the folders outside it shows at one folder inside. */
 interface Mount {
 	readonly outsides: readonly string[];
@@ -73,26 +83,70 @@ interface Mount {
  * holding it, since over-refusing is the safe way to fail (round 000001
  * on #2772, A and C). Such a mount never ends the walk: the mounts
  * before it are read too, down to the last one that surely holds it, and
- * every folder they show is given (round 000005 on #2775, A). A relative
- * folder outside is read from where bwrap was started (C).
+ * every folder they show is given (round 000005 on #2775, A).
+ *
+ * bwrap 0.13.1, run on optimus on 4 December, reads a relative folder
+ * outside from where it was started (round 000005 on #2775, C), and a
+ * relative inside or `--chdir` from its own root. With no `--chdir` and
+ * no mount surely holding where it was started, it runs in its `HOME`,
+ * or at its root where that isn't there, so the mounts holding its
+ * `HOME` are read too (round 000008 on #2776, D).
  */
 export function bwrapFolder(
 	words: readonly string[],
 	standing: Standing | undefined,
 	home: string | undefined,
 ): readonly string[] {
-	const said = words.includes("--chdir")
-		? words[words.lastIndexOf("--chdir") + 1]
-		: undefined;
-	const at = said === undefined ? standing : standingAt(said, standing, home);
-	const outside = (folder: string): string => outsideFrom(folder, standing);
+	const said = lastAfter(words, ["--chdir"]);
+	const walk = {
+		mounts: [...mountsOf(words)].reverse(),
+		standing,
+		home,
+	};
+	// A `--chdir` no mount holds runs there, which reading the option as
+	// any wrapper's folder option already gives.
+	if (said !== undefined)
+		return throughMounts(walk, standingAt(said, standing, home, ROOT)).folders;
+	const here = throughMounts(walk, standing, true);
+	const homeInside = lastAfter(words, ["--setenv", "HOME"]) ?? home;
+	if (here.sure || homeInside === undefined) return here.folders;
+	const there = throughMounts(
+		walk,
+		standingAt(homeInside, standing, home, ROOT),
+	);
+	return [...new Set([...here.folders, ...there.folders])];
+}
+
+/** What a walk over bwrap's mounts reads them against. */
+interface Walk {
+	/** The mounts, last first. */
+	readonly mounts: readonly Mount[];
+	/** Where bwrap was started. */
+	readonly standing: Standing | undefined;
+	readonly home: string | undefined;
+}
+
+/**
+ * The folders outside that `at`, inside, may be: those of each mount in
+ * doubt, down to the last mount that surely holds it, and whether one
+ * did. A mount onto the caller's folder holds it wherever that is, when
+ * `callers` says `at` is the caller's own folder.
+ */
+function throughMounts(
+	walk: Walk,
+	at: Standing | undefined,
+	callers = false,
+): { readonly folders: readonly string[]; readonly sure: boolean } {
+	const outside = (folder: string): string =>
+		outsideFrom(folder, walk.standing);
 	const mayHold: string[] = [];
-	for (const mount of [...mountsOf(words)].reverse()) {
-		// A mount onto the caller's folder holds where a bwrap with no
-		// `--chdir` runs, wherever that is.
-		if (said === undefined && CALLERS_FOLDER.test(mount.inside))
-			return [...mayHold, ...mount.outsides.map(outside)];
-		const inside = standingAt(mount.inside, standing, home);
+	for (const mount of walk.mounts) {
+		if (callers && CALLERS_FOLDER.test(mount.inside))
+			return {
+				folders: [...mayHold, ...mount.outsides.map(outside)],
+				sure: true,
+			};
+		const inside = standingAt(mount.inside, walk.standing, walk.home, ROOT);
 		if (inside === undefined || at === undefined) continue;
 		if ("doubt" in inside || "doubt" in at) {
 			mayHold.push(...mount.outsides.map(outside));
@@ -100,25 +154,39 @@ export function bwrapFolder(
 		}
 		const rest = within(inside.folder, at.folder);
 		if (rest !== undefined)
-			return [
-				...mayHold,
-				...mount.outsides.map((folder) => `${outside(folder)}${rest}`),
-			];
+			return {
+				folders: [
+					...mayHold,
+					...mount.outsides.map((folder) => `${outside(folder)}${rest}`),
+				],
+				sure: true,
+			};
 	}
-	// A `--chdir` no mount holds runs there, which reading the option as
-	// any wrapper's folder option already gives.
-	return mayHold;
+	return { folders: mayHold, sure: false };
+}
+
+/** The word after the last run of `option`'s words, if any. */
+function lastAfter(
+	words: readonly string[],
+	option: readonly string[],
+): string | undefined {
+	for (let index = words.length - option.length - 1; index >= 0; index--) {
+		if (option.every((word, at) => words[index + at] === word))
+			return words[index + option.length];
+	}
+	return undefined;
 }
 
 /**
  * A folder outside as bwrap, started at `standing`, opens it: a relative
- * one from there, and as it is written where that is in doubt, for the
- * refusal to judge by its words.
+ * one from there, and one only the shell can name where that is in
+ * doubt.
  */
 function outsideFrom(folder: string, standing: Standing | undefined): string {
-	if (standing === undefined || "doubt" in standing) return folder;
+	if (standing === undefined) return folder;
 	const bare = folder.replace(/^(["'])(.*)\1$/, "$2");
 	if (/^[/~$`]/.test(bare)) return folder;
+	if ("doubt" in standing) return UNKNOWN_FOLDER;
 	return posix.resolve(standing.folder, bare);
 }
 
@@ -144,17 +212,21 @@ function mountsOf(words: readonly string[]): readonly Mount[] {
 }
 
 /**
- * The folder `word` names from `standing`, with `~` and `$HOME` read
- * from `home` and trailing slashes dropped; in doubt where the shell
- * alone could say, as `"$PWD"/` and `~/$T` leave it.
+ * The folder `word` names, a relative one from `from` and the caller's
+ * own as `standing`, with `~` and `$HOME` read from `home` and trailing
+ * slashes dropped; in doubt where the shell alone could say, as `"$PWD"/`
+ * and `~/$T` leave it, and where nothing is left once unquoted, as a
+ * quoted word with a space in it reaches here (round 000008 on #2776, B).
  */
 export function standingAt(
 	word: string,
 	standing: Standing | undefined,
 	home: string | undefined,
+	from: Standing | undefined = standing,
 ): Standing | undefined {
 	const bare = word.replace(/^(["'])(.*)\1$/, "$2");
 	if (CALLERS_FOLDER.test(word)) return standing ?? { doubt: true };
+	if (bare === "") return { doubt: true };
 	const homed =
 		home === undefined
 			? bare
@@ -164,9 +236,9 @@ export function standingAt(
 	if (NAMES_CALLERS.test(homed) || /[$`~"']/.test(homed))
 		return { doubt: true };
 	if (homed.startsWith("/")) return { folder: posix.resolve(homed) };
-	if (standing === undefined) return undefined;
-	if ("doubt" in standing) return standing;
-	return { folder: posix.resolve(standing.folder, homed) };
+	if (from === undefined) return undefined;
+	if ("doubt" in from) return from;
+	return { folder: posix.resolve(from.folder, homed) };
 }
 
 /**
