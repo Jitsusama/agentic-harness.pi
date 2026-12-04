@@ -152,9 +152,10 @@ describe("a command that may reach a cloud's production", () => {
 	// The round on #2730, A: the guard keeps a command's words whole for
 	// its first call, so a bare cloud word after another program made
 	// that program's own text read as the call's.
-	// The door refuses the first nine for their program, which is on
-	// no list (room-ask-command.test.ts), before this is asked; the
-	// last two are a listed program's, which the door hands it.
+	// The door refuses the first nine before this is asked, eight for
+	// their program, which is on no list, and `./curl` for its path
+	// (room-ask-command.test.ts); the last two are a listed program's,
+	// which the door hands it.
 	it.each([
 		[["python3", "-c", "delete('prod-project')", "curl"]],
 		[["python3", "-c", "delete('prod-project')", "kubectl", "get", "pods"]],
@@ -183,7 +184,7 @@ describe("a command that may reach a cloud's production", () => {
 		[["gh", "issue", "comment", "1", "--body=prod-project", "curl"]],
 		[["sh", "-c", "gh issue comment 1 --body=prod-project curl"]],
 	])(
-		"is refused where %j names a production project in another program's words, a cloud word after them",
+		"is refused where %j names a production project in words that are no call of a cloud program's",
 		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBe(
 				"its command names a production project outside any call that can be read",

@@ -16,9 +16,10 @@
  * Two things are still said ahead of the list's words (HBZALA's
  * ruling of 4 December): a change to production the guard itself
  * finds, so a room that tried a production write is told so, and a
- * shell handed anything but one plain command, or a word with more
- * for it to fill in than the secret, since a shell is on no list and
- * is let by for the program its one plain command runs.
+ * shell handed anything but one plain command, a word with more for
+ * it to fill in than the secret, or the secret joined to a letter,
+ * since a shell is on no list and is let by for the program its one
+ * plain command runs.
  *
  * A program on no list is counted whichever of those words are said
  * (room-ask-unlisted.ts), so the list may grow by what rooms asked
@@ -28,7 +29,8 @@
  * the line of a shell read here counts its program where it is read
  * as one plain command, and nothing where it is not: an operator, a
  * variable set, the secret outside double quotes or run as the
- * program, a word the shell keeps for itself (the rounds on #2815).
+ * program, a word the shell keeps for itself, `echo` and `printf`
+ * among them, which bare are counted (the rounds on #2815).
  */
 
 import type { CloudJudgement } from "../../core/internal/guardian/production-cloud-gate.ts";
@@ -43,7 +45,8 @@ export interface Unseen {
 	 * The program it was refused for, where that is on no list of
 	 * those a room may ask for, whichever words the refusal says.
 	 * sh, bash and dash are none, nor is a line of theirs that is
-	 * not read as one plain command.
+	 * not read as one plain command of a program written out: a word
+	 * the shell keeps for itself (`exec`, `echo`) is none.
 	 */
 	readonly unlisted?: string;
 }

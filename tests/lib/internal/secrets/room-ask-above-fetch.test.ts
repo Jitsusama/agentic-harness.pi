@@ -52,9 +52,9 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "--upload-file", "policy.json", FOLDER]],
 		// A body sent by GET is more than a read all the same.
 		[["curl", "-X", "GET", "-d", "{}", FOLDER]],
-		// `--get` puts data in the address; a form is still sent.
+		// `--get` with no data to put in the address: a form is still
+		// sent. With data, room-ask-above-get.test.ts holds the words.
 		[["curl", "-G", "-F", "a=b", FOLDER]],
-		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
 	])("is refused where %j sends more than a read to a folder", (call) => {
 		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
 	});
@@ -361,6 +361,11 @@ describe("what a room may have a fetching program send above the project", () =>
 		[`${RESOURCES}/folders`],
 		[`${RESOURCES}/projects?parent=organizations/1`],
 		[`${RESOURCES}/projects?x=1&parent=folders%2F1`],
+		// A lone dot is taken out before the address is sent, so it
+		// names no project and what follows the path is read.
+		[`${RESOURCES}/projects/.?parent=organizations/1`],
+		[`${RESOURCES}/projects/%2e?parent=folders/1`],
+		[`${RESOURCES}/projects/./?parent=organizations/1`],
 		// Read as the server reads it: a letter by its number, any case.
 		[`${RESOURCES}/%6frganizations/1:setIamPolicy`],
 		[`${RESOURCES}/ORGANIZATIONS/1:setIamPolicy`],

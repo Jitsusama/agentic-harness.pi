@@ -3,8 +3,9 @@
  * it, for the names the words are searched for (room-ask-production.ts).
  *
  * A name need not be written to be said. A shell makes
- * `prod-{project,x}` into `prod-project` and one more word; curl makes an address's `{a,b}` and `[a-c]` into
- * each address in turn, with no shell at all. Whether anything reads a
+ * `prod-{project,x}` into `prod-project` and one more word; curl
+ * makes an address's `{a,b}` and `[a-c]` into each address in turn,
+ * with no shell at all. Whether anything reads a
  * word so is the program's to say (git's alias, tmux and make each
  * hand a word to a shell), so every word is read as though something
  * did: what it could be made into is worked out here, and searched as
@@ -14,10 +15,11 @@
  * (room-ask-programs.ts), and a shell is handed only a line that
  * holds no list or pattern outside quotes, and curl is given a brace
  * or a bracket in an address only with `--globoff`, which sends the
- * word as written (room-ask-sends.ts). Two things a room may ask for
- * still make a word into others: the shell of a pod, handed the words
- * after `kubectl exec --`, and curl, which takes a list for the files
- * `-T` sends. So a project's name is sought in what a word could be
+ * word as written (room-ask-sends.ts). Some of what a room may ask
+ * for still makes a word into others: the shell of a pod, handed the
+ * words after `kubectl exec --`, curl, which takes a list for the
+ * files `-T` sends, and the tools for storage, which read a pattern
+ * in an object's name. So a project's name is sought in what a word could be
  * made into, and elsewhere all the same: a name shown to Joel in
  * pieces is not put to him.
  *

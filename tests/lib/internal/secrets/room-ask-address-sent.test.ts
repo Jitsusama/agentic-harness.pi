@@ -3,8 +3,11 @@
  * address its command shows, and no other: curl is given no list or
  * range to make addresses of and no file's name to add to one, no
  * program a tab to take out of one or a space off its end, and curl
- * no data it joins into a name the command doesn't hold (the rounds on #2808
- * and HBZALA's measures on curl 8.23).
+ * no data it joins into a name the command doesn't hold (the rounds
+ * on #2808 and HBZALA's measures on curl 8.23), httpie no word after its
+ * address that reads as the address does (measured on httpie 3.2.4),
+ * and wget no name before its host that holds a line's end (measured
+ * on wget 1.25.0).
  */
 
 import { describe, expect, it } from "vitest";
@@ -218,5 +221,71 @@ describe("the address a room's fetching program sends to", () => {
 				"s",
 			),
 		);
+	});
+
+	// The program named https takes a word with no scheme for its
+	// address, so `Host:a@host.example` is one: a name and a password
+	// before the host. Written again after it, the word is a header,
+	// and httpie sent `Host: evil.example@real.example.com`. A word
+	// is told from the address by its place, not by how it reads.
+	it.each([
+		[
+			"Host:evil.example@real.example.com",
+			"its command gives https a Host header (Host:evil.example@real.example.com), so its address doesn't say which server is asked; a room's ask names its server in the address and its headers in the command",
+		],
+		[
+			"X-HTTP-Method-Override:DELETE@real.example.com",
+			"its command gives https a header that asks for another method (X-HTTP-Method-Override:DELETE@real.example.com), which a server may go by whatever method is sent; a room's ask names its method where https takes one, and asks for no other",
+		],
+		[
+			"_method==DELETE@real.example.com",
+			"its command gives https a word that asks for another method (_method==DELETE@real.example.com), which a server may go by whatever method is sent; a room's ask names its method where https takes one, and asks for no other",
+		],
+	])("reads %j after an address that reads the same", (word, why) => {
+		const call = ["https", "GET", word, word, "--ignore-netrc"];
+		expect(notAsked(call)?.why).toBe(why);
+		expect(notAsked(["https", word, word, "--ignore-netrc"])?.why).toBe(why);
+	});
+
+	it.each([
+		// The address alone is no header: it is where the call goes.
+		[["https", "GET", "Host:evil.example@real.example.com", "--ignore-netrc"]],
+		// A header that names no server and asks for no method.
+		[
+			[
+				"https",
+				"GET",
+				"accept:a@real.example.com",
+				"accept:a@real.example.com",
+				"--ignore-netrc",
+			],
+		],
+	])("lets %j by, whose words after the address send none", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// wget reads each %XX of the name before the host as its letter
+	// and signs in with it as written where a server asks for a
+	// digest: `https://a%0AX-Evil@host/` sent X-Evil at the start of a
+	// line of its own. A password is sent as a sum of its letters,
+	// and curl sends neither as written.
+	it.each([
+		["https://a%0AX-Evil%3A%201@example.com/x"],
+		["https://a%0dX@example.com/x"],
+		["https://a%0aX:pw@example.com/x"],
+	])("refuses wget an address whose name holds a line's end: %s", (address) => {
+		expect(notAsked(["wget", ...NETRC, address])?.why).toBe(
+			`its command gives wget a line's end in the name before an address's host (${address}), which wget sends as written where a server asks it to sign in by a digest, a header the command doesn't name; a room's ask names its server in the address and its headers in the command`,
+		);
+	});
+
+	it.each([
+		[["wget", ...NETRC, "https://a:b%0AX@example.com/x"]],
+		[["wget", ...NETRC, "https://a@example.com/x%0Ay"]],
+		[["wget", ...NETRC, "--password=a\nX: 1", "https://example.com/x"]],
+		[["wget", ...NETRC, "--http-password=a\nX: 1", "https://example.com/x"]],
+		[["curl", "https://a%0AX@example.com/x"]],
+	])("lets %j by, which sends no line the command doesn't name", (call) => {
+		expect(notAsked(call)).toBeUndefined();
 	});
 });

@@ -61,10 +61,12 @@ whatever else it is, and a program on no list is counted. Two things
 are said ahead of the list's words: a change to a production project
 that the production-cloud guard itself finds, so a room that tried
 one is told so, and a shell handed anything but one plain command,
-or a word with more for it to fill in than the secret. sh, bash and
-dash, which a room wraps a call in, are counted never: the line of
-one is counted for its program where it is read as one plain
-command, and for none where it is not. The count names any other
+a word with more for it to fill in than the secret, or the secret
+joined to a letter. sh, bash and dash, which a room wraps a call in,
+are counted never: the line of one is counted for its program where
+it is read as one plain command of a program written out, and for
+none where it is not, a word the shell keeps for itself (`exec`,
+`echo`) among them. The count names any other
 shell, `env`, `timeout` and other programs that run their words,
 which stay off the list all the same: such a call is written bare.
 What a command would do to production
@@ -114,8 +116,8 @@ every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
   `nix-shell`) and `env` are on no list, so each refuses the ask
   as the command's program; so nothing runs before a call to set it
   a home, a path or a program, and no second call rides with it.
-- In a cloud program's call an option holds its own value (`--project=x`), is one
-  the guard knows to take none (`-A`, `--quiet`), or is the call's
+- In a cloud program's call an option holds its own value
+  (`--project=x`), is one the guard knows to take none (`-A`, `--quiet`), or is the call's
   last word, since the guard and the program may each take the word
   after it differently. curl and wget, whose options the guard reads
   itself, are written as they always are.
@@ -190,7 +192,11 @@ a billing account before it names a project, to the rules compute
 keeps for one, to the service that keeps an organization's groups,
 or to its people and groups by their path on any of Google's hosts
 but those that keep objects, a POST that reads who may reach a
-thing aside; what the body of such a call names is not read) or names
+thing aside; what a program puts in the address is read as part of
+it, curl's `--get` data and a `name==value` word of httpie's or xh's,
+and such a write is refused where that is read from a file and what
+follows the address's path is read at all; what the body of such a
+call names is not read) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
@@ -219,11 +225,17 @@ holds for its host, or for any host. None is given a `Host` header,
 which a server may go by whatever host the address names, and none
 asks for another method than the one it sends, by a header, a name
 in the address or data put there, which Google's calls go by on a
-read. curl reads no header from a file. An address holds no line's
+read. httpie's and xh's words after the address are read by their
+place: the program named `https` takes `Host:a@host.example` for an
+address, and sends the same word after it as a header. curl reads no
+header from a file. An address holds no line's
 end, no tab and no space at an end, and for curl and wget a header's
 value holds no line's end and a method is one plain word, since each
-is sent as written. curl is given no list or range in an address (`{a,b}`,
-`[1-3]`), of which it makes addresses the command doesn't show,
+is sent as written. The name wget signs in with holds none either,
+given by an option or before the host in its address, since wget
+writes it into its answer to a server that asks for a digest; its
+password is never sent as written. curl is given no list or range
+in an address (`{a,b}`, `[1-3]`), of which it makes addresses the command doesn't show,
 unless `--globoff` has it send the word as written, and sends no
 file with `-T` to an address with no name at its end, to which it
 may add the file's. kubectl's `-f`, helm's chart and `--repo`, and

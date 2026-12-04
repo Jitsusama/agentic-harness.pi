@@ -352,8 +352,8 @@ export function readsALine(program: string): boolean {
 /**
  * Why the line a command hands a shell read here can't be read as one
  * plain command, or holds more for a shell to fill in than the
- * secret, or nothing where neither is so or the command is no such
- * shell.
+ * secret, or joins the secret to a letter, or nothing where none is
+ * so or the command is no such shell.
  */
 export function lineUnread(
 	argv: readonly string[],
@@ -366,7 +366,9 @@ export function lineUnread(
  * The words of the command's one call: its own, or those of the one
  * plain command a shell read here is handed. A command that hands a
  * shell anything else answers its own words here, so the list refuses
- * it for the shell, and the door says why its line is unread
+ * it for the shell, and one whose line starts with no program written
+ * out (`exec`, a variable set) is refused for that word; either way
+ * the door says why its line is unread
  * (`lineUnread`, room-ask-command.ts).
  */
 export function oneCall(

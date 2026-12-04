@@ -3,8 +3,8 @@
  * Joel sees it, where a shell would make more of its words than is
  * written: where a word holds more to fill in than the secret, where a
  * shell is anything but the command itself handed one plain command,
- * and where the call writes an option that may take the word after it. Each is a
- * way for what runs to differ from what the production-cloud guard
+ * and where the call writes an option that may take the word after
+ * it. Each is a way for what runs to differ from what the production-cloud guard
  * read.
  */
 
