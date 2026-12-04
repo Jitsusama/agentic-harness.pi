@@ -15,8 +15,9 @@
  * a version, behind a dash, or inside another program's text), a
  * production project named past quotes, backslashes or capitals, one
  * named plainly anywhere but among the words given to a cloud program
- * its command starts with, and a curl that takes its options from a
- * file. None reads
+ * its command starts with, and a curl or wget that takes what it does
+ * from where the guard doesn't read it: a file, a variable or an
+ * option's name cut short. None reads
  * through what a shell would build as it runs: a call naming production
  * may hold the secret's own variable, which is what an ask is for, so a
  * `$` in one can't be refused, and `curl $M` is a read to the guard
@@ -25,6 +26,7 @@
 
 import { readFileSync } from "node:fs";
 import {
+	type CloudCallFound,
 	type CloudJudgement,
 	cloudCallsFound,
 	cloudProgramsRun,
@@ -98,12 +100,17 @@ const READ_PAST = /['"`\\]/;
  * A word as read past quotes, backticks and backslashes and in lower
  * case, each character with where it stood. One character each, so a
  * place in the text read is a place here; what isn't plain ASCII is
- * part of no name, and reads as a space.
+ * part of no name, and reads as a space. A line's end after a
+ * backslash is read past with it, as a shell joins the two lines:
+ * until 4 December it stayed, so a name broken across lines in a
+ * script for `sh -c` was found by nothing (the round on #2736, C).
  */
 function readPast(text: string): { char: string; from: number }[] {
 	const read: { char: string; from: number }[] = [];
-	for (const [from, char] of [...text].entries()) {
+	const chars = [...text];
+	for (const [from, char] of chars.entries()) {
 		if (READ_PAST.test(char)) continue;
+		if (char === "\n" && chars[from - 1] === "\\") continue;
 		const plain = char.length === 1 && char < "\u0080";
 		read.push({ char: plain ? char.toLowerCase() : " ", from });
 	}
@@ -253,19 +260,60 @@ function projectNamings(
 	return namings;
 }
 
+/** The tools that run images, which the guard reads as one kind. */
+const IMAGE_TOOLS: ReadonlySet<string> = new Set([
+	"docker",
+	"podman",
+	"nerdctl",
+	"buildah",
+]);
+
+/**
+ * What an image tool does with a registry and nothing else, said as
+ * its first word: the rest of its words are then its own to read.
+ */
+const REGISTRY_VERBS: ReadonlySet<string> = new Set([
+	"pull",
+	"push",
+	"tag",
+	"images",
+	"manifest",
+	"inspect",
+	"login",
+	"logout",
+	"search",
+]);
+
+/**
+ * Whether a call's words are its program's own to read. An image
+ * tool's are only where its first word is a registry's verb: after
+ * `run`, `exec`, `build` or an option of its own, the words are a
+ * program's the image holds, and the guard takes any image tool's call
+ * but a push for a read, so a project named among them was read by
+ * nothing (the round on #2736, A).
+ */
+function readsItsWords(call: CloudCallFound): boolean {
+	return (
+		!IMAGE_TOOLS.has(call.program) || REGISTRY_VERBS.has(call.words[0] ?? "")
+	);
+}
+
 /**
  * The words given to each cloud program its command starts with, named
- * bare: the calls a shell is sure to make as the guard read them. A
- * cloud program named later in a command is read by the guard as a
- * call too, so that what it would do is judged, but the command's
- * first word may hand it on as no more than a word, as
- * `python3 -c "..." curl` hands `curl` to the script; and one run by
- * a path is whatever file lies there.
+ * bare, that are the program's own to read: the calls a shell is sure
+ * to make as the guard read them. A cloud program named later in a
+ * command is read by the guard as a call too, so that what it would do
+ * is judged, but the command's first word may hand it on as no more
+ * than a word, as `python3 -c "..." curl` hands `curl` to the
+ * script; and one run by a path is whatever file lies there.
  */
 function wordsGiven(argv: readonly string[]): string {
 	return JSON.stringify(
 		cloudCallsFound(commandOf(argv))
-			.filter((call) => call.starts && call.named === call.program)
+			.filter(
+				(call) =>
+					call.starts && call.named === call.program && readsItsWords(call),
+			)
 			.map((call) => call.words),
 	);
 }
@@ -295,21 +343,116 @@ function projectUnread(
 	return namings.some((naming) => wordsGiven(without(argv, naming)) === given);
 }
 
-/** A word of curl's that has it read its options from a file. */
-const CURL_CONFIG = /^(-[A-Za-z0-9#:]*K|--config(=.*)?$)/;
+/** How a program that fetches is told what to do where the guard doesn't read. */
+interface Fetches {
+	/** A short option that names a file of its options, in a cluster. */
+	readonly file?: RegExp;
+	/** Long options that name such a file. */
+	readonly files: readonly string[];
+	/** Long options that make its words from variables, or run a setting. */
+	readonly made: RegExp;
+	/** A short option that does, in a cluster. */
+	readonly makes?: RegExp;
+	/**
+	 * The long options the guard reads by name, and those above: one of
+	 * these cut short is still the option to the program, and nothing to
+	 * the guard.
+	 */
+	readonly whole: readonly string[];
+}
 
 /**
- * Whether a curl the guard reads takes its options from a file. The
- * guard reads a curl's method and address from its words, and a config
- * file can set both, so what such a call would do can't be read (the
- * round on #2730, F).
+ * curl and wget, the two the guard reads a method and an address from
+ * by their words. curl's short options before `K` in a cluster take no
+ * value; wget's that take one end the cluster, so its `e` is looked
+ * for only before them.
  */
-function curlConfigured(argv: readonly string[]): boolean {
-	return cloudCallsFound(commandOf(argv)).some(
-		(call) =>
-			call.program === "curl" &&
-			call.words.some((word) => CURL_CONFIG.test(word)),
+const FETCHES: Readonly<Record<string, Fetches>> = {
+	curl: {
+		file: /^-[A-Za-z0-9#:]*K/,
+		files: ["config"],
+		made: /^(variable$|expand-)/,
+		whole: [
+			"config",
+			"variable",
+			"request",
+			"data",
+			"json",
+			"form",
+			"upload-file",
+			"get",
+		],
+	},
+	wget: {
+		files: ["config"],
+		made: /^execute$/,
+		makes: /^-[^-aABDIilOoPQRTtUwXe]*e/,
+		whole: [
+			"config",
+			"execute",
+			"method",
+			"post-data",
+			"post-file",
+			"body-data",
+			"body-file",
+		],
+	},
+};
+
+/** A word that sets where curl or wget looks for a file of its options. */
+const SETS_OPTIONS_HOME =
+	/(^|[^A-Za-z0-9_])(CURL_HOME|XDG_CONFIG_HOME|HOME|WGETRC)=/;
+
+/**
+ * Why what a curl or wget the guard reads would do can't be read from
+ * its words, or nothing where it can. The guard reads a method and an
+ * address from the words, so it reads nothing of one that takes its
+ * options from a file (the round on #2730, F), by `-K` or `--config`
+ * or from the home its command sets for it (`CURL_HOME`,
+ * `XDG_CONFIG_HOME`, `HOME`, `WGETRC`), that makes them from
+ * variables (curl's `--variable` and `--expand-`) or runs a line of
+ * its settings (wget's `-e`), or that is told a method or a body by an
+ * option's name cut short, which either program may take for the whole
+ * name (the round on #2736, B).
+ */
+function fetchUnread(argv: readonly string[]): string | undefined {
+	const calls = cloudCallsFound(commandOf(argv)).filter(
+		(call) => FETCHES[call.program] !== undefined,
 	);
+	const first = calls[0];
+	if (first && argv.some((word) => SETS_OPTIONS_HOME.test(word))) {
+		return `its command has ${first.program} take its options from a file`;
+	}
+	for (const call of calls) {
+		const fetches = FETCHES[call.program];
+		if (!fetches) continue;
+		for (const word of call.words) {
+			const long = /^--([^=]+)/.exec(word)?.[1];
+			if (long === undefined) {
+				if (fetches.file?.test(word)) {
+					return `its command has ${call.program} take its options from a file`;
+				}
+				if (fetches.makes?.test(word)) {
+					return `its command has ${call.program} run a line of its settings`;
+				}
+				continue;
+			}
+			if (fetches.files.includes(long)) {
+				return `its command has ${call.program} take its options from a file`;
+			}
+			if (fetches.made.test(long)) {
+				return call.program === "curl"
+					? "its command has curl make its options from variables"
+					: `its command has ${call.program} run a line of its settings`;
+			}
+			if (
+				fetches.whole.some((name) => name !== long && name.startsWith(long))
+			) {
+				return `its command cuts an option of ${call.program}'s short`;
+			}
+		}
+	}
+	return undefined;
 }
 
 /**
@@ -323,8 +466,8 @@ function curlConfigured(argv: readonly string[]): boolean {
  * quotes, backslashes or capitals, wherever else it is named plainly
  * (the round on #2730, E), one named plainly anywhere but among the
  * words given to a cloud program its command starts with, and a curl
- * that takes its options from a file. A read, and a call that reaches
- * no production project, are let through.
+ * or wget told what to do where the guard doesn't read it. A read, and
+ * a call that reaches no production project, are let through.
  */
 export function reachesProduction(
 	argv: readonly string[],
@@ -335,9 +478,8 @@ export function reachesProduction(
 	if (tool) {
 		return `its command names ${tool} where what it would do can't be read`;
 	}
-	if (curlConfigured(argv)) {
-		return "its command has curl take its options from a file, so what it would do can't be read";
-	}
+	const unread = fetchUnread(argv);
+	if (unread) return `${unread}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
 	if (namings.some((naming) => !naming.plain)) {
 		return "its command names a production project past quotes or capitals";
