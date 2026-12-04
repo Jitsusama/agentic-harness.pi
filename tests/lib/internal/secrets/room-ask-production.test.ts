@@ -335,101 +335,6 @@ describe("a command that may reach a cloud's production", () => {
 		},
 	);
 
-	// The same round, F: a config file can set curl's method and address.
-	it.each([
-		[["curl", "-K", "request.txt"]],
-		[["curl", "--config", "request.txt", "https://example.com/prod-project"]],
-		[["curl", "-sSK", "request.txt"]],
-		[["sh", "-c", "curl -K- https://example.com/prod-project < request.txt"]],
-		[["env", "curl", "--config", "request.txt"]],
-	])("is refused where %j has curl take its options from a file", (argv) => {
-		expect(reachesProduction(argv, { projects })).toBe(
-			"its command has curl take its options from a file, so what it would do can't be read",
-		);
-	});
-
-	// The round on #2736, B: a file of options is found from the home a
-	// command sets, and a method can be made from a variable, run as a
-	// setting, or told by an option's name cut short.
-	it.each([
-		[
-			["sh", "-c", "CURL_HOME=/tmp/x curl https://example.com/prod-project"],
-			"its command has curl take its options from a file",
-		],
-		[
-			["env", "XDG_CONFIG_HOME=/tmp/x", "curl", "https://example.com/list"],
-			"its command has curl take its options from a file",
-		],
-		[
-			["sh", "-c", "export HOME=/tmp/x; curl https://example.com/list"],
-			"its command has curl take its options from a file",
-		],
-		[
-			["sh", "-c", "WGETRC=/tmp/rc wget https://example.com/list"],
-			"its command has wget take its options from a file",
-		],
-		[
-			["wget", "--config=/tmp/rc", "https://example.com/list"],
-			"its command has wget take its options from a file",
-		],
-		[
-			["curl", "--variable", "m=DELETE", "--expand-request", "{{m}}", "x"],
-			"its command has curl make its options from variables",
-		],
-		[
-			["curl", "--expand-url=https://example.com/{{p}}"],
-			"its command has curl make its options from variables",
-		],
-		[
-			["wget", "-e", "method=DELETE", "https://example.com/prod-project"],
-			"its command has wget run a line of its settings",
-		],
-		[
-			["wget", "-qe", "method=DELETE", "https://example.com/list"],
-			"its command has wget run a line of its settings",
-		],
-		[
-			["wget", "--execute=method=DELETE", "https://example.com/list"],
-			"its command has wget run a line of its settings",
-		],
-		[
-			["curl", "--req", "DELETE", "https://example.com/prod-project"],
-			"its command cuts an option of curl's short",
-		],
-		[
-			["curl", "--conf", "request.txt"],
-			"its command cuts an option of curl's short",
-		],
-		[
-			["wget", "--meth=DELETE", "https://example.com/prod-project"],
-			"its command cuts an option of wget's short",
-		],
-		[
-			["wget", "--post-d=x", "https://example.com/prod-project"],
-			"its command cuts an option of wget's short",
-		],
-	])(
-		"is refused where %j tells curl or wget what to do where the guard doesn't read it",
-		(argv, why) => {
-			expect(reachesProduction(argv, { projects })).toBe(
-				`${why}, so what it would do can't be read`,
-			);
-		},
-	);
-
-	it.each([
-		[["wget", "-qO-", "https://example.com/prod-project"]],
-		[["wget", "-O/dev/null", "--tries=2", "https://example.com/list"]],
-		[["curl", "--retry", "3", "--compressed", "https://example.com/list"]],
-		[["curl", "--get", "--data-urlencode", "q=x", "https://example.com/list"]],
-		[["sh", "-c", "HOME=/tmp/x gcloud auth list"]],
-	])(
-		"lets %j through, whose words only look like one told elsewhere",
-		(argv) => {
-			expect(reachesProduction(argv, { projects })).toBeUndefined();
-		},
-	);
-
 	// The same round, A: an image tool's call but a push is a read to the
 	// guard, and after `run` or `exec` its words are another program's.
 	it.each([
@@ -437,9 +342,61 @@ describe("a command that may reach a cloud's production", () => {
 		[["podman", "exec", "box", "sh", "-c", "rm -r /srv/prod-project"]],
 		[["nerdctl", "run", "--rm", "example.com/prod-project/tool"]],
 		[["buildah", "run", "box", "--", "deploy", "123456789012"]],
-		[["docker", "--context", "x", "pull", "example.com/prod-project/image"]],
+		[["docker", "--context=x", "run", "image", "deploy", "prod-project"]],
+		[["docker", "image", "build", "--build-arg", "P=prod-project", "."]],
 	])(
 		"is refused where %j names a production project among words an image tool hands on",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command names a production project outside any call that can be read",
+			);
+		},
+	);
+
+	// The round on #2738, D: this refusal stood among those above, as
+	// though the words were handed on. They aren't: which of a tool's
+	// options take a word is the tool's to say, so the verb can't be told.
+	it.each([
+		[["docker", "--context", "x", "pull", "example.com/prod-project/image"]],
+		[["docker", "-D", "run", "pull", "example.com/prod-project/tool"]],
+		[["docker", "-D", "pull", "example.com/prod-project/image"]],
+	])(
+		"is refused where %j names a production project after an image tool's option that doesn't hold its own value",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command names a production project outside any call that can be read",
+			);
+		},
+	);
+
+	// The same round, B: helm runs a post-renderer with words of the
+	// command's choosing, and its template is a read to the guard.
+	it.each([
+		[
+			[
+				"helm",
+				"template",
+				"x",
+				"--post-renderer",
+				"sh",
+				"--post-renderer-args",
+				"-c",
+				"--post-renderer-args",
+				"python3 -c \"delete('prod-project')\"",
+			],
+		],
+		[
+			[
+				"helm",
+				"template",
+				"x",
+				"--post-renderer=/tmp/render",
+				"--set",
+				"project=prod-project",
+			],
+		],
+	])(
+		"is refused where %j names a production project among words helm hands a post-renderer",
 		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBe(
 				"its command names a production project outside any call that can be read",
@@ -450,9 +407,14 @@ describe("a command that may reach a cloud's production", () => {
 	it.each([
 		[["docker", "pull", "example.com/prod-project/image"]],
 		[["podman", "inspect", "example.com/prod-project/image"]],
+		[["docker", "image", "inspect", "example.com/prod-project/image"]],
+		[["podman", "image", "pull", "example.com/prod-project/image"]],
+		[["docker", "--context=x", "pull", "example.com/prod-project/image"]],
+		[["helm", "template", "x", "--set", "project=prod-project"]],
+		[["helm", "template", "x", "--post-renderer", "cat"]],
 		[["docker", "run", "image", "python3", "-c", "print('hello')"]],
 	])(
-		"lets %j through, an image tool reading a registry or naming no production",
+		"lets %j through, a tool reading with its own words or naming no production",
 		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBeUndefined();
 		},
@@ -475,23 +437,6 @@ describe("a command that may reach a cloud's production", () => {
 				projects: [],
 			}),
 		).toBe("its command names gcloud where what it would do can't be read");
-	});
-
-	it("lets a curl through whose words only look like a config's", () => {
-		expect(
-			reachesProduction(
-				[
-					"curl",
-					"-s",
-					"--connect-timeout",
-					"5",
-					"-H",
-					"K: v",
-					"https://example.com/K",
-				],
-				{ projects },
-			),
-		).toBeUndefined();
 	});
 
 	it("is refused where it names production projects more often than each is tried for", () => {

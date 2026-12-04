@@ -63,12 +63,25 @@ well one that names a cloud tool where the guard finds no call of it
 quotes or capitals, or one named anywhere but among the words given to
 a cloud program its command starts with (in a script for python, say,
 whatever cloud word follows it, to a program run through `env` or by a
-path, or among the words `docker run` hands the program in an image),
-since the guard says nothing of what it can't read. A curl or wget told
-what to do where the guard doesn't read it is refused too: by a file of
-options (`-K`, `--config`, or a `CURL_HOME`, `HOME` or `WGETRC` the
-command sets), from variables (`--variable`, `--expand-url`), by a line
-of settings (`wget -e`), or by an option's name cut short (`--req`).
+path, or among the words `docker run` hands the program in an image or
+helm hands a post-renderer), since the guard says nothing of what it
+can't read. An image tool's verb is its first word past options that
+hold their own value (`--context=x`), or the word after `image`; an
+option written apart from its value leaves the verb untold, and a
+production project named after it refuses the ask. A curl, wget, xh or
+httpie told what to do where the guard doesn't read it is refused too:
+by a file of options (`-K`, `--config`, a `CURL_HOME`, `HOME`,
+`WGETRC` or `HTTPIE_CONFIG_DIR` the command names as more than a read
+of it, or a `.curlrc`, `.wgetrc` or `config.json` it names), from
+variables (`--variable`, `--expand-url`), by a line of settings
+(`wget -e`), by a program it runs (`wget --use-askpass`), by an
+option's name cut short (`--req`), or by a changing method after an
+option of xh's or httpie's. So is a command that runs a cloud program
+and names `PATH` as more than a read of it, since a bare name then
+runs whatever lies there. A tool's own settings variable
+(`KUBECONFIG`, `CLOUDSDK_CONFIG`, `DOCKER_CONFIG`) is read by
+nothing: it names a file, and what a file holds the guard reads on no
+machine.
 A read, and work on any other project, is put to Joel as any ask is.
 What a shell builds as it runs is read by nothing: a call may hold the
 secret's own variable, so `curl $M` is a read whatever `$M` holds, and
@@ -80,7 +93,8 @@ within an hour of Joel's no (`lib/internal/secrets/room-ask-bounds.ts`).
 His no stands from the moment it is answered: an ask lying answered
 "refused" says it until the filing that waited on it has kept it, and
 for the hour from his answer where that filing was killed or couldn't
-write it; the machine's next filing after that takes it away.
+write it; the machine's next filing takes it away once the longest an
+ask lives and that hour have both passed since the answer.
 A session's own bounds live on its machine, and whatever reaches that
 machine's worker socket can raise the want without them. Home's go by
 the machine's name as its own node gives it, not by the session's

@@ -480,6 +480,22 @@ describe("Joel's no, standing for the hour", () => {
 		);
 	});
 
+	// The round on #2738, E: the time was counted from when it was asked,
+	// while its no stands from when it was answered.
+	it("leaves an answered ask lying while its no stands, however long ago it was asked", async () => {
+		const longest = 5_000 + LONGEST_MINUTES * 60_000 + 60_000;
+		leftAnswered("refused", {
+			asked: clock - longest - NO_STANDS_MS,
+			answered: clock - NO_STANDS_MS + 1,
+		});
+
+		expect(await fileRoomAsk(body(), filing())).toEqual({
+			state: "refused",
+			why: NO_STANDS,
+		});
+		expect(filed().map((ask) => ask.id)).toEqual(["left"]);
+	});
+
 	it("takes away no answered ask of another machine's", async () => {
 		leftAnswered("refused", { machine: "room-9", asked: 0 });
 

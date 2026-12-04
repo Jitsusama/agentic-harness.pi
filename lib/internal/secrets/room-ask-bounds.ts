@@ -228,16 +228,19 @@ function answeredNo(asks: string, at: Bounded): Refusal[] {
 }
 
 /**
- * Takes away the machine's answered asks that say nothing more: asked
- * longer ago than the longest one waits and runs, so no filing still
- * reads its answer, and than a no stands after that. One left lying
- * for its no, or by a filing that was killed, would else stay among
- * the asks until the login ended.
+ * Takes away the machine's answered asks that say nothing more:
+ * answered longer ago than the longest one waits and runs, so no
+ * filing still reads its answer, and than a no stands after that. One
+ * left lying for its no, or by a filing that was killed, would else
+ * stay among the asks until the login ended. Until 4 December the
+ * time was counted from when it was asked, while its no stands from
+ * when it was answered, so a no answered late was taken away while it
+ * still stood (the round on #2738, E).
  */
 function sweepAnswered(asks: string, at: Bounded, longestMs: number): void {
 	const now = at.now();
 	for (const one of answered(asks, at)) {
-		if (now - one.asked >= longestMs + NO_STANDS_MS) takeAsk(asks, one.id);
+		if (now - one.answered >= longestMs + NO_STANDS_MS) takeAsk(asks, one.id);
 	}
 }
 
