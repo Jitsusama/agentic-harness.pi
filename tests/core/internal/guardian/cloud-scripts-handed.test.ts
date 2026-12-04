@@ -69,6 +69,8 @@ const FILES: Record<string, string> = {
 	"opt.sh": 'helm --kube-context acme-prod $2 uninstall "$1"\n',
 	"dry.sh": 'kubectl --context acme-prod delete ns x "$@"\n',
 	"ops/there.sh": `${DELETE}\n`,
+	"infra/deploy/there.sh": `${DELETE}\n`,
+	"/srv/tools/all.sh": "bash there.sh\n",
 	"verb.sh": "VERB=delete\nkubectl --context acme-prod $VERB ns x\n",
 	"del.py": `import os\nos.system("${DELETE}")\n`,
 	"quiet.py": 'print("$1 compute instances delete x --project acme-prod")\n',
@@ -150,6 +152,33 @@ describe("a shell script handed words", () => {
 			"a variable set between two apostrophes and run past them",
 			`ssh bastion "cd \${APP:?APP isn't set}; K='kubectl --context acme-prod'; \\$K get pods; cd \${NS:?NS isn't set}; \\$K delete ns x"`,
 			"kubectl --context acme-prod delete ns x",
+		],
+		// The round after: the second reading of a script a quote holds
+		// open started where the first had got to, not where it began.
+		[
+			"a script run by a rooted path past a folder only one reading changes to",
+			"bash <<EOF\n: ${A:?A isn't set}\ncd ops\n: ${B:?B isn't set}\nbash /srv/tools/all.sh\nEOF",
+			DELETE,
+		],
+		[
+			"a script run by a rooted path only one reading sees, past a folder both change to",
+			"bash <<EOF\ncd ops\n: ${A:?A isn't set}\nbash /srv/tools/all.sh\n: ${B:?B isn't set}\nEOF",
+			DELETE,
+		],
+		[
+			"a script run by a rooted path past a folder only the first reading changes to",
+			"X=${X:-'}'}; cd ops; echo it\\'s; bash /srv/tools/all.sh",
+			DELETE,
+		],
+		[
+			"a script under folders changed to before a script read twice and in it",
+			"cd infra && bash <<EOF\ncd deploy\n: ${A:?A isn't set}\nbash there.sh\n: ${B:?B isn't set}\ncd logs\nEOF",
+			DELETE,
+		],
+		[
+			"a call past a variable one reading takes to hold another call",
+			"bash <<EOF\nNS=${NS:?NS isn't set}\nkubectl --context acme-prod -n $NS get pods\nAPP=${APP:?APP isn't set}\nkubectl --context acme-prod -n $NS delete deployment $APP\nEOF",
+			"kubectl --context acme-prod -n $NS delete deployment $APP",
 		],
 		[
 			"one word where it names two, the missing one bare",

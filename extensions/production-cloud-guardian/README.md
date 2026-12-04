@@ -362,7 +362,13 @@ gets past. It also misses:
   feeds it runs it. A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
-  above may lead astray. An unquoted cloud program's
+  above may lead astray. A command is read with each quote
+  inside `${ }` as a quote, and where that moves one's end,
+  again with each as a character, as double quotes and a
+  heredoc's body have it. Where one part of a command wants
+  the first and another the second, neither reading has both
+  right, and a call between two such quotes may go unread.
+  An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
 a boundary: the sign-in it watches can still do all it could. A

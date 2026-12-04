@@ -36,7 +36,7 @@ import {
 	programName,
 	type ReadBudget,
 	type ShellWord,
-	shellCommands,
+	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
 import { isGraveSql } from "./cloud-sql.ts";
@@ -403,12 +403,15 @@ interface CloudCall {
  * that uses one set more than once is read once for each.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
-	const held: HeldCalls = new Map();
-	return Array.from(shellCommands(command, 0, budget), (found) =>
-		withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
-			(words) => callsAmong(words, found.piped, budget),
-		),
-	).flat();
+	// What a variable holds is held for one reading of the command.
+	return shellReadings(command, budget).flatMap((reading) => {
+		const held: HeldCalls = new Map();
+		return reading.flatMap((found) =>
+			withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
+				(words) => callsAmong(words, found.piped, budget),
+			),
+		);
+	});
 }
 
 /** Each cloud program's call among one command's `words`. */

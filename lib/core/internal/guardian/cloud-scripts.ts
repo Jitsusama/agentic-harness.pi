@@ -44,7 +44,7 @@ import {
 	type ReadBudget,
 	ReadBudgetSpent,
 	type ShellWord,
-	shellCommands,
+	shellReadings,
 } from "./cloud-shell.ts";
 import {
 	type CloudJudgement,
@@ -229,39 +229,42 @@ const GOES_ON = /[,([{+\\]\s*$/;
 
 /**
  * The script files `command` runs, in the order found, each once for
- * the words it is run with. A relative path after a plain `cd DIR` is
- * looked for under `DIR` from every folder the command may stand in,
- * and in each of those as well, since a `cd` in brackets holds only
- * inside them and this doesn't read where they close. Any other `cd`
- * leaves the folders as they were.
+ * its words and its folder in each reading of the command. A relative
+ * path after a plain `cd DIR` is looked for under `DIR` from every
+ * folder the command may stand in, and in each of those as well,
+ * since a `cd` in brackets holds only inside them and this doesn't
+ * read where they close. Any other `cd` leaves them as they were.
  */
 export function scriptsRun(
 	command: string,
 	folder = "",
 	budget?: ReadBudget,
 ): ScriptRun[] {
-	const found: ScriptRun[] = [];
-	const seen = new Set<string>();
-	let places: readonly string[] = [folder];
-	for (const one of shellCommands(command, 0, budget)) {
-		const words = one.words;
-		const first = words[startsAt(words)]?.text ?? "";
-		if (first === "cd" || first === "pushd") {
-			const to = words[startsAt(words) + 1]?.text;
-			if (to !== undefined && !/[$`*?]|^-/.test(to))
-				places = reached(places, to, folder);
-			continue;
-		}
-		for (const run of scriptOf(words)) {
-			for (const place of places) {
-				const placed = { ...run, path: under(place, run.path), folder: place };
-				if (seen.has(runKey(placed))) continue;
-				seen.add(runKey(placed));
-				found.push(placed);
+	const found = new Map<string, ScriptRun>();
+	for (const reading of shellReadings(command, budget)) {
+		const seen = new Set<string>();
+		let places: readonly string[] = [folder];
+		for (const one of reading) {
+			const words = one.words;
+			const first = words[startsAt(words)]?.text ?? "";
+			if (first === "cd" || first === "pushd") {
+				const to = words[startsAt(words) + 1]?.text;
+				if (to !== undefined && !/[$`*?]|^-/.test(to))
+					places = reached(places, to, folder);
+				continue;
+			}
+			for (const run of scriptOf(words)) {
+				for (const place of places) {
+					const path = under(place, run.path);
+					const placed = { ...run, path, folder: place };
+					if (seen.has(runKey(placed))) continue;
+					seen.add(runKey(placed));
+					found.set(`${place}\0${runKey(placed)}`, placed);
+				}
 			}
 		}
 	}
-	return found;
+	return [...found.values()];
 }
 
 /**
@@ -452,8 +455,7 @@ function scriptsRead(
 		unfilled: new Set(),
 	};
 	const tried = new Set<string>();
-	// Paths looked for, and the text of each that held a file: one
-	// fetch serves every reading, and one that held none is left be.
+	// Paths looked for and the text each held: one fetch serves all.
 	const looked = new Set<string>();
 	const texts = new Map<string, string>();
 	// The paths each file names as it stands, by its own.
@@ -468,7 +470,7 @@ function scriptsRead(
 			const known = found.paths.includes(run.path);
 			const plain = standing.has(run);
 			// A run read as it stands is another reading than one handed no words.
-			const key = plain ? `\0${run.path}` : runKey(run);
+			const key = plain ? `\0${run.path}` : `${run.folder}\0${runKey(run)}`;
 			const gone = looked.has(run.path) && !texts.has(run.path);
 			if (tried.has(key) || (plain && known) || gone) continue;
 			const past = known

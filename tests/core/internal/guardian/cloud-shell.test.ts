@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ReadBudgetSpent,
 	shellCommands,
+	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
 
 /** What reading `script` leaves of a budget of `left`. */
@@ -11,9 +12,14 @@ function spent(script: string, left = 1_000_000): number {
 	return left - budget.left;
 }
 
-/** The commands `script` runs, each as its words. */
-const commands = (script: string) =>
-	shellCommands(script).map((one) => one.words.map((w) => w.text).join(" "));
+/** Each reading of `script`: the commands it runs, each as its words. */
+const readings = (script: string) =>
+	shellReadings(script).map((reading) =>
+		reading.map((one) => one.words.map((w) => w.text).join(" ")),
+	);
+
+/** The commands `script` runs in any reading, each as its words. */
+const commands = (script: string) => readings(script).flat();
 
 describe("what a trap runs", () => {
 	it.each([
@@ -150,16 +156,44 @@ describe("a parameter in braces", () => {
 		const script =
 			"run zero\nrun zero\necho ${A:?isn't set}; run zero; echo 'two'\n";
 
-		expect(commands(script)).toEqual([
-			"run zero",
-			"run zero",
-			"echo ${A:?isn't set}; run zero; echo 'two'\n",
-			"run zero",
-			"run zero",
-			"echo ${A:?isn't set}",
-			"run zero",
-			"echo two",
+		expect(readings(script)).toEqual([
+			["run zero", "run zero", "echo ${A:?isn't set}; run zero; echo 'two'\n"],
+			["run zero", "run zero", "echo ${A:?isn't set}", "run zero", "echo two"],
 		]);
+	});
+
+	// The round after: a second reading that began inside the first
+	// took the folders and the variables the first had left.
+	it("reads the whole both ways where a quote holds one open in a script inside it", () => {
+		const body = "cd ${A:?isn't set}\nrun one\ncd ${B:?isn't set}";
+
+		expect(readings(`cd infra\nbash <<EOF\n${body}\nEOF`)).toEqual([
+			["cd infra", "bash", body],
+			[
+				"cd infra",
+				"bash",
+				"cd ${A:?isn't set}",
+				"run one",
+				"cd ${B:?isn't set}",
+			],
+		]);
+	});
+
+	it("reads a script once where no quote holds one open", () => {
+		expect(readings("BODY=${BODY:-{}}\ncd ${DIR:?DIR isn't set}\n")).toEqual([
+			["BODY=${BODY:-{}}", "cd ${DIR:?DIR isn't set}"],
+		]);
+	});
+
+	// The round after: no case read a quote there in a script inside
+	// another, where it is read as the script around it is.
+	it.each([
+		["a heredoc as written", "bash <<'EOF'\nBODY=${BODY:-'{}'}\nrun one\nEOF"],
+		["a shell's own string", "bash -c 'BODY=${BODY:-\"}\"}; run one'"],
+		["brackets", "( BODY=${BODY:-'{}'}; run one )"],
+		["a substitution", "OUT=$(BODY=${BODY:-'{}'}; run one)"],
+	])("has a quote in one read as a quote in %s", (_what, script) => {
+		expect(readings(script)[0]).toContain("run one");
 	});
 
 	it.each([
