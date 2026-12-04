@@ -236,6 +236,18 @@ queue reads it as a build, as it does a search of a whole World
 checkout. Other walkers (`ag`, `ack`, `ugrep`, `tree`, `du`), `bash -c`
 and a home held in a variable go unread.
 
+On optimus, a `tec build`, `tec install` or `tec test`, and a `nix
+build`, `nix flake check` or `nix-build` run in a World folder or
+naming one, are refused by the `world-build-here` guard, in block
+mode. The machine is the person's, and saying so didn't hold: on 3
+December three World builds there took the load to 38 and the CPU
+pressure to 58%. The refusal names a lent builder (`nix-offload there`
+from the tree) for a Nix build and a cloud room (mesh_sprout) for tec.
+The command is read as the queue reads it, past prefixes, `find
+-exec`, substitutions and `bash -c`; a step sent elsewhere, quoted
+words and reads such as `tec query` and `nix eval` go ahead, as does
+any build on another machine.
+
 Watchers such as `cargo watch` and `bacon` are left out, since they
 would hold a turn for as long as they watch.
 
