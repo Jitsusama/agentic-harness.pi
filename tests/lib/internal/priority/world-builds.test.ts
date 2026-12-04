@@ -34,6 +34,14 @@ const NIX_BUILDS = [
 
 const NIX_NAMING_WORLD = [
 	"nix build ~/world/trees/fix/src/areas/tools#x",
+	"nom build ~/world/trees/fix/src/areas/tools#x",
+	"cd '/home/joel/world/trees/fix/src' && nix build .#x",
+	"cd ~/world/trees/fix/src && nix-offload there --here",
+	"cd ~/world/trees/fix/src && nix-fast-build --flake .#checks",
+	"(cd ~/world/trees/fix/src && nix build .#x)",
+	"cd ~/world/trees/fix/src >/dev/null 2>&1 && nix build .#x",
+	"X=$(cd ~/world/trees/fix/src && nix build .#x)",
+	"pushd ~/world/trees/fix/src && nix build .#x",
 	"nix flake check $HOME/world/trees/fix/src/areas/tools",
 	"cd ~/world/trees/fix/src/areas/tools && nix build .#x",
 	"nix build path:/home/joel/world/trees/fix/src#x",
@@ -50,6 +58,14 @@ const LEFT_ALONE = [
 	"nix-offload there --run -- tec build //a:b",
 	"ssh room tec build //a:b",
 	"git log --grep 'nix build'",
+	"nix build --help",
+	"cd ~/src/mycelium && nix build .#x",
+	"nix build github:Jitsusama/mycelium/abc#checks.x",
+	"nix build nixpkgs#hello",
+	"nix build path:/home/joel/src/core.nix#x",
+	"nix build git+file:///home/joel/src/core.nix#x",
+	// The integration cell's Mac builds, typed from a World folder.
+	`timeout 900 ssh -o BatchMode=yes equilibrius 'nix build --no-link "github:Jitsusama/mycelium/abc#checks.aarch64-darwin.mycelium" > /tmp/x.out 2>&1'`,
 ] as const;
 
 describe("a World build on the person's machine", () => {
@@ -79,6 +95,43 @@ describe("a World build on the person's machine", () => {
 		expect(
 			worldBuildRefusal("nixos-rebuild build --flake .#optimus", inSrc),
 		).toBeUndefined();
+	});
+
+	it.each(["path:.#x", "path:./areas#x", "git+file:.#x", "path:$PWD#x"])(
+		"counts %s as the flake where it stands",
+		(flake) => {
+			expect(worldBuildOf(`nix build ${flake}`, inTree)?.by).toBe("nix");
+		},
+	);
+
+	it("keeps a subshell's cd to the subshell", () => {
+		const out = "(cd ~/src/core.nix && nix build .#y); nix build .#x";
+		expect(worldBuildOf(out, inTree)?.run).toBe("nix build .#x");
+		const away = "(cd ~/world/trees/fix/src); nix build .#x";
+		expect(worldBuildOf(away, inSrc)).toBeUndefined();
+	});
+
+	it("follows each cd to where the build runs", () => {
+		const away =
+			"cd ~/world/trees/fix/src && nix eval .#x; cd ~/src/core.nix && nix build .#y";
+		expect(
+			worldBuildRefusal(away, inSrc),
+			"a build after a cd out",
+		).toBeUndefined();
+		const back =
+			"cd ~/src/core.nix && nix build .#y; cd ~/world && nix build .#x";
+		expect(worldBuildOf(back, inSrc)?.run).toBe("nix build .#x");
+		expect(
+			worldBuildOf("cd && nix build .#x", inTree),
+			"cd alone goes home",
+		).toBeUndefined();
+		expect(
+			worldBuildOf("cd /tmp; bash -c 'nix build .#x'", inTree),
+			"a shell started after the cd",
+		).toBeUndefined();
+		expect(worldBuildOf("cd ~/world; bash -c 'nix build .#x'", inSrc)?.by).toBe(
+			"nix",
+		);
 	});
 
 	it("leaves every other machine alone", () => {

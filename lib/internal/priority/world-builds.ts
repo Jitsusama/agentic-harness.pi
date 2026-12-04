@@ -9,9 +9,10 @@
 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { MOST_SHELLS_DEEP, programsRun, shellBodies } from "./queue.ts";
-import { markedRunSteps } from "./steps.ts";
-import { WORLD_FOLDER } from "./world-git-walks.ts";
+import { markedRunSteps, type RunStep, throughSubshells } from "./steps.ts";
+import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
 
 /**
@@ -23,18 +24,33 @@ const TEC_HEAVY =
 
 /**
  * A Nix build or check by program, past options of up to two words each
- * (`--option tarball-ttl 86400`), none of them the verb itself.
+ * (`--option tarball-ttl 86400`), none of them the verb itself: nix's
+ * own, nom's, which wraps it, and nix-build. One asking only for help
+ * builds nothing.
  */
 const NIX_BUILDS =
-	/^\s*(?:\S*\/)?(?:nix(?:[ \t]+-\S+(?:[ \t]+(?!build(?![\w-])|flake(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:build|flake[ \t]+check)(?![\w-])|nix-build(?![\w.-]))/;
+	/^\s*(?:\S*\/)?(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:(?:nix|nom)(?:[ \t]+-\S+(?:[ \t]+(?!build(?![\w-])|flake(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:build|flake[ \t]+check)(?![\w-])|nix-build(?![\w.-]))/;
+
+/** `nix-offload there --here`, which builds on this machine after all. */
+const BUILDS_HERE_AFTER_ALL = new RegExp(THERE_HERE);
 
 /** A World folder named in a build's own words, by home or by its path. */
 const NAMES_WORLD = new RegExp(
 	String.raw`(?:^|[\s:='"(])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
 );
 
-/** A `cd` a command makes, with the folder it names. */
-const CDS = /(?:^|[\n;&|(])\s*cd\s+(\S+)/g;
+/**
+ * A step that is a `cd` or a `pushd`, past a subshell's or a group's
+ * opening and an option, with the folder it names, if it names one. Its
+ * redirects are taken away first ({@link REDIRECTS}).
+ */
+const CD = /^\s*(?:cd|pushd)(?:\s+-[LPe@]+)*(?:\s+(?<to>[^\s;&|)]+))?[\s)}]*$/;
+
+/** A step's redirects, as `>/dev/null` and `2>&1`, which move nothing. */
+const REDIRECTS = /\s+\d*(?:>>?|<|>&|<&)\s*(?:&?\d+|\S+)/g;
+
+/** A word's quotes, which the shell takes away. */
+const QUOTES = /^(['"])(?<within>.*)\1$/;
 
 /** What builds World in a command, and with which tool. */
 export interface WorldBuild {
@@ -66,42 +82,132 @@ function worldBuildWithin(
 	depth: number,
 ): WorldBuild | undefined {
 	const world = join(where.home, WORLD_FOLDER);
-	const inWorld = (path: string) => {
-		const full = resolve(
-			where.cwd ?? where.home,
-			path.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, where.home),
-		);
-		return full === world || full.startsWith(`${world}/`);
-	};
-	const inWorldHere =
-		(where.cwd !== undefined && inWorld(where.cwd)) ||
-		[...command.matchAll(CDS)].some((cd) => inWorld(cd[1] ?? ""));
-	for (const { step } of markedRunSteps(command)) {
-		for (const program of programsRun(step)) {
-			if (TEC_HEAVY.test(program)) return { run: program.trim(), by: "tec" };
+	const inWorld = (path: string) =>
+		path === world || path.startsWith(`${world}/`);
+	const namesWorld = (words: string) =>
+		NAMES_WORLD.test(words) ||
+		words.includes(`${world}/`) ||
+		words.includes(`${world}#`);
+	// Where each step runs, followed from step to step as each `cd`
+	// moves it, so a build after a `cd` out of World is left alone and one
+	// after a `cd` into it is not, wherever the session stands.
+	// A subshell's cd moves only the steps within it.
+	const found = throughSubshells<RunStep, string, WorldBuild | undefined>(
+		markedRunSteps(command),
+		where.cwd ?? where.home,
+		({ step }, here) => {
+			const moved = cdTo(step, here, where.home);
+			if (moved !== undefined) return [undefined, moved] as const;
+			const inWorldHere = inWorld(here);
+			// Sent elsewhere by its words, and so never among the programs run
+			// here, yet it builds here after all.
 			if (
-				NIX_BUILDS.test(program) &&
-				(inWorldHere ||
-					NAMES_WORLD.test(program) ||
-					program.includes(`${world}/`) ||
-					program.includes(`${world}#`))
+				BUILDS_HERE_AFTER_ALL.test(step) &&
+				(inWorldHere || namesWorld(step))
 			) {
-				return { run: program.trim(), by: "nix" };
+				return [{ run: step.trim(), by: "nix" }, here] as const;
 			}
-		}
-	}
+			for (const program of programsRun(step)) {
+				if (TEC_HEAVY.test(program)) {
+					return [{ run: program.trim(), by: "tec" }, here] as const;
+				}
+				const builds = NIX_BUILDS.test(program) || NIX_FAST_BUILD.test(program);
+				if (
+					builds &&
+					((inWorldHere && buildsHere(program)) || namesWorld(program))
+				) {
+					return [{ run: program.trim(), by: "nix" }, here] as const;
+				}
+			}
+			return [undefined, here] as const;
+		},
+	).find((build): build is WorldBuild => build !== undefined);
+	if (found !== undefined) return found;
+	const here = standingAfter(command, where);
 	if (depth >= MOST_SHELLS_DEEP) return undefined;
+	// A step's quotes are blanked, so each shell's body is found in the
+	// whole command, and run where the steps before it left the shell.
+	let from = 0;
 	for (const body of shellBodies(command)) {
-		const within = worldBuildWithin(body, where, depth + 1);
+		const at = command.indexOf(body, from);
+		if (at >= 0) from = at + body.length;
+		const cwd = at < 0 ? here : standingAfter(command.slice(0, at), where);
+		const within = worldBuildWithin(body, { ...where, cwd }, depth + 1);
 		if (within !== undefined) return within;
 	}
 	return undefined;
 }
 
 /**
+ * A flake named by where it is, a path or a reference such as
+ * `github:o/r`, which builds the same wherever the shell stands.
+ */
+const NAMED_ELSEWHERE =
+	/^(?:(?:github|gitlab|sourcehut|flake|https?|git\+(?:https?|ssh)|tarball\+https?|file\+https?):|[A-Za-z][\w-]*(?:#|$)|(?:path:|git\+file:(?:\/\/)?)?(?:\/|~|\$HOME\b|\$\{HOME\}))/;
+
+/**
+ * Whether a Nix build builds the flake where the shell stands: naming
+ * none, or one by `.` or `#`, rather than every one by its place.
+ * nix-build reads the folder's default.nix, so it always does.
+ */
+function buildsHere(program: string): boolean {
+	const words = program.trim().split(/\s+/);
+	if (/(?:^|\/)nix-build$/.test(words[0] ?? "")) return true;
+	const verb = words.findIndex((word) => word === "build" || word === "check");
+	const named = words
+		.slice(verb + 1)
+		.filter((word) => !word.startsWith("-"))
+		.map((word) => word.replace(/^['"]|['"]$/g, ""));
+	return (
+		named.length === 0 || named.some((word) => !NAMED_ELSEWHERE.test(word))
+	);
+}
+
+/** Where a shell stands once the steps of `before` have run. */
+function standingAfter(before: string, where: Where): string {
+	const start = where.cwd ?? where.home;
+	const stands = throughSubshells(
+		markedRunSteps(before),
+		start,
+		({ step }, here) => {
+			const moved = cdTo(step, here, where.home) ?? here;
+			return [moved, moved] as const;
+		},
+	);
+	return stands.at(-1) ?? start;
+}
+
+/** Where a `cd` step leaves a shell standing at `here`, or nothing for any other step. */
+function cdTo(step: string, here: string, home: string): string | undefined {
+	// The step itself, or the program it runs, as `X=$(cd dir` runs a cd.
+	for (const said of [step, ...programsRun(step)]) {
+		const bare = said.replace(REDIRECTS, "").trim().replace(OPENING, "");
+		const cd = CD.exec(bare);
+		if (cd !== null) return movedTo(here, cd.groups?.to, home);
+	}
+	return undefined;
+}
+
+/**
+ * Where a `cd` to `to` leaves a shell standing at `here`: home when it
+ * names nothing, and where it was when it names a folder only the shell
+ * could work out, as `cd -` and `cd "$dir"` do.
+ */
+function movedTo(here: string, to: string | undefined, home: string): string {
+	if (to === undefined) return home;
+	const word = QUOTES.exec(to)?.groups?.within ?? to;
+	const expanded = word.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, home);
+	if (expanded === "-" || expanded.includes("$")) return here;
+	return resolve(here, expanded);
+}
+
+/**
  * The machines that send World's builds away: the person's own, where
- * every build, test and evaluation but its integration cell's capped
- * one goes to a lent builder or a room (WCJQSG f5de2af0, e6d4cd5d).
+ * every build and test goes to a lent builder or a room (WCJQSG
+ * f5de2af0, e6d4cd5d). Nothing here is exempt: the integration cell's
+ * capped evaluation is of the machine's own system, and its builds run
+ * inside scripts a unit starts, which this never reads (16V6F4, 4
+ * December).
  */
 const BUILDS_SENT_FROM: ReadonlySet<string> = new Set(["optimus"]);
 

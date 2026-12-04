@@ -31,7 +31,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir, hostname } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
 	type ExtensionAPI,
@@ -41,6 +41,7 @@ import { refusalUnder } from "../../lib/guardian/apply.ts";
 import { isAutomatedText } from "../../lib/internal/automated.ts";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
+import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { sayAttended } from "../../lib/internal/priority/attended.ts";
 import {
@@ -168,7 +169,7 @@ export function refuseHomeSearches(pi: Pick<ExtensionAPI, "on">): void {
  */
 export function refuseWorldBuildsHere(
 	pi: Pick<ExtensionAPI, "on">,
-	machine: string = hostname(),
+	machine: string = thisMachine(),
 ): void {
 	declareGuards(GUARDS.worldBuildHere);
 	pi.on("tool_call", async (event, ctx) => {

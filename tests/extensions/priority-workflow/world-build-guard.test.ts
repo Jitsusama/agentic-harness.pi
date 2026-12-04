@@ -4,6 +4,8 @@
  * other machine, and waved through when the person turns it off.
  */
 
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { beforeEach, describe, expect, it } from "vitest";
 import { refuseWorldBuildsHere } from "../../../extensions/priority-workflow/index.ts";
@@ -48,6 +50,15 @@ describe("a World build on the person's machine", () => {
 			expect(verdict).toMatchObject({ block: true });
 			expect(verdict?.reason).toContain("mesh_sprout");
 		}
+	});
+
+	it("reads a Nix build from where the session stands, under the home it runs in", async () => {
+		const handler = guard("optimus");
+		const inWorld = { cwd: join(homedir(), "world", "trees", "fix", "src") };
+		expect(await handler(bash("nix build .#x"), inWorld)).toMatchObject({
+			block: true,
+		});
+		expect(await handler(bash("nix build .#x"), HERE)).toBeUndefined();
 	});
 
 	it("goes ahead on another machine", async () => {
