@@ -26,9 +26,11 @@
  * carried in with another day's count, the moment it was carried in.
  * A session carried west, onto a date it left behind, goes on counting
  * the day it brought until the clock there passes it, so a session
- * says one count a day and a row a session and day holds it. One of a
- * version before that began a second count for the earlier date, and
- * the row keeps the greater of the two.
+ * says one count a day and a row a session and day holds it. Such a
+ * day can last fifty hours, so it always says when it began, and one
+ * that says no last turn is read to the latest end of its date on any
+ * clock. One of a version before that began a second count for the
+ * earlier date, and the row keeps the greater of the two.
  *
  * A session of a version before that says only the date, and a
  * presence names no time zone, so its day is taken to have begun as
@@ -98,7 +100,12 @@ const HOUR_MS = 60 * 60_000;
 const CLOCKS_AHEAD_MS = 14 * HOUR_MS;
 /** The widest a clock runs behind UTC, so the latest a day ends. */
 const CLOCKS_BEHIND_MS = 12 * HOUR_MS;
-/** The longest a day lasts, as one does when clocks go back an hour. */
+/**
+ * The longest a day lasts on one clock, as one does when clocks go
+ * back an hour: how far before its last turn a day that says no
+ * beginning is taken to reach. Only a version that never counted a
+ * day on says none.
+ */
 const LONGEST_DAY_MS = 25 * HOUR_MS;
 /**
  * How long after a turn ended its log's line may be stamped, a
@@ -121,8 +128,15 @@ interface CountedBetween {
  * turn. One that says no beginning is given as early as that day
  * could have begun, on any clock, and never more than a day before
  * its last turn. One saying no last turn, or one that falls outside
- * any clock's day of that date, is given the whole of the day it says
- * began, or of what any clock's day could span. A beginning may fall
+ * any clock's day of that date, is read until the latest that date
+ * ends on any clock, whether or not it says when it began: a day
+ * carried west is counted on until the clock there passes it, far
+ * longer than one clock's day, and stopping a day after its beginning
+ * counted the turns made here late in it twice (the round on #2731,
+ * A). So a day that wasn't counted on may lose to this row a turn
+ * made here in the hours after it ended, which errs low as a guessed
+ * start does, and a later day never takes that turn off again. A
+ * beginning may fall
  * anywhere in the day, since a count begun afresh after a carry began
  * at the carry. One outside any clock's day of that date, or after
  * the last turn, is another machine's slip and reads as none said.
@@ -143,10 +157,7 @@ function countedBetween(day: DayElsewhere): CountedBetween | undefined {
 		(!within || since <= last);
 	const guessed = within ? Math.max(earliest, last - LONGEST_DAY_MS) : earliest;
 	const from = began ? since : guessed;
-	const whole = began
-		? Math.min(latest, since + LONGEST_DAY_MS + STAMPED_WITHIN_MS)
-		: latest;
-	const to = within ? Math.min(latest, last + STAMPED_WITHIN_MS) : whole;
+	const to = within ? Math.min(latest, last + STAMPED_WITHIN_MS) : latest;
 	return {
 		from: new Date(from).toISOString(),
 		to: new Date(to).toISOString(),

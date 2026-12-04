@@ -51,10 +51,13 @@ export interface SessionUsage {
 	 * When today's count began, as an ISO time, so no call counted today
 	 * was made before it: the day's start on the clock that counts it,
 	 * or, for a count begun afresh from a presence carried in from
-	 * another day, the moment it was carried in. Missing while nothing
-	 * is counted in a session that carried none in, from a count begun
-	 * by a version before this one, and from one carried in whole from
-	 * such a count.
+	 * another day, the moment it was carried in. A count carried in
+	 * from a clock ahead that said none says one with its next call:
+	 * that call's start where it is the count's first, else the
+	 * earliest that day began on any clock. Missing while nothing is
+	 * counted in a session that carried none in, from a count begun by
+	 * a version before this one, and from one carried in whole from
+	 * such a count for this clock's own day.
 	 */
 	readonly since?: string;
 	readonly "gen_ai.request.model"?: string;
@@ -115,8 +118,36 @@ const CLOCKS_AHEAD_MS = 14 * 60 * 60_000;
  */
 function countedAhead(day: string, at: Date): boolean {
 	if (day <= localDay(at)) return false;
-	const earliest = Date.parse(`${day}T00:00:00.000Z`) - CLOCKS_AHEAD_MS;
-	return at.getTime() >= earliest;
+	return at.getTime() >= earliestStart(day);
+}
+
+/** The earliest `day` begins on any clock, in milliseconds. */
+function earliestStart(day: string): number {
+	return Date.parse(`${day}T00:00:00.000Z`) - CLOCKS_AHEAD_MS;
+}
+
+/**
+ * When a count for a day a clock ahead began is said to have begun,
+ * where it says no beginning itself and a call is counted on to it. A
+ * day counted on runs from its start on the clock ahead until this
+ * clock passes it, up to fifty hours, and a ledger that hears no
+ * beginning takes a day for no longer than one clock's, so the turns
+ * made here early in it were counted twice (the round on #2731, A).
+ *
+ * With nothing counted yet, no call was made before this one, so the
+ * count begins with it. This clock's midnight would be a beginning
+ * before calls the session counted under this clock's own date, which
+ * a ledger would take off this count (the same round, B). With calls
+ * counted already, by a version that said no beginning, it can only
+ * be said to have begun no earlier than that day did anywhere.
+ */
+function aheadBegan(usage: SessionUsage, timing: CallTiming): string {
+	const called = Math.min(
+		timing.startedAt ?? timing.at.getTime(),
+		timing.at.getTime(),
+	);
+	const began = usage.turns.today === 0 ? called : earliestStart(usage.day);
+	return new Date(began).toISOString();
 }
 
 /** Usage with nothing counted, for a day. */
@@ -193,16 +224,16 @@ export function withCall(
 	timing: CallTiming,
 ): SessionUsage {
 	if (message.role !== "assistant" || !message.usage) return usage;
-	const day = countedAhead(usage.day, timing.at)
-		? usage.day
-		: localDay(timing.at);
+	const ahead = countedAhead(usage.day, timing.at);
+	const day = ahead ? usage.day : localDay(timing.at);
 	const base = usage.day === day ? usage : noUsage(day);
 	// A count keeps the beginning it says: a carry's moment, or its
 	// day's start. One this call opens with none said began with its
 	// day; one under way that says none was begun by an earlier version,
-	// or carried in whole from one, and still says none.
-	const since =
-		base.since ?? (base.turns.today === 0 ? dayBegan(timing.at) : undefined);
+	// or carried in whole from one, and still says none. One counted on
+	// from a clock ahead always says one (`aheadBegan`).
+	const unsaid = base.turns.today === 0 ? dayBegan(timing.at) : undefined;
+	const since = base.since ?? (ahead ? aheadBegan(base, timing) : unsaid);
 	const last = tokensOf(message.usage);
 	const cost = message.usage.cost?.total ?? 0;
 	const end = timing.at.getTime();
@@ -239,6 +270,14 @@ export function withCall(
 /**
  * Today's usage from a session's own log: every model call recorded
  * since local midnight, for a session that carried none in.
+ *
+ * A session carried west whose presence didn't come with it is counted
+ * this way too, under this clock's date, and that count holds the calls
+ * it made on the clock ahead since this clock's midnight, which its
+ * count there for the day ahead holds as well. A log says when a call
+ * was made and not on which clock, and only an ordered carry leaves a
+ * note in it, so nothing here can tell those calls apart; a ledger that
+ * hears both counts them twice (the round on #2731, C, left open).
  */
 export function usageFromLog(
 	entries: readonly unknown[],
