@@ -137,16 +137,24 @@ const NIX_NAMING_WORLD = [
 	"bwrap --bind ~/world/trees/fix/src home/joel/src/core.nix nix build .#x",
 	// Round 000013 on #2779: a relative source below bwrap's --chdir from a
 	// folder in doubt, an inner wrapper's relative folder, a HOME the shell
-	// gives bwrap, and a HOME fallen back on past a held folder.
+	// gives bwrap, and a HOME fallen back on where the source holding the
+	// caller's folder lacks it (round 000008 on #2782, D).
 	'env -C "$T" bwrap --bind world/trees/fix/src /src --chdir /src/a nix build .#x',
 	"bwrap --bind /tmp/y /home/joel/src/core.nix --bind ~/world/trees/fix/src /home/joel/src/core.nix/sub env --chdir sub nix build .#x",
 	"HOME=/tmp/h bwrap --bind ~/world/trees/fix/src /tmp/h nix build .#x",
 	"env HOME=/tmp/h bwrap --bind ~/world/trees/fix/src /tmp/h nix build .#x",
-	"bwrap --bind ~/world/trees/fix/src /home/joel --bind /tmp/y /home/joel/src/core.nix nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /home/joel --bind /tmp/empty /home/joel/src nix build .#x",
 	// Round 000005 on #2779: a two-value option bwrap's list lacked, and
 	// an option newer than bwrap 0.13.1, before the mounts.
 	"bwrap --chmod 0755 /tmp --bind ~/world/trees/fix/src /src --chdir /src nix build .#x",
 	"bwrap --newer-than-these --bind ~/world/trees/fix/src /src --chdir /src nix build .#x",
+	// Round 000008 on #2782: a folder bound from a descriptor, a link
+	// bwrap's --chdir follows, options read from a descriptor, and an
+	// inner --chdir past an option bwrap's list lacks.
+	"bwrap --bind-fd 3 /src --chdir /src nix build .#x 3<~/world/trees/fix/src",
+	"bwrap --bind ~/world/trees/fix/src /src --symlink /src /w --chdir /w nix build .#x",
+	"bwrap --args 3 nix build .#x 3<args.bin",
+	"bwrap --newer-than-these --bind ~/world/trees/fix/src /home/joel/src/core.nix env --chdir /tmp nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 

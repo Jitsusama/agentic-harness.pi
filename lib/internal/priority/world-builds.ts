@@ -54,7 +54,7 @@ const BUILDS_HERE_AFTER_ALL = new RegExp(THERE_HERE);
 
 /** A World folder named in a build's own words, by home or by its path. */
 const NAMES_WORLD = new RegExp(
-	String.raw`(?:^|[\s:='"(])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
+	String.raw`(?:^|[\s:='"(<>])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
 );
 
 /**
