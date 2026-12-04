@@ -28,12 +28,18 @@ const BINDS: ReadonlySet<string> = new Set([
 	"--ro-bind-try",
 ]);
 
-/** bwrap's options taking two words, the binds and a few others. */
+/**
+ * bwrap's options taking two words, the binds and a few others
+ * (bwrap 0.13.1's `--help`).
+ */
 export const TAKES_TWO: ReadonlySet<string> = new Set([
 	...BINDS,
 	"--bind-data",
+	"--bind-fd",
+	"--chmod",
 	"--file",
 	"--ro-bind-data",
+	"--ro-bind-fd",
 	"--setenv",
 	"--symlink",
 ]);
@@ -67,9 +73,8 @@ export const UNKNOWN_FOLDER = "<a folder only the shell can name>";
 const ROOT: Standing = { folder: "/" };
 
 /**
- * bwrap's options that take no value (bwrap 0.13.1's manual); every
- * other option takes one, but those in {@link TAKES_TWO} and
- * {@link TAKES_THREE}.
+ * bwrap's options that take no value, beside every `--unshare-` one
+ * (bwrap 0.13.1's `--help`).
  */
 const TAKES_NONE: ReadonlySet<string> = new Set([
 	"--as-pid-1",
@@ -80,31 +85,102 @@ const TAKES_NONE: ReadonlySet<string> = new Set([
 	"--help",
 	"--level-prefix",
 	"--new-session",
+	"--not-a-security-boundary",
 	"--share-net",
 	"--version",
 ]);
 
+/** bwrap's options that take one value (bwrap 0.13.1's `--help`). */
+const TAKES_ONE: ReadonlySet<string> = new Set([
+	"--add-seccomp-fd",
+	"--args",
+	"--argv0",
+	"--block-fd",
+	"--cap-add",
+	"--cap-drop",
+	"--chdir",
+	"--dev",
+	"--dir",
+	"--exec-label",
+	"--file-label",
+	"--gid",
+	"--hostname",
+	"--info-fd",
+	"--json-status-fd",
+	"--lock-file",
+	"--mqueue",
+	"--overlay-src",
+	"--perms",
+	"--pidns",
+	"--proc",
+	"--remount-ro",
+	"--ro-overlay",
+	"--seccomp",
+	"--size",
+	"--sync-fd",
+	"--tmp-overlay",
+	"--tmpfs",
+	"--uid",
+	"--unsetenv",
+	"--userns",
+	"--userns-block-fd",
+	"--userns2",
+]);
+
+/** One of bwrap's options, with the values it took. */
+interface BwrapOption {
+	readonly name: string;
+	readonly values: readonly (string | undefined)[];
+}
+
 /**
- * bwrap's own words, from `words` past its name up to the program it
- * runs, so an option of that program, as `env --chdir`'s, is never read
- * as bwrap's (round 000013 on #2779, B).
+ * bwrap's options, from `words` past its name, and where the program it
+ * runs starts, so an option of that program, as `env --chdir`'s, is
+ * never read as bwrap's (round 000013 on #2779, B), nor an option's name
+ * inside another's values (round 000005 on #2779, D). Past an option it
+ * doesn't know, which may take any number of values, every option-like
+ * word is read as bwrap's too, as main read them, and the program may
+ * start anywhere after it (round 000005 on #2779, A).
  */
-export function bwrapOwnWords(words: readonly string[]): readonly string[] {
+export function bwrapWords(words: readonly string[]): {
+	readonly options: readonly BwrapOption[];
+	readonly programAt: number;
+} {
+	const options: BwrapOption[] = [];
+	let programAt: number | undefined;
 	let index = 0;
 	while (index < words.length) {
 		const word = words[index] ?? "";
-		if (word === "--") return words.slice(0, index + 1);
-		if (!word.startsWith("-")) break;
-		index += 1 + valuesOf(word);
+		const count = valuesOf(word);
+		if (count !== undefined) {
+			options.push({
+				name: word,
+				values: Array.from({ length: count }, (_, at) => words[index + 1 + at]),
+			});
+			index += 1 + count;
+			continue;
+		}
+		if (programAt === undefined && !word.startsWith("-")) {
+			programAt = index;
+			break;
+		}
+		if (programAt === undefined && word === "--") {
+			programAt = index + 1;
+			break;
+		}
+		programAt ??= index + 1;
+		index += 1;
 	}
-	return words.slice(0, Math.min(index, words.length));
+	return { options, programAt: programAt ?? words.length };
 }
 
-/** How many words bwrap's option `word` takes. */
-function valuesOf(word: string): number {
+/** How many words bwrap's option `word` takes, if bwrap is known to take it. */
+function valuesOf(word: string): number | undefined {
 	if (TAKES_THREE.has(word)) return 3;
 	if (TAKES_TWO.has(word)) return 2;
-	return TAKES_NONE.has(word) || word.startsWith("--unshare-") ? 0 : 1;
+	if (TAKES_ONE.has(word)) return 1;
+	if (TAKES_NONE.has(word) || word.startsWith("--unshare-")) return 0;
+	return undefined;
 }
 
 /** A mount: the folders outside it shows at one folder inside. */
@@ -144,7 +220,7 @@ export function bwrapFolder(
 ): readonly string[] {
 	return [
 		...new Set(
-			runsIn(bwrapOwnWords(words), standing, home, homeInside).flatMap(
+			runsIn(bwrapWords(words).options, standing, home, homeInside).flatMap(
 				({ walk, at, callers }) => throughMounts(walk, at, callers),
 			),
 		),
@@ -164,7 +240,7 @@ export function bwrapInnerFolder(
 	home: string | undefined,
 	homeInside: string | undefined = home,
 ): readonly string[] {
-	const places = runsIn(bwrapOwnWords(words), standing, home, homeInside);
+	const places = runsIn(bwrapWords(words).options, standing, home, homeInside);
 	return [
 		...new Set(
 			places.flatMap(({ walk, at }) =>
@@ -187,7 +263,7 @@ interface Place {
  * program: its `--chdir`, or else where it was started and its `HOME`.
  */
 function runsIn(
-	own: readonly string[],
+	own: readonly BwrapOption[],
 	standing: Standing | undefined,
 	home: string | undefined,
 	homeInside: string | undefined,
@@ -195,12 +271,12 @@ function runsIn(
 	const walk = { mounts: [...mountsOf(own)].reverse(), standing, home };
 	// A `--chdir` no mount holds runs there, which reading the option as
 	// any wrapper's folder option already gives.
-	const said = lastAfter(own, ["--chdir"]);
+	const said = lastValue(own, "--chdir");
 	if (said !== undefined)
 		return [
 			{ walk, at: standingAt(said, standing, home, ROOT), callers: false },
 		];
-	const homeSet = lastAfter(own, ["--setenv", "HOME"]) ?? homeInside;
+	const homeSet = lastValue(own, "--setenv", "HOME") ?? homeInside;
 	return [
 		{ walk, at: standing, callers: true },
 		...(homeSet === undefined
@@ -262,14 +338,21 @@ function throughMounts(
 	return mayHold;
 }
 
-/** The word after the last run of `option`'s words, if any. */
-function lastAfter(
-	words: readonly string[],
-	option: readonly string[],
+/**
+ * The value the last `name` option gives, past its first value `first`
+ * where one is named, as `--setenv HOME /h` gives `/h`.
+ */
+function lastValue(
+	options: readonly BwrapOption[],
+	name: string,
+	first?: string,
 ): string | undefined {
-	for (let index = words.length - option.length - 1; index >= 0; index--) {
-		if (option.every((word, at) => words[index + at] === word))
-			return words[index + option.length];
+	for (const option of [...options].reverse()) {
+		if (
+			option.name === name &&
+			(first === undefined || option.values[0] === first)
+		)
+			return option.values[first === undefined ? 0 : 1];
 	}
 	return undefined;
 }
@@ -288,11 +371,11 @@ function outsideFrom(folder: string, standing: Standing | undefined): string {
 }
 
 /** bwrap's mounts in the order it makes them, binds and overlays both. */
-function mountsOf(words: readonly string[]): readonly Mount[] {
+function mountsOf(options: readonly BwrapOption[]): readonly Mount[] {
 	const mounts: Mount[] = [];
 	let sources: string[] = [];
-	for (const [index, word] of words.entries()) {
-		const [first, second, third] = words.slice(index + 1, index + 4);
+	for (const { name: word, values } of options) {
+		const [first, second, third] = values;
 		if (BINDS.has(word) && first !== undefined && second !== undefined)
 			mounts.push({ outsides: [first], inside: second });
 		if (word === "--overlay-src" && first !== undefined) sources.push(first);

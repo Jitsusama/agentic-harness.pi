@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
 	bwrapFolder,
 	bwrapInnerFolder,
-	bwrapOwnWords,
+	bwrapWords,
 	type Standing,
 	UNKNOWN_FOLDER,
 } from "../../../../lib/internal/priority/bwrap-folder.ts";
@@ -144,11 +144,31 @@ describe("where a bwrap with no --chdir runs", () => {
 			"an inner --chdir",
 		).toEqual([]);
 		expect(
-			bwrapOwnWords(
-				"--unshare-all --bind /a /b --die-with-parent env -C /x".split(" "),
-			),
-			"up to the program",
-		).toEqual(["--unshare-all", "--bind", "/a", "/b", "--die-with-parent"]);
+			runsAt("--setenv X --bind /w /home/j/src/x"),
+			"an option's name among another's values",
+		).toEqual([]);
+	});
+});
+
+describe("bwrap's own words", () => {
+	it.each([
+		["--unshare-all --bind /a /b --die-with-parent env -C /x", 5],
+		["--chmod 0755 /tmp --bind-fd 3 /a --ro-bind-fd 4 /b env", 9],
+		["--overlay /u /w /d --tmpfs /t --setenv A B env", 9],
+		["--proc /proc -- --env", 3],
+	])("in %s end before word %i", (words, programAt) => {
+		expect(bwrapWords(words.split(" ")).programAt, words).toBe(programAt);
+	});
+
+	it("reads every option past one it doesn't know as its own", () => {
+		const { options, programAt } = bwrapWords(
+			"--newer x --bind /w /src env --chdir /src".split(" "),
+		);
+		expect(programAt, "a program may start just after it").toBe(1);
+		expect(
+			options.map(({ name }) => name),
+			"its options",
+		).toEqual(["--bind", "--chdir"]);
 	});
 });
 
@@ -170,6 +190,15 @@ describe("where a wrapper inside bwrap moves its program", () => {
 				HOME,
 			),
 			"relative, from bwrap's --chdir",
+		).toEqual(["/w/a"]);
+		expect(
+			bwrapInnerFolder(
+				["--bind", "/w", "/home/j"],
+				"a",
+				{ folder: "/tmp/z" },
+				HOME,
+			),
+			"relative, from bwrap's HOME",
 		).toEqual(["/w/a"]);
 	});
 
