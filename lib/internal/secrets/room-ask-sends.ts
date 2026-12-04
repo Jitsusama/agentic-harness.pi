@@ -129,6 +129,22 @@ const SENT_AS_A_LINE: readonly string[] = [
 	"--http-user",
 ];
 
+/**
+ * The options of httpie's and xh's whose value goes into a header as
+ * written: the name it signs in with where a server asks for a
+ * digest, a bearer's token, and a form's boundary. httpie 3.2.4 sent
+ * a line's end followed by a space as written, a second line of the
+ * header, and ended with nothing sent where no space followed; xh
+ * 0.26.3 sent nothing for either (measured; the third round on
+ * #2817).
+ */
+const SIGNS_AS_A_LINE: readonly string[] = [
+	"--auth",
+	"-a",
+	"--bearer",
+	"--boundary",
+];
+
 /** The options by which curl sends what `--get` puts in the address instead. */
 const DATA: readonly string[] = [
 	"--data",
@@ -463,9 +479,16 @@ function asksAnother(
 	const header = headers.find((each) => OVERRIDES.test(each.name));
 	if (header !== undefined) return asked("a header", header.word);
 	if (one) {
-		const word = itemsOf(call, addresses).find((each) =>
-			OVERRIDES_AS_A_WORD.test(unescaped(each)),
-		);
+		// A word put in the address is read as the address is: past a
+		// `;` or an `&` in it, which the program escapes and a server
+		// that reads the letter first would split at.
+		const word = itemsOf(call, addresses).find((each) => {
+			const [, name, value] = PUT_AS_A_WORD.exec(each) ?? [];
+			return (
+				OVERRIDES_AS_A_WORD.test(unescaped(each)) ||
+				(name !== undefined && asksInAddress(`?${name}=${value}`))
+			);
+		});
 		return word === undefined ? undefined : asked("a word", word);
 	}
 	const data = putInAddress(call);
@@ -523,7 +546,14 @@ function headerUnread(
 			return `a line's end in a header (${said(split.word)}), which may be sent as a header the command doesn't name`;
 		}
 		const named = headers.find((each) => each.name === "host");
-		return named === undefined ? undefined : hostNamed(named.word);
+		if (named !== undefined) return hostNamed(named.word);
+		const signed = call.given.find(
+			(given) =>
+				SIGNS_AS_A_LINE.includes(given.name) && LINE_END.test(taken(given)),
+		);
+		return signed === undefined
+			? undefined
+			: `a line's end in what ${signed.name} takes (${said(taken(signed))}), and what follows it may be sent as a header the command doesn't name`;
 	}
 	const method = call.given
 		.filter((given) => METHOD_BY.includes(given.name))

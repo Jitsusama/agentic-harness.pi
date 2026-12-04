@@ -226,8 +226,9 @@ holds for its host, or for any host. None is given a `Host` header,
 which a server may go by whatever host the address names, and none
 asks for another method than the one it sends, by a header, a name
 in the address or data put there, which Google's calls go by on a
-read. httpie's and xh's words after the address are read by their
-place: the program named `https` takes `Host:a@host.example` for an
+read. A word httpie or xh puts in the address is read for that as
+the address is, past a `;` or an `&` in it. httpie's and xh's words
+after the address are read by their place: the program named `https` takes `Host:a@host.example` for an
 address, and sends the same word after it as a header. curl reads no
 header from a file. An address holds no line's
 end, no tab and no space at an end, and for curl and wget a header's
@@ -235,7 +236,9 @@ value holds no line's end and a method is one plain word, since each
 is sent as written. The name wget signs in with holds none either,
 given by an option or before the host in its address, since wget
 writes it into its answer to a server that asks for a digest; its
-password is never sent as written. curl is given no list or range
+password is never sent as written. Nor does what httpie or xh signs
+in with, a bearer's token or a form's boundary, which httpie writes
+into a header as given. curl is given no list or range
 in an address (`{a,b}`, `[1-3]`), of which it makes addresses the command doesn't show,
 unless `--globoff` has it send the word as written, and sends no
 file with `-T` to an address with no name at its end, to which it

@@ -3,7 +3,9 @@
  * so that its names are the ones read: no letter, digit or `-._~` by
  * its number, which a server reads as the letter (and httpie and
  * wget send as it), and no call of Google's by its RPC name, which
- * names all it changes in a body. Measured on curl 8.23, wget
+ * names all it changes in a body. And what httpie or xh puts beside
+ * its address is read as the address is: a word for a method asked
+ * for, a sign-in name for a line's end. Measured on curl 8.23, wget
  * 1.25.0, httpie 3.2.4 and xh 0.26.3: `projects/prod%2Dproject`
  * reached a local listener as written from curl and xh and as
  * `projects/prod-project` from the other two.
@@ -152,5 +154,70 @@ describe("how a room writes a fetching program's address", () => {
 		[["curl", "-X", "POST", `${RESOURCES}/v1.1/things/Other`]],
 	])("lets %j by", (call) => {
 		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// A lone dot after `projects/` names no project, in the path
+	// that is a project's own under `admin/` too: each program sends
+	// `admin/v2/projects/`, every project's (the third round on
+	// #2817). A dot before a project's name is taken out and the
+	// path is that project's; where what follows the path is read,
+	// such a path is read whole and refused, which is the safe side
+	// of a spelling nobody needs.
+	const SIGN_IN = "https://identitytoolkit.googleapis.com/admin/v2/projects";
+	it.each([
+		[`${SIGN_IN}/.`],
+		[`${SIGN_IN}/%2e`],
+		[`${SIGN_IN}/./`],
+		[`${RESOURCES}/v3/projects/./dev-x?parent=folders/1`],
+	])("refuses a write to %s, which names no project", (address) => {
+		expect(notAsked(["curl", "-X", "PATCH", address])?.why).toContain(
+			"and a write there would change what stands over every project",
+		);
+	});
+
+	it.each([[`${SIGN_IN}/dev-x/config`], [`${SIGN_IN}/./dev-x/config`]])(
+		"lets a write to %s by, a project's own",
+		(address) => {
+			expect(notAsked(["curl", "-X", "PATCH", address])).toBeUndefined();
+		},
+	);
+
+	// A word httpie or xh puts in the address is read for a method
+	// asked for as the address is, past a `;` or an `&` in it: xh
+	// sends `a;_method==delete` as `?a%3B_method=delete`, and a
+	// server that reads the letter first would split there.
+	it.each([
+		[["xh", "get"], "a;_method==delete"],
+		[["http", "GET"], "a==1&_method=delete"],
+		[["https", "GET"], "a==1;$httpMethod=DELETE"],
+	])("refuses %j with %s, which asks for another method", (call, word) => {
+		const program = call[0] ?? "";
+		const address = `${program === "https" ? "" : "https://"}example.com/x`;
+		expect(notAsked([...call, address, word, "--ignore-netrc"])?.why).toBe(
+			`its command gives ${program} a word that asks for another method (${word}), which a server may go by whatever method is sent; a room's ask names its method where ${program} takes one, and asks for no other`,
+		);
+	});
+
+	// What httpie writes into a header as it is given: the name it
+	// signs in with under a digest, a bearer's token and a form's
+	// boundary. httpie 3.2.4 sent `a\n X-Evil` as a second line of
+	// the header (measured); xh 0.26.3 sent nothing.
+	it.each([
+		[["http", "-A", "digest"], "-a", "a\n X-Evil: 1:pw"],
+		[["https"], "--auth", "a\r\nX-Evil: 1:pw"],
+		[["xh"], "--bearer", "x\n X-Evil: 1"],
+		[["http", "--multipart"], "--boundary", "b\n X-Evil: 1"],
+	])("refuses %j a line's end in what %s takes", (call, option, value) => {
+		const program = call[0] ?? "";
+		const address = `${program === "https" ? "" : "https://"}example.com/x`;
+		const whole = [...call, option, value, address, "--ignore-netrc"];
+		expect(notAsked(whole)?.why).toBe(
+			`its command gives ${program} a line's end in what ${option} takes (${value}), and what follows it may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command`,
+		);
+	});
+
+	it("lets httpie sign in with a name on one line", () => {
+		const call = ["http", "-a", "a:pw", "https://example.com/x"];
+		expect(notAsked([...call, "--ignore-netrc"])).toBeUndefined();
 	});
 });
