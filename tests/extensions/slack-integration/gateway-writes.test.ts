@@ -116,11 +116,32 @@ describe("which gateway calls write to Slack", () => {
 		},
 	);
 
-	it("takes a tool named as the helper's short name for no helper off pi's MCP road", () => {
+	// The third round on #2757: a tool registered under the helper's
+	// short name is the same helper, whatever road it is called by.
+	it("takes a tool named as the helper's short name for the helper on any road", () => {
 		expect(
 			gatewaySlackWrite("run_tool", { tool_name: "slack_post_message" }),
-		).toBeUndefined();
+		).toBe("slack_post_message");
 	});
+
+	it.each([
+		[
+			"the helper",
+			"Tool_Gateway_Run_Tool",
+			{ tool_name: "slack_post_message" },
+		],
+		["its tool", "tool_gateway_run_tool", { tool_name: "SLACK_Post_Message" }],
+		[
+			"a nested helper",
+			"run_tool",
+			{ name: "RUN_TOOL", arguments: { name: "slack_post_message" } },
+		],
+	])(
+		"reads %s named in another case as a reader that folds case would",
+		(_what, name, input) => {
+			expect(gatewaySlackWrite(name, input)).toBe("slack_post_message");
+		},
+	);
 
 	// The second round on #2751: what a helper is handed is the
 	// gateway's to read, and its helper takes arguments as JSON text.
@@ -152,18 +173,52 @@ describe("which gateway calls write to Slack", () => {
 	// The round on #2757: pi's own helper takes its tool as `name` and
 	// hands on what stands beside it, so a name under `arguments` is no
 	// proof of what runs.
-	it("reads what a helper named as `name` is handed from beside it", () => {
+	it("reads what a helper is handed from beside its name", () => {
 		expect(
 			gatewaySlackWrite("tool_gateway_run_tool", {
 				name: "run_tool",
-				tool_name: "run_tool",
-				arguments: {
-					name: "observe_query",
-					arguments: { tool_name: "slack_post_message", arguments: {} },
-				},
+				tool_name: "slack_post_message",
+				arguments: { text: "hi" },
 			}),
 		).toBe("slack_post_message");
 	});
+
+	// A field given beside the name and again in the arguments with
+	// another value can't be shown as one, so it is read by nobody.
+	it.each([
+		[
+			"a record",
+			{
+				name: "observe_query",
+				arguments: { tool_name: "slack_post_message", arguments: {} },
+			},
+		],
+		[
+			"JSON text",
+			JSON.stringify({
+				name: "observe_query",
+				arguments: { tool_name: "slack_post_message" },
+			}),
+		],
+		[
+			"a record that names another tool",
+			{
+				tool_name: "observe_query",
+				arguments: { tool_name: "slack_post_message" },
+			},
+		],
+	])(
+		"counts a helper's name given beside it and again in arguments as %s as a write",
+		(_how, given) => {
+			expect(
+				gatewaySlackWrite("tool_gateway_run_tool", {
+					name: "run_tool",
+					tool_name: "run_tool",
+					arguments: given,
+				}),
+			).toMatch(/^slack_.*input_unread/);
+		},
+	);
 
 	it.each([
 		["text that is no JSON", "post it"],
@@ -204,26 +259,53 @@ describe("which gateway calls write to Slack", () => {
 		},
 	);
 
-	it("counts a helper whose own input spells a field in another case as a write", () => {
-		expect(
-			gatewaySlackWrite("tool_gateway_run_tool", {
-				tool_name: "slack_read_channel",
-				Arguments: { tool_name: "slack_post_message" },
-			}),
-		).toMatch(/^slack_.*input_unread/);
-	});
-
-	it("reads JSON text arguments laid over what stands beside a name", () => {
-		expect(
-			gatewaySlackWrite("tool_gateway_run_tool", {
-				name: "run_tool",
+	it.each([
+		[
+			"its tool's name, to name a Slack tool",
+			{ tool_name: "observe_query", Tool_Name: "slack_post_message" },
+		],
+		[
+			"its tool's name, to name a helper",
+			{ name: "observe_query", NAME: "run_tool" },
+		],
+		[
+			"arguments, beside a helper",
+			{ tool_name: "run_tool", Arguments: { tool_name: "slack_post_message" } },
+		],
+		[
+			"arguments, beside a helper named in another case",
+			{ tool_name: "Run_Tool", Arguments: { tool_name: "slack_post_message" } },
+		],
+		[
+			"its tool's name, to name a Slack tool in another case",
+			{ tool_name: "observe_query", Tool_Name: "Slack_Post_Message" },
+		],
+		[
+			"arguments with a long s, beside a helper",
+			{
 				tool_name: "run_tool",
-				arguments: JSON.stringify({
-					name: "observe_query",
-					arguments: { tool_name: "slack_post_message" },
-				}),
-			}),
-		).toBe("slack_post_message");
+				"argument\u017f": { tool_name: "observe_query" },
+			},
+		],
+	])(
+		"counts a helper whose input spells %s in another case as a write",
+		(_what, input) => {
+			expect(gatewaySlackWrite("tool_gateway_run_tool", input)).toMatch(
+				/^slack_.*input_unread/,
+			);
+		},
+	);
+
+	it("lets by another backend's tool whose own field is a naming field in another case", () => {
+		for (const input of [
+			{ name: "observe_query", Name: "cpu" },
+			{ tool_name: "observe_query", Arguments: { Name: "cpu" } },
+			{ tool_name: "slack_read_channel", Arguments: { id: "C1" } },
+		])
+			expect(
+				gatewaySlackWrite("tool_gateway_run_tool", input),
+				JSON.stringify(input),
+			).toBeUndefined();
 	});
 
 	// Nothing there names a Slack write to either reader, so the call is
@@ -289,17 +371,6 @@ describe("which gateway calls write to Slack", () => {
 				}),
 			},
 		],
-		[
-			"a name beside it that its arguments write over",
-			{
-				name: "run_tool",
-				tool_name: "run_tool",
-				arguments: {
-					tool_name: "observe_query",
-					arguments: { tool_name: "slack_post_message" },
-				},
-			},
-		],
 	])("lets by a helper the helper runs with %s", (_how, input) => {
 		expect(gatewaySlackWrite("tool_gateway_run_tool", input)).toBeUndefined();
 	});
@@ -342,11 +413,20 @@ describe("a gateway Slack write", () => {
 		},
 	);
 
+	// A write under more than one helper is asked about here
+	// (gateway-writes-shown.test.ts): the gateway's gate is handed the
+	// outer helper, and whether it reads through it isn't known.
 	it("through the gateway's own tools is left to its gate at a screen, so Joel is asked once", async () => {
 		const own = calls("slack_update_canvas").filter(
-			([, name]) => !name.startsWith("mcp__"),
+			([how, name]) =>
+				!name.startsWith("mcp__") && how !== "a helper the helper runs",
 		);
-		expect(own.map(([how]) => how)).toContain("a direct tool");
+		expect(own.map(([how]) => how)).toEqual([
+			"the gateway's helper",
+			"its helper for reads",
+			"the helper, the tool as `name`",
+			"a direct tool",
+		]);
 		for (const [how, name, input] of own)
 			expect(await gateGatewayWrite(SCREEN, name, input), how).toBeUndefined();
 	});
@@ -376,6 +456,26 @@ describe("a gateway Slack write", () => {
 			"the gateway's helper, the arguments no record",
 			"tool_gateway_run_tool",
 			{ tool_name: "slack_post_message", arguments: "post it" },
+		],
+		[
+			"pi's MCP tool, its arguments spelled in another case",
+			"mcp__tool_gateway__run_tool",
+			{ tool_name: "slack_post_message", Arguments: { text: "hi" } },
+		],
+		[
+			"the gateway's helper, a field given beside the name and in arguments",
+			"tool_gateway_run_tool",
+			{ name: "slack_post_message", text: "a", arguments: { text: "b" } },
+		],
+		[
+			"the gateway's helper, fields beside the name and arguments no record",
+			"tool_gateway_run_tool",
+			{ name: "slack_post_message", channel: "C1", arguments: "post it" },
+		],
+		[
+			"the gateway's helper, naming two Slack tools",
+			"tool_gateway_run_tool",
+			{ tool_name: "slack_post_message", name: "slack_update_canvas" },
 		],
 		[
 			"pi's MCP tool, under more helpers than are read",
