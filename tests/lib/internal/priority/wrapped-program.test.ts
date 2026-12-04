@@ -163,6 +163,25 @@ describe("the folders a wrapper moves its program to", () => {
 		).toEqual([]);
 	});
 
+	it("reads the HOME a bwrap had beside one a HOME= word may give it", () => {
+		expect(
+			movedFolders(
+				beforeBuilder("flock HOME=/tmp bwrap --bind /w /home/j nix build"),
+				"/elsewhere",
+				"/home/j",
+			),
+			"flock's lock file",
+		).toEqual(["/w"]);
+		expect(
+			movedFolders(
+				beforeBuilder("env HOME=/h bwrap --bind /w /h nix build"),
+				"/elsewhere",
+				"/home/j",
+			),
+			"the HOME env gives it",
+		).toEqual(["/w"]);
+	});
+
 	it.each([
 		"WORLD=~/world/x nix build",
 		"env WORLD=~/world/x nix build",

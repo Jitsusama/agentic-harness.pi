@@ -48,17 +48,26 @@ export const TAKES_TWO: ReadonlySet<string> = new Set([
 export const TAKES_THREE: ReadonlySet<string> = new Set(["--overlay"]);
 
 /**
- * bwrap's options showing a folder inside that only the shell, or a
- * link's target, can name: a folder opened on a descriptor, as
- * `--bind-fd 3 /src` does with `3<DIR`, and a link bwrap's `--chdir`
- * follows, as `--symlink /src /w` makes (round 000008 on #2782, B and
- * F).
+ * bwrap's options showing a folder inside that only the shell can name:
+ * one opened on a descriptor, as `--bind-fd 3 /src` does with `3<DIR`
+ * (round 000008 on #2782, B).
  */
 const UNKNOWN_MOUNTS: ReadonlySet<string> = new Set([
 	"--bind-fd",
 	"--ro-bind-fd",
-	"--symlink",
 ]);
+
+/**
+ * The most links one folder is followed through before it is read as in
+ * doubt, as a link onto itself would follow forever.
+ */
+const MOST_LINKS_FOLLOWED = 8;
+
+/**
+ * An inside reached through a link whose target only the shell can
+ * name, which {@link standingAt} reads as in doubt.
+ */
+const THROUGH_A_LINK_IN_DOUBT = "$LINK";
 
 /**
  * bwrap's option reading more of its options from a descriptor, which
@@ -160,9 +169,11 @@ interface BwrapOption {
  * doesn't know, which may take any number of values, every option-like
  * word is read as bwrap's too, as main read them, and the program may
  * start anywhere after it (round 000005 on #2779, A). So the `readings`
- * are two there: its options before that one alone, the program
- * starting just after it, and every option-like word as bwrap's, since
- * either may be so (round 000008 on #2782, A).
+ * there are one for each place the program may start: its options
+ * before that one alone, and those up to each later option, every
+ * option-like word as bwrap's the last of them (round 000008 on #2782,
+ * A), since a program starting mid-way may make mounts of its own that
+ * would hide bwrap's (round 000013 on #2787, E).
  */
 export function bwrapWords(words: readonly string[]): {
 	readonly options: readonly BwrapOption[];
@@ -172,6 +183,7 @@ export function bwrapWords(words: readonly string[]): {
 	const options: BwrapOption[] = [];
 	let programAt: number | undefined;
 	let sure: readonly BwrapOption[] | undefined;
+	const later: (readonly BwrapOption[])[] = [];
 	let index = 0;
 	while (index < words.length) {
 		const word = words[index] ?? "";
@@ -181,6 +193,7 @@ export function bwrapWords(words: readonly string[]): {
 				name: word,
 				values: Array.from({ length: count }, (_, at) => words[index + 1 + at]),
 			});
+			if (sure !== undefined) later.push([...options]);
 			index += 1 + count;
 			continue;
 		}
@@ -198,7 +211,7 @@ export function bwrapWords(words: readonly string[]): {
 	}
 	return {
 		options,
-		readings: sure === undefined ? [options] : [sure, options],
+		readings: sure === undefined ? [options] : [sure, ...later],
 		programAt: programAt ?? words.length,
 	};
 }
@@ -215,10 +228,17 @@ export function valuesOf(word: string): number | undefined {
 	return undefined;
 }
 
-/** A mount: the folders outside it shows at one folder inside. */
+/**
+ * A mount: the folders outside it shows at one folder inside; or a link
+ * bwrap makes at `inside`, leading to `link`, a folder inside it, as
+ * `--symlink /src /w` makes (round 000013 on #2787, A).
+ */
 interface Mount {
 	readonly outsides: readonly string[];
 	readonly inside: string;
+	readonly link?: Standing;
+	/** Whether bwrap may leave it unmade, as `--bind-try` does. */
+	readonly mayNotBe?: true;
 }
 
 /**
@@ -287,7 +307,12 @@ export function bwrapInnerFolder(
 	return [
 		...new Set([
 			...places.flatMap(({ walk, at }) =>
-				throughMounts(walk, standingAt(folder, standing, home, at)),
+				throughMounts(
+					walk,
+					climbsPastLink(folder, walk.mounts)
+						? { doubt: true }
+						: standingAt(folder, standing, home, at),
+				),
 			),
 			...hiddenFolders(words),
 		]),
@@ -315,10 +340,13 @@ function placesOf(
 	homeInside: string | undefined,
 ): readonly Place[] {
 	const { readings } = bwrapWords(words);
+	const walks = readings.map((mounting) => ({
+		mounts: [...mountsOf(mounting, home)].reverse(),
+		standing,
+		home,
+	}));
 	return readings.flatMap((own) =>
-		readings.flatMap((mounting) =>
-			runsIn(own, mounting, standing, home, homeInside),
-		),
+		walks.flatMap((walk) => runsIn(own, walk, standing, home, homeInside)),
 	);
 }
 
@@ -329,32 +357,69 @@ function placesOf(
  */
 function runsIn(
 	own: readonly BwrapOption[],
-	mounting: readonly BwrapOption[],
+	walk: Walk,
 	standing: Standing | undefined,
 	home: string | undefined,
 	homeInside: string | undefined,
 ): readonly Place[] {
-	const walk = { mounts: [...mountsOf(mounting)].reverse(), standing, home };
 	// A `--chdir` no mount holds runs there, which reading the option as
 	// any wrapper's folder option already gives.
 	const said = lastValue(own, "--chdir");
 	if (said !== undefined)
 		return [
-			{ walk, at: standingAt(said, standing, home, ROOT), callers: false },
+			{
+				walk,
+				at: climbsPastLink(said, walk.mounts)
+					? { doubt: true }
+					: standingAt(said, standing, home, ROOT),
+				callers: false,
+			},
 		];
 	const homeSet = lastValue(own, "--setenv", "HOME") ?? homeInside;
+	const homeAt =
+		homeSet === undefined
+			? undefined
+			: standingAt(homeSet, standing, home, ROOT);
 	return [
 		{ walk, at: standing, callers: true },
-		...(homeSet === undefined
-			? []
-			: [
-					{
-						walk,
-						at: standingAt(homeSet, standing, home, ROOT),
-						callers: false,
-					},
-				]),
+		...(homeAt === undefined ? [] : [{ walk, at: homeAt, callers: false }]),
+		// Where neither may be there inside, bwrap runs at its root (round
+		// 000005 on #2779, D). Its HOME may be unset, by `--unsetenv`,
+		// `--clearenv` or a wrapper before it, so only the caller's folder
+		// surely made keeps it from the root (round 000022 on #2789, d).
+		...(surelyMade(walk, standing) ? [] : [{ walk, at: ROOT, callers: false }]),
 	];
+}
+
+/**
+ * Whether bwrap surely makes the caller's folder, `at`, inside, so that
+ * it can go there: the last mount over it is read plainly, onto that very
+ * folder, and always made, since a folder below a mount is there only if
+ * it is there outside, and a link or a `--bind-try` may leave it unmade
+ * (round 000022 on #2789, d).
+ */
+function surelyMade(walk: Walk, at: Standing | undefined): boolean {
+	if (at === undefined || "doubt" in at) return false;
+	for (const mount of walk.mounts) {
+		const plain = mount.link === undefined && mount.mayNotBe === undefined;
+		if (CALLERS_FOLDER.test(mount.inside)) return plain;
+		const inside = standingAt(mount.inside, walk.standing, walk.home, ROOT);
+		if (inside === undefined) continue;
+		if ("doubt" in inside) return false;
+		const rest = within(inside.folder, at.folder);
+		if (rest !== undefined) return plain && rest === "";
+	}
+	return false;
+}
+
+/**
+ * Whether `word` climbs with `..` where a link may be, which the kernel
+ * follows first, so its folder isn't the one its spelling gives, as
+ * `/l/..` past `--symlink /src/sub /l` is `/src` (round 000013 on #2787,
+ * B).
+ */
+function climbsPastLink(word: string, mounts: readonly Mount[]): boolean {
+	return mounts.some((mount) => mount.link !== undefined) && climbs(word);
 }
 
 /** What a walk over bwrap's mounts reads them against. */
@@ -377,6 +442,7 @@ function throughMounts(
 	walk: Walk,
 	at: Standing | undefined,
 	callers = false,
+	followed = 0,
 ): readonly string[] {
 	const outside = (folder: string): string =>
 		outsideFrom(folder, walk.standing);
@@ -385,21 +451,39 @@ function throughMounts(
 		return top === UNKNOWN_FOLDER ? top : `${top}${rest}`;
 	};
 	const mayHold: string[] = [];
+	// Where a link holding `at` leads, `rest` below it: every mount, those
+	// made after the link too, holds there; a target only the shell can
+	// name, or one past too many links, may be anywhere.
+	const follow = (link: Standing, rest: string): readonly string[] => {
+		if ("doubt" in link || followed >= MOST_LINKS_FOLLOWED)
+			return [...mayHold, UNKNOWN_FOLDER];
+		const led = { folder: posix.join(link.folder, rest) };
+		return [...mayHold, ...throughMounts(walk, led, false, followed + 1)];
+	};
 	for (const mount of walk.mounts) {
+		// A link onto the caller's folder is followed before that folder
+		// is read as held (round 000022 on #2789, a).
 		if (callers && CALLERS_FOLDER.test(mount.inside))
-			return [...mayHold, ...mount.outsides.map(outside)];
+			return mount.link
+				? follow(mount.link, "")
+				: [...mayHold, ...mount.outsides.map(outside)];
 		const inside = standingAt(mount.inside, walk.standing, walk.home, ROOT);
 		if (inside === undefined || at === undefined) continue;
+		if (mount.link && ("doubt" in inside || "doubt" in at)) {
+			// A link in doubt may hold it and lead anywhere; one read plainly
+			// leads only to folders the mounts in doubt already give (c).
+			if ("doubt" in inside || "doubt" in mount.link)
+				mayHold.push(UNKNOWN_FOLDER);
+			continue;
+		}
 		if ("doubt" in inside || "doubt" in at) {
 			mayHold.push(...mount.outsides.map(outside));
 			continue;
 		}
 		const rest = within(inside.folder, at.folder);
-		if (rest !== undefined)
-			return [
-				...mayHold,
-				...mount.outsides.map((folder) => below(folder, rest)),
-			];
+		if (rest === undefined) continue;
+		if (mount.link) return follow(mount.link, rest);
+		return [...mayHold, ...mount.outsides.map((folder) => below(folder, rest))];
 	}
 	return mayHold;
 }
@@ -436,27 +520,131 @@ function outsideFrom(folder: string, standing: Standing | undefined): string {
 	return posix.resolve(standing.folder, bare);
 }
 
-/** bwrap's mounts in the order it makes them, binds and overlays both. */
-function mountsOf(options: readonly BwrapOption[]): readonly Mount[] {
+/**
+ * bwrap's mounts in the order it makes them, binds, overlays and links,
+ * each inside read through the links made before it, as bwrap follows
+ * them (round 000013 on #2787, C).
+ */
+function mountsOf(
+	options: readonly BwrapOption[],
+	home: string | undefined,
+): readonly Mount[] {
 	const mounts: Mount[] = [];
+	// Where bwrap makes any link, a `..` may climb out of one, which the
+	// kernel follows first, so it reads as in doubt (round 000022 on
+	// #2789, b).
+	const linked = options.some(({ name }) => name === "--symlink");
+	const insideOf = (word: string): string =>
+		linked && climbs(word)
+			? THROUGH_A_LINK_IN_DOUBT
+			: throughLinks(word, mounts, home);
+	const made = (mount: Mount): void => {
+		mounts.push({ ...mount, inside: insideOf(mount.inside) });
+	};
 	let sources: string[] = [];
 	for (const { name: word, values } of options) {
 		const [first, second, third] = values;
 		if (BINDS.has(word) && first !== undefined && second !== undefined)
-			mounts.push({ outsides: [first], inside: second });
+			made({
+				outsides: [first],
+				inside: second,
+				...(word.endsWith("-try") ? { mayNotBe: true } : {}),
+			});
 		if (UNKNOWN_MOUNTS.has(word) && second !== undefined)
-			mounts.push({ outsides: [UNKNOWN_FOLDER], inside: second });
+			made({ outsides: [UNKNOWN_FOLDER], inside: second });
+		if (word === "--symlink" && first !== undefined && second !== undefined) {
+			// Its target is read from the folder its name really sits in,
+			// through the links made before it (b).
+			const inside = insideOf(second);
+			mounts.push({
+				outsides: [],
+				inside,
+				link: climbs(first) ? { doubt: true } : linkTarget(first, inside, home),
+			});
+		}
 		if (word === "--overlay-src" && first !== undefined) sources.push(first);
 		if (OVERLAYS_ONTO.has(word) && first !== undefined) {
-			mounts.push({ outsides: sources, inside: first });
+			made({ outsides: sources, inside: first });
 			sources = [];
 		}
 		if (TAKES_THREE.has(word) && first !== undefined && third !== undefined) {
-			mounts.push({ outsides: [...sources, first], inside: third });
+			made({ outsides: [...sources, first], inside: third });
 			sources = [];
 		}
 	}
 	return mounts;
+}
+
+/**
+ * Where a link bwrap makes at `inside` leads, inside it: `target`, a
+ * relative one from the link's own folder, in doubt where only the shell
+ * can name either.
+ */
+function linkTarget(
+	target: string,
+	inside: string,
+	home: string | undefined,
+): Standing {
+	const at = insideFolder(inside, home);
+	const from: Standing =
+		at === undefined ? { doubt: true } : { folder: posix.dirname(at) };
+	return standingAt(target, undefined, home, from) ?? { doubt: true };
+}
+
+/** Whether a folder's words climb with `..`. */
+function climbs(word: string): boolean {
+	return word.split("/").includes("..");
+}
+
+/**
+ * `inside`, read through the links among `made` that hold it, as bwrap
+ * mounts onto where a link leads; past a link in doubt, in doubt itself.
+ */
+function throughLinks(
+	inside: string,
+	made: readonly Mount[],
+	home: string | undefined,
+): string {
+	let word = inside;
+	for (let followed = 0; followed < MOST_LINKS_FOLLOWED; followed++) {
+		const folder = insideFolder(word, home);
+		if (folder === undefined) return word;
+		const led = linkHolding(folder, made, home);
+		if (led === undefined) return word;
+		if ("doubt" in led) return THROUGH_A_LINK_IN_DOUBT;
+		word = led.folder;
+	}
+	return THROUGH_A_LINK_IN_DOUBT;
+}
+
+/**
+ * Where the last of the links among `made` holding `folder` leads it,
+ * or nothing where none holds it.
+ */
+function linkHolding(
+	folder: string,
+	made: readonly Mount[],
+	home: string | undefined,
+): Standing | undefined {
+	for (const mount of [...made].reverse()) {
+		if (mount.link === undefined) continue;
+		const inside = insideFolder(mount.inside, home);
+		const rest = inside === undefined ? undefined : within(inside, folder);
+		if (rest === undefined) continue;
+		return "doubt" in mount.link
+			? mount.link
+			: { folder: posix.join(mount.link.folder, rest) };
+	}
+	return undefined;
+}
+
+/** The folder inside bwrap the word names, unless only the shell can say. */
+function insideFolder(
+	word: string,
+	home: string | undefined,
+): string | undefined {
+	const inside = standingAt(word, undefined, home, ROOT);
+	return inside === undefined || "doubt" in inside ? undefined : inside.folder;
 }
 
 /**

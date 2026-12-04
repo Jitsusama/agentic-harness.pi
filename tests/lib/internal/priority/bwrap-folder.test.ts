@@ -31,7 +31,7 @@ describe("where a bwrap with no --chdir runs", () => {
 		["--bind /w ~/src/x", ["/w"]],
 		["--bind /w $HOME/src/x", ["/w"]],
 		["--bind /w /home/j/src/x/", ["/w"]],
-		["--bind /w /", ["/w/home/j/src/x", "/w/home/j"]],
+		["--bind /w /", ["/w/home/j/src/x", "/w/home/j", "/w"]],
 		['--bind /w "$PWD"', ["/w"]],
 		['--bind /w "$PWD"/', ["/w"]],
 		["--bind /w ~+", ["/w"]],
@@ -122,6 +122,10 @@ describe("where a bwrap with no --chdir runs", () => {
 		).toEqual([]);
 	});
 
+	it("runs at its root where neither where it stands nor HOME is there inside", () => {
+		expect(runsAt("--bind /w / --bind /e /home")).toContain("/w");
+	});
+
 	it("can't say where a relative folder outside is from a folder in doubt", () => {
 		expect(runsAt("--bind w /a", { doubt: true })).toEqual([UNKNOWN_FOLDER]);
 		expect(
@@ -170,15 +174,47 @@ describe("where a bwrap with no --chdir runs", () => {
 		]);
 	});
 
-	it("can't name where a link it makes leads", () => {
+	it("follows a link it makes to where it leads", () => {
 		expect(
 			runsAt("--bind /w /src --symlink /src /l --chdir /l"),
 			"a --chdir into it",
-		).toEqual([UNKNOWN_FOLDER]);
+		).toEqual(["/w"]);
+		expect(
+			runsAt("--bind /w /src --symlink src /l --chdir /l/a"),
+			"a relative one, from its own folder",
+		).toEqual(["/w/a"]);
+		expect(
+			runsAt("--symlink /src /l --bind /w /src --chdir /l"),
+			"to a mount made after it",
+		).toEqual(["/w"]);
 		expect(
 			runsAt("--symlink usr/lib /lib --bind /w /home/j/src/x"),
 			"one elsewhere",
 		).toEqual(["/w"]);
+		expect(
+			runsAt("--symlink usr/lib /lib --bind /w /a --chdir /a/$T"),
+			"one elsewhere, from a place in doubt",
+		).toEqual(["/w"]);
+	});
+
+	it("mounts onto where a link it made leads", () => {
+		expect(
+			runsAt("--dir /src --symlink src /x --bind /w /x/a --chdir /src/a"),
+		).toEqual(["/w"]);
+	});
+
+	it("can't name a folder past a link whose target the shell names, or that climbs past one", () => {
+		expect(
+			runsAt("--symlink $T /l --bind /w /home/j/src/x --chdir /l"),
+			"a target in doubt",
+		).toEqual([UNKNOWN_FOLDER]);
+		expect(
+			runsAt("--bind /w /src --symlink /src/sub /l --chdir /l/.."),
+			"a climb the kernel takes after the link",
+		).toEqual(["/w"]);
+		expect(runsAt("--symlink /l /l --chdir /l"), "a link onto itself").toEqual([
+			UNKNOWN_FOLDER,
+		]);
 	});
 
 	it("can't name where options it reads from a descriptor move it", () => {
@@ -198,6 +234,10 @@ describe("where a bwrap with no --chdir runs", () => {
 			runsAt("--newer --bind /w /src env --chdir /src"),
 			"the --chdir, held, beside the caller's folder",
 		).toEqual(["/w"]);
+		expect(
+			runsAt("--newer --bind /w /src --chdir /src bwrap --bind /t /src"),
+			"a program starting mid-way, whose mount hides bwrap's",
+		).toContain("/w");
 	});
 });
 
