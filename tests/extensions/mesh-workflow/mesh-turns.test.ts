@@ -7,7 +7,6 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GLANCE, NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
-import { takePidNamespaceAs } from "../../../lib/internal/process/pid-namespace.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import { SESSION_WOKEN } from "../../../lib/internal/session/park.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
@@ -35,29 +34,6 @@ describe("a turn", () => {
 		fromElsewhere({ intent: "fyi", to: ["@7M6JKG"], text: "done here" });
 		await vi.waitFor(() => expect(sent).toHaveLength(2));
 		expect(sent[1]?.options).toEqual({ triggerTurn: false });
-	});
-
-	// On 4 December every room's pi was pid 2 in a pid namespace of its
-	// own, so each line from another room carried the listener's own pid
-	// and was taken for one it had sent: no room heard another.
-	it("starts a turn for a question from another room's pi, whose line carries this process's own pid", async () => {
-		takePidNamespaceAs(true);
-		const { sent } = await startSession({}, { isIdle: () => true });
-
-		crossedIn({ intent: "question", text: "why?", pid: process.pid });
-
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
-		expect(sent[0]?.options).toEqual({ triggerTurn: true });
-	});
-
-	it("takes a line carrying its own pid for its own where the pid names its process, as on a desktop", async () => {
-		const { sent } = await startSession({}, { isIdle: () => true });
-
-		crossedIn({ intent: "question", text: "mine", pid: process.pid });
-		fromElsewhere({ intent: "question", to: ["@7M6JKG"], text: "why?" });
-
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
-		expect(JSON.stringify(sent[0]), "the one line heard").toContain("why?");
 	});
 
 	it("leaves a question's turn to the first prompt pi was started with, while it has yet to run", async () => {

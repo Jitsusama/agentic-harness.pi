@@ -2,6 +2,8 @@
  * A message's envelope, read leniently, and who it reaches.
  */
 import { describe, expect, it } from "vitest";
+import { installHost } from "../../../lib/core/session/host.ts";
+import { takePidNamespaceAs } from "../../../lib/internal/process/pid-namespace.ts";
 import { ALL } from "../../../lib/mesh/group.ts";
 import {
 	asksEach,
@@ -9,6 +11,7 @@ import {
 	isHomeTo,
 	type Message,
 	messageFrom,
+	ownPid,
 	reaches,
 	senderIdentity,
 } from "../../../lib/mesh/message.ts";
@@ -211,6 +214,37 @@ describe("a process in a pid namespace of its own", () => {
 	it("says the pid that names no one, and one in the machine's own says its own", () => {
 		expect(senderIdentity(true)).toEqual({ pid: 1 });
 		expect(senderIdentity(false)).toEqual({ pid: process.pid });
+	});
+
+	// What started it recorded its real pid, so a holder's record is
+	// never compared with the pid its messages carry (council 000010).
+	it("still knows its real pid, for whatever holds it by that", () => {
+		takePidNamespaceAs(true);
+
+		expect(senderIdentity()).toEqual({ pid: 1 });
+		expect(ownPid()).toBe(process.pid);
+	});
+
+	it("signs as its host does when it is a host's conversation, whose owner's pid is the host's own", () => {
+		takePidNamespaceAs(true);
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "a-host-on-a-room",
+			owner: { pid: 101, startedAt: 1000, bootId: "boot", startTicks: 10 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("No case here reads the host's environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+		});
+		try {
+			expect(senderIdentity()).toEqual({ pid: 101, hosted: true });
+			expect(ownPid()).toBe(101);
+		} finally {
+			uninstall();
+		}
 	});
 
 	it("hears another room's pi, whose line carries the pid it has itself", () => {

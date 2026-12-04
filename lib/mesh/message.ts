@@ -110,9 +110,18 @@ export type Draft = Pick<
 export function senderIdentity(
 	apart: boolean = inOwnPidNamespace(),
 ): Pick<Message, "pid" | "hosted"> {
-	const host = hosted();
-	if (host) return { pid: host.owner.pid, hosted: true };
-	return { pid: apart ? NO_ONE_PID : process.pid };
+	if (hosted()) return { pid: ownPid(), hosted: true };
+	return { pid: apart ? NO_ONE_PID : ownPid() };
+}
+
+/**
+ * The pid of the process this session runs in, as whatever started it
+ * knows it: its host's for a hosted conversation. What a holder's
+ * record is compared with, where the pid a message is signed with
+ * (`senderIdentity`) would say 1 for a pi in a namespace of its own.
+ */
+export function ownPid(): number {
+	return hosted()?.owner.pid ?? process.pid;
 }
 
 /** Who a message could be for: a peer's addresses and groups. */
