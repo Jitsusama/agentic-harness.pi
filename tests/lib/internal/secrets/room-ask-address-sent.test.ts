@@ -1,0 +1,171 @@
+/**
+ * A session on another machine has a fetching program send to the
+ * address its command shows, and no other: curl is given no list or
+ * range to make addresses of and no file's name to add to one, no
+ * program a tab or a space to take out of one, and curl no data it
+ * joins into a name the command doesn't hold (the rounds on #2808
+ * and HBZALA's measures on curl 8.23).
+ */
+
+import { describe, expect, it } from "vitest";
+import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts";
+
+const RESOURCES = "https://cloudresourcemanager.googleapis.com/v3";
+const FOLDER = `${RESOURCES}/folders/9`;
+const NETRC = ["--max-redirect=0", "--no-netrc"];
+
+describe("the address a room's fetching program sends to", () => {
+	// curl makes one address of {folders} and of fold{e}rs, and
+	// several of {a,b} and [1-3], so the word as written is not what
+	// it sends (HBZALA's probe of #2808, measured on curl 8.23): a
+	// method asked for, or a name above the project, stands in none
+	// of the word's own letters.
+	it.each([
+		[["curl", `${RESOURCES}/projects/dev-x?%24http{Method}=DELETE`]],
+		[["curl", `${RESOURCES}/projects/dev-x?%2{4}httpMethod=DELETE`]],
+		[["curl", `${RESOURCES}/projects/dev-x{?}%24httpMethod=DELETE`]],
+		[["curl", `${FOLDER}?{_method,x}=delete`]],
+		[["curl", `${FOLDER}?_metho[d-d]=delete`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/{folders}/5`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/fold{e}rs/5`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/fold[e-e]rs/5`]],
+		[["curl", "-X", "POST", `${RESOURCES}/{organizations}/1:setIamPolicy`]],
+		[["curl", "-X", "POST", `${RESOURCES}/{organizations,x}/1:setIamPolicy`]],
+		[["curl", "-X", "POST", `${RESOURCES}/organization[r-t]/1:setIamPolicy`]],
+		[
+			[
+				"curl",
+				"-X",
+				"POST",
+				`${RESOURCES}/organizations/1{:getIamPolicy,:setIamPolicy}`,
+			],
+		],
+		[
+			[
+				"curl",
+				"-X",
+				"PUT",
+				"https://www.googleapis.com/{admin}/directory/v1/users",
+			],
+		],
+		[["curl", "-X", "POST", "--url", `${RESOURCES}/{folders}/5`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/projects/acme-{prod}`]],
+		// A read too, and one that only closes or opens.
+		[["curl", "https://example.com/{a,b}/[1-3]"]],
+		[["curl", "https://example.com/items/x}"]],
+		[["curl", 'https://example.com/q?query=up{job=~"x"}']],
+		[["curl", `https://example.com/items/x${"{a,b}".repeat(9)}`]],
+	])("refuses %j, whose address curl doesn't send as written", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			/^its command gives curl a brace or a bracket in an address \(.*\), which curl may read as a list or a range and send other addresses than the one shown; a room's ask writes each address out, or has curl send one as written with --globoff$/s,
+		);
+	});
+
+	it.each([
+		// Sent as written with --globoff, where the name is none.
+		[["curl", "-g", "-X", "DELETE", `${RESOURCES}/{folders}/5`]],
+		[["curl", "--globoff", "https://example.com/{a,b}/[1-3]"]],
+		[["curl", "-sg", 'https://example.com/q?query=up{job=~"x"}']],
+		// No other program makes addresses of a word.
+		[["wget", ...NETRC, "--method=POST", `${RESOURCES}/{folders}/5`]],
+		[["http", "POST", `${RESOURCES}/{organizations,x}/1`, "--ignore-netrc"]],
+		// A file sent to an address that ends in a name.
+		[["curl", "-T", "{a,b}.txt", "https://example.com/up/x"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/a.txt?x=1"]],
+		// A slash past the path, or one escaped, ends in a name to
+		// curl (HBZALA's measure).
+		[["curl", "-T", "a.txt", "https://example.com/up/x?/"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/x#/"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/.;"]],
+		// No file sent, so nothing added: none, or what curl is
+		// handed, or wget's -T, which is a time.
+		[["curl", "-X", "POST", "https://example.com/up/"]],
+		[["curl", "-T", "-", "https://example.com/up/"]],
+		[["curl", "-T", ".", "https://example.com/up/"]],
+		[["wget", ...NETRC, "-T", "5", "https://example.com/up/"]],
+	])("lets %j by, whose address is sent as written", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// curl adds the name of the file it sends to an address with no
+	// name at its end, so a name above can be the file's (the third
+	// round on #2808).
+	it.each([
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/`]],
+		[["curl", "--upload-file", "a.txt", "https://example.com/up/"]],
+		[["curl", "-T", "a.txt", "https://example.com"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/?x=1"]],
+		[["curl", "-g", "-T", "{a,b}.txt", "https://example.com/up/#top"]],
+		// A dot at the path's end, which curl takes out first
+		// (HBZALA's measure on curl 8.23).
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/.`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/%2e`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/%2E`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/./.`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/.#f`]],
+		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/.?`]],
+		[["curl", "-T", "a.txt", "https://example.com/."]],
+		[["curl", "-T", "tagKeys", `${RESOURCES}/projects/dev-x/.`]],
+	])("refuses %j, to whose address curl adds a file's name", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			/^its command has curl send a file to an address with no name at its end \(.*\), to which curl adds the file's name, an address the command doesn't show; a room's ask writes the address out whole$/s,
+		);
+	});
+
+	// xh takes a tab out of an address, so two dots written around
+	// one are a way up that no rule reads (the third round on #2808).
+	it.each([
+		[["xh", "post", `${RESOURCES}/folders `, "--ignore-netrc"]],
+		[["http", "POST", `${RESOURCES}/folders\n`, "--ignore-netrc"]],
+	])("refuses %j, whose address ends in a space or a line's end", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			/^its command gives \w+ (?:a space at an end of|a line's end in) an address \(.*\), /s,
+		);
+	});
+
+	// A --json piece right after what --data-urlencode encodes ends
+	// a name no reading can make (the fourth round on #2808).
+	it.each([
+		[["--data-urlencode", "=_method", "--json", "=delete"]],
+		[["--data-urlencode", "=%24httpMethod", "--json", "=DELETE"]],
+		[["--data-urlencode", "@name.txt", "--json", "=delete"]],
+		[["--data-urlencode", "a=b", "--json", "x", "--json", "=1"]],
+	])("refuses curl -G %j, whose --json follows encoded data", (data) => {
+		const call = ["curl", "-G", ...data, "https://example.com/x"];
+		expect(notAsked(call)?.why).toMatch(
+			/^its command gives curl data for its address that --json adds right after what --data-urlencode encodes \(.*\), so the name the two make can't be read and may ask for another method; a room's ask names its method where curl takes one, and asks for no other$/s,
+		);
+	});
+
+	it.each([
+		// An & stands between them, or nothing is encoded.
+		[["--data-urlencode", "a=b", "-d", "c=d", "--json", "e"]],
+		[["--json", "a", "--data-urlencode", "b=c"]],
+		[["-d", "a=b", "--json", "c"]],
+	])("lets curl -G %j by, whose --json follows no encoded data", (data) => {
+		const call = ["curl", "-G", ...data, "https://example.com/x"];
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it.each([
+		[
+			[
+				"xh",
+				"delete",
+				`${RESOURCES}/projects/dev-x/.\t./.\t./folders/5`,
+				"--ignore-netrc",
+			],
+		],
+		[["xh", "get", `${FOLDER}?_me\tthod=delete`, "--ignore-netrc"]],
+		[["http", "GET", "https://example.com/a\tb", "--ignore-netrc"]],
+		[["curl", "-X", "POST", `${RESOURCES}/fol\tders/9`]],
+		[["wget", ...NETRC, "https://example.com/a\tb"]],
+	])("refuses %j, whose address holds a tab", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a tab in an address \\(.*\\), which a program may take out before it sends it, so the address sent may not be the one read; a room's ask writes an address with none$`,
+				"s",
+			),
+		);
+	});
+});
