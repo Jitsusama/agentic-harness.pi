@@ -259,6 +259,8 @@ describe("an address a room has a program fetch", () => {
 		["--json", "a=b\nHost: localhost"],
 		["--data-urlencode", "a\nHost: localhost=b"],
 		["--data-urlencode", "a\nHost: localhost@b.txt"],
+		// curl looks for an = first, and for an @ only without one.
+		["--data-urlencode", "a@b\nHost: localhost=c"],
 	])(
 		"refuses a line's end in what curl's %s puts in the address as written",
 		(option, value) => {

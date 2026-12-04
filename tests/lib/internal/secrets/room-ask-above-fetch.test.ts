@@ -155,6 +155,66 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 			"data for its address",
 		],
+		// A piece is read as if it opened the query too: curl makes
+		// nothing of the ones before it here (HBZALA's measure on
+		// curl 8.23).
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"%24httpMethod=DELETE",
+				`${RESOURCES}/projects/dev-x`,
+			],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"%24httpMe",
+				"--json",
+				"thod=DELETE",
+				`${RESOURCES}/projects/dev-x`,
+			],
+			"data for its address",
+		],
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"@empty.txt",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"_met",
+				"--json",
+				"hod=delete",
+				"https://example.com/x",
+			],
+			"data for its address",
+		],
+		// And a piece after an & with --json's after it.
+		[
+			[
+				"curl",
+				"-G",
+				"--data-urlencode",
+				"=",
+				"-d",
+				"_met",
+				"--json",
+				"hod=delete",
+				"https://example.com/x",
+			],
+			"data for its address",
+		],
 		[["curl", "-X", "POST", `${FOLDER}?_method=delete`], "an address"],
 		// A project's own thing, and another's server.
 		[["curl", `${RESOURCES}/projects/dev-x?$httpMethod=DELETE`], "an address"],
@@ -245,7 +305,7 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", `https://example.com/items/x${"{a,b}".repeat(9)}`]],
 	])("refuses %j, whose address curl doesn't send as written", (call) => {
 		expect(notAsked(call)?.why).toMatch(
-			/^its command gives curl what it reads as a list or a range in an address \(.*\), so it sends other addresses than the one shown, or none; a room's ask writes each address out, or has curl send one as written with --globoff$/s,
+			/^its command gives curl a brace or a bracket in an address \(.*\), which curl may read as a list or a range and send other addresses than the one shown; a room's ask writes each address out, or has curl send one as written with --globoff$/s,
 		);
 	});
 
@@ -265,8 +325,12 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "-T", "a.txt", "https://example.com/up/x?/"]],
 		[["curl", "-T", "a.txt", "https://example.com/up/x#/"]],
 		[["curl", "-T", "a.txt", "https://example.com/up/.;"]],
-		// No file sent, so nothing added.
+		// No file sent, so nothing added: none, or what curl is
+		// handed, or wget's -T, which is a time.
 		[["curl", "-X", "POST", "https://example.com/up/"]],
+		[["curl", "-T", "-", "https://example.com/up/"]],
+		[["curl", "-T", ".", "https://example.com/up/"]],
+		[["wget", ...NETRC, "-T", "5", "https://example.com/up/"]],
 	])("lets %j by, whose address is sent as written", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
@@ -298,6 +362,39 @@ describe("what a room may have a fetching program send above the project", () =>
 
 	// xh takes a tab out of an address, so two dots written around
 	// one are a way up that no rule reads (the third round on #2808).
+	it.each([
+		[["xh", "post", `${RESOURCES}/folders `, "--ignore-netrc"]],
+		[["http", "POST", `${RESOURCES}/folders\n`, "--ignore-netrc"]],
+	])("refuses %j, whose address ends in a space or a line's end", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			/^its command gives \w+ (?:a space at an end of|a line's end in) an address \(.*\), /s,
+		);
+	});
+
+	// A --json piece right after what --data-urlencode encodes ends
+	// a name no reading can make (the fourth round on #2808).
+	it.each([
+		[["--data-urlencode", "=_method", "--json", "=delete"]],
+		[["--data-urlencode", "=%24httpMethod", "--json", "=DELETE"]],
+		[["--data-urlencode", "@name.txt", "--json", "=delete"]],
+		[["--data-urlencode", "a=b", "--json", "x", "--json", "=1"]],
+	])("refuses curl -G %j, whose --json follows encoded data", (data) => {
+		const call = ["curl", "-G", ...data, "https://example.com/x"];
+		expect(notAsked(call)?.why).toMatch(
+			/^its command gives curl data for its address that --json adds right after what --data-urlencode encodes \(.*\), so the name the two make can't be read and may ask for another method; a room's ask names its method where curl takes one, and asks for no other$/s,
+		);
+	});
+
+	it.each([
+		// An & stands between them, or nothing is encoded.
+		[["--data-urlencode", "a=b", "-d", "c=d", "--json", "e"]],
+		[["--json", "a", "--data-urlencode", "b=c"]],
+		[["-d", "a=b", "--json", "c"]],
+	])("lets curl -G %j by, whose --json follows no encoded data", (data) => {
+		const call = ["curl", "-G", ...data, "https://example.com/x"];
+		expect(notAsked(call)).toBeUndefined();
+	});
+
 	it.each([
 		[
 			[
@@ -367,16 +464,16 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "https://example.com/x?my_method=delete"]],
 		[["http", "GET", FOLDER, "filter==_method", "--ignore-netrc"]],
 		[["curl", "-H", "X-Method-Used: x", "https://example.com/x"]],
-		// curl joins --json's piece to what stands before it with
-		// nothing between, so a name at its start is none.
+		// A name written over two pieces with --json's between
+		// them and an & before the last is none.
 		[
 			[
 				"curl",
 				"-G",
 				"--json",
-				"x=1",
-				"--json",
-				"%24httpMethod=DELETE",
+				"%24httpMe",
+				"-d",
+				"thod=DELETE",
 				"https://example.com/x",
 			],
 		],

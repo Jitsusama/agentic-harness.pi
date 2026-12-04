@@ -215,7 +215,7 @@ which a server may go by whatever host the address names, and none
 asks for another method than the one it sends, by a header, a name
 in the address or data put there, which Google's calls go by on a
 read. curl reads no header from a file. An address holds no line's
-end and no tab, and for curl and wget a header's value holds no
+end, no tab and no space at an end, and for curl and wget a header's value holds no
 line's end and a method is one plain word, since each is sent as
 written. curl is given no list or range in an address (`{a,b}`,
 `[1-3]`), of which it makes addresses the command doesn't show,
