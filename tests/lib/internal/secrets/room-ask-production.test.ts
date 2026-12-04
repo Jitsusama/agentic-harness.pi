@@ -417,12 +417,123 @@ describe("a command that may reach a cloud's production", () => {
 		},
 	);
 
+	// The round on #2738, A and C: a home was sought as a word setting it
+	// with `=`, as written, for curl and wget alone.
+	it.each([
+		[
+			["sh", "-c", 'export H""OME=/tmp/x; curl https://example.com/list'],
+			"curl",
+		],
+		[["sh", "-c", "read HOME < /tmp/x; curl https://example.com/list"], "curl"],
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: sh expands it, not JavaScript.
+		[["sh", "-c", ": ${HOME:=/tmp/x}; curl https://example.com/list"], "curl"],
+		[["env", "-u", "HOME", "curl", "https://example.com/list"], "curl"],
+		[
+			["sh", "-c", "SYSTEM_WGETRC=/tmp/rc wget https://example.com/list"],
+			"wget",
+		],
+		[["env", "HTTPIE_CONFIG_DIR=/tmp/x", "http", "example.com/list"], "http"],
+		[["sh", "-c", "XH_CONFIG_DIR=/tmp/x xh https://example.com/list"], "xh"],
+		[["sh", "-c", "HOME=/tmp/x https example.com/list"], "https"],
+	])(
+		"is refused where %j names a home of %s's options as more than a read of it",
+		(argv, program) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				`its command has ${program} take its options from a file, so what it would do can't be read`,
+			);
+		},
+	);
+
+	// The same round, A: a command may write the file where the program
+	// looks for it, with no home set.
+	it.each([
+		[
+			[
+				"sh",
+				"-c",
+				"echo 'request = DELETE' > ~/.curlrc; curl https://example.com/prod-project",
+			],
+			"curl",
+		],
+		[
+			["sh", "-c", "echo method=DELETE > ~/.wget''rc; wget example.com/list"],
+			"wget",
+		],
+		[
+			[
+				"sh",
+				"-c",
+				"echo '{}' > ~/.config/httpie/config.json; http example.com/list",
+			],
+			"http",
+		],
+	])(
+		"is refused where %j names a file %s takes its options from",
+		(argv, program) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				`its command names a file ${program} takes its options from, so what it would do can't be read`,
+			);
+		},
+	);
+
+	// The same round, C, and what its reading turned up: the guard takes
+	// a word after an option for the option's value, and httpie's method
+	// is a word.
+	it.each([
+		[
+			["http", "--ra=x", "https://example.com/prod-project"],
+			"its command cuts an option of http's short",
+		],
+		[
+			["http", "--check-status", "DELETE", "https://example.com/prod-project"],
+			"its command names a method after an option of http's",
+		],
+		[
+			["xh", "-v", "post", "https://example.com/list"],
+			"its command names a method after an option of xh's",
+		],
+		[
+			["wget", "--use-askpass=/tmp/x", "https://example.com/list"],
+			"its command has wget run a program for it",
+		],
+		[
+			["wget", "--use-ask=/tmp/x", "https://example.com/list"],
+			"its command cuts an option of wget's short",
+		],
+	])(
+		"is refused where %j tells a program that fetches what to do past the guard's reading",
+		(argv, why) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				`${why}, so what it would do can't be read`,
+			);
+		},
+	);
+
+	// A bare name runs whatever lies where PATH points.
+	it.each([
+		[["env", "PATH=/tmp/x:/usr/bin", "gcloud", "projects", "list"]],
+		[["sh", "-c", "export PATH=/tmp/x:$PATH; kubectl get pods"]],
+		[["sh", "-c", 'P""ATH=/tmp/x curl https://example.com/list']],
+	])("is refused where %j changes where a cloud program is found", (argv) => {
+		expect(reachesProduction(argv, { projects })).toBe(
+			"its command changes where its programs are found, so what it would do can't be read",
+		);
+	});
+
 	it.each([
 		[["wget", "-qO-", "https://example.com/prod-project"]],
 		[["wget", "-O/dev/null", "--tries=2", "https://example.com/list"]],
 		[["curl", "--retry", "3", "--compressed", "https://example.com/list"]],
 		[["curl", "--get", "--data-urlencode", "q=x", "https://example.com/list"]],
 		[["sh", "-c", "HOME=/tmp/x gcloud auth list"]],
+		[["curl", "-o", "$HOME/out", "https://example.com/list"]],
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: sh expands it, not JavaScript.
+		[["sh", "-c", 'curl -o "${HOME}/out" https://example.com/list']],
+		[["sh", "-c", "MY_HOME=/tmp/x curl https://example.com/list"]],
+		[["http", "GET", "https://example.com/prod-project"]],
+		[["http", "--check-status", "GET", "https://example.com/list"]],
+		[["sh", "-c", "echo $PATH; gcloud projects list"]],
+		[["env", "PATH=/tmp/x", "ls"]],
 	])(
 		"lets %j through, whose words only look like one told elsewhere",
 		(argv) => {
@@ -437,9 +548,61 @@ describe("a command that may reach a cloud's production", () => {
 		[["podman", "exec", "box", "sh", "-c", "rm -r /srv/prod-project"]],
 		[["nerdctl", "run", "--rm", "example.com/prod-project/tool"]],
 		[["buildah", "run", "box", "--", "deploy", "123456789012"]],
-		[["docker", "--context", "x", "pull", "example.com/prod-project/image"]],
+		[["docker", "--context=x", "run", "image", "deploy", "prod-project"]],
+		[["docker", "image", "build", "--build-arg", "P=prod-project", "."]],
 	])(
 		"is refused where %j names a production project among words an image tool hands on",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command names a production project outside any call that can be read",
+			);
+		},
+	);
+
+	// The round on #2738, D: this refusal stood among those above, as
+	// though the words were handed on. They aren't: which of a tool's
+	// options take a word is the tool's to say, so the verb can't be told.
+	it.each([
+		[["docker", "--context", "x", "pull", "example.com/prod-project/image"]],
+		[["docker", "-D", "run", "pull", "example.com/prod-project/tool"]],
+		[["docker", "-D", "pull", "example.com/prod-project/image"]],
+	])(
+		"is refused where %j names a production project after an image tool's option that doesn't hold its own value",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command names a production project outside any call that can be read",
+			);
+		},
+	);
+
+	// The same round, B: helm runs a post-renderer with words of the
+	// command's choosing, and its template is a read to the guard.
+	it.each([
+		[
+			[
+				"helm",
+				"template",
+				"x",
+				"--post-renderer",
+				"sh",
+				"--post-renderer-args",
+				"-c",
+				"--post-renderer-args",
+				"python3 -c \"delete('prod-project')\"",
+			],
+		],
+		[
+			[
+				"helm",
+				"template",
+				"x",
+				"--post-renderer=/tmp/render",
+				"--set",
+				"project=prod-project",
+			],
+		],
+	])(
+		"is refused where %j names a production project among words helm hands a post-renderer",
 		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBe(
 				"its command names a production project outside any call that can be read",
@@ -450,9 +613,14 @@ describe("a command that may reach a cloud's production", () => {
 	it.each([
 		[["docker", "pull", "example.com/prod-project/image"]],
 		[["podman", "inspect", "example.com/prod-project/image"]],
+		[["docker", "image", "inspect", "example.com/prod-project/image"]],
+		[["podman", "image", "pull", "example.com/prod-project/image"]],
+		[["docker", "--context=x", "pull", "example.com/prod-project/image"]],
+		[["helm", "template", "x", "--set", "project=prod-project"]],
+		[["helm", "template", "x", "--post-renderer", "cat"]],
 		[["docker", "run", "image", "python3", "-c", "print('hello')"]],
 	])(
-		"lets %j through, an image tool reading a registry or naming no production",
+		"lets %j through, a tool reading with its own words or naming no production",
 		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBeUndefined();
 		},
