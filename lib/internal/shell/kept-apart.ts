@@ -15,11 +15,12 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { constants } from "node:os";
-import {
-	type BashOperations,
+import type {
+	BashOperations,
 	getShellConfig,
 } from "@earendil-works/pi-coding-agent";
 import { KEEP_VARIABLE } from "./kept.ts";
+import { shellHere } from "./shell-here.ts";
 import { killGroup } from "./spawner.ts";
 
 /**
@@ -51,7 +52,7 @@ export function keptApart(
 				return own.exec(command, cwd, call);
 			let shell: ReturnType<typeof getShellConfig>;
 			try {
-				shell = getShellConfig(shellPath);
+				shell = shellHere(shellPath);
 			} catch {
 				// pi's own spawn says why the shell can't be found.
 				return own.exec(command, cwd, call);
