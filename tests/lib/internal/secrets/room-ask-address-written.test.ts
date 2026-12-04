@@ -3,7 +3,9 @@
  * so that its names are the ones read: no letter, digit or `-._~` by
  * its number, which a server reads as the letter (and httpie and
  * wget send as it), and no call of Google's by its RPC name, which
- * names all it changes in a body. And what httpie or xh puts beside
+ * names all it changes in a body. A production project is found
+ * past an escape, since the production check reads the command as
+ * a server does as well. And what httpie or xh puts beside
  * its address is read as the address is: a word for a method asked
  * for, a sign-in name for a line's end. Measured on curl 8.23, wget
  * 1.25.0, httpie 3.2.4 and xh 0.26.3: `projects/prod%2Dproject`
@@ -13,8 +15,13 @@
 
 import { describe, expect, it } from "vitest";
 import { refusedUnseen } from "../../../../lib/internal/secrets/room-ask-command.ts";
+import { reachesProduction } from "../../../../lib/internal/secrets/room-ask-production.ts";
 import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts";
 
+const JUDGED = { projects: [{ id: "prod-project", number: "123456789012" }] };
+const CHANGES =
+	"its command would change a production project, and nothing that may reach production is asked for from another machine";
+const IAM = "https://iam.googleapis.com/v1/projects/-/serviceAccounts";
 const COMPUTE = "https://compute.googleapis.com/compute/v1";
 const RESOURCES = "https://cloudresourcemanager.googleapis.com";
 const AS_THEY_ARE =
@@ -43,6 +50,13 @@ describe("how a room writes a fetching program's address", () => {
 		);
 	});
 
+	it("refuses a letter by its number in an address --url gives", () => {
+		const address = "https://example.com/pro%6A";
+		expect(notAsked(["curl", "--url", address])?.why).toBe(
+			numbered("curl", "%6A", `an address (${address})`),
+		);
+	});
+
 	it.each([["http"], ["xh"]])(
 		"refuses %s's one address with a letter by its number",
 		(program) => {
@@ -54,17 +68,64 @@ describe("how a room writes a fetching program's address", () => {
 		},
 	);
 
-	it("is refused at the door before a production project is sought", () => {
-		const address = `${COMPUTE}/projects/prod%2Dproject/zones/z/instances/i`;
-		const judged = {
-			projects: [{ id: "prod-project", number: "123456789012" }],
-		};
-		const unseen = refusedUnseen(
-			["curl", "-X", "DELETE", address],
-			judged,
-			"SECRET",
+	// The rule is a set of 66 numbers: every letter, digit and one
+	// of `-._~`, in either case of the number, and no other.
+	it("refuses just the numbers of a letter, a digit and - . _ ~", () => {
+		for (let code = 0; code < 256; code++) {
+			const hex = code.toString(16).padStart(2, "0");
+			const letter = /[A-Za-z0-9._~-]/.test(String.fromCharCode(code));
+			for (const number of [`%${hex}`, `%${hex.toUpperCase()}`]) {
+				const address = `https://example.com/a${number}b`;
+				expect(notAsked(["curl", "--globoff", address])?.why).toBe(
+					letter
+						? numbered("curl", number, `an address (${address})`)
+						: undefined,
+				);
+			}
+		}
+	});
+
+	it("refuses at the door a project's name with a letter by its number", () => {
+		const address = `${COMPUTE}/projects/dev%2Dx/zones/z/instances/i`;
+		const call = ["curl", "-X", "DELETE", address];
+		expect(reachesProduction(call, JUDGED)).toBeUndefined();
+		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toContain(
+			"a letter written by its number (%2D)",
 		);
-		expect(unseen?.why).toContain("a letter written by its number (%2D)");
+	});
+
+	// The production check reads the command as a server does as
+	// well, so a production project is found past an escape: one in
+	// its name, which the door refuses too, and one an address needs
+	// right before it, whose last digit joined the name to a longer
+	// word (the first round on #2820).
+	it.each([
+		[`${COMPUTE}/projects/prod%2Dproject/zones/z/instances/i`],
+		[`${COMPUTE}/projects%2Fprod-project/zones/z/instances/i`],
+		[`${COMPUTE}/projects%2F123456789012/zones/z/instances/i`],
+		[`${IAM}/deploy%40prod-project.iam.gserviceaccount.com`],
+		[`${RESOURCES}/v3/things?parent=projects%2Fprod-project`],
+	])("says a write to %s would change production", (address) => {
+		const call = ["curl", "-X", "DELETE", address];
+		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(CHANGES);
+	});
+
+	it("refuses a production project written past an escape and a capital", () => {
+		const address = `${COMPUTE}/projects%2FProd-Project/zones`;
+		expect(refusedUnseen(["curl", address], JUDGED, "SECRET")?.why).toContain(
+			"its command names a production project past quotes or capitals",
+		);
+	});
+
+	// A read of production is let by however it is written, and a
+	// `%25` is a percent sign: the server reads `prod%2Dproject`,
+	// which is no project of the list's.
+	it.each([
+		[["curl", `${COMPUTE}/projects%2Fprod-project/zones`]],
+		[["curl", `${IAM}/deploy%40prod-project.iam.gserviceaccount.com`]],
+		[["curl", "-X", "DELETE", `${COMPUTE}/projects/prod%252Dproject/zones/z`]],
+	])("lets %j by with a production project listed", (call) => {
+		expect(refusedUnseen(call, JUDGED, "SECRET")).toBeUndefined();
 	});
 
 	// curl's --get puts its data in the address as written, but what
@@ -73,6 +134,11 @@ describe("how a room writes a fetching program's address", () => {
 		[["-d", "project=prod%2Dproject"], "project=prod%2Dproject", "%2D"],
 		[["--json", "p=%41"], "p=%41", "%41"],
 		[["--data-urlencode", "pro%6Aect=x"], "pro%6Aect=x", "%6A"],
+		[["--data-urlencode", "pro%6Aect@f.txt"], "pro%6Aect@f.txt", "%6A"],
+		// As curl joins it: `--json` is added with nothing between,
+		// so a number may be written over two pieces.
+		[["-d", "p=prod%2", "--json", "Dproject"], "Dproject", "%2D"],
+		[["--json", "p=prod%", "--json", "2dproject"], "2dproject", "%2d"],
 	])("refuses curl --get with %j", (data, held, piece) => {
 		const call = ["curl", "-G", ...data, "https://example.com/x"];
 		expect(notAsked(call)?.why).toBe(
@@ -96,6 +162,13 @@ describe("how a room writes a fetching program's address", () => {
 				"https://example.com/x",
 			],
 		],
+		// All of it is escaped again where it holds no `=`, and a
+		// file's name is never sent.
+		[["curl", "-G", "--data-urlencode", "a%2Db", "https://example.com/x"]],
+		[["curl", "-G", "--data-urlencode", "=a%2Db", "https://example.com/x"]],
+		[["curl", "-G", "--data-urlencode", "q@a%41.txt", "https://example.com/x"]],
+		// An `&` stands between two pieces of data.
+		[["curl", "-G", "-d", "p=%", "-d", "2Dx", "https://example.com/x"]],
 		[["xh", "GET", "https://example.com/x", "a==pro%64", "--ignore-netrc"]],
 	])("lets %j by", (call) => {
 		expect(notAsked(call)).toBeUndefined();
@@ -115,6 +188,12 @@ describe("how a room writes a fetching program's address", () => {
 			`${RESOURCES}//google.cloud.resourcemanager.v3.Folders/./DeleteFolder?x=1`,
 		],
 		["https://pubsub.googleapis.com/google.pubsub.v1.Publisher/Publish"],
+		// As each program sends it: a dot alone at the end is taken
+		// out, and what follows a `?` is no part of the path, written
+		// by its number or not.
+		[`${RESOURCES}/google.cloud.resourcemanager.v3.Folders/DeleteFolder/.`],
+		[`${RESOURCES}/a.B/C?x=y/z`],
+		[`${RESOURCES}/v3%3F/%24rpc/a.B/C`],
 	])("refuses a write to %s, a call by its RPC name", (address) => {
 		const why = notAsked(["curl", "-X", "POST", "-d", "x", address])?.why;
 		expect(why).toContain(
@@ -125,14 +204,30 @@ describe("how a room writes a fetching program's address", () => {
 		);
 	});
 
-	it.each([["http"], ["xh"]])(
-		"refuses %s's write by an RPC name",
-		(program) => {
-			const address = `${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`;
-			const call = [program, "POST", address, "--ignore-netrc"];
-			expect(notAsked(call)?.why).toContain("by its RPC name (");
-		},
-	);
+	it("says all of it of a write by an RPC name", () => {
+		const address = `${RESOURCES}/a.B/C`;
+		expect(notAsked(["curl", "-X", "POST", address])?.why).toBe(
+			`its command has curl send more than a read to one of Google's calls by its RPC name (${address}), which names what it changes only in a body nothing here reads, what stands over every project perhaps; a room's ask writes to Google's calls by their REST paths`,
+		);
+	});
+
+	// xh sends a backslash as a slash, so one part as written is a
+	// service and a method as sent.
+	it.each([
+		[["http", "POST"], `${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`],
+		[["xh", "POST"], `${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`],
+		[["xh", "POST"], `${RESOURCES}/google.iam.v1.IAMPolicy\\SetIamPolicy`],
+		[
+			["wget", "--no-netrc", "--max-redirect=0", "--method=POST"],
+			`${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`,
+		],
+	])("refuses %j to %s, a write by an RPC name", (call, address) => {
+		const whole = [...call, address, "--ignore-netrc"].slice(
+			0,
+			call[0] === "wget" ? -1 : undefined,
+		);
+		expect(notAsked(whole)?.why).toContain("by its RPC name (");
+	});
 
 	// A read sends no body to name anything; another host's path is
 	// its own; a REST path is read as it was; and a host that keeps
@@ -151,36 +246,36 @@ describe("how a room writes a fetching program's address", () => {
 			],
 		],
 		[["curl", "-X", "POST", `${RESOURCES}/v3/projects`]],
-		[["curl", "-X", "POST", `${RESOURCES}/v1.1/things/Other`]],
+		// What a service and a method are, each part of it: two
+		// parts and no more, a dot in the first with a capital after
+		// its last, and a capital at the start of the second.
+		[["curl", "-X", "POST", `${RESOURCES}/a.B/C/d`]],
+		[["curl", "-X", "POST", `${RESOURCES}/v3/Projects`]],
+		[["curl", "-X", "POST", `${RESOURCES}/v1.1/Things`]],
+		[["curl", "-X", "POST", `${RESOURCES}/a.B/c`]],
+		// A bucket named as a domain, at a name of storage's the
+		// guard doesn't know for one that keeps objects.
+		[
+			[
+				"curl",
+				"-T",
+				"./Report.pdf",
+				"https://commondatastorage.googleapis.com/my.bucket/Report.pdf",
+			],
+		],
 	])("lets %j by", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
 
-	// A lone dot after `projects/` names no project, in the path
-	// that is a project's own under `admin/` too: each program sends
-	// `admin/v2/projects/`, every project's (the third round on
-	// #2817). A dot before a project's name is taken out and the
-	// path is that project's; where what follows the path is read,
-	// such a path is read whole and refused, which is the safe side
-	// of a spelling nobody needs.
-	const SIGN_IN = "https://identitytoolkit.googleapis.com/admin/v2/projects";
-	it.each([
-		[`${SIGN_IN}/.`],
-		[`${SIGN_IN}/%2e`],
-		[`${SIGN_IN}/./`],
-		[`${RESOURCES}/v3/projects/./dev-x?parent=folders/1`],
-	])("refuses a write to %s, which names no project", (address) => {
-		expect(notAsked(["curl", "-X", "PATCH", address])?.why).toContain(
-			"and a write there would change what stands over every project",
+	// A write above is told it stands above before it is told how
+	// to spell its address.
+	it("says a write stands above before it says how its address is written", () => {
+		const address =
+			"https://identitytoolkit.googleapis.com/admin/v2/projects/%2e";
+		expect(notAsked(["curl", "-X", "PATCH", address])?.why).toBe(
+			`its command has curl send more than a read to ${address}, and a write there would change what stands over every project, production among them; it is read with no method but GET or HEAD and nothing sent`,
 		);
 	});
-
-	it.each([[`${SIGN_IN}/dev-x/config`], [`${SIGN_IN}/./dev-x/config`]])(
-		"lets a write to %s by, a project's own",
-		(address) => {
-			expect(notAsked(["curl", "-X", "PATCH", address])).toBeUndefined();
-		},
-	);
 
 	// A word httpie or xh puts in the address is read for a method
 	// asked for as the address is, past a `;` or an `&` in it: xh
@@ -190,6 +285,11 @@ describe("how a room writes a fetching program's address", () => {
 		[["xh", "get"], "a;_method==delete"],
 		[["http", "GET"], "a==1&_method=delete"],
 		[["https", "GET"], "a==1;$httpMethod=DELETE"],
+		// Both take a backslash before `=` out, in the name and in
+		// the value (measured: `?a=1%26_method%3Ddelete`).
+		[["http", "GET"], "a==1&_method\\=delete"],
+		[["xh", "GET"], "a&_method\\=delete&b==x"],
+		[["xh", "GET"], "_method==delete"],
 	])("refuses %j with %s, which asks for another method", (call, word) => {
 		const program = call[0] ?? "";
 		const address = `${program === "https" ? "" : "https://"}example.com/x`;
@@ -214,6 +314,11 @@ describe("how a room writes a fetching program's address", () => {
 		expect(notAsked(whole)?.why).toBe(
 			`its command gives ${program} a line's end in what ${option} takes (${value}), and what follows it may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command`,
 		);
+	});
+
+	it("lets a word by whose backslash stands before no mark", () => {
+		const call = ["http", "GET", "https://example.com/x", "a==b\\_method"];
+		expect(notAsked([...call, "--ignore-netrc"])).toBeUndefined();
 	});
 
 	it("lets httpie sign in with a name on one line", () => {

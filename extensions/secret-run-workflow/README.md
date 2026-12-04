@@ -244,8 +244,12 @@ unless `--globoff` has it send the word as written, and sends no
 file with `-T` to an address with no name at its end, to which it
 may add the file's. No letter, digit or `-._~` of an address is
 written by its number (`prod%2Dproject`), which a server reads as
-the letter, so each name in it is the one the production check and
-Joel read. kubectl's `-f`, helm's chart and `--repo`, and
+the letter, so the letters of each name in it are the ones Joel
+reads; almost no address needs one, and one that does (a part that
+is a dot alone, a server that tells `%2E` from a dot) can't be asked
+for. The production check reads the command as a server does as
+well, so a production project is found right after an escape an
+address does need (`projects%2Fprod-project`). kubectl's `-f`, helm's chart and `--repo`, and
 `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm

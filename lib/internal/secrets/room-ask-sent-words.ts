@@ -41,6 +41,18 @@ const HEADER_WORD = /^([^=:@;\\]+)(?::(?!=)|;$)/;
  */
 export const PUT_AS_A_WORD = /^((?:\\.|[^=:@\\])*)==(.*)$/s;
 
+/**
+ * A name or a value of such a word as the program reads it: a
+ * backslash before one of the marks it reads a word by is taken
+ * out, in the value as in the name (measured on httpie 3.2.4 and xh
+ * 0.26.3: both sent `?a=1%26_method%3Ddelete` for
+ * `a==1&_method\=delete` and `?a%3Bb=1` for `a\;b==1`, and kept the
+ * backslash of `a\&b==x` and of `a==b\c`).
+ */
+export function unmarked(part: string): string {
+	return part.replace(/\\([=:@;])/g, "$1");
+}
+
 /** The options by which curl sends what `--get` puts in the address instead. */
 export const DATA: readonly string[] = [
 	"--data",

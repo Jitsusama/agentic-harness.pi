@@ -19,6 +19,7 @@ import {
 	PUT_AS_A_WORD,
 	putInAddress,
 	taken,
+	unmarked,
 } from "./room-ask-sent-words.ts";
 
 /** A header by which Google's calls take another method than the one sent. */
@@ -40,9 +41,6 @@ const OVERRIDES_IN_DATA = new RegExp(`(?:^|[&?;])${ASKS}[=@]`, "i");
 
 /** The same asked for in the address, past a `;` too, which some servers take for an `&`. */
 const OVERRIDES_IN_ADDRESS = new RegExp(`[?&;]${ASKS}=`, "i");
-
-/** The same as a word of httpie's or xh's, which puts `name==value` in the address. */
-const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");
 
 /**
  * The data from each piece on through the `--json` pieces that
@@ -109,12 +107,14 @@ export function asksAnother(
 	if (one) {
 		// A word put in the address is read as the address is: past a
 		// `;` or an `&` in it, which the program escapes and a server
-		// that reads the letter first would split at.
+		// that reads the letter first would split at, and with a
+		// backslash before a mark out, as the program reads it.
 		const word = itemsOf(call, addresses).find((each) => {
 			const [, name, value] = PUT_AS_A_WORD.exec(each) ?? [];
 			return (
-				OVERRIDES_AS_A_WORD.test(unescaped(each)) ||
-				(name !== undefined && asksInAddress(`?${name}=${value}`))
+				name !== undefined &&
+				value !== undefined &&
+				asksInAddress(`?${unmarked(name)}=${unmarked(value)}`)
 			);
 		});
 		return word === undefined ? undefined : asked("a word", word);

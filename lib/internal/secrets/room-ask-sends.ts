@@ -13,9 +13,12 @@
  * web's rules as well as curl's. It is read as written: curl is
  * given no list or range to make addresses of, no file's name to
  * add to one, and no program a tab to take out of one. And no
- * letter, digit or `-._~` of one is written by its number, so each
- * name in it is the one every other reading of the command finds,
- * the production check's among them.
+ * letter, digit or `-._~` of one is written by its number, so the
+ * letters of each name in it are the ones every other reading of
+ * the command finds. A name that stands right after an escape an
+ * address does need (`%2F`, `%40`) is found by the production
+ * check, which reads the command as a server does as well
+ * (room-ask-production.ts).
  *
  * What a program puts in an address is part of it, and is read so:
  * curl's `--get` data, and a `name==value` word of httpie's or xh's.
@@ -52,6 +55,7 @@ import {
 	putInAddress,
 	sentAsWritten,
 	taken,
+	unmarked,
 } from "./room-ask-sent-words.ts";
 
 /** A method that reads. */
@@ -127,15 +131,22 @@ const WGET_SENDS: readonly string[] = [
 ];
 
 /**
- * A letter, a digit or one of `-._~` written by its number. No
- * address needs one escaped; the server reads it as the letter, and
- * httpie and wget send the letter itself (measured on curl 8.23,
- * wget 1.25.0, httpie 3.2.4 and xh 0.26.3: `projects/prod%2Dproject`
- * reached the server as written from curl and xh, and as
- * `projects/prod-project` from the other two). So a name written
- * with one is a name that no reading of the command's words finds,
- * a production project's among them, and Joel is shown a name he
- * may not know (the second round on #2817).
+ * A letter, a digit or one of `-._~` written by its number. The
+ * server reads it as the letter, and httpie and wget send the
+ * letter itself (measured on curl 8.23, wget 1.25.0, httpie 3.2.4
+ * and xh 0.26.3: `projects/prod%2Dproject` reached the server as
+ * written from curl and xh, and as `projects/prod-project` from the
+ * other two). So a name written with one is a name that no reading
+ * of the command's words finds, a production project's among them,
+ * and Joel is shown a name he may not know (the second round on
+ * #2817).
+ *
+ * Almost no address needs one escaped, and what is given up is
+ * this: a part of a path that is a dot alone, which every program
+ * here takes out unless it is written `%2E`, and a server that
+ * tells a dot written `%2E` from one written out, as one that
+ * reads `.rb` at a path's end for a format may. A room that needs
+ * either has no way to ask for it.
  */
 const BY_NUMBER = /%(?:2[de]|3\d|4[1-9a-f]|5[\daf]|6[1-9a-f]|7[\dae])/i;
 
@@ -173,7 +184,7 @@ function putByWords(call: Call, addresses: readonly string[]): readonly Put[] {
 		const before = put.at(-1)?.through;
 		put.push({
 			word,
-			through: `${before === undefined ? "" : `${before}&`}${name}=${value}`,
+			through: `${before === undefined ? "" : `${before}&`}${unmarked(name)}=${unmarked(value)}`,
 			filed: value.startsWith("@"),
 		});
 	}
@@ -390,9 +401,30 @@ export function sendsUnread(
 }
 
 /**
+ * What of the data curl's `--get` puts in the address is sent as
+ * written, as curl joins it (room-ask-sent-words.ts): each piece
+ * but what `--data-urlencode` encodes, in whose place an `=` stands
+ * here, which ends a letter's number as what curl writes there does.
+ */
+function writtenWhole(data: readonly Given[]): string {
+	return data.reduce(
+		(whole, given) =>
+			whole +
+			(whole === "" || given.name === "--json" ? "" : "&") +
+			(given.name === "--data-urlencode"
+				? `${sentAsWritten(given)}=`
+				: taken(given)),
+		"",
+	);
+}
+
+/**
  * Why `program` is given a letter by its number, or nothing: in an
- * address, or in data curl's `--get` puts there as written, which
- * is all of it but what `--data-urlencode` takes after its `=`.
+ * address, or in data curl's `--get` puts there as written. The
+ * data is read as curl joins it, since a number may be written over
+ * two pieces (`-d p=prod%2 --json Dproject` is sent as
+ * `?p=prod%2Dproject`; the first round on #2820), and the piece
+ * shown is the one the number ends in.
  */
 function byNumber(
 	program: string,
@@ -401,18 +433,15 @@ function byNumber(
 	addresses: readonly string[],
 ): string | undefined {
 	const address = addresses.find((written) => BY_NUMBER.test(written));
-	const raw = (given: Given): string =>
-		given.name === "--data-urlencode"
-			? taken(given).replace(/=.*$/s, "")
-			: taken(given);
-	const data =
-		address === undefined && !one
-			? putInAddress(call).find((given) => BY_NUMBER.test(raw(given)))
-			: undefined;
-	const held = address ?? (data === undefined ? undefined : taken(data));
+	const data = address === undefined && !one ? putInAddress(call) : [];
+	const ends = data.find((_, at) =>
+		BY_NUMBER.test(writtenWhole(data.slice(0, at + 1))),
+	);
+	const held = address ?? (ends === undefined ? undefined : taken(ends));
 	if (held === undefined) return undefined;
 	const where = address === undefined ? "data for its address" : "an address";
-	return `its command gives ${program} a letter written by its number (${BY_NUMBER.exec(held)?.[0]}) in ${where} (${said(held)}), which a server reads as the letter, so a name there is not the one the command shows; a room's ask writes the letters and digits of an address as they are, and its - . _ and ~`;
+	const [number] = BY_NUMBER.exec(address ?? writtenWhole(data)) ?? [];
+	return `its command gives ${program} a letter written by its number (${number}) in ${where} (${said(held)}), which a server reads as the letter, so a name there is not the one the command shows; a room's ask writes the letters and digits of an address as they are, and its - . _ and ~`;
 }
 
 /**

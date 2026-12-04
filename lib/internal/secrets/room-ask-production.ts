@@ -52,7 +52,7 @@ import {
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
 import { namedAbove } from "./room-ask-gcloud.ts";
-import { ABOVE } from "./room-ask-held.ts";
+import { ABOVE, unescaped } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
 	isReadPast,
@@ -504,6 +504,38 @@ function builtNaming(
 const CHANGES = "its command would change a production project";
 
 /**
+ * `argv` with each `%XX` read as its letter, as a server reads an
+ * address, or nothing where it holds none.
+ */
+function asAServerReads(
+	argv: readonly string[],
+): readonly string[] | undefined {
+	const read = argv.map(unescaped);
+	return read.some((word, at) => word !== argv[at]) ? read : undefined;
+}
+
+/**
+ * Whether the guard finds a change to production in `argv`: as it is
+ * written, or as a server reads it. A project named right after a
+ * letter written by its number (`deploy%40prod-project`,
+ * `projects%2Fprod-project`) is joined by that number's last digit
+ * to a longer word, which names no project to the guard, and an
+ * address needs those two escaped, so they are not refused where
+ * it is written (room-ask-sends.ts; the first round on #2820).
+ */
+function changesProduction(
+	argv: readonly string[],
+	judged: CloudJudgement,
+): boolean {
+	const read = asAServerReads(argv);
+	return (
+		judgeProductionCloud(commandOf(argv), judged) !== null ||
+		(read !== undefined &&
+			judgeProductionCloud(commandOf(read), judged) !== null)
+	);
+}
+
+/**
  * What is said ahead of the list's own words (room-ask-programs.ts)
  * of a command the list refuses, or nothing where the list's words
  * are the ones to say. A change to production the guard itself finds
@@ -520,7 +552,7 @@ export function saidAhead(
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
-	if (judgeProductionCloud(commandOf(argv), judged)) return CHANGES;
+	if (changesProduction(argv, judged)) return CHANGES;
 	const line = lineUnread(argv, given);
 	return line === undefined
 		? undefined
@@ -531,8 +563,9 @@ export function saidAhead(
  * Why a command from another machine is refused unseen for what it may
  * do to a cloud's production, or nothing where it may be put to Joel.
  * The production-cloud guard judges the command as it would one run
- * here, and any change it finds to a production project refuses the
- * ask, grave or not. What it would let by is refused as well, since
+ * here, and once more as a server reads it, each `%XX` as its
+ * letter, and any change it finds to a production project refuses
+ * the ask, grave or not. What it would let by is refused as well, since
  * the guard is silent on what it can't read: a word holding more for
  * a shell to fill in than `given`, the secret's own variable, a
  * cloud program's call that writes an option that may take the word
@@ -564,11 +597,16 @@ export function reachesProduction(
 	const built = builtNaming(argv, judged.projects);
 	if (built) return `${built}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
-	if (namings.some((naming) => !naming.plain)) {
+	const read = asAServerReads(argv) ?? [];
+	if (
+		[...namings, ...projectNamings(read, judged.projects)].some(
+			(naming) => !naming.plain,
+		)
+	) {
 		return "its command names a production project past quotes or capitals";
 	}
 	// A change the guard finds is said as one, whatever else is unread.
-	if (judgeProductionCloud(command, judged)) return CHANGES;
+	if (changesProduction(argv, judged)) return CHANGES;
 	// So is one to what stands over every project, which names none
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account
