@@ -356,7 +356,7 @@ describe("a quest's carried notes", () => {
 
 		await notesOf(leaving, QUEST, keepingHolds().judging);
 
-		expect(await leaving.held(scope)).toEqual([held.id]);
+		expect(await leaving.marked([held.id])).toEqual([held.id]);
 	});
 
 	// Council 000185, D: a hold keeps the origin's tool and call, never

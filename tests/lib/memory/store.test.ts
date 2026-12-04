@@ -103,7 +103,7 @@ describe("memory store", () => {
 		expect(again[0]?.recalledCount).toBeGreaterThanOrEqual(1);
 	});
 
-	it("marks a fact held once, keeping its first reason, and names the scope's held facts whatever became of them", async () => {
+	it("marks a fact held once, keeping its first reason, and says which of the facts asked after are marked", async () => {
 		const clean = await store.retain({ scope: quest, text: "clean" });
 		const first = await store.retain({ scope: quest, text: "held first" });
 		const second = await store.retain({ scope: quest, text: "held second" });
@@ -121,22 +121,34 @@ describe("memory store", () => {
 
 		expect(marked).toEqual([second.id, first.id, elsewhere.id]);
 		expect(again, "only the fact newly marked").toEqual([clean.id]);
-		expect(await store.held(quest), "this scope's, lowest first").toEqual([
+		const all = [second.id, elsewhere.id, first.id, clean.id, 9_999];
+		expect(await store.marked(all), "those marked, lowest first").toEqual([
 			clean.id,
 			first.id,
 			second.id,
+			elsewhere.id,
 		]);
-		expect(await store.held(global)).toEqual([]);
+		expect(await store.marked([first.id]), "of those asked alone").toEqual([
+			first.id,
+		]);
+		expect(await store.marked([])).toEqual([]);
+	});
 
-		// The round on #2780, A: a look reads its facts and then asks
-		// this, so a fact forgotten between the two keeps its mark.
-		await store.invalidate(first.id);
-		await store.edit(second.id, { text: "amended, and still held" });
-		expect(await store.held(quest), "a forgotten fact keeps its mark").toEqual([
-			clean.id,
-			first.id,
-			second.id,
-		]);
+	// The rounds on #2780 and #2784, A and C: a look reads its facts and
+	// then asks for their marks, so a fact that was forgotten, archived
+	// or dropped with its scope between the two keeps its mark.
+	it.each([
+		["invalidated", (id: number) => store.invalidate(id)],
+		["amended", (id: number) => store.edit(id, { text: "amended" })],
+		["archived with its scope", () => store.concludeScope(quest, "archive")],
+		["dropped with its scope", () => store.concludeScope(quest, "drop")],
+	] as const)("keeps the mark of a fact since %s", async (_what, change) => {
+		const fact = await store.retain({ scope: quest, text: "held" });
+		await store.hold([{ id: fact.id, reason: "credential" }]);
+
+		await change(fact.id);
+
+		expect(await store.marked([fact.id])).toEqual([fact.id]);
 	});
 
 	// The round on #2755, C: a hold the record of holds didn't take was

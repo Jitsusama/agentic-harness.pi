@@ -152,7 +152,7 @@ export async function notesOf(
 ): Promise<CarriedNote[]> {
 	const scope = { kind: "quest", id: quest } as const;
 	const facts = await store.active(scope);
-	const marked = new Set(await store.held(scope));
+	const marked = new Set(await store.marked(facts.map((fact) => fact.id)));
 	const notes: CarriedNote[] = [];
 	for (const fact of facts) {
 		const held = heldFact(fact, judging.tools, judging.known);
