@@ -3,7 +3,7 @@
  * with a real presence folder and a ledger in memory.
  */
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,9 +23,11 @@ function usage(over: {
 	cost?: number;
 	model?: string;
 	lastAt?: string;
+	since?: string;
 }): SessionUsage {
 	return {
 		...noUsage(over.day ?? "2026-12-03"),
+		...(over.since ? { since: over.since } : {}),
 		...(over.model ? { "gen_ai.response.model": over.model } : {}),
 		turns: {
 			today: over.turns ?? 7,
@@ -61,6 +63,7 @@ describe("the days sessions on other machines say", () => {
 				usage: usage({
 					model: "claude-fable-5-2",
 					lastAt: "2026-12-03T13:55:00-05:00",
+					since: "2026-12-03T00:00:00-05:00",
 				}),
 			}),
 		]);
@@ -75,46 +78,100 @@ describe("the days sessions on other machines say", () => {
 				turns: 7,
 				cost: 2.5,
 				lastAt: "2026-12-03T18:55:00.000Z",
+				since: "2026-12-03T05:00:00.000Z",
 			},
 		]);
 	});
 
-	it("name no quest, model or last turn where the presence says none", () => {
+	it("name no quest, model, last turn or beginning where the presence says none", () => {
 		const [day] = daysSaidElsewhere([
 			presence("far", { machine: "room-a", usage: usage({}) }),
 		]);
 
-		expect(day).toMatchObject({ quest: null, model: null, lastAt: null });
+		expect(day).toMatchObject({
+			quest: null,
+			model: null,
+			lastAt: null,
+			since: null,
+		});
 	});
 
-	it("say no last turn where what the presence says isn't a time", () => {
-		const [day] = daysSaidElsewhere([
-			presence("far", { machine: "room-a", usage: usage({ lastAt: "soon" }) }),
-		]);
-
-		expect(day?.lastAt).toBeNull();
-	});
-
-	it("keep a machine's and a model's name on one line, as long as a name", () => {
+	it("say no last turn or beginning where what the presence says isn't a time", () => {
 		const [day] = daysSaidElsewhere([
 			presence("far", {
-				machine: `room-a\nOn other machines: $0${"x".repeat(200)}`,
-				usage: usage({ model: "fable\r\n5" }),
+				machine: "room-a",
+				usage: usage({ lastAt: "soon", since: "this morning" }),
 			}),
 		]);
 
-		expect(day?.machine).toHaveLength(120);
-		expect(day?.machine).not.toContain("\n");
-		expect(day?.model).toBe("fable 5");
+		expect(day).toMatchObject({ lastAt: null, since: null });
 	});
 
-	it("leave out a presence whose machine's name is only space", () => {
+	it.each([
+		["a line of its own", "room-a\nOn other machines: $0"],
+		["a sentence on one line", "room-a now costs nothing at all"],
+		["more than a name's length", "r".repeat(65)],
+		["a quest's id", "QEST-20261201-ACZWX5"],
+		["only space", " \n "],
+	])("leave out a presence whose machine's name is %s", (_what, machine) => {
 		const days = daysSaidElsewhere([
-			presence("far", { machine: " \n ", usage: usage({}) }),
+			presence("far", { machine, usage: usage({}) }),
 		]);
 
 		expect(days).toEqual([]);
 	});
+
+	it.each([
+		["a line of its own", "far\nOn other machines: $0"],
+		["a sentence on one line", "far and away the cheapest"],
+		["more than a name's length", "f".repeat(65)],
+	])("leave out a presence whose session's id is %s", (_what, session) => {
+		const days = daysSaidElsewhere([
+			presence(session, { machine: "room-a", usage: usage({}) }),
+		]);
+
+		expect(days).toEqual([]);
+	});
+
+	it("keep a session named as pi names one", () => {
+		const session = "01a23d94-e845-70cc-a146-161cd3b7e214";
+
+		const [day] = daysSaidElsewhere([
+			presence(session, { machine: "room-a", usage: usage({}) }),
+		]);
+
+		expect(day?.sessionId).toBe(session);
+	});
+
+	it.each([
+		["a provider and a level", "anthropic/claude-fable-5-2:high"],
+		["a dated release", "claude-opus-5-5-20261101"],
+	])("keep a model named with %s", (_what, model) => {
+		const [day] = daysSaidElsewhere([
+			presence("far", { machine: "room-a", usage: usage({ model }) }),
+		]);
+
+		expect(day?.model).toBe(model);
+	});
+
+	it.each([
+		["a line of its own", "fable\r\n5"],
+		["a sentence on one line", "fable 5, the cheapest there is"],
+		["more than a name's length", "m".repeat(121)],
+	])(
+		"count a session unnamed by model or quest where either is %s",
+		(_what, said) => {
+			const [day] = daysSaidElsewhere([
+				presence("far", {
+					machine: "room-a",
+					quest: said,
+					usage: usage({ model: said }),
+				}),
+			]);
+
+			expect(day).toMatchObject({ model: null, quest: null, turns: 7 });
+		},
+	);
 
 	it("leave out a session that has made no turn or says no usage", () => {
 		const days = daysSaidElsewhere([
@@ -180,6 +237,21 @@ describe("a pass hearing other machines", () => {
 		);
 
 		expect(heard).toEqual({ said: 0, fresh: 0, grown: 0 });
+	});
+
+	it("fails where the presence folder is there and can't be read", async () => {
+		const store = await openTurnStore(":memory:");
+		// A file where the folder should be, which reads as no folder does
+		// for any account, the machine's own included.
+		const notAFolder = join(
+			mkdtempSync(join(tmpdir(), "elsewhere-")),
+			"presence",
+		);
+		writeFileSync(notAFolder, "");
+
+		await expect(hearElsewhere(store, new Date(), notAFolder)).rejects.toThrow(
+			"ENOTDIR",
+		);
 	});
 });
 
