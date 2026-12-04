@@ -195,14 +195,16 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 			);
 		},
 
-		async held(scope: Scope): Promise<number[]> {
+		async marked(ids): Promise<number[]> {
 			const rows = await db.all<{ id: number }>(
-				// Whatever the fact's status: a look reads its facts and then
-				// asks this, and a fact invalidated between the two was
-				// answered as not held, so its note left with what its
-				// mark held it for (the round on #2780, A).
-				"SELECT facts.id AS id FROM facts JOIN held ON held.fact_id = facts.id WHERE facts.scope = ? ORDER BY facts.id ASC",
-				[serializeScope(scope)],
+				// By the mark alone, asking nothing of the fact: a look
+				// reads its facts and then asks this, and a fact
+				// invalidated between the two, or dropped with its scope,
+				// was answered as not held, so its note left with what
+				// its mark held it for (the rounds on #2780 and #2784, A).
+				// An id is never given to a second fact.
+				"SELECT fact_id AS id FROM held WHERE fact_id IN (SELECT value FROM json_each(?)) ORDER BY fact_id ASC",
+				[JSON.stringify(ids)],
 			);
 			return rows.map((row) => row.id);
 		},

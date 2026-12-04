@@ -150,4 +150,68 @@ describe("a look whose store changes under it", () => {
 			notes: 1,
 		});
 	});
+
+	// The round on #2784, A: a mark was read through its fact, and a
+	// scope dropped takes its facts with it, so the mark of a fact the
+	// look had read was answered as none.
+	it("writes no note of a fact marked before whose scope was dropped before the store was asked", async () => {
+		const marked = await home.retain({
+			scope: SCOPE,
+			text: "what another's tool said",
+		});
+		await home.hold([{ id: marked.id, reason: "reads-others" }]);
+		const hold = home.hold.bind(home);
+		vi.spyOn(home, "hold").mockImplementationOnce(async (holds) => {
+			await home.concludeScope(SCOPE, "drop");
+			return await hold(holds);
+		});
+		const seen = fileAtEachLook();
+
+		await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen.join("\n")).not.toContain("another's tool");
+	});
+
+	// The same round's B: a mark changes no fact, so one made after the
+	// look asked for its marks was seen by nothing, and the note stayed
+	// until some later look.
+	it("looks again where a fact it wrote a note of was marked before its write", async () => {
+		await home.retain({ scope: SCOPE, text: "clean" });
+		const late = await home.retain({
+			scope: SCOPE,
+			text: "what another's tool said",
+		});
+		const asked = home.marked.bind(home);
+		vi.spyOn(home, "marked").mockImplementationOnce(async (ids) => {
+			const before = await asked(ids);
+			await home.hold([{ id: late.id, reason: "reads-others" }]);
+			return before;
+		});
+
+		const shared = await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(shared, "the look after held it").toEqual({
+			kind: "held",
+			facts: [late.id],
+			reasons: [],
+		});
+		expect(
+			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+		).not.toContain("another's tool");
+	});
 });

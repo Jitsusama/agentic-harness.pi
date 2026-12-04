@@ -424,11 +424,12 @@ export async function shareNotes(opts: {
 		await store.hold([...found].map(([id, reason]) => ({ id, reason })));
 		// Held are the facts this look read that carry a mark, whatever
 		// became of them since, and what its own rule found: a fact
-		// invalidated after it was read was among neither, so its
-		// note, read before, was written with its secret until the next
-		// look wrote over it (the rounds on #2778, B, and #2780, A).
-		const read = new Set(facts.map((fact) => fact.id));
-		const marked = (await store.held(scope)).filter((id) => read.has(id));
+		// invalidated after it was read, or dropped with its scope, was
+		// among neither, so its note, read before, was written with its
+		// secret until the next look wrote over it (the rounds on
+		// #2778, B, #2780, A, and #2784, A).
+		const read = facts.map((fact) => fact.id);
+		const marked = await store.marked(read);
 		const held = [...new Set([...marked, ...found.keys()])].sort(
 			(one, other) => one - other,
 		);
@@ -470,9 +471,15 @@ export async function shareNotes(opts: {
 			};
 		}
 		// Another session of the quest wrote meanwhile, or changed a fact
-		// between this look and its write: look again rather than leave
-		// a list the store no longer agrees with.
-		if (wrote && sameFacts(facts, await store.active(scope))) {
+		// or marked one between this look and its write: look again
+		// rather than leave a list the store no longer agrees with. A
+		// mark changes no fact, so it is asked after by itself (the
+		// round on #2784, B).
+		if (
+			wrote &&
+			sameFacts(facts, await store.active(scope)) &&
+			sameIds(marked, await store.marked(read))
+		) {
 			return made.outcome;
 		}
 	}

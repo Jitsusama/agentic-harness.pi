@@ -90,12 +90,12 @@ export interface MemoryStore {
 	/** Says the record of holds took the holds of these facts, so none is owed. */
 	recorded(ids: readonly number[]): Promise<void>;
 	/**
-	 * The facts in exactly this scope that are held, by id, lowest
-	 * first, whatever became of each since: one invalidated or archived
-	 * keeps its mark, so a look that read it while it was active still
-	 * finds it held.
+	 * Which of these facts are marked held, by id, lowest first,
+	 * whatever became of each since: one invalidated or archived, or
+	 * dropped with its scope, keeps its mark, so a look that read it
+	 * while it was active still finds it held.
 	 */
-	held(scope: Scope): Promise<number[]>;
+	marked(ids: readonly number[]): Promise<number[]>;
 	/**
 	 * Archive or drop every fact in a scope, for when the scope's
 	 * owner (a quest, say) concludes or retires. Returns the count
