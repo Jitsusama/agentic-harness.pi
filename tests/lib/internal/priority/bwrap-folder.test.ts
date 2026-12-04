@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	bwrapFolder,
+	bwrapInnerFolder,
+	bwrapOwnWords,
 	type Standing,
 	UNKNOWN_FOLDER,
 } from "../../../../lib/internal/priority/bwrap-folder.ts";
@@ -26,7 +28,7 @@ describe("where a bwrap with no --chdir runs", () => {
 		["--bind /w ~/src/x", ["/w"]],
 		["--bind /w $HOME/src/x", ["/w"]],
 		["--bind /w /home/j/src/x/", ["/w"]],
-		["--bind /w /", ["/w/home/j/src/x"]],
+		["--bind /w /", ["/w/home/j/src/x", "/w/home/j"]],
 		['--bind /w "$PWD"', ["/w"]],
 		['--bind /w "$PWD"/', ["/w"]],
 		["--bind /w ~+", ["/w"]],
@@ -40,13 +42,13 @@ describe("where a bwrap with no --chdir runs", () => {
 
 	it("reads the last mount holding it", () => {
 		expect(
-			runsAt("--bind /a /home/j --bind /b /home/j/src/x"),
+			runsAt("--bind /a /home/j/src --bind /b /home/j/src/x"),
 			"a deeper mount after",
 		).toEqual(["/b"]);
 		expect(
-			runsAt("--bind /b /home/j/src/x --bind /a /home/j"),
+			runsAt("--bind /b /home/j/src/x --bind /a /home/j/src"),
 			"a wider mount after hides the deeper",
-		).toEqual(["/a/src/x"]);
+		).toEqual(["/a/x"]);
 	});
 
 	it("reads an overlay's sources at its folder", () => {
@@ -77,19 +79,25 @@ describe("where a bwrap with no --chdir runs", () => {
 			"a doubtful mount after a sure one",
 		).toEqual(["/t", "/w"]);
 		expect(
-			runsAt('--bind /a /home/j --bind /w /home/j/src/x --bind /t "$T"'),
+			runsAt('--bind /a /home/j/src --bind /w /home/j/src/x --bind /t "$T"'),
 			"no further than the sure one",
 		).toEqual(["/t", "/w"]);
 		expect(
-			runsAt('--bind /t "$T" --bind /w /home/j/src/x'),
+			bwrapFolder(
+				["--bind", "/t", '"$T"', "--bind", "/w", "/home/j/src/x"],
+				HERE,
+				HOME,
+				"/home/j/src/x",
+			),
 			"a sure mount after a doubtful one hides it",
 		).toEqual(["/w"]);
 	});
 
 	it("reads an inside left empty by its quotes as in doubt", () => {
-		expect(runsAt("--bind /w ''"), "a quoted word with a space").toEqual([
-			"/w",
-		]);
+		expect(
+			runsAt("--bind /a /home/j/src/x --bind /w ''"),
+			"a quoted word with a space",
+		).toEqual(["/w", "/a"]);
 	});
 
 	it("reads a relative inside from bwrap's root", () => {
@@ -113,6 +121,56 @@ describe("where a bwrap with no --chdir runs", () => {
 
 	it("can't say where a relative folder outside is from a folder in doubt", () => {
 		expect(runsAt("--bind w /a", { doubt: true })).toEqual([UNKNOWN_FOLDER]);
+		expect(
+			runsAt("--bind w /src --chdir /src/a", { doubt: true }),
+			"nor below it",
+		).toEqual([UNKNOWN_FOLDER]);
+	});
+
+	it("reads its HOME too where it may not go to where it stands", () => {
+		expect(
+			runsAt("--bind /w /home/j --tmpfs /home/j/src --bind /v /home/j/src/x"),
+			"a folder held, and the HOME it falls back on",
+		).toEqual(["/v", "/w"]);
+		expect(
+			bwrapFolder(["--bind", "/w", "/h"], HERE, HOME, "/h"),
+			"a HOME the shell gives bwrap",
+		).toEqual(["/w"]);
+	});
+
+	it("reads only its own options, not its program's", () => {
+		expect(
+			runsAt("--bind /w /src env --chdir /src nix"),
+			"an inner --chdir",
+		).toEqual([]);
+		expect(
+			bwrapOwnWords(
+				"--unshare-all --bind /a /b --die-with-parent env -C /x".split(" "),
+			),
+			"up to the program",
+		).toEqual(["--unshare-all", "--bind", "/a", "/b", "--die-with-parent"]);
+	});
+});
+
+describe("where a wrapper inside bwrap moves its program", () => {
+	it("reads a folder through bwrap's mounts, a relative one from where bwrap runs", () => {
+		expect(
+			bwrapInnerFolder(["--bind", "/w", "/src"], "/src/a", HERE, HOME),
+			"absolute",
+		).toEqual(["/w/a"]);
+		expect(
+			bwrapInnerFolder(["--bind", "/w", "/home/j/src/x"], "a", HERE, HOME),
+			"relative, from the caller's folder",
+		).toEqual(["/w/a"]);
+		expect(
+			bwrapInnerFolder(
+				["--bind", "/w", "/src", "--chdir", "/src"],
+				"a",
+				HERE,
+				HOME,
+			),
+			"relative, from bwrap's --chdir",
+		).toEqual(["/w/a"]);
 	});
 
 	it("moves nothing where no mount holds it", () => {

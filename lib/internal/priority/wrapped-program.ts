@@ -13,6 +13,8 @@
 
 import {
 	bwrapFolder,
+	bwrapInnerFolder,
+	bwrapOwnWords,
 	type Standing,
 	standingAt,
 	TAKES_THREE,
@@ -254,29 +256,48 @@ export function movedFolders(
 	const folders: string[] = [];
 	let standing: Standing | undefined =
 		here === undefined ? undefined : { folder: here };
-	let bwrap: { readonly at: number; readonly standing?: Standing } | undefined;
+	// The HOME a program is given, as `HOME=/h bwrap` and `env HOME=/h`
+	// set it (round 000013 on #2779, E).
+	let given = home;
+	let bwrap:
+		| {
+				readonly words: readonly string[];
+				readonly ownTo: number;
+				readonly standing?: Standing;
+				readonly home?: string;
+		  }
+		| undefined;
 	for (const [index, word] of words.entries()) {
 		const name = nameOf(word);
+		given = /^HOME=(?<to>.*)$/.exec(word)?.groups?.to ?? given;
 		if (name === "bwrap") {
-			folders.push(...bwrapFolder(words.slice(index + 1), standing, home));
-			bwrap = { at: index, ...(standing ? { standing } : {}) };
+			const after = words.slice(index + 1);
+			folders.push(...bwrapFolder(after, standing, home, given));
+			bwrap = {
+				words: after,
+				ownTo: index + 1 + bwrapOwnWords(after).length,
+				...(standing ? { standing } : {}),
+				...(given === undefined ? {} : { home: given }),
+			};
 		}
 		if (name === "chroot")
 			folders.push(...chrootFolder(words.slice(index + 1)));
 		for (const folder of foldersAt(word, words[index - 1], words[index + 1])) {
 			folders.push(folder);
-			if (bwrap)
+			// A folder a wrapper bwrap runs moves to is inside bwrap.
+			if (bwrap && index >= bwrap.ownTo)
 				folders.push(
-					...bwrapFolder(
-						[...words.slice(bwrap.at + 1, index), "--chdir", folder],
+					...bwrapInnerFolder(
+						bwrap.words,
+						folder,
 						bwrap.standing,
 						home,
+						bwrap.home,
 					),
 				);
 			standing = standingAt(folder, standing, home);
 		}
 	}
-	// bwrap's own --chdir is read as its folder and as a folder within it.
 	return [...new Set(folders)];
 }
 

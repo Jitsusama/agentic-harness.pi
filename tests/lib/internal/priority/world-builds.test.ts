@@ -135,6 +135,14 @@ const NIX_NAMING_WORLD = [
 	'env -C "$T" bwrap --bind world/trees/fix/src "$PWD" nix build .#x',
 	"env -C /tmp bwrap --bind ~/world/trees/fix/src /home/joel nix build .#x",
 	"bwrap --bind ~/world/trees/fix/src home/joel/src/core.nix nix build .#x",
+	// Round 000013 on #2779: a relative source below bwrap's --chdir from a
+	// folder in doubt, an inner wrapper's relative folder, a HOME the shell
+	// gives bwrap, and a HOME fallen back on past a held folder.
+	'env -C "$T" bwrap --bind world/trees/fix/src /src --chdir /src/a nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix env --chdir src nix build .#x",
+	"HOME=/tmp/h bwrap --bind ~/world/trees/fix/src /tmp/h nix build .#x",
+	"env HOME=/tmp/h bwrap --bind ~/world/trees/fix/src /tmp/h nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /home/joel --tmpfs /home/joel/src nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
