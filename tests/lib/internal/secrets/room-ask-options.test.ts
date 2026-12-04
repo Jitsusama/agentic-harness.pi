@@ -224,6 +224,10 @@ describe("the options listed for each program", () => {
 		["kubectl", ["edit", "kustomize", "insecure-skip-tls-verify"], "v"],
 		["helm", ["post-renderer", "post-renderer-args", "kube-apiserver"], ""],
 		["helm", ["kube-token", "kubeconfig", "registry-config", "debug"], ""],
+		// HBZALA's findings on #2766: helm fetches whatever a chart's
+		// own file names, and gcloud's two are print-identity-token's.
+		["helm", ["dependency-update"], ""],
+		["gcloud", ["include-email", "audiences"], ""],
 		["docker", ["host", "config", "tls", "tlsverify", "tlscacert"], "H"],
 		["podman", ["url", "connection", "authfile", "cert-dir", "root"], ""],
 		["skopeo", ["authfile", "cert-dir", "tls-verify", "policy"], ""],

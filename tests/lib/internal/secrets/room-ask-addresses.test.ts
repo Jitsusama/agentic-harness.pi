@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts";
 
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
+const GH_ONLY =
+	"a room's ask has gh reach only github.com, *.github.com, *.githubusercontent.com, *.ghe.com: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts";
 
 describe("an address a room has a program fetch", () => {
 	const reaches = (program: string, word: string, schemed = true) =>
@@ -226,27 +228,16 @@ describe("an address a room has a program fetch", () => {
 			["helm", "install", "x", "y", "--repo", "https://optimus.local/charts"],
 			"https://optimus.local/charts",
 		],
-		[
-			["helm", "upgrade", "x", "y", "-f", "a.yaml,http://example.com/v.yaml"],
-			"http://example.com/v.yaml",
-		],
 		[["gh", "api", "http://localhost:8080/x"], "http://localhost:8080/x"],
 		// The round on #2766, C and E: an address past a word's start.
 		[
 			["kubectl", "apply", "-f=http://localhost:8080/x.yaml"],
 			"http://localhost:8080/x.yaml",
 		],
+		[["kubectl", "apply", "-f", "https://a.example/x=ftp://b"], "ftp://b"],
 		[
-			["helm", "upgrade", "x", "y", "-f=http://example.com/v.yaml"],
-			"http://example.com/v.yaml",
-		],
-		[
-			["helm", "install", "x", "y", "--set-file", "k=http://localhost/x"],
-			"http://localhost/x",
-		],
-		[
-			["helm", "install", "x", "y", "--set-file=https://a.example/k=ftp://b"],
-			"ftp://b",
+			["helm", "install", "x", "y", "--repo=https://a.example/x,http://b"],
+			"http://b",
 		],
 		[
 			["helm", "install", "x", "s3://bucket/chart.tgz"],
@@ -262,7 +253,14 @@ describe("an address a room has a program fetch", () => {
 
 	it.each([
 		[["gh", "api", "https://uploads.github.com/repos/o/r/releases/1/assets"]],
-		[["kubectl", "apply", "-f", "https://example.com/x.yaml"]],
+		[
+			[
+				"kubectl",
+				"apply",
+				"-f",
+				"https://raw.githubusercontent.com/o/r/main/x.yaml",
+			],
+		],
 		[["kubectl", "exec", "pod", "--", "curl", "http://localhost:8080/health"]],
 		[["kubectl", "annotate", "pod", "x", "url=http://localhost/"]],
 		[
@@ -276,9 +274,10 @@ describe("an address a room has a program fetch", () => {
 			],
 		],
 		[["helm", "install", "x", "y", "--repo=https://charts.example.com"]],
-		[["helm", "install", "x", "y", "--set-file", "k=https://example.com/k"]],
 		[["helm", "install", "x", "y", "--set-file", "k=cert.pem,l=key.pem"]],
-		[["kubectl", "apply", "-f=https://example.com/x.yaml"]],
+		[["helm", "install", "x", "y", "-f", "a.yaml,b.yaml"]],
+		[["kubectl", "apply", "-f=https://github.com/o/r/releases/download/v1/x"]],
+		[["kubectl", "create", "-f", "a.yaml,https://storage.googleapis.com/b/x"]],
 		[
 			[
 				"gh",
@@ -319,6 +318,89 @@ describe("an address a room has a program fetch", () => {
 		);
 	});
 
+	// The round on #2766, J, and HBZALA's ruling on it: kubectl, helm
+	// and gh follow a redirect wherever it leads, so a road that hands
+	// the answer back is closed.
+	it.each([
+		[
+			["helm", "upgrade", "x", "y", "-f", "a.yaml,https://example.com/v.yaml"],
+			"-f",
+		],
+		[["helm", "upgrade", "x", "y", "-f=http://example.com/v.yaml"], "-f"],
+		[
+			["helm", "install", "x", "y", "--values=https://example.com/v"],
+			"--values",
+		],
+		[
+			["helm", "install", "x", "y", "--set-file", "k=https://example.com/k"],
+			"--set-file",
+		],
+		[
+			["helm", "install", "x", "y", "--set-file=k=oci://ghcr.io/o/k"],
+			"--set-file",
+		],
+	])(
+		"is refused where %j has helm fetch its values from an address",
+		(call, option) => {
+			const value = call.flatMap((word, at) =>
+				word === option
+					? [call[at + 1] ?? ""]
+					: word.startsWith(`${option}=`)
+						? [word.slice(option.length + (option.length === 2 ? 0 : 1))]
+						: [],
+			)[0];
+
+			expect(notAsked(call)?.why).toBe(
+				`its command has helm fetch what ${option} names from an address (${value}), and what is answered there comes back to the room, home's own answer where a redirect leads to it; it is written in the ask itself (helm's values with --set, --set-string or --set-json)`,
+			);
+		},
+	);
+
+	it.each([
+		[
+			["kubectl", "apply", "-f", "https://example.com/x.yaml"],
+			"https://example.com/x.yaml",
+		],
+		[
+			["kubectl", "apply", "-f=https://x.github.io/x.yaml"],
+			"https://x.github.io/x.yaml",
+		],
+		[
+			["kubectl", "create", "--filename=a.yaml,https://notgithub.com/x"],
+			"https://notgithub.com/x",
+		],
+		[
+			["kubectl", "apply", "-f", "https://github.com.example.org/x"],
+			"https://github.com.example.org/x",
+		],
+	])(
+		"is refused where %j has kubectl fetch a file from a host not listed for it",
+		(call, address) => {
+			expect(notAsked(call)?.why).toBe(
+				`its command has kubectl reach ${address}, and a room's ask has kubectl reach only raw.githubusercontent.com, gist.githubusercontent.com, github.com, storage.googleapis.com: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts`,
+			);
+		},
+	);
+
+	it.each([
+		[["gh", "api", "https://example.com/x"], "https://example.com/x"],
+		[
+			["gh", "api", "https://github.com.example.org/x"],
+			"https://github.com.example.org/x",
+		],
+		[
+			["gh", "pr", "view", "https://notgithub.com/o/r/pull/1"],
+			"https://notgithub.com/o/r/pull/1",
+		],
+	])(
+		"is refused where %j has gh reach a host that isn't GitHub's",
+		(call, address) => {
+			expect(notAsked(call)?.why).toBe(
+				`its command has gh reach ${address}, and ${GH_ONLY}`,
+			);
+		},
+	);
+
 	// The round on #2766, F: gh speaks to the server an option names.
 	it.each([
 		[
@@ -345,17 +427,32 @@ describe("an address a room has a program fetch", () => {
 			"-R git@github.localhost:o/r",
 		],
 		[["gh", "pr", "list", "-R", "o"], "-R o"],
-	])("is refused where %j names a server at home for gh", (call, named) => {
-		expect(notAsked(call)?.why).toBe(
-			`its command names the server gh speaks to (${named}), and a room's ask reaches only a host named with a dot, none of them at home`,
-		);
-	});
+		// A host away from home that isn't GitHub's.
+		[
+			["gh", "api", "user", "--hostname=ghe.example.com"],
+			"--hostname ghe.example.com",
+		],
+		[["gh", "pr", "list", "-R", "example.com/o/r"], "-R example.com/o/r"],
+		[
+			["gh", "pr", "list", "--repo", "https://example.com/o/r"],
+			"--repo https://example.com/o/r",
+		],
+	])(
+		"is refused where %j names a server for gh that isn't GitHub's",
+		(call, named) => {
+			expect(notAsked(call)?.why).toBe(
+				`its command names the server gh speaks to (${named}), and ${GH_ONLY}`,
+			);
+		},
+	);
 
 	it.each([
 		[["gh", "api", "user", "--hostname", "github.com"]],
 		[["gh", "pr", "list", "-R", "github.com/o/r"]],
 		[["gh", "pr", "list", "-R=o/r"]],
-		[["gh", "pr", "list", "--repo=ghe.example.com/o/r.x"]],
+		[["gh", "pr", "list", "--repo=x.ghe.com/o/r.x"]],
+		[["gh", "api", "https://api.github.com/user"]],
+		[["gh", "pr", "view", "https://github.com/o/r/pull/1"]],
 		[["gh", "pr", "list", "--repo", "https://github.com/o/r"]],
 	])("is let by where %j names a server away from home for gh", (call) => {
 		expect(notAsked(call)).toBeUndefined();

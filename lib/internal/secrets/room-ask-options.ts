@@ -71,6 +71,18 @@ export interface Options {
 	 * (gh's `-R HOST/OWNER/REPO`).
 	 */
 	readonly speaksTo?: Readonly<Record<string, "host" | "repo">>;
+	/**
+	 * The only hosts an address or a server of the program's may name,
+	 * where it follows a redirect wherever it leads and hands what is
+	 * answered there back: hosts that send no redirect of a writer's
+	 * choosing. A name written `*.` stands for every name under it.
+	 */
+	readonly hosts?: readonly string[];
+	/**
+	 * The options, as written, whose value may hold no address: what
+	 * the program fetches for them it hands back whole.
+	 */
+	readonly unfetched?: readonly string[];
 }
 
 /** A list of names written as words. */
@@ -144,7 +156,9 @@ const HTTPIE: Options = {
  * (Joel's editor, which no command shows), `--verbose`, and
  * `--comment`, which one command takes with a value and another with
  * none. Most of gh's short options differ from command to command, so
- * only those that never do are listed.
+ * only those that never do are listed. It speaks only to GitHub's own
+ * hosts: it follows a redirect wherever it leads and prints what is
+ * answered there (the round on #2766, J).
  */
 const GH: Options = {
 	bare: of(`paginate slurp include silent generate-notes draft prerelease
@@ -165,6 +179,7 @@ const GH: Options = {
 	shortBy: { label: { bare: "f", valued: "dc" } },
 	fetchesWords: true,
 	speaksTo: { "--hostname": "host", "--repo": "repo", "-R": "repo" },
+	hosts: of("github.com *.github.com *.githubusercontent.com *.ghe.com"),
 };
 
 /**
@@ -178,7 +193,7 @@ const GCLOUD: Options = {
 	bare: of(`quiet async force all uri recursive no-user-output-enabled
 		allow-unauthenticated no-allow-unauthenticated no-traffic no-promote
 		promote global dry-run tunnel-through-iap internal-ip preemptible
-		include-email show-bindings`),
+		show-bindings`),
 	valued: of(`project format filter limit page-size sort-by flatten zone
 		region location account configuration impersonate-service-account
 		billing-project verbosity cluster instance image tag service revision
@@ -190,7 +205,7 @@ const GCLOUD: Options = {
 		plaintext-file ciphertext-file database port timeout memory cpu
 		min-instances max-instances concurrency platform ingress args freshness
 		order schedule time-zone http-method headers message-body
-		iam-account audiences`),
+		iam-account`),
 	shortBare: "q",
 };
 
@@ -239,7 +254,10 @@ const TAKES_A_FILE = { valued: "f" } as const;
  * `--edit` (an editor), `-k` and `--kustomize` (it fetches with git),
  * `--address` (it opens a port to the network), `-v` and the options
  * that read a file of literals. `-f` and `-p` are a file and a patch
- * to some commands and "follow" and "previous" to `logs`.
+ * to some commands and "follow" and "previous" to `logs`. A file by
+ * its address is fetched only from a host listed: kubectl follows a
+ * redirect wherever it leads, and prints an answer that is no
+ * manifest in its error (HBZALA's ruling on the round on #2766, J).
  */
 const KUBECTL: Options = {
 	bare: of(`all-namespaces all watch watch-only show-labels no-headers force
@@ -277,19 +295,27 @@ const KUBECTL: Options = {
 		autoscale: TAKES_A_FILE,
 	},
 	fetched: ["--filename", "-f"],
+	hosts: of(`raw.githubusercontent.com gist.githubusercontent.com github.com
+		storage.googleapis.com`),
 };
 
 /**
  * helm. Left off: `--post-renderer*` (a program), `--kube-apiserver`,
  * `--kube-token`, `--kubeconfig`, the registry and repository
  * settings files, `--insecure-skip-tls-verify`, `--plain-http`,
- * `--pass-credentials`, `--debug`, and `-a`, `-d`, `-l` and `-s`,
- * which one command takes with a value and another with none.
+ * `--pass-credentials`, `--debug`, `--dependency-update` (it fetches
+ * whatever the chart's own file names), and `-a`, `-d`, `-l` and `-s`,
+ * which one command takes with a value and another with none. Values
+ * are given no address: what helm fetches for them lands in the
+ * release, where `helm get values` reads it back, and helm follows a
+ * redirect wherever it leads (the same ruling). A chart by its
+ * address, `--repo` and `oci://` stay: what comes back of those is
+ * a chart or an error.
  */
 const HELM: Options = {
 	bare: of(`all-namespaces all short dry-run install atomic wait wait-for-jobs
 		force reuse-values reset-values create-namespace devel no-hooks
-		skip-crds include-crds keep-history versions untar dependency-update
+		skip-crds include-crds keep-history versions untar
 		generate-name cleanup-on-fail hide-notes release-name reverse date
 		deployed failed pending superseded uninstalled uninstalling
 		reset-then-reuse-values`),
@@ -301,7 +327,8 @@ const HELM: Options = {
 	shortBare: "Aqigr",
 	shortValued: "nofm",
 	files: ["--values", "-f", "--set-file"],
-	fetched: ["--values", "-f", "--repo", "--set-file"],
+	fetched: ["--repo"],
+	unfetched: ["--values", "-f", "--set-file"],
 	fetchesWords: true,
 };
 

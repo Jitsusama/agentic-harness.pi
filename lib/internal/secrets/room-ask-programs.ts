@@ -248,6 +248,26 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			{ at: [], endsAtDashes: true, why: RUNS },
 			{ at: ["sql"], not: ["connect"], why: RUNS },
+			// Verbs that make a credential and print it (HBZALA's finding
+			// on #2766): a token of Joel's own account, a key or a
+			// signature of a service account's, a password.
+			{
+				at: [],
+				not: [
+					"generate-login-token",
+					"sign-jwt",
+					"sign-blob",
+					"reset-windows-password",
+					"get-auth-string",
+				],
+				anywhere: true,
+				why: HANDS_BACK,
+			},
+			{
+				at: ["iam", "service-accounts", "keys"],
+				not: ["create"],
+				why: HANDS_BACK,
+			},
 			// A port opened at home is no use to a room, and is Joel's
 			// access for whatever else is here (the round on #2766, H).
 			{
@@ -310,6 +330,7 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				why: SETS_UP,
 			},
 			{ at: [], not: ["edit-last-applied"], anywhere: true, why: RUNS },
+			{ at: ["create"], not: ["token"], why: HANDS_BACK },
 		],
 	},
 	// helm's own commands, less those that work on a folder's files:

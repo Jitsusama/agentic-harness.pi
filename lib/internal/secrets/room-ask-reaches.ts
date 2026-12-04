@@ -16,10 +16,17 @@
  * to https for a name that leads home, as docker's daemon doesn't,
  * only a name listed is let by.
  *
+ * kubectl, helm and gh follow a redirect wherever it leads and can't
+ * be told not to. Where what is answered there comes back to the room
+ * the road is closed (HBZALA's ruling on the round on #2766, J): gh
+ * speaks only to GitHub's own hosts, kubectl fetches a file only from
+ * a host listed for it, and helm's values are given no address.
+ *
  * What this doesn't see, said plainly: a host away from home that
- * hands the call on to home by a road of its own, a redirect that
- * kubectl, helm or gh follows, and what a program reaches by Joel's
- * own settings.
+ * hands the call on to home by a road of its own; a redirect, or a
+ * repository's index, that leads helm to home for a chart, where what
+ * comes back is a chart or an error that holds none of the answer; and
+ * what a program reaches by Joel's own settings.
  */
 
 import { type Call, type Options, said } from "./room-ask-options.ts";
@@ -140,12 +147,17 @@ function isAway(authority: string): boolean {
 	return HOST.test(host) && !AT_HOME.test(host) && !NUMBERED.test(host);
 }
 
-/** Whether `registry` is one docker may be asked to reach. */
-function isListed(registry: string): boolean {
-	const host = hostOf(registry);
-	return DOCKER_REACHES.some((name) =>
+/** Whether the host `authority` names is among `names`, one written `*.` standing for every name under it. */
+function isAmong(authority: string, names: readonly string[]): boolean {
+	const host = hostOf(authority);
+	return names.some((name) =>
 		name.startsWith("*.") ? host.endsWith(name.slice(1)) : host === name,
 	);
+}
+
+/** The host and port an address written with its scheme names. */
+function authorityOf(address: string): string {
+	return /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(address)?.[1] ?? "";
 }
 
 /**
@@ -255,16 +267,25 @@ function keepsFromNetrc(program: string, listed: Reach): string | undefined {
 
 /**
  * Whether the server `value` names for its program to speak to is
- * none of home's: a host whole; or a repository of gh's, which names
- * no host, or one before its owner, or is an address.
+ * none of home's, and among `hosts` where the program is held to
+ * some: a host whole; or a repository of gh's, which names no host, or
+ * one before its owner, or is an address.
  */
-function speaksAway(value: string, as: "host" | "repo"): boolean {
-	if (as === "host") return isAway(value);
-	if (value.includes("://")) return mayReach(value, true);
+function speaksAway(
+	value: string,
+	as: "host" | "repo",
+	hosts: readonly string[] | undefined,
+): boolean {
+	const may = (authority: string) =>
+		isAway(authority) && (hosts === undefined || isAmong(authority, hosts));
+	if (as === "host") return may(value);
+	if (value.includes("://")) {
+		return mayReach(value, true) && may(authorityOf(value));
+	}
 	const parts = value.split("/");
 	return parts.length === 2
 		? REPO.test(value)
-		: parts.length === 3 && isAway(parts[0] ?? "");
+		: parts.length === 3 && may(parts[0] ?? "");
 }
 
 /** Why the registries `call`'s words name aren't ones `program` may reach, or nothing. */
@@ -289,7 +310,7 @@ function registriesBeyond(
 	}
 	const unlisted =
 		listed.registries === "listed"
-			? registries.find((registry) => !isListed(registry))
+			? registries.find((registry) => !isAmong(registry, DOCKER_REACHES))
 			: undefined;
 	return unlisted === undefined
 		? undefined
@@ -309,15 +330,34 @@ export function reaches(
 	// The program named https is the one whose address needs no scheme.
 	const schemed = program !== "https";
 	const oci = listed.registries === "oci";
-	const beyond = (
-		listed.fetches
-			? addressesOf(listed, call)
-			: addressedIn(options, call).filter(
-					(address) => !(oci && OCI.test(address)),
-				)
-	).find((address) => !mayReach(address, schemed));
+	const handed = call.given.find(
+		(one) =>
+			options.unfetched?.includes(one.name) &&
+			(one.value ?? "").search(SCHEMED) !== -1,
+	);
+	if (handed !== undefined) {
+		return `its command has ${program} fetch what ${handed.name} names from an address (${said(handed.value ?? "")}), and what is answered there comes back to the room, home's own answer where a redirect leads to it; it is written in the ask itself (helm's values with --set, --set-string or --set-json)`;
+	}
+	const addresses = listed.fetches
+		? addressesOf(listed, call)
+		: addressedIn(options, call).filter(
+				(address) => !(oci && OCI.test(address)),
+			);
+	const beyond = addresses.find((address) => !mayReach(address, schemed));
 	if (beyond !== undefined) {
 		return `its command has ${program} reach ${said(beyond)}, and ${REACHES_ONLY}${schemed ? ", written with its https://" : ""}`;
+	}
+	const { hosts } = options;
+	const only =
+		hosts === undefined
+			? undefined
+			: `a room's ask has ${program} reach only ${hosts.join(", ")}: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts`;
+	const redirecting =
+		hosts === undefined
+			? undefined
+			: addresses.find((address) => !isAmong(authorityOf(address), hosts));
+	if (redirecting !== undefined) {
+		return `its command has ${program} reach ${said(redirecting)}, and ${only}`;
 	}
 	const led = listed.fetches ? follows(program, call) : undefined;
 	if (led !== undefined) return led;
@@ -331,10 +371,10 @@ export function reaches(
 		const value = one.name.startsWith("--")
 			? (one.value ?? "")
 			: (one.value ?? "").replace(/^=/, "");
-		return as !== undefined && !speaksAway(value, as);
+		return as !== undefined && !speaksAway(value, as, hosts);
 	});
 	if (server !== undefined) {
-		return `its command names the server ${program} speaks to (${server.name} ${said(server.value ?? "")}), and ${HOSTS_ONLY}`;
+		return `its command names the server ${program} speaks to (${server.name} ${said(server.value ?? "")}), and ${only ?? HOSTS_ONLY}`;
 	}
 	if (listed.images) {
 		const elsewhere = call.words.find((word) => NO_REGISTRY.test(word));
