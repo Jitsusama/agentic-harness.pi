@@ -398,8 +398,12 @@ describe("a spawn on another machine", () => {
 		);
 	});
 
+	// Its folder is made by a stand-in: left to the default, this case
+	// ran a real `mycelium run` naming equilibrius from the unit lane
+	// (council 000003 on #2809, F45 and F60).
 	it("says nothing of strict for a cloud start that declared its fence", async () => {
 		const kitty = fakeDriver("kitty");
+		const made: string[] = [];
 		const outcome = await spawnHeld(
 			spawnOn("equilibrius", kitty, {
 				needs: [{ kind: "cloud" }],
@@ -408,7 +412,13 @@ describe("a spawn on another machine", () => {
 			}),
 			node().start,
 			sharing().share,
+			undefined,
+			async (machine) => {
+				made.push(machine);
+				return { ok: true };
+			},
 		);
+		expect(made, "the stand-in made its folder").toEqual(["equilibrius"]);
 		expect(outcome.ok && outcome.message).not.toContain("A cloud room runs");
 	});
 
