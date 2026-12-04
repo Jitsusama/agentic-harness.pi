@@ -46,8 +46,10 @@ back ask first, and records the rest without stopping the work.
   read with the words it is handed in place of `"$@"`, `$*` and
   `$1` to `$9`, each filled in by the quoting it stands in, so
   `./kc.sh delete ns x` is judged as the call it makes; a file
-  run with other words is read again, 128 readings at most. The
-  file is read as it stands too: that reading asks where the
+  run with other words, or by another program, is read again,
+  and so is one that names a script, for each folder it is run
+  from, 128 readings at most. The file is read as it stands
+  too, from each of those folders: that reading asks where the
   filled one hides a grave call, and where a run's words weren't
   filled in, past a limit or a million characters, every change
   the file and the files it names make is asked about. A
@@ -306,9 +308,12 @@ gets past. It also misses:
   command is found: sixteen harmless files run first leave the
   seventeenth unread. A command's files are given sixteen
   million characters of reading between them: a file run with
-  other words spends them again each time, twice over where a
-  quote has it read both ways, and past them a shell file that
-  names no cloud program has the files it runs unread, unsaid.
+  other words or by another program spends them again each
+  time, and one that names a script again for each folder it is
+  run from, eight at most, as it stands and as its words make
+  it, twice over where a quote has it read both ways, and past
+  them a shell file that names no cloud program has the files
+  it runs unread, unsaid.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a

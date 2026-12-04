@@ -17,6 +17,11 @@ const PROD: CloudJudgement = {
 const DELETE =
 	"gcloud compute instances delete cp-1 --project acme-prod --quiet";
 
+const API =
+	"curl -X DELETE https://compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances/i";
+
+const BIG_RUN = `${'echo "$1"\n'.repeat(1000)}./kc.sh "$@"\n`;
+
 const FILES: Record<string, string> = {
 	"kc.sh": '#!/bin/sh\nexec kubectl --context acme-prod "$@"\n',
 	"star.sh": "gcloud --project acme-prod $*\n",
@@ -48,7 +53,10 @@ const FILES: Record<string, string> = {
 	"mask.sh": 'MASK=$((1 << 4))\nexec kubectl --context acme-prod "$@"\n',
 	"run.sh": 'exec "$@"\n',
 	"fed.sh": "sudo -u deploy bash <<EOF\ncd /srv/app\n$@\nEOF\n",
-	"bigrun.sh": `${'echo "$1"\n'.repeat(1000)}./kc.sh "$@"\n`,
+	"bigrun.sh": BIG_RUN,
+	"/srv/tools/bigrun.sh": BIG_RUN,
+	"/srv/tools/bigops.sh": BIG_RUN.replace("./kc.sh", "./okc.sh"),
+	"ops/okc.sh": 'exec kubectl --context acme-prod "$@"\n',
 	"bigmid.sh": `${'echo "$1"\n'.repeat(1000)}./pass.sh "$@"\n`,
 	"open.sh": "bash <<EOF\n$1\n",
 	"body.sh": "BODY=${BODY:-'{}'}\nexec kubectl --context acme-prod \"$@\"\n",
@@ -74,6 +82,14 @@ const FILES: Record<string, string> = {
 	"/srv/tools/del.sh": "./kc.sh delete ns x\n",
 	"hashdel.sh": 'bash -c "true $1; bash /srv/tools/del.sh"\n',
 	"rundel.sh": "bash /srv/tools/del.sh\n",
+	// A word with an apostrophe, or of `#`, hides the run in each.
+	"/srv/tools/hashtrap.sh": 'bash -c "echo $1; bash trap.sh"\n',
+	"/srv/tools/hashthere.sh": 'bash -c "echo $1; bash there.sh"\n',
+	"goes.sh": 'cd ops\nbash /srv/tools/hashthere.sh "it\'s"\n',
+	"/srv/tools/kc.sh": 'kubectl --context acme-prod "$@"\n',
+	"api.sh": `${API}\n`,
+	"both.sh": ". ./kc.sh\nbash ./kc.sh\n",
+	"after.sh": "bash ./kc.sh\n. ./kc.sh\n",
 	"verb.sh": "VERB=delete\nkubectl --context acme-prod $VERB ns x\n",
 	"del.py": `import os\nos.system("${DELETE}")\n`,
 	"quiet.py": 'print("$1 compute instances delete x --project acme-prod")\n',
@@ -198,6 +214,59 @@ describe("a shell script handed words", () => {
 		[
 			"a script run with no words after a file that names it was read as it stands",
 			"bash hashdel.sh '#'; bash rundel.sh",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		// The round after that one: a rooted file was read as it stands
+		// under the first folder alone, and a run took the place of an
+		// earlier one of the same path and words, however each was run.
+		[
+			"a script a word hides in a rooted file, past a folder left with cd -",
+			'cd logs && make && cd - && bash /srv/tools/hashtrap.sh "it\'s"',
+			DELETE,
+		],
+		[
+			"a script a word hides in a rooted file, past a folder left with popd",
+			"pushd logs && make && popd && bash /srv/tools/hashtrap.sh '#'",
+			DELETE,
+		],
+		[
+			"a rooted file's words that weren't filled in, past a folder left with cd -",
+			`cd logs && make && cd - && bash /srv/tools/bigrun.sh ${"w".repeat(1100)} delete ns x`,
+			"exec kubectl --context acme-prod $@",
+		],
+		[
+			"a rooted file's words that weren't filled in, in the first of two folders",
+			`cd ops && bash /srv/tools/bigops.sh ${"w".repeat(1100)} delete ns x`,
+			"exec kubectl --context acme-prod $@",
+		],
+		[
+			"a script a rooted file names in a folder no earlier run of it stood in",
+			'bash /srv/tools/hashthere.sh ok; bash /srv/tools/hashthere.sh "it\'s"; bash goes.sh',
+			DELETE,
+		],
+		[
+			"a shell's script a program is handed after",
+			"bash api.sh; python3 api.sh",
+			API,
+		],
+		[
+			"a shell's script a program is handed first",
+			"python3 api.sh; bash api.sh",
+			API,
+		],
+		[
+			"a file sourced and then run",
+			"bash both.sh delete ns x",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		[
+			"a file run and then sourced",
+			"bash after.sh delete ns x",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		[
+			"a wrapper a program is handed after, on the same words",
+			"./kc.sh delete ns x; python3 ./kc.sh delete ns x",
 			"exec kubectl --context acme-prod delete ns x",
 		],
 		[
@@ -550,6 +619,15 @@ describe("a folder a command changes to", () => {
 			"ops/there.sh",
 			"there.sh",
 		]);
+	});
+
+	it("reads a file that names no script once for its words, whatever folders the command may stand in", () => {
+		const runs = Array.from(
+			{ length: 128 },
+			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
+		);
+
+		expect(judged(`cd a; cd b; cd c; ${runs.join("; ")}`)).toBeNull();
 	});
 
 	it("takes as many runs as a file names, one at a time", () => {

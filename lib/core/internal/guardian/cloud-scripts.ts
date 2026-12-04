@@ -19,22 +19,21 @@
  *
  * Each file is judged as a text of its own, so a quote or heredoc one
  * leaves open swallows nothing of the next; a project named in any of
- * them holds for them all. A shell script is read with the words it
- * was run with in place of `"$@"` and `$1` to `$9`, so a wrapper that
- * hands its words to a cloud program is judged by the call it makes.
- * What a file holds is fetched by the caller, so this stays pure. It
- * is a reader for a slip, not a boundary. It does not see: a path
- * that holds a variable or a substitution; a folder changed to by
- * more than a plain `cd DIR`; a script's words past a `shift` or
- * inside a function, which has its own; a program found by
- * name on `PATH`, or run through a runner of its language (`uv run`,
- * `npx`); a script fed on standard input or to a runner (`xargs bash
- * FILE`, `ssh host bash FILE`); a file the command fetches or writes
- * and then runs, which is judged as it stood before; a script past
- * {@link DEEPEST} deep or {@link MOST_SCRIPTS} files; a program that
- * keeps a grave word apart from its cloud program's name; and one that
- * reaches the cloud through a client library rather than a cloud
- * program.
+ * them holds for them all. A shell script is read with the words it was
+ * run with in place of `"$@"` and `$1` to `$9`, so a wrapper that hands
+ * its words to a cloud program is judged by the call it makes. What a
+ * file holds is fetched by the caller, so this stays pure. It is a
+ * reader for a slip, not a boundary. It does not see: a path that holds
+ * a variable or a substitution; a folder changed to by more than a
+ * plain `cd DIR`; a script's words past a `shift` or inside a function,
+ * which has its own; a program found by name on `PATH`, or run through
+ * a runner of its language (`uv run`, `npx`); a script fed on standard
+ * input or to a runner (`xargs bash FILE`, `ssh host bash FILE`); a
+ * file the command fetches or writes and then runs, which is judged as
+ * it stood before; a script past {@link DEEPEST} deep or {@link
+ * MOST_SCRIPTS} files; a program that keeps a grave word apart from its
+ * cloud program's name; and one that reaches the cloud through a client
+ * library rather than a cloud program.
  */
 
 import { posix } from "node:path";
@@ -288,9 +287,9 @@ function reached(
 		: [...newest, start];
 }
 
-/** What tells one run of a script from another: its path and its words. */
-function runKey(run: Pick<ScriptRun, "path" | "args">): string {
-	return [run.path, ...run.args].join("\0");
+/** What tells two runs apart: how each is read, its path and its words. */
+function runKey(run: ScriptRun): string {
+	return [run.kind, run.by === "source", run.path, ...run.args].join("\0");
 }
 
 /**
@@ -424,19 +423,18 @@ interface ScriptsRead {
 /**
  * Every script `command` runs, and each a shell script among them
  * runs, the command's own first and theirs after, as far as
- * {@link DEEPEST} and {@link MOST_SCRIPTS} files go, a file run with
- * other words read again as far as {@link MOST_READ} readings, which
- * keep no file from its first. A file that can't be fetched is left
- * out and spends none of the files read; one past a limit is kept as
- * unread. A shell script is read as its words make it
- * ({@link handed}), and kept as it stands beside that; where a run's
- * words aren't filled in, too long or past a limit, the file is kept
- * as unfilled, and so is each file it names. The scripts a file names
- * as it stands are read as they stand too, since a word filled in may
- * hide one, and kept apart from the shell texts. A file sourced with no words
- * has the words of the script that sources it. One that can't be
- * read within the budget is kept as a program's, to be judged by its
- * words.
+ * {@link DEEPEST} and {@link MOST_SCRIPTS} files go. A file run with
+ * other words, or one that names a script and is run from another
+ * folder, is read again, as far as {@link MOST_READ} readings, which
+ * keep no file from its first. A file that can't be fetched spends
+ * none of the files read; one past a limit is kept as unread. A shell
+ * script is read as its words make it ({@link handed}) and kept as it
+ * stands beside that; where a run's words aren't filled in the file
+ * is kept as unfilled, and so is each file it names. The scripts a
+ * file names as it stands are read as they stand too, since a word
+ * filled in may hide one. A file sourced with no words has those of
+ * the script that sources it. One that can't be read within the
+ * budget is kept as a program's, to be judged by its words.
  */
 function scriptsRead(
 	command: string,
@@ -455,10 +453,11 @@ function scriptsRead(
 	// Paths looked for and the text each held: one fetch serves all.
 	const looked = new Set<string>();
 	const texts = new Map<string, string>();
-	// The paths each file names as it stands, by its own.
-	const names = new Map<string, string[]>();
-	// Runs a file's text names as it stands: each read so too, once.
+	// The paths each file names as it stands, by its own; those runs,
+	// read so too; and readings that named no script, alike anywhere.
+	const names = new Map<string, Set<string>>();
 	const standing = new Set<ScriptRun>();
+	const alone = new Set<string>();
 	const left = (path: string): void => leftUnread(found.unread, path);
 	let level = scriptsRun(command);
 	for (let depth = 1; level.length > 0; depth += 1) {
@@ -467,9 +466,10 @@ function scriptsRead(
 			const known = found.paths.includes(run.path);
 			const plain = standing.has(run);
 			// A run read as it stands is another reading than one handed no words.
-			const key = plain ? `\0\0${run.path}` : `${run.folder}\0${runKey(run)}`;
+			const what = plain ? `\0${run.path}` : runKey(run);
+			const key = `${run.folder}\0${what}`;
 			const gone = looked.has(run.path) && !texts.has(run.path);
-			if (tried.has(key) || (plain && known) || gone) continue;
+			if (tried.has(key) || alone.has(what) || gone) continue;
 			const past = known
 				? tried.size >= MOST_READ
 				: found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED;
@@ -500,18 +500,15 @@ function scriptsRead(
 								: scriptsRun(held, run.folder, budget).map((one) =>
 										sourcedBy(run, one),
 									);
-						// As it stands too, once: a word filled in may hide a run.
+						// As it stands too, from this folder: a word may hide a run.
 						const bare =
-							known || (made === held && !plain && held === stands)
+							made === held && !plain && held === stands
 								? []
 								: scriptsRun(stands, run.folder, budget);
 						for (const one of bare) standing.add(one);
-						const named = bare.length > 0 ? bare : filled;
-						if (!known)
-							names.set(
-								run.path,
-								named.map((one) => one.path),
-							);
+						const kept = names.get(run.path) ?? new Set<string>();
+						for (const one of bare[0] ? bare : filled) kept.add(one.path);
+						names.set(run.path, kept);
 						return [...filled, ...bare];
 					})
 				: undefined;
@@ -523,6 +520,7 @@ function scriptsRead(
 				if (!plain) found.shell.push({ run, text: held });
 				if (!found.stands.has(run.path))
 					found.stands.set(run.path, { run, text: stands });
+				if (within.length === 0) alone.add(what);
 				// One at a time: a file may name more runs than a call takes.
 				for (const one of within) next.push(one);
 			}
@@ -599,9 +597,9 @@ function readsAsShell(run: ScriptRun, text: string): boolean {
  * it and as it stands. As it stands counts where a filled reading
  * hides a grave call of it ({@link hides}), or there is none; and
  * where a run's words weren't filled in, when every change it makes
- * is grave, since the words left out may make it so. A shell script too long to judge within
- * the budget, `reading` characters of it, is judged as a program's.
- * Null as the gate's is.
+ * is grave, since the words left out may make it so. A shell script
+ * too long to judge within the budget, `reading` characters of it,
+ * is judged as a program's. Null as the gate's is.
  */
 export function judgeWithScripts(
 	command: string,

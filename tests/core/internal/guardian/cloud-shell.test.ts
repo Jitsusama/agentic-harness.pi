@@ -197,9 +197,10 @@ describe("a parameter in braces", () => {
 	});
 
 	it("stops the second reading once its budget is spent", () => {
-		const script = `X=\${X:-'}'}; ${"eval ".repeat(12)}x`;
+		const script = `${"eval ".repeat(12)}x; X=\${X:-'}'}`;
+		const half = Math.floor(spent(script) / 2);
 
-		expect(() => shellReadings(script, { left: spent(script) + 1 })).toThrow(
+		expect(() => shellReadings(script, { left: spent(script) + half })).toThrow(
 			ReadBudgetSpent,
 		);
 		expect(shellReadings(script, { left: 2 * spent(script) })).toHaveLength(2);
