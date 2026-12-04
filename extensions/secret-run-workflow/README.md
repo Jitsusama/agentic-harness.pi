@@ -54,38 +54,42 @@ its answer comes, when it's stopped or when its time runs out, which is
 home's sign to take the ask back. It's never shown among what waits on
 Joel, since the ask itself is.
 
-Home refuses, unseen by Joel, an ask whose command would change a
-production project, judged as the production-cloud guard judges a
-command run there (`lib/internal/secrets/room-ask-production.ts`). It
-refuses as
-well one that names a cloud tool where the guard finds no call of it
-(`kubectl-1.29` and `helm3` name theirs), a production project past
-quotes or capitals, or one named anywhere but among the words given to
-a cloud program's call (in a script for python, say, or among the
-words `docker run` hands the program in an image or helm hands a
-post-renderer), since the guard says nothing of what it can't read.
-A name is sought as well in what a word would be made into
+Home refuses an ask, unseen by Joel, in this order
+(`lib/internal/secrets/room-ask-command.ts`). The list is said
+first: a program on no list, or a call the list holds, is refused
+whatever else it is, and a program on no list is counted. Two things
+are said ahead of the list's words: a change to a production project
+that the production-cloud guard itself finds, so a room that tried
+one is told so, and a shell handed anything but one plain command.
+What a command would do to production
+(`lib/internal/secrets/room-ask-production.ts`) is then read only
+of a call the list lets by: one that would change a production
+project, judged as the guard judges a command run there, is refused,
+as is one that names a production project past quotes or capitals,
+or anywhere but among the words given to its call (in the body of a
+comment, say), since the guard says nothing of what it can't read.
+A project's name is sought as well in what a word would be made into
 (`lib/internal/secrets/room-ask-built.ts`): by a list or a run in
-braces (`ku{be,}ctl`), a range in brackets as curl reads one in an
-address (`projec[t-t]`), or a shell's pattern at a path's end
-(`/bin/kubect?`), whoever would read the word so.
-A name is a mention and no call where the command's one call is a
-program a room may ask for, held to its own words as said below,
-since such a call runs none of its words: `gh api repos/docker/cli`,
-a comment that says kubectl and `gh run watch` are asked, where
-until 4 December each was refused for the name alone. A production
-project is sought in every word all the same, and what a call would
-change is judged as before. So the words after `kubectl exec`'s
+braces (`prod-{project,x}`) or a range in brackets as curl reads one
+in an address (`projec[t-t]`).
+A tool's or a shell's name among the words of such a call is a
+mention and no call, since a listed program held to its own words
+runs none of them: `gh api repos/docker/cli`, a comment that says
+kubectl and `gh run watch` are asked. Until 5 December three rules
+sought those names all the same (a cloud tool named where the guard
+read no call of it, a word that may run the others as a script, a
+cloud program run as more than the command's one call); they ran
+only for a command the list refused anyway, and are gone. What is
+let by is what it was. So the words after `kubectl exec`'s
 `--` run in the pod, with the pod's reach, and are read as every
 word of a listed call is: for a production naming, for what a shell
 would fill in, for a path outside the ask's own folder and for the
 plain spelling of a pod's token folder. A program the call itself
 starts at home is no mention: gcloud's `ssh` and `scp` run as
 Joel, on his keys, and run a room's words on another machine, so
-gcloud's rows hold them and `gcloud compute ssh` is refused as it
-was.
+gcloud's rows hold them and `gcloud compute ssh` is refused.
 
-What the guard reads has to be what runs, so five things hold for
+What the guard reads has to be what runs, so four things hold for
 every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
 
 - No word of its command holds a backtick, or a `$` that isn't a read
@@ -98,18 +102,12 @@ every ask from another machine (`lib/internal/secrets/room-ask-plain.ts`):
   secret in double quotes, with no operator, redirection, pattern,
   list in braces, variable set or word the shell keeps for itself
   (`eval`, `exec`), and its program is written out, not read from
-  the secret. A shell named anywhere else, a program the guard
-  knows to run its words as a script (`watch`, `ssh`, `script`,
-  `flock`, `nix-shell`) and `env` refuse the ask, as does a word that
-  only happens to be such a name, except among the words of a
-  listed program's one call, where it is a mention.
-- A cloud program the guard reads a call of is the command's one
-  call: its first word, named bare, or that one plain command's. So
-  nothing runs before it to set it a home, a path or a program, and
-  no second call rides with it; one read among the words of a
-  listed program's one call is a mention, and is judged for what
-  it would change.
-- In that call an option holds its own value (`--project=x`), is one
+  the secret. A shell named anywhere else, a program that runs its
+  words as a script (`watch`, `ssh`, `script`, `flock`,
+  `nix-shell`) and `env` are on no list, so each refuses the ask
+  as the command's program; so nothing runs before a call to set it
+  a home, a path or a program, and no second call rides with it.
+- In a cloud program's call an option holds its own value (`--project=x`), is one
   the guard knows to take none (`-A`, `--quiet`), or is the call's
   last word, since the guard and the program may each take the word
   after it differently. curl and wget, whose options the guard reads

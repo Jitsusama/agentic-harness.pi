@@ -9,12 +9,10 @@
  * to Joel as any ask is. Until 3 December a list of words stood in for
  * the guard and refused every ask naming a cloud tool, reads and other
  * projects' work alike. The guard says nothing of what it can't read,
- * which is right for a mistake and too little for a stranger, so five
- * things the words alone show are still refused: a cloud tool named
- * where the guard reads no call of it (in capitals, before a suffix or
- * a version, behind a dash, or inside another program's text), a tool
- * or a production project named by what a word would be made into (a
- * list in braces, a range, a pattern: room-ask-built.ts), a
+ * which is right for a mistake and too little for a stranger, so four
+ * things the words alone show are still refused: a production project
+ * named by what a word would be made into (a list in braces, a range:
+ * room-ask-built.ts), a
  * production project named past quotes, backslashes or capitals, one
  * named plainly anywhere but among the words given to a cloud program
  * its command starts with, and a program that fetches (curl, wget, xh
@@ -25,14 +23,18 @@
  * and none read through what a shell would build as it runs, so each
  * round of review found a name spelled another way. Now no word of an
  * ask holds more for a shell to fill in than the secret's own
- * variable, a shell is only the command itself handed one plain
- * command, and a cloud program the guard reads a call of must be the
- * command's one call (room-ask-plain.ts): then what the guard read is
- * what runs, with nothing before it to set a home, a path or a
- * variable for it. An option of a program that takes a verb must hold
- * its own value, be one the guard knows to take none, or end the
- * call, since the guard takes the word after an option for its value
- * and the program may take another.
+ * variable, and a shell is only the command itself handed one plain
+ * command (room-ask-plain.ts). An option of a program that takes a
+ * verb must hold its own value, be one the guard knows to take none,
+ * or end the call, since the guard takes the word after an option for
+ * its value and the program may take another.
+ *
+ * Until 5 December a cloud tool named where the guard read no call of
+ * it was refused too, and a cloud program's call had to be the
+ * command's one call. A room now asks only for a listed program, and
+ * this is asked only of a call the list lets by (room-ask-command.ts):
+ * such a call is the command's one call already and runs none of its
+ * words, so a tool's name among them is a mention.
  * What stays unread is another program's own text and what a file
  * holds: Joel's line shows the whole command.
  */
@@ -42,55 +44,20 @@ import {
 	type CloudCallFound,
 	type CloudJudgement,
 	cloudCallsFound,
-	cloudProgramsRun,
 	judgeProductionCloud,
 	type ProductionProject,
 	takesNoValue,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
-import { madeFrom, patternOf } from "./room-ask-built.ts";
-import { isReadPast, shellUnread, standsAlone } from "./room-ask-plain.ts";
+import { madeFrom } from "./room-ask-built.ts";
+import {
+	isReadPast,
+	lineUnread,
+	shellUnread,
+	standsAlone,
+} from "./room-ask-plain.ts";
 
-/**
- * Tools that change a cloud or move images. An ask from another machine
- * may name one only where the guard reads a call of it, and so judges
- * what that call does. Four the guard doesn't know (`buildx`,
- * `docker-buildx`, `oras`, `regctl`) are never read as calls, so an
- * ask naming one is refused whatever it asks of it.
- */
-const CLOUD_TOOLS: ReadonlySet<string> = new Set([
-	"gcloud",
-	"gsutil",
-	"bq",
-	"kubectl",
-	"helm",
-	"terraform",
-	"tofu",
-	"gcp-provider",
-	"cloud-sql-proxy",
-	"cloud_sql_proxy",
-	"pulumi",
-	"docker",
-	"podman",
-	"nerdctl",
-	"crane",
-	"skopeo",
-	"buildx",
-	"docker-buildx",
-	"buildah",
-	"oras",
-	"regctl",
-]);
-
-/**
- * The tools' names, a longer one before any it holds, so a word is
- * said to name the longer.
- */
-const TOOLS_LONGEST_FIRST = [...CLOUD_TOOLS].sort(
-	(one, other) => other.length - one.length,
-);
-
-/** The most namings of a cloud tool, or of a project, one command is tried for. */
+/** The most namings of a production project one command is tried for. */
 const MOST_NAMINGS = 32;
 
 /** A word a shell reads as it is written, with no quoting. */
@@ -102,11 +69,6 @@ interface Named {
 	readonly word: number;
 	/** Where in that word each of the name's characters stands. */
 	readonly at: readonly number[];
-}
-
-/** Where a word names a cloud tool: the tool, and its letters' places. */
-interface Naming extends Named {
-	readonly tool: string;
 }
 
 /**
@@ -127,39 +89,6 @@ function readPast(text: string): { char: string; from: number }[] {
 		read.push({ char: plain ? char.toLowerCase() : " ", from });
 	}
 	return read;
-}
-
-/**
- * Every naming of a cloud tool in a command's words, read past quotes,
- * backticks and backslashes and in any case. A name stands wherever no
- * letter touches it: a digit, dash, underscore, dot or plus may, so
- * `kubectl-1.29`, `helm3` and `gcloud_real` each name their tool, as a
- * versioned or wrapped program is named. So a tool is found by its
- * name alone: at the end of a path, inside a shell line or another
- * program's text, behind an option's dashes, or before a suffix.
- */
-function namingsIn(argv: readonly string[]): Naming[] {
-	const namings: Naming[] = [];
-	for (const [word, text] of argv.entries()) {
-		const read = readPast(text);
-		const plain = read.map((each) => each.char).join("");
-		const letter = (char: string | undefined): boolean =>
-			char !== undefined && /[a-z]/.test(char);
-		for (const tool of TOOLS_LONGEST_FIRST) {
-			let start = plain.indexOf(tool);
-			for (; start !== -1; start = plain.indexOf(tool, start + 1)) {
-				if (letter(plain[start - 1]) || letter(plain[start + tool.length])) {
-					continue;
-				}
-				namings.push({
-					tool,
-					word,
-					at: read.slice(start, start + tool.length).map((each) => each.from),
-				});
-			}
-		}
-	}
-	return namings;
 }
 
 /**
@@ -184,36 +113,6 @@ function without(argv: readonly string[], naming: Named): string[] {
 			? [...word].map((char, place) => (over.has(place) ? "x" : char)).join("")
 			: word,
 	);
-}
-
-/** How many calls of `tool` the guard finds in the command of `argv`. */
-function callsOf(tool: string, argv: readonly string[]): number {
-	return cloudProgramsRun(commandOf(argv)).filter((run) => run === tool).length;
-}
-
-/**
- * A cloud tool the words name where the guard reads no call of it, so
- * nothing judges what it would do. Each naming is tried in turn: its
- * letters are written over, its quotes and the rest of the command left
- * as they were, and the guard is asked again. A naming the guard read
- * as a call leaves it one call fewer; one it didn't leaves it the same.
- * Counting calls against namings wouldn't do: the guard reads a script
- * piped into a shell twice, and the second reading would stand in for a
- * naming it never read. A command naming more than `MOST_NAMINGS` is
- * taken as unread rather than tried that many times.
- */
-function toolUnread(argv: readonly string[]): string | undefined {
-	const namings = namingsIn(argv);
-	if (namings.length > MOST_NAMINGS) return namings[0]?.tool;
-	const found = new Map<string, number>();
-	for (const naming of namings) {
-		const before = found.get(naming.tool) ?? callsOf(naming.tool, argv);
-		found.set(naming.tool, before);
-		if (callsOf(naming.tool, without(argv, naming)) >= before) {
-			return naming.tool;
-		}
-	}
-	return undefined;
 }
 
 /** Where a word names a production project, and whether as it is written. */
@@ -577,7 +476,6 @@ function optionApart(call: CloudCallFound): boolean {
 function builtNaming(
 	argv: readonly string[],
 	projects: readonly ProductionProject[],
-	listed: boolean,
 ): string | undefined {
 	const tokens = argv.flatMap((word) =>
 		readPast(word)
@@ -586,23 +484,41 @@ function builtNaming(
 			.split(/\s+/),
 	);
 	for (const token of tokens) {
-		const pattern = listed ? undefined : patternOf(token);
-		const matched = pattern
-			? TOOLS_LONGEST_FIRST.find((tool) => pattern.test(tool))
-			: undefined;
-		if (matched) return `its command names ${matched} by a pattern`;
 		const made = madeFrom(token);
 		if (made === undefined) {
 			return "its command makes more words from a list or a range than are read";
 		}
 		if (made.length === 1 && made[0] === token) continue;
-		const tool = listed ? undefined : namingsIn(made)[0]?.tool;
-		if (tool) return `its command names ${tool} by a list or a range`;
 		if (projectNamings(made, projects).length > 0) {
 			return "its command names a production project by a list or a range";
 		}
 	}
 	return undefined;
+}
+
+/** What a refusal says of a command the guard finds a change to production in. */
+const CHANGES = "its command would change a production project";
+
+/**
+ * What is said ahead of the list's own words (room-ask-programs.ts)
+ * of a command the list refuses, or nothing where the list's words
+ * are the ones to say. A change to production the guard itself finds
+ * is said as one, so a room that tried a production write is told so
+ * and this machine's record shows it (HBZALA's ruling of 4 December).
+ * And a shell handed anything but one plain command is told that: a
+ * shell is no listed program, and with one plain command it is let by
+ * for the program that command runs.
+ */
+export function saidAhead(
+	argv: readonly string[],
+	judged: CloudJudgement,
+	given = "SECRET",
+): string | undefined {
+	if (judgeProductionCloud(commandOf(argv), judged)) return CHANGES;
+	const line = lineUnread(argv, given);
+	return line === undefined
+		? undefined
+		: `${line}, so what it would do can't be read`;
 }
 
 /**
@@ -611,12 +527,11 @@ function builtNaming(
  * The production-cloud guard judges the command as it would one run
  * here, and any change it finds to a production project refuses the
  * ask, grave or not. What it would let by is refused as well, since
- * the guard is silent on what it can't read: a cloud tool named where
- * it found no call of it, a word holding more for a shell to fill in
- * than `given`, the secret's own variable, a shell run as anything but
- * the command itself with one plain command, a cloud program's call
- * that isn't the command's one call or writes an option that may take
- * the word after it, a
+ * the guard is silent on what it can't read: a word holding more for
+ * a shell to fill in than `given`, the secret's own variable, a shell
+ * run as anything but the command itself with one plain command, a
+ * cloud program's call that writes an option that may take the word
+ * after it, a
  * program that fetches told what to do where the guard doesn't read
  * it, a production project named past quotes, backslashes or capitals,
  * wherever else it is named plainly (the round on #2730, E), and one
@@ -624,48 +539,32 @@ function builtNaming(
  * read, and a call that reaches no production project, are let
  * through.
  *
- * Where the command's one call is `listed`, a program a room may ask
- * for held to its own words (room-ask-programs.ts), a cloud tool or a
- * program that runs its words is not sought by its name among them:
- * such a call runs none of its words, so a name there is a mention
- * and no call. Until 4 December `gh api repos/docker/cli`, a comment
- * that said kubectl and an address under registry.terraform.io were
- * each refused for it. A production project is still sought in every
- * word.
+ * This is asked only of a command whose one call is a program a room
+ * may ask for, held to its own words (room-ask-command.ts). Such a
+ * call runs none of its words, so a cloud tool or a program that runs
+ * its words is not sought by its name among them: a name there is a
+ * mention and no call. Until 5 December it was asked of every command
+ * and sought those names in one the list refused anyway. A production
+ * project is sought in every word.
  */
 export function reachesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
 	given = "SECRET",
-	listed = false,
 ): string | undefined {
 	const command = commandOf(argv);
-	const tool = listed ? undefined : toolUnread(argv);
-	if (tool) {
-		return `its command names ${tool} where what it would do can't be read`;
-	}
-	const built = builtNaming(argv, judged.projects, listed);
+	const built = builtNaming(argv, judged.projects);
 	if (built) return `${built}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
 	if (namings.some((naming) => !naming.plain)) {
 		return "its command names a production project past quotes or capitals";
 	}
 	// A change the guard finds is said as one, whatever else is unread.
-	if (judgeProductionCloud(command, judged)) {
-		return "its command would change a production project";
-	}
-	const shell = shellUnread(argv, given, listed);
+	if (judgeProductionCloud(command, judged)) return CHANGES;
+	const shell = shellUnread(argv, given);
 	if (shell) return `${shell}, so what it would do can't be read`;
-	const calls = cloudCallsFound(command);
-	const [call] = calls;
+	const [call] = cloudCallsFound(command);
 	const own = call !== undefined && standsAlone(argv, call.program, given);
-	// A listed call runs none of its words, so a call the guard reads
-	// among them is a mention, or a program's in a pod (`kubectl exec
-	// pod -- helm ls`): judged above for what it would change all the
-	// same, and held to no shape.
-	if (call && !listed && (calls.length > 1 || !own)) {
-		return `its command runs ${call.program} as more than its one plain call, so what it would do can't be read`;
-	}
 	if (call && own && optionApart(call)) {
 		return `its command writes an option apart from its value in ${call.program}'s call, so what it would do can't be read`;
 	}

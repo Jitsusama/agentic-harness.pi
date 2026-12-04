@@ -119,117 +119,6 @@ describe("a command that may reach a cloud's production", () => {
 		).toBe("its command would change a production project");
 	});
 
-	it.each([
-		[["env", "X=1", "GSUTIL", "ls"], "gsutil"],
-		[["sh", "-c", "x=1;TERRAFORM plan"], "terraform"],
-		[["/opt/google/bin/gcloud.real", "version"], "gcloud"],
-		[["env", "--chdir=/tmp", "--helm"], "helm"],
-		[
-			["python3", "-c", "os.system('gcloud projects delete prod-project')"],
-			"gcloud",
-		],
-		[
-			["sh", "-c", "gcloud auth list; echo 'kubectl delete ns x' > run.sh"],
-			"kubectl",
-		],
-		[["kubectl-1.29", "delete", "ns", "x"], "kubectl"],
-		[["terraform1.5", "apply"], "terraform"],
-		[["helm3", "uninstall", "x"], "helm"],
-		[["/opt/bin/gcloud-real", "version"], "gcloud"],
-		[["gcloud_real", "version"], "gcloud"],
-		[["docker-compose", "up"], "docker"],
-		[["sh", "-c", "2kubectl delete ns x"], "kubectl"],
-	])(
-		"is refused where %j names a tool the guard finds no call of",
-		(argv, tool) => {
-			expect(reachesProduction(argv, { projects })).toBe(
-				`its command names ${tool} where what it would do can't be read`,
-			);
-		},
-	);
-
-	// The round on #2785, C: a listed program's own call, which the door
-	// says so of and lets by; only a caller that doesn't say so takes
-	// the word for a tool's name.
-	it("takes a listed call's word for a tool's name only where the call isn't said to be one", () => {
-		const argv = ["gcloud", "auth", "list", "--format=gcloud"];
-
-		expect(reachesProduction(argv, { projects })).toBe(
-			"its command names gcloud where what it would do can't be read",
-		);
-		expect(
-			reachesProduction(argv, { projects }, "SECRET", true),
-		).toBeUndefined();
-	});
-
-	it.each([
-		[
-			[
-				"sh",
-				"-c",
-				'bash -c "gcloud auth list" | sh; python3 -c "run(\'gcloud projects delete prod-project\')"',
-			],
-		],
-		[["sh", "-c", "echo 'gc'\"loud\" > run.sh; gcloud auth list"]],
-		[["sh", "-c", 'python3 -c \'run("gc""loud")\'; gcloud auth list']],
-		[["sh", "-c", "gcloud auth list; \u{1F600}gcloud.real x"]],
-	])(
-		"is refused where %j names a tool unread beside a call the guard reads, even one it reads twice",
-		(argv) => {
-			expect(reachesProduction(argv, { projects })).toBe(
-				"its command names gcloud where what it would do can't be read",
-			);
-		},
-	);
-
-	it.each([
-		[["ls", "dockerfiles"]],
-		[["cat", "rehelm.txt", "skopeos", "abq", "bqs"]],
-		[["gcloud", "auth", "list", "--format=xgcloudx"]],
-	])(
-		"takes no tool for named in %j, where letters run on from its name",
-		(argv) => {
-			expect(reachesProduction(argv, { projects })).toBeUndefined();
-		},
-	);
-
-	it("names the longer of two tools where one's name holds the other's", () => {
-		expect(
-			reachesProduction(["docker-buildx", "docker-buildx-1"], { projects: [] }),
-		).toBe(
-			"its command names docker-buildx where what it would do can't be read",
-		);
-	});
-
-	it("is refused where it names cloud tools more often than each is tried for", () => {
-		const calls = (times: number) =>
-			Array.from({ length: times }, () => "gcloud auth list").join("; ");
-
-		// Each of 32 is tried and found read, so the command is refused
-		// for handing a shell more than one command, not for naming one
-		// unread.
-		expect(reachesProduction(["sh", "-c", calls(32)], { projects })).toBe(
-			"its command runs a shell as anything but sh -c of one plain command, so what it would do can't be read",
-		);
-		expect(reachesProduction(["sh", "-c", calls(33)], { projects })).toBe(
-			"its command names gcloud where what it would do can't be read",
-		);
-	});
-
-	it.each([
-		[["buildx", "build", "--push", "-t", "b", "."], "buildx"],
-		[["docker-buildx", "build", "--push", "."], "docker-buildx"],
-		[["oras", "push", "example/artifact"], "oras"],
-		[["regctl", "image", "copy", "a", "b"], "regctl"],
-	])(
-		"is refused for the image tool %j names, which the guard doesn't know",
-		(argv, tool) => {
-			expect(reachesProduction(argv, { projects: [] })).toBe(
-				`its command names ${tool} where what it would do can't be read`,
-			);
-		},
-	);
-
 	it("is refused for a production project named only past quotes, a backslash or capitals", () => {
 		expect(
 			reachesProduction(["sh", "-c", "curl x/pro''d-pro\\ject"], { projects }),
@@ -263,9 +152,10 @@ describe("a command that may reach a cloud's production", () => {
 	// The round on #2730, A: the guard keeps a command's words whole for
 	// its first call, so a bare cloud word after another program made
 	// that program's own text read as the call's.
-	// Since 4 December a cloud program the guard reads a call of must be
-	// the command's one call, so each of these is refused for that, and
-	// none needs its project sought (room-ask-plain.test.ts).
+	// Until 5 December a cloud program the guard read a call of had to
+	// be the command's one call, which refused each of these first. The
+	// door now refuses each for its program, which is on no list
+	// (room-ask-command.test.ts), and the project is found unread here.
 	it.each([
 		[["python3", "-c", "delete('prod-project')", "curl"], "curl"],
 		[
@@ -298,9 +188,9 @@ describe("a command that may reach a cloud's production", () => {
 		[["sh", "-c", "nice curl https://example.com/prod-project"], "curl"],
 	])(
 		"is refused where %j names a production project beside a call of %s that isn't the command's one call",
-		(argv, program) => {
+		(argv) => {
 			expect(reachesProduction(argv, { projects })).toBe(
-				`its command runs ${program} as more than its one plain call, so what it would do can't be read`,
+				"its command names a production project outside any call that can be read",
 			);
 		},
 	);
@@ -438,30 +328,13 @@ describe("a command that may reach a cloud's production", () => {
 		);
 	});
 
-	it("is refused for a cloud tool whose name is broken across lines", () => {
-		expect(
-			reachesProduction(["sh", "-c", "python3 -c \"run('gcl\\\noud')\""], {
-				projects: [],
-			}),
-		).toBe("its command names gcloud where what it would do can't be read");
-	});
-
 	it("is refused where it names production projects more often than each is tried for", () => {
-		const reads = (times: number) =>
-			Array.from(
-				{ length: times },
-				() => "gcloud projects describe prod-project",
-			).join("; ");
-
 		expect(
 			reachesProduction(
 				["curl", ...Array.from({ length: 32 }, () => "x/prod-project")],
 				{ projects },
 			),
 		).toBeUndefined();
-		expect(reachesProduction(["sh", "-c", reads(33)], { projects })).toBe(
-			"its command names gcloud where what it would do can't be read",
-		);
 		expect(
 			reachesProduction(
 				["curl", ...Array.from({ length: 33 }, () => "x/prod-project")],
@@ -513,12 +386,14 @@ describe("a command that may reach a cloud's production", () => {
 
 	it("judges a word a shell would split or expand as the one word it is", () => {
 		// The daemon runs the words as they are: no shell splits the last
-		// one, so no gcloud runs, and the words still name one unread.
+		// one, so no gcloud runs, and the project it names is read by none.
 		expect(
 			reachesProduction(["echo", "x; gcloud projects delete prod-project"], {
 				projects,
 			}),
-		).toBe("its command names gcloud where what it would do can't be read");
+		).toBe(
+			"its command names a production project outside any call that can be read",
+		);
 		expect(
 			reachesProduction(["curl", "https://example.com/it's?a=1;b=2"], {
 				projects,
@@ -538,15 +413,9 @@ describe("a command that may reach a cloud's production", () => {
 				{ projects },
 			),
 		).toBeUndefined();
-		expect(
-			reachesProduction(
-				["echo", "'; gcloud projects delete prod-project; echo '"],
-				{ projects: [] },
-			),
-		).toBe("its command names gcloud where what it would do can't be read");
 	});
 
-	it("judges nothing as production where the settings list no project, a tool unread aside", () => {
+	it("judges nothing as production where the settings list no project", () => {
 		expect(
 			reachesProduction(["gcloud", "projects", "delete", "anything"], {
 				projects: [],

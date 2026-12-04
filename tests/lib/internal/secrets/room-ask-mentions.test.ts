@@ -27,10 +27,9 @@ afterEach(() => {
 	rmSync(runtime, { recursive: true, force: true });
 });
 
-/** The refusal main gave every gcloud call with ssh as a word of its own. */
-const SSH =
-	"its command names ssh as a word of its own, which may run its other words as a script";
 const RUNS = "would run a program at home that the command doesn't show";
+/** The refusal of gcloud's ssh, by the row that holds it. */
+const SSH = `its command has gcloud run ssh, which ${RUNS}`;
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 
 /** A body a session on another machine sends, asking for `argv`. */
@@ -109,22 +108,22 @@ describe("a word that only names a cloud tool or a program that runs its words",
 	it.each([
 		[
 			["python3", "-c", "run('gcloud')"],
-			"its command names gcloud where what it would do can't be read",
+			"its command runs python3, which isn't among the programs a room may ask to run with a secret",
 		],
 		[
 			["watch", "gh", "run", "list"],
-			"its command names watch as a word of its own, which may run its other words as a script",
+			"its command runs watch, which isn't among the programs a room may ask to run with a secret",
 		],
 		[
 			["xargs", "-n1", "echo", "kubectl"],
-			"its command runs kubectl as more than its one plain call",
+			"its command runs xargs, which isn't among the programs a room may ask to run with a secret",
 		],
 		[
 			["sh", "-c", "watch gh run list"],
-			"its command names watch as a word of its own, which may run its other words as a script",
+			"its command runs watch, which isn't among the programs a room may ask to run with a secret",
 		],
 	])(
-		"is still refused where the call is no listed program's: %j",
+		"is refused for its program where the call is no listed program's: %j",
 		async (argv, why) => {
 			expect(await refusal(argv)).toContain(why);
 		},
@@ -218,11 +217,10 @@ describe("a word that only names a cloud tool or a program that runs its words",
 	);
 
 	it.each([
-		// A call its program's rows refuse is no listed call, so every
-		// word of it is still sought.
+		// A call its program's rows refuse is said by the row.
 		[
 			["gcloud", "compute", "ssh", "vm", "--", "kubectl", "delete", "ns", "x"],
-			"its command names ssh as a word of its own, which may run its other words as a script",
+			`its command gives gcloud words past --, which ${RUNS}`,
 		],
 		[
 			["gh", "pr", "checkout", "1"],
@@ -244,8 +242,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 	// The hold on #2785: gcloud starts ssh and scp at home itself, as
 	// Joel and on his keys, and runs a room's words on another
 	// machine. The mention rule let `compute ssh` by, which main
-	// refused for the word; gcloud's rows now hold it, so its call is
-	// no listed one and is refused as it was.
+	// refused for the word; gcloud's rows hold it, and since 5 December
+	// the refusal is the row's own.
 	it.each([
 		[["gcloud", "compute", "ssh", "vm", "--command=uptime"], SSH],
 		[["gcloud", "compute", "ssh", "vm"], SSH],

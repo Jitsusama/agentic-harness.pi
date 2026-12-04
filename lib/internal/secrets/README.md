@@ -16,20 +16,21 @@ scrubber, the stored results and the secret-run tool.
 - **`room-ask.ts`**: a secret ask sent from another machine, filed
   here for Joel as that machine's own, and what is refused before he
   sees it.
-- **`room-ask-production.ts`**: whether such an ask's command may
-  reach a production project, as the production-cloud guard judges
-  it, and the refusals by words for what the guard can't read. A
-  name among the words of a listed program's call, held to its own
-  words, is a mention and no call.
+- **`room-ask-command.ts`**: the order such an ask's command is
+  refused in: the list first, then what a call the list lets by
+  would do to production, with a change the guard itself finds and
+  a shell's unread line said ahead of the list's words.
+- **`room-ask-production.ts`**: whether a command may reach a
+  production project, as the production-cloud guard judges it, and
+  the refusals by words for what the guard can't read.
 - **`room-ask-plain.ts`**: what a shell may make of such a command
   (the secret's own variable filled in and nothing else, and a shell
-  only as the command itself handed one plain command) and the one
-  shape a cloud program's call may take (the command's one call), so
-  what was read is what runs.
+  only as the command itself handed one plain command), so what was
+  read is what runs.
 - **`room-ask-built.ts`**: what a word of such a command may be made
   into by what reads it (a list or a run in braces, a range in
-  brackets, a pattern at a path's end), so a name is sought there as
-  it is in the word itself.
+  brackets), so a production project's name is sought there as it is
+  in the word itself.
 - **`room-ask-programs.ts`**: the programs such an ask may run, each
   named bare, and what it may ask of each: nothing that hands a
   credential of Joel's back, changes a program's setup at home or
