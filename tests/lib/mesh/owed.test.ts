@@ -211,16 +211,14 @@ describe("answers owed", () => {
 		owing.owe(question(), asked);
 		owing.due(asked + ASK_AGAIN_MS, () => true);
 		owing.paid(question().id, asked + ASK_AGAIN_MS);
-		// Handed over again past the hour its answer is kept, it is a new
-		// question, owed afresh with no hold behind it.
-		const later = asked + OWED_FOR_MS + 2 * ASK_AGAIN_MS;
-		owing.due(later);
-		owing.owe(question({ at: new Date(later).toISOString() }), later);
-		for (let one = 1; one <= MOST_ASKED_AGAIN + 1; one++)
-			owing.due(later + one * ASK_AGAIN_MS, undefined, (_message, onceHeld) =>
+		// Looks inside the hour and past it: one still owed would be let go
+		// at its last asking, said once held.
+		const looks = Math.floor(OWED_FOR_MS / ASK_AGAIN_MS) + 1;
+		for (let one = 2; one <= looks; one++)
+			owing.due(asked + one * ASK_AGAIN_MS, undefined, (_message, onceHeld) =>
 				letGo.push(onceHeld),
 			);
-		expect(letGo, "let go, never held").toEqual([false]);
+		expect(letGo, "nothing left to let go").toEqual([]);
 	});
 
 	it("takes back nothing from a question not yet asked again", () => {

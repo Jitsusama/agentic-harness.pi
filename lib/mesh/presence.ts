@@ -1095,6 +1095,12 @@ function presenceFrom(value: unknown): Presence | undefined {
 	// another process wrote still reads as whoever it names.
 	const addresses = one.addresses.filter(isAddress);
 	if (one.addresses.length > 0 && addresses.length === 0) return undefined;
+	// A session that says it runs in a host shares that host's process,
+	// its owner. Read without a host and a conversation it would be a pi
+	// of its own, ended by signalling the whole host and counted as one
+	// process with every conversation there, so it is no peer to read
+	// (round 000008 on #2802, A).
+	if (one.hosted !== undefined && !hostedFrom(one.hosted)) return undefined;
 	const shaped = (value: unknown): value is string =>
 		typeof value === "string" && isAddress(value);
 	const said = (value: unknown): string | undefined =>
