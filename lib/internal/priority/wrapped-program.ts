@@ -56,6 +56,112 @@ const WRAPPERS: ReadonlySet<string> = new Set([
 	"xargs",
 ]);
 
+/**
+ * Options of the known wrappers that take no value, by wrapper, so the
+ * word after one is a program: `env -i ssh room` sends away. An option
+ * not listed may take one (1OGSE7, on round 000001's fix on #2765).
+ */
+const TAKES_NO_VALUE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+	[
+		"env",
+		new Set(["-0", "-i", "-v", "--debug", "--ignore-environment", "--null"]),
+	],
+	[
+		"flock",
+		new Set([
+			"-e",
+			"-n",
+			"-o",
+			"-s",
+			"-u",
+			"-x",
+			"--close",
+			"--exclusive",
+			"--nb",
+			"--nonblock",
+			"--shared",
+			"--unlock",
+			"--verbose",
+		]),
+	],
+	["setsid", new Set(["-c", "-f", "-w", "--ctty", "--fork", "--wait"])],
+	[
+		"sudo",
+		new Set([
+			"-A",
+			"-b",
+			"-E",
+			"-H",
+			"-i",
+			"-k",
+			"-n",
+			"-P",
+			"-S",
+			"-s",
+			"--askpass",
+			"--background",
+			"--login",
+			"--non-interactive",
+			"--preserve-env",
+			"--preserve-groups",
+			"--reset-timestamp",
+			"--set-home",
+			"--shell",
+			"--stdin",
+		]),
+	],
+	[
+		"systemd-run",
+		new Set([
+			"-d",
+			"-G",
+			"-P",
+			"-q",
+			"-r",
+			"-S",
+			"-t",
+			"--collect",
+			"--no-ask-password",
+			"--no-block",
+			"--pipe",
+			"--pty",
+			"--quiet",
+			"--remain-after-exit",
+			"--same-dir",
+			"--scope",
+			"--shell",
+			"--system",
+			"--user",
+			"--wait",
+		]),
+	],
+	["time", new Set(["-p", "-v", "--portability", "--verbose"])],
+	[
+		"timeout",
+		new Set(["-v", "--foreground", "--preserve-status", "--verbose"]),
+	],
+]);
+
+/**
+ * Options of the known wrappers that run the program in another folder,
+ * given as the next word or after `=`: env's, sudo's and bwrap's
+ * `--chdir`, systemd-run's `--working-directory`, unshare's and
+ * parallel's `--wd`, firejail's `--private-cwd`.
+ */
+const MOVES_TO: ReadonlySet<string> = new Set([
+	"-C",
+	"-D",
+	"-w",
+	"--chdir",
+	"--private-cwd",
+	"--wd",
+	"--workdir",
+	"--working-directory",
+]);
+
+/** A short option of {@link MOVES_TO} with its folder joined on, as `-C/x`. */
+const MOVES_TO_JOINED = /^-[CDw](?<to>[^=].*)$/;
+
 /** Programs that run a later word on another machine. */
 const SENDS_AWAY: ReadonlySet<string> = new Set(["mosh", "nix-offload", "ssh"]);
 
@@ -74,13 +180,42 @@ export function nameOf(word: string | undefined): string {
 const PROGRAM_FOLDER = /(?:^|\/)\.?s?bin$/;
 
 /**
- * Whether `word` may be an option's value: it follows an option given
- * alone, as `ssh` follows `-C` in `env -C ssh tec build`. Past `--`
- * nothing is an option's.
+ * Whether a word may be an option's value: it follows an option given
+ * alone that `wrapper` may take a value for, as `ssh` follows `-C` in
+ * `env -C ssh tec build`. Past `--` nothing is an option's.
  */
-function mayBeValue(words: readonly string[], index: number): boolean {
-	const before = words[index - 1] ?? "";
-	return before.startsWith("-") && before !== "--" && !before.includes("=");
+function mayBeValue(before: string | undefined, wrapper: string): boolean {
+	if (before === undefined || before === "--") return false;
+	if (!before.startsWith("-") || before.includes("=")) return false;
+	return !(TAKES_NO_VALUE.get(wrapper)?.has(before) ?? false);
+}
+
+/**
+ * The folders a wrapper's words move its program into, as `env -C X`,
+ * `--working-directory=X` and `direnv exec X` give. Nothing else moves
+ * it: an assignment naming a folder, or the lock file `flock` is given,
+ * leaves it where the shell stands (round 000001 on #2765, G).
+ */
+export function movedFolders(words: readonly string[]): readonly string[] {
+	const folders: string[] = [];
+	for (const [index, word] of words.entries()) {
+		const equals = word.indexOf("=");
+		if (word.startsWith("--") && equals > 0) {
+			if (MOVES_TO.has(word.slice(0, equals))) {
+				folders.push(word.slice(equals + 1));
+			}
+			continue;
+		}
+		const next = words[index + 1];
+		const direnvExec = word === "exec" && nameOf(words[index - 1]) === "direnv";
+		if (next !== undefined && (MOVES_TO.has(word) || direnvExec)) {
+			folders.push(next);
+			continue;
+		}
+		const joined = MOVES_TO_JOINED.exec(word)?.groups?.to;
+		if (joined !== undefined) folders.push(joined);
+	}
+	return folders;
 }
 
 /**
@@ -113,11 +248,15 @@ export function wrappedPrograms(
 	if (first < 0) return [];
 	if (!WRAPPERS.has(nameOf(words[first]))) return [words.slice(first)];
 	const runs: string[][] = [];
+	// The wrapper whose options are being read, the last one run.
+	let wrapper = nameOf(words[first]);
 	for (let index = first + 1; index < words.length; index += 1) {
 		const name = programNamed(words[index] ?? "");
 		if (name === undefined) continue;
-		if (SENDS_AWAY.has(name) && !mayBeValue(words, index)) break;
+		const value = mayBeValue(words[index - 1], wrapper);
+		if (SENDS_AWAY.has(name) && !value) break;
 		if (names.has(name)) runs.push(words.slice(index));
+		if (WRAPPERS.has(name) && !value) wrapper = name;
 	}
 	return runs;
 }

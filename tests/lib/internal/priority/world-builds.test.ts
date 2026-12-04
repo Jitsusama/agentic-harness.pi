@@ -122,6 +122,22 @@ const LEFT_ALONE = [
 	"nix build git+file:///home/joel/src/core.nix#x",
 	// The integration cell's Mac builds, typed from a World folder.
 	`timeout 900 ssh -o BatchMode=yes equilibrius 'nix build --no-link "github:Jitsusama/mycelium/abc#checks.aarch64-darwin.mycelium" > /tmp/x.out 2>&1'`,
+	// A sender after a wrapper's option that takes no value sends away.
+	"env -i ssh room tec build //a:b",
+	"timeout --foreground ssh room tec build //a:b",
+	"systemd-run --user --scope ssh room tec build //a:b",
+	"sudo -E nice -n 5 ssh room tec build //a:b",
+] as const;
+
+/**
+ * A Nix build outside World whose wrapper's words name World without
+ * moving it there (round 000001 on #2765, G).
+ */
+const NAMING_WORLD_IN_PLACE = [
+	"WORLD=~/world/trees/fix/src nix build .#x",
+	"env WORLD=~/world/trees/fix/src nix build .#x",
+	"flock ~/world/.lock nix build .#x",
+	"timeout 60 flock /home/joel/world/.lock nix build .#x",
 ] as const;
 
 /** A zone's dev environment built here, by dev or by Nix, however wrapped. */
@@ -209,6 +225,13 @@ describe("a World build on the person's machine", () => {
 	it.each(LEFT_ALONE)("is left alone as a read: %s", (command) => {
 		expect(worldBuildRefusal(command, inTree)).toBeUndefined();
 	});
+
+	it.each(NAMING_WORLD_IN_PLACE)(
+		"is left alone where it stands: %s",
+		(command) => {
+			expect(worldBuildOf(command, inSrc), command).toBeUndefined();
+		},
+	);
 
 	it("leaves a Nix build outside World alone", () => {
 		expect(worldBuildRefusal("nix build .#x", inSrc)).toBeUndefined();
