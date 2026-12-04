@@ -28,6 +28,7 @@ import {
 	attachmentProblem,
 	questRecordPath,
 	SHARED_NOTES_ATTACHMENT,
+	SHARED_RUNS_ATTACHMENT,
 } from "./record.ts";
 
 /** What a quest folder holds that its record should not. */
@@ -118,7 +119,12 @@ export function auditQuestRecord(questDir: string): RecordAudit {
 		attachments: problems.sort((a, b) => compare(a.rel, b.rel)),
 		broken,
 		uncited: attachments
-			.filter((rel) => !cited.has(rel) && !SHARED_NOTES_ATTACHMENT.test(rel))
+			.filter(
+				(rel) =>
+					!cited.has(rel) &&
+					!SHARED_NOTES_ATTACHMENT.test(rel) &&
+					!SHARED_RUNS_ATTACHMENT.test(rel),
+			)
 			.sort(),
 	};
 }
