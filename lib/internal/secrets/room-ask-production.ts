@@ -577,7 +577,7 @@ export function reachesProduction(
 			(call) => call.program === "gcloud" && !call.read,
 		)
 	) {
-		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}`;
+		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}; a file of that name is written with ./ before it`;
 	}
 	const shell = shellUnread(argv, given);
 	if (shell) return `${shell}, so what it would do can't be read`;
