@@ -170,16 +170,57 @@ describe("answers owed", () => {
 		).toBe(MOST_ASKED_AGAIN + MOST_TAKEN_BACK);
 	});
 
-	it("says a question is owed until it is answered or withdrawn", () => {
+	it("says whether it held a question back at its last look", () => {
 		const owing = createOwing();
-		const other = question({ id: "2-20KSI7-1-bbbb" });
+		const said: boolean[] = [];
+		const gone = [true, true, false, true];
 		owing.owe(question(), asked);
-		owing.owe(other, asked);
-		expect(owing.owes(question().id), "owed").toBe(true);
-		owing.paid(question().id);
-		owing.withdrawn(other.id);
-		expect(owing.owes(question().id), "answered").toBe(false);
-		expect(owing.owes(other.id), "withdrawn").toBe(false);
+		gone.forEach((held, one) => {
+			owing.due(asked + (one + 1) * ASK_AGAIN_MS, (_message, heldLastLook) => {
+				said.push(heldLastLook);
+				return held;
+			});
+		});
+		expect(said, "held before each look").toEqual([false, true, true, false]);
+	});
+
+	it("says whether a question it lets go was ever held back", () => {
+		const owing = createOwing();
+		const never = question({ id: "2-20KSI7-1-bbbb" });
+		const letGo: [string, boolean][] = [];
+		const say = (message: { id: string }, onceHeld: boolean) =>
+			letGo.push([message.id, onceHeld]);
+		owing.owe(question(), asked);
+		owing.owe(never, asked);
+		owing.due(
+			asked + ASK_AGAIN_MS,
+			(message) => message.id === question().id,
+			say,
+		);
+		for (let one = 2; one <= MOST_ASKED_AGAIN + 3; one++)
+			owing.due(asked + one * ASK_AGAIN_MS, undefined, say);
+		expect(letGo, "each let go once, the held one said held").toEqual([
+			[never.id, false],
+			[question().id, true],
+		]);
+	});
+
+	it("forgets a question's holds once it is answered", () => {
+		const owing = createOwing();
+		const letGo: boolean[] = [];
+		owing.owe(question(), asked);
+		owing.due(asked + ASK_AGAIN_MS, () => true);
+		owing.paid(question().id, asked + ASK_AGAIN_MS);
+		// Handed over again past the hour its answer is kept, it is a new
+		// question, owed afresh with no hold behind it.
+		const later = asked + OWED_FOR_MS + 2 * ASK_AGAIN_MS;
+		owing.due(later);
+		owing.owe(question({ at: new Date(later).toISOString() }), later);
+		for (let one = 1; one <= MOST_ASKED_AGAIN + 1; one++)
+			owing.due(later + one * ASK_AGAIN_MS, undefined, (_message, onceHeld) =>
+				letGo.push(onceHeld),
+			);
+		expect(letGo, "let go, never held").toEqual([false]);
 	});
 
 	it("takes back nothing from a question not yet asked again", () => {

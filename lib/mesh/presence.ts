@@ -1125,7 +1125,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 			? { landings: landingsFrom(one.landings) }
 			: {}),
 		...(isOwner(one.owner) ? { owner: keepTicks(one.owner) } : {}),
-		...(isHostedPresence(one.hosted) ? { hosted: one.hosted } : {}),
+		...(hostedFrom(one.hosted) ? { hosted: hostedFrom(one.hosted) } : {}),
 		...(title !== undefined ? { title } : {}),
 		...(isTerminalHandle(one.terminal) ? { terminal: one.terminal } : {}),
 		...(shaped(one.orchestratedBy)
@@ -1211,26 +1211,39 @@ function isPresenceLeases(value: unknown): value is PresenceLeases {
 	);
 }
 
-/** Whether a presence names a hosted conversation. */
-function isHostedPresence(
-	value: unknown,
-): value is NonNullable<Presence["hosted"]> {
+/**
+ * The hosted conversation a presence names, read field by field: the
+ * host and conversation make it, and an opening time or window words
+ * this version can't read are passed over alone. Dropping the whole
+ * part for one bad extra would leave only the owner, the shared host's
+ * process, for an ending to signal.
+ */
+function hostedFrom(value: unknown): Presence["hosted"] {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { host, conversation, openedAt, view } = value as Record<
+		string,
+		unknown
+	>;
+	if (typeof host !== "string" || host === "") return undefined;
+	if (typeof conversation !== "string" || conversation === "") {
+		return undefined;
+	}
+	return {
+		host,
+		conversation,
+		...(typeof openedAt === "number" && Number.isFinite(openedAt)
+			? { openedAt }
+			: {}),
+		...(isWords(view) ? { view } : {}),
+	};
+}
+
+/** Whether a value is a non-empty list of words. */
+function isWords(value: unknown): value is readonly string[] {
 	return (
-		typeof value === "object" &&
-		value !== null &&
-		"host" in value &&
-		typeof value.host === "string" &&
-		value.host !== "" &&
-		"conversation" in value &&
-		typeof value.conversation === "string" &&
-		value.conversation !== "" &&
-		(!("openedAt" in value) ||
-			(typeof value.openedAt === "number" &&
-				Number.isFinite(value.openedAt))) &&
-		(!("view" in value) ||
-			(Array.isArray(value.view) &&
-				value.view.length > 0 &&
-				value.view.every((word) => typeof word === "string")))
+		Array.isArray(value) &&
+		value.length > 0 &&
+		value.every((word) => typeof word === "string")
 	);
 }
 

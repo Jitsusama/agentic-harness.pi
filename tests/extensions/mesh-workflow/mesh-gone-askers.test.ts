@@ -95,6 +95,36 @@ describe("a question from an asker gone elsewhere", () => {
 		expect(sent, "asked no more").toHaveLength(5);
 	});
 
+	// Without the bound, an asker that keeps coming and going is asked
+	// until the hour (round 000013 on #2798, B; round 000001 on #2800, B).
+	it("takes back only so many askings, however often its asker comes and goes", async () => {
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent, tools } = await start();
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		vi.useFakeTimers({ toFake: ["Date"] });
+		for (const [call, count] of [
+			["call-1", 2],
+			["call-2", 3],
+			["call-3", 4],
+			["call-4", 5],
+		] as const) {
+			later();
+			await vi.waitFor(() => expect(sent).toHaveLength(count));
+			goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+			const answer = await tools
+				.get("mesh_send")
+				?.execute(call, { intent: "fyi", text: "yes", re: question.id });
+			expect(answer?.content[0]?.text, "refused").toMatch(/^Not sent: /);
+			goneFrom("room-a", "ZQ7K2M", 0);
+		}
+
+		later();
+		// Time for several looks, none of which may ask it again.
+		await new Promise((done) => setTimeout(done, 100));
+		expect(sent, "asked twice more, then two taken back").toHaveLength(5);
+	});
+
 	it("takes back an asking once, however often an answer to it is refused", async () => {
 		goneFrom("room-a", "ZQ7K2M", 0);
 		const { sent, tools } = await start();
