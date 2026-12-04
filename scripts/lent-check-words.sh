@@ -19,9 +19,12 @@
 source "$(dirname "${BASH_SOURCE[0]}")/host-test-words.sh"
 
 # Seconds the lender may take: an install, tsc, knip, the tests a change
-# reaches and the load check, about 4 to 8 minutes on 3 December, or
-# most of the suite where a change reaches every test.
-LENT_CHECK_SECONDS=2400
+# reaches and the load check, about 4 to 8 minutes on 3 December. A
+# change that reaches every test took 1431 s for its first run alone on
+# a lender others shared, and its reruns took it past 2400 s (lent-c18,
+# 3 December), so the wall is an hour. It is outside the words the gate
+# matches, which begin after `--`.
+LENT_CHECK_SECONDS=3600
 
 lent_check_words() {
   local base=${1:?lent_check_words BASE}

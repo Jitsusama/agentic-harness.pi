@@ -35,6 +35,15 @@
 # alone at the head both times and not at BASE. Past the first run, the
 # reports judge rather than vitest's exit, which a teardown's error can
 # fail with every test passed (scripts/lent-check-failed.ts reads them).
+# Errors outside any test, which the reports don't hold, are counted in
+# the first run (scripts/lent-check-errors.ts) with the test files vitest
+# says they came from, and a run that raised any runs those files once
+# more, alone, since running again only the files that failed would
+# never meet them. Running every test again instead took a lent run past
+# its wall (lent-c18, 3 December), so every test runs again only when
+# vitest names no file for an error. Errors that come again fail the
+# check unless the same run at BASE raises them too, as a lender can
+# make main do every time (1OGSE7's council on #2732, F4).
 set -euo pipefail
 
 base=${1:?lent-check-run.sh BASE}
@@ -110,29 +119,108 @@ new_in() {
 
 at_base="$reports/base"
 
+# Checks BASE out beside the reports, once. A clone, not an archive, so
+# a test that reads the checkout's git fails at the base only as it
+# would at the head.
+base_checkout() {
+  if [[ ! -d $at_base ]]; then
+    git clone -q --no-checkout . "$at_base"
+    git -C "$at_base" checkout -q --detach "$base"
+  fi
+}
+
+# Runs at BASE the tests WORDS reach there, counting its errors outside
+# any test with the head's own counter into $reports/base.errors. Since
+# `--changed` reaches nothing at BASE itself, it runs every test there
+# instead. A base that can't install or run writes no count, which
+# excuses nothing.
+errors_at_base() {
+  local counter=$PWD/scripts/lent-check-errors.ts
+  if [[ ${1:-} == --changed ]]; then shift 2; fi
+  rm -f "$reports/base.errors"
+  base_checkout
+  (
+    cd "$at_base" &&
+      pnpm install --frozen-lockfile > /dev/null 2>&1 &&
+      LENT_CHECK_ERRORS=$reports/base.errors tests "$reports/base-errors.json" \
+        --reporter="$counter" "$@"
+  ) > /dev/null 2>&1 || true
+}
+
+# Runs WORDS' tests at the head, its report to REPORT and the count of
+# its errors outside any test to ERRORS.
+everything() {
+  local report=$1 errors=$2
+  shift 2
+  rm -f "$errors"
+  LENT_CHECK_ERRORS=$errors tests "$report" \
+    --reporter=./scripts/lent-check-errors.ts "$@"
+}
+
+# The count of errors outside any test that ERRORS holds; a run that
+# wrote none, as one cut short does, counts as one.
+unhandled() {
+  if [[ -s $1 ]]; then cat "$1"; else echo 1; fi
+}
+
+# The test files ERRORS' errors came from, into `from`, each once; none
+# where vitest named no file for one of them, or a run wrote no list.
+errors_from() {
+  from=()
+  if [[ ! -s $1.from ]] || grep -qxF '?' "$1.from"; then return 0; fi
+  mapfile -t from < <(sort -u "$1.from")
+}
+
 # Runs WORDS' tests at the head, its reports named for NAME, and ends the
 # check on a failure that runs again, at BASE and alone as the opening
-# says, and still fails only here.
+# says, and still fails only here, or on errors outside any test that a
+# run of every test raises again.
 judge() {
-  local name=$1
+  local name=$1 errors
   shift
-  tests "$reports/$name.json" "$@" && return
+  everything "$reports/$name.json" "$reports/$name.errors" "$@" && return
+  errors=$(unhandled "$reports/$name.errors")
   failed_in "$reports/$name.json"
-  if ((${#failed[@]} == 0)); then
+  if ((${#failed[@]} == 0 && errors == 0)); then
     echo "lent-check-run: vitest failed with no test file failing" >&2
     exit 1
   fi
+  if ((${#failed[@]} > 0)); then judge_files "$name"; fi
+  if ((errors > 0)); then
+    local asked=("$@")
+    errors_from "$reports/$name.errors"
+    if ((${#from[@]} > 0)); then
+      echo "lent-check-run: $errors errors came outside any test, from ${#from[@]} test files, which run again alone" >&2
+      asked=(--no-file-parallelism "${from[@]}")
+    else
+      echo "lent-check-run: $errors errors came outside any test, from no file vitest names, so every test runs again" >&2
+    fi
+    everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "${asked[@]}" || true
+    errors=$(unhandled "$reports/$name-errors.errors")
+    if ((errors > 0)); then
+      echo "lent-check-run: $errors errors came outside any test again, so the same tests run at $base" >&2
+      errors_at_base "${asked[@]}"
+      if [[ -s $reports/base.errors ]] && (($(< "$reports/base.errors") > 0)); then
+        echo "lent-check-run: $base raises errors outside any test as well, so they count against neither" >&2
+      else
+        echo "lent-check-run: $base raises none of them" >&2
+        exit 1
+      fi
+    fi
+  fi
+  echo "lent-check-run: nothing fails here that passes at $base" >&2
+}
+
+# Judges the test files `failed` names after NAME's first run, as the
+# opening says, ending the check on a failure only this commit has.
+judge_files() {
+  local name=$1
   echo "lent-check-run: running again the ${#failed[@]} test files that failed" >&2
   rerun "$reports/$name-again.json"
   failed_in "$reports/$name-again.json" "$reports/asked"
   ((${#failed[@]} > 0)) || return 0
   echo "lent-check-run: running the ${#failed[@]} that failed again at $base" >&2
-  # A clone, not an archive, so a test that reads the checkout's git
-  # fails at the base only as it would at the head.
-  if [[ ! -d $at_base ]]; then
-    git clone -q --no-checkout . "$at_base"
-    git -C "$at_base" checkout -q --detach "$base"
-  fi
+  base_checkout
   rerun_at_base
   new_in "$reports/$name-again.json"
   if ((${#failed[@]} > 0)); then
@@ -152,7 +240,6 @@ judge() {
       exit 1
     fi
   fi
-  echo "lent-check-run: nothing fails here that passes at $base" >&2
 }
 
 judge head --changed "$base"

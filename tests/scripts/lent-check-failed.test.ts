@@ -26,8 +26,12 @@ afterEach(() => {
 	for (const folder of made.splice(0)) rmSync(folder, { recursive: true });
 });
 
-/** A case in a report, by its full name and how it ended. */
-type Case = readonly [name: string, status: "passed" | "failed" | "skipped"];
+/** A case in a report, by its full name, how it ended and what it said. */
+type Case = readonly [
+	name: string,
+	status: "passed" | "failed" | "skipped",
+	said?: string,
+];
 
 /**
  * Writes a vitest JSON report of `files`, each named from `root`, as
@@ -47,9 +51,10 @@ function report(
 			testResults: Object.entries(files).map(([file, { status, cases }]) => ({
 				name: join(root, file),
 				status,
-				assertionResults: cases.map(([fullName, caseStatus]) => ({
+				assertionResults: cases.map(([fullName, caseStatus, said]) => ({
 					fullName,
 					status: caseStatus,
+					...(said === undefined ? {} : { failureMessages: [said] }),
 				})),
 			})),
 		}),
@@ -136,6 +141,40 @@ describe("lent-check-failed.ts", () => {
 			{ file: "tests/new.test.ts", name: "n" },
 		]);
 		expect(newFailures(head ?? [], undefined), "no base report").toEqual(head);
+	});
+
+	it("excuses a package rule's failure only where the base fails it the same way", () => {
+		const rule = (root: string, said: string) =>
+			failuresOf(
+				report(root, {
+					"tests/package/rule.test.ts": {
+						status: "failed",
+						cases: [["holds", "failed", said]],
+					},
+					"tests/timing.test.ts": {
+						status: "failed",
+						cases: [["is quick", "failed", said]],
+					},
+				}),
+				root,
+			) ?? [];
+		const base = rule(
+			"/base",
+			"AssertionError: expected [ '/base/a.ts' ] to be empty\n    at /base/tests/package/rule.test.ts:9:1",
+		);
+		const same = rule(
+			"/head",
+			"AssertionError: expected [ '/head/a.ts' ] to be empty\n    at /head/tests/package/rule.test.ts:12:5",
+		);
+		const more = rule(
+			"/head",
+			"AssertionError: expected [ '/head/a.ts', '/head/b.ts' ] to be empty\n    at /head/x:1:1",
+		);
+
+		expect(newFailures(same, base)).toEqual([]);
+		expect(newFailures(more, base).map((each) => each.file)).toEqual([
+			"tests/package/rule.test.ts",
+		]);
 	});
 
 	it("prints each failed file once, and fails only on a failure the base doesn't share", () => {

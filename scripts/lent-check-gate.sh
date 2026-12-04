@@ -12,8 +12,7 @@
 # merged with them unrun at its head: #2310 on 27 November named tsc,
 # knip and tests/package at an earlier head (CGFUHT, 3 December).
 #
-# A change of markdown alone merges as before, since none of the four
-# reads it. Any other merges only once scripts/lent-check.sh has run
+# A change merges only once scripts/lent-check.sh has run
 # scripts/lent-check-run.sh at that very commit, against the commit the
 # change was cut from, and it passed. The gate only reads what
 # nix-offload's keeper kept of that run (`nix-offload passed ran SHA`), as
@@ -24,7 +23,12 @@
 # which chose fewer tests, doesn't. A switch that moves the system's bash
 # asks for the run again, which takes minutes, not host-gate's hour, so
 # no earlier generation's bash is looked for. A refusal says the command
-# that clears it.
+# that clears it. A change of markdown alone asks for it too: the rules
+# under tests/package read the skills, the docs and every folder's note
+# (1OGSE7's council on #2728, D). Nothing lets a merge past an outage
+# of the keeper or of every lender, since a lever any session can pull
+# undoes the gate: harness merges wait, and the refusal names the one who
+# mends it (1OGSE7's ruling of 3 December, on its council's E for #2718).
 set -euo pipefail
 
 # The changed paths are read whole with mapfile -d, which came in bash 4.4.
@@ -40,8 +44,6 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 runner="$here/lent-check.sh"
 # What nix-offload says when this machine runs no keeper.
 NO_KEEPER=69
-# A path of markdown, which none of the check's parts reads.
-prose='\.md$'
 
 # What changed is read from the gate's own store of hashed objects, as
 # host-gate.sh reads it, never from the checkout.
@@ -60,12 +62,8 @@ hand_on() {
 base=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id")
 stored -c core.commitGraph=false diff -z --name-only --no-renames "$base" "$head_id" > "$listed"
 mapfile -d '' -t changed < "$listed"
-read=()
-for path in ${changed[@]+"${changed[@]}"}; do
-  if [[ ! $path =~ $prose ]]; then read+=("$path"); fi
-done
-if [[ ${#read[@]} == 0 ]]; then
-  echo "lent-check-gate: $sha changes only markdown, which the check doesn't read, so it isn't needed"
+if [[ ${#changed[@]} == 0 ]]; then
+  echo "lent-check-gate: $sha changes nothing beside $base, so there is nothing to check"
   hand_on
 fi
 
@@ -76,15 +74,18 @@ wanted=$(lent_check_ran)
 
 why=""
 clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
+# Who mends nix-offload's keeper and lenders when they are out.
+mends="An outage of nix-offload's keeper or its lenders holds every harness merge until 80ECO2 mends it"
 set +e
 ran=$(nix-offload passed ran "$head_id")
 kept=$?
 set -e
 if [[ $kept == "$NO_KEEPER" ]]; then
   why="this machine runs no nix-offload keeper, so no check can be taken as passed"
-  clear="Merge it from a machine that runs one"
+  clear="Merge it from a machine that runs one. $mends"
 elif [[ $kept != 0 ]]; then
   why="nix-offload couldn't say what passed at $sha (it exited $kept)"
+  clear="$clear. $mends"
 elif [[ -z $ran ]]; then
   why="nothing checked it at $sha and passed"
 elif grep -qF -- "$wanted" <<< "$ran"; then
@@ -94,6 +95,6 @@ else
   why="what passed at $sha isn't the check against $base with this machine's bash"
 fi
 
-echo "lent-check-gate: $sha changes ${#read[@]} path(s) the check reads, such as $(printf '%q' "${read[0]}" | shown), and $why." >&2
+echo "lent-check-gate: $sha changes ${#changed[@]} path(s), such as $(printf '%q' "${changed[0]}" | shown), and $why." >&2
 echo "$clear." >&2
 exit 1

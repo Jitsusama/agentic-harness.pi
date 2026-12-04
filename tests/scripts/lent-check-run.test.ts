@@ -1,0 +1,249 @@
+/**
+ * lent-check-run.sh's judging as a lent builder runs it: bash running the
+ * script as it stands, in a clone holding two commits, the base and a
+ * change, with a stand-in pnpm (lent-check-run-pnpm.sh) whose vitest
+ * fails what each case's scenario names for each run. A test file that
+ * fails runs again, then at the base, then alone at both, twice, and a
+ * run with errors outside any test runs again the files they came from,
+ * or every test where vitest names none; nothing drove
+ * that flow before (1OGSE7's councils on #2718, F, and #2728, E).
+ */
+
+import { execFile } from "node:child_process";
+import {
+	chmodSync,
+	copyFileSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import { isRecord } from "../../lib/internal/record.ts";
+import {
+	bareOrigin,
+	cloneAt,
+	folder,
+	removeAll,
+} from "../lib/internal/carry/support/machines.ts";
+import { git } from "../support/git-fixture.ts";
+// Imported only to be named, so `--changed` runs this file when one of
+// them changes alone; the clone runs copies of them.
+import "../../scripts/lent-check-failed.ts";
+import "../../scripts/lent-check-run.sh";
+import "./lent-check-run-pnpm.sh";
+
+const run = promisify(execFile);
+const ROOT = join(import.meta.dirname, "..", "..");
+const STAND_IN = join(import.meta.dirname, "lent-check-run-pnpm.sh");
+/** What the run script reads, copied into the clone at its base. */
+const COPIED = [
+	"scripts/lent-check-run.sh",
+	"scripts/lent-check-failed.ts",
+	"lib/internal/record.ts",
+];
+/** A case that fails, as a scenario names it. */
+const FAILS = "tests/a.test.ts|a case|expected 1 to be 2\n";
+
+const made: string[] = [];
+afterEach(() => {
+	removeAll(made);
+});
+
+/** A clone at a change on its base, and a stand-in pnpm before all else. */
+async function repository() {
+	const origin = await bareOrigin(made);
+	const checkout = await cloneAt(origin, join(folder(made, "clone"), "h"));
+	for (const file of COPIED) {
+		mkdirSync(dirname(join(checkout, file)), { recursive: true });
+		copyFileSync(join(ROOT, file), join(checkout, file));
+	}
+	await git(checkout, "add", ...COPIED);
+	await git(checkout, "commit", "-q", "-m", "base");
+	const base = await git(checkout, "rev-parse", "HEAD");
+	writeFileSync(join(checkout, "change.txt"), "change\n");
+	await git(checkout, "add", "change.txt");
+	await git(checkout, "commit", "-q", "-m", "change");
+	const bin = folder(made, "bin");
+	writeFileSync(
+		join(bin, "pnpm"),
+		`#!/usr/bin/env bash\nexec bash ${STAND_IN} "$@"\n`,
+	);
+	chmodSync(join(bin, "pnpm"), 0o755);
+	return { checkout, base, bin, scenario: folder(made, "scenario") };
+}
+
+/**
+ * What the run script answers where each run `stages` names fails what
+ * its text says: its exit, what it said, and the stages that ran.
+ */
+async function judged(stages: Record<string, string>): Promise<{
+	code: number;
+	said: string;
+	ran: string[];
+	asked: (stage: string) => string;
+}> {
+	const on = await repository();
+	for (const [stage, text] of Object.entries(stages))
+		writeFileSync(join(on.scenario, stage), text);
+	const env: NodeJS.ProcessEnv = {
+		PATH: `${on.bin}:${process.env.PATH ?? ""}`,
+		LENT_CHECK_INSIDE: "1",
+		SCEN: on.scenario,
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_CONFIG_NOSYSTEM: "1",
+	};
+	let code = 0;
+	let said: string;
+	try {
+		const { stdout, stderr } = await run(
+			"bash",
+			["scripts/lent-check-run.sh", on.base],
+			{ cwd: on.checkout, env },
+		);
+		said = stdout + stderr;
+	} catch (error) {
+		if (!isRecord(error)) throw error;
+		code = typeof error.code === "number" ? error.code : -1;
+		said = `${String(error.stdout ?? "")}${String(error.stderr ?? "")}`;
+	}
+	const ran = readFileSync(join(on.scenario, "log"), "utf8")
+		.split("\n")
+		.filter(Boolean);
+	const asked = (stage: string) =>
+		readFileSync(join(on.scenario, `asked-${stage}`), "utf8").trim();
+	return { code, said, ran, asked };
+}
+
+describe("lent-check-run.sh", () => {
+	it("passes where nothing fails, running the changed tests and the package rules once", async () => {
+		const answered = await judged({});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual(["head", "package"]);
+		expect(answered.said).toContain("lent-check-run: passed");
+	});
+
+	it("passes a file that fails once and passes when it runs again", async () => {
+		const answered = await judged({ head: FAILS });
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual(["head", "head-again", "package"]);
+	});
+
+	it("passes a failure the base shares", async () => {
+		const answered = await judged({
+			head: FAILS,
+			"head-again": FAILS,
+			base: FAILS,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual(["head", "head-again", "base", "package"]);
+		expect(answered.said).toContain("nothing fails here that passes at");
+	});
+
+	it("fails what fails alone at the head twice and not at the base", async () => {
+		const answered = await judged({
+			head: FAILS,
+			"head-again": FAILS,
+			"head-alone": FAILS,
+			"head-alone-again": FAILS,
+		});
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.ran).toEqual([
+			"head",
+			"head-again",
+			"base",
+			"head-alone",
+			"base-alone",
+			"head-alone-again",
+			"base-alone",
+		]);
+		expect(answered.said).toContain("tests/a.test.ts > a case");
+		expect(answered.said).toContain("those fail here alone, twice");
+	});
+
+	it("passes what fails alone at the head only once", async () => {
+		const answered = await judged({
+			head: FAILS,
+			"head-again": FAILS,
+			"head-alone": FAILS,
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toContain("head-alone-again");
+	});
+
+	it("runs again alone only the files errors outside any test came from, and passes when none come again", async () => {
+		const answered = await judged({
+			"head.errors": "2\n",
+			"head.from": "tests/b.test.ts\ntests/b.test.ts\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual(["head", "head-errors", "package"]);
+		expect(answered.said).toContain(
+			"2 errors came outside any test, from 1 test files, which run again alone",
+		);
+		expect(answered.asked("head-errors")).toMatch(
+			/--no-file-parallelism tests\/b\.test\.ts$/,
+		);
+	});
+
+	it("runs every test again after errors outside any test that vitest names no file for", async () => {
+		const answered = await judged({
+			"head.errors": "2\n",
+			"head.from": "tests/b.test.ts\n?\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual(["head", "head-errors", "package"]);
+		expect(answered.said).toContain(
+			"from no file vitest names, so every test runs again",
+		);
+		expect(answered.asked("head-errors")).toMatch(/--changed [0-9a-f]{40}$/);
+	});
+
+	it("fails errors outside any test that come again, beside a file that only lost a race", async () => {
+		const answered = await judged({
+			head: FAILS,
+			"head.errors": "1\n",
+			"head-errors.errors": "1\n",
+		});
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.ran).toEqual([
+			"head",
+			"head-again",
+			"head-errors",
+			"base-errors",
+		]);
+		expect(answered.said).toContain("1 errors came outside any test again");
+		expect(answered.said).toContain("raises none of them");
+	});
+
+	it("lets errors outside any test that the base raises as well count against neither", async () => {
+		const answered = await judged({
+			"head.errors": "1\n",
+			"head.from": "tests/b.test.ts\n",
+			"head-errors.errors": "1\n",
+			"base-errors.errors": "3\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual([
+			"head",
+			"head-errors",
+			"base-errors",
+			"package",
+		]);
+		expect(answered.said).toContain("raises errors outside any test as well");
+		expect(
+			answered.asked("base-errors"),
+			"the base runs the same files",
+		).toMatch(/--no-file-parallelism tests\/b\.test\.ts$/);
+	});
+});

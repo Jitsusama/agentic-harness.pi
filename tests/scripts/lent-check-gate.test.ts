@@ -153,15 +153,37 @@ function main(on: Harness): Promise<string> {
 }
 
 describe("lent-check-gate.sh", () => {
-	it("lets a change of markdown alone through to host-gate without a check", async () => {
+	it("asks a change of markdown alone for its check, since the package rules read it", async () => {
 		const on = await harness();
 		const sha = await change(on, "docs/notes.md", "skills/x/SKILL.md");
 
 		const answered = await gate(on, sha);
 
-		expect(answered.code, answered.said).toBe(0);
-		expect(answered.said).toContain("changes only markdown");
-		expect(answered.said).toContain(`host-gate: ${sha} touches nothing`);
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.said).toContain(`nothing checked it at ${sha}`);
+		expect(answered.said).not.toContain("host-gate:");
+	});
+
+	it("takes the check against the change's merge base, not main's tip since", async () => {
+		const on = await harness();
+		const base = await main(on);
+		const sha = await change(on, "lib/tidy.ts");
+		await git(on.checkout, "checkout", "-q", "-B", "ahead", base);
+		await git(on.checkout, "commit", "-q", "--allow-empty", "-m", "main moves");
+		await git(on.checkout, "push", "-q", "origin", "HEAD:main");
+		const tip = await git(on.checkout, "rev-parse", "HEAD");
+		kept(on, sha, checked(on, tip));
+
+		const againstTip = await gate(on, sha);
+		kept(on, sha, checked(on, base));
+		const againstBase = await gate(on, sha);
+
+		expect(againstTip.code, againstTip.said).toBe(1);
+		expect(againstTip.said).toContain(`isn't the check against ${base}`);
+		expect(againstBase.code, againstBase.said).toBe(0);
+		expect(againstBase.said).toContain(
+			`the check passed at ${sha} against ${base}`,
+		);
 	});
 
 	it("refuses a change of code with no check, naming what clears it", async () => {
@@ -172,7 +194,7 @@ describe("lent-check-gate.sh", () => {
 
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain(`nothing checked it at ${sha}`);
-		expect(answered.said).toContain("lib/tidy.ts");
+		expect(answered.said).toContain("changes 2 path(s), such as docs/notes.md");
 		expect(answered.said).toContain(`bash ${RUNNER}`);
 		expect(answered.said).not.toContain("host-gate:");
 	});
@@ -244,6 +266,9 @@ describe("lent-check-gate.sh", () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain("runs no nix-offload keeper");
 		expect(answered.said).toContain("Merge it from a machine that runs one");
+		expect(answered.said, "names who mends an outage").toContain(
+			"holds every harness merge until 80ECO2 mends it",
+		);
 	});
 });
 
@@ -261,7 +286,7 @@ describe("lent-check.sh", () => {
 
 		expect(answered.code, answered.said).toBe(NOTHING_RAN);
 		expect(answered.out.trim()).toBe(
-			`cd ${realpathSync(on.checkout)} && nix-offload there --never-ask --run --copy ${on.bash} --longest 2400 -- ${checked(on, base).join(" ")}`,
+			`cd ${realpathSync(on.checkout)} && nix-offload there --never-ask --run --copy ${on.bash} --longest 3600 -- ${checked(on, base).join(" ")}`,
 		);
 		expect(answered.out).not.toContain(sha);
 		expect(answered.out).not.toContain(beside);

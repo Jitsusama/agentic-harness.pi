@@ -56,6 +56,8 @@ const SCRIPT_MODULES: Record<string, () => Promise<unknown>> = {
 	"scripts/host-take-up.ts": () => import("../../../scripts/host-take-up.ts"),
 	"scripts/learning-sensor.ts": () =>
 		import("../../../scripts/learning-sensor.ts"),
+	"scripts/lent-check-errors.ts": () =>
+		import("../../../scripts/lent-check-errors.ts"),
 	"scripts/lent-check-failed.ts": () =>
 		import("../../../scripts/lent-check-failed.ts"),
 	"scripts/lint.ts": () => import("../../../scripts/lint.ts"),
