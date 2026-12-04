@@ -129,6 +129,8 @@ export function heredocNamed(
 interface Heredoc {
 	readonly delimiter: string;
 	readonly stripTabs: boolean;
+	/** Whether its body stands as written, its name being quoted. */
+	readonly asWritten: boolean;
 	/** The command the heredoc feeds, filled in as it is read. */
 	readonly owner: ShellWord[];
 }
@@ -435,6 +437,7 @@ class Reader {
 		this.heredocs.push({
 			delimiter: named.name,
 			stripTabs: named.stripTabs,
+			asWritten: named.asWritten,
 			owner: this.words,
 		});
 		this.at += named.length;
@@ -456,7 +459,16 @@ class Reader {
 			if (bare === heredoc.delimiter) break;
 			lines.push(bare);
 		}
-		if (piped || feedsAShell(heredoc.owner)) this.inner(lines.join("\n"));
+		if (!piped && !feedsAShell(heredoc.owner)) return;
+		const body = lines.join("\n");
+		// The shell that feeds it takes a backslash off what it keeps.
+		this.inner(
+			heredoc.asWritten
+				? body
+				: body.replace(/\\([\\$`\n])/g, (_, kept: string) =>
+						kept === "\n" ? "" : kept,
+					),
+		);
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */

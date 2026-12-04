@@ -187,11 +187,18 @@ export function createProductionCloudGuardian(
 			}
 			// Enter approves the whole command, so nothing is asked of the
 			// person that holds a call they aren't shown.
-			if (parsed.grave.length > MOST_SHOWN)
+			if (parsed.grave.length > MOST_SHOWN) {
+				reportGuard({
+					guard: GUARDS.productionCloud.name,
+					kind: "unanswered",
+					title: TITLE,
+					body: explain(parsed),
+				});
 				return {
 					block: true,
-					reason: `${refusalLine(parsed)}\nIt holds ${parsed.grave.length} such calls, more than the ${MOST_SHOWN} a person is shown at once, so they aren't asked: make them in smaller commands.`,
+					reason: `${refusalLine(parsed)}\nIt holds ${parsed.grave.length} such calls, more than the ${MOST_SHOWN} a person is shown at once, so the person isn't asked: make them in commands or script files of fewer, or leave it to the person to run.`,
 				};
+			}
 			const approval = approvalUnder(GUARDS.productionCloud.name, TITLE, () =>
 				explain(parsed),
 			);

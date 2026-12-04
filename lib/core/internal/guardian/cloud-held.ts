@@ -19,7 +19,7 @@ import {
 const MOST_HELD = 64;
 
 /** How many calls one variable is kept as set to. */
-const MOST_SET = 4;
+const MOST_SET = 32;
 
 /** The calls each variable was set to, by its name, the first first. */
 export type HeldCalls = Map<string, (readonly ShellWord[])[]>;

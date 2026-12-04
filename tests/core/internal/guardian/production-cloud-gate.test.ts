@@ -71,13 +71,14 @@ describe("a cloud program held in a variable", () => {
 		]);
 	});
 
-	it("is read as no more than four calls: the first three and the newest", () => {
-		const sets = [1, 2, 3, 4, 5, 3]
+	it("is read as no more than thirty-two calls: the first thirty-one and the newest", () => {
+		const first = Array.from({ length: 31 }, (_, at) => at + 1);
+		const sets = [...first, 32, 33, 3]
 			.map((at) => `K="kubectl --context a${at}"`)
 			.join("; ");
 
 		expect(grave(`${sets}; $K --context acme-prod delete ns x`)).toEqual(
-			[1, 2, 3, 5].map(
+			[...first, 33].map(
 				(at) => `kubectl --context a${at} --context acme-prod delete ns x`,
 			),
 		);

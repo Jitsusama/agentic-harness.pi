@@ -148,11 +148,68 @@ describe("a script's text, filled with the words it was run with", () => {
 	it("reads a heredoc's name past its tabs where a dash says so", () => {
 		const text = 'cat <<-EOF\n\t$1\n\tEOF\necho "$1"\n';
 
-		expect(handed(text, ["a b"])).toBe(
-			"cat <<-EOF\n\ta b\n\tEOF\necho 'a b'\n",
+		expect(handed(text, ["it's"])).toBe(
+			"cat <<-EOF\n\tit's\n\tEOF\necho 'it'\\''s'\n",
 		);
-		expect(handed(text.replace("<<-", "<<"), ["a b"])).toBe(
-			'cat <<EOF\n\ta b\n\tEOF\necho "a b"\n',
+		expect(handed(`${text.replace("<<-", "<<")}EOF\n"$1"\n`, ["it's"])).toBe(
+			"cat <<EOF\n\tit's\n\tEOF\necho \"it's\"\nEOF\n'it'\\''s'\n",
+		);
+	});
+
+	it.each([
+		["an earlier line is too", "EOF\ncat <<EOF\n$1\nEOF\n"],
+		["an earlier line is too, past its tabs", "\tEOF\ncat <<-EOF\n$1\n\tEOF\n"],
+		["ends a line after many", `${"\n".repeat(20)}cat <<EOF\n$1\nEOF\n`],
+	])("reads a heredoc whose name %s", (_what, text) => {
+		expect(handed(text, ["it's"])).toBe(text.replace("$1", "it's"));
+	});
+
+	// The round on this file: a shift in arithmetic was taken for a
+	// heredoc, and the rest of the file for its body.
+	it.each([
+		["a shift in arithmetic", 'n=$((1 << 4))\nrun "$1"\n'],
+		["a shift that sets", '(( flags <<= 1 ))\nrun "$1"\n'],
+		["a name no line ends", 'cat <<EOF\nrun "$1"\n'],
+		["a name only an earlier line is", 'EOF\ncat <<EOF\nrun "$1"\n'],
+		["a name a line ends only past its tabs", 'cat <<EOF\nrun "$1"\n\tEOF\n'],
+		[
+			"a dashed name a line ends only past a space",
+			'cat <<-EOF\nrun "$1"\n EOF\n',
+		],
+	])("takes %s for no heredoc", (_what, text) => {
+		expect(handed(text, ["a b"])).toBe(text.replace('"$1"', "'a b'"));
+	});
+
+	it("follows commands in quoted strings thirty-two deep, and fills nothing deeper", () => {
+		const nested = (deep: number) =>
+			`${'"$('.repeat(deep)}echo $1${')"'.repeat(deep)}\n`;
+
+		expect(handed(nested(32), ["w"])).toBe(nested(32).replace("$1", "w"));
+		expect(handed(nested(33), ["w"])).toBeUndefined();
+		expect(handed('"$('.repeat(50_000), ["w"])).toBeUndefined();
+		expect(
+			handed(`${'"$(a)" '.repeat(40)}$1\n`, ["w"]),
+			"forty side by side are none deep",
+		).toBe(`${'"$(a)" '.repeat(40)}w\n`);
+	});
+
+	it.each([
+		["a pattern with a # in it", "n=${l%% #*}"],
+		["one inside another", "n=${a:-${b:- #}}"],
+		["one inside another, a # after it", "n=${a:-${b} #x}"],
+		["a brace a backslash keeps", "n=${a%\\} #}"],
+	])(
+		"takes a parameter that is no word of its own, %s, to its brace",
+		(_what, sets) => {
+			expect(handed(`${sets}; run "$1"\n`, ["a b"])).toBe(
+				`${sets}; run 'a b'\n`,
+			);
+		},
+	);
+
+	it("leaves a path under the home folder bare, as it was handed", () => {
+		expect(handed('exec "$@"\n', ["~/sdk/bin/gcloud", "list"])).toBe(
+			"exec ~/sdk/bin/gcloud list\n",
 		);
 	});
 

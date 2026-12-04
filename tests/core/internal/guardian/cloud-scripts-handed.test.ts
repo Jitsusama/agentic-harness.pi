@@ -42,6 +42,12 @@ const FILES: Record<string, string> = {
 	"own.sh": ". ./kc.sh get ns\n",
 	"sudo.sh": 'K="sudo kubectl --context acme-prod"\n$K delete ns x\n',
 	"one.sh": "set -e\n$1\n",
+	"mask.sh": 'MASK=$((1 << 4))\nexec kubectl --context acme-prod "$@"\n',
+	"run.sh": 'exec "$@"\n',
+	"fed.sh": "sudo -u deploy bash <<EOF\ncd /srv/app\n$@\nEOF\n",
+	"bigrun.sh": `${'echo "$1"\n'.repeat(1000)}./kc.sh "$@"\n`,
+	"bigsecond.sh": `${'echo "$1"\n'.repeat(1000)}./second.sh "$@"\n`,
+	"deep.sh": `${'"$('.repeat(40)}true${')"'.repeat(40)}\nkubectl --context acme-prod "$@"\n`,
 	"bare.sh": "kubectl --context acme-prod $1\n",
 	"all.sh": 'cmd="$*"\n$cmd\n',
 	"wrap.sh": ". ./kc.sh\n",
@@ -235,6 +241,45 @@ describe("a shell script handed words", () => {
 		expect(judged("bash fn.sh delete ns x")?.grave).toHaveLength(1);
 	});
 
+	// The round on the filler: each of these read as no delete.
+	it.each([
+		["past a shift in arithmetic", "bash mask.sh delete ns x"],
+		[
+			"inside a substitution, to a shell fed a heredoc",
+			"bash fed.sh 'out=$(gcloud projects delete acme-prod --quiet)'",
+		],
+	])("is asked about for a delete its words make %s", (_how, command) => {
+		expect(judged(command)?.grave).toHaveLength(1);
+	});
+
+	it("is asked about for a program under the home folder, in the script's call too", () => {
+		const call = "~/google-cloud-sdk/bin/gcloud projects delete acme-prod";
+
+		expect(judged(`bash run.sh ${call}`)?.grave).toContain(`exec ${call}`);
+	});
+
+	it("is asked about each change in a file handed on words that weren't filled in", () => {
+		const found = judged(`bash bigrun.sh ${"w".repeat(1100)} delete ns x`);
+
+		expect(found?.grave).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual(["bigrun.sh"]);
+		expect(
+			judged(`bash bigrun.sh; bash bigrun.sh ${"w".repeat(1100)} delete ns x`)
+				?.grave,
+			"read first with no words",
+		).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(
+			judged(`bash bigsecond.sh ${"w".repeat(1100)} get`)?.writes,
+			"the file it names is read as it stands alone",
+		).toEqual(["kubectl --context acme-prod $2 ns $1"]);
+	});
+
+	it("is asked about each change it makes as it stands where it nests too deep to fill", () => {
+		expect(judged("bash deep.sh get ns")?.grave).toEqual([
+			"kubectl --context acme-prod $@",
+		]);
+	});
+
 	it("reads no shift, so words moved by one are missed", () => {
 		expect(judged("bash shift.sh x delete ns y")?.grave).toEqual([]);
 	});
@@ -256,7 +301,7 @@ describe("a script that runs a cloud program another way", () => {
 	});
 
 	// A stated limit: only a cloud program's call is followed.
-	it("follows no variable that holds less than a program, and asks", () => {
+	it("follows no variable that holds less than a program, so asks nothing", () => {
 		const found = judged("bash verb.sh");
 
 		expect(found?.writes).toEqual(["kubectl --context acme-prod $VERB ns x"]);

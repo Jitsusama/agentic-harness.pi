@@ -12,6 +12,8 @@
  * - Inside a longer double-quoted string, or a heredoc's body, the
  *   words are pasted as text, with no quote of their own.
  * - Straight after `NAME=`, the words are one value.
+ * - A `<<` names a heredoc only where its name ends a later line, so
+ *   a shift in arithmetic, `$((1 << 4))`, names none.
  *
  * A number the script was handed no word for is nothing, or an empty
  * word where quotes hug it. `shift`, `${1:-x}`, arrays and a
@@ -23,8 +25,14 @@ import { heredocNamed } from "./cloud-shell.ts";
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
 
+/** How deep commands inside quoted strings are followed. */
+export const MOST_NESTED = 32;
+
+/** Thrown where a script nests deeper than {@link MOST_NESTED}. */
+class TooDeep extends Error {}
+
 /** A word the shell reads the same bare as quoted. */
-const PLAIN = /^[\w./:=@%+,-]+$/;
+const PLAIN = /^[\w./:=@%+,~-]+$/;
 
 /** A positional parameter, where the text stands at one. */
 const PARAMETER = /\$(?:([@*1-9])|\{([@*1-9])\})/y;
@@ -38,15 +46,37 @@ const SETS = /(?:^|[\s;&|(])[A-Za-z_]\w*=$/;
 /**
  * `text` as it reads when run with `words`. With none it stands,
  * since `"$@"` in a function is the function's. Nothing where the
- * words make it longer than {@link MOST_HANDED}.
+ * words make it longer than {@link MOST_HANDED}, or it nests
+ * commands in quoted strings deeper than {@link MOST_NESTED}.
  */
 export function handed(
 	text: string,
 	words: readonly string[],
 ): string | undefined {
 	if (words.length === 0) return text;
-	return new Filler(text, words).filled();
+	try {
+		return new Filler(text, words).filled();
+	} catch (error) {
+		if (error instanceof TooDeep) return undefined;
+		throw error;
+	}
 }
+
+/** Where each line of `text` last starts, whole and past its tabs. */
+function lastLines(text: string): Record<"whole" | "untabbed", LastLines> {
+	const whole = new Map<string, number>();
+	const untabbed = new Map<string, number>();
+	let at = 0;
+	for (const line of text.split("\n")) {
+		whole.set(line, at);
+		untabbed.set(line.replace(/^\t+/, ""), at);
+		at += line.length + 1;
+	}
+	return { whole, untabbed };
+}
+
+/** Where a line last starts, by its text. */
+type LastLines = ReadonlyMap<string, number>;
 
 /** One word in quotes of its own, unless it is plain. */
 function quoted(word: string): string {
@@ -66,6 +96,8 @@ class Filler {
 	private readonly out: string[] = [];
 	private size = 0;
 	private at = 0;
+	private nested = 0;
+	private lines?: ReturnType<typeof lastLines>;
 	private readonly waiting: Waiting[] = [];
 	private readonly text: string;
 	private readonly words: readonly string[];
@@ -151,14 +183,35 @@ class Filler {
 
 	/** A command inside `$(` or backticks, with what opens and closes it. */
 	private inside(opens: number, until: string): void {
+		if (this.nested >= MOST_NESTED) throw new TooDeep();
+		this.nested += 1;
 		this.copy(opens);
 		this.bare(until);
 		this.copy(1);
+		this.nested -= 1;
 	}
 
 	private bareDollar(): void {
+		PARAMETER.lastIndex = this.at;
 		if (this.text.startsWith("$'", this.at)) this.ansiQuoted();
+		else if (this.text.startsWith("${", this.at) && !PARAMETER.test(this.text))
+			this.braced();
 		else this.bareParameter(this.sets());
+	}
+
+	/**
+	 * A `${...}` that is no word of the script's, copied as far as its
+	 * `}`: a `#` in it starts no comment.
+	 */
+	private braced(): void {
+		let depth = 0;
+		while (this.more()) {
+			const here = this.text[this.at];
+			if (this.text.startsWith("${", this.at)) depth += 1;
+			if (here === "}") depth -= 1;
+			this.copy(here === "\\" ? 2 : 1);
+			if (depth === 0) return;
+		}
 	}
 
 	/** A parameter no quotes hold: split at its spaces, or one value set. */
@@ -226,6 +279,10 @@ class Filler {
 		const found = heredocNamed(this.text, this.at);
 		// Three in a row hand a string on, and name no heredoc.
 		if (found === undefined || this.text[this.at - 1] === "<") return false;
+		// Nor does a name that ends no later line, as a shift's doesn't.
+		this.lines ??= lastLines(this.text);
+		const lines = found.stripTabs ? this.lines.untabbed : this.lines.whole;
+		if ((lines.get(found.name) ?? -1) <= this.at) return false;
 		this.waiting.push(found);
 		this.copy(found.length);
 		return true;

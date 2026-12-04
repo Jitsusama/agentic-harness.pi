@@ -241,11 +241,19 @@ describe("a command that runs a script file", () => {
 		};
 		const asking = { ...here, hasUI: true } as unknown as Ctx;
 		const told = "It holds 21 such calls, more than the 20 a person is shown";
+		const reports: { kind: string; body?: string }[] = [];
+		setGuardReportSink((report) => reports.push(report));
 
 		expect(await guardian.review(findings, asking)).toMatchObject({
 			block: true,
 			reason: expect.stringContaining(told),
 		});
+		expect(reports).toMatchObject([
+			{
+				kind: "unanswered",
+				body: expect.stringContaining("And 1 more, not shown."),
+			},
+		]);
 		expect(
 			await guardian.review({ ...findings, grave: calls.slice(1) }, here),
 		).toMatchObject({ reason: expect.not.stringContaining("It holds") });

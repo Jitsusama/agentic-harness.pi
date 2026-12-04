@@ -44,9 +44,15 @@ back ask first, and records the rest without stopping the work.
   under each folder the command may stand in by then, eight at
   most, where it started always among them. A shell script is
   read with the words it is handed in place of `"$@"`, `$*` and
-  `$1` to `$9`, so `./kc.sh delete ns x` is judged as the call
-  it makes. A variable set to a cloud program's call stands for
-  its words, and what a `trap` runs is read. A project named in
+  `$1` to `$9`, each filled in by the quoting it stands in, so
+  `./kc.sh delete ns x` is judged as the call it makes; a file
+  run with other words is read again, 128 readings at most. The
+  file is read as it stands too: that reading asks where the
+  filled one hides a grave call, and where a run's words weren't
+  filled in, past a limit or a million characters, every change
+  the file and the files it names make is asked about. A
+  variable set to a cloud program's call stands for each call it
+  was set to, and what a `trap` runs is read. A project named in
   the command or in any file read holds for a bare call in them
   all.
   A file handed to python, node, deno, bun, ruby or perl, or whose
@@ -57,7 +63,9 @@ back ask first, and records the rest without stopping the work.
   as a call, are what this guard asks about at a prompt. The panel
   and the refusal name the files read, those that hold what is
   asked about first, and the panel those left unread past a limit.
-  The panel shows twenty calls and counts the rest.
+  A command that holds more than twenty grave calls is refused
+  without asking, since a yes would cover calls nobody was
+  shown; it is kept in the guard's reports.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -294,14 +302,24 @@ gets past. It also misses:
   in the command is found.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
-  else: a `shift`, a default as in `${1:-x}`, a word past the
-  ninth, or an array built from them is read without them. A
-  function's own `"$@"` is read as the script's, so a script
-  handed a grave word may be asked about for a call that never
-  takes it. A program's name held in a variable is followed
-  where it is set by a plain `NAME=words` earlier in the same
-  text, not where it is set after, read from the environment or
-  built up.
+  else. These still run a delete unasked: a word copied into a
+  variable of its own, `ACTION=$1` then `kubectl "$ACTION"`,
+  since only a variable holding a cloud program is followed; a
+  function called with words, `k() { kubectl "$@"; }` then
+  `k delete ns x`; a `shift` or a `set --`, which are read
+  past; a default as in `${1:-x}`, a word past the ninth, or an
+  array built from them; an inner shell handed the words,
+  `bash -c 'kubectl "$@"' _ "$@"`; a script that is all its
+  words, `exec "$@"`, where the run's words weren't filled in.
+  A function's own `"$@"` is read as the script's, and a word
+  of `#` that comments a call out is not believed, so a script
+  may be asked about for a call that never runs.
+- **A program's name held in a variable** is followed where it
+  is set by a plain `NAME=words` earlier in the same text, not
+  where it is set after, read from the environment, given a
+  default as in `${KUBECTL:-kubectl}`, or built up. A name set
+  to more than thirty-two calls is read as the first thirty-one
+  and the newest, and the sixty-fifth name is not followed.
 - **Files that change:** a file is read when the command is
   judged and run after, so one the command fetches or writes and
   then runs, `curl -o x.sh URL && bash x.sh`, is judged as it

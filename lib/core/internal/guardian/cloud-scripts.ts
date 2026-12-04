@@ -176,8 +176,11 @@ const DEEPEST = 4;
 /** How many script files one command is read through. */
 const MOST_SCRIPTS = 16;
 
-/** How many paths one command has looked for, found or not. */
+/** How many paths one command looks for, found or not. */
 const MOST_TRIED = 128;
+
+/** How many readings one command makes of the files it found. */
+const MOST_READ = 128;
 
 /** How many folders a command's `cd`s may have left it in. */
 const MOST_PLACES = 8;
@@ -416,14 +419,15 @@ interface ScriptsRead {
  * Every script `command` runs, and each a shell script among them
  * runs, the command's own first and theirs after, as far as
  * {@link DEEPEST} and {@link MOST_SCRIPTS} files go, a file run with
- * other words read again as far as {@link MOST_TRIED} runs. A file
- * that can't be fetched is left out and spends none of the files
- * read; one past a limit is kept as unread. A shell script is read as
- * its words make it ({@link handed}), and kept as it stands beside
- * that; where a run's words aren't filled in, too long or past a
- * limit, the file is kept as unfilled. The scripts a file names as it
- * stands are read as they stand too, since a word filled in may hide
- * one, and kept apart from the shell texts. A file sourced with no words
+ * other words read again as far as {@link MOST_READ} readings, which
+ * keep no file from its first. A file that can't be fetched is left
+ * out and spends none of the files read; one past a limit is kept as
+ * unread. A shell script is read as its words make it
+ * ({@link handed}), and kept as it stands beside that; where a run's
+ * words aren't filled in, too long or past a limit, the file is kept
+ * as unfilled, and so is each file it names. The scripts a file names
+ * as it stands are read as they stand too, since a word filled in may
+ * hide one, and kept apart from the shell texts. A file sourced with no words
  * has the words of the script that sources it. One that can't be
  * read within the budget is kept as a program's, to be judged by its
  * words.
@@ -442,6 +446,11 @@ function scriptsRead(
 		unfilled: new Set(),
 	};
 	const tried = new Set<string>();
+	// Paths looked for, and those among them that held no file.
+	const looked = new Set<string>();
+	const missing = new Set<string>();
+	// The paths each file names as it stands, by its own.
+	const names = new Map<string, string[]>();
 	// Runs a file's text names as it stands: each read so too, once.
 	const standing = new Set<ScriptRun>();
 	const left = (path: string): void => leftUnread(found.unread, path);
@@ -453,19 +462,22 @@ function scriptsRead(
 			const plain = standing.has(run);
 			// A run read as it stands is another reading than one handed no words.
 			const key = plain ? `\0${run.path}` : runKey(run);
-			if (tried.has(key) || (plain && known)) continue;
-			if (
-				depth > DEEPEST ||
-				(!known && found.paths.length >= MOST_SCRIPTS) ||
-				tried.size >= MOST_TRIED
-			) {
+			if (tried.has(key) || (plain && known) || missing.has(run.path)) continue;
+			const past = known
+				? tried.size >= MOST_READ
+				: found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED;
+			if (depth > DEEPEST || past) {
 				left(run.path);
 				if (known) found.unfilled.add(run.path);
 				continue;
 			}
-			tried.add(key);
+			looked.add(run.path);
 			const stands = read(run.path);
-			if (stands === undefined) continue;
+			if (stands === undefined) {
+				missing.add(run.path);
+				continue;
+			}
+			tried.add(key);
 			if (!known) found.paths.push(run.path);
 			const shell = readsAsShell(run, stands);
 			const made = shell && !plain ? handed(stands, run.args) : stands;
@@ -476,17 +488,25 @@ function scriptsRead(
 			const held = made ?? stands;
 			const within = shell
 				? withinBudget(() => {
-						const filled = plain
-							? []
-							: scriptsRun(held, run.folder, budget).map((one) =>
-									sourcedBy(run, one),
-								);
+						// Words that weren't filled in are no words to hand on.
+						const filled =
+							plain || made === undefined
+								? []
+								: scriptsRun(held, run.folder, budget).map((one) =>
+										sourcedBy(run, one),
+									);
 						// As it stands too, once: a word filled in may hide a run.
 						const bare =
-							known || (!plain && held === stands)
+							known || (made === held && !plain && held === stands)
 								? []
-								: scriptsRun(stands, run.folder, budget).map(asItStands);
+								: scriptsRun(stands, run.folder, budget);
 						for (const one of bare) standing.add(one);
+						const named = bare.length > 0 ? bare : filled;
+						if (!known)
+							names.set(
+								run.path,
+								named.map((one) => one.path),
+							);
 						return [...filled, ...bare];
 					})
 				: undefined;
@@ -503,6 +523,9 @@ function scriptsRead(
 		}
 		level = next;
 	}
+	// What an unfilled file hands on wasn't filled in either.
+	for (const path of found.unfilled)
+		for (const named of names.get(path) ?? []) found.unfilled.add(named);
 	return found;
 }
 
@@ -514,14 +537,6 @@ function sourcedBy(by: ScriptRun, run: ScriptRun): ScriptRun {
 	return run.by === "source" && run.args.length === 0
 		? { ...run, args: by.args }
 		: run;
-}
-
-/**
- * A run a file's text names as it stands, whose words may be
- * parameters nothing filled: read with none.
- */
-function asItStands(run: ScriptRun): ScriptRun {
-	return { ...run, args: [] };
 }
 
 /** Keeps `path` among the unread to show, as far as they are shown. */

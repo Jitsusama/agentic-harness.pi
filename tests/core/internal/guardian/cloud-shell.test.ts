@@ -67,6 +67,26 @@ describe("a reader's budget", () => {
 	});
 });
 
+describe("a heredoc a shell is fed", () => {
+	it("is read as the shell that feeds it leaves it, a backslash taken off", () => {
+		const body = "echo \\$(gcloud projects delete x) \\\\ \\`helm ls\\` a\\\nb";
+
+		const read = commands(`bash <<EOF\n${body}\nEOF`);
+
+		expect(read).toContain("gcloud projects delete x");
+		expect(read).toContain("helm ls");
+		expect(read.at(-1)).toMatch(/ ab$/);
+	});
+
+	it("is read as written where its name is quoted", () => {
+		const body = "echo \\$(gcloud projects delete x)";
+
+		expect(commands(`bash <<'EOF'\n${body}\nEOF`)).not.toContain(
+			"gcloud projects delete x",
+		);
+	});
+});
+
 describe("a heredoc's name", () => {
 	it("ends the body past its tabs where a dash says so", () => {
 		const script = "cat <<-EOF\n\trm x\n\tEOF\ngcloud projects delete x";

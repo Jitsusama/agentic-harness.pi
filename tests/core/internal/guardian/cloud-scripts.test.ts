@@ -541,6 +541,17 @@ describe("the limits on the script files read for one command", () => {
 		expect(found?.unread).toEqual(["deploy.sh"]);
 	});
 
+	it("reads a file's first run however many times another was run or looked for", () => {
+		const runs = (name: string) =>
+			Array.from({ length: 200 }, (_, at) => `bash ${name} a${at}`).join("; ");
+		const none = fetchedBy(`${runs("gone.sh")}; bash deploy.sh`, read);
+		const found = fetchedBy(`${runs("list.sh")}; bash deploy.sh`, read);
+
+		expect(found.found?.grave).toEqual([DELETE]);
+		expect(none.found?.grave).toEqual([DELETE]);
+		expect(none.fetched).toEqual(["gone.sh", "deploy.sh"]);
+	});
+
 	it("reads a file run with other words a hundred and twenty-eight times, and asks about each change it makes as it stands past that", () => {
 		const wrapper = 'kubectl --context acme-prod "$@"\n';
 		const runs = (count: number) =>
