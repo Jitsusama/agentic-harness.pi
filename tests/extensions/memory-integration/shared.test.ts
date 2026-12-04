@@ -275,6 +275,55 @@ describe("a session's reading of what its quest's other machines keep", () => {
 		expect(logged, "a reading that went well writes nothing").toEqual([]);
 	});
 
+	// #2632's round, B: every recall judged every note again.
+	it("judges each note once, so a later reading goes on from where one out of time stopped", async () => {
+		plant("optimus", fileOf("optimus", ["one", "two", "three"]));
+		// A clock on which a reading has time for two notes new to it.
+		let at = 0;
+		const timed = sharingWith({
+			elapsed: () => {
+				at += 100;
+				return at;
+			},
+		});
+
+		const first = await timed.read(store, ctx);
+		const second = await timed.read(store, ctx);
+
+		expect(first?.from.map((notes) => notes.notes.length)).toEqual([2]);
+		expect(first?.more).toHaveLength(1);
+		expect(second).toEqual(
+			viewOf([notesOf("optimus", ["one", "two", "three"])]),
+		);
+	});
+
+	// The round on that fix: a reading's holds were recorded once, by its
+	// files, so those a later look found on the same files never were.
+	it("records the holds a later reading finds on the same files, and none twice", async () => {
+		plant(
+			"optimus",
+			fileOf("optimus", [`one ${TOKEN}`, "two", `three ${TOKEN}`, "four"]),
+		);
+		// A clock on which a reading has time for two notes new to it.
+		let at = 0;
+		const timed = sharingWith({
+			elapsed: () => {
+				at += 100;
+				return at;
+			},
+		});
+		const arriving = { quest: QUEST, way: "arriving", reason: "credential" };
+
+		await timed.read(store, ctx);
+		expect(held, "the first reading's one hold").toEqual([arriving]);
+
+		await timed.read(store, ctx);
+		expect(held, "and the one the second found").toEqual([arriving, arriving]);
+
+		await timed.read(store, ctx);
+		expect(held, "each recorded once").toHaveLength(2);
+	});
+
 	it("says a file it dropped whole, and logs that once, however many writes go well between", async () => {
 		plant("optimus", "{ not json");
 		await store.retain({ scope: SCOPE, text: "kept here" });

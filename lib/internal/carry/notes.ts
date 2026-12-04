@@ -12,7 +12,11 @@
  *
  * Each way, the drop rule judges every note first: a note it holds
  * neither leaves nor is taken up, and the hold is told by its reason
- * and origin alone (lib/memory/drop-rule.ts).
+ * and origin alone (lib/memory/drop-rule.ts). A fact leaving is also
+ * asked of the store's own mark: one held once, by a carry or by the
+ * quest's shared notes, stays home whatever the rule says of it now,
+ * since the credential that held it may no longer be one this machine
+ * knows, and its words may have been amended since.
  */
 
 import {
@@ -78,18 +82,23 @@ export function keepingHolds(): {
 
 /**
  * The quest's facts in `store` that may leave, as a done file carries
- * them; each the drop rule holds is told to `judging`.
+ * them. Each the drop rule holds is marked held in `store` and told to
+ * `judging`; one the store marked held before stays behind too, untold,
+ * since its hold was told when the mark was made.
  */
 export async function notesOf(
 	store: MemoryStore,
 	quest: string,
 	judging: NoteJudging,
 ): Promise<CarriedNote[]> {
-	const facts = await store.active({ kind: "quest", id: quest });
+	const scope = { kind: "quest", id: quest } as const;
+	const facts = await store.active(scope);
+	const marked = new Set(await store.held(scope));
 	const notes: CarriedNote[] = [];
 	for (const fact of facts) {
 		const held = heldFact(fact, judging.tools, judging.known);
 		if (held !== undefined) {
+			await store.hold([{ id: fact.id, reason: held.reason }]);
 			judging.held({
 				quest,
 				way: "leaving",
@@ -98,6 +107,7 @@ export async function notesOf(
 			});
 			continue;
 		}
+		if (marked.has(fact.id)) continue;
 		notes.push({
 			text: fact.text,
 			tags: [...fact.tags],

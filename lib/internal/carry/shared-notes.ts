@@ -66,6 +66,7 @@ import { isMachineName } from "../machine/machine.ts";
 import { atomicWriteFile, withQuestLock } from "../quest/io.ts";
 import { isRecord } from "../record.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
+import { type Judged, lookWith } from "./judged-notes.ts";
 import { type CarriedNote, isCarriedNote, noToolListed } from "./notes.ts";
 
 /**
@@ -643,6 +644,10 @@ function textNow(path: string): string | undefined {
  * `known`'s values (the environment's unless given). Nothing is added
  * to `store`. A file that can't be read as its machine's notes for the
  * quest is dropped whole.
+ *
+ * A note `judged` holds is not judged again, and one the look has no
+ * time left for is left out and counted in what was not read
+ * (judged-notes.ts).
  */
 export async function readSharedNotes(opts: {
 	readonly store: MemoryStore;
@@ -651,6 +656,8 @@ export async function readSharedNotes(opts: {
 	readonly machine: string;
 	readonly now?: () => Date;
 	readonly known?: readonly KnownSecret[];
+	readonly judged?: Judged;
+	readonly elapsed?: () => number;
 }): Promise<SharedView> {
 	const { store, quest, questDir, machine } = opts;
 	const folder = join(questDir, ATTACHMENTS_FOLDER);
@@ -713,22 +720,24 @@ export async function readSharedNotes(opts: {
 	const kept = new Set(facts.map((fact) => fact.text));
 	const known = opts.known ?? knownSecrets();
 	const holds: HeldEntry[] = [];
+	const look = lookWith(known, opts.judged, opts.elapsed);
 	const from = read.slice(0, SHARED_FILES_MOST).map((notes): MachineNotes => {
 		const shown: CarriedNote[] = [];
 		let heldHere = 0;
 		for (const note of notes.notes) {
 			if (kept.has(note.text)) continue;
-			// A file's notes carry no origin: the words alone are judged.
-			const why = heldFact(noteOnly(note), noToolListed, known);
-			if (why === undefined) {
+			const why = look.judge(noteOnly(note));
+			if (why === undefined) continue;
+			if (why === null) {
 				shown.push(note);
 				continue;
 			}
 			heldHere += 1;
-			holds.push({ quest, way: "arriving", reason: why.reason });
+			holds.push({ quest, way: "arriving", reason: why });
 		}
 		return { ...notes, notes: shown, heldHere };
 	});
+	more.push(...look.end());
 	return { from, dropped: dropped.slice(0, DROPPED_NAMED), more, holds };
 }
 
