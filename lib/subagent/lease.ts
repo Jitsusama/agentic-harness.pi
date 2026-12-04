@@ -71,6 +71,14 @@ export interface LeaseRecord {
 	readonly supervisorStartTicks?: number | null;
 	readonly childStartTicks?: number | null;
 	readonly bootId?: string | null;
+	/**
+	 * The pid namespace the supervisor counted its pids in. On a room each
+	 * session runs in a fence of its own, which unshares pids, so a
+	 * neighbour's supervisor reads as dead by its pid: on 3 December, by
+	 * the lane's reading, two sessions starting on one room each cancelled
+	 * a council another session there was running.
+	 */
+	readonly pidSpace?: string | null;
 	readonly completedAt?: string | null;
 	readonly updatedAt?: string | null;
 	readonly state?: string;
@@ -118,7 +126,6 @@ export async function supervisorStanding(
 	if (typeof lease.completedAt === "string") return { kind: "finished" };
 	const pid = lease.supervisorPid;
 	if (typeof pid !== "number" || pid <= 0) return { kind: "gone" };
-	if (!facts.alive(pid)) return { kind: "gone" };
 
 	// A lease with no readable timestamp says nothing about staleness,
 	// which is not the same as saying it is stale. With a live pid and
@@ -128,6 +135,13 @@ export async function supervisorStanding(
 	// twice.
 	const beat = Date.parse(lease.updatedAt ?? "");
 	const sinceMs = Number.isNaN(beat) ? 0 : now - beat;
+	// Its pid names nothing in this namespace, so only its heartbeat says.
+	if (countedElsewhere(lease, facts)) {
+		return sinceMs > HEARTBEAT_STALE_MS
+			? { kind: "gone" }
+			: { kind: "running", pid, sinceMs };
+	}
+	if (!facts.alive(pid)) return { kind: "gone" };
 
 	const recorded = lease.supervisorStartedAt;
 	if (typeof recorded === "number") {
@@ -150,6 +164,21 @@ export async function supervisorStanding(
 	return sinceMs > HEARTBEAT_STALE_MS
 		? { kind: "gone" }
 		: { kind: "running", pid, sinceMs };
+}
+
+/**
+ * Whether the lease's pids were counted in another pid namespace than
+ * this process's, so they name nothing here. Only when both are known:
+ * a lease written before namespaces were kept, or a machine that names
+ * none, is judged by its pids as before.
+ */
+export function countedElsewhere(
+	lease: Pick<LeaseRecord, "pidSpace">,
+	facts: Pick<ProcessFacts, "pidSpace">,
+): boolean {
+	if (typeof lease.pidSpace !== "string") return false;
+	const here = facts.pidSpace?.();
+	return here !== undefined && here !== lease.pidSpace;
 }
 
 /**

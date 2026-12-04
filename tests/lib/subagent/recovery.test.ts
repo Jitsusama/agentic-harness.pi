@@ -147,6 +147,85 @@ describe("recoverReviewerRuns", () => {
 		expect(await store.readJson(paths.cancelPath)).toEqual(asked);
 	});
 
+	it("keeps a reviewer whose supervisor counts pids in another namespace while it beats", async () => {
+		// On a room each session runs in a fence of its own, which unshares
+		// pids: a neighbour's supervisor reads as dead by its pid alone.
+		const store = await tempStore();
+		const paths = await runningReviewer(store, {
+			supervisorPid: 4242,
+			supervisorStartedAt: 1_000_000,
+			pidSpace: "pid:[4026531836]",
+			updatedAt: new Date().toISOString(),
+		});
+		const kills: number[] = [];
+
+		const recovery = await recoverReviewerRuns(store, {
+			alive: () => false,
+			startedAt: async () => undefined,
+			pidSpace: () => "pid:[4026532901]",
+			kill: (pid) => kills.push(pid),
+			wait: async () => {},
+		});
+
+		expect(recovery.active, "its heartbeat says it runs").toHaveLength(1);
+		expect(recovery.stale).toEqual([]);
+		expect(await store.readJson(paths.cancelPath), "nothing cancels it").toBe(
+			null,
+		);
+		expect(kills).toEqual([]);
+	});
+
+	it("cancels one from another namespace whose heartbeat stopped, killing nothing here", async () => {
+		const store = await tempStore();
+		const paths = await runningReviewer(store, {
+			supervisorPid: 4242,
+			supervisorStartedAt: 1_000_000,
+			childPid: 4343,
+			childStartedAt: 1_000_500,
+			pidSpace: "pid:[4026531836]",
+			updatedAt: "2026-01-01T00:00:00Z",
+		});
+		const kills: number[] = [];
+
+		const recovery = await recoverReviewerRuns(store, {
+			// Whatever wears 4343 here started when its child did, and still
+			// isn't it: the lease counted that pid in another namespace.
+			alive: () => true,
+			startedAt: async () => 1_000_500,
+			pidSpace: () => "pid:[4026532901]",
+			kill: (pid) => kills.push(pid),
+			wait: async () => {},
+		});
+
+		expect(recovery.stale).toHaveLength(1);
+		expect(await store.readJson(paths.cancelPath)).toMatchObject({
+			reason: "startup-stale",
+		});
+		expect(kills, "no pid of another namespace is signalled").toEqual([]);
+	});
+
+	it("judges a supervisor in its own namespace by its pid, as before", async () => {
+		const store = await tempStore();
+		await runningReviewer(store, {
+			supervisorPid: 4242,
+			supervisorStartedAt: 1_000_000,
+			pidSpace: "pid:[4026531836]",
+			updatedAt: new Date().toISOString(),
+		});
+
+		const recovery = await recoverReviewerRuns(store, {
+			alive: () => false,
+			startedAt: async () => undefined,
+			pidSpace: () => "pid:[4026531836]",
+			kill: () => {},
+			wait: async () => {},
+		});
+
+		expect(recovery.stale, "its pid is gone, and it counts here").toHaveLength(
+			1,
+		);
+	});
+
 	it("files a supervisor whose pid the machine reissued as gone", async () => {
 		// Recovery used to ask only whether the pid was alive, which the
 		// collect path had already learned not to trust. The asymmetry
