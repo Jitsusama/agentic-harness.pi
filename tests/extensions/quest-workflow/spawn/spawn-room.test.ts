@@ -34,7 +34,7 @@ const ROOM = "v2s-gcp-provider-pur3w9-1796385722";
 const QUEST = "QEST-20261025-85PKB2";
 
 /** A start's name, a session's kind of id, named at 16:21:29 UTC on 4 December. */
-const ONCE = "019a1b2c-3d4e-7f60-8a1b-2c3d4e5ff6da";
+const ONCE = "01a241dc-57a3-7f60-8a1b-2c3d4e5ff6da";
 
 const opening = {
 	platform: "linux",
@@ -225,7 +225,7 @@ describe("the level a pi starts at on a cloud room", () => {
 describe("the folder a lane begins in on a cloud room", () => {
 	it("is named for its quest, its start's time and its start's name", () => {
 		expect(roomLaneFor(QUEST, ONCE)).toBe(
-			`/world/trees/85pkb2-${stampOf(ONCE)}-4e5ff6da`,
+			"/world/trees/85pkb2-1204162129-4e5ff6da",
 		);
 	});
 
@@ -467,18 +467,3 @@ describe("making a lane's folder through mycelium", () => {
 		});
 	});
 });
-
-/** The month-to-second stamp of the time a session's kind of id holds. */
-function stampOf(id: string): string {
-	const at = new Date(Number.parseInt(id.replace(/-/g, "").slice(0, 12), 16));
-	const two = (n: number) => String(n).padStart(2, "0");
-	return [
-		at.getUTCMonth() + 1,
-		at.getUTCDate(),
-		at.getUTCHours(),
-		at.getUTCMinutes(),
-		at.getUTCSeconds(),
-	]
-		.map(two)
-		.join("");
-}
