@@ -296,11 +296,12 @@ describe("an address a room has a program fetch", () => {
 		["wget", "--user-agent"],
 		["wget", "-U"],
 		["wget", "--referer"],
-		// wget signs in with a name and a password by a header (not
-		// measured: no wget stood where these were written).
-		["wget", "--password"],
+		// wget writes the name it signs in with into its answer to a
+		// server that asks for a digest, as written (measured on wget
+		// 1.25.0, which sent what followed the line's end as a line
+		// of its own).
+		["wget", "--user"],
 		["wget", "--http-user"],
-		["wget", "--http-password"],
 	])("refuses a line's end in what %s's %s takes", (program, option) => {
 		const value = "x\nX-HTTP-Method-Override: DELETE";
 		const call =

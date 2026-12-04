@@ -190,9 +190,11 @@ a billing account before it names a project, to the rules compute
 keeps for one, to the service that keeps an organization's groups,
 or to its people and groups by their path on any of Google's hosts
 but those that keep objects, a POST that reads who may reach a
-thing aside; the data curl's `--get` puts in the address is read as
-part of it, and such a write is refused where that data is read from
-a file; what the body of such a call names is not read) or names
+thing aside; what a program puts in the address is read as part of
+it, curl's `--get` data and a `name==value` word of httpie's or xh's,
+and such a write is refused where that is read from a file and what
+follows the address's path is read at all; what the body of such a
+call names is not read) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
@@ -227,8 +229,10 @@ address, and sends the same word after it as a header. curl reads no
 header from a file. An address holds no line's
 end, no tab and no space at an end, and for curl and wget a header's
 value holds no line's end and a method is one plain word, since each
-is sent as written; wget's name and password for signing in are held
-as a header's value is, on its manual's word and no measure. curl is given no list or range in an address (`{a,b}`,
+is sent as written. The name wget signs in with holds none either,
+given by an option or before the host in its address, since wget
+writes it into its answer to a server that asks for a digest; its
+password is never sent as written. curl is given no list or range in an address (`{a,b}`,
 `[1-3]`), of which it makes addresses the command doesn't show,
 unless `--globoff` has it send the word as written, and sends no
 file with `-T` to an address with no name at its end, to which it

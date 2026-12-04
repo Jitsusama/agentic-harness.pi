@@ -4,8 +4,10 @@
  * range to make addresses of and no file's name to add to one, no
  * program a tab to take out of one or a space off its end, and curl
  * no data it joins into a name the command doesn't hold (the rounds on #2808
- * and HBZALA's measures on curl 8.23), and httpie no word after its
- * address that reads as the address does (measured on httpie 3.2.4).
+ * and HBZALA's measures on curl 8.23), httpie no word after its
+ * address that reads as the address does (measured on httpie 3.2.4),
+ * and wget no name before its host that holds a line's end (measured
+ * on wget 1.25.0).
  */
 
 import { describe, expect, it } from "vitest";
@@ -258,9 +260,32 @@ describe("the address a room's fetching program sends to", () => {
 				"--ignore-netrc",
 			],
 		],
-		// A method written as the address is, and an address after it.
-		[["https", "GET", "get.example.com/x", "--ignore-netrc"]],
 	])("lets %j by, whose words after the address send none", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// wget reads each %XX of the name before the host as its letter
+	// and signs in with it as written where a server asks for a
+	// digest: `https://a%0AX-Evil@host/` sent X-Evil at the start of a
+	// line of its own. A password is sent as a sum of its letters,
+	// and curl sends neither as written.
+	it.each([
+		["https://a%0AX-Evil%3A%201@example.com/x"],
+		["https://a%0dX@example.com/x"],
+		["https://a%0aX:pw@example.com/x"],
+	])("refuses wget an address whose name holds a line's end: %s", (address) => {
+		expect(notAsked(["wget", ...NETRC, address])?.why).toBe(
+			`its command gives wget a line's end in the name before an address's host (${address}), which wget sends as written where a server asks it to sign in by a digest, a header the command doesn't name; a room's ask names its server in the address and its headers in the command`,
+		);
+	});
+
+	it.each([
+		[["wget", ...NETRC, "https://a:b%0AX@example.com/x"]],
+		[["wget", ...NETRC, "https://a@example.com/x%0Ay"]],
+		[["wget", ...NETRC, "--password=a\nX: 1", "https://example.com/x"]],
+		[["wget", ...NETRC, "--http-password=a\nX: 1", "https://example.com/x"]],
+		[["curl", "https://a%0AX@example.com/x"]],
+	])("lets %j by, which sends no line the command doesn't name", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
 });

@@ -65,8 +65,11 @@ scrubber, the stored results and the secret-run tool.
   or a space at its end, a method that is no plain word or one asked
   for beside the one sent, addresses curl makes of a file's name or
   of a list or a range, and a write to Google's own call for what
-  stands over every project, named in its address or in the data
-  curl's `--get` puts there.
+  stands over every project, named in its address or in what the
+  program puts there.
+- **`room-ask-above-sent.ts`**: which addresses of Google's calls
+  name what stands over every project, as a program sends them and
+  the server reads them.
 - **`room-ask-unlisted.ts`**: the count, kept at home by name, of
   the programs rooms asked for that are on no list.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:
