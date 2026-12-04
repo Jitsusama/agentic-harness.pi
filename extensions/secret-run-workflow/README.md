@@ -59,9 +59,13 @@ production project, judged as the production-cloud guard judges a
 command run there (`lib/internal/secrets/room-ask-production.ts`). It
 refuses as
 well one that names a cloud tool where the guard finds no call of it
-(`kubectl-1.29` and `helm3` name theirs), or a production project past
-quotes or capitals or outside every call the guard reads (in a script
-for python, say), since the guard says nothing of what it can't read.
+(`kubectl-1.29` and `helm3` name theirs), a production project past
+quotes or capitals, or one named anywhere but among the words given to
+a cloud program its command starts with (in a script for python, say,
+whatever cloud word follows it, or to a program run through `env` or
+by a path), since the guard says nothing of what it can't read. A curl
+that takes its options from a file (`-K`, `--config`) is refused too,
+since the file can set what it does.
 A read, and work on any other project, is put to Joel as any ask is.
 What a shell builds as it runs is read by nothing: a call may hold the
 secret's own variable, so `curl $M` is a read whatever `$M` holds, and
@@ -70,6 +74,9 @@ Joel's line shows the whole command.
 Home also holds a machine to the two bounds a session holds itself to
 below, one ask waiting at a time and none for the same item and command
 within an hour of Joel's no (`lib/internal/secrets/room-ask-bounds.ts`).
+His no stands from the moment it is answered: an ask lying answered
+"refused" says it until the filing that waited on it has kept it, and
+for the hour where that filing was killed or couldn't write it.
 A session's own bounds live on its machine, and whatever reaches that
 machine's worker socket can raise the want without them. Home's go by
 the machine's name as its own node gives it, not by the session's

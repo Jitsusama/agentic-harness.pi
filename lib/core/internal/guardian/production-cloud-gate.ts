@@ -283,20 +283,43 @@ export function cloudProgramsRun(command: string): string[] {
 	return cloudCalls(command).map((call) => call.program);
 }
 
+/** A call this gate finds in a command, for a caller that reads its words. */
+export interface CloudCallFound {
+	readonly program: string;
+	/** The word that named the program, as the command wrote it. */
+	readonly named: string;
+	/** The words after the program's. */
+	readonly words: readonly string[];
+	/**
+	 * Whether its program is the word its command starts with, past any
+	 * `NAME=value`: the one word a shell is sure to run. A program named
+	 * later is read as a call so that what it would do is judged, though
+	 * the command's first word may hand it on as no more than a word.
+	 */
+	readonly starts: boolean;
+}
+
 /**
- * Each call this gate finds in `command`, as its words read, in the
- * order found. The same caller tells by these a production project the
- * gate read among a call's words from one named where it reads no
- * call, which its silence says nothing of.
+ * Each call this gate finds in `command`, in the order found. The same
+ * caller tells by these a production project named among the words a
+ * program that runs is given from one named where nothing that runs is
+ * known to read it, which this gate's silence says nothing of.
  */
-export function cloudCallsRead(command: string): string[] {
-	return cloudCalls(command).map((call) => call.text);
+export function cloudCallsFound(command: string): CloudCallFound[] {
+	return cloudCalls(command).map((call) => ({
+		program: call.program,
+		named: call.named,
+		words: call.words,
+		starts: call.starts,
+	}));
 }
 
 /** One cloud program's call: its program, its words after, as written. */
 interface CloudCall {
 	readonly program: string;
+	readonly named: string;
 	readonly words: readonly string[];
+	readonly starts: boolean;
 	readonly piped: boolean;
 	readonly text: string;
 }
@@ -329,6 +352,8 @@ function cloudCalls(command: string): CloudCall[] {
 			whole = false;
 			calls.push({
 				program: programName(word.text),
+				named: word.text,
+				starts: at === first,
 				words: words.slice(at + 1).map((w) => w.text),
 				piped: found.piped,
 				text: words
