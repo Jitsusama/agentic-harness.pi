@@ -597,7 +597,9 @@ describe("retire auto-prunes trees", () => {
 
 describe("tree-expand of a tree the quest has not recorded", () => {
 	/** A provider that expands by recording what it was asked. */
-	function recordingExpands(): Array<{ path: string; zone: string }> {
+	function recordingExpands(
+		says?: string,
+	): Array<{ path: string; zone: string }> {
 		const seen: Array<{ path: string; zone: string }> = [];
 		registerTreeProvider({
 			id: "recording",
@@ -608,6 +610,7 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 			release: async () => {},
 			expand: async (input: { path: string; zone: string }) => {
 				seen.push(input);
+				return says;
 			},
 		} as TreeProvider);
 		return seen;
@@ -644,6 +647,25 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 		expect(result.message).toContain("Adopted");
 		expect(seen).toEqual([{ path: linked, zone: "system/gitstream" }]);
 		expect(treesOf(q.path)).toEqual([linked]);
+	});
+
+	it("says what the provider left undone", async () => {
+		const undone = "system/scm/delta's environment is not wired here.";
+		recordingExpands(undone);
+		const linked = await linkedTree();
+		const state = buildState();
+		await createQuest(state, "Expand Says");
+
+		const result = succeeded(
+			await handle(state, fakePi(), fakeCtx(tmpRoot), {
+				action: "tree-expand",
+				cwd: linked,
+				ref: "system/scm/delta",
+			}),
+		);
+
+		expect(result.message).toContain("Zone system/scm/delta added");
+		expect(result.message).toContain(undone);
 	});
 
 	it("adopts it beside the trees the quest already holds", async () => {

@@ -31,6 +31,15 @@ const TEC_HEAVY =
 const NIX_BUILDS =
 	/^\s*(?:\S*\/)?(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:(?:nix|nom)(?:[ \t]+-\S+(?:[ \t]+(?!build(?![\w-])|flake(?![\w-]))[^\s-]\S*){0,2})*[ \t]+(?:build|flake[ \t]+check)(?![\w-])|nix-build(?![\w.-]))/;
 
+/**
+ * A zone's `dev up`, which builds the zone's dev environment: from
+ * optimus the Nix daemon sent it to a lent builder with its inputs,
+ * about 580 MB over the home line for one zone on 4 December (K205V7,
+ * WCJQSG 3c1bf535). One asking only for help builds nothing.
+ */
+const DEV_UP =
+	/^\s*(?:\S*\/)?dev(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))[ \t]+up(?![\w-])/;
+
 /** `nix-offload there --here`, which builds on this machine after all. */
 const BUILDS_HERE_AFTER_ALL = new RegExp(THERE_HERE);
 
@@ -56,7 +65,7 @@ const QUOTES = /^(['"])(?<within>.*)\1$/;
 export interface WorldBuild {
 	/** The program that builds, as written. */
 	readonly run: string;
-	readonly by: "tec" | "nix";
+	readonly by: "tec" | "nix" | "dev";
 }
 
 /**
@@ -110,6 +119,9 @@ function worldBuildWithin(
 			for (const program of programsRun(step)) {
 				if (TEC_HEAVY.test(program)) {
 					return [{ run: program.trim(), by: "tec" }, here] as const;
+				}
+				if (DEV_UP.test(program) && inWorldHere) {
+					return [{ run: program.trim(), by: "dev" }, here] as const;
 				}
 				const builds = NIX_BUILDS.test(program) || NIX_FAST_BUILD.test(program);
 				if (
@@ -222,6 +234,7 @@ interface MachineWhere extends Where {
 
 /** Where each kind of World build goes instead, in a sentence or two. */
 const GOES: Readonly<Record<WorldBuild["by"], string>> = {
+	dev: "A zone's dev up builds its dev environment, which from here goes to a lent builder over the home line: wire and use the zone in a cloud room, started with mesh_sprout, naming the zone. Its source can still be read and edited here.",
 	tec: "A tec build, install or test runs in a cloud room, which holds World: start the work there with mesh_sprout, naming the zone, and run it in that session.",
 	nix: "A Nix build or check of a zone goes to a lent builder from its tree: `cd <tree> && nix-offload there --changed` for the checks the tree's commits touch, or `nix-offload there <drv>^*` for one derivation, evaluated first with `nix eval --raw <flake>#<attribute>.drvPath`. Or run it in a cloud room, started with mesh_sprout.",
 };

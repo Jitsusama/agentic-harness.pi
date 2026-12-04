@@ -134,6 +134,24 @@ describe("a World build on the person's machine", () => {
 		);
 	});
 
+	it.each([
+		"dev up",
+		"dev up --bare",
+		"timeout 1200 dev up --bare 2>&1 | tail -5",
+		"cd system/scm/delta && dev up",
+	])("is refused for a zone's dev up in World: %s", (command) => {
+		const reason = worldBuildRefusal(command, inTree);
+		expect(reason, "refused in a World tree").toContain("dev environment");
+		expect(reason).toContain("mesh_sprout");
+	});
+
+	it("leaves dev up outside World, and dev's other verbs, alone", () => {
+		expect(worldBuildRefusal("dev up", inSrc), "outside World").toBeUndefined();
+		for (const command of ["dev up --help", "dev tree list", "dev cd x"]) {
+			expect(worldBuildRefusal(command, inTree), command).toBeUndefined();
+		}
+	});
+
 	it("leaves every other machine alone", () => {
 		const room = { ...inTree, machine: "v2s-gcp-provider-pur3w9" };
 		expect(worldBuildRefusal("tec build //a:b", room)).toBeUndefined();
