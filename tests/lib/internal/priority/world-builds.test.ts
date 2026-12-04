@@ -161,7 +161,16 @@ const NIX_NAMING_WORLD = [
 	// A HOME= word that is flock's lock file, not the HOME bwrap is given,
 	// and a World tree at bwrap's root, where it falls back to running.
 	"flock HOME=/tmp bwrap --bind ~/world/trees/fix/src /home/joel --bind /tmp/empty /home/joel/src nix build .#x",
-	"bwrap --bind ~/world/trees/fix/src / nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/e /home nix build .#x",
+	// Round 000022 on #2789: a link onto the caller's folder (a), a mount
+	// climbing out past a link (b), a link onto a folder only the shell
+	// names (c), and a root under a caller's folder bwrap may leave
+	// unmade, or a HOME it may unset (d).
+	'bwrap --bind ~/world/trees/fix/src /w --symlink /w "$PWD" nix build .#x',
+	"bwrap --bind /tmp/e /src/sub --symlink /src/sub /l --bind ~/world/trees/fix/src /l/../sub --chdir /src/sub nix build .#x",
+	'bwrap --bind ~/world/trees/fix/src /w --symlink /w "$T" nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/h /home --bind-try /tmp/e /home/joel/src/core.nix nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/h /home/joel --unsetenv HOME nix build .#x",
 	"bwrap --newer-than-these --bind ~/world/trees/fix/src /home/joel/src/core.nix env --chdir /tmp nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;

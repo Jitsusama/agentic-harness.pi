@@ -207,7 +207,7 @@ describe("where a bwrap with no --chdir runs", () => {
 		expect(
 			runsAt("--symlink $T /l --bind /w /home/j/src/x --chdir /l"),
 			"a target in doubt",
-		).toEqual(["/w"]);
+		).toEqual([UNKNOWN_FOLDER]);
 		expect(
 			runsAt("--bind /w /src --symlink /src/sub /l --chdir /l/.."),
 			"a climb the kernel takes after the link",
