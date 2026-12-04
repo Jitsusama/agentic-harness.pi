@@ -16,7 +16,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	afterAll,
@@ -38,6 +38,10 @@ import {
 } from "../../../../lib/core/lsp/standalone/own-scope.ts";
 import { StandaloneServer } from "../../../../lib/core/lsp/standalone/server.ts";
 import { stayingWithPi } from "../../../../lib/internal/process/stays-with-pi.ts";
+import {
+	managerReach,
+	reaching,
+} from "../../../../lib/internal/process/user-manager.ts";
 import { systemProgram } from "../../../../lib/internal/sandbox/system-program.ts";
 import { until } from "../../../support/until.ts";
 
@@ -196,6 +200,16 @@ function ownWayToTheManager() {
 	};
 }
 
+/** What `systemctl --user` says of `words`, reaching the manager as pi does. */
+function systemctl(...words: string[]) {
+	const [command, ...args] = reaching(managerReach(process.env), [
+		"systemctl",
+		"--user",
+		...words,
+	]);
+	return spawnSync(command, args, { encoding: "utf8" });
+}
+
 /**
  * Each systemd-run spawned until `stop`, and whether it was spawned
  * staying with pi, through node's own spawn every child goes through.
@@ -203,12 +217,20 @@ function ownWayToTheManager() {
 function watchingSystemdRuns() {
 	// Node's own spawn, which its types leave out.
 	const prototype = ChildProcess.prototype as unknown as {
-		spawn: (this: ChildProcess, options: { file: string }) => unknown;
+		spawn: (
+			this: ChildProcess,
+			options: { file: string; args?: readonly string[] },
+		) => unknown;
 	};
 	const spawn = prototype.spawn;
 	const staying: boolean[] = [];
 	prototype.spawn = function watched(options) {
-		if (options.file.endsWith("/systemd-run")) staying.push(stayingWithPi());
+		// By its own path, or after the `env` that takes it round by the
+		// account's bus where pi is in a process namespace of its own.
+		const words = [options.file, ...(options.args ?? [])];
+		if (words.some((word) => word.endsWith("/systemd-run"))) {
+			staying.push(stayingWithPi());
+		}
 		return spawn.call(this, options);
 	};
 	return {
@@ -406,7 +428,13 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		expect(cgroup.split("/").at(-1)).toMatch(
 			/^pi-lsp-\d+-[0-9a-f]{8}\.scope$/u,
 		);
-		expect([dirname(before), dirname(after)]).toContain(dirname(cgroup));
+		// Round by the account's bus, as on a cloud room, the scope is the
+		// account's own manager's, in a slice named as pi's is.
+		const beside = (path: string) =>
+			managerReach(process.env).lead.length === 0
+				? dirname(path)
+				: basename(dirname(path));
+		expect([beside(before), beside(after)]).toContain(beside(cgroup));
 	}, 15_000);
 
 	it("runs a fenced one in a scope of its own, its fence's text read by bash alone", async () => {
@@ -486,11 +514,7 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 		server = await StandaloneServer.start(config, dir, process.execPath);
 		const scope = serverCgroup().split("/").at(-1) ?? "";
 
-		const shown = spawnSync(
-			"systemctl",
-			["--user", "show", "--property=Description", "--value", scope],
-			{ encoding: "utf8" },
-		);
+		const shown = systemctl("show", "--property=Description", "--value", scope);
 		expect(shown.stdout.trim()).toBe(SCOPE_DESCRIPTION);
 	}, 15_000);
 
@@ -532,9 +556,7 @@ describe.skipIf(!scoped)("a language server started in its scope", () => {
 			server = undefined;
 
 			await until("the process it left to end", () => !alive(left), 10_000);
-			const state = spawnSync("systemctl", ["--user", "is-active", scope], {
-				encoding: "utf8",
-			});
+			const state = systemctl("is-active", scope);
 			// What systemctl says of a scope that has gone, never its silence.
 			expect(state.stdout.trim()).toMatch(/^(inactive|failed)$/u);
 		} finally {

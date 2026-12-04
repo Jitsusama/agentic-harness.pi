@@ -20,3 +20,7 @@ One process's shared state and how its callers take turns.
   children in, kept apart from that placing so a helper the
   priority workflow itself uses, as the call probe is, needn't
   import it.
+- **`user-manager.ts`**: how a systemd client reaches the account's
+  user manager: as it is, or round by the account's bus where pi is
+  in a pid namespace of its own, as on a cloud room, and the
+  manager's private socket refuses it.

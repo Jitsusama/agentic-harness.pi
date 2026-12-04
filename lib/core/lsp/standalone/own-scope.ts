@@ -24,6 +24,12 @@
  * reach or a slice above pi, or where one scope tried first fails to
  * start, the server starts directly, as it always has. When the server
  * exits its scope is stopped, ending whatever it left running there.
+ *
+ * On a cloud room pi runs in a process namespace of its own, where the
+ * user manager's private socket refuses every caller, so systemd-run and
+ * systemctl go round by the account's bus there (user-manager.ts). The
+ * scope is then the account's own manager's, in a slice of the same name
+ * as pi's, since a room's pi is started under another account's.
  */
 
 import { execFile } from "node:child_process";
@@ -31,6 +37,11 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withPi } from "../../../internal/process/stays-with-pi.ts";
+import {
+	type ManagerReach,
+	managerReach,
+	reaching,
+} from "../../../internal/process/user-manager.ts";
 import { systemProgram } from "../../../internal/sandbox/system-program.ts";
 
 /** What every language server's scope name starts with. */
@@ -56,6 +67,8 @@ export interface ScopeSetting {
 	readonly unmade?: string;
 	/** Names the scope apart from every other server's. */
 	readonly name: string;
+	/** How systemd's clients are started here; as they are, where none says. */
+	readonly reach?: ManagerReach;
 	/**
 	 * Forget the first scope tried for this setting's way to the user
 	 * manager, so the next start tries one again: said when a start in a
@@ -108,6 +121,7 @@ export async function scopeSettingHere(
 		exists: existsSync,
 		find: (program) => systemProgram(program),
 		name: `${process.pid}-${randomUUID().slice(0, 8)}`,
+		reach: managerReach(env),
 	};
 	// Where the system has no systemd-run, serverStart makes no scope.
 	const run = setting.find("systemd-run");
@@ -165,7 +179,14 @@ export function endScope(scope: string): void {
 	const systemctl = systemProgram("systemctl");
 	if (!systemctl) return;
 	try {
-		execFile(systemctl, ["--user", "stop", "--no-block", scope], () => {
+		const [command, ...args] = reaching(managerReach(process.env), [
+			systemctl,
+			"--user",
+			"stop",
+			"--no-block",
+			scope,
+		]);
+		execFile(command, args, () => {
 			// A scope that ended with its last process is already gone.
 		});
 	} catch {
@@ -217,20 +238,20 @@ export function serverStart(
 		setting.exists(join(runtime, "bus"));
 	if (!reachable) return direct;
 	const scope = `${SCOPE_PREFIX}${setting.name}.scope`;
-	return {
-		command: run,
-		args: [
-			"--user",
-			"--scope",
-			"--quiet",
-			"--collect",
-			"--expand-environment=no",
-			`--description=${SCOPE_DESCRIPTION}`,
-			`--unit=${scope}`,
-			`--slice=${slice}`,
-			"--",
-			...words,
-		],
-		scope,
-	};
+	const reach = setting.reach ?? { lead: [], keep: [] };
+	const [started, ...rest] = reaching(reach, [
+		run,
+		"--user",
+		"--scope",
+		"--quiet",
+		"--collect",
+		"--expand-environment=no",
+		`--description=${SCOPE_DESCRIPTION}`,
+		`--unit=${scope}`,
+		`--slice=${slice}`,
+		...reach.keep,
+		"--",
+		...words,
+	]);
+	return { command: started, args: rest, scope };
 }
