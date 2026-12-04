@@ -14,8 +14,13 @@
  * given no list or range to make addresses of, no file's name to
  * add to one, and no program a tab to take out of one.
  *
+ * What curl's `--get` puts in an address is part of it, and is read
+ * so; a write whose data for the address is read from a file is
+ * refused on Google's hosts, since the file is not the command's to
+ * show.
+ *
  * What this doesn't see, said plainly: what a body names, a batch's
- * parts among it; what a file the command names holds; and Google's
+ * parts among it; what a file sent as a body holds; and Google's
  * hosts for licences, resellers and Chrome, whose writes are an
  * organization's too.
  */
@@ -164,7 +169,8 @@ const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");
 /**
  * The options whose value curl or wget sends as a header of its
  * own, or within one: curl writes `--user`'s name into the header
- * `--aws-sigv4` signs with.
+ * `--aws-sigv4` signs with, and wget a name and a password into the
+ * one it signs in with, by whichever of its options gives them.
  */
 const SENT_AS_A_LINE: readonly string[] = [
 	"--header",
@@ -182,6 +188,9 @@ const SENT_AS_A_LINE: readonly string[] = [
 	"--aws-sigv4",
 	"--user",
 	"-u",
+	"--password",
+	"--http-user",
+	"--http-password",
 ];
 
 /** The options by which curl sends what `--get` puts in the address instead. */
@@ -263,6 +272,21 @@ function putInAddress(call: Call): readonly Given[] {
 /** Whether `given`'s value is read from a file. */
 function fromAFile(given: Given): boolean {
 	return READS_A_FILE.includes(given.name) && taken(given).startsWith("@");
+}
+
+/**
+ * Whether `given` is a `--data-urlencode` that reads a file: its
+ * value holds an `@` and no `=`, which curl looks for first. What
+ * the file holds is sent encoded, so it asks for no method, and may
+ * still name a thing, since a server reads each `%XX` as its letter.
+ */
+function encodesAFile(given: Given): boolean {
+	const value = taken(given);
+	return (
+		given.name === "--data-urlencode" &&
+		value.includes("@") &&
+		!value.includes("=")
+	);
 }
 
 /**
@@ -400,15 +424,29 @@ function namedByAFile(
 		: undefined;
 }
 
+/**
+ * The words of httpie's or xh's call that follow its address: what
+ * it sends, each a header, a field or a name for the address. They
+ * are told from the address by their place. Until 5 December a word
+ * was skipped where it read as the address does, so one written
+ * twice was read once: the program named https takes
+ * `Host:a@host.example` for an address, a name and a password before
+ * its host, and sends the same word after it as a Host header
+ * (measured on httpie 3.2.4).
+ */
+function itemsOf(call: Call, addresses: readonly string[]): readonly string[] {
+	const [address] = addresses;
+	const at = address === undefined ? -1 : call.words.indexOf(address);
+	return call.words.slice(at + 1);
+}
+
 /** The headers httpie or xh is given by a word, each by its name in small letters. */
 function headerWords(
 	call: Call,
 	addresses: readonly string[],
 ): { name: string; word: string }[] {
-	return call.words.flatMap((word) => {
-		const name = addresses.includes(word)
-			? undefined
-			: HEADER_WORD.exec(word)?.[1];
+	return itemsOf(call, addresses).flatMap((word) => {
+		const name = HEADER_WORD.exec(word)?.[1];
 		return name === undefined
 			? []
 			: [{ name: name.trim().toLowerCase(), word }];
@@ -445,9 +483,8 @@ function asksAnother(
 	const header = headers.find((each) => OVERRIDES.test(each.name));
 	if (header !== undefined) return asked("a header", header.word);
 	if (one) {
-		const word = call.words.find(
-			(each) =>
-				!addresses.includes(each) && OVERRIDES_AS_A_WORD.test(unescaped(each)),
+		const word = itemsOf(call, addresses).find((each) =>
+			OVERRIDES_AS_A_WORD.test(unescaped(each)),
 		);
 		return word === undefined ? undefined : asked("a word", word);
 	}
@@ -539,7 +576,8 @@ function hostNamed(header: string): string {
 /**
  * Whether a fetching program's call is more than a read: a method
  * other than GET or HEAD, or a body. curl's `--get` puts its data in
- * the address, which is a read. httpie and xh choose POST by themselves
+ * the address, `--json`'s too, which is a read (measured on curl
+ * 8.23: a GET with no body). httpie and xh choose POST by themselves
  * where anything is sent, a piped input among it, so for them only a
  * call that writes GET or HEAD before its address reads.
  */
@@ -552,10 +590,34 @@ function writes(program: string, one: boolean, call: Call): boolean {
 	const put = inAddress(call);
 	return call.given.some(
 		(given) =>
-			sends.includes(given.name) ||
+			(sends.includes(given.name) && !(put && given.name === "--json")) ||
 			(!put && DATA.includes(given.name)) ||
 			(METHOD_BY.includes(given.name) && !READS.test(taken(given))),
 	);
+}
+
+/**
+ * The call of Google's cloud `address` is, as one program reads it:
+ * its host by the name its calls have, and what follows the host. A
+ * host that keeps objects is none, and nothing where the address is
+ * no call of Google's.
+ */
+function googlesCall(
+	address: string,
+): { host: string; rest: string } | undefined {
+	// Whatever follows the host, a mark that ends a line among it
+	// (U+2028), which is no end of the address.
+	const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(address);
+	const written = parts?.[1] ?? "";
+	const host = apiOf(written);
+	return !isAmong(host, GOOGLE_APIS) || isAmong(written, KEEPS_OBJECTS)
+		? undefined
+		: { host, rest: parts?.[2] ?? "" };
+}
+
+/** Whether `address` is a call of Google's cloud, however a program sends it. */
+function isGoogles(address: string): boolean {
+	return readings(address).some((one) => googlesCall(one) !== undefined);
 }
 
 /**
@@ -571,15 +633,10 @@ function writes(program: string, one: boolean, call: Call): boolean {
  */
 function namesAbove(address: string): boolean {
 	return readings(address).some((one) => {
-		// Whatever follows the host, a mark that ends a line among it
-		// (U+2028), which is no end of the address.
-		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(one);
-		const written = parts?.[1] ?? "";
-		const host = apiOf(written);
-		if (!isAmong(host, GOOGLE_APIS) || isAmong(written, KEEPS_OBJECTS)) {
-			return false;
-		}
-		const named = unescaped(parts?.[2] ?? "");
+		const call = googlesCall(one);
+		if (call === undefined) return false;
+		const { host } = call;
+		const named = unescaped(call.rest);
 		const path = named.replace(/[?#].*$/s, "");
 		if (READS_BY_POST.test(path) && !NO_ADDRESS.test(path)) return false;
 		if (isAboveWhole(host)) return true;
@@ -592,6 +649,27 @@ function namesAbove(address: string): boolean {
 		const inside = IN_A_PROJECT.exec(flat);
 		return RULES_ABOVE.test(inside ? flat.slice(0, inside.index) : flat);
 	});
+}
+
+/**
+ * The piece of the data `--get` puts in `address` through which the
+ * address curl sends names what stands over every project, or nothing
+ * where it names none. The data is part of the address sent: the same
+ * call with its data written after the `?` was refused, and this one
+ * let by (measured on curl 8.23: `-G -d parent=organizations/1 -X
+ * POST` sends `POST …?parent=organizations/1`). What `--data-urlencode`
+ * encodes is read as written, since a server reads each `%XX` as its
+ * letter.
+ */
+function namesAboveBy(
+	address: string,
+	data: readonly Given[],
+): Given | undefined {
+	const sent = (pieces: readonly Given[]): string =>
+		`${address}${address.includes("?") ? "&" : "?"}${joined(pieces)}`;
+	return data.length > 0 && namesAbove(sent(data))
+		? data.find((_, at) => namesAbove(sent(data.slice(0, at + 1))))
+		: undefined;
 }
 
 /** The host `authority` names: past any name before `@`, with no port, in small letters. */
@@ -657,10 +735,22 @@ export function sendsUnread(
 	// gcloud is refused, made by its address. What a body names is
 	// not read: a call that makes a project under an organization
 	// names it there.
-	const above = writes(program, one, call)
-		? addresses.find(namesAbove)
-		: undefined;
-	return above === undefined
-		? undefined
-		: `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; it is read with ${one ? "GET or HEAD written before its address" : "no method but GET or HEAD and nothing sent"}`;
+	if (!writes(program, one, call)) return undefined;
+	const data = putInAddress(call);
+	const encoded = data.find(encodesAFile);
+	if (encoded !== undefined && addresses.some(isGoogles)) {
+		return `its command has curl send more than a read with data for its address read from a file (${said(taken(encoded))}), which may name what stands over every project, and a write there ${ABOVE}; a room's ask writes what it sends to Google's calls in the command`;
+	}
+	const read = `it is read with ${one ? "GET or HEAD written before its address" : "no method but GET or HEAD and nothing sent"}`;
+	const above = addresses.find(namesAbove);
+	if (above !== undefined) {
+		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; ${read}`;
+	}
+	for (const address of addresses) {
+		const piece = namesAboveBy(address, data);
+		if (piece !== undefined) {
+			return `its command has curl send more than a read to ${said(address)} with data put in its address (${said(taken(piece))}) that names what stands over every project, and a write there ${ABOVE}; ${read}`;
+		}
+	}
+	return undefined;
 }
