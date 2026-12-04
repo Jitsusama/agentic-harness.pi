@@ -14,8 +14,6 @@ import { type PiScreen, pinStdout, piScreen } from "./pi-screen.ts";
 const COLUMNS = 120;
 const ROWS = 30;
 const DOWN = "\x1b[B";
-/** The down arrow let go, as Kitty's protocol reports it. */
-const DOWN_RELEASED = "\x1b[1;1:3B";
 const ESCAPE = "\x1b";
 
 let s: PiScreen;
@@ -31,9 +29,14 @@ afterEach(() => {
 	unpin();
 });
 
-/** A closer that counts the keys it is told of. */
-function counting(): { closer: PromptCloser; keys: () => number } {
+/** A closer that counts the keys it is told of, and its showings. */
+function counting(): {
+	closer: PromptCloser;
+	keys: () => number;
+	shown: () => number;
+} {
 	let keys = 0;
+	let shown = 0;
 	return {
 		closer: {
 			signal: new AbortController().signal,
@@ -41,8 +44,12 @@ function counting(): { closer: PromptCloser; keys: () => number } {
 			touched: () => {
 				keys += 1;
 			},
+			shown: () => {
+				shown += 1;
+			},
 		},
 		keys: () => keys,
+		shown: () => shown,
 	};
 }
 
@@ -57,6 +64,7 @@ describe("a prompt with a closer that asks to be told of keys", () => {
 		});
 		expect(await s.settled()).toContain("GATE body");
 		expect(told.keys(), "told before any key").toBe(0);
+		expect(told.shown(), "told once it had the screen").toBe(1);
 
 		s.terminal.press(DOWN);
 		s.terminal.press(DOWN);
@@ -77,6 +85,7 @@ describe("a prompt with a closer that asks to be told of keys", () => {
 			closer: told.closer,
 		});
 		expect(await s.settled()).toContain("tab one body");
+		expect(told.shown(), "told once it had the screen").toBe(1);
 
 		s.terminal.press(DOWN);
 		expect(told.keys()).toBe(1);
@@ -85,7 +94,32 @@ describe("a prompt with a closer that asks to be told of keys", () => {
 		expect(await answer).toBeNull();
 	});
 
-	it("counts a key let go as no key", async () => {
+	it("tells a prompt that waits behind another only once it has the screen", async () => {
+		const first = promptSingle(s.ctx(), {
+			title: "FIRST",
+			content: () => ["FIRST body"],
+			actions: [{ key: "r", label: "Reject" }],
+		});
+		const told = counting();
+		const second = promptSingle(s.ctx(), {
+			title: "SECOND",
+			content: () => ["SECOND body"],
+			actions: [{ key: "r", label: "Reject" }],
+			closer: told.closer,
+		});
+		expect(await s.settled()).toContain("FIRST body");
+		expect(told.shown(), "told while it waited its turn").toBe(0);
+
+		s.terminal.press(ESCAPE);
+		expect(await first).toBeNull();
+		expect(await s.settled()).toContain("SECOND body");
+		expect(told.shown()).toBe(1);
+
+		s.terminal.press(ESCAPE);
+		expect(await second).toBeNull();
+	});
+
+	it("tells it of each key typed into a note, which is the person too", async () => {
 		const told = counting();
 		const answer = promptSingle(s.ctx(), {
 			title: "GATE",
@@ -95,9 +129,12 @@ describe("a prompt with a closer that asks to be told of keys", () => {
 		});
 		await s.settled();
 
-		s.terminal.press(DOWN_RELEASED);
-		expect(told.keys()).toBe(0);
+		s.terminal.press("R");
+		s.terminal.press("n");
+		s.terminal.press("o");
+		expect(told.keys()).toBe(3);
 
+		s.terminal.press(ESCAPE);
 		s.terminal.press(ESCAPE);
 		expect(await answer).toBeNull();
 	});

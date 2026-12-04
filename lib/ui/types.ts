@@ -187,6 +187,11 @@ export interface PromptCloser {
 	 * one nobody answers can tell it from one being read.
 	 */
 	readonly touched?: () => void;
+	/**
+	 * Told once the prompt has the screen, which it may have waited for
+	 * behind another, so the time it stands is counted from there.
+	 */
+	readonly shown?: () => void;
 }
 
 /** What an unanswered prompt is waiting for, and the line saying it. */

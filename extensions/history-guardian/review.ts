@@ -136,7 +136,7 @@ export const riskyHistoryGuardian: CommandGuardian<HistoryFindings> = {
 				closer,
 			}),
 		);
-		if ("held" in asked) return { block: true, reason: asked.held };
+		if ("takenBack" in asked) return { block: true, reason: asked.takenBack };
 		const result = asked.answer;
 
 		const context = `Original command:\n${parsed.command}`;

@@ -62,7 +62,7 @@ export async function confirmEnd(
 			closer,
 		}),
 	);
-	if ("held" in asked) return asked.held;
+	if ("takenBack" in asked) return asked.takenBack;
 	const result = asked.answer;
 	if (!result) return "the person closed the gate without ending the hold.";
 	if (result.note) return `the person said: ${result.note}`;

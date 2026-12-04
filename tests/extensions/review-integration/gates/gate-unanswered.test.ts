@@ -13,7 +13,10 @@ import {
 	confirmWrite,
 	type GateItem,
 } from "../../../../extensions/review-integration/gate.ts";
-import { TAKEN_BACK_AFTER_MS } from "../../../../lib/guardian/unanswered.ts";
+import {
+	resetUnanswered,
+	TAKEN_BACK_AFTER_MS,
+} from "../../../../lib/guardian/unanswered.ts";
 import { goAway, resetAway } from "../../../../lib/internal/away/state.ts";
 
 /** A ctx whose panel nobody answers. */
@@ -34,11 +37,13 @@ function items(count: number): GateItem[] {
 beforeEach(() => {
 	vi.useFakeTimers();
 	resetAway();
+	resetUnanswered();
 });
 
 afterEach(() => {
 	vi.useRealTimers();
 	resetAway();
+	resetUnanswered();
 });
 
 describe("a review gate nobody answers", () => {
@@ -61,13 +66,22 @@ describe("a review gate nobody answers", () => {
 	);
 
 	it("still stands a minute before that", async () => {
+		// Its turn is stopped at the end, so the panel left standing
+		// gives the screen back to the next case's.
+		const turn = new AbortController();
+		const standing = { ...unanswered, signal: turn.signal };
 		let settled = false;
-		void confirmBatch(unanswered, "Post Remarks", items(2)).then(() => {
-			settled = true;
-		});
+		const deciding = confirmBatch(standing, "Post Remarks", items(2)).then(
+			(decision) => {
+				settled = true;
+				return decision;
+			},
+		);
 		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS - 60_000);
 
 		expect(settled, "taken back a minute early").toBe(false);
+		turn.abort();
+		expect(await deciding).toMatchObject({ proceed: false });
 	});
 
 	it("is taken back at once when the session goes away", async () => {

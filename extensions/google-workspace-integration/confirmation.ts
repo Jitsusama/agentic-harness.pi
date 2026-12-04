@@ -23,8 +23,8 @@ import { wordWrap } from "../../lib/ui/text-layout.ts";
 import type { PromptResult } from "../../lib/ui/types.ts";
 
 /**
- * The gate's answer when it needs no panel, or undefined when it should
- * ask. The google guard decides: approved without asking (reported when
+ * The gate's answer when it needs no panel, or the asker to show its
+ * panel through when it should ask. The google guard decides: approved without asking (reported when
  * the guard reports), held while the person is away, or asked, which
  * with no screen to ask on is refused (`unattendedRefusal`).
  */
@@ -154,7 +154,8 @@ export async function confirmSendEmail(
 			actions: REJECT_ACTION,
 		}),
 	);
-	if ("held" in asked) return { approved: false, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
 	const result = asked.answer;
 
 	if (!result) return null;
@@ -207,7 +208,8 @@ export async function confirmDeleteEmail(
 			actions: [{ key: "d", label: "Delete" }],
 		}),
 	);
-	if ("held" in asked) return { approved: false, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
 	const result = asked.answer;
 
 	if (!result) return null;
@@ -280,7 +282,8 @@ export async function confirmCreateEvent(
 			actions: REJECT_ACTION,
 		}),
 	);
-	if ("held" in asked) return { approved: false, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
 	const result = asked.answer;
 
 	if (!result) return null;
@@ -358,7 +361,8 @@ export async function confirmUpdateEvent(
 			actions: REJECT_ACTION,
 		}),
 	);
-	if ("held" in asked) return { approved: false, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
 	const result = asked.answer;
 
 	if (!result) return null;
@@ -409,7 +413,8 @@ export async function confirmDeleteEvent(
 			actions: [{ key: "d", label: "Delete" }],
 		}),
 	);
-	if ("held" in asked) return { approved: false, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
 	const result = asked.answer;
 
 	if (!result) return null;

@@ -17,7 +17,10 @@ import {
 	confirmReaction,
 	confirmSendMessage,
 } from "../../../extensions/slack-integration/confirmation.ts";
-import { TAKEN_BACK_AFTER_MS } from "../../../lib/guardian/unanswered.ts";
+import {
+	resetUnanswered,
+	TAKEN_BACK_AFTER_MS,
+} from "../../../lib/guardian/unanswered.ts";
 import {
 	goAway,
 	heldCalls,
@@ -39,11 +42,13 @@ beforeAll(() => declareGuards(GUARDS.slack));
 beforeEach(() => {
 	vi.useFakeTimers();
 	resetAway();
+	resetUnanswered();
 });
 
 afterEach(() => {
 	vi.useRealTimers();
 	resetAway();
+	resetUnanswered();
 });
 
 describe("a Slack gate nobody answers", () => {

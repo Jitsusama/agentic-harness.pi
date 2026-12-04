@@ -346,6 +346,7 @@ export async function showSinglePrompt(
 					? closer.verdict
 					: singleVerdict(config, result)),
 			...(dismiss.length > 0 ? { dismiss: AbortSignal.any(dismiss) } : {}),
+			...(closer?.shown ? { onShow: closer.shown } : {}),
 		},
 	);
 }

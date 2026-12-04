@@ -128,8 +128,10 @@ that taught it, is in [`docs/architecture.md`](./docs/architecture.md).
   the command itself.
 - Every guard declares its class and mode from the one catalogue,
   `lib/internal/guardian/guards.ts`. A refusal goes through
-  `refusalUnder` and a confirmation through `asksUnder`
-  (`lib/guardian/apply.ts`); never branch on a mode by hand.
+  `refusalUnder` and a confirmation through `approvalUnder`,
+  its panel shown by the approval's `asked`, which takes it back
+  when nobody answers (`lib/guardian/apply.ts`); never branch on
+  a mode by hand.
 - A workflow keeps its concerns in `state.ts`, `lifecycle.ts`,
   `enforce.ts`, `transitions.ts` and `index.ts`, merging
   neighbours that would be trivially small.

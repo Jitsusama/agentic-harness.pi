@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommitGuardian } from "../../../extensions/commit-guardian/review.ts";
 import { forgetRedirects } from "../../../lib/guardian/apply.ts";
 import {
@@ -9,6 +9,10 @@ import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
+import {
+	resetUnanswered,
+	TAKEN_BACK_AFTER_MS,
+} from "../../../lib/guardian/unanswered.ts";
 import {
 	declareGuards,
 	GUARDS,
@@ -52,6 +56,8 @@ async function review(
 }
 
 afterEach(() => {
+	vi.useRealTimers();
+	resetUnanswered();
 	provideVerificationCheck(undefined);
 	restoreSessionModes({});
 	setGuardReportSink(undefined);
@@ -144,6 +150,28 @@ describe("commit guardian review gate", () => {
 		);
 
 		expect(result).toMatchObject({ block: true });
+	});
+
+	it("makes no commit when nobody answers its panel in ten minutes, and says why", async () => {
+		vi.useFakeTimers();
+		declareGuards(GUARDS.commit);
+		setSessionMode(GUARDS.commit.name, "block");
+		const nobody = {
+			...fakeCtx(true),
+			ui: { setStatus: () => {}, custom: () => new Promise(() => {}) },
+		} as unknown as Ctx;
+
+		const reviewing = review(
+			"docs: clarify setup\n\nThis explains the steps.",
+			nobody,
+		);
+		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
+
+		const result = await reviewing;
+		expect(result).toMatchObject({ block: true });
+		expect((result as { reason: string }).reason).toContain(
+			"nobody answered its panel in ten minutes",
+		);
 	});
 
 	it("allows a clean commit headlessly without stalling", async () => {

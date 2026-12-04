@@ -147,11 +147,31 @@ An approval panel waits for you, and the session behind it does
 nothing else while it stands. A panel nobody answers in 10 minutes is
 taken back: its call is not made, and the agent is told nobody
 answered, to carry on with other work, and to make the call again
-only once you show you are here, as a line you type does. Any key
-you press in the panel starts the 10 minutes again, so one you are
-reading is never taken from under you. Saying you are away while a
-panel stands takes it back at once, and its call is held for your
-return like any other.
+only once you show you are here, as a line you type does. Saying you
+are away while a panel stands takes it back at once, and its call is
+held for your return like any other.
+
+The 10 minutes are counted for you, not for the panel:
+
+- They start when the panel has the screen. One that waits its turn
+  behind another approval panel hasn't been seen, and its wait there
+  counts for nothing.
+- Any key you press in the panel starts them again, and on a
+  terminal so does a key pressed anywhere in pi's window, so a panel
+  you are reading, or one docked above the editor you are typing in,
+  is never taken from under you.
+- Once one panel has gone unanswered, the session takes it that
+  nobody is there: a later call that would ask is refused at once,
+  without a panel, until you press a key in the window or type a
+  line. A session nobody sits at waits 10 minutes once, not once for
+  every call.
+
+What it doesn't do: a note half written in a panel is lost when the
+panel is taken back; the 10 minutes are not a setting; a panel taken
+back leaves nothing on your look list, only the guard's report in
+the conversation; and a panel waiting behind something that is not
+an approval, a question of `ask`'s for one, waits as long as that
+stands.
 
 Nothing is ever approved this way: a panel taken back is a call not
 made. It covers the panels a guard or a gate opens to ask before
@@ -234,9 +254,10 @@ so the agent is never told you are away after you returned.
   runs, neither follow the machine's absence nor start one. Hosted
   conversations follow it regardless of whether a viewer is attached.
 - An approval panel nobody answers is taken back after 10 minutes, as
-  above, but the session is not put away by it: the next call that
-  asks opens a panel again. Say you are leaving, or let the machine's
-  absence say it, for calls to be held without asking.
+  above, but the session is not put away by it: later calls that
+  would ask are refused, not held, and nothing is kept for your
+  return. Say you are leaving, or let the machine's absence say it,
+  for calls to be held.
 - A restart while away comes back away, with what was held, and the
   first thing you type shows you what waited.
 - A reload while a send-back is held for a move loses the look for

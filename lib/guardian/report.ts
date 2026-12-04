@@ -38,13 +38,15 @@ export const OVERRIDE_HINT =
  * - overridden: a redirect the agent made again unchanged, so it went ahead.
  * - fixed: the guard made the change itself and let it through.
  * - held: an approval kept for the person's return, since they are away.
+ * - unanswered: an approval nobody answered, refused and kept nowhere.
  */
 export type GuardReportKind =
 	| "shown"
 	| "waved"
 	| "overridden"
 	| "fixed"
-	| "held";
+	| "held"
+	| "unanswered";
 
 const REPORT_KINDS: readonly string[] = [
 	"shown",
@@ -52,6 +54,7 @@ const REPORT_KINDS: readonly string[] = [
 	"overridden",
 	"fixed",
 	"held",
+	"unanswered",
 ];
 
 /** One guard's report, as stored. */

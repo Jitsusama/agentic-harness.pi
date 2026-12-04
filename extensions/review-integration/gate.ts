@@ -240,8 +240,8 @@ export async function confirmBatch(
 			closer,
 		}),
 	);
-	if ("held" in asked)
-		return { ...abandoned(), rejected: every, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { ...abandoned(), rejected: every, redirect: asked.takenBack };
 	const answer = asked.answer;
 	if (!answer) return abandoned();
 
@@ -285,8 +285,8 @@ async function single(
 			closer,
 		}),
 	);
-	if ("held" in asked)
-		return { ...abandoned(), rejected: [0], redirect: asked.held };
+	if ("takenBack" in asked)
+		return { ...abandoned(), rejected: [0], redirect: asked.takenBack };
 	const decision = decisionOf(asked.answer);
 	return decision.approved
 		? { proceed: true, accepted: [0], rejected: [] }
@@ -360,7 +360,8 @@ export async function confirmWrite(
 			closer,
 		}),
 	);
-	if ("held" in asked) return { approved: false, redirect: asked.held };
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
 	const decision = decisionOf(asked.answer);
 	if (decision.approved || !decision.redirect) return decision;
 	return {

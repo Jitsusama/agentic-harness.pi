@@ -144,10 +144,10 @@ export function createProductionCloudGuardian(
 					closer,
 				}),
 			);
-			if ("held" in asked)
+			if ("takenBack" in asked)
 				return {
 					block: true,
-					reason: `${refusalLine(parsed)}\n${asked.held}`,
+					reason: `${refusalLine(parsed)}\n${asked.takenBack}`,
 				};
 			const result = asked.answer;
 			const context = `Original command:\n${parsed.command}`;

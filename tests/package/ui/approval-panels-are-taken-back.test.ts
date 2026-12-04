@@ -9,9 +9,11 @@
  * behaviour is tested where it lives and at one site of each family;
  * this keeps the sites nobody wrote a case for, and the next one added.
  *
- * The scan is narrow on purpose: in a file that asks a guard for an
- * approval, each prompt is opened inside an asker's callback and given
- * that callback's closer.
+ * The scan is narrow on purpose: in a file that makes an approval,
+ * shows a panel through an asker or asks a guard's mode by hand, each
+ * prompt is opened inside an asker's callback and given that callback's
+ * closer. A file that names none of those and opens a prompt for an
+ * approval is beyond it.
  */
 
 import { execFileSync } from "node:child_process";
@@ -22,7 +24,15 @@ import { describe, expect, it } from "vitest";
 /** Where the approval itself is made, which opens no panel. */
 const APPROVAL_HOME = "lib/guardian/apply.ts";
 
-/** Every tracked source that asks a guard for an approval. */
+/**
+ * What marks a file as asking for an approval: making one, showing a
+ * panel through an asker, or asking a guard's mode by hand, which
+ * gives no asker and so leaves its panel to wait for good.
+ */
+const ASKS =
+	/\b(?:approval(?:Under|Of)|unasked|askedUnguarded|asksUnder)\(|\.asked\(/;
+
+/** Every tracked source that asks for an approval. */
 function approvalSites(): { file: string; text: string }[] {
 	const listing = execFileSync(
 		"git",
@@ -36,7 +46,7 @@ function approvalSites(): { file: string; text: string }[] {
 			file,
 			text: readFileSync(join(process.cwd(), file), "utf8"),
 		}))
-		.filter(({ text }) => /\bapproval(?:Under|Of)\(/.test(text));
+		.filter(({ text }) => ASKS.test(text));
 }
 
 /** How many times `pattern` is found in `text`. */
@@ -46,7 +56,7 @@ function count(text: string, pattern: RegExp): number {
 
 describe("a panel that asks for an approval", () => {
 	it("finds the files that ask, so a passing scan means something", () => {
-		expect(approvalSites().length).toBeGreaterThan(6);
+		expect(approvalSites().length).toBeGreaterThan(10);
 	});
 
 	it("is opened through the approval's asker and given its closer", () => {

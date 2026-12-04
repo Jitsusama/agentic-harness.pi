@@ -707,6 +707,7 @@ export async function showTabbedPrompt(
 					: `${OUTCOME_GLYPH.cancelled} cancelled`;
 			},
 			...(config.closer ? { dismiss: config.closer.signal } : {}),
+			...(config.closer?.shown ? { onShow: config.closer.shown } : {}),
 		},
 	);
 }

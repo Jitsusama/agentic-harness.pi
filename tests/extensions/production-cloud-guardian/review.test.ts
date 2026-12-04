@@ -15,7 +15,10 @@ import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
-import { TAKEN_BACK_AFTER_MS } from "../../../lib/guardian/unanswered.ts";
+import {
+	resetUnanswered,
+	TAKEN_BACK_AFTER_MS,
+} from "../../../lib/guardian/unanswered.ts";
 import {
 	goAway,
 	heldCalls,
@@ -66,6 +69,7 @@ afterEach(() => {
 	recorded.length = 0;
 	setGuardReportSink(undefined);
 	resetAway();
+	resetUnanswered();
 	restoreSessionModes({});
 	clear();
 });

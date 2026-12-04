@@ -10,7 +10,6 @@
 export {
 	type Approval,
 	approvalUnder,
-	askedUnguarded,
 	asksUnder,
 	fenced,
 	forgetRedirects,
