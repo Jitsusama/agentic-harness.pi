@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	bashHere,
+	profileBash,
 	type ShellLook,
 	shellHere,
 	shellPathHere,
@@ -22,14 +23,14 @@ const BARE: ShellLook = {
 /** A cloud room: no /bin/bash, and bash in the system's profile. */
 const ROOM: ShellLook = {
 	...BARE,
-	system: () => "/nix/store/abc-bash/bin/bash",
+	system: () => "/run/current-system/sw/bin/bash",
 };
 
 describe("the bash handed to pi where it would ask `which`", () => {
 	// PATH holds folders a fenced command can write, and this shell is
 	// what lays the next command's fence (council 000014, F10).
 	it("is the system profile's, which only root can change, whatever PATH holds first", () => {
-		expect(bashHere(ROOM)).toBe("/nix/store/abc-bash/bin/bash");
+		expect(bashHere(ROOM)).toBe("/run/current-system/sw/bin/bash");
 	});
 
 	it("is the first on PATH this user may run, where the system's profile has none", () => {
@@ -71,11 +72,71 @@ describe("the bash handed to pi where it would ask `which`", () => {
 		expect(bashHere(look)).toBe("/a/link/../bin/bash");
 	});
 
-	it("is read off this machine: one found, exactly where it has no /bin/bash", () => {
+	// A machine with no bash at all finds none, and pi falls back to sh.
+	it("is read off this machine: none beside a /bin/bash, and what is found is there", () => {
 		const found = bashHere();
 
-		expect(found === undefined, "none found").toBe(existsSync("/bin/bash"));
-		expect(found ?? "/bin/bash").toMatch(/^\/.*\/bash$/u);
+		expect(
+			found === undefined || !existsSync("/bin/bash"),
+			"none found beside /bin/bash",
+		).toBe(true);
+		expect(existsSync(found ?? "/"), `${found} is there`).toBe(true);
+	});
+});
+
+describe("the system profile's bash", () => {
+	const FOLDERS = () => ["/etc/profiles/per-user/me/bin", "/run/sw/bin"];
+
+	// A session outlives switches of its system: the store path a link
+	// leads to at its start is collected, and the link follows (council
+	// 000017, F19, F27, F32).
+	it("is named by its link in the first folder holding one only root can change", () => {
+		const asked: string[] = [];
+
+		const found = profileBash(FOLDERS, (folder) => {
+			asked.push(folder);
+			return folder === "/run/sw/bin";
+		});
+
+		expect(found).toBe("/run/sw/bin/bash");
+		expect(asked).toEqual(["/etc/profiles/per-user/me/bin", "/run/sw/bin"]);
+	});
+
+	it("is none where no folder of the profile holds one", () => {
+		expect(profileBash(FOLDERS, () => false)).toBeUndefined();
+	});
+
+	// pi's own start names its shell as the session loads, where a throw
+	// would fail the load rather than one command (F20, F30, F33).
+	it.each<[string, () => readonly string[], (folder: string) => boolean]>([
+		[
+			"its folders",
+			() => {
+				throw new Error("no such user");
+			},
+			() => true,
+		],
+		[
+			"a folder",
+			FOLDERS,
+			() => {
+				throw new Error("EACCES");
+			},
+		],
+	])(
+		"is none, never a throw, where %s can't be read",
+		(_what, folders, sealed) => {
+			expect(profileBash(folders, sealed)).toBeUndefined();
+		},
+	);
+
+	it("is read off this machine as a link's own name, never the path it leads to", () => {
+		const found = profileBash();
+
+		expect(found ?? "/run/current-system/sw/bin/bash").toMatch(
+			/^\/(etc\/profiles\/per-user\/[^/]+|run\/current-system\/sw)\/bin\/bash$/u,
+		);
+		expect(existsSync(found ?? "/"), `${found} is there`).toBe(true);
 	});
 });
 

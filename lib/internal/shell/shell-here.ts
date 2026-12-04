@@ -16,6 +16,12 @@
  * none is PATH read, for the file `which` would find: the first
  * folder on it holding a bash this user may run.
  *
+ * The profile's bash is named by its link there, as `which` named it,
+ * never by the store path the link leads to: a session lives through
+ * switches of the system, and a path named once at its start is gone
+ * after the next collection, where the link follows the system
+ * (council 000017, F19, F27, F32).
+ *
  * Only where pi would ask: a shell the settings name, or a /bin/bash
  * that is there, is pi's to take as it always has. Where neither place
  * holds a bash, pi is left to look and to fall back to sh as it does.
@@ -24,7 +30,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { delimiter, isAbsolute } from "node:path";
 import { getShellConfig } from "@earendil-works/pi-coding-agent";
-import { systemProgram } from "../sandbox/system-program.ts";
+import { systemFolders, systemProgram } from "../sandbox/system-program.ts";
 
 /** Where pi looks for bash first, on every machine but Windows. */
 const BASH = "/bin/bash";
@@ -49,8 +55,27 @@ const HERE: ShellLook = {
 	runnable: (path) =>
 		allows(path, constants.X_OK) &&
 		statSync(path, { throwIfNoEntry: false })?.isFile() === true,
-	system: () => systemProgram("bash"),
+	system: () => profileBash(),
 };
+
+/**
+ * The bash in the first of the system profile's `folders` that holds
+ * one only root can change, by its name there; nothing where none
+ * does, or where the profile can't be read, when pi looks as it did.
+ */
+export function profileBash(
+	folders: () => readonly string[] = systemFolders,
+	sealed: (folder: string) => boolean = (folder) =>
+		systemProgram("bash", [folder]) !== undefined,
+): string | undefined {
+	try {
+		const folder = folders().find((one) => sealed(one));
+		return folder === undefined ? undefined : `${folder}/bash`;
+	} catch {
+		// A profile that can't be read holds no bash to take on trust.
+		return undefined;
+	}
+}
 
 /** Whether this user may reach `path` in the way `mode` says. */
 function allows(path: string, mode: number): boolean {
