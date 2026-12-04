@@ -155,51 +155,6 @@ describe("what a room may have a fetching program send above the project", () =>
 			],
 			"data for its address",
 		],
-		// A piece is read as if it opened the query too: curl makes
-		// nothing of the ones before it here (HBZALA's measure on
-		// curl 8.23).
-		[
-			[
-				"curl",
-				"-G",
-				"--data-urlencode",
-				"=",
-				"--json",
-				"%24httpMethod=DELETE",
-				`${RESOURCES}/projects/dev-x`,
-			],
-			"data for its address",
-		],
-		[
-			[
-				"curl",
-				"-G",
-				"--data-urlencode",
-				"=",
-				"--json",
-				"%24httpMe",
-				"--json",
-				"thod=DELETE",
-				`${RESOURCES}/projects/dev-x`,
-			],
-			"data for its address",
-		],
-		[
-			[
-				"curl",
-				"-G",
-				"--data-urlencode",
-				"@empty.txt",
-				"--data-urlencode",
-				"=",
-				"--json",
-				"_met",
-				"--json",
-				"hod=delete",
-				"https://example.com/x",
-			],
-			"data for its address",
-		],
 		// And a piece after an & with --json's after it.
 		[
 			[
@@ -253,6 +208,59 @@ describe("what a room may have a fetching program send above the project", () =>
 			expect(notAsked(call)?.why).toMatch(asks(call[0] ?? "", what));
 		},
 	);
+
+	// A piece is read as if it opened the query too: curl makes
+	// nothing of the ones before it in the first three (HBZALA's
+	// measure on curl 8.23). No rule knows what each option makes of
+	// its value, so the last is refused with them, and the words say
+	// when it asks: curl sends it `x_method=1`, which asks for nothing
+	// (the fifth round on #2808).
+	it.each([
+		[
+			["--data-urlencode", "=", "--json", "%24httpMethod=DELETE"],
+			"%24httpMethod=DELETE",
+		],
+		[
+			["--data-urlencode", "=", "--json", "%24httpMe", "--json", "thod=DELETE"],
+			"%24httpMe",
+		],
+		[
+			[
+				"--data-urlencode",
+				"@empty.txt",
+				"--data-urlencode",
+				"=",
+				"--json",
+				"_met",
+				"--json",
+				"hod=delete",
+			],
+			"_met",
+		],
+		[["-d", "x", "--json", "_method=1"], "_method=1"],
+	])(
+		"refuses curl -G %j, whose piece would ask if it led the data",
+		(data, led) => {
+			const call = ["curl", "-G", ...data, `${RESOURCES}/projects/dev-x`];
+			expect(notAsked(call)?.why).toBe(
+				`its command gives curl data for its address that asks for another method (${led}) where curl makes nothing of the data before it, which a server may go by whatever method is sent; a room's ask names its method where curl takes one, and asks for no other`,
+			);
+		},
+	);
+
+	// A refusal shows the piece the name asked for ends in, a word
+	// of the command's, and not the first letters of the join, which
+	// may hold none (the fifth round on #2808).
+	it.each([
+		[["-d", "a".repeat(80), "-d", "_method=delete"], "_method=delete"],
+		[["-d", "a=1&_met", "--json", "hod=delete"], "hod=delete"],
+		[["-d", "_method=delete", "-d", "b=2"], "_method=delete"],
+	])("says of curl -G %j the piece that asks", (data, piece) => {
+		const call = ["curl", "-G", ...data, "https://example.com/x"];
+		expect(notAsked(call)?.why).toBe(
+			`its command gives curl data for its address that asks for another method (${piece}), which a server may go by whatever method is sent; a room's ask names its method where curl takes one, and asks for no other`,
+		);
+	});
 
 	it.each([
 		[["curl", "-G", "-d", "@query.txt", FOLDER]],

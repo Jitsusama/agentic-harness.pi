@@ -287,7 +287,10 @@ function joined(data: readonly Given[]): string {
  * curl makes of the pieces before it may be nothing
  * (`--data-urlencode =`, or an empty file's), and then it does
  * (HBZALA's measure on #2808). No rule here knows what each option
- * makes of its value, so none is trusted to stand before another.
+ * makes of its value, so none is trusted to stand before another,
+ * and a name read this way alone is said to ask only where that is
+ * so (`-d x --json _method=1` sends `x_method=1`, which asks for
+ * nothing; the fifth round on #2808).
  */
 function runs(data: readonly Given[]): string[] {
 	return data.map((given, at) => {
@@ -436,22 +439,28 @@ function asksAnother(
 	if (filed !== undefined) {
 		return `data for its address read from a file (${said(taken(filed))}), which may ask for another method than the one sent`;
 	}
-	const asking = [joined(data), ...runs(data)].find((piece) =>
-		OVERRIDES_IN_DATA.test(unescaped(piece)),
-	);
-	if (asking !== undefined) return asked("data for its address", asking);
+	const asks = (text: string): boolean =>
+		OVERRIDES_IN_DATA.test(unescaped(text));
+	// Each is said by a piece of the command's own: the one the name
+	// asked for ends in, since the join's first letters may hold no
+	// word of it, or the one read as if it led.
+	const ends = asks(joined(data))
+		? data.find((_, at) => asks(joined(data.slice(0, at + 1))))
+		: undefined;
+	if (ends !== undefined) return asked("data for its address", taken(ends));
+	const read = runs(data);
+	const led = data.find((_, at) => asks(read[at] ?? ""));
+	if (led !== undefined) {
+		return `data for its address that asks for another method (${said(taken(led))}) where curl makes nothing of the data before it, which a server may go by whatever method is sent`;
+	}
 	// What `--data-urlencode` takes is sent encoded, and maybe with a
 	// first `=` dropped or as a file's content, so a `--json` piece
 	// added right after it finishes a name no reading here can make
 	// (`--data-urlencode =_method --json =delete`; the fourth round
-	// on #2808).
+	// on #2808). A later `--json` piece is refused with that one.
 	const after = data.find(
 		(given, at) =>
-			given.name === "--json" &&
-			data
-				.slice(0, at)
-				.filter((before) => before.name !== "--json")
-				.pop()?.name === "--data-urlencode",
+			given.name === "--json" && data[at - 1]?.name === "--data-urlencode",
 	);
 	return after === undefined
 		? undefined
@@ -609,9 +618,11 @@ export function sendsUnread(
 	if (tabbed !== undefined) {
 		return `its command gives ${program} a tab in an address (${said(tabbed)}), which a program may take out before it sends it, so the address sent may not be the one read; a room's ask writes an address with none`;
 	}
-	const spaced = addresses.find((address) => /^ | $/.test(address));
+	// One at its start is no https address, and is refused as none
+	// before this is asked (room-ask-reaches.ts).
+	const spaced = addresses.find((address) => address.endsWith(" "));
 	if (spaced !== undefined) {
-		return `its command gives ${program} a space at an end of an address (${said(spaced)}), which a program may take out before it sends it, so the address sent may not be the one read; a room's ask writes an address with none`;
+		return `its command gives ${program} a space at the end of an address (${said(spaced)}), which a program may take out before it sends it, so the address sent may not be the one read; a room's ask writes an address with none`;
 	}
 	const made = madeByCurl(program, call, addresses);
 	if (made !== undefined) {
@@ -619,7 +630,7 @@ export function sendsUnread(
 	}
 	const added = namedByAFile(program, call, addresses);
 	if (added !== undefined) {
-		return `its command has curl send a file to an address with no name at its end (${said(added)}), to which curl adds the file's name, an address the command doesn't show; a room's ask writes the address out whole`;
+		return `its command has curl send a file to an address with no name at its end (${said(added)}), to which curl may add the file's name, an address the command doesn't show; a room's ask writes the address out whole`;
 	}
 	const header = headerUnread(one, call, addresses);
 	if (header !== undefined) {

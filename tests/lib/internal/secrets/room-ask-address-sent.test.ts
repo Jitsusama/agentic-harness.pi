@@ -2,8 +2,8 @@
  * A session on another machine has a fetching program send to the
  * address its command shows, and no other: curl is given no list or
  * range to make addresses of and no file's name to add to one, no
- * program a tab or a space to take out of one, and curl no data it
- * joins into a name the command doesn't hold (the rounds on #2808
+ * program a tab to take out of one or a space off its end, and curl
+ * no data it joins into a name the command doesn't hold (the rounds on #2808
  * and HBZALA's measures on curl 8.23).
  */
 
@@ -76,10 +76,13 @@ describe("the address a room's fetching program sends to", () => {
 		// curl (HBZALA's measure).
 		[["curl", "-T", "a.txt", "https://example.com/up/x?/"]],
 		[["curl", "-T", "a.txt", "https://example.com/up/x#/"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/%2f"]],
+		[["curl", "-T", "a.txt", "https://example.com/up/x%2F"]],
 		[["curl", "-T", "a.txt", "https://example.com/up/.;"]],
 		// No file sent, so nothing added: none, or what curl is
 		// handed, or wget's -T, which is a time.
 		[["curl", "-X", "POST", "https://example.com/up/"]],
+		[["curl", "-T", "", "https://example.com/up/"]],
 		[["curl", "-T", "-", "https://example.com/up/"]],
 		[["curl", "-T", ".", "https://example.com/up/"]],
 		[["wget", ...NETRC, "-T", "5", "https://example.com/up/"]],
@@ -89,7 +92,15 @@ describe("the address a room's fetching program sends to", () => {
 
 	// curl adds the name of the file it sends to an address with no
 	// name at its end, so a name above can be the file's (the third
-	// round on #2808).
+	// round on #2808). Given several addresses it sends the file to
+	// one of them, so the words say it may.
+	it("refuses a file sent where one of two addresses ends in no name", () => {
+		const call = ["curl", "-T", "a.txt", "https://example.com/b", `${FOLDER}/`];
+		expect(notAsked(call)?.why).toBe(
+			`its command has curl send a file to an address with no name at its end (${FOLDER}/), to which curl may add the file's name, an address the command doesn't show; a room's ask writes the address out whole`,
+		);
+	});
+
 	it.each([
 		[["curl", "-X", "POST", "-T", "tagKeys", `${RESOURCES}/`]],
 		[["curl", "--upload-file", "a.txt", "https://example.com/up/"]],
@@ -108,23 +119,51 @@ describe("the address a room's fetching program sends to", () => {
 		[["curl", "-T", "tagKeys", `${RESOURCES}/projects/dev-x/.`]],
 	])("refuses %j, to whose address curl adds a file's name", (call) => {
 		expect(notAsked(call)?.why).toMatch(
-			/^its command has curl send a file to an address with no name at its end \(.*\), to which curl adds the file's name, an address the command doesn't show; a room's ask writes the address out whole$/s,
+			/^its command has curl send a file to an address with no name at its end \(.*\), to which curl may add the file's name, an address the command doesn't show; a room's ask writes the address out whole$/s,
 		);
 	});
 
-	// xh takes a tab out of an address, so two dots written around
-	// one are a way up that no rule reads (the third round on #2808).
+	// xh takes a space off an address's end as it does a tab, so the
+	// address sent is not the one read (HBZALA's measure on #2808).
 	it.each([
-		[["xh", "post", `${RESOURCES}/folders `, "--ignore-netrc"]],
-		[["http", "POST", `${RESOURCES}/folders\n`, "--ignore-netrc"]],
-	])("refuses %j, whose address ends in a space or a line's end", (call) => {
+		[["xh", "post"], `${RESOURCES}/folders `, ["--ignore-netrc"]],
+		[["curl", "-X", "POST"], `${FOLDER} `, []],
+	])(
+		"refuses %j %j, an address that ends in a space",
+		(call, address, last) => {
+			expect(notAsked([...call, address, ...last])?.why).toBe(
+				`its command gives ${call[0]} a space at the end of an address (${address}), which a program may take out before it sends it, so the address sent may not be the one read; a room's ask writes an address with none`,
+			);
+		},
+	);
+
+	// A space at its start makes it no https address, which is said
+	// before what a program would send is read.
+	it.each([
+		[["xh", "post", ` ${RESOURCES}/folders`, "--ignore-netrc"]],
+		[["curl", "-X", "POST", ` ${FOLDER}`]],
+		[["wget", ...NETRC, " https://example.com/a"]],
+	])("refuses %j, whose address starts with a space, as none", (call) => {
 		expect(notAsked(call)?.why).toMatch(
-			/^its command gives \w+ (?:a space at an end of|a line's end in) an address \(.*\), /s,
+			new RegExp(
+				`^its command has ${call[0]} reach  https://.*, and a room's ask reaches only an https address of a host named with a dot, none of them at home, written with its https://$`,
+			),
+		);
+	});
+
+	// What follows a line's end may be sent as a line of its own.
+	it("refuses an address that ends in a line's end", () => {
+		const address = `${RESOURCES}/folders\n`;
+		const call = ["http", "POST", address, "--ignore-netrc"];
+		expect(notAsked(call)?.why).toBe(
+			`its command gives http a line's end in an address (${address}), and what follows it may be sent as a line of its own, a header the command doesn't name; a room's ask writes an address on one line`,
 		);
 	});
 
 	// A --json piece right after what --data-urlencode encodes ends
-	// a name no reading can make (the fourth round on #2808).
+	// a name no reading can make (the fourth round on #2808). The
+	// last row is refused for its first --json, as every --json piece
+	// after it is.
 	it.each([
 		[["--data-urlencode", "=_method", "--json", "=delete"]],
 		[["--data-urlencode", "=%24httpMethod", "--json", "=DELETE"]],
@@ -132,8 +171,8 @@ describe("the address a room's fetching program sends to", () => {
 		[["--data-urlencode", "a=b", "--json", "x", "--json", "=1"]],
 	])("refuses curl -G %j, whose --json follows encoded data", (data) => {
 		const call = ["curl", "-G", ...data, "https://example.com/x"];
-		expect(notAsked(call)?.why).toMatch(
-			/^its command gives curl data for its address that --json adds right after what --data-urlencode encodes \(.*\), so the name the two make can't be read and may ask for another method; a room's ask names its method where curl takes one, and asks for no other$/s,
+		expect(notAsked(call)?.why).toBe(
+			`its command gives curl data for its address that --json adds right after what --data-urlencode encodes (${data[3]}), so the name the two make can't be read and may ask for another method; a room's ask names its method where curl takes one, and asks for no other`,
 		);
 	});
 
@@ -147,6 +186,8 @@ describe("the address a room's fetching program sends to", () => {
 		expect(notAsked(call)).toBeUndefined();
 	});
 
+	// xh takes a tab out of an address, so two dots written around
+	// one are a way up that no rule reads (the third round on #2808).
 	it.each([
 		[
 			[
