@@ -161,6 +161,7 @@ describe("the folder a start names", () => {
 				...asked(kitty),
 				machine: "room-1",
 				needs: [{ kind: "cloud" }],
+				sandbox: "fence",
 			},
 			toRoom.start,
 			shares,
@@ -182,7 +183,11 @@ describe("the folder a start names", () => {
 			ok: true,
 			started: { ...equilibrius.started, machine: room },
 		});
-		await spawnHeld({ ...asked(kitty), machine: room }, toRoom.start, shares);
+		await spawnHeld(
+			{ ...asked(kitty), machine: room, sandbox: "fence" },
+			toRoom.start,
+			shares,
+		);
 
 		expect(toRoom.asked[0]?.folder, "a room by its name").toBe(
 			"/world/src/core.nix",

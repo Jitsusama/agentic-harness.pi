@@ -373,19 +373,24 @@ describe("a spawn on another machine", () => {
 		expect(to).toEqual(["equilibrius"]);
 	});
 
-	// A cloud room runs a session nobody declared a fence for strict,
+	// A cloud room runs a command nobody declared a fence for strict,
 	// where it reaches only the folder it starts in and none of its
 	// repositories (5HJZ8Z's probes 3 and 4, 2 December). Spawn tells
 	// a start held elsewhere it runs unfenced, whatever was declared,
 	// since nothing here is sure the fence holds there; the sandbox it
-	// hands on is what a room keeps.
+	// hands on is what a room keeps. A pi nobody declared a fence for is
+	// refused before this (spawn-room.test.ts), so only a command of the
+	// caller's own is told.
 	it("says a cloud start nobody declared a fence for runs strict there, and how to declare one", async () => {
 		const kitty = fakeDriver("kitty");
 		const outcome = await spawnHeld(
-			spawnOn("equilibrius", kitty, {
-				needs: [{ kind: "cloud" }],
-				fence: UNFENCED,
-			}),
+			{
+				...spawnOn("equilibrius", kitty, {
+					needs: [{ kind: "cloud" }],
+					fence: UNFENCED,
+				}),
+				command: "nix flake check",
+			},
 			node().start,
 			sharing().share,
 		);

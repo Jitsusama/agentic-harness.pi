@@ -40,9 +40,10 @@ import { hostname } from "node:os";
 import { join, posix, relative, resolve } from "node:path";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
-import type {
-	DeclaredFence,
-	FenceDeclaration,
+import {
+	type DeclaredFence,
+	FENCE_TESTS,
+	type FenceDeclaration,
 } from "../../../lib/internal/fence/fence-declaration.ts";
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
 import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
@@ -372,6 +373,70 @@ const shareByMycelium: ShareQuest = shareThrough(
 	spawnExec({ timeoutMs: SHARE_PATIENCE_MS }),
 );
 
+/**
+ * How a spawn makes the folder a lane works in on a cloud room, before
+ * its start names it: a room's node takes a folder a start names only
+ * where it is one there already.
+ */
+export type MakeRoomFolder = (
+	machine: string,
+	folder: string,
+) => Promise<{ readonly ok: true } | { readonly ok: false; reason: string }>;
+
+/** How long making a lane's folder may take before the spawn goes on without. */
+const MAKE_PATIENCE_MS = 60_000;
+
+/** The most characters quoted of why a lane's folder couldn't be made. */
+const MOST_MAKE_SAID = 200;
+
+/** The shell a room's run names by its path, as every room's system has it. */
+const ROOM_SHELL = "/run/current-system/sw/bin/bash";
+
+/**
+ * What makes the folder named as `$0` and says so: a folder already
+ * there counts only when it is a real one the run's own account owns, as
+ * a start asked again under its kept name finds the one it made.
+ */
+const MAKES_FOLDER =
+	'mkdir -- "$0" 2>/dev/null; [ -d "$0" ] && [ ! -L "$0" ] && [ -O "$0" ] && echo "folder-ready $0"';
+
+/**
+ * Makes `folder` on `machine` through a mycelium run begun in the
+ * room's trees, as start-world makes a lane's (PUR3W9 [237c8138]): the
+ * run lands as the room's worker, so the folder is the worker's, which
+ * the node's own account can enter and the lane can write.
+ */
+export function makeFolderThrough(exec: Exec): MakeRoomFolder {
+	return async (machine, folder) => {
+		const { code, stdout, stderr } = await exec("mycelium", [
+			"run",
+			"--need",
+			`machine=${machine}`,
+			"--folder",
+			ROOM_TREES,
+			"--",
+			ROOM_SHELL,
+			"-c",
+			MAKES_FOLDER,
+			folder,
+		]);
+		const ready = stdout
+			.split("\n")
+			.some((line) => line.trim() === `folder-ready ${folder}`);
+		if (code === 0 && ready) return { ok: true };
+		const said =
+			shownLines(stderr, MOST_MAKE_SAID) || shownLines(stdout, MOST_MAKE_SAID);
+		return {
+			ok: false,
+			reason: said || `mycelium run exited ${code} and said ${NOTHING_SHOWN}`,
+		};
+	};
+}
+
+const makeFolderByMycelium: MakeRoomFolder = makeFolderThrough(
+	spawnExec({ timeoutMs: MAKE_PATIENCE_MS }),
+);
+
 /** What a spawn may reopen, and what it tells the node because of it. */
 export interface Reopening<R> {
 	/** It resumes here, so the node is not asked. */
@@ -655,6 +720,12 @@ const ROOM_FOLDERS = `${ROOM_ROOT}/`;
 /** Where a room keeps each repository's own checkout, by its name. */
 const ROOM_CHECKOUTS = "/world/src";
 
+/**
+ * Where a room keeps each lane's own folder, the room's worker's, which
+ * the node's account can enter though it can't enter the worker's home.
+ */
+const ROOM_TREES = "/world/trees";
+
 /** Where repositories are checked out under a home here. */
 const HOME_CHECKOUTS = "src";
 
@@ -736,6 +807,64 @@ export function roomFolderFor(
 }
 
 /**
+ * The folder a lane started on a room works in, under the room's trees,
+ * named as start-world names one: its quest's short id, the minute and
+ * second its start was named (month to second, UTC), and the last eight
+ * characters of that name. `once` is the start's own name, a session's
+ * kind of id, so a start asked again under its kept name names the same
+ * folder. Only lowercase letters, digits and hyphens reach the name.
+ */
+export function roomLaneFor(questId: string, once: string): string {
+	const plain = (word: string) => word.toLowerCase().replace(/[^a-z0-9]/g, "");
+	const hex = once.replace(/-/g, "");
+	const at = new Date(Number.parseInt(hex.slice(0, 12), 16));
+	const two = (n: number) => String(n).padStart(2, "0");
+	const stamp = Number.isNaN(at.getTime())
+		? ""
+		: [
+				at.getUTCMonth() + 1,
+				at.getUTCDate(),
+				at.getUTCHours(),
+				at.getUTCMinutes(),
+				at.getUTCSeconds(),
+			]
+				.map(two)
+				.join("");
+	const parts = [
+		plain(questId.split("-").pop() ?? ""),
+		stamp,
+		plain(hex.slice(-8)),
+	].filter((part) => part !== "");
+	return `${ROOM_TREES}/${parts.join("-") || "lane"}`;
+}
+
+/** Whether `folder` is one a room holds: its root, or a path beneath it. */
+function isRoomFolder(folder: string | undefined): folder is string {
+	return (
+		folder !== undefined &&
+		(folder === ROOM_ROOT || folder.startsWith(ROOM_FOLDERS))
+	);
+}
+
+/**
+ * Why a pi a spawn would start on a cloud room is refused here, before
+ * its node is asked: a room starts a session at fence and refuses any
+ * other as it begins, with exit 64, after its start already answered as
+ * started, so on 4 December two starts nobody declared a fence for
+ * ended unseen (WCJQSG [db847c30]). Nothing is declared for it, since
+ * the fence is a claim about the work only its spawner can make
+ * (ISXEG8's tests). None for a spawn handed the fence, and none for a
+ * command of the caller's own, which the room runs as a command, not as
+ * a session of its own.
+ */
+function roomRefuses(asked: HeldSpawn): string | undefined {
+	if (asked.sandbox === "fence" || !startsPi(asked.command)) return undefined;
+	const lacks =
+		asked.sandbox === "strict" ? "is strict" : "has no fence declared";
+	return `Nothing was started: ${asked.machine} is a cloud room, which starts a session at fence and refuses any other the moment it begins, though its start still answers as started, and this one ${lacks}. Declare fence: "fence" on the spawn, or on its quest with need-add. ${FENCE_TESTS} Work that fails either test starts on optimus: name no cloud need and no room.`;
+}
+
+/**
  * The folder a start names for `machine`: this machine's own folder as
  * it is, or for another the folder's place within home, since that
  * machine's home is elsewhere (/home/joel here is /Users/joel on a
@@ -804,13 +933,30 @@ export async function spawnHeld(
 	start: StartOnNode = askTheNode,
 	share: ShareQuest = shareByMycelium,
 	names: StartNames = namesHere,
+	makeFolder: MakeRoomFolder = makeFolderByMycelium,
 ): Promise<HeldSpawnOutcome> {
 	const here = isThisMachine(asked.machine);
-	const folder =
-		(startsOnRoom(asked) && !here
-			? roomFolderFor(asked.cwd, asked.home)
-			: undefined) ?? folderFor(asked.cwd, asked.home, here);
-	const where = folder ?? "its home";
+	const onRoom = startsOnRoom(asked) && !here;
+	if (onRoom) {
+		const refusal = roomRefuses(asked);
+		if (refusal !== undefined) return { ok: false, refusal };
+	}
+	const asks =
+		(onRoom ? roomFolderFor(asked.cwd, asked.home) : undefined) ??
+		folderFor(asked.cwd, asked.home, here);
+	// A room's node runs as its own account, which can't enter the
+	// worker's home, where a start naming no folder of the room's begins:
+	// its holder ended there with "Permission denied" before the room's
+	// level check or pi (PUR3W9 [682afd64], from a room's journal on
+	// 4 December). So a start on a room names a folder the room holds: the
+	// one it asks for where that is the room's, else, for a pi, a lane's
+	// folder of its own made under the room's trees, and for any other
+	// command the trees themselves.
+	const makes = onRoom && !isRoomFolder(asks) && startsPi(asked.command);
+	const begins = onRoom && !isRoomFolder(asks) ? ROOM_TREES : asks;
+	const where = makes
+		? `a folder of its own made under ${ROOM_TREES}`
+		: (begins ?? "its home");
 	const window = here;
 	if (asked.options.dryRun) {
 		const sharing = here
@@ -825,7 +971,7 @@ export async function spawnHeld(
 					machine: asked.machine,
 					needs: asked.needs.map(needWords),
 					fence: asked.fence ?? null,
-					folder: folder ?? null,
+					folder: begins ?? null,
 					command: asked.command,
 				},
 			};
@@ -842,7 +988,7 @@ export async function spawnHeld(
 				machine: asked.machine,
 				needs: asked.needs.map(needWords),
 				fence: asked.fence ?? null,
-				folder: folder ?? null,
+				folder: begins ?? null,
 				command: asked.command,
 				plan: planned.plan,
 			},
@@ -856,25 +1002,28 @@ export async function spawnHeld(
 	const unshared = shared.ok
 		? ""
 		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait to give it one.`;
-	const words = (command: string) =>
+	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
 			command,
 			asked.questId,
 			asked.firstWords,
-			here ? undefined : asked.firstText,
+			here ? undefined : firstText,
 			asked.sandbox,
 			here ? asked.stage : undefined,
 		);
 	// Told apart from an earlier start by its command before the session is
 	// named, since the name it is given is that start's when it is a re-ask.
-	const starting = {
+	// A lane's own folder is named after the start, so the start is told
+	// apart by the trees it is made under, and asked again it names the
+	// folder it made.
+	const alike = {
 		machine: asked.machine,
 		needs: asked.needs,
 		...(asked.fence ? { fence: asked.fence } : {}),
-		...(folder !== undefined ? { folder } : {}),
+		...(begins !== undefined ? { folder: begins } : {}),
 		command: words(asked.command),
 	};
-	const once = names.nameFor(starting);
+	const once = names.nameFor(alike);
 	const reused = names.reused(once);
 	const namedCommand = asked.namesSession?.(once);
 	const named =
@@ -901,9 +1050,29 @@ export async function spawnHeld(
 			mayStillStart: true,
 		};
 	}
+	// The lane's folder is made once the start is sure to be asked. One
+	// that can't be made leaves the start in the room's trees, which the
+	// node's account can enter too, and the lane told to make its own.
+	const lane = makes ? roomLaneFor(asked.questId, once) : undefined;
+	const made =
+		lane === undefined ? undefined : await makeFolder(asked.machine, lane);
+	const unmade =
+		lane === undefined || made === undefined || made.ok
+			? ""
+			: ` Its folder ${lane} couldn't be made there (${made.reason}), so it begins in ${ROOM_TREES} and is told to make its own.`;
+	const folder = lane !== undefined && unmade === "" ? lane : begins;
+	const told =
+		unmade === "" || asked.firstText === undefined
+			? asked.firstText
+			: `${asked.firstText}\n\nNo folder of your own could be made on this room before you started. As your first act make one under ${ROOM_TREES} (mkdir ${lane}), work only in it, and name it in your hello.`;
+	const starting = {
+		...alike,
+		...(folder !== undefined ? { folder } : {}),
+		command: words(asked.command, told),
+	};
 	const answer = await start({
 		...starting,
-		...(named ? { command: words(named.command) } : {}),
+		...(named ? { command: words(named.command, told) } : {}),
 		once,
 	});
 	names.heard(once, answer);
@@ -944,10 +1113,10 @@ export async function spawnHeld(
 	return outcome.ok
 		? {
 				...outcome,
-				message: `${outcome.message}${unshared}`,
+				message: `${outcome.message}${unmade}${unshared}`,
 				...(named ? { named } : {}),
 			}
-		: { ...outcome, refusal: `${outcome.refusal}${unshared}` };
+		: { ...outcome, refusal: `${outcome.refusal}${unmade}${unshared}` };
 }
 
 /**
@@ -973,7 +1142,8 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 }
 
 /**
- * What a cloud start nobody declared a fence for should know: its room
+ * What a cloud start of a command nobody declared a fence for should
+ * know, a pi being refused before it (`roomRefuses`): its room
  * runs it strict, where its commands reach no repository, as the
  * fence's own guard refuses one whose git folder it can't keep
  * read-only. Nothing is declared for it, since the fence is a claim

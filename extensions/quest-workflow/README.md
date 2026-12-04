@@ -429,6 +429,20 @@ shipped and tested.
   other is left to the fence's stage. `fence` is right only
   when the work needs none of optimus's own credentials and
   reads no stranger's text.
+- **A pi on a cloud room**: a room starts a session at fence
+  and refuses any other as it begins, after its start answered
+  as started, so a pi that would start on one (a `cloud` need,
+  or a machine a provider named) with no fence declared, or
+  strict, is refused here before its node is asked, naming
+  `fence: "fence"` and the two tests. A command of the
+  caller's own starts as before. The room's node can't enter
+  its worker's home, so the start names a folder the room
+  holds: the repository's checkout for work in one, a room's
+  folder the spawn named, or else a folder of the lane's own
+  under `/world/trees`, made first through `mycelium run` and
+  named for the quest and the start. One that can't be made
+  leaves the start in `/world/trees`, said in the answer, and
+  the lane is told to make its own.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what
