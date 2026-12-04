@@ -217,8 +217,9 @@ export type StartAnswer =
 			readonly ok: false;
 			readonly reason: string;
 			/**
-			 * The node took the ask and answered nothing in time, so the
-			 * start may still land, and asking again under its name joins it.
+			 * The node took the ask and answered nothing in time, or sent it
+			 * on to a machine that answered it nothing, so the start may still
+			 * land, and asking again under its name joins it.
 			 */
 			readonly mayLand?: true;
 			/**
@@ -308,6 +309,20 @@ export function unreadAnswer(text: string): StartAnswer {
 	};
 }
 
+/**
+ * What a node says of a start it sent on to another machine that took
+ * it and answered nothing: its link dropped, or its time ran out
+ * (mycelium's src/link/starts.rs, `unanswered`). The node says both as
+ * a refusal, though the start may have landed there, and it keeps the
+ * start's name so an ask under it joins that start. On 4 December two
+ * starts on a room were answered "the link dropped before it answered",
+ * read here as nothing started, asked again, and four pis ran.
+ */
+const SENT_UNANSWERED = [
+	/\bdropped before it answered\b/,
+	/\bdidn't answer within\b/,
+];
+
 /** A start's answer read: started, or the node's reason it didn't. */
 export function startedFrom(line: string): StartAnswer {
 	let reply: unknown;
@@ -316,8 +331,12 @@ export function startedFrom(line: string): StartAnswer {
 	} catch {
 		// Fall through to the answer this reader can't read.
 	}
-	if (isRecord(reply) && typeof reply.Err === "string") {
-		const reason = shownLines(reply.Err, MOST_REASON);
+	const refused = isRecord(reply) ? reply.Err : undefined;
+	if (typeof refused === "string") {
+		const reason = shownLines(refused, MOST_REASON);
+		if (SENT_UNANSWERED.some((said) => said.test(refused))) {
+			return { ok: false, reason, mayLand: true };
+		}
 		return {
 			ok: false,
 			reason: reason || `the node refused and said ${NOTHING_SHOWN}`,

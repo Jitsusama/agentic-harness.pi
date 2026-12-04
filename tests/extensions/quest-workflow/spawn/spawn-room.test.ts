@@ -21,7 +21,7 @@ import {
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
 import type { DeclaredFence } from "../../../../lib/internal/fence/fence-declaration.ts";
 import { FIRST_TEXT_VARIABLE } from "../../../../lib/internal/quest/sessions/first-words.ts";
-import type { NodeStart } from "../../../../lib/mesh/node.ts";
+import { type NodeStart, startedFrom } from "../../../../lib/mesh/node.ts";
 import type { Need } from "../../../../lib/mesh/placement.ts";
 import { fakeDriver } from "../../../lib/terminal/fakes.ts";
 
@@ -174,6 +174,32 @@ describe("the level a pi starts at on a cloud room", () => {
 		expect(outcome.ok && outcome.message).toContain(
 			"A cloud room starts every session at its own fence level, this one too, though nobody declared it. Work that reads a stranger's text or holds credentials starts on optimus instead",
 		);
+	});
+
+	// Three spawns naming their room on 4 December were told nothing of
+	// the level they started at: the sentence waited on a cloud need.
+	it("says the room's fence level of a room named as the machine, with no cloud need", async () => {
+		const outcome = await spawnHeld(
+			lane({ needs: [] }),
+			room().start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		expect(outcome.ok && outcome.message).toContain(
+			"A cloud room starts every session at its own fence level, this one too, though nobody declared it.",
+		);
+	});
+
+	it("says nothing of the room's level to a spawn that declared fence", async () => {
+		const outcome = await spawnHeld(
+			lane({ needs: [], sandbox: "fence" }),
+			room().start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		expect(outcome.ok && outcome.message).not.toContain("its own fence level");
 	});
 
 	// Council 000002 on #2809, F1: a reopen is handed no fence whatever
@@ -470,6 +496,40 @@ describe("the folder a lane begins in on a cloud room", () => {
 		expect(folders[0]).toMatch(/^\/world\/trees\/85pkb2-\d{10}-[0-9a-f]{8}$/);
 		expect(folders[1], "the folder the first ask made").toBe(folders[0]);
 		expect(made.map(([, folder]) => folder)).toEqual(folders);
+	});
+
+	// Optimus's node answered two starts on a room so on 4 December; each
+	// had landed, was read as nothing started and asked afresh, and four
+	// pis ran where two were meant.
+	it("is asked under the same name after its link dropped before the room answered", async () => {
+		const names = startNames();
+		const asked: NodeStart[] = [];
+		const dropped: StartOnNode = async (one) => {
+			asked.push(one);
+			return startedFrom(
+				JSON.stringify({
+					Err: `the link to ${ROOM} dropped before it answered`,
+				}),
+			);
+		};
+		const asking = lane({ sandbox: "fence" });
+		const first = await spawnHeld(
+			asking,
+			dropped,
+			sharing().share,
+			names,
+			making().make,
+		);
+		expect(first).toMatchObject({ ok: false, mayStillStart: true });
+		expect(!first.ok && first.refusal).toContain(
+			`No answer came from ${ROOM}'s start: the link to ${ROOM} dropped before it answered. It may still start there`,
+		);
+		expect(!first.ok && first.refusal).not.toContain("Nothing was started");
+		await spawnHeld(asking, dropped, sharing().share, names, making().make);
+		expect(asked[1]?.once, "the name the first ask went under").toBe(
+			asked[0]?.once,
+		);
+		expect(asked[1]?.folder, "and its folder").toBe(asked[0]?.folder);
 	});
 
 	it("is another folder for another start of the same quest", async () => {
