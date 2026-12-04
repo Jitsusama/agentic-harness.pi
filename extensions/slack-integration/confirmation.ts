@@ -26,6 +26,7 @@ import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { frameTitle } from "../../lib/ui/frame.ts";
 import { promptSingle, promptTabbed } from "../../lib/ui/panel.ts";
 import { formatRedirectReason } from "../../lib/ui/redirect.ts";
+import { wordWrap } from "../../lib/ui/text-layout.ts";
 import type { KeyAction, PromptResult } from "../../lib/ui/types.ts";
 
 /** File metadata for the upload confirmation gate. */
@@ -547,13 +548,12 @@ export async function confirmGatewayWrite(
 	const asked = await gate.asked((closer) =>
 		promptSingle(ctx, {
 			closer,
-			content: (theme) => [
+			content: (theme, width) => [
 				` ${frameTitle(theme, `Run ${tool}`)}`,
 				"",
 				` ${theme.fg("muted", "Through:")} the tool gateway, in your name`,
-				...Object.entries(args).map(
-					([key, value]) =>
-						` ${theme.fg("muted", `${key}:`)} ${typeof value === "string" ? value : JSON.stringify(value)}`,
+				...Object.entries(args).flatMap(([key, value]) =>
+					fieldLines(key, value, width, (label) => theme.fg("muted", label)),
 				),
 			],
 			actions: REJECT_ACTION,
@@ -564,6 +564,43 @@ export async function confirmGatewayWrite(
 	const result = asked.answer;
 
 	return answered(result, context, true);
+}
+
+/**
+ * Marks a terminal acts on rather than draws: control characters, the
+ * marks that turn text's direction, and the separators some terminals
+ * take for a line's end. The line feed is among them and is kept.
+ */
+const NOT_DRAWN = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu;
+
+/** The narrowest a field is wrapped to, on a panel too narrow to say. */
+const NARROWEST = 8;
+
+/**
+ * One field of a gateway write as the lines that show all of it, so a
+ * yes is to the whole: wrapped to `width`, where a line left whole is
+ * cut at the panel's edge, with each mark a terminal acts on written
+ * as its escape. A line after the first is set in, so text that holds
+ * a line feed can't pass its next line off as another field.
+ */
+export function fieldLines(
+	key: string,
+	value: unknown,
+	width: number,
+	label: (text: string) => string = (text) => text,
+): string[] {
+	const held = typeof value === "string" ? value : JSON.stringify(value);
+	const plain = `${key}: ${held}`.replace(NOT_DRAWN, (mark) =>
+		mark === "\n"
+			? mark
+			: `\\u${mark.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
+	const [first = "", ...rest] = wordWrap(plain, Math.max(NARROWEST, width - 4));
+	const named = `${key}:`;
+	const opening = first.startsWith(named)
+		? `${label(named)}${first.slice(named.length)}`
+		: first;
+	return [` ${opening}`, ...rest.map((line) => `   ${line}`)];
 }
 
 /**

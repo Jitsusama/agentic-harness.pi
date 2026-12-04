@@ -45,6 +45,9 @@ const MCP_PREFIX = "mcp__tool_gateway__";
 /** How many helpers deep a call is read. */
 const DEEPEST = 4;
 
+/** How many readings of one call are followed, a helper's or a tool's. */
+const MOST_READINGS = 64;
+
 /** What a helper past {@link DEEPEST} is taken to run: unread, so a write. */
 const UNREAD = "slack_call_nested_too_deep_to_read";
 
@@ -59,7 +62,7 @@ const SAYS_WHAT = new Set(["tool_name", "name", "arguments"]);
  * be read: nobody is asked, since a yes would be to what wasn't shown.
  */
 const CANT_BE_READ =
-	"wasn't run, and nobody was asked: it goes through the tool gateway, where it may write to Slack, and what it would send can't be read here, so it can't be shown to the person. Its arguments are text that is no JSON record, write a key twice, give a field both beside the tool's name and in arguments, spell tool_name, name or arguments in another case, name two Slack tools, or sit under more helpers than are read. Send it again as the tool itself, or through one helper that names it once, with the arguments as a record that writes each key once.";
+	"wasn't run, and nobody was asked: it goes through the tool gateway, where it may write to Slack, and what it would send can't be read one way here, so it can't be shown to the person. Send it again as the tool itself, or through one helper that names it once, as tool_name, with every field of the tool in arguments and none beside the name, as a record that writes each key once.";
 
 /** Gateway Slack tools that read, by how their names begin. */
 const READS = /^slack_(read_|search_|find_|who_am_i$)/;
@@ -129,11 +132,17 @@ function keysHeld(value: unknown): number {
 }
 
 /**
- * A name as a reader that folds case takes it: through upper case
- * first, so the long s and the Kelvin sign fold to their letters too.
+ * A name as a reader that trims it and folds case takes it: through
+ * upper case first, so the long s and the Kelvin sign fold to their
+ * letters too.
  */
 function folded(name: string): string {
-	return name.toUpperCase().toLowerCase();
+	return name.trim().toUpperCase().toLowerCase();
+}
+
+/** Whether a gateway tool, by its folded name, writes to Slack. */
+function writesToSlack(tool: string): boolean {
+	return tool.startsWith("slack_") && !READS.test(tool) && !DRAFTS.has(tool);
 }
 
 /**
@@ -147,37 +156,34 @@ function spelledAnotherWay(fields: Record<string, unknown>): string[] {
 	);
 }
 
-/** Whether a value names a helper or a Slack tool, in whatever case. */
+/**
+ * Whether a value names a helper or a Slack tool that writes, in
+ * whatever case and with pi's MCP prefix or without.
+ */
 function namesWhatMayWrite(value: unknown): boolean {
 	if (typeof value !== "string") return false;
-	const name = folded(value);
-	return name.startsWith("slack_") || RUN_TOOLS.has(name);
+	let name = folded(value);
+	while (name.startsWith(MCP_PREFIX)) name = name.slice(MCP_PREFIX.length);
+	return writesToSlack(name) || RUN_TOOLS.has(name);
 }
 
-/** Handed on where a field is given two ways: read as no record. */
-const SAID_TWICE = Symbol("a field given twice");
-
 /**
- * What a helper hands the tool it runs, named by the field `by`. pi's
- * own (lib/mcp/surface/helpers.ts) hands on every field beside its
- * tool's name with `arguments` laid over them; whether the gateway's
- * hands on more than `arguments` isn't known here. So a tool is read
- * with both: whatever `arguments` alone would run, they run too, and
- * they are the most the person could be shown of what is sent. A
- * field given both ways with two values can't be shown as one, so
- * such input is read as no record.
+ * Each thing a helper may hand the tool it runs, named by the field
+ * `by`. pi's own (lib/mcp/surface/helpers.ts) hands on every field
+ * beside its tool's name with `arguments` laid over them; whether the
+ * gateway's hands on more than `arguments` isn't known here. So where
+ * fields stand beside the name, the tool is read each way a helper
+ * could hand them on: `arguments` alone, the fields beside with
+ * `arguments` laid over, and `arguments` with the fields beside laid
+ * over. Arguments that are no record are handed on as they are, to be
+ * read by nobody.
  */
-function handedOn(fields: Record<string, unknown>, by: string): unknown {
+function handedOn(fields: Record<string, unknown>, by: string): unknown[] {
 	const { [by]: _named, arguments: given, ...beside } = fields;
-	if (Object.keys(beside).length === 0) return given;
+	if (Object.keys(beside).length === 0) return [given];
 	const over = recordOf(given);
-	if (over === undefined) return given;
-	const twice = Object.keys(over).some(
-		(key) =>
-			key in beside &&
-			JSON.stringify(beside[key]) !== JSON.stringify(over[key]),
-	);
-	return twice ? SAID_TWICE : { ...beside, ...over };
+	if (over === undefined) return [given];
+	return [over, { ...beside, ...over }, { ...over, ...beside }];
 }
 
 /** A gateway tool a call may run, and with what. */
@@ -197,37 +203,42 @@ interface GatewayCall {
 
 /**
  * Every gateway tool a call may run, each by its name folded, as a
- * reader that folds case would take it. pi's MCP prefix comes off
- * first, so a helper reached on that road is read as a helper. The
- * helper takes its tool as `tool_name`; `name` is read too, and both
- * where a call gives both, since which of them the gateway runs is
- * its to say. A helper asked to run a helper is read through, by what
- * a helper hands on ({@link handedOn}), and one too deep to read
+ * reader that folds case would take it, and each way it may be read.
+ * pi's MCP prefix comes off first, so a helper reached on that road is
+ * read as a helper. The helper takes its tool as `tool_name`; `name`
+ * is read too, and both where a call gives both, since which of them
+ * the gateway runs is its to say. A helper asked to run a helper is
+ * read through, by each thing a helper may hand on ({@link handedOn}),
+ * and one too deep to read, or read more ways than are followed,
  * counts as a write. A helper whose input is given and can't be read
  * as a record counts as a write, since another reader may read it; so
  * does one that spells a naming field another way to name a helper or
- * a Slack tool, and what a helper runs is unread where `arguments` is
- * spelled another way beside it. One that is read and names no tool
- * runs nothing, and the gateway says so.
+ * a Slack tool that writes, and what a helper runs is unread where
+ * `arguments` is spelled another way beside it. One that is read and
+ * names no tool runs nothing, and the gateway says so.
  */
 function gatewayCalls(
 	toolName: string,
 	input: unknown,
 	mcp = false,
 	depth = 0,
+	readings = { left: MOST_READINGS },
 ): GatewayCall[] {
-	if (toolName.startsWith(MCP_PREFIX)) {
-		const rest = toolName.slice(MCP_PREFIX.length);
-		return gatewayCalls(rest, input, true, depth);
+	const whole = folded(toolName);
+	if (whole.startsWith(MCP_PREFIX)) {
+		const rest = whole.slice(MCP_PREFIX.length);
+		return gatewayCalls(rest, input, true, depth, readings);
 	}
-	const tool = folded(toolName);
+	const tool = whole;
 	const fields = recordOf(input);
 	const found = { mcp, nested: depth > 1 };
-	if (!RUN_TOOLS.has(tool)) {
-		const unread = fields === undefined;
-		return [{ tool, args: fields ?? {}, unread, ...found }];
-	}
 	const unread = { args: {}, unread: true, ...found };
+	readings.left -= 1;
+	if (readings.left < 0) return [{ tool: GARBLED, ...unread }];
+	if (!RUN_TOOLS.has(tool)) {
+		const garbled = fields === undefined;
+		return [{ tool, args: fields ?? {}, unread: garbled, ...found }];
+	}
 	if (depth >= DEEPEST) return [{ tool: UNREAD, ...unread }];
 	if (fields === undefined) return [{ tool: GARBLED, ...unread }];
 	const odd = spelledAnotherWay(fields);
@@ -243,36 +254,39 @@ function gatewayCalls(
 	if (named.some((key) => namesWhatMayWrite(fields[key])) || (given && handsOn))
 		return [{ tool: GARBLED, ...unread }];
 	const calls = runs.flatMap(({ by, name }) =>
-		gatewayCalls(name, handedOn(fields, by), mcp, depth + 1),
+		handedOn(fields, by).flatMap((handed) =>
+			gatewayCalls(name, handed, mcp, depth + 1, readings),
+		),
 	);
 	return given ? calls.map((call) => ({ ...call, unread: true })) : calls;
+}
+
+/** A write as one text, the same for the same tool and fields. */
+function said({ tool, args }: GatewayCall): string {
+	const fields = Object.entries(args).sort(([a], [b]) => (a < b ? -1 : 1));
+	return JSON.stringify([tool, fields]);
 }
 
 /**
  * The Slack write among what a call may run, or undefined when none
  * is: one that couldn't be read before any that could, since it is
- * the one nobody can be asked about. Where a call reads as the same
- * write more than one way, it is the reading with the most fields,
- * which holds the others'; where the readings name two tools, nobody
- * can be shown which is sent, so it is unread.
+ * the one nobody can be asked about. A call is shown only where every
+ * way it reads as a Slack write is the same tool with the same
+ * fields. Where two readings differ, by the tool, by a field beside
+ * the name that `arguments` alone doesn't hold, or by how deep the
+ * fields sit, nobody can be shown which is sent, so it is unread.
  */
 function slackWrite(toolName: string, input: unknown): GatewayCall | undefined {
-	const writes = gatewayCalls(toolName, input).filter(
-		({ tool }) =>
-			tool.startsWith("slack_") && !READS.test(tool) && !DRAFTS.has(tool),
+	const writes = gatewayCalls(toolName, input).filter(({ tool }) =>
+		writesToSlack(tool),
 	);
 	const unread = writes.find((write) => write.unread);
 	const [first, ...others] = writes;
 	if (unread !== undefined || first === undefined) return unread;
-	const fields = (write: GatewayCall) => Object.keys(write.args).length;
-	const widest = others.reduce(
-		(most, write) => (fields(write) > fields(most) ? write : most),
-		first,
-	);
 	return {
-		...widest,
+		...first,
 		nested: writes.some(({ nested }) => nested),
-		unread: others.some(({ tool }) => tool !== first.tool),
+		unread: others.some((write) => said(write) !== said(first)),
 	};
 }
 

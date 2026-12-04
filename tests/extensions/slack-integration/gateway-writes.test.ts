@@ -7,6 +7,7 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { fieldLines } from "../../../extensions/slack-integration/confirmation.ts";
 import {
 	gateGatewayWrite,
 	gatewaySlackWrite,
@@ -136,6 +137,26 @@ describe("which gateway calls write to Slack", () => {
 			"run_tool",
 			{ name: "RUN_TOOL", arguments: { name: "slack_post_message" } },
 		],
+		[
+			"pi's MCP prefix",
+			"MCP__Tool_Gateway__run_tool",
+			{ tool_name: "slack_post_message" },
+		],
+		[
+			"pi's MCP prefix on a tool under a helper",
+			"run_tool",
+			{ tool_name: "Mcp__tool_gateway__slack_post_message" },
+		],
+		[
+			"a tool with a space before its name",
+			"run_tool",
+			{ tool_name: " slack_post_message" },
+		],
+		[
+			"a helper with a space after its name",
+			"run_tool ",
+			{ name: "slack_post_message" },
+		],
 	])(
 		"reads %s named in another case as a reader that folds case would",
 		(_what, name, input) => {
@@ -183,8 +204,9 @@ describe("which gateway calls write to Slack", () => {
 		).toBe("slack_post_message");
 	});
 
-	// A field given beside the name and again in the arguments with
-	// another value can't be shown as one, so it is read by nobody.
+	// A helper's name given beside it and again in its arguments: which
+	// of the two a helper hands on is its to say, so the tool is read
+	// each way, and a write under either is found.
 	it.each([
 		[
 			"a record",
@@ -208,7 +230,7 @@ describe("which gateway calls write to Slack", () => {
 			},
 		],
 	])(
-		"counts a helper's name given beside it and again in arguments as %s as a write",
+		"finds the write under a helper's name given beside it and again in arguments as %s",
 		(_how, given) => {
 			expect(
 				gatewaySlackWrite("tool_gateway_run_tool", {
@@ -216,9 +238,61 @@ describe("which gateway calls write to Slack", () => {
 					tool_name: "run_tool",
 					arguments: given,
 				}),
-			).toMatch(/^slack_.*input_unread/);
+			).toBe("slack_post_message");
 		},
 	);
+
+	// The fourth round on #2757: no reader makes a write of these, so
+	// a field given two ways is no reason to refuse them.
+	it.each([
+		[
+			"a read under two helpers, a field given beside its name and again in arguments",
+			{
+				tool_name: "run_read_tool",
+				limit: 10,
+				arguments: { tool_name: "slack_read_channel", limit: 20 },
+			},
+		],
+		[
+			"another backend's tool with a field every record inherits",
+			{ name: "observe_query", query: "up", arguments: { constructor: "x" } },
+		],
+		[
+			"another backend's tool under two helpers with such a field",
+			{
+				name: "run_tool",
+				tool_name: "observe_query",
+				arguments: { toString: "x" },
+			},
+		],
+		[
+			"a read named again in another case",
+			{ tool_name: "slack_read_channel", Tool_Name: "slack_read_channel" },
+		],
+		[
+			"a draft named again in another case",
+			{ tool_name: "observe_query", Name: "slack_send_message_draft" },
+		],
+	])("lets by %s", (_what, input) => {
+		expect(gatewaySlackWrite("tool_gateway_run_tool", input)).toBeUndefined();
+	});
+
+	it("counts a call read more ways than are followed as a write", () => {
+		const wide = (deep: number): unknown =>
+			deep === 0
+				? { tool_name: "observe_query" }
+				: {
+						tool_name: "run_tool",
+						name: "run_tool",
+						more: deep,
+						arguments: wide(deep - 1),
+					};
+
+		expect(gatewaySlackWrite("run_tool", wide(1)), "few ways").toBeUndefined();
+		expect(gatewaySlackWrite("run_tool", wide(2))).toMatch(
+			/^slack_.*input_unread/,
+		);
+	});
 
 	it.each([
 		["text that is no JSON", "post it"],
@@ -279,6 +353,13 @@ describe("which gateway calls write to Slack", () => {
 		[
 			"its tool's name, to name a Slack tool in another case",
 			{ tool_name: "observe_query", Tool_Name: "Slack_Post_Message" },
+		],
+		[
+			"its tool's name, to name a Slack tool by pi's MCP prefix",
+			{
+				tool_name: "observe_query",
+				Tool_Name: "mcp__tool_gateway__slack_post_message",
+			},
 		],
 		[
 			"arguments with a long s, beside a helper",
@@ -492,11 +573,21 @@ describe("a gateway Slack write", () => {
 				expect(await gateGatewayWrite(ctx, name, input)).toMatchObject({
 					block: true,
 					reason: expect.stringMatching(
-						/^Not done: slack_\w+ wasn't run, and nobody was asked.*can't be read here/,
+						/^Not done: slack_\w+ wasn't run, and nobody was asked.*can't be read one way here.*as tool_name, with every field of the tool in arguments/,
 					),
 				});
 		},
 	);
+
+	it("says the Slack tool it found where its readings differ, not a made-up name", async () => {
+		const gated = await gateGatewayWrite(SCREEN, "tool_gateway_run_tool", {
+			tool_name: "slack_post_message",
+			thread_ts: "1.1",
+			arguments: { text: "hi" },
+		});
+
+		expect(gated?.reason).toMatch(/^Not done: slack_post_message wasn't run/);
+	});
 
 	it("lets a read whose arguments can't be read through with no screen", async () => {
 		expect(
@@ -515,5 +606,63 @@ describe("a gateway Slack write", () => {
 				{},
 			),
 		).toBeUndefined();
+	});
+});
+
+describe("a field of a gateway write on the panel", () => {
+	const text = Array.from({ length: 60 }, (_, at) => `word${at}`).join(" ");
+
+	it("is shown whole, wrapped to the panel's width", () => {
+		const lines = fieldLines("text", text, 40);
+
+		expect(lines.length).toBeGreaterThan(8);
+		expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(40);
+		expect(lines.map((line) => line.trim()).join(" ")).toBe(`text: ${text}`);
+	});
+
+	it("is shown whole where it holds no space to wrap at", () => {
+		const lines = fieldLines("blocks", [{ text: "x".repeat(200) }], 40);
+
+		expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(40);
+		expect(lines.map((line) => line.trim()).join("")).toBe(
+			`blocks: [{"text":"${"x".repeat(200)}"}]`.replace(" ", ""),
+		);
+	});
+
+	it("sets in each line after the first, so a line feed starts no field", () => {
+		expect(
+			fieldLines("text", "hi\n thread_ts: 1.1\nchannel: C-all", 80),
+		).toEqual([" text: hi", "    thread_ts: 1.1", "   channel: C-all"]);
+	});
+
+	it("writes a mark a terminal acts on as its escape, and leaves a joiner be", () => {
+		expect(
+			fieldLines(
+				"te\u001bxt",
+				"a\u001b[2Kb\rc\td\u202ee\u200df\u0085g\u2028",
+				80,
+			),
+		).toEqual([
+			" te\\u001bxt: a\\u001b[2Kb\\u000dc\\u0009d\\u202ee\u200df\\u0085g\\u2028",
+		]);
+	});
+
+	it("marks the field's name alone, where it opens the first line", () => {
+		const label = (name: string) => `<${name}>`;
+
+		expect(fieldLines("text", "hi", 80, label)).toEqual([" <text:> hi"]);
+		expect(fieldLines("a".repeat(30), "hi", 12, label)[0]).not.toContain("<");
+	});
+
+	it("is shown on a panel too narrow to say its width", () => {
+		expect(fieldLines("text", "hi there", 0)).toEqual([
+			" text:",
+			"   hi there",
+		]);
+	});
+
+	it("is shown where it holds no value", () => {
+		expect(fieldLines("thread", undefined, 80)).toEqual([" thread: undefined"]);
+		expect(fieldLines("thread", null, 80)).toEqual([" thread: null"]);
 	});
 });
