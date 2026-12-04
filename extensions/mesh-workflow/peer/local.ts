@@ -94,7 +94,6 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						const claims = m.paths.claims;
 						return claims ? goneElsewhere(address, claims) : undefined;
 					},
-					writeOff: (id) => m.owing.withdrawn(id),
 					asWrittenOff: m.asWrittenOff,
 					sent: (message) => {
 						m.seen.add(message.id);

@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { goneElsewhere, nodeClaims } from "../../../lib/mesh/gone-elsewhere.ts";
+import {
+	GONE_FOR_MS,
+	goneElsewhere,
+	goneSince,
+	nodeClaims,
+	wentAfter,
+} from "../../../lib/mesh/gone-elsewhere.ts";
 
 let claims: string;
 
@@ -87,6 +93,43 @@ describe("goneElsewhere", () => {
 
 	it("knows none where no node keeps a claims folder", () => {
 		expect(goneElsewhere("OISYM9", join(claims, "absent"))).toBeUndefined();
+	});
+});
+
+describe("wentAfter", () => {
+	const gone = { machine: "room-a", at: Date.parse("2026-12-04T12:00:00Z") };
+
+	it("says a session went after it spoke only where it went later", () => {
+		expect(wentAfter(gone, "2026-12-04T11:59:59Z"), "before").toBe(true);
+		expect(wentAfter(gone, "2026-12-04T12:00:00Z"), "the same time").toBe(
+			false,
+		);
+	});
+
+	it("takes a time it can't read as said by a session still there", () => {
+		expect(wentAfter(gone, "not a time"), "a garbled time").toBe(false);
+	});
+});
+
+describe("goneSince", () => {
+	const gone = { machine: "room-a", at: Date.parse("2026-12-04T12:00:00Z") };
+	const said = "2026-12-04T11:59:59Z";
+
+	it("counts a session gone only once the node has kept it gone a while", () => {
+		expect(
+			goneSince(gone, said, gone.at + GONE_FOR_MS - 1),
+			"a moment's gap",
+		).toBe(false);
+		expect(goneSince(gone, said, gone.at + GONE_FOR_MS), "kept gone").toBe(
+			true,
+		);
+	});
+
+	it("never counts a session gone before it spoke", () => {
+		expect(
+			goneSince(gone, "2026-12-04T12:00:01Z", gone.at + GONE_FOR_MS),
+			"spoke after",
+		).toBe(false);
 	});
 });
 

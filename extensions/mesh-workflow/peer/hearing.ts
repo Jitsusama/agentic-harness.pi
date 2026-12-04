@@ -31,7 +31,11 @@ import {
 } from "../../../lib/mesh/attention.ts";
 import { caughtUp, MOST_CAUGHT_UP } from "../../../lib/mesh/damping.ts";
 import { flowsAt } from "../../../lib/mesh/flow.ts";
-import { goneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
+import {
+	type GoneElsewhere,
+	goneElsewhere,
+	goneSince,
+} from "../../../lib/mesh/gone-elsewhere.ts";
 import { groupNamed, homeOf, isJoinable } from "../../../lib/mesh/group.ts";
 import { awaitedSessions, changesOf } from "../../../lib/mesh/lease.ts";
 import { census } from "../../../lib/mesh/liveness.ts";
@@ -873,21 +877,41 @@ export function createHearing(m: MeshState, f: Handing) {
 		m.presences.all().find((one) => one.addresses.includes(from))
 			?.addresses ?? [from];
 
+	// The questions said on screen as held back, each said once while it
+	// is, and again should it be held back after it was handed again.
+	const saidGone = new Set<string>();
+
 	/**
 	 * Whether the question's asker lived on a linked machine and has gone
 	 * since it asked, no session here going by its address, so an answer
-	 * would be read by nobody and send refuses it; the question is written
-	 * off rather than asked again (PUR3W9 [bf0bf18e], 4 December).
+	 * would be read by nobody and send refuses it; it is not asked again
+	 * (PUR3W9 [bf0bf18e], 4 December). Only once the node has kept it gone
+	 * for two minutes (`GONE_FOR_MS`), since a link that drops a moment, or a
+	 * presence read a tick late, says a live asker has gone; and it stays
+	 * owed, so an asker seen again is asked again (round 000015 on #2788,
+	 * B). Each is said on screen once while it is held back (D).
 	 */
-	const writtenOffGone = (message: Message): boolean => {
+	const askerGone = (message: Message): boolean => {
+		const held = isAskerGone(message);
+		if (!held) saidGone.delete(message.id);
+		else if (m.ctx?.hasUI && !saidGone.has(message.id)) {
+			saidGone.add(message.id);
+			m.ctx.ui.notify(
+				`Mesh: holding back [${shortId(message)}] while ${message.from} is gone from ${held.machine}`,
+				"info",
+			);
+		}
+		return held !== undefined;
+	};
+
+	/** Where the question's asker went, when it is taken as gone. */
+	const isAskerGone = (message: Message): GoneElsewhere | undefined => {
 		const claims = m.paths.claims;
-		if (claims === undefined) return false;
+		if (claims === undefined) return undefined;
 		if (m.presences.all().some((one) => one.addresses.includes(message.from)))
-			return false;
+			return undefined;
 		const gone = goneElsewhere(message.from, claims);
-		if (!gone || gone.at <= Date.parse(message.at)) return false;
-		m.owing.withdrawn(message.id);
-		return true;
+		return gone && goneSince(gone, message.at) ? gone : undefined;
 	};
 
 	/**
@@ -900,9 +924,8 @@ export function createHearing(m: MeshState, f: Handing) {
 		// at a time; asking again meanwhile only queues reminders that
 		// arrive after the answer they ask for. Its run ending unanswered
 		// is what the asking again is for.
-		const again = ((m.ctx?.isIdle?.() ?? true) ? m.owing.due() : []).filter(
-			({ message }) => !writtenOffGone(message),
-		);
+		const again =
+			(m.ctx?.isIdle?.() ?? true) ? m.owing.due(undefined, askerGone) : [];
 		if (again.length > 0) {
 			const minutes = Math.round(ASK_AGAIN_MS / 60_000);
 			f.note(
