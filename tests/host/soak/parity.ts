@@ -17,6 +17,8 @@ export interface Parity {
 	/** Set when a restart cut the conversation, so its custom entries went uncompared. */
 	readonly customsLeftOut?: true;
 	readonly entries: { readonly hosted: number; readonly plain: number };
+	/** How many lines typed into a run each side recorded (recordsTypedLine). */
+	readonly typedLines: { readonly hosted: number; readonly plain: number };
 	readonly differences: number;
 	/** How many differ at each place, its entry's index left out. */
 	readonly where: Readonly<Record<string, number>>;
@@ -57,7 +59,9 @@ const EVERY_RUN_VALUES = [
  * Whether an entry records a line typed into a run (job-workflow's
  * answer-first.ts). A hosted viewer types its steer, so the hosted log
  * holds one for each; plain pi is sent its steer by a client, and holds
- * none. Left out of both sides, since a log can't differ by it otherwise.
+ * none. Left out of the hosted side alone, so one plain pi wrote is a
+ * difference in substance, and counted on both for the soak to hold the
+ * hosted side to its steers.
  */
 function recordsTypedLine(entry: Readonly<Record<string, unknown>>): boolean {
 	return entry.type === "custom" && entry.customType === ANSWER_FIRST_MESSAGE;
@@ -106,7 +110,7 @@ const FIRST_DIFFERENCES = 10;
  * the restart and the turn it carried on, which plain pi, never
  * restarted, has none of, so both sides' custom entries are left out and
  * its messages alone compared. The record of a line typed into a run is
- * left out of either side always (recordsTypedLine).
+ * left out of the hosted side always (recordsTypedLine).
  */
 export function parityOf(
 	hosted: readonly Record<string, unknown>[],
@@ -120,10 +124,11 @@ export function parityOf(
 	const comparable = (
 		log: readonly Record<string, unknown>[],
 		folders: readonly string[],
+		typesItsSteers = false,
 	) => {
 		const kept = restarted
 			? log.filter((entry) => entry.type !== "custom")
-			: log.filter((entry) => !recordsTypedLine(entry));
+			: log.filter((entry) => !typesItsSteers || !recordsTypedLine(entry));
 		const labelled = normalise(
 			kept.map(withoutPlace),
 			folders.map((folder): readonly [string, string] => [folder, "<root>"]),
@@ -132,7 +137,7 @@ export function parityOf(
 	};
 	const found = alignedEvents(
 		comparable(plain, roots.plain),
-		comparable(hosted, roots.hosted),
+		comparable(hosted, roots.hosted, true),
 	);
 	const where: Record<string, number> = {};
 	for (const { path } of found) {
@@ -152,6 +157,10 @@ export function parityOf(
 	return {
 		...(restarted ? { customsLeftOut: true } : {}),
 		entries: { hosted: hosted.length, plain: plain.length },
+		typedLines: {
+			hosted: hosted.filter(recordsTypedLine).length,
+			plain: plain.filter(recordsTypedLine).length,
+		},
 		differences: found.length,
 		where,
 		unexpected: unexpected.length,

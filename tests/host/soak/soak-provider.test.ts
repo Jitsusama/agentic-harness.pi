@@ -6,7 +6,13 @@
  */
 import { describe, expect, it } from "vitest";
 import { ANSWER_FIRST } from "../../../extensions/job-workflow/answer-first.ts";
-import { answerTo, JOB, ownAnswerOf, soakProvider } from "./soak-provider.ts";
+import {
+	answerTo,
+	JOB,
+	ownAnswerOf,
+	soakProvider,
+	toldToAnswerFirst,
+} from "./soak-provider.ts";
 import { steerOf, summaryOf } from "./turns.ts";
 
 describe("the soak's provider", () => {
@@ -76,17 +82,25 @@ describe("the soak's provider", () => {
 
 	// A hosted viewer types its steer, so the harness tells the model
 	// behind it to answer it first; plain pi's client sends its own.
-	it("acknowledges a steer typed into the turn, past the word the harness puts behind it", () => {
+	it("acknowledges a steer typed into the turn, past the word the harness puts behind it, and counts it", () => {
+		const steered = [
+			user("soak c1-t5 steer, please"),
+			{ role: "assistant" },
+			result,
+			user(steerOf("c1-t5")),
+		];
+		const typed = [...steered, user(ANSWER_FIRST)];
+
+		expect(answerTo(typed), "once steered").toEqual({
+			type: "text",
+			text: "steered, ack c1-t5.",
+		});
+		expect(toldToAnswerFirst(typed), "typed").toBe(true);
+		expect(toldToAnswerFirst(steered), "sent by a client").toBe(false);
 		expect(
-			answerTo([
-				user("soak c1-t5 steer, please"),
-				{ role: "assistant" },
-				result,
-				user(steerOf("c1-t5")),
-				user(ANSWER_FIRST),
-			]),
-			"once steered",
-		).toEqual({ type: "text", text: "steered, ack c1-t5." });
+			toldToAnswerFirst([...typed, { role: "assistant" }, user("soak c1-t6")]),
+			"a turn on",
+		).toBe(false);
 	});
 
 	it("summarises a compaction by the focus that follows the conversation it serialises", () => {

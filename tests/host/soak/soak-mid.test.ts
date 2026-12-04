@@ -65,6 +65,24 @@ describe.skipIf(!packageDir)(
 						: undefined,
 					`each conversation's record matches plain pi's past what differs on every run: ${JSON.stringify(isRecord(report) ? report.parity : undefined)}`,
 				).toEqual([0, 0]);
+				// A hosted viewer types its steer, so the harness records it and
+				// puts the word to answer it first behind it; plain pi's client
+				// sends its own, which gets neither (job-workflow's answer-first.ts).
+				expect(
+					isRecord(report) && Array.isArray(report.parity)
+						? report.parity.map((one) =>
+								isRecord(one) ? one.typedLines : undefined,
+							)
+						: undefined,
+					"each hosted steer recorded as typed, and neither of plain pi's",
+				).toEqual([
+					{ hosted: 1, plain: 0 },
+					{ hosted: 1, plain: 0 },
+				]);
+				expect(
+					isRecord(report) ? report.toldToAnswerFirst : undefined,
+					"each hosted steer reached the model with that word behind it",
+				).toBe(2);
 				expect(
 					isRecord(report) && Array.isArray(report.parity)
 						? report.parity.map((one) =>
