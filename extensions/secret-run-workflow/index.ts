@@ -154,7 +154,8 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 			"Use secret_run only when a command can't work without a secret, and say why in one plain line Joel can judge at a glance.",
 			"After a no from Joel, don't ask again for the same thing: say in words what you need it for.",
 			"On a cloud machine secret_run's command runs on Joel's own machine, in an empty folder with none of this machine's files: give a command that needs only the network, and leave tree out.",
-			"There the command runs one of curl, wget, xh, http, gh, gcloud, gsutil, bq, kubectl, helm, crane, skopeo or docker's registry verbs, named bare, itself or as sh -c of one plain command with the secret's variable in double quotes (named SECRET, or ending in TOKEN, KEY or PASSWORD). It holds no other $, a cloud program's options hold their values (--project=x), and no word names a path outside its own folder (/x, ~/x, ../x, file:), so gh api takes repos/o/r; anything else is refused before Joel sees it, saying why.",
+			"There the command runs one of curl, wget, xh, http, gh, gcloud, gsutil, bq, kubectl, helm, crane, skopeo or docker's registry verbs, named bare, itself or as sh -c of one plain command with the secret's variable in double quotes (named SECRET, or ending in TOKEN, KEY or PASSWORD). It holds no other $, and no word names a path outside its own folder (/x, ~/x, ../x, file:), so gh api takes repos/o/r.",
+			"There a program takes only the options listed for it, each by its whole name and after the program's first words, its value against it (--project=x; curl's as its next word); a refusal names the one that isn't. An address is https to a host named with a dot: curl -L is written with --proto =https, wget with --no-netrc --max-redirect=0, http and xh with --ignore-netrc. Anything else is refused before Joel sees it, saying why.",
 		],
 		parameters: Type.Object({
 			item: Type.String({

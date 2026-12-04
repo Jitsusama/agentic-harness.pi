@@ -14,7 +14,8 @@
  * the list leaves nothing to reach are the next change's to take out.
  *
  * To let rooms ask for another program, add its name to
- * `MAY_BE_ASKED` with `ANY`: one line, and no rule to write. What a
+ * `MAY_BE_ASKED` with `{}`: one line, and no rule to write; it takes
+ * no option until some are listed for it (room-ask-options.ts). What a
  * room asked for and was refused is counted at home by its name
  * (room-ask-unlisted.ts), so the list grows from what rooms asked.
  * A publish is the likeliest first: npm, cargo, cachix and nix are
@@ -40,8 +41,14 @@
  * by every reading: `kubectl -n get config view --raw` is `config
  * view` in the namespace `get` (HBZALA's finding on #2758).
  *
- * What is still open, for the next change: each program's options
- * are not yet a closed list, so an option no row names is let by.
+ * A room writes only the options listed for a program
+ * (room-ask-options.ts), each by its whole name; a rule still reads a
+ * call both ways, so a row there that says an option takes no value
+ * where it takes one moves no verb.
+ *
+ * A program that fetches is asked only for an https address of a host
+ * named with a dot and none at home, and an image tool only for a
+ * registry that is none of home's (room-ask-reaches.ts).
  *
  * And no word names a path outside the ask's own folder: the room has
  * no files at home, so a path from the root, from a home folder or
@@ -56,12 +63,15 @@
  * and `-e`, and curl's `-K`, are room-ask-production.ts's.
  */
 
+import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
+import { type Reach, reaches } from "./room-ask-reaches.ts";
+
 /** Why a call is refused, said after what it would run. */
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const SETS_UP = "would change how the program is set up at home";
 const RUNS = "would run a program at home that the command doesn't show";
-const SENDS =
-	"would send what the program keeps of Joel's to a place the room names";
+const OPENS =
+	"would open a port on this machine that anything here could reach as Joel";
 
 /** What a call may not be, where its words begin with `at`. */
 interface Held {
@@ -77,45 +87,23 @@ interface Held {
 	 * is its verb's can't be told.
 	 */
 	readonly anywhere?: boolean;
-	/**
-	 * Options the call may not hold: each by its name, by how one
-	 * starts where it ends in `*`, or by its name cut short.
-	 */
-	readonly without?: readonly string[];
-	/**
-	 * Letters no short option of the call may be, wherever one stands
-	 * among the letters written after a dash: which of them the program
-	 * takes for options and which for a value is its own to say.
-	 */
-	readonly withoutShort?: string;
 	/** Whether nothing may follow `--`. */
 	readonly endsAtDashes?: boolean;
 	readonly why: string;
 }
 
 /** What a listed program may be asked for. */
-interface Listed {
+interface Listed extends Reach {
 	/** The first words its call may have, where it is held to some. */
 	readonly verbs?: readonly string[];
 	readonly held?: readonly Held[];
 }
-
-/** A program asked for with any words: the line to add one by. */
-const ANY: Listed = {};
 
 /**
  * An image tool: what it does with a registry and nothing more, since
  * after `run`, `exec` or `build` its words are a program's the image
  * holds. `login` and `logout` change what home's registries take.
  */
-/** The daemon an image tool speaks to: it is sent the registry's credential. */
-const NAMES_A_DAEMON: Held = {
-	at: [],
-	without: ["--host", "--url", "--connection", "--address"],
-	withoutShort: "H",
-	why: SENDS,
-};
-
 const REGISTRY: Listed = {
 	verbs: [
 		"pull",
@@ -133,32 +121,26 @@ const REGISTRY: Listed = {
 			only: ["pull", "push", "tag", "inspect", "ls", "list", "history"],
 			why: RUNS,
 		},
-		NAMES_A_DAEMON,
 	],
+	images: true,
+	registries: "named",
 };
 
-/** httpie and xh: a session kept at home holds what Joel signed in with. */
-const NO_SESSION: Listed = {
-	held: [{ at: [], without: ["--session*"], why: HANDS_BACK }],
-};
+/** docker, whose daemon is asked only for a registry listed for it (room-ask-reaches.ts). */
+const DAEMON: Listed = { ...REGISTRY, registries: "listed" };
+
+/** curl and wget: each word that is no option is an address. */
+const FETCHES: Listed = { fetches: "every" };
+
+/** httpie and xh: one word is the address, the rest what is sent. */
+const FETCHES_ONE: Listed = { fetches: "one" };
 
 const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
-	// curl says what `.netrc` holds for a host where it is told to
-	// show its headers.
-	curl: {
-		held: [
-			{
-				at: [],
-				without: ["--netrc*"],
-				withoutShort: "n",
-				why: HANDS_BACK,
-			},
-		],
-	},
-	wget: ANY,
-	xh: NO_SESSION,
-	http: NO_SESSION,
-	https: NO_SESSION,
+	curl: FETCHES,
+	wget: FETCHES,
+	xh: FETCHES_ONE,
+	http: FETCHES_ONE,
+	https: FETCHES_ONE,
 	// gh's own commands, so no alias or extension is run by a first
 	// word; `auth` prints Joel's token, `config` and `alias` write his
 	// settings, `repo` and `gist` hand words to git, `codespace` runs
@@ -185,10 +167,66 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				why: RUNS,
 			},
 			{ at: ["issue"], not: ["develop"], anywhere: true, why: RUNS },
-			{ at: [], without: ["--web"], withoutShort: "w", why: RUNS },
 		],
 	},
+	// gcloud's products, less those that run a program at home
+	// (`emulators`, `ai-platform`, `cloud-shell`, `docker`, `source`,
+	// `interactive`) or change it (`components`, `init`).
 	gcloud: {
+		verbs: [
+			"auth",
+			"config",
+			"projects",
+			"organizations",
+			"iam",
+			"services",
+			"compute",
+			"container",
+			"run",
+			"functions",
+			"app",
+			"storage",
+			"secrets",
+			"kms",
+			"sql",
+			"pubsub",
+			"logging",
+			"monitoring",
+			"artifacts",
+			"builds",
+			"deploy",
+			"dns",
+			"scheduler",
+			"tasks",
+			"redis",
+			"spanner",
+			"firestore",
+			"datastore",
+			"bigtable",
+			"dataflow",
+			"dataproc",
+			"composer",
+			"endpoints",
+			"api-gateway",
+			"certificate-manager",
+			"resource-manager",
+			"asset",
+			"billing",
+			"eventarc",
+			"workflows",
+			"batch",
+			"filestore",
+			"memcache",
+			"identity",
+			"network-connectivity",
+			"network-services",
+			"network-security",
+			"service-directory",
+			"recommender",
+			"scc",
+			"info",
+			"version",
+		],
 		held: [
 			{ at: ["auth"], only: ["list"], why: HANDS_BACK },
 			{ at: ["config"], not: ["config-helper"], why: HANDS_BACK },
@@ -197,47 +235,35 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				not: ["set", "unset", "configurations"],
 				why: SETS_UP,
 			},
-			{ at: [], not: ["components", "init"], why: SETS_UP },
 			// Wherever gcloud takes them: `get-credentials` writes the
 			// kubeconfig for a cluster of any kind, `config-ssh` writes
-			// ssh's settings, and the options and the words past `--` are
-			// handed to the ssh or scp it runs (the round on #2758, C, D).
+			// ssh's settings, and the words past `--` are handed to the
+			// ssh or scp it runs (the round on #2758, C, D). `sql connect`
+			// runs the database's own client.
 			{
 				at: [],
 				not: ["get-credentials", "config-ssh"],
 				anywhere: true,
 				why: SETS_UP,
 			},
+			{ at: [], endsAtDashes: true, why: RUNS },
+			{ at: ["sql"], not: ["connect"], why: RUNS },
+			// A port opened at home is no use to a room, and is Joel's
+			// access for whatever else is here (the round on #2766, H).
 			{
 				at: [],
-				without: ["--ssh-flag", "--scp-flag"],
-				endsAtDashes: true,
-				why: RUNS,
+				not: ["proxy", "start-iap-tunnel"],
+				anywhere: true,
+				why: OPENS,
 			},
-			{ at: [], without: ["--log-http"], why: HANDS_BACK },
 		],
 	},
-	// `-D` prints the headers gsutil signs its calls with, and `-o`
-	// sets the host it sends them to.
-	gsutil: {
-		held: [
-			{ at: [], not: ["config"], why: SETS_UP },
-			{ at: [], withoutShort: "D", why: HANDS_BACK },
-			{ at: [], withoutShort: "o", why: SENDS },
-		],
-	},
-	bq: {
-		held: [
-			{ at: [], not: ["init"], why: SETS_UP },
-			{ at: [], without: ["--api", "--api_version"], why: SENDS },
-			{ at: [], without: ["--apilog"], why: HANDS_BACK },
-		],
-	},
+	gsutil: { held: [{ at: [], not: ["config"], why: SETS_UP }] },
+	bq: { held: [{ at: [], not: ["init"], why: SETS_UP }] },
 	// kubectl's own commands: any other first word is a plugin it looks
-	// for on the path. `edit`, `--edit` and `edit-last-applied` run an
-	// editor, `proxy` opens Joel's access to whatever is on this
-	// machine, and `--flatten` prints a kubeconfig's secrets as `--raw`
-	// does.
+	// for on the path. `edit` and `edit-last-applied` run an editor,
+	// and `proxy` and `port-forward` open Joel's access to whatever
+	// is on this machine, on a port no room can reach.
 	kubectl: {
 		verbs: [
 			"get",
@@ -267,7 +293,6 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			"exec",
 			"run",
 			"attach",
-			"port-forward",
 			"cp",
 			"debug",
 			"drain",
@@ -284,10 +309,7 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				only: ["view", "get-contexts", "current-context"],
 				why: SETS_UP,
 			},
-			{ at: ["config"], without: ["--raw", "--flatten"], why: HANDS_BACK },
-			{ at: [], without: ["--edit"], why: RUNS },
 			{ at: [], not: ["edit-last-applied"], anywhere: true, why: RUNS },
-			{ at: [], without: ["--server"], withoutShort: "s", why: SENDS },
 		],
 	},
 	// helm's own commands, less those that work on a folder's files:
@@ -313,15 +335,19 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			"upgrade",
 			"version",
 		],
-		held: [
-			{ at: ["repo"], only: ["list", "ls"], why: SETS_UP },
-			{ at: [], without: ["--post-renderer*"], why: RUNS },
-			{ at: [], without: ["--kube-apiserver"], why: SENDS },
-		],
+		held: [{ at: ["repo"], only: ["list", "ls"], why: SETS_UP }],
+		registries: "oci",
 	},
-	crane: { held: [{ at: [], not: ["auth"], why: HANDS_BACK }] },
-	skopeo: { held: [{ at: [], not: ["login", "logout"], why: SETS_UP }] },
-	docker: REGISTRY,
+	crane: {
+		held: [{ at: [], not: ["auth"], why: HANDS_BACK }],
+		registries: "named",
+	},
+	skopeo: {
+		held: [{ at: [], not: ["login", "logout"], why: SETS_UP }],
+		images: true,
+		registries: "named",
+	},
+	docker: DAEMON,
 	podman: REGISTRY,
 	nerdctl: REGISTRY,
 	buildah: REGISTRY,
@@ -332,14 +358,6 @@ const LISTED = Object.keys(MAY_BE_ASKED).join(", ");
 
 /** gcloud's release tracks, which come before a product's name. */
 const TRACK = /^(alpha|beta|preview)$/;
-
-/** The most of a word of the room's that a refusal says back. */
-const SAID_MOST = 60;
-
-/** A word of the room's as a refusal says it: its start, and that it was cut. */
-function said(word: string): string {
-	return word.length > SAID_MOST ? `${word.slice(0, SAID_MOST)}…` : word;
-}
 
 /** The most steps taken in reading a call's words every way. */
 const READ_MOST = 20_000;
@@ -398,24 +416,6 @@ function verbsOf(program: string, path: readonly string[]): readonly string[] {
 		: path;
 }
 
-/** An option's name as written: what stands before its `=`. */
-function nameOf(option: string): string {
-	return option.split("=")[0] ?? "";
-}
-
-/** Whether `name`, an option as written, is the one `held` names. */
-function isHeld(name: string, held: string): boolean {
-	const whole = held.endsWith("*") ? held.slice(0, -1) : held;
-	const cutShort =
-		name.startsWith("--") && name.length > 2 && whole.startsWith(name);
-	return held.endsWith("*")
-		? name.startsWith(whole) || cutShort
-		: name === whole || cutShort;
-}
-
-/** The letters a word writes after one dash, up to the first that is none. */
-const SHORT_OPTIONS = /^-([A-Za-z0-9#:]+)/;
-
 /**
  * Why `words`, a call of `program`'s read as beginning with `path`,
  * breaks `held`, or nothing.
@@ -439,22 +439,6 @@ function breaks(
 	);
 	if (refused !== undefined) {
 		return `its command has ${begins} run ${refused}, which ${held.why}`;
-	}
-	const option = words.find(
-		(word) =>
-			word.startsWith("-") &&
-			held.without?.some((one) => isHeld(nameOf(word), one)),
-	);
-	if (option !== undefined) {
-		return `its command gives ${begins} ${said(nameOf(option))}, which ${held.why}`;
-	}
-	for (const letter of held.withoutShort ?? "") {
-		const short = words.find((word) =>
-			SHORT_OPTIONS.exec(word)?.[1]?.includes(letter),
-		);
-		if (short !== undefined) {
-			return `its command gives ${begins} a word that may be read as -${letter} (${said(short)}), which ${held.why}; another option is written by its long name, or apart from its value`;
-		}
 	}
 	if (held.endsAtDashes && words.includes("--")) {
 		return `its command gives ${begins} words past --, which ${held.why}`;
@@ -526,6 +510,9 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			...(NAMES_A_PROGRAM.test(program) ? { unlisted: program } : {}),
 		};
 	}
+	const options = optionsOf(program);
+	const read = readCall(words, options);
+	if (!("words" in read)) return { why: unreadSays(program, read) };
 	const ways =
 		listed.verbs || listed.held
 			? readings(words, depthOf(program, listed))
@@ -540,7 +527,7 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 	const apart = ways.length > 1 ? `; ${APART}` : "";
 	const [asWritten] = ways;
 	for (const path of ways) {
-		const verb = path[0];
+		const verb = verbsOf(program, path)[0];
 		if (listed.verbs && !(verb !== undefined && listed.verbs.includes(verb))) {
 			return {
 				why: `its command has ${program} run ${verb === undefined ? "with no word after it" : said(verb)}, which isn't among what a room may ask of ${program} (${listed.verbs.join(", ")})${apart}`,
@@ -559,5 +546,6 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			why: `its command names a path outside its own folder (${said(outside)}), and a room has no files at home; an address's path is written with no / before it (gh api repos/o/r)`,
 		};
 	}
-	return undefined;
+	const why = reaches(program, listed, options, read);
+	return why === undefined ? undefined : { why };
 }
