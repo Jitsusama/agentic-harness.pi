@@ -528,7 +528,10 @@ describe("Joel's no, standing for the hour", () => {
 			return { keeping };
 		});
 
-		expect(await keeping.keeping).toBe(true);
+		expect(
+			await keeping.keeping,
+			"the no wasn't kept once the lock came free",
+		).toBe(true);
 		expect(JSON.parse(readFileSync(record, "utf8"))).toEqual([
 			{ what: "what", at: clock },
 		]);
