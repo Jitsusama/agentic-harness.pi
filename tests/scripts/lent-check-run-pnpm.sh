@@ -4,10 +4,10 @@
 # --outputFile.json= says, failing the cases the scenario names for the
 # run in $SCEN/<stage>, a `file|case|message` line each, and passing each
 # other test file it was asked for. A run's stage is its report's name,
-# and base-alone for one at the base a file at a time. Where
+# and base-alone for one at the base a file at a time. Where the run
+# asks for scripts/lent-check-errors.ts as a reporter and
 # LENT_CHECK_ERRORS names a file, the count of errors outside any test in
-# $SCEN/<stage>.errors, or 0, goes there, as scripts/lent-check-errors.ts
-# writes it. Each run's stage is logged to $SCEN/log.
+# $SCEN/<stage>.errors, or 0, goes there, as that reporter writes it. Each run's stage is logged to $SCEN/log.
 [[ "$1 $2 $3" == "exec vitest run" ]] || exit 0
 out=""
 files=()
@@ -24,7 +24,7 @@ fi
 echo "$stage" >> "$SCEN/log"
 errors=0
 if [[ -s $SCEN/$stage.errors ]]; then errors=$(< "$SCEN/$stage.errors"); fi
-if [[ -n ${LENT_CHECK_ERRORS:-} ]]; then echo "$errors" > "$LENT_CHECK_ERRORS"; fi
+if [[ -n ${LENT_CHECK_ERRORS:-} && " $* " == *"lent-check-errors.ts "* ]]; then echo "$errors" > "$LENT_CHECK_ERRORS"; fi
 results=()
 failing=" "
 if [[ -s $SCEN/$stage ]]; then

@@ -189,7 +189,30 @@ describe("lent-check-run.sh", () => {
 		});
 
 		expect(answered.code, answered.said).toBe(1);
-		expect(answered.ran).toEqual(["head", "head-again", "head-errors"]);
+		expect(answered.ran).toEqual([
+			"head",
+			"head-again",
+			"head-errors",
+			"base-errors",
+		]);
 		expect(answered.said).toContain("1 errors came outside any test again");
+		expect(answered.said).toContain("raises none of them");
+	});
+
+	it("lets errors outside any test that the base raises as well count against neither", async () => {
+		const answered = await judged({
+			"head.errors": "1\n",
+			"head-errors.errors": "1\n",
+			"base-errors.errors": "3\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual([
+			"head",
+			"head-errors",
+			"base-errors",
+			"package",
+		]);
+		expect(answered.said).toContain("raises errors outside any test as well");
 	});
 });
