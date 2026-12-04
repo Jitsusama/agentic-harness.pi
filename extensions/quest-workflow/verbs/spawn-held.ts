@@ -1236,7 +1236,9 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
  * room's fence level, as every session there does: its node raises a
  * start handed none to the fence and runs it through that fence's
  * launcher, whose level the session takes (run-as-worker.sh, read on
- * 4 December). A command of the caller's own is told what
+ * 4 December), with a cloud need or sent to a room by name: three
+ * spawns naming their room were told nothing of it that day. A
+ * command of the caller's own is told what
  * it was before: its room runs it strict, where its commands reach no
  * repository, as the fence's own guard refuses one whose git folder it
  * can't keep read-only. Nothing is declared for either, since the
@@ -1246,8 +1248,7 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
  * whatever was declared.
  */
 function unfencedOnRoom(asked: HeldSpawn): string {
-	const cloud = asked.needs.some((need) => need.kind === "cloud");
-	if (!cloud || asked.sandbox !== undefined) return "";
+	if (!startsOnRoom(asked) || asked.sandbox !== undefined) return "";
 	if (startsPi(asked.command)) {
 		return " A cloud room starts every session at its own fence level, this one too, though nobody declared it. Work that reads a stranger's text or holds credentials starts on optimus instead: name optimus as its machine, with no cloud need.";
 	}
