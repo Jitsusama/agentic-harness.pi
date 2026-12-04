@@ -7,10 +7,11 @@
  * answer-first.ts). Here pi's own editor and queue carry the line, and
  * the faux model's requests say what reached it and in which order: the
  * line and that word in one request, whether pi reads every steer at
- * once, as the person's machines are set, or one a step; and both where
- * they stood in the request that follows, so the provider's cache of it
- * holds. A steer an extension sends, as the mesh does a peer's words,
- * comes alone.
+ * once, as the person's machines are set, or one a step; and every
+ * later request opening with the whole of the one before it, in the
+ * run, in the next run and after a reload, so the provider's cache of
+ * it holds. A steer an extension sends, as the mesh does a peer's
+ * words, comes alone.
  */
 
 import {
@@ -33,6 +34,9 @@ vi.setConfig({ testTimeout: 30_000 });
 
 /** The line the person types into the run. */
 const TYPED = "MARK-typed what am I saving?";
+
+/** A second line typed behind it. */
+const SECOND = "MARK-second and where?";
 
 let pi: PiSession | undefined;
 /** pi, as the extension holding the tool was given it. */
@@ -63,6 +67,16 @@ function heldTool(given: ExtensionAPI): void {
 			});
 		},
 	});
+	given.registerTool({
+		name: "quick",
+		label: "quick",
+		description: "Answers at once.",
+		parameters: Type.Object({}),
+		execute: async () => ({
+			content: [{ type: "text", text: "quick done" }],
+			details: undefined,
+		}),
+	});
 }
 
 /** What a request says to the model as a user: each such message's words, in order. */
@@ -72,34 +86,54 @@ function saidIn(messages: readonly Message[]): string[] {
 		.map((message) => contentText(message.content, ""));
 }
 
+/** Every message of a request as the provider keys its cache on it: who says what, in order. */
+function whole(messages: readonly Message[]): unknown[] {
+	return messages.map(({ role, content }) => ({ role, content }));
+}
+
+/** What the faux model answers a request with: words, or a call of the quick tool. */
+type Answer = string | { readonly calls: "quick" };
+
 /**
  * Boots pi with a run under way on the held call, the faux model set to
- * answer twice more, keeping what each of those requests said to it.
+ * answer what follows with `answers`, keeping what each of those
+ * requests sent it.
  */
-async function working(): Promise<{ session: PiSession; sent: string[][] }> {
+async function working(
+	answers: readonly Answer[] = ["MARK-first reply", "MARK-second reply"],
+): Promise<{ session: PiSession; sent: Message[][] }> {
 	vi.spyOn(console, "error").mockImplementation(() => {});
 	const session = await bootPi({ extensions: [jobWorkflow, heldTool] });
 	pi = session;
-	const sent: string[][] = [];
-	const answering = (words: string) => (context: { messages: Message[] }) => {
-		sent.push(saidIn(context.messages));
-		return fauxAssistantMessage(words);
+	const sent: Message[][] = [];
+	const answering = (answer: Answer) => (context: { messages: Message[] }) => {
+		sent.push([...context.messages]);
+		return fauxAssistantMessage(
+			typeof answer === "string" ? answer : fauxToolCall(answer.calls, {}),
+		);
 	};
 	session.faux.setResponses([
 		fauxAssistantMessage(fauxToolCall("held", {})),
-		answering("MARK-first reply"),
-		answering("MARK-second reply"),
+		...answers.map(answering),
 	]);
 	await session.prompt(STARTED);
 	await screenUntil("the held call to start", () => running);
 	return { session, sent };
 }
 
-/** Types the line into the run, and waits until pi holds it queued. */
-async function typeIntoRun(session: PiSession): Promise<void> {
-	await session.prompt(TYPED);
-	await screenUntil("pi to hold the typed line", () =>
-		session.ctx().hasPendingMessages(),
+/** Types `lines` into the run, and waits until pi holds each queued. */
+async function typeIntoRun(
+	session: PiSession,
+	...lines: string[]
+): Promise<void> {
+	const before = session.runtime.session.getSteeringMessages().length;
+	for (const line of lines.length > 0 ? lines : [TYPED])
+		await session.prompt(line);
+	await screenUntil(
+		"pi to hold what was typed",
+		() =>
+			session.runtime.session.getSteeringMessages().length ===
+			before + Math.max(lines.length, 1),
 	);
 }
 
@@ -116,40 +150,85 @@ afterEach(async () => {
 const STARTED = "start the held thing";
 
 describe("a line typed into a run, as the model is sent it", () => {
-	it("comes with the word to answer it first behind it, where pi reads every steer at once", async () => {
+	it("comes with the word to answer it first behind it, as does each of two, where pi reads every steer at once", async () => {
 		const { session, sent } = await working();
 		session.runtime.session.setSteeringMode("all");
-		await typeIntoRun(session);
+		await typeIntoRun(session, TYPED, SECOND);
 		finish();
 		await screenUntil("the model's next request", () => sent.length > 0);
 
-		expect(sent[0]).toEqual([STARTED, TYPED, ANSWER_FIRST]);
+		expect(saidIn(sent[0] ?? [])).toEqual([
+			STARTED,
+			TYPED,
+			ANSWER_FIRST,
+			SECOND,
+			ANSWER_FIRST,
+		]);
 	});
 
-	it("comes with that word in the same request, where pi reads one steer a step", async () => {
+	it("comes with that word in the same request, and the second line a step on with its own, where pi reads one steer a step", async () => {
 		const { session, sent } = await working();
 		session.runtime.session.setSteeringMode("one-at-a-time");
-		await typeIntoRun(session);
+		await typeIntoRun(session, TYPED, SECOND);
 		finish();
-		await screenUntil("the model's next request", () => sent.length > 0);
+		await screenUntil("the request a step on", () => sent.length > 1);
 
-		expect(sent[0]).toEqual([STARTED, TYPED, ANSWER_FIRST]);
+		const [first = [], second = []] = sent;
+		expect(saidIn(first)).toEqual([STARTED, TYPED, ANSWER_FIRST]);
+		expect(saidIn(second)).toEqual([
+			STARTED,
+			TYPED,
+			ANSWER_FIRST,
+			SECOND,
+			ANSWER_FIRST,
+		]);
+		expect(whole(second).slice(0, first.length)).toEqual(whole(first));
 	});
 
-	it("stands with that word where they stood, in the request that follows the run", async () => {
-		const { session, sent } = await working();
+	// The provider caches a request by everything it opens with, so one
+	// that opened otherwise would be paid for again from the line on.
+	it("stands with that word where they stood: each later request, in the run and in the next, opens with the whole of the one before", async () => {
+		const { session, sent } = await working([
+			{ calls: "quick" },
+			"MARK-first reply",
+			"MARK-second reply",
+		]);
 		await typeIntoRun(session);
 		finish();
 		await screenUntil("the run to end", () => session.ctx().isIdle());
 		await session.prompt("MARK-next what now?");
+		await screenUntil("the next run's request", () => sent.length > 2);
+
+		const [read = [], inRun = [], nextRun = []] = sent;
+		expect(saidIn(read)).toEqual([STARTED, TYPED, ANSWER_FIRST]);
+		expect(whole(inRun).slice(0, read.length), "in the run").toEqual(
+			whole(read),
+		);
+		expect(whole(nextRun).slice(0, inRun.length), "in the next").toEqual(
+			whole(inRun),
+		);
+		expect(saidIn(nextRun).at(-1)).toBe("MARK-next what now?");
+	});
+
+	// A reload starts the extension afresh, with nothing but the session's
+	// log to say which lines were typed.
+	it("stands with that word where they stood in the request that follows a reload", async () => {
+		const { session, sent } = await working();
+		await typeIntoRun(session);
+		finish();
+		await screenUntil("the run to end", () => session.ctx().isIdle());
+		await session.type("/reload");
+		await session.key("enter");
+		await screenUntil("the reload", () =>
+			session.onScreen("Reloaded keybindings"),
+		);
+		await session.prompt("MARK-next what now?");
 		await screenUntil("the next run's request", () => sent.length > 1);
 
-		expect(sent[1]).toEqual([
-			STARTED,
-			TYPED,
-			ANSWER_FIRST,
-			"MARK-next what now?",
-		]);
+		const [before = [], after = []] = sent;
+		expect(saidIn(before)).toEqual([STARTED, TYPED, ANSWER_FIRST]);
+		expect(whole(after).slice(0, before.length)).toEqual(whole(before));
+		expect(saidIn(after).at(-1)).toBe("MARK-next what now?");
 	});
 });
 
@@ -164,6 +243,9 @@ describe("a steer an extension sends into a run, as the model is sent it", () =>
 		finish();
 		await screenUntil("the model's next request", () => sent.length > 0);
 
-		expect(sent[0]).toEqual([STARTED, "MARK-mesh a peer's words"]);
+		expect(saidIn(sent[0] ?? [])).toEqual([
+			STARTED,
+			"MARK-mesh a peer's words",
+		]);
 	});
 });
