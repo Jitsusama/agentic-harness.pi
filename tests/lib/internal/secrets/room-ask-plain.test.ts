@@ -3,8 +3,7 @@
  * Joel sees it, where a shell would make more of its words than is
  * written: where a word holds more to fill in than the secret, where a
  * shell is anything but the command itself handed one plain command,
- * where a cloud program's call isn't the command's one call, and where
- * the call writes an option that may take the word after it. Each is a
+ * and where the call writes an option that may take the word after it. Each is a
  * way for what runs to differ from what the production-cloud guard
  * read.
  */
@@ -22,14 +21,6 @@ const UNREAD = ", so what it would do can't be read";
 
 /** The refusal of a shell run as anything but `sh -c` of one plain command. */
 const NOT_PLAIN = `its command runs a shell as anything but sh -c of one plain command${UNREAD}`;
-
-/** The refusal of a word that may run the command's other words as a script. */
-const named = (name: string): string =>
-	`its command names ${name} as a word of its own, which may run its other words as a script${UNREAD}`;
-
-/** The refusal of a call of `program` that isn't its command's one plain call. */
-const alone = (program: string): string =>
-	`its command runs ${program} as more than its one plain call${UNREAD}`;
 
 /** The refusal of a call of `program` that writes an option apart from its value. */
 const apart = (program: string): string =>
@@ -198,52 +189,6 @@ describe("a command that runs a shell", () => {
 	});
 
 	it.each([
-		[["zsh", "-c", "gh release list"], "zsh"],
-		[["fish", "-c", "gh release list"], "fish"],
-		[["env", "busybox", "sh", "-c", "gh release list"], "env"],
-		[["/bin/sh", "-c", "gh release list"], "sh"],
-		[["../../bin/sh", "-c", "gh release list"], "sh"],
-		[["timeout", "9", "sh", "-c", "gh release list"], "sh"],
-		[["sh", "-c", "sh -c 'gh release list'"], "sh"],
-		[["sh", "-c", "timeout 9 bash release.sh"], "bash"],
-		[["watch", "/run/current-system/sw/bin/g? release list"], "watch"],
-		[["ssh", "host", "gh release list"], "ssh"],
-		[["script", "-c", "gh release list"], "script"],
-		[["nix-shell", "--run", "gh release list"], "nix-shell"],
-		[["flock", "/tmp/lock", "-c", "gh release list"], "flock"],
-		[["timeout", "9", "watch", "gh release list"], "watch"],
-		[["sh", "-c", "watch gh release list"], "watch"],
-		[["gcloud", "compute", "ssh", "vm"], "ssh"],
-		// The round on #2743, C: `env` sets and splits what follows it.
-		[["env", "--split-string=sh -c 'gh release list'"], "env"],
-		[["env", "GIT_SSH_COMMAND=x", "git", "ls-remote", "origin"], "env"],
-		[["/usr/bin/env", "gh", "release", "list"], "env"],
-	])(
-		"is refused where %j names what may run its other words as a script",
-		(argv, name) => {
-			expect(reachesProduction(argv, { projects })).toBe(named(name));
-		},
-	);
-
-	// The round on #2785, C: these are a listed program's own calls,
-	// which the door says so of and lets by (room-ask-mentions.test.ts).
-	// Only a caller that doesn't say so takes a word of one for a
-	// program's name; the why then says only that the word is there
-	// (the round on #2743, H).
-	it.each([
-		[["kubectl", "exec", "pod", "--", "sh"], "sh"],
-		[["gh", "release", "create", "v1", "--title", "fish"], "fish"],
-	])(
-		"takes a word of %j for a program's name only where the call isn't said to be a listed program's",
-		(argv, name) => {
-			expect(reachesProduction(argv, { projects })).toBe(named(name));
-			expect(
-				reachesProduction(argv, { projects }, "SECRET", true),
-			).toBeUndefined();
-		},
-	);
-
-	it.each([
 		[["sh", "-c", "gh release list"]],
 		[["sh", "-c", 'gh api user -H "Authorization: Bearer $SECRET"']],
 		[["bash", "-c", "  gh release view 'v1 (final)' --json name  "]],
@@ -264,35 +209,6 @@ describe("a command that runs a shell", () => {
 // to a shell, and curl makes an address's lists and ranges into each
 // address in turn, so a name is sought in what a word may be made into.
 describe("a name a word would be made into", () => {
-	it.each([
-		[["git", "-c", "alias.x=!ku{be,}ctl delete ns x", "x"], "kubectl"],
-		[["tmux", "new", "env {x=,gcl}oud projects list"], "gcloud"],
-		[["make", "--eval=x:;hel{m,} uninstall y"], "helm"],
-		[["tmux", "new", "gclou{d..d} projects list"], "gcloud"],
-		[["sh", "-c", "'ku{be,}ctl' get pods"], "kubectl"],
-	])("is refused where %j names %s by a list", (argv, tool) => {
-		expect(reachesProduction(argv, { projects })).toBe(
-			`its command names ${tool} by a list or a range${UNREAD}`,
-		);
-	});
-
-	it.each([
-		[
-			["tmux", "new", "/run/current-system/sw/bin/kubect? delete ns x"],
-			"kubectl",
-		],
-		[
-			["git", "-c", "alias.x=!~/.nix-profile/bin/g*d projects list", "x"],
-			"gcloud",
-		],
-		[["tmux", "new", "../../bin/[h]elm uninstall y"], "helm"],
-		[["tmux", "new", "/bin/[!a-g]elm uninstall y"], "helm"],
-	])("is refused where %j names %s by a pattern", (argv, tool) => {
-		expect(reachesProduction(argv, { projects })).toBe(
-			`its command names ${tool} by a pattern${UNREAD}`,
-		);
-	});
-
 	it.each([
 		[["curl", "-X", "DELETE", "https://example.com/v1/{prod-,}project"]],
 		[["curl", "-X", "DELETE", "https://example.com/v1/prod-projec[t-t]"]],
@@ -393,25 +309,11 @@ describe("a cloud program's call", () => {
 			["sh", "-c", "read HOME < /tmp/x; curl https://example.com/list"],
 			NOT_PLAIN,
 		],
-		[["env", "-u", "HOME", "curl", "https://example.com/list"], named("env")],
-		[
-			["env", "-SHOME=/tmp/x", "curl", "https://example.com/list"],
-			named("env"),
-		],
 		[
 			["sh", "-c", "SYSTEM_WGETRC=/tmp/rc wget https://example.com/list"],
 			NOT_PLAIN,
 		],
-		[
-			["env", "HTTPIE_CONFIG_DIR=/tmp/x", "http", "example.com/list"],
-			named("env"),
-		],
-		[
-			["env", "PATH=/tmp/x:/usr/bin", "gcloud", "projects", "list"],
-			named("env"),
-		],
 		[["sh", "-c", "export PATH=/tmp/x:/usr/bin; kubectl get pods"], NOT_PLAIN],
-		[["env", "-P", "/tmp/x", "curl", "https://example.com/list"], named("env")],
 		[
 			["sh", "-c", "hash -p /tmp/x curl; curl https://example.com/list"],
 			NOT_PLAIN,
@@ -424,6 +326,7 @@ describe("a cloud program's call", () => {
 		[["sh", "-c", "LD_PRELOAD=/tmp/x.so gcloud projects list"], NOT_PLAIN],
 		[["sh", "-c", "BASH_ENV=/tmp/x bash -c 'gcloud projects list'"], NOT_PLAIN],
 		[["sh", "-c", "KUBECONFIG=/tmp/x kubectl get pods"], NOT_PLAIN],
+		[["sh", "-c", "HELM_PLUGINS=/tmp/x helm template chart"], NOT_PLAIN],
 		[
 			["sh", "-c", "echo 'request = DELETE' > ~/.curlrc; curl example.com"],
 			NOT_PLAIN,
@@ -432,32 +335,6 @@ describe("a cloud program's call", () => {
 		"is refused where %j sets something for it before it runs",
 		(argv, why) => {
 			expect(reachesProduction(argv, { projects })).toBe(why);
-		},
-	);
-
-	// The same round, D: a folder of helm's plugins names helm where no
-	// call of it is read, which was refused before.
-	it("is refused where a folder of plugins is set for helm, as naming it unread", () => {
-		expect(
-			reachesProduction(
-				["sh", "-c", "HELM_PLUGINS=/tmp/x helm template chart"],
-				{ projects },
-			),
-		).toBe("its command names helm where what it would do can't be read");
-	});
-
-	it.each([
-		[["/run/current-system/sw/bin/kubectl", "get", "pods"], "kubectl"],
-		[["timeout", "5", "curl", "https://example.com/list"], "curl"],
-		[["gcloud", "compute", "scp", "--command=gcloud version"], "gcloud"],
-		[["python3", "-c", "print('hello')", "curl"], "curl"],
-		[["docker", "run", "image", "gcloud", "projects", "list"], "docker"],
-		[["sh", "-c", "timeout 5 curl https://example.com/list"], "curl"],
-		[["sh", "-c", "xargs kubectl get pods"], "kubectl"],
-	])(
-		"is refused where %j runs it as more than the command's one plain call",
-		(argv, program) => {
-			expect(reachesProduction(argv, { projects })).toBe(alone(program));
 		},
 	);
 

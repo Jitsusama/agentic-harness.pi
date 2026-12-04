@@ -1,7 +1,6 @@
 /**
  * What a shell may make of the command of a secret ask from another
- * machine, and the one shape a cloud program's call may take there
- * (room-ask-production.ts).
+ * machine (room-ask-command.ts, room-ask-production.ts).
  *
  * Joel is shown the command and says yes or no to it, and the
  * production-cloud guard reads it for what it would change, so what is
@@ -20,12 +19,12 @@
  *   words, quoted text and the secret in double quotes, with no
  *   operator, redirection, pattern, list, variable set or word the
  *   shell keeps for itself (`eval`, `exec`, `trap`). Then each word
- *   that runs is the word written. A shell named anywhere else, a
- *   program that runs its words as a script (`watch`, `ssh`,
- *   `script`: the guard's own list) and `env`, which sets and splits
- *   what follows it, refuse the ask.
- * - A cloud program the guard reads a call of is the command's one
- *   call: its first word, or that one plain command's.
+ *   that runs is the word written.
+ * - A shell named anywhere else, a program that runs its words as a
+ *   script (`watch`, `ssh`, `script`) and `env`, which sets and
+ *   splits what follows it, are on no list of programs a room may
+ *   ask for (room-ask-programs.ts), so the command's one call, its
+ *   first word or that one plain command's, is a listed program's.
  *
  * So no word of a call is built, and nothing runs before it to change
  * where it looks for its settings or what its name means (the rounds
@@ -36,8 +35,6 @@
  * shows whole, and what this machine already holds: Joel's own
  * settings files, and one an earlier ask he let through wrote.
  */
-
-import { runsItsWords } from "../../core/internal/guardian/cloud-shell.ts";
 
 /** A quote, backtick or backslash, which a shell reads past. */
 const READ_PAST = /['"`\\]/;
@@ -50,25 +47,6 @@ export function isReadPast(chars: readonly string[], at: number): boolean {
 
 /** The shells whose one plain command is read here: each reads it alike. */
 const READ_SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "dash"]);
-
-/** Other shells, each with ways of its own to build a word. */
-const OTHER_SHELLS: ReadonlySet<string> = new Set([
-	"zsh",
-	"ksh",
-	"mksh",
-	"yash",
-	"ash",
-	"busybox",
-	"toybox",
-	"fish",
-	"csh",
-	"tcsh",
-	"nu",
-	"pwsh",
-	"xonsh",
-	"elvish",
-	"osh",
-]);
 
 /**
  * The words sh, bash and dash keep for themselves, from their manuals:
@@ -316,44 +294,6 @@ function shellLine(argv: readonly string[], given: string): Line {
 }
 
 /**
- * The program a word names where it stands as a command: itself where
- * it is a bare name, or its last part where it is a path from the
- * root, from here or from the folder above. A path from anywhere else
- * (`owner/bash`, an address) names none.
- */
-function programOf(word: string): string | undefined {
-	if (!word.includes("/")) return word;
-	return /^\.{0,2}\//.test(word)
-		? word.slice(word.lastIndexOf("/") + 1)
-		: undefined;
-}
-
-/**
- * Why `words` may run some of themselves as a script, or nothing
- * where no word names what would: a shell, a program the guard knows
- * to run its words as one, or `env`, which sets variables for the
- * command after it and splits a word into one (`env -S`). Which word
- * stands as a command is the other programs' to say, so a word that
- * only happens to be such a name (a title of `fish`) is refused too,
- * and the why says no more than that it is named.
- */
-function handedOn(words: readonly string[]): string | undefined {
-	const named = words
-		.map(programOf)
-		.find(
-			(name) =>
-				name !== undefined &&
-				(READ_SHELLS.has(name) ||
-					OTHER_SHELLS.has(name) ||
-					runsItsWords(name) ||
-					name === "env"),
-		);
-	return named === undefined
-		? undefined
-		: `its command names ${named} as a word of its own, which may run its other words as a script`;
-}
-
-/**
  * Why what a shell would make of the command's words can't be read
  * from them, or nothing where it can: the words hold nothing for a
  * shell to fill in but the secret, read beside no part of a name, and
@@ -361,16 +301,14 @@ function handedOn(words: readonly string[]): string | undefined {
  * with a program written out: one the secret named would be the item's
  * to choose, not the line's Joel reads (the round on #2748, B).
  *
- * Where the command's one call is `listed`, a program a room may ask
- * for held to its own words (room-ask-programs.ts), no word of it is
- * sought as a program's name: such a program runs none of its words,
- * and until 4 December `gh run watch` and a title of `fish` were
- * refused for a word that only happened to be one.
+ * No word is sought as a program's name: a room asks only for a
+ * listed program (room-ask-programs.ts), which runs none of its
+ * words, and a shell, `env` or a program that runs its words as a
+ * script is on no list.
  */
 export function shellUnread(
 	argv: readonly string[],
 	given: string,
-	listed = false,
 ): string | undefined {
 	if (argv.some((word) => fillsMore(word, given))) {
 		return `its command holds more than $${given} for a shell to fill in`;
@@ -378,9 +316,21 @@ export function shellUnread(
 	if (argv.some((word) => joinsAName(word, given))) {
 		return `its command joins two parts of a word with $${given}`;
 	}
-	if (!READ_SHELLS.has(argv[0] ?? "")) {
-		return listed ? undefined : handedOn(argv);
-	}
+	return namesNoProgram(argv, given);
+}
+
+/**
+ * Why the line a shell read here is handed is not read as one plain
+ * command of a program written out, or nothing where it is or the
+ * command is no such shell. Whatever a word of such a line holds in
+ * quotes for a shell to fill in, it says which program the room
+ * asked for (room-ask-command.ts).
+ */
+export function namesNoProgram(
+	argv: readonly string[],
+	given: string,
+): string | undefined {
+	if (!READ_SHELLS.has(argv[0] ?? "")) return undefined;
 	const line = shellLine(argv, given);
 	if ("why" in line) return line.why;
 	const [program = ""] = line.words;
@@ -391,14 +341,33 @@ export function shellUnread(
 	if (SHELLS_OWN.has(program)) {
 		return `its command has a shell run ${program}, a word it keeps for itself`;
 	}
-	return listed ? undefined : handedOn(line.words);
+	return undefined;
+}
+
+/** Whether `program` is a shell whose one plain command is read here. */
+export function readsALine(program: string): boolean {
+	return READ_SHELLS.has(program);
+}
+
+/**
+ * Why the line a command hands a shell read here can't be read as one
+ * plain command, or holds more for a shell to fill in than the
+ * secret, or nothing where neither is so or the command is no such
+ * shell.
+ */
+export function lineUnread(
+	argv: readonly string[],
+	given: string,
+): string | undefined {
+	return READ_SHELLS.has(argv[0] ?? "") ? shellUnread(argv, given) : undefined;
 }
 
 /**
  * The words of the command's one call: its own, or those of the one
  * plain command a shell read here is handed. A command that hands a
- * shell anything else is refused before this is asked (`shellUnread`),
- * and answers its own words here.
+ * shell anything else answers its own words here, so the list refuses
+ * it for the shell, and the door says why its line is unread
+ * (`lineUnread`, room-ask-command.ts).
  */
 export function oneCall(
 	argv: readonly string[],

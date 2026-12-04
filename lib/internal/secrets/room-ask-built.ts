@@ -2,9 +2,8 @@
  * What a word of a secret ask's command may be made into by what reads
  * it, for the names the words are searched for (room-ask-production.ts).
  *
- * A name need not be written to be said. A shell makes `ku{be,}ctl`
- * into `kubectl` and one more word, and `/bin/kubect?` into whatever
- * file it matches; curl makes an address's `{a,b}` and `[a-c]` into
+ * A name need not be written to be said. A shell makes
+ * `prod-{project,x}` into `prod-project` and one more word; curl makes an address's `{a,b}` and `[a-c]` into
  * each address in turn, with no shell at all. Whether anything reads a
  * word so is the program's to say (git's alias, tmux and make each
  * hand a word to a shell), so every word is read as though something
@@ -13,16 +12,20 @@
  *
  * Since 4 December a room may not ask for those programs at all
  * (room-ask-programs.ts), and a shell is handed only a line that
- * holds no list or pattern outside quotes. What is made here still
- * stands for what curl makes of an address; how a shell would have
- * read a quoted brace or a set of characters is no longer anyone's
- * to reach (the round on #2753, A to D), and the rules for it are
- * the next change's to take out.
+ * holds no list or pattern outside quotes, and curl is given a brace
+ * or a bracket in an address only with `--globoff`, which sends the
+ * word as written (room-ask-sends.ts). Two things a room may ask for
+ * still make a word into others: the shell of a pod, handed the words
+ * after `kubectl exec --`, and curl, which takes a list for the files
+ * `-T` sends. So a project's name is sought in what a word could be
+ * made into, and elsewhere all the same: a name shown to Joel in
+ * pieces is not put to him.
  *
- * Only what is made from the word alone is worked out. A pattern is
- * matched against a name, never against the files on this machine, and
- * what a `$` would fill in is refused before it is read
- * (room-ask-plain.ts).
+ * Only what is made from the word alone is worked out: a list or a
+ * run in braces and a range in brackets. What a `$` would fill in is
+ * refused before it is read (room-ask-plain.ts). Until 5 December a
+ * shell's pattern for a file's name was matched against a tool's name
+ * too; no tool's name is sought any more (room-ask-command.ts).
  */
 
 /** The most words one word is made into before it is taken as unread. */
@@ -176,39 +179,4 @@ export function madeFrom(text: string): string[] | undefined {
 		if (!chose) return next;
 		made = next;
 	}
-}
-
-/**
- * A path a word ends in, from the root, the home folder, here or the
- * folder above, standing at the word's start or after what is part of
- * no path (`alias.x=!~/bin/x`). An address's `//` starts none, and
- * neither does a path from nowhere (`*\/*` in a header).
- */
-const ENDS_IN_A_PATH = /(?:^|[^A-Za-z0-9_.~/*?[\]-])((?:~|\.{1,2})?\/[^/].*)$/;
-
-/**
- * What the last part of the path `word` ends in matches as a shell's
- * pattern for a file's name, or nothing where it ends in no such path
- * or the path holds no pattern there. A path may name a program by
- * one (`/run/current-system/sw/bin/kubect?`).
- */
-export function patternOf(word: string): RegExp | undefined {
-	const path = ENDS_IN_A_PATH.exec(word)?.[1] ?? "";
-	const last = path.slice(path.lastIndexOf("/") + 1);
-	if (!/[*?[]/.test(last)) return undefined;
-	let source = "";
-	for (let at = 0; at < last.length; at += 1) {
-		const char = last[at] ?? "";
-		const end = char === "[" ? last.indexOf("]", at + 2) : -1;
-		if (char === "*") source += ".*";
-		else if (char === "?") source += ".";
-		else if (end !== -1) {
-			const set = last.slice(at + 1, end);
-			const not = /^[!^]/.test(set);
-			const members = (not ? set.slice(1) : set).replace(/[\\\]^]/g, "\\$&");
-			source += `[${not ? "^" : ""}${members}]`;
-			at = end;
-		} else source += char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	}
-	return new RegExp(`^${source}$`);
 }
