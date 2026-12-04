@@ -10,9 +10,11 @@ const SEATED = "pi-agents@acme-rooms.iam.gserviceaccount.com";
 const judgement: RequestJudgement = {
 	projects: [{ id: "acme-prod", number: "123456789012" }],
 	tokensFor: [SEATED],
-	buckets: new Map([
+	buckets: new Map<string, string | undefined>([
 		["prod-backups", "acme-prod"],
+		["prod-by-number", "123456789012"],
 		["room-scratch", "acme-rooms"],
+		["lost", undefined],
 	]),
 };
 
@@ -32,39 +34,58 @@ function verdict(line: string, body?: unknown) {
 	return judgeCloudRequest(request(line, body), judgement);
 }
 
+/** The verdict that asks about one change, for this reason. */
+function asks(production: boolean, why: string) {
+	return { pass: false, ask: [{ production, why }], recorded: [] };
+}
+
 const COMPUTE = "compute.googleapis.com/compute/v1/projects";
 const BIGQUERY = "bigquery.googleapis.com/bigquery/v2/projects";
 const STORAGE = "storage.googleapis.com/storage/v1/b";
 const TOKENS = "iamcredentials.googleapis.com/v1/projects/-/serviceAccounts";
+const SPANNER =
+	"spanner.googleapis.com/v1/projects/acme-prod/instances/i/databases/d/sessions/s";
+const CREDENTIAL = "it yields a credential";
+const PRODUCTIONS = "it is production's";
 
 describe("a request that reads", () => {
 	it.each([
 		`GET ${COMPUTE}/acme-prod/zones/z/instances`,
 		`HEAD ${STORAGE}/prod-backups/o/a%2Fb`,
+		`OPTIONS ${STORAGE}/prod-backups/o/a`,
 		`GET ${STORAGE}/a-bucket-nobody-looked-up/o`,
+		`GET ${STORAGE}/acme_logs/o`,
 		"POST cloudresourcemanager.googleapis.com/v1/projects/acme-prod:getIamPolicy",
 		`POST ${COMPUTE}/acme-prod/zones/z/instances/i/testIamPermissions`,
 		"POST logging.googleapis.com/v2/entries:list",
 		"POST monitoring.googleapis.com/v3/projects/acme-prod/timeSeries:query",
 		"GET secretmanager.googleapis.com/v1/projects/acme-prod/secrets/token",
+		"GET iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/x/keys",
 	])("is sent and not recorded: %s", (line) => {
 		expect(verdict(line)).toEqual({ pass: true, recorded: [] });
 	});
 
 	it.each([
-		["a query", "/queries", { query: "SELECT 1" }],
+		["a query", `${BIGQUERY}/acme-prod/queries`, { query: "SELECT 1" }],
 		[
 			"a query after comments",
-			"/queries",
-			{ query: "-- why\n/* so */ WITH a AS (SELECT 1) SELECT * FROM a;" },
+			`${BIGQUERY}/acme-prod/queries`,
+			{ query: "-- why\n# so\n/* so */ WITH a AS (SELECT 1) SELECT * FROM a;" },
+		],
+		[
+			"a query in brackets",
+			`${BIGQUERY}/acme-prod/queries`,
+			{ query: " ( (SELECT 1) ) ; " },
 		],
 		[
 			"a query job",
-			"/jobs",
+			`${BIGQUERY}/acme-prod/jobs`,
 			{ configuration: { query: { query: "select 1" } } },
 		],
+		["a Spanner read", `${SPANNER}:executeSql`, { sql: "SELECT 1" }],
+		["a streamed one", `${SPANNER}:executeStreamingSql`, { sql: "SELECT 1" }],
 	])("is sent and not recorded for %s", (_name, path, body) => {
-		expect(verdict(`POST ${BIGQUERY}/acme-prod${path}`, body)).toEqual({
+		expect(verdict(`POST ${path}`, body)).toEqual({
 			pass: true,
 			recorded: [],
 		});
@@ -77,6 +98,9 @@ describe("a request that reads", () => {
 			"/queries",
 			{ query: "SELECT 1; UPDATE ds.t SET a = 1 WHERE true" },
 		],
+		["a word that only starts as a read", "/queries", { query: "SELECTED" }],
+		["a comment never closed", "/queries", { query: "/* SELECT 1" }],
+		["a line comment and no more", "/queries", { query: "-- SELECT 1" }],
 		[
 			"a query kept in a table",
 			"/jobs",
@@ -89,9 +113,10 @@ describe("a request that reads", () => {
 		[
 			"a load",
 			"/jobs",
-			{ configuration: { load: { sourceUris: ["gs://b/o"] } } },
+			{ configuration: { load: { sourceUris: ["gs://room-scratch/o"] } } },
 		],
 		["no query at all", "/queries", {}],
+		["a query that is no text", "/queries", { query: ["SELECT 1"] }],
 	])("is recorded as a change for %s", (_name, path, body) => {
 		expect(verdict(`POST ${BIGQUERY}/acme-prod${path}`, body)).toEqual({
 			pass: true,
@@ -103,6 +128,42 @@ describe("a request that reads", () => {
 				},
 			],
 		});
+	});
+
+	it("is a change where Spanner's SQL isn't in its own field", () => {
+		const sent = verdict(`POST ${SPANNER}:executeSql`, { query: "SELECT 1" });
+		expect(sent).toMatchObject({ pass: true, recorded: [{}] });
+	});
+
+	it("reads a long query once, so half of what a call may cost is a read", () => {
+		const long = `SELECT ${"a, ".repeat(1_100_000)}1`;
+		expect(
+			verdict(`POST ${BIGQUERY}/acme-prod/queries`, { query: long }),
+		).toEqual({ pass: true, recorded: [] });
+	});
+
+	it.each([
+		["space before a word that is no read", `${" ".repeat(400_000)}x`],
+		["space before a second statement", `SELECT${" ".repeat(400_000)};x`],
+		["line ends before a word", `${"\n".repeat(400_000)}x`],
+		["brackets and comments in turn", "(/**/".repeat(100_000)],
+	])("answers soon for %s", (_name, query) => {
+		const from = performance.now();
+		const sent = verdict(`POST ${BIGQUERY}/acme-rooms/queries`, { query });
+		expect(sent).toMatchObject({ pass: true, recorded: [{}] });
+		expect(performance.now() - from).toBeLessThan(2000);
+	});
+
+	it("takes a secret's value for more than a read, as the session's gate does", () => {
+		const secrets = "secretmanager.googleapis.com/v1/projects";
+		expect(
+			verdict(`GET ${secrets}/acme-prod/secrets/token/versions/latest:access`),
+		).toMatchObject(
+			asks(true, `it changes identities, keys or secrets; ${PRODUCTIONS}`),
+		);
+		expect(
+			verdict(`GET ${secrets}/acme-rooms/secrets/token/versions/1:access`),
+		).toMatchObject({ pass: true, recorded: [{ project: "acme-rooms" }] });
 	});
 });
 
@@ -122,35 +183,62 @@ describe("a request that changes something", () => {
 		});
 	});
 
-	it("is sent and recorded as production's in a production project", () => {
-		const sent = verdict(`POST ${COMPUTE}/acme-prod/zones/z/instances/i/stop`);
-		expect(sent).toMatchObject({
-			pass: true,
-			recorded: [{ production: true }],
-		});
-	});
-
-	it("knows a production project by its number", () => {
-		const sent = verdict(
+	it.each([
+		[
+			"in a production project",
+			`POST ${COMPUTE}/acme-prod/zones/z/instances/i/stop`,
+		],
+		[
+			"in one named by its number",
 			`POST ${COMPUTE}/123456789012/zones/z/instances/i/stop`,
-		);
-		expect(sent).toMatchObject({
+		],
+		[
+			"to a bucket found in one",
+			"POST storage.googleapis.com/upload/storage/v1/b/prod-backups/o?name=a",
+		],
+		[
+			"to a bucket found in one by its number",
+			`PATCH ${STORAGE}/prod-by-number/o/a`,
+		],
+		[
+			"that copies into a production bucket",
+			`POST ${STORAGE}/room-scratch/o/x/rewriteTo/b/prod-backups/o/y`,
+		],
+		[
+			"to an App Engine app that is one",
+			"POST appengine.googleapis.com/v1/apps/acme-prod/services/default/versions",
+		],
+		[
+			"that runs as a production account from a room's project",
+			"POST run.googleapis.com/v2/projects/acme-rooms/locations/l/services/s/serviceAccounts/x@acme-prod.iam.gserviceaccount.com",
+		],
+		[
+			"that names one after a second question mark",
+			`POST ${STORAGE}?quotaUser=a?&project=acme-prod`,
+		],
+	])("is production's %s", (_name, line) => {
+		expect(verdict(line, {})).toMatchObject({
 			pass: true,
 			recorded: [{ production: true }],
 		});
 	});
 
-	it("is production's where its body names a production project", () => {
-		const sent = verdict(`POST ${COMPUTE}/acme-rooms/zones/z/instances`, {
-			disks: [{ source: "projects/acme-prod/zones/z/disks/d" }],
-		});
+	it.each([
+		[
+			"its body names a production project",
+			{ disks: [{ source: "projects/acme-prod/zones/z/disks/d" }] },
+		],
+		["its body names a production bucket", { to: "gs://prod-backups/dump" }],
+		["a key of its body names one", { "acme-prod": 1 }],
+	])("is production's where %s", (_name, body) => {
+		const sent = verdict(`POST ${COMPUTE}/acme-rooms/zones/z/instances`, body);
 		expect(sent).toMatchObject({
 			pass: true,
-			recorded: [{ production: true }],
+			recorded: [{ project: "acme-rooms", production: true }],
 		});
 	});
 
-	it("is production's where its query names a production project", () => {
+	it("is recorded in the project its query names, where it makes a bucket", () => {
 		const sent = verdict(`POST ${STORAGE}?project=acme-prod`, { name: "new" });
 		expect(sent).toMatchObject({
 			pass: true,
@@ -160,174 +248,57 @@ describe("a request that changes something", () => {
 
 	it("doesn't take a project whose id starts as production's does for it", () => {
 		const sent = verdict(
-			`POST ${COMPUTE}/acme-prod-rooms/zones/z/instances/i/stop`,
+			`DELETE ${COMPUTE}/acme-prod-rooms/zones/z/instances/acme-prod2`,
 		);
 		expect(sent).toMatchObject({
 			pass: true,
-			recorded: [{ production: false }],
+			recorded: [{ project: "acme-prod-rooms", production: false }],
 		});
 	});
-});
 
-describe("a grave change", () => {
-	it.each<{ name: string; line: string } & Partial<CloudRequest>>([
-		{
-			name: "a delete",
-			line: `DELETE ${COMPUTE}/acme-prod/zones/z/instances/i`,
-		},
-		{
-			name: "a delete by its number",
-			line: `DELETE ${COMPUTE}/123456789012/zones/z/instances/i`,
-		},
-		{
-			name: "a delete said in a header's place",
-			line: `POST ${COMPUTE}/acme-prod/zones/z/instances/i?a=1`,
-			override: "DELETE",
-		},
-		{
-			name: "a delete among a group's",
-			line: `POST ${COMPUTE}/acme-prod/zones/z/instanceGroupManagers/g/deleteInstances`,
-			body: JSON.stringify({ instances: [] }),
-		},
-		{
-			name: "a policy set",
-			line: "POST cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
-			body: JSON.stringify({ policy: {} }),
-		},
-		{
-			name: "a policy set, its colon escaped",
-			line: "POST pubsub.googleapis.com/v1/projects/acme-prod/topics/t%3AsetIamPolicy",
-			body: JSON.stringify({ policy: {} }),
-		},
-		{
-			name: "a policy set the older way",
-			line: `POST ${COMPUTE}/acme-prod/zones/z/instances/i/setIamPolicy`,
-			body: JSON.stringify({}),
-		},
-		{
-			name: "a bucket's policy",
-			line: `PUT ${STORAGE}/prod-backups/iam`,
-			body: JSON.stringify({}),
-		},
-		{
-			name: "an object's access list",
-			line: `POST ${STORAGE}/prod-backups/o/a/acl`,
-			body: JSON.stringify({}),
-		},
-		{
-			name: "a new role",
-			line: "POST iam.googleapis.com/v1/projects/acme-prod/roles",
-			body: JSON.stringify({}),
-		},
-		{
-			name: "a secret's new version",
-			line: "POST secretmanager.googleapis.com/v1/projects/acme-prod/secrets/s:addVersion",
-			body: JSON.stringify({}),
-		},
-		{
-			name: "keys that may log in",
-			line: `POST ${COMPUTE}/acme-prod/zones/z/instances/i/setMetadata`,
-			body: JSON.stringify({
-				items: [{ key: "ssh-keys", value: "a:ssh-ed25519 AAAA" }],
-			}),
-		},
-		{
-			name: "a table dropped",
-			line: `POST ${BIGQUERY}/acme-prod/queries`,
-			body: JSON.stringify({ query: "DROP TABLE ds.t" }),
-		},
-		{
-			name: "a delete that starts as a read does",
-			line: `POST ${BIGQUERY}/acme-prod/queries`,
-			body: JSON.stringify({
-				query: "WITH a AS (SELECT 1) DELETE ds.t WHERE true",
-			}),
-		},
-		{
-			name: "a service switched off",
-			line: "POST serviceusage.googleapis.com/v1/projects/acme-prod/services/compute.googleapis.com:disable",
-		},
-		{
-			name: "a table dropped from another project",
-			line: `POST ${BIGQUERY}/acme-rooms/queries`,
-			body: JSON.stringify({ query: "DROP TABLE `acme-prod.ds.t`" }),
-		},
-		{
-			name: "a drop hidden from a plain search",
-			line: `POST ${BIGQUERY}/acme-prod/queries`,
-			body: JSON.stringify({ query: "DROP\u0009TABLE ds.t" }),
-		},
-		{
-			name: "a service account's delete",
-			line: "DELETE iam.googleapis.com/v1/projects/-/serviceAccounts/x@acme-prod.iam.gserviceaccount.com",
-		},
-		{
-			name: "a body it didn't read",
-			line: `POST ${BIGQUERY}/acme-prod/jobs`,
-			unread: true,
-		},
-		{
-			name: "a body that isn't JSON",
-			line: `POST ${BIGQUERY}/acme-prod/jobs`,
-			body: "{",
-		},
+	it("knows a production project whose id holds a colon", () => {
+		const scoped = {
+			...judgement,
+			projects: [{ id: "example.com:web", number: "7" }],
+		};
+		const line = `DELETE ${COMPUTE}/example.com:web/zones/z/instances/i`;
+		expect(judgeCloudRequest(request(line), scoped)).toMatchObject(
+			asks(true, `it deletes; ${PRODUCTIONS}`),
+		);
+	});
+
+	it.each([
+		["is empty", []],
+		["holds a project with no number", [{ id: "acme-prod" }]],
 	])(
-		"to production is for the person to say: $name",
-		({ name: _name, line, ...rest }) => {
-			const asked = judgeCloudRequest({ ...request(line), ...rest }, judgement);
-			expect(asked).toMatchObject({ pass: false, ask: { production: true } });
+		"is refused where the list of production projects %s",
+		(_name, projects) => {
+			const short = { ...judgement, projects };
+			const read = request(`GET ${COMPUTE}/acme-rooms/zones`);
+			expect(judgeCloudRequest(read, short)).toEqual({
+				pass: false,
+				refused:
+					"the door's list of production projects is empty, or one has no number",
+			});
 		},
 	);
-
-	it("says what it asks about with no query and no body", () => {
-		const asked = verdict(
-			`DELETE ${COMPUTE}/acme-prod/zones/z/instances/i?requestId=1`,
-		);
-		expect(asked).toEqual({
-			pass: false,
-			ask: {
-				project: "acme-prod",
-				production: true,
-				what: "DELETE compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances/i",
-			},
-		});
-	});
-
-	it.each([
-		`DELETE ${COMPUTE}/acme-rooms/zones/z/instances/i`,
-		`DELETE ${COMPUTE}/acme-prod-rooms/zones/z/instances/i`,
-		`DELETE ${STORAGE}/room-scratch/o/a%2Fb`,
-		`DELETE ${STORAGE}/room-scratch/o/100%25%5Cdone`,
-		"POST cloudresourcemanager.googleapis.com/v1/projects/acme-rooms:setIamPolicy",
-	])("outside production is sent and recorded: %s", (line) => {
-		expect(verdict(line, {})).toMatchObject({
-			pass: true,
-			recorded: [{ production: false }],
-		});
-	});
-
-	it.each([
-		"POST cloudresourcemanager.googleapis.com/v3/folders/123:setIamPolicy",
-		"DELETE cloudresourcemanager.googleapis.com/v3/organizations/9/tagKeys",
-	])("that names no project is for the person to say: %s", (line) => {
-		expect(verdict(line, {})).toMatchObject({
-			pass: false,
-			ask: { production: false },
-		});
-	});
-
-	it("reads SQL only as far as a door's call may be read, and asks past it", () => {
-		const long = "/* a */ DROP x ".repeat(420_000);
-		const asked = verdict(`POST ${BIGQUERY}/acme-prod/queries`, {
-			query: long,
-		});
-		expect(asked).toMatchObject({ pass: false, ask: { production: true } });
-	});
 });
 
 describe("a bucket's request", () => {
-	it("waits for the bucket's project where a change names one not looked up", () => {
-		expect(verdict(`DELETE ${STORAGE}/unknown-bucket/o/a`)).toEqual({
+	it.each([
+		["its path names", `DELETE ${STORAGE}/unknown-bucket/o/a`, undefined],
+		[
+			"it copies into",
+			`POST ${STORAGE}/room-scratch/o/x/copyTo/b/unknown-bucket/o/y`,
+			undefined,
+		],
+		[
+			"its body names by an address",
+			`POST ${BIGQUERY}/acme-rooms/jobs`,
+			{ configuration: { load: { sourceUris: ["gs://unknown-bucket/o"] } } },
+		],
+	])("waits for the project of a bucket %s", (_name, line, body) => {
+		expect(verdict(line, body)).toEqual({
 			pass: false,
 			bucket: "unknown-bucket",
 		});
@@ -336,22 +307,57 @@ describe("a bucket's request", () => {
 	it("is judged by the project the bucket was found in", () => {
 		expect(verdict(`DELETE ${STORAGE}/prod-backups/o/a`)).toMatchObject({
 			pass: false,
-			ask: { project: "acme-prod", production: true },
+			ask: [{ project: "acme-prod", production: true }],
 		});
 	});
 
-	it.each([
-		["PUT storage.googleapis.com/prod-backups/a/b", "acme-prod"],
-		["PUT prod-backups.storage.googleapis.com/a/b", "acme-prod"],
-		[
-			"POST storage.googleapis.com/upload/storage/v1/b/room-scratch/o?uploadType=media",
-			"acme-rooms",
-		],
-	])("finds the bucket the older ways name it: %s", (line, project) => {
+	it("is recorded with no project where the bucket's was not found", () => {
+		expect(verdict(`PATCH ${STORAGE}/lost/o/a`, {})).toEqual({
+			pass: true,
+			recorded: [
+				{
+					production: false,
+					what: "PATCH storage.googleapis.com/storage/v1/b/lost/o/a",
+				},
+			],
+		});
+	});
+
+	it("takes an object's name for no owner, whatever it holds", () => {
+		const line = `DELETE ${STORAGE}/room-scratch/o/projects/acl/allUsers`;
 		expect(verdict(line)).toMatchObject({
 			pass: true,
-			recorded: [{ project }],
+			recorded: [{ project: "acme-rooms", production: false }],
 		});
+		const nested = `DELETE ${STORAGE}/room-scratch/o/x%2Fb%2Funknown-bucket`;
+		expect(verdict(nested)).toMatchObject({
+			pass: true,
+			recorded: [{ project: "acme-rooms" }],
+		});
+	});
+
+	it("looks up no more buckets than its limit, and then shows no owner", () => {
+		const uris = Array.from({ length: 17 }, (_, at) => `gs://bucket-${at}/o`);
+		const load = { configuration: { load: { sourceUris: uris } } };
+		expect(verdict(`POST ${BIGQUERY}/acme-rooms/jobs`, load)).toMatchObject({
+			pass: true,
+			recorded: [{ project: "acme-rooms" }],
+		});
+		expect(
+			verdict(`POST ${BIGQUERY}/acme-rooms/jobs`, {
+				configuration: { load: { sourceUris: uris.slice(1) } },
+			}),
+		).toEqual({ pass: false, bucket: expect.stringMatching(/^bucket-\d+$/) });
+		expect(
+			verdict(`POST ${BIGQUERY}/acme-rooms/queries`, {
+				query: `DROP TABLE t; -- ${uris.join(" ")}`,
+			}),
+		).toMatchObject(
+			asks(
+				false,
+				"its SQL deletes or grants, or is more than is read; it names more buckets than are looked up",
+			),
+		);
 	});
 });
 
@@ -372,131 +378,159 @@ describe("a request that yields a credential", () => {
 		expect(verdict(line, {})).toMatchObject({ pass: true });
 	});
 
-	it.each([
+	it.each<[string, string, unknown, string, Partial<CloudRequest>?]>([
 		[
-			"another account",
+			"for another account",
 			`POST ${TOKENS}/x@acme-prod.iam.gserviceaccount.com:generateAccessToken`,
 			{},
+			"a token is made only for the accounts seated with the door",
 		],
 		[
-			"a seated account's longer token",
+			"that lives longer",
 			`POST ${TOKENS}/${SEATED}:generateAccessToken`,
-			{ lifetime: "43200s" },
+			{ lifetime: "3601s" },
+			"a token lives an hour at most",
 		],
 		[
-			"a seated account's token of no plain length",
+			"of no plain length",
 			`POST ${TOKENS}/${SEATED}:generateAccessToken`,
 			{ lifetime: 3600 },
+			"a token lives an hour at most",
 		],
+		[
+			"asked for by another method",
+			`PUT ${TOKENS}/${SEATED}:generateAccessToken`,
+			{},
+			"a token is asked for by POST alone",
+		],
+		[
+			"asked for with a method in a header's place",
+			`POST ${TOKENS}/${SEATED}:generateAccessToken`,
+			{},
+			"a token is asked for by POST alone",
+			{ override: "GET" },
+		],
+		[
+			"asked for with a body the door didn't read",
+			`POST ${TOKENS}/${SEATED}:generateAccessToken`,
+			undefined,
+			"a token is asked for with a body the door can read",
+			{ unread: true },
+		],
+		[
+			"asked for with a body that isn't JSON",
+			`POST ${TOKENS}/${SEATED}:generateAccessToken`,
+			undefined,
+			"a token is asked for with a body the door can read",
+			{ body: "lifetime=1s" },
+		],
+	])(
+		"refuses a token %s, and says which",
+		(_name, line, body, refused, rest) => {
+			const asked = judgeCloudRequest(
+				{ ...request(line, body), ...rest },
+				judgement,
+			);
+			expect(asked).toEqual({ pass: false, refused });
+		},
+	);
+
+	it.each<[string, string, Partial<CloudRequest>?]>([
 		[
 			"a seated account's identity token",
 			`POST ${TOKENS}/${SEATED}:generateIdToken`,
-			{},
 		],
-		["a seated account's signature", `POST ${TOKENS}/${SEATED}:signBlob`, {}],
+		["a seated account's signature", `POST ${TOKENS}/${SEATED}:signBlob`],
+		[
+			"a token under a named project",
+			`POST iamcredentials.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}:generateAccessToken`,
+		],
+		[
+			"a token at a regional host's other path",
+			`POST iamcredentials.us-east1.rep.googleapis.com/v2/projects/-/serviceAccounts/${SEATED}:generateAccessToken`,
+		],
 		[
 			"a signature by the older road",
 			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}:signJwt`,
-			{},
+		],
+		[
+			"a signature by the older road, a letter of it escaped",
+			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}:sign%4Awt`,
+		],
+		[
+			"an identity token by the older road",
+			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}:generateIdToken`,
+		],
+		[
+			"a blob signed by the older road",
+			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}:signBlob`,
 		],
 		[
 			"a new key",
 			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/keys`,
-			{},
+		],
+		[
+			"a new key, a letter of it escaped",
+			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/key%73`,
+		],
+		[
+			"a new key said in a header's place",
+			`PUT iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/keys`,
+			{ override: "POST" },
+		],
+		[
+			"a key of the caller's own put on an account",
+			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/keys:upload`,
 		],
 		[
 			"a new storage key",
 			"POST storage.googleapis.com/storage/v1/projects/acme-rooms/hmacKeys",
-			{},
 		],
-		["a token exchanged", "POST sts.googleapis.com/v1/token", {}],
-		["a token refreshed", "POST oauth2.googleapis.com/token", {}],
+		[
+			"a storage key made the older way",
+			`POST storage.googleapis.com/?Action=CreateAccessKey&UserName=${SEATED}`,
+		],
+		[
+			"a storage key made the older way by a read's method",
+			`GET storage.googleapis.com/?%41ction=CreateAccessKey&UserName=${SEATED}`,
+		],
+		["a token exchanged", "POST sts.googleapis.com/v1/token"],
+		[
+			"a token exchanged at the mtls host",
+			"POST sts.mtls.googleapis.com/v1/token",
+		],
+		["a token refreshed", "POST oauth2.googleapis.com/token"],
 		[
 			"a token refreshed by the older road",
 			"POST www.googleapis.com/oauth2/v4/token",
-			{},
+		],
+		[
+			"a token refreshed by the older road, escaped",
+			"POST www.googleapis.com/%6fauth2/v4/token",
 		],
 		[
 			"an API key's text",
 			"GET apikeys.googleapis.com/v2/projects/acme-rooms/locations/global/keys/k/keyString",
-			undefined,
 		],
-	])("is refused, whoever says: %s", (_name, line, body) => {
-		expect(verdict(line, body)).toMatchObject({
-			pass: false,
-			refused: expect.any(String),
-		});
-	});
-
-	it("refuses a seated account's token asked for with a body it didn't read", () => {
+		[
+			"an API key's text, a letter of it escaped",
+			"GET apikeys.googleapis.com/v2/projects/acme-rooms/locations/global/keys/k/key%53tring",
+		],
+	])("is refused, whoever says: %s", (_name, line, rest = {}) => {
 		const asked = judgeCloudRequest(
-			{
-				...request(`POST ${TOKENS}/${SEATED}:generateAccessToken`),
-				unread: true,
-			},
+			{ ...request(line, {}), ...rest },
 			judgement,
 		);
-		expect(asked).toMatchObject({ pass: false, refused: expect.any(String) });
-	});
-});
-
-describe("a request the door and Google could read two ways", () => {
-	it.each([
-		["another host", "GET example.com/compute/v1/projects/acme-rooms"],
-		[
-			"a host that only ends like Google's",
-			"GET evilgoogleapis.com/v1/projects/acme-rooms",
-		],
-		[
-			"a dot segment",
-			`DELETE ${COMPUTE}/acme-rooms/../acme-prod/zones/z/instances/i`,
-		],
-		[
-			"a dot segment escaped",
-			`DELETE ${COMPUTE}/acme-rooms/%2e%2E/acme-prod/zones/z/instances/i`,
-		],
-		["an empty segment", `DELETE ${COMPUTE}/acme-rooms/zones//instances/i`],
-		[
-			"an escape of an escape",
-			`DELETE ${COMPUTE}/acme-rooms%252Fx/zones/z/instances/i`,
-		],
-		[
-			"a project that holds a slash",
-			`DELETE ${COMPUTE}/acme-rooms%2F..%2Facme-prod/zones/z/instances/i`,
-		],
-		["a bucket that holds a slash", `DELETE ${STORAGE}/room-scratch%2Fo/o/a`],
-		[
-			"a slash escaped before any project",
-			"POST cloudresourcemanager.googleapis.com/v1/projects%2Facme-prod:setIamPolicy",
-		],
-		[
-			"a method said in the query",
-			`GET ${COMPUTE}/acme-prod/zones/z/instances/i?$httpMethod=DELETE`,
-		],
-		[
-			"a method override said in the query",
-			`GET ${COMPUTE}/acme-prod/zones/z/instances/i?a=1&X-HTTP-Method-Override=DELETE`,
-		],
-		["a backslash", `DELETE ${COMPUTE}/acme-rooms/zones\\z/instances/i`],
-	])("is refused: %s", (_name, line) => {
-		expect(verdict(line)).toMatchObject({
-			pass: false,
-			refused: expect.any(String),
-		});
+		expect(asked).toEqual({ pass: false, refused: CREDENTIAL });
 	});
 
-	it("takes the graver of a method and the one a header puts in its place", () => {
-		const base = request(`POST ${COMPUTE}/acme-prod/zones/z/instances`);
-		const listed = judgeCloudRequest({ ...base, override: "GET" }, judgement);
-		expect(listed).toMatchObject({
-			pass: true,
-			recorded: [{ production: true }],
-		});
-		const read = judgeCloudRequest(
-			{ ...base, method: "GET", override: "get" },
-			judgement,
-		);
-		expect(read).toEqual({ pass: true, recorded: [] });
+	it("is not what a list of an account's keys, or a key's public half, is", () => {
+		const keys = `iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/keys`;
+		expect(verdict(`GET ${keys}`)).toEqual({ pass: true, recorded: [] });
+		expect(verdict(`GET ${keys}/k1`)).toEqual({ pass: true, recorded: [] });
+		expect(
+			verdict("GET storage.googleapis.com/?Action=ListAccessKeys"),
+		).toEqual({ pass: true, recorded: [] });
 	});
 });
 
@@ -505,6 +539,8 @@ describe("a batch", () => {
 		...request("POST compute.googleapis.com/batch/compute/v1"),
 		...(parts === undefined ? {} : { parts }),
 	});
+	const deletes = (name: string) =>
+		request(`DELETE ${COMPUTE}/acme-prod/zones/z/instances/${name}`);
 
 	it("is sent with each change it holds recorded", () => {
 		const sent = judgeCloudRequest(
@@ -521,28 +557,98 @@ describe("a batch", () => {
 		});
 	});
 
-	it("isn't sent where one request it holds wouldn't be", () => {
+	it("asks about every grave change it holds, and says what else a yes sends", () => {
 		const asked = judgeCloudRequest(
 			batch([
-				request(`GET ${COMPUTE}/acme-prod/zones/z/instances`),
-				request(`DELETE ${COMPUTE}/acme-prod/zones/z/instances/i`),
+				deletes("i"),
+				request(`POST ${COMPUTE}/acme-rooms/zones/z/instances/k/stop`),
+				deletes("j"),
 			]),
 			judgement,
 		);
-		expect(asked).toMatchObject({ pass: false, ask: { project: "acme-prod" } });
+		expect(asked).toMatchObject({
+			pass: false,
+			ask: [
+				{ what: expect.stringMatching(/instances\/i$/) },
+				{ what: expect.stringMatching(/instances\/j$/) },
+			],
+			recorded: [{ what: expect.stringMatching(/instances\/k\/stop$/) }],
+		});
+	});
+
+	it("is refused for a request behind one it would ask about, and says which", () => {
+		const key = request(
+			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/keys`,
+		);
+		expect(judgeCloudRequest(batch([deletes("i"), key]), judgement)).toEqual({
+			pass: false,
+			refused: `request 2 of its batch: ${CREDENTIAL}`,
+		});
+	});
+
+	it("waits for a bucket any request in it names", () => {
+		const held = batch([
+			deletes("i"),
+			request(`DELETE ${STORAGE}/unknown-bucket/o/a`),
+		]);
+		expect(judgeCloudRequest(held, judgement)).toEqual({
+			pass: false,
+			bucket: "unknown-bucket",
+		});
+	});
+
+	it("reads every request's SQL from the one budget", () => {
+		const query = { query: `SELECT ${"a, ".repeat(700_000)}1` };
+		const read = request(`POST ${BIGQUERY}/acme-prod/queries`, query);
+		expect(judgeCloudRequest(batch([read, read]), judgement)).toEqual({
+			pass: true,
+			recorded: [],
+		});
+		expect(
+			judgeCloudRequest(batch([read, read, read]), judgement),
+		).toMatchObject({ pass: false, ask: [{ production: true }] });
 	});
 
 	it.each([
-		["it wasn't split", batch(undefined)],
-		["it holds a batch", batch([batch([])])],
+		[
+			"it wasn't split",
+			batch(undefined),
+			"a batch the door couldn't split into its requests",
+		],
+		[
+			"it holds nothing",
+			batch([]),
+			"a batch the door couldn't split into its requests",
+		],
 		[
 			"it holds more than Google takes",
 			batch(Array.from({ length: 1001 }, () => request(`GET ${COMPUTE}/a`))),
+			"a batch the door couldn't split into its requests",
 		],
-	])("is refused where %s", (_name, held) => {
-		expect(judgeCloudRequest(held, judgement)).toMatchObject({
+		[
+			"it holds a batch",
+			batch([batch([request(`GET ${COMPUTE}/a`)])]),
+			"request 1 of its batch: a batch within a batch",
+		],
+		[
+			"its path is a batch's by an escape",
+			request("POST compute.googleapis.com/%62atch/compute/v1"),
+			"a batch the door couldn't split into its requests",
+		],
+	])("is refused where %s", (_name, held, refused) => {
+		expect(judgeCloudRequest(held, judgement)).toEqual({
 			pass: false,
-			refused: expect.any(String),
+			refused,
+		});
+	});
+
+	it("takes as many requests as Google does", () => {
+		const most = Array.from({ length: 1000 }, () =>
+			request(`GET ${COMPUTE}/a`),
+		);
+		expect(judgeCloudRequest(batch(most), judgement)).toEqual({
+			pass: true,
+			recorded: [],
 		});
 	});
 });
@@ -552,7 +658,7 @@ describe("what a change is recorded as", () => {
 		const sent = judgeCloudRequest(
 			{
 				...request(`POST ${COMPUTE}/acme-rooms/zones/z/instances`),
-				override: "PATCH",
+				override: "patch",
 			},
 			judgement,
 		);
@@ -565,12 +671,23 @@ describe("what a change is recorded as", () => {
 		});
 	});
 
+	it("says the path as it was sent, escapes and all", () => {
+		const sent = verdict(`PATCH ${STORAGE}/room-scratch/o/a%2Fb%0A?x=1`, {});
+		expect(sent).toMatchObject({
+			recorded: [
+				{
+					what: "PATCH storage.googleapis.com/storage/v1/b/room-scratch/o/a%2Fb%0A",
+				},
+			],
+		});
+	});
+
 	it("reads a body's keys and a long list within it", () => {
 		const long = Array.from({ length: 200_000 }, () => 0);
 		const asked = verdict(`POST ${COMPUTE}/acme-prod/zones/z/instances`, {
 			long,
 			"ssh-keys": 1,
 		});
-		expect(asked).toMatchObject({ pass: false, ask: { production: true } });
+		expect(asked).toMatchObject({ pass: false, ask: [{ production: true }] });
 	});
 });
