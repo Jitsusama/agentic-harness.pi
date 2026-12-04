@@ -378,10 +378,9 @@ describe("a spawn on another machine", () => {
 	// repositories (5HJZ8Z's probes 3 and 4, 2 December). Spawn tells
 	// a start held elsewhere it runs unfenced, whatever was declared,
 	// since nothing here is sure the fence holds there; the sandbox it
-	// hands on is what a room keeps. A pi nobody declared a fence for is
-	// refused before this (spawn-room.test.ts), so only a command of the
-	// caller's own is told.
-	it("says a cloud start nobody declared a fence for runs strict there, and how to declare one", async () => {
+	// hands on is what a room keeps. A pi handed none starts at the
+	// room's own level and is told that (spawn-room.test.ts).
+	it("says a cloud command nobody declared a fence for runs strict there, and how to declare one", async () => {
 		const kitty = fakeDriver("kitty");
 		const outcome = await spawnHeld(
 			{
@@ -395,7 +394,7 @@ describe("a spawn on another machine", () => {
 			sharing().share,
 		);
 		expect(outcome.ok && outcome.message).toContain(
-			'A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".',
+			'A cloud room runs a command nobody declared a fence for strict, where it reaches no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".',
 		);
 	});
 

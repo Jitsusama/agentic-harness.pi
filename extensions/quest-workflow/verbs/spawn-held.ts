@@ -424,6 +424,22 @@ const MAKES_FOLDER =
 	'mkdir -- "$0" 2>/dev/null; [ -d "$0" ] && [ ! -L "$0" ] && [ -O "$0" ] && echo "folder-ready $0"';
 
 /**
+ * What mycelium said of `machine` itself, where it said why each
+ * machine of the realm wasn't taken: a run nothing takes answers one
+ * line naming every machine, 8,444 bytes of it on 4 December, with why
+ * the one asked for refused ("not yet keyed and at main") far past what
+ * a reason quotes (PUR3W9 [0828d25e]). All it said where no part of it
+ * opens with the machine.
+ */
+function saidOf(machine: string, said: string): string {
+	const own = said
+		.split(";")
+		.map((part) => part.trim())
+		.filter((part) => part.startsWith(`${machine} `));
+	return own.length > 0 ? own.join("; ") : said;
+}
+
+/**
  * Makes `folder` on `machine` through a mycelium run begun in the
  * room's trees, as start-world makes a lane's (PUR3W9 [237c8138]): the
  * run lands as the room's worker, so the folder is the worker's, which
@@ -448,7 +464,8 @@ export function makeFolderThrough(exec: Exec): MakeRoomFolder {
 			.some((line) => line.trim() === `folder-ready ${folder}`);
 		if (code === 0 && ready) return { ok: true };
 		const said =
-			shownLines(stderr, MOST_MAKE_SAID) || shownLines(stdout, MOST_MAKE_SAID);
+			shownLines(saidOf(machine, stderr), MOST_MAKE_SAID) ||
+			shownLines(stdout, MOST_MAKE_SAID);
 		return {
 			ok: false,
 			reason: said || `mycelium run exited ${code} and said ${NOTHING_SHOWN}`,
@@ -871,20 +888,21 @@ function isRoomFolder(folder: string | undefined): folder is string {
 
 /**
  * Why a pi a spawn would start on a cloud room is refused here, before
- * its node is asked: a room starts a session at fence and refuses any
- * other as it begins, with exit 64, after its start already answered as
- * started, so on 4 December two starts nobody declared a fence for
- * ended unseen (WCJQSG [db847c30]). Nothing is declared for it, since
- * the fence is a claim about the work only its spawner can make
- * (ISXEG8's tests). None for a spawn handed the fence, and none for a
+ * its node is asked: a room starts a session at fence, or at its own
+ * level when handed none, and refuses a strict one as it begins, with
+ * exit 64, after its start already answered as started (the room bar's
+ * pi-session-home), so on 4 December two starts that nobody declared a
+ * fence for, and a strict spawner made strict, ended unseen (WCJQSG
+ * [db847c30]). Nothing is declared for it, since the fence is a claim
+ * about the work only its spawner can make (ISXEG8's tests). None for a
+ * spawn handed the fence; none for one handed nothing, as a reopen is,
+ * which keeps its own (council 000002 on #2809, F1); and none for a
  * command of the caller's own, which the room runs as a command, not as
  * a session of its own.
  */
 function roomRefuses(asked: HeldSpawn): string | undefined {
-	if (asked.sandbox === "fence" || !startsPi(asked.command)) return undefined;
-	const lacks =
-		asked.sandbox === "strict" ? "is strict" : "has no fence declared";
-	return `Nothing was started: ${asked.machine} is a cloud room, which starts a session at fence and refuses any other the moment it begins, though its start still answers as started, and this one ${lacks}. Declare fence: "fence" on the spawn, or on its quest with need-add. ${FENCE_TESTS} Work that fails either test starts on optimus: name no cloud need and no room.`;
+	if (asked.sandbox !== "strict" || !startsPi(asked.command)) return undefined;
+	return `Nothing was started: ${asked.machine} is a cloud room, which starts a session at fence, or at its own level when none is declared, and refuses a strict one the moment it begins, though its start still answers as started. This one would start strict: it was declared so, or nothing was declared and its spawner is strict. Declare fence: "fence" on the spawn, or on its quest with need-add. ${FENCE_TESTS} Work that fails either test starts on optimus: name optimus as its machine, with no cloud need.`;
 }
 
 /**
@@ -1155,7 +1173,7 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 	return {
 		ok: true,
 		planned: false,
-		message: `${chosenFor(asked)}Started a held session on ${started.machine} (${started.machine} holds it as ${started.held}, begun in ${started.folder || "its home"}). No window was opened; join it with: ${line}.${strictOnRoom(asked)}`,
+		message: `${chosenFor(asked)}Started a held session on ${started.machine} (${started.machine} holds it as ${started.held}, begun in ${started.folder || "its home"}). No window was opened; join it with: ${line}.${unfencedOnRoom(asked)}`,
 		details: {
 			machine: started.machine,
 			needs: asked.needs.map(needWords),
@@ -1169,19 +1187,25 @@ function leftHeld(asked: HeldSpawn, started: NodeStarted): HeldSpawnOutcome {
 }
 
 /**
- * What a cloud start of a command nobody declared a fence for should
- * know, a pi being refused before it (`roomRefuses`): its room
- * runs it strict, where its commands reach no repository, as the
- * fence's own guard refuses one whose git folder it can't keep
- * read-only. Nothing is declared for it, since the fence is a claim
- * about the work only its spawner can make. It is judged by the sandbox
- * handed on, which a room keeps, not by the fence told the node, which
- * a start held elsewhere settles to unfenced whatever was declared.
+ * What a cloud start handed no fence should know. A pi starts at the
+ * room's own level, which the room bar gives a session that asks for
+ * none (its pi-session-home, read on 4 December), so no fence of pi's
+ * is around its commands. A command of the caller's own is told what
+ * it was before: its room runs it strict, where its commands reach no
+ * repository, as the fence's own guard refuses one whose git folder it
+ * can't keep read-only. Nothing is declared for either, since the
+ * fence is a claim about the work only its spawner can make. It is
+ * judged by the sandbox handed on, which a room keeps, not by the fence
+ * told the node, which a start held elsewhere settles to unfenced
+ * whatever was declared.
  */
-function strictOnRoom(asked: HeldSpawn): string {
+function unfencedOnRoom(asked: HeldSpawn): string {
 	const cloud = asked.needs.some((need) => need.kind === "cloud");
 	if (!cloud || asked.sandbox !== undefined) return "";
-	return ' A cloud room runs a session nobody declared a fence for strict, where its commands reach no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".';
+	if (startsPi(asked.command)) {
+		return " A cloud room starts a session handed no fence at the room's own level, with no fence of pi's around its commands. Work that reads no stranger's text and holds no credentials can declare fence: \"fence\".";
+	}
+	return ' A cloud room runs a command nobody declared a fence for strict, where it reaches no repository. Work that reads no stranger\'s text and holds no credentials can declare fence: "fence".';
 }
 
 /** Opens a terminal here on the words that join a session started held. */

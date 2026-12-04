@@ -123,15 +123,25 @@ const named = () => ({
 });
 
 describe("the level a pi starts at on a cloud room", () => {
-	it("is refused here, before anything is asked, when nobody declared a fence", async () => {
+	it("is refused here, before anything is asked, when it would start strict", async () => {
 		const { asked, start } = room();
 		const { shared, share } = sharing();
 		const { made, make } = making();
-		const outcome = await spawnHeld(lane(), start, share, named(), make);
+		const outcome = await spawnHeld(
+			lane({ sandbox: "strict" }),
+			start,
+			share,
+			named(),
+			make,
+		);
 		expect(outcome.ok, "it is refused").toBe(false);
 		expect(!outcome.ok && outcome.refusal).toContain(
-			`Nothing was started: ${ROOM} is a cloud room, which starts a session at fence and refuses any other the moment it begins, though its start still answers as started, and this one has no fence declared. Declare fence: "fence" on the spawn, or on its quest with need-add.`,
+			`Nothing was started: ${ROOM} is a cloud room, which starts a session at fence, or at its own level when none is declared, and refuses a strict one the moment it begins, though its start still answers as started. This one would start strict: it was declared so, or nothing was declared and its spawner is strict. Declare fence: "fence" on the spawn, or on its quest with need-add.`,
 		);
+		expect(
+			!outcome.ok && outcome.refusal,
+			"it says how to start it on optimus",
+		).toContain("name optimus as its machine, with no cloud need.");
 		expect(
 			!outcome.ok && outcome.refusal,
 			"it repeats the two tests",
@@ -141,34 +151,59 @@ describe("the level a pi starts at on a cloud room", () => {
 		expect(made, "no folder is made").toEqual([]);
 	});
 
-	it("is refused when it is strict, which a room starts nothing at", async () => {
+	// The room bar starts a session that asks for no level at the room's
+	// own: only a strict one is refused there, so only that is here.
+	it("starts at the room's own level when it is handed no fence, and says so", async () => {
+		const { asked, start } = room();
+		const { made, make } = making();
+		const outcome = await spawnHeld(
+			lane(),
+			start,
+			sharing().share,
+			named(),
+			make,
+		);
+		expect(asked[0]?.command).toEqual(heldWords("pi", QUEST));
+		expect(made, "it is a lane, with a folder of its own").toEqual([
+			[ROOM, roomLaneFor(QUEST, ONCE)],
+		]);
+		expect(outcome.ok && outcome.message).toContain(
+			"A cloud room starts a session handed no fence at the room's own level, with no fence of pi's around its commands.",
+		);
+	});
+
+	// Council 000002 on #2809, F1: a reopen is handed no fence whatever
+	// was declared, since it keeps its own.
+	it("starts a session reopened by its command, which is handed no fence", async () => {
 		const { asked, start } = room();
 		const outcome = await spawnHeld(
-			lane({ sandbox: "strict" }),
+			lane({ command: "pi --session 0a1b2c3d" }),
 			start,
 			sharing().share,
 			named(),
 			making().make,
 		);
-		expect(!outcome.ok && outcome.refusal).toContain("and this one is strict.");
-		expect(asked).toEqual([]);
+		expect(outcome.ok && outcome.message).toContain("Started a held session");
+		expect(asked).toHaveLength(1);
 	});
 
 	it("is refused on a plan too, which says what the spawn would do", async () => {
 		const outcome = await spawnHeld(
-			lane({ dryRun: true }),
+			lane({ sandbox: "strict", dryRun: true }),
 			room().start,
 			sharing().share,
 			named(),
 			making().make,
 		);
-		expect(!outcome.ok && outcome.refusal).toContain("has no fence declared");
+		expect(!outcome.ok && outcome.refusal).toContain(
+			"This one would start strict",
+		);
 	});
 
 	// Council 000001, A: the machine alone makes it a room's.
 	it("is refused on a room named with no cloud need", async () => {
 		const outcome = await spawnHeld(
-			lane({ needs: [] }),
+			lane({ sandbox: "strict", needs: [] }),
 			room().start,
 			sharing().share,
 			named(),
@@ -196,7 +231,7 @@ describe("the level a pi starts at on a cloud room", () => {
 		const { asked, start } = room();
 		const { made, make } = making();
 		const outcome = await spawnHeld(
-			lane({ command: "nix flake check" }),
+			lane({ command: "nix flake check", sandbox: "strict" }),
 			start,
 			sharing().share,
 			named(),
@@ -210,9 +245,9 @@ describe("the level a pi starts at on a cloud room", () => {
 		).toBe("/world/trees");
 	});
 
-	it("refuses no pi elsewhere for the fence it lacks", async () => {
+	it("refuses no strict pi elsewhere", async () => {
 		const outcome = await spawnHeld(
-			lane({ machine: "equilibrius", needs: [] }),
+			lane({ machine: "equilibrius", needs: [], sandbox: "strict" }),
 			room().start,
 			sharing().share,
 			named(),
@@ -453,6 +488,24 @@ describe("making a lane's folder through mycelium", () => {
 			stderr: "",
 		}));
 		expect((await other(ROOM, folder)).ok, "another folder's word").toBe(false);
+	});
+
+	// PUR3W9 [0828d25e]: a tainted room's refusal came as one 8,444-byte
+	// line naming every machine of the realm.
+	it("says what mycelium said of the room itself, of a line naming every machine", async () => {
+		const others = Array.from(
+			{ length: 40 },
+			(_, at) => `v2s-gcp-provider-other-${at} isn't ${ROOM}`,
+		).join("; ");
+		const make = makeFolderThrough(async () => ({
+			code: 255,
+			stdout: "",
+			stderr: `mycelium: nowhere: optimus isn't ${ROOM}; ${others}; ${ROOM} refuses: not yet keyed and at main; equilibrius isn't ${ROOM}\n`,
+		}));
+		expect(await make(ROOM, folder)).toEqual({
+			ok: false,
+			reason: `${ROOM} refuses: not yet keyed and at main`,
+		});
 	});
 
 	it("says why a run that failed did", async () => {

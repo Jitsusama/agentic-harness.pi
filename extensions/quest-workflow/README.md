@@ -429,13 +429,16 @@ shipped and tested.
   other is left to the fence's stage. `fence` is right only
   when the work needs none of optimus's own credentials and
   reads no stranger's text.
-- **A pi on a cloud room**: a room starts a session at fence
-  and refuses any other as it begins, after its start answered
-  as started, so a pi that would start on one (a `cloud` need,
-  or a machine a provider named) with no fence declared, or
-  strict, is refused here before its node is asked, naming
-  `fence: "fence"` and the two tests. A command of the
-  caller's own starts as before. The room's node can't enter
+- **A pi on a cloud room**: a room starts a session at fence,
+  or at the room's own level when it is handed none, and
+  refuses a strict one as it begins, after its start answered
+  as started. So a pi that would start strict on one (a
+  `cloud` need, or a machine a provider named), declared so or
+  undeclared under a strict spawner, is refused here before
+  its node is asked, naming `fence: "fence"` and the two
+  tests. One handed no fence starts, and the answer says it
+  runs at the room's own level. A command of the caller's own
+  starts as before. The room's node can't enter
   its worker's home, so the start names a folder the room
   holds: the repository's checkout for work in one, a room's
   folder the spawn named, or else a folder of the lane's own
