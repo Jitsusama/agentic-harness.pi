@@ -380,9 +380,12 @@ export function foundElsewhere(
 	// A sent table said the run though a table beside the record was
 	// there and not read, and the answer read as the whole (the round
 	// on #2791, B).
+	const sent = view.sentPast ?? { unopened: 0, tables: 0, unread: 0 };
 	const partly =
-		!isWhole(view) ||
-		view.unread.some((file) => !file.name.startsWith(TAKEN_PREFIX));
+		view.unread.some((file) => !file.name.startsWith(TAKEN_PREFIX)) ||
+		view.past.unopened > sent.unopened ||
+		view.past.tables > sent.tables ||
+		view.past.unread > sent.unread;
 	for (const table of [
 		...view.from.filter((table) => !table.sentHome),
 		...view.from.filter((table) => table.sentHome),

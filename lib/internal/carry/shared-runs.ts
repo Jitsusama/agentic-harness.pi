@@ -142,6 +142,13 @@ export interface RunsView {
 	readonly unread: readonly { readonly name: string; readonly why: string }[];
 	/** What one reading takes no more of, so the view isn't the whole. */
 	readonly past: RunsPast;
+	/**
+	 * How much of `past` is of tables sent home, where any is; the
+	 * rest is of the tables beside the record. Told apart so that many
+	 * sent tables left out don't read as a record whose tables weren't
+	 * all read (the hold on #2795).
+	 */
+	readonly sentPast?: RunsPast;
 }
 
 /** How much of what lies beside a record one reading left out. */
@@ -577,6 +584,7 @@ export async function readSharedRuns(opts: {
 			tables: kept.past.tables + sent.past.tables,
 			unread: kept.past.unread + sent.past.unread,
 		},
+		...(isWhole(sent) ? {} : { sentPast: sent.past }),
 	};
 }
 

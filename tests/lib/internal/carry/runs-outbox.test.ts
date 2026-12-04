@@ -213,7 +213,7 @@ describe("a worker's run table", () => {
 			}),
 		).toEqual({
 			kind: "unread",
-			why: "2 of its rows hold a word outside the letters home reads from a room (letters, digits and . _ - / :), or a number below nought",
+			why: "1 of its rows holds a word outside the letters home reads from a room (letters, digits and . _ - / :), or a number below nought",
 		});
 		expect(
 			readFileSync(runsOutboxPath(workspaces, QUEST, "room-4"), "utf8"),
@@ -256,6 +256,14 @@ describe("a worker's run table", () => {
 			isPlain({ ...run("fleet-1"), runId: "x".repeat(201) }),
 			"a word past the most one may be",
 		).toBe(false);
+		expect(
+			isPlain({ ...run("fleet-1"), exitCode: -1.5 }),
+			"an exit code that is no whole number",
+		).toBe(false);
+		expect(
+			isPlain({ ...run("fleet-1"), exitCode: -1 }),
+			"one below nought, as a run that never started has",
+		).toBe(true);
 	});
 
 	it("says why where it couldn't be put there", async () => {
@@ -400,28 +408,80 @@ describe("the table home's node took from a worker", () => {
 	});
 
 	// The same round's G: it was told as a file beside the record.
-	it("says where the quest's scratch couldn't be listed, as no file's name", async () => {
-		chmodSync(join(workspaces, QUEST), 0o000);
+	// Root lists a folder whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says where the quest's scratch couldn't be listed, as no file's name",
+		async () => {
+			chmodSync(join(workspaces, QUEST), 0o000);
+			try {
+				const view = await atHome();
+
+				expect(view.unread).toEqual([
+					{ name: "outbox.from-*", why: "it can't be read (EACCES)" },
+				]);
+			} finally {
+				chmodSync(join(workspaces, QUEST), 0o755);
+			}
+		},
+	);
+
+	// The hold on #2795: a member whose file says no exit code, and a
+	// subagent that never started, are recorded at -1, and a rule that
+	// refused every number below nought left such a room's whole table
+	// unread at home.
+	it("is read where a row's exit code is below nought, as a recorder writes one that never ran", async () => {
+		taken(
+			"room-4",
+			tableText("room-4", [run("fleet-1"), run("fleet-2", { exitCode: -1 })]),
+		);
 
 		const view = await atHome();
-		chmodSync(join(workspaces, QUEST), 0o755);
 
-		expect(view.unread).toEqual([
-			{ name: "outbox.from-*", why: "it can't be read (EACCES)" },
-		]);
+		expect(
+			view.from.map((table) => table.runs.map((row) => row.exitCode)),
+		).toEqual([[0, -1]]);
+		expect(view.unread).toEqual([]);
 	});
 
-	// Term (b): no number below nought, an exit code among them (the
-	// same round's E: only a safe integer was asked of one).
-	it("is left unread whole where a row's exit code is below nought", async () => {
-		taken("room-4", tableText("room-4", [run("fleet-1", { exitCode: -1 })]));
+	// Term (b): no number below nought but that one, and none past
+	// what a whole number may be.
+	it.each([
+		["a start before nought", { startedAt: -1 }],
+		["an exit code that is no whole number", { exitCode: -1.5 }],
+	])("is left unread whole where a row holds %s", async (_what, more) => {
+		taken("room-4", tableText("room-4", [run("fleet-1", more)]));
 
 		const view = await atHome();
 
 		expect(view.from).toEqual([]);
-		expect(view.unread).toEqual([
-			{ name: "outbox.from-room-4/runs-from-room-4.json", why: NOT_PLAIN },
-		]);
+		expect(view.unread).toHaveLength(1);
+	});
+
+	// The hold on #2795: what was sent home and left out says nothing
+	// of whether every table beside the record was read.
+	it("counts what was sent home and left out apart from the tables beside the record", async () => {
+		for (let at = 0; at < SHARED_RUN_FILES_MOST + 4; at += 1) {
+			taken(`room-${at}`, tableText(`room-${at}`, [run("fleet-1")]));
+		}
+		taken("room-bad", "no table");
+		const sentOnly = await atHome();
+		const beside = sharedRunsPath(questDir, "optimus2");
+		mkdirSync(dirname(beside), { recursive: true });
+		writeFileSync(beside, "no table");
+
+		const both = await atHome();
+
+		expect(sentOnly.past, "sent tables left out").toEqual({
+			...NONE_PAST,
+			tables: 4,
+		});
+		expect(sentOnly.sentPast).toEqual(sentOnly.past);
+		expect(both.sentPast, "the same of what was sent").toEqual(
+			sentOnly.sentPast,
+		);
+		expect(both.unread.map((file) => file.name)).toContain(
+			"runs-from-optimus2.json",
+		);
 	});
 
 	it("leaves the tables beside the record their own most, however many were sent home", async () => {

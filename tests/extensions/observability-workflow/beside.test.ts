@@ -533,21 +533,26 @@ describe("a run this machine doesn't hold", () => {
 		};
 
 		expect(foundElsewhere("fleet-1", read)?.unchecked).toBeUndefined();
+		// The hold on #2795: what was sent home and left out says
+		// nothing of the tables beside the record.
 		expect(
 			foundElsewhere("fleet-1", {
 				...read,
 				unread: [
 					{ name: "outbox.from-room-7/runs-from-room-7.json", why: "x" },
 				],
+				past: { unopened: 3, tables: 2, unread: 1 },
+				sentPast: { unopened: 3, tables: 2, unread: 1 },
 			})?.unchecked,
-			"only a sent table was unread",
+			"only sent tables were unread or left out",
 		).toBeUndefined();
 		expect(
 			foundElsewhere("fleet-1", {
 				...read,
-				past: { ...NONE_PAST, unopened: 1 },
+				past: { unopened: 3, tables: 3, unread: 1 },
+				sentPast: { unopened: 3, tables: 2, unread: 1 },
 			})?.unchecked,
-			"a file there was past the most opened",
+			"a table beside the record was left out too",
 		).toBe(true);
 		const found = foundElsewhere("fleet-1", unread);
 		expect(found && fromSays(found)).toBe(
