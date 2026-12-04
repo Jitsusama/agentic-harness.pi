@@ -86,6 +86,25 @@ export function goneElsewhere(
 	return latest;
 }
 
+/**
+ * How long the node must have kept a session gone before what it asked
+ * is no longer asked again: a link dropping a moment, or a machine's
+ * presence read a tick late, says for that long that a live session has
+ * gone (round 000015 on #2788, B).
+ */
+export const GONE_FOR_MS = 2 * 60 * 1000;
+
+/**
+ * Whether a session gone elsewhere went after it said what it said at
+ * `said`, an ISO time: never where that time can't be read, so a message
+ * whose time is garbled is taken as from a session still there (round
+ * 000015 on #2788, C).
+ */
+export function wentAfter(gone: GoneElsewhere, said: string): boolean {
+	const at = Date.parse(said);
+	return Number.isFinite(at) && gone.at > at;
+}
+
 /** A gone session's addresses, with where it lived and when it went. */
 interface GoneSession extends GoneElsewhere {
 	readonly addresses: readonly string[];

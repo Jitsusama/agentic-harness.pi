@@ -81,6 +81,20 @@ describe("answers owed", () => {
 		expect(owing.due(asked + 2000 + ASK_AGAIN_MS)).toEqual([]);
 	});
 
+	it("keeps a question held back owed, uncounted, to hand once let go", () => {
+		const owing = createOwing();
+		owing.owe(question(), asked);
+		const held = Array.from(
+			{ length: MOST_ASKED_AGAIN + 1 },
+			(_, one) =>
+				owing.due(asked + (one + 1) * ASK_AGAIN_MS, () => true).length,
+		);
+		expect(held, "held back").toEqual([0, 0, 0]);
+		expect(owing.due(asked + 5 * ASK_AGAIN_MS), "let go").toEqual([
+			{ message: question(), handed: 1 },
+		]);
+	});
+
 	it("counts from when it was last handed over", () => {
 		const owing = createOwing();
 		owing.owe(question(), asked);

@@ -56,9 +56,11 @@ export interface Owing {
 	withdrawn(id: string, now?: number): void;
 	/**
 	 * The questions to hand again now, with how many times each has
-	 * been handed before; each is counted as handed again.
+	 * been handed before; each is counted as handed again. One `held`
+	 * says is not to be handed now is left as it was, still owed, and not
+	 * counted.
 	 */
-	due(now?: number): readonly Again[];
+	due(now?: number, held?: (message: Message) => boolean): readonly Again[];
 }
 
 /** A question handed again, and the times it was handed before. */
@@ -116,7 +118,7 @@ export function createOwing(): Owing {
 			owed.delete(id);
 			answered.set(id, now);
 		},
-		due(now = Date.now()) {
+		due(now = Date.now(), held = (_message: Message) => false) {
 			for (const [id, at] of answered) {
 				if (now - at > OWED_FOR_MS) answered.delete(id);
 			}
@@ -127,6 +129,7 @@ export function createOwing(): Owing {
 					continue;
 				}
 				if (now - one.last < ASK_AGAIN_MS) continue;
+				if (held(one.message)) continue;
 				if (one.handed > MOST_ASKED_AGAIN) {
 					owed.delete(id);
 					continue;

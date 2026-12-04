@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fromElsewhere, goneFrom, startSession } from "./support/mesh.ts";
+import { fromElsewhere, goneFrom, peer, startSession } from "./support/mesh.ts";
 
 describe("a question from an asker gone elsewhere", () => {
 	const later = () => vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1000);
@@ -66,6 +66,55 @@ describe("a question from an asker gone elsewhere", () => {
 		await new Promise((done) => setTimeout(done, 100));
 
 		expect(askedAgain(sent)).not.toContain("Asked again");
+	});
+
+	it("is asked again where a session here still goes by its asker's address", async () => {
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start();
+		peer("01a2-zq7k2m", ["ZQ7K2M"], []);
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		expect(sent[1]?.message.content).toMatch(/^Asked again: this question/);
+	});
+
+	it("is asked again where its asker went only a moment ago", async () => {
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start();
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 5 * 60 * 1000);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		expect(sent[1]?.message.content).toMatch(/^Asked again: this question/);
+	});
+
+	it("is asked again once its asker is seen again", async () => {
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start();
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		// Time for an ask-again it shouldn't send to arrive.
+		await new Promise((done) => setTimeout(done, 100));
+		expect(askedAgain(sent), "while gone").not.toContain("Asked again");
+
+		peer("01a2-zq7k2m", ["ZQ7K2M"], []);
+		later();
+
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		expect(sent[1]?.message.content).toMatch(/^Asked again: this question/);
 	});
 
 	it("is asked again where its asker went before it asked", async () => {

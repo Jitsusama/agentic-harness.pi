@@ -7,7 +7,10 @@ import { refusalUnder } from "../../../lib/guardian/apply.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { namedAtStart } from "../../../lib/mesh/address.ts";
 import type { Crossed } from "../../../lib/mesh/flow.ts";
-import type { GoneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
+import {
+	type GoneElsewhere,
+	wentAfter,
+} from "../../../lib/mesh/gone-elsewhere.ts";
 import {
 	ALL,
 	groupNamed,
@@ -975,7 +978,7 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone && gone.at > Date.parse(asker.at) ? [{ to, gone }] : [];
+	return gone && wentAfter(gone, asker.at) ? [{ to, gone }] : [];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */
