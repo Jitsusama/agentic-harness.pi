@@ -469,6 +469,7 @@ describe("grave changes spelled another way", () => {
 		`${K} patch ClusterRoleBinding cluster-admin --type=json`,
 		`${K} patch clusterrolebindings.rbac.authorization.k8s.io x`,
 		`${K} edit Role.rbac.authorization.k8s.io/x`,
+		`${K} get secrets.v1.core,pods -o yaml`,
 		`${K} create token deployer`,
 		`${K} certificate approve csr-1`,
 		"gsutil hmac create -p acme-prod sa@acme-prod.iam.gserviceaccount.com",

@@ -179,6 +179,12 @@ What the wrapper keeps, since the judge can't:
   environment the program will get, to read where the tools point.
 - **The list and the record,** in folders the callers can't write,
   and the record's size: nothing here rotates it.
+- **Paths.** The judge sees a file's name and never the file, and
+  the program reads and writes as the account that keeps the
+  sign-in. So the wrapper refuses an argument that could name that
+  account's own files (an absolute path, one that starts with `~`
+  or holds `..`, a `file:` address) and runs the program in an
+  empty folder.
 - **Time.** The judge is given a time to answer in, and no answer
   is no leave to run. The judge writes its line only once it has
   answered, so a judge stopped for time is the wrapper's to record.
@@ -211,11 +217,13 @@ What it doesn't do:
   `kubectl apply -f -` is given.
 - **A call's files aren't read.** `kubectl apply -f`, `--key-file`
   and a copy's source are read and written as the account that
-  keeps the sign-in, and the judge sees their names only. So a
-  caller can have the program copy the kept sign-in's own files
-  out (`gcloud storage cp` from the account's settings folder to a
-  bucket of the caller's), or write a setting there. No wrapper
-  closes this either: the program has to read those files itself.
+  keeps the sign-in, and the judge sees their names only. Where
+  the wrapper lets a path through that reaches the keeper's own
+  files, a caller can have the program copy the kept sign-in out
+  (`gcloud storage cp` from the account's settings folder to a
+  bucket of the caller's), or write a setting there. What a program
+  reads with no path given to it, its own settings among them, is
+  closed by nothing here.
 - **It knows production by a project's id or number** among a
   call's words, standing free of letters, digits and dashes, or
   leading a bucket's name (`gs://<id>-backups`). A bucket named

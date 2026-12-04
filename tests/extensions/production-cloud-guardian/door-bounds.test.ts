@@ -182,6 +182,19 @@ describe("a call that acts on more than its words", () => {
 		);
 		expect(both.answer).toMatchObject({ run: false, stop: "words" });
 		expect(both.took).toBeLessThan(SOON);
+
+		const gcloud = timed(
+			[
+				..."gcloud --project=acme-prod spanner databases execute-sql db".split(
+					" ",
+				),
+				...Array.from({ length: 400 }, () => "gcloud"),
+				"#GRANT a ON\n".repeat(2500),
+			],
+			prod,
+		);
+		expect(gcloud.answer).toMatchObject({ run: false, stop: "words" });
+		expect(gcloud.took).toBeLessThan(SOON);
 	});
 
 	it("answers, and soon, for a script that holds more commands than a call takes as arguments", () => {
@@ -218,9 +231,12 @@ describe("a call that acts on more than its words", () => {
 	});
 
 	it("keeps a refusal it had found when the reading ran out", () => {
+		// Read with `--z junk` a flag and its value this removes a table,
+		// which is found at once; read with `junk` the command, its long
+		// last word is SQL, read once for each way the other flags read.
 		const call = [
-			..."bq --project_id=acme-prod rm ds.t".split(" "),
-			..."--a b --c d --e f --g h --i j --k l --m n".split(" "),
+			..."bq --project_id=acme-prod --z junk rm ds.t".split(" "),
+			..."--a b --c d --e f --g h".split(" "),
 			"x".repeat(30_000),
 		];
 		expect(doorVerdict(call, list, {})).toMatchObject({
@@ -229,7 +245,7 @@ describe("a call that acts on more than its words", () => {
 			stop: "grave",
 		});
 		const read = [...call];
-		read[2] = "ls";
+		read[4] = "ls";
 		const stopped = doorVerdict(read, list, {});
 		expect(stopped).toMatchObject({ run: false, stop: "words" });
 		if (stopped.run) throw new Error("run");

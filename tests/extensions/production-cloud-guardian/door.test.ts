@@ -317,6 +317,19 @@ describe("a call whose words read more than one way", () => {
 		);
 	});
 
+	it("records a token printed where another reading of its flags shows a plain read", () => {
+		expect(outcome("gcloud --foo auth print-access-token")).toBe("handed");
+	});
+
+	it("records a production call whose read word stands deeper than any command's verb", () => {
+		expect(
+			outcome("gcloud iam service-accounts keys list --project=acme-prod"),
+		).toBe("run");
+		expect(
+			outcome("gcloud compute one two three four list --project=acme-prod"),
+		).toBe("recorded");
+	});
+
 	it("records a production change that one reading shows a read", () => {
 		const answer = verdict(
 			"gcloud logging --quiet write list hello --project=acme-prod",
