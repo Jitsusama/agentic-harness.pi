@@ -390,6 +390,37 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"https://compute.googleapis.com/compute/v1/locations/./global//firewallPolicies/1",
 			],
 		],
+		// And one of a list written as an address with no scheme,
+		// which the path rule reads only at a word's start (the
+		// round on #2815).
+		[
+			[
+				"gcloud",
+				"asset",
+				"feeds",
+				"delete",
+				"a,//cloudasset.googleapis.com/organizations/1/feeds/f",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=a,//logging.googleapis.com/folders/1",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"a,b,//logging.googleapis.com/billingAccounts/0X0X0X/sinks/s",
+			],
+		],
 		// Named by its whole address, which gcloud takes too.
 		[
 			[
@@ -437,6 +468,18 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		["https://logging.googleapis.com/v2/x\u2029/organizations/1/sinks/s"],
 	])("reads an address past a line's end in it: %j", (address) => {
 		expect(namedAbove(["gcloud", "x", "delete", address])).toBe(address);
+	});
+
+	// An address with no scheme at a word's start is refused by the
+	// list first, as a path outside the ask's folder; the reading
+	// for what stands above holds it all the same.
+	it("refuses an address above at a word's start as a path outside", async () => {
+		const address = "//cloudasset.googleapis.com/organizations/1/feeds/f";
+		const argv = ["gcloud", "asset", "feeds", "delete", address];
+		expect(await refusal(argv)).toContain(
+			`its command names a path outside its own folder (${address}), and a room has no files at home`,
+		);
+		expect(namedAbove(argv)).toBe(address);
 	});
 
 	// The row refuses such a call itself, ahead of this reading.
