@@ -34,6 +34,18 @@ back ask first, and records the rest without stopping the work.
   command, quoted text and heredocs included, or one that gcloud's
   active configuration or kubectl's current context points a bare
   call at.
+- **Reads the script a command runs:** `bash deploy.sh`,
+  `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
+  path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the
+  like, are judged with the file's text read as shell, and the
+  scripts that file runs, four deep and sixteen in all. A project
+  the command names holds for a bare call in the file. A file
+  handed to python, node, deno, bun, ruby or perl, or whose first
+  line names one, can't be read as calls: where its text names
+  gcloud, gsutil, bq, kubectl, helm, terraform, tofu or pulumi and
+  production is named or pointed at, it is recorded, and asked
+  about where the text also holds a word that deletes or changes
+  access. The panel names the files read.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -254,9 +266,20 @@ the token on it, and never runs a tool that holds the sign-in.
 ## What It Misses
 
 It stops mistakes, not intent. A cloud call is found only where
-the shell runs a command, so a script that names the project
-inside a file it reads, a program it doesn't know, or an agent
-set on getting round it gets past. It also misses:
+the shell runs a command or in a script file the command runs, so
+a program it doesn't know, or an agent set on getting round it,
+gets past. It also misses:
+
+- **Scripts it can't find:** a relative path after a `cd`; a
+  script found by its bare name on `PATH`; one fed on standard
+  input, `bash < FILE`, or to a runner, `xargs bash FILE`; one
+  on another machine, `ssh host bash FILE`; a file a script
+  writes and then runs; a file over 256 KB.
+- **Client libraries:** a program that reaches the cloud without
+  running a cloud program, as python's `google.cloud` does.
+- **A program's script that only reads** is still recorded where
+  it names a cloud program and production, since its calls can't
+  be told apart.
 
 - **Another configuration:** a command that picks its own with
   `--configuration`, `CLOUDSDK_ACTIVE_CONFIG_NAME`, `--kubeconfig`

@@ -5,6 +5,9 @@
  * goes ahead, shown to the person in the session and kept in the record
  * (`record.ts`), since they said agents shouldn't wait on them to work.
  *
+ * A script file the command runs is read with it (`scripts.ts`), so
+ * `bash deploy.sh` is judged by what the file would run.
+ *
  * Its guard is pinned to block, so no setting lowers it. While the
  * person is away the command is held for their return, and with no
  * screen to ask on it is refused; either way the agent is told in one
@@ -14,6 +17,11 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+	judgeWithScripts,
+	type ScriptedFindings,
+	scriptsRun,
+} from "../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	type CloudJudgement,
 	judgeProductionCloud,
@@ -33,6 +41,7 @@ import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { promptSingle } from "../../lib/ui/panel.ts";
 import { ENTER_ACTION } from "../../lib/ui/prompt/prompt-single.ts";
 import { recordChange } from "./record.ts";
+import { scriptReader } from "./scripts.ts";
 
 const REJECT = [{ key: "r", label: "Reject" }];
 
@@ -51,7 +60,9 @@ export function refusalLine(findings: ProductionFindings): string {
  * backticks in it, so a command can't close a fence and draw its own
  * panel.
  */
-export function explain(findings: ProductionFindings): string {
+export function explain(
+	findings: ProductionFindings & Partial<ScriptedFindings>,
+): string {
 	const pointed =
 		findings.pointed.length === 0
 			? []
@@ -75,6 +86,11 @@ export function explain(findings: ProductionFindings): string {
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),
+		...(findings.scripts?.length
+			? ["", "Read with it, the script files it runs:", ""].concat(
+					findings.scripts.flatMap((path) => fenced(path.slice(0, 200), "")),
+				)
+			: []),
 	].join("\n");
 }
 
@@ -98,12 +114,20 @@ export function createProductionCloudGuardian(
 	record: (findings: ProductionFindings) => void = recordChange,
 ): CommandGuardian<ProductionFindings> {
 	return {
+		// Detect is told no folder, so a command that runs a script file
+		// is detected for that alone, and parse reads the file.
 		detect(command) {
-			return judgeProductionCloud(command, judgement()) !== null;
+			const now = judgement();
+			if (now.projects.length === 0) return false;
+			return (
+				judgeProductionCloud(command, now) !== null ||
+				scriptsRun(command).length > 0
+			);
 		},
 
-		parse(command) {
-			return judgeProductionCloud(command, judgement());
+		parse(command, ctx) {
+			const read = ctx?.cwd ? scriptReader(ctx.cwd) : () => undefined;
+			return judgeWithScripts(command, judgement(), read);
 		},
 
 		async review(
