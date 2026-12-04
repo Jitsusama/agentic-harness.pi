@@ -135,18 +135,29 @@ const PLAIN = /^[A-Za-z0-9._\-/:]*$/;
 
 /**
  * Whether every word of `run` is of the letters a table sent home
- * may hold: a worker's file is a stranger's, so none of it is free
- * text (HBZALA's ruling on the outbox, 4 December).
+ * may hold, and every number of it none below nought: a worker's file
+ * is a stranger's, so none of it is free text (HBZALA's ruling on the
+ * outbox, 4 December). Every value of the row is asked, whatever its
+ * field: until then seven fields were listed by hand, so a string in
+ * a field added later would have reached home unasked (the round on
+ * #2791, E).
+ *
+ * An exit code is the one number that may be below nought, as any
+ * whole one: a member whose file says none, and a subagent that
+ * never started, are recorded at -1, and a rule that refused it left
+ * such a room's whole table unread at home (the hold on #2795).
  */
 export function isPlain(run: RunRecord): boolean {
-	const words = [
-		run.runId,
-		run.subagentId,
-		run.kind,
-		run.model,
-		run.persona,
-		run.thinkingLevel ?? "",
-		run.sessionId ?? "",
-	];
-	return words.every((word) => PLAIN.test(word));
+	return Number.isSafeInteger(run.exitCode) && plain({ ...run, exitCode: 0 });
+}
+
+/** Whether `value`, and every value within it, is one a table sent home may hold. */
+function plain(value: unknown): boolean {
+	if (value === null || typeof value === "boolean") return true;
+	if (typeof value === "string") {
+		return value.length <= SHARED_RUN_WORD_MOST && PLAIN.test(value);
+	}
+	if (typeof value === "number") return Number.isFinite(value) && value >= 0;
+	if (Array.isArray(value)) return value.every(plain);
+	return isRecord(value) && Object.values(value).every(plain);
 }

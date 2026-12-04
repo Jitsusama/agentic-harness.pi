@@ -40,7 +40,10 @@ import type {
 	RunSummary,
 } from "../../lib/core/observability/types.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
-import { sendRunsHome } from "../../lib/internal/carry/runs-outbox.ts";
+import {
+	sendRunsHome,
+	TAKEN_UNLISTED,
+} from "../../lib/internal/carry/runs-outbox.ts";
 import {
 	isWhole,
 	type Kept,
@@ -200,18 +203,23 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 		if (kept.kind === "unheld" && failing.has(at.quest)) return;
 		// A worker's record goes nowhere, so its table is sent home as
 		// written; one that couldn't be is said as runs home doesn't see.
-		const unsent =
+		const notHome =
 			kept.kind === "written" && worker()
 				? await sendRunsHome({
 						workspaces: workspaces(),
 						quest: at.quest,
 						machine: machine(),
 						table: sharedRunsPath(at.dir, machine()),
+						lock: lock(at.quest),
 					})
 				: undefined;
-		if (unsent !== undefined) {
-			failing.set(at.quest, notSentHome(unsent));
-			tell(at, `${UNSENT}: ${unsent}.`);
+		if (notHome !== undefined) {
+			const unread = notHome.kind === "unread";
+			failing.set(
+				at.quest,
+				unread ? notReadAtHome(notHome.why) : notSentHome(notHome.why),
+			);
+			tell(at, `${unread ? UNREAD_AT_HOME : UNSENT}: ${notHome.why}.`);
 			return;
 		}
 		const why = whyUnkept(kept);
@@ -279,6 +287,15 @@ const UNKEPT =
 const UNSENT =
 	"This room's run table for this quest was not put where its node takes it home from";
 
+/** What the quest's log is told where home will leave a worker's table unread. */
+const UNREAD_AT_HOME =
+	"This room's run table for this quest will be left unread at home";
+
+/** What a reader is told where home will leave a worker's table unread. */
+function notReadAtHome(why: string): string {
+	return `This room's runs for this quest are left unread at home, so they are seen only here: ${why}.`;
+}
+
 /** What a reader is told where a worker's table didn't reach its outbox. */
 function notSentHome(why: string): string {
 	return `This room's runs for this quest are not going home, so they are seen only here: its run table could not be put in the quest's outbox (${why}).`;
@@ -340,6 +357,11 @@ export interface FoundElsewhere {
 	readonly summary: RunSummary;
 	/** Set where the table came home by its machine's outbox. */
 	readonly sentHome?: true;
+	/**
+	 * Set where the table was sent home and not every table beside the
+	 * record was read: one there, unread, may be the machine's own.
+	 */
+	readonly unchecked?: true;
 }
 
 /**
@@ -354,10 +376,19 @@ export function foundElsewhere(
 	runId: string,
 	view: RunsView | undefined,
 ): FoundElsewhere | undefined {
-	const tables = view?.from ?? [];
+	if (view === undefined) return undefined;
+	// A sent table said the run though a table beside the record was
+	// there and not read, and the answer read as the whole (the round
+	// on #2791, B).
+	const sent = view.sentPast ?? { unopened: 0, tables: 0, unread: 0 };
+	const partly =
+		view.unread.some((file) => !file.name.startsWith(TAKEN_PREFIX)) ||
+		view.past.unopened > sent.unopened ||
+		view.past.tables > sent.tables ||
+		view.past.unread > sent.unread;
 	for (const table of [
-		...tables.filter((table) => !table.sentHome),
-		...tables.filter((table) => table.sentHome),
+		...view.from.filter((table) => !table.sentHome),
+		...view.from.filter((table) => table.sentHome),
 	]) {
 		const summary = summarized(runId, table.runs);
 		if (summary !== null) {
@@ -366,6 +397,7 @@ export function foundElsewhere(
 				written: table.written,
 				summary,
 				...(table.sentHome ? { sentHome: true as const } : {}),
+				...(table.sentHome && partly ? { unchecked: true as const } : {}),
 			};
 		}
 	}
@@ -374,7 +406,10 @@ export function foundElsewhere(
 
 /** Whose file a run was read from, said after its summary. */
 export function fromSays(found: FoundElsewhere): string {
-	return `As ${found.machine}'s run table ${found.sentHome ? "sent home for this quest" : "beside this quest's record"} says, written ${found.written}: it ran on that machine, and this machine's own table holds none of it.`;
+	const says = `As ${found.machine}'s run table ${found.sentHome ? "sent home for this quest" : "beside this quest's record"} says, written ${found.written}: it ran on that machine, and this machine's own table holds none of it.`;
+	return found.unchecked
+		? `${says} Not every run table beside this quest's record was read, so none there is known to say otherwise.`
+		: says;
 }
 
 /**
@@ -425,15 +460,24 @@ export function elsewhereSays(view: RunsView | undefined): string | undefined {
 		);
 	}
 	for (const { name, why } of view.unread) {
-		lines.push(
-			name.startsWith("outbox.from-")
-				? `${name}, a room's run table sent home, was not read: ${why}.`
-				: `${name} beside this quest's record was not read: ${why}.`,
-		);
+		lines.push(unreadSays(name, why));
 	}
 	const past = pastSays(view);
 	if (past !== undefined) lines.push(past);
 	return lines.length === 0 ? undefined : lines.join("\n");
+}
+
+/** How the folders home's node takes a worker's files into begin. */
+const TAKEN_PREFIX = TAKEN_UNLISTED.slice(0, -1);
+
+/** A file that wasn't read, as a digest's line says it. */
+function unreadSays(name: string, why: string): string {
+	if (name === TAKEN_UNLISTED) {
+		return `No run table a room sent home for this quest was read: the quest's scratch could not be listed (${why}).`;
+	}
+	return name.startsWith(TAKEN_PREFIX)
+		? `${name}, a room's run table sent home, was not read: ${why}.`
+		: `${name} beside this quest's record was not read: ${why}.`;
 }
 
 /**

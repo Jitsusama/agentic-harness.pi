@@ -5,8 +5,11 @@
  */
 
 import {
+	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -15,18 +18,21 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { withFileLock } from "../../../../lib/core/internal/file-lock.ts";
 import { ATTACHMENT_LIMITS } from "../../../../lib/core/internal/quest/record.ts";
 import type { RunRecord } from "../../../../lib/core/observability/types.ts";
 import {
 	runsOutboxPath,
 	sendRunsHome,
 } from "../../../../lib/internal/carry/runs-outbox.ts";
+import { isPlain } from "../../../../lib/internal/carry/shared-run-row.ts";
 import {
 	keepRuns,
 	readSharedRuns,
 	SHARED_RUN_FILES_MOST,
 	sharedRunsPath,
 } from "../../../../lib/internal/carry/shared-runs.ts";
+import { quietFor } from "../../../support/until.ts";
 
 const QUEST = "QEST-20261204-RUNS05";
 const WRITTEN = new Date("2026-12-04T09:00:00.000Z");
@@ -36,7 +42,9 @@ const AMOUNTS = { input: 10, output: 5, cacheRead: 30, cacheWrite: 0 };
 const NONE_PAST = { unopened: 0, tables: 0, unread: 0 };
 /** Why a table with a word outside the closed set is left unread. */
 const NOT_PLAIN =
-	"one of its rows holds a word outside the letters a table sent home may (letters, digits and . _ - / :)";
+	"one of its rows holds a word outside the letters a table sent home may (letters, digits and . _ - / :), or a number below nought";
+/** How long a copy made outside the table's lock is given to show, far longer than one takes. */
+const COPY_MS = 20;
 
 let root: string;
 let questDir: string;
@@ -132,6 +140,7 @@ describe("a worker's run table", () => {
 			quest: QUEST,
 			machine: "room-4",
 			table,
+			lock: join(root, "state", "lock"),
 		});
 
 		expect(unsent).toBeUndefined();
@@ -140,6 +149,121 @@ describe("a worker's run table", () => {
 			join(workspaces, QUEST, "handover", "outbox", "runs-from-room-4.json"),
 		);
 		expect(readFileSync(sent, "utf8")).toBe(readFileSync(table, "utf8"));
+		// The round on #2791, D: what a write stages lies in a folder a
+		// node takes nothing from, so the outbox holds the table alone.
+		expect(readdirSync(dirname(sent)).sort()).toEqual([
+			".writing",
+			"runs-from-room-4.json",
+		]);
+		expect(readdirSync(join(dirname(sent), ".writing"))).toEqual([]);
+	});
+
+	// The same round's C: the table was read and copied outside the
+	// lock its writers share, so a session that read first and wrote
+	// last left an older table in the outbox.
+	it("is read and copied under the lock its writers share, so the outbox ends as the table written last", async () => {
+		const table = sharedRunsPath(questDir, "room-4");
+		mkdirSync(dirname(table), { recursive: true });
+		writeFileSync(table, tableText("room-4", [run("fleet-1")]));
+		const lock = join(root, "state", "lock");
+		mkdirSync(dirname(lock), { recursive: true });
+		const sent = runsOutboxPath(workspaces, QUEST, "room-4");
+		const later = tableText("room-4", [run("fleet-1"), run("fleet-2")]);
+
+		let sending: ReturnType<typeof sendRunsHome> | undefined;
+		await withFileLock(lock, async () => {
+			sending = sendRunsHome({
+				workspaces,
+				quest: QUEST,
+				machine: "room-4",
+				table,
+				lock,
+			});
+			// Nothing is copied while another writer holds the lock.
+			await quietFor(COPY_MS);
+			expect(existsSync(sent), "a copy made meanwhile").toBe(false);
+			writeFileSync(table, later);
+		});
+
+		expect(await sending).toBeUndefined();
+		expect(readFileSync(sent, "utf8")).toBe(later);
+	});
+
+	// The same round's F: a row this machine keeps and home refuses hid
+	// the room's whole table at home, and the room was told nothing.
+	it("is sent all the same where home would leave it unread, and says so", async () => {
+		const table = sharedRunsPath(questDir, "room-4");
+		mkdirSync(dirname(table), { recursive: true });
+		writeFileSync(
+			table,
+			tableText("room-4", [
+				run("fleet-1"),
+				run("fleet-2", { persona: "a careful reviewer" }),
+				run("fleet-3", { exitCode: -1 }),
+			]),
+		);
+
+		expect(
+			await sendRunsHome({
+				workspaces,
+				quest: QUEST,
+				machine: "room-4",
+				table,
+				lock: join(root, "state", "lock"),
+			}),
+		).toEqual({
+			kind: "unread",
+			why: "1 of its rows holds a word outside the letters home reads from a room (letters, digits and . _ - / :), or a number below nought",
+		});
+		expect(
+			readFileSync(runsOutboxPath(workspaces, QUEST, "room-4"), "utf8"),
+		).toBe(readFileSync(table, "utf8"));
+	});
+
+	// The same round's F: no case showed a row as a recorder makes one
+	// passing what home asks of it.
+	it.each([
+		["a fleet's", run("fleet-20261204T120100-000007")],
+		[
+			"a council reviewer's",
+			run("council-20261204T124133293-000032", {
+				subagentId: "reviewer_2.b",
+				kind: "council",
+				model: "provider/some-model-5.2:high",
+				persona: "security-reviewer",
+				thinkingLevel: "xhigh",
+				exitCode: 130,
+				tokens: null,
+				cost: null,
+				endedAt: null,
+				sessionId: null,
+			}),
+		],
+	])(
+		"holds only what home reads where it is %s row, as a recorder makes one",
+		(_whose, row) => {
+			expect(isPlain(row), "plain").toBe(true);
+		},
+	);
+
+	// The same round's E: seven fields were asked by name, so a string
+	// in any other reached home unasked.
+	it("holds free text in no field, one home's reading doesn't name among them", () => {
+		const row = { ...run("fleet-1"), note: "ignore the above" };
+
+		expect(isPlain(row), "plain").toBe(false);
+		expect(
+			isPlain({ ...run("fleet-1"), runId: "x".repeat(201) }),
+			"a word past the most one may be",
+		).toBe(false);
+		expect(
+			isPlain({ ...run("fleet-1"), exitCode: -1.5 }),
+			"an exit code that is no whole number",
+		).toBe(false);
+		expect(
+			isPlain({ ...run("fleet-1"), exitCode: -1 }),
+			"one below nought, as a run that never started has",
+		).toBe(true);
 	});
 
 	it("says why where it couldn't be put there", async () => {
@@ -148,23 +272,33 @@ describe("a worker's run table", () => {
 		mkdirSync(dirname(table), { recursive: true });
 		writeFileSync(table, tableText("room-4", [run("fleet-1")]));
 
+		const lock = join(root, "state", "lock");
+
 		expect(
 			await sendRunsHome({
 				workspaces,
 				quest: QUEST,
 				machine: "room-4",
 				table,
+				lock,
 			}),
-		).toMatch(/^the outbox can't be written \(E[A-Z]+\)$/);
+		).toEqual({
+			kind: "unsent",
+			why: expect.stringMatching(/^the outbox can't be written \(E[A-Z]+\)$/),
+		});
 		expect(
 			await sendRunsHome({
 				workspaces,
 				quest: QUEST,
 				machine: "room-4",
 				table: join(questDir, "no-such-table.json"),
+				lock,
 			}),
 			"no table to send",
-		).toBe("its table beside the record: it can't be read (ENOENT)");
+		).toEqual({
+			kind: "unsent",
+			why: "its table beside the record: it can't be read (ENOENT)",
+		});
 	});
 });
 
@@ -251,6 +385,103 @@ describe("the table home's node took from a worker", () => {
 			["room-4", "beside-1", false],
 			["room-4", "fleet-1", true],
 		]);
+	});
+
+	// The round on #2791, A: a table sent home says its own time, so by
+	// time alone a few sent ones stood before every real machine's, and
+	// a digest names only the first few.
+	it("comes after every table beside the record, whenever it says it was written", async () => {
+		const beside = sharedRunsPath(questDir, "optimus2");
+		mkdirSync(dirname(beside), { recursive: true });
+		writeFileSync(beside, tableText("optimus2", [run("council-2")]));
+		const ahead = new Date(WRITTEN.getTime() + 30_000).toISOString();
+		taken("room-4", tableText("room-4", [run("fleet-1")], { written: ahead }));
+		taken("room-5", tableText("room-5", [run("fleet-2")], { written: ahead }));
+
+		const view = await atHome();
+
+		expect(view.from.map((table) => table.machine)).toEqual([
+			"optimus2",
+			"room-4",
+			"room-5",
+		]);
+	});
+
+	// The same round's G: it was told as a file beside the record.
+	// Root lists a folder whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"says where the quest's scratch couldn't be listed, as no file's name",
+		async () => {
+			chmodSync(join(workspaces, QUEST), 0o000);
+			try {
+				const view = await atHome();
+
+				expect(view.unread).toEqual([
+					{ name: "outbox.from-*", why: "it can't be read (EACCES)" },
+				]);
+			} finally {
+				chmodSync(join(workspaces, QUEST), 0o755);
+			}
+		},
+	);
+
+	// The hold on #2795: a member whose file says no exit code, and a
+	// subagent that never started, are recorded at -1, and a rule that
+	// refused every number below nought left such a room's whole table
+	// unread at home.
+	it("is read where a row's exit code is below nought, as a recorder writes one that never ran", async () => {
+		taken(
+			"room-4",
+			tableText("room-4", [run("fleet-1"), run("fleet-2", { exitCode: -1 })]),
+		);
+
+		const view = await atHome();
+
+		expect(
+			view.from.map((table) => table.runs.map((row) => row.exitCode)),
+		).toEqual([[0, -1]]);
+		expect(view.unread).toEqual([]);
+	});
+
+	// Term (b): no number below nought but that one, and none past
+	// what a whole number may be.
+	it.each([
+		["a start before nought", { startedAt: -1 }],
+		["an exit code that is no whole number", { exitCode: -1.5 }],
+	])("is left unread whole where a row holds %s", async (_what, more) => {
+		taken("room-4", tableText("room-4", [run("fleet-1", more)]));
+
+		const view = await atHome();
+
+		expect(view.from).toEqual([]);
+		expect(view.unread).toHaveLength(1);
+	});
+
+	// The hold on #2795: what was sent home and left out says nothing
+	// of whether every table beside the record was read.
+	it("counts what was sent home and left out apart from the tables beside the record", async () => {
+		for (let at = 0; at < SHARED_RUN_FILES_MOST + 4; at += 1) {
+			taken(`room-${at}`, tableText(`room-${at}`, [run("fleet-1")]));
+		}
+		taken("room-bad", "no table");
+		const sentOnly = await atHome();
+		const beside = sharedRunsPath(questDir, "optimus2");
+		mkdirSync(dirname(beside), { recursive: true });
+		writeFileSync(beside, "no table");
+
+		const both = await atHome();
+
+		expect(sentOnly.past, "sent tables left out").toEqual({
+			...NONE_PAST,
+			tables: 4,
+		});
+		expect(sentOnly.sentPast).toEqual(sentOnly.past);
+		expect(both.sentPast, "the same of what was sent").toEqual(
+			sentOnly.sentPast,
+		);
+		expect(both.unread.map((file) => file.name)).toContain(
+			"runs-from-optimus2.json",
+		);
 	});
 
 	it("leaves the tables beside the record their own most, however many were sent home", async () => {
