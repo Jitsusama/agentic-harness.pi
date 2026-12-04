@@ -66,7 +66,9 @@ back ask first, and records the rest without stopping the work.
   A command that holds more than twenty grave calls is refused
   without asking, since a yes would cover calls nobody was
   shown; it is kept in the guard's reports. A file read with
-  its words and as it stands counts each call it holds twice.
+  its words and as it stands counts each call it holds twice,
+  and so does a command read both ways for a quote inside
+  `${ }`, where the two readings word a call differently.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -302,7 +304,11 @@ gets past. It also misses:
   deep or sixteen files, or the thousand and twenty-fifth path
   looked for, which passes unsaid where nothing else in the
   command is found: sixteen harmless files run first leave the
-  seventeenth unread.
+  seventeenth unread. A command's files are given sixteen
+  million characters of reading between them: a file run with
+  other words spends them again each time, twice over where a
+  quote has it read both ways, and past them a shell file that
+  names no cloud program has the files it runs unread, unsaid.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a
@@ -368,6 +374,9 @@ gets past. It also misses:
   heredoc's body have it. Where one part of a command wants
   the first and another the second, neither reading has both
   right, and a call between two such quotes may go unread.
+  A call written out in a default, as in
+  `${RUN:-kubectl delete ns x}`, is a word of its command and
+  no call, past a `${ }` inside the default too.
   An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not

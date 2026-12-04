@@ -242,7 +242,6 @@ export function scriptsRun(
 ): ScriptRun[] {
 	const found = new Map<string, ScriptRun>();
 	for (const reading of shellReadings(command, budget)) {
-		const seen = new Set<string>();
 		let places: readonly string[] = [folder];
 		for (const one of reading) {
 			const words = one.words;
@@ -257,8 +256,6 @@ export function scriptsRun(
 				for (const place of places) {
 					const path = under(place, run.path);
 					const placed = { ...run, path, folder: place };
-					if (seen.has(runKey(placed))) continue;
-					seen.add(runKey(placed));
 					found.set(`${place}\0${runKey(placed)}`, placed);
 				}
 			}
@@ -470,7 +467,7 @@ function scriptsRead(
 			const known = found.paths.includes(run.path);
 			const plain = standing.has(run);
 			// A run read as it stands is another reading than one handed no words.
-			const key = plain ? `\0${run.path}` : `${run.folder}\0${runKey(run)}`;
+			const key = plain ? `\0\0${run.path}` : `${run.folder}\0${runKey(run)}`;
 			const gone = looked.has(run.path) && !texts.has(run.path);
 			if (tried.has(key) || (plain && known) || gone) continue;
 			const past = known

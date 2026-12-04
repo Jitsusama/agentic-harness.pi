@@ -179,6 +179,32 @@ describe("a parameter in braces", () => {
 		]);
 	});
 
+	// The round after that: nothing held these three.
+	it("reads a script both ways where a parameter no quote holds open follows one a quote does", () => {
+		const script =
+			"echo ${A:?isn't set}; run one; echo ${B:?can't be}; echo ${C}";
+
+		expect(readings(script)).toHaveLength(2);
+		expect(readings(script)[1]).toContain("run one");
+	});
+
+	it("spends a budget once for each of two readings", () => {
+		const script = "X=${X:-'}'}; run one";
+		const budget = { left: 1_000_000 };
+		shellReadings(script, budget);
+
+		expect(1_000_000 - budget.left).toBe(2 * spent(script));
+	});
+
+	it("stops the second reading once its budget is spent", () => {
+		const script = `X=\${X:-'}'}; ${"eval ".repeat(12)}x`;
+
+		expect(() => shellReadings(script, { left: spent(script) + 1 })).toThrow(
+			ReadBudgetSpent,
+		);
+		expect(shellReadings(script, { left: 2 * spent(script) })).toHaveLength(2);
+	});
+
 	it("reads a script once where no quote holds one open", () => {
 		expect(readings("BODY=${BODY:-{}}\ncd ${DIR:?DIR isn't set}\n")).toEqual([
 			["BODY=${BODY:-{}}", "cd ${DIR:?DIR isn't set}"],

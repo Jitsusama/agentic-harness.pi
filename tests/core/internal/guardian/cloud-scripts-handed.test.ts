@@ -71,6 +71,9 @@ const FILES: Record<string, string> = {
 	"ops/there.sh": `${DELETE}\n`,
 	"infra/deploy/there.sh": `${DELETE}\n`,
 	"/srv/tools/all.sh": "bash there.sh\n",
+	"/srv/tools/del.sh": "./kc.sh delete ns x\n",
+	"hashdel.sh": 'bash -c "true $1; bash /srv/tools/del.sh"\n',
+	"rundel.sh": "bash /srv/tools/del.sh\n",
 	"verb.sh": "VERB=delete\nkubectl --context acme-prod $VERB ns x\n",
 	"del.py": `import os\nos.system("${DELETE}")\n`,
 	"quiet.py": 'print("$1 compute instances delete x --project acme-prod")\n',
@@ -180,6 +183,28 @@ describe("a shell script handed words", () => {
 			"bash <<EOF\nNS=${NS:?NS isn't set}\nkubectl --context acme-prod -n $NS get pods\nAPP=${APP:?APP isn't set}\nkubectl --context acme-prod -n $NS delete deployment $APP\nEOF",
 			"kubectl --context acme-prod -n $NS delete deployment $APP",
 		],
+		// The round after that: a run was kept for one folder alone, and
+		// a file read as it stands hid a later run of it with no words.
+		[
+			"a script run by a rooted path past a folder left with cd -",
+			"cd ops && make && cd - && bash /srv/tools/del.sh",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		[
+			"a script run by a rooted path past a folder left with popd",
+			"pushd ops && make && popd && bash /srv/tools/del.sh",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		[
+			"a script run with no words after a file that names it was read as it stands",
+			"bash hashdel.sh '#'; bash rundel.sh",
+			"exec kubectl --context acme-prod delete ns x",
+		],
+		[
+			"a call between two apostrophes, a parameter with none past them",
+			"bash <<EOF\n: ${A:?A isn't set}\ngcloud projects delete acme-prod --quiet\n: ${B:?B isn't set}\necho ${HOME}\nEOF",
+			"gcloud projects delete acme-prod --quiet",
+		],
 		[
 			"one word where it names two, the missing one bare",
 			"./opt.sh web",
@@ -227,6 +252,11 @@ describe("a shell script handed words", () => {
 
 	it.each([
 		["no words", "./kc.sh", "exec kubectl --context acme-prod $@"],
+		[
+			"no words, after a file that names it was read as it stands",
+			"bash hashkc.sh '#'; bash keeps.sh",
+			"exec kubectl --context acme-prod $@",
+		],
 		[
 			"fewer than it names, the missing one an empty word",
 			"bash second.sh a",
@@ -381,6 +411,20 @@ describe("a shell script handed words", () => {
 		]);
 	});
 
+	it("misses a call between two apostrophes where a quote elsewhere is one a shell reads", () => {
+		const command = `X=\${X:-"}"}; bash <<EOF\n: \${A:?A isn't set}\n${DELETE}\n: \${B:?B isn't set}\nEOF`;
+
+		expect(judged(command)).toBeNull();
+	});
+
+	it("counts a call the two readings of a command word differently once for each", () => {
+		const line =
+			"kubectl --context acme-prod -n ${NS:?NS isn't set} delete deployment";
+		const command = `bash <<EOF\n${line} a\n${line} b\nEOF`;
+
+		expect(judged(command)?.grave).toHaveLength(3);
+	});
+
 	it("reads no shift, so words moved by one are missed", () => {
 		expect(judged("bash shift.sh x delete ns y")?.grave).toEqual([]);
 	});
@@ -481,6 +525,30 @@ describe("a folder a command changes to", () => {
 		expect(scriptsRun("cd ~; bash ../x.sh").map((run) => run.path)).toEqual([
 			"~/../x.sh",
 			"../x.sh",
+		]);
+	});
+
+	// The round after that: a path from the root was kept for the
+	// first folder alone, and the scripts it names looked for there.
+	it.each([
+		"/srv/there.sh",
+		"~/there.sh",
+		"$HOME/there.sh",
+		"${HOME}/there.sh",
+	])("keeps a path that it doesn't change once for each: `%s`", (path) => {
+		expect(scriptsRun(`cd ops && bash ${path}`)).toMatchObject([
+			{ path, folder: "ops" },
+			{ path, folder: "" },
+		]);
+	});
+
+	it("is left behind where a command is read a second time", () => {
+		const command =
+			"bash <<EOF\ncd ops\n: ${A:?isn't set}\nbash there.sh\n: ${B:?isn't set}\nEOF";
+
+		expect(scriptsRun(command).map((run) => run.path)).toEqual([
+			"ops/there.sh",
+			"there.sh",
 		]);
 	});
 
