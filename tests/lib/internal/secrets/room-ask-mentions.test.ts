@@ -31,6 +31,7 @@ afterEach(() => {
 const SSH =
 	"its command names ssh as a word of its own, which may run its other words as a script";
 const RUNS = "would run a program at home that the command doesn't show";
+const HANDS_BACK = "would hand a credential of Joel's back to the room";
 
 /** A body a session on another machine sends, asking for `argv`. */
 function body(argv: readonly string[]): string {
@@ -252,6 +253,13 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "app", "instances", "ssh", "i"], SSH],
 		[["gcloud", "compute", "scp", "vm:log.txt", "log.txt"], RUNS],
 		[["gcloud", "compute", "connect-to-serial-port", "vm"], RUNS],
+		[["gcloud", "compute", "copy-files", "vm:log.txt", "log.txt"], RUNS],
+		[["gcloud", "compute", "diagnose", "routes"], RUNS],
+		[["gcloud", "compute", "diagnose", "sosreport", "vm", "--zone=z"], RUNS],
+		[
+			["gcloud", "compute", "os-login", "ssh-keys", "add", "--key=ssh-ed25519"],
+			HANDS_BACK,
+		],
 	])(
 		"is no mention where the call itself starts it at home: %j",
 		async (argv, why) => {
@@ -259,15 +267,12 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		},
 	);
 
-	it("is a mention still where a word of gcloud's only holds such a name", async () => {
-		expect(
-			await refusal([
-				"gcloud",
-				"compute",
-				"instances",
-				"list",
-				"--filter=name=ssh",
-			]),
-		).toBe(LET_BY);
+	it.each([
+		[["gcloud", "compute", "instances", "list", "--filter=name=ssh"]],
+		// The other verb of `diagnose`, and routes read anywhere else.
+		[["gcloud", "compute", "diagnose", "export-logs", "vm"]],
+		[["gcloud", "compute", "routes", "list"]],
+	])("is a mention still, or no such verb, and %j is let by", async (argv) => {
+		expect(await refusal(argv)).toBe(LET_BY);
 	});
 });

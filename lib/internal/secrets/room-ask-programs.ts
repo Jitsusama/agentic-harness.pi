@@ -306,11 +306,29 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			// (the hold on #2785, and HBZALA's ruling on it). Refused
 			// here, such a call is no listed one, so every word of it
 			// is sought as a program's name, as before 4 December.
+			// `copy-files` is scp by its older name, and `compute
+			// diagnose` runs ssh into instances for every verb but the
+			// one that asks the API for logs (HBZALA's probes of #2785,
+			// and the round on #2796 for sosreport: main let all by).
 			{
 				at: [],
-				not: ["ssh", "scp", "connect-to-serial-port"],
+				not: ["ssh", "scp", "copy-files", "connect-to-serial-port"],
 				anywhere: true,
 				why: RUNS,
+			},
+			{ at: ["compute", "diagnose"], only: ["export-logs"], why: RUNS },
+			// A key on Joel's own OS Login profile logs in as him on
+			// every machine that takes it, names no project and
+			// outlasts the ask (HBZALA's ruling on #2796).
+			{
+				at: ["compute", "os-login"],
+				only: ["describe-profile", "ssh-keys"],
+				why: HANDS_BACK,
+			},
+			{
+				at: ["compute", "os-login", "ssh-keys"],
+				only: ["list", "describe"],
+				why: HANDS_BACK,
 			},
 			// A secret's value, which gcloud prints for no room, as
 			// kubectl prints none of a cluster's.
