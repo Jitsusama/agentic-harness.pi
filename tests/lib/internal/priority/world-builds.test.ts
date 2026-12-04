@@ -92,6 +92,18 @@ const DEV_ENV_BUILDS = [
 	"nix develop --override-input nixpkgs github:NixOS/nixpkgs",
 	"nix develop --profile /tmp/p",
 	"nix develop -c psql -h localhost",
+	"/usr/bin/ionice -c 3 nix develop",
+	"ionice -c 3 dev up",
+	"/usr/bin/timeout -s KILL 600 dev up",
+	"/usr/bin/env -u VAR nix develop",
+	"env -C /dir dev up",
+	"systemd-run --unit x dev up",
+	"stdbuf -o L nix develop",
+	"jobs-broker run --quest X -- dev up",
+	"nix develop --override-flake nixpkgs github:o/r",
+	"nix develop --system x86_64-linux",
+	"nix develop --some-setting value",
+	"nix develop -f . shell",
 ] as const;
 
 /** Dev environments built elsewhere, or asked about, or another verb. */
@@ -113,6 +125,8 @@ const DEV_ENV_LEFT = [
 	"timeout 60 ssh room dev up",
 	"/usr/bin/env nix-offload there --run -- dev up",
 	"timeout 60 ssh room nix develop",
+	"nix develop -f ~/src/x/default.nix shell",
+	"nix develop --impure github:o/r -c true",
 ] as const;
 
 describe("a World build on the person's machine", () => {
@@ -199,6 +213,11 @@ describe("a World build on the person's machine", () => {
 			worldBuildRefusal(`nix shell nixpkgs#jq -c jq . ${tree}/a.json`, inSrc),
 			"a World path given to the program within",
 		).toBeUndefined();
+	});
+
+	it("refuses a Nix dev env naming a World flake from outside World", () => {
+		const reason = worldBuildRefusal(`nix develop ${tree}#x`, inSrc);
+		expect(reason, "named by its path").toContain("home line");
 	});
 
 	it("leaves every other machine alone", () => {
