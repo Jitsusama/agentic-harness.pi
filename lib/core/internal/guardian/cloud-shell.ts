@@ -88,6 +88,66 @@ export function withinBudget<Found>(reads: () => Found): Found | undefined {
 	}
 }
 
+/** How many unread paths are kept to show. */
+const MOST_UNREAD = 8;
+
+/** Keeps `path` among the unread to show, as far as they are shown. */
+export function leftUnread(unread: string[], path: string): void {
+	if (unread.length < MOST_UNREAD && !unread.includes(path)) unread.push(path);
+}
+
+/**
+ * `run` as `by` runs it: a file sourced with no words of its own has
+ * the words of the script that sources it.
+ */
+export function sourcedBy<Run extends { by?: string; args: readonly string[] }>(
+	by: Run,
+	run: Run,
+): Run {
+	return run.by === "source" && run.args.length === 0
+		? { ...run, args: by.args }
+		: run;
+}
+
+/**
+ * Whether `made`, what a run's words make of the file at `path`, was
+ * read already: it is the file as it `stood`, or one of the `shell`
+ * texts read of it.
+ */
+export function readBefore(
+	shell: readonly { run: { path: string }; text: string }[],
+	path: string,
+	stood: string,
+	made: string | undefined,
+): boolean {
+	const same = (one: { run: { path: string }; text: string }): boolean =>
+		one.run.path === path && one.text === made;
+	return made === stood || shell.some(same);
+}
+
+/**
+ * Whether the file at `path` goes round to the one at `back`: it is
+ * one of `earlier`, and names that file, itself or through the files
+ * it names. Files are told apart by their text, since one file goes
+ * by more than one path.
+ */
+export function goesRound(
+	names: ReadonlyMap<string, ReadonlySet<string>>,
+	texts: ReadonlyMap<string, string>,
+	earlier: readonly string[],
+	path: string,
+	back: string,
+): boolean {
+	const text = texts.get(path);
+	if (text === undefined) return false;
+	if (!earlier.some((one) => texts.get(one) === text)) return false;
+	const met = new Set([path]);
+	for (const one of met)
+		for (const named of names.get(one) ?? []) met.add(named);
+	const sought = texts.get(back);
+	return [...met].some((one) => texts.get(one) === sought);
+}
+
 /** How many characters `words` hold, with a space after each. */
 export function lengthOf(words: readonly ShellWord[]): number {
 	return words.reduce((sum, word) => sum + word.text.length + 1, 0);

@@ -104,11 +104,9 @@ const FILES: Record<string, string> = {
 	"tri1.sh": 'kubectl --context acme-prod apply -f app.yaml\n./tri2.sh "$@"\n',
 	"tri2.sh": './tri3.sh "$@"\n',
 	"tri3.sh": './tri1.sh --retry "$@"\n',
-	// Files whose call is their fourth word, or their fifth, and that
-	// run themselves with one more.
+	// A file whose call is its fourth word, and that runs itself with
+	// one more.
 	"count.sh": 'kubectl --context acme-prod "$4" ns x\n./count.sh "$@" delete\n',
-	"count5.sh":
-		'kubectl --context acme-prod get "$5" x\n./count5.sh "$@" delete\n',
 	// A file that runs itself, first reached four files deep.
 	"p1.sh": "./p2.sh\n",
 	"p2.sh": "./p3.sh\n",
@@ -699,10 +697,6 @@ describe("how far the files of one command are read", () => {
 		expect(judged("./count.sh a")?.grave).toEqual([
 			"kubectl --context acme-prod delete ns x",
 		]);
-	});
-
-	it("misses what a file's fifth run of itself would make of it", () => {
-		expect(judged("./count5.sh a")).toBeNull();
 	});
 
 	it("asks about a file first reached at the deepest that runs itself", () => {

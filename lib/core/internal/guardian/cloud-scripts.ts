@@ -38,10 +38,14 @@
 import { posix } from "node:path";
 import { handed } from "./cloud-script-words.ts";
 import {
+	goesRound,
+	leftUnread,
 	programName,
 	type ReadBudget,
+	readBefore,
 	type ShellWord,
 	shellReadings,
+	sourcedBy,
 	withinBudget,
 } from "./cloud-shell.ts";
 import {
@@ -183,9 +187,6 @@ const MOST_READ = 128;
 
 /** How many folders a command's `cd`s may have left it in. */
 const MOST_PLACES = 8;
-
-/** How many unread paths are kept to show. */
-const MOST_UNREAD = 8;
 
 /**
  * How much reading one command's script files are given, since their
@@ -427,7 +428,7 @@ interface ScriptsRead {
  * again, as far as {@link MOST_READ} readings, which keep no file
  * from its first; a program's is read once. A file that can't be
  * fetched spends none of the files read; one past a limit is kept as
- * unread, but for a run past the depth of a file that led to it. A shell
+ * unread, but past the depth for a round or a text read already. A shell
  * script is read as its words make it ({@link handed}) and kept as it
  * stands beside that; where a run's words aren't filled in the file
  * and each file it names is kept as unfilled. The scripts a file
@@ -452,16 +453,15 @@ function scriptsRead(
 	const looked = new Set<string>();
 	const texts = new Map<string, string>();
 	// The paths each file names as it stands, by its own; those runs,
-	// read so too; readings that are alike anywhere; and the files
-	// run on the way down to a run.
+	// read so too; and readings that are alike anywhere.
 	const names = new Map<string, Set<string>>();
 	const standing = new Set<ScriptRun>();
 	const alone = new Set<string>();
-	const above = new Map<ScriptRun, readonly string[]>();
 	const left = (path: string): void => leftUnread(found.unread, path);
 	let level = scriptsRun(command);
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
+		const earlier = found.paths.slice();
 		for (const run of level) {
 			const known = found.paths.includes(run.path);
 			const plain = standing.has(run);
@@ -477,6 +477,12 @@ function scriptsRead(
 			const past = known
 				? tried.size >= MOST_READ
 				: found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED;
+			// Past the depth a text read already has no more to say.
+			const stood = found.stands.get(run.path)?.text;
+			if (depth > DEEPEST && stood !== undefined) {
+				const so = plain ? stood : handed(stood, run.args);
+				if (readBefore(found.shell, run.path, stood, so)) continue;
+			}
 			if (depth > DEEPEST || past) {
 				left(run.path);
 				if (known) found.unfilled.add(run.path);
@@ -527,14 +533,11 @@ function scriptsRead(
 					found.stands.set(run.path, { run, text: stands });
 				if (within.length === 0) alone.add(what);
 				// One at a time: a file may name more runs than a call takes.
-				// A run past the depth of a file that led here goes round
-				// again: that file was read on the way down, and is left so.
-				const led = above.get(run) ?? [];
-				for (const one of within) {
-					if (depth === DEEPEST && led.includes(one.path)) continue;
-					above.set(one, [...led, run.path]);
-					next.push(one);
-				}
+				// A run past the depth of a file read above that leads back
+				// here goes round again: it is left as it was read.
+				const round = (path: string): boolean =>
+					depth === DEEPEST && goesRound(names, texts, earlier, path, run.path);
+				for (const one of within) if (!round(one.path)) next.push(one);
 			}
 		}
 		level = next;
@@ -543,21 +546,6 @@ function scriptsRead(
 	for (const path of found.unfilled)
 		for (const named of names.get(path) ?? []) found.unfilled.add(named);
 	return found;
-}
-
-/**
- * `run` as `by` runs it: a file sourced with no words of its own has
- * the words of the script that sources it.
- */
-function sourcedBy(by: ScriptRun, run: ScriptRun): ScriptRun {
-	return run.by === "source" && run.args.length === 0
-		? { ...run, args: by.args }
-		: run;
-}
-
-/** Keeps `path` among the unread to show, as far as they are shown. */
-function leftUnread(unread: string[], path: string): void {
-	if (unread.length < MOST_UNREAD && !unread.includes(path)) unread.push(path);
 }
 
 /**
