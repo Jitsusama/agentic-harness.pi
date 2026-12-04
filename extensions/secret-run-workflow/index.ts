@@ -154,6 +154,7 @@ export default function secretRunWorkflow(pi: ExtensionAPI) {
 			"Use secret_run only when a command can't work without a secret, and say why in one plain line Joel can judge at a glance.",
 			"After a no from Joel, don't ask again for the same thing: say in words what you need it for.",
 			"On a cloud machine secret_run's command runs on Joel's own machine, in an empty folder with none of this machine's files: give a command that needs only the network, and leave tree out.",
+			"There a cloud program (gcloud, kubectl, helm, docker, curl) is the command's one plain call with each option holding its value (--project=x), and a shell may fill in only the secret's variable; anything else is refused before Joel sees it, saying why.",
 		],
 		parameters: Type.Object({
 			item: Type.String({

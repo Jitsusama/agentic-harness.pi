@@ -282,10 +282,14 @@ export async function fileRoomAsk(
 			"this machine's list of production projects can't be read, so nothing from another machine is asked",
 		);
 	}
-	const reaches = reachesProduction(ask.argv, {
-		projects: at.projects,
-		...(at.ambient === undefined ? {} : { ambient: at.ambient }),
-	});
+	const reaches = reachesProduction(
+		ask.argv,
+		{
+			projects: at.projects,
+			...(at.ambient === undefined ? {} : { ambient: at.ambient }),
+		},
+		ask.given,
+	);
 	if (reaches) {
 		return refused(
 			`${reaches}, and nothing that may reach production is asked for from another machine`,

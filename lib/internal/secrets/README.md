@@ -13,6 +13,19 @@ scrubber, the stored results and the secret-run tool.
   the answer it writes beside it; only
   pi asks, from outside the fence, and an ask the daemon would refuse is
   refused before it's written.
+- **`room-ask.ts`**: a secret ask sent from another machine, filed
+  here for Joel as that machine's own, and what is refused before he
+  sees it.
+- **`room-ask-production.ts`**: whether such an ask's command may
+  reach a production project, as the production-cloud guard judges
+  it, and the refusals by words for what the guard can't read.
+- **`room-ask-plain.ts`**: what a shell may fill in there (the
+  secret's own variable and nothing else) and the one shape a cloud
+  program's call may take (the command's one plain call), so what
+  was read is what runs.
+- **`room-ask-bounds.ts`**: the two bounds home holds a machine to:
+  one ask waiting at a time, and none again within the hour of Joel's
+  no.
 - **`saved-output.ts`**: the file pi or pi-durable saved a long
   command's whole output to, scrubbed as its answer is, by the
   secret-scrub extension and by a host's tool round alike.

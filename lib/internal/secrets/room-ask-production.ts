@@ -17,16 +17,20 @@
  * named plainly anywhere but among the words given to a cloud program
  * its command starts with, and a program that fetches (curl, wget, xh
  * or httpie) told what to do where the guard doesn't read it: by a
- * file, a variable or an option's name cut short. A command that
- * changes where its programs are found is refused with them, since a
- * bare name then runs whatever lies there. None reads
- * through what a shell would build as it runs: a call naming production
- * may hold the secret's own variable, which is what an ask is for, so a
- * `$` in one can't be refused, and `curl $M` is a read to the guard
- * whatever `$M` holds. Nor is a tool's own settings variable read
- * (`KUBECONFIG`, `CLOUDSDK_CONFIG`, `DOCKER_CONFIG`): it names a
- * file, and what a file holds the guard reads on no machine. Joel's
- * line shows the whole command.
+ * file, a variable or an option's name cut short.
+ *
+ * Until 4 December each of those was sought as the command wrote it,
+ * and none read through what a shell would build as it runs, so each
+ * round of review found a name spelled another way. Now a command that
+ * names a shell may have it fill in the secret's own variable and
+ * nothing else, and a cloud program the guard reads a call of must be
+ * the command's one call (room-ask-plain.ts): then what the guard read
+ * is what runs, with nothing before it to set a home, a path or a
+ * variable for it. An option of a program that takes a verb must hold
+ * its own value or stand before no plain word, since the guard takes
+ * the word after an option for its value and the verb after that.
+ * What stays unread is another program's own text and what a file
+ * holds: Joel's line shows the whole command.
  */
 
 import { readFileSync } from "node:fs";
@@ -39,6 +43,7 @@ import {
 	type ProductionProject,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
+import { isReadPast, shellFills, standsAlone } from "./room-ask-plain.ts";
 
 /**
  * Tools that change a cloud or move images. An ask from another machine
@@ -98,9 +103,6 @@ interface Naming extends Named {
 	readonly tool: string;
 }
 
-/** A quote, backtick or backslash, which a shell reads past. */
-const READ_PAST = /['"`\\]/;
-
 /**
  * A word as read past quotes, backticks and backslashes and in lower
  * case, each character with where it stood. One character each, so a
@@ -119,49 +121,6 @@ function readPast(text: string): { char: string; from: number }[] {
 		read.push({ char: plain ? char.toLowerCase() : " ", from });
 	}
 	return read;
-}
-
-/** Whether a shell reads past the character at `at`. */
-function isReadPast(chars: readonly string[], at: number): boolean {
-	const char = chars[at] ?? "";
-	return READ_PAST.test(char) || (char === "\n" && chars[at - 1] === "\\");
-}
-
-/** A word as a shell reads it past those, its capitals kept. */
-function unquoted(text: string): string {
-	const chars = [...text];
-	return chars.filter((_, at) => !isReadPast(chars, at)).join("");
-}
-
-/**
- * The first of `names`, each a variable's, that the words name as
- * more than a read of it: anywhere but after a `$`, or whole between
- * `${` and `}`. So `HOME=x`, `export HOME`, `read HOME`,
- * `unset HOME` and `${HOME:=x}` each count, read past quotes, and
- * `$HOME/bin` doesn't. Until 4 December a word was sought that set
- * one with `=`, as written, so `H""OME=x` and `read HOME` set one
- * unseen (the round on #2738, A).
- */
-function namedBeyondReading(
-	argv: readonly string[],
-	names: readonly string[],
-): string | undefined {
-	const inName = (char: string | undefined): boolean =>
-		char !== undefined && /[A-Za-z0-9_]/.test(char);
-	for (const word of argv) {
-		const text = unquoted(word);
-		for (const name of names) {
-			let at = text.indexOf(name);
-			for (; at !== -1; at = text.indexOf(name, at + 1)) {
-				const before = text[at - 1];
-				const after = text[at + name.length];
-				if (inName(before) || inName(after)) continue;
-				const braced = before === "{" && text[at - 2] === "$" && after === "}";
-				if (before !== "$" && !braced) return name;
-			}
-		}
-	}
-	return undefined;
 }
 
 /**
@@ -430,15 +389,8 @@ interface Fetches {
 	readonly makes?: RegExp;
 	/** Long options that name a program for it to run. */
 	readonly runs?: readonly string[];
-	/** The variables that say where it looks for a file of its options. */
-	readonly homes: readonly string[];
-	/** What such a file is named, in lower case. */
+	/** What a file of its options is named, in lower case. */
 	readonly named: readonly string[];
-	/**
-	 * Whether its method is a word among its others, which the guard
-	 * takes for an option's value where it follows one.
-	 */
-	readonly methodIsAWord?: boolean;
 	/**
 	 * The long options the guard reads by name, and those above: one of
 	 * these cut short is still the option to the program, and nothing to
@@ -447,28 +399,26 @@ interface Fetches {
 	readonly whole: readonly string[];
 }
 
-/** xh and httpie, which read one file of settings and take a method as a word. */
-const HTTPIE: Omit<Fetches, "homes"> = {
+/** xh and httpie, which read one file of settings. */
+const HTTPIE: Fetches = {
 	files: [],
 	made: /^$/,
 	named: ["config.json"],
 	whole: ["raw"],
-	methodIsAWord: true,
 };
 
 /**
  * The programs the guard reads a method and an address from by their
  * words. curl's short options before `K` in a cluster take no value;
  * wget's that take one end the cluster, so its `e` is looked for only
- * before them. Until 4 December only curl and wget were here, and of
- * their homes `SYSTEM_WGETRC` was not (the round on #2738, A and C).
+ * before them. Until 4 December only curl and wget were here (the
+ * round on #2738, C).
  */
 const FETCHES: Readonly<Record<string, Fetches>> = {
 	curl: {
 		file: /^-[A-Za-z0-9#:]*K/,
 		files: ["config"],
 		made: /^(variable$|expand-)/,
-		homes: ["CURL_HOME", "XDG_CONFIG_HOME", "HOME"],
 		named: ["curlrc"],
 		whole: [
 			"config",
@@ -486,14 +436,6 @@ const FETCHES: Readonly<Record<string, Fetches>> = {
 		made: /^execute$/,
 		makes: /^-[^-aABDIilOoPQRTtUwXe]*e/,
 		runs: ["use-askpass"],
-		homes: [
-			"WGETRC",
-			"SYSTEM_WGETRC",
-			"WGET2RC",
-			"SYSTEM_WGET2RC",
-			"XDG_CONFIG_HOME",
-			"HOME",
-		],
 		named: ["wgetrc", "wget2rc"],
 		whole: [
 			"config",
@@ -506,31 +448,25 @@ const FETCHES: Readonly<Record<string, Fetches>> = {
 			"body-file",
 		],
 	},
-	xh: { ...HTTPIE, homes: ["XH_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"] },
-	http: { ...HTTPIE, homes: ["HTTPIE_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"] },
-	https: { ...HTTPIE, homes: ["HTTPIE_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"] },
+	xh: HTTPIE,
+	http: HTTPIE,
+	https: HTTPIE,
 };
-
-/** A method that changes what it is sent to, as a word. */
-const CHANGING_METHOD = /^(post|put|patch|delete)$/i;
 
 /**
  * Why what a program that fetches would do can't be read from its
  * words, or nothing where it can. The guard reads a method and an
  * address from the words, so it reads nothing of one that takes its
  * options from a file (the round on #2730, F): by `-K` or `--config`,
- * from a home its command names as more than a read of it
- * (`CURL_HOME`, `XDG_CONFIG_HOME`, `HOME`, `WGETRC`), or from a
- * file its command names as the program does (`.curlrc`, `.wgetrc`,
- * httpie's `config.json`), which it may have written. Nor of one that
- * makes its options from variables (curl's `--variable` and
+ * or from a file its command names as the program does (`.curlrc`,
+ * `.wgetrc`, httpie's `config.json`), which it may be writing. Nor of
+ * one that makes its options from variables (curl's `--variable` and
  * `--expand-`), runs a line of its settings (wget's `-e`) or a
  * program (wget's `--use-askpass`), or is told a method or a body by
  * an option's name cut short, which the program may take for the whole
- * name (the round on #2736, B). xh and httpie take a method as a word,
- * and the guard takes a word after an option for the option's value,
- * so `http --check-status DELETE` read as a GET: a changing method
- * after an option is refused.
+ * name (the round on #2736, B). A home set for one (`CURL_HOME`,
+ * `WGETRC`) needs no seeking: a call the guard reads is its command's
+ * one call, with nothing set before it.
  */
 function fetchUnread(argv: readonly string[]): string | undefined {
 	const calls = cloudCallsFound(commandOf(argv)).filter(
@@ -539,9 +475,6 @@ function fetchUnread(argv: readonly string[]): string | undefined {
 	for (const call of calls) {
 		const fetches = FETCHES[call.program];
 		if (!fetches) continue;
-		if (namedBeyondReading(argv, fetches.homes) !== undefined) {
-			return `its command has ${call.program} take its options from a file`;
-		}
 		const plain = argv.map((word) =>
 			readPast(word)
 				.map((each) => each.char)
@@ -550,14 +483,7 @@ function fetchUnread(argv: readonly string[]): string | undefined {
 		if (fetches.named.some((name) => plain.some((w) => w.includes(name)))) {
 			return `its command names a file ${call.program} takes its options from`;
 		}
-		for (const [at, word] of call.words.entries()) {
-			if (
-				fetches.methodIsAWord &&
-				CHANGING_METHOD.test(word) &&
-				(call.words[at - 1] ?? "").startsWith("-")
-			) {
-				return `its command names a method after an option of ${call.program}'s`;
-			}
+		for (const word of call.words) {
 			const long = /^--([^=]+)/.exec(word)?.[1];
 			if (long === undefined) {
 				if (fetches.file?.test(word)) {
@@ -589,47 +515,77 @@ function fetchUnread(argv: readonly string[]): string | undefined {
 	return undefined;
 }
 
+/** The programs the guard reads a call of with a reader of their own options. */
+const READS_OWN_OPTIONS: ReadonlySet<string> = new Set(["curl", "wget"]);
+
+/**
+ * Whether a call writes an option apart from a plain word after it.
+ * The guard takes the word after an option it doesn't know for the
+ * option's value, so `kubectl --disable-compression run logs` read as
+ * `kubectl logs`, and `http --check-status DELETE` as a GET (the round
+ * on #2741, B). Written `--name=value`, or before another option or
+ * the call's end, an option takes nothing the guard might misread.
+ */
+function optionApart(call: CloudCallFound): boolean {
+	if (READS_OWN_OPTIONS.has(call.program)) return false;
+	for (const [at, word] of call.words.entries()) {
+		if (word === "--") return false;
+		if (!word.startsWith("-") || word === "-" || word.includes("=")) continue;
+		const next = call.words[at + 1];
+		if (next !== undefined && !next.startsWith("-")) return true;
+	}
+	return false;
+}
+
 /**
  * Why a command from another machine is refused unseen for what it may
  * do to a cloud's production, or nothing where it may be put to Joel.
  * The production-cloud guard judges the command as it would one run
  * here, and any change it finds to a production project refuses the
- * ask, grave or not. Four things it would let by are refused as well,
- * since the guard is silent on what it can't read: a cloud tool named
- * where it found no call of it, a production project named past
- * quotes, backslashes or capitals, wherever else it is named plainly
- * (the round on #2730, E), one named plainly anywhere but among the
- * words given to a cloud program its command starts with, and a
+ * ask, grave or not. What it would let by is refused as well, since
+ * the guard is silent on what it can't read: a cloud tool named where
+ * it found no call of it, a shell told to fill in more than `given`,
+ * the secret's own variable, a cloud program's call that isn't the
+ * command's one call or writes an option apart from its value, a
  * program that fetches told what to do where the guard doesn't read
- * it. A command that runs a cloud program and names `PATH` as more
- * than a read of it is refused too: a program named bare is then
- * whatever lies where it points. A read, and a call that reaches no
- * production project, are let through.
+ * it, a production project named past quotes, backslashes or capitals,
+ * wherever else it is named plainly (the round on #2730, E), and one
+ * named plainly anywhere but among the words given to the call. A
+ * read, and a call that reaches no production project, are let
+ * through.
  */
 export function reachesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
+	given = "SECRET",
 ): string | undefined {
 	const command = commandOf(argv);
 	const tool = toolUnread(argv);
 	if (tool) {
 		return `its command names ${tool} where what it would do can't be read`;
 	}
-	if (
-		cloudProgramsRun(command).length > 0 &&
-		namedBeyondReading(argv, ["PATH"]) !== undefined
-	) {
-		return "its command changes where its programs are found, so what it would do can't be read";
-	}
-	const unread = fetchUnread(argv);
-	if (unread) return `${unread}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
 	if (namings.some((naming) => !naming.plain)) {
 		return "its command names a production project past quotes or capitals";
 	}
-	// A change the guard finds is said as one, wherever its project is named.
-	const found = judgeProductionCloud(command, judged);
-	if (found) return "its command would change a production project";
+	// A change the guard finds is said as one, whatever else is unread.
+	if (judgeProductionCloud(command, judged)) {
+		return "its command would change a production project";
+	}
+	const filled = shellFills(argv, given);
+	if (filled) return `${filled}, so what it would do can't be read`;
+	const calls = cloudCallsFound(command);
+	const [call] = calls;
+	if (call) {
+		if (calls.length > 1 || !standsAlone(argv, call.program, given)) {
+			return `its command runs ${call.program} as more than its one plain call, so what it would do can't be read`;
+		}
+		if (optionApart(call)) {
+			return `its command writes an option apart from its value in ${call.program}'s call, so what it would do can't be read`;
+		}
+	}
+	const unread = fetchUnread(argv);
+	if (unread) return `${unread}, so what it would do can't be read`;
 	if (namings.length > MOST_NAMINGS || projectUnread(argv, namings)) {
 		return "its command names a production project outside any call that can be read";
 	}
