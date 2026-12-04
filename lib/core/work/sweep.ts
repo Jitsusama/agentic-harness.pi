@@ -112,6 +112,11 @@ import {
 	standingRepository,
 	takeOrphan,
 } from "./sweep-orphan.ts";
+import {
+	OTHERS_JUDGED,
+	type OthersTurns,
+	othersTurnsAt,
+} from "./sweep-others-turns.ts";
 import { markEnded, restingSince } from "./sweep-rest.ts";
 import {
 	type MovedAside,
@@ -629,16 +634,22 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		// them is among these. Their share runs before the holders are asked
 		// again (stillLetGo), so its minutes never stand between that answer
 		// and the idle takes it judges.
-		const others = deps.memory
-			.recall()
-			.filter(
-				(tree) => tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
-			);
+		// Kept beside the lock, as one sweep at a time holds it.
+		const turns = othersTurnsAt(join(dirname(deps.lockPath), OTHERS_JUDGED));
+		const others = turns.inTurn(
+			deps.memory
+				.recall()
+				.filter(
+					(tree) =>
+						tree.providerId !== GIT_WORKTREE && !heldPaths.has(tree.path),
+				),
+		);
 		const judged = new Set<string>();
 		const judgeOthers = (stop: () => boolean) =>
 			judgeOtherProviders(deps, facts, release, others, judged, stop, {
 				kept: [...remembered, ...spendable],
 				outcome,
+				turns,
 			});
 		const { othersFirstWithinMs } = deps;
 		if (othersFirstWithinMs !== undefined) {
@@ -786,10 +797,17 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		// After a lost lock this pass returns at once, judging nothing, and
 		// says how many it left as a stopped one does.
 		outcome.idleMs = Math.round(awake() - began);
-		if ((await judgeOthers(past)) !== "done") {
-			outcome.othersLeft = new Set(
-				others.map((one) => one.path).filter((path) => !judged.has(path)),
-			).size;
+		try {
+			if ((await judgeOthers(past)) !== "done") {
+				outcome.othersLeft = new Set(
+					others.map((one) => one.path).filter((path) => !judged.has(path)),
+				).size;
+			}
+		} finally {
+			// Another sweep's lock is another sweep's file to write.
+			if (release.ours()) {
+				turns.save(deps.memory.recall().map((tree) => tree.path));
+			}
 		}
 		await dropIdleRoots(deps, outcome);
 	} finally {
@@ -814,7 +832,11 @@ async function judgeOtherProviders(
 	others: readonly HeldTree[],
 	judged: Set<string>,
 	stop: () => boolean,
-	these: { kept: readonly string[]; outcome: SweepOutcome },
+	these: {
+		kept: readonly string[];
+		outcome: SweepOutcome;
+		turns: OthersTurns;
+	},
 ): Promise<"stopped" | "lost" | "done"> {
 	// One turn a folder: a turn judges and takes every record there, as
 	// World files one tree under two keys, and a second would find none
@@ -858,6 +880,8 @@ async function judgeOtherProviders(
 			judged.delete(tree.path);
 			throw error;
 		}
+		// Its turn taken, it waits behind every tree judged before it.
+		these.turns.judged(tree.path, deps.now?.() ?? Date.now());
 	}
 	return "done";
 }
