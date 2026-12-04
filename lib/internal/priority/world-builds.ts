@@ -9,7 +9,7 @@
 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { UNKNOWN_FOLDER } from "./bwrap-folder.ts";
+import { ANY_BELOW, UNKNOWN_FOLDER } from "./bwrap-folder.ts";
 import { devEnvOf, NAMED_ELSEWHERE } from "./dev-envs.ts";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { programsRun } from "./programs-run.ts";
@@ -102,6 +102,16 @@ function worldBuildWithin(
 	const world = join(where.home, WORLD_FOLDER);
 	const inWorld = (path: string) =>
 		path === world || path.startsWith(`${world}/`);
+	// A folder anywhere below one may be in World where that one is, or
+	// holds it (round 000036 on #2789, F4).
+	const mayHoldWorld = (here: string, folder: string) => {
+		const said = folder.slice(0, -ANY_BELOW.length);
+		// One only the shell can name may hold it.
+		if (/[$`]/.test(said.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, "")))
+			return true;
+		const top = movedTo(here, said, where.home);
+		return inWorld(top) || world.startsWith(top === "/" ? top : `${top}/`);
+	};
 	const namesWorld = (words: string) =>
 		NAMES_WORLD.test(words) ||
 		words.includes(`${world}/`) ||
@@ -159,6 +169,7 @@ function worldBuildWithin(
 					const moved = movedFolders(before, here, where.home).some(
 						(folder) =>
 							folder === UNKNOWN_FOLDER ||
+							(folder.endsWith(ANY_BELOW) && mayHoldWorld(here, folder)) ||
 							inWorld(movedTo(here, folder, where.home)) ||
 							namesWorld(folder),
 					);

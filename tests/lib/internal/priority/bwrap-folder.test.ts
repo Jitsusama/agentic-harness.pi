@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	ANY_BELOW,
 	bwrapFolder,
 	bwrapInnerFolder,
 	bwrapWords,
@@ -18,6 +19,9 @@ import {
 
 const HOME = "/home/j";
 const HERE: Standing = { folder: "/home/j/src/x" };
+
+/** Anywhere below `folder`, as a mount in doubt may run it. */
+const below = (folder: string): string => `${folder}/${ANY_BELOW}`;
 
 /** Where `words`, past bwrap's name, run from {@link HERE}. */
 function runsAt(words: string, standing: Standing = HERE): readonly string[] {
@@ -33,11 +37,12 @@ describe("where a bwrap with no --chdir runs", () => {
 		["--bind /w /home/j/src/x/", ["/w"]],
 		["--bind /w /", ["/w/home/j/src/x", "/w/home/j", "/w"]],
 		['--bind /w "$PWD"', ["/w"]],
-		['--bind /w "$PWD"/', ["/w"]],
-		["--bind /w ~+", ["/w"]],
-		['--bind /w "$(pwd -P)"', ["/w"]],
-		["--bind /w ~/$T", ["/w"]],
-		['--bind /w "/home/j/src"/x', ["/w"]],
+		['--bind /w "$PWD"/', [below("/w")]],
+		["--bind /w ~+", [below("/w")]],
+		['--bind /w "$(pwd -P)"', [below("/w")]],
+		["--bind /w ~/$T", [below("/w")]],
+		['--bind /w "/home/j/src"/x', [below("/w")]],
+		["--bind / /a/$T", [below("")]],
 		["--bind w/y /home/j/src/x", ["/home/j/src/x/w/y"]],
 	])("%s runs in %j", (words, folders) => {
 		expect(runsAt(words), words).toEqual(folders);
@@ -73,18 +78,18 @@ describe("where a bwrap with no --chdir runs", () => {
 		expect(
 			runsAt("--bind /w /a --ro-bind /usr /usr", { doubt: true }),
 			"both mounts",
-		).toEqual(["/usr", "/w"]);
+		).toEqual([below("/usr"), below("/w")]);
 	});
 
 	it("reads past a mount it can't read to the one that holds it", () => {
 		expect(
 			runsAt('--bind /w /home/j/src/x --bind /t "$TMPDIR"'),
 			"a doubtful mount after a sure one",
-		).toEqual(["/t", "/w"]);
+		).toEqual([below("/t"), "/w"]);
 		expect(
 			runsAt('--bind /a /home/j/src --bind /w /home/j/src/x --bind /t "$T"'),
 			"no further than the sure one",
-		).toEqual(["/t", "/w"]);
+		).toEqual([below("/t"), "/w"]);
 		expect(
 			bwrapFolder(
 				["--bind", "/t", '"$T"', "--bind", "/w", "/home/j/src/x"],
@@ -100,7 +105,7 @@ describe("where a bwrap with no --chdir runs", () => {
 		expect(
 			runsAt("--bind /a /home/j/src/x --bind /w ''"),
 			"a quoted word with a space",
-		).toEqual(["/w", "/a"]);
+		).toEqual([below("/w"), "/a"]);
 	});
 
 	it("reads a relative inside from bwrap's root", () => {
@@ -194,7 +199,7 @@ describe("where a bwrap with no --chdir runs", () => {
 		expect(
 			runsAt("--symlink usr/lib /lib --bind /w /a --chdir /a/$T"),
 			"one elsewhere, from a place in doubt",
-		).toEqual(["/w"]);
+		).toEqual([below("/w")]);
 	});
 
 	it("mounts onto where a link it made leads", () => {
@@ -211,7 +216,11 @@ describe("where a bwrap with no --chdir runs", () => {
 		expect(
 			runsAt("--bind /w /src --symlink /src/sub /l --chdir /l/.."),
 			"a climb the kernel takes after the link",
-		).toEqual(["/w"]);
+		).toEqual([below("/w")]);
+		expect(
+			runsAt("--symlink /tmp/s /a/../b --bind /w /home/j/src/x"),
+			"a mount past a link only the shell can place",
+		).toContain(below("/w"));
 		expect(runsAt("--symlink /l /l --chdir /l"), "a link onto itself").toEqual([
 			UNKNOWN_FOLDER,
 		]);

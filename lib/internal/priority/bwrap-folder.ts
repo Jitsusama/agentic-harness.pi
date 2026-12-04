@@ -97,6 +97,13 @@ const NAMES_CALLERS = /\$\{?PWD\b|\bpwd\b|^~\+/;
  */
 export const UNKNOWN_FOLDER = "<a folder only the shell can name>";
 
+/**
+ * What follows a folder outside, `/` and this, where bwrap may run its
+ * program anywhere below it, which the refusal reads as in World where
+ * World is or may be there (round 000036 on #2789, F4).
+ */
+export const ANY_BELOW = "<any folder below>";
+
 /** bwrap's own root, which it reads a relative inside and `--chdir` from. */
 const ROOT: Standing = { folder: "/" };
 
@@ -376,10 +383,7 @@ function runsIn(
 			},
 		];
 	const homeSet = lastValue(own, "--setenv", "HOME") ?? homeInside;
-	const homeAt =
-		homeSet === undefined
-			? undefined
-			: standingAt(homeSet, standing, home, ROOT);
+	const homeAt = homeAtFrom(homeSet, walk, standing, home);
 	return [
 		{ walk, at: standing, callers: true },
 		...(homeAt === undefined ? [] : [{ walk, at: homeAt, callers: false }]),
@@ -389,6 +393,21 @@ function runsIn(
 		// surely made keeps it from the root (round 000022 on #2789, d).
 		...(surelyMade(walk, standing) ? [] : [{ walk, at: ROOT, callers: false }]),
 	];
+}
+
+/**
+ * The HOME bwrap may run in, `said`, inside: in doubt where it climbs
+ * past a link (round 000036 on #2789).
+ */
+function homeAtFrom(
+	said: string | undefined,
+	walk: Walk,
+	standing: Standing | undefined,
+	home: string | undefined,
+): Standing | undefined {
+	if (said === undefined) return undefined;
+	if (climbsPastLink(said, walk.mounts)) return { doubt: true };
+	return standingAt(said, standing, home, ROOT);
 }
 
 /**
@@ -450,6 +469,13 @@ function throughMounts(
 		const top = outside(folder);
 		return top === UNKNOWN_FOLDER ? top : `${top}${rest}`;
 	};
+	// Its source unquoted, so a quoted one is still read as the folder it
+	// names once anything follows it (round 000006 on #2794, F2).
+	const anyBelow = (folder: string): string =>
+		below(folder.replace(/^(["'])(.*)\1$/, "$2"), `/${ANY_BELOW}`).replace(
+			/^\/\//,
+			"/",
+		);
 	const mayHold: string[] = [];
 	// Where a link holding `at` leads, `rest` below it: every mount, those
 	// made after the link too, holds there; a target only the shell can
@@ -463,10 +489,16 @@ function throughMounts(
 	for (const mount of walk.mounts) {
 		// A link onto the caller's folder is followed before that folder
 		// is read as held (round 000022 on #2789, a).
-		if (callers && CALLERS_FOLDER.test(mount.inside))
-			return mount.link
-				? follow(mount.link, "")
-				: [...mayHold, ...mount.outsides.map(outside)];
+		if (callers && CALLERS_FOLDER.test(mount.inside)) {
+			if (mount.link) return follow(mount.link, "");
+			// A mount bwrap may leave unmade may not hide those before it
+			// (round 000036 on #2789).
+			if (mount.mayNotBe) {
+				mayHold.push(...mount.outsides.map(outside));
+				continue;
+			}
+			return [...mayHold, ...mount.outsides.map(outside)];
+		}
 		const inside = standingAt(mount.inside, walk.standing, walk.home, ROOT);
 		if (inside === undefined || at === undefined) continue;
 		if (mount.link && ("doubt" in inside || "doubt" in at)) {
@@ -476,14 +508,32 @@ function throughMounts(
 				mayHold.push(UNKNOWN_FOLDER);
 			continue;
 		}
+		// A mount in doubt may hold it anywhere below its source, World too
+		// where its source holds World (round 000036 on #2789, F4).
+		// One that mounts a folder onto itself, as `--bind "$T" "$T"` does,
+		// leaves a folder it holds where it was (F3, F12).
+		if ("doubt" in inside && !("doubt" in at) && ontoItself(mount)) {
+			mayHold.push(outside(at.folder));
+			continue;
+		}
 		if ("doubt" in inside || "doubt" in at) {
-			mayHold.push(...mount.outsides.map(outside));
+			mayHold.push(...mount.outsides.map(anyBelow));
 			continue;
 		}
 		const rest = within(inside.folder, at.folder);
 		if (rest === undefined) continue;
 		if (mount.link) return follow(mount.link, rest);
-		return [...mayHold, ...mount.outsides.map((folder) => below(folder, rest))];
+		const held = mount.outsides.map((folder) =>
+			below(
+				rest === "" ? folder : folder.replace(/^(["'])(.*)\1$/, "$2"),
+				rest,
+			),
+		);
+		if (mount.mayNotBe) {
+			mayHold.push(...held);
+			continue;
+		}
+		return [...mayHold, ...held];
 	}
 	return mayHold;
 }
@@ -550,6 +600,11 @@ function mountsOf(
 				inside: second,
 				...(word.endsWith("-try") ? { mayNotBe: true } : {}),
 			});
+		// A tmpfs holds nothing from outside, and hides what was below it,
+		// so a folder made before it may not be there (round 000036 on
+		// #2789).
+		if (word === "--tmpfs" && first !== undefined)
+			made({ outsides: [], inside: first });
 		if (UNKNOWN_MOUNTS.has(word) && second !== undefined)
 			made({ outsides: [UNKNOWN_FOLDER], inside: second });
 		if (word === "--symlink" && first !== undefined && second !== undefined) {
@@ -591,9 +646,18 @@ function linkTarget(
 	return standingAt(target, undefined, home, from) ?? { doubt: true };
 }
 
+/** Whether a mount binds a folder onto itself, as `--bind "$T" "$T"` does. */
+function ontoItself(mount: Mount): boolean {
+	return (
+		mount.link === undefined &&
+		mount.outsides.length === 1 &&
+		mount.outsides[0] === mount.inside
+	);
+}
+
 /** Whether a folder's words climb with `..`. */
 function climbs(word: string): boolean {
-	return word.split("/").includes("..");
+	return word.replace(/["']/g, "").split("/").includes("..");
 }
 
 /**
@@ -626,10 +690,25 @@ function linkHolding(
 	made: readonly Mount[],
 	home: string | undefined,
 ): Standing | undefined {
-	for (const mount of [...made].reverse()) {
-		if (mount.link === undefined) continue;
+	// Past the first link, back to front, none is left to hold it.
+	const first = made.findIndex((mount) => mount.link !== undefined);
+	for (let at = made.length - 1; first >= 0 && at >= first; at--) {
+		const mount = made[at];
+		if (mount === undefined) continue;
+		if (mount.link === undefined) {
+			// A mount made after a link over where it sits hides it, as a
+			// tmpfs does; one only the shell can place may (round 000006 on
+			// #2794, F1).
+			const over = insideFolder(mount.inside, home);
+			if (over === undefined) return { doubt: true };
+			if (within(over, folder) !== undefined) return undefined;
+			continue;
+		}
 		const inside = insideFolder(mount.inside, home);
-		const rest = inside === undefined ? undefined : within(inside, folder);
+		// A link only the shell can place may hold any folder (round 000036
+		// on #2789, F2).
+		if (inside === undefined) return { doubt: true };
+		const rest = within(inside, folder);
 		if (rest === undefined) continue;
 		return "doubt" in mount.link
 			? mount.link
