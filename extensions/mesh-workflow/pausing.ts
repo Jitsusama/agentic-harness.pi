@@ -407,7 +407,3 @@ function sayAnyway(say: () => void): void {
 		// Nothing more can say it; the run is still stopped.
 	}
 }
-
-/** What the session reads when its person resumes it. */
-export const RESUMED_TEXT =
-	"[Resumed by the person from outside this window, after they paused it: carry on where you left off.]";

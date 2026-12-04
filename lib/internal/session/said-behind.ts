@@ -24,6 +24,14 @@
  * line, and a compaction may keep from that line on, which would leave
  * the record behind and send the kept line without what its earlier
  * requests had behind it.
+ *
+ * Two keepers may each hold a note for one line: a line typed into a
+ * run after an hour away has job-workflow's answer-first and the
+ * standing's. Each keeper places its own as a request is made, in
+ * whatever order pi calls them, so the order behind the line is fixed
+ * here and not by who was called last: the note for a line typed into
+ * a run stands nearest the line, and any other behind it (council
+ * 000011, F43).
  */
 
 import type { ContextEvent } from "@earendil-works/pi-coding-agent";
@@ -32,6 +40,12 @@ import { isPersonsOwnText } from "./driven.ts";
 
 /** A message of those a request sends. */
 type Sent = ContextEvent["messages"][number];
+
+/**
+ * The note for a line typed into a run (job-workflow's answer-first),
+ * which stands nearest its line whatever else stands behind it.
+ */
+export const NEAREST_NOTE = "typed-line-answer-first";
 
 /**
  * What the session records of a line pi read: the time its message
@@ -81,14 +95,33 @@ export function saidBehind(customType: string): SaidBehind {
 				isPersonsLine(message) ? lines.get(message.timestamp) : undefined;
 			if (!messages.some((message) => behind(message) !== undefined))
 				return undefined;
-			return messages.flatMap((message) => {
+			const placed: Sent[] = [];
+			// The note not yet placed, which the nearest note goes ahead of.
+			let waiting: Sent | undefined;
+			for (const message of messages) {
+				if (waiting && !goesAhead(message)) {
+					placed.push(waiting);
+					waiting = undefined;
+				}
+				placed.push(message);
 				const says = behind(message);
-				return says === undefined
-					? [message]
-					: [message, told(customType, message.timestamp, says)];
-			});
+				if (says !== undefined) {
+					waiting = told(customType, message.timestamp, says);
+				}
+			}
+			if (waiting) placed.push(waiting);
+			return placed;
 		},
 	};
+}
+
+/**
+ * Whether `message`, met right behind a line, stays ahead of a note
+ * waiting to be placed there: only the nearest note does, which its
+ * own keeper never meets, placing it once.
+ */
+function goesAhead(message: Sent): boolean {
+	return message.role === "custom" && message.customType === NEAREST_NOTE;
 }
 
 /** The words `says`, as they stand behind a line read at `at`. */
@@ -108,7 +141,12 @@ function told(customType: string, at: number, says: string): Sent {
  * its header nor a peer's in its frame.
  */
 export function isPersonsLine(message: Sent): boolean {
-	if (message.role !== "user") return false;
+	return lineWords(message) !== undefined;
+}
+
+/** The words of a line of the person's, or none for any other message. */
+export function lineWords(message: Sent): string | undefined {
+	if (message.role !== "user") return undefined;
 	const { content } = message;
 	const words =
 		typeof content === "string"
@@ -116,7 +154,7 @@ export function isPersonsLine(message: Sent): boolean {
 			: content
 					.map((part) => (part.type === "text" ? part.text : ""))
 					.join(" ");
-	return isPersonsOwnText(words);
+	return isPersonsOwnText(words) ? words : undefined;
 }
 
 /** What a session entry records of a line, or none for another entry. */

@@ -39,21 +39,32 @@ left Landed naming the change before.
   line, never steered in beside it, so the two are read together
   however pi reads its steers (`lib/internal/session/said-behind.ts`);
   the line it stands behind is kept as a `standing-owed` entry, so a
-  reload sends the same request again.
+  reload sends the same request again. A line typed into a run has
+  job-workflow's answer-first note too, which stands nearest the line
+  whichever is placed first; this one then asks for the standing after
+  that one-line answer.
 - A stretch is an hour since their last line here, or since the
-  session began where they never spoke in it, or ten minutes when a
-  run went on with nobody attending. A run nobody's line started did
-  when they were away as it began or ended. A run their line started
-  or was read into is theirs, away or not, since a line from the
-  launcher ends no absence and a cloud room is away always; it counts
-  only when they left during it.
+  first message of a session they never spoke in, or ten minutes when
+  a run went on with nobody attending. A run nobody's line started did
+  when they were away as it began, went away during it or were away
+  as it ended. A run their line started or was read into is theirs,
+  away or not, since a line from the launcher ends no absence; it
+  counts only when they left after that line. A run still under way
+  when they speak into it is judged as far as it has got.
+- On a cloud room only the hour counts. Its sessions are away always,
+  so with unattended runs counted every line ten minutes after their
+  last was told wherever a job's report had run between.
 - Their line is a user message pi reads whose words are their own:
   typed at the window, sent by a client, or said from the launcher,
-  which count from when they were written. Words under the harness's
-  header, as a reopen's or a spawn's brief, or in a peer's frame are
-  not, and neither is a line pi never reads. When they last spoke is
-  read from the session's log as it starts, and a move in its tree
-  leaves it alone.
+  which count from when they were written, though never from
+  before the line read ahead of them, and only when the run they were
+  sent to reads them. Words under the harness's header, as a reopen's
+  or a spawn's brief, or in a peer's frame are not; neither is the
+  sentence written for a bare Resume from the launcher, which is
+  their act and no word of theirs, nor a line pi never reads. When
+  they last spoke is read from the session's log as it starts, a
+  rollover carries it into a fresh log that may keep no line of
+  theirs, and a move in its tree leaves it alone.
 - A session that merged a change and let that turn and one more end
   with the Landed line neither naming the change nor said since is
   told once which change and when, read by its next request, or by
@@ -72,9 +83,15 @@ which the log's time for them, when they were read, is what is known.
 A merge the session was never told of is forgotten at a reload too,
 though `lib/mesh/landing-history.ts` keeps it. Neither note is said to
 a person who asks nothing: a window they only look at still has only
-the strip. A run the person's line starts on a cloud room, where they
-are away always, is theirs however long it then works alone, so a
-line within the hour after it has no note.
+the strip. On a cloud room nothing says whether the person saw a run,
+so a line within the hour has no note however long the session worked
+alone. A log rolled before this was built carried nothing, so its
+stretch is counted from its first kept message, which reads short.
+No case drives either note through pi itself on the paths answer-first
+never used (a prompt, a follow-up, launcher words), and a revert once
+sessions hold `standing-owed` entries costs each of them one rewrite
+of its provider cache from its first noted line: to switch the note
+off, stop recording and leave the placing.
 
 A run that ends on questions to the person when evidence at hand
 decides them (Joel, 4 December, 14:07: "i need for you to figure this

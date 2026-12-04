@@ -26,7 +26,9 @@ import {
 	type Landing,
 	namesLanding,
 } from "../../lib/internal/session/landings.ts";
+import { rolledFrom } from "../../lib/internal/session/rollover.ts";
 import { cutWhole } from "../../lib/mesh/one-line.ts";
+import { RESUMED_TEXT } from "../../lib/mesh/steer.ts";
 import {
 	oneLine,
 	STANDING_PARTS,
@@ -62,6 +64,23 @@ export const SAME_SITTING_MS = 10 * 60_000;
 /** The most of a merged change's title a note quotes. */
 const TITLE_CUT = 120;
 
+/**
+ * The name a rollover carries the person's last line under, since a
+ * fresh log may keep no message as old as it.
+ */
+export const STANDING_CARRY = "standing";
+
+/**
+ * Whether a user message's words are a line the person said: their
+ * own, and not the sentence the harness writes for a bare Resume from
+ * the launcher, which is their act and holds no word of theirs, so it
+ * neither is answered nor ends the stretch (council 000011, F39). An
+ * answer picked from their look list is theirs: they chose its words.
+ */
+export function isSaidLine(words: string): boolean {
+	return isPersonsOwnText(words) && words !== RESUMED_TEXT;
+}
+
 /** What has gone by since the person last said a line here. */
 export interface Stretch {
 	/** When they last said a line here, when they ever did. */
@@ -78,19 +97,20 @@ export interface Run {
 	readonly awayAtStart: boolean;
 	/** Whether a line of the person's started it or was read in it. */
 	readonly theirs: boolean;
+	/** Whether they went away during it, since their last line in it. */
+	readonly left: boolean;
 }
 
 /**
- * Whether a run now over went on with nobody attending. One the person
- * didn't speak in did when they were away as it began or as it ended.
- * One they spoke in is theirs, away or not, since a line from the
- * launcher ends no absence and a cloud room is away always: it counts
- * only when they left during it, as "carry on, I'm off" does.
+ * Whether a run, over or still under way, has gone on with nobody
+ * attending. One the person didn't speak in has when they were away as
+ * it began, went away during it or are away `now`. One they spoke in
+ * is theirs, away or not, since a line from the launcher ends no
+ * absence: it counts only when they left after that line, as "carry
+ * on, I'm off" does.
  */
-export function ranUnattended(run: Run, awayAtEnd: boolean): boolean {
-	return run.theirs
-		? awayAtEnd && !run.awayAtStart
-		: run.awayAtStart || awayAtEnd;
+export function ranUnattended(run: Run, awayNow: boolean): boolean {
+	return run.theirs ? run.left : run.awayAtStart || run.left || awayNow;
 }
 
 /**
@@ -121,21 +141,56 @@ function madeAt(entry: unknown): number | undefined {
 function lastLineIn(entries: readonly unknown[]): unknown {
 	for (let at = entries.length - 1; at >= 0; at--) {
 		const text = userTextOf(entries[at]);
-		if (text !== undefined && isPersonsOwnText(text)) return entries[at];
+		if (text !== undefined && isSaidLine(text)) return entries[at];
 	}
 	return undefined;
 }
 
+/** What a rollover carries of a `stretch`: when the person last spoke. */
+export function carriedStretch(stretch: Stretch): unknown {
+	return stretch.lastLineAt === undefined
+		? undefined
+		: { lastLineAt: stretch.lastLineAt };
+}
+
+/**
+ * When the person last spoke before a rolled log's `entries` begin:
+ * what the rollover carried, or for a log rolled before anything was
+ * carried its first message's time, which is no earlier than their
+ * line and so never makes a stretch longer than it was. None for a log
+ * that was never rolled.
+ */
+function lineBefore(
+	entries: readonly unknown[],
+	firstMessageAt: number | undefined,
+): number | undefined {
+	const rolled = rolledFrom(entries);
+	if (rolled === undefined) return undefined;
+	const carried = rolled.carried[STANDING_CARRY];
+	if (isRecord(carried) && typeof carried.lastLineAt === "number") {
+		return carried.lastLineAt;
+	}
+	return firstMessageAt;
+}
+
 /**
  * The stretch a session that starts again is in, from its branch's
- * `entries`: the person's last line among them and when the first was
- * made, neither later than `now`, since a clock set back must not put
- * a line in the future. Whether work ran unattended isn't kept, so it
- * starts as not.
+ * `entries`: the person's last line, among them or carried over a
+ * rollover that dropped it, and when the first message was made,
+ * neither later than `now`, since a clock set back must not put a line
+ * in the future. A session that holds no message yet, only what pi and
+ * extensions note as a window opens, has not begun (council 000011,
+ * F46). Whether work ran unattended isn't kept, so it starts as not.
  */
 export function stretchOf(entries: readonly unknown[], now: number): Stretch {
-	const lastLineAt = madeAt(lastLineIn(entries));
-	const ranSince = madeAt(entries[0]);
+	const ranSince = madeAt(
+		entries.find((entry) => isRecord(entry) && entry.type === "message"),
+	);
+	const lines = [
+		madeAt(lastLineIn(entries)),
+		lineBefore(entries, ranSince),
+	].filter((at) => at !== undefined);
+	const lastLineAt = lines.length === 0 ? undefined : Math.max(...lines);
 	return {
 		...(lastLineAt === undefined
 			? {}
@@ -184,16 +239,18 @@ export function owedNote(
 	standing: Standing,
 	now: number,
 ): string {
+	// "Just above", since a line typed into a run has answer-first's
+	// note between it and this one.
 	const since =
 		stretch.lastLineAt === undefined
-			? "The message before this one is the first the person has said here"
-			: `The message before this one is the person's first here in ${ago(now - stretch.lastLineAt)}`;
+			? "The person's message just above is the first they have said here"
+			: `The person's message just above is their first here in ${ago(now - stretch.lastLineAt)}`;
 	const away = stretch.ranAway
 		? ", and work ran here with nobody attending"
 		: "";
 	const strip = stripSaid(standing, new Date(now));
 	return [
-		`${since}${away}. Answer what they said first. Then, in the same reply, say where things stand in three or four plain lines they can read cold: what landed since, what you are doing now, and what waits on them or on anyone else.`,
+		`${since}${away}. Answer what they said first, in a line where a note beside this one asks for that. Then, in the same reply, say where things stand in three or four plain lines they can read cold: what landed since, what you are doing now, and what waits on them or on anyone else.`,
 		...(strip.length === 0
 			? [
 					"The strip above the input says nothing yet; set it with standing as you answer.",

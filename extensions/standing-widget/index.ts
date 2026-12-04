@@ -22,17 +22,28 @@
  * asks for the standing once the line is answered. A session that
  * merged a change and went a turn on with the Landed line naming
  * nothing of it is told which change and when.
+ *
+ * On a cloud room only the hour counts. Its sessions are away always,
+ * since nobody sits at its screen, so "away" there says nothing of
+ * whether the person saw the work: with it counted, every line ten
+ * minutes after their last was told wherever a job's report or a mesh
+ * note had started a run between (council 000011, F40).
  */
 
 import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { isAway } from "../../lib/internal/away/state.ts";
+import { onRoom } from "../../lib/internal/away/room.ts";
+import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import { type Landing, onLanded } from "../../lib/internal/session/landings.ts";
 import {
-	isPersonsLine,
+	type Carry,
+	ROLLOVER_CARRY,
+} from "../../lib/internal/session/rollover.ts";
+import {
+	lineWords,
 	saidBehind,
 } from "../../lib/internal/session/said-behind.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
@@ -51,7 +62,9 @@ import {
 } from "./standing.ts";
 import { stripRows } from "./strip.ts";
 import {
+	carriedStretch,
 	isMerge,
+	isSaidLine,
 	landedBehind,
 	OWED_MESSAGE,
 	owedNote,
@@ -59,6 +72,7 @@ import {
 	type Run,
 	ranUnattended,
 	STALE_MESSAGE,
+	STANDING_CARRY,
 	type Stretch,
 	staleNote,
 	stretchOf,
@@ -84,10 +98,20 @@ export default function standingWidget(
 	if (isSubagent(env)) return;
 	let standing: Standing = {};
 	let docked: Docked | undefined;
+	/** Whether "away" says anything here of the person seeing the work. */
+	const attended = !onRoom(env);
+	/** Whether the person was away when last looked. */
+	let away = isAway();
 	/** What has gone by since the person last said a line here. */
 	let stretch: Stretch = { ranAway: false };
 	/** The run under way, as far as who attended it. */
 	let run: Run | undefined;
+	/**
+	 * Whether the run under way has answered anything yet: one that has
+	 * not is only beginning, on the line that started it, so that line is
+	 * not one read into work that went on unattended.
+	 */
+	let worked = false;
 	/** When words from the launcher not yet read were written. */
 	let written: number | undefined;
 	/** The lines the person is owed the standing with, and the note behind each. */
@@ -101,11 +125,17 @@ export default function standingWidget(
 	 * for the standing is recorded to stand behind it. Words from the
 	 * launcher count from when they were written, never after now
 	 * (`talkedAt`), since a session parked or restarting takes them long
-	 * after.
+	 * after, and never before the line that went ahead of them, which a
+	 * typed line read first is. The run it is read into is judged as far
+	 * as it has got, since one that worked on while they were away has
+	 * not ended yet (council 000011, F42).
 	 */
 	const personSpoke = (readAt: number) => {
-		const at = written ?? readAt;
+		const at = Math.max(written ?? readAt, stretch.lastLineAt ?? 0);
 		written = undefined;
+		if (run && worked && attended && ranUnattended(run, isAway())) {
+			stretch = { ...stretch, ranAway: true };
+		}
 		if (owesStanding(stretch, at)) {
 			const record = { at: readAt, says: owedNote(stretch, standing, at) };
 			// Written before it is taken up, so a write that fails leaves a
@@ -114,7 +144,7 @@ export default function standingWidget(
 			owed.read(record);
 		}
 		stretch = { lastLineAt: at, ranAway: false };
-		if (run) run = { ...run, theirs: true };
+		if (run) run = { ...run, theirs: true, left: false };
 	};
 
 	/**
@@ -158,6 +188,8 @@ export default function standingWidget(
 	pi.on("session_start", async (_event, ctx) => {
 		docked = undefined;
 		run = undefined;
+		written = undefined;
+		away = isAway();
 		stretch = stretchOf(restore(ctx), Date.now());
 	});
 	// A move in the session's tree leaves the branch the standing was
@@ -171,11 +203,13 @@ export default function standingWidget(
 	// A line of the person's as pi reads it, typed at the window, sent by
 	// a client or said from the launcher: the prompt a run starts with,
 	// or a line read into a run. Words under the harness's header (a
-	// reopen's, a spawn's brief) or in a peer's frame are no line of
-	// theirs, though they come the same way, and a line pi never reads
-	// is no line here.
+	// reopen's, a spawn's brief), in a peer's frame or written for a
+	// bare Resume are no line of theirs, though they come the same way,
+	// and a line pi never reads is no line here.
 	pi.on("message_start", async (event) => {
-		if (!isPersonsLine(event.message)) return;
+		if (event.message.role === "assistant") worked = true;
+		const words = lineWords(event.message);
+		if (words === undefined || !isSaidLine(words)) return;
 		personSpoke(event.message.timestamp);
 	});
 	// What each request sends: the person's line, then the note behind it.
@@ -188,16 +222,34 @@ export default function standingWidget(
 	const unlistenTalk = pi.events?.on(PERSON_TALKED, (said) => {
 		written = talkedAt(said)?.getTime();
 	});
+	// A rollover may drop every message as old as their last line, so
+	// the fresh log is handed when that was (council 000011, F41).
+	const unlistenCarry = pi.events?.on(ROLLOVER_CARRY, (data) => {
+		const carry = data as Partial<Carry> | undefined;
+		if (typeof carry?.carried !== "object" || carry.carried === null) return;
+		const carried = carriedStretch(stretch);
+		if (carried !== undefined) carry.carried[STANDING_CARRY] = carried;
+	});
+	// The person going away while a run works, as "carry on, I'm off".
+	const unlistenAway = onAwayChange(() => {
+		const now = isAway();
+		if (now && !away && run) run = { ...run, left: true };
+		away = now;
+	});
 	pi.on("agent_start", async () => {
-		run = { awayAtStart: isAway(), theirs: false };
+		run = { awayAtStart: isAway(), theirs: false, left: false };
+		worked = false;
 		// A session begun with no entries, as a spawn's is, began now.
 		if (stretch.ranSince === undefined) {
 			stretch = { ...stretch, ranSince: Date.now() };
 		}
 	});
 	pi.on("agent_end", async () => {
+		// Words from the launcher this run never read are read, if ever,
+		// long after: they count from then (council 000011, F62).
+		written = undefined;
 		if (run === undefined) return;
-		const unattended = ranUnattended(run, isAway());
+		const unattended = attended && ranUnattended(run, isAway());
 		run = undefined;
 		if (unattended) stretch = { ...stretch, ranAway: true };
 	});
@@ -209,10 +261,11 @@ export default function standingWidget(
 				if (isMerge(landing)) behind = { landing, turns: 0 };
 			})
 		: undefined;
-	// Heard as each turn ends, the merge's own first, so a note said
-	// then is read by the very next request, or by the next run where
-	// this turn ended one: a steer said as a turn starts is read only a
-	// turn later, and one said as a run ends waits unread.
+	// Heard for each turn that ended, the merge's own first, as the next
+	// one starts or as the run ends (turn-end.ts). A steer said as a
+	// turn starts is read once that turn's calls are done, so the note
+	// is read a turn after the count is reached; one said as a run ends
+	// would wait unread, so there it is kept for the next run.
 	onTurnEnd(pi, (turn) => {
 		if (behind === undefined) return;
 		behind = { ...behind, turns: behind.turns + 1 };
@@ -232,6 +285,8 @@ export default function standingWidget(
 	});
 	pi.on("session_shutdown", async () => {
 		unlistenTalk?.();
+		unlistenCarry?.();
+		unlistenAway();
 		unlistenLanded?.();
 	});
 

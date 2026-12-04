@@ -8,17 +8,22 @@
 import { describe, expect, it } from "vitest";
 import type { Standing } from "../../../extensions/standing-widget/standing.ts";
 import {
+	carriedStretch,
 	isMerge,
+	isSaidLine,
 	landedBehind,
 	owedNote,
 	owesStanding,
 	ranUnattended,
 	SAME_SITTING_MS,
+	STANDING_CARRY,
 	staleNote,
 	stretchOf,
 	UNATTENDED_MS,
 } from "../../../extensions/standing-widget/told.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
+import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
+import { RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
 
 /** Half past two on a Friday afternoon, in the machine's own zone. */
 const NOW = new Date(2026, 11, 4, 14, 30).getTime();
@@ -82,32 +87,58 @@ describe("whether a line the person says is owed the standing", () => {
 	});
 });
 
-describe("whether a run went on with nobody attending", () => {
+describe("whether a user message's words are a line the person said", () => {
 	it.each([
-		[false, false, false, "nobody's, with the person there throughout"],
-		[true, false, true, "nobody's, begun while they were away"],
-		[false, true, true, "nobody's, ended while they were away"],
-		[true, true, true, "nobody's, while they were away throughout"],
+		["where are we at?", true, "typed words"],
+		[
+			"[The person is asking from outside this window: answer first, in a line or two, then do what is asked.]\n\nwhere are we at?",
+			true,
+			"their words from the launcher",
+		],
+		[
+			'[The person answered from outside this window what this session put on their look list, "Keep the bar?". They picked: Keep It. Act on it.]',
+			true,
+			"an answer they picked from their look list",
+		],
+		[RESUMED_TEXT, false, "a bare Resume, which holds no word of theirs"],
+		[automatedText("a job ended", "rc=0"), false, "the harness's words"],
+		[
+			"[WCJQSG is asking from outside this window: answer first.]\n\nstatus?",
+			false,
+			"a peer's steer",
+		],
+	])("%j: %s", (words, theirs, what) => {
+		expect(isSaidLine(words), what).toBe(theirs);
+	});
+});
+
+describe("whether a run has gone on with nobody attending", () => {
+	it.each([
+		[false, false, false, false, "with the person there throughout"],
+		[true, false, false, true, "begun while they were away"],
+		[false, true, true, true, "which they left during, and are away from"],
+		[false, true, false, true, "which they left during and came back to"],
+		[false, false, true, true, "with them away now"],
 	])(
-		"away at its start %s, at its end %s: %s for one that is %s",
-		(awayAtStart, awayAtEnd, unattended, what) => {
+		"nobody's: away at its start %s, left during %s, away now %s: %s, %s",
+		(awayAtStart, left, awayNow, unattended, what) => {
 			expect(
-				ranUnattended({ awayAtStart, theirs: false }, awayAtEnd),
+				ranUnattended({ awayAtStart, theirs: false, left }, awayNow),
 				what,
 			).toBe(unattended);
 		},
 	);
 
 	it.each([
-		[false, false, false, "theirs, with them there throughout"],
-		[false, true, true, "theirs, which they left during"],
-		[true, true, false, "theirs, spoken from where an absence never ends"],
-		[true, false, false, "theirs, whose line ended the absence"],
+		[false, false, false, false, "with them there throughout"],
+		[false, true, true, true, "which they left after their line"],
+		[true, false, true, false, "spoken from where an absence never ends"],
+		[true, false, false, false, "whose line ended the absence"],
 	])(
-		"away at its start %s, at its end %s: %s for one that is %s",
-		(awayAtStart, awayAtEnd, unattended, what) => {
+		"theirs: away at its start %s, left since their line %s, away now %s: %s, %s",
+		(awayAtStart, left, awayNow, unattended, what) => {
 			expect(
-				ranUnattended({ awayAtStart, theirs: true }, awayAtEnd),
+				ranUnattended({ awayAtStart, theirs: true, left }, awayNow),
 				what,
 			).toBe(unattended);
 		},
@@ -123,7 +154,7 @@ describe("the note that the person is owed the standing", () => {
 		);
 
 		expect(note.split("\n")).toEqual([
-			"The message before this one is the person's first here in 3 hours. Answer what they said first. Then, in the same reply, say where things stand in three or four plain lines they can read cold: what landed since, what you are doing now, and what waits on them or on anyone else.",
+			"The person's message just above is their first here in 3 hours. Answer what they said first, in a line where a note beside this one asks for that. Then, in the same reply, say where things stand in three or four plain lines they can read cold: what landed since, what you are doing now, and what waits on them or on anyone else.",
 			"The strip above the input reads:",
 			"Landed: the fence fix (said 11:10)",
 			"Now: the strip (said 12:55)",
@@ -147,7 +178,7 @@ describe("the note that the person is owed the standing", () => {
 			NOW,
 		);
 
-		expect(note).toContain(`the person's first here in ${said}. Answer`);
+		expect(note).toContain(`is their first here in ${said}. Answer`);
 	});
 
 	it("says work ran with nobody attending, when it did", () => {
@@ -158,7 +189,7 @@ describe("the note that the person is owed the standing", () => {
 		);
 
 		expect(note).toContain(
-			"first here in 5 minutes, and work ran here with nobody attending. Answer what they said first.",
+			"first here in 5 minutes, and work ran here with nobody attending. Answer what they said first,",
 		);
 	});
 
@@ -170,7 +201,7 @@ describe("the note that the person is owed the standing", () => {
 		);
 
 		expect(note).toMatch(
-			/^The message before this one is the first the person has said here\. Answer /,
+			/^The person's message just above is the first they have said here\. Answer /,
 		);
 	});
 
@@ -205,24 +236,102 @@ describe("the stretch a session that starts again is in, from its log", () => {
 		message: { role, content, timestamp: at },
 	});
 
-	it("has the person's newest line, and when the first entry was made", () => {
+	it("has the person's newest line, and when the first message was made", () => {
 		expect(
 			stretchOf(
 				[
 					{ type: "custom", timestamp: new Date(NOW - 300 * MINUTE).toJSON() },
+					said(automatedText("a brief", "do this"), NOW - 250 * MINUTE),
 					said("an old line", NOW - 200 * MINUTE),
 					said([{ type: "text", text: "their newest" }], NOW - 90 * MINUTE),
 					said("an answer", NOW - 89 * MINUTE, "assistant"),
 					// Words that came as a user's and are not the person's own.
 					said(automatedText("a mesh note", "main moved"), NOW - 5 * MINUTE),
+					said(RESUMED_TEXT, NOW - 4 * MINUTE),
 					{ type: "custom", customType: "done-chime", data: { at: NOW } },
 				],
 				NOW,
 			),
 		).toEqual({
 			lastLineAt: NOW - 90 * MINUTE,
-			ranSince: NOW - 300 * MINUTE,
+			ranSince: NOW - 250 * MINUTE,
 			ranAway: false,
+		});
+	});
+
+	// A window opened and left: pi and extensions note things as it opens.
+	it("has not begun, where the log holds no message yet", () => {
+		expect(
+			stretchOf(
+				[
+					{
+						type: "model_change",
+						timestamp: new Date(NOW - 90 * MINUTE).toJSON(),
+					},
+					{ type: "custom", timestamp: new Date(NOW - 90 * MINUTE).toJSON() },
+				],
+				NOW,
+			),
+		).toEqual({ ranAway: false });
+	});
+
+	describe("in a log rolled over, which may keep no line of theirs", () => {
+		const rolled = (carried: Record<string, unknown>) => ({
+			type: "custom",
+			customType: ROLLOVER_RECORD,
+			timestamp: new Date(NOW - 20 * MINUTE).toJSON(),
+			data: { parentSession: "/logs/parent.jsonl", parentLeaf: "e1", carried },
+		});
+		const kept = [
+			said("a kept answer", NOW - 25 * MINUTE, "assistant"),
+			said(automatedText("compacted", "carry on"), NOW - 22 * MINUTE),
+		];
+
+		it("has their last line as the rollover carried it", () => {
+			const carried = carriedStretch({
+				lastLineAt: NOW - 30 * MINUTE,
+				ranAway: true,
+			});
+
+			expect(
+				stretchOf([...kept, rolled({ [STANDING_CARRY]: carried })], NOW),
+			).toEqual({
+				lastLineAt: NOW - 30 * MINUTE,
+				ranSince: NOW - 25 * MINUTE,
+				ranAway: false,
+			});
+		});
+
+		it("has the newer of a carried line and one the fresh log holds", () => {
+			const carried = { lastLineAt: NOW - 30 * MINUTE };
+
+			expect(
+				stretchOf(
+					[
+						...kept,
+						rolled({ [STANDING_CARRY]: carried }),
+						said("since the roll", NOW - 2 * MINUTE),
+					],
+					NOW,
+				).lastLineAt,
+			).toBe(NOW - 2 * MINUTE);
+		});
+
+		// Their line was before the first kept message, so its time is
+		// never later than theirs: the stretch reads short, never long.
+		it("takes the first kept message's time, where a rollover carried nothing", () => {
+			expect(stretchOf([...kept, rolled({})], NOW).lastLineAt).toBe(
+				NOW - 25 * MINUTE,
+			);
+			expect(
+				stretchOf([...kept, rolled({ [STANDING_CARRY]: "lately" })], NOW)
+					.lastLineAt,
+				"a carry that doesn't read",
+			).toBe(NOW - 25 * MINUTE);
+		});
+
+		it("carries nothing from a session they never spoke in", () => {
+			expect(carriedStretch({ ranSince: NOW, ranAway: false })).toBeUndefined();
 		});
 	});
 

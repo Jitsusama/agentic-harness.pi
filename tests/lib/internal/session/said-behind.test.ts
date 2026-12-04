@@ -6,7 +6,10 @@
 
 import { describe, expect, it } from "vitest";
 import { automatedText } from "../../../../lib/internal/automated.ts";
-import { saidBehind } from "../../../../lib/internal/session/said-behind.ts";
+import {
+	NEAREST_NOTE,
+	saidBehind,
+} from "../../../../lib/internal/session/said-behind.ts";
 
 const AT = Date.UTC(2026, 11, 4, 19, 30);
 const user = (content: string, timestamp = AT) =>
@@ -77,19 +80,58 @@ describe("words placed behind a line", () => {
 		expect(behind.beside([user("older", AT - 1)])).toBeUndefined();
 	});
 
-	it("stand behind one line from two keepers, each under its own type", () => {
-		const first = saidBehind("first-note");
-		const second = saidBehind("second-note");
-		first.read({ at: AT, says: "one" });
-		second.read({ at: AT, says: "two" });
+	// pi calls each keeper as a request is made, in an order of its own.
+	it("stand behind one line from two keepers in one order, whichever places first", () => {
+		const nearest = saidBehind(NEAREST_NOTE);
+		const other = saidBehind("another-note");
+		nearest.read({ at: AT, says: "answer it first" });
+		other.read({ at: AT, says: "then the standing" });
+		const line = user("where are we at?");
+		const after = { role: "assistant", content: [], timestamp: AT + 1 };
+		const both = [
+			line,
+			note(NEAREST_NOTE, "answer it first"),
+			note("another-note", "then the standing"),
+			after,
+		];
+
+		expect(
+			other.beside(nearest.beside([line, after] as never) ?? []),
+			"the nearest placed first",
+		).toEqual(both);
+		expect(
+			nearest.beside(other.beside([line, after] as never) ?? []),
+			"the nearest placed last",
+		).toEqual(both);
+	});
+
+	it("stands ahead of any note behind its line but the nearest", () => {
+		const one = saidBehind("one-note");
+		const other = saidBehind("another-note");
+		one.read({ at: AT, says: "one" });
+		other.read({ at: AT, says: "another" });
 		const line = user("where are we at?");
 
-		const once = first.beside([line]) ?? [];
-
-		expect(second.beside(once)).toEqual([
+		expect(other.beside(one.beside([line]) ?? [])).toEqual([
 			line,
-			note("second-note", "two"),
-			note("first-note", "one"),
+			note("another-note", "another"),
+			note("one-note", "one"),
+		]);
+	});
+
+	it("stands right behind its line where the nearest note is behind another", () => {
+		const nearest = saidBehind(NEAREST_NOTE);
+		const other = saidBehind("another-note");
+		nearest.read({ at: AT - 5, says: "answer it first" });
+		other.read({ at: AT, says: "then the standing" });
+		const older = user("an older line", AT - 5);
+		const line = user("where are we at?");
+
+		expect(other.beside(nearest.beside([older, line]) ?? [])).toEqual([
+			older,
+			note(NEAREST_NOTE, "answer it first", AT - 5),
+			line,
+			note("another-note", "then the standing"),
 		]);
 	});
 

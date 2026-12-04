@@ -18,13 +18,14 @@
  */
 
 import {
+	NEAREST_NOTE,
 	type SaidBehind,
 	type SaidBehindRecord,
 	saidBehind,
 } from "../../lib/internal/session/said-behind.ts";
 
 /** The custom message that carries it, and the entry that records a line read. */
-export const ANSWER_FIRST_MESSAGE = "typed-line-answer-first";
+export const ANSWER_FIRST_MESSAGE = NEAREST_NOTE;
 
 /**
  * What it says, as the harness and never in the person's voice. Their

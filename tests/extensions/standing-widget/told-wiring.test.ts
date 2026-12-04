@@ -1,16 +1,14 @@
 /**
- * The two notes driven through pi's events: a line the person says,
- * typed at the window or sent from the launcher, after a stretch nobody
- * attended, which has its note placed behind it in what each request
- * sends; and a change the session merged with the Landed line still
- * behind it a turn on.
+ * The note a line the person says is owed, driven through pi's events:
+ * a line typed at the window or sent from the launcher, after a stretch
+ * nobody attended, has its note placed behind it in what each request
+ * sends. The Landed line's note is driven in stale-wiring.test.ts.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import standingWidget from "../../../extensions/standing-widget/index.ts";
 import {
 	OWED_MESSAGE,
-	STALE_MESSAGE,
+	STANDING_CARRY,
 } from "../../../extensions/standing-widget/told.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
 import {
@@ -19,133 +17,17 @@ import {
 	resetAway,
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
-import { sayLanded } from "../../../lib/internal/session/landings.ts";
-import { ASKING_FROM_OUTSIDE } from "../../../lib/mesh/steer.ts";
-import { plainTheme } from "../../lib/ui/fake-theme.ts";
-import { fakePi } from "../../support/fake-pi.ts";
-
-/** A user message as pi makes one. */
-interface Line {
-	role: "user";
-	content: string;
-	timestamp: number;
-}
-
-/** Half past two on a Friday afternoon, in the machine's own zone. */
-const START = new Date(2026, 11, 4, 14, 30);
-const MINUTE = 60_000;
-
-/** A message a session's log keeps, as its branch reads it back. */
-const kept = (message: Line) => ({
-	type: "message",
-	timestamp: new Date(message.timestamp).toISOString(),
-	message,
-});
-
-/** A session with the extension loaded, on the entries of `began`. */
-function loaded(began: unknown[] = []) {
-	let branch = began;
-	const pi = fakePi();
-	standingWidget(pi, {});
-	// No terminal, so no strip is mounted: these cases are about notes.
-	const ctx = {
-		hasUI: true,
-		mode: "rpc",
-		isIdle: () => true,
-		sessionManager: { getBranch: () => branch },
-		ui: { theme: plainTheme(), setWidget: () => undefined },
-	};
-	const fire = async (event: string, payload: unknown = {}) => {
-		let answer: unknown;
-		for (const handler of pi.recorded.handlers.get(event) ?? []) {
-			answer = (await handler(payload, ctx)) ?? answer;
-		}
-		return answer;
-	};
-	/** pi reads `text` as a user's message, made now. */
-	const reads = async (text: string): Promise<Line> => {
-		const message: Line = {
-			role: "user",
-			content: text,
-			timestamp: Date.now(),
-		};
-		await fire("message_start", { message });
-		return message;
-	};
-	/** A turn's answer comes in. */
-	const answered = () =>
-		fire("message_end", {
-			message: { role: "assistant", content: [], stopReason: "stop" },
-		});
-	return {
-		pi,
-		/** The notes placed behind a line so far, as the session records them. */
-		placed: () =>
-			pi.recorded.entries.filter((entry) => entry.customType === OWED_MESSAGE),
-		/** The notes of the Landed line said to the model, and beside which turn. */
-		stale: () =>
-			pi.recorded.sentWith
-				.filter((one) => one.message.customType === STALE_MESSAGE)
-				.map((one) => ({
-					content: one.message.content,
-					how: one.options?.deliverAs,
-				})),
-		start: () => fire("session_start", { reason: "startup" }),
-		/** The session moves to another branch of its tree. */
-		movesTo: (entries: unknown[]) => {
-			branch = entries;
-			return fire("session_tree");
-		},
-		/** pi reads a line of the person's, typed or sent by a client. */
-		says: (text = "where are we at?") => reads(text),
-		/** pi reads words that came as a user's and are nobody's own. */
-		reads,
-		/** A run the person's line starts, of one turn. */
-		asks: async (text = "where are we at?", during?: () => void) => {
-			await fire("agent_start");
-			const line = await reads(text);
-			during?.();
-			await answered();
-			await fire("agent_end", { messages: [] });
-			return line;
-		},
-		/** The person's words from the launcher, written at `writtenAt`, are read. */
-		talks: async (writtenAt?: number) => {
-			pi.events.emit(PERSON_TALKED, {
-				intoRun: false,
-				...(writtenAt === undefined
-					? {}
-					: { at: new Date(writtenAt).toISOString() }),
-			});
-			return reads(`[The person${ASKING_FROM_OUTSIDE}: answer first.]\n\nhi`);
-		},
-		/** A run nobody's line started begins. */
-		begins: () => fire("agent_start"),
-		/** The run under way ends. */
-		ends: () => fire("agent_end", { messages: [] }),
-		/** What a request holding `messages` is sent. */
-		sends: (messages: unknown[]) => fire("context", { messages }),
-		/** A turn of the run under way ends, and the next begins. */
-		turn: async () => {
-			await answered();
-			await fire("turn_start");
-		},
-		/** A turn ends, and the run with it. */
-		lastTurn: async () => {
-			await answered();
-			await fire("agent_end", { messages: [] });
-		},
-		call: (params: object) =>
-			pi.recorded.tools[0]?.execute(
-				"call-1",
-				params as never,
-				undefined,
-				undefined,
-				ctx as never,
-			),
-		shutdown: () => fire("session_shutdown", { reason: "quit" }),
-	};
-}
+import { ROLLOVER_RECORD } from "../../../lib/internal/session/rollover.ts";
+import { ASKING_FROM_OUTSIDE, RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
+import {
+	kept,
+	type Line,
+	later,
+	loaded,
+	MINUTE,
+	ROOM,
+	START,
+} from "./told-session.ts";
 
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["Date"] });
@@ -156,10 +38,6 @@ afterEach(() => {
 	vi.useRealTimers();
 	resetAway();
 });
-
-/** Move the clock on by `minutes`. */
-const later = (minutes: number) =>
-	vi.setSystemTime(new Date(Date.now() + minutes * MINUTE));
 
 /** The note as it stands behind `line` in a request. */
 const behind = (line: Line, content: unknown) => ({
@@ -199,7 +77,7 @@ describe("a line the person says", () => {
 				behind(
 					line,
 					expect.stringContaining(
-						"The message before this one is the person's first here in 60 minutes. Answer what they said first. Then, in the same reply, say where things stand",
+						"The person's message just above is their first here in 60 minutes. Answer what they said first, in a line where a note beside this one asks for that. Then, in the same reply, say where things stand",
 					),
 				),
 				answer,
@@ -358,6 +236,142 @@ describe("a line the person says", () => {
 		expect(session.placed()).toHaveLength(1);
 	});
 
+	// A run that worked on while they were away has not ended when they
+	// speak into it, so it is judged as far as it has got.
+	it("has it read into a run that worked on after they left, ten minutes on", async () => {
+		const session = loaded();
+		await session.start();
+		await session.begins();
+		await session.says("carry on, I'm off");
+		goAway("carry on");
+		await session.turn();
+		later(15);
+		comeBack();
+
+		await session.says();
+
+		expect(session.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining(
+				"first here in 15 minutes, and work ran here with nobody attending.",
+			),
+		});
+	});
+
+	it("has it read into a run that began while they were away, ten minutes on", async () => {
+		const session = loaded();
+		await session.start();
+		await session.asks();
+		goAway("carry on");
+		await session.begins();
+		await session.turn();
+		later(15);
+		comeBack();
+
+		await session.says();
+
+		expect(session.placed()).toHaveLength(1);
+	});
+
+	it("has it once for a run they left: a later line into the same run has none", async () => {
+		const session = loaded();
+		await session.start();
+		await session.begins();
+		await session.says("carry on, I'm off");
+		goAway("carry on");
+		await session.turn();
+		later(15);
+		comeBack();
+		await session.says();
+		later(15);
+
+		await session.says("and this too");
+
+		expect(session.placed()).toHaveLength(1);
+	});
+
+	it("has nothing behind a second line read into a run they stayed for", async () => {
+		const session = loaded();
+		await session.start();
+		await session.begins();
+		await session.says("start on it");
+		await session.turn();
+		later(15);
+
+		await session.says("and this too");
+
+		expect(session.placed()).toEqual([]);
+	});
+
+	// A room's sessions are away always, so "away" there says nothing of
+	// whether the person saw the work: a job's report between two of
+	// their lines is no absence.
+	it("has nothing behind it on a cloud room for runs between their lines, short of the hour", async () => {
+		const session = loaded([], ROOM);
+		await session.start();
+		goAway("nobody sits at this room's screen");
+		await session.asks("build it");
+		later(4);
+		await session.begins();
+		await session.turn();
+		await session.ends();
+		later(8);
+
+		await session.asks("and the tests?");
+		expect(session.placed(), "twelve minutes after their last").toEqual([]);
+		later(60);
+		await session.asks();
+
+		expect(session.placed(), "an hour after their last").toHaveLength(1);
+	});
+
+	it("has nothing behind a line read into a run under way on a cloud room, short of the hour", async () => {
+		const session = loaded([], ROOM);
+		await session.start();
+		goAway("nobody sits at this room's screen");
+		await session.asks("build it");
+		later(4);
+		await session.begins();
+		await session.turn();
+		later(8);
+
+		await session.says("and the tests?");
+
+		expect(session.placed()).toEqual([]);
+	});
+
+	// Away mode says a change for more than a leaving: a new goal too.
+	it("has nothing behind a line into their own run for a change in an absence that never ended", async () => {
+		const session = loaded();
+		await session.start();
+		goAway("carry on");
+		await session.begins();
+		await session.says("said from the launcher");
+		goAway("and the tests too");
+		await session.turn();
+		later(15);
+
+		await session.says("how goes it?");
+
+		expect(session.placed()).toEqual([]);
+	});
+
+	it("has it off a room for the same runs, where away says they left", async () => {
+		const session = loaded();
+		await session.start();
+		await session.asks("build it");
+		goAway("carry on");
+		later(4);
+		await session.begins();
+		await session.turn();
+		await session.ends();
+		later(8);
+
+		await session.asks("and the tests?");
+
+		expect(session.placed()).toHaveLength(1);
+	});
+
 	it("has nothing behind it after an absence in which nothing ran", async () => {
 		const session = loaded();
 		await session.start();
@@ -412,7 +426,7 @@ describe("a line the person says", () => {
 		expect(session.placed()[0]?.data).toEqual({
 			at: Date.now(),
 			says: expect.stringMatching(
-				/^The message before this one is the first the person has said here\. /,
+				/^The person's message just above is the first they have said here\. /,
 			),
 		});
 	});
@@ -429,6 +443,46 @@ describe("a line the person says", () => {
 		await session.asks();
 
 		expect(session.placed()).toHaveLength(1);
+	});
+
+	it("hands a rollover when they last spoke, and a fresh log that kept no line of theirs starts from it", async () => {
+		const first = loaded();
+		await first.start();
+		expect(first.carries(), "before they ever spoke").toEqual({});
+		const line = await first.asks();
+		later(20);
+		const carried = first.carries();
+		expect(carried).toEqual({
+			[STANDING_CARRY]: { lastLineAt: line.timestamp },
+		});
+		const fresh = loaded([
+			{
+				type: "message",
+				timestamp: new Date().toISOString(),
+				message: { role: "assistant", content: [], timestamp: Date.now() },
+			},
+			{
+				type: "custom",
+				customType: ROLLOVER_RECORD,
+				data: {
+					parentSession: "/logs/parent.jsonl",
+					parentLeaf: "e1",
+					carried,
+				},
+			},
+		]);
+		await fresh.start();
+		later(10);
+
+		await fresh.asks();
+		expect(fresh.placed(), "half an hour after their last line").toEqual([]);
+		later(60);
+		await fresh.asks();
+
+		expect(fresh.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining("is their first here in 60 minutes"),
+		});
 	});
 
 	it("keeps when they last spoke through a move to a branch whose last line is older", async () => {
@@ -472,6 +526,7 @@ describe("a line the person says", () => {
 describe("words that come as a user's and are not the person's own", () => {
 	it.each([
 		["under the harness's header", automatedText("a reopen", "carry on")],
+		["written for a bare Resume from the launcher", RESUMED_TEXT],
 		[
 			"in a peer's frame",
 			`[5GV2AH${ASKING_FROM_OUTSIDE}: answer first.]\n\nwhy?`,
@@ -553,6 +608,44 @@ describe("the person's words from the launcher", () => {
 		});
 	});
 
+	// The mesh says the words were written before pi reads them, and pi
+	// may never: a run stopped, or a steer refused.
+	it("that pi never read date no later line: the run they were for ending lets their time go", async () => {
+		const session = loaded();
+		await session.start();
+		await session.asks();
+		later(1);
+		await session.begins();
+		session.talked(Date.now());
+		await session.ends();
+		later(360);
+
+		await session.asks();
+
+		expect(session.placed()[0]?.data).toEqual({
+			at: Date.now(),
+			says: expect.stringContaining("is their first here in 6 hours"),
+		});
+	});
+
+	it("written before a typed line pi read first never move their last line back", async () => {
+		const session = loaded();
+		await session.start();
+		await session.asks();
+		later(5);
+		const written = Date.now();
+		later(5);
+		await session.begins();
+		await session.says("typed, and read first");
+		await session.talks(written);
+		await session.ends();
+		later(55);
+
+		await session.asks();
+
+		expect(session.placed(), "55 minutes after the typed line").toEqual([]);
+	});
+
 	it("reset the hour as a typed line does", async () => {
 		const session = loaded();
 		await session.start();
@@ -578,172 +671,5 @@ describe("the person's words from the launcher", () => {
 		await session.says();
 
 		expect(session.placed()).toHaveLength(1);
-	});
-});
-
-describe("a change the session merged", () => {
-	const merged = {
-		ref: "agentic-harness.pi#2814",
-		what: "Start a Review Round When It Is Asked",
-		url: "https://github.com/Jitsusama/agentic-harness.pi/pull/2814",
-	};
-
-	it("is told once the turn that merged it and one more have ended, with the Landed line still behind", async () => {
-		const session = loaded();
-		await session.start();
-		await session.call({ landed: "the fence fix" });
-		later(10);
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-
-		await session.turn();
-		expect(
-			session.stale(),
-			"the session has had no turn of its own to set the line yet",
-		).toEqual([]);
-		await session.turn();
-
-		expect(session.stale()).toEqual([
-			{
-				how: "steer",
-				content:
-					'agentic-harness.pi#2814 was said landed at 14:40, titled "Start a Review Round When It Is Asked", and the strip\'s Landed line was last said at 14:30 ("the fence fix"). If the line doesn\'t already say it, set it with standing, in a few plain words the person reads at a glance.',
-			},
-		]);
-	});
-
-	it("is told beside the next run when the second turn ended this one", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-		await session.turn();
-
-		await session.lastTurn();
-
-		expect(session.stale().map((one) => one.how)).toEqual(["nextTurn"]);
-	});
-
-	it("is told once, however many turns follow", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-
-		await session.turn();
-		await session.turn();
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale()).toHaveLength(1);
-	});
-
-	it("is told to nobody once the session set the Landed line after it", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-		await session.turn();
-		later(1);
-		await session.call({ landed: "no-wait review rounds" });
-
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale()).toEqual([]);
-	});
-
-	// A queued change is said landed up to five minutes after it merged,
-	// by when the session may have set the line already.
-	it("is told to nobody where the Landed line names it, though it was said before the landing was", async () => {
-		const session = loaded();
-		await session.start();
-		await session.call({ landed: "#2814 merged: no-wait review rounds" });
-		later(4);
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale()).toEqual([]);
-	});
-
-	it("is still told where only another line was set after it", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-		await session.turn();
-		later(1);
-		await session.call({ now: "the next change" });
-
-		await session.turn();
-
-		expect(session.stale()[0]?.content).toContain(
-			"the strip's Landed line says nothing",
-		);
-	});
-
-	it("tells of the newest when two landed before the session was told", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-		await session.turn();
-		later(3);
-		sayLanded(session.pi.events, {
-			...merged,
-			ref: "agentic-harness.pi#2811",
-		});
-
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale().map((one) => one.content)).toEqual([
-			expect.stringContaining(
-				"agentic-harness.pi#2811 was said landed at 14:33",
-			),
-		]);
-	});
-
-	it("is told though its read-back failed, and so it has no page", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, { ref: merged.ref, what: merged.what });
-
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale()).toHaveLength(1);
-	});
-
-	it("says nothing of a ticked plan item, which lands too", async () => {
-		const session = loaded();
-		await session.start();
-		await session.begins();
-		sayLanded(session.pi.events, {
-			ref: "PLAN-20261203-DQS157#3",
-			what: "the gate asks for a check",
-		});
-
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale()).toEqual([]);
-	});
-
-	it("is heard no more once the session has shut down", async () => {
-		const session = loaded();
-		await session.start();
-		await session.shutdown();
-		await session.begins();
-		sayLanded(session.pi.events, merged);
-
-		await session.turn();
-		await session.turn();
-
-		expect(session.stale()).toEqual([]);
 	});
 });
