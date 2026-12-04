@@ -20,6 +20,7 @@ import {
 	type TreeProvider,
 } from "../../../../lib/core/tree/index.ts";
 import { parseQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
+import { harnessLogPath } from "../../../../lib/internal/quest/documents/harness-log.ts";
 import { mutateQuestFrontMatter } from "../../../../lib/internal/quest/fields/mutate.ts";
 import { addTreeToQuest } from "../../../../lib/internal/quest/workspace/trees.ts";
 import { clearUrlFetchers } from "../../../../lib/quest/index.ts";
@@ -598,7 +599,7 @@ describe("retire auto-prunes trees", () => {
 describe("tree-expand of a tree the quest has not recorded", () => {
 	/** A provider that expands by recording what it was asked. */
 	function recordingExpands(
-		says?: string,
+		says?: unknown,
 	): Array<{ path: string; zone: string }> {
 		const seen: Array<{ path: string; zone: string }> = [];
 		registerTreeProvider({
@@ -666,6 +667,27 @@ describe("tree-expand of a tree the quest has not recorded", () => {
 
 		expect(result.message).toContain("Zone system/scm/delta added");
 		expect(result.message).toContain(undone);
+	});
+
+	it("logs a provider's answer that is not a sentence, saying none of it", async () => {
+		recordingExpands(null);
+		const linked = await linkedTree();
+		const state = buildState();
+		const q = await createQuest(state, "Expand Answers Null");
+
+		const result = succeeded(
+			await handle(state, fakePi(), fakeCtx(tmpRoot), {
+				action: "tree-expand",
+				cwd: linked,
+				ref: "system/scm/delta",
+			}),
+		);
+
+		expect(result.message, "nothing of it said").not.toContain("null");
+		const log = readFileSync(harnessLogPath(dirname(q.path)), "utf8");
+		expect(log, "the harness log names what it was").toContain(
+			"answered the expand with a null, not a sentence",
+		);
 	});
 
 	it("adopts it beside the trees the quest already holds", async () => {

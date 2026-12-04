@@ -648,7 +648,7 @@ export async function treeExpand(
 		if (said !== undefined && typeof said !== "string") {
 			logHarnessEntry(
 				state,
-				`Provider ${provider.id} answered the expand with a ${typeof said}, not a sentence; nothing of it was said.`,
+				`Provider ${provider.id} answered the expand with a ${said === null ? "null" : typeof said}, not a sentence; nothing of it was said.`,
 			);
 		}
 		const first = adopted
