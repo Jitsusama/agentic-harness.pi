@@ -9,15 +9,23 @@
 
 import { positionals } from "./cloud-shell.ts";
 
-/** Google's RPCs that change who may reach a resource, or use its keys. */
-const HTTP_GRAVE_RPC = /(:setIamPolicy|:signBlob|:signJwt|\/keys\b)/;
+/**
+ * Google's RPCs that change who may reach a resource or sign as an
+ * account, named as no path, body or file is, so looked for in every
+ * word: a URL may open with a variable.
+ */
+const HTTP_GRAVE_RPC = /:(setIamPolicy|signBlob|signJwt)\b/;
+
+/** A path that reaches an account's keys, grave in a URL alone. */
+const HTTP_GRAVE_PATH = /\/keys(?:[/:]|$)/;
 
 /**
- * A word that is a URL: one that says its scheme, or a host with a dot
- * in it and a path, as curl, httpie and xh all take one.
+ * A word that is a URL: one that says a scheme in either case, with
+ * as few slashes as curl takes, or httpie's `://host`, or a host with
+ * a dot in it and a path, behind a user's name or not.
  */
 const URL_WORD =
-	/^(?:https?:\/\/|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::\d+)?\/)/;
+	/^(?:(?:[a-z][a-z0-9+.-]*)?:\/|(?:[^\s/@]*@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?\/)/i;
 
 /** A grave HTTP call: a DELETE, or an IAM or key RPC. */
 export function isHttpGrave(words: readonly string[]): boolean {
@@ -31,7 +39,9 @@ export function isHttpGrave(words: readonly string[]): boolean {
 	return (
 		said ||
 		words.some(
-			(w) => URL_WORD.test(w) && HTTP_GRAVE_RPC.test(w.split(/[?#]/)[0] ?? ""),
+			(w) =>
+				HTTP_GRAVE_RPC.test(w) ||
+				(URL_WORD.test(w) && HTTP_GRAVE_PATH.test(w.split(/[?#]/)[0] ?? "")),
 		)
 	);
 }
@@ -43,14 +53,21 @@ const HTTP_READ_RPC =
 /** curl's short flags that take a value, the rest of the cluster or the next word. */
 const CURL_VALUED = new Set("AbcCdDeEFHKmoPQrTtuUwxXYyz".split(""));
 
+/** curl's long flags that take the next word, of those often written. */
+const CURL_LONG_VALUED =
+	/^(request|data.*|json|form.*|upload-file|header|output|user|url|cacert|capath|cert|key|proxy|proxy-user|user-agent|referer|cookie|cookie-jar|config|write-out|dump-header|max-time|connect-timeout|retry|retry-delay|retry-max-time|resolve|connect-to|oauth2-bearer|range|limit-rate|interface)$/;
+
 /**
  * A curl read: no method but GET or HEAD, and no body unless `-G` makes
- * it a query. A POST of no more than a read RPC's body reads too.
+ * it a query. A POST of no more than a read RPC's body reads too,
+ * where every word curl takes for a URL is one: each that no flag
+ * holds, so one a flag unknown here holds makes the call no read.
  */
 export function isCurlRead(words: readonly string[]): boolean {
 	let method: string | undefined;
 	let body = false;
 	let get = false;
+	const urls: string[] = [];
 	for (let i = 0; i < words.length; i++) {
 		const word = words[i] ?? "";
 		const next = words[i + 1];
@@ -60,16 +77,14 @@ export function isCurlRead(words: readonly string[]): boolean {
 			if (name === "request") method = value ?? next;
 			if (/^(data.*|json|form.*|upload-file)$/.test(name)) body = true;
 			if (name === "get") get = true;
-			if (
-				value === undefined &&
-				/^(request|data.*|json|form.*|upload-file|header|output|user|url)$/.test(
-					name,
-				)
-			)
-				i += 1;
+			if (name === "url") urls.push(value ?? next ?? "");
+			if (value === undefined && CURL_LONG_VALUED.test(name)) i += 1;
 			continue;
 		}
-		if (!/^-[A-Za-z]/.test(word)) continue;
+		if (!/^-[A-Za-z]/.test(word)) {
+			if (!word.startsWith("-")) urls.push(word);
+			continue;
+		}
 		for (let at = 1; at < word.length; at++) {
 			const flag = word[at] ?? "";
 			if (flag === "G") get = true;
@@ -85,16 +100,11 @@ export function isCurlRead(words: readonly string[]): boolean {
 	}
 	const verb = (method ?? (body && !get ? "POST" : "GET")).toUpperCase();
 	if (verb === "GET" || verb === "HEAD") return true;
-	return verb === "POST" && readRpc(words);
+	return verb === "POST" && readRpc(urls);
 }
 
-/**
- * Whether the call's URL is one of Google's read RPCs: every word that
- * is a URL must be, so one written after the call's own, which httpie
- * sends as a header, makes nothing a read.
- */
-function readRpc(words: readonly string[]): boolean {
-	const urls = words.filter((w) => URL_WORD.test(w));
+/** Whether every URL of a call, and it has one, is a read RPC of Google's. */
+function readRpc(urls: readonly string[]): boolean {
 	return (
 		urls.length > 0 &&
 		urls.every((url) => HTTP_READ_RPC.test(url.split(/[?#]/)[0] ?? ""))
@@ -118,7 +128,7 @@ const HTTPIE_BARE = new Set(
 
 /** httpie's flags that hold the next word, which is then no method or item. */
 const HTTPIE_HOLDS = new Set(
-	"-a --auth -A --auth-type -o --output -s --style -p --print --pretty --format-options --session --session-read-only --proxy --verify --cert --cert-key --cert-key-pass --ssl --ciphers --timeout --max-redirects --max-headers --boundary --default-scheme --response-charset --response-mime".split(
+	"-a --auth -A --auth-type --bearer -o --output -s --style -p --print --pretty --format-options --session --session-read-only --proxy --verify --cert --cert-key --cert-key-pass --ssl --ciphers --timeout --max-redirects --max-headers --boundary --default-scheme --response-charset --response-mime".split(
 		" ",
 	),
 );
@@ -134,17 +144,14 @@ const HTTPIE_ITEM = /^[^\s:=@/?-][^\s:=@/?]*(?:=(?!=)|:=|@)|^@.|^--raw\b/;
 const HTTPIE_LATER_ITEM = /^[^\s:=@-][^\s:=@]*(?:=(?!=)|:=|@)/;
 
 /**
- * The words past an httpie call's URL, which are its items: the URL
- * is the first plain word, or the second where the first is a method,
- * which it isn't where the second is an item, as httpie itself reads.
+ * An httpie call's URL and the words past it, which are its items:
+ * the URL is the first plain word, or the second where the first is
+ * all letters, which httpie and xh take for a method whatever follows.
  */
-function pastUrl(open: readonly string[]): string[] {
+function urlAndItems(open: readonly string[]): [string, string[]] {
 	const plain = open.filter((w) => !w.startsWith("-"));
-	const method =
-		/^[A-Za-z]+$/.test(plain[0] ?? "") &&
-		plain.length > 1 &&
-		!HTTPIE_LATER_ITEM.test(plain[1] ?? "");
-	return plain.slice(method ? 2 : 1);
+	const at = /^[A-Za-z]+$/.test(plain[0] ?? "") && plain.length > 1 ? 1 : 0;
+	return [plain[at] ?? "", plain.slice(at + 1)];
 }
 
 /**
@@ -154,7 +161,9 @@ function pastUrl(open: readonly string[]): string[] {
  * hide it, so both are looked for in every word but the one a flag
  * known to hold a word holds, and of two methods the one that changes
  * more is taken. An item whose key holds `/` or `?` is looked for
- * past the URL alone, since the URL may read as one.
+ * past the URL alone, since the URL may read as one. A POST reads
+ * where the URL is a read RPC and so is every other word that is a
+ * URL, since a flag unknown here may hold the word taken for it.
  */
 export function isHttpieRead(
 	words: readonly string[],
@@ -167,11 +176,13 @@ export function isHttpieRead(
 		word(/^(PUT|PATCH|DELETE)$/i) ??
 		word(/^POST$/i) ??
 		(/^[A-Za-z]+$/.test(first) ? first : undefined);
+	const [url, items] = urlAndItems(open);
 	const data =
 		word(HTTPIE_ITEM) !== undefined ||
-		pastUrl(open).some((w) => HTTPIE_LATER_ITEM.test(w));
+		items.some((w) => HTTPIE_LATER_ITEM.test(w));
 	const stdin = piped && !words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
 	const method = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
 	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
-	return method === "POST" && readRpc(words);
+	const urls = [url, ...open.filter((w) => URL_WORD.test(w))];
+	return method === "POST" && readRpc(urls);
 }

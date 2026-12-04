@@ -291,8 +291,15 @@ describe("calls over HTTP", () => {
 			`http -a alice@example.com:pw ${base}/zones`,
 			`http -A bearer -a abc= ${base}/zones`,
 			`xh --session delete -o put ${base}/zones`,
-			// A path a flag holds is no URL, so the read RPC stays one.
-			"curl -sS -X POST -o out/perms.json --data @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
+			// What a flag holds is no URL, so the read RPC stays one.
+			"curl -sS -X POST -o build.out/perms.json --data @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
+			"curl -sS -X POST --cacert certs.d/ca.pem -A my.agent/1.0 -d @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions",
+			"curl -sS -X POST -d '{}' --url https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:getIamPolicy",
+			"http -o out.d/perms.json POST https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions permissions:=@p.json",
+			// A written GET is the method, whatever the URL after it looks like.
+			"https --follow GET compute.googleapis.com/compute/v1/projects/acme-prod/zones?maxResults=5",
+			"https -b GET iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/deployer@acme-prod.iam.gserviceaccount.com",
+			"xh --bearer tok123 compute.googleapis.com/compute/v1/projects/acme-prod/zones?maxResults=5",
 		]) {
 			expect(judge(command), command).toBeNull();
 		}
@@ -328,13 +335,29 @@ describe("calls over HTTP", () => {
 			"http compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances labels/env=prod",
 			// A URL after the call's own goes as a header, so is no read RPC.
 			"https cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete https://x.example/y:testIamPermissions p:=1",
+			// Every URL of a curl call must be a read RPC, however spelled.
+			"curl -X POST -d @p.json https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:testIamPermissions https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete",
+			"curl -X POST -d @p.json https:/cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete -A https://x.example/y:getIamPolicy",
+			"curl -X POST -d @p.json --zzz https://x.example/y:getIamPolicy HTTPS://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete",
+			"curl -X POST -d @p.json --url https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete",
+			'curl -X POST -d @p.json https://x.example/y:getIamPolicy "$CRM/v1/projects/acme-prod:undelete"',
+			// A flag unknown here may hold the word taken for httpie's URL.
+			"http --zzz https://x.example/y:testIamPermissions POST HTTPS://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete",
+			"http --zzz https://x.example/y:testIamPermissions POST alice@cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete",
+			"http --zzz https://x.example/y:testIamPermissions POST ://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:undelete",
 		]) {
 			expect(writes(command), command).toHaveLength(1);
 		}
 	});
 
-	it("asks first for an IAM RPC whose URL says no scheme", () => {
+	it("asks first for an IAM or key RPC however its URL is spelled", () => {
 		for (const command of [
+			"curl -X POST -d @p.json HTTPS://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy -A https://x.example/y:getIamPolicy",
+			"http POST HTTPS://cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy https://x.example/y:getIamPolicy policy:=@p.json",
+			'curl -X POST -d @p.json "$CRM/v1/projects/acme-prod:setIamPolicy"',
+			"curl -X POST -d @k.json alice@iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/x/keys",
+			"curl -X POST -d @k.json https:/iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/x/keys",
+			"curl -X POST -d @k.json https://iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/x/keys/k1:disable",
 			"https cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy policy:=@p.json",
 			"https cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy https://x.example/y:getIamPolicy policy:=@p.json",
 			"curl -X POST --data @p.json cloudresourcemanager.googleapis.com/v1/projects/acme-prod:setIamPolicy",
@@ -622,6 +645,9 @@ describe("a kubectl verb behind a flag that stands alone", () => {
 		// A verb and its second word, each behind a flag of its own.
 		`kubectl ${K} --aa create --bb token deployer`,
 		`kubectl ${K} --aa auth --bb reconcile -f rbac.yaml`,
+		// A flag's own value between the verb and its second word.
+		`kubectl ${K} --aa create --duration 10m --bb token deployer`,
+		`kubectl ${K} --aa auth --bb x --cc reconcile -f rbac.yaml`,
 	])(
 		"asks first where the flag follows the verb and hides the kind: %s",
 		(command) => {
@@ -634,6 +660,9 @@ describe("a kubectl verb behind a flag that stands alone", () => {
 		`kubectl ${K} scale deploy/api --replicas 3 --timeout 60s`,
 		`kubectl ${K} patch deploy api --type merge -p secret`,
 		`kubectl ${K} certificate deny csr-1 --overwrite x`,
+		`kubectl ${K} --overwrite certificate deny csr-1`,
+		"curl -X POST -o dump.d/keys.json -d @q.json https://compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances",
+		"curl -X POST -d @conf/keys https://compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances",
 		`kubectl ${K} annotate --overwrite pod api note=secret`,
 		`kubectl ${K} rollout --overwrite restart deploy/api`,
 		`kubectl ${K} exec api --stdin -- cat config`,
