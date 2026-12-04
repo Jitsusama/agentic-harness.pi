@@ -284,10 +284,15 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 		],
 		held: [
 			{ at: ["auth"], only: ["list"], why: HANDS_BACK },
-			// A grant or a policy on the organization, a folder or a
-			// billing account holds every project under it and names
-			// none, so the production check never sees it: a production
-			// write, refused as one (HBZALA's ruling of 4 December).
+			// A grant on the organization, a folder or a billing account
+			// holds every project under it and names none, so the
+			// production check never sees it: a production write,
+			// refused as one (HBZALA's ruling of 4 December). An
+			// organization's policy has no row: above the project it is
+			// set only with `--organization` or `--folder`, which no
+			// room may write (room-ask-options.ts), and listing either
+			// there would open it; with `--project` it is one project's,
+			// and the production check's to judge (the round on #2801).
 			{
 				at: ["organizations"],
 				only: ["list", "describe", "get-iam-policy"],
@@ -296,11 +301,6 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			{
 				at: ["resource-manager", "folders"],
 				only: ["list", "describe", "get-iam-policy"],
-				why: ABOVE,
-			},
-			{
-				at: ["resource-manager", "org-policies"],
-				only: ["list", "describe"],
 				why: ABOVE,
 			},
 			{
@@ -571,13 +571,11 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			// A chart of the room's own may `lookup` any Secret and print
 			// it with nothing deployed, where helm asks the cluster while
-			// rendering: by `--dry-run=server`, and before helm 3.13 by
-			// the bare option on these two verbs (the same ruling; which
-			// helm is at home wasn't read). `template` renders the same
-			// with no cluster asked.
+			// rendering: by `--dry-run=server`, helm 3.13's. A bare
+			// `--dry-run` asks no cluster by helm's own page on lookup,
+			// which answers empty there; no helm was run to see it (the
+			// same ruling, and the round on #2801).
 			{ at: [], naming: /^--dry-run=server$/i, why: HANDS_BACK },
-			{ at: ["install"], given: ["--dry-run"], why: HANDS_BACK },
-			{ at: ["upgrade"], given: ["--dry-run"], why: HANDS_BACK },
 			// As json or yaml, `status` prints the release whole, its
 			// manifest and hooks among it; its table prints neither and
 			// is what it shows unasked (HBZALA's probe of #2801).

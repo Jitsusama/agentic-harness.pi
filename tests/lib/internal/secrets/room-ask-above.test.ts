@@ -53,11 +53,6 @@ describe("what a room may ask of a listed program above the project", () => {
 			"list, describe, get-iam-policy",
 		],
 		[
-			["gcloud", "resource-manager", "org-policies", "set-policy", "p.yaml"],
-			"gcloud resource-manager org-policies run set-policy",
-			"list, describe",
-		],
-		[
 			["gcloud", "billing", "accounts", "set-iam-policy", "0X0X0X", "p.json"],
 			"gcloud billing accounts run set-iam-policy",
 			"list, describe, get-iam-policy",
@@ -79,6 +74,18 @@ describe("what a room may ask of a listed program above the project", () => {
 		[["gcloud", "organizations", "get-iam-policy", "123456"]],
 		[["gcloud", "resource-manager", "folders", "describe", "99"]],
 		[["gcloud", "resource-manager", "org-policies", "list", "--project=x"]],
+		// The round on #2801: one project's policy is no write above
+		// it, and is the production check's to judge.
+		[
+			[
+				"gcloud",
+				"resource-manager",
+				"org-policies",
+				"enable-enforce",
+				"compute.disableSerialPortAccess",
+				"--project=dev-x",
+			],
+		],
 		[["gcloud", "billing", "accounts", "list"]],
 		[["gcloud", "billing", "projects", "describe", "x"]],
 		[["helm", "get", "values", "x"]],
@@ -88,6 +95,14 @@ describe("what a room may ask of a listed program above the project", () => {
 		[["helm", "template", "x", "./chart"]],
 		[["helm", "template", "x", "./chart", "--dry-run=client"]],
 		[["helm", "install", "x", "./chart"]],
+		// With none of the three options the policy is set on home's
+		// own project, which the production check judges as it does
+		// any call that names none.
+		[["gcloud", "resource-manager", "org-policies", "set-policy", "p.yaml"]],
+		// The same round: a bare dry run asks no cluster.
+		[["helm", "install", "x", "./chart", "--dry-run"]],
+		[["helm", "upgrade", "x", "./chart", "--dry-run", "--install"]],
+		[["helm", "upgrade", "x", "./chart", "--dry-run=client"]],
 		[["crane", "ls", "ghcr.io/o/i"]],
 		[["bq", "ls"]],
 	])("lets %j by, which reads what stands above or renders at home", (call) => {
@@ -126,15 +141,111 @@ describe("what a room may ask of a listed program above the project", () => {
 		);
 	});
 
+	// An organization's policy above the project is set only with an
+	// option no room may write, so no row holds it: on each track,
+	// written against its value or apart from it.
 	it.each([
-		[["helm", "install", "x", "./chart", "--dry-run"], "install"],
-		[["helm", "upgrade", "x", "./chart", "--dry-run", "--install"], "upgrade"],
-		[["helm", "upgrade", "x", "./chart", "--dry-run=client"], "upgrade"],
+		[
+			[
+				"gcloud",
+				"resource-manager",
+				"org-policies",
+				"set-policy",
+				"p.yaml",
+				"--organization=1",
+			],
+			"--organization",
+		],
+		[
+			[
+				"gcloud",
+				"resource-manager",
+				"org-policies",
+				"set-policy",
+				"p.yaml",
+				"--organization",
+				"1",
+			],
+			"--organization",
+		],
+		[
+			[
+				"gcloud",
+				"beta",
+				"resource-manager",
+				"org-policies",
+				"set-policy",
+				"p.yaml",
+				"--organization=1",
+			],
+			"--organization",
+		],
+		[
+			[
+				"gcloud",
+				"alpha",
+				"resource-manager",
+				"org-policies",
+				"delete",
+				"c",
+				"--organization",
+				"1",
+			],
+			"--organization",
+		],
+		[
+			[
+				"gcloud",
+				"resource-manager",
+				"org-policies",
+				"enable-enforce",
+				"c",
+				"--folder=99",
+			],
+			"--folder",
+		],
+		[
+			[
+				"gcloud",
+				"resource-manager",
+				"org-policies",
+				"enable-enforce",
+				"c",
+				"--folder",
+				"99",
+			],
+			"--folder",
+		],
+		[
+			[
+				"gcloud",
+				"beta",
+				"resource-manager",
+				"org-policies",
+				"delete",
+				"c",
+				"--folder=99",
+			],
+			"--folder",
+		],
+		[
+			[
+				"gcloud",
+				"alpha",
+				"resource-manager",
+				"org-policies",
+				"delete",
+				"c",
+				"--folder",
+				"99",
+			],
+			"--folder",
+		],
 	])(
-		"is refused where %j may look a secret up on an older helm",
-		(call, verb) => {
-			expect(notAsked(call)?.why).toBe(
-				`its command gives helm ${verb} --dry-run, which ${HANDS_BACK}`,
+		"is refused where %j names what stands above by an option",
+		(call, option) => {
+			expect(notAsked(call)?.why).toContain(
+				`its command gives gcloud ${option}, which isn't among the options a room may write for gcloud`,
 			);
 		},
 	);

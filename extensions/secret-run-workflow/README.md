@@ -151,10 +151,9 @@ a method or a field, where a call with neither lists them), a key put
 on a service account (`keys upload`), a token that registers a
 runner (`gh api` on `actions/runners/registration-token`), a
 release's objects printed whole by `helm get manifest`, `all` or
-`hooks` (its `values` and `notes` stay) or looked up by a chart
-rendered against the cluster (`--dry-run` on an install or an
-upgrade, `--dry-run=server` anywhere, where `helm template` asks
-no cluster), a
+`hooks`, or by `helm status` with an output option (its `values`
+and `notes` stay), or looked up by a chart rendered against the
+cluster (`--dry-run=server`; a bare `--dry-run` asks no cluster), a
 file's object printed whole by kubectl, `kubectl config view` with
 an output option, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
@@ -169,7 +168,7 @@ an extension or a plugin), opens a port at home on Joel's access
 (`kubectl proxy` and `port-forward`, gcloud's `proxy` and
 `start-iap-tunnel`, `crane registry serve`), changes what stands
 over every project and so names none for the production check to
-see (a grant or a policy on the organization, a folder or a billing
+see (a grant on the organization, a folder or a billing
 account, which a room may list and describe) or names the server it
 speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
