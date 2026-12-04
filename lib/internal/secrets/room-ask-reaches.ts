@@ -198,14 +198,21 @@ const DATA: readonly string[] = [
 	"--data-ascii",
 ];
 
-/** The options by which curl and wget send more than a read, however else the call is written. */
-const SENDS: readonly string[] = [
+/** The options by which curl sends more than a read, however else the call is written. */
+const CURL_SENDS: readonly string[] = [
 	"--json",
 	"--form",
 	"-F",
 	"--form-string",
 	"--upload-file",
 	"-T",
+];
+
+/**
+ * Those by which wget does. Its own short options are other words
+ * than curl's: `-T` is how long it waits (the round on #2804, F17).
+ */
+const WGET_SENDS: readonly string[] = [
 	"--post-data",
 	"--post-file",
 	"--body-data",
@@ -226,7 +233,7 @@ function valueGiven(one: { name: string; value?: string }): string {
  * where anything is sent, a piped input among it, so for them only a
  * call that writes GET or HEAD before its address reads.
  */
-function writes(listed: Reach, call: Call): boolean {
+function writes(program: string, listed: Reach, call: Call): boolean {
 	if (listed.fetches === "one") {
 		const [first, second] = call.words;
 		return (
@@ -234,12 +241,13 @@ function writes(listed: Reach, call: Call): boolean {
 			call.words.some((word) => OVERRIDES.test(word))
 		);
 	}
+	const wget = program === "wget";
 	const inAddress = call.given.some(
 		(one) => one.name === "--get" || one.name === "-G",
 	);
 	return call.given.some(
 		(one) =>
-			SENDS.includes(one.name) ||
+			(wget ? WGET_SENDS : CURL_SENDS).includes(one.name) ||
 			(!inAddress && DATA.includes(one.name)) ||
 			(METHOD_BY.includes(one.name) && !READS.test(valueGiven(one))) ||
 			(HEADER_BY.includes(one.name) && OVERRIDES.test(valueGiven(one))),
@@ -522,7 +530,7 @@ export function reaches(
 	// made by its address. What a body names is not read: a call that
 	// makes a project under an organization names it there.
 	const above =
-		listed.fetches && writes(listed, call)
+		listed.fetches && writes(program, listed, call)
 			? addresses.find(namesAbove)
 			: undefined;
 	if (above !== undefined) {

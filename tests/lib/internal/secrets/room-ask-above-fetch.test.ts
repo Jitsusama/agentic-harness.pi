@@ -267,6 +267,10 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "--get", "--data-urlencode", "query=x", `${RESOURCES}/folders`]],
 		[["wget", "--max-redirect=0", "--no-netrc", FOLDER]],
 		[["wget", "--max-redirect=0", "--no-netrc", "--method=GET", FOLDER]],
+		// wget's -T is how long it waits, where curl's sends a file.
+		[["wget", "--max-redirect=0", "--no-netrc", "-T", "5", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "-T5", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--timeout=5", FOLDER]],
 		[["http", "GET", FOLDER, "--ignore-netrc"]],
 		[["xh", "head", FOLDER, "--ignore-netrc"]],
 		[

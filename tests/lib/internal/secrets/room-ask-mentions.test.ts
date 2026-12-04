@@ -357,7 +357,24 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			],
 			"organizations/1/sources/2/findings/3",
 		],
-		// A file of the room's own named so is written with ./ first.
+		// One of a list written with commas.
+		[
+			["gcloud", "logging", "sinks", "delete", "a,folders/1/sinks/s"],
+			"a,folders/1/sinks/s",
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=a,organizations/1",
+			],
+			"--description=a,organizations/1",
+		],
+		// A folder of the room's own named by a number is written
+		// with ./ first.
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
 	])(
 		"is refused where %j names what stands over every project and is no read",
@@ -482,6 +499,12 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
 			],
 		],
+		// A folder of the room's own: no number names it.
+		[["gcloud", "storage", "cp", "folders/a.txt", "gs://bucket/"]],
+		[["gcloud", "builds", "submit", "folders/app"]],
+		[["gcloud", "functions", "deploy", "fn", "--source=Folders/fn"]],
+		[["gcloud", "builds", "submit", "--source=organizations/x"]],
+		[["gcloud", "storage", "cp", "folders/5x/a", "gs://bucket/"]],
 		// A file of the room's own, written so.
 		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
 		[["gcloud", "builds", "submit", "--source=./organizations/x"]],
