@@ -305,6 +305,23 @@ export function fromElsewhere(over: Partial<Draft> = {}): Message {
 	});
 }
 
+/**
+ * The node's record that the session going by `address` on `link` went
+ * at `at`, in ms, as its claims folder keeps it; the folder is made and
+ * named in the fixture's paths, for a session started after.
+ */
+export function goneFrom(link: string, address: string, at: number) {
+	const claims = join(fixture.root, "claims");
+	fixture.paths = { ...fixture.paths, claims };
+	mkdirSync(claims, { recursive: true });
+	writeFileSync(
+		join(claims, `${link}.gone`),
+		JSON.stringify({
+			s1: { at, presence: { addresses: [address], machine: link } },
+		}),
+	);
+}
+
 /** Send through the tool, and hand back what it answered. */
 export async function send(
 	tools: Awaited<ReturnType<typeof startSession>>["tools"],

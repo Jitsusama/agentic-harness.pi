@@ -97,6 +97,11 @@ export interface Local {
 	 * none is known to have gone.
 	 */
 	readonly goneElsewhere?: (address: string) => GoneElsewhere | undefined;
+	/**
+	 * Write off the question with this id, whose asker has gone, so it is
+	 * owed no more and not asked again (lib/mesh/owed.ts).
+	 */
+	readonly writeOff?: (id: string) => void;
 	/** Ask a session's process to end; pi's own SIGTERM by default. */
 	readonly endProcess?: EndProcess;
 	/** Ask a parked session's holder to wake it; whether it was parked. */
