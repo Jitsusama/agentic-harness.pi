@@ -1,16 +1,17 @@
 /**
- * A council's place in the machine's start line, taken at its ask.
+ * A council's place in the machine's record of starts, taken at its
+ * ask.
  *
- * A round used to join the line only once its snapshot and diff were
+ * A round used to be recorded only once its snapshot and diff were
  * read, so a round that failed reading them, or was refused before its
- * wait, left nothing behind: on 27 November fourteen booked rounds never
- * started, and nobody was told. Now the place is taken first, a start
- * that fails before it opens stays in the line marked failed with why,
- * and whoever the round is owed to is told once, when it fails or goes
- * past the time its start was promised by.
+ * start, left nothing behind: on 27 November fourteen booked rounds
+ * never started, and nobody was told. Now the place is taken first, a
+ * start that fails before it opens stays in the record marked failed
+ * with why, and whoever the round is owed to is told once, when it
+ * fails or starts past the time its start was promised by. The place
+ * orders nothing: a round starts when it is asked for.
  */
 
-import { randomUUID } from "node:crypto";
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import {
 	type FailingStart,
@@ -21,7 +22,6 @@ import {
 } from "../../../lib/core/review/ask/start-spacing.ts";
 import { sayLineNotice } from "../../../lib/internal/session/line-notice.ts";
 import { councilStartsPath, sessionKey } from "../engine.ts";
-import { isWorldWork } from "./ask-line.ts";
 import type { AskParams, TakenPlace } from "./ask-round.ts";
 import { type Answer, messageOf } from "./shared.ts";
 
@@ -81,15 +81,15 @@ export function roundOf(change: string, owed: Owed | undefined): FailingStart {
 	};
 }
 
-/** How many times taking a place is tried while the line's lock is busy. */
+/** How many times taking a place is tried while the record's lock is busy. */
 const PLACE_TRIES = 3;
 
 /**
- * Takes the round's place in the line, answering the round holding it.
- * A line busy past a few tries, or one that can't be written, costs the
- * round only its early place: it is answered without one, and its wait
- * joins the line at its first look as a round always did, so a busy
- * line never refuses a round its wait would have taken.
+ * Takes the round's place in the record, answering the round holding
+ * it. A record busy past a few tries, or one that can't be written,
+ * costs the round only its early place: it is answered without one, and
+ * its start writes its own as it is taken, so a busy record never
+ * refuses a round.
  */
 export async function takeAskPlace(
 	round: FailingStart,
@@ -101,7 +101,6 @@ export async function takeAskPlace(
 			const held = await take(path, {
 				by: round.by,
 				change: round.change,
-				leads: await isWorldWork(round.change),
 				...(round.kind === undefined ? {} : { kind: round.kind }),
 				...(round.owed === undefined ? {} : { owed: round.owed }),
 			});
@@ -114,7 +113,7 @@ export async function takeAskPlace(
 }
 
 /**
- * Takes the round's early place back out of the line, for a round
+ * Takes the round's early place back out of the record, for a round
  * stopped on purpose before it opened, which is no failed start.
  */
 export async function leaveAskPlace(
@@ -125,48 +124,24 @@ export async function leaveAskPlace(
 	try {
 		await leavePlace(path, round.held);
 	} catch (error) {
-		// Left in the line as reading: it holds nobody back, and goes when
-		// this process does.
+		// Left in the record as reading: it goes when this process does.
 		void messageOf(error);
 	}
 }
 
 /**
- * A place for a wait after the first, as after a room dropped: a fresh
- * ticket of its own, never the one the ask took, whose start may since
- * have been followed by another round's and would read as started. The
- * round is told the new place, so a start that fails after it is
- * judged by it rather than by the start the first wait gave back. Its
- * first start came, so no promise of one is told late again.
+ * What the round's start keeps of its place, and how it tells a late
+ * promise and another round whose process ended before it started.
  */
-export function placeAgain(place: TakenPlace | undefined): TakenPlace {
-	if (place === undefined) return {};
-	const { held, onLate: _told, ...rest } = place;
-	if (held === undefined) return rest;
-	const again = { id: randomUUID(), askedAt: held.askedAt };
-	place.moved?.(again);
-	return { ...rest, held: again };
-}
-
-/**
- * What the round's wait keeps of its place, how it tells a late
- * promise and another round whose process ended before it started, and
- * where it says a wait after the first holds its place.
- */
-export function placeForWait(
-	round: FailingStart,
-	bus: EventBus,
-	moved?: TakenPlace["moved"],
-): TakenPlace {
+export function placeForWait(round: FailingStart, bus: EventBus): TakenPlace {
 	return {
 		...(round.held === undefined ? {} : { held: round.held }),
 		...(round.owed === undefined ? {} : { owed: round.owed }),
-		...(moved === undefined ? {} : { moved }),
 		onLate: async (owed) => {
 			sayLineNotice(bus, {
 				asker: owed.asker,
 				...(owed.question === undefined ? {} : { question: owed.question }),
-				text: `the review round you asked for on ${round.change} has not opened by ${owed.promisedBy ?? "its promised time"}, the time it was promised by; it is still waiting in the start line.`,
+				text: `the review round you asked for on ${round.change} starts now, past ${owed.promisedBy ?? "its promised time"}, the time it was promised by.`,
 			});
 		},
 		onEnded: async (failed) => {
@@ -189,8 +164,8 @@ export function refusalOf(answer: Answer): string | undefined {
 
 /**
  * Marks the round's start failed, telling whoever it is owed to once,
- * trying a busy line as often as a place is taken. A line that can't be
- * written is not the round's failure, so it is swallowed: the caller
+ * trying a busy record as often as a place is taken. A record that
+ * can't be written is not the round's failure, so it is swallowed: the caller
  * still answers with why the round failed.
  */
 export async function markFailed(

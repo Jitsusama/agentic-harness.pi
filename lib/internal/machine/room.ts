@@ -17,19 +17,11 @@
  * less than 32 GiB in all, the floor is half of what it has, since 16
  * GiB free could never come there and its rounds would never start.
  *
- * A quiet machine may start rounds closer together. From 05:46Z to
- * 06:16Z on 27 November exactly one round started a minute while CPU
- * `some avg60` read 7 to 20, memory `full avg60` 0.2 to 1.0 and about
- * 23 GB was available, with 84 rounds waiting: the spacing bound, not
- * the bars. So while CPU `some avg60` is under 25, memory `full avg60`
- * under 2 and at least 20 GiB is available (A210E4CA, velocity), the
- * line may use its shortest spacing.
- *
- * CPU alone is a bar a round may pass in time, since optimus sat at
- * CPU `some` 40 to 54 from 17:45 that day and every round held by it
- * alone would have waited for hours (A210E4CA, 26 November). Memory is
- * never passed: a start that runs the machine out of it stalls
- * everything on it.
+ * Rounds waited on these readings until 4 December, when a council sat
+ * five minutes on a Mac's and the person ruled the waiting out. A
+ * round starts when it is asked for now, and these readings are what
+ * its answer names when the machine reads short as it starts
+ * (`machineShort`). Each bar below still says where short begins.
  *
  * The CPU bar reads the user's slices rather than the machine where it
  * can (A210E4CA, velocity, 27 November): at 18:43 that day the
@@ -78,22 +70,22 @@ export const CPU_PRESSURE_FILE = "/proc/pressure/cpu";
 /** The kernel's memory counts, where Linux keeps them. */
 export const MEMINFO_FILE = "/proc/meminfo";
 
-/** The memory `full avg60` at and past which a round waits for room. */
+/** The memory `full avg60` at and past which the machine reads short. */
 export const MEMORY_FULL_AVG60_AT_MOST = 5;
 
-/** The CPU `some avg60` at and past which a round waits for room. */
+/** The CPU `some avg60` at and past which the machine reads short. */
 export const CPU_SOME_AVG60_AT_MOST = 40;
 
 /**
- * The `MemAvailable`, in GiB, under which a round waits for room, on
+ * The `MemAvailable`, in GiB, under which the machine reads short, on
  * a machine with at least twice that in all.
  */
 export const MEM_AVAILABLE_GIB_AT_LEAST = 16;
 
-/** The agents' slice's CPU `some avg60` at and past which a round waits. */
+/** The agents' slice's CPU `some avg60` at and past which it reads short. */
 export const AGENTS_CPU_SOME_AVG60_AT_MOST = 20;
 
-/** Joel's own slices' CPU `some avg60` at and past which a round waits. */
+/** Joel's own slices' CPU `some avg60` at and past which they read short. */
 export const PERSON_CPU_SOME_AVG60_AT_MOST = 2;
 
 /** The slices whose CPU pressure the bar reads, with each one's bar. */
@@ -105,15 +97,6 @@ const SLICE_BARS = {
 
 /** A slice of the user's service manager whose CPU pressure is read. */
 export type Slice = keyof typeof SLICE_BARS;
-
-/** The CPU `some avg60` a quiet machine stays under. */
-export const QUIET_CPU_SOME_AVG60_UNDER = 25;
-
-/** The memory `full avg60` a quiet machine stays under. */
-export const QUIET_MEMORY_FULL_AVG60_UNDER = 2;
-
-/** The `MemAvailable`, in GiB, a quiet machine has at least. */
-export const QUIET_MEM_AVAILABLE_GIB_AT_LEAST = 20;
 
 /** The share of all its memory a smaller machine must have free. */
 const SMALL_MACHINE_SHARE = 0.5;
@@ -202,12 +185,11 @@ const LINUX_READS: MachineReads = {
 };
 
 /**
- * What keeps a round from starting now, said for its answer, or nothing
- * when the machine has room; passable when only CPU is short. Every
- * reading that is short is said. A reading the machine doesn't keep, as
- * on an old kernel, or can't give, says nothing: a round held on a
- * reading that never comes would never start. A Mac keeps none of
- * these, so it reads mac-room.ts instead.
+ * What the machine reads short of for a round now, said for its
+ * answer, or nothing when the machine has room. Every reading that is
+ * short is said. A reading the machine doesn't keep, as on an old
+ * kernel, or can't give, says nothing. A Mac keeps none of these, so
+ * it reads mac-room.ts instead.
  */
 export async function machineShort(
 	reads: MachineReads = LINUX_READS,
@@ -225,7 +207,6 @@ export async function machineShort(
 			? [
 					memory !== undefined && memory >= MEMORY_FULL_AVG60_AT_MOST
 						? {
-								reading: MEMORY_READING,
 								said: `the machine's memory full avg60 was ${memory}, at or past ${MEMORY_FULL_AVG60_AT_MOST}, ${NO_SLICE_SAID}`,
 							}
 						: undefined,
@@ -236,7 +217,6 @@ export async function machineShort(
 			? [
 					cpu !== undefined && cpu >= CPU_SOME_AVG60_AT_MOST
 						? {
-								reading: CPU_READING,
 								said: `the machine's CPU some avg60 was ${cpu}, at or past ${CPU_SOME_AVG60_AT_MOST}, ${NO_SLICE_SAID}`,
 							}
 						: undefined,
@@ -244,25 +224,19 @@ export async function machineShort(
 			: slicesShort(slices)),
 	].filter((each) => each !== undefined);
 	if (short.length === 0) return undefined;
-	// Two slices short are one reading the line is held on, not two.
-	const held = [...new Set(short.map((each) => each.reading))];
-	return {
-		said: short.map((each) => each.said).join("; "),
-		readings: held,
-		passable: held.every((reading) => reading === CPU_READING),
-	};
+	return { said: short.map((each) => each.said).join("; ") };
 }
 
 /**
  * `MemAvailable` under its floor, once what `kept` names is kept back
- * from it, said as the reading a round is held on; nothing where it
- * can't be read or is above.
+ * from it, said as the reading that is short; nothing where it can't
+ * be read or is above.
  */
 function availableShort(
 	available: number | undefined,
 	floor: number,
 	kept: KeptBack | undefined,
-): { reading: string; said: string } | undefined {
+): { said: string } | undefined {
 	if (available === undefined) return undefined;
 	const keeps = kept !== undefined && kept.gib > 0 ? kept : undefined;
 	const left = available - (keeps?.gib ?? 0);
@@ -272,39 +246,14 @@ function availableShort(
 			? ""
 			: `, ${tenthsDown(Math.max(0, left))} GiB once ${tenthsUp(keeps.gib)} GiB is kept back for ${keeps.for}`;
 	return {
-		reading: AVAILABLE_READING,
 		said: `MemAvailable was ${tenthsDown(available)} GiB${once}, under ${tenthsUp(floor)}`,
 	};
 }
 
 /**
- * Whether the machine is quiet enough for rounds to start at the line's
- * shortest spacing. Only every reading inside its bar says so: a
- * machine that keeps no reading, as a Mac keeps no pressure, is never
- * quiet, and keeps its usual spacing.
- */
-export async function machineQuiet(
-	reads: MachineReads = LINUX_READS,
-): Promise<boolean> {
-	const { cpu, available, ...machine } = await readings(reads);
-	const memorySlices = await sliceReadings(reads.sliceMemoryPressure, "full");
-	const memory =
-		memorySlices === undefined
-			? machine.memory
-			: Math.max(...Object.values(memorySlices));
-	return (
-		memory !== undefined &&
-		memory < QUIET_MEMORY_FULL_AVG60_UNDER &&
-		cpu !== undefined &&
-		cpu < QUIET_CPU_SOME_AVG60_UNDER &&
-		available !== undefined &&
-		available >= QUIET_MEM_AVAILABLE_GIB_AT_LEAST
-	);
-}
-
-/**
  * What keeps a roll from starting now, or nothing when the CPU has
- * room: its `some avg60` at or past the bar a council's round waits on.
+ * room: its `some avg60` at or past the bar a council's round reads
+ * short at.
  * A machine that doesn't keep it, as a Mac, always has room.
  */
 export async function cpuShort(
@@ -316,7 +265,7 @@ export async function cpuShort(
 		: undefined;
 }
 
-/** The readings a round's room is judged by, each nothing where it can't be had. */
+/** The readings a round's room is read by, each nothing where it can't be had. */
 interface Readings {
 	readonly memory: number | undefined;
 	readonly cpu: number | undefined;
@@ -358,14 +307,11 @@ async function sliceReadings(
 		: { agents, app, session };
 }
 
-/** Each slice at or past the memory bar, said as the memory reading it holds a round on. */
-function memorySlicesShort(
-	slices: Record<Slice, number>,
-): { reading: string; said: string }[] {
+/** Each slice at or past the memory bar, said as the memory reading that is short. */
+function memorySlicesShort(slices: Record<Slice, number>): { said: string }[] {
 	return Object.entries(slices)
 		.filter(([, value]) => value >= MEMORY_FULL_AVG60_AT_MOST)
 		.map(([slice, value]) => ({
-			reading: MEMORY_READING,
 			said: `${slice}.slice memory full avg60 was ${value}, at or past ${MEMORY_FULL_AVG60_AT_MOST}`,
 		}));
 }
@@ -375,16 +321,13 @@ function isSlice(name: string): name is Slice {
 	return name in SLICE_BARS;
 }
 
-/** Each slice at or past its bar, said as the CPU reading it holds a round on. */
-function slicesShort(
-	slices: Record<Slice, number>,
-): { reading: string; said: string }[] {
+/** Each slice at or past its bar, said as the CPU reading that is short. */
+function slicesShort(slices: Record<Slice, number>): { said: string }[] {
 	return Object.entries(SLICE_BARS).flatMap(([slice, bar]) => {
 		const value = isSlice(slice) ? slices[slice] : undefined;
 		return value !== undefined && value >= bar
 			? [
 					{
-						reading: CPU_READING,
 						said: `${slice}.slice CPU some avg60 was ${value}, at or past ${bar}`,
 					},
 				]
@@ -393,15 +336,10 @@ function slicesShort(
 }
 
 /**
- * Why a hold on the machine's CPU figure reads it, so it is told from
- * a hold by a session still running code from before the slices.
+ * Why a short reading names the machine's own figure, so it is told
+ * from one said by a session still running code from before the slices.
  */
 const NO_SLICE_SAID = "since a slice can't be read";
-
-/** The readings a round can be held on, by the names the line shows. */
-const MEMORY_READING = "memory full avg60";
-const AVAILABLE_READING = "MemAvailable";
-const CPU_READING = "CPU some avg60";
 
 /** One pressure line's `avg60`, or nothing where it can't be had. */
 async function pressureAvg60(

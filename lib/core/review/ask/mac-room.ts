@@ -1,13 +1,16 @@
 /**
- * Whether a Mac has the memory to start a council's reviewers.
+ * What a Mac reads short of as a council's reviewers start on it.
  *
- * Linux judges a round's room by its pressure files and `meminfo`
+ * Linux reads a round's room from its pressure files and `meminfo`
  * (lib/internal/machine/room.ts). A Mac keeps no such figure, so it reads the rule
  * the machine queue reads there (room-darwin.ts): the kernel's pressure
  * level, a swap-out within the last minute, or too little memory
  * available. On 25 November a Mac swapped hard while rounds still
  * started on it, as the Linux rule read a missing file as room, and
- * Joel's window froze.
+ * Joel's window froze; so rounds waited on this reading until 4
+ * December, when a council sat five minutes on it and the person ruled
+ * the waiting out. A round starts all the same now, and its answer
+ * says what this read short.
  */
 
 import { execFile } from "node:child_process";
@@ -19,7 +22,6 @@ import {
 	historyIn,
 	keptAt,
 	type MemoryFigures,
-	SWAPPING_MS,
 	type SwapHistory,
 	type Swapped,
 	swapoutsReadIn,
@@ -27,31 +29,9 @@ import {
 } from "../../../internal/priority/room-darwin.ts";
 
 /**
- * How long the rounds of a process wait on a Mac whose room they can't
- * judge, a figure unread or no reading old enough, before they start
- * anyway and say so. Velocity lets a round wait a quarter of an hour at
- * most for a Mac that can't say (A210E4CA, 26 November), and a round
- * starts a look and a spacing after this, so it is well under that. A
- * Mac that reads short holds a round as long as it stays short, with no
- * cap, as Linux does.
- */
-export const UNJUDGED_WAIT_MS = 10 * 60_000;
-
-/**
- * How long a wait with no verdict may go unlooked at and still count
- * toward {@link UNJUDGED_WAIT_MS}. A waiting round looks every 15 s, so
- * a longer gap means no round of this process was asking the Mac's
- * memory: none was waiting, or each waited behind a round still
- * running. That wait starts over, so a round that comes or looks again
- * later never starts on the cap at its first look, with no baseline.
- */
-export const UNJUDGED_LOOK_GAP_MS = 60_000;
-
-/**
  * How long one reading of a Mac, or its failure, serves every round in
- * this process: longer than the 15 s a waiting round looks again, so
- * however many rounds a process holds, it runs `sysctl` and `vm_stat`
- * at most once a look, and a lone round every other look.
+ * this process, so however many rounds a process starts together, it
+ * runs `sysctl` and `vm_stat` once for them.
  */
 export const MAC_READING_SERVES_MS = 20_000;
 
@@ -70,23 +50,10 @@ const PROGRAM_GRACE_MS = 1_000;
 /** Apple's own `vm_stat`, by its path, as {@link SYSCTL_PATH} is. */
 export const VM_STAT_PATH = "/usr/bin/vm_stat";
 
-/** One round's reading of its machine's room, asked at each look. */
+/** One round's reading of its machine's room, asked as it starts. */
 export interface RoundRoom {
-	/** What keeps the round from starting now, or nothing. */
+	/** What the machine reads short of now, or nothing. */
 	short(): Promise<string | undefined>;
-	/**
-	 * Why the round started though its room couldn't be judged, if it
-	 * did. Asked once the round has taken its start, so an unjudged start
-	 * spends its process's wait only then, never at a look that let it
-	 * through without its starting.
-	 */
-	startedUnjudged(): string | undefined;
-	/**
-	 * How much of the machine's memory is free, in percent, by the same
-	 * reading {@link RoundRoom.short} judges, or nothing when it can't be
-	 * read. A Mac asks it before starting a round beside one running.
-	 */
-	freePercent(): Promise<number | undefined>;
 }
 
 /**
@@ -108,135 +75,36 @@ export interface MacReading {
 	readonly seen: readonly Swapped[];
 }
 
-/** Since when the rounds of this process have had no verdict on the Mac. */
-export interface UnjudgedSince {
-	since: number | undefined;
-	/** When a round of this process last looked with no verdict. */
-	lastLook?: number | undefined;
-}
-
-/** Where a round's reading of a Mac, the time and its process's wait come from. */
+/** Where a round's reading of a Mac comes from. */
 export interface MacSources {
 	readonly reading: () => Promise<MacReading>;
-	readonly clock: () => number;
-	readonly unjudged: UnjudgedSince;
 }
 
 /**
  * A round's room on a Mac, read by the queue's rule over the swap
- * history every session there shares. A Mac that reads short holds the
- * round as long as it stays short, as Linux does, and so does one whose
- * `sysctl` or `vm_stat` ran out of time, as a Mac swapping hard makes
- * them. One whose room can't be judged, a figure unread or no reading a
- * minute old, holds the rounds of this process for
- * {@link UNJUDGED_WAIT_MS} of looks in all, after which the cap lets a
- * round through and it says why once it starts. A verdict, a start the
- * cap let through, or a gap past {@link UNJUDGED_LOOK_GAP_MS} with no
- * round looking starts that wait again; a look the cap let through
- * whose round didn't start spends nothing, so the next look may start.
- * Its free memory is `kern.memorystatus_level` from the same reading,
- * and none while that can't be read.
+ * history every session there shares. It says what reads short: a
+ * figure that says short alone, whatever the others, or a `sysctl` or
+ * `vm_stat` that ran out of time, as a Mac swapping hard makes them. A
+ * Mac whose figures can't be read, or that has no reading a minute old
+ * to tell a swap by, says nothing, as a Linux reading that fails says
+ * nothing: nothing waits on it, so there is nothing to explain.
  */
 export function macRoundRoom(sources: MacSources = thisMac()): RoundRoom {
-	const wait = sources.unjudged;
-	let letThrough: string | undefined;
 	return {
 		short: async () => {
-			const read = await readingOf(sources.reading);
-			const now = sources.clock();
-			const verdict = typeof read === "string" ? undefined : judged(read);
-			if (verdict !== undefined) {
-				wait.since = undefined;
-				wait.lastLook = undefined;
-				letThrough = undefined;
-				return verdict.short;
+			let read: MacReading;
+			try {
+				read = await sources.reading();
+			} catch {
+				return undefined;
 			}
-			const why =
-				typeof read === "string"
-					? `this Mac's memory can't be read (${read})`
-					: unjudgedWhy(read);
-			const last = wait.lastLook;
-			if (
-				wait.since === undefined ||
-				last === undefined ||
-				now - last > UNJUDGED_LOOK_GAP_MS
-			) {
-				wait.since = now;
+			const slow = read.figures.slow ?? [];
+			if (slow.length > 0) {
+				return `${slow.join(" and ")} took past ${PROGRAM_TIMEOUT_MS / 1000} s to answer, as on a Mac swapping hard`;
 			}
-			wait.lastLook = now;
-			if (now - wait.since < UNJUDGED_WAIT_MS) {
-				letThrough = undefined;
-				return why;
-			}
-			letThrough = `It started though this Mac's room couldn't be judged for ${UNJUDGED_WAIT_MS / 60_000} minutes: ${why}.`;
-			return undefined;
-		},
-		startedUnjudged: () => {
-			// The wait was this start's; the next round waits its own.
-			if (letThrough !== undefined) {
-				wait.since = undefined;
-				wait.lastLook = undefined;
-			}
-			return letThrough;
-		},
-		freePercent: async () => {
-			const read = await readingOf(sources.reading);
-			if (typeof read === "string") return undefined;
-			const free = read.figures.availablePercent;
-			return Number.isFinite(free) ? free : undefined;
+			return darwinShort(read.figures, read.seen);
 		},
 	};
-}
-
-const FIGURE_NAMES = ["availablePercent", "pressureLevel", "swapouts"] as const;
-
-/** The figures a reading lacks, by name. */
-function unread(figures: MemoryFigures): readonly string[] {
-	return FIGURE_NAMES.filter((name) => !Number.isFinite(figures[name]));
-}
-
-/**
- * The rule's verdict on a reading, or undefined when it can't give one.
- * A program out of time says short, and so does any figure read that
- * says short alone, whatever the others; room needs every figure, and
- * for the swap rule a reading a minute old to compare against.
- */
-function judged(read: MacReading): { short: string | undefined } | undefined {
-	const slow = read.figures.slow ?? [];
-	if (slow.length > 0) {
-		return {
-			short: `${slow.join(" and ")} took past ${PROGRAM_TIMEOUT_MS / 1000} s to answer, as on a Mac swapping hard`,
-		};
-	}
-	const short = darwinShort(read.figures, read.seen);
-	if (short !== undefined) return { short };
-	if (unread(read.figures).length > 0) return undefined;
-	const oldest = read.seen[0];
-	return oldest !== undefined && read.at - oldest.at >= SWAPPING_MS
-		? { short: undefined }
-		: undefined;
-}
-
-/** Why a reading that was had gives no verdict. */
-function unjudgedWhy(read: MacReading): string {
-	const lacking = unread(read.figures);
-	if (lacking.length === 0) {
-		return "this Mac waits for a reading a minute old, to see whether it swaps";
-	}
-	const failed = read.figures.failed ?? [];
-	const said = failed.length > 0 ? `: ${failed.join("; ")}` : "";
-	return `this Mac's memory can't be read (no figure for ${lacking.join(", ")}${said})`;
-}
-
-/** The reading, or why it can't be had. */
-async function readingOf(
-	reading: () => Promise<MacReading>,
-): Promise<MacReading | string> {
-	try {
-		return await reading();
-	} catch (error) {
-		return error instanceof Error ? error.message : String(error);
-	}
 }
 
 /**
@@ -402,8 +270,7 @@ export function sharedReading(
 const SHARED_HISTORY = historyIn(() => machineLockDir());
 
 const THIS_MAC = sharedReading(macFiguresNow, Date.now, SHARED_HISTORY);
-const THIS_MAC_UNJUDGED: UnjudgedSince = { since: undefined };
 
 function thisMac(): MacSources {
-	return { reading: THIS_MAC, clock: Date.now, unjudged: THIS_MAC_UNJUDGED };
+	return { reading: THIS_MAC };
 }
