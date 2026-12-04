@@ -532,6 +532,39 @@ describe("an ask answered from away", () => {
 		expect(gate).toEqual([{ value: "allow" }]);
 	});
 
+	// The round on #2751: a mark with no choices, raised while a look
+	// stood, covered the look for as long as the session refused.
+	it("keeps a raising's line and choices over one raised beneath it", () => {
+		const { heard, wants } = bound();
+		const taken: GivenAnswer[] = [];
+		const lowerLook = wants.raise("approval", "Look: the page", AT, {
+			choices: [{ value: "seen", label: "Seen" }],
+			take: (given) => taken.push(given),
+		});
+		const id = wantId("approval", AT.toISOString());
+		const said = heard.length;
+
+		const lowerMark = wants.raiseBeneath?.("approval", "Refusing here");
+
+		expect(heard.length, "nothing new said").toBe(said);
+		expect(answerWant(id, { value: "seen" }, wants), "the look").toBe(true);
+		lowerLook();
+		expect(heard.at(-1), "the mark, once the look is lowered").toMatchObject({
+			kind: "approval",
+			said: "Refusing here",
+		});
+		lowerMark?.();
+		expect(wants.stands?.("approval"), "with both lowered").toBe(false);
+	});
+
+	it("says a raising beneath at once where nothing else stands", () => {
+		const { heard, wants } = bound();
+
+		wants.raiseBeneath?.("approval", "Refusing here");
+
+		expect(heard.at(-1)).toMatchObject({ said: "Refusing here" });
+	});
+
 	// Council 000035, C: a pick must answer what the person read.
 	it("offers no choices under a newer line that has none, and gives them back after", () => {
 		const { heard, wants } = bound();

@@ -146,6 +146,11 @@ interface DockProtocol {
 	 */
 	lastSeen?: number;
 	/**
+	 * How many watch the window for the whole session, in any copy, so
+	 * the two times above would say it if somebody were here.
+	 */
+	watchers?: number;
+	/**
 	 * Whether pi has announced that the session is about to be replaced, so
 	 * a gate its teardown closes leaves no record in a transcript that is
 	 * about to be rebuilt without it.
@@ -485,11 +490,36 @@ function ranked(entries: DockEntry[], entry: DockEntry): DockEntry[] {
  * which are swallowed until it is released. Every widget watches while it
  * is up, but a gate needs to know about typing from before it arrived,
  * and a key's repeats outlive the widget it closed, so the lifecycle
- * extension watches for the whole session. Returns the call that stops.
+ * extension watches for the whole session. `heard` is told after each
+ * thing the window hears. Returns the call that stops.
  */
-export function watchKeys(ctx: ExtensionContext): () => void {
+export function watchKeys(
+	ctx: ExtensionContext,
+	heard?: () => void,
+): () => void {
 	if (!drawsToTerminal(ctx)) return () => {};
-	return ctx.ui.onTerminalInput((data) => noteKey(shared(), data));
+	const owner = shared();
+	const unwatch = ctx.ui.onTerminalInput((data) => {
+		const taken = noteKey(owner, data);
+		heard?.();
+		return taken;
+	});
+	owner.watchers = (owner.watchers ?? 0) + 1;
+	let stopped = false;
+	return () => {
+		if (stopped) return;
+		stopped = true;
+		owner.watchers = Math.max(0, (owner.watchers ?? 0) - 1);
+		unwatch();
+	};
+}
+
+/**
+ * Whether the window is watched for the whole session, in any copy: a
+ * window nobody watches says nothing of whether somebody is at it.
+ */
+export function keysWatched(): boolean {
+	return (shared().watchers ?? 0) > 0;
 }
 
 /** When a key last arrived, in any copy, or undefined for none yet. */

@@ -69,7 +69,7 @@ what keeps a downstream guardian that predates the policy
 working as it did. A guardian opts in by passing `declaration`
 to `registerGuardian`, and its review receives the mode; a
 refusal goes through `refusalUnder` and a confirmation through
-`asksUnder`, both in `lib/guardian/apply.ts`. Never read a mode
+`approvalUnder`, both in `lib/guardian/apply.ts`. Never read a mode
 and branch on it by hand: those two are what keep an off guard's
 report, a redirect and a blocking guard's refusal the same text,
 and what remember a redirect for its override.

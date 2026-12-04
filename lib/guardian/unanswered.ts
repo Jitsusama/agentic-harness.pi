@@ -28,7 +28,8 @@
  *   is there until one of those is seen. Until then a call that would
  *   ask is refused at once, panels waiting their turn included, so a
  *   session nobody is at waits ten minutes once and not once for every
- *   call.
+ *   call. A session that neither watches its window nor listens for a
+ *   line could never see them, so there each call asks.
  *
  * `PI_TAKE_BACK=off` turns the ten minutes off, so a panel waits for as
  * long as it takes, as every panel did before; one standing when its
@@ -41,8 +42,15 @@
 
 import { sessionEnv, sessionSlot } from "../core/session/index.ts";
 import { onRoom, ROOM_HELD } from "../internal/away/room.ts";
-import { isAway, onAwayChange, saidHereAt } from "../internal/away/state.ts";
-import { lastSeenAt } from "../ui/dock.ts";
+import {
+	isAway,
+	linesHeard,
+	onAwayChange,
+	onTyping,
+	saidHereAt,
+} from "../internal/away/state.ts";
+import { sessionWants } from "../internal/session/wants.ts";
+import { keysWatched, lastSeenAt } from "../ui/dock.ts";
 import { OUTCOME_GLYPH } from "../ui/outcome-glyphs.ts";
 import type { PromptCloser } from "../ui/types.ts";
 import { reportGuard } from "./report.ts";
@@ -112,6 +120,13 @@ const HAPPENED: Record<Cause, string> = {
 interface Quiet {
 	/** When a panel here last went unanswered. */
 	since?: number;
+	/**
+	 * Lowers the want that stands while calls are refused for it. The
+	 * panel's own want ends with the panel, and a person at work in
+	 * another window would lose the one mark that this session needs
+	 * them just as it starts refusing.
+	 */
+	lower?: () => void;
 }
 
 function quiet(): Quiet {
@@ -120,7 +135,28 @@ function quiet(): Quiet {
 
 /** Forgets that a panel went unanswered here, for tests. */
 export function resetUnanswered(): void {
-	quiet().since = undefined;
+	forget(quiet());
+}
+
+/** Forgets that a panel went unanswered, and lowers the want that said so. */
+function forget(known: Quiet): void {
+	known.since = undefined;
+	known.lower?.();
+	known.lower = undefined;
+}
+
+/** What the launcher says of a session whose panel went unanswered. */
+const UNANSWERED_WANT =
+	"A panel here went unanswered, so calls that need a yes are refused until you are seen here";
+
+/**
+ * Ends what a panel left unanswered began, once the person has been
+ * seen: whatever sees them says so here, so the want that marks the
+ * session comes down when they are back and not at its next call.
+ */
+export function settleUnanswered(): void {
+	const known = quiet();
+	if (known.since !== undefined) nobodySince(known);
 }
 
 /** Whether `PI_TAKE_BACK=off` has panels wait for as long as it takes. */
@@ -149,14 +185,18 @@ function lastHere(): number | undefined {
  * Whether a panel here went unanswered and the person hasn't been seen
  * since. Seeing them forgets it, and so does a clock set back past it,
  * which would otherwise refuse somebody plainly here until it caught
- * up: the cost of forgetting is one more panel shown.
+ * up: the cost of forgetting is one more panel shown. So does a
+ * session where nothing watches the window or listens for a line: the
+ * person could never be seen there, and its calls would be refused for
+ * good, so each asks and waits its own ten minutes.
  */
 function nobodySince(known: Quiet): boolean {
 	if (known.since === undefined) return false;
 	const here = lastHere();
-	if (known.since <= Date.now() && !(here !== undefined && here >= known.since))
-		return true;
-	known.since = undefined;
+	const seen = here !== undefined && here >= known.since;
+	const told = keysWatched() || linesHeard();
+	if (told && known.since <= Date.now() && !seen) return true;
+	forget(known);
 	return false;
 }
 
@@ -168,6 +208,9 @@ function nobodySince(known: Quiet): boolean {
 export function askInTime(asking: Asking): AskInTime {
 	return async (show) => {
 		const known = quiet();
+		// Read here, since the timer runs with no conversation around it.
+		const wants = sessionWants();
+		const told = keysWatched() || linesHeard();
 		const timed = !waitsForGood();
 		if (isAway()) return { takenBack: refusalFor(asking, "gone") };
 		if (timed && nobodySince(known))
@@ -199,11 +242,37 @@ export function askInTime(asking: Asking): AskInTime {
 				return;
 			}
 			known.since = Date.now();
+			// Where nobody could be seen the next call asks, so nothing is marked.
+			if (told && known.lower === undefined) {
+				// Beneath what stands, so a look's choices stay answerable.
+				const lower =
+					wants.raiseBeneath?.("approval", UNANSWERED_WANT) ??
+					wants.raise("approval", UNANSWERED_WANT);
+				const unlisten = settleOnReturn;
+				settleOnReturn = undefined;
+				known.lower = () => {
+					unlisten?.();
+					lower();
+				};
+			}
 			takeBack("unanswered");
 		};
 		const stopListening = onAwayChange((now) => {
 			if (now.since !== undefined) takeBack("away");
 		});
+		// A line typed here, or a return said in another window with no
+		// key or line here, is the person seen: neither waits for a call.
+		const unlistenTyping = onTyping(() => {
+			if (known.since !== undefined) nobodySince(known);
+		});
+		const unlistenReturn = onAwayChange((now) => {
+			if (now.since === undefined && known.since !== undefined)
+				nobodySince(known);
+		});
+		let settleOnReturn: (() => void) | undefined = () => {
+			unlistenTyping();
+			unlistenReturn();
+		};
 		try {
 			const answer = await show({
 				signal: closing.signal,
@@ -223,6 +292,7 @@ export function askInTime(asking: Asking): AskInTime {
 			settled = true;
 			clearTimeout(timer);
 			stopListening();
+			settleOnReturn?.();
 		}
 		return { takenBack: refusalFor(asking, taken.cause) };
 	};

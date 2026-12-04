@@ -335,6 +335,13 @@ export interface Wants {
 	 * places has no such method.
 	 */
 	resay?(lower: () => void, said: string, asked?: string): boolean;
+	/**
+	 * Raise a want of this kind beneath every raising of it standing, so
+	 * it marks the session and covers no raising's line or choices: it
+	 * is said once those above it are lowered. A copy from before this
+	 * was kept has no such method.
+	 */
+	raiseBeneath?(kind: WantKind, said: string): () => void;
 	/** End every raising of this kind, as the person's answer does. */
 	end(kind: WantKind): void;
 	/** Whether a want of this kind stands. */
@@ -470,6 +477,54 @@ export function createWants(): Wants {
 	const wholeOf = (asked: string | undefined, line: string) =>
 		asked === undefined ? undefined : wholeAsk(scrubSecrets(asked).text, line);
 	const lineOf = (said: string) => oneLine(scrubSecrets(said).text);
+	const raise = (
+		kind: WantKind,
+		said: string,
+		now: Date,
+		ask: AskedWant | undefined,
+		asked: string | undefined,
+		beneath: boolean,
+	): (() => void) => {
+		const line = lineOf(said);
+		const whole = wholeOf(asked, line);
+		const current = standing.get(kind);
+		const want: Standing = current ?? {
+			since: now.toISOString(),
+			raisings: [],
+		};
+		const before = saidBy(want);
+		// The newest ask is the one an answer from away goes to.
+		const raising: Raising = {
+			said: line,
+			...(whole === undefined ? {} : { asked: whole }),
+			...(ask === undefined ? {} : { ask }),
+		};
+		if (beneath) want.raisings.unshift(raising);
+		else want.raisings.push(raising);
+		standing.set(kind, want);
+		if (current === undefined || !sameSaid(before, saidBy(want))) {
+			sayStanding(kind, want);
+		}
+		let lowered = false;
+		const lower = () => {
+			if (lowered) return;
+			lowered = true;
+			places.delete(lower);
+			// A want ended meanwhile, and perhaps raised afresh, is not this one.
+			if (standing.get(kind) !== want) return;
+			const was = saidBy(want);
+			want.raisings.splice(want.raisings.indexOf(raising), 1);
+			if (want.raisings.length === 0) {
+				end(kind);
+				return;
+			}
+			// Its panel is gone, so its choices answer nothing any more, and
+			// the want says what the raisings still up say.
+			if (!sameSaid(was, saidBy(want))) sayStanding(kind, want);
+		};
+		places.set(lower, { kind, want, raising });
+		return lower;
+	};
 	return {
 		resay(lower, said, asked = undefined) {
 			const place = places.get(lower);
@@ -488,46 +543,10 @@ export function createWants(): Wants {
 			}
 			return true;
 		},
-		raise(kind, said, now = new Date(), ask = undefined, asked = undefined) {
-			const line = lineOf(said);
-			const whole = wholeOf(asked, line);
-			const current = standing.get(kind);
-			const want: Standing = current ?? {
-				since: now.toISOString(),
-				raisings: [],
-			};
-			const before = saidBy(want);
-			// The newest ask is the one an answer from away goes to.
-			const raising: Raising = {
-				said: line,
-				...(whole === undefined ? {} : { asked: whole }),
-				...(ask === undefined ? {} : { ask }),
-			};
-			want.raisings.push(raising);
-			standing.set(kind, want);
-			if (current === undefined || !sameSaid(before, saidBy(want))) {
-				sayStanding(kind, want);
-			}
-			let lowered = false;
-			const lower = () => {
-				if (lowered) return;
-				lowered = true;
-				places.delete(lower);
-				// A want ended meanwhile, and perhaps raised afresh, is not this one.
-				if (standing.get(kind) !== want) return;
-				const was = saidBy(want);
-				want.raisings.splice(want.raisings.indexOf(raising), 1);
-				if (want.raisings.length === 0) {
-					end(kind);
-					return;
-				}
-				// Its panel is gone, so its choices answer nothing any more, and
-				// the want says what the raisings still up say.
-				if (!sameSaid(was, saidBy(want))) sayStanding(kind, want);
-			};
-			places.set(lower, { kind, want, raising });
-			return lower;
-		},
+		raise: (kind, said, now = new Date(), ask = undefined, asked = undefined) =>
+			raise(kind, said, now, ask, asked, false),
+		raiseBeneath: (kind, said) =>
+			raise(kind, said, new Date(), undefined, undefined, true),
 		end,
 		stands: (kind) => standing.has(kind),
 		answer(id, given) {
