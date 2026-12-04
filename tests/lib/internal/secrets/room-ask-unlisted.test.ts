@@ -43,7 +43,7 @@ function count(program: string, machine = "room-8", minute = 0) {
 
 describe("the programs rooms asked for that are on no list", () => {
 	it("are counted by name, with when each was last asked for and by which machine", async () => {
-		expect(await count("npm", "room-8", 0)).toBe(true);
+		expect(await count("npm", "room-8", 0), "it was counted").toBe(true);
 		await count("cargo", "room-8", 1);
 		await count("npm", "room-9", 2);
 
@@ -105,6 +105,7 @@ describe("the programs rooms asked for that are on no list", () => {
 				cargo: { asked: 3, last: "2026-12-03T09:00:00.000Z", from: "room-8" },
 				odd: "not a count",
 				half: { asked: "many" },
+				undated: { asked: 2, from: "room-8" },
 			}),
 		);
 
@@ -120,7 +121,7 @@ describe("the programs rooms asked for that are on no list", () => {
 		async () => {
 			chmodSync(root, 0o500);
 
-			expect(await count("npm")).toBe(false);
+			expect(await count("npm"), "it was counted").toBe(false);
 		},
 	);
 });

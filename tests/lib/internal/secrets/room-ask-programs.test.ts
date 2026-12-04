@@ -27,6 +27,9 @@ describe("a program a room asks to run with a secret", () => {
 		[["gcloud", "config", "list"]],
 		[["gcloud", "beta", "compute", "instances", "list", "--project=x"]],
 		[["gcloud", "compute", "ssh", "vm", "--command=uptime"]],
+		// A word held back as a program's first is any word after it.
+		[["gcloud", "compute", "instances", "describe", "components"]],
+		[["gcloud", "config", "get", "set"]],
 		[["gsutil", "ls", "gs://bucket/x"]],
 		[["bq", "ls"]],
 		[["kubectl", "get", "pods", "-A"]],
