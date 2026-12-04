@@ -57,7 +57,9 @@ export interface Owing {
 	/**
 	 * An answer to the question with this id was refused, read by nobody,
 	 * so its last hand-over is not counted against the times it may be
-	 * asked again (round 000002 on #2790, A).
+	 * asked again (round 000002 on #2790, A). Each hand-over is taken
+	 * back once, however many answers to it are refused (round 000011 on
+	 * #2797, B).
 	 */
 	refused(id: string): void;
 	/**
@@ -109,7 +111,7 @@ export interface Stuck {
 export function createOwing(): Owing {
 	const owed = new Map<
 		string,
-		{ message: Message; handed: number; last: number }
+		{ message: Message; handed: number; last: number; takenBack?: number }
 	>();
 	// When each answered question was answered, kept as long as a
 	// question can be owed, so a late hand-over of one is not owed again.
@@ -131,7 +133,9 @@ export function createOwing(): Owing {
 		},
 		refused(id) {
 			const one = owed.get(id);
-			if (one && one.handed > 1) one.handed -= 1;
+			if (!one || one.handed <= 1 || one.takenBack === one.handed) return;
+			one.handed -= 1;
+			one.takenBack = one.handed;
 		},
 		due(
 			now = Date.now(),

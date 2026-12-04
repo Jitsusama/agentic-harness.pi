@@ -110,6 +110,10 @@ describe("answers owed", () => {
 		expect(letGo, "let go at the first look past the hour").toEqual([
 			question().id,
 		]);
+		owing.due(asked + OWED_FOR_MS + 2, undefined, (message) =>
+			letGo.push(message.id),
+		);
+		expect(letGo, "no longer owed, so let go once").toEqual([question().id]);
 	});
 
 	it("says it let a question go past its last asking", () => {
@@ -134,6 +138,34 @@ describe("answers owed", () => {
 			owing.due(asked + (MOST_ASKED_AGAIN + 1) * ASK_AGAIN_MS),
 			"still asked",
 		).toEqual([{ message: question(), handed: 1 }]);
+	});
+
+	it("takes back an asking once, however many answers to it are refused", () => {
+		const owing = createOwing();
+		owing.owe(question(), asked);
+		owing.due(asked + ASK_AGAIN_MS);
+		owing.due(asked + 2 * ASK_AGAIN_MS);
+		owing.refused(question().id);
+		owing.refused(question().id);
+		const times = Array.from(
+			{ length: MOST_ASKED_AGAIN + 1 },
+			(_, one) => owing.due(asked + (one + 3) * ASK_AGAIN_MS).length,
+		);
+		expect(times, "asked once more").toEqual([1, 0, 0]);
+	});
+
+	it("takes back nothing from a question not yet asked again", () => {
+		const owing = createOwing();
+		owing.owe(question(), asked);
+		owing.refused(question().id);
+		const times = Array.from(
+			{ length: MOST_ASKED_AGAIN + 2 },
+			(_, one) => owing.due(asked + (one + 1) * ASK_AGAIN_MS).length,
+		);
+		expect(
+			times.reduce((sum, one) => sum + one, 0),
+			"asked again in full, no more",
+		).toBe(MOST_ASKED_AGAIN);
 	});
 
 	it("counts from when it was last handed over", () => {

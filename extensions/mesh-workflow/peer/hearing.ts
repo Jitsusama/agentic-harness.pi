@@ -880,6 +880,10 @@ export function createHearing(m: MeshState, f: Handing) {
 	// The questions said on screen as held back, each said once while it
 	// is, and again should it be held back after it was handed again.
 	const saidGone = new Set<string>();
+	// The questions ever held back, kept once their askers are back, so
+	// one let go past its last asking is said let go too (round 000011
+	// on #2797, A).
+	const heldBack = new Set<string>();
 
 	/**
 	 * Whether the question's asker lived on a linked machine and has gone
@@ -896,6 +900,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		if (!held) saidGone.delete(message.id);
 		else if (m.ctx?.hasUI && !saidGone.has(message.id)) {
 			saidGone.add(message.id);
+			heldBack.add(message.id);
 			m.ctx.ui.notify(
 				`Mesh: holding back [${shortId(message)}] while ${message.from} is gone from ${held.machine}`,
 				"info",
@@ -910,9 +915,10 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * end on it held (round 000002 on #2790, B).
 	 */
 	const owedNoMore = (message: Message): void => {
-		if (!saidGone.delete(message.id) || !m.ctx?.hasUI) return;
+		saidGone.delete(message.id);
+		if (!heldBack.delete(message.id) || !m.ctx?.hasUI) return;
 		m.ctx.ui.notify(
-			`Mesh: let go [${shortId(message)}], held back while ${message.from} was gone`,
+			`Mesh: let go [${shortId(message)}], unanswered, once held back while ${message.from} was gone`,
 			"info",
 		);
 	};
