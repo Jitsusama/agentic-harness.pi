@@ -322,7 +322,9 @@ gets past. It also misses:
 
 - **Above every project, unseen:** `gcloud org-policies` given
   a file, whose text says what it is for; a header read from a
-  file, `-H @file`, which may hold the override; an address
+  file, `-H @file`, which may hold the override; an override
+  whose name is split over two words curl joins under `-G`,
+  as `--json '%24httpMe' --json 'thod=DELETE'`; an address
   held in a variable; what a body names, a batch's parts among
   it; Google's hosts for a workspace's licences and devices; a
   tag bound to a project's thing, which is read as that

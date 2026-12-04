@@ -69,6 +69,13 @@ describe("a call that has Google take another method", () => {
 		expect(judge(command)?.grave).toEqual([said(command)]);
 	});
 
+	it("is a change where the first of two overrides names a read", () => {
+		const command = `curl -H "X-HTTP-Method-Override: GET" '${project}?$httpMethod=PATCH'`;
+		const found = judge(command);
+		expect(found?.writes).toEqual([said(command)]);
+		expect(found?.grave).toEqual([]);
+	});
+
 	it.each([
 		[
 			"an override that names a read",
@@ -169,6 +176,19 @@ describe("an address curl makes of a list or a range", () => {
 		expect(judge(command)?.projects).toEqual(["acme-prod"]);
 	});
 
+	it("keeps a range's noughts as wide as its first number", () => {
+		const command = `curl -X DELETE '${projects}/1111222233[01-09]'`;
+		const found = judgeProductionCloud(command, {
+			projects: [{ id: "acme-old", number: "111122223305" }],
+		});
+		expect(found?.projects).toEqual(["acme-old"]);
+	});
+
+	it("leaves a list in a word that is no address as written", () => {
+		const read = `curl -X POST -d '{"a":1,"b":2}' ${projects}/acme-prod:getIamPolicy`;
+		expect(judge(read)).toBeNull();
+	});
+
 	it("reads a list in what stands over every project", () => {
 		const command = `curl -X DELETE '${CRM}/v3/{folders}/5'`;
 		expect(judge(command)?.projects).toEqual(EVERY);
@@ -188,6 +208,10 @@ describe("a curl call told to send a GET", () => {
 		["a form's string", `curl --get --form-string a=b ${project}`],
 		["a form, its letters run together", `curl -GF a=b ${project}`],
 		["a file to send", `curl -G -T notes.txt ${project}`],
+		[
+			"a file to send, the option in full",
+			`curl -G --upload-file notes.txt ${project}`,
+		],
 		["data, where the GET is taken back", `curl -G -d a=b --no-get ${project}`],
 	])("is a change still with %s", (_, command) => {
 		expect(judge(command)?.writes).toEqual([said(command)]);
@@ -198,6 +222,12 @@ describe("a curl call told to send a GET", () => {
 		["JSON", `curl -G --json a ${project}`],
 		["data, where the GET is said last", `curl -d a=b --no-get -G ${project}`],
 	])("is a read with %s", (_, command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	// Stated in the README: an override is looked for in each word alone.
+	it("misses an override whose name is split over two words it joins", () => {
+		const command = `curl -G --json '%24httpMe' --json 'thod=DELETE' ${project}`;
 		expect(judge(command)).toBeNull();
 	});
 

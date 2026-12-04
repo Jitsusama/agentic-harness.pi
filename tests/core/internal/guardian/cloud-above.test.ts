@@ -22,6 +22,7 @@ describe("a gcloud change over every project", () => {
 		"gcloud organizations add-iam-policy-binding 123 --member=user:a@b.c --role=roles/owner",
 		"gcloud resource-manager folders delete 5",
 		"gcloud beta resource-manager folders move 5 --organization=1",
+		"gcloud alpha resource-manager folders delete 5",
 		"gcloud access-context-manager perimeters update p --policy=1",
 		"gcloud billing accounts add-iam-policy-binding 0X0X --member=user:a@b.c --role=roles/billing.admin",
 		"gcloud billing budgets create --billing-account=0X0X --display-name=b",
@@ -132,6 +133,10 @@ describe("a gcloud change over every project", () => {
 			"gcloud billing projects link acme-dev --billing-account=0X0X",
 		],
 		[
+			"the same, the account named in full in a word of its own",
+			"gcloud billing projects link acme-dev --billing-account billingAccounts/0X0X",
+		],
+		[
 			"an organization's role, granted on a project",
 			"gcloud projects add-iam-policy-binding acme-dev --member=user:a@b.c --role=organizations/1/roles/r",
 		],
@@ -229,6 +234,10 @@ describe("a fetched change over every project", () => {
 		["a path that walks back", `curl -X DELETE ${CRM}/v3/x/../folders/5`],
 		["a name in curl's braces", `curl -X DELETE '${CRM}/v3/{folders}/5'`],
 		[
+			"a host in curl's list",
+			"curl -X POST -d @g.json 'https://{cloudidentity,example}.googleapis.com/v1/groups'",
+		],
+		[
 			"an address with no scheme",
 			"curl -X DELETE cloudresourcemanager.googleapis.com/v3/folders/5",
 		],
@@ -259,6 +268,10 @@ describe("a fetched change over every project", () => {
 		[
 			"a project's own rules",
 			"curl -X DELETE https://compute.googleapis.com/compute/v1/projects/acme-dev/global/firewallPolicies/p",
+		],
+		[
+			"rules of that name a project keeps",
+			"curl -X DELETE https://compute.googleapis.com/compute/v1/projects/acme-dev/locations/global/firewallPolicies/p",
 		],
 		[
 			"a folder a project keeps",
