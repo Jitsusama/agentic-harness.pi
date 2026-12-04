@@ -6,18 +6,25 @@
  * cloud room has no /bin/bash, so there a command's start held the
  * loop twice, once for the spawner and once for a kept call, and the
  * engine's own case that a turn starts no such child failed on every
- * room (4 December). Reading PATH takes no child and finds the file
- * `which` would: the first folder on it holding a bash this user may
- * run.
+ * room (4 December). Looking takes no child.
+ *
+ * The system's profile is looked in first, for a bash only root can
+ * change (system-program.ts): this shell is what lays a command's
+ * fence, and PATH holds folders a fenced command can write, so one
+ * planted there would run the next command's fence line unfenced.
+ * `which` took whatever PATH held first. Only where the profile has
+ * none is PATH read, for the file `which` would find: the first
+ * folder on it holding a bash this user may run.
  *
  * Only where pi would ask: a shell the settings name, or a /bin/bash
- * that is there, is pi's to take as it always has. Where PATH holds no
- * bash either, pi is left to look and to fall back to sh as it does.
+ * that is there, is pi's to take as it always has. Where neither place
+ * holds a bash, pi is left to look and to fall back to sh as it does.
  */
 
 import { accessSync, constants, statSync } from "node:fs";
-import { delimiter, isAbsolute, join } from "node:path";
+import { delimiter, isAbsolute } from "node:path";
 import { getShellConfig } from "@earendil-works/pi-coding-agent";
+import { systemProgram } from "../sandbox/system-program.ts";
 
 /** Where pi looks for bash first, on every machine but Windows. */
 const BASH = "/bin/bash";
@@ -31,6 +38,8 @@ export interface ShellLook {
 	readonly exists: (path: string) => boolean;
 	/** Whether a file is there that this user may run. */
 	readonly runnable: (path: string) => boolean;
+	/** The bash in the system's profile that only root can change, if any. */
+	readonly system: () => string | undefined;
 }
 
 const HERE: ShellLook = {
@@ -40,6 +49,7 @@ const HERE: ShellLook = {
 	runnable: (path) =>
 		allows(path, constants.X_OK) &&
 		statSync(path, { throwIfNoEntry: false })?.isFile() === true,
+	system: () => systemProgram("bash"),
 };
 
 /** Whether this user may reach `path` in the way `mode` says. */
@@ -54,19 +64,35 @@ function allows(path: string, mode: number): boolean {
 }
 
 /**
- * The bash pi would find by asking `which`, or nothing where pi finds
- * its shell without asking: on Windows, which it searches its own way,
- * where /bin/bash is there, and where PATH holds none. A folder PATH
- * names by a relative path is passed over, since the folder a command
- * runs in is no place to take a shell from.
+ * The bash to hand pi where it would ask `which` for one, or nothing
+ * where pi finds its shell without asking: on Windows, which it
+ * searches its own way, where /bin/bash is there, and where neither the
+ * system's profile nor PATH holds one. A folder PATH names by a
+ * relative path is passed over, since the folder a command runs in is
+ * no place to take a shell from, and each folder is looked in as PATH
+ * spells it, as `which` does.
  */
-export function bashOnPath(look: ShellLook = HERE): string | undefined {
+export function bashHere(look: ShellLook = HERE): string | undefined {
 	if (look.platform === "win32" || look.exists(BASH)) return undefined;
-	return (look.path() ?? "")
-		.split(delimiter)
-		.filter((folder) => isAbsolute(folder))
-		.map((folder) => join(folder, "bash"))
-		.find((bash) => look.runnable(bash));
+	return (
+		look.system() ??
+		(look.path() ?? "")
+			.split(delimiter)
+			.filter((folder) => isAbsolute(folder))
+			.map((folder) => `${folder}/bash`)
+			.find((bash) => look.runnable(bash))
+	);
+}
+
+/**
+ * The shell to name to pi: the one the settings name at `shellPath`,
+ * else the bash found here, else none, and pi looks for itself.
+ */
+export function shellPathHere(
+	shellPath?: string,
+	look: ShellLook = HERE,
+): string | undefined {
+	return shellPath || bashHere(look);
 }
 
 /**
@@ -78,5 +104,5 @@ export function shellHere(
 	shellPath?: string,
 	look: ShellLook = HERE,
 ): ReturnType<typeof getShellConfig> {
-	return getShellConfig(shellPath || bashOnPath(look));
+	return getShellConfig(shellPathHere(shellPath, look));
 }

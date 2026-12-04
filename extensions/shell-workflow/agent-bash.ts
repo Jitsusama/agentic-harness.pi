@@ -17,6 +17,7 @@ import { placedCommand } from "../../lib/internal/priority/place.ts";
 import type { Sandbox } from "../../lib/internal/sandbox/sandbox.ts";
 import { isBash, keepingStub } from "../../lib/internal/shell/kept.ts";
 import { keptApart } from "../../lib/internal/shell/kept-apart.ts";
+import { shellPathHere } from "../../lib/internal/shell/shell-here.ts";
 import {
 	type SpawnerOptions,
 	spawnedBy,
@@ -74,13 +75,14 @@ export function agentBash(
 			: session !== undefined
 				? sessionKeyOf(session)
 				: undefined;
+	// pi's own start, which a call neither kept nor taken by pi-spawner
+	// falls to, is named its shell too, so it asks no child for one.
+	const named = shellPathHere(settings.shellPath);
 	// Without pi-spawner, a kept call starts apart from pi's tracking,
 	// which a quit kills, so it outlives the pi that hands it on.
 	const spawning = spawnedBy(
 		keptApart(
-			createLocalBashOperations(
-				settings.shellPath ? { shellPath: settings.shellPath } : undefined,
-			),
+			createLocalBashOperations(named ? { shellPath: named } : undefined),
 			settings.shellPath,
 		),
 		{
