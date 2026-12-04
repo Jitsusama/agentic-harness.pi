@@ -257,14 +257,16 @@ export function movedFolders(
 	let standing: Standing | undefined =
 		here === undefined ? undefined : { folder: here };
 	// The HOME a program is given, as `HOME=/h bwrap` and `env HOME=/h`
-	// set it (round 000013 on #2779, E).
+	// set it (round 000013 on #2779, E). A word spelt so may be another's
+	// value, as flock's lock file, so the HOME it had is read beside it
+	// (round 000005 on #2779).
 	let given = home;
 	let bwrap:
 		| {
 				readonly words: readonly string[];
 				readonly ownTo: number;
 				readonly standing?: Standing;
-				readonly home?: string;
+				readonly homes: readonly (string | undefined)[];
 		  }
 		| undefined;
 	for (const [index, word] of words.entries()) {
@@ -272,12 +274,14 @@ export function movedFolders(
 		given = /^HOME=(?<to>.*)$/.exec(word)?.groups?.to ?? given;
 		if (name === "bwrap") {
 			const after = words.slice(index + 1);
-			folders.push(...bwrapFolder(after, standing, home, given));
+			const homes = [...new Set([given, home])];
+			for (const inside of homes)
+				folders.push(...bwrapFolder(after, standing, home, inside));
 			bwrap = {
 				words: after,
 				ownTo: index + 1 + bwrapWords(after).programAt,
 				...(standing ? { standing } : {}),
-				...(given === undefined ? {} : { home: given }),
+				homes,
 			};
 		}
 		if (name === "chroot")
@@ -286,15 +290,16 @@ export function movedFolders(
 			folders.push(folder);
 			// A folder a wrapper bwrap runs moves to is inside bwrap.
 			if (bwrap && index >= bwrap.ownTo)
-				folders.push(
-					...bwrapInnerFolder(
-						bwrap.words,
-						folder,
-						bwrap.standing,
-						home,
-						bwrap.home,
-					),
-				);
+				for (const inside of bwrap.homes)
+					folders.push(
+						...bwrapInnerFolder(
+							bwrap.words,
+							folder,
+							bwrap.standing,
+							home,
+							inside,
+						),
+					);
 			standing = standingAt(folder, standing, home);
 		}
 	}

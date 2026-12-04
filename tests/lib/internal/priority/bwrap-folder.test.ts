@@ -31,7 +31,7 @@ describe("where a bwrap with no --chdir runs", () => {
 		["--bind /w ~/src/x", ["/w"]],
 		["--bind /w $HOME/src/x", ["/w"]],
 		["--bind /w /home/j/src/x/", ["/w"]],
-		["--bind /w /", ["/w/home/j/src/x", "/w/home/j"]],
+		["--bind /w /", ["/w/home/j/src/x", "/w/home/j", "/w"]],
 		['--bind /w "$PWD"', ["/w"]],
 		['--bind /w "$PWD"/', ["/w"]],
 		["--bind /w ~+", ["/w"]],
@@ -120,6 +120,10 @@ describe("where a bwrap with no --chdir runs", () => {
 			runsAt("--setenv HOME /h --bind /w /home/j", TMP),
 			"the caller's HOME once bwrap sets another",
 		).toEqual([]);
+	});
+
+	it("runs at its root where neither where it stands nor HOME is there inside", () => {
+		expect(runsAt("--bind /w / --bind /e /home")).toContain("/w");
 	});
 
 	it("can't say where a relative folder outside is from a folder in doubt", () => {

@@ -158,6 +158,10 @@ const NIX_NAMING_WORLD = [
 	// World folder a redirect alone names.
 	"bwrap --dir /src --symlink src /x --bind ~/world/trees/fix/src /x/a --chdir /src/a nix build .#x",
 	"nix build .#x <~/world/trees/fix/src/in",
+	// A HOME= word that is flock's lock file, not the HOME bwrap is given,
+	// and a World tree at bwrap's root, where it falls back to running.
+	"flock HOME=/tmp bwrap --bind ~/world/trees/fix/src /home/joel --bind /tmp/empty /home/joel/src nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src / nix build .#x",
 	"bwrap --newer-than-these --bind ~/world/trees/fix/src /home/joel/src/core.nix env --chdir /tmp nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;

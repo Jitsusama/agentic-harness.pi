@@ -371,18 +371,42 @@ function runsIn(
 			},
 		];
 	const homeSet = lastValue(own, "--setenv", "HOME") ?? homeInside;
+	const homeAt =
+		homeSet === undefined
+			? undefined
+			: standingAt(homeSet, standing, home, ROOT);
 	return [
 		{ walk, at: standing, callers: true },
-		...(homeSet === undefined
+		...(homeAt === undefined ? [] : [{ walk, at: homeAt, callers: false }]),
+		// Where neither may be there inside, bwrap runs at its root (round
+		// 000005 on #2779, D).
+		...(surelyHeld(walk, standing, true) || surelyHeld(walk, homeAt)
 			? []
-			: [
-					{
-						walk,
-						at: standingAt(homeSet, standing, home, ROOT),
-						callers: false,
-					},
-				]),
+			: [{ walk, at: ROOT, callers: false }]),
 	];
+}
+
+/**
+ * Whether a mount surely makes `at`, inside, so that bwrap can go there:
+ * one read plainly, not a link, onto that very folder, since a folder
+ * below a mount is there only if it is there outside.
+ */
+function surelyHeld(
+	walk: Walk,
+	at: Standing | undefined,
+	callers = false,
+): boolean {
+	if (at === undefined || "doubt" in at) return false;
+	return walk.mounts.some((mount) => {
+		if (mount.link !== undefined) return false;
+		if (callers && CALLERS_FOLDER.test(mount.inside)) return true;
+		const inside = standingAt(mount.inside, walk.standing, walk.home, ROOT);
+		return (
+			inside !== undefined &&
+			!("doubt" in inside) &&
+			inside.folder === at.folder
+		);
+	});
 }
 
 /**
