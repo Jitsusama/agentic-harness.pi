@@ -20,6 +20,16 @@ import {
 } from "./steps.ts";
 import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
+import { wrappedProgram } from "./wrapped-program.ts";
+
+/** The programs that build World, read past any wrapper. */
+const BUILDERS: ReadonlySet<string> = new Set([
+	"nix",
+	"nix-build",
+	"nix-fast-build",
+	"nom",
+	"tec",
+]);
 
 /**
  * Tectonix's heavy verbs by program, read as the queue's TEC_BUILDS
@@ -127,7 +137,13 @@ function worldBuildWithin(
 					return [{ run: program.trim(), by: "dev" }, here] as const;
 				}
 			}
-			for (const program of programs) {
+			// The queue strips only the wrappers it names bare, and may leave a
+			// wrapper's option behind, so the step as written is read too, each
+			// past every wrapper, by path and with options of its own.
+			for (const typed of [step, ...programs]) {
+				const words = wrappedProgram(typed, BUILDERS);
+				if (words === undefined) continue;
+				const program = words.join(" ");
 				if (TEC_HEAVY.test(program)) {
 					return [{ run: program.trim(), by: "tec" }, here] as const;
 				}

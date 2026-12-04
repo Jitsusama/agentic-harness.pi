@@ -15,7 +15,8 @@ a command tells the queue through a variable its step sees
 which steps walk World's objects, by the folder each runs in
 (`world-git-walks.ts`), which build World on the person's machine
 (`world-builds.ts`) and which build a zone's dev environment, word by
-word (`dev-envs.ts`),
+word (`dev-envs.ts`), each read past the wrappers that run a later
+word (`wrapped-program.ts`),
 when a job is due to start (`due-to-start.ts`), what its waiter is
 told once it is late (`late.ts`), the folder and its
 record (`folder.ts`, `queue-record.ts`), and the shell's side of a

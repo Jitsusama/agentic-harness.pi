@@ -9,6 +9,8 @@
  * December).
  */
 
+import { nameOf, wrappedProgram } from "./wrapped-program.ts";
+
 /**
  * A flake named by where it is, a path or a reference such as
  * `github:o/r`, which builds the same wherever the shell stands.
@@ -17,36 +19,13 @@ export const NAMED_ELSEWHERE =
 	/^(?:(?:github|gitlab|sourcehut|flake|https?|git\+(?:https?|ssh)|tarball\+https?|file\+https?):|[A-Za-z][\w-]*(?:#|$)|(?:path:|git\+file:(?:\/\/)?)?(?:\/|~|\$HOME\b|\$\{HOME\}))/;
 
 /**
- * Programs that run a later word here, whatever options and words of
- * their own they take: past one, the first `dev` or `nix` is read as the
- * program run, so `/usr/bin/timeout -s KILL 600 dev up` and `env -C dir
- * dev up` count. One a wrapper's option names (`env -C /x/dev up`) is
- * refused too; that is the doubt read as a build.
+ * The programs that run a dev environment: past a wrapper, the first
+ * `dev` or `nix` is read as the program run (`wrapped-program.ts`), so
+ * `/usr/bin/timeout -s KILL 600 dev up` and `env -C dir dev up` count.
+ * One a wrapper's option names (`env -C /x/dev up`) is refused too;
+ * that is the doubt read as a build.
  */
-const WRAPPERS: ReadonlySet<string> = new Set([
-	"chrt",
-	"command",
-	"direnv",
-	"doas",
-	"env",
-	"exec",
-	"flock",
-	"ionice",
-	"jobs-broker",
-	"nice",
-	"nohup",
-	"setsid",
-	"stdbuf",
-	"sudo",
-	"systemd-run",
-	"taskset",
-	"time",
-	"timeout",
-	"unbuffer",
-]);
-
-/** Programs that run a later word on another machine. */
-const SENDS_AWAY: ReadonlySet<string> = new Set(["mosh", "nix-offload", "ssh"]);
+const DEV_PROGRAMS: ReadonlySet<string> = new Set(["dev", "nix"]);
 
 /** Nix's verbs into a dev environment. */
 const NIX_DEV_VERBS: ReadonlySet<string> = new Set([
@@ -117,9 +96,6 @@ const OPTION_WORDS: ReadonlyMap<string, number> = new Map([
 	["-u", 1],
 ]);
 
-/** A shell assignment before a program, as `FOO=1`. */
-const ASSIGNMENT = /^[A-Za-z_]\w*=/;
-
 /** A dev environment a step runs. */
 interface DevEnv {
 	/**
@@ -132,11 +108,6 @@ interface DevEnv {
 	readonly here: boolean;
 }
 
-/** A word's program name, past its folder. */
-function nameOf(word: string | undefined): string {
-	return (word ?? "").slice((word ?? "").lastIndexOf("/") + 1);
-}
-
 /** Whether a word asks only how its program is called. */
 function asksHelp(word: string): boolean {
 	return word === "--help" || word === "-h";
@@ -145,23 +116,14 @@ function asksHelp(word: string): boolean {
 /**
  * The dev environment `program` runs, or nothing: its first program,
  * past assignments and a lone `--` (what the queue leaves of `env --`),
- * or the first `dev` or `nix` past a wrapper ({@link WRAPPERS}), unless
- * a program that sends work away comes first.
+ * or the first `dev` or `nix` past a wrapper ({@link DEV_PROGRAMS}),
+ * unless a program that sends work away comes first.
  */
 export function devEnvOf(program: string): DevEnv | undefined {
-	const words = program.trim().split(/\s+/);
-	let at = words.findIndex((word) => word !== "--" && !ASSIGNMENT.test(word));
-	if (at < 0) return undefined;
-	if (WRAPPERS.has(nameOf(words[at]))) {
-		const from = at;
-		at = words.findIndex(
-			(word, index) =>
-				index > from && ["dev", "nix", ...SENDS_AWAY].includes(nameOf(word)),
-		);
-		if (at < 0 || SENDS_AWAY.has(nameOf(words[at]))) return undefined;
-	}
-	const rest = words.slice(at + 1);
-	const name = nameOf(words[at]);
+	const words = wrappedProgram(program, DEV_PROGRAMS);
+	if (words === undefined) return undefined;
+	const rest = words.slice(1);
+	const name = nameOf(words[0]);
 	if (name === "dev") return devUp(rest);
 	if (name === "nix") return nixDevEnv(rest);
 	return undefined;

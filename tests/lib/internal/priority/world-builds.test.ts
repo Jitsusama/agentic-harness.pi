@@ -23,6 +23,16 @@ const TEC_BUILDS = [
 	"cd ~/world/trees/fix/src && tec --verbose build //a:b",
 	"bash -c 'tec test //a:b'",
 	"find . -name BUILD -exec tec build {} +",
+	"/usr/bin/nice tec build //a:b",
+	"nice -n 19 tec build //a:b",
+	"ionice -c 3 tec build //a:b",
+	"nohup tec build //a:b",
+	"timeout -s KILL 600 tec build //a:b",
+	"systemd-run --user --scope tec build //a:b",
+	"jobs-broker run --quest X -- tec build //a:b",
+	"stdbuf -o L tec build //a:b",
+	"/run/current-system/sw/bin/timeout 60 tec test //a:b",
+	"env -C /tmp tec build //a:b",
 ] as const;
 
 const NIX_BUILDS = [
@@ -30,6 +40,10 @@ const NIX_BUILDS = [
 	"nix flake check",
 	"nix --option tarball-ttl 86400 build .#x",
 	"nix-build -A x",
+	"nice nix build .#x",
+	"/usr/bin/ionice -c 3 nix flake check",
+	"timeout -s KILL 600 nix build .#x",
+	"systemd-run --user --scope nix-build -A x",
 ] as const;
 
 const NIX_NAMING_WORLD = [
@@ -57,6 +71,9 @@ const LEFT_ALONE = [
 	"nix-offload there --changed",
 	"nix-offload there --run -- tec build //a:b",
 	"ssh room tec build //a:b",
+	"nice ssh room tec build //a:b",
+	"/usr/bin/timeout 600 nix-offload there --run -- tec build //a:b",
+	"nohup tec query //a/...",
 	"git log --grep 'nix build'",
 	"nix build --help",
 	"cd ~/src/mycelium && nix build .#x",
