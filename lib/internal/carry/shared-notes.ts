@@ -410,6 +410,9 @@ export async function shareNotes(opts: {
 	const scope = { kind: "quest", id: quest } as const;
 	const path = sharedNotesPath(questDir, machine);
 	const known = opts.known ?? knownSecrets();
+	// Why a note this look wrote, of a fact marked since, couldn't be
+	// taken back, while it is still in the file.
+	let owed: Shared | undefined;
 	for (let tried = 0; tried < WRITE_TRIES; tried++) {
 		const now = opts.now?.() ?? new Date();
 		const there = await readShared(path, quest, machine, now);
@@ -464,12 +467,13 @@ export async function shareNotes(opts: {
 		try {
 			wrote = writeUnlessChanged(questDir, path, textSeen(there), text);
 		} catch (error) {
-			return {
-				kind: "unwritable",
-				why: whyUnwritten(error),
-				readOnly: READ_ONLY.has(codeOf(error)),
-			};
+			if (owed === undefined) return unwritten(error);
+			owed = unwritten(error);
+			continue;
 		}
+		// Written, or written over by another session: either way the
+		// note owed back is no longer what the file holds.
+		owed = undefined;
 		// A mark changes no fact, so it is asked after by itself (the
 		// round on #2784, B). No store is asked between the marks read
 		// above and the write, so a later one shows only here.
@@ -491,11 +495,12 @@ export async function shareNotes(opts: {
 					fileText(quest, machine, now, made, late),
 				);
 			} catch (error) {
-				return {
-					kind: "unwritable",
-					why: whyUnwritten(error),
-					readOnly: READ_ONLY.has(codeOf(error)),
-				};
+				// The file's lock may be the marking session's for a
+				// moment: the note is in the file, so the tries left
+				// are spent on taking it back before this is the
+				// answer (the round on #2792, A).
+				owed = unwritten(error);
+				continue;
 			}
 		}
 		// Another session of the quest wrote meanwhile, or changed a fact
@@ -505,7 +510,16 @@ export async function shareNotes(opts: {
 			return made.outcome;
 		}
 	}
-	return { kind: "behind" };
+	return owed ?? { kind: "behind" };
+}
+
+/** What a look answers where its file couldn't be written. */
+function unwritten(error: unknown): Shared {
+	return {
+		kind: "unwritable",
+		why: whyUnwritten(error),
+		readOnly: READ_ONLY.has(codeOf(error)),
+	};
 }
 
 /** The file's text for what a look composed. */

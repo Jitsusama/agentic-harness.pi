@@ -5,6 +5,7 @@
  */
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -13,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	sharedNotesPath,
@@ -190,11 +191,14 @@ describe("a look whose store changes under it", () => {
 			text: "what another's tool said",
 		});
 		const asked = home.marked.bind(home);
-		vi.spyOn(home, "marked").mockImplementationOnce(async (ids) => {
-			const before = await asked(ids);
-			await home.hold([{ id: late.id, reason: "reads-others" }]);
-			return before;
-		});
+		const marks = vi
+			.spyOn(home, "marked")
+			.mockImplementationOnce(async (ids) => {
+				const before = await asked(ids);
+				await home.hold([{ id: late.id, reason: "reads-others" }]);
+				return before;
+			});
+		const looks = vi.spyOn(home, "active");
 
 		const shared = await shareNotes({
 			store: home,
@@ -213,6 +217,116 @@ describe("a look whose store changes under it", () => {
 		expect(
 			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
 		).not.toContain("another's tool");
+		// One look: looking again would ask each a third time (the
+		// round on #2792, B).
+		expect(marks).toHaveBeenCalledTimes(2);
+		expect(looks).toHaveBeenCalledTimes(2);
+	});
+
+	// The round on #2792, C: a late mark and a changed fact in one try,
+	// its last, end behind, and the note is taken back all the same.
+	it("leaves no note where it ends behind on a late mark and a fact kept meanwhile", async () => {
+		await home.retain({ scope: SCOPE, text: "clean" });
+		const late = await home.retain({
+			scope: SCOPE,
+			text: "what another's tool said",
+		});
+		const active = home.active.bind(home);
+		let looks = 0;
+		vi.spyOn(home, "active").mockImplementation(async (scope) => {
+			looks += 1;
+			if (looks % 2 === 0) {
+				await home.retain({ scope: SCOPE, text: `kept meanwhile ${looks}` });
+			}
+			return await active(scope);
+		});
+		const asked = home.marked.bind(home);
+		vi.spyOn(home, "marked").mockImplementation(async (ids) => {
+			const before = await asked(ids);
+			if (looks === 5 && before.length === 0) {
+				await home.hold([{ id: late.id, reason: "reads-others" }]);
+			}
+			return before;
+		});
+
+		const shared = await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		expect(shared).toEqual({ kind: "behind" });
+		const text = readFileSync(sharedNotesPath(questDir, "optimus"), "utf8");
+		expect(text).not.toContain("another's tool");
+		expect(text).not.toContain("clean");
+	});
+
+	// The same round's A: the write that takes the notes back may fail
+	// for a moment (the file's lock is another session's), and the look
+	// answered unwritable at once with the note still in the file.
+	describe("whose write taking its notes back fails", () => {
+		/** The folder the notes' file lies in, which a write must make a file in. */
+		const folder = (): string => dirname(sharedNotesPath(questDir, "optimus"));
+		afterEach(() => {
+			if (existsSync(folder())) chmodSync(folder(), 0o755);
+		});
+
+		/** A look whose first write is followed by a mark, with the folder then unwritable until `until` looks were made. */
+		async function lookWithFolderShut(until: number): Promise<{
+			shared: Awaited<ReturnType<typeof shareNotes>>;
+			late: number;
+		}> {
+			await home.retain({ scope: SCOPE, text: "clean" });
+			const late = await home.retain({
+				scope: SCOPE,
+				text: "what another's tool said",
+			});
+			const active = home.active.bind(home);
+			let looks = 0;
+			vi.spyOn(home, "active").mockImplementation(async (scope) => {
+				looks += 1;
+				if (looks === until) chmodSync(folder(), 0o755);
+				return await active(scope);
+			});
+			const asked = home.marked.bind(home);
+			let asks = 0;
+			vi.spyOn(home, "marked").mockImplementation(async (ids) => {
+				asks += 1;
+				const before = await asked(ids);
+				if (asks === 1) {
+					await home.hold([{ id: late.id, reason: "reads-others" }]);
+				}
+				if (asks === 2) chmodSync(folder(), 0o555);
+				return before;
+			});
+			const shared = await shareNotes({
+				store: home,
+				quest: QUEST,
+				questDir,
+				machine: "optimus",
+				now: () => WRITTEN,
+				known: [],
+			});
+			return { shared, late: late.id };
+		}
+
+		it("tries again with the tries it has left, and leaves no note", async () => {
+			const { shared, late } = await lookWithFolderShut(2);
+
+			expect(shared).toEqual({ kind: "held", facts: [late], reasons: [] });
+			expect(
+				readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+			).not.toContain("another's tool");
+		});
+
+		it("answers that the file can't be written once its tries are spent", async () => {
+			const { shared } = await lookWithFolderShut(99);
+
+			expect(shared).toMatchObject({ kind: "unwritable" });
+		});
 	});
 
 	// The round on #2786, A: a late mark was answered by looking again,
