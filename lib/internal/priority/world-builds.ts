@@ -11,8 +11,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { MOST_SHELLS_DEEP, programsRun, shellBodies } from "./queue.ts";
-import { markedRunSteps } from "./steps.ts";
-import { WORLD_FOLDER } from "./world-git-walks.ts";
+import { markedRunSteps, throughSubshells } from "./steps.ts";
+import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
 
 /**
@@ -39,8 +39,15 @@ const NAMES_WORLD = new RegExp(
 	String.raw`(?:^|[\s:='"(])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
 );
 
-/** A step that is a `cd`, with the folder it names, if it names one. */
-const CD = /^\s*cd(?:\s+(?<to>\S+))?\s*$/;
+/**
+ * A step that is a `cd` or a `pushd`, past a subshell's or a group's
+ * opening and an option, with the folder it names, if it names one. Its
+ * redirects are taken away first ({@link REDIRECTS}).
+ */
+const CD = /^\s*(?:cd|pushd)(?:\s+-[LPe@]+)*(?:\s+(?<to>[^\s;&|)]+))?[\s)}]*$/;
+
+/** A step's redirects, as `>/dev/null` and `2>&1`, which move nothing. */
+const REDIRECTS = /\s+\d*(?:>>?|<|>&|<&)\s*(?:&?\d+|\S+)/g;
 
 /** A word's quotes, which the shell takes away. */
 const QUOTES = /^(['"])(?<within>.*)\1$/;
@@ -84,30 +91,39 @@ function worldBuildWithin(
 	// Where each step runs, followed from step to step as each `cd`
 	// moves it, so a build after a `cd` out of World is left alone and one
 	// after a `cd` into it is not, wherever the session stands.
-	let here = where.cwd ?? where.home;
-	for (const { step } of markedRunSteps(command)) {
-		const cd = CD.exec(step);
-		if (cd !== null) {
-			here = movedTo(here, cd.groups?.to, where.home);
-			continue;
-		}
-		const inWorldHere = inWorld(here);
-		// Sent elsewhere by its words, and so never among the programs run
-		// here, yet it builds here after all.
-		if (BUILDS_HERE_AFTER_ALL.test(step) && (inWorldHere || namesWorld(step))) {
-			return { run: step.trim(), by: "nix" };
-		}
-		for (const program of programsRun(step)) {
-			if (TEC_HEAVY.test(program)) return { run: program.trim(), by: "tec" };
-			const builds = NIX_BUILDS.test(program) || NIX_FAST_BUILD.test(program);
+	// A subshell's cd moves only the steps within it.
+	const found = throughSubshells(
+		markedRunSteps(command),
+		where.cwd ?? where.home,
+		({ step }, here) => {
+			const moved = cdTo(step, here, where.home);
+			if (moved !== undefined) return [undefined, moved] as const;
+			const inWorldHere = inWorld(here);
+			// Sent elsewhere by its words, and so never among the programs run
+			// here, yet it builds here after all.
 			if (
-				builds &&
-				((inWorldHere && buildsHere(program)) || namesWorld(program))
+				BUILDS_HERE_AFTER_ALL.test(step) &&
+				(inWorldHere || namesWorld(step))
 			) {
-				return { run: program.trim(), by: "nix" };
+				return [{ run: step.trim(), by: "nix" }, here] as const;
 			}
-		}
-	}
+			for (const program of programsRun(step)) {
+				if (TEC_HEAVY.test(program)) {
+					return [{ run: program.trim(), by: "tec" }, here] as const;
+				}
+				const builds = NIX_BUILDS.test(program) || NIX_FAST_BUILD.test(program);
+				if (
+					builds &&
+					((inWorldHere && buildsHere(program)) || namesWorld(program))
+				) {
+					return [{ run: program.trim(), by: "nix" }, here] as const;
+				}
+			}
+			return [undefined, here] as const;
+		},
+	).find((build): build is WorldBuild => build !== undefined);
+	if (found !== undefined) return found;
+	const here = standingAfter(command, where);
 	if (depth >= MOST_SHELLS_DEEP) return undefined;
 	// A step's quotes are blanked, so each shell's body is found in the
 	// whole command, and run where the steps before it left the shell.
@@ -126,7 +142,8 @@ function worldBuildWithin(
  * A flake named by where it is, a path or a reference such as
  * `github:o/r`, which builds the same wherever the shell stands.
  */
-const NAMED_ELSEWHERE = /^(?:[a-z][\w+-]*:|\/|~|\$HOME|\$\{HOME\})/;
+const NAMED_ELSEWHERE =
+	/^(?:(?:github|gitlab|sourcehut|flake|https?|git\+(?:https?|ssh)|tarball\+https?|file\+https?):|[A-Za-z][\w-]*(?:#|$)|(?:path:|git\+file:(?:\/\/)?)?(?:\/|~|\$HOME\b|\$\{HOME\}))/;
 
 /**
  * Whether a Nix build builds the flake where the shell stands: naming
@@ -148,12 +165,27 @@ function buildsHere(program: string): boolean {
 
 /** Where a shell stands once the steps of `before` have run. */
 function standingAfter(before: string, where: Where): string {
-	let here = where.cwd ?? where.home;
-	for (const { step } of markedRunSteps(before)) {
-		const cd = CD.exec(step);
-		if (cd !== null) here = movedTo(here, cd.groups?.to, where.home);
+	const start = where.cwd ?? where.home;
+	const stands = throughSubshells(
+		markedRunSteps(before),
+		start,
+		({ step }, here) => {
+			const moved = cdTo(step, here, where.home) ?? here;
+			return [moved, moved] as const;
+		},
+	);
+	return stands.at(-1) ?? start;
+}
+
+/** Where a `cd` step leaves a shell standing at `here`, or nothing for any other step. */
+function cdTo(step: string, here: string, home: string): string | undefined {
+	// The step itself, or the program it runs, as `X=$(cd dir` runs a cd.
+	for (const said of [step, ...programsRun(step)]) {
+		const bare = said.replace(REDIRECTS, "").trim().replace(OPENING, "");
+		const cd = CD.exec(bare);
+		if (cd !== null) return movedTo(here, cd.groups?.to, home);
 	}
-	return here;
+	return undefined;
 }
 
 /**
