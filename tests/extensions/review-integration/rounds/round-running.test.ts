@@ -23,15 +23,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	claimRosterStart,
-	LEAST_FREE_FOR_ANOTHER_PERCENT,
+	keptForYoung,
 	LOADED_AFTER_MS,
 	ROUND_TAKES_BYTES,
 	RUNNING_LOOK_BACK_MS,
 	type RunningRound,
 	rosterRoundsRunning,
-	roundsHeld,
-	roundTakesPercent,
-	runningSaid,
 	SETTLED_AFTER_MS,
 	STARTS_CLAIMED,
 } from "../../../../extensions/review-integration/round-running.ts";
@@ -305,9 +302,6 @@ describe("whether a roster round still runs here", () => {
 			reviewersRunning: 0,
 			runningMs: 10_000,
 		});
-		expect(round === undefined ? "" : runningSaid(round)).toContain(
-			"its reviewers are still being handed out",
-		);
 	});
 });
 
@@ -349,9 +343,7 @@ describe("a start claimed before its round's folder", () => {
 		);
 
 		const running = await rosterRoundsRunning(root, SUPERVISOR_LIVES, now);
-		const held = await roundsHeld(running, 5, async () => 70, 20);
-
-		expect(held?.by).toBe("young");
+		expect(keptForYoung(running)?.gib).toBe(ROUND_TAKES_BYTES / 1024 ** 3);
 	});
 
 	// Round -000020's F9: nothing joined a Linux claim to the next start's
@@ -364,8 +356,6 @@ describe("a start claimed before its round's folder", () => {
 			"linux",
 			undefined,
 			() => rosterRoundsRunning(root, SUPERVISOR_LIVES, now),
-			undefined,
-			undefined,
 			async (keeps) => {
 				kept.push(keeps);
 				return undefined;
@@ -519,122 +509,34 @@ describe("a start claimed before its round's folder", () => {
 	});
 });
 
-describe("what a start waiting on a running round says", () => {
-	it("names the round and how many of its reviewers still run", () => {
-		expect(runningSaid({ runId: "council-x", reviewersRunning: 3 })).toBe(
-			"council-x still runs on this Mac (3 of its reviewers are still running), and a Mac starts one roster round at a time",
-		);
-		expect(runningSaid({ runId: "council-x", reviewersRunning: 1 })).toContain(
-			"1 of its reviewers is still running",
-		);
-	});
-
-	it("says how long the round has run, so a wedged one shows as one", () => {
-		expect(
-			runningSaid({
-				runId: "council-x",
-				reviewersRunning: 2,
-				runningMs: 95 * 60_000 + 30_000,
-			}),
-		).toContain("2 of its reviewers are still running, 95 minutes in");
-	});
-});
-
 /** A round `minutes` in, two of its reviewers still running. */
 function runningFor(minutes: number, runId = "council-x"): RunningRound {
 	return { runId, reviewersRunning: 2, runningMs: minutes * 60_000 };
 }
 
-/** A free reading of `percent`, counting how often it was asked. */
-function reads(percent: number | undefined) {
-	const read = {
-		asked: 0,
-		free: async () => {
-			read.asked += 1;
-			return percent;
-		},
-	};
-	return read;
-}
-
-// 1OGSE7 (ccebba79): a round takes 3 to 4 GB, the work Mac reads 95%
-// free, and a line of 70 rounds one at a time ends near 10:05.
-describe("whether a Mac starts a round beside those running", () => {
-	it("starts with none running, reading no free memory, as the Mac's own bar judges it", async () => {
-		const read = reads(10);
-
-		expect(await roundsHeld([], 1, read.free)).toBeUndefined();
-		expect(read.asked).toBe(0);
+// A reading taken beside a round just started leaves out what its
+// reviewers are about to take, so that much is kept back from it.
+describe("what a reading keeps back for rounds not yet settled", () => {
+	it("keeps back nothing with none running, or every round settled", () => {
+		expect(keptForYoung([])).toBeUndefined();
+		expect(keptForYoung([runningFor(5), runningFor(40)])).toBeUndefined();
 	});
 
-	it("holds at one at a time while one runs, saying so as it always has", async () => {
-		const read = reads(95);
-		const round = runningFor(30);
-
-		expect(await roundsHeld([round], 1, read.free)).toEqual({
-			by: "count",
-			said: runningSaid(round),
-		});
-		expect(read.asked, "a count reached needs no reading").toBe(0);
-	});
-
-	it("starts a second at two at once beside one 5 minutes in, with 70% free", async () => {
-		expect(
-			await roundsHeld([runningFor(5)], 2, reads(70).free),
-		).toBeUndefined();
-	});
-
-	it("holds a second at two at once while two run, naming both", async () => {
-		const held = await roundsHeld(
-			[runningFor(10, "council-b"), runningFor(40, "council-a")],
-			2,
-			reads(95).free,
-		);
-
-		expect(held?.by).toBe("count");
-		expect(held?.said).toBe(
-			"2 roster rounds still run on this Mac (council-b, 10 minutes in; council-a, 40 minutes in), and it starts at most 2 at a time",
-		);
-	});
-
-	// 26 November: a start beside a round whose reviewers had yet to load
-	// read memory they were about to take. 27 November 12:43: a round
-	// waited two hours to start on a roomy Mac, since every start beside
-	// another waited until it was 3 minutes in, however much was free.
-	it("starts a second beside a round only 1 minute in on a roomy Mac, keeping back what its reviewers will take", async () => {
-		const read = reads(95);
-
-		expect(await roundsHeld([runningFor(1)], 2, read.free, 9)).toBeUndefined();
-		expect(
-			read.asked,
-			"the reading judges it, less the young round's share",
-		).toBe(1);
-	});
-
-	it("holds a second beside a round 1 minute in where its share would leave too little free", async () => {
-		const held = await roundsHeld([runningFor(1)], 2, reads(68).free, 9);
-
-		expect(held).toEqual({
-			by: "young",
-			said: "council-x has run 1 minute on this Mac, so its reviewers may not have loaded; this Mac reads 68% free, 59% once 9% is kept back for it, and another round starts beside 1 running only at 60% free or more",
-		});
-	});
-
-	it("keeps back a share for every round under 3 minutes in, not just the newest", async () => {
+	it("keeps back 4 GiB for every round under 3 minutes in, naming them", () => {
 		const young = [runningFor(2, "council-c"), runningFor(1, "council-b")];
-		const rounds = [...young, runningFor(40, "council-a")];
 
-		expect(await roundsHeld(rounds, 5, reads(78).free, 9)).toBeUndefined();
-		const held = await roundsHeld(rounds, 5, reads(77).free, 9);
-		expect(held?.by).toBe("young");
-		expect(held?.said).toContain(
-			"council-c and council-b have run under 3 minutes",
-		);
-		expect(held?.said).toContain("59% once 18% is kept back for them");
-		expect(SETTLED_AFTER_MS).toBe(3 * 60_000);
+		expect(keptForYoung([...young, runningFor(40, "council-a")])).toEqual({
+			gib: 8,
+			for: "2 rounds whose reviewers may not have loaded (council-c, council-b)",
+		});
+		expect(keptForYoung([runningFor(1)])).toEqual({
+			gib: 4,
+			for: "council-x, whose reviewers may not have loaded",
+		});
+		expect(ROUND_TAKES_BYTES).toBe(4 * 1024 ** 3);
 	});
 
-	it("keeps back no share for a round exactly 3 minutes in, and does a millisecond short", async () => {
+	it("keeps back nothing for a round exactly 3 minutes in, and does a millisecond short", () => {
 		const settled = {
 			runId: "council-x",
 			reviewersRunning: 2,
@@ -642,72 +544,23 @@ describe("whether a Mac starts a round beside those running", () => {
 		};
 		const short = { ...settled, runningMs: SETTLED_AFTER_MS - 1 };
 
-		expect(await roundsHeld([settled], 2, reads(65).free, 9)).toBeUndefined();
-		expect((await roundsHeld([short], 2, reads(65).free, 9))?.by).toBe("young");
+		expect(keptForYoung([settled])).toBeUndefined();
+		expect(keptForYoung([short])?.gib).toBe(4);
+		expect(SETTLED_AFTER_MS).toBe(3 * 60_000);
 	});
 
-	it("keeps back no share once each reviewer's process has run a minute, and does a millisecond short", async () => {
-		const loaded = {
-			...runningFor(1),
-			reviewersUpMs: LOADED_AFTER_MS,
-		};
+	it("keeps back nothing once each reviewer's process has run a minute, and does a millisecond short", () => {
+		const loaded = { ...runningFor(1), reviewersUpMs: LOADED_AFTER_MS };
 		const short = { ...loaded, reviewersUpMs: LOADED_AFTER_MS - 1 };
 
-		expect(await roundsHeld([loaded], 2, reads(65).free, 9)).toBeUndefined();
-		expect((await roundsHeld([short], 2, reads(65).free, 9))?.by).toBe("young");
+		expect(keptForYoung([loaded])).toBeUndefined();
+		expect(keptForYoung([short])?.gib).toBe(4);
 		expect(LOADED_AFTER_MS).toBe(60_000);
 	});
 
-	it("keeps back a share for a round whose age is unknown, as young", async () => {
-		const held = await roundsHeld(
-			[{ runId: "council-x", reviewersRunning: 2 }],
-			2,
-			reads(65).free,
-			9,
-		);
-
-		expect(held?.by).toBe("young");
-	});
-
-	it("holds a second beside a young round while the free memory can't be read", async () => {
-		const held = await roundsHeld([runningFor(1)], 2, reads(undefined).free, 9);
-
-		expect(held?.by).toBe("free");
-	});
-
-	it("holds a second with 50% free, under the bar for another", async () => {
-		const held = await roundsHeld([runningFor(5)], 2, reads(50).free);
-
-		expect(held).toEqual({
-			by: "free",
-			said: "this Mac reads 50% free, and another round starts beside 1 running only at 60% free or more",
-		});
-		expect(LEAST_FREE_FOR_ANOTHER_PERCENT).toBe(60);
-	});
-
-	it("starts a second at exactly 60% free", async () => {
+	it("keeps back a share for a round whose age is unknown, as young", () => {
 		expect(
-			await roundsHeld([runningFor(5)], 2, reads(60).free),
-		).toBeUndefined();
-	});
-
-	it("holds a second while the free memory can't be read", async () => {
-		const held = await roundsHeld([runningFor(5)], 2, reads(undefined).free);
-
-		expect(held?.by).toBe("free");
-		expect(held?.said).toContain("can't be read");
-	});
-});
-
-// 1OGSE7 (ccebba79): a round takes 3 to 4 GB.
-describe("the share of a Mac's memory a round's reviewers take", () => {
-	it("is a round's 4 GiB of the Mac's memory, rounded up", () => {
-		expect(ROUND_TAKES_BYTES).toBe(4 * 1024 ** 3);
-		expect(roundTakesPercent(48 * 1024 ** 3)).toBe(9);
-		expect(roundTakesPercent(16 * 1024 ** 3)).toBe(25);
-	});
-
-	it("is the whole of a machine whose memory can't be read, so a young round holds", () => {
-		expect(roundTakesPercent(0)).toBe(100);
+			keptForYoung([{ runId: "council-x", reviewersRunning: 2 }])?.gib,
+		).toBe(4);
 	});
 });

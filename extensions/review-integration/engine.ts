@@ -130,9 +130,9 @@ export function rememberBus(bus: EventBus): void {
  * asked for it, for work that outlives the call that started it.
  *
  * Pi refuses every `emit` and `on` on a bus whose load a reload or a
- * session switch replaced, with its stale-context error. A round waits
- * in the machine's line for up to two hours, and an install moves every
- * session's load in that time, so a round started with the bus its call
+ * session switch replaced, with its stale-context error. A round waited
+ * in the machine's line for up to two hours, and still runs for many
+ * minutes, and an install moves every session's load in that time, so a round started with the bus its call
  * was given threw as it went to say it was running (1HE06W's rounds on
  * 25 November). The standing is the conversation's own, which every load
  * shares, so it is read at each use rather than once. Until any load
@@ -246,8 +246,9 @@ export function findingDir(): string {
 }
 
 /**
- * Where older installs keep the machine's last council slot; the line
- * every session waits in under one lock is kept beside it.
+ * Where older installs keep the machine's last council slot; the
+ * record of starts every session writes under one lock is kept beside
+ * it.
  */
 export function councilStartsPath(): string {
 	return join(stateDir("review"), "council-starts", "last.json");
