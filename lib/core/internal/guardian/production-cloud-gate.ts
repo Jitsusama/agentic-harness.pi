@@ -195,6 +195,15 @@ const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
 	podman: new Set(["-q", "--quiet", "-a", "--all"]),
 };
 
+/**
+ * Whether `flag` is one this gate knows `program` to take no value
+ * with, so a caller can tell an option whose next word is its own from
+ * one that may take it (lib/internal/secrets).
+ */
+export function takesNoValue(program: string, flag: string): boolean {
+	return BARE_FLAGS[program]?.has(flag) ?? false;
+}
+
 /** What the gate found in a command that reaches production. */
 export interface ProductionFindings {
 	/** The command as it was given. */

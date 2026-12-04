@@ -21,14 +21,16 @@
  *
  * Until 4 December each of those was sought as the command wrote it,
  * and none read through what a shell would build as it runs, so each
- * round of review found a name spelled another way. Now a command that
- * names a shell may have it fill in the secret's own variable and
- * nothing else, and a cloud program the guard reads a call of must be
- * the command's one call (room-ask-plain.ts): then what the guard read
- * is what runs, with nothing before it to set a home, a path or a
+ * round of review found a name spelled another way. Now no word of an
+ * ask holds more for a shell to fill in than the secret's own
+ * variable, a shell is only the command itself handed one plain
+ * command, and a cloud program the guard reads a call of must be the
+ * command's one call (room-ask-plain.ts): then what the guard read is
+ * what runs, with nothing before it to set a home, a path or a
  * variable for it. An option of a program that takes a verb must hold
- * its own value or stand before no plain word, since the guard takes
- * the word after an option for its value and the verb after that.
+ * its own value, be one the guard knows to take none, or end the
+ * call, since the guard takes the word after an option for its value
+ * and the program may take another.
  * What stays unread is another program's own text and what a file
  * holds: Joel's line shows the whole command.
  */
@@ -41,9 +43,10 @@ import {
 	cloudProgramsRun,
 	judgeProductionCloud,
 	type ProductionProject,
+	takesNoValue,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
-import { isReadPast, shellFills, standsAlone } from "./room-ask-plain.ts";
+import { isReadPast, shellUnread, standsAlone } from "./room-ask-plain.ts";
 
 /**
  * Tools that change a cloud or move images. An ask from another machine
@@ -389,8 +392,8 @@ interface Fetches {
 	readonly makes?: RegExp;
 	/** Long options that name a program for it to run. */
 	readonly runs?: readonly string[];
-	/** What a file of its options is named, in lower case. */
-	readonly named: readonly string[];
+	/** What a file of its options is named, beyond those any of them reads. */
+	readonly named?: readonly string[];
 	/**
 	 * The long options the guard reads by name, and those above: one of
 	 * these cut short is still the option to the program, and nothing to
@@ -419,7 +422,6 @@ const FETCHES: Readonly<Record<string, Fetches>> = {
 		file: /^-[A-Za-z0-9#:]*K/,
 		files: ["config"],
 		made: /^(variable$|expand-)/,
-		named: ["curlrc"],
 		whole: [
 			"config",
 			"variable",
@@ -436,7 +438,6 @@ const FETCHES: Readonly<Record<string, Fetches>> = {
 		made: /^execute$/,
 		makes: /^-[^-aABDIilOoPQRTtUwXe]*e/,
 		runs: ["use-askpass"],
-		named: ["wgetrc", "wget2rc"],
 		whole: [
 			"config",
 			"execute",
@@ -452,6 +453,18 @@ const FETCHES: Readonly<Record<string, Fetches>> = {
 	http: HTTPIE,
 	https: HTTPIE,
 };
+
+/**
+ * The files those programs take their options from, whichever of them
+ * a call is of: one may write the file another reads (the round on
+ * #2743, I).
+ */
+const SETTINGS_FILES: readonly string[] = [
+	"curlrc",
+	"wgetrc",
+	"wget2rc",
+	"httpie/config.json",
+];
 
 /**
  * Why what a program that fetches would do can't be read from its
@@ -480,8 +493,9 @@ function fetchUnread(argv: readonly string[]): string | undefined {
 				.map((each) => each.char)
 				.join(""),
 		);
-		if (fetches.named.some((name) => plain.some((w) => w.includes(name)))) {
-			return `its command names a file ${call.program} takes its options from`;
+		const named = [...SETTINGS_FILES, ...(fetches.named ?? [])];
+		if (named.some((name) => plain.some((w) => w.includes(name)))) {
+			return "its command names a file a program that fetches takes its options from";
 		}
 		for (const word of call.words) {
 			const long = /^--([^=]+)/.exec(word)?.[1];
@@ -519,20 +533,25 @@ function fetchUnread(argv: readonly string[]): string | undefined {
 const READS_OWN_OPTIONS: ReadonlySet<string> = new Set(["curl", "wget"]);
 
 /**
- * Whether a call writes an option apart from a plain word after it.
+ * Whether a call writes an option that may take the word after it.
  * The guard takes the word after an option it doesn't know for the
  * option's value, so `kubectl --disable-compression run logs` read as
  * `kubectl logs`, and `http --check-status DELETE` as a GET (the round
- * on #2741, B). Written `--name=value`, or before another option or
- * the call's end, an option takes nothing the guard might misread.
+ * on #2741, B). Where the next word is an option the guard takes
+ * neither, and kubectl, helm and docker take it all the same, so
+ * `--namespace --context=other` named a context to the guard and a
+ * namespace to kubectl, which went on to this machine's own (the round
+ * on #2743, F). Written `--name=value`, as one the guard knows to take
+ * no value, or as the call's last word, an option takes nothing the
+ * guard reads otherwise.
  */
 function optionApart(call: CloudCallFound): boolean {
 	if (READS_OWN_OPTIONS.has(call.program)) return false;
+	const last = call.words.length - 1;
 	for (const [at, word] of call.words.entries()) {
 		if (word === "--") return false;
 		if (!word.startsWith("-") || word === "-" || word.includes("=")) continue;
-		const next = call.words[at + 1];
-		if (next !== undefined && !next.startsWith("-")) return true;
+		if (at < last && !takesNoValue(call.program, word)) return true;
 	}
 	return false;
 }
@@ -544,9 +563,11 @@ function optionApart(call: CloudCallFound): boolean {
  * here, and any change it finds to a production project refuses the
  * ask, grave or not. What it would let by is refused as well, since
  * the guard is silent on what it can't read: a cloud tool named where
- * it found no call of it, a shell told to fill in more than `given`,
- * the secret's own variable, a cloud program's call that isn't the
- * command's one call or writes an option apart from its value, a
+ * it found no call of it, a word holding more for a shell to fill in
+ * than `given`, the secret's own variable, a shell run as anything but
+ * the command itself with one plain command, a cloud program's call
+ * that isn't the command's one call or writes an option that may take
+ * the word after it, a
  * program that fetches told what to do where the guard doesn't read
  * it, a production project named past quotes, backslashes or capitals,
  * wherever else it is named plainly (the round on #2730, E), and one
@@ -572,8 +593,8 @@ export function reachesProduction(
 	if (judgeProductionCloud(command, judged)) {
 		return "its command would change a production project";
 	}
-	const filled = shellFills(argv, given);
-	if (filled) return `${filled}, so what it would do can't be read`;
+	const shell = shellUnread(argv, given);
+	if (shell) return `${shell}, so what it would do can't be read`;
 	const calls = cloudCallsFound(command);
 	const [call] = calls;
 	if (call) {

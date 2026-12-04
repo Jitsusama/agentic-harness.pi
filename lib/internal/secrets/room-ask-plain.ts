@@ -1,28 +1,43 @@
 /**
- * What a shell may fill in, in the command of a secret ask from another
+ * What a shell may make of the command of a secret ask from another
  * machine, and the one shape a cloud program's call may take there
  * (room-ask-production.ts).
  *
  * Joel is shown the command and says yes or no to it, and the
  * production-cloud guard reads it for what it would change, so what is
  * read has to be what runs. A shell builds words as it runs: from a
- * command's output, a variable, an escape. Each round of review found
- * another spelling of a name the refusals sought as written
- * (`H$(:)OME`, `$'PATH'`, `g${x}cloud`), and a list of spellings has
- * no end. So since 4 December nothing is sought: a command that names
- * a shell may have it fill in the secret's own variable and nothing
- * else, which is all an ask needs a shell for, and a cloud program the
- * guard reads a call of must be the command's one call, given alone
- * or as `sh -c` of that one line. Then no word of the call is built,
- * nothing runs before it to change where it looks for its settings or
- * what its name means, and what the guard read is what runs (the round
- * on #2741, A and C).
+ * command's output, a variable, an escape, a pattern, a list in
+ * braces. Each round of review found another spelling of a name the
+ * refusals sought as written (`H$(:)OME`, `$'PATH'`, `gclou?`), and a
+ * list of spellings has no end. So since 4 December nothing is sought,
+ * and a shell's text is read only where it can be read whole:
+ *
+ * - No word of an ask holds a backtick, or a `$` that isn't a read of
+ *   the secret's own variable, whoever would hand the word to a shell,
+ *   and that read stands beside no letter or digit, which an item
+ *   with nothing in it would join into a name.
+ * - A shell is the command itself, as `sh -c` of one plain command:
+ *   words, quoted text and the secret in double quotes, with no
+ *   operator, redirection, pattern, list, variable set or word the
+ *   shell keeps for itself (`eval`, `exec`, `trap`). Then each word
+ *   that runs is the word written. A shell named anywhere else, a
+ *   program that runs its words as a script (`watch`, `ssh`,
+ *   `script`: the guard's own list) and `env`, which sets and splits
+ *   what follows it, refuse the ask.
+ * - A cloud program the guard reads a call of is the command's one
+ *   call: its first word, or that one plain command's.
+ *
+ * So no word of a call is built, and nothing runs before it to change
+ * where it looks for its settings or what its name means (the rounds
+ * on #2741 and #2743).
  *
  * What stays unread is another program's own text (a script for
- * python, a file the command runs), which Joel's line shows whole, and
- * what this machine already holds: Joel's own settings files, and one
- * an earlier ask he let through wrote.
+ * python, git's settings, a file the command runs), which Joel's line
+ * shows whole, and what this machine already holds: Joel's own
+ * settings files, and one an earlier ask he let through wrote.
  */
+
+import { runsItsWords } from "../../core/internal/guardian/cloud-shell.ts";
 
 /** A quote, backtick or backslash, which a shell reads past. */
 const READ_PAST = /['"`\\]/;
@@ -33,13 +48,7 @@ export function isReadPast(chars: readonly string[], at: number): boolean {
 	return READ_PAST.test(char) || (char === "\n" && chars[at - 1] === "\\");
 }
 
-/** A word as a shell reads it past those, its capitals kept. */
-function unquoted(text: string): string {
-	const chars = [...text];
-	return chars.filter((_, at) => !isReadPast(chars, at)).join("");
-}
-
-/** The shells whose words are read here: the plain part of each reads alike. */
+/** The shells whose one plain command is read here: each reads it alike. */
 const READ_SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "dash"]);
 
 /** Other shells, each with ways of its own to build a word. */
@@ -50,6 +59,7 @@ const OTHER_SHELLS: ReadonlySet<string> = new Set([
 	"yash",
 	"ash",
 	"busybox",
+	"toybox",
 	"fish",
 	"csh",
 	"tcsh",
@@ -61,16 +71,103 @@ const OTHER_SHELLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The shells a command's words name, wherever one stands: as a word of
- * its own, at a path's end, or inside a word another program splits
- * (`env -S 'sh -c ...'`).
+ * The words sh, bash and dash keep for themselves, from their manuals:
+ * a command that starts with one runs no program by that name, and
+ * several read their words again as a script or run them as a command
+ * (`eval`, `trap`, `source`, `exec`, `command`, `time`). None is
+ * needed to hand a secret to one program, so none is judged apart.
  */
-function shellsNamed(argv: readonly string[]): string[] {
-	return argv
-		.flatMap((word) => unquoted(word).split(/\s+/))
-		.map((part) => part.slice(part.lastIndexOf("/") + 1))
-		.filter((name) => READ_SHELLS.has(name) || OTHER_SHELLS.has(name));
-}
+const SHELLS_OWN: ReadonlySet<string> = new Set([
+	".",
+	":",
+	"[",
+	"[[",
+	"alias",
+	"bg",
+	"bind",
+	"break",
+	"builtin",
+	"caller",
+	"case",
+	"cd",
+	"chdir",
+	"command",
+	"compgen",
+	"complete",
+	"compopt",
+	"continue",
+	"coproc",
+	"declare",
+	"dirs",
+	"disown",
+	"do",
+	"done",
+	"echo",
+	"elif",
+	"else",
+	"enable",
+	"esac",
+	"eval",
+	"exec",
+	"exit",
+	"export",
+	"false",
+	"fc",
+	"fg",
+	"fi",
+	"for",
+	"function",
+	"getopts",
+	"hash",
+	"help",
+	"history",
+	"if",
+	"jobs",
+	"kill",
+	"let",
+	"local",
+	"logout",
+	"mapfile",
+	"popd",
+	"printf",
+	"pushd",
+	"pwd",
+	"read",
+	"readarray",
+	"readonly",
+	"return",
+	"select",
+	"set",
+	"shift",
+	"shopt",
+	"source",
+	"suspend",
+	"test",
+	"then",
+	"time",
+	"times",
+	"trap",
+	"true",
+	"type",
+	"typeset",
+	"ulimit",
+	"umask",
+	"unalias",
+	"unset",
+	"until",
+	"wait",
+	"while",
+]);
+
+/** A letter, digit or underscore: what two parts of a name meet at. */
+const OF_A_NAME = /[A-Za-z0-9_]/;
+
+/** A word that sets a variable for the command after it. */
+const SETS_A_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/** Why a shell's line isn't read, where it is anything but one plain command. */
+const NOT_PLAIN =
+	"its command runs a shell as anything but sh -c of one plain command";
 
 /**
  * How many characters the `$` at `at` reads as, where it is a read of
@@ -95,64 +192,70 @@ function secretRead(
 	return next === undefined || /\s/.test(next) ? 1 : undefined;
 }
 
-/**
- * Whether `text` holds anything a shell would fill in but the secret:
- * a backtick, or a `$` that isn't a read of `given`. Quotes shelter
- * nothing here: a word a shell reads as written may be a script for
- * the next (`eval`, `env -S`, a shell inside a shell), which reads it
- * again.
- */
-function fillsMore(text: string, given: string): boolean {
-	if (text.includes("`")) return true;
+/** Where each `$` of `text` stands. */
+function dollars(text: string): number[] {
+	const found: number[] = [];
 	let at = text.indexOf("$");
-	for (; at !== -1; at = text.indexOf("$", at + 1)) {
-		if (secretRead(text, at, given) === undefined) return true;
-	}
-	return false;
+	for (; at !== -1; at = text.indexOf("$", at + 1)) found.push(at);
+	return found;
 }
 
 /**
- * Why what a shell would make of the command's words can't be read
- * from them, or nothing where it can, or where the words name no
- * shell and so are each what they say. Every word is held to it, since
- * which of them a shell is handed is the other programs' to say. The
- * secret's own read may not stand between two parts of a name either:
- * an item with nothing in it would join them.
+ * Whether `text` holds anything a shell would fill in but the secret:
+ * a backtick, or a `$` that isn't a read of `given`. Quotes shelter
+ * nothing here, and neither does a command that names no shell: a
+ * word may be a script for whatever it is handed to (`eval`, `watch`,
+ * git's alias), which reads it again.
  */
-export function shellFills(
-	argv: readonly string[],
-	given: string,
-): string | undefined {
-	const shells = shellsNamed(argv);
-	if (shells.length === 0) return undefined;
-	const other = shells.find((name) => !READ_SHELLS.has(name));
-	if (other) {
-		return `its command runs ${other}, a shell whose words aren't read here`;
-	}
-	if (argv.some((word) => fillsMore(word, given))) {
-		return `its command has a shell fill in more than $${given}`;
-	}
-	const joins = new RegExp(
-		`[A-Za-z0-9_-]\\$(\\{${given}\\}[A-Za-z0-9_-]|${given}-)`,
+function fillsMore(text: string, given: string): boolean {
+	return (
+		text.includes("`") ||
+		dollars(text).some((at) => secretRead(text, at, given) === undefined)
 	);
-	if (argv.some((word) => joins.test(unquoted(word)))) {
-		return `its command joins two parts of a word with $${given}`;
-	}
-	return undefined;
+}
+
+/**
+ * Whether `text` reads the secret beside a letter or a digit, quotes
+ * and backslashes read past: an item with nothing in it would
+ * leave the two sides one word (`pro"$SECRET"d-project`), and one side
+ * alone a name (`$SECRET''gcloud`) (the round on #2743, B).
+ */
+function joinsAName(text: string, given: string): boolean {
+	const chars = text.split("");
+	const beside = (from: number, step: number): string => {
+		let at = from;
+		while (isReadPast(chars, at)) at += step;
+		return chars[at] ?? "";
+	};
+	return dollars(text).some((at) => {
+		const read = secretRead(text, at, given) ?? 1;
+		return (
+			read > 1 &&
+			(OF_A_NAME.test(beside(at - 1, -1)) ||
+				OF_A_NAME.test(beside(at + read, 1)))
+		);
+	});
 }
 
 /** A character a shell reads as itself outside quotes, with no meaning of its own. */
 const PLAIN = /[A-Za-z0-9_@%+=:,./-]/;
 
+/** A line as it is read: its words, or why it isn't one plain command. */
+type Line = { readonly words: readonly string[] } | { readonly why: string };
+
 /**
  * The words of `script` where it is one plain line: words of plain
  * characters, single-quoted text, double-quoted text and reads of
- * `given`, set apart by spaces. Nothing where it holds anything else
- * outside quotes (an operator, a redirection, a pattern, a line's
- * end), since each is a second command or a word built from what
- * isn't written.
+ * `given` inside double quotes, set apart by spaces. A why where it
+ * holds anything else outside quotes (an operator, a redirection, a
+ * pattern, a list in braces, a line's end), since each is a second
+ * command or a word built from what isn't written, and where the
+ * secret is read outside double quotes: a shell splits what it reads
+ * there, and drops the word where the item holds nothing, so the
+ * words after it would each stand one place earlier than they were
+ * read (the round on #2743, E).
  */
-function plainLine(script: string, given: string): string[] | undefined {
+function plainLine(script: string, given: string): Line {
 	const words: string[] = [];
 	let word: string | undefined;
 	let quote: string | undefined;
@@ -163,15 +266,18 @@ function plainLine(script: string, given: string): string[] | undefined {
 			else word = `${word ?? ""}${char}`;
 		} else if (char === "$") {
 			const read = secretRead(script, at, given);
-			if (read === undefined) return undefined;
+			if (read === undefined) return { why: NOT_PLAIN };
+			if (read > 1 && quote !== '"') {
+				return { why: `its command reads $${given} outside double quotes` };
+			}
 			word = `${word ?? ""}${script.slice(at, at + read)}`;
 			at += read - 1;
 		} else if (quote === '"') {
 			if (char === '"') quote = undefined;
-			else if (char === "`") return undefined;
+			else if (char === "`") return { why: NOT_PLAIN };
 			else if (char === "\\") {
 				const next = script[at + 1];
-				if (next === undefined || next === "\n") return undefined;
+				if (next === undefined || next === "\n") return { why: NOT_PLAIN };
 				word = `${word ?? ""}${/["\\$`]/.test(next) ? next : `\\${next}`}`;
 				at += 1;
 			} else word = `${word ?? ""}${char}`;
@@ -184,21 +290,104 @@ function plainLine(script: string, given: string): string[] | undefined {
 		} else if (PLAIN.test(char)) {
 			word = `${word ?? ""}${char}`;
 		} else {
-			return undefined;
+			return { why: NOT_PLAIN };
 		}
 	}
-	if (quote !== undefined) return undefined;
+	if (quote !== undefined) return { why: NOT_PLAIN };
 	if (word !== undefined) words.push(word);
-	return words;
+	return { words };
+}
+
+/**
+ * The line a command hands a shell read here, where the command is
+ * that shell named bare, `-c` and the line, and nothing more.
+ */
+function shellLine(argv: readonly string[], given: string): Line {
+	const [shell = "", flag, script] = argv;
+	if (
+		argv.length !== 3 ||
+		!READ_SHELLS.has(shell) ||
+		flag !== "-c" ||
+		script === undefined
+	) {
+		return { why: NOT_PLAIN };
+	}
+	return plainLine(script, given);
+}
+
+/**
+ * The program a word names where it stands as a command: itself where
+ * it is a bare name, or its last part where it is a path from the
+ * root, from here or from the folder above. A path from anywhere else
+ * (`owner/bash`, an address) names none.
+ */
+function programOf(word: string): string | undefined {
+	if (!word.includes("/")) return word;
+	return /^\.{0,2}\//.test(word)
+		? word.slice(word.lastIndexOf("/") + 1)
+		: undefined;
+}
+
+/**
+ * Why `words` may run some of themselves as a script, or nothing
+ * where no word names what would: a shell, a program the guard knows
+ * to run its words as one, or `env`, which sets variables for the
+ * command after it and splits a word into one (`env -S`). Which word
+ * stands as a command is the other programs' to say, so a word that
+ * only happens to be such a name (a title of `fish`) is refused too,
+ * and the why says no more than that it is named.
+ */
+function handedOn(words: readonly string[]): string | undefined {
+	const named = words
+		.map(programOf)
+		.find(
+			(name) =>
+				name !== undefined &&
+				(READ_SHELLS.has(name) ||
+					OTHER_SHELLS.has(name) ||
+					runsItsWords(name) ||
+					name === "env"),
+		);
+	return named === undefined
+		? undefined
+		: `its command names ${named} as a word of its own, which may run its other words as a script`;
+}
+
+/**
+ * Why what a shell would make of the command's words can't be read
+ * from them, or nothing where it can: the words hold nothing for a
+ * shell to fill in but the secret, read beside no part of a name, and
+ * a shell is the command itself, handed one plain command that starts
+ * with a program.
+ */
+export function shellUnread(
+	argv: readonly string[],
+	given: string,
+): string | undefined {
+	if (argv.some((word) => fillsMore(word, given))) {
+		return `its command holds more than $${given} for a shell to fill in`;
+	}
+	if (argv.some((word) => joinsAName(word, given))) {
+		return `its command joins two parts of a word with $${given}`;
+	}
+	if (!READ_SHELLS.has(argv[0] ?? "")) return handedOn(argv);
+	const line = shellLine(argv, given);
+	if ("why" in line) return line.why;
+	const [program = ""] = line.words;
+	if (program === "" || SETS_A_VARIABLE.test(program)) return NOT_PLAIN;
+	if (SHELLS_OWN.has(program)) {
+		return `its command has a shell run ${program}, a word it keeps for itself`;
+	}
+	return handedOn(line.words);
 }
 
 /**
  * Whether `program`, a cloud program the guard read a call of, is the
  * command's one call: its first word, named bare, or the first word of
- * the one plain line a shell read here is handed with `-c`. Anything
- * else (a wrapper before it, a second command, a pipe, a variable set
- * for it) changes what the call is or how it runs in ways the guard's
- * reading of the call doesn't hold.
+ * the one plain command a shell read here is handed. Anything else (a
+ * wrapper before it, a second command, a pipe) changes what the call
+ * is or how it runs in ways the guard's reading of the call doesn't
+ * hold.
  */
 export function standsAlone(
 	argv: readonly string[],
@@ -206,12 +395,6 @@ export function standsAlone(
 	given: string,
 ): boolean {
 	if (argv[0] === program) return true;
-	const [shell = "", flag, script] = argv;
-	return (
-		argv.length === 3 &&
-		READ_SHELLS.has(shell) &&
-		flag === "-c" &&
-		script !== undefined &&
-		plainLine(script, given)?.[0] === program
-	);
+	const line = shellLine(argv, given);
+	return "words" in line && line.words[0] === program;
 }
