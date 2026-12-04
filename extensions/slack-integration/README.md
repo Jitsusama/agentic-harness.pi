@@ -108,7 +108,12 @@ slack-integration/
   they're called. With no screen, or while you're away, they're
   refused; at the screen you're asked once. Reads go through,
   and so do drafts, since you send a draft yourself. A gateway
-  Slack tool not known to read is treated as a write.
+  Slack tool not known to read is treated as a write. A call
+  that can't be shown as it would run is refused with nobody
+  asked: one that reads more than one way, a write of more than
+  sixteen fields or with a field name past forty characters, and
+  a Slack tool or helper named with more than small letters,
+  digits and underscores, a read among them.
 - **Gateway only**: a machine that wants the tool gateway as its
   only way to Slack places a file at
   `~/.config/agentic-harness/slack/gateway-only` (under

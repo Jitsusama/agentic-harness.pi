@@ -571,6 +571,12 @@ export async function confirmGatewayWrite(
  */
 const NOT_DRAWN = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu;
 
+/**
+ * A line that draws nothing: space, and the marks that take no room
+ * (a zero-width space, a soft hyphen, a filler, a blank of braille).
+ */
+const DRAWS_BLANK = /^[\s\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+
 /** The narrowest a field is wrapped to, on a panel too narrow to say. */
 const NARROWEST = 8;
 
@@ -594,8 +600,9 @@ function shownKey(key: string): string {
 
 /**
  * A gateway write's fields as the lines that show them. Their names
- * come first, on one line, so the first screen says every field the
- * write holds however long one of them runs. Then each field, the
+ * come first, so the first screen says every field the write holds
+ * however long one of them runs: a write is shown only with few
+ * fields, shortly named (gateway-writes.ts). Then each field, the
  * shortest first, so a long text can't push a channel or a thread
  * below the panel's fold.
  */
@@ -617,8 +624,8 @@ export function writeLines(
  * cut at the panel's edge, with each mark a terminal acts on written
  * as its escape. A line after the first is set in, so text that holds
  * a line feed can't pass its next line off as another field, and a run
- * of blank lines is one line that says how many, so it can't push what
- * follows out of sight.
+ * of lines that draw nothing is one line that says how many, in the
+ * panel's own voice, so it can't push what follows out of sight.
  */
 export function fieldLines(
 	key: string,
@@ -638,20 +645,27 @@ export function fieldLines(
 	const opening = first.startsWith(named)
 		? `${label(named)}${first.slice(named.length)}`
 		: first;
-	return [` ${opening}`, ...withoutBlankRuns(rest).map((line) => `   ${line}`)];
+	const after = withoutBlankRuns(rest, label);
+	return [` ${opening}`, ...after.map((line) => `   ${line}`)];
 }
 
-/** `lines` with each run of blank ones as one line saying how many. */
-function withoutBlankRuns(lines: readonly string[]): string[] {
+/**
+ * `lines` with each run of ones that draw nothing as one line saying
+ * how many, marked by `label` as the panel's own and not the text's.
+ */
+function withoutBlankRuns(
+	lines: readonly string[],
+	label: (text: string) => string,
+): string[] {
 	const kept: string[] = [];
 	let blank = 0;
 	for (const line of [...lines, "end"]) {
-		if (line.trim() === "") {
+		if (DRAWS_BLANK.test(line)) {
 			blank += 1;
 			continue;
 		}
 		if (blank === 1) kept.push("");
-		if (blank > 1) kept.push(`(${blank} blank lines)`);
+		if (blank > 1) kept.push(label(`(${blank} blank lines)`));
 		blank = 0;
 		kept.push(line);
 	}

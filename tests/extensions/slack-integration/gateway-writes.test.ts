@@ -399,19 +399,107 @@ describe("which gateway calls write to Slack", () => {
 		["a mark a terminal acts on", "slack_x\u001b]52;c;eA==\u0007"],
 		["a line feed", "slack_post\nmessage"],
 		["a space", "slack_post message"],
+		["a mark another reader trims, before it", "\u0085slack_post_message"],
+		["a mark another reader trims, after it", "slack_post_message\u001f"],
+		["a mark that draws nothing, within it", "sl\u200back_post_message"],
+		["a hyphen, though it reads", "slack_read-channel"],
+		["a mark after a draft's name", "slack_send_message_draft\u0000"],
 	])(
 		"counts a Slack tool whose name holds %s as a write nobody reads",
 		(_what, name) => {
-			for (const [how, tool, input] of calls(name).slice(0, 6))
-				expect(gatewaySlackWrite(tool, input), how).toMatch(
-					/^slack_call_nested_with_input_unread$/,
+			for (const [how, tool, input] of calls(name))
+				expect(gatewaySlackWrite(tool, input), how).toBe(
+					"slack_call_nested_with_input_unread",
 				);
 		},
 	);
 
+	it.each(["run_tool\u0085", "\u001ftool_gateway_run_tool", "run_\u200btool"])(
+		"counts a helper named %j as a write nobody reads",
+		(helper) => {
+			const input = { tool_name: "slack_post_message", arguments: {} };
+
+			expect(gatewaySlackWrite(helper, input)).toBe(
+				"slack_call_nested_with_input_unread",
+			);
+			expect(
+				gatewaySlackWrite("run_tool", { tool_name: helper, arguments: input }),
+			).toBe("slack_call_nested_with_input_unread");
+		},
+	);
+
+	it("counts a naming field in another case that names a Slack tool behind a mark", () => {
+		const input = {
+			tool_name: "observe_query",
+			Tool_Name: "\u0085slack_post_message",
+		};
+
+		expect(gatewaySlackWrite("run_tool", input)).toMatch(
+			/^slack_.*input_unread/,
+		);
+	});
+
+	it("reads a Slack tool whose name holds a digit, and another backend's with a mark", () => {
+		expect(gatewaySlackWrite("slack_post_message_v2", {})).toBe(
+			"slack_post_message_v2",
+		);
+		expect(gatewaySlackWrite("slack_read_channel_v2", {})).toBeUndefined();
+		expect(gatewaySlackWrite("observe-query.v2", {})).toBeUndefined();
+	});
+
+	it("tells the model why an odd name wasn't run, on every road, and asks nobody", async () => {
+		for (const [how, tool, input] of calls("slack_post-message")) {
+			const refused = await gateGatewayWrite(SCREEN, tool, input);
+
+			expect(refused?.reason, how).toMatch(
+				/^Not done: slack_call_nested_with_input_unread wasn't run, and nobody was asked: it names a Slack tool, or a helper that runs one, by a name that holds more than small letters, digits and underscores/,
+			);
+		}
+	});
+
+	it.each([
+		[
+			"seventeen fields",
+			Object.fromEntries(Array.from({ length: 17 }, (_, at) => [`a${at}`, ""])),
+		],
+		["a field whose name runs forty-one characters", { ["a".repeat(41)]: "" }],
+	])("refuses a write of %s unasked, and says why", async (_what, more) => {
+		const args = { channel: "C-all", text: "hi", ...more };
+		for (const [how, tool, input] of [
+			["direct", "slack_post_message", args],
+			[
+				"a helper",
+				"run_tool",
+				{ tool_name: "slack_post_message", arguments: args },
+			],
+		] as const) {
+			const refused = await gateGatewayWrite(SCREEN, tool, input);
+
+			expect(refused?.reason, how).toMatch(
+				/^Not done: slack_post_message wasn't run, and nobody was asked: it would send more than 16 fields, or a field whose name is longer than 40 characters/,
+			);
+		}
+	});
+
+	it("reads a write of sixteen fields, a name of forty characters among them", async () => {
+		const fields = Array.from({ length: 15 }, (_, at) => [`a${at}`, ""]);
+		const args = Object.fromEntries([...fields, ["a".repeat(40), ""]]);
+
+		const gated = await gateGatewayWrite(NO_SCREEN, "slack_post_message", args);
+
+		expect(gated?.reason).toContain("no one is at this session");
+		expect(
+			gatewaySlackWrite("slack_read_channel", { ...args, more: "" }),
+		).toBeUndefined();
+	});
+
 	it("takes pi's MCP prefix off a name however often it stands", () => {
 		const twice = "mcp__tool_gateway__mcp__tool_gateway__slack_post_message";
+		const spaced = "mcp__tool_gateway__ mcp__tool_gateway__ slack_post_message";
+		const many = `${"mcp__tool_gateway__".repeat(20_000)}slack_post_message`;
 
+		expect(gatewaySlackWrite(spaced, {})).toBe("slack_post_message");
+		expect(gatewaySlackWrite(many, {})).toBe("slack_post_message");
 		expect(gatewaySlackWrite(twice, {})).toBe("slack_post_message");
 		expect(
 			gatewaySlackWrite("run_tool", {

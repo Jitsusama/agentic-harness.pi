@@ -64,6 +64,26 @@ const SAYS_WHAT = new Set(["tool_name", "name", "arguments"]);
 const CANT_BE_READ =
 	"wasn't run, and nobody was asked: it goes through the tool gateway, where it may write to Slack, and what it would send can't be read one way here, so it can't be shown to the person. Send it again as the tool itself, or through one helper that names it once, by the field that helper takes (tool_name, or name), with every field of the tool in arguments and none beside the name, as a record that writes each key once.";
 
+/**
+ * What the model is told of a tool whose name holds more than the
+ * gateway names a tool with. The name isn't said back: it may hold
+ * marks a terminal acts on.
+ */
+const ODD_NAME =
+	"wasn't run, and nobody was asked: it names a Slack tool, or a helper that runs one, by a name that holds more than small letters, digits and underscores, so the person can't be shown what would run. Send it by the tool's name as the gateway lists it.";
+
+/** How many fields a write the person is shown may hold. */
+const MOST_FIELDS = 16;
+
+/** How long a field's name in a write the person is shown may be. */
+const LONGEST_NAME = 40;
+
+/**
+ * What the model is told of a write with more fields, or a longer
+ * field name, than a panel's first screen can name.
+ */
+const PAST_SHOWING = `wasn't run, and nobody was asked: it would send more than ${MOST_FIELDS} fields, or a field whose name is longer than ${LONGEST_NAME} characters, which is more than the person can be shown at once. Send only the fields the tool takes.`;
+
 /** Gateway Slack tools that read, by how their names begin. */
 const READS = /^slack_(read_|search_|find_|who_am_i$)/;
 
@@ -142,22 +162,42 @@ function folded(name: string): string {
 
 /**
  * A tool's name as a reader takes it: folded, and with pi's MCP prefix
- * off however often it stands, folded again after each, since a
+ * off however often it stands, trimmed again after each, since a
  * reader that takes the prefix off may trim what is left. And whether
- * the prefix stood there.
+ * the prefix stood there. The name is folded once and walked once,
+ * so a name of many prefixes costs no more than its length.
  */
 function bare(name: string): { tool: string; mcp: boolean } {
-	let tool = folded(name);
-	let mcp = false;
-	while (tool.startsWith(MCP_PREFIX)) {
-		tool = folded(tool.slice(MCP_PREFIX.length));
-		mcp = true;
+	const whole = folded(name);
+	let at = 0;
+	while (whole.startsWith(MCP_PREFIX, at)) {
+		at += MCP_PREFIX.length;
+		while (at < whole.length && whole.charAt(at).trim() === "") at += 1;
 	}
-	return { tool, mcp };
+	return { tool: whole.slice(at), mcp: at > 0 };
 }
 
-/** A tool's name that is only what the gateway names its tools with. */
-const PLAIN_NAME = /^[a-z0-9_]+$/;
+/**
+ * Whether a name is a Slack tool's, or a helper's, with more in it
+ * than the gateway names a tool with: a mark before it, in it or
+ * after it, which another reader may drop where this one keeps it.
+ */
+function isOddName(tool: string): boolean {
+	const plain = tool.replace(/[^a-z0-9_]/g, "");
+	return plain !== tool && (plain.startsWith("slack_") || RUN_TOOLS.has(plain));
+}
+
+/**
+ * Whether a write's fields are more, or longer named, than the first
+ * screen of a panel names.
+ */
+function isPastShowing(fields: Record<string, unknown> = {}): boolean {
+	const names = Object.keys(fields);
+	return (
+		names.length > MOST_FIELDS ||
+		names.some((name) => name.length > LONGEST_NAME)
+	);
+}
 
 /** Whether a gateway tool, by its folded name, writes to Slack. */
 function writesToSlack(tool: string): boolean {
@@ -182,7 +222,7 @@ function spelledAnotherWay(fields: Record<string, unknown>): string[] {
 function namesWhatMayWrite(value: unknown): boolean {
 	if (typeof value !== "string") return false;
 	const { tool } = bare(value);
-	return writesToSlack(tool) || RUN_TOOLS.has(tool);
+	return writesToSlack(tool) || RUN_TOOLS.has(tool) || isOddName(tool);
 }
 
 /**
@@ -217,6 +257,8 @@ interface GatewayCall {
 	readonly nested: boolean;
 	/** Whether what it would be run with couldn't be read. */
 	readonly unread: boolean;
+	/** What the model is told of it, where it is unread for its own reason. */
+	readonly why?: string;
 }
 
 /**
@@ -228,9 +270,10 @@ interface GatewayCall {
  * the gateway runs is its to say. A helper asked to run a helper is
  * read through, by each thing a helper may hand on ({@link handedOn}),
  * and one too deep to read, or read more ways than are followed,
- * counts as a write. So does a Slack tool whose name holds what the
- * gateway names no tool with, which a panel's title would hand the
- * terminal as it came. A helper whose input is given and can't be read
+ * counts as a write. So does a Slack tool or a helper whose name
+ * holds what the gateway names no tool with ({@link isOddName}), and
+ * a tool with more fields than a panel names at once. A helper whose
+ * input is given and can't be read
  * as a record counts as a write, since another reader may read it; so
  * does one that spells a naming field another way to name a helper or
  * a Slack tool that writes, and what a helper runs is unread where
@@ -251,10 +294,10 @@ function gatewayCalls(
 	const unread = { args: {}, unread: true, ...found };
 	readings.left -= 1;
 	if (readings.left < 0) return [{ tool: GARBLED, ...unread }];
+	// A name the gateway names no tool with is shown to nobody.
+	if (isOddName(tool)) return [{ tool: GARBLED, ...unread, why: ODD_NAME }];
 	if (!RUN_TOOLS.has(tool)) {
-		// A name the gateway names no tool with is shown to nobody.
-		if (tool.startsWith("slack_") && !PLAIN_NAME.test(tool))
-			return [{ tool: GARBLED, ...unread }];
+		if (isPastShowing(fields)) return [{ tool, ...unread, why: PAST_SHOWING }];
 		const garbled = fields === undefined;
 		return [{ tool, args: fields ?? {}, unread: garbled, ...found }];
 	}
@@ -337,7 +380,10 @@ export async function gateGatewayWrite(
 	if (!call) return undefined;
 	const tool = call.tool;
 	if (call.unread)
-		return { block: true, reason: `Not done: ${tool} ${CANT_BE_READ}` };
+		return {
+			block: true,
+			reason: `Not done: ${tool} ${call.why ?? CANT_BE_READ}`,
+		};
 	if (!call.mcp && !call.nested) {
 		const skip = unasked(ctx, true as const, `Run ${tool} on Slack`);
 		if ("approved" in skip && !skip.approved)

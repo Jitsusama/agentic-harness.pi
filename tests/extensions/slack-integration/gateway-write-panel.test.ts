@@ -116,3 +116,30 @@ it("draws a run of blank lines as one line that says how many", () => {
 		"   two",
 	]);
 });
+
+it.each([
+	["a zero-width space", "\u200b"],
+	["a word joiner", "\u2060"],
+	["a soft hyphen", "\u00ad"],
+	["a blank of braille", "\u2800"],
+	["a filler", "\u3164"],
+	["a filler of another script", "\u115f"],
+	["a joiner", "\u200d"],
+])("draws a run of lines holding only %s as one line too", (_what, mark) => {
+	const text = `ok${`\n${mark}`.repeat(60)}\nthe rest`;
+
+	expect(fieldLines("text", text, 80)).toEqual([
+		" text: ok",
+		"   (60 blank lines)",
+		"   the rest",
+	]);
+});
+
+it("marks the line that counts blank ones as the panel's own, not the text's", () => {
+	const label = (text: string) => `<${text}>`;
+	const counted = fieldLines("text", `ok${"\n".repeat(60)}end`, 80, label);
+	const written = fieldLines("text", "ok\n(59 blank lines)\nend", 80, label);
+
+	expect(counted).toEqual([" <text:> ok", "   <(59 blank lines)>", "   end"]);
+	expect(written).toEqual([" <text:> ok", "   (59 blank lines)", "   end"]);
+});
