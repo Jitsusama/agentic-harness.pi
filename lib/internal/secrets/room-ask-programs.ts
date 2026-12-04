@@ -71,6 +71,7 @@ import {
 	READS_UNSAID,
 	RUNS,
 	SETS_UP,
+	unescaped,
 	verbsOf,
 } from "./room-ask-held.ts";
 import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
@@ -320,14 +321,15 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			{ at: ["compute", "diagnose"], only: ["export-logs"], why: RUNS },
 			// A browser started on Joel's desktop, and a database's own
 			// client as `sql connect` is (HBZALA's ruling of 4
-			// December).
+			// December); `migrate` runs spanner's migration tool at home
+			// and serves its pages there (the round on #2799).
 			{
 				at: ["app"],
 				not: ["browse", "open-console"],
 				anywhere: true,
 				why: RUNS,
 			},
-			{ at: ["spanner"], not: ["cli"], why: RUNS },
+			{ at: ["spanner"], not: ["cli", "migrate"], why: RUNS },
 			// A key on Joel's own OS Login profile logs in as him on
 			// every machine that takes it, names no project and
 			// outlasts the ask (HBZALA's ruling on #2796).
@@ -616,10 +618,19 @@ const OUTSIDE: readonly RegExp[] = [
 	/(?:^|[^A-Za-z])file:/i,
 ];
 
+/** A `..` part, wherever it stands in a word read as a path. */
+const THROUGH_ABOVE = /(?:^|[/=@:?])\.\.(?:[/?#]|$)/;
+
 /** Whether `word` names a path outside the folder its command runs in. */
 function namesOutside(word: string): boolean {
 	const read = word.replace(NOTHING_OF_HOMES, "$1");
-	return OUTSIDE.some((outside) => outside.test(read));
+	// A `..` written by its numbers (`%2e%2e`) is one where a server
+	// reads the word, and would lead an address past what a row holds
+	// it to (the round on #2799).
+	return (
+		OUTSIDE.some((outside) => outside.test(read)) ||
+		THROUGH_ABOVE.test(unescaped(read).replaceAll("\\", "/"))
+	);
 }
 
 /** Why a command isn't one a room may ask for, and the program where that is why. */

@@ -92,11 +92,7 @@ export function breaks(
 	if (option !== undefined) {
 		return `its command gives ${begins} ${option.name}, which ${held.why}`;
 	}
-	// Read as a path is: `//` and `/./` are `/`, and `%6b` is the
-	// letter it stands for where a server reads the word.
-	const named = words.find((word) =>
-		held.naming?.test(unescaped(word).replaceAll(/\/(?:\.?\/)+/g, "/")),
-	);
+	const named = words.find((word) => held.naming?.test(asAPath(word)));
 	if (named === undefined) return undefined;
 	const { namedWith } = held;
 	if (namedWith === undefined) {
@@ -108,8 +104,22 @@ export function breaks(
 		: `its command gives ${begins} ${said(named)} with ${beside.name}, which ${held.why}`;
 }
 
+/**
+ * `word` read as a path is where a server takes it: `%6b` is the
+ * letter it stands for, a space around it is none of it, a backslash
+ * is a slash, and `//` and `/./` are `/`. A `..` part is left as it
+ * is: room-ask-programs.ts refuses a word that holds one, written by
+ * its numbers or not.
+ */
+function asAPath(word: string): string {
+	return unescaped(word)
+		.trim()
+		.replaceAll("\\", "/")
+		.replaceAll(/\/(?:\.?\/)+/g, "/");
+}
+
 /** `word` with each `%41` read as the letter it stands for. */
-function unescaped(word: string): string {
+export function unescaped(word: string): string {
 	return word.replaceAll(/%([0-9a-f]{2})/gi, (_, hex: string) =>
 		String.fromCharCode(Number.parseInt(hex, 16)),
 	);

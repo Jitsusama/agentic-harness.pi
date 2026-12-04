@@ -401,6 +401,11 @@ describe("what a room asks of a listed program", () => {
 			RUNS,
 		],
 		[
+			["gcloud", "alpha", "spanner", "migrate", "web"],
+			"gcloud spanner run migrate",
+			RUNS,
+		],
+		[
 			["kubectl", "create", "token", "default"],
 			"kubectl create run token",
 			HANDS_BACK,

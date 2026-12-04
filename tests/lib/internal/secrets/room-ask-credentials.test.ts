@@ -138,6 +138,11 @@ describe("a key or an address put on Joel's own account", () => {
 		[["gh", "api", "user/%6beys", "-f", "key=x"]],
 		[["gh", "api", "USER/KEYS", "-f", "key=x"]],
 		[["gh", "api", "-f", "key=x", "user/keys"]],
+		// HBZALA's probe of #2799: a space, a tab or a backslash.
+		[["gh", "api", " user/keys", "-f", "key=x"]],
+		[["gh", "api", "user/keys\t", "-f", "key=x"]],
+		[["gh", "api", "user/keys\\", "-f", "key=x"]],
+		[["gh", "api", "%20user\\keys", "-f", "key=x"]],
 	])("is refused however the address is written: %j", (call) => {
 		expect(notAsked(call)?.why).toContain(HANDS_BACK);
 	});
@@ -178,6 +183,39 @@ describe("a key or an address put on Joel's own account", () => {
 	])("is refused where %j asks for a token that registers a runner", (call) => {
 		expect(notAsked(call)?.why).toContain("/actions/runners/");
 		expect(notAsked(call)?.why).toContain(`, which ${HANDS_BACK}`);
+	});
+
+	// The round on #2799, A: a `..` written by its numbers would lead
+	// an address past what a row holds it to, wherever a server
+	// resolves one.
+	it.each([
+		[["gh", "api", "user/x/%2e%2e/keys", "-f", "key=x"], "user/x/%2e%2e/keys"],
+		[["gh", "api", "user/x/%2E%2e/keys", "-f", "key=x"], "user/x/%2E%2e/keys"],
+		[["gh", "api", "user/x/.%2e/keys", "-f", "key=x"], "user/x/.%2e/keys"],
+		[["gh", "api", "user/x%2f..%2fkeys", "-f", "key=x"], "user/x%2f..%2fkeys"],
+		[
+			[
+				"gh",
+				"api",
+				"-X",
+				"POST",
+				"repos/o/r/actions/runners/x/%2e%2e/registration-token",
+			],
+			"repos/o/r/actions/runners/x/%2e%2e/registration-token",
+		],
+		[["gh", "api", "repos/o/r/%2e%2e"], "repos/o/r/%2e%2e"],
+	])("is refused where %j goes through a folder above", (call, word) => {
+		expect(notAsked(call)?.why).toContain(
+			`its command names a path outside its own folder (${word})`,
+		);
+	});
+
+	it.each([
+		[["gh", "api", "repos/o/r/contents/a%2eb"]],
+		[["gh", "api", "repos/o/r/compare/v1...v2"]],
+		[["gh", "api", "search/code?q=%2e%2ecfg"]],
+	])("is let by where %j holds dots that are no folder above", (call) => {
+		expect(notAsked(call)).toBeUndefined();
 	});
 
 	it("lets a room list a repo's runners", () => {
