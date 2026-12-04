@@ -174,6 +174,51 @@ describe("a script's text, filled with the words it was run with", () => {
 		["a shift in arithmetic", 'n=$((1 << 4))\nrun "$1"\n'],
 		["a shift that sets", '(( flags <<= 1 ))\nrun "$1"\n'],
 		["a shift by what only an earlier line is", '4\nn=$((1 << 4))\nrun "$1"\n'],
+		[
+			"a shift by what a later line is past a tab",
+			'((x << E))\nrun "$1"\n\tE\n',
+		],
+		// The round after: arithmetic is told by its brackets, not its line.
+		["a shift on a line of its own", 'n=$((\n  1 << 4\n))\nrun "$1"\n'],
+		[
+			"a shift past brackets that close",
+			'x=$(a $(b)); n=$((1 << 4))\nrun "$1"\n',
+		],
+		["a shift of brackets", 'n=$(( (a|(b)) << 4 ))\nrun "$1"\n'],
+		["a shift past a quoted bracket", 'n=$(( ")" << 4 ))\nrun "$1"\n'],
+		["a shift in square brackets", 'n=$[1 << 4]\nrun "$1"\n'],
+		["a shift in arithmetic in arithmetic", 'n=$(( $((1)) << 4 ))\nrun "$1"\n'],
+		["a shift nothing closes", 'n=$((1 << 4\nrun "$1"\n'],
+		[
+			"a shift before arithmetic in arithmetic, on a line of its own",
+			'n=$((\n1 << 4 + $((1))\n))\nrun "$1"\n',
+		],
+		[
+			"a shift past a bracket in quotes",
+			'n=$(( 1\n<< 4 )); echo "("\nrun "$1"\n',
+		],
+		[
+			"a shift past a heredoc that holds an apostrophe",
+			'cat <<E\ndon\'t\nE\nn=$((1 << 4))\nrun "$1"\n',
+		],
+		[
+			"a shift past a quoted end of arithmetic",
+			'n=$(( 1 + "a))"\n<< 4 ))\nrun "$1"\n',
+		],
+		[
+			"a shift in arithmetic a command begins, a line before",
+			'(( n = 1\n<< 4 ))\nrun "$1"\n',
+		],
+		[
+			"a shift past a bracket in quotes a line before",
+			'echo "("\n(( n = 1\n<< 4 ))\nrun "$1"\n',
+		],
+		["a shift past a # inside a word", 'echo a#b $((1\n<< 4))\nrun "$1"\n'],
+		[
+			"a shift past a bracket that closes alone",
+			'(( n = 1 ) + 2\n<< 4 ))\nrun "$1"\n',
+		],
+		["a shift nothing closes, a line before", 'n=$((1\n<< 4\nrun "$1"\n'],
 	])("takes %s for no heredoc", (_what, text) => {
 		expect(handed(text, ["a b"])).toBe(text.replace('"$1"', "'a b'"));
 	});
@@ -187,6 +232,51 @@ describe("a script's text, filled with the words it was run with", () => {
 		["no line ends, after arithmetic that closed", 'n=$((1)) cat <<E\n"$1"\n'],
 		["a later line ends, inside arithmetic", '((cat <<E\n"$1"\nE\n) )\n'],
 		["no line ends, past brackets a line before", 'echo "(("\ncat <<E\n"$1"\n'],
+		[
+			"no line ends, past brackets in quotes",
+			"echo '$((' \\((\ncat <<E\n\"$1\"\n",
+		],
+		["no line ends, past brackets in a comment", 'true # ((\ncat <<E\n"$1"\n'],
+		[
+			"no line ends, past brackets no command begins",
+			'echo a((\ncat <<E\n"$1"\n',
+		],
+		[
+			"no line ends, past arithmetic in a substitution",
+			'n=$(echo $((1)))\ncat <<E\n"$1"\n',
+		],
+		[
+			"no line ends, past square brackets that closed",
+			'n=$[1]\ncat <<E\n"$1"\n',
+		],
+		[
+			"a later line ends, an earlier one too, inside arithmetic",
+			'E\n((cat <<E\n"$1"\nE\n) )\n',
+		],
+		[
+			"a later line ends past its tabs, inside arithmetic",
+			'\tE\n((cat <<-E\n"$1"\n\tE\n) )\n',
+		],
+		[
+			"a later line ends, inside arithmetic past empty lines",
+			`${"\n".repeat(9)}((cat <<E\n"$1"\nE\n) )\n`,
+		],
+		[
+			"no line ends, past brackets a backslash holds in quotes",
+			'echo "\\$(("\ncat <<E\n"$1"\n',
+		],
+		[
+			"no line ends, past brackets in quotes where a command would begin",
+			'echo " (("\ncat <<E\n"$1"\n',
+		],
+		[
+			"no line ends, past arithmetic that holds brackets",
+			'n=$(( ((1 + 2) * 3) ))\ncat <<E\n"$1"\n',
+		],
+		[
+			"no line ends, past arithmetic that holds a substitution",
+			'n=$(( $(date +%s) + 1 ))\ncat <<E\n"$1"\n',
+		],
 	])("pastes its words in a heredoc whose name %s", (_what, text) => {
 		expect(handed(text, ["a b"])).toBe(text.replace("$1", "a b"));
 	});
@@ -223,12 +313,27 @@ describe("a script's text, filled with the words it was run with", () => {
 	// The round after: a backtick ends backticks whatever quotes it is in.
 	it.each([
 		["a backtick", "a`b", "'a\\`b'"],
-		["a backslash", "a\\b", "'a\\\\b'"],
-		["a quote", "it's", "'it'\\\\''s'"],
+		["a backslash before a backslash", "a\\\\b", "'a\\\\\\b'"],
+		["a backslash before a dollar", "a\\$b", "'a\\\\$b'"],
+		["a backslash before a backtick", "a\\`b", "'a\\\\\\`b'"],
+		// The round after: the reader takes no backslash off in backticks.
+		["a backslash before a letter, as it is", "a\\b", "'a\\b'"],
+		["a quote, as it is", "it's", "'it'\\''s'"],
 		["nothing to keep", "a.b", "a.b"],
 	])("keeps %s in a word filled inside backticks", (_what, word, said) => {
 		expect(handed('x=`echo $1 "$@"`; y="`echo $1`"; run $1\n', [word])).toBe(
 			`x=\`echo ${said} ${said}\`; y="\`echo ${said}\`"; run ${quotedOutside(word)}\n`,
+		);
+	});
+
+	it("ends backticks at the backtick a comment in them runs into", () => {
+		const text = "x=`date # now`\necho $1 `echo $1 # $1`\n";
+
+		expect(handed(text, ["a`b"])).toBe(
+			"x=`date # now`\necho 'a`b' `echo 'a\\`b' # $1`\n",
+		);
+		expect(handed("true # a ` $1\nrun $1\n", ["w"])).toBe(
+			"true # a ` $1\nrun w\n",
 		);
 	});
 
@@ -249,6 +354,23 @@ describe("a script's text, filled with the words it was run with", () => {
 		["a program's name", "env NS=$1 ./deploy.sh"],
 		["a program and its flags", "sudo -u ops NS=$1 ./deploy.sh"],
 		["a setting cut from its line's start", `env ${"A=1 ".repeat(99)}KKK=$1`],
+		// The round after: a word's end begins no command.
+		["a brace that closes a word", "env A=${B} NS=$1 ./deploy.sh"],
+		[
+			"a bracket that closes a word",
+			"env $(cat .env | xargs) NS=$1 ./deploy.sh",
+		],
+		["a brace with no space after it", "echo {NS=$1"],
+		["a word that ends as one that declares", "make -f build.local NS=$1"],
+		["a flag that ends as one that declares", "./tool --export NS=$1"],
+		[
+			"a line a backslash joins to its program's",
+			"env \\\n  NS=$1 ./deploy.sh",
+		],
+		[
+			"a line cut where a command would begin",
+			`env ${"A=1 ".repeat(99)}K;KK=$1`,
+		],
 	])("splits a parameter set after %s, as the shell does", (_what, text) => {
 		expect(handed(`${text}\n`, ["x y"])).toBe(`${text.replace("$1", "x y")}\n`);
 		expect(handed(`${text.replace("$1", '"$@"')}\n`, ["x y", "z"])).toBe(
@@ -256,11 +378,24 @@ describe("a script's text, filled with the words it was run with", () => {
 		);
 	});
 
+	// The round after: the filler ends a parameter where the reader does.
+	it.each([
+		["a quote a dollar opens", "safe=${1//$'\\''/} '}' $1\n"],
+		["an apostrophe nothing closes", "cd ${DIR:?DIR isn't set}; run $1\n"],
+		["a backslash in single quotes", "x=${A:-'\\'} '}' $1\n"],
+	])("fills past a parameter in braces that holds %s", (_what, text) => {
+		expect(handed(text, ["w"])).toBe(text.replace("$1", "w"));
+	});
+
 	it("reads a line back four hundred characters for a setting, and no more", () => {
 		const line = (ones: number) => `A=${"1".repeat(ones)} NS=$1\n`;
 
 		expect(handed(line(394), ["x y"])).toContain("NS='x y'\n");
 		expect(handed(line(395), ["x y"])).toContain("NS=x y\n");
+		expect(
+			handed(`${"true\n".repeat(100)}NS=$1\n`, ["x y"]),
+			"a line that begins farther back is whole",
+		).toContain("NS='x y'\n");
 	});
 
 	it("leaves a path under the home folder bare, as it was handed", () => {

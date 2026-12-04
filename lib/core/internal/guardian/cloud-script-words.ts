@@ -13,9 +13,11 @@
  *   words are pasted as text, with no quote of their own.
  * - Straight after `NAME=` where a command begins, the words are one
  *   value; after a program's name they are words, as `env` takes them.
- * - Inside backticks, a word's own backtick and backslash are escaped.
- * - A `<<` in `((` whose name ends no later line is a shift, as in
- *   `$((1 << 4))`, and names no heredoc.
+ *   A line cut short, or joined to the one before, sets nothing.
+ * - Inside backticks, a word's own backtick is escaped, and a
+ *   backslash the shell would take off there.
+ * - A `<<` in arithmetic whose name ends no later line is a shift,
+ *   as in `$((1 << 4))`, and names no heredoc.
  *
  * A number the script was handed no word for is nothing, or an empty
  * word where quotes hug it. `shift`, `${1:-x}`, arrays and a
@@ -47,7 +49,7 @@ const HUGGED = /"\$(?:([@*1-9])|\{([@*1-9])\})"/y;
  * command begins, past other settings or a word that declares them.
  */
 const SETS =
-	/(?:^|[;&|(){}]|\b(?:then|do|else|elif|if|while|until|export|local|declare|readonly|typeset)\b(?:[ \t]+-\w+)*)[ \t]*(?:[A-Za-z_]\w*=[^\s;&|()]*[ \t]+)*[A-Za-z_]\w*=$/;
+	/(?:^|[;&|(]|\{[ \t]|(?:^|[\s;&|(])(?:then|do|else|elif|if|while|until|export|local|declare|readonly|typeset)(?:[ \t]+-\w+)*[ \t])[ \t]*(?:[A-Za-z_]\w*=[^\s;&|()]*[ \t]+)*[A-Za-z_]\w*=$/;
 
 /** How much of a line is read back to tell whether a variable is set. */
 const MOST_SET_BACK = 400;
@@ -87,6 +89,69 @@ function lastLines(text: string): Record<"whole" | "untabbed", LastLines> {
 /** Where a line last starts, by its text. */
 type LastLines = ReadonlyMap<string, number>;
 
+/** A stretch of text inside arithmetic, from its start to its end. */
+interface Sum {
+	readonly from: number;
+	readonly to: number;
+}
+
+/**
+ * Where `text` is inside arithmetic, `$((...))`, `((...))` where a
+ * command begins, or `$[...]`: each outermost stretch, in order, the
+ * last to the text's end where nothing closes it. Quotes, comments
+ * and brackets are counted near enough as the shell counts them; a
+ * heredoc's body is read as script, so a quote in one may hide what
+ * follows.
+ */
+function sums(text: string): readonly Sum[] {
+	const found: Sum[] = [];
+	const open: { kind: string; quoted: boolean }[] = [];
+	let base = false;
+	let summing = 0;
+	let from = 0;
+	const opens = (kind: string, at: number): void => {
+		if (kind !== "(" && summing++ === 0) from = at;
+		open.push({ kind, quoted: false });
+	};
+	const closes = (to: number): void => {
+		if (open.pop()?.kind !== "(" && --summing === 0) found.push({ from, to });
+	};
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		const top = open.at(-1);
+		const held: boolean = top?.quoted ?? base;
+		const plain = !held && (top === undefined || top.kind === "(");
+		if (c === "\\") i += 1;
+		else if (c === '"' && top) top.quoted = !held;
+		else if (c === '"') base = !held;
+		else if (c === "'" && !held) i = ahead(text, "'", i + 1);
+		else if (c === "#" && plain && /^$|[\s;&|()]/.test(text[i - 1] ?? ""))
+			i = ahead(text, "\n", i) - 1;
+		else if (c === "$" && text[i + 1] === "[") opens("[", i++);
+		else if (c === "$" && text[i + 1] === "(") {
+			const sum = text[i + 2] === "(";
+			opens(sum ? "((" : "(", i);
+			i += sum ? 2 : 1;
+		} else if (c === "(" && !held) {
+			const begins = /^$|[\s;&|]/.test(text[i - 1] ?? "");
+			const sum = plain && begins && text[i + 1] === "(";
+			opens(sum ? "((" : "(", i);
+			if (sum) i += 1;
+		} else if (c === ")" && !held && top?.kind === "(") closes(i + 1);
+		else if (c === ")" && !held && top?.kind === "((") {
+			if (text[i + 1] === ")") closes(++i + 1);
+		} else if (c === "]" && top?.kind === "[") closes(i + 1);
+	}
+	if (summing > 0) found.push({ from, to: text.length });
+	return found;
+}
+
+/** Where `mark` next stands in `text` from `at`, or the text's end. */
+function ahead(text: string, mark: string, at: number): number {
+	const found = text.indexOf(mark, at);
+	return found < 0 ? text.length : found;
+}
+
 /** One word in quotes of its own, unless it is plain. */
 function quoted(word: string): string {
 	return PLAIN.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
@@ -109,6 +174,9 @@ class Filler {
 	/** How many backticks the text here is inside. */
 	private ticked = 0;
 	private lines?: ReturnType<typeof lastLines>;
+	private sums?: readonly Sum[];
+	/** How many of the sums end before the text here. */
+	private summed = 0;
 	private readonly waiting: Waiting[] = [];
 	private readonly text: string;
 	private readonly words: readonly string[];
@@ -158,20 +226,41 @@ class Filler {
 		return [this.words[Number(which) - 1] ?? ""];
 	}
 
+	/**
+	 * The line so far, read back no further than {@link MOST_SET_BACK},
+	 * and whether it is whole: neither cut short there nor joined by a
+	 * backslash to the line before.
+	 */
+	private line(): { readonly text: string; readonly whole: boolean } {
+		const from = Math.max(0, this.at - MOST_SET_BACK - 1);
+		const back = this.text.slice(from, this.at);
+		const start = back.lastIndexOf("\n") + 1;
+		const cut = start === 0 && back.length > MOST_SET_BACK;
+		const joined = start > 0 && this.text[from + start - 2] === "\\";
+		return { text: back.slice(start), whole: !cut && !joined };
+	}
+
 	/** Whether the line so far ends where a variable is being set. */
 	private sets(): boolean {
-		const from = this.text.lastIndexOf("\n", this.at - 1) + 1;
-		const cut = from < this.at - MOST_SET_BACK;
-		const line = this.text.slice(cut ? this.at - MOST_SET_BACK : from, this.at);
-		// A line cut short begins mid-command, where nothing is set.
-		return SETS.test(cut ? `'${line}` : line);
+		const line = this.line();
+		// A line that isn't whole begins mid-command, where nothing is set.
+		return line.whole && SETS.test(line.text);
 	}
 
 	/** Words in quotes of their own, as the text here takes them. */
 	private said(words: readonly string[]): string {
 		const said = words.map(quoted).join(" ");
-		// Backticks end at a backtick whatever quotes it stands in.
-		return this.ticked > 0 ? said.replace(/[\\`]/g, "\\$&") : said;
+		// Backticks end at a backtick whatever quotes it stands in, and
+		// the shell takes a backslash off one, a `$` or a backslash there.
+		// The reader takes none off, so no other backslash is doubled.
+		return this.ticked > 0 ? said.replace(/\\(?=[\\$`])|`/g, "\\$&") : said;
+	}
+
+	/** A comment, as far as its line's end or the backtick that ends it. */
+	private comment(): void {
+		const line = ahead(this.text, "\n", this.at);
+		const tick = this.ticked > 0 ? ahead(this.text, "`", this.at) : line;
+		this.copy(Math.min(line, tick) - this.at);
 	}
 
 	/**
@@ -193,7 +282,7 @@ class Filler {
 				here === "#" &&
 				/^$|[\s;&|()]/.test(this.text[this.at - 1] ?? "")
 			)
-				this.copyThrough("\n", 0);
+				this.comment();
 			else if (here === "<" && this.heredocNamed()) continue;
 			else if (here === "\n" && this.waiting.length > 0) this.heredocBodies();
 			else {
@@ -304,17 +393,30 @@ class Filler {
 	}
 
 	/**
-	 * Whether the `<<` here is a shift: inside `((` on its line, with
-	 * a name that ends no later line. A heredoc no line ends runs to
-	 * the file's end, as the shell reads it.
+	 * Whether the `<<` here is a shift: inside arithmetic, with a name
+	 * that ends no later line. A heredoc no line ends runs to the
+	 * file's end, as the shell reads it.
 	 */
 	private shifts(found: Waiting): boolean {
-		const from = this.text.lastIndexOf("\n", this.at) + 1;
-		const line = this.text.slice(from, this.at);
-		if (line.split("((").length <= line.split("))").length) return false;
+		if (!this.summing()) return false;
 		this.lines ??= lastLines(this.text);
 		const lines = found.stripTabs ? this.lines.untabbed : this.lines.whole;
 		return (lines.get(found.name) ?? -1) <= this.at;
+	}
+
+	/**
+	 * Whether the text here is inside arithmetic: by the brackets of
+	 * the whole text, or by those of its own line where a quote
+	 * earlier in the text led that count astray.
+	 */
+	private summing(): boolean {
+		this.sums ??= sums(this.text);
+		while ((this.sums[this.summed]?.to ?? Number.POSITIVE_INFINITY) <= this.at)
+			this.summed += 1;
+		if ((this.sums[this.summed]?.from ?? Number.POSITIVE_INFINITY) <= this.at)
+			return true;
+		const line = this.line().text;
+		return line.split("((").length > line.split("))").length;
 	}
 
 	/** The bodies of the heredocs named on the line that ends here. */

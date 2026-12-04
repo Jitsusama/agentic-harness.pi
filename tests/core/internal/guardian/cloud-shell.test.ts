@@ -106,8 +106,22 @@ describe("a parameter in braces", () => {
 		["a brace in double quotes", 'BODY=${BODY:-"}"}\n'],
 		["another inside it and a # after", "n=${a:-${b} #x}; "],
 		["a brace a backslash keeps", "n=${a%\\} #}; "],
+		// The round after: a quote that closes nothing is no quote.
+		["a quote a dollar opens", "safe=${1//$'\\''/}\n"],
+		["a brace in a quote a dollar opens", "safe=${1//$'}\\''/}\n"],
+		["an apostrophe nothing closes", "cd ${DIR:?DIR isn't set}\n"],
+		["a double quote nothing closes", 'cd ${DIR:?12" wide}\n'],
 	])("ends at its own brace, past %s", (_what, sets) => {
 		expect(commands(`${sets}gcloud projects delete x`)).toContain(
+			"gcloud projects delete x",
+		);
+	});
+
+	it("has what stands between two apostrophes read as commands too", () => {
+		const body =
+			"cd ${A:?isn't set}\ngcloud projects delete x\ncd ${B:?can't be}\n";
+
+		expect(commands(`bash <<EOF\n${body}EOF`)).toContain(
 			"gcloud projects delete x",
 		);
 	});

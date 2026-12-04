@@ -391,6 +391,11 @@ class Reader {
 		const end = parameterEnd(this.script, this.at);
 		// What a default or a pattern runs is run: `${X:-$(...)}`.
 		this.substitutions(this.script.slice(this.at + 2, end));
+		// Where only a quote kept it from ending sooner, what follows
+		// the sooner end is read as commands too: a quote in a heredoc's
+		// body is none, and a call found and not run only asks.
+		const sooner = parameterEnd(this.script, this.at, false);
+		if (sooner < end) this.inner(this.script.slice(sooner + 1, end + 1));
 		this.add(this.script.slice(this.at, end + 1), end + 1 - this.at);
 	}
 
@@ -538,16 +543,21 @@ function closing(s: string, open: number): number {
 
 /**
  * Where the `}` that closes the `${` at `open` is, past the ones
- * inside it, quotes and escapes; the script's end when none does.
+ * inside it, escapes and, where `quotes` are read, each quote that
+ * closes: `'...'`, `"..."` and `$'...'`. A quote nothing closes is
+ * a character, as an apostrophe is in a heredoc's body. The script's
+ * end when no `}` closes it.
  */
-export function parameterEnd(s: string, open: number): number {
+export function parameterEnd(s: string, open: number, quotes = true): number {
 	let deep = 0;
 	for (let i = open; i < s.length; i++) {
 		const c = s[i];
+		const ansi = c === "$" && s[i + 1] === "'";
 		if (c === "\\") i += 1;
-		else if (c === "'") i = endOf(s, i, "'");
-		else if (c === '"') i = endOf(s, i, '"');
-		else if (c === "$" && s[i + 1] === "{") deep += 1;
+		else if (quotes && (ansi || c === "'" || c === '"')) {
+			const end = ansi ? endOf(s, i + 1, "'", true) : endOf(s, i, c);
+			if (end < s.length) i = end;
+		} else if (c === "$" && s[i + 1] === "{") deep += 1;
 		else if (c === "}") {
 			deep -= 1;
 			if (deep === 0) return i;
@@ -562,9 +572,14 @@ function backtickEnd(s: string, open: number): number {
 }
 
 /** Where the `quote` that closes the one at `open` is, past escapes. */
-function endOf(s: string, open: number, quote: string): number {
+function endOf(
+	s: string,
+	open: number,
+	quote: string,
+	escapes = quote !== "'",
+): number {
 	for (let i = open + 1; i < s.length; i++) {
-		if (s[i] === "\\" && quote !== "'") i += 1;
+		if (s[i] === "\\" && escapes) i += 1;
 		else if (s[i] === quote) return i;
 	}
 	return s.length;

@@ -310,8 +310,10 @@ gets past. It also misses:
   since only a variable holding a cloud program is followed; a
   function called with words, `k() { kubectl "$@"; }` then
   `k delete ns x`; a `shift` or a `set --`, which are read
-  past; a default as in `${1:-x}`, a word past the ninth, or an
-  array built from them; an inner shell handed the words,
+  past; a default as in `${1:-x}`, the words in another
+  variable's default, `${OUT:=$(kubectl "$@")}`, a word past
+  the ninth, or an array built from them; an inner shell handed
+  the words,
   `bash -c 'kubectl "$@"' _ "$@"`, or fed them as a string,
   `bash <<< "$@"`; a script that is all its words, `exec "$@"`,
   where the run's words weren't filled in.
@@ -324,6 +326,9 @@ gets past. It also misses:
   default as in `${KUBECTL:-kubectl}`, or built up. A name set
   to more than thirty-two calls is read as the first thirty-one
   and the newest, and the sixty-fifth name is not followed.
+  Given in quotes as a flag's value, `--as "$K"`, the name is
+  still read as the program, which can hide the call it is given
+  to.
 - **Files that change:** a file is read when the command is
   judged and run after, so one the command fetches or writes and
   then runs, `curl -o x.sh URL && bash x.sh`, is judged as it
@@ -352,7 +357,10 @@ gets past. It also misses:
 - **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
   may hide what follows it on that line, and a `$( )` in single
   quotes in a heredoc a shell is fed is not read, though the shell that
-  feeds it runs it. An unquoted cloud program's
+  feeds it runs it. A `<<` whose name ends no later line is
+  read as a shift inside arithmetic and as a heredoc to the
+  file's end outside it, by brackets a quote in a heredoc
+  above may lead astray. An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
 a boundary: the sign-in it watches can still do all it could. A

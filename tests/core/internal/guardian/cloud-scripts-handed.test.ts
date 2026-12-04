@@ -55,6 +55,10 @@ const FILES: Record<string, string> = {
 	"tag.sh":
 		'stamp=`echo $1 | tr a-z A-Z`\nkubectl --context acme-prod "$2" ns "$3"\n',
 	"env.sh": "env NAMESPACE=$1 ./deploy.sh\n",
+	"quote.sh": "safe=${1//$'\\''/}\nexec kubectl --context acme-prod \"$@\"\n",
+	"wide.sh": 'MASK=$((\n  1 << 4\n))\nexec kubectl --context acme-prod "$@"\n',
+	"tick.sh": 'out=`echo $1; kubectl --context acme-prod "$2" ns "$3"`\n',
+	"joined.sh": "env \\\n  NAMESPACE=$1 \\\n  ./deploy.sh\n",
 	"esc.sh": `bash <<EOF\necho \\\\$(${DELETE})\nEOF\n`,
 	"bigsecond.sh": `${'echo "$1"\n'.repeat(1000)}./second.sh "$@"\n`,
 	"deep.sh": `${'"$('.repeat(40)}true${')"'.repeat(40)}\nkubectl --context acme-prod "$@"\n`,
@@ -269,6 +273,17 @@ describe("a shell script handed words", () => {
 			"where env takes a setting's words apart",
 			"bash env.sh 'x kubectl --context acme-prod delete ns web'",
 		],
+		// And the round after that.
+		[
+			"under a pattern with a quote a dollar opens",
+			"bash quote.sh delete ns x",
+		],
+		["past a shift on a line of its own", "bash wide.sh delete ns x"],
+		["past a word with a quote in backticks", `bash tick.sh "it's" delete web`],
+		[
+			"where env takes a setting's words apart on a joined line",
+			"bash joined.sh 'x kubectl --context acme-prod delete ns web'",
+		],
 	])("is asked about for a delete its words make %s", (_how, command) => {
 		expect(judged(command)?.grave).toHaveLength(1);
 	});
@@ -277,7 +292,7 @@ describe("a shell script handed words", () => {
 		expect(judged("bash esc.sh")?.grave).toEqual([DELETE]);
 	});
 
-	it("looks for a file once in a folder however it is spelled", () => {
+	it("looks for a file once in a folder however the folder is spelled", () => {
 		const fetched: string[] = [];
 		const reads = (path: string) => {
 			fetched.push(path);
@@ -402,6 +417,10 @@ describe("a folder a command changes to", () => {
 		["and back out of", "cd ops; cd ..", ["", "..", "ops"]],
 		["by steps that undo each other", "cd ops/../etc", ["etc", ""]],
 		["from the root", "cd /srv/./x/", ["/srv/x", ""]],
+		["under the home folder", "cd ~/a/../b", ["~/b", ""]],
+		// `~` is no folder's name, so nothing steps out of it.
+		["above the home folder", "cd ~/..", ["~/..", ""]],
+		["above another's home folder", "cd ~ops/../x", ["~ops/../x", ""]],
 	])("is kept with its steps taken, %s", (_how, changes, folders) => {
 		expect(
 			scriptsRun(`${changes}; bash kc.sh`).map((run) => run.folder),
@@ -414,5 +433,17 @@ describe("a folder a command changes to", () => {
 				(run) => run.path,
 			),
 		).toEqual(["kc.sh", "../kc.sh", "ops/kc.sh", "./x/../kc.sh"]);
+		expect(scriptsRun("cd ~; bash ../x.sh").map((run) => run.path)).toEqual([
+			"~/../x.sh",
+			"../x.sh",
+		]);
+	});
+
+	it("takes as many runs as a file names, one at a time", () => {
+		const lines = Array.from({ length: 150_000 }, (_, at) => `./s ${at}`);
+		const reads = (path: string) =>
+			path === "many.sh" ? `${lines.join("\n")}\n` : read(path);
+
+		expect(() => judgeWithScripts("bash many.sh", PROD, reads)).not.toThrow();
 	});
 });

@@ -308,6 +308,9 @@ function under(folder: string, path: string): string {
 /** `path` with its `.` and `..` steps taken, as `cd` takes them. */
 function tidied(path: string): string {
 	const tidy = posix.normalize(path).replace(/(?<=.)\/+$/, "");
+	// `~` is no folder's name: steps that climb past it are left be.
+	const home = /^~[^/]*/.exec(path)?.[0];
+	if (home !== undefined && !tidy.startsWith(home)) return path;
 	return tidy === "." ? "" : tidy;
 }
 
@@ -521,7 +524,8 @@ function scriptsRead(
 				if (!plain) found.shell.push({ run, text: held });
 				if (!found.stands.has(run.path))
 					found.stands.set(run.path, { run, text: stands });
-				next.push(...within);
+				// One at a time: a file may name more runs than a call takes.
+				for (const one of within) next.push(one);
 			}
 		}
 		level = next;
@@ -619,7 +623,7 @@ export function judgeWithScripts(
 	const all: ProductionFindings[] = [];
 	const graveIn = new Set<string>();
 	const found = (run: ScriptRun, ...ones: ProductionFindings[]): void => {
-		all.push(...ones);
+		for (const one of ones) all.push(one);
 		if (ones.some((one) => one.grave.length > 0)) graveIn.add(run.path);
 	};
 	const own = judgeProductionCloud(command, judgement, named);
