@@ -34,6 +34,23 @@ back ask first, and records the rest without stopping the work.
   command, quoted text and heredocs included, or one that gcloud's
   active configuration or kubectl's current context points a bare
   call at.
+- **Reads the script a command runs:** `bash deploy.sh`,
+  `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
+  path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the
+  like, and after `then`, `do`, `else`, `!` or `{`, are judged
+  with the file's text read as shell, and the scripts that file
+  runs, four deep and sixteen in all, the command's own first. A
+  relative path after a plain `cd DIR` is read under `DIR`, and
+  where the command started as well. A project named in the
+  command or in any file read holds for a bare call in them all.
+  A file handed to python, node, deno, bun, ruby or perl, or whose
+  first line names one, can't be read as calls: where its text
+  names gcloud, gsutil, bq, kubectl, helm, terraform, tofu or
+  pulumi and production is named or pointed at, it is recorded,
+  and asked about where the words after the program's name, read
+  as a call, are what this guard asks about at a prompt. The panel
+  and the refusal name the files read, and the panel those left
+  unread past a limit.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -254,9 +271,39 @@ the token on it, and never runs a tool that holds the sign-in.
 ## What It Misses
 
 It stops mistakes, not intent. A cloud call is found only where
-the shell runs a command, so a script that names the project
-inside a file it reads, a program it doesn't know, or an agent
-set on getting round it gets past. It also misses:
+the shell runs a command or in a script file the command runs, so
+a program it doesn't know, or an agent set on getting round it,
+gets past. It also misses:
+
+- **Scripts it can't find:** a path with a variable or a
+  substitution in it, but for a leading `$HOME` or `$PWD`; a
+  folder changed to other than by a plain `cd DIR`; a script
+  found by its bare name on `PATH`, or run through `uv run`,
+  `npx` and the like; one fed on standard input, `bash < FILE`,
+  or to a runner, `xargs bash FILE`; one on another machine,
+  `ssh host bash FILE`; a file over 256 KB; a script past four
+  deep or sixteen files, which passes unsaid where nothing else
+  in the command is found.
+- **What a script is handed:** a script that runs a cloud
+  program with the words it was given, `exec kubectl "$@"` run
+  as `./kc.sh delete ns x`, that holds the program's name in a
+  variable, or that runs it from a `trap`, is read without them.
+- **Files that change:** a file is read when the command is
+  judged and run after, so one the command fetches or writes and
+  then runs, `curl -o x.sh URL && bash x.sh`, is judged as it
+  stood before, or not at all.
+- **A script that names production anywhere** in its text, a
+  comment or an unused branch included, has its deletes asked
+  about whatever it is run against, since which branch runs
+  can't be told.
+- **A program's script that keeps a grave word apart** from its
+  cloud program's name, as in a list built over several
+  statements, is recorded and not asked about.
+- **Client libraries:** a program that reaches the cloud without
+  running a cloud program, as python's `google.cloud` does.
+- **A program's script that only reads** is still recorded where
+  it names a cloud program and production, since its calls can't
+  be told apart.
 
 - **Another configuration:** a command that picks its own with
   `--configuration`, `CLOUDSDK_ACTIVE_CONFIG_NAME`, `--kubeconfig`

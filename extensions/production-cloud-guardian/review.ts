@@ -5,6 +5,9 @@
  * goes ahead, shown to the person in the session and kept in the record
  * (`record.ts`), since they said agents shouldn't wait on them to work.
  *
+ * A script file the command runs is read with it (`scripts.ts`), so
+ * `bash deploy.sh` is judged by what the file would run.
+ *
  * Its guard is pinned to block, so no setting lowers it. While the
  * person is away the command is held for their return, and with no
  * screen to ask on it is refused; either way the agent is told in one
@@ -14,6 +17,11 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+	judgeWithScripts,
+	type ScriptedFindings,
+	scriptsRun,
+} from "../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	type CloudJudgement,
 	judgeProductionCloud,
@@ -33,6 +41,7 @@ import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { promptSingle } from "../../lib/ui/panel.ts";
 import { ENTER_ACTION } from "../../lib/ui/prompt/prompt-single.ts";
 import { recordChange } from "./record.ts";
+import { scriptReader } from "./scripts.ts";
 
 const REJECT = [{ key: "r", label: "Reject" }];
 
@@ -40,9 +49,28 @@ const TITLE = "Production Cloud Change";
 
 const RECORDED = "Production Cloud Change, Recorded";
 
-/** The one line an agent is told when the change isn't made. */
-export function refusalLine(findings: ProductionFindings): string {
-	return `Not run: this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
+/** How many script files a refusal names. */
+const MOST_NAMED = 3;
+
+/**
+ * The one line an agent is told when the change isn't made. Where the
+ * change was found in a script file the command runs, the line names
+ * the files read, since the command's own words show no such change.
+ */
+export function refusalLine(
+	findings: ProductionFindings & Partial<ScriptedFindings>,
+): string {
+	// A path is a file's own words where a script names it: only a
+	// plain one is said in the guard's voice.
+	const scripts = (findings.scripts ?? []).map((path) =>
+		/^[\w./~+@-]{1,200}$/.test(path) ? path : "a file with no plain name",
+	);
+	const more = scripts.length > MOST_NAMED ? " and others" : "";
+	const where =
+		scripts.length === 0
+			? "this"
+			: `this, or a script file it runs (${scripts.slice(0, MOST_NAMED).join(", ")}${more}),`;
+	return `Not run: ${where} deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
 }
 
 /**
@@ -51,7 +79,9 @@ export function refusalLine(findings: ProductionFindings): string {
  * backticks in it, so a command can't close a fence and draw its own
  * panel.
  */
-export function explain(findings: ProductionFindings): string {
+export function explain(
+	findings: ProductionFindings & Partial<ScriptedFindings>,
+): string {
 	const pointed =
 		findings.pointed.length === 0
 			? []
@@ -75,7 +105,20 @@ export function explain(findings: ProductionFindings): string {
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),
+		...listed("Read with it, the script files it runs:", findings.scripts),
+		...listed(
+			"Not read, past the limit on how many files or how deep:",
+			findings.unread,
+		),
 	].join("\n");
+}
+
+/** Paths under a heading, each fenced, or nothing where there are none. */
+function listed(heading: string, paths: readonly string[] = []): string[] {
+	if (paths.length === 0) return [];
+	return ["", heading, ""].concat(
+		paths.flatMap((path) => fenced(path.slice(0, 200), "")),
+	);
 }
 
 /** `text` in a fence no backtick run in it can close. */
@@ -98,12 +141,20 @@ export function createProductionCloudGuardian(
 	record: (findings: ProductionFindings) => void = recordChange,
 ): CommandGuardian<ProductionFindings> {
 	return {
+		// Detect is told no folder, so a command that runs a script file
+		// is detected for that alone, and parse reads the file.
 		detect(command) {
-			return judgeProductionCloud(command, judgement()) !== null;
+			const now = judgement();
+			if (now.projects.length === 0) return false;
+			return (
+				judgeProductionCloud(command, now) !== null ||
+				scriptsRun(command).length > 0
+			);
 		},
 
-		parse(command) {
-			return judgeProductionCloud(command, judgement());
+		parse(command, ctx) {
+			const read = ctx?.cwd ? scriptReader(ctx.cwd) : () => undefined;
+			return judgeWithScripts(command, judgement(), read);
 		},
 
 		async review(
