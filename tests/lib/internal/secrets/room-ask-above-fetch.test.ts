@@ -1,0 +1,228 @@
+/**
+ * A session on another machine has no fetching program write to
+ * Google's own call for what stands over every project: the grant
+ * gcloud is refused (room-ask-above.test.ts), made by its address
+ * (HBZALA's ruling on the round on #2801, F).
+ */
+
+import { describe, expect, it } from "vitest";
+import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts";
+
+const ABOVE =
+	"would change what stands over every project, production among them";
+
+const RESOURCES = "https://cloudresourcemanager.googleapis.com/v3";
+const ORGANIZATION = `${RESOURCES}/organizations/123:setIamPolicy`;
+const FOLDER = `${RESOURCES}/folders/9`;
+const BILLING =
+	"https://cloudbilling.googleapis.com/v1/billingAccounts/0X0X0X:setIamPolicy";
+
+/** What a refusal says of a write by curl or wget to `address`. */
+function sent(program: string, address: string): string {
+	return `its command has ${program} send more than a read to ${address}, and a write there ${ABOVE}; it is read with no method but GET or HEAD and nothing sent`;
+}
+
+describe("what a room may have a fetching program send above the project", () => {
+	it.each([
+		[["curl", "-X", "POST", FOLDER]],
+		[["curl", "-XPOST", FOLDER]],
+		[["curl", "--request", "DELETE", FOLDER]],
+		[["curl", "-X", "patch", FOLDER]],
+		[["curl", "-X=PUT", FOLDER]],
+		[["curl", "-d", "{}", FOLDER]],
+		[["curl", "-d{}", FOLDER]],
+		[["curl", FOLDER, "--data", "{}"]],
+		[["curl", "--data-raw", "{}", FOLDER]],
+		[["curl", "--data-binary", "{}", FOLDER]],
+		[["curl", "--data-urlencode", "a=b", FOLDER]],
+		[["curl", "--data-ascii", "a=b", FOLDER]],
+		[["curl", "--json", "{}", FOLDER]],
+		[["curl", "-F", "a=b", FOLDER]],
+		[["curl", "--form-string", "a=b", FOLDER]],
+		[["curl", "-T", "policy.json", FOLDER]],
+		[["curl", "--upload-file", "policy.json", FOLDER]],
+		// A body sent by GET is more than a read all the same.
+		[["curl", "-X", "GET", "-d", "{}", FOLDER]],
+		// `--get` puts data in the address; a form is still sent.
+		[["curl", "-G", "-F", "a=b", FOLDER]],
+		[["curl", "-G", "-d", "a=b", "-X", "POST", FOLDER]],
+		// Google takes the method a header names for the one sent.
+		[["curl", "-H", "X-HTTP-Method-Override: DELETE", FOLDER]],
+		[["curl", "--header", "x-http-method-override:PATCH", FOLDER]],
+		[["curl", "-H", "X-HTTP-Method: DELETE", FOLDER]],
+	])("is refused where %j sends more than a read to a folder", (call) => {
+		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
+	});
+
+	it.each([
+		[ORGANIZATION],
+		[BILLING],
+		[`${RESOURCES}/folders`],
+		[`${RESOURCES}/projects?parent=organizations/1`],
+		[`${RESOURCES}/projects?x=1&parent=folders%2F1`],
+		// Read as the server reads it: a letter by its number, any case.
+		[`${RESOURCES}/%6frganizations/1:setIamPolicy`],
+		[`${RESOURCES}/ORGANIZATIONS/1:setIamPolicy`],
+		// And in each address curl makes of a list or a range.
+		[`${RESOURCES}/{organizations,x}/1:setIamPolicy`],
+		[`${RESOURCES}/organization[r-t]/1:setIamPolicy`],
+		// The host however it is written.
+		["https://CloudResourceManager.GoogleAPIs.com/v3/organizations/1"],
+		["https://cloudresourcemanager.googleapis.com./v3/organizations/1"],
+		["https://u@cloudresourcemanager.googleapis.com:443/v3/folders/1"],
+		// Any of Google's calls, not the resource manager's alone.
+		["https://orgpolicy.googleapis.com/v2/organizations/1/policies"],
+		["https://iam.googleapis.com/v1/organizations/1/roles"],
+		["https://logging.googleapis.com/v2/folders/1/sinks"],
+		["https://securitycenter.googleapis.com/v1/organizations/1/sources"],
+		[
+			"https://iam.googleapis.com/v2/policies/cloudresourcemanager.googleapis.com%2Forganizations%2F1/denypolicies",
+		],
+		// What gcloud's smaller groups keep there.
+		[`${RESOURCES}/tagKeys/1`],
+		[`${RESOURCES}/tagValues/1:setIamPolicy`],
+		["https://iam.googleapis.com/v1/locations/global/workforcePools/p"],
+		["https://accesscontextmanager.googleapis.com/v1/accessPolicies/1"],
+		["https://cloudidentity.googleapis.com/v1/groups/1/memberships"],
+	])("is refused where curl writes to %s", (address) => {
+		expect(notAsked(["curl", "-X", "POST", address])?.why).toContain(
+			`and a write there ${ABOVE}`,
+		);
+	});
+
+	it("refuses a write where one of several addresses stands above", () => {
+		const call = ["curl", "-X", "POST", `${RESOURCES}/projects/dev-x`, FOLDER];
+		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
+	});
+
+	it("refuses a write to an address given by --url", () => {
+		const call = ["curl", "-X", "POST", "--url", FOLDER];
+		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
+	});
+
+	it("takes an address that makes more than are read for one above", () => {
+		const many = `${RESOURCES}/x${"{a,b}".repeat(9)}`;
+		expect(notAsked(["curl", "-X", "POST", many])?.why).toContain(
+			`and a write there ${ABOVE}`,
+		);
+	});
+
+	it.each([
+		[["wget", "--max-redirect=0", "--no-netrc", "--method=POST", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--post-data={}", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--post-file=p.json", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--body-data={}", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--body-file=p.json", FOLDER]],
+		[
+			[
+				"wget",
+				"--max-redirect=0",
+				"--no-netrc",
+				"--header=X-HTTP-Method-Override: DELETE",
+				FOLDER,
+			],
+		],
+	])("is refused where %j sends more than a read", (call) => {
+		expect(notAsked(call)?.why).toBe(sent("wget", FOLDER));
+	});
+
+	// httpie and xh choose POST by themselves where anything is sent,
+	// a piped input among it, so only a GET or HEAD written out reads.
+	it.each([
+		[["http", "POST", FOLDER, "--ignore-netrc"], FOLDER],
+		[["http", FOLDER, "a=b", "--ignore-netrc"], FOLDER],
+		[["http", FOLDER, "--ignore-netrc"], FOLDER],
+		[["xh", "put", FOLDER, "--ignore-netrc"], FOLDER],
+		[["http", "OPTIONS", FOLDER, "--ignore-netrc"], FOLDER],
+		[
+			[
+				"http",
+				"GET",
+				FOLDER,
+				"X-HTTP-Method-Override:DELETE",
+				"--ignore-netrc",
+			],
+			FOLDER,
+		],
+		[
+			[
+				"https",
+				"DELETE",
+				"cloudresourcemanager.googleapis.com/v3/folders/9",
+				"--ignore-netrc",
+			],
+			"cloudresourcemanager.googleapis.com/v3/folders/9",
+		],
+	])("is refused where %j may send more than a read", (call, address) => {
+		expect(notAsked(call)?.why).toBe(
+			`its command has ${call[0]} send more than a read to ${address}, and a write there ${ABOVE}; it is read with GET or HEAD written before its address`,
+		);
+	});
+
+	it.each([
+		// A read of what stands above, however it is written.
+		[["curl", FOLDER]],
+		[["curl", "-X", "GET", FOLDER]],
+		[["curl", "-X", "HEAD", FOLDER]],
+		[["curl", "-I", FOLDER]],
+		[["curl", "-H", "Accept: application/json", `${RESOURCES}/organizations`]],
+		[["curl", "-G", "-d", "pageSize=5", `${RESOURCES}/folders`]],
+		[["curl", "--get", "--data-urlencode", "query=x", `${RESOURCES}/folders`]],
+		[["wget", "--max-redirect=0", "--no-netrc", FOLDER]],
+		[["wget", "--max-redirect=0", "--no-netrc", "--method=GET", FOLDER]],
+		[["http", "GET", FOLDER, "--ignore-netrc"]],
+		[["xh", "head", FOLDER, "--ignore-netrc"]],
+		[
+			[
+				"https",
+				"GET",
+				"cloudresourcemanager.googleapis.com/v3/folders/9",
+				"--ignore-netrc",
+			],
+		],
+		// A write to one project, which the production check judges.
+		[["curl", "-X", "POST", `${RESOURCES}/projects/dev-x:setIamPolicy`]],
+		[["http", "POST", `${RESOURCES}/projects/dev-x`, "--ignore-netrc"]],
+		// What a project keeps under a name that reads the same.
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://dataform.googleapis.com/v1/projects/dev-x/locations/l/folders/f",
+			],
+		],
+		// An object's name is whatever a person called it.
+		[
+			[
+				"curl",
+				"-T",
+				"x.txt",
+				"https://storage.googleapis.com/upload/storage/v1/b/x/o/folders%2Fy",
+			],
+		],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				"https://storage.googleapis.com/storage/v1/b/x/folders",
+			],
+		],
+		// A word that holds the name is not the name.
+		[["curl", "-d", "{}", "https://run.googleapis.com/v2/myfolders/x"]],
+		// Another host's organizations are no part of Google's cloud.
+		[["curl", "-X", "POST", "https://example.com/organizations/1"]],
+		[["curl", "-X", "POST", "https://api.example.com/v1/folders"]],
+		[
+			[
+				"curl",
+				"-X",
+				"POST",
+				"https://googleapis.com.example.com/v3/organizations/1",
+			],
+		],
+	])("lets %j by, which writes nothing above every project", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+});
