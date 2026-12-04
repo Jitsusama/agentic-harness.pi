@@ -37,7 +37,9 @@
  *
  * Providers other than git come from the modules PI_SWEEP_PROVIDERS
  * names, colon-separated and absolute, each one's default export a
- * function giving the providers to load. A module that won't load, or
+ * function giving the providers to load. What a module imports from
+ * this package by its name is this install's ({@link harnessFromHere}),
+ * not the copy its own package installed. A module that won't load, or
  * gives anything but providers, is passed over whole. A module runs with
  * the account's own rights, outside the fence, as it does in a host, so
  * one in a work tree or a quest's scratch, two of the places a sandboxed
@@ -67,7 +69,8 @@
  */
 
 import { readFileSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { registerHooks } from "node:module";
+import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	forgetTrees,
@@ -100,6 +103,40 @@ import { cutTreeDir } from "../lib/internal/work-records.ts";
 
 /** The setting that names the modules giving providers other than git. */
 const PROVIDER_MODULES = "PI_SWEEP_PROVIDERS";
+
+/** This package's name, as a provider module imports it. */
+const HARNESS = "agentic-harness.pi";
+
+/** The part of node's resolve context the hook reads and replaces. */
+interface ResolveContext {
+	parentURL?: string | undefined;
+}
+
+/**
+ * A resolve hook for `module.registerHooks` that resolves this package,
+ * imported by its name from outside the install at `packageDir`, as that
+ * install: a provider module then runs on the harness that runs the
+ * sweep, as it does in a host, where pi's loader binds the name. Left to
+ * node, the name leads to the copy the module's own package installed,
+ * a second harness, and one node can't load: it lies under node_modules,
+ * where node strips no types. On 4 December an install of joel.gerber.pi
+ * left that copy in place of the link to this install it had before, and
+ * each run after passed World's provider over and failed. Every other
+ * import is left to node.
+ */
+export function harnessFromHere(packageDir: string) {
+	const root = pathToFileURL(join(packageDir, "package.json")).href;
+	const inside = pathToFileURL(join(packageDir, "/")).href;
+	return <Context extends ResolveContext, Result>(
+		specifier: string,
+		context: Context,
+		next: (specifier: string, context?: Context) => Result,
+	): Result =>
+		(specifier === HARNESS || specifier.startsWith(`${HARNESS}/`)) &&
+		!context.parentURL?.startsWith(inside)
+			? next(specifier, { ...context, parentURL: root })
+			: next(specifier, context);
+}
 
 /**
  * Two of the folders a fenced session's commands write in, its trees and
@@ -621,6 +658,8 @@ export function exitCodeOf({ end, troubles }: SweptOutside): number {
 }
 
 if (import.meta.main) {
+	// Before any provider module loads, which is all it binds.
+	registerHooks({ resolve: harnessFromHere(dirname(import.meta.dirname)) });
 	// Exits outright, so a handle a provider module left open can't keep
 	// the run going until its unit's clock stops it.
 	process.exit(exitCodeOf(await sweepOutside()));
