@@ -36,6 +36,13 @@ export const ASK_AGAIN_MS = 5 * 60 * 1000;
 /** The most times a question is handed again after the first. */
 export const MOST_ASKED_AGAIN = 2;
 
+/**
+ * The most askings taken back for answers refused, so an asker that
+ * comes and goes is asked at most this many times more (round 000013
+ * on #2798, B).
+ */
+export const MOST_TAKEN_BACK = 2;
+
 /** How long after it was asked a question is still owed. */
 export const OWED_FOR_MS = 60 * 60 * 1000;
 
@@ -59,9 +66,11 @@ export interface Owing {
 	 * so its last hand-over is not counted against the times it may be
 	 * asked again (round 000002 on #2790, A). Each hand-over is taken
 	 * back once, however many answers to it are refused (round 000011 on
-	 * #2797, B).
+	 * #2797, B), and at most {@link MOST_TAKEN_BACK} are taken back.
 	 */
 	refused(id: string): void;
+	/** Whether the question with this id is still owed an answer. */
+	owes(id: string): boolean;
 	/**
 	 * The questions to hand again now, with how many times each has
 	 * been handed before; each is counted as handed again. One `held`
@@ -111,7 +120,13 @@ export interface Stuck {
 export function createOwing(): Owing {
 	const owed = new Map<
 		string,
-		{ message: Message; handed: number; last: number; takenBack?: number }
+		{
+			message: Message;
+			handed: number;
+			last: number;
+			takenBack?: number;
+			timesTakenBack?: number;
+		}
 	>();
 	// When each answered question was answered, kept as long as a
 	// question can be owed, so a late hand-over of one is not owed again.
@@ -134,8 +149,14 @@ export function createOwing(): Owing {
 		refused(id) {
 			const one = owed.get(id);
 			if (!one || one.handed <= 1 || one.takenBack === one.handed) return;
+			const times = one.timesTakenBack ?? 0;
+			if (times >= MOST_TAKEN_BACK) return;
 			one.handed -= 1;
 			one.takenBack = one.handed;
+			one.timesTakenBack = times + 1;
+		},
+		owes(id) {
+			return owed.has(id);
 		},
 		due(
 			now = Date.now(),

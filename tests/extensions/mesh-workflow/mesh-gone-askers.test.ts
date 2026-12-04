@@ -95,6 +95,54 @@ describe("a question from an asker gone elsewhere", () => {
 		expect(sent, "asked no more").toHaveLength(5);
 	});
 
+	it("takes back an asking once, however often an answer to it is refused", async () => {
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent, tools } = await start();
+		const question = asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(3));
+		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+		for (const call of ["call-1", "call-2"]) {
+			const answer = await tools
+				.get("mesh_send")
+				?.execute(call, { intent: "fyi", text: "yes", re: question.id });
+			expect(answer?.content[0]?.text, "refused").toMatch(/^Not sent: /);
+		}
+		goneFrom("room-a", "ZQ7K2M", 0);
+
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(4));
+		later();
+		// Time for several looks, none of which may ask it again.
+		await new Promise((done) => setTimeout(done, 100));
+		expect(sent, "asked once more").toHaveLength(4);
+	});
+
+	it("says nothing of letting go a question never held back", async () => {
+		const notify = vi.fn();
+		goneFrom("room-a", "ZQ7K2M", 0);
+		const { sent } = await start(onScreen(notify));
+		asked();
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		vi.useFakeTimers({ toFake: ["Date"] });
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		later();
+		await vi.waitFor(() => expect(sent).toHaveLength(3));
+		later();
+		// Time for the look past its last asking, which lets it go.
+		await new Promise((done) => setTimeout(done, 100));
+
+		const letGo = notify.mock.calls.filter(([text]) =>
+			String(text).startsWith("Mesh: let go"),
+		);
+		expect(letGo, "said nothing").toHaveLength(0);
+	});
+
 	it("says once on screen that it holds a question back", async () => {
 		const notify = vi.fn();
 		goneFrom("room-a", "ZQ7K2M", 0);

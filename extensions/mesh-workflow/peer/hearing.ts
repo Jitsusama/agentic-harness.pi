@@ -884,6 +884,15 @@ export function createHearing(m: MeshState, f: Handing) {
 	// one let go past its last asking is said let go too (round 000011
 	// on #2797, A).
 	const heldBack = new Set<string>();
+	// A question answered or withdrawn is owed no more, so neither set
+	// keeps it for the session's life (round 000013 on #2798, A).
+	const forgetPaid = (): void => {
+		for (const id of heldBack) {
+			if (m.owing.owes(id)) continue;
+			heldBack.delete(id);
+			saidGone.delete(id);
+		}
+	};
 
 	/**
 	 * Whether the question's asker lived on a linked machine and has gone
@@ -943,6 +952,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		// at a time; asking again meanwhile only queues reminders that
 		// arrive after the answer they ask for. Its run ending unanswered
 		// is what the asking again is for.
+		forgetPaid();
 		const again =
 			(m.ctx?.isIdle?.() ?? true)
 				? m.owing.due(undefined, askerGone, owedNoMore)
