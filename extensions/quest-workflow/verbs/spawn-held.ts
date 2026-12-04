@@ -53,6 +53,7 @@ import {
 import type { SessionView } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
 import {
+	agentIsPi,
 	agentsAt,
 	type NodeStart,
 	type NodeStarted,
@@ -558,7 +559,7 @@ export const askAgents: AgentsOnNode = () => agentsAt(nodeSocket());
 export function swapsAgent(
 	agents: ReadonlyMap<string, string> | undefined,
 ): boolean {
-	return [...(agents?.values() ?? [])].some((agent) => agent !== "pi");
+	return [...(agents?.values() ?? [])].some((agent) => !agentIsPi(agent));
 }
 
 /**
@@ -574,7 +575,7 @@ export function swappedAgents(
 		machine === undefined
 			? [...(agents?.values() ?? [])]
 			: [agents?.get(machine) ?? "pi"];
-	const swapped = new Set(starting.filter((agent) => agent !== "pi"));
+	const swapped = new Set(starting.filter((agent) => !agentIsPi(agent)));
 	return [...swapped].join(" and ");
 }
 
@@ -591,7 +592,7 @@ export async function agentCommand(
 	machine: string,
 	agents: AgentsOnNode = askAgents,
 ): Promise<string> {
-	if (!opensWithPi(command)) return command;
+	if (command !== "pi" && !command.startsWith("pi ")) return command;
 	const agent = (await agents())?.get(machine);
 	return agent && agent !== "pi" ? `${agent}${command.slice(2)}` : command;
 }
@@ -603,7 +604,8 @@ export async function agentCommand(
  * spawn-stage.ts's `runsPi` answers more strictly.
  */
 function opensWithPi(command: string): boolean {
-	return command === "pi" || command.startsWith("pi ");
+	const [program = ""] = command.trim().split(/\s+/);
+	return agentIsPi(program);
 }
 
 /**

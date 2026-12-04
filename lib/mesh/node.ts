@@ -557,6 +557,16 @@ function isNamed(value: unknown): value is string {
 }
 
 /**
+ * Whether a declared agent command starts pi itself, by its bare name or
+ * by a path to it, as optimus names its windowed pi so its node never
+ * resolves a bare `pi` to tec's (4 December), and not another agent in
+ * pi's place, such as pi-claude.
+ */
+export function agentIsPi(agent: string): boolean {
+	return agent.split("/").pop() === "pi";
+}
+
+/**
  * The command each machine starts an agent session with in this realm,
  * as its node declares it (`declared.agents`), by machine: pi-claude in
  * the realm Joel's own Claude plan works in, pi elsewhere. A machine

@@ -10,6 +10,9 @@ import {
 	type StartOnNode,
 	spawnHeld,
 	startNames,
+	startsPi,
+	swappedAgents,
+	swapsAgent,
 } from "../../../../extensions/quest-workflow/verbs/spawn-held.ts";
 import { STAGE_VARIABLE } from "../../../../lib/internal/fence/fence-stage.ts";
 import type { NodeStart } from "../../../../lib/mesh/node.ts";
@@ -221,6 +224,27 @@ describe("the command a spawn starts", () => {
 		);
 		const plain = async () => new Map([["optimus", "pi"]]);
 		expect(await agentCommand("pi", "optimus", plain)).toBe("pi");
+	});
+
+	it("starts pi by the path a machine names it by, which is no other agent", async () => {
+		// Optimus names its windowed pi by path, so its node never resolves a
+		// bare pi to tec's stock one (4 December).
+		const windowed =
+			"/nix/store/vngi61n4q514bci7njvahzn9fbq3m7sp-pi-windowed-1.6.1/bin/pi";
+		const byPath = new Map([["optimus", windowed]]);
+
+		expect(
+			await agentCommand("pi --session s1", "optimus", async () => byPath),
+		).toBe(`${windowed} --session s1`);
+		expect(swapsAgent(byPath), "pi by path is still pi").toBe(false);
+		expect(swappedAgents(byPath, "optimus")).toBe("");
+		expect(swapsAgent(new Map([["optimus", "/bin/pi-claude"]]))).toBe(true);
+		expect(startsPi(`${windowed} --session s1`), "it starts pi").toBe(true);
+		expect(
+			startsPi(`mycelium --realm work hold -- ${windowed} --session s1`),
+			"a holder's pi by path",
+		).toBe(true);
+		expect(startsPi("/bin/pip install")).toBe(false);
 	});
 
 	it("leaves a command the call named alone", async () => {

@@ -95,6 +95,15 @@ describe("/host", () => {
 		expect(one.probed).toEqual(["/run/user/1000/pi-host/work-background.sock"]);
 	});
 
+	it("moves a session whose realm names pi by its path, as plain pi", async () => {
+		const one = asked({
+			agents: async () =>
+				new Map([["optimus", "/nix/store/vngi61n4-pi-windowed-1.6.1/bin/pi"]]),
+		});
+		expect(await moveIntoHost("", one.facts)).toBeUndefined();
+		expect(one.moved).toEqual(["background"]);
+	});
+
 	it("moves it into the attended host when asked", async () => {
 		const one = asked();
 		expect(await moveIntoHost(" attended ", one.facts)).toBeUndefined();
