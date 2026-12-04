@@ -2,10 +2,12 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { askedOnceWithTicks } from "../../../lib/internal/process-ticks.ts";
 import {
 	ReviewerArtifactsStore,
 	type ReviewerRunPaths,
 } from "../../../lib/subagent/artifacts.ts";
+import { supervisorStanding } from "../../../lib/subagent/lease.ts";
 import { recoverReviewerRuns } from "../../../lib/subagent/recovery.ts";
 
 async function tempStore(): Promise<ReviewerArtifactsStore> {
@@ -173,6 +175,27 @@ describe("recoverReviewerRuns", () => {
 			null,
 		);
 		expect(kills).toEqual([]);
+	});
+
+	it("judges one from another namespace by its beat through the facts a round's start asks once", async () => {
+		// The round-start gate and the roster read the lease through
+		// askedOnceWithTicks, which once dropped the namespace.
+		const store = await tempStore();
+		await runningReviewer(store, {
+			supervisorPid: 4242,
+			supervisorStartedAt: 1_000_000,
+			pidSpace: "pid:[4026531836]",
+			updatedAt: new Date().toISOString(),
+		});
+		const facts = askedOnceWithTicks({
+			alive: () => false,
+			startedAt: async () => undefined,
+			pidSpace: () => "pid:[4026532901]",
+		});
+
+		expect(
+			(await supervisorStanding(store, "run", "fast", facts, Date.now()))?.kind,
+		).toBe("running");
 	});
 
 	it("cancels one from another namespace whose heartbeat stopped, killing nothing here", async () => {

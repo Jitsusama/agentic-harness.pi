@@ -212,6 +212,16 @@ export function askedOnce(facts: ProcessFacts): ProcessFacts {
 	const startedAt = new Map<number, Promise<number | undefined>>();
 	const bootId = facts.bootId?.bind(facts);
 	const list = facts.startTimes?.bind(facts);
+	// A namespace is the machine's fact about this process, read once; a
+	// reader that dropped it would judge a fenced neighbour's pids as its own.
+	const space = facts.pidSpace?.bind(facts);
+	let spaceRead: { readonly space: string | undefined } | undefined;
+	const pidSpace =
+		space &&
+		(() => {
+			spaceRead ??= { space: space() };
+			return spaceRead.space;
+		});
 	let listed: Promise<ReadonlyMap<number, number> | undefined> | undefined;
 	const startTimes =
 		list &&
@@ -224,6 +234,7 @@ export function askedOnce(facts: ProcessFacts): ProcessFacts {
 		alive: (pid) => facts.alive(pid),
 		...(bootId === undefined ? {} : { bootId }),
 		...(startTimes === undefined ? {} : { startTimes }),
+		...(pidSpace === undefined ? {} : { pidSpace }),
 		startedAt: (pid) => {
 			const already = startedAt.get(pid);
 			if (already !== undefined) return already;

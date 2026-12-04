@@ -205,6 +205,26 @@ describe("asking once", () => {
 		expect(askedOnce(machine({})).bootId).toBeUndefined();
 	});
 
+	it("passes the pid namespace through, read once", () => {
+		// Dropped, a room's round-start judged a fenced neighbour's
+		// supervisor by a pid that names nothing here (council 000025, A).
+		let read = 0;
+		const once = askedOnce({
+			...machine({}),
+			pidSpace: () => {
+				read++;
+				return "pid:[4026531836]";
+			},
+		});
+
+		expect([once.pidSpace?.(), once.pidSpace?.()]).toEqual([
+			"pid:[4026531836]",
+			"pid:[4026531836]",
+		]);
+		expect(read, "the namespace is read once").toBe(1);
+		expect(askedOnce(machine({})).pidSpace).toBeUndefined();
+	});
+
 	/** A machine that lists every start at once, counting what it is asked. */
 	function listing(
 		running: Record<number, number>,
