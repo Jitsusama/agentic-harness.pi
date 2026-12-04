@@ -18,13 +18,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { councilStartsPath } from "../../../../extensions/review-integration/engine.ts";
-import { roomFor } from "../../../../extensions/review-integration/tools/ask-room.ts";
+import {
+	roomFor,
+	roomStays,
+} from "../../../../extensions/review-integration/tools/ask-room.ts";
 import type { RosterRoom } from "../../../../extensions/review-integration/tools/ask-round.ts";
 import {
 	beginStackRound,
 	type StackStartAsk,
 	type StackStartReads,
 	settleStackRoom,
+	stackStays,
 } from "../../../../extensions/review-integration/tools/ask-stack.ts";
 import type { ChangeRef } from "../../../../lib/core/review/index.ts";
 import { MAX_ROOM_BRIEF_BYTES } from "../../../../lib/subagent/runpi/room-launch.ts";
@@ -260,6 +264,44 @@ describe("a stack round's reviewers", () => {
 		);
 		expect(settles, "after that rebuild").toBeGreaterThan(rebuilt);
 		expect(body.slice(settles)).toMatch(/stackStartOf\(built, seat\.signal\)/);
+	});
+
+	it("say why they run here when a room is named and can't take them", async () => {
+		const path = config({ room: { machine: "room-1" } });
+		const stays: typeof roomStays = (change, head, harness, fits) =>
+			roomStays(change, head, harness, fits, path, () => MYCELIUM);
+		const named = async () => "room-1";
+
+		expect(await stackStays(asked(), stays, named)).toBeUndefined();
+		expect(
+			await stackStays(
+				asked({ prompt: "x".repeat(MAX_ROOM_BRIEF_BYTES + 1) }),
+				stays,
+				named,
+			),
+		).toBe(
+			`Its reviewers run here, not on room-1: its brief is past the ${MAX_ROOM_BRIEF_BYTES} bytes a room's start carries.`,
+		);
+		expect(await stackStays(asked({ unheld: ["o/r#2"] }), stays, named)).toBe(
+			"Its reviewers run here, not on room-1: the tip's tree doesn't hold every member's head, and a room's reviewer reads that one commit.",
+		);
+		expect(
+			await stackStays(
+				asked({ unheld: ["o/r#2"] }),
+				stays,
+				async () => undefined,
+			),
+			"no room named",
+		).toBeUndefined();
+	});
+
+	it("say it in the round's answer, once its room is settled", () => {
+		const body = askFunctions().get("askStack") ?? "";
+		const settles = body.indexOf("const { room } = settled;");
+
+		expect(body.slice(settles)).toMatch(
+			/if \(room === undefined\) \{\s*const stays = await stackStays\(stackStartOf\(built, seat\.signal\)\);\s*if \(stays !== undefined\) rebuiltSaid\.push\(stays\);/,
+		);
 	});
 
 	it("wait for their start with the round's signal, on a room and on the bars alike", () => {

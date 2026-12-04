@@ -6,6 +6,16 @@
  * session's own output back over pipes, as a local pi's would be, and
  * ends with its code.
  *
+ * A machine whose node reaches no room asks through one that does, by
+ * ssh (`through`): on 4 December the Mac's node listed itself and
+ * optimus, answered "nowhere" for a room by name, and couldn't send a
+ * run out over a link optimus had dialled, so a round asked there ran
+ * its reviewers on the Mac and waited five minutes on its memory. The
+ * same words then go to that machine's own mycelium as one command,
+ * each word quoted, which a shell there reads from ssh's input: sshd
+ * hands a command given as words to the account's shell as one
+ * argument, which Linux holds to 128 KiB, under many a round's brief.
+ *
  * Pure: it takes the brief's text rather than its path, so what it
  * decides can be tested without a room, a filesystem or a node.
  *
@@ -45,7 +55,40 @@ export interface RoomPlace {
 	 * the harness still keeps its reviewer here.
 	 */
 	readonly hereOnly?: readonly string[];
+	/**
+	 * The machine whose node reaches the room, asked by ssh, where this
+	 * machine's own node doesn't: `mycelium` is then the name that
+	 * machine's shell finds its node's command by.
+	 */
+	readonly through?: RoomThrough;
 }
+
+/** The machine a room is asked through, and the ssh that reaches it. */
+export interface RoomThrough {
+	/** The ssh binary run here. */
+	readonly ssh: string;
+	/** The machine, as ssh names it. */
+	readonly host: string;
+}
+
+/**
+ * A host ssh takes as a host: no leading dash, which it would read as
+ * an option, and nothing a shell or ssh's own `user@host:port` forms
+ * would read into.
+ */
+export const THROUGH_HOST = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/**
+ * The shell asked for on the far machine, which reads the command from
+ * its input. By name, as its account's own shell finds it.
+ */
+const THROUGH_SHELL = "sh";
+
+/**
+ * How long ssh may take to reach the machine, in seconds, so a machine
+ * that is down ends the reviewer saying so rather than at its clock.
+ */
+const THROUGH_CONNECT_SECONDS = 20;
 
 /** The code a reviewer reads, as the room can find it. */
 export interface RoomCode {
@@ -57,7 +100,12 @@ export interface RoomCode {
 
 /** A started room reviewer, or why this one stays here. */
 export type RoomLaunch =
-	| { readonly binary: string; readonly args: readonly string[] }
+	| {
+			readonly binary: string;
+			readonly args: readonly string[];
+			/** What the command reads on its input, where it reads any. */
+			readonly stdin?: string;
+	  }
 	| { readonly stays: string };
 
 /**
@@ -169,26 +217,54 @@ export function roomLaunch(
 	if (pieces === undefined) {
 		return { stays: `its brief is past ${MAX_ROOM_BRIEF_BYTES} bytes` };
 	}
+	const run = [
+		// One word, so no realm can be read as an option of its own.
+		`--realm=${place.realm}`,
+		"run",
+		"--need",
+		`machine=${place.machine}`,
+		"--",
+		"pi",
+		"--review",
+		"--repo",
+		code.repo,
+		"--commit",
+		code.commit,
+		"--no-session",
+		...pieces.flatMap((piece) => ["--brief-b64", piece]),
+		...words,
+	];
+	if (place.through === undefined) {
+		return { binary: place.mycelium, args: run };
+	}
+	const { ssh, host } = place.through;
+	if (!THROUGH_HOST.test(host)) {
+		return { stays: `${host} is no host ssh can be given` };
+	}
 	return {
-		binary: place.mycelium,
+		binary: ssh,
 		args: [
-			// One word, so no realm can be read as an option of its own.
-			`--realm=${place.realm}`,
-			"run",
-			"--need",
-			`machine=${place.machine}`,
-			"--",
-			"pi",
-			"--review",
-			"--repo",
-			code.repo,
-			"--commit",
-			code.commit,
-			"--no-session",
-			...pieces.flatMap((piece) => ["--brief-b64", piece]),
-			...words,
+			// Never asks: a key that wants a passphrase or a host not yet
+			// known ends the reviewer with ssh's own words.
+			"-o",
+			"BatchMode=yes",
+			"-o",
+			`ConnectTimeout=${THROUGH_CONNECT_SECONDS}`,
+			host,
+			THROUGH_SHELL,
 		],
+		// The shell becomes the node's command, so its end and its code are
+		// the run's, as on the direct road.
+		stdin: `exec ${[place.mycelium, ...run].map(quoted).join(" ")}\n`,
 	};
+}
+
+/**
+ * `word` as one word of a command a shell reads, which would split a
+ * prompt at its spaces and read its `$` and backticks.
+ */
+function quoted(word: string): string {
+	return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 /** The path within the harness, or undefined when it lies outside. */

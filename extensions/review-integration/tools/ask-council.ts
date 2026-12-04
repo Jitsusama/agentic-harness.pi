@@ -59,7 +59,7 @@ import {
 	keepsItsOwnClocks,
 	substituting,
 } from "./ask-reviewer.ts";
-import { briefFitsARoom, roomFor, roomHarness } from "./ask-room.ts";
+import { briefFitsARoom, roomFor, roomHarness, roomStays } from "./ask-room.ts";
 import { type RoundSeat, rosterOrThrow } from "./ask-roster.ts";
 import {
 	type AskParams,
@@ -204,6 +204,18 @@ async function councilRound(
 	if (start.cancelled !== undefined)
 		return { refused: refuse(start.cancelled) };
 	const said: string[] = [];
+	// A room the config names that this round can't take is said with
+	// why, since a round that stayed here silently read as one sent.
+	if (asked === undefined) {
+		const { prompt, proposal, tree } = built;
+		const stays = await roomStays(
+			change,
+			proposal.headCommit,
+			() => roomHarness(tree.path),
+			briefFitsARoom(prompt),
+		);
+		if (stays !== undefined) said.push(stays);
+	}
 	// Read again and built again after a wait, which can last hours,
 	// keeping the start held. Building asks for the tree again, which
 	// dates a still one so no sweep takes it as the reviewers start, and

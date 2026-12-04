@@ -292,7 +292,7 @@ export async function told(
 async function roomFor(
 	options: Parameters<RunPi>[0],
 ): Promise<
-	| { room: { binary: string; args: readonly string[] } }
+	| { room: { binary: string; args: readonly string[]; stdin?: string } }
 	| { roomStays: string }
 	| Record<string, never>
 > {
@@ -357,7 +357,12 @@ async function buildRequest(
 		readonly args: readonly string[];
 		readonly cwd: string;
 		/** Where it runs first, when it goes to a room. */
-		readonly room?: { binary: string; args: readonly string[] };
+		readonly room?: {
+			binary: string;
+			args: readonly string[];
+			/** What its command reads on its input, where it reads any. */
+			stdin?: string;
+		};
 		/** Why no room can take a reviewer asked to run on one, which then fails. */
 		readonly roomStays?: string;
 		/** Nobody is waiting, so the parent's death means nothing. */
