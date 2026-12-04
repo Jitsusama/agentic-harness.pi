@@ -136,7 +136,7 @@ describe("the level a pi starts at on a cloud room", () => {
 		);
 		expect(outcome.ok, "it is refused").toBe(false);
 		expect(!outcome.ok && outcome.refusal).toContain(
-			`Nothing was started: ${ROOM} is a cloud room, which starts a session at fence, or at its own level when none is declared, and refuses a strict one the moment it begins, though its start still answers as started. This one would start strict: it was declared so, or nothing was declared and its spawner is strict. Declare fence: "fence" on the spawn, or on its quest with need-add.`,
+			`Nothing was started: ${ROOM} is a cloud room, which starts every session at its own fence level and none strict: handed strict, it either ends the session as it begins, though its start still answers as started, or starts it at fence all the same. This one would start strict: it was declared so, or nothing was declared and its spawner is strict. Declare fence: "fence" on the spawn, or on its quest with need-add.`,
 		);
 		expect(
 			!outcome.ok && outcome.refusal,
@@ -151,9 +151,9 @@ describe("the level a pi starts at on a cloud room", () => {
 		expect(made, "no folder is made").toEqual([]);
 	});
 
-	// The room bar starts a session that asks for no level at the room's
-	// own: only a strict one is refused there, so only that is here.
-	it("starts at the room's own level when it is handed no fence, and says so", async () => {
+	// A room's node raises a start handed no fence to its fence, so only
+	// a strict one is refused here.
+	it("starts at the room's fence level when it is handed no fence, and says so", async () => {
 		const { asked, start } = room();
 		const { made, make } = making();
 		const outcome = await spawnHeld(
@@ -163,12 +163,16 @@ describe("the level a pi starts at on a cloud room", () => {
 			named(),
 			make,
 		);
-		expect(asked[0]?.command).toEqual(heldWords("pi", QUEST));
+		expect(asked[0]?.command).toEqual([
+			"env",
+			`QUEST_WORKFLOW_AUTOLOAD_ID=${QUEST}`,
+			"pi",
+		]);
 		expect(made, "it is a lane, with a folder of its own").toEqual([
 			[ROOM, roomLaneFor(QUEST, ONCE)],
 		]);
 		expect(outcome.ok && outcome.message).toContain(
-			"A cloud room starts a session handed no fence at the room's own level, with no fence of pi's around its commands.",
+			"A cloud room starts every session at its own fence level, this one too, though nobody declared it. Work that reads a stranger's text or holds credentials starts on optimus instead",
 		);
 	});
 
@@ -185,6 +189,11 @@ describe("the level a pi starts at on a cloud room", () => {
 		);
 		expect(outcome.ok && outcome.message).toContain("Started a held session");
 		expect(asked).toHaveLength(1);
+		expect(asked[0]?.command.slice(-3)).toEqual([
+			"pi",
+			"--session",
+			"0a1b2c3d",
+		]);
 	});
 
 	it("is refused on a plan too, which says what the spawn would do", async () => {
@@ -222,9 +231,13 @@ describe("the level a pi starts at on a cloud room", () => {
 			making().make,
 		);
 		expect(outcome.ok, "it started").toBe(true);
-		expect(asked[0]?.command).toEqual(
-			heldWords("pi", QUEST, undefined, undefined, "fence"),
-		);
+		expect(asked[0]?.command).toEqual([
+			"env",
+			`QUEST_WORKFLOW_AUTOLOAD_ID=${QUEST}`,
+			"PI_SANDBOX=fence",
+			"PI_FENCE_DECLARED=1",
+			"pi",
+		]);
 	});
 
 	it("leaves a command of the caller's own to start as it did", async () => {
@@ -254,6 +267,97 @@ describe("the level a pi starts at on a cloud room", () => {
 			making().make,
 		);
 		expect(outcome.ok, "a Mac starts it as before").toBe(true);
+	});
+});
+
+// A room's launcher starts a session only for a command whose first
+// word, after at most `env` and its variables, is `pi`: one sent
+// through `sh -c` it runs as the worker inside the fence, where the
+// room's pi can't start. Three such starts on 4 December were each held,
+// answered as started, and never became a pi (85PKB2 [955c7747]).
+describe("the words a pi is started by on a cloud room", () => {
+	it("are pi's own, word for word, after the variables, through no shell", async () => {
+		const { asked, start } = room();
+		await spawnHeld(
+			lane({
+				sandbox: "fence",
+				command: "pi --model anthropic/claude-fable-5-2:high",
+				firstText: "Say hello.\nThen wait; ask nothing.",
+			}),
+			start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		expect(asked[0]?.command).toEqual([
+			"env",
+			`QUEST_WORKFLOW_AUTOLOAD_ID=${QUEST}`,
+			`${FIRST_TEXT_VARIABLE}=Say hello.\nThen wait; ask nothing.`,
+			"PI_SANDBOX=fence",
+			"PI_FENCE_DECLARED=1",
+			"pi",
+			"--model",
+			"anthropic/claude-fable-5-2:high",
+		]);
+	});
+
+	it("are refused here where the room's launcher couldn't take them for pi", async () => {
+		for (const command of [
+			'pi "say hello"',
+			"pi --name a&b",
+			"pi $(id)",
+			"/nix/store/abc-pi/bin/pi",
+			"mycelium --realm work hold -- pi",
+		]) {
+			const { asked, start } = room();
+			const { shared, share } = sharing();
+			const { made, make } = making();
+			const outcome = await spawnHeld(
+				lane({ sandbox: "fence", command }),
+				start,
+				share,
+				named(),
+				make,
+			);
+			expect(!outcome.ok && outcome.refusal, command).toContain(
+				`Nothing was started: ${ROOM} is a cloud room, which starts a session only for pi named bare with plain words, told word for word.`,
+			);
+			expect(!outcome.ok && outcome.refusal, command).toContain(
+				`This command isn't that: ${command}.`,
+			);
+			expect([asked, shared, made], command).toEqual([[], [], []]);
+		}
+	});
+
+	it("go through a shell as before on a machine that is no room", async () => {
+		const { asked, start } = room();
+		await spawnHeld(
+			lane({ machine: "equilibrius", needs: [], sandbox: "fence" }),
+			start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		expect(asked[0]?.command).toEqual(
+			heldWords("pi", QUEST, undefined, undefined, "fence"),
+		);
+		expect(asked[0]?.command.slice(-3)).toEqual(["sh", "-c", "pi"]);
+	});
+
+	it("go through a shell for a command of the caller's own", async () => {
+		const { asked, start } = room();
+		await spawnHeld(
+			lane({ command: "nix flake check" }),
+			start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		expect(asked[0]?.command.slice(-3)).toEqual([
+			"sh",
+			"-c",
+			"nix flake check",
+		]);
 	});
 });
 
@@ -287,11 +391,46 @@ describe("the folder a lane begins in on a cloud room", () => {
 		expect(outcome.ok && outcome.message).toContain(`begun in ${folder}`);
 	});
 
-	it("is the room's own checkout, made by nobody, for work in a repository", async () => {
+	// 85PKB2 [955c7747]: a start naming /world/src/joel.gerber.pi, which
+	// the room didn't hold, began in the worker's home; and the room bar
+	// begins a session only under its trees, whatever checkout it holds.
+	it("is a lane's own for work in a repository too, whose checkout the room may not hold", async () => {
 		const { asked, start } = room();
 		const { made, make } = making();
 		await spawnHeld(
-			lane({ sandbox: "fence", cwd: "/home/joel/src/core.nix" }),
+			lane({ sandbox: "fence", cwd: "/home/joel/src/joel.gerber.pi" }),
+			start,
+			sharing().share,
+			named(),
+			make,
+		);
+		const folder = roomLaneFor(QUEST, ONCE);
+		expect(made).toEqual([[ROOM, folder]]);
+		expect(asked[0]?.folder).toBe(folder);
+	});
+
+	it("is a lane's own where the spawn named the room's trees themselves, or a folder beside them", async () => {
+		const folder = roomLaneFor(QUEST, ONCE);
+		for (const cwd of ["/world/trees", "/world/trees/", "/world/src/world"]) {
+			const { asked, start } = room();
+			const { made, make } = making();
+			await spawnHeld(
+				lane({ sandbox: "fence", cwd }),
+				start,
+				sharing().share,
+				named(),
+				make,
+			);
+			expect(made, cwd).toEqual([[ROOM, folder]]);
+			expect(asked[0]?.folder, cwd).toBe(folder);
+		}
+	});
+
+	it("is the room's own checkout, made by nobody, for a command of the caller's in a repository", async () => {
+		const { asked, start } = room();
+		const { made, make } = making();
+		await spawnHeld(
+			lane({ command: "nix flake check", cwd: "/home/joel/src/core.nix" }),
 			start,
 			sharing().share,
 			named(),

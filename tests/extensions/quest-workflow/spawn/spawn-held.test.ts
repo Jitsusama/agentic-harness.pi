@@ -5,6 +5,7 @@ import {
 	heldWords,
 	isThisMachine,
 	joinLine,
+	type MakeRoomFolder,
 	roomFolderFor,
 	type ShareQuest,
 	type StartOnNode,
@@ -35,6 +36,8 @@ const opening = {
 
 /** Sharing that always works, so no test reaches mycelium. */
 const shares: ShareQuest = async () => ({ ok: true });
+/** Folder-making on a room that makes whatever it is asked. */
+const makes: MakeRoomFolder = async () => ({ ok: true });
 
 /** A node that answers each start with `answer`, keeping what it was asked. */
 function node(answer: Awaited<ReturnType<StartOnNode>>) {
@@ -150,7 +153,7 @@ describe("the folder a start names", () => {
 		).toBe("/world/src/core.nix");
 	});
 
-	it("asks a room's node for the checkout, and another machine's for the folder in home", async () => {
+	it("asks a room's node for a lane's folder, and another machine's for the folder in home", async () => {
 		const kitty = fakeDriver("kitty");
 		const toRoom = node({
 			ok: true,
@@ -165,18 +168,20 @@ describe("the folder a start names", () => {
 			},
 			toRoom.start,
 			shares,
+			startNames(),
+			makes,
 		);
 		const toMac = node(equilibrius);
 		await spawnHeld(asked(kitty), toMac.start, shares);
 
-		expect(toRoom.asked[0]?.folder, "a room by its need").toBe(
-			"/world/src/core.nix",
+		expect(toRoom.asked[0]?.folder, "a room by its need").toMatch(
+			/^\/world\/trees\/4uhc5q-\d{10}-[0-9a-f]{8}$/,
 		);
 		expect(toMac.asked[0]?.folder, "the Mac").toBe("src/core.nix");
 	});
 
 	// Council 000001, A and E: the machine alone makes it a room's.
-	it("asks a room named with no cloud need for the checkout", async () => {
+	it("asks a room named with no cloud need for a lane's folder", async () => {
 		const kitty = fakeDriver("kitty");
 		const room = "v2s-gcp-provider-pur3w9-1796239325";
 		const toRoom = node({
@@ -187,10 +192,12 @@ describe("the folder a start names", () => {
 			{ ...asked(kitty), machine: room, sandbox: "fence" },
 			toRoom.start,
 			shares,
+			startNames(),
+			makes,
 		);
 
-		expect(toRoom.asked[0]?.folder, "a room by its name").toBe(
-			"/world/src/core.nix",
+		expect(toRoom.asked[0]?.folder, "a room by its name").toMatch(
+			/^\/world\/trees\/4uhc5q-\d{10}-[0-9a-f]{8}$/,
 		);
 	});
 
