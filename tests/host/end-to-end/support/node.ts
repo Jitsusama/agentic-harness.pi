@@ -4,13 +4,18 @@
  * sessions from the presence files the harness writes under the seal's
  * state folder, and writes a steer into the inbox the harness reads
  * there, so what it reports and steers is the hosted conversations'.
- * Asked through the `mycelium` command as the person asks it.
+ * Asked through the `mycelium` command as the person asks it. The node
+ * reads who asks from the kernel, the test's own process: it lets only
+ * the person's login speak as the person, and refuses that from an
+ * agent's unit, which is where every run on a cloud room is, and any
+ * run started below a pi.
  */
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { type Steered, steeredFrom } from "../../../../lib/mesh/cell-steer.ts";
 import { HOST_PI_REQUIRED } from "./host-pi.ts";
 import { untilAnswered } from "./hosted-case.ts";
 import type { Seal } from "./seal.ts";
@@ -33,8 +38,14 @@ export interface NodeSession {
 export interface SealedNode {
 	/** Every session the node knows of, as `mycelium sessions` prints them. */
 	sessions(): Promise<readonly NodeSession[]>;
-	/** Steer `text` to the session going by `address`, as the person would. */
-	steer(address: string, text: string): Promise<void>;
+	/**
+	 * Steer `text` to the session going by `address`: as the person
+	 * would, or as the asker `from` names. What the node answered is
+	 * handed back as the harness's own reader reads it, a refusal with
+	 * the node's words; before 4 December it was dropped, and a case
+	 * waited out its whole time for a steer the node had refused.
+	 */
+	steer(address: string, text: string, from?: string): Promise<Steered>;
 	/** Stop the node, as systemd does. */
 	stop(): Promise<void>;
 	/** What the node wrote to its error stream. */
@@ -111,9 +122,13 @@ export async function startNode(seal: Seal): Promise<SealedNode> {
 	});
 	return {
 		sessions,
-		steer: async (address, text) => {
-			await ask(["steer", address], JSON.stringify({ text }));
-		},
+		steer: async (address, text, from) =>
+			steeredFrom(
+				await ask(
+					["steer", address],
+					JSON.stringify(from === undefined ? { text } : { text, from }),
+				),
+			),
 		stop: async () => {
 			child.kill("SIGTERM");
 			await exited;
