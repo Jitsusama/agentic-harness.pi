@@ -31,6 +31,8 @@ describe("where a bwrap with no --chdir runs", () => {
 		["--bind /w ~+", ["/w"]],
 		['--bind /w "$(pwd -P)"', ["/w"]],
 		["--bind /w ~/$T", ["/w"]],
+		['--bind /w "/home/j/src"/x', ["/w"]],
+		["--bind w/y /home/j/src/x", ["/home/j/src/x/w/y"]],
 	])("%s runs in %j", (words, folders) => {
 		expect(runsAt(words), words).toEqual(folders);
 	});
@@ -62,7 +64,25 @@ describe("where a bwrap with no --chdir runs", () => {
 	});
 
 	it("reads every mount as holding it where it stands in doubt", () => {
-		expect(runsAt("--bind /w /elsewhere", { doubt: true })).toEqual(["/w"]);
+		expect(
+			runsAt("--bind /w /a --ro-bind /usr /usr", { doubt: true }),
+			"both mounts",
+		).toEqual(["/usr", "/w"]);
+	});
+
+	it("reads past a mount it can't read to the one that holds it", () => {
+		expect(
+			runsAt('--bind /w /home/j/src/x --bind /t "$TMPDIR"'),
+			"a doubtful mount after a sure one",
+		).toEqual(["/t", "/w"]);
+		expect(
+			runsAt('--bind /a /home/j --bind /w /home/j/src/x --bind /t "$T"'),
+			"no further than the sure one",
+		).toEqual(["/t", "/w"]);
+		expect(
+			runsAt('--bind /t "$T" --bind /w /home/j/src/x'),
+			"a sure mount after a doubtful one hides it",
+		).toEqual(["/w"]);
 	});
 
 	it("moves nothing where no mount holds it", () => {

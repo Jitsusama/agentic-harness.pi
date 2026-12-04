@@ -71,7 +71,10 @@ interface Mount {
  * D). A mount onto a folder named in a way this can't read, or onto any
  * folder when where it stands is in doubt, may hold it, and is read as
  * holding it, since over-refusing is the safe way to fail (round 000001
- * on #2772, A and C).
+ * on #2772, A and C). Such a mount never ends the walk: the mounts
+ * before it are read too, down to the last one that surely holds it, and
+ * every folder they show is given (round 000005 on #2775, A). A relative
+ * folder outside is read from where bwrap was started (C).
  */
 export function bwrapFolder(
 	words: readonly string[],
@@ -82,21 +85,41 @@ export function bwrapFolder(
 		? words[words.lastIndexOf("--chdir") + 1]
 		: undefined;
 	const at = said === undefined ? standing : standingAt(said, standing, home);
+	const outside = (folder: string): string => outsideFrom(folder, standing);
+	const mayHold: string[] = [];
 	for (const mount of [...mountsOf(words)].reverse()) {
 		// A mount onto the caller's folder holds where a bwrap with no
 		// `--chdir` runs, wherever that is.
 		if (said === undefined && CALLERS_FOLDER.test(mount.inside))
-			return mount.outsides;
+			return [...mayHold, ...mount.outsides.map(outside)];
 		const inside = standingAt(mount.inside, standing, home);
 		if (inside === undefined || at === undefined) continue;
-		if ("doubt" in inside || "doubt" in at) return mount.outsides;
+		if ("doubt" in inside || "doubt" in at) {
+			mayHold.push(...mount.outsides.map(outside));
+			continue;
+		}
 		const rest = within(inside.folder, at.folder);
 		if (rest !== undefined)
-			return mount.outsides.map((outside) => `${outside}${rest}`);
+			return [
+				...mayHold,
+				...mount.outsides.map((folder) => `${outside(folder)}${rest}`),
+			];
 	}
 	// A `--chdir` no mount holds runs there, which reading the option as
 	// any wrapper's folder option already gives.
-	return [];
+	return mayHold;
+}
+
+/**
+ * A folder outside as bwrap, started at `standing`, opens it: a relative
+ * one from there, and as it is written where that is in doubt, for the
+ * refusal to judge by its words.
+ */
+function outsideFrom(folder: string, standing: Standing | undefined): string {
+	if (standing === undefined || "doubt" in standing) return folder;
+	const bare = folder.replace(/^(["'])(.*)\1$/, "$2");
+	if (/^[/~$`]/.test(bare)) return folder;
+	return posix.resolve(standing.folder, bare);
 }
 
 /** bwrap's mounts in the order it makes them, binds and overlays both. */
@@ -136,7 +159,10 @@ export function standingAt(
 		home === undefined
 			? bare
 			: bare.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, home);
-	if (NAMES_CALLERS.test(homed) || /[$`~]/.test(homed)) return { doubt: true };
+	// A quote left inside, as `"/home/j/src"/x` leaves one, is the
+	// shell's to join (round 000005 on #2775, D).
+	if (NAMES_CALLERS.test(homed) || /[$`~"']/.test(homed))
+		return { doubt: true };
 	if (homed.startsWith("/")) return { folder: posix.resolve(homed) };
 	if (standing === undefined) return undefined;
 	if ("doubt" in standing) return standing;
