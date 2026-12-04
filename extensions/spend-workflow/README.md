@@ -255,12 +255,12 @@ query reads them from the `spend_elsewhere` view.
   date it left behind, goes on counting the day it brought until the
   clock there passes it: a second count for the earlier date would
   share that date's row with the first, which keeps the greater. Such
-  a day can last fifty hours, so it always says when it began, and a
-  day that says no last turn is read to the latest its date ends on
-  any clock. One carried west whose presence didn't come with it is
-  counted afresh from its log under the earlier date, and the calls it
-  made on the clock ahead since this clock's midnight are then in two
-  counts.
+  a day can last fifty hours, and one that says no beginning or no
+  last turn is still read as one clock's day at most, so a turn made
+  here early or late in it is counted twice. One carried west whose
+  presence didn't come with it is counted afresh from its log under
+  the earlier date, and the calls it made on the clock ahead since
+  this clock's midnight are then in two counts.
 - A session of a version before `since` says only the date, and a
   presence names no time zone. Its turns taken off run from as early
   as that day could have begun on any clock, and at most 25 hours

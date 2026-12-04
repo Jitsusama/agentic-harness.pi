@@ -227,10 +227,10 @@ describe("a session's usage", () => {
 		expect(withCall(timed, call(), { at }).since).toBe(timed.since);
 	});
 
-	// The same round, A: a day counted on lasts up to fifty hours, and a
-	// ledger takes one that says no beginning for a day at most before
-	// its last turn, so it says the earliest it could have begun.
-	it("says a count carried in from a clock ahead under way with no beginning began no earlier than its day did anywhere", () => {
+	// The round on #2734, A: a beginning made up for such a count, the
+	// earliest its day began anywhere, was read by a ledger as exact,
+	// which takes a turn off this day whatever an earlier day took.
+	it("says no beginning for a count carried in from a clock ahead under way that said none", () => {
 		vi.stubEnv("TZ", "Etc/GMT+5");
 		const { since: _unsaid, ...ahead } = {
 			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
@@ -244,12 +244,8 @@ describe("a session's usage", () => {
 		});
 
 		expect(carried.since).toBeUndefined();
-		expect(counted).toMatchObject({
-			day: "2026-11-07",
-			// The 7th begins fourteen hours ahead of UTC first.
-			since: "2026-11-06T10:00:00.000Z",
-			turns: { today: 2 },
-		});
+		expect(counted).toMatchObject({ day: "2026-11-07", turns: { today: 2 } });
+		expect(counted.since).toBeUndefined();
 	});
 
 	it("takes a day for one a clock ahead began from the moment the earliest clock reaches it", () => {

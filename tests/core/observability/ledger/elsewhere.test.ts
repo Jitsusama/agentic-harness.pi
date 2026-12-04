@@ -492,18 +492,9 @@ describe("spend on other machines", () => {
 		expect((await store.elsewhereTotal()).turns).toBe(5);
 	});
 
-	// The round on #2731, A: a day counted on across a carry west runs
-	// far past one clock's day, and one that said when it began but no
-	// last turn was read for a day and no longer, so a turn made here
-	// late in it stayed in its count and in this machine's own.
 	it.each([
-		[
-			"a day and more after it began, as one counted on is",
-			"T01:05:00.001Z",
-			4,
-		],
-		["as late as its date ends on any clock", "T12:00:00.000Z", 4],
-		["after its date ended on every clock", "T12:00:00.001Z", 5],
+		["as its longest day's last line was stamped", "T01:05:00.000Z", 4],
+		["after its longest day ended", "T01:05:00.001Z", 5],
 	])(
 		"with a beginning and no last turn said, reads a turn made here %s",
 		async (_when, at, left) => {
