@@ -36,7 +36,7 @@ const BUILDERS: ReadonlySet<string> = new Set([
  * reads a build: a build, an install or a test, never a query or a read.
  */
 const TEC_HEAVY =
-	/^\s*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install|test)(?=$|[\s;&|)])/;
+	/^\s*(?:\S*\/\.?bin\/)?tec(?=[ \t])(?![^\n|]*[ \t](?:--help|-h)(?![\w-]))(?:[ \t]+--?\w[\w-]*(?:=\S+|[ \t]+[^\s-]\S*)?)*[ \t]+(?:build|install|test)(?![\w/-])/;
 
 /**
  * A Nix build or check by program, past options of up to two words each
@@ -145,10 +145,17 @@ function worldBuildWithin(
 			// there, which reads as building there (round 000020 on #2764, C).
 			const wrapped = [step, ...programs].flatMap((typed) => {
 				const all = typed.trim().split(/\s+/);
-				return wrappedPrograms(typed, BUILDERS).map((words) => ({
-					words,
-					moved: namesWorld(all.slice(0, all.length - words.length).join(" ")),
-				}));
+				return wrappedPrograms(typed, BUILDERS).map((words) => {
+					const before = all.slice(0, all.length - words.length);
+					// A folder the wrapper is given, relative ones read from here, as
+					// `cd` is (round 000001 on #2765, E).
+					const moved =
+						namesWorld(before.join(" ")) ||
+						before.some((word) =>
+							inWorld(movedTo(here, word.replace(/^-[^=]*=/, ""), where.home)),
+						);
+					return { words, moved };
+				});
 			});
 			for (const { words, moved } of wrapped) {
 				const program = words.join(" ");

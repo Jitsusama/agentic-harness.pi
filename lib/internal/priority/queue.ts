@@ -331,25 +331,30 @@ export function programsRun(step: string): string[] {
  * -c 'x y'"` names it, is never taken for one run. An option read one way
  * that the next word refutes ends there, so no reading backtracks far
  * (lean 000004 on #2715, C); an option's word never opens with `-`, or
- * each `-o -o` reads two ways and twenty take seconds.
+ * each `-o -o` reads two ways and twenty take seconds. `watch` and
+ * `flock` hand their quoted words to a shell too, as `watch -n 60 'tec
+ * build'` and `flock /tmp/l -c 'tec build'` do (round 000001 on #2765,
+ * D).
  */
 const SHELL_BODIES =
-	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+\w[\w-]*|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
+	/(?<![^\s;&|(`])(?<shell>(?:[^\s'"`]*\/)?(?:(?:ba|da|z|k)?sh(?:\s+[-+][oO]\s+\w[\w-]*|\s+--[\w-]+|\s+[-+][a-zA-Z]+)*?\s+-[a-zA-Z]*c[a-zA-Z]*|(?:watch|flock)(?:\s+[^\s'"`]+)*?)\s+)(?<body>'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$'(?:[^'\\]|\\[\s\S])*')|\$'(?:[^'\\]|\\[\s\S])*'|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]/g;
 
 /** What stands for a shell's quoted word, to ask whether the shell runs it. */
 const BODY_MARK = "PI_SHELL_BODY";
 
 /** A step that runs a shell on {@link BODY_MARK}. */
 const RUNS_BODY = new RegExp(
-	String.raw`^\s*(?:\S*\/)?(?:ba|da|z|k)?sh\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
+	String.raw`^\s*(?:\S*\/)?(?:(?:ba|da|z|k)?sh|watch|flock)\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
 );
 
 /** The shells {@link RUNS_BODY} names, as a wrapper may run them. */
 const SHELLS: ReadonlySet<string> = new Set([
 	"bash",
 	"dash",
+	"flock",
 	"ksh",
 	"sh",
+	"watch",
 	"zsh",
 ]);
 
@@ -364,6 +369,7 @@ function runsBody(step: string): boolean {
 	// `-C /x` before the shell.
 	return (
 		RUNS_BODY.test(run) ||
+		RUNS_BODY.test(programPart(step)) ||
 		[step, run].some((typed) =>
 			wrappedPrograms(typed, SHELLS).some((words) =>
 				RUNS_BODY.test(words.join(" ")),
