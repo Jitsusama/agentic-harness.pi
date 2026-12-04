@@ -162,6 +162,40 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toHaveLength(1);
 	});
 
+	// 3FF1KI, 4 December: a lane refused as another's after its presence
+	// was taken once never said it again, and went mute and deaf.
+	it("says a presence again that the node refused after taking an earlier one", async () => {
+		let asked = 0;
+		const held = await node((one, on) => {
+			if ("Presence" in one) {
+				asked += 1;
+				if (asked === 2) return ['{"Err":"another session holds that name"}'];
+			}
+			return agreed()(one, on);
+		});
+		const session = linked();
+		const busy = { ...presence(), busy: true };
+
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
+		link?.present(busy);
+		await until("it is said again and taken", () => asked === 3);
+
+		expect(held.connections[0]?.said, "the refused one, said again").toEqual([
+			{ Presence: { presence: presence() } },
+			{ Presence: { presence: busy } },
+			{ Presence: { presence: busy } },
+		]);
+		expect(session.refused).toEqual([
+			{ what: "presence", why: "another session holds that name" },
+		]);
+		await quietFor(10, 5);
+		expect(
+			held.connections,
+			"the watch it had is the one it keeps",
+		).toHaveLength(2);
+	});
+
 	it("tells a send never written as unsent when it closes", async () => {
 		await node(agreed());
 		const session = linked();

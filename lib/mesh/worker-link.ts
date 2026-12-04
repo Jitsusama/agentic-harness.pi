@@ -251,6 +251,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 					openWatch();
 				}
 			} else {
+				holding = false;
 				refuse({ what: "presence", why: reply.why });
 				presentAgain();
 			}
@@ -264,8 +265,8 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 
 	/**
 	 * Say the presence again on the hold's backoff, after the node refused
-	 * it: a session left idle publishes nothing new, so without this one
-	 * passing refusal would leave it with no watch until its work changed.
+	 * it, held before or not: an idle session publishes nothing new, so a
+	 * passing refusal would leave it unheld until its work changed.
 	 */
 	const presentAgain = () => {
 		if (closed || again !== undefined) return;
