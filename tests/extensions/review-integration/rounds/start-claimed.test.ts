@@ -27,8 +27,6 @@ function roomOn(platform: NodeJS.Platform) {
 		platform,
 		() => ({
 			short: async () => undefined,
-			startedUnjudged: () => undefined,
-			freePercent: async () => 95,
 		}),
 		async () => [],
 		async () => undefined,

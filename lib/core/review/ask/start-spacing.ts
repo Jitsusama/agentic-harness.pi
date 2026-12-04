@@ -70,10 +70,6 @@ const REMEMBERED_MS = 6 * 60 * 60_000;
 export interface RoomHeld {
 	/** Every reading that is short, with its value and bar, for the answer. */
 	readonly said: string;
-	/** The names of the readings that are short, for the line to show. */
-	readonly readings: readonly string[];
-	/** Whether the reading is one that lifts by itself, as the CPU's does. */
-	readonly passable: boolean;
 }
 
 /**

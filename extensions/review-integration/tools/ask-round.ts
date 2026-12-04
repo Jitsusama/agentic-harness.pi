@@ -234,10 +234,7 @@ export async function awaitRosterStart(
 	);
 	await tellEnded?.();
 	if (held.cancelled !== undefined) return held;
-	return withSaid(held, [
-		short === undefined ? undefined : startedShort(short),
-		room.startedUnjudged(),
-	]);
+	return short === undefined ? held : { ...held, said: startedShort(short) };
 }
 
 /**
@@ -335,21 +332,6 @@ export function askNamingItsStart<
 }
 
 /**
- * The start's answer with what `said` adds of how it started, each a
- * sentence of its own, where any does.
- */
-export function withSaid(
-	start: CouncilStart,
-	said: readonly (string | undefined)[],
-): CouncilStart {
-	const words = [start.said, ...said].filter(
-		(each): each is string => each !== undefined && each !== "",
-	);
-	if (words.length === 0) return start;
-	return { ...start, said: words.join(" ") };
-}
-
-/**
  * The reading a round's answer may name on `platform`, never one its
  * start waits on: a Mac reads the queue's rule for a Mac, since it
  * keeps no pressure file (`mac`); Linux reads its memory and CPU
@@ -371,17 +353,13 @@ export function roundRoom(
 		return {
 			short: async () => {
 				const short = await room.short();
-				return short === undefined
-					? undefined
-					: { said: short, readings: [MAC_ROOM], passable: false };
+				return short === undefined ? undefined : { said: short };
 			},
-			startedUnjudged: () => room.startedUnjudged(),
 		};
 	}
 	return {
 		short: async () => linux(keptForYoung(await running())),
 		claimsStarts: true,
-		startedUnjudged: () => undefined,
 	};
 }
 
@@ -392,7 +370,6 @@ export function roundRoom(
  */
 export const ROOM_ROUND: RosterRoom = {
 	short: async () => undefined,
-	startedUnjudged: () => undefined,
 	away: true,
 };
 
@@ -400,7 +377,7 @@ export const ROOM_ROUND: RosterRoom = {
  * What a roster round reads of the machine it starts on, for its
  * answer to say.
  */
-export interface RosterRoom extends Omit<RoundRoom, "short" | "freePercent"> {
+export interface RosterRoom {
 	/** What the machine reads short of now, or nothing when it has room. */
 	readonly short: () => Promise<RoomHeld | undefined>;
 	/**
@@ -411,9 +388,6 @@ export interface RosterRoom extends Omit<RoundRoom, "short" | "freePercent"> {
 	/** Whether the round's reviewers run on another machine. */
 	readonly away?: boolean;
 }
-
-/** The name of what a Mac reads short of. */
-const MAC_ROOM = "the Mac's memory";
 
 /** The roster rounds still running on this machine, newest first. */
 function roundsRunningHere(): Promise<readonly RunningRound[]> {

@@ -48,8 +48,6 @@ afterEach(() => {
 /** A machine that reads short of memory for as long as it is asked. */
 const short = {
 	said: "the kernel's memory pressure level is 2, at or past warning",
-	readings: ["the Mac's memory"],
-	passable: false,
 };
 
 describe("a roster round's start", () => {
@@ -62,7 +60,6 @@ describe("a roster round's start", () => {
 				asked += 1;
 				return short;
 			},
-			startedUnjudged: () => undefined,
 		});
 
 		expect(start.cancelled, "started, not held").toBeUndefined();
@@ -82,7 +79,6 @@ describe("a roster round's start", () => {
 			Array.from({ length: 5 }, (_, each) =>
 				awaitRosterStart(`owner/repo#${each}`, undefined, "council", {
 					short: async () => short,
-					startedUnjudged: () => undefined,
 				}),
 			),
 		);
@@ -97,7 +93,6 @@ describe("a roster round's start", () => {
 	it("says nothing of a machine with room", async () => {
 		const start = await awaitRosterStart("owner/repo#1", undefined, "council", {
 			short: async () => undefined,
-			startedUnjudged: () => undefined,
 		});
 
 		expect(start.said).toBeUndefined();
@@ -109,21 +104,10 @@ describe("a roster round's start", () => {
 			short: async () => {
 				throw new Error("no reading");
 			},
-			startedUnjudged: () => undefined,
 		});
 
 		expect(start.cancelled).toBeUndefined();
 		expect(start.said).toBeUndefined();
-		await start.release?.();
-	});
-
-	it("says a start its room couldn't judge", async () => {
-		const start = await awaitRosterStart("owner/repo#1", undefined, "council", {
-			short: async () => undefined,
-			startedUnjudged: () => "It started unjudged.",
-		});
-
-		expect(start.said).toBe("It started unjudged.");
 		await start.release?.();
 	});
 
@@ -147,7 +131,6 @@ describe("a roster round's start", () => {
 			"council",
 			{
 				short: async () => short,
-				startedUnjudged: () => "It started unjudged.",
 			},
 		);
 
@@ -167,7 +150,6 @@ describe("a roster round's start", () => {
 					asked += 1;
 					return undefined;
 				},
-				startedUnjudged: () => undefined,
 			},
 			{},
 			async () => "rounds run on the Mac",

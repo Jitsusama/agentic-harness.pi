@@ -10,15 +10,12 @@ import type { RunningRound } from "../../../../extensions/review-integration/rou
 import {
 	roundRoom,
 	startedShort,
-	withSaid,
 } from "../../../../extensions/review-integration/tools/ask-round.ts";
 import type { RoundRoom } from "../../../../lib/core/review/ask/mac-room.ts";
 import type { KeptBack } from "../../../../lib/internal/machine/room.ts";
 
 const macRoom: RoundRoom = {
 	short: async () => "a Mac's own reason",
-	startedUnjudged: () => "started without a verdict",
-	freePercent: async () => 95,
 };
 
 /** No roster round running on this machine. */
@@ -37,10 +34,7 @@ describe("what a round reads of the machine it starts on", () => {
 
 		expect(await room.short()).toEqual({
 			said: "a Mac's own reason",
-			readings: ["the Mac's memory"],
-			passable: false,
 		});
-		expect(room.startedUnjudged()).toBe("started without a verdict");
 	});
 
 	it("is nothing on a Mac whose reading finds room", async () => {
@@ -72,7 +66,7 @@ describe("what a round reads of the machine it starts on", () => {
 	});
 
 	it("is Linux's own reading off a Mac, which claims its starts", async () => {
-		const held = { said: "short", readings: ["memory"], passable: false };
+		const held = { said: "short" };
 		const room = roundRoom(
 			"linux",
 			() => macRoom,
@@ -81,7 +75,6 @@ describe("what a round reads of the machine it starts on", () => {
 		);
 
 		expect(await room.short()).toBe(held);
-		expect(room.startedUnjudged()).toBeUndefined();
 		expect(
 			room.claimsStarts,
 			"each start is claimed, for the next one's reading",
@@ -110,29 +103,9 @@ describe("what a start's answer says of how it started", () => {
 		expect(
 			startedShort({
 				said: "MemAvailable was 3.1 GiB, under 8",
-				readings: ["MemAvailable"],
-				passable: false,
 			}),
 		).toBe(
 			"It started though this machine read short: MemAvailable was 3.1 GiB, under 8. No round waits on that now; one whose reviewers should run elsewhere names a room in the review config.",
 		);
-	});
-
-	it("adds each thing said after what the start already said", () => {
-		const start = { said: "It read its change twice." };
-
-		expect(withSaid(start, ["One.", undefined, "Two."]).said).toBe(
-			"It read its change twice. One. Two.",
-		);
-	});
-
-	it("says it alone when the start said nothing", () => {
-		expect(withSaid({}, [undefined, "One."]).said).toBe("One.");
-	});
-
-	it("leaves the start as it was when there is nothing to say", () => {
-		const start = { release: async () => undefined };
-
-		expect(withSaid(start, [undefined, ""])).toBe(start);
 	});
 });

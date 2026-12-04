@@ -108,11 +108,8 @@ function bars(held: boolean): RosterRoom & { asked: () => number } {
 	return {
 		short: async () => {
 			asked += 1;
-			return held
-				? { said: "memory is short", readings: ["memory"], passable: false }
-				: undefined;
+			return held ? { said: "memory is short" } : undefined;
 		},
-		startedUnjudged: () => undefined,
 		asked: () => asked,
 	};
 }
