@@ -4,6 +4,8 @@
  * spelling the shell reads, and in doubt where it can't be read.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	bwrapFolder,
@@ -11,6 +13,7 @@ import {
 	bwrapWords,
 	type Standing,
 	UNKNOWN_FOLDER,
+	valuesOf,
 } from "../../../../lib/internal/priority/bwrap-folder.ts";
 
 const HOME = "/home/j";
@@ -144,13 +147,74 @@ describe("where a bwrap with no --chdir runs", () => {
 			"an inner --chdir",
 		).toEqual([]);
 		expect(
-			runsAt("--setenv X --bind /w /home/j/src/x"),
+			runsAt("--setenv Y --chdir --bind /w /home/j/src/x"),
 			"an option's name among another's values",
-		).toEqual([]);
+		).toEqual(["/w"]);
+	});
+
+	it("reads its last --chdir and its last HOME", () => {
+		expect(
+			runsAt("--bind /w /src --chdir /tmp --chdir /src"),
+			"--chdir",
+		).toEqual(["/w"]);
+		expect(
+			runsAt("--bind /w /h --setenv HOME /tmp --setenv HOME /h"),
+			"HOME",
+		).toEqual(["/w"]);
+	});
+
+	it("can't name a folder the shell opened on a descriptor", () => {
+		expect(runsAt("--bind-fd 3 /src --chdir /src/a")).toEqual([UNKNOWN_FOLDER]);
+		expect(runsAt("--ro-bind-fd 3 /home/j/src"), "read-only").toEqual([
+			UNKNOWN_FOLDER,
+		]);
+	});
+
+	it("can't name where a link it makes leads", () => {
+		expect(
+			runsAt("--bind /w /src --symlink /src /l --chdir /l"),
+			"a --chdir into it",
+		).toEqual([UNKNOWN_FOLDER]);
+		expect(
+			runsAt("--symlink usr/lib /lib --bind /w /home/j/src/x"),
+			"one elsewhere",
+		).toEqual(["/w"]);
+	});
+
+	it("can't name where options it reads from a descriptor move it", () => {
+		expect(runsAt("--args 3")).toEqual([UNKNOWN_FOLDER]);
+		expect(
+			bwrapInnerFolder(["--args", "3"], "/a", HERE, HOME),
+			"nor an inner wrapper's folder",
+		).toEqual([UNKNOWN_FOLDER]);
+	});
+
+	it("past an option it doesn't know, reads a --chdir as its own and as its program's", () => {
+		expect(
+			runsAt("--newer --bind /w /home/j/src/x env --chdir /tmp"),
+			"the caller's folder, held, beside the --chdir",
+		).toEqual(["/w"]);
+		expect(
+			runsAt("--newer --bind /w /src env --chdir /src"),
+			"the --chdir, held, beside the caller's folder",
+		).toEqual(["/w"]);
 	});
 });
 
 describe("bwrap's own words", () => {
+	it("take the values bwrap 0.13.1's --help gives each option", () => {
+		const help = readFileSync(
+			join(import.meta.dirname, "bwrap-0.13.1-help.txt"),
+			"utf8",
+		);
+		const said = [
+			...help.matchAll(/^ {4}(--[a-z0-9-]+)((?: [A-Z0-9]+(?= |$))*)/gm),
+		];
+		expect(said.length, "options in the help").toBe(68);
+		for (const [, name = "", values = ""] of said)
+			expect(valuesOf(name), name).toBe(values.split(" ").length - 1);
+	});
+
 	it.each([
 		["--unshare-all --bind /a /b --die-with-parent env -C /x", 5],
 		["--chmod 0755 /tmp --bind-fd 3 /a --ro-bind-fd 4 /b env", 9],

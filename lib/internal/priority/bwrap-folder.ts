@@ -48,6 +48,25 @@ export const TAKES_TWO: ReadonlySet<string> = new Set([
 export const TAKES_THREE: ReadonlySet<string> = new Set(["--overlay"]);
 
 /**
+ * bwrap's options showing a folder inside that only the shell, or a
+ * link's target, can name: a folder opened on a descriptor, as
+ * `--bind-fd 3 /src` does with `3<DIR`, and a link bwrap's `--chdir`
+ * follows, as `--symlink /src /w` makes (round 000008 on #2782, B and
+ * F).
+ */
+const UNKNOWN_MOUNTS: ReadonlySet<string> = new Set([
+	"--bind-fd",
+	"--ro-bind-fd",
+	"--symlink",
+]);
+
+/**
+ * bwrap's option reading more of its options from a descriptor, which
+ * may move it anywhere (round 000008 on #2782, F).
+ */
+const HIDDEN_OPTIONS = "--args";
+
+/**
  * bwrap's overlays onto one folder inside, of every `--overlay-src`
  * before them (bwrap 0.10's manual; no bwrap is vendored here to check).
  */
@@ -140,14 +159,19 @@ interface BwrapOption {
  * inside another's values (round 000005 on #2779, D). Past an option it
  * doesn't know, which may take any number of values, every option-like
  * word is read as bwrap's too, as main read them, and the program may
- * start anywhere after it (round 000005 on #2779, A).
+ * start anywhere after it (round 000005 on #2779, A). So the `readings`
+ * are two there: its options before that one alone, the program
+ * starting just after it, and every option-like word as bwrap's, since
+ * either may be so (round 000008 on #2782, A).
  */
 export function bwrapWords(words: readonly string[]): {
 	readonly options: readonly BwrapOption[];
+	readonly readings: readonly (readonly BwrapOption[])[];
 	readonly programAt: number;
 } {
 	const options: BwrapOption[] = [];
 	let programAt: number | undefined;
+	let sure: readonly BwrapOption[] | undefined;
 	let index = 0;
 	while (index < words.length) {
 		const word = words[index] ?? "";
@@ -169,13 +193,21 @@ export function bwrapWords(words: readonly string[]): {
 			break;
 		}
 		programAt ??= index + 1;
+		sure ??= [...options];
 		index += 1;
 	}
-	return { options, programAt: programAt ?? words.length };
+	return {
+		options,
+		readings: sure === undefined ? [options] : [sure, options],
+		programAt: programAt ?? words.length,
+	};
 }
 
-/** How many words bwrap's option `word` takes, if bwrap is known to take it. */
-function valuesOf(word: string): number | undefined {
+/**
+ * How many words bwrap's option `word` takes, if bwrap 0.13.1 is known
+ * to take it.
+ */
+export function valuesOf(word: string): number | undefined {
 	if (TAKES_THREE.has(word)) return 3;
 	if (TAKES_TWO.has(word)) return 2;
 	if (TAKES_ONE.has(word)) return 1;
@@ -219,12 +251,23 @@ export function bwrapFolder(
 	homeInside: string | undefined = home,
 ): readonly string[] {
 	return [
-		...new Set(
-			runsIn(bwrapWords(words).options, standing, home, homeInside).flatMap(
+		...new Set([
+			...placesOf(words, standing, home, homeInside).flatMap(
 				({ walk, at, callers }) => throughMounts(walk, at, callers),
 			),
-		),
+			...hiddenFolders(words),
+		]),
 	];
+}
+
+/**
+ * The folder only the shell can name where bwrap, given `words` past its
+ * name, reads options it isn't shown from a descriptor.
+ */
+function hiddenFolders(words: readonly string[]): readonly string[] {
+	return bwrapWords(words).options.some(({ name }) => name === HIDDEN_OPTIONS)
+		? [UNKNOWN_FOLDER]
+		: [];
 }
 
 /**
@@ -240,13 +283,14 @@ export function bwrapInnerFolder(
 	home: string | undefined,
 	homeInside: string | undefined = home,
 ): readonly string[] {
-	const places = runsIn(bwrapWords(words).options, standing, home, homeInside);
+	const places = placesOf(words, standing, home, homeInside);
 	return [
-		...new Set(
-			places.flatMap(({ walk, at }) =>
+		...new Set([
+			...places.flatMap(({ walk, at }) =>
 				throughMounts(walk, standingAt(folder, standing, home, at)),
 			),
-		),
+			...hiddenFolders(words),
+		]),
 	];
 }
 
@@ -259,16 +303,38 @@ interface Place {
 }
 
 /**
- * Each place inside bwrap, given only its own words, may run its
- * program: its `--chdir`, or else where it was started and its `HOME`.
+ * Each place inside bwrap, given `words` past its name, may run its
+ * program: with its folder read from each reading of its options, seen
+ * through the mounts of each, since past an option it doesn't know its
+ * `--chdir` may be its program's and its mounts its own.
  */
-function runsIn(
-	own: readonly BwrapOption[],
+function placesOf(
+	words: readonly string[],
 	standing: Standing | undefined,
 	home: string | undefined,
 	homeInside: string | undefined,
 ): readonly Place[] {
-	const walk = { mounts: [...mountsOf(own)].reverse(), standing, home };
+	const { readings } = bwrapWords(words);
+	return readings.flatMap((own) =>
+		readings.flatMap((mounting) =>
+			runsIn(own, mounting, standing, home, homeInside),
+		),
+	);
+}
+
+/**
+ * Each place inside bwrap, given its own options and those making its
+ * mounts, may run its program: its `--chdir`, or else where it was
+ * started and its `HOME`.
+ */
+function runsIn(
+	own: readonly BwrapOption[],
+	mounting: readonly BwrapOption[],
+	standing: Standing | undefined,
+	home: string | undefined,
+	homeInside: string | undefined,
+): readonly Place[] {
+	const walk = { mounts: [...mountsOf(mounting)].reverse(), standing, home };
 	// A `--chdir` no mount holds runs there, which reading the option as
 	// any wrapper's folder option already gives.
 	const said = lastValue(own, "--chdir");
@@ -363,7 +429,7 @@ function lastValue(
  * doubt.
  */
 function outsideFrom(folder: string, standing: Standing | undefined): string {
-	if (standing === undefined) return folder;
+	if (standing === undefined || folder === UNKNOWN_FOLDER) return folder;
 	const bare = folder.replace(/^(["'])(.*)\1$/, "$2");
 	if (/^[/~$`]/.test(bare)) return folder;
 	if ("doubt" in standing) return UNKNOWN_FOLDER;
@@ -378,6 +444,8 @@ function mountsOf(options: readonly BwrapOption[]): readonly Mount[] {
 		const [first, second, third] = values;
 		if (BINDS.has(word) && first !== undefined && second !== undefined)
 			mounts.push({ outsides: [first], inside: second });
+		if (UNKNOWN_MOUNTS.has(word) && second !== undefined)
+			mounts.push({ outsides: [UNKNOWN_FOLDER], inside: second });
 		if (word === "--overlay-src" && first !== undefined) sources.push(first);
 		if (OVERLAYS_ONTO.has(word) && first !== undefined) {
 			mounts.push({ outsides: sources, inside: first });
