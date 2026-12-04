@@ -14,6 +14,7 @@
  */
 
 import { flattened, unescaped } from "./room-ask-held.ts";
+import { hostOf, isAmong } from "./room-ask-host.ts";
 
 /** Google's hosts for its cloud's own calls. */
 const GOOGLE_APIS: readonly string[] = ["googleapis.com", "*.googleapis.com"];
@@ -63,7 +64,7 @@ const DIRECTORY = /^\/(?:(?:upload|batch)\/)*(?:admin|groups\/v1)(?:\/|$)/i;
  * The one `admin/` that is a project's own: how its people sign in,
  * which names the project for the production check.
  */
-const PROJECTS_OWN = /^\/admin\/v\d\w*\/projects\/[^/]/i;
+const PROJECTS_OWN = /^\/admin\/v\d\w*\/projects\/(?!\.*(?:\/|$))[^/]/i;
 
 /**
  * How a path ends where Google reads with a POST: who may reach a
@@ -104,34 +105,23 @@ const NAMES_ABOVE =
 const RULES_ABOVE =
 	/(?:^|\/)locations\/global\/(?:firewallPolicies|securityPolicies)(?:[/:?#]|$)/i;
 
-/** Where a path goes on to name one project, and what follows is that project's. */
-const IN_A_PROJECT = /\/projects\/[^/?#]/i;
+/**
+ * Where a path goes on to name one project, and what follows is that
+ * project's. Dots alone name none: each program takes a lone dot out
+ * before it sends, so `projects/.` is sent as `projects/`, the call
+ * for every project (measured on curl 8.23, wget 1.25.0, httpie
+ * 3.2.4 and xh 0.26.3; the second round on #2817).
+ */
+const IN_A_PROJECT = /\/projects\/(?!\.*(?:[/?#]|$))[^/?#]/i;
 
 /**
  * An address as written, and as a program that reads it by the web's
  * rules sends it: xh reads a backslash for a slash (the round on
  * #2808, F2). A tab, which it takes out, is refused before this.
  */
-export function readings(address: string): string[] {
+export function asSent(address: string): string[] {
 	const web = address.replaceAll("\\", "/");
 	return web === address ? [address] : [address, web];
-}
-
-/** The host `authority` names: past any name before `@`, with no port, in small letters. */
-export function hostOf(authority: string): string {
-	return authority
-		.slice(authority.lastIndexOf("@") + 1)
-		.replace(/:\d*$/, "")
-		.replace(/\.$/, "")
-		.toLowerCase();
-}
-
-/** Whether the host `authority` names is among `names`, one written `*.` standing for every name under it. */
-export function isAmong(authority: string, names: readonly string[]): boolean {
-	const host = hostOf(authority);
-	return names.some((name) =>
-		name.startsWith("*.") ? host.endsWith(name.slice(1)) : host === name,
-	);
 }
 
 /**
@@ -157,7 +147,7 @@ function googlesCall(
  * Whether `address` is one of Google's that names what stands over
  * every project. A
  * name is read as the server reads it, each `%XX` as its letter, and
- * as each program sends the address (`readings`). A name in the path
+ * as each program sends the address (`asSent`). A name in the path
  * counts only before the path names a project
  * (`projects/x/locations/y/folders/z` is that project's), the
  * directory's paths aside, which are an organization's wherever they
@@ -165,7 +155,7 @@ function googlesCall(
  * project (the round on #2808, F16).
  */
 export function namesAbove(address: string): boolean {
-	return readings(address).some((one) => {
+	return asSent(address).some((one) => {
 		const call = googlesCall(one);
 		if (call === undefined) return false;
 		const { host } = call;

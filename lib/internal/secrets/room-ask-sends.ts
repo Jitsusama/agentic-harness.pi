@@ -27,10 +27,10 @@
  */
 
 import {
+	asSent,
 	mayNameAboveBy,
 	namesAbove,
 	namesAboveWith,
-	readings,
 } from "./room-ask-above-sent.ts";
 import { ABOVE, unescaped } from "./room-ask-held.ts";
 import { type Call, said } from "./room-ask-options.ts";
@@ -88,9 +88,12 @@ const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");
  * the name. A value that starts with `@` is read from the file it
  * names (measured on httpie 3.2.4 and xh 0.26.3, which sent
  * `?parent=organizations%2F1` for `parent==organizations/1` and for
- * `parent==@f.txt`).
+ * `parent==@f.txt`). The name may be none: both sent
+ * `?=organizations%2F1` for `==organizations/1`. And it may hold a
+ * `;`, which xh keeps in the name (`?a%3Bb=…`) where httpie ends
+ * with nothing sent (the second round on #2817).
  */
-const PUT_AS_A_WORD = /^((?:\\.|[^=:@;\\])+)==(.*)$/s;
+const PUT_AS_A_WORD = /^((?:\\.|[^=:@\\])*)==(.*)$/s;
 
 /**
  * The options whose value curl or wget sends as a header of its
@@ -322,7 +325,7 @@ function sentAsWritten(given: Given): string {
 
 /** Whether `address` asks for another method, however a program sends it. */
 function asksInAddress(address: string): boolean {
-	return readings(address).some((read) =>
+	return asSent(address).some((read) =>
 		OVERRIDES_IN_ADDRESS.test(unescaped(read)),
 	);
 }
@@ -629,7 +632,15 @@ export function sendsUnread(
 	// not read: a call that makes a project under an organization
 	// names it there.
 	if (!writes(program, one, call)) return undefined;
-	const read = `it is read with ${one ? "GET or HEAD written before its address" : "no method but GET or HEAD and nothing sent"}`;
+	// Under curl's `--get` the data is no body, so what makes the
+	// call a write is its method, a form or an upload, and the way
+	// to a read the words name keeps the data.
+	const put = one ? putByWords(call, addresses) : putByCurl(call);
+	const curls =
+		put.length > 0
+			? "no method but GET or HEAD, and no form or upload"
+			: "no method but GET or HEAD and nothing sent";
+	const read = `it is read with ${one ? "GET or HEAD written before its address" : curls}`;
 	const above = addresses.find(namesAbove);
 	if (above !== undefined) {
 		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; ${read}`;
@@ -638,14 +649,13 @@ export function sendsUnread(
 	// call with it written after the `?` is refused. A file's
 	// content put there is not the command's to show, so it is
 	// refused wherever what follows the path is read at all.
-	const put = one ? putByWords(call, addresses) : putByCurl(call);
 	const what = one ? "a word" : "data";
 	for (const address of addresses) {
 		const filed = mayNameAboveBy(address)
 			? put.find((piece) => piece.filed)
 			: undefined;
 		if (filed !== undefined) {
-			return `its command has ${program} send more than a read to ${said(address)} with ${what} for its address read from a file (${said(filed.word)}), which may name what stands over every project, and a write there ${ABOVE}; a room's ask writes what it puts in such an address in the command`;
+			return `its command has ${program} send more than a read to ${said(address)} with ${what} for its address read from a file (${said(filed.word)}), which may name what stands over every project, where a write ${ABOVE}; a room's ask writes what it puts in such an address in the command`;
 		}
 		const names = put.find((piece) => namesAboveWith(address, piece.through));
 		if (names !== undefined) {

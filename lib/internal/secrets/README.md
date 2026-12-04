@@ -70,6 +70,8 @@ scrubber, the stored results and the secret-run tool.
 - **`room-ask-above-sent.ts`**: which addresses of Google's calls
   name what stands over every project, as a program sends them and
   the server reads them.
+- **`room-ask-host.ts`**: the host an address names, and whether it
+  is one of a list.
 - **`room-ask-unlisted.ts`**: the count, kept at home by name, of
   the programs rooms asked for that are on no list.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:

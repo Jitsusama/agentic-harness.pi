@@ -14,7 +14,9 @@ import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts"
 
 const ABOVE =
 	"would change what stands over every project, production among them";
-const READ = "it is read with no method but GET or HEAD and nothing sent";
+// Under --get the data is no body, so the words ask a room to drop
+// none of it: the method, a form or an upload is what writes.
+const READ = "it is read with no method but GET or HEAD, and no form or upload";
 
 const RESOURCES = "https://cloudresourcemanager.googleapis.com/v3";
 const THINGS = `${RESOURCES}/things`;
@@ -27,7 +29,7 @@ function put(address: string, piece: string): string {
 
 /** What a refusal says of a write whose data for `address` is read from `file`. */
 function unread(file: string, address = THINGS, program = "curl"): string {
-	return `its command has ${program} send more than a read to ${address} with ${program === "curl" ? "data" : "a word"} for its address read from a file (${file}), which may name what stands over every project, and a write there ${ABOVE}; a room's ask writes what it puts in such an address in the command`;
+	return `its command has ${program} send more than a read to ${address} with ${program === "curl" ? "data" : "a word"} for its address read from a file (${file}), which may name what stands over every project, where a write ${ABOVE}; a room's ask writes what it puts in such an address in the command`;
 }
 
 describe("what a fetching program puts in an address above the project", () => {
@@ -64,7 +66,7 @@ describe("what a fetching program puts in an address above the project", () => {
 		expect(notAsked(call)?.why).toBe(put(THINGS, piece));
 	});
 
-	it("joins the data to an address that has a ? with an &", () => {
+	it("reads the data after an address that has a ? already", () => {
 		const address = `${THINGS}?a=b`;
 		const call = [
 			"curl",
@@ -77,6 +79,25 @@ describe("what a fetching program puts in an address above the project", () => {
 		];
 		expect(notAsked(call)?.why).toBe(put(address, "parent=folders/2"));
 	});
+
+	// curl sends `?parent=&organizations/1`: the `&` it joins by
+	// keeps the data from ending a name the address began.
+	it("makes no name of an address's end and the data's start", () => {
+		const call = ["curl", "-G", "-d", "organizations/1", "-X", "POST"];
+		expect(notAsked([...call, `${THINGS}?parent=`])).toBeUndefined();
+	});
+
+	// A lone dot after `projects/` names no project: curl takes it
+	// out and sends `projects/?parent=organizations/1` (measured).
+	it.each([[`${RESOURCES}/projects/.`], [`${RESOURCES}/projects/%2e`]])(
+		"reads the data put after %s, which names no project",
+		(address) => {
+			const call = ["curl", "-G", "-d", "parent=organizations/1"];
+			expect(notAsked([...call, "-X", "POST", address])?.why).toBe(
+				put(address, "parent=organizations/1"),
+			);
+		},
+	);
 
 	it("says the address itself where it names above without the data", () => {
 		const call = ["curl", "-G", "-d", "parent=folders/2", "-X", "POST"];
@@ -130,6 +151,11 @@ describe("what a fetching program puts in an address above the project", () => {
 		[["http", "POST", THINGS, "q==1", "parent==folders/2"], 4],
 		[["http", "POST", THINGS, "par\\ent==organizations/1"], 3],
 		[["xh", "delete", THINGS, "a\\:b==billingAccounts/0X"], 3],
+		// No name at all, which both send as `?=organizations%2F1`, and
+		// a `;` in one, which xh keeps (`?a%3Bb=…`; httpie sends nothing).
+		[["http", "POST", THINGS, "==organizations/1"], 3],
+		[["xh", "post", THINGS, "==folders/2"], 3],
+		[["xh", "post", THINGS, "a;b==organizations/1"], 3],
 	])("refuses %j, whose word puts a name above in the address", (call, at) => {
 		expect(notAsked([...call, "--ignore-netrc"])?.why).toBe(
 			`its command has ${call[0]} send more than a read to ${THINGS} with a word put in its address (${call[at]}) that names what stands over every project, and a write there ${ABOVE}; it is read with GET or HEAD written before its address`,
@@ -301,13 +327,18 @@ describe("what a fetching program puts in an address above the project", () => {
 	// sends (measured); it is refused as the write it asks for. And
 	// an address that names above is said by itself, a file or not.
 	it.each([
-		[["curl", "--json", "x", FOLDER]],
 		[["curl", "-G", "--json", "x", "-X", "POST", FOLDER]],
 		[["curl", "-G", "--json", "x", "-T", "p.json", FOLDER]],
 		[["curl", "-G", "--data-urlencode", "q@f.txt", "-X", "POST", FOLDER]],
 	])("refuses %j, a write to an address that names above", (call) => {
 		expect(notAsked(call)?.why).toBe(
 			`its command has curl send more than a read to ${FOLDER}, and a write there ${ABOVE}; ${READ}`,
+		);
+	});
+
+	it("tells a write with no --get to send nothing", () => {
+		expect(notAsked(["curl", "--json", "x", FOLDER])?.why).toBe(
+			`its command has curl send more than a read to ${FOLDER}, and a write there ${ABOVE}; it is read with no method but GET or HEAD and nothing sent`,
 		);
 	});
 
