@@ -123,8 +123,14 @@ describe("what a room may have a fetching program send above the project", () =>
 			["curl", `${FOLDER}?%24httpHeaders=X-HTTP-Method-Override%3ADELETE`],
 			"an address",
 		],
-		[["curl", `${FOLDER}?{_method,x}=delete`], "an address"],
-		[["curl", `${FOLDER}?_metho[d-d]=delete`], "an address"],
+		// As written, where curl is told to make nothing of it.
+		[["curl", "-g", `${FOLDER}?_method=delete&x={a}`], "an address"],
+		[["curl", "-sg", `${FOLDER}?_method=delete`], "an address"],
+		// curl puts --json's value in the address too.
+		[
+			["curl", "-G", "--json", "%24httpMethod=DELETE", FOLDER],
+			"data for its address",
+		],
 		[["curl", "-X", "POST", `${FOLDER}?_method=delete`], "an address"],
 		// As xh sends it: no tab or line's end.
 		[
@@ -187,17 +193,71 @@ describe("what a room may have a fetching program send above the project", () =>
 		);
 	});
 
-	it("refuses a read that makes more addresses than are read past its ?", () => {
-		const many = `${FOLDER}?x=${"{a,b}".repeat(9)}`;
-		expect(notAsked(["curl", many])?.why).toMatch(
-			/^its command gives curl an address that makes more than are read past its \? \(.*\), any of which may ask for another method than the one sent; a room's ask names its method where curl takes one, and asks for no other$/s,
+	// curl makes one address of {folders} and of fold{e}rs, and
+	// several of {a,b} and [1-3], so the word as written is not what
+	// it sends (HBZALA's probe of #2808, measured on curl 8.23): a
+	// method asked for, or a name above the project, stands in none
+	// of the word's own letters.
+	it.each([
+		[["curl", `${RESOURCES}/projects/dev-x?%24http{Method}=DELETE`]],
+		[["curl", `${RESOURCES}/projects/dev-x?%2{4}httpMethod=DELETE`]],
+		[["curl", `${RESOURCES}/projects/dev-x{?}%24httpMethod=DELETE`]],
+		[["curl", `${FOLDER}?{_method,x}=delete`]],
+		[["curl", `${FOLDER}?_metho[d-d]=delete`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/{folders}/5`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/fold{e}rs/5`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/fold[e-e]rs/5`]],
+		[["curl", "-X", "POST", `${RESOURCES}/{organizations}/1:setIamPolicy`]],
+		[["curl", "-X", "POST", `${RESOURCES}/{organizations,x}/1:setIamPolicy`]],
+		[["curl", "-X", "POST", `${RESOURCES}/organization[r-t]/1:setIamPolicy`]],
+		[
+			[
+				"curl",
+				"-X",
+				"POST",
+				`${RESOURCES}/organizations/1{:getIamPolicy,:setIamPolicy}`,
+			],
+		],
+		[
+			[
+				"curl",
+				"-X",
+				"PUT",
+				"https://www.googleapis.com/{admin}/directory/v1/users",
+			],
+		],
+		[["curl", "-X", "POST", "--url", `${RESOURCES}/{folders}/5`]],
+		[["curl", "-X", "DELETE", `${RESOURCES}/projects/acme-{prod}`]],
+		// A read too, and one that only closes or opens.
+		[["curl", "https://example.com/{a,b}/[1-3]"]],
+		[["curl", "https://example.com/items/x}"]],
+		[["curl", 'https://example.com/q?query=up{job=~"x"}']],
+		[["curl", `https://example.com/items/x${"{a,b}".repeat(9)}`]],
+	])("refuses %j, whose address curl makes others of", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			/^its command gives curl a list or a range in an address \(.*\), which it makes into addresses the command doesn't show; a room's ask writes each address out, or has curl send one as written with --globoff$/s,
 		);
 	});
 
 	it.each([
-		// More than are read, none of them past the ?.
-		[["curl", `${RESOURCES}/folders/x${"{a,b}".repeat(9)}?alt=json`]],
-		[["curl", `https://example.com/items/x${"{a,b}".repeat(9)}`]],
+		// Sent as written with --globoff, where the name is none.
+		[["curl", "-g", "-X", "DELETE", `${RESOURCES}/{folders}/5`]],
+		[["curl", "--globoff", "https://example.com/{a,b}/[1-3]"]],
+		[["curl", "-sg", 'https://example.com/q?query=up{job=~"x"}']],
+		// No other program makes addresses of a word.
+		[["wget", ...NETRC, "--method=POST", `${RESOURCES}/{folders}/5`]],
+		[["http", "POST", `${RESOURCES}/{organizations,x}/1`, "--ignore-netrc"]],
+		[["curl", "-T", "{a,b}.txt", "https://example.com/up/"]],
+	])("lets %j by, whose address is sent as written", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it("reads an address sent as written for what stands above", () => {
+		const call = ["curl", "--globoff", "-X", "POST", FOLDER];
+		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
+	});
+
+	it.each([
 		// A name that only holds one of the names.
 		[["curl", "https://example.com/x?my_method=delete"]],
 		[["http", "GET", FOLDER, "filter==_method", "--ignore-netrc"]],
@@ -215,9 +275,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		// Read as the server reads it: a letter by its number, any case.
 		[`${RESOURCES}/%6frganizations/1:setIamPolicy`],
 		[`${RESOURCES}/ORGANIZATIONS/1:setIamPolicy`],
-		// And in each address curl makes of a list or a range.
-		[`${RESOURCES}/{organizations,x}/1:setIamPolicy`],
-		[`${RESOURCES}/organization[r-t]/1:setIamPolicy`],
 		// The host however it is written.
 		["https://CloudResourceManager.GoogleAPIs.com/v3/organizations/1"],
 		["https://cloudresourcemanager.googleapis.com./v3/organizations/1"],
@@ -334,7 +391,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		[`${RESOURCES}/organizations/1:setIamPolicy#:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy%23:getIamPolicy`],
 		[`${RESOURCES}/organizations/1:setIamPolicy%3F:testIamPermissions`],
-		[`${RESOURCES}/organizations/1{:getIamPolicy,:setIamPolicy}`],
 		[`${RESOURCES}/organizations/1:getIamPolicy/x`],
 	])("is refused where curl writes to %s", (address) => {
 		expect(notAsked(["curl", "-X", "POST", address])?.why).toContain(
@@ -350,13 +406,6 @@ describe("what a room may have a fetching program send above the project", () =>
 	it("refuses a write to an address given by --url", () => {
 		const call = ["curl", "-X", "POST", "--url", FOLDER];
 		expect(notAsked(call)?.why).toBe(sent("curl", FOLDER));
-	});
-
-	it("takes an address that makes more than are read for one above", () => {
-		const many = `${RESOURCES}/x${"{a,b}".repeat(9)}`;
-		expect(notAsked(["curl", "-X", "POST", many])?.why).toContain(
-			`and a write there ${ABOVE}`,
-		);
 	});
 
 	it.each([

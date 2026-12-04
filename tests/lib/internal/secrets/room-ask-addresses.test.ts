@@ -112,7 +112,6 @@ describe("an address a room has a program fetch", () => {
 		[["curl", "https://example.com/a/b?c=d#e"]],
 		[["curl", "HTTPS://Example.COM:8443/x"]],
 		[["curl", "https://x-access-token:$TOKEN@api.github.com/user"]],
-		[["curl", "https://example.com/{a,b}/[1-3]"]],
 		[["curl", "https://example.com./x"]],
 		[["curl", "https://xn--bcher-kva.example/x"]],
 		[["curl", "https://example.com/?next=http://localhost/"]],

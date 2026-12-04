@@ -1,15 +1,18 @@
 /**
  * What a fetching program's call sends, and what of it the command
  * doesn't say (room-ask-reaches.ts): a head that names another server
- * or holds a line the command doesn't name, a method asked for beside
- * the one sent, and a write to Google's own call for what stands over
+ * or holds a line the command doesn't name, addresses curl makes of
+ * a list or a range, a method asked for beside the one sent, and a
+ * write to Google's own call for what stands over
  * every project, made by its address (HBZALA's ruling on the round on
  * #2801, F).
  *
  * An address is read as the program sends it and the server reads
  * it: each `%XX` as its letter, past a line's end, `/./` out and
  * `//` as one, a front's host as the service it fronts, and by the
- * web's rules as well as curl's.
+ * web's rules as well as curl's. It is read as written: curl is
+ * given no list or range to make addresses of, and no other program
+ * here makes any.
  *
  * What this doesn't see, said plainly: what a body names, a batch's
  * parts among it; what a file the command names holds; and Google's
@@ -17,7 +20,6 @@
  * organization's too.
  */
 
-import { madeFrom } from "./room-ask-built.ts";
 import { ABOVE, flattened, unescaped } from "./room-ask-held.ts";
 import { type Call, said } from "./room-ask-options.ts";
 
@@ -227,22 +229,35 @@ function readings(address: string): string[] {
 	return web === address ? [address] : [address, web];
 }
 
+/** Whether `address` asks for another method, however a program sends it. */
+function asksInAddress(address: string): boolean {
+	return readings(address).some((read) =>
+		OVERRIDES_IN_ADDRESS.test(unescaped(read)),
+	);
+}
+
+/** What stands in an address for a list or a range, to curl. */
+const MAKES_MORE = /[{}[\]]/;
+
 /**
- * Whether `address` asks for another method, in any address curl
- * would make of its lists and ranges. One that makes more than are
- * read is unread where a list or a range stands in what follows its
- * `?`, since only there is one asked for.
+ * The address of curl's that holds a list or a range, or nothing.
+ * curl makes one address of `{folders}` and of `fold{e}rs`, and
+ * several of `{a,b}` and `[1-3]`, so what it sends is not what the
+ * command shows, and a name or a method read in the word as written
+ * is not the one sent (HBZALA's probe of #2808, measured on curl
+ * 8.23). With `--globoff` curl sends the word as written.
  */
-function asksInAddress(address: string): "asks" | "unread" | undefined {
-	const asks = (one: string) =>
-		readings(one).some((read) => OVERRIDES_IN_ADDRESS.test(unescaped(read)));
-	const made = madeFrom(address);
-	if (made !== undefined) return made.some(asks) ? "asks" : undefined;
-	const from = address.indexOf("?");
-	if (from === -1) return undefined;
-	const query = address.slice(from);
-	if (/[{}[\]]/.test(query)) return "unread";
-	return asks(query) ? "asks" : undefined;
+function madeByCurl(
+	program: string,
+	call: Call,
+	addresses: readonly string[],
+): string | undefined {
+	const asWritten = call.given.some(
+		(given) => given.name === "--globoff" || given.name === "-g",
+	);
+	return program === "curl" && !asWritten
+		? addresses.find((address) => MAKES_MORE.test(address))
+		: undefined;
 }
 
 /**
@@ -259,11 +274,7 @@ function asksAnother(
 	call: Call,
 	addresses: readonly string[],
 ): string | undefined {
-	const unread = addresses.find((each) => asksInAddress(each) === "unread");
-	if (unread !== undefined) {
-		return `an address that makes more than are read past its ? (${said(unread)}), any of which may ask for another method than the one sent`;
-	}
-	const address = addresses.find((each) => asksInAddress(each) === "asks");
+	const address = addresses.find(asksInAddress);
 	if (address !== undefined) return asked("an address", address);
 	if (one) {
 		const word = call.words.find(
@@ -283,7 +294,9 @@ function asksAnother(
 	);
 	const data = inAddress
 		? call.given
-				.filter((given) => DATA.includes(given.name))
+				// curl puts `--json`'s value there too (HBZALA's
+				// measure on #2808).
+				.filter((given) => DATA.includes(given.name) || given.name === "--json")
 				.map(valueGiven)
 				.find(asksInData)
 		: undefined;
@@ -374,8 +387,7 @@ function writes(program: string, one: boolean, call: Call): boolean {
 
 /**
  * Whether `address` is one of Google's that names what stands over
- * every project, in any address curl would make of its lists and
- * ranges; one that makes more than are read is taken as naming it. A
+ * every project. A
  * name is read as the server reads it, each `%XX` as its letter, and
  * as each program sends the address (`readings`). A name in the path
  * counts only before the path names a project
@@ -385,9 +397,7 @@ function writes(program: string, one: boolean, call: Call): boolean {
  * project (the round on #2808, F16).
  */
 function namesAbove(address: string): boolean {
-	const made = madeFrom(address);
-	if (made === undefined) return true;
-	return made.flatMap(readings).some((one) => {
+	return readings(address).some((one) => {
 		// Whatever follows the host, a line's end among it: curl sends
 		// an address that holds one.
 		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(one);
@@ -439,6 +449,10 @@ export function sendsUnread(
 	call: Call,
 	addresses: readonly string[],
 ): string | undefined {
+	const made = madeByCurl(program, call, addresses);
+	if (made !== undefined) {
+		return `its command gives curl a list or a range in an address (${said(made)}), which it makes into addresses the command doesn't show; a room's ask writes each address out, or has curl send one as written with --globoff`;
+	}
 	const header = headerUnread(one, call, addresses);
 	if (header !== undefined) {
 		return `its command gives ${program} ${header}; a room's ask names its server in the address and its headers in the command`;
