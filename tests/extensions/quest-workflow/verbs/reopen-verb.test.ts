@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
-import { createEnvGuard } from "../_helpers.ts";
+import { createEnvGuard, journeyOf, refused, succeeded } from "../_helpers.ts";
 
 let tmpRoot: string;
 
@@ -169,6 +169,65 @@ describe("reopen", () => {
 			expect(!result.ok && result.guidance).toContain(
 				"a finished document is never reopened",
 			);
+		});
+
+		it("reopens a concluded one as it does a retired one", async () => {
+			const { state, ctx, other, dir } = await retiredBeside();
+			await handle(state, fakePi(), ctx, { action: "reopen", id: other });
+			succeeded(
+				await handle(state, fakePi(), ctx, { action: "conclude", id: other }),
+			);
+			expect(readme(dir)).toMatch(/status:\s*concluded/);
+
+			succeeded(
+				await handle(state, fakePi(), ctx, { action: "reopen", id: other }),
+			);
+
+			expect(readme(dir)).toMatch(/status:\s*active/);
+		});
+
+		it("says what the seal left: its priority, and its documents as they were", async () => {
+			const { state, ctx, other, dir } = await retiredBeside();
+
+			const result = succeeded(
+				await handle(state, fakePi(), ctx, { action: "reopen", id: other }),
+			);
+
+			expect(readme(dir)).toMatch(/priority:\s*someday/);
+			expect(result.message).toContain(
+				"Its priority is still someday and its documents stay as the seal left them.",
+			);
+		});
+
+		// Council 000008, F1, F7, F16, F23: unjournalled, the asking
+		// session's undo reached past the reopen to whatever it did before.
+		it("is what undo takes back, leaving the quest retired and saying so in its journey", async () => {
+			const { state, ctx, other, dir } = await retiredBeside();
+			await handle(state, fakePi(), ctx, { action: "reopen", id: other });
+
+			const undone = succeeded(
+				await handle(state, fakePi(), ctx, { action: "undo" }),
+			);
+
+			expect(undone.message).toBe("Undid reopen of 1 quest.");
+			expect(readme(dir)).toMatch(/status:\s*retired/);
+			expect(journeyOf(dir)).toContain("Reverted the reopen (undo).");
+		});
+
+		it("refuses on the status its README holds, leaving it as it was", async () => {
+			const { state, ctx, other, dir } = await retiredBeside();
+			// Paused by another hand since it was retired.
+			writeFileSync(
+				join(dir, "README.md"),
+				readme(dir).replace(/status:\s*retired/, "status: paused"),
+			);
+
+			const result = refused(
+				await handle(state, fakePi(), ctx, { action: "reopen", id: other }),
+			);
+
+			expect(result.guidance).toContain(`Quest ${other} is paused`);
+			expect(readme(dir)).toMatch(/status:\s*paused/);
 		});
 
 		it("reopens the loaded quest when the id names it", async () => {

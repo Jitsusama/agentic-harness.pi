@@ -215,7 +215,16 @@ export function reopenQuest(
 	});
 }
 
-/** Reopen the quest `id` names, which isn't the one loaded here. */
+/**
+ * Reopen the quest `id` names, which isn't the one loaded here.
+ *
+ * Its status is judged where it is written, under the quest's lock, so
+ * a seal or a reopen that lands between the look and the write is the
+ * one answered about. The change is journalled as a seal by id is, so
+ * the asking session's `undo` takes this reopen back rather than
+ * whatever it did before. The answer names the priority the seal left,
+ * since nobody on another quest is looking at this one.
+ */
 function reopenNamed(state: QuestState, id: string): QuestResult {
 	if (subdirForDocumentId(id)) {
 		return refuse(
@@ -228,22 +237,31 @@ function reopenNamed(state: QuestState, id: string): QuestResult {
 			`No quest goes by ${id}, so nothing was reopened. reopen takes one quest's id; \`locate\` resolves an alias to it.`,
 		);
 	}
-	const status = entry.doc.frontMatter.status ?? "active";
-	if (status !== "concluded" && status !== "retired") {
+	let found: string | undefined;
+	const result = mutateQuestFrontMatter(
+		entry.dir,
+		(fm) => {
+			found = fm.status ?? "active";
+			return found === "concluded" || found === "retired"
+				? { ...fm, status: "active" }
+				: undefined;
+		},
+		{ op: "reopen", questsRoot: state.questsRoot },
+	);
+	if (!result.ok) return refuse(result.guidance);
+	if (found !== "concluded" && found !== "retired") {
 		return refuse(
-			`Quest ${id} is ${status}, not concluded or retired; there is nothing to reopen.`,
+			`Quest ${id} is ${found}, not concluded or retired; there is nothing to reopen.`,
 		);
 	}
-	const result = mutateQuestFrontMatter(entry.dir, (fm) => ({
-		...fm,
-		status: "active",
-	}));
-	if (!result.ok) return refuse(result.guidance);
 	appendJourneyByPath(entry.dir, "Reopened the quest.");
+	const left = `Its priority is still ${result.fm.priority ?? "active"} and its documents stay as the seal left them.`;
 	const here = state.questId
 		? `This session stays on ${state.questId}.`
 		: "Nothing was loaded.";
-	return ok(`Reopened quest ${id}; now active. ${here}`, { status: "active" });
+	return ok(`Reopened quest ${id}; now active. ${left} ${here}`, {
+		status: "active",
+	});
 }
 
 /** Conclude or retire the loaded quest, once it has been named. */
