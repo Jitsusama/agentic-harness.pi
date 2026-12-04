@@ -23,7 +23,22 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
-import { programName, type ShellWord, shellCommands } from "./cloud-shell.ts";
+import {
+	isCurlRead,
+	isHttpGrave,
+	isHttpieRead,
+	isWgetRead,
+} from "./cloud-http.ts";
+import {
+	lengthOf,
+	positionals,
+	programName,
+	type ReadBudget,
+	type ShellWord,
+	shellCommands,
+	spend,
+} from "./cloud-shell.ts";
+import { isGraveSql } from "./cloud-sql.ts";
 
 /** A production project, by the two names a command may call it. */
 export interface ProductionProject {
@@ -45,6 +60,11 @@ export interface CloudAmbient {
 export interface CloudJudgement {
 	readonly projects: readonly ProductionProject[];
 	readonly ambient?: CloudAmbient;
+	/**
+	 * How much reading the command's words may cost, where they are a
+	 * stranger's (`cloud-shell.ts`); a session's guard gives none.
+	 */
+	readonly budget?: ReadBudget;
 }
 
 /**
@@ -98,7 +118,7 @@ const GCLOUD_READ =
  * cluster, so every later bare kubectl write reaches it.
  */
 const GCLOUD_WRITE =
-	/^(set|set-.+|create|delete|update|add|add-.+|remove|remove-.+|replace|ssh|scp|connect|proxy|start-iap-tunnel|tunnel|deploy|apply|start|stop|reset|resume|suspend|import|export|cp|mv|rm|rsync|patch|enable|disable|undelete|restore|resize|attach-.+|detach-.+|move|rollback|execute|submit|run|call|invoke|publish|ack|pull|seek|purge|send|sign-.+|reboot|access|clone|copy|promote|failover|upgrade|rotate|revoke|grant|approve|cancel|retry|trigger|login|init|install|get-credentials)$/;
+	/^(set|set-.+|create|create-.+|delete|update|update-.+|add|add-.+|remove|remove-.+|replace|write|drain|unlink|deprecate|bulk-.+|ssh|scp|connect|proxy|start-iap-tunnel|tunnel|deploy|apply|start|stop|reset|resume|suspend|import|export|cp|mv|rm|rsync|patch|enable|disable|undelete|restore|resize|attach-.+|detach-.+|move|rollback|execute|submit|run|call|invoke|publish|ack|pull|seek|purge|send|sign-.+|reboot|access|clone|copy|promote|failover|upgrade|rotate|revoke|grant|approve|cancel|retry|trigger|login|init|install|get-credentials)$/;
 
 /**
  * gcloud's verbs that delete, or change who may reach a project:
@@ -106,14 +126,7 @@ const GCLOUD_WRITE =
  * `service-accounts sign-blob`.
  */
 const GCLOUD_GRAVE =
-	/^(delete|delete-.+|remove|remove-.+|destroy|purge|rm|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
-
-/**
- * SQL that deletes, as `bq query` or `gcloud spanner databases
- * execute-sql` would carry it.
- */
-const SQL_GRAVE =
-	/\b(DROP\s+(TABLE|DATABASE|SCHEMA|VIEW|COLUMN)|TRUNCATE\s+TABLE|DELETE\s+FROM|DELETE\s+[`"\w.-]+\s+WHERE|CREATE\s+OR\s+REPLACE\s+(TABLE|VIEW)|ALTER\s+TABLE\s+\S+\s+DROP)\b/i;
+	/^(delete|delete-.+|bulk-delete|remove|remove-.+|destroy|purge|rm|unlink|set-iam-policy|add-iam-policy-binding|set-service-account|set-password|reset-windows-password|grant|revoke|sign-.+)$/;
 
 /**
  * gcloud's words that put a change among identities and keys, where any
@@ -124,7 +137,7 @@ const GCLOUD_ACCESS =
 	/^(iam|keys|ssh-keys|keyrings|kms|service-accounts|roles|os-login|api-keys|hmac|users)$/;
 
 /** gcloud's release tracks, which come before a product's name. */
-const GCLOUD_TRACK = /^(alpha|beta|preview)$/;
+export const GCLOUD_TRACK = /^(alpha|beta|preview)$/;
 
 /**
  * How many words past the product a gcloud command's own verb may be:
@@ -170,26 +183,18 @@ const SECOND_READS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> =
  * the next word, which errs toward asking.
  */
 const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
-	gcloud: new Set([
-		"-q",
-		"--quiet",
-		"--log-http",
-		"--no-user-output-enabled",
-		"--user-output-enabled",
-	]),
+	gcloud: new Set(
+		"-q --quiet --log-http --no-user-output-enabled --user-output-enabled".split(
+			" ",
+		),
+	),
 	gsutil: new Set(["-m", "-q", "-D", "-DD", "-d"]),
 	bq: new Set(["-q", "--quiet", "--headless", "--sync", "--nosync"]),
-	kubectl: new Set([
-		"--insecure-skip-tls-verify",
-		"--warnings-as-errors",
-		"-A",
-		"--all-namespaces",
-		"-w",
-		"--watch",
-		"-i",
-		"-t",
-		"-it",
-	]),
+	kubectl: new Set(
+		"--insecure-skip-tls-verify --warnings-as-errors -A --all-namespaces -w --watch -i -t -it".split(
+			" ",
+		),
+	),
 	helm: new Set(["--debug", "-A", "--all-namespaces"]),
 	docker: new Set(["-q", "--quiet", "-a", "--all", "--push", "--load"]),
 	podman: new Set(["-q", "--quiet", "-a", "--all"]),
@@ -232,22 +237,35 @@ export function namedProjects(
 	const named: string[] = [];
 	for (const project of projects) {
 		const byNumber =
-			project.number !== undefined && namesWord(text, project.number);
-		if (namesWord(text, project.id) || byNumber) named.push(project.id);
+			project.number !== undefined && namesWord(text, project.number, "\\d");
+		const byName = namesWord(text, project.id) || namesRunOn(text, project.id);
+		if (byName || byNumber) named.push(project.id);
 	}
 	return named;
 }
 
 /**
  * Whether `word` stands on its own in `text`: no letter, digit or dash
- * beside it, so `acme-prod` is not found in `acme-prod-staging`. A dot, slash, quote, `=` or underscore may
- * touch it, as in a service account's address, a resource path or a GKE
- * context, `gke_<project>_<zone>_<cluster>`.
+ * beside it, so `acme-prod` is not found in `acme-prod-staging`. A dot,
+ * slash, quote, `=` or underscore may touch it, as in a resource path
+ * or a GKE context. A number is told `beside` is a digit alone: its
+ * commonest place is `<number>-compute@developer...`.
  */
-function namesWord(text: string, word: string): boolean {
+function namesWord(text: string, word: string, beside = "[A-Za-z0-9-]") {
 	if (word === "") return false;
 	const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(?<![A-Za-z0-9-])${escaped}(?![A-Za-z0-9-])`).test(text);
+	return new RegExp(`(?<!${beside})${escaped}(?!${beside})`).test(text);
+}
+
+/**
+ * Whether `text` names `id` run on with gsutil's `-p`, the flag and
+ * its value in one word. A bucket `gs://<id>-backups` isn't taken for
+ * the project's: a second project's id begins the same way.
+ */
+function namesRunOn(text: string, id: string): boolean {
+	if (id === "") return false;
+	const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(`(^|[\\s'"])-p${escaped}(?![A-Za-z0-9-])`).test(text);
 }
 
 /**
@@ -262,7 +280,7 @@ export function judgeProductionCloud(
 	judgement: CloudJudgement,
 ): ProductionFindings | null {
 	if (judgement.projects.length === 0) return null;
-	const calls = cloudCalls(command);
+	const calls = cloudCalls(command, judgement.budget);
 	if (calls.length === 0) return null;
 	const named = namedProjects(command, judgement.projects);
 	const pointedText = calls.flatMap((call) =>
@@ -277,7 +295,9 @@ export function judgeProductionCloud(
 	const changes = calls.filter((call) => !isRead(call));
 	if (changes.length === 0) return null;
 	const writes = changes.map((call) => call.text);
-	const grave = changes.filter(isGrave).map((call) => call.text);
+	const grave = changes
+		.filter((call) => isGrave(call, judgement.budget))
+		.map((call) => call.text);
 	return { command, projects, pointed, writes, grave };
 }
 
@@ -323,6 +343,22 @@ export function cloudCallsFound(command: string): CloudCallFound[] {
 	}));
 }
 
+/**
+ * Each call this gate finds in `command`, in the order found, by its
+ * program and whether it only reads, whatever project it reaches. A
+ * door that judges a change by what it names asks this first, since a
+ * read needs to name nothing.
+ */
+export function cloudCallReads(
+	command: string,
+	budget?: ReadBudget,
+): { program: string; read: boolean }[] {
+	return cloudCalls(command, budget).map((call) => ({
+		program: call.program,
+		read: isRead(call),
+	}));
+}
+
 /** One cloud program's call: its program, its words after, as written. */
 interface CloudCall {
 	readonly program: string;
@@ -343,9 +379,9 @@ interface CloudCall {
  * runs however it is quoted or wherever its path leads, since
  * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too.
  */
-function cloudCalls(command: string): CloudCall[] {
+function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 	const calls: CloudCall[] = [];
-	for (const found of shellCommands(command)) {
+	for (const found of shellCommands(command, 0, budget)) {
 		const words = found.words;
 		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
 		let whole = true;
@@ -359,6 +395,8 @@ function cloudCalls(command: string): CloudCall[] {
 			// ...` reads; one inside another's words starts at its own name.
 			const from = whole ? 0 : at;
 			whole = false;
+			// By its characters: a read walks each word's every one.
+			spend(budget, lengthOf(words.slice(from)));
 			calls.push({
 				program: programName(word.text),
 				named: word.text,
@@ -385,52 +423,45 @@ function isCloudProgram(word: ShellWord): boolean {
 	return !word.text.includes("/") || /(^|\/)bin\/[^/]+$/.test(word.text);
 }
 
-/** Where a call points without naming it, from the ambient config. */
+/**
+ * Where a call points without naming it, from the ambient config. A
+ * call names where it goes only by a flag that holds something: one
+ * with an empty value, or standing past a `--` where it is a word of
+ * the command's own, leaves the tool on what it points at, so the call
+ * is judged by that as well. Of a flag said twice a program takes the
+ * last, so the last is the one read.
+ */
 function pointedAt(
 	call: CloudCall,
 	ambient: CloudAmbient | undefined,
 ): string[] {
 	const pointed: string[] = [];
-	const has = (flag: RegExp) => call.words.some((w) => flag.test(w));
+	const end = call.words.indexOf("--");
+	const own = end < 0 ? call.words : call.words.slice(0, end);
+	const names = (flag: RegExp) => {
+		const said = own.flatMap((word, at) => {
+			const [name, ...value] = word.split("=");
+			if (!flag.test(name ?? "")) return [];
+			return [value.length > 0 ? value.join("=") : (own[at + 1] ?? "")];
+		});
+		const held = said.at(-1) ?? "";
+		return held !== "" && !held.startsWith("-");
+	};
 	if (
 		GCLOUD_PROJECT_PROGRAMS.has(call.program) &&
 		ambient?.gcloudProject &&
-		!has(/^(--project|--project_id|-p)(=|$)/)
+		!names(/^(--project|--project_id|-p)$/)
 	) {
 		pointed.push(ambient.gcloudProject);
 	}
 	if (
 		KUBE_PROGRAMS.has(call.program) &&
 		ambient?.kubeContext &&
-		!has(/^(--context|--kube-context)(=|$)/)
+		!names(/^(--context|--kube-context)$/)
 	) {
 		pointed.push(ambient.kubeContext);
 	}
 	return pointed;
-}
-
-/**
- * A call's words that aren't flags or a flag's value: a flag written
- * with `=`, or one `bare` names, holds no next word; any other holds
- * the next word unless it is a flag itself. After `--` every word is
- * the command's own.
- */
-function positionals(
-	words: readonly string[],
-	bare: ReadonlySet<string> = new Set(),
-): string[] {
-	const kept: string[] = [];
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (word === "--") return [...kept, ...words.slice(i + 1)];
-		if (!word.startsWith("-") || word === "-") {
-			kept.push(word);
-			continue;
-		}
-		if (word.includes("=") || bare.has(word)) continue;
-		if (!(words[i + 1] ?? "-").startsWith("-")) i += 1;
-	}
-	return kept;
 }
 
 /** Whether a cloud call only reads. */
@@ -446,7 +477,7 @@ function isRead(call: CloudCall): boolean {
 		case "xh":
 		case "http":
 		case "https":
-			return isHttpieRead(call);
+			return isHttpieRead(call.words, call.piped);
 		case "docker":
 		case "podman":
 		case "buildah":
@@ -467,23 +498,25 @@ function isRead(call: CloudCall): boolean {
  * `terraform apply` or `pulumi up`, it counts, since either may delete
  * or grant; what a file or a login's own commands do isn't seen.
  */
-function isGrave(call: CloudCall): boolean {
+function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
 	const verb = path[0] ?? "";
 	switch (call.program) {
 		case "gcloud":
-			return isGcloudGrave(path, call.words) || SQL_GRAVE.test(call.text);
+			return isGcloudGrave(path, call.words) || isGraveSql(call.text, budget);
 		case "gsutil":
 			return (
 				/^(rm|rb)$/.test(verb) ||
 				(verb === "rsync" && call.words.some((w) => /^-[A-Za-z]*d/.test(w))) ||
-				(/^(iam|acl|defacl)$/.test(verb) && path[1] !== "get")
+				(/^(iam|acl|defacl)$/.test(verb) && path[1] !== "get") ||
+				(verb === "hmac" && !/^(list|get)$/.test(path[1] ?? "")) ||
+				(verb === "kms" && path[1] === "authorize")
 			);
 		case "bq":
 			return (
 				/^(rm|set-iam-policy|add-iam-policy-binding|remove-iam-policy-binding)$/.test(
 					verb,
-				) || SQL_GRAVE.test(call.text)
+				) || isGraveSql(call.text, budget)
 			);
 		case "terraform":
 		case "tofu":
@@ -502,7 +535,7 @@ function isGrave(call: CloudCall): boolean {
 		case "xh":
 		case "http":
 		case "https":
-			return isHttpGrave(call);
+			return isHttpGrave(call.words);
 		case "gcp-provider":
 			return path.some((w) => /^(delete|destroy|rm|remove)$/.test(w));
 		default:
@@ -532,57 +565,126 @@ function isGcloudGrave(
 }
 
 /**
+ * A kubectl resource word as its types read: in lower case, since
+ * kubectl takes `ClusterRoleBinding` for `clusterrolebindings`, and
+ * with no API group after a dot, as in
+ * `clusterrolebindings.rbac.authorization.k8s.io`. Each part's group
+ * is found from its end, so a long word is read once.
+ */
+function kubeResource(word: string): string {
+	const cut = (part: string) => {
+		let run = part.length;
+		while (run > 0 && /[a-z0-9.-]/.test(part[run - 1] ?? "")) run--;
+		const dot = part.indexOf(".", run);
+		return dot < 0 ? part : part.slice(0, dot);
+	};
+	return word
+		.toLowerCase()
+		.split(/(?=[,/])/)
+		.map(cut)
+		.join("");
+}
+
+/** kubectl's commonest flags that hold the next word, so it is no verb or kind. */
+const KUBE_HOLDS = new Set(
+	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename -k --kustomize --from-file --patch-file -c --container -p --patch --type --tail --since --replicas --timeout --for --image --field-selector --field-manager".split(
+		" ",
+	),
+);
+
+/**
+ * The words a kubectl flag that may stand alone was read as holding,
+ * before the verb as read and after it, up to `--`: any of them may
+ * be the call's own word, which that reading hid. One pass.
+ */
+function kubeHidden(words: readonly string[]): {
+	before: string[];
+	after: string[];
+} {
+	const bare = BARE_FLAGS.kubectl;
+	const hidden = { before: [] as string[], after: [] as string[] };
+	let side = hidden.before;
+	for (let i = 0; i < words.length && words[i] !== "--"; i++) {
+		const word = words[i] ?? "";
+		const flag = words[i - 1] ?? "";
+		if (word.startsWith("-")) continue;
+		if (!flag.startsWith("-") || flag.includes("=") || bare?.has(flag))
+			side = hidden.after;
+		else if (!KUBE_HOLDS.has(flag)) side.push(word);
+	}
+	return hidden;
+}
+
+/** A kubectl kind whose change is grave: a role, a binding, a service account or a secret. */
+const KUBE_GRAVE_KIND =
+	/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/;
+
+const isKubeGraveKind = (word: string) =>
+	KUBE_GRAVE_KIND.test(kubeResource(word));
+
+/** A kubectl verb that is grave with the word after it: `auth reconcile`, `create token`. */
+const KUBE_GRAVE_SECOND: Readonly<Record<string, string>> = {
+	auth: "reconcile",
+	create: "token",
+};
+
+/** Whether a kubectl verb, and the word after it, are grave by themselves. */
+function isKubeVerbGrave(verb: string, second: string | undefined): boolean {
+	if (/^(delete|drain)$/.test(verb)) return true;
+	if (verb === "certificate") return second !== "deny";
+	return second !== undefined && KUBE_GRAVE_SECOND[verb] === second;
+}
+
+/**
  * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
- * or a change to roles, bindings, service accounts or secrets.
+ * a certificate's approval, a service account's token, or a change to
+ * roles, bindings, service accounts or secrets. A flag that stands
+ * alone, read as holding a word, would hide the verb before it or the
+ * kind after it, so each word such a flag may hold is tried as what it
+ * could be: before the verb as read, the verb; after it, a kind or the
+ * verb's second word.
  */
 function isKubeGrave(
 	path: readonly string[],
 	words: readonly string[],
 ): boolean {
-	if (/^(delete|drain)$/.test(path[0] ?? "")) return true;
-	if (path[0] === "auth" && path[1] === "reconcile") return true;
 	if (words.some((w) => /^--prune\b/.test(w))) return true;
-	return path
-		.slice(1)
-		.some((w) =>
-			/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/.test(
-				w,
-			),
-		);
-}
-
-/** Google's RPCs that change who may reach a resource, or use its keys. */
-const HTTP_GRAVE_RPC = /(:setIamPolicy|:signBlob|:signJwt|\/keys\b)/;
-
-/** A grave HTTP call: a DELETE, or an IAM or key RPC. */
-function isHttpGrave(call: CloudCall): boolean {
-	const said = call.words.some(
-		(w, i) =>
-			/^(-[A-Za-z]*XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
-			(/^(-X|--request|--method)$/.test(w) &&
-				/^DELETE$/i.test(call.words[i + 1] ?? "")) ||
-			/^DELETE$/i.test(w),
-	);
-	return (
-		said ||
-		call.words.some(
-			(w) =>
-				/^https?:\/\//.test(w) && HTTP_GRAVE_RPC.test(w.split(/[?#]/)[0] ?? ""),
-		)
+	const verb = path[0] ?? "";
+	if (isKubeVerbGrave(verb, path[1])) return true;
+	if (path.slice(1).some(isKubeGraveKind)) return true;
+	const hidden = kubeHidden(words);
+	// A held word may be the verb, and its second word the verb as read
+	// or any word held after it, a flag's own value standing between.
+	const later = new Set<string>();
+	for (const held of [...hidden.before].reverse()) {
+		if (isKubeVerbGrave(held, verb)) return true;
+		const second = KUBE_GRAVE_SECOND[held];
+		if (second !== undefined && later.has(second)) return true;
+		later.add(held);
+	}
+	// With a held word as the verb, the verb as read is a kind, and so
+	// is any word held after it.
+	if (hidden.before.length > 0 && isKubeGraveKind(verb)) return true;
+	if (hidden.before.slice(1).some(isKubeGraveKind)) return true;
+	return hidden.after.some(
+		(held) => isKubeGraveKind(held) || KUBE_GRAVE_SECOND[verb] === held,
 	);
 }
 
 /**
  * A gcloud read: its own verb, within a few words past the product, is
- * a read, and no word past the product is a write. Flag values are left
- * out first, so `--message read` makes nothing a read.
+ * a read, and no word up to it is a write or a grave one, so
+ * `instance-groups managed delete-instances search-api` isn't a read
+ * for its group's name, and `functions describe delete-account` is
+ * one. Flag values are left out first, so `--message read` makes
+ * nothing a read.
  */
 function isGcloudRead(path: readonly string[]): boolean {
 	const verbs = path.filter((w) => !GCLOUD_TRACK.test(w)).slice(1);
-	return (
-		verbs.slice(0, GCLOUD_DEPTH).some((w) => GCLOUD_READ.test(w)) &&
-		!verbs.some((w) => GCLOUD_WRITE.test(w))
-	);
+	const changes = (w: string) => GCLOUD_WRITE.test(w) || GCLOUD_GRAVE.test(w);
+	const read = verbs.findIndex((w) => GCLOUD_READ.test(w));
+	const near = read >= 0 && read < GCLOUD_DEPTH;
+	return near && !verbs.slice(0, read + 1).some(changes);
 }
 
 /** A gsutil, bq, terraform, pulumi, kubectl, helm, crane or skopeo read. */
@@ -600,7 +702,9 @@ function isToolRead(
 	// A secret's value is read as gcloud's `secrets versions access` is,
 	// as more than a read.
 	if (program === "kubectl" && (verb === "get" || verb === "describe"))
-		return !path.slice(1).some((w) => /(^|[,/])secrets?($|[,/])/.test(w));
+		return ![...path.slice(1), ...kubeHidden(words).after].some((w) =>
+			/(^|[,/])secrets?($|[,/])/.test(kubeResource(w)),
+		);
 	return true;
 }
 
@@ -611,108 +715,6 @@ function isImageToolRead(
 ): boolean {
 	if (path.slice(0, 3).includes("push")) return false;
 	return !words.includes("--push");
-}
-
-/** Google's read RPCs that go as a POST, by how a URL ends. */
-const HTTP_READ_RPC =
-	/(:testIamPermissions|:getIamPolicy|:search[A-Za-z]*|\/entries:list)$/;
-
-/** curl's short flags that take a value, the rest of the cluster or the next word. */
-const CURL_VALUED = new Set("AbcCdDeEFHKmoPQrTtuUwxXYyz".split(""));
-
-/**
- * A curl read: no method but GET or HEAD, and no body unless `-G` makes
- * it a query. A POST of no more than a read RPC's body reads too.
- */
-function isCurlRead(words: readonly string[]): boolean {
-	let method: string | undefined;
-	let body = false;
-	let get = false;
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		const next = words[i + 1];
-		const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
-		if (long) {
-			const [, name = "", value] = long;
-			if (name === "request") method = value ?? next;
-			if (/^(data.*|json|form.*|upload-file)$/.test(name)) body = true;
-			if (name === "get") get = true;
-			if (
-				value === undefined &&
-				/^(request|data.*|json|form.*|upload-file|header|output|user|url)$/.test(
-					name,
-				)
-			)
-				i += 1;
-			continue;
-		}
-		if (!/^-[A-Za-z]/.test(word)) continue;
-		for (let at = 1; at < word.length; at++) {
-			const flag = word[at] ?? "";
-			if (flag === "G") get = true;
-			if (flag === "I") method = method ?? "HEAD";
-			if (!CURL_VALUED.has(flag)) continue;
-			const attached = word.slice(at + 1);
-			const value = attached === "" ? next : attached;
-			if (attached === "") i += 1;
-			if (flag === "X") method = value;
-			if ("dFT".includes(flag)) body = true;
-			break;
-		}
-	}
-	const verb = (method ?? (body && !get ? "POST" : "GET")).toUpperCase();
-	if (verb === "GET" || verb === "HEAD") return true;
-	return verb === "POST" && readRpc(words);
-}
-
-/** Whether the call's URL is one of Google's read RPCs. */
-function readRpc(words: readonly string[]): boolean {
-	const urls = words.filter((w) => /^https?:\/\//.test(w));
-	return (
-		urls.length > 0 &&
-		urls.every((url) => HTTP_READ_RPC.test(url.split(/[?#]/)[0] ?? ""))
-	);
-}
-
-/** A wget read: no body and no method but GET or HEAD. */
-function isWgetRead(words: readonly string[]): boolean {
-	if (words.some((w) => /^--(post|body)-(data|file)\b/.test(w))) return false;
-	const at = words.findIndex((w) => /^--method\b/.test(w));
-	if (at < 0) return true;
-	const said = words[at] ?? "";
-	const method = said.includes("=") ? said.split("=")[1] : words[at + 1];
-	return /^(GET|HEAD)$/i.test(method ?? "");
-}
-
-/**
- * An httpie or xh read: its method, said or implied, is GET, HEAD or
- * OPTIONS. Data items (`k=v`, `k:=json`, `k@file`), `--raw` or a pipe
- * feeding it imply a POST.
- */
-function isHttpieRead(call: CloudCall): boolean {
-	const path = positionals(
-		call.words,
-		new Set([
-			"-f",
-			"--form",
-			"-j",
-			"--json",
-			"-I",
-			"--ignore-stdin",
-			"-v",
-			"--verbose",
-		]),
-	);
-	const said = /^[A-Za-z]+$/.test(path[0] ?? "") ? path[0] : undefined;
-	const items = path.slice(said === undefined ? 1 : 2);
-	const data =
-		items.some((item) => /^[^\s:=@]+(?:=(?!=)|:=|@)/.test(item)) ||
-		call.words.some((w) => /^--raw\b/.test(w));
-	const stdin =
-		call.piped && !call.words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
-	const method = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
-	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
-	return method === "POST" && readRpc(call.words);
 }
 
 /** What a read of the same thing would look like, to say in a refusal. */

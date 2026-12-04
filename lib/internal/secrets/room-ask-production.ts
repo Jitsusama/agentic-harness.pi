@@ -545,9 +545,10 @@ const READS_OWN_OPTIONS: ReadonlySet<string> = new Set(["curl", "wget"]);
  * Whether a call writes an option that may take the word after it.
  * The guard takes the word after an option it doesn't know for the
  * option's value, so `kubectl --disable-compression run logs` read as
- * `kubectl logs`, and `http --check-status DELETE` as a GET (the round
- * on #2741, B). Where the next word is an option the guard takes
- * neither, and kubectl, helm and docker take it all the same, so
+ * `kubectl logs`, and `http --check-status DELETE` as a GET until the
+ * guard looked for a method in every word (the round on #2741, B).
+ * Where the next word is an option the guard takes neither, and
+ * kubectl, helm and docker take it all the same, so
  * `--namespace --context=other` named a context to the guard and a
  * namespace to kubectl, which went on to this machine's own (the round
  * on #2743, F). Written `--name=value`, as one the guard knows to take

@@ -36,6 +36,8 @@ a rule covers.
   launcher's restore file, `pi-carry`, which mycelium runs to
   carry a quest to another machine, `pi-room-ask`, which it
   runs to file a secret ask a session on another machine sent,
+  `pi-cloud-judge`, which a wrapper that keeps a cloud sign-in
+  from its callers runs on each call before the program,
   `pi-host`, the shared pi host a user unit starts, and
   `pi-verbs`, the verbs server the launcher keeps a connection
   to. A one-shot migrator goes once
@@ -259,7 +261,9 @@ rules, and where it doesn't yet.
   compiler (`compiles`), a tmpfs the run may write (`tmpfs`), a
   temp folder on ext4 or btrfs, where a file written out shows its
   next write in its times (`writeOutTells`), a file system that
-  takes a name that isn't text (APFS answers `EILSEQ`), or a platform. The browser lane fails without
+  takes a name that isn't text (APFS answers `EILSEQ`), a
+  `/dev/full` (a record that opens and takes no line), an account a
+  file's mode holds back (not root), or a platform. The browser lane fails without
   a Chrome rather than skipping.
 - **Sleeps:** a fixed sleep in a test says why in a comment. The
   129 that didn't on 8 November are listed in

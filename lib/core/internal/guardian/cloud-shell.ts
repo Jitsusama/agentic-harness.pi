@@ -63,6 +63,33 @@ export function runsItsWords(name: string): boolean {
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
 
+/**
+ * How much reading a caller allows, where the words read are a
+ * stranger's. A script within a script is read again a level deeper,
+ * so words chosen to nest cost far more than their length: each script
+ * read spends its length here, and each command that hands a script on
+ * its words. A reader given a budget stops with `ReadBudgetSpent`
+ * once it is spent; one given none reads on, as a session's guard does.
+ */
+export interface ReadBudget {
+	left: number;
+}
+
+/** A reader's budget ran out before its script was read whole. */
+export class ReadBudgetSpent extends Error {}
+
+/** How many characters `words` hold, with a space after each. */
+export function lengthOf(words: readonly ShellWord[]): number {
+	return words.reduce((sum, word) => sum + word.text.length + 1, 0);
+}
+
+/** Takes `cost` from a budget, where there is one, and stops past it. */
+export function spend(budget: ReadBudget | undefined, cost: number): void {
+	if (budget === undefined) return;
+	budget.left -= cost;
+	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
+}
+
 /** A heredoc waiting for its body, which starts at the next line. */
 interface Heredoc {
 	readonly delimiter: string;
@@ -72,13 +99,18 @@ interface Heredoc {
 }
 
 /** Every simple command `script` runs, in the order they are found. */
-export function shellCommands(script: string, depth = 0): ShellCommand[] {
+export function shellCommands(
+	script: string,
+	depth = 0,
+	budget?: ReadBudget,
+): ShellCommand[] {
 	if (depth > DEEPEST) return [];
-	const reader = new Reader(script, depth);
+	spend(budget, script.length + 1);
+	const reader = new Reader(script, depth, budget);
 	reader.read();
 	return reader.commands.flatMap((command) => [
 		command,
-		...scriptsWithin(command, depth),
+		...scriptsWithin(command, depth, budget),
 	]);
 }
 
@@ -92,18 +124,33 @@ export function programName(word: string): string {
  * `eval`'s words, and a runner's quoted word, as `watch 'gcloud ...'`.
  * Each is read as a script.
  */
-function scriptsWithin(command: ShellCommand, depth: number): ShellCommand[] {
+function scriptsWithin(
+	command: ShellCommand,
+	depth: number,
+	budget: ReadBudget | undefined,
+): ShellCommand[] {
 	const found: ShellCommand[] = [];
+	// One at a time: a script may hold more commands than a call takes
+	// as arguments.
+	const read = (script: string) => {
+		for (const within of shellCommands(script, depth + 1, budget)) {
+			found.push(within);
+		}
+	};
 	const words = command.words;
 	let runner = false;
 	for (const [at, word] of words.entries()) {
 		const name = word.quoted ? "" : programName(word.text);
+		// Each of these looks through the words after it.
+		if (SHELLS.has(name) || name === "gcloud" || name === "eval") {
+			spend(budget, words.length);
+		}
 		if (SHELLS.has(name)) {
 			const flag = words
 				.slice(at + 1)
 				.findIndex((w) => /^-\w*c\w*$/.test(w.text));
 			const code = flag < 0 ? undefined : words[at + 1 + flag + 1];
-			if (code) found.push(...shellCommands(code.text, depth + 1));
+			if (code) read(code.text);
 		}
 		// `gcloud compute ssh --command '...'` hands its quoted word to the
 		// `ssh` runner below; only the joined `--command=...` needs reading
@@ -111,16 +158,18 @@ function scriptsWithin(command: ShellCommand, depth: number): ShellCommand[] {
 		if (name === "gcloud") {
 			for (const flag of words.slice(at + 1)) {
 				const code = /^--command=([\s\S]+)$/.exec(flag.text)?.[1];
-				if (code) found.push(...shellCommands(code, depth + 1));
+				if (code) read(code);
 			}
 		}
 		if (name === "eval") {
-			const rest = words.slice(at + 1).map((w) => w.text);
-			found.push(...shellCommands(rest.join(" "), depth + 1));
+			read(
+				words
+					.slice(at + 1)
+					.map((w) => w.text)
+					.join(" "),
+			);
 		}
-		if (word.quoted && runner) {
-			found.push(...shellCommands(word.text, depth + 1));
-		}
+		if (word.quoted && runner) read(word.text);
 		if (RUNNERS.has(name)) runner = true;
 	}
 	return found;
@@ -149,10 +198,12 @@ class Reader {
 
 	private readonly script: string;
 	private readonly depth: number;
+	private readonly budget: ReadBudget | undefined;
 
-	constructor(script: string, depth: number) {
+	constructor(script: string, depth: number, budget?: ReadBudget) {
 		this.script = script;
 		this.depth = depth;
+		this.budget = budget;
 	}
 
 	read(): void {
@@ -237,7 +288,11 @@ class Reader {
 
 	/** Commands found in a part of the script read as a script of its own. */
 	private inner(code: string): void {
-		this.commands.push(...shellCommands(code, this.depth + 1));
+		// One at a time: a script may hold more commands than a call
+		// takes as arguments.
+		for (const found of shellCommands(code, this.depth + 1, this.budget)) {
+			this.commands.push(found);
+		}
 	}
 
 	private escaped(next: string): void {
@@ -425,4 +480,28 @@ function endOf(s: string, open: number, quote: string): number {
 		else if (s[i] === quote) return i;
 	}
 	return s.length;
+}
+
+/**
+ * A call's words that aren't flags or a flag's value: a flag written
+ * with `=`, or one `bare` names, holds no next word; any other holds
+ * the next word unless it is a flag itself. After `--` every word is
+ * the command's own.
+ */
+export function positionals(
+	words: readonly string[],
+	bare: ReadonlySet<string> = new Set(),
+): string[] {
+	const kept: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (word === "--") return [...kept, ...words.slice(i + 1)];
+		if (!word.startsWith("-") || word === "-") {
+			kept.push(word);
+			continue;
+		}
+		if (word.includes("=") || bare.has(word)) continue;
+		if (!(words[i + 1] ?? "-").startsWith("-")) i += 1;
+	}
+	return kept;
 }
