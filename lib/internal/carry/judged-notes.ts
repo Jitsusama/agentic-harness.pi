@@ -19,6 +19,13 @@
  * a look judges first the machines whose notes took least
  * (`judgedFirst`): the others' notes, once judged, cost nothing, and
  * the one that keeps the rule busy waits behind them.
+ *
+ * A name is its writer's to choose, and a machine the reader has never
+ * met took nothing yet: writing under a new name before each look, one
+ * was read first every time (the round on #2735, B). So the reader
+ * keeps which machines the last look met, and a look judges those
+ * before any it meets for the first time. A machine a look had no time
+ * for is met all the same, and so goes ahead of the next new name.
  */
 
 import { createHash } from "node:crypto";
@@ -50,23 +57,30 @@ export interface Judged {
 	 * one the look's time ran out on with none of its notes judged.
 	 */
 	took: Map<string, number>;
+	/** The machines whose notes the last look met, judged or not. */
+	met: Set<string>;
 }
 
 /** Nothing judged yet. */
 export function nothingJudged(): Judged {
-	return { under: "", notes: new Map(), took: new Map() };
+	return { under: "", notes: new Map(), took: new Map(), met: new Set() };
 }
 
 /**
- * `machines` in the order a look judges their notes: those whose notes
- * took least to judge last time first, the rest as they came.
+ * `machines` in the order a look judges their notes: those the last
+ * look met before any met for the first time, and among each those
+ * whose notes took least to judge last time first, the rest as they
+ * came.
  */
 export function judgedFirst<T extends { readonly machine: string }>(
 	machines: readonly T[],
 	judged: Judged | undefined,
 ): T[] {
+	const fresh = (one: T): number => (judged?.met.has(one.machine) ? 0 : 1);
 	const took = (one: T): number => judged?.took.get(one.machine) ?? 0;
-	return [...machines].sort((one, other) => took(one) - took(other));
+	return [...machines].sort(
+		(one, other) => fresh(one) - fresh(other) || took(one) - took(other),
+	);
 }
 
 /** One look's judging of the notes it meets. */
@@ -107,6 +121,8 @@ export function lookWith(
 	const took = new Map<string, number>();
 	/** The machines with a note this look had no time for. */
 	const unreached = new Set<string>();
+	/** The machines a note of whose this look was asked to judge. */
+	const seen = new Set<string>();
 	/** The machine whose note the rule was last put to, and when. */
 	let judging: { machine: string; since: number } | undefined;
 	const settle = (now: number): void => {
@@ -117,6 +133,7 @@ export function lookWith(
 	};
 	return {
 		judge(note, machine) {
+			seen.add(machine);
 			const key = digestOf([note.text, note.source ?? "", ...note.tags]);
 			// As judged on an earlier look, or earlier in this one where two
 			// machines keep the same note.
@@ -148,6 +165,7 @@ export function lookWith(
 			judged.under = under;
 			judged.notes = met;
 			judged.took = took;
+			judged.met = seen;
 			return late === 0
 				? []
 				: [

@@ -146,6 +146,31 @@ describe("a look at what a quest's other machines keep", () => {
 		expect(third.more).toEqual([UNREAD(1)]);
 	});
 
+	// The round on #2735, B: a machine never met took nothing yet, so
+	// one written under a new name before each look was judged first
+	// every time.
+	it("judges a machine it met before ahead of one it meets first, so a file under a new name each look doesn't keep the others unread", async () => {
+		// Written at the same moment, each "a" is read before "optimus".
+		plant("a1", ["x1", "x2", "x3"]);
+		plant("optimus", ["one", "two", "three"]);
+		const judged = nothingJudged();
+
+		const first = await look(judged, ticking(100));
+		rmSync(sharedNotesPath(questDir, "a1"));
+		plant("a2", ["y1", "y2", "y3"]);
+		const second = await look(judged, ticking(100));
+		rmSync(sharedNotesPath(questDir, "a2"));
+		plant("a3", ["z1", "z2", "z3"]);
+		const third = await look(judged, ticking(100));
+
+		expect(first.shown).toEqual(["x1", "x2"]);
+		expect(second.shown, "optimus was met, though none of it judged").toEqual([
+			"one",
+			"two",
+		]);
+		expect(third.shown).toEqual(["z1", "one", "two", "three"]);
+	});
+
 	// A reader tells whose file a hold came from by where it stands, so
 	// the holds follow the machines as they are shown, whichever was
 	// judged first.
@@ -155,6 +180,7 @@ describe("a look at what a quest's other machines keep", () => {
 		const judged = nothingJudged();
 		// Busy took the last look's time, so it is judged after optimus.
 		judged.took.set("busy", 200);
+		judged.met = new Set(["busy", "optimus"]);
 
 		const view = await look(judged, ticking(1), [
 			{ name: "TOKEN", value: VALUE },

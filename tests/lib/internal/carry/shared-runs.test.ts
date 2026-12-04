@@ -1,5 +1,13 @@
+/**
+ * A machine's run table beside a quest's record: its writing, its
+ * reading by the quest's other machines, and a run summed from it.
+ * Long because the three share one planted record and its rows, and
+ * each case of a write is read back through the reader beside it.
+ */
+
 import {
 	chmodSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -265,11 +273,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 	])("are not written for a run with %s", async (_what, more) => {
 		const kept = await keep(run("council-1", "correctness", more));
 
-		expect(kept).toEqual({
-			kind: "unwritable",
-			why: "the run isn't one a file may hold",
-			readOnly: false,
-		});
+		expect(kept).toEqual({ kind: "unheld" });
 		expect(fileText()).toBeUndefined();
 	});
 
@@ -411,7 +415,7 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		},
 	);
 
-	it("say what lies in this machine's place where it is nothing to read, and leave it", async () => {
+	it("say what lies in this machine's place where it can be neither read nor written over", async () => {
 		mkdirSync(sharedRunsPath(questDir, "room-4"), { recursive: true });
 
 		const kept = await keep(run("council-1", "correctness"));
@@ -419,9 +423,91 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		expect(kept).toMatchObject({ kind: "unwritable", readOnly: false });
 		expect(kept).toHaveProperty(
 			"why",
-			expect.stringContaining("what lies in its place can't be read"),
+			expect.stringContaining(
+				"what lies in its place can't be read or written over: it isn't a regular file",
+			),
 		);
 	});
+
+	// The round on #2739, B: either was left where it lay, and this
+	// machine's runs reached the record never again.
+	it("put a file in the place of a link there, following it nowhere", async () => {
+		const outside = join(root, "outside.json");
+		writeFileSync(outside, "theirs");
+		mkdirSync(join(questDir, "attachments"));
+		symlinkSync(outside, sharedRunsPath(questDir, "room-4"));
+
+		expect(await keep(run("council-1", "correctness"))).toEqual(WRITTEN_WHOLE);
+
+		expect(readFileSync(outside, "utf8")).toBe("theirs");
+		expect(
+			lstatSync(sharedRunsPath(questDir, "room-4")).isFile(),
+			"a file where the link lay",
+		).toBe(true);
+		expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
+	});
+
+	// The round on #2755, A: any file that couldn't be opened was written
+	// over, so a refusal that passes lost every row before it.
+	it.skipIf(process.getuid?.() === 0)(
+		"leave a file there that can't be opened as it lies, with every row it holds",
+		async () => {
+			await keep(run("council-1", "correctness"));
+			const path = sharedRunsPath(questDir, "room-4");
+			const before = fileText();
+			chmodSync(path, 0o000);
+			let kept: Awaited<ReturnType<typeof keepRuns>>;
+			try {
+				kept = await keep(run("council-2", "judge"));
+			} finally {
+				chmodSync(path, 0o644);
+			}
+
+			expect(kept).toEqual({
+				kind: "unwritable",
+				why: "what lies in its place is left as it lies: it can't be read (EACCES)",
+				readOnly: false,
+			});
+			expect(fileText(), "as it was").toBe(before);
+			expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
+		},
+	);
+
+	it("write over a file there that is past what an attachment may be", async () => {
+		plant("room-4", "x".repeat(ATTACHMENT_LIMITS.textBytes + 1));
+
+		expect(await keep(run("council-1", "correctness"))).toEqual(WRITTEN_WHOLE);
+		expect((await elsewhere()).from[0]?.runs).toHaveLength(1);
+	});
+
+	// The same round, D: a lock this machine's own folder refused read
+	// as a record that may only be read, which nobody is told of.
+	it.skipIf(process.getuid?.() === 0)(
+		"say this machine's lock can't be taken where its folder refuses, never that the record may only be read",
+		async () => {
+			const state = join(root, "state");
+			mkdirSync(state, { recursive: true });
+			chmodSync(state, 0o500);
+			let kept: Awaited<ReturnType<typeof keepRuns>>;
+			try {
+				kept = await keepRuns({
+					quest: QUEST,
+					questDir,
+					machine: "room-4",
+					runs: [run("council-1", "correctness")],
+					lock: join(state, "beside", QUEST),
+				});
+			} finally {
+				chmodSync(state, 0o755);
+			}
+
+			expect(kept).toEqual({
+				kind: "unwritable",
+				why: "this machine's lock on its table can't be taken: EACCES",
+				readOnly: false,
+			});
+		},
+	);
 
 	// The same round, D: a round's rows went in a write each.
 	it("keep several runs in one write, leaving out those a file can't hold and saying how many", async () => {

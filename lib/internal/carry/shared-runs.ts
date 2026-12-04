@@ -112,6 +112,8 @@ export type Kept =
 			/** How many of them weren't runs a file may hold, and were left out. */
 			readonly unheld: number;
 	  }
+	/** None of them was a run a file may hold, so nothing was written. */
+	| { readonly kind: "unheld" }
 	/** Other sessions of the quest wrote the file each time this looked. */
 	| { readonly kind: "behind" }
 	| {
@@ -171,6 +173,11 @@ type Read =
 			readonly why: string;
 			/** What was read, where it was text that held no table. */
 			readonly text?: string;
+			/**
+			 * Set where what lies there is no file that could hold rows:
+			 * a link, a pipe or one past what an attachment may be.
+			 */
+			readonly noFile?: true;
 	  };
 
 /**
@@ -189,9 +196,13 @@ async function readShared(
 		file = await regularFileText(path);
 	} catch (error) {
 		if (isMissing(error)) return { kind: "none" };
-		return { kind: "unreadable", why: whyUnopened(error) };
+		return codeOf(error) === "ELOOP"
+			? { kind: "unreadable", why: whyUnopened(error), noFile: true }
+			: { kind: "unreadable", why: whyUnopened(error) };
 	}
-	if ("why" in file) return { kind: "unreadable", why: file.why };
+	if ("why" in file) {
+		return { kind: "unreadable", why: file.why, noFile: true };
+	}
 	const runs = sharedRunsIn(file.text, quest, machine, now);
 	return typeof runs === "string"
 		? { kind: "unreadable", why: runs, text: file.text }
@@ -454,6 +465,12 @@ function ownBefore(text: string, quest: string, machine: string): Before {
  * the same run had there, in one write under the lock made beside
  * `lock`, a path on this machine. A file that doesn't read as this
  * machine's table keeps the rows of it that are runs.
+ *
+ * The lock orders the writers that share its path, the sessions of one
+ * home on this machine. Two writers whose state folders differ share
+ * none: each still writes only where the file is as it read it, and
+ * where both pass that look at once the later write stands, the
+ * other's rows staying in its own table (the round on #2739, C).
  */
 export async function keepRuns(opts: {
 	readonly quest: string;
@@ -481,17 +498,30 @@ export async function keepRuns(opts: {
 		const row = sharedRunIn(value);
 		return row === undefined ? [] : [row];
 	});
-	if (rows.length === 0) {
-		return unwritable("the run isn't one a file may hold");
-	}
+	if (rows.length === 0) return { kind: "unheld" };
 	const path = sharedRunsPath(questDir, machine);
 	const clock = opts.now ?? (() => new Date());
 	for (let tried = 0; tried < WRITE_TRIES; tried += 1) {
 		const there = await readShared(path, quest, machine, clock());
 		// The time it is written, read after the look at what lies there.
 		const now = clock();
-		if (there.kind === "unreadable" && there.text === undefined) {
-			return unwritable(`what lies in its place can't be read: ${there.why}`);
+		// A link, a pipe or a file past what one may be holds nothing of
+		// this machine's, and the write puts a file in its place without
+		// opening it. Until 4 December it was left, and this machine's
+		// runs reached the record never again (the round on #2739, B).
+		const nothingRead = there.kind === "unreadable" && there.noFile === true;
+		// A file that couldn't be opened for any other reason may hold
+		// this machine's rows, so it is left as it lies: written over, a
+		// refusal that passes lost every row before it (the round on
+		// #2755, A).
+		if (
+			there.kind === "unreadable" &&
+			there.text === undefined &&
+			!nothingRead
+		) {
+			return unwritable(
+				`what lies in its place is left as it lies: ${there.why}`,
+			);
 		}
 		const before: Before =
 			there.kind === "runs"
@@ -513,24 +543,50 @@ export async function keepRuns(opts: {
 			);
 		}
 		const seen = there.kind === "none" ? undefined : there.text;
+		// The lock is this machine's own, not the record's: a failure to
+		// make or take it says nothing of the record, and until 4 December
+		// one the folder refused read as a record that may only be read,
+		// which is told to nobody (the round on #2739, D).
+		let wrote: { readonly done: boolean } | { readonly failed: unknown };
 		try {
 			mkdirSync(dirname(opts.lock), { recursive: true });
-			const wrote = await withFileLock(opts.lock, async () =>
-				writeIfUnchanged(path, seen, text),
-			);
-			if (wrote) {
-				return { kind: "written", unheld: opts.runs.length - rows.length };
-			}
+			wrote = await withFileLock(opts.lock, async () => {
+				try {
+					return { done: writeIfUnchanged(path, seen, text) };
+				} catch (failed) {
+					// The record's refusal, told apart from the lock's below.
+					return { failed };
+				}
+			});
 		} catch (error) {
 			if (isLockHeld(error)) return { kind: "behind" };
+			return unwritable(
+				`this machine's lock on its table can't be taken: ${failureSaid(error)}`,
+			);
+		}
+		if ("failed" in wrote) {
 			return {
 				kind: "unwritable",
-				why: whyUnwritten(error),
-				readOnly: READ_ONLY.has(codeOf(error)),
+				why:
+					nothingRead && there.kind === "unreadable"
+						? `what lies in its place can't be read or written over: ${there.why}`
+						: whyUnwritten(wrote.failed),
+				readOnly: READ_ONLY.has(codeOf(wrote.failed)),
 			};
+		}
+		if (wrote.done) {
+			return { kind: "written", unheld: opts.runs.length - rows.length };
 		}
 	}
 	return { kind: "behind" };
+}
+
+/** A failure's code, or what it said itself where it has none. */
+function failureSaid(error: unknown): string {
+	const code = codeOf(error);
+	if (code !== "unknown") return code;
+	const said = error instanceof Error ? error.message : String(error);
+	return said.trim().replace(/\s+/g, " ").slice(0, 200);
 }
 
 /**

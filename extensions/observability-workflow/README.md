@@ -44,9 +44,15 @@ from real data rather than by re-parsing CLI args.
   last are named. A machine keeps the rows of its own file
   that are runs however else it reads, and writes the rows
   recorded while a write is under way together, under a lock
-  of its own. Keeping a run fails nothing: what went wrong is
-  logged to the quest once per change and said in the digest
-  until a run is kept (`beside.ts`).
+  of its own. A run goes to the quest its session was on as
+  it was recorded, and a link or a file too large in this
+  machine's place is written over, following nothing, while
+  a file that can't be opened is left as it lies. Keeping
+  a run fails nothing: what went wrong is logged to the quest
+  once per change and said in the digest until a run is kept,
+  a run no file may hold said apart from a record that takes
+  none, and a lock this machine can't take apart from a
+  record it may only read (`beside.ts`).
 - Keeps each model call's timing and each typed message in
   the session's own log, as entries the model is never sent
   (`timing.ts`). After each assistant message, a
