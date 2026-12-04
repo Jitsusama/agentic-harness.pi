@@ -23,8 +23,10 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
+import { isGcloudAbove, isHttpAbove } from "./cloud-above.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
+	curlWords,
 	isCurlRead,
 	isHttpGrave,
 	isHttpieRead,
@@ -285,8 +287,13 @@ export function judgeProductionCloud(
 	if (judgement.projects.length === 0) return null;
 	const calls = cloudCalls(command, judgement.budget);
 	if (calls.length === 0) return null;
+	// An address curl makes of a list or a range names what it holds.
+	const spread = calls.flatMap((call) =>
+		call.program === "curl" ? curlWords(call.words) : [],
+	);
+	const said = [command, ...spread].join("\n");
 	const named = [
-		...new Set([...beside, ...namedProjects(command, judgement.projects)]),
+		...new Set([...beside, ...namedProjects(said, judgement.projects)]),
 	];
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
@@ -295,13 +302,16 @@ export function judgeProductionCloud(
 		pointedText.join("\n"),
 		judgement.projects,
 	).filter((id) => !named.includes(id));
-	const projects = [...named, ...pointed];
-	if (projects.length === 0) return null;
 	const changes = calls.filter((call) => !isRead(call));
 	if (changes.length === 0) return null;
+	const above = changes.filter(standsAbove);
+	// A change over every project reaches each production project.
+	const every = above.length > 0 ? judgement.projects.map((one) => one.id) : [];
+	const projects = [...new Set([...named, ...pointed, ...every])];
+	if (projects.length === 0) return null;
 	const writes = changes.map((call) => call.text);
 	const grave = changes
-		.filter((call) => isGrave(call, judgement.budget))
+		.filter((call) => above.includes(call) || isGrave(call, judgement.budget))
 		.map((call) => call.text);
 	return { command, projects, pointed, writes, grave };
 }
@@ -501,6 +511,32 @@ function pointedAt(
 	return pointed;
 }
 
+/**
+ * Whether a call that isn't a read changes what stands over every
+ * project, as an organization, a folder or a billing account: it
+ * names no project, and is judged as reaching each one.
+ */
+function standsAbove(call: CloudCall): boolean {
+	switch (call.program) {
+		case "gcloud": {
+			const path = positionals(call.words, BARE_FLAGS.gcloud);
+			return isGcloudAbove(
+				call.words,
+				path.filter((w) => !GCLOUD_TRACK.test(w)),
+			);
+		}
+		case "curl":
+			return isHttpAbove(curlWords(call.words));
+		case "wget":
+		case "xh":
+		case "http":
+		case "https":
+			return isHttpAbove(call.words);
+		default:
+			return false;
+	}
+}
+
 /** Whether a cloud call only reads. */
 function isRead(call: CloudCall): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
@@ -508,7 +544,7 @@ function isRead(call: CloudCall): boolean {
 		case "gcloud":
 			return isGcloudRead(path);
 		case "curl":
-			return isCurlRead(call.words);
+			return isCurlRead(curlWords(call.words));
 		case "wget":
 			return isWgetRead(call.words);
 		case "xh":
@@ -568,6 +604,7 @@ function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
 		case "skopeo":
 			return verb === "delete";
 		case "curl":
+			return isHttpGrave(curlWords(call.words));
 		case "wget":
 		case "xh":
 		case "http":

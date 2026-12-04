@@ -16,7 +16,13 @@ back ask first, and records the rest without stopping the work.
   hand, a sync that deletes, SQL that drops, deletes or replaces, a
   kubectl delete, prune or RBAC change, a helm uninstall, an HTTP
   `DELETE` or `:setIamPolicy`, and a terraform, tofu or pulumi
-  apply, which may do either. A cloud call is found inside another
+  apply, which may do either. A GET is the method Google takes
+  it for where it carries the header `X-HTTP-Method-Override`
+  or `$httpMethod` in its address. An address of curl's is read
+  as curl makes it: `acme-{prod}`, `{a,b}` and `[1-3]` stand
+  for each address they are spread into, sixty-four at most. A
+  form or a file to send stays a POST or a PUT under curl's
+  `-G`, which moves only `-d` data into the address. A cloud call is found inside another
   program's words, as `kubectl exec ... -- gcloud`, in `$( )`,
   subshells and loops, in a script handed to a shell, and in
   `gcloud compute ssh --command`.
@@ -34,6 +40,23 @@ back ask first, and records the rest without stopping the work.
   command, quoted text and heredocs included, or one that gcloud's
   active configuration or kubectl's current context points a bare
   call at.
+- **Above every project:** a change to an organization, a folder
+  or a billing account, or to the groups, people, tags, access
+  policies and rules kept there, names no project and reaches
+  each production project, so it asks. These are gcloud's
+  `organizations`, `resource-manager folders`,
+  `access-context-manager`, `billing accounts` and `budgets`,
+  `identity`, `iam workforce-pools`, `compute
+  firewall-policies` and `org-security-policies`; its `scc` and
+  `resource-manager tags` unless the call says the project that
+  keeps the thing; any gcloud change with `--organization`,
+  `--folder` or `--billing-account`, or a word that begins
+  `organizations/N`, `folders/N` or `billingAccounts/X`; and a
+  curl, wget, httpie or xh change to an address of Google's that
+  names one, or to its hosts for an organization's people and
+  groups. A project made in a folder, a project's bill linked and
+  an organization's role granted on a project are that project's
+  own.
 - **Reads the script a command runs:** `bash deploy.sh`,
   `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
   path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the
@@ -297,6 +320,18 @@ the shell runs a command or in a script file the command runs, so
 a program it doesn't know, or an agent set on getting round it,
 gets past. It also misses:
 
+- **Above every project, unseen:** `gcloud org-policies` given
+  a file, whose text says what it is for; a header read from a
+  file, `-H @file`, which may hold the override; an address
+  held in a variable; what a body names, a batch's parts among
+  it; Google's hosts for a workspace's licences and devices; a
+  tag bound to a project's thing, which is read as that
+  project's.
+- **A list or range of curl's** past sixty-four addresses is
+  read at its first steps and its last, and where several in
+  one address multiply past that many, the rest are read as
+  written. One given with `--globoff` is read spread all the
+  same, and may be asked about though it goes as written.
 - **Scripts it can't find:** a path with a variable or a
   substitution in it, but for a leading `$HOME` or `$PWD`; a
   folder changed to other than by a plain `cd DIR`, or the ninth

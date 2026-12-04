@@ -27,7 +27,35 @@ const HTTP_GRAVE_PATH = /\/keys(?:[/:]|$)/;
 const URL_WORD =
 	/^(?:(?:[a-z][a-z0-9+.-]*)?:\/|(?:[^\s/@]*@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?\/)/i;
 
-/** A grave HTTP call: a DELETE, or an IAM or key RPC. */
+/**
+ * How a call has Google take another method than the one it sends:
+ * the header `X-HTTP-Method-Override`, or `$httpMethod` in the
+ * address, its `$` written out or as `%24`. Google answers both
+ * (measured on 4 December against a discovery document, which a GET
+ * with either was refused as a DELETE of); the other names such a
+ * header and query have gone by it does not take.
+ */
+const OVERRIDE =
+	/(?:x-http-method-override\s*[:;=]\s*|(?:\$|%24)httpMethod=+)([a-z]+)/gi;
+
+/**
+ * The method a call's override names, looked for in every word, since
+ * a header and an address may each be held by an option unknown
+ * here: of several the one that changes most, or nothing where the
+ * call has none.
+ */
+export function overridden(words: readonly string[]): string | undefined {
+	const named = words.flatMap((word) =>
+		[...word.matchAll(OVERRIDE)].map((found) => (found[1] ?? "").toUpperCase()),
+	);
+	return (
+		named.find((method) => method === "DELETE") ??
+		named.find((method) => !/^(GET|HEAD)$/.test(method)) ??
+		named[0]
+	);
+}
+
+/** A grave HTTP call: a DELETE, sent or taken by an override, or an IAM or key RPC. */
 export function isHttpGrave(words: readonly string[]): boolean {
 	const said = words.some(
 		(w, i) =>
@@ -38,12 +66,78 @@ export function isHttpGrave(words: readonly string[]): boolean {
 	);
 	return (
 		said ||
+		overridden(words) === "DELETE" ||
 		words.some(
 			(w) =>
 				HTTP_GRAVE_RPC.test(w) ||
 				(URL_WORD.test(w) && HTTP_GRAVE_PATH.test(w.split(/[?#]/)[0] ?? "")),
 		)
 	);
+}
+
+/** The most addresses curl's lists and ranges in one word are read as. */
+const MOST_SPREAD = 64;
+
+/**
+ * The steps of a range of curl's, `1-3`, `01-10:2` or `a-e`, the
+ * first number's width kept where it opens with a nought: past
+ * {@link MOST_SPREAD} its first steps and its last. Nothing where the
+ * text is no range, which curl sends as written.
+ */
+function ranged(text: string): string[] | undefined {
+	const found = /^(?:(\d+)-(\d+)|([a-z])-([a-z]))(?::(\d+))?$/i.exec(text);
+	if (!found) return undefined;
+	const [, low, high, from, to, by] = found;
+	const step = Math.max(1, Number(by ?? 1));
+	const letters = low === undefined;
+	const first = letters ? (from ?? "").charCodeAt(0) : Number(low);
+	const last = letters ? (to ?? "").charCodeAt(0) : Number(high);
+	const width = !letters && /^0\d/.test(low ?? "") ? (low ?? "").length : 0;
+	const said = (at: number) =>
+		letters ? String.fromCharCode(at) : String(at).padStart(width, "0");
+	const steps: string[] = [];
+	for (let at = first; at <= last && steps.length < MOST_SPREAD - 1; at += step)
+		steps.push(said(at));
+	if (last > first && !steps.includes(said(last))) steps.push(said(last));
+	return steps;
+}
+
+/**
+ * The addresses curl makes of `word`: one for each item of a
+ * `{a,b}` list and each step of a `[1-3]` range, a list of one
+ * included, so `acme-{prod}` is `acme-prod`. No more than `left`
+ * are made; past them the word is read as written.
+ */
+function spread(word: string, left: { most: number }, from = 0): string[] {
+	const glob = /\{([^{}]*)\}|\[([^[\]]*)\]/g;
+	glob.lastIndex = from;
+	const found = glob.exec(word);
+	if (!found || left.most <= 0) return [word];
+	const past = found.index + found[0].length;
+	const items =
+		found[1] === undefined ? ranged(found[2] ?? "") : found[1].split(",");
+	if (items === undefined) return spread(word, left, past);
+	left.most -= items.length;
+	const head = word.slice(0, found.index);
+	return items.flatMap((item) =>
+		spread(head + item + word.slice(past), left, head.length + item.length),
+	);
+}
+
+/**
+ * A call of curl's as curl reads it: each word that is an address
+ * once its lists and ranges are spread, or an option that holds one
+ * as `--url=` does, stands as the addresses curl makes of it. `--globoff` isn't looked for: with it the word goes
+ * as written, to no address a server keeps, and reading it spread
+ * asks about no more than a call that would have failed.
+ */
+export function curlWords(words: readonly string[]): string[] {
+	return words.flatMap((word) => {
+		if (!/[{[]/.test(word)) return [word];
+		const made = spread(word, { most: MOST_SPREAD });
+		const first = (made[0] ?? "").replace(/^--[a-z-]+=/, "");
+		return URL_WORD.test(first) ? made : [word];
+	});
 }
 
 /** Google's read RPCs that go as a POST, by how a URL ends. */
@@ -59,13 +153,15 @@ const CURL_LONG_VALUED =
 
 /**
  * A curl read: no method but GET or HEAD, and no body unless `-G` makes
- * it a query. A POST of no more than a read RPC's body reads too,
+ * it a query, but for a form or a file to send, which `-G` leaves
+ * a POST or a PUT. A POST of no more than a read RPC's body reads too,
  * where every word curl takes for a URL is one: each that no flag
  * holds, so one a flag unknown here holds makes the call no read.
  */
 export function isCurlRead(words: readonly string[]): boolean {
 	let method: string | undefined;
 	let body = false;
+	let kept: string | undefined;
 	let get = false;
 	const urls: string[] = [];
 	for (let i = 0; i < words.length; i++) {
@@ -75,8 +171,10 @@ export function isCurlRead(words: readonly string[]): boolean {
 		if (long) {
 			const [, name = "", value] = long;
 			if (name === "request") method = value ?? next;
-			if (/^(data.*|json|form.*|upload-file)$/.test(name)) body = true;
-			if (name === "get") get = true;
+			if (/^(data.*|json)$/.test(name)) body = true;
+			if (/^form/.test(name)) kept = kept ?? "POST";
+			if (name === "upload-file") kept = "PUT";
+			if (/^(no-)?get$/.test(name)) get = name === "get";
 			if (name === "url") urls.push(value ?? next ?? "");
 			if (value === undefined && CURL_LONG_VALUED.test(name)) i += 1;
 			continue;
@@ -94,11 +192,14 @@ export function isCurlRead(words: readonly string[]): boolean {
 			const value = attached === "" ? next : attached;
 			if (attached === "") i += 1;
 			if (flag === "X") method = value;
-			if ("dFT".includes(flag)) body = true;
+			if (flag === "d") body = true;
+			if (flag === "F") kept = kept ?? "POST";
+			if (flag === "T") kept = "PUT";
 			break;
 		}
 	}
-	const verb = (method ?? (body && !get ? "POST" : "GET")).toUpperCase();
+	const sent = method ?? kept ?? (body && !get ? "POST" : "GET");
+	const verb = (overridden(words) ?? sent).toUpperCase();
 	if (verb === "GET" || verb === "HEAD") return true;
 	return verb === "POST" && readRpc(urls);
 }
@@ -114,6 +215,7 @@ function readRpc(urls: readonly string[]): boolean {
 /** A wget read: no body and no method but GET or HEAD. */
 export function isWgetRead(words: readonly string[]): boolean {
 	if (words.some((w) => /^--(post|body)-(data|file)\b/.test(w))) return false;
+	if (!/^(GET|HEAD)$/.test(overridden(words) ?? "GET")) return false;
 	const at = words.findIndex((w) => /^--method\b/.test(w));
 	if (at < 0) return true;
 	const said = words[at] ?? "";
@@ -181,7 +283,8 @@ export function isHttpieRead(
 		word(HTTPIE_ITEM) !== undefined ||
 		items.some((w) => HTTPIE_LATER_ITEM.test(w));
 	const stdin = piped && !words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
-	const method = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
+	const sent = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
+	const method = overridden(words) ?? sent;
 	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
 	const urls = [url, ...open.filter((w) => URL_WORD.test(w))];
 	return method === "POST" && readRpc(urls);
