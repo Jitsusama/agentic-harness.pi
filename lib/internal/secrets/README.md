@@ -32,13 +32,16 @@ scrubber, the stored results and the secret-run tool.
   named bare, and what it may ask of each: nothing that hands a
   credential of Joel's back, changes a program's setup at home or
   runs a program the command doesn't show, and no path outside the
-  ask's own folder. A program is added by one line.
+  ask's own folder. A program is added by one line, and takes no
+  option until some are listed for it.
 - **`room-ask-options.ts`**: the options a room may write for each
   listed program, by whole name, and how a call's words are read by
   them. An option is added by a word.
 - **`room-ask-reaches.ts`**: what a listed program's call may reach:
   an https address of a host that is none of home's, no redirect but
-  to https, a registry and no folder or file of home's.
+  to https, nothing signed from home's `.netrc`, a server and a
+  registry that are none of home's (for docker, a registry listed),
+  and no folder or file of home's.
 - **`room-ask-unlisted.ts`**: the count, kept at home by name, of
   the programs rooms asked for that are on no list.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:

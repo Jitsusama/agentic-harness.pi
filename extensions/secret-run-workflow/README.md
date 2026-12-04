@@ -122,13 +122,15 @@ a word into a call (git's alias, tmux, make, `timeout`), so the door
 opens for what is known and not for what no rule has caught yet.
 Of a listed program a room asks nothing that hands a credential of
 Joel's back (`gcloud auth print-access-token`, `kubectl config view
---raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D`, an
-httpie `--session`), changes how it is set up at home (`gcloud config
+--raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
+`-d` before its command, an httpie `--session`), changes how it is set up at home (`gcloud config
 set`, `get-credentials`, a `login`, `helm repo add`), runs a
 program the command doesn't show (`helm --post-renderer`, gcloud's
 `--ssh-flag` and words past `--`, `gh pr checkout`, `--web`, a first
 word of gh's, kubectl's or helm's that isn't its own, which would run
-an extension or a plugin) or names the server it speaks to, which
+an extension or a plugin), opens a port at home on Joel's access
+(`kubectl proxy` and `port-forward`, gcloud's `proxy` and
+`start-iap-tunnel`) or names the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
 next word, so a call is read both ways and held by each: `kubectl -n
@@ -149,16 +151,22 @@ address by its number, no `localhost`, `.local` or `.internal`. Https
 alone, because a name anyone can register leads to home's loopback,
 and over https the far end has shown it is the host named. So curl
 follows a redirect only with `--proto =https`, wget is written with
-`--max-redirect=0`, and httpie and xh follow none and are written
-with `--ignore-netrc`, since they sign a call with home's `.netrc`
-and show it with their headers. kubectl's `-f`, helm's chart, values
-and `--repo`, and `gh api` are held to the same where they are given
-an address, and an image tool to a registry that is none of home's.
+`--max-redirect=0`, and httpie and xh follow none. wget is written
+with `--no-netrc` and httpie and xh with `--ignore-netrc`, since each
+signs a call with what home's `.netrc` holds for its host, or for
+any host. kubectl's `-f`, helm's chart, values, `--set-file` and
+`--repo`, and `gh api` are held to the same wherever a word of
+theirs holds an address, gh's `--hostname` and `-R` to a host that is
+none of home's, and an image tool to a registry that is none of
+home's. docker is asked only for a registry listed for it in that
+file, since its daemon speaks in the clear to any name that leads to
+this machine.
 No word names a path outside the ask's own folder, where
 the room has no files: from the root or a home folder, through `..`,
 or as a `file:` address, `/dev/null` and `/dev/stdin` let by. So
 `gh api` takes `repos/o/r`, with no `/` before it.
-A program is added by one line in that file, with no rule to write.
+A program is added by one line in the programs' file, with no rule
+to write, and takes no option until some are listed for it.
 What rooms asked for and were refused is counted by name in this
 machine's state (`secret-run/room-asks-unlisted.json`,
 `lib/internal/secrets/room-ask-unlisted.ts`), so the list grows from

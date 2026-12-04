@@ -3,7 +3,7 @@
  * named bare, and only for what the list lets by of it: nothing that
  * hands a credential of Joel's back, changes how a program is set up
  * at home or runs a program the command doesn't show, no option but
- * those listed for it, no address but an http or https one of a host
+ * those listed for it, no address but an https one of a host
  * that is none of home's, and no word naming a path outside the ask's
  * own folder.
  */
@@ -14,6 +14,8 @@ import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts"
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const SETS_UP = "would change how the program is set up at home";
 const RUNS = "would run a program at home that the command doesn't show";
+const OPENS =
+	"would open a port on this machine that anything here could reach as Joel";
 const APART =
 	"a word after an option is read both as its value and as the program's next word, so a value is written against its option (--namespace=x)";
 const LISTED =
@@ -23,7 +25,16 @@ describe("a program a room asks to run with a secret", () => {
 	it.each([
 		[["curl", "-H", "Authorization: Bearer $TOKEN", "https://example.com/v1"]],
 		[["curl", "-sSf", "https://example.com/v1"]],
-		[["wget", "--max-redirect=0", "-O", "-", "https://example.com/list"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"-O",
+				"-",
+				"https://example.com/list",
+			],
+		],
 		[["xh", "--ignore-netrc", "get", "https://example.com/list"]],
 		[["http", "--ignore-netrc", "https://example.com/list"]],
 		[["https", "--ignore-netrc", "--print=b", "POST", "example.com/x", "a=b"]],
@@ -45,6 +56,9 @@ describe("a program a room asks to run with a secret", () => {
 		[["gcloud", "config", "get", "set"]],
 		[["gsutil", "ls", "gs://bucket/x"]],
 		[["gsutil", "-m", "cp", "gs://a/x", "gs://b/x"]],
+		// -d is ls's and rsync's own, after the command's name.
+		[["gsutil", "ls", "-d", "gs://bucket/*"]],
+		[["gsutil", "-m", "rsync", "-d", "-r", "dist", "gs://bucket/dist"]],
 		[["bq", "ls", "--format=json"]],
 		[["kubectl", "get", "pods", "-A"]],
 		[["kubectl", "get", "pods", "-ojson"]],
@@ -130,6 +144,11 @@ describe("what a room asks of a listed program", () => {
 		[["kubectl", "edit", "deploy/x"], "kubectl", "edit"],
 		[["kubectl", "whoami"], "kubectl", "whoami"],
 		[["kubectl", "proxy"], "kubectl", "proxy"],
+		[
+			["kubectl", "port-forward", "svc/x", "8080:80"],
+			"kubectl",
+			"port-forward",
+		],
 		[["kubectl", "plugin", "list"], "kubectl", "plugin"],
 		[["helm", "diff", "upgrade", "x", "y"], "helm", "diff"],
 		[["helm", "plugin", "install", "x"], "helm", "plugin"],
@@ -222,6 +241,17 @@ describe("what a room asks of a listed program", () => {
 		],
 		[["gcloud", "compute", "config-ssh"], "gcloud run config-ssh", SETS_UP],
 		[["gcloud", "sql", "connect", "db"], "gcloud sql run connect", RUNS],
+		// The round on #2766, H: a port opened at home on Joel's access.
+		[
+			["gcloud", "run", "services", "proxy", "svc", "--port=8080"],
+			"gcloud run proxy",
+			OPENS,
+		],
+		[
+			["gcloud", "beta", "compute", "start-iap-tunnel", "vm", "22"],
+			"gcloud run start-iap-tunnel",
+			OPENS,
+		],
 		[["gh", "issue", "develop", "1"], "gh issue run develop", RUNS],
 		[
 			["kubectl", "apply", "edit-last-applied", "deploy/x"],
@@ -427,6 +457,11 @@ describe("an option a room writes for a listed program", () => {
 		[["curl", "-skL", "https://example.com"], "-k", " (in -skL)"],
 		[["curl", "-x", "http://x.example", "https://example.com"], "-x", ""],
 		[["gsutil", "-D", "ls", "gs://b"], "-D", ""],
+		// The round on #2766, A: -d before the command prints the
+		// headers gsutil signs with, as -D does.
+		[["gsutil", "-d", "ls", "gs://b"], "-d", ""],
+		[["gsutil", "-md", "ls", "gs://b"], "-d", " (in -md)"],
+		[["gsutil", "cp", "-d", "x", "gs://b"], "-d", ""],
 		[["gsutil", "-mD", "ls", "gs://b"], "-D", " (in -mD)"],
 		[
 			["gsutil", "-oCredentials:gs_host=x.example", "ls"],
@@ -609,6 +644,17 @@ describe("a path a room's command names", () => {
 		[["podman", "pull", "10.0.0.5:5000/x"], "10.0.0.5:5000"],
 		[["nerdctl", "tag", "a:1", "optimus.local/a:1"], "optimus.local"],
 		[["crane", "manifest", "127.0.0.1:8080/a/b"], "127.0.0.1:8080"],
+		// The round on #2766, G: crane speaks in the clear to a name
+		// that holds 127.0.0.1, and its catalog takes a registry alone.
+		[["crane", "ls", "127.0.0.1.nip.io:5000/a"], "127.0.0.1.nip.io:5000"],
+		[["crane", "catalog", "localhost:5000"], "localhost:5000"],
+		[["crane", "catalog", "optimus"], "optimus"],
+		[["docker", "pull", "127.0.0.1.nip.io:8080/a/b"], "127.0.0.1.nip.io:8080"],
+		[["helm", "push", "c.tgz", "oci://localhost:5000"], "localhost:5000"],
+		[
+			["helm", "install", "x", "y", "--repo=oci://localhost:5000/c"],
+			"localhost:5000",
+		],
 		[["skopeo", "inspect", "docker://localhost:5000/x"], "localhost:5000"],
 		[["helm", "pull", "oci://localhost:5000/charts/x"], "localhost:5000"],
 		[
@@ -621,11 +667,38 @@ describe("a path a room's command names", () => {
 		);
 	});
 
+	// The round on #2766, G: docker's daemon speaks in the clear to a
+	// name that leads to this machine, whatever the name.
+	it.each([
+		[["docker", "pull", "registry.example.com/a/b"], "registry.example.com"],
+		[["docker", "push", "x.example.com:8080/a"], "x.example.com:8080"],
+		[["docker", "pull", "notghcr.io/a/b"], "notghcr.io"],
+	])(
+		"is refused where %j has docker reach a registry not listed for it",
+		(call, registry) => {
+			expect(notAsked(call)?.why).toBe(
+				`its command has docker reach the registry ${registry}, which isn't among those a room may ask docker for (docker.io, ghcr.io, gcr.io, *.gcr.io, *.pkg.dev, quay.io, registry.k8s.io, public.ecr.aws, *.amazonaws.com, mcr.microsoft.com, *.azurecr.io, registry.gitlab.com): its daemon speaks in the clear to a name that leads to this machine; one is added by a word in lib/internal/secrets/room-ask-reaches.ts`,
+			);
+		},
+	);
+
+	it.each([
+		[["docker", "pull", "us-docker.pkg.dev/p/r/image:1"]],
+		[["docker", "push", "GCR.io:443/p/image"]],
+		[["docker", "pull", "ubuntu:22.04"]],
+		[["podman", "pull", "registry.example.com/a/b"]],
+		[["crane", "catalog", "ghcr.io"]],
+		[["helm", "push", "c.tgz", "oci://ghcr.io"]],
+	])("is let by where %j reaches a registry it may", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
 	it.each([
 		[["curl", "-o", "/dev/null", "https://example.com"]],
 		[
 			[
 				"wget",
+				"--no-netrc",
 				"--max-redirect=0",
 				"--output-document=/dev/null",
 				"--post-file=/dev/stdin",

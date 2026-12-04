@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 import {
 	OPTIONS,
 	type Options,
+	optionsOf,
 	readCall,
 } from "../../../../lib/internal/secrets/room-ask-options.ts";
+import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts";
 
 const PLAIN: Options = {
 	bare: ["quiet", "all"],
@@ -155,6 +157,28 @@ describe("a call's words read by its program's options", () => {
 });
 
 describe("the options listed for each program", () => {
+	// The round on #2766, D: a program on one list and not the other
+	// had every option open.
+	it("are listed for every program a room may ask for, and for no other", () => {
+		expect(notAsked(["no-such-program"])?.why).toContain(
+			`(${Object.keys(OPTIONS).join(", ")})`,
+		);
+	});
+
+	it.each([["npm"], ["toString"], ["constructor"]])(
+		"are none for %s, which has no list",
+		(program) => {
+			expect(optionsOf(program)).toEqual({ bare: [], valued: [] });
+			expect(readCall(["publish", "--tag=x"], optionsOf(program))).toEqual({
+				unknown: "--tag",
+			});
+		},
+	);
+
+	it("are a program's own where it has a list", () => {
+		expect(optionsOf("curl")).toBe(OPTIONS.curl);
+	});
+
 	it.each(Object.entries(OPTIONS))(
 		"name none of %s's twice, as taking a value and as taking none",
 		(_program, options) => {
@@ -194,7 +218,7 @@ describe("the options listed for each program", () => {
 		["gh", ["web", "editor", "verbose"], "we"],
 		["gcloud", ["ssh-flag", "scp-flag", "log-http", "flags-file"], ""],
 		["gcloud", ["access-token-file", "trace-token", "ssh-key-file"], ""],
-		["gsutil", [], "Doi"],
+		["gsutil", [], "Doid"],
 		["bq", ["apilog", "api", "api_version", "bigqueryrc", "flagfile"], ""],
 		["kubectl", ["server", "kubeconfig", "token", "raw", "flatten"], "sk"],
 		["kubectl", ["edit", "kustomize", "insecure-skip-tls-verify"], "v"],

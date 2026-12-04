@@ -27,7 +27,8 @@
  *
  * To let rooms write another option, add its name to the program's
  * `bare` (it takes no value) or `valued` (it takes one): a word in a
- * list, and no rule to write.
+ * list, and no rule to write. A program with no list here takes no
+ * option.
  */
 
 /** The options of a program that a room may write. */
@@ -64,6 +65,12 @@ export interface Options {
 	readonly fetched?: readonly string[];
 	/** Whether a word of the call's own is fetched where it is an address, as helm's chart is. */
 	readonly fetchesWords?: boolean;
+	/**
+	 * The options, as written, whose value names the server the program
+	 * speaks to: a `host` whole, or a `repo` that may begin with one
+	 * (gh's `-R HOST/OWNER/REPO`).
+	 */
+	readonly speaksTo?: Readonly<Record<string, "host" | "repo">>;
 }
 
 /** A list of names written as words. */
@@ -157,6 +164,7 @@ const GH: Options = {
 	shortValued: "RqtXHFfLlBSbnDjo",
 	shortBy: { label: { bare: "f", valued: "dc" } },
 	fetchesWords: true,
+	speaksTo: { "--hostname": "host", "--repo": "repo", "-R": "repo" },
 };
 
 /**
@@ -187,16 +195,20 @@ const GCLOUD: Options = {
 };
 
 /**
- * gsutil. Left off: `-D` (it prints the headers gsutil signs with),
- * `-o` (it sets the host they are sent to), `-i`, and every letter one
- * of its commands takes with a value and another with none (`-a`,
- * `-e`, `-h`, `-L`, `-p`, `-s`, `-u`).
+ * gsutil. Left off: `-D`, and `-d` before a command (either prints
+ * the headers gsutil signs with, Joel's token among them: the round
+ * on #2766, A), `-o` (it sets the host they are sent to), `-i`, and
+ * every letter one of its commands takes with a value and another
+ * with none (`-a`, `-e`, `-h`, `-L`, `-p`, `-s`, `-u`). `-d` is
+ * listed after `ls` and `rsync` alone, where it is theirs: gsutil
+ * reads its own options only before its command's name.
  */
 const GSUTIL: Options = {
 	bare: [],
 	valued: [],
-	shortBare: "mqrRlndcUZ",
+	shortBare: "mqrRlncUZ",
 	shortValued: "zjx",
+	shortBy: { ls: { bare: "d" }, rsync: { bare: "d" } },
 };
 
 /**
@@ -289,7 +301,7 @@ const HELM: Options = {
 	shortBare: "Aqigr",
 	shortValued: "nofm",
 	files: ["--values", "-f", "--set-file"],
-	fetched: ["--values", "-f", "--repo"],
+	fetched: ["--values", "-f", "--repo", "--set-file"],
 	fetchesWords: true,
 };
 
@@ -332,6 +344,20 @@ const IMAGES: Options = {
 	shortBare: "aq",
 	shortValued: "f",
 };
+
+/** What a room may write for a program none are listed for: no option. */
+const NONE: Options = { bare: [], valued: [] };
+
+/**
+ * The options a room may write for `program`: those listed for it,
+ * and none for a program that has no list yet (the round on #2766, D:
+ * one added to the programs with no row here had every option open).
+ */
+export function optionsOf(program: string): Options {
+	return (
+		(Object.hasOwn(OPTIONS, program) ? OPTIONS[program] : undefined) ?? NONE
+	);
+}
 
 /** The options a room may write, by program. */
 export const OPTIONS: Readonly<Record<string, Options>> = {

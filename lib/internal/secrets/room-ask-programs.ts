@@ -14,7 +14,8 @@
  * the list leaves nothing to reach are the next change's to take out.
  *
  * To let rooms ask for another program, add its name to
- * `MAY_BE_ASKED` with `{}`: one line, and no rule to write. What a
+ * `MAY_BE_ASKED` with `{}`: one line, and no rule to write; it takes
+ * no option until some are listed for it (room-ask-options.ts). What a
  * room asked for and was refused is counted at home by its name
  * (room-ask-unlisted.ts), so the list grows from what rooms asked.
  * A publish is the likeliest first: npm, cargo, cachix and nix are
@@ -62,13 +63,15 @@
  * and `-e`, and curl's `-K`, are room-ask-production.ts's.
  */
 
-import { OPTIONS, readCall, said, unreadSays } from "./room-ask-options.ts";
+import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
 import { type Reach, reaches } from "./room-ask-reaches.ts";
 
 /** Why a call is refused, said after what it would run. */
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const SETS_UP = "would change how the program is set up at home";
 const RUNS = "would run a program at home that the command doesn't show";
+const OPENS =
+	"would open a port on this machine that anything here could reach as Joel";
 
 /** What a call may not be, where its words begin with `at`. */
 interface Held {
@@ -122,6 +125,9 @@ const REGISTRY: Listed = {
 	images: true,
 	registries: "named",
 };
+
+/** docker, whose daemon is asked only for a registry listed for it (room-ask-reaches.ts). */
+const DAEMON: Listed = { ...REGISTRY, registries: "listed" };
 
 /** curl and wget: each word that is no option is an address. */
 const FETCHES: Listed = { fetches: "every" };
@@ -242,13 +248,22 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			{ at: [], endsAtDashes: true, why: RUNS },
 			{ at: ["sql"], not: ["connect"], why: RUNS },
+			// A port opened at home is no use to a room, and is Joel's
+			// access for whatever else is here (the round on #2766, H).
+			{
+				at: [],
+				not: ["proxy", "start-iap-tunnel"],
+				anywhere: true,
+				why: OPENS,
+			},
 		],
 	},
 	gsutil: { held: [{ at: [], not: ["config"], why: SETS_UP }] },
 	bq: { held: [{ at: [], not: ["init"], why: SETS_UP }] },
 	// kubectl's own commands: any other first word is a plugin it looks
 	// for on the path. `edit` and `edit-last-applied` run an editor,
-	// and `proxy` opens Joel's access to whatever is on this machine.
+	// and `proxy` and `port-forward` open Joel's access to whatever
+	// is on this machine, on a port no room can reach.
 	kubectl: {
 		verbs: [
 			"get",
@@ -278,7 +293,6 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			"exec",
 			"run",
 			"attach",
-			"port-forward",
 			"cp",
 			"debug",
 			"drain",
@@ -333,7 +347,7 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 		images: true,
 		registries: "named",
 	},
-	docker: REGISTRY,
+	docker: DAEMON,
 	podman: REGISTRY,
 	nerdctl: REGISTRY,
 	buildah: REGISTRY,
@@ -496,13 +510,9 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			...(NAMES_A_PROGRAM.test(program) ? { unlisted: program } : {}),
 		};
 	}
-	const options = Object.hasOwn(OPTIONS, program)
-		? OPTIONS[program]
-		: undefined;
-	const read = options === undefined ? undefined : readCall(words, options);
-	if (read !== undefined && !("words" in read)) {
-		return { why: unreadSays(program, read) };
-	}
+	const options = optionsOf(program);
+	const read = readCall(words, options);
+	if (!("words" in read)) return { why: unreadSays(program, read) };
 	const ways =
 		listed.verbs || listed.held
 			? readings(words, depthOf(program, listed))
@@ -536,9 +546,6 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			why: `its command names a path outside its own folder (${said(outside)}), and a room has no files at home; an address's path is written with no / before it (gh api repos/o/r)`,
 		};
 	}
-	const why =
-		options !== undefined && read !== undefined
-			? reaches(program, listed, options, read)
-			: undefined;
+	const why = reaches(program, listed, options, read);
 	return why === undefined ? undefined : { why };
 }

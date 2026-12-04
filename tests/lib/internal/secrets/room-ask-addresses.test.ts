@@ -21,6 +21,7 @@ describe("an address a room has a program fetch", () => {
 		// so one fetched in the clear may be home whatever it is.
 		["http://example.com/x"],
 		["http://127.0.0.1.nip.io:8080/x"],
+		["https://127.0.0.1.nip.io/x"],
 		["HTTP://example.com/x"],
 		["sftp://x.example/y"],
 		["scp://x.example/y"],
@@ -116,6 +117,7 @@ describe("an address a room has a program fetch", () => {
 		[
 			[
 				"wget",
+				"--no-netrc",
 				"--max-redirect=0",
 				"https://example.com/list",
 				"https://example.org/list",
@@ -188,7 +190,7 @@ describe("an address a room has a program fetch", () => {
 	it.each([
 		[["curl", "-sSfL", "--proto", "=https", "https://example.com/x"]],
 		[["curl", "--proto", "=https", "https://example.com/x"]],
-		[["wget", "--max-redirect", "0", "https://example.com/x"]],
+		[["wget", "--no-netrc", "--max-redirect", "0", "https://example.com/x"]],
 	])("is let by where %j follows none but to https", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
@@ -229,6 +231,27 @@ describe("an address a room has a program fetch", () => {
 			"http://example.com/v.yaml",
 		],
 		[["gh", "api", "http://localhost:8080/x"], "http://localhost:8080/x"],
+		// The round on #2766, C and E: an address past a word's start.
+		[
+			["kubectl", "apply", "-f=http://localhost:8080/x.yaml"],
+			"http://localhost:8080/x.yaml",
+		],
+		[
+			["helm", "upgrade", "x", "y", "-f=http://example.com/v.yaml"],
+			"http://example.com/v.yaml",
+		],
+		[
+			["helm", "install", "x", "y", "--set-file", "k=http://localhost/x"],
+			"http://localhost/x",
+		],
+		[
+			["helm", "install", "x", "y", "--set-file=https://a.example/k=ftp://b"],
+			"ftp://b",
+		],
+		[
+			["helm", "install", "x", "s3://bucket/chart.tgz"],
+			"s3://bucket/chart.tgz",
+		],
 		[["gh", "api", "https://127.0.0.1/x"], "https://127.0.0.1/x"],
 	])(
 		"is refused where %j has a program fetch it by the way",
@@ -253,6 +276,9 @@ describe("an address a room has a program fetch", () => {
 			],
 		],
 		[["helm", "install", "x", "y", "--repo=https://charts.example.com"]],
+		[["helm", "install", "x", "y", "--set-file", "k=https://example.com/k"]],
+		[["helm", "install", "x", "y", "--set-file", "k=cert.pem,l=key.pem"]],
+		[["kubectl", "apply", "-f=https://example.com/x.yaml"]],
 		[
 			[
 				"gh",
@@ -277,8 +303,61 @@ describe("an address a room has a program fetch", () => {
 		"is refused where %j leaves httpie or xh reading home's .netrc",
 		(call) => {
 			expect(notAsked(call)?.why).toBe(
-				`its command has ${call[0]} read home's .netrc for the host it calls, which ${HANDS_BACK} where its headers are shown; it is written with --ignore-netrc`,
+				`its command has ${call[0]} read home's .netrc for the host it calls, which ${HANDS_BACK} where that host or its headers show it; it is written with --ignore-netrc`,
 			);
 		},
 	);
+
+	// The round on #2766, B: wget signs with it too, for any host by a
+	// default line.
+	it.each([
+		[["wget", "--max-redirect=0", "https://example.com/x"]],
+		[["wget", "-q", "--max-redirect=0", "-O", "-", "https://example.com/x"]],
+	])("is refused where %j leaves wget reading home's .netrc", (call) => {
+		expect(notAsked(call)?.why).toBe(
+			`its command has wget read home's .netrc for the host it calls, which ${HANDS_BACK} where that host or its headers show it; it is written with --no-netrc`,
+		);
+	});
+
+	// The round on #2766, F: gh speaks to the server an option names.
+	it.each([
+		[
+			["gh", "api", "user", "--hostname", "github.localhost"],
+			"--hostname github.localhost",
+		],
+		[["gh", "api", "user", "--hostname=localhost"], "--hostname localhost"],
+		[
+			["gh", "api", "user", "--hostname=127.0.0.1.nip.io"],
+			"--hostname 127.0.0.1.nip.io",
+		],
+		[
+			["gh", "pr", "list", "-R", "github.localhost/o/r"],
+			"-R github.localhost/o/r",
+		],
+		[["gh", "pr", "list", "-R=localhost/o/r"], "-R =localhost/o/r"],
+		[["gh", "pr", "list", "--repo=optimus/o/r"], "--repo optimus/o/r"],
+		[
+			["gh", "pr", "list", "--repo", "http://github.com/o/r"],
+			"--repo http://github.com/o/r",
+		],
+		[
+			["gh", "pr", "list", "-R", "git@github.localhost:o/r"],
+			"-R git@github.localhost:o/r",
+		],
+		[["gh", "pr", "list", "-R", "o"], "-R o"],
+	])("is refused where %j names a server at home for gh", (call, named) => {
+		expect(notAsked(call)?.why).toBe(
+			`its command names the server gh speaks to (${named}), and a room's ask reaches only a host named with a dot, none of them at home`,
+		);
+	});
+
+	it.each([
+		[["gh", "api", "user", "--hostname", "github.com"]],
+		[["gh", "pr", "list", "-R", "github.com/o/r"]],
+		[["gh", "pr", "list", "-R=o/r"]],
+		[["gh", "pr", "list", "--repo=ghe.example.com/o/r.x"]],
+		[["gh", "pr", "list", "--repo", "https://github.com/o/r"]],
+	])("is let by where %j names a server away from home for gh", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
 });
