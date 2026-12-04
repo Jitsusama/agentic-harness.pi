@@ -52,8 +52,36 @@ says on the bus that a line was typed (`lib/jobs/steer.ts`). A call
 running through the shared wait then moves to a job two seconds later
 rather than at the minute, so a quick call still answers for itself.
 pi's own working line comes back once the line is read or the run
-ends. A line queued to follow the run, or one an extension sends, such
-as a mesh message, changes nothing.
+ends.
+
+Read is not answered: on 4 December a line the model had before it 8 s
+after it was typed was answered 108 s later, after six more tool calls
+of a run a mesh message had woken. So the model is told behind the
+line to answer it first, in one line, before any further tool call,
+and then to do what it asks or carry on (`answer-first.ts`). That is
+a hidden message placed right behind the line in what each request
+sends, from the request that first carries the line on, so the two
+are read together whether pi reads every steer at once or one a step
+(`steeringMode`), and a line pi never reads is told of nowhere. The
+session records the line's time as pi reads it, with the words placed
+behind it (`typed-line-answer-first`), and a session that comes back
+places them again as recorded, from every branch of its log, so each
+request opens as the last did and the provider's cache holds, even
+once the instruction is reworded. It is never added to the system
+prompt, which would rewrite every session's cache, nor to the
+person's own message. The log holds the record, not the message
+itself.
+
+Three kinds of line are told of nowhere. One pi reads in words that
+aren't those typed, as a prompt template's or a skill's, holds a
+file's words, not the person's. Words under the harness's header or
+in a peer's frame are no line of theirs, though the editor sent them.
+And a line read by a process that never heard it typed, as one a
+host's restart cuts between the two, is read as it was before.
+
+A line queued to follow the run, or one an extension or a client
+sends, such as a mesh message, changes nothing. Talk from the launcher says the same in
+its own frame ([mesh-workflow](../mesh-workflow/)).
 
 ## When a Result Is Said
 

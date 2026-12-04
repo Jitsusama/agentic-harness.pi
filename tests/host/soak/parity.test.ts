@@ -200,6 +200,33 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 		).toBe(1);
 	});
 
+	it("leaves out the record of a steer a hosted viewer typed, counting it, and no other custom entry nor one plain pi wrote", () => {
+		const asked = entry("user", "soak c0-t5 steer, please", 0);
+		const words = entry("user", "soak c0-t5 steered, please", 2);
+		const steered = [asked, words];
+		const record = (customType: string) => ({
+			type: "custom",
+			id: customType,
+			customType,
+			data: { at: 2 },
+		});
+		const typed = [asked, record("typed-line-answer-first"), words];
+		const roots = { hosted: ["/h"], plain: ["/p"] };
+
+		expect(parityOf(typed, steered, roots), "typed").toMatchObject({
+			differences: 0,
+			typedLines: { hosted: 1, plain: 0 },
+		});
+		expect(parityOf(steered, typed, roots), "typed on plain pi").toMatchObject({
+			unexpected: 1,
+			typedLines: { hosted: 0, plain: 1 },
+		});
+		expect(
+			parityOf([...steered, record("another")], steered, roots).unexpected,
+			"another record",
+		).toBe(1);
+	});
+
 	it("expects a compaction to keep from an entry each side names its own way", () => {
 		expect(
 			parityOf([compacted("a1b2c3d4")], [compacted("e5f6a7b8")], roots)
