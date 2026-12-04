@@ -384,7 +384,8 @@ function tooMuch(why: string): Composed {
  * holds, by its words or as one of `known`'s values (the environment's
  * unless given), or that `store` has marked held before, leaves the
  * file with no notes, naming every such fact; each fact newly held is
- * marked in `store` and told to `held`. Notes that are more than a file
+ * marked in `store`, which owes its hold to the record of holds until
+ * a writer of that record takes it. Notes that are more than a file
  * may hold leave it saying only that. A file of this machine's name
  * that can't be read as its notes is written over: no other machine
  * writes it.
@@ -396,7 +397,6 @@ export async function shareNotes(opts: {
 	readonly machine: string;
 	readonly now?: () => Date;
 	readonly known?: readonly KnownSecret[];
-	readonly held?: (entry: HeldEntry) => void;
 }): Promise<Shared> {
 	const { store, quest, questDir, machine } = opts;
 	if (!existsSync(join(questDir, "README.md"))) return { kind: "no-record" };
@@ -421,15 +421,7 @@ export async function shareNotes(opts: {
 			const why = heldFact(fact, noToolListed, known);
 			if (why !== undefined) found.set(fact.id, why.reason);
 		}
-		const marked = await store.hold(
-			[...found].map(([id, reason]) => ({ id, reason })),
-		);
-		for (const id of marked) {
-			const reason = found.get(id);
-			if (reason !== undefined) {
-				opts.held?.({ quest, way: "leaving", reason, fact: id });
-			}
-		}
+		await store.hold([...found].map(([id, reason]) => ({ id, reason })));
 		const held = await store.held(scope);
 		let made = composed(facts, held, [...new Set(found.values())]);
 		if (

@@ -43,7 +43,10 @@ credential is read by its shape, or by a value this machine
 holds. Each hold is written to `held.jsonl` beside the database,
 with its quest, its way and its reason, and the fact's id when it
 was leaving, or its origin's tool and call when it arrived marked
-with one; never its text.
+with one; never its text. Where that file can't be written, the
+hold of a leaving fact stays owed in the store, and the quest's
+next carry or sharing on this machine writes it, in whichever
+session that is.
 
 A fact held leaving is marked held in the store too, the mark the
 shared notes below make, and a fact so marked stays home on every

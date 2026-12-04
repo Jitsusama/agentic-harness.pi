@@ -40,6 +40,7 @@ import {
 	type CarriedNote,
 	keepingHolds,
 	notesOf,
+	recordHolds,
 } from "../../lib/internal/carry/notes.ts";
 import {
 	type Act,
@@ -59,7 +60,6 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
-import { logHeld } from "../../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 
 /** How long an ended run may take to wind down before the carry gives up. */
@@ -267,8 +267,11 @@ async function questNotes(quest: string): Promise<CarriedNote[]> {
 	try {
 		return await notesOf(store, quest, judging);
 	} finally {
-		await store.close();
-		await logHeld(holds);
+		try {
+			await recordHolds(store, holds);
+		} finally {
+			await store.close();
+		}
 	}
 }
 

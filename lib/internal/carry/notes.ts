@@ -25,7 +25,7 @@ import {
 	heldFact,
 	type ToolClasses,
 } from "../../memory/drop-rule.ts";
-import type { HeldEntry } from "../../memory/held-log.ts";
+import { type HeldEntry, logHeld } from "../../memory/held-log.ts";
 import type { MemoryStore } from "../../memory/index.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
 
@@ -78,6 +78,25 @@ export function keepingHolds(): {
 		},
 		holds,
 	};
+}
+
+/**
+ * Writes `holds` to the record of holds and, where it took them, says
+ * so to `store`, answering whether it did. A hold the record didn't
+ * take stays owed in the store, so the quest's next carry or sharing
+ * on this machine writes it, in whichever session: until 4 December a
+ * carry's unwritten holds were told to nobody, and a sharing's were
+ * owed only as long as its session lived (the round on #2755, C).
+ */
+export async function recordHolds(
+	store: MemoryStore,
+	holds: readonly HeldEntry[],
+	record: (entries: readonly HeldEntry[]) => Promise<unknown> = logHeld,
+): Promise<boolean> {
+	if (holds.length === 0) return true;
+	if ((await record(holds)) === false) return false;
+	await store.recorded(holds.flatMap((hold) => hold.fact ?? []));
+	return true;
 }
 
 /**

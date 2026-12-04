@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MemoryStore, Scope } from "../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../lib/memory/store.ts";
@@ -131,5 +134,61 @@ describe("memory store", () => {
 		]);
 		await store.edit(second.id, { text: "amended, and still held" });
 		expect(await store.held(quest)).toEqual([clean.id, second.id]);
+	});
+
+	// The round on #2755, C: a hold the record of holds didn't take was
+	// owed in a session's memory, and went with the session.
+	it("owes each hold it newly marks to the record of holds, until told the record took it", async () => {
+		const first = await store.retain({ scope: quest, text: "held first" });
+		const second = await store.retain({ scope: quest, text: "held second" });
+		const elsewhere = await store.retain({ scope: other, text: "another's" });
+		await store.hold([
+			{ id: second.id, reason: "credential" },
+			{ id: first.id, reason: "person-id" },
+			{ id: elsewhere.id, reason: "talent" },
+		]);
+		await store.hold([{ id: first.id, reason: "credential" }]);
+
+		expect(await store.owed(quest), "this scope's, lowest first").toEqual([
+			{ id: first.id, reason: "person-id" },
+			{ id: second.id, reason: "credential" },
+		]);
+		expect(await store.owed(global)).toEqual([]);
+
+		await store.invalidate(first.id);
+		expect(
+			await store.owed(quest),
+			"a forgotten fact's hold is owed still",
+		).toHaveLength(2);
+
+		await store.recorded([first.id, 9999]);
+		expect(await store.owed(quest)).toEqual([
+			{ id: second.id, reason: "credential" },
+		]);
+		expect(await store.owed(other), "another scope's is untouched").toEqual([
+			{ id: elsewhere.id, reason: "talent" },
+		]);
+
+		await store.hold([{ id: first.id, reason: "credential" }]);
+		expect(
+			await store.owed(quest),
+			"a hold once recorded is never owed again",
+		).toHaveLength(1);
+	});
+
+	it("owes a hold still where the store is opened again", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "store-owed-"));
+		const path = join(folder, "memory.db");
+		const before = await openMemoryStore(path);
+		const fact = await before.retain({ scope: quest, text: "held" });
+		await before.hold([{ id: fact.id, reason: "credential" }]);
+		await before.close();
+
+		const after = await openMemoryStore(path);
+		const owed = await after.owed(quest);
+		await after.close();
+		rmSync(folder, { recursive: true, force: true });
+
+		expect(owed).toEqual([{ id: fact.id, reason: "credential" }]);
 	});
 });

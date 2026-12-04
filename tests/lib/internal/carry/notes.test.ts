@@ -9,6 +9,7 @@ import {
 	isCarriedNote,
 	keepingHolds,
 	notesOf,
+	recordHolds,
 	takeNotes,
 } from "../../../../lib/internal/carry/notes.ts";
 import type { MemoryStore } from "../../../../lib/memory/index.ts";
@@ -27,6 +28,90 @@ afterEach(async () => {
 	vi.unstubAllEnvs();
 	await leaving.close();
 	await arriving.close();
+});
+
+describe("the holds a carry or a sharing made", () => {
+	const scope = { kind: "quest", id: QUEST } as const;
+	const leavingHold = (fact: number) =>
+		({ quest: QUEST, way: "leaving", reason: "credential", fact }) as const;
+
+	it("are owed by the store no more once the record of holds took them", async () => {
+		const fact = await leaving.retain({ scope, text: "held" });
+		await leaving.hold([{ id: fact.id, reason: "credential" }]);
+		const written: unknown[] = [];
+
+		const took = await recordHolds(
+			leaving,
+			[leavingHold(fact.id)],
+			async (entries) => {
+				written.push(...entries);
+			},
+		);
+
+		expect(took, "the record took them").toBe(true);
+		expect(written).toEqual([leavingHold(fact.id)]);
+		expect(await leaving.owed(scope)).toEqual([]);
+	});
+
+	// The round on #2755, C: a carry's holds the record didn't take were
+	// told to nobody again.
+	it("stay owed where the record of holds couldn't be written", async () => {
+		const fact = await leaving.retain({ scope, text: "held" });
+		await leaving.hold([{ id: fact.id, reason: "credential" }]);
+
+		const took = await recordHolds(
+			leaving,
+			[leavingHold(fact.id)],
+			async () => false,
+		);
+
+		expect(took, "the record took them").toBe(false);
+		expect(await leaving.owed(scope)).toEqual([
+			{ id: fact.id, reason: "credential" },
+		]);
+	});
+
+	it("stay owed where the record of holds threw", async () => {
+		const fact = await leaving.retain({ scope, text: "held" });
+		await leaving.hold([{ id: fact.id, reason: "credential" }]);
+
+		await expect(
+			recordHolds(leaving, [leavingHold(fact.id)], async () => {
+				throw new Error("no disk");
+			}),
+		).rejects.toThrow("no disk");
+		expect(await leaving.owed(scope)).toHaveLength(1);
+	});
+
+	it("ask nothing of the record where there are none", async () => {
+		let asked = 0;
+
+		const took = await recordHolds(leaving, [], async () => {
+			asked += 1;
+		});
+
+		expect(took, "nothing was owed").toBe(true);
+		expect(asked).toBe(0);
+	});
+
+	it("are owed by a carry's own look until recorded, the facts it marked and no other", async () => {
+		const value = `pk${"9zQ".repeat(8)}`;
+		vi.stubEnv("NOTES_TEST_TOKEN", value);
+		await leaving.retain({ scope, text: "clean" });
+		const held = await leaving.retain({
+			scope,
+			text: `it answers to ${value}`,
+		});
+		const { judging, holds } = keepingHolds();
+
+		await notesOf(leaving, QUEST, judging);
+
+		expect(await leaving.owed(scope)).toEqual([
+			{ id: held.id, reason: "credential" },
+		]);
+		await recordHolds(leaving, holds, async () => undefined);
+		expect(await leaving.owed(scope)).toEqual([]);
+	});
 });
 
 describe("a quest's carried notes", () => {

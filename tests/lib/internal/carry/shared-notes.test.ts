@@ -40,7 +40,6 @@ import {
 	shareNotes,
 } from "../../../../lib/internal/carry/shared-notes.ts";
 import type { KnownSecret } from "../../../../lib/internal/secrets/secrets.ts";
-import type { HeldEntry } from "../../../../lib/memory/held-log.ts";
 import type { MemoryStore } from "../../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../../lib/memory/store.ts";
 
@@ -83,13 +82,12 @@ afterEach(async () => {
 
 /**
  * Writes `store`'s notes as `machine`, with `known` the values held
- * secret, each hold it newly makes kept in `told`.
+ * secret.
  */
 function share(
 	store: MemoryStore = home,
 	machine = "optimus",
 	known: readonly KnownSecret[] = [],
-	told: HeldEntry[] = [],
 ) {
 	return shareNotes({
 		store,
@@ -98,7 +96,6 @@ function share(
 		machine,
 		now: () => WRITTEN,
 		known,
-		held: (entry) => told.push(entry),
 	});
 }
 
@@ -291,10 +288,8 @@ describe("a machine's notes, written beside a quest's record", () => {
 			const dirty = await home.retain({ scope: SCOPE, text });
 			await home.retain({ scope: SCOPE, text: "also clean" });
 
-			const told: HeldEntry[] = [];
-
-			const shared = await share(home, "optimus", known, told);
-			await share(home, "optimus", known, told);
+			const shared = await share(home, "optimus", known);
+			await share(home, "optimus", known);
 
 			expect(shared, "the fact is named by its id, and why").toEqual({
 				kind: "held",
@@ -306,9 +301,10 @@ describe("a machine's notes, written beside a quest's record", () => {
 				"no note is left, the clean ones no more than the held one",
 			).toEqual({ ...written("optimus", [], [dirty.id]) });
 			expect(fileText()).not.toContain(text);
-			expect(told, "the hold is told once, by id and reason alone").toEqual([
-				{ quest: QUEST, way: "leaving", reason, fact: dirty.id },
-			]);
+			expect(
+				await home.owed(SCOPE),
+				"the hold is owed to the record once, by id and reason alone",
+			).toEqual([{ id: dirty.id, reason }]);
 		},
 	);
 

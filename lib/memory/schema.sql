@@ -19,3 +19,10 @@ CREATE TABLE IF NOT EXISTS held (
 	reason TEXT NOT NULL,
 	held_at INTEGER NOT NULL
 );
+-- The holds the record of holds hasn't taken yet. A fact is marked held
+-- once, so a hold whose line couldn't be written is found by nothing
+-- again: it is owed here until a writer of the record says it took it,
+-- in whichever session that is.
+CREATE TABLE IF NOT EXISTS held_owed (
+	fact_id INTEGER PRIMARY KEY
+);
