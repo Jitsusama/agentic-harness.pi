@@ -161,12 +161,15 @@ function gcloudHandsOver(parts: ReadingParts): string | undefined {
 	if (group === "cloud-shell") {
 		return "`gcloud cloud-shell` reaches the person's own Cloud Shell, which is signed in as them";
 	}
-	if (group === "run" && path.slice(1, 4).includes("proxy")) {
+	if (group === "run" && verb === "services" && third === "proxy") {
 		return "`gcloud run services proxy` serves the account's reach to a service on a port of this machine, past this door";
 	}
 	if (gcloudPrints(path)) return undefined;
 	if (group === "auth") {
-		return verb === "list"
+		// Bare, the group prints its help: `gcloud auth --quiet
+		// print-access-token` reads that way with the flag holding the verb.
+		const bare = verb === "application-default" ? third : verb;
+		return verb === "list" || bare === undefined
 			? undefined
 			: "`gcloud auth` replaces, removes or logs in the sign-in itself, but for its `list` and the calls that print a token";
 	}

@@ -228,6 +228,48 @@ describe("a call that acts on more than its words", () => {
 			"--project=other",
 		];
 		expect(doorVerdict(call, list, {})).toEqual({ run: true });
+		// In production each reading is a change, read for what it deletes.
+		expect(
+			doorVerdict([...call.slice(0, -1), "--project=acme-prod"], list, {}),
+		).toMatchObject({ run: true, call: "gcloud run deploy svc" });
+	});
+
+	it("runs a long change to production that says `create`, its flags read many ways", () => {
+		const call = [
+			..."gcloud scheduler jobs create http tick --schedule x".split(" "),
+			..."--uri u --http-method POST --time-zone UTC".split(" "),
+			..."--attempt-deadline 30s --location l --description d".split(" "),
+			"--message-body",
+			JSON.stringify({ rows: Array.from({ length: 300 }, () => "create it") }),
+			"--project=acme-prod",
+		];
+		expect(doorVerdict(call, list, {})).toMatchObject({
+			run: true,
+			call: "gcloud scheduler jobs create http",
+		});
+	});
+
+	it("answers soon for kubectl named over and over before one long word", () => {
+		const { answer, took } = timed(
+			[
+				...Array.from({ length: 160 }, () => ["kubectl", "get"]).flat(),
+				"x".repeat(30_000),
+				...Array.from({ length: 8 }, () => ["--a", "v"]).flat(),
+			],
+			{ kubeContext: PROD_CONTEXT },
+		);
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		expect(took).toBeLessThan(SOON);
+	});
+
+	it("answers for a subshell that holds more commands than a call takes as arguments", () => {
+		const script = `$(${"eval ".repeat(14)}'${"a;".repeat(15_000)}')`;
+		const answer = doorVerdict(
+			["gcloud", "compute", "instances", "list", `--command=${script}`],
+			list,
+			{},
+		);
+		expect(answer).toEqual({ run: true });
 	});
 
 	it("keeps a refusal it had found when the reading ran out", () => {
@@ -237,7 +279,7 @@ describe("a call that acts on more than its words", () => {
 		const call = [
 			..."bq --project_id=acme-prod --z junk rm ds.t".split(" "),
 			..."--a b --c d --e f --g h".split(" "),
-			"x".repeat(30_000),
+			"drop\n".repeat(6000),
 		];
 		expect(doorVerdict(call, list, {})).toMatchObject({
 			run: false,

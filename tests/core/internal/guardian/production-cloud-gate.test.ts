@@ -32,6 +32,17 @@ describe("naming a production project", () => {
 		]);
 	});
 
+	it("finds a number with a dash beside it, as a project's own accounts hold it", () => {
+		for (const text of [
+			"gcloud iam service-accounts delete 111122223333-compute@developer.gserviceaccount.com",
+			"--member=serviceAccount:service-111122223333@gcp-sa-x.iam.gserviceaccount.com",
+		]) {
+			expect(namedProjects(text, PROJECTS), text).toEqual(["acme-prod"]);
+		}
+		expect(namedProjects("projects/1111222233334", PROJECTS)).toEqual([]);
+		expect(namedProjects("projects/9111122223333", PROJECTS)).toEqual([]);
+	});
+
 	it("doesn't take a longer name for a production one", () => {
 		expect(namedProjects("--project acme-prod-staging", PROJECTS)).toEqual([]);
 		expect(namedProjects("--project=acme-prod2", PROJECTS)).toEqual([]);
@@ -428,9 +439,9 @@ describe("where gcloud and kubectl point unsaid", () => {
 });
 
 describe("a project named run on with something else", () => {
-	it("is found in a bucket named after it", () => {
+	it("is found in a bucket named for it with an underscore or a dot", () => {
 		for (const text of [
-			"gsutil rm -r gs://acme-prod-backups",
+			"gsutil rm -r gs://acme-prod",
 			"gcloud storage rm gs://acme-prod_tfstate/x",
 			"gsutil ls gs://acme-prod.appspot.com",
 		]) {
@@ -449,6 +460,8 @@ describe("a project named run on with something else", () => {
 
 	it("isn't found in a longer bucket or flag, or a name that only ends alike", () => {
 		for (const text of [
+			// A second project's id begins as this bucket's name does.
+			"gsutil rm -r gs://acme-prod-backups",
 			"gsutil ls gs://acme-production/x",
 			"gsutil ls gs://my-acme-prod-backups",
 			"gsutil mb -pacme-prod-staging gs://x",

@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,8 +25,11 @@ afterEach(() => {
 
 describe("the record", () => {
 	const AT = "2026-12-03T23:00:00.000Z";
-	const unjudged = (at: string, call = "kubectl delete ns x") =>
-		JSON.stringify({ at, unjudged: "words", call });
+	const unjudged = (
+		at: string,
+		call = "kubectl delete ns x",
+		caller?: string,
+	) => JSON.stringify({ at, caller, unjudged: "words", call });
 	const refusal = (at: string) =>
 		JSON.stringify({ at, refused: "sign-in", call: "gcloud auth login" });
 	const lines = (path: string) =>
@@ -39,6 +48,38 @@ describe("the record", () => {
 			keepInRecord(join(folder, "absent", "record.jsonl"), refusal(AT)),
 			"a line kept in no folder",
 		).toBe(false);
+	});
+
+	// Root opens a file whatever its mode.
+	it.skipIf(process.getuid?.() === 0)(
+		"takes none where it can be added to and not read, as a line is added",
+		() => {
+			const record = join(folder, "record.jsonl");
+			writeFileSync(record, "");
+			chmodSync(record, 0o200);
+
+			expect(recordTakesLines(record), "a record of mode 200").toBe(false);
+			expect(keepInRecord(record, refusal(AT)), "a line kept in it").toBe(
+				false,
+			);
+		},
+	);
+
+	it("keeps a call two callers couldn't have judged, once for each", () => {
+		const record = join(folder, "record.jsonl");
+		const by = (caller: string, second: number) =>
+			unjudged(`2026-12-03T23:00:0${second}.000Z`, undefined, caller);
+
+		keepInRecord(record, by("lane-1", 1));
+		keepInRecord(record, by("lane-2", 2));
+		keepInRecord(record, by("lane-2", 3));
+		keepInRecord(record, by("lane-1", 4));
+
+		expect(lines(record)).toEqual([
+			by("lane-1", 1),
+			by("lane-2", 2),
+			by("lane-1", 4),
+		]);
 	});
 
 	it("keeps each line after the last, in the order given", () => {

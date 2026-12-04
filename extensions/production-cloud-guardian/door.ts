@@ -23,8 +23,8 @@
  *
  * - by a list it can read whole: one that is missing, half-saved,
  *   short an entry or a project's number, or empty refuses every call;
- * - one of the programs it knows, by words short enough to read, with
- *   no more scripts within scripts than a bound allows;
+ * - one of the programs it knows, by words short enough to read; a
+ *   script within its words is read eight scripts deep and no deeper;
  * - read every way its flags allow (cloud-readings.ts), answering for
  *   the gravest;
  * - with nothing among its flags that has the program act on more than
@@ -317,9 +317,10 @@ function stopped(
 /** How grave a verdict is, so the gravest of a call's readings answers. */
 function weight(verdict: DoorVerdict): number {
 	if (verdict.run) {
-		return verdict.recorded === undefined && verdict.handed === undefined
-			? 0
-			: 1;
+		// A token printed outweighs a change: another reading of the same
+		// words may show one, and the record is read for the token.
+		if (verdict.handed === true) return 2;
+		return verdict.recorded === undefined ? 0 : 1;
 	}
 	return { words: 3, program: 3, list: 3, grave: 4, "sign-in": 5 }[
 		verdict.stop
@@ -352,7 +353,7 @@ export function doorVerdict(
 	if (!DOOR_PROGRAMS.has(program)) {
 		return stopped(
 			"program",
-			`${program || "a program with no name"} is none of the programs judged here (${[...DOOR_PROGRAMS].join(", ")}).`,
+			`${NAME_WORD.test(program) ? program : "a program with no plain name"} is none of the programs judged here (${[...DOOR_PROGRAMS].join(", ")}).`,
 		);
 	}
 	if (!PLAIN_PROGRAM.test(argv[0] ?? "")) {
@@ -486,7 +487,8 @@ const NAME_WORD = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /** A program and the plain words of `words` up to the first that isn't. */
 function named(program: string, words: readonly string[]): string {
-	const kept = [programName(program)];
+	const name = programName(program);
+	const kept = [NAME_WORD.test(name) ? name : "unnamed"];
 	for (const word of words.slice(0, NAMING_WORDS - 1)) {
 		if (!NAME_WORD.test(word)) break;
 		kept.push(word);
@@ -570,7 +572,8 @@ export function doorFailureLine(
 /** Whether lines can be added to the record at `path`. */
 export function recordTakesLines(path: string): boolean {
 	try {
-		closeSync(openSync(path, "a"));
+		// Opened as a line is added, which reads the record's end first.
+		closeSync(openSync(path, "a+"));
 		return true;
 	} catch {
 		return false;

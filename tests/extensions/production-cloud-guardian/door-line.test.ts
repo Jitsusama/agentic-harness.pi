@@ -141,6 +141,25 @@ describe("the record's line", () => {
 		});
 	});
 
+	it("keeps a program's name only where it is a plain one, and says as much", () => {
+		const strange = "x".repeat(70);
+		const answer = doorVerdict([strange, "list"], list, {});
+
+		expect(line(`${strange} list`)).toMatchObject({ call: "unnamed list" });
+		expect(line("ter\u0007raform list")).toMatchObject({
+			call: "unnamed list",
+		});
+		if (answer.run) throw new Error("run");
+		expect(answer.why).toBe(
+			`Not run: a program with no plain name is none of the programs judged here (${[
+				"gcloud",
+				"gsutil",
+				"bq",
+				"kubectl",
+			].join(", ")}).`,
+		);
+	});
+
 	it("keeps no word longer than a name is", () => {
 		expect(line(`gcloud compute instances list ${"x".repeat(40_000)}`)).toEqual(
 			{

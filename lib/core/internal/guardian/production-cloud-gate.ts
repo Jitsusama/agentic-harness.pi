@@ -24,6 +24,7 @@
  */
 
 import {
+	lengthOf,
 	programName,
 	type ReadBudget,
 	type ShellWord,
@@ -237,7 +238,7 @@ export function namedProjects(
 	const named: string[] = [];
 	for (const project of projects) {
 		const byNumber =
-			project.number !== undefined && namesWord(text, project.number);
+			project.number !== undefined && namesWord(text, project.number, "\\d");
 		const byName = namesWord(text, project.id) || namesRunOn(text, project.id);
 		if (byName || byNumber) named.push(project.id);
 	}
@@ -246,29 +247,26 @@ export function namedProjects(
 
 /**
  * Whether `word` stands on its own in `text`: no letter, digit or dash
- * beside it, so `acme-prod` is not found in `acme-prod-staging`. A dot, slash, quote, `=` or underscore may
- * touch it, as in a service account's address, a resource path or a GKE
- * context, `gke_<project>_<zone>_<cluster>`.
+ * beside it, so `acme-prod` is not found in `acme-prod-staging`. A dot,
+ * slash, quote, `=` or underscore may touch it, as in a resource path
+ * or a GKE context. A number is told `beside` is a digit alone: its
+ * commonest place is `<number>-compute@developer...`.
  */
-function namesWord(text: string, word: string): boolean {
+function namesWord(text: string, word: string, beside = "[A-Za-z0-9-]") {
 	if (word === "") return false;
 	const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(?<![A-Za-z0-9-])${escaped}(?![A-Za-z0-9-])`).test(text);
+	return new RegExp(`(?<!${beside})${escaped}(?!${beside})`).test(text);
 }
 
 /**
- * Whether `text` names `id` run on with something else, in the two
- * ways a call does that mean the project all the same: a bucket named
- * after it, `gs://<id>-backups`, which is how a project's buckets are
- * named far more often than a second project is; and gsutil's `-p<id>`,
- * the flag and its value in one word.
+ * Whether `text` names `id` run on with gsutil's `-p`, the flag and
+ * its value in one word. A bucket `gs://<id>-backups` isn't taken for
+ * the project's: a second project's id begins the same way.
  */
 function namesRunOn(text: string, id: string): boolean {
 	if (id === "") return false;
 	const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(
-		`gs://${escaped}[-_.]|(^|[\\s'"])-p${escaped}(?![A-Za-z0-9-])`,
-	).test(text);
+	return new RegExp(`(^|[\\s'"])-p${escaped}(?![A-Za-z0-9-])`).test(text);
 }
 
 /**
@@ -398,7 +396,8 @@ function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 			// ...` reads; one inside another's words starts at its own name.
 			const from = whole ? 0 : at;
 			whole = false;
-			spend(budget, words.length - from);
+			// By its characters: a read walks each word's every one.
+			spend(budget, lengthOf(words.slice(from)));
 			calls.push({
 				program: programName(word.text),
 				named: word.text,

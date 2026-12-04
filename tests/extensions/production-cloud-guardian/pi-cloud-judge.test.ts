@@ -213,6 +213,35 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 		expect(existsSync(join(home, "absent")), "the folder was made").toBe(false);
 	});
 
+	it("says it failed, runs nothing and keeps as much, where judging breaks", () => {
+		// Nothing a caller says is known to break it, so node is made to:
+		// a word is read by patterns, and this one's reading throws.
+		const hook = join(home, "break.cjs");
+		writeFileSync(
+			hook,
+			[
+				"const test = RegExp.prototype.test;",
+				"RegExp.prototype.test = function (text) {",
+				'	if (text === "break-here") throw new TypeError("gcloud break-here");',
+				"	return test.call(this, text);",
+				"};",
+			].join("\n"),
+		);
+
+		const ran = judged("gcloud break-here", {
+			NODE_OPTIONS: `--require ${hook}`,
+		});
+
+		expect(ran).toEqual({
+			code: 2,
+			stdout: "",
+			stderr: "pi-cloud-judge: it failed to judge (TypeError)\n",
+		});
+		expect(recorded()).toEqual([
+			{ at: expect.any(String), unjudged: "failed", error: "TypeError" },
+		]);
+	});
+
 	// /dev/full opens and then takes no line, as a full disk does.
 	const full = existsSync("/dev/full");
 

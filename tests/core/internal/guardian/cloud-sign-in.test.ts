@@ -65,7 +65,6 @@ describe("gcloud calls that hand the sign-in over", () => {
 		"gcloud auth application-default set-quota-project p",
 		"gcloud auth configure-docker",
 		"gcloud auth activate-service-account --key-file k.json",
-		"gcloud auth",
 		"gcloud beta auth login",
 		"gcloud config config-helper-not --format json",
 		"gcloud compute instances list --log-http --no-log-http-redact-token",
@@ -90,6 +89,22 @@ describe("gcloud calls that hand the sign-in over", () => {
 		expect(refused("gcloud compute instances list --log-http")).toBeUndefined();
 		expect(refused("gcloud run services list")).toBeUndefined();
 		expect(refused("gcloud run deploy s --image=i")).toBeUndefined();
+	});
+
+	it.each([
+		"gcloud run deploy proxy --image=i",
+		"gcloud run services describe proxy",
+		"gcloud run services update proxy --region=r",
+		"gcloud run jobs execute proxy",
+	])("passes a service or job named as the proxy command is: %s", (call) => {
+		expect(refused(call)).toBeUndefined();
+	});
+
+	it("passes the group bare, which prints its help, and still refuses its verbs", () => {
+		expect(refused("gcloud auth")).toBeUndefined();
+		expect(refused("gcloud auth application-default")).toBeUndefined();
+		expect(refused("gcloud auth application-default login")).toBeDefined();
+		expect(refused("gcloud auth application-default revoke")).toBeDefined();
 	});
 
 	it("passes the one read of the group", () => {

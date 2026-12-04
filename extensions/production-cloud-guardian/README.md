@@ -145,7 +145,9 @@ set on getting round it does (see what it doesn't do):
   twice isn't run (2), since the program takes the last.
 - **Can't judge (2):** a list at `--list` that is missing,
   half-saved, short an entry or a project's number, or empty, a
-  read included; a record that can't be written, a read included;
+  read included; a record that can't be opened to read its end and
+  add a line, a read included (a disk that fills is found only by
+  the next change, which isn't run);
   a program other than the four, or one whose name holds more than
   a path; more than 512 words or 32,768 characters, or words that
   cost more to read than a bound allows, which scripts within
@@ -162,7 +164,8 @@ set on getting round it does (see what it doesn't do):
   why, with the caller's name and the call's command, flags set
   aside, never a value. A call it couldn't judge the same way
   twice running is kept once, and a judge that broke is kept by
-  its error's name. The line on stderr goes to the caller; the
+  its error's name. A token's line is kept every time, so a script
+  that prints one in a loop is where the record grows. The line on stderr goes to the caller; the
   record is what the person sees. A change's line is written
   before the program runs, so it says the call was let through,
   not that it worked, and it isn't forced to the disk: a machine
@@ -209,7 +212,8 @@ What it doesn't do:
   its parser finds them in every corner. kubectl looks its command
   up past a flag it doesn't know and the word after, so
   `kubectl --force ns delete x` deletes and reads here as a
-  change to `ns`; bq takes its own flags after its command as
+  change to `ns`, and `kubectl -w x proxy` or `kubectl -R x edit
+  y` starts what is refused where it stands first; bq takes its own flags after its command as
   well as before, where only the ones known to send a call
   elsewhere are stopped.
 - **What a program reads from its input isn't seen:** the objects
@@ -225,12 +229,23 @@ What it doesn't do:
   reads with no path given to it, its own settings among them, is
   closed by nothing here.
 - **It knows production by a project's id or number** among a
-  call's words, standing free of letters, digits and dashes, or
-  leading a bucket's name (`gs://<id>-backups`). A bucket named
-  otherwise, or a kubectl context whose name doesn't hold its
-  project, isn't seen. gsutil has no flag that names a project for
-  every command, so its changes are still judged by where gcloud
-  points.
+  call's words: the id standing free of letters, digits and
+  dashes, the number free of digits, as a project's own accounts
+  hold it (`<number>-compute@developer...`). A bucket
+  `gs://<id>-backups` isn't taken for the project's, since a
+  second project's id begins the same way (`<id>-staging`); such
+  a bucket, one named otherwise, or a kubectl context whose name
+  doesn't hold its project, isn't seen. gsutil has no flag that
+  names a project for every command, so its changes are still
+  judged by where gcloud points.
+- **Where the tools point is read from three places:**
+  `CLOUDSDK_CORE_PROJECT`, the active configuration's project,
+  and the current context of the first kubeconfig file. A project
+  gcloud finds another way (the machine's own from its metadata
+  server, the installation's properties) and bq's own default in
+  `.bigqueryrc` aren't read, so a bare change that lands there
+  runs unrecorded unless the wrapper pins the project in the
+  environment the judge and the program share.
 
 What closes these is a door that makes each request itself, puts
 the token on it, and never runs a tool that holds the sign-in.

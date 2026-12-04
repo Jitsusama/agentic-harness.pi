@@ -78,6 +78,11 @@ export interface ReadBudget {
 /** A reader's budget ran out before its script was read whole. */
 export class ReadBudgetSpent extends Error {}
 
+/** How many characters `words` hold, with a space after each. */
+export function lengthOf(words: readonly ShellWord[]): number {
+	return words.reduce((sum, word) => sum + word.text.length + 1, 0);
+}
+
 /** Takes `cost` from a budget, where there is one, and stops past it. */
 export function spend(budget: ReadBudget | undefined, cost: number): void {
 	if (budget === undefined) return;
@@ -283,7 +288,11 @@ class Reader {
 
 	/** Commands found in a part of the script read as a script of its own. */
 	private inner(code: string): void {
-		this.commands.push(...shellCommands(code, this.depth + 1, this.budget));
+		// One at a time: a script may hold more commands than a call
+		// takes as arguments.
+		for (const found of shellCommands(code, this.depth + 1, this.budget)) {
+			this.commands.push(found);
+		}
 	}
 
 	private escaped(next: string): void {

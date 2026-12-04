@@ -321,6 +321,26 @@ describe("a call whose words read more than one way", () => {
 		expect(outcome("gcloud --foo auth print-access-token")).toBe("handed");
 	});
 
+	it("records a token printed where another reading shows a change in production", () => {
+		const prod = { gcloudProject: "acme-prod" };
+
+		expect(outcome("gcloud --foo auth print-access-token", prod)).toBe(
+			"handed",
+		);
+	});
+
+	it("runs a token print whose flag stands between the group and the verb", () => {
+		expect(outcome("gcloud auth --quiet print-access-token")).toBe("handed");
+		expect(
+			outcome("gcloud auth application-default --quiet print-access-token"),
+		).toBe("handed");
+		expect(outcome("gcloud auth --quiet login")).toBe("sign-in");
+	});
+
+	it("runs a change to a service named as the proxy command is", () => {
+		expect(outcome("gcloud run deploy proxy --image=i")).toBe("run");
+	});
+
 	it("records a production call whose read word stands deeper than any command's verb", () => {
 		expect(
 			outcome("gcloud iam service-accounts keys list --project=acme-prod"),
@@ -476,8 +496,9 @@ describe("a grave call a caller spells another way", () => {
 		"gcloud billing projects unlink acme-prod --project=acme-prod",
 		"gcloud compute instance-groups managed delete-instances search-api --instances=a --project=acme-prod",
 		"gsutil hmac create -p acme-prod sa@acme-prod.iam.gserviceaccount.com",
-		"gsutil -m rm -r gs://acme-prod-backups",
-		"gcloud storage rm -r gs://acme-prod-backups --project=other",
+		"gsutil -m rm -r gs://acme-prod.appspot.com/x",
+		"gcloud storage rm -r gs://acme-prod_tfstate --project=other",
+		"gcloud iam service-accounts delete 111122223333-compute@developer.gserviceaccount.com --project=other",
 	])("is refused: %s", (call) => {
 		expect(outcome(call)).toBe("grave");
 	});
@@ -496,6 +517,8 @@ describe("a grave call a caller spells another way", () => {
 	it("still runs what only looks alike", () => {
 		for (const call of [
 			"gsutil ls gs://acme-prod-backups",
+			// A second project's buckets begin as this one's would.
+			"gsutil -m rm -r gs://acme-prod-backups",
 			"gsutil rm gs://acme-production/o",
 			"kubectl --context=dev patch ClusterRoleBinding x --type=json",
 			"bq --project_id=other query SELECT 1",
