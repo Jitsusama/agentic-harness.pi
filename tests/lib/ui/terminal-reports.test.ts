@@ -13,6 +13,9 @@ import {
 const mouse = (code: number, pressed = true) =>
 	`\x1b[<${code};10;5${pressed ? "M" : "m"}`;
 
+/** The terminal's answer to pi asking its cell size, which nobody typed. */
+const CELL_SIZE = "\x1b[6;20;10t";
+
 describe("terminal reports", () => {
 	it("reads which way focus went", () => {
 		expect([
@@ -64,6 +67,7 @@ describe("terminal reports", () => {
 			focusIn: meansPresence(FOCUS_IN),
 			focusOut: meansPresence(FOCUS_OUT),
 			passing: meansPresence(mouse(35)),
+			answer: meansPresence(CELL_SIZE),
 		}).toEqual({
 			key: true,
 			click: true,
@@ -71,6 +75,7 @@ describe("terminal reports", () => {
 			focusIn: true,
 			focusOut: false,
 			passing: false,
+			answer: false,
 		});
 	});
 
@@ -82,6 +87,7 @@ describe("terminal reports", () => {
 			focusIn: isTyped(FOCUS_IN),
 			focusOut: isTyped(FOCUS_OUT),
 			click: isTyped(mouse(0)),
+			answer: isTyped(CELL_SIZE),
 		}).toEqual({
 			key: true,
 			escape: true,
@@ -89,6 +95,7 @@ describe("terminal reports", () => {
 			focusIn: false,
 			focusOut: false,
 			click: false,
+			answer: false,
 		});
 	});
 });

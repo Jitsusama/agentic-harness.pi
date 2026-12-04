@@ -149,29 +149,43 @@ taken back: its call is not made, and the agent is told nobody
 answered, to carry on with other work, and to make the call again
 only once you show you are here, as a line you type does. Saying you
 are away while a panel stands takes it back at once, and its call is
-held for your return like any other.
+held for your return like any other. A gate with no guard behind it
+(none in the package today) has nowhere to hold a call: asked while
+you are away it is refused without a panel, keeps nothing for your
+return, and says so.
 
 The 10 minutes are counted for you, not for the panel:
 
 - They start when the panel has the screen. One that waits its turn
   behind another approval panel hasn't been seen, and its wait there
   counts for nothing.
-- Any key you press in the panel starts them again, and on a
-  terminal so does a key pressed anywhere in pi's window, so a panel
-  you are reading, or one docked above the editor you are typing in,
-  is never taken from under you.
+- Anything that shows you are there starts them again: a key
+  pressed in the panel, and on a terminal a key, a click or a scroll
+  anywhere in pi's window, the window gaining focus, a line you say
+  to the session, or your return from an absence. So a panel you are
+  reading, or one docked above the editor you are typing in, is
+  never taken from under you. The pointer passing over the window,
+  the window losing focus and the terminal's own answers to pi show
+  nobody, and count for nothing.
 - Once one panel has gone unanswered, the session takes it that
   nobody is there: a later call that would ask is refused at once,
-  without a panel, until you press a key in the window or type a
-  line. A session nobody sits at waits 10 minutes once, not once for
-  every call.
+  without a panel, until one of those shows you are. A session
+  nobody sits at waits 10 minutes once, not once for every call.
+
+`PI_TAKE_BACK=off` turns the 10 minutes off, and with them the
+refusals that follow an unanswered panel: a panel then stands until
+it is answered. Going away still takes it back.
 
 What it doesn't do: a note half written in a panel is lost when the
-panel is taken back; the 10 minutes are not a setting; a panel taken
-back leaves nothing on your look list, only the guard's report in
-the conversation; and a panel waiting behind something that is not
-an approval, a question of `ask`'s for one, waits as long as that
-stands.
+panel is taken back; the 10 minutes can be turned off but not
+changed; a panel taken back leaves nothing on your look list, only
+the guard's report in the conversation; a slash command is not a
+line you said, though the keys that typed it count on a terminal;
+and a panel waiting behind something that is not an approval, a
+question of `ask`'s for one, waits as long as that stands. What
+shows you are there is told by two extensions, panel-lifecycle for
+the window and this one for a line or a return: with either off, a
+session falls back to the keys pressed in the panel itself.
 
 Nothing is ever approved this way: a panel taken back is a call not
 made. It covers the panels a guard or a gate opens to ask before

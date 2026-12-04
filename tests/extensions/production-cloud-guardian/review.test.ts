@@ -198,6 +198,8 @@ describe("a panel nobody answers", () => {
 	it("is taken back at once when the session goes away, the delete held for the return", async () => {
 		declareGuards(GUARDS.productionCloud);
 		const review = guardian.review(parsed(DELETE), unanswered());
+		// A turn of the queue first, so the panel stands when they go.
+		await new Promise((turn) => setImmediate(turn));
 		goAway("finish the plan");
 
 		const result = await review;

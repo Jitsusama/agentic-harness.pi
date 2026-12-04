@@ -8,10 +8,10 @@
  * rather than ask, but only where somebody said they were leaving, and a
  * person who walks off mid-run has said nothing.
  *
- * So a panel that stands for {@link TAKEN_BACK_AFTER_MS} with no key
- * pressed comes off the screen, and so does one standing when its
- * session goes away. The call is refused with a reason that says why and
- * to carry on, as a call held for an absence is. Nothing is approved by
+ * So a panel that stands for {@link TAKEN_BACK_AFTER_MS} with nobody
+ * seen comes off the screen, and so does one standing when its session
+ * goes away. The call is refused with a reason that says why and to
+ * carry on, as a call held for an absence is. Nothing is approved by
  * it: a panel taken back answers as Escape does, and the call made again
  * asks again (85PKB2 000f47a8).
  *
@@ -19,29 +19,35 @@
  *
  * - It starts when the panel has the screen. One that waits behind
  *   another hasn't been seen, so its wait there counts for nothing.
- * - Any key starts it again: one pressed in the panel, and on a
- *   terminal one pressed anywhere in the window, since a person who
- *   hopped out to the editor beside a docked panel is still there.
+ * - Anything that shows the person is here starts it again: a key
+ *   pressed in the panel; on a terminal a key, a click, a scroll or the
+ *   window gaining focus, since somebody reading a panel presses
+ *   nothing; a line they say to the session; and their return from an
+ *   absence, wherever they said it.
  * - Once a panel has gone unanswered, the session takes it that nobody
- *   is there until a key is pressed or a line typed. Until then a call
- *   that would ask is refused at once, panels waiting their turn
- *   included, so a session nobody is at waits ten minutes once and not
- *   once for every call.
+ *   is there until one of those is seen. Until then a call that would
+ *   ask is refused at once, panels waiting their turn included, so a
+ *   session nobody is at waits ten minutes once and not once for every
+ *   call.
+ *
+ * `PI_TAKE_BACK=off` turns the ten minutes off, so a panel waits for as
+ * long as it takes, as every panel did before; one standing when its
+ * session goes away is taken back all the same.
  *
  * The ask tool parks its questions the same way (ask-workflow's
  * parking.ts); an approval nobody answered goes on no list, since it
  * leaves nothing to pick.
  */
 
-import { sessionSlot } from "../core/session/index.ts";
+import { sessionEnv, sessionSlot } from "../core/session/index.ts";
 import { onRoom, ROOM_HELD } from "../internal/away/room.ts";
-import { isAway, onAwayChange, typedSince } from "../internal/away/state.ts";
-import { lastKeyAt } from "../ui/dock.ts";
+import { isAway, onAwayChange, saidHereAt } from "../internal/away/state.ts";
+import { lastSeenAt } from "../ui/dock.ts";
 import { OUTCOME_GLYPH } from "../ui/outcome-glyphs.ts";
 import type { PromptCloser } from "../ui/types.ts";
 import { reportGuard } from "./report.ts";
 
-/** How long an approval panel stands untouched before it is taken back. */
+/** How long an approval panel stands with nobody seen before it is taken back. */
 export const TAKEN_BACK_AFTER_MS = 10 * 60 * 1000;
 
 /** What asking came to: the panel's answer, or why the call is refused. */
@@ -71,14 +77,16 @@ export interface Asking {
 
 /**
  * Why a call's panel isn't answered: it stood unanswered, the session
- * went away, or nobody has been here since another went unanswered.
+ * went away while it stood, the session was away already, or nobody has
+ * been here since another went unanswered.
  */
-type Cause = "unanswered" | "away" | "nobody";
+type Cause = "unanswered" | "away" | "gone" | "nobody";
 
 /** What the panel's record says of each. */
 const VERDICT: Record<Cause, string> = {
 	unanswered: "taken back, unanswered for ten minutes",
 	away: "taken back, the person away",
+	gone: "not shown, the person away",
 	nobody: "taken back, nobody here since the last went unanswered",
 };
 
@@ -86,6 +94,7 @@ const VERDICT: Record<Cause, string> = {
 const REPORTED: Record<Cause, string> = {
 	unanswered: "",
 	away: ", the person away",
+	gone: ", not shown: the person away",
 	nobody: ", not shown: nobody here since the last went unanswered",
 };
 
@@ -94,8 +103,9 @@ const HAPPENED: Record<Cause, string> = {
 	unanswered:
 		"asked the person, and nobody answered its panel in ten minutes, so it was taken back",
 	away: "asked the person, and they went away while its panel stood, so it was taken back",
+	gone: "didn't ask: the person is away, and it keeps nothing for their return",
 	nobody:
-		"didn't ask: a panel here went unanswered for ten minutes, and nobody has pressed a key or typed a line since",
+		"didn't ask: a panel here went unanswered for ten minutes, and the person hasn't been seen here since",
 };
 
 /** What a session knows of whether anybody answers its panels. */
@@ -113,57 +123,77 @@ export function resetUnanswered(): void {
 	quiet().since = undefined;
 }
 
-/**
- * When a key was last pressed in the window, or undefined for none. One
- * stamped ahead of now, as a clock set back leaves it, is no key: it
- * would say somebody is here for as long as the clock was moved.
- */
-function lastKey(): number | undefined {
-	const key = lastKeyAt();
-	return key === undefined || key > Date.now() ? undefined : key;
+/** Whether `PI_TAKE_BACK=off` has panels wait for as long as it takes. */
+function waitsForGood(): boolean {
+	return sessionEnv().get("PI_TAKE_BACK") === "off";
 }
 
 /**
- * Whether a panel here went unanswered and nobody has pressed a key in
- * the window or typed a line since.
+ * When the person last showed they were here, or undefined for never:
+ * in the window, by a line they said, or by ending an absence. A time
+ * ahead of now, as a clock set back leaves it, is none: it would say
+ * somebody is here for as long as the clock was moved.
+ */
+function lastHere(): number | undefined {
+	const now = Date.now();
+	const said = saidHereAt();
+	let latest: number | undefined;
+	for (const at of [lastSeenAt(), said && Date.parse(said)]) {
+		if (typeof at !== "number" || at > now) continue;
+		if (latest === undefined || at > latest) latest = at;
+	}
+	return latest;
+}
+
+/**
+ * Whether a panel here went unanswered and the person hasn't been seen
+ * since. Seeing them forgets it, and so does a clock set back past it,
+ * which would otherwise refuse somebody plainly here until it caught
+ * up: the cost of forgetting is one more panel shown.
  */
 function nobodySince(known: Quiet): boolean {
 	if (known.since === undefined) return false;
-	const key = lastKey();
-	return !(
-		(key !== undefined && key > known.since) ||
-		typedSince(new Date(known.since).toISOString())
-	);
+	const here = lastHere();
+	if (known.since <= Date.now() && !(here !== undefined && here >= known.since))
+		return true;
+	known.since = undefined;
+	return false;
 }
 
 /**
  * An asker for `asking`: its panel is taken back once it has stood ten
- * minutes with no key pressed, or its session goes away, and the call
- * is then refused, never approved.
+ * minutes with nobody seen, or its session goes away, and the call is
+ * then refused, never approved.
  */
 export function askInTime(asking: Asking): AskInTime {
 	return async (show) => {
 		const known = quiet();
-		if (isAway()) return { takenBack: refusalFor(asking, "away") };
-		if (nobodySince(known)) return { takenBack: refusalFor(asking, "nobody") };
+		const timed = !waitsForGood();
+		if (isAway()) return { takenBack: refusalFor(asking, "gone") };
+		if (timed && nobodySince(known))
+			return { takenBack: refusalFor(asking, "nobody") };
 		const closing = new AbortController();
 		const taken: { cause?: Cause } = {};
+		let settled = false;
 		const takeBack = (cause: Cause): void => {
-			if (taken.cause !== undefined) return;
+			if (settled || taken.cause !== undefined) return;
 			taken.cause = cause;
 			closing.abort();
 		};
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const waitFor = (ms: number): void => {
 			clearTimeout(timer);
+			// A panel that has answered or been taken back waits for nobody.
+			if (!timed || settled || taken.cause !== undefined) return;
 			timer = setTimeout(due, ms);
 			timer.unref?.();
 		};
 		const due = (): void => {
-			// A key pressed beside the panel is the person too.
-			const key = lastKey();
+			if (settled || taken.cause !== undefined) return;
+			// Somebody seen beside the panel is the person too.
+			const here = seenFromTimer();
 			const left =
-				key === undefined ? 0 : key + TAKEN_BACK_AFTER_MS - Date.now();
+				here === undefined ? 0 : here + TAKEN_BACK_AFTER_MS - Date.now();
 			if (left > 0) {
 				waitFor(left);
 				return;
@@ -181,17 +211,16 @@ export function askInTime(asking: Asking): AskInTime {
 					return `${OUTCOME_GLYPH.cancelled} ${VERDICT[taken.cause ?? "unanswered"]}`;
 				},
 				shown: () => {
-					if (nobodySince(known)) takeBack("nobody");
+					if (timed && nobodySince(known)) takeBack("nobody");
 					else waitFor(TAKEN_BACK_AFTER_MS);
 				},
-				touched: () => {
-					if (taken.cause === undefined) waitFor(TAKEN_BACK_AFTER_MS);
-				},
+				touched: () => waitFor(TAKEN_BACK_AFTER_MS),
 			});
 			// An answer that crossed the taking back is not taken: nobody
 			// saw which came first, and a refusal can be asked again.
 			if (taken.cause === undefined) return { answer };
 		} finally {
+			settled = true;
 			clearTimeout(timer);
 			stopListening();
 		}
@@ -199,9 +228,23 @@ export function askInTime(asking: Asking): AskInTime {
 	};
 }
 
+/**
+ * {@link lastHere} for a timer, which a host may run with no
+ * conversation around it: what can't be read there is nobody seen, so
+ * the panel comes down rather than the timer throwing where nothing
+ * catches it.
+ */
+function seenFromTimer(): number | undefined {
+	try {
+		return lastHere();
+	} catch {
+		return undefined;
+	}
+}
+
 /** Why the call is refused, with the report that it was. */
 function refusalFor(asking: Asking, cause: Cause): string {
-	if (cause === "away") {
+	if (cause === "away" || cause === "gone") {
 		const held = asking.heldAway();
 		if (held !== undefined) return held;
 	}
@@ -217,14 +260,31 @@ function refusalFor(asking: Asking, cause: Cause): string {
 	return takenBackReason(asking, cause);
 }
 
+/** The longest a gate's title is said at in a refusal. */
+const TITLE_CHARS = 120;
+
+/**
+ * A gate's title as a refusal says it: on one line and cut to
+ * {@link TITLE_CHARS}, since a title can carry words a stranger wrote, an event's
+ * name or a channel's, and the refusal is the harness speaking.
+ */
+export function titleSaid(title: string): string {
+	const line = title.replace(/\s+/g, " ").trim();
+	return line.length <= TITLE_CHARS
+		? line
+		: `${line.slice(0, TITLE_CHARS - 1).trimEnd()}\u2026`;
+}
+
 /** What the model is told when its call's panel was taken back. */
 function takenBackReason(asking: Asking, cause: Cause): string {
 	const asker =
 		asking.guard === undefined ? "its gate" : `the ${asking.guard} guard`;
 	return [
-		`Not done (${asking.title}): ${asker} ${HAPPENED[cause]}. Nothing was sent.`,
+		`Not done (${titleSaid(asking.title)}): ${asker} ${HAPPENED[cause]}. Nothing was sent.`,
 		"Carry on with work that does not depend on it, and do not try another way round the gate.",
-		"Do not make the call again until the person shows they are here, as a line they type does; if it is still wanted then, make it again and they will be asked.",
+		cause === "gone"
+			? "When the person is back, make the call again if it is still wanted and they will be asked."
+			: "Do not make the call again until the person shows they are here, as a line they type does; if it is still wanted then, make it again and they will be asked.",
 		...(onRoom() ? [ROOM_HELD] : []),
 	].join(" ");
 }

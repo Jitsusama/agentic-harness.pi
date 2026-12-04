@@ -375,7 +375,7 @@ export async function confirmWrite(
  * report mode puts the panel's plain text in the transcript first, so
  * what went out can still be read; while the person is away a blocking
  * guard holds the write for their return. A gate that names no guard
- * always asks, as every gate did before the policy.
+ * asks whenever the person is here, and is refused while they are away.
  */
 function approvalOf(
 	guard: string | undefined,

@@ -69,6 +69,8 @@ describe("the gate before a hold is ended, nobody answering", () => {
 
 	it("is taken back at once when the session goes away, and held for the return", async () => {
 		const confirming = confirmEnd(unanswered, HOLD, "the reboot is done", []);
+		// A turn of the queue first, so the panel stands when they go.
+		await vi.advanceTimersByTimeAsync(0);
 		goAway("finish the plan");
 
 		expect(await confirming).toContain("Held as #1");

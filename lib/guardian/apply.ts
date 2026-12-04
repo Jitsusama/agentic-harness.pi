@@ -13,7 +13,7 @@ import { hold, isAway } from "../internal/away/state.ts";
 import { guardMode } from "./policy.ts";
 import { OVERRIDE_HINT, reportGuard } from "./report.ts";
 import type { GuardianResult } from "./types.ts";
-import { type AskInTime, askInTime } from "./unanswered.ts";
+import { type AskInTime, askInTime, titleSaid } from "./unanswered.ts";
 
 /**
  * How many refusals are remembered for an override. An override is
@@ -118,8 +118,9 @@ export function asksUnder(
 /**
  * What an approval gate should do.
  *
- * - ask: show the panel through `asked`, which takes it back and holds
- *   the call when nobody answers it (see `unanswered.ts`).
+ * - ask: show the panel through `asked`, which takes it back and
+ *   refuses the call when nobody answers it, keeping it nowhere, or
+ *   holds it when the person goes away meanwhile (see `unanswered.ts`).
  * - go: approve without asking.
  * - held: the person is away, so refuse with the reason, which says
  *   the call is held for their return and what happens then.
@@ -175,8 +176,10 @@ export function approvalUnder(
 }
 
 /**
- * A gate that names no guard always asks, and its panel is taken back
- * unanswered as a guard's is.
+ * A gate that names no guard asks whenever the person is here, and its
+ * panel is taken back unanswered as a guard's is. While they are away
+ * it is refused without a panel and kept nowhere, since only a guard
+ * holds a call for their return.
  */
 export function askedUnguarded(title: string): AskInTime {
 	return askInTime({ title, heldAway: () => undefined });
@@ -209,7 +212,7 @@ function heldAway(
  */
 function heldReason(id: number, guard: string, title: string): string {
 	return [
-		`Held as #${id} (${title}): the user is away, and the ${guard} guard needs them to approve this. Nothing was sent.`,
+		`Held as #${id} (${titleSaid(title)}): the user is away, and the ${guard} guard needs them to approve this. Nothing was sent.`,
 		"Carry on with work that does not depend on it, and do not try another way round the gate.",
 		"When they are back they will see it listed; if it is still wanted then, make the call again and they will be asked.",
 		...(onRoom() ? [ROOM_HELD] : []),

@@ -6,7 +6,7 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lastKeyAt, watchKeys } from "../../../lib/ui/dock.ts";
+import { lastKeyAt, lastSeenAt, watchKeys } from "../../../lib/ui/dock.ts";
 import { FOCUS_IN, FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
 
 /** A terminal context whose input reaches the returned `send`. */
@@ -46,6 +46,35 @@ describe("the dock's typing", () => {
 		expect(lastKeyAt()).toEqual(1_000_000);
 		send("b");
 		expect(lastKeyAt()).toEqual(2_000_000);
+		stop();
+	});
+
+	it("sees the person in a key, a click, a scroll and focus arriving, and in nothing else", () => {
+		vi.useFakeTimers();
+		const { send, stop } = watched();
+		const seenAfter = (data: string, at: number) => {
+			vi.setSystemTime(at);
+			send(data);
+			return lastSeenAt();
+		};
+
+		expect({
+			key: seenAfter("a", 1_000_000),
+			focusLeaving: seenAfter(FOCUS_OUT, 2_000_000),
+			pointerPassing: seenAfter("\x1b[<35;10;5M", 3_000_000),
+			terminalAnswering: seenAfter("\x1b[6;20;10t", 4_000_000),
+			focusArriving: seenAfter(FOCUS_IN, 5_000_000),
+			click: seenAfter("\x1b[<0;10;5M", 6_000_000),
+			scroll: seenAfter("\x1b[<65;10;5M", 7_000_000),
+		}).toEqual({
+			key: 1_000_000,
+			focusLeaving: 1_000_000,
+			pointerPassing: 1_000_000,
+			terminalAnswering: 1_000_000,
+			focusArriving: 5_000_000,
+			click: 6_000_000,
+			scroll: 7_000_000,
+		});
 		stop();
 	});
 });

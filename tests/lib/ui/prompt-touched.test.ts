@@ -119,6 +119,34 @@ describe("a prompt with a closer that asks to be told of keys", () => {
 		expect(await second).toBeNull();
 	});
 
+	it("never draws a prompt its closer takes back as it gets the screen", async () => {
+		const first = promptSingle(s.ctx(), {
+			title: "FIRST",
+			content: () => ["FIRST body"],
+			actions: [{ key: "r", label: "Reject" }],
+		});
+		// The mount tells the closer before it draws, and nothing is
+		// left listening for a stop by then: only the mount's own look
+		// at the signal keeps a panel for nobody off the screen.
+		const closing = new AbortController();
+		const second = promptSingle(s.ctx(), {
+			title: "SECOND",
+			content: () => ["SECOND body"],
+			actions: [{ key: "r", label: "Reject" }],
+			closer: {
+				signal: closing.signal,
+				verdict: "taken back",
+				shown: () => closing.abort(),
+			},
+		});
+		expect(await s.settled()).toContain("FIRST body");
+
+		s.terminal.press(ESCAPE);
+		expect(await first).toBeNull();
+		expect(await second, "answered by a panel nobody was shown").toBeNull();
+		expect(await s.settled()).not.toContain("SECOND body");
+	});
+
 	it("tells it of each key typed into a note, which is the person too", async () => {
 		const told = counting();
 		const answer = promptSingle(s.ctx(), {

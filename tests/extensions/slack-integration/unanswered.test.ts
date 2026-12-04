@@ -78,6 +78,8 @@ describe("a Slack gate nobody answers", () => {
 
 	it("is held for the person's return when the session goes away", async () => {
 		const confirming = confirmSendMessage(unanswered, "#general", "hello");
+		// A turn of the queue first, so the panel stands when they go.
+		await vi.advanceTimersByTimeAsync(0);
 		goAway("finish the plan");
 
 		expect(await confirming).toMatchObject({ approved: false });
