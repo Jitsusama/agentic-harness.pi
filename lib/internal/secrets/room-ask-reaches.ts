@@ -30,7 +30,7 @@
  */
 
 import { type Call, type Options, said } from "./room-ask-options.ts";
-import { hostOf, isAmong, sendsUnread, valueGiven } from "./room-ask-sends.ts";
+import { hostOf, isAmong, sendsUnread } from "./room-ask-sends.ts";
 
 /** What a listed program reaches by its words. */
 export interface Reach {
@@ -305,6 +305,12 @@ function registriesBeyond(
  * Why a call of `program`'s, read by its options, reaches or reads
  * what a room's ask may not, or nothing.
  */
+/** An option's value, past the `=` a short one may be written with (`-R=o/r`). */
+function valueGiven(one: { name: string; value?: string }): string {
+	const value = one.value ?? "";
+	return one.name.startsWith("--") ? value : value.replace(/^=/, "");
+}
+
 export function reaches(
 	program: string,
 	listed: Reach,

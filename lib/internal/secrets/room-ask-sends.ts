@@ -125,17 +125,21 @@ const METHOD_BY: readonly string[] = ["--request", "-X", "--method"];
 const HEADER_BY: readonly string[] = ["--header", "-H"];
 
 /**
- * A header by which Google's calls take another method than the one
- * sent, on any line of what is given: a word of a room's command may
- * hold a line's end.
+ * A header's name, as curl and wget are given it: what stands before
+ * the first `:`, or before a `;` that gives it no value.
  */
-const OVERRIDES = /^\s*x-(?:http-)?method(?:-override)?\s*[:;]/im;
+const NAMED = /^\s*([^:;\s]+)\s*[:;]/;
 
-/** What curl reads from a file: a header, or data. */
-const FROM_A_FILE = /^\s*@/;
+/**
+ * A word of httpie's or xh's that gives a header: a name, then `:`
+ * with no `=` after it, or a `;` that ends the word. A word that
+ * holds `=` or `@` first, or `:=`, is a field of the body
+ * (`host:=1` is one named host; the second round on #2808).
+ */
+const HEADER_WORD = /^([^=:@;\\]+)(?::(?!=)|;$)/;
 
-/** A header that names the server asked, whatever the address says. */
-const NAMES_A_HOST = /^\s*host\s*[:;]/im;
+/** A header by which Google's calls take another method than the one sent. */
+const OVERRIDES = /^x-(?:http-)?method(?:-override)?$/i;
 
 /**
  * The names by which Google's calls take another method from the
@@ -159,7 +163,8 @@ const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");
 
 /**
  * The options whose value curl or wget sends as a header of its
- * own, or within one.
+ * own, or within one: curl writes `--user`'s name into the header
+ * `--aws-sigv4` signs with.
  */
 const SENT_AS_A_LINE: readonly string[] = [
 	"--header",
@@ -175,6 +180,8 @@ const SENT_AS_A_LINE: readonly string[] = [
 	"-r",
 	"--oauth2-bearer",
 	"--aws-sigv4",
+	"--user",
+	"-u",
 ];
 
 /** The options by which curl sends what `--get` puts in the address instead. */
@@ -185,6 +192,20 @@ const DATA: readonly string[] = [
 	"--data-binary",
 	"--data-urlencode",
 	"--data-ascii",
+];
+
+/**
+ * Those of them, and `--json`, that read a file named after an
+ * `@` and send what it holds as it stands. `--data-raw` takes
+ * the `@` for a letter, and `--data-urlencode` sends what a
+ * file holds as one value, which asks for nothing.
+ */
+const READS_A_FILE: readonly string[] = [
+	"--data",
+	"-d",
+	"--data-binary",
+	"--data-ascii",
+	"--json",
 ];
 
 /** The options by which curl sends more than a read, however else the call is written. */
@@ -208,24 +229,48 @@ const WGET_SENDS: readonly string[] = [
 	"--body-file",
 ];
 
-/** An option's value, past the `=` a short one may be written with (`-R=o/r`). */
-export function valueGiven(one: { name: string; value?: string }): string {
-	const value = one.value ?? "";
-	return one.name.startsWith("--") ? value : value.replace(/^=/, "");
+/** What a line's end is, wherever it stands in a word. */
+const LINE_END = /[\r\n]/;
+
+/** An option of a call's, as its words were read. */
+type Given = Call["given"][number];
+
+/**
+ * What curl or wget takes for an option's value: all of it, an `=`
+ * after a short option among it (`-X=PUT` names the method `=PUT`).
+ */
+function taken(given: Given): string {
+	return given.value ?? "";
 }
 
-/** Whether `data`, which `--get` puts in the address, may ask there for another method: by its words, or from a file. */
-function asksInData(data: string): boolean {
-	return FROM_A_FILE.test(data) || OVERRIDES_IN_DATA.test(unescaped(data));
+/** Whether curl is told to put its data in the address. */
+function inAddress(call: Call): boolean {
+	return call.given.some(
+		(given) => given.name === "--get" || given.name === "-G",
+	);
+}
+
+/** The options whose value `--get` puts in the address: curl's data, and `--json`'s (HBZALA's measure on #2808). */
+function putInAddress(call: Call): readonly Given[] {
+	return inAddress(call)
+		? call.given.filter(
+				(given) => DATA.includes(given.name) || given.name === "--json",
+			)
+		: [];
+}
+
+/** Whether `given`'s value is read from a file. */
+function fromAFile(given: Given): boolean {
+	return READS_A_FILE.includes(given.name) && taken(given).startsWith("@");
 }
 
 /**
  * An address as written, and as a program that reads it by the web's
- * rules sends it: xh takes every tab and line's end out and reads a
- * backslash for a slash (the round on #2808, F2).
+ * rules sends it: xh takes every tab out and reads a backslash for a
+ * slash (the round on #2808, F2).
  */
 function readings(address: string): string[] {
-	const web = address.replace(/[\t\n\r]/g, "").replaceAll("\\", "/");
+	const web = address.replaceAll("\t", "").replaceAll("\\", "/");
 	return web === address ? [address] : [address, web];
 }
 
@@ -260,6 +305,31 @@ function madeByCurl(
 		: undefined;
 }
 
+/** The headers httpie or xh is given by a word, each by its name in small letters. */
+function headerWords(
+	call: Call,
+	addresses: readonly string[],
+): { name: string; word: string }[] {
+	return call.words.flatMap((word) => {
+		const name = addresses.includes(word)
+			? undefined
+			: HEADER_WORD.exec(word)?.[1];
+		return name === undefined
+			? []
+			: [{ name: name.trim().toLowerCase(), word }];
+	});
+}
+
+/** The headers curl or wget is given by an option, each by its name in small letters. */
+function headersGiven(call: Call): { name: string; word: string }[] {
+	return call.given
+		.filter((given) => HEADER_BY.includes(given.name))
+		.map((given) => ({
+			name: (NAMED.exec(taken(given))?.[1] ?? "").toLowerCase(),
+			word: taken(given),
+		}));
+}
+
 /**
  * What in a fetching program's call asks the server for another
  * method than the one it sends, or nothing. Google's calls go by a
@@ -276,34 +346,27 @@ function asksAnother(
 ): string | undefined {
 	const address = addresses.find(asksInAddress);
 	if (address !== undefined) return asked("an address", address);
+	const headers = one ? headerWords(call, addresses) : headersGiven(call);
+	const header = headers.find((each) => OVERRIDES.test(each.name));
+	if (header !== undefined) return asked("a header", header.word);
 	if (one) {
 		const word = call.words.find(
 			(each) =>
-				!addresses.includes(each) &&
-				(OVERRIDES.test(each) || OVERRIDES_AS_A_WORD.test(unescaped(each))),
+				!addresses.includes(each) && OVERRIDES_AS_A_WORD.test(unescaped(each)),
 		);
 		return word === undefined ? undefined : asked("a word", word);
 	}
-	const header = call.given
-		.filter((given) => HEADER_BY.includes(given.name))
-		.map(valueGiven)
-		.find((value) => OVERRIDES.test(value));
-	if (header !== undefined) return asked("a header", header);
-	const inAddress = call.given.some(
-		(given) => given.name === "--get" || given.name === "-G",
+	const data = putInAddress(call);
+	const filed = data.find(fromAFile);
+	if (filed !== undefined) {
+		return `data for its address read from a file (${said(taken(filed))}), which may ask for another method than the one sent`;
+	}
+	const asking = data.find((given) =>
+		OVERRIDES_IN_DATA.test(unescaped(taken(given))),
 	);
-	const data = inAddress
-		? call.given
-				// curl puts `--json`'s value there too (HBZALA's
-				// measure on #2808).
-				.filter((given) => DATA.includes(given.name) || given.name === "--json")
-				.map(valueGiven)
-				.find(asksInData)
-		: undefined;
-	if (data === undefined) return undefined;
-	return FROM_A_FILE.test(data)
-		? `data for its address read from a file (${said(data)}), which may ask for another method than the one sent`
-		: asked("data for its address", data);
+	return asking === undefined
+		? undefined
+		: asked("data for its address", taken(asking));
 }
 
 /** What is said of `what` that asks for another method. */
@@ -316,9 +379,10 @@ function asked(what: string, written: string): string {
  * server is asked, or for what, or nothing: Google's front goes by a
  * Host header whatever host the address names (HBZALA's probe of
  * #2808); a header curl reads from a file may be that one or one that
- * asks for another method; and a line's end in a header's value, or
- * a method of more than a word, is sent as written, a line or a path
- * of its own that the command doesn't name (the round on #2808, F21).
+ * asks for another method; and a line's end in a header's value or
+ * in what `--get` puts in the address, or a method that is no plain
+ * word, is sent as written, a line or a path of its own that the
+ * command doesn't name (the round on #2808, F21).
  */
 function headerUnread(
 	one: boolean,
@@ -326,34 +390,35 @@ function headerUnread(
 	addresses: readonly string[],
 ): string | undefined {
 	if (one) {
-		const named = call.words.find(
-			(word) => !addresses.includes(word) && NAMES_A_HOST.test(word),
-		);
-		return named === undefined ? undefined : hostNamed(named);
+		const headers = headerWords(call, addresses);
+		const split = headers.find((each) => LINE_END.test(each.word));
+		if (split !== undefined) {
+			return `a line's end in a header (${said(split.word)}), which may be sent as a header the command doesn't name`;
+		}
+		const named = headers.find((each) => each.name === "host");
+		return named === undefined ? undefined : hostNamed(named.word);
 	}
 	const method = call.given
 		.filter((given) => METHOD_BY.includes(given.name))
-		.map(valueGiven)
+		.map(taken)
 		.find((value) => !/^[a-z]+$/i.test(value));
 	if (method !== undefined) {
-		return `a method that is more than a word (${said(method)}), so its address doesn't say what is asked`;
+		return `a method that is no plain word (${said(method)}), which is sent as written and may ask for more than its address says`;
 	}
-	const broken = call.given.find(
-		(given) =>
-			SENT_AS_A_LINE.includes(given.name) && /[\r\n]/.test(valueGiven(given)),
-	);
+	const broken = [
+		...call.given.filter((given) => SENT_AS_A_LINE.includes(given.name)),
+		...putInAddress(call),
+	].find((given) => LINE_END.test(taken(given)));
 	if (broken !== undefined) {
-		return `a line's end in what ${broken.name} takes (${said(valueGiven(broken))}), which is sent as a header the command doesn't name`;
+		return `a line's end in what ${broken.name} takes (${said(taken(broken))}), which is sent as a header the command doesn't name`;
 	}
-	const headers = call.given
-		.filter((given) => HEADER_BY.includes(given.name))
-		.map(valueGiven);
-	const named = headers.find((header) => NAMES_A_HOST.test(header));
-	if (named !== undefined) return hostNamed(named);
-	const filed = headers.find((header) => FROM_A_FILE.test(header));
+	const headers = headersGiven(call);
+	const named = headers.find((each) => each.name === "host");
+	if (named !== undefined) return hostNamed(named.word);
+	const filed = headers.find((each) => each.word.startsWith("@"));
 	return filed === undefined
 		? undefined
-		: `a header read from a file (${said(filed)}), which may name another server than its address or ask for another method`;
+		: `a header read from a file (${said(filed.word)}), which may name another server than its address or ask for another method`;
 }
 
 /** What is said of a Host header. */
@@ -373,15 +438,13 @@ function writes(program: string, one: boolean, call: Call): boolean {
 		const [first, second] = call.words;
 		return !(second !== undefined && READS.test(first ?? ""));
 	}
-	const wget = program === "wget";
-	const inAddress = call.given.some(
-		(one) => one.name === "--get" || one.name === "-G",
-	);
+	const sends = program === "wget" ? WGET_SENDS : CURL_SENDS;
+	const put = inAddress(call);
 	return call.given.some(
-		(one) =>
-			(wget ? WGET_SENDS : CURL_SENDS).includes(one.name) ||
-			(!inAddress && DATA.includes(one.name)) ||
-			(METHOD_BY.includes(one.name) && !READS.test(valueGiven(one))),
+		(given) =>
+			sends.includes(given.name) ||
+			(!put && DATA.includes(given.name)) ||
+			(METHOD_BY.includes(given.name) && !READS.test(taken(given))),
 	);
 }
 
@@ -398,8 +461,8 @@ function writes(program: string, one: boolean, call: Call): boolean {
  */
 function namesAbove(address: string): boolean {
 	return readings(address).some((one) => {
-		// Whatever follows the host, a line's end among it: curl sends
-		// an address that holds one.
+		// Whatever follows the host, a mark that ends a line among it
+		// (U+2028), which is no end of the address.
 		const parts = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(one);
 		const written = parts?.[1] ?? "";
 		const host = apiOf(written);
@@ -449,6 +512,10 @@ export function sendsUnread(
 	call: Call,
 	addresses: readonly string[],
 ): string | undefined {
+	const split = addresses.find((address) => LINE_END.test(address));
+	if (split !== undefined) {
+		return `its command gives ${program} a line's end in an address (${said(split)}), and what follows it may be sent as a line of its own, a header the command doesn't name; a room's ask writes an address on one line`;
+	}
 	const made = madeByCurl(program, call, addresses);
 	if (made !== undefined) {
 		return `its command gives curl a list or a range in an address (${said(made)}), which it makes into addresses the command doesn't show; a room's ask writes each address out, or has curl send one as written with --globoff`;

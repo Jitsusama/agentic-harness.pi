@@ -38,7 +38,6 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "-XPOST", FOLDER]],
 		[["curl", "--request", "DELETE", FOLDER]],
 		[["curl", "-X", "patch", FOLDER]],
-		[["curl", "-X=PUT", FOLDER]],
 		[["curl", "-d", "{}", FOLDER]],
 		[["curl", "-d{}", FOLDER]],
 		[["curl", FOLDER, "--data", "{}"]],
@@ -159,23 +158,14 @@ describe("what a room may have a fetching program send above the project", () =>
 				"X-HTTP-Method-Override:DELETE",
 				"--ignore-netrc",
 			],
-			"a word",
+			"a header",
 		],
-		[
-			[
-				"http",
-				"GET",
-				FOLDER,
-				"X-A:b\nX-HTTP-Method-Override:DELETE",
-				"--ignore-netrc",
-			],
-			"a word",
-		],
+		[["xh", "get", FOLDER, "x-http-method;", "--ignore-netrc"], "a header"],
 		[["http", "GET", FOLDER, "_method==delete", "--ignore-netrc"], "a word"],
 		[["xh", "get", FOLDER, "$httpMethod==DELETE", "--ignore-netrc"], "a word"],
 		[
 			["http", "POST", FOLDER, "X-HTTP-Method-Override:PUT", "--ignore-netrc"],
-			"a word",
+			"a header",
 		],
 	])(
 		"refuses %j, which asks for another method than the one it sends",
@@ -250,6 +240,42 @@ describe("what a room may have a fetching program send above the project", () =>
 		[["curl", "-T", "{a,b}.txt", "https://example.com/up/"]],
 	])("lets %j by, whose address is sent as written", (call) => {
 		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// A body's field of that name is no header, and a field that
+	// names no method asks for none.
+	it.each([
+		[
+			[
+				"http",
+				"POST",
+				`${RESOURCES}/projects/dev-x`,
+				"x-http-method:=1",
+				"--ignore-netrc",
+			],
+		],
+		[
+			[
+				"http",
+				"POST",
+				`${RESOURCES}/projects/dev-x`,
+				"note=_method==x",
+				"--ignore-netrc",
+			],
+		],
+		// curl reads no file for --data-raw, and sends what a file
+		// holds for --data-urlencode as one value.
+		[["curl", "-G", "--data-raw", "@x", `${RESOURCES}/folders`]],
+		[["curl", "-G", "--data-urlencode", "@q.txt", `${RESOURCES}/folders`]],
+	])("lets %j by, which gives no header and reads no file", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it("refuses --json's value read from a file for the address", () => {
+		const call = ["curl", "-G", "--json", "@q.json", FOLDER];
+		expect(notAsked(call)?.why).toBe(
+			"its command gives curl data for its address read from a file (@q.json), which may ask for another method than the one sent; a room's ask names its method where curl takes one, and asks for no other",
+		);
 	});
 
 	it("reads an address sent as written for what stands above", () => {
@@ -340,16 +366,13 @@ describe("what a room may have a fetching program send above the project", () =>
 		// organization named after it.
 		[`${RESOURCES}/projects?x=a/projects/y&parent=organizations/1`],
 		// As xh sends it, by the web's rules: a backslash for a
-		// slash, and no tab or line's end (the round on #2808, F2).
+		// slash, and no tab (the round on #2808, F2).
 		[`${RESOURCES}\\folders/9`],
-		[`${RESOURCES}/fol\nders/9`],
 		[`${RESOURCES}/fol\tders/9`],
 		["https://www.googleapis.com/upload\\admin/directory/v1/users/u"],
-		// An address that holds a line's end, which curl sends and
-		// the door lets by in a command's word; the two below it the
-		// door refuses first (room-ask.ts), and the reading stands
-		// without it.
-		[`${RESOURCES}/folders/5?x=\n`],
+		// A mark that ends a line is no end of the address. The door
+		// refuses an ask that holds one first (room-ask.ts), and the
+		// reading stands without it.
 		[`${RESOURCES}/folders/5?x=\u2028`],
 		[`${RESOURCES}/folders/5\u2029`],
 		["https://admin.googleapis.com/admin/directory/v1/groups\u2028"],
