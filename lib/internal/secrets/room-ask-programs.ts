@@ -31,6 +31,17 @@
  *   home as it found it.
  * - No option names a program to run at home, and no first word is
  *   one a program would look for a plugin by.
+ * - No option names the server or daemon a program speaks to, since
+ *   it would be sent the credential the program keeps for its own.
+ *
+ * A rule reads a word where the program reads it. A word after an
+ * option may be that option's value or the program's next word, and
+ * only the program knows which, so a call is read both ways and held
+ * by every reading: `kubectl -n get config view --raw` is `config
+ * view` in the namespace `get` (HBZALA's finding on #2758).
+ *
+ * What is still open, for the next change: each program's options
+ * are not yet a closed list, so an option no row names is let by.
  *
  * And no word names a path outside the ask's own folder: the room has
  * no files at home, so a path from the root, from a home folder or
@@ -49,6 +60,8 @@
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const SETS_UP = "would change how the program is set up at home";
 const RUNS = "would run a program at home that the command doesn't show";
+const SENDS =
+	"would send what the program keeps of Joel's to a place the room names";
 
 /** What a call may not be, where its words begin with `at`. */
 interface Held {
@@ -64,8 +77,17 @@ interface Held {
 	 * is its verb's can't be told.
 	 */
 	readonly anywhere?: boolean;
-	/** Options the call may not hold, by name or by how one starts. */
+	/**
+	 * Options the call may not hold: each by its name, by how one
+	 * starts where it ends in `*`, or by its name cut short.
+	 */
 	readonly without?: readonly string[];
+	/**
+	 * Letters no short option of the call may be, wherever one stands
+	 * among the letters written after a dash: which of them the program
+	 * takes for options and which for a value is its own to say.
+	 */
+	readonly withoutShort?: string;
 	/** Whether nothing may follow `--`. */
 	readonly endsAtDashes?: boolean;
 	readonly why: string;
@@ -86,6 +108,14 @@ const ANY: Listed = {};
  * after `run`, `exec` or `build` its words are a program's the image
  * holds. `login` and `logout` change what home's registries take.
  */
+/** The daemon an image tool speaks to: it is sent the registry's credential. */
+const NAMES_A_DAEMON: Held = {
+	at: [],
+	without: ["--host", "--url", "--connection", "--address"],
+	withoutShort: "H",
+	why: SENDS,
+};
+
 const REGISTRY: Listed = {
 	verbs: [
 		"pull",
@@ -103,20 +133,37 @@ const REGISTRY: Listed = {
 			only: ["pull", "push", "tag", "inspect", "ls", "list", "history"],
 			why: RUNS,
 		},
+		NAMES_A_DAEMON,
 	],
 };
 
+/** httpie and xh: a session kept at home holds what Joel signed in with. */
+const NO_SESSION: Listed = {
+	held: [{ at: [], without: ["--session*"], why: HANDS_BACK }],
+};
+
 const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
-	curl: ANY,
+	// curl says what `.netrc` holds for a host where it is told to
+	// show its headers.
+	curl: {
+		held: [
+			{
+				at: [],
+				without: ["--netrc*"],
+				withoutShort: "n",
+				why: HANDS_BACK,
+			},
+		],
+	},
 	wget: ANY,
-	xh: ANY,
-	http: ANY,
-	https: ANY,
+	xh: NO_SESSION,
+	http: NO_SESSION,
+	https: NO_SESSION,
 	// gh's own commands, so no alias or extension is run by a first
 	// word; `auth` prints Joel's token, `config` and `alias` write his
 	// settings, `repo` and `gist` hand words to git, `codespace` runs
-	// commands elsewhere. `pr checkout` and `pr create` run git or an
-	// editor.
+	// commands elsewhere. `pr checkout`, `pr create` and `issue
+	// develop` run git or an editor, and `--web` a browser.
 	gh: {
 		verbs: [
 			"api",
@@ -137,6 +184,8 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				anywhere: true,
 				why: RUNS,
 			},
+			{ at: ["issue"], not: ["develop"], anywhere: true, why: RUNS },
+			{ at: [], without: ["--web"], withoutShort: "w", why: RUNS },
 		],
 	},
 	gcloud: {
@@ -148,31 +197,47 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				not: ["set", "unset", "configurations"],
 				why: SETS_UP,
 			},
+			{ at: [], not: ["components", "init"], why: SETS_UP },
+			// Wherever gcloud takes them: `get-credentials` writes the
+			// kubeconfig for a cluster of any kind, `config-ssh` writes
+			// ssh's settings, and the options and the words past `--` are
+			// handed to the ssh or scp it runs (the round on #2758, C, D).
 			{
-				at: ["container", "clusters"],
-				not: ["get-credentials"],
+				at: [],
+				not: ["get-credentials", "config-ssh"],
+				anywhere: true,
 				why: SETS_UP,
 			},
-			{ at: [], not: ["components", "init"], why: SETS_UP },
 			{
-				at: ["compute", "ssh"],
-				without: ["--ssh-flag"],
+				at: [],
+				without: ["--ssh-flag", "--scp-flag"],
 				endsAtDashes: true,
 				why: RUNS,
 			},
-			{
-				at: ["compute", "scp"],
-				without: ["--scp-flag"],
-				endsAtDashes: true,
-				why: RUNS,
-			},
+			{ at: [], without: ["--log-http"], why: HANDS_BACK },
 		],
 	},
-	gsutil: { held: [{ at: [], not: ["config"], why: SETS_UP }] },
-	bq: { held: [{ at: [], not: ["init"], why: SETS_UP }] },
+	// `-D` prints the headers gsutil signs its calls with, and `-o`
+	// sets the host it sends them to.
+	gsutil: {
+		held: [
+			{ at: [], not: ["config"], why: SETS_UP },
+			{ at: [], withoutShort: "D", why: HANDS_BACK },
+			{ at: [], withoutShort: "o", why: SENDS },
+		],
+	},
+	bq: {
+		held: [
+			{ at: [], not: ["init"], why: SETS_UP },
+			{ at: [], without: ["--api", "--api_version"], why: SENDS },
+			{ at: [], without: ["--apilog"], why: HANDS_BACK },
+		],
+	},
 	// kubectl's own commands: any other first word is a plugin it looks
-	// for on the path. `edit` runs an editor, `proxy` opens Joel's
-	// access to whatever is on this machine.
+	// for on the path. `edit`, `--edit` and `edit-last-applied` run an
+	// editor, `proxy` opens Joel's access to whatever is on this
+	// machine, and `--flatten` prints a kubeconfig's secrets as `--raw`
+	// does.
 	kubectl: {
 		verbs: [
 			"get",
@@ -219,7 +284,10 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				only: ["view", "get-contexts", "current-context"],
 				why: SETS_UP,
 			},
-			{ at: ["config"], without: ["--raw"], why: HANDS_BACK },
+			{ at: ["config"], without: ["--raw", "--flatten"], why: HANDS_BACK },
+			{ at: [], without: ["--edit"], why: RUNS },
+			{ at: [], not: ["edit-last-applied"], anywhere: true, why: RUNS },
+			{ at: [], without: ["--server"], withoutShort: "s", why: SENDS },
 		],
 	},
 	// helm's own commands, less those that work on a folder's files:
@@ -247,7 +315,8 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 		],
 		held: [
 			{ at: ["repo"], only: ["list", "ls"], why: SETS_UP },
-			{ at: [], without: ["--post-renderer"], why: RUNS },
+			{ at: [], without: ["--post-renderer*"], why: RUNS },
+			{ at: [], without: ["--kube-apiserver"], why: SENDS },
 		],
 	},
 	crane: { held: [{ at: [], not: ["auth"], why: HANDS_BACK }] },
@@ -272,29 +341,92 @@ function said(word: string): string {
 	return word.length > SAID_MOST ? `${word.slice(0, SAID_MOST)}…` : word;
 }
 
+/** The most steps taken in reading a call's words every way. */
+const READ_MOST = 20_000;
+
 /**
- * A call's words that aren't options: those that start with no dash,
- * and every word past `--`. An option written apart from its value
- * leaves the value among them, which only ever refuses more.
+ * Every way the first `depth` words of a call that aren't options may
+ * be read, the one that takes no word for an option's value first; or
+ * nothing where there are more ways than are read. A word that starts
+ * with no dash after an option written with no `=` is read both as
+ * that option's value and as the call's next word, and every word past
+ * `--` is the call's.
  */
-function positionals(words: readonly string[]): string[] {
-	const dashes = words.indexOf("--");
-	const before = dashes === -1 ? words : words.slice(0, dashes);
-	return [
-		...before.filter((word) => !word.startsWith("-")),
-		...(dashes === -1 ? [] : words.slice(dashes + 1)),
-	];
+function readings(
+	words: readonly string[],
+	depth: number,
+): string[][] | undefined {
+	const found = new Map<string, string[]>();
+	const ahead: { at: number; path: string[] }[] = [{ at: 0, path: [] }];
+	for (let steps = 0; ahead.length > 0; steps += 1) {
+		if (steps > READ_MOST) return undefined;
+		const here = ahead.pop();
+		if (here === undefined) break;
+		const { at, path } = here;
+		const word = words[at];
+		if (path.length >= depth || word === undefined) {
+			found.set(JSON.stringify(path), path);
+		} else if (word === "--") {
+			const whole = [...path, ...words.slice(at + 1)].slice(0, depth);
+			found.set(JSON.stringify(whole), whole);
+		} else if (!word.startsWith("-")) {
+			ahead.push({ at: at + 1, path: [...path, word] });
+		} else {
+			const next = words[at + 1];
+			if (!word.includes("=") && next !== undefined && !next.startsWith("-")) {
+				ahead.push({ at: at + 2, path });
+			}
+			ahead.push({ at: at + 1, path });
+		}
+	}
+	return [...found.values()];
 }
 
-/** Why `words`, a call of `program`'s, breaks `held`, or nothing. */
+/** How many of a call's words the rules for `program` read. */
+function depthOf(program: string, listed: Listed): number {
+	const deepest = Math.max(
+		0,
+		...(listed.held ?? []).map((held) => held.at.length),
+	);
+	return deepest + (program === "gcloud" ? 2 : 1);
+}
+
+/** The words a call's rules begin at: past gcloud's release track. */
+function verbsOf(program: string, path: readonly string[]): readonly string[] {
+	return program === "gcloud" && TRACK.test(path[0] ?? "")
+		? path.slice(1)
+		: path;
+}
+
+/** An option's name as written: what stands before its `=`. */
+function nameOf(option: string): string {
+	return option.split("=")[0] ?? "";
+}
+
+/** Whether `name`, an option as written, is the one `held` names. */
+function isHeld(name: string, held: string): boolean {
+	const whole = held.endsWith("*") ? held.slice(0, -1) : held;
+	const cutShort =
+		name.startsWith("--") && name.length > 2 && whole.startsWith(name);
+	return held.endsWith("*")
+		? name.startsWith(whole) || cutShort
+		: name === whole || cutShort;
+}
+
+/** The letters a word writes after one dash, up to the first that is none. */
+const SHORT_OPTIONS = /^-([A-Za-z0-9#:]+)/;
+
+/**
+ * Why `words`, a call of `program`'s read as beginning with `path`,
+ * breaks `held`, or nothing.
+ */
 function breaks(
 	program: string,
 	held: Held,
+	path: readonly string[],
 	words: readonly string[],
 ): string | undefined {
-	const path = positionals(words);
-	const verbs =
-		program === "gcloud" && TRACK.test(path[0] ?? "") ? path.slice(1) : path;
+	const verbs = verbsOf(program, path);
 	if (!held.at.every((word, at) => verbs[at] === word)) return undefined;
 	const after = verbs.slice(held.at.length);
 	const next = after[0];
@@ -302,18 +434,27 @@ function breaks(
 	if (held.only && !(next !== undefined && held.only.includes(next))) {
 		return `its command has ${begins} run ${next === undefined ? "with no word after it" : said(next)}, where only ${held.only.join(", ")} may be asked of it, and any other ${held.why}`;
 	}
-	const refused = (held.anywhere ? after : after.slice(0, 1)).find((word) =>
+	const refused = (held.anywhere ? words : after.slice(0, 1)).find((word) =>
 		held.not?.includes(word),
 	);
 	if (refused !== undefined) {
 		return `its command has ${begins} run ${refused}, which ${held.why}`;
 	}
-	const option = words.find((word) => {
-		const name = word.split("=")[0] ?? "";
-		return held.without?.some((one) => name.startsWith(one));
-	});
+	const option = words.find(
+		(word) =>
+			word.startsWith("-") &&
+			held.without?.some((one) => isHeld(nameOf(word), one)),
+	);
 	if (option !== undefined) {
-		return `its command gives ${begins} ${said(option.split("=")[0] ?? "")}, which ${held.why}`;
+		return `its command gives ${begins} ${said(nameOf(option))}, which ${held.why}`;
+	}
+	for (const letter of held.withoutShort ?? "") {
+		const short = words.find((word) =>
+			SHORT_OPTIONS.exec(word)?.[1]?.includes(letter),
+		);
+		if (short !== undefined) {
+			return `its command gives ${begins} a word that may be read as -${letter} (${said(short)}), which ${held.why}; another option is written by its long name, or apart from its value`;
+		}
 	}
 	if (held.endsAtDashes && words.includes("--")) {
 		return `its command gives ${begins} words past --, which ${held.why}`;
@@ -322,20 +463,21 @@ function breaks(
 }
 
 /** `/dev/null` and `/dev/stdin`, where either is all a word or its value names. */
-const NOTHING_OF_HOMES = /(^|[=@]|^-[A-Za-z]+)\/dev\/(?:null|stdin)$/;
+const NOTHING_OF_HOMES = /(^|[=@]|^-[A-Za-z0-9#:]+)\/dev\/(?:null|stdin)$/;
 
 /**
  * How a word names a path outside the folder a command runs in: from
  * the root or a home folder, at the word's start, after `=` or `@`,
- * or after a short option written against it (`-o/etc/x`); after a
+ * or after short options written against it (`-o/etc/x`, `-4o/x`:
+ * until the round on #2758 only letters were read as such); after a
  * colon that begins no address (`dir:/x`, `pod:/x`); through a `..`
  * part; or as a `file:` address.
  */
 const OUTSIDE: readonly RegExp[] = [
-	/(?:^|[=@]|^-[A-Za-z]+)\//,
-	/(?:^|[=@]|^-[A-Za-z]+)~[A-Za-z0-9._-]*(?:\/|$)/,
+	/(?:^|[=@]|^-[A-Za-z0-9#:]+)\//,
+	/(?:^|[=@]|^-[A-Za-z0-9#:]+)~[A-Za-z0-9._-]*(?:\/|$)/,
 	/:\/(?!\/)/,
-	/(?:^|[/=@:]|^-[A-Za-z]+)\.\.(?:\/|$)/,
+	/(?:^|[/=@:]|^-[A-Za-z0-9#:]+)\.\.(?:\/|$)/,
 	/(?:^|[^A-Za-z])file:/i,
 ];
 
@@ -354,6 +496,10 @@ export interface NotAsked {
 	 */
 	readonly unlisted?: string;
 }
+
+/** What a refusal says where a word after an option was read two ways. */
+const APART =
+	"a word after an option is read both as its value and as the program's next word, so a value is written against its option (--namespace=x)";
 
 /** A program's name as one is written: no path, no option, nothing to show oddly. */
 const NAMES_A_PROGRAM = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
@@ -380,15 +526,32 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			...(NAMES_A_PROGRAM.test(program) ? { unlisted: program } : {}),
 		};
 	}
-	const verb = positionals(words)[0];
-	if (listed.verbs && !(verb !== undefined && listed.verbs.includes(verb))) {
+	const ways =
+		listed.verbs || listed.held
+			? readings(words, depthOf(program, listed))
+			: [[]];
+	if (ways === undefined) {
 		return {
-			why: `its command has ${program} run ${verb === undefined ? "with no word after it" : said(verb)}, which isn't among what a room may ask of ${program} (${listed.verbs.join(", ")})`,
+			why: `its command writes more options apart from their values than are read; ${APART}`,
 		};
 	}
-	for (const held of listed.held ?? []) {
-		const why = breaks(program, held, words);
-		if (why !== undefined) return { why };
+	// More ways than one: a refusal of a word that may not be the one
+	// the room meant says how to write the one it did.
+	const apart = ways.length > 1 ? `; ${APART}` : "";
+	const [asWritten] = ways;
+	for (const path of ways) {
+		const verb = path[0];
+		if (listed.verbs && !(verb !== undefined && listed.verbs.includes(verb))) {
+			return {
+				why: `its command has ${program} run ${verb === undefined ? "with no word after it" : said(verb)}, which isn't among what a room may ask of ${program} (${listed.verbs.join(", ")})${apart}`,
+			};
+		}
+		for (const held of listed.held ?? []) {
+			const why = breaks(program, held, path, words);
+			if (why !== undefined) {
+				return { why: path === asWritten ? why : `${why}${apart}` };
+			}
+		}
 	}
 	const outside = words.find(namesOutside);
 	if (outside !== undefined) {

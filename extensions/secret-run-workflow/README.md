@@ -122,12 +122,20 @@ a word into a call (git's alias, tmux, make, `timeout`), so the door
 opens for what is known and not for what no rule has caught yet.
 Of a listed program a room asks nothing that hands a credential of
 Joel's back (`gcloud auth print-access-token`, `kubectl config view
---raw`, `gh auth`), changes how it is set up at home (`gcloud config
-set`, `get-credentials`, a `login`, `helm repo add`) or runs a
-program the command doesn't show (`helm --post-renderer`, `gcloud
-compute ssh --ssh-flag`, `gh pr checkout`, a first word of gh's,
-kubectl's or helm's that isn't its own, which would run an extension
-or a plugin). No word names a path outside the ask's own folder, where
+--raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D`, an
+httpie `--session`), changes how it is set up at home (`gcloud config
+set`, `get-credentials`, a `login`, `helm repo add`), runs a
+program the command doesn't show (`helm --post-renderer`, gcloud's
+`--ssh-flag` and words past `--`, `gh pr checkout`, `--web`, a first
+word of gh's, kubectl's or helm's that isn't its own, which would run
+an extension or a plugin) or names the server it speaks to, which
+would be sent what it keeps of Joel's (`kubectl --server`, `docker
+--host`). A word after an option may be its value or the program's
+next word, so a call is read both ways and held by each: `kubectl -n
+get config view --raw` is refused, and a value is written against its
+option. An option no row names is still let by; a closed list of each
+program's options is the next change.
+No word names a path outside the ask's own folder, where
 the room has no files: from the root or a home folder, through `..`,
 or as a `file:` address, `/dev/null` and `/dev/stdin` let by. So
 `gh api` takes `repos/o/r`, with no `/` before it.
