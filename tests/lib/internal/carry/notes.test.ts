@@ -165,6 +165,64 @@ describe("a quest's carried notes", () => {
 		]);
 	});
 
+	// #2632's round, A: the carry read the rule alone, so a fact the store
+	// had marked held left once the rule no longer held it.
+	it("stay home once held, though this machine no longer holds the credential they gave", async () => {
+		const value = `pk${"7hK".repeat(8)}`;
+		vi.stubEnv("NOTES_TEST_TOKEN", value);
+		const scope = { kind: "quest", id: QUEST } as const;
+		await leaving.retain({ scope, text: "the gate is host-gate.sh" });
+		await leaving.retain({ scope, text: `the proxy answers to ${value}` });
+		await notesOf(leaving, QUEST, keepingHolds().judging);
+		vi.unstubAllEnvs();
+		const { judging, holds } = keepingHolds();
+
+		const notes = await notesOf(leaving, QUEST, judging);
+
+		expect(notes.map((note) => note.text)).toEqual([
+			"the gate is host-gate.sh",
+		]);
+		expect(holds).toEqual([]);
+	});
+
+	it("stay home once held, whatever their words are amended to", async () => {
+		const scope = { kind: "quest", id: QUEST } as const;
+		const held = await leaving.retain({
+			scope,
+			text: "the shop in support case #881234 was charged twice",
+		});
+		await notesOf(leaving, QUEST, keepingHolds().judging);
+		await leaving.edit(held.id, { text: "a shop was charged twice" });
+
+		const notes = await notesOf(leaving, QUEST, keepingHolds().judging);
+
+		expect(notes).toEqual([]);
+	});
+
+	it("stay home once the quest's shared notes marked them held", async () => {
+		const scope = { kind: "quest", id: QUEST } as const;
+		const kept = await leaving.retain({ scope, text: "the gate is green" });
+		const held = await leaving.retain({ scope, text: "held by another look" });
+		await leaving.hold([{ id: held.id, reason: "credential" }]);
+
+		const notes = await notesOf(leaving, QUEST, keepingHolds().judging);
+
+		expect(notes.map((note) => note.text)).toEqual([kept.text]);
+	});
+
+	it("mark each fact the carry holds, so the quest's shared notes hold it too", async () => {
+		const scope = { kind: "quest", id: QUEST } as const;
+		await leaving.retain({ scope, text: "the gate is host-gate.sh" });
+		const held = await leaving.retain({
+			scope,
+			text: "the shop in support case #881234 was charged twice",
+		});
+
+		await notesOf(leaving, QUEST, keepingHolds().judging);
+
+		expect(await leaving.held(scope)).toEqual([held.id]);
+	});
+
 	// Council 000185, D: a hold keeps the origin's tool and call, never
 	// what else a sender put beside them.
 	it("tell a hold by its origin's tool and call alone", async () => {
