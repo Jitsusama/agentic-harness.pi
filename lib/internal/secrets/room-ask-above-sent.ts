@@ -175,6 +175,29 @@ export function namesAbove(address: string): boolean {
 }
 
 /**
+ * Whether `address` is one of Google's calls by its RPC name: a path
+ * that holds `$rpc`, or that is a service and a method and no more
+ * (`google.cloud.resourcemanager.v3.Folders/DeleteFolder`). Such a
+ * call names what it changes in its body alone, so its address says
+ * nothing of where it stands (lib/core/internal/guardian's
+ * cloud-request-path.ts refuses it for the same; the second round on
+ * #2817). Read as the server reads it, each `%XX` as its letter.
+ */
+export function byRpcName(address: string): boolean {
+	return asSent(address).some((one) => {
+		const call = googlesCall(one);
+		if (call === undefined) return false;
+		const path = unescaped(call.rest).replace(/[?#].*$/s, "");
+		const parts = flattened(path).split("/").filter(Boolean);
+		const [first = "", second = ""] = parts;
+		return (
+			parts.some((part) => part.toLowerCase() === "$rpc") ||
+			(parts.length === 2 && first.includes(".") && /^[A-Z]/.test(second))
+		);
+	});
+}
+
+/**
  * Whether `address` names what stands over every project once `data`
  * is put in it: after a `?`, or after an `&` where it holds one
  * (measured on curl 8.23 and httpie 3.2.4, which join it so).

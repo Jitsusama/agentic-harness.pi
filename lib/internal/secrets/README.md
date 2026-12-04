@@ -63,13 +63,15 @@ scrubber, the stored results and the secret-run tool.
   beyond what its command says: a `Host` header or a header from a
   file, a line's end in a header or an address, a tab in an address
   or a space at its end, a method that is no plain word or one asked
-  for beside the one sent, addresses curl makes of a file's name or
+  for beside the one sent, a letter of an address written by its
+  number, addresses curl makes of a file's name or
   of a list or a range, and a write to Google's own call for what
   stands over every project, named in its address or in what the
   program puts there.
 - **`room-ask-above-sent.ts`**: which addresses of Google's calls
   name what stands over every project, as a program sends them and
-  the server reads them.
+  the server reads them, and which name a call by its RPC name and
+  so say nothing of what it changes.
 - **`room-ask-host.ts`**: the host an address names, and whether it
   is one of a list.
 - **`room-ask-unlisted.ts`**: the count, kept at home by name, of

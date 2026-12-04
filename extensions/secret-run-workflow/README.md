@@ -196,7 +196,8 @@ thing aside; what a program puts in the address is read as part of
 it, curl's `--get` data and a `name==value` word of httpie's or xh's,
 and such a write is refused where that is read from a file and what
 follows the address's path is read at all; what the body of such a
-call names is not read) or names
+call names is not read, so a write to one of Google's calls by its
+RPC name, which names all it changes there, is refused) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
@@ -238,7 +239,10 @@ password is never sent as written. curl is given no list or range
 in an address (`{a,b}`, `[1-3]`), of which it makes addresses the command doesn't show,
 unless `--globoff` has it send the word as written, and sends no
 file with `-T` to an address with no name at its end, to which it
-may add the file's. kubectl's `-f`, helm's chart and `--repo`, and
+may add the file's. No letter, digit or `-._~` of an address is
+written by its number (`prod%2Dproject`), which a server reads as
+the letter, so each name in it is the one the production check and
+Joel read. kubectl's `-f`, helm's chart and `--repo`, and
 `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm

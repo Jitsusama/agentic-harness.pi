@@ -12,7 +12,10 @@
  * `//` as one, a front's host as the service it fronts, and by the
  * web's rules as well as curl's. It is read as written: curl is
  * given no list or range to make addresses of, no file's name to
- * add to one, and no program a tab to take out of one.
+ * add to one, and no program a tab to take out of one. And no
+ * letter, digit or `-._~` of one is written by its number, so each
+ * name in it is the one every other reading of the command finds,
+ * the production check's among them.
  *
  * What a program puts in an address is part of it, and is read so:
  * curl's `--get` data, and a `name==value` word of httpie's or xh's.
@@ -21,13 +24,15 @@
  * the file is not the command's to show.
  *
  * What this doesn't see, said plainly: what a body names, a batch's
- * parts among it; what a file sent as a body holds; and Google's
+ * parts among it, which is why a write to one of Google's calls by
+ * its RPC name, all of it in the body, is refused; what a file sent as a body holds; and Google's
  * hosts for licences, resellers and Chrome, whose writes are an
  * organization's too.
  */
 
 import {
 	asSent,
+	byRpcName,
 	mayNameAboveBy,
 	namesAbove,
 	namesAboveWith,
@@ -169,6 +174,19 @@ const WGET_SENDS: readonly string[] = [
 	"--body-data",
 	"--body-file",
 ];
+
+/**
+ * A letter, a digit or one of `-._~` written by its number. No
+ * address needs one escaped; the server reads it as the letter, and
+ * httpie and wget send the letter itself (measured on curl 8.23,
+ * wget 1.25.0, httpie 3.2.4 and xh 0.26.3: `projects/prod%2Dproject`
+ * reached the server as written from curl and xh, and as
+ * `projects/prod-project` from the other two). So a name written
+ * with one is a name that no reading of the command's words finds,
+ * a production project's among them, and Joel is shown a name he
+ * may not know (the second round on #2817).
+ */
+const BY_NUMBER = /%(?:2[de]|3\d|4[1-9a-f]|5[\daf]|6[1-9a-f]|7[\dae])/i;
 
 /** What a line's end is, wherever it stands in a word. */
 const LINE_END = /[\r\n]/;
@@ -626,11 +644,53 @@ export function sendsUnread(
 	if (asks !== undefined) {
 		return `its command gives ${program} ${asks}; a room's ask names its method where ${program} takes one, and asks for no other`;
 	}
-	// A write to Google's own call for an organization, a folder or a
-	// billing account holds every project and names none: the grant
-	// gcloud is refused, made by its address. What a body names is
-	// not read: a call that makes a project under an organization
-	// names it there.
+	return (
+		writesAbove(program, one, call, addresses) ??
+		byNumber(program, one, call, addresses)
+	);
+}
+
+/**
+ * Why `program` is given a letter by its number, or nothing: in an
+ * address, or in data curl's `--get` puts there as written, which
+ * is all of it but what `--data-urlencode` takes after its `=`.
+ */
+function byNumber(
+	program: string,
+	one: boolean,
+	call: Call,
+	addresses: readonly string[],
+): string | undefined {
+	const address = addresses.find((written) => BY_NUMBER.test(written));
+	const raw = (given: Given): string =>
+		given.name === "--data-urlencode"
+			? taken(given).replace(/=.*$/s, "")
+			: taken(given);
+	const data =
+		address === undefined && !one
+			? putInAddress(call).find((given) => BY_NUMBER.test(raw(given)))
+			: undefined;
+	const held = address ?? (data === undefined ? undefined : taken(data));
+	if (held === undefined) return undefined;
+	const where = address === undefined ? "data for its address" : "an address";
+	return `its command gives ${program} a letter written by its number (${BY_NUMBER.exec(held)?.[0]}) in ${where} (${said(held)}), which a server reads as the letter, so a name there is not the one the command shows; a room's ask writes the letters and digits of an address as they are, and its - . _ and ~`;
+}
+
+/**
+ * Why a write of `program`'s is one to what stands over every
+ * project, or nothing. A write to Google's own call for an
+ * organization, a folder or a billing account holds every project
+ * and names none: the grant gcloud is refused, made by its address.
+ * What a body names is not read: a call that makes a project under
+ * an organization names it there. So a call by its RPC name, which
+ * names all it changes in its body, is refused as one that may.
+ */
+function writesAbove(
+	program: string,
+	one: boolean,
+	call: Call,
+	addresses: readonly string[],
+): string | undefined {
 	if (!writes(program, one, call)) return undefined;
 	// Under curl's `--get` the data is no body, so what makes the
 	// call a write is its method, a form or an upload, and the way
@@ -644,6 +704,10 @@ export function sendsUnread(
 	const above = addresses.find(namesAbove);
 	if (above !== undefined) {
 		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; ${read}`;
+	}
+	const rpc = addresses.find(byRpcName);
+	if (rpc !== undefined) {
+		return `its command has ${program} send more than a read to one of Google's calls by its RPC name (${said(rpc)}), which names what it changes only in a body nothing here reads, what stands over every project perhaps; a room's ask writes to Google's calls by their REST paths`;
 	}
 	// What a program puts in an address is part of it: the same
 	// call with it written after the `?` is refused. A file's
