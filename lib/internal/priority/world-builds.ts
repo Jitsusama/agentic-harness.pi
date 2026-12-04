@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { MOST_SHELLS_DEEP, programsRun, shellBodies } from "./queue.ts";
-import { markedRunSteps, throughSubshells } from "./steps.ts";
+import { markedRunSteps, type RunStep, throughSubshells } from "./steps.ts";
 import { OPENING, WORLD_FOLDER } from "./world-git-walks.ts";
 import type { Where } from "./world-walk.ts";
 
@@ -92,7 +92,7 @@ function worldBuildWithin(
 	// moves it, so a build after a `cd` out of World is left alone and one
 	// after a `cd` into it is not, wherever the session stands.
 	// A subshell's cd moves only the steps within it.
-	const found = throughSubshells(
+	const found = throughSubshells<RunStep, string, WorldBuild | undefined>(
 		markedRunSteps(command),
 		where.cwd ?? where.home,
 		({ step }, here) => {
