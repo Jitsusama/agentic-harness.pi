@@ -79,7 +79,10 @@ describe("presences", () => {
 		);
 
 		expect(presences.of("s-1")?.hosted?.view).toEqual(view);
-		expect(presences.of("s-2")?.hosted).toBeUndefined();
+		expect(presences.of("s-2")?.hosted).toEqual({
+			host: "work-attended",
+			conversation: "s-2",
+		});
 	});
 
 	it("keep when a hosted conversation opened, only when it is a time", () => {
@@ -103,7 +106,70 @@ describe("presences", () => {
 		);
 
 		expect(presences.of("s-1")?.hosted?.openedAt).toBe(1_796_393_000_000);
-		expect(presences.of("s-2")?.hosted).toBeUndefined();
+		expect(presences.of("s-2")?.hosted).toEqual({
+			host: "work-attended",
+			conversation: "s-2",
+		});
+	});
+
+	// An ending signals the host's conversation only while hosted is kept;
+	// without it the owner is the shared host's process, every
+	// conversation in it.
+	it("keep a hosted conversation whose opening time will not read", () => {
+		const presences = createPresences(root);
+		for (const [session, openedAt] of [
+			["s-1", null],
+			["s-2", "1e999"],
+			["s-3", { at: 1 }],
+		] as const) {
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					...presence({ session }),
+					hosted: { host: "work-attended", conversation: session, openedAt },
+				}),
+				"utf8",
+			);
+		}
+		writeFileSync(
+			join(root, "s-4.json"),
+			JSON.stringify({
+				...presence({ session: "s-4" }),
+				hosted: {
+					host: "work-attended",
+					conversation: "s-4",
+					openedAt: "TOO-FAR",
+				},
+				// JSON reads 1e999 as Infinity, which no stringify writes.
+			}).replace('"TOO-FAR"', "1e999"),
+			"utf8",
+		);
+
+		for (const session of ["s-1", "s-2", "s-3", "s-4"]) {
+			expect(presences.of(session)?.hosted, session).toEqual({
+				host: "work-attended",
+				conversation: session,
+			});
+		}
+	});
+
+	it("name no hosted conversation without its host and its conversation", () => {
+		const presences = createPresences(root);
+		for (const [session, hosted] of [
+			["s-1", { host: "", conversation: "s-1", openedAt: 1 }],
+			["s-2", { host: "work-attended", openedAt: 1 }],
+			["s-3", "work-attended"],
+		] as const) {
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({ ...presence({ session }), hosted }),
+				"utf8",
+			);
+		}
+
+		for (const session of ["s-1", "s-2", "s-3"]) {
+			expect(presences.of(session)?.hosted, session).toBeUndefined();
+		}
 	});
 
 	// As a mycelium node writes a session that runs on another machine.

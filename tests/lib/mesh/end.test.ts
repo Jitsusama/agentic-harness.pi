@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { endTarget, selfEndTarget } from "../../../lib/mesh/end.ts";
+import { createPresences } from "../../../lib/mesh/presence.ts";
 
 const owner = { pid: 4242, startedAt: 1, startTicks: 99 };
 const builder = {
@@ -53,6 +57,45 @@ describe("ending a session by address", () => {
 		expect(refusal("AWAYSS", "ORCHST")).toMatch(/runs on a-mac/);
 		expect(refusal("NOBODY", "ORCHST")).toMatch(/no session/);
 		expect(refusal("ORCHST", "ORCHST")).toMatch(/this session/);
+	});
+
+	// Read back from disk, a hosted part with an unreadable extra once
+	// went missing, and the ending then signalled the whole shared host.
+	it("names the conversation in a host, whatever extra its presence carries", () => {
+		const root = mkdtempSync(join(tmpdir(), "mesh-end-"));
+		try {
+			writeFileSync(
+				join(root, "builder-session.json"),
+				JSON.stringify({
+					...builder,
+					groups: [],
+					startedAt: "2026-12-04T14:00:00Z",
+					heartbeat: "2026-12-04T14:00:00Z",
+					hosted: {
+						host: "work-background",
+						conversation: "builder-session",
+						openedAt: null,
+						view: [],
+					},
+				}),
+				"utf8",
+			);
+			const read = createPresences(root).all();
+
+			expect(
+				endTarget("ORCHST", "orchestrator-session", "BUILDR", read),
+			).toEqual({
+				address: "BUILDR",
+				session: "builder-session",
+				owner: {
+					...owner,
+					host: "work-background",
+					session: "builder-session",
+				},
+			});
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
 
