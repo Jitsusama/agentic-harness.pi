@@ -139,48 +139,6 @@ describe("how a room writes a fetching program's address", () => {
 		);
 	});
 
-	// curl and wget take the word after a valued option for its
-	// value whatever it is, and each sent the DELETE (measured); the
-	// guard reads the value as an option and the call as a read.
-	it.each([
-		[["curl", "-X", "DELETE"], "--output-dir", "-XGET"],
-		[["curl", "-X", "DELETE"], "--output-dir", "%2DXGET"],
-		[["curl", "-d", "{}"], "--output-dir", "-G"],
-		[["curl", "-d", "{}"], "--max-redirs", "--get"],
-		[
-			["wget", "--no-netrc", "--max-redirect=0"],
-			"--user-agent",
-			"--method=GET",
-		],
-	])(
-		"refuses %j a value of %s that reads as an option",
-		(call, option, value) => {
-			const program = call[0] ?? "";
-			const whole = [...call, option, value, "https://example.com/x"];
-			expect(notAsked(whole)?.why).toBe(
-				`its command gives ${program} a value that reads as an option (${value}) for ${option}, which another reading of the command may take for one and so read a write as a read; a room's ask gives an option no value that starts with a dash and a letter`,
-			);
-		},
-	);
-
-	it("refuses unseen a write to production the guard reads as a read", () => {
-		const address = `${COMPUTE}/projects/prod-project/zones/z/instances/i`;
-		const call = ["curl", "-X", "DELETE", "--output-dir", "-XGET", address];
-		expect(reachesProduction(call, JUDGED)).toBeUndefined();
-		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toContain(
-			"a value that reads as an option (-XGET) for --output-dir",
-		);
-	});
-
-	it.each([
-		[["curl", "-o", "-", "https://example.com/x"]],
-		[["curl", "--range", "-500", "https://example.com/x"]],
-		[["curl", "-d", "-x", "https://example.com/x"]],
-		[["curl", "--json", "--x", "https://example.com/x"]],
-	])("lets %j by, whose value is no option", (call) => {
-		expect(notAsked(call)).toBeUndefined();
-	});
-
 	// wget reads an address's escapes once before it sends where its
 	// locale is no UTF-8: `a%252Db` was sent as `a%2Db` under
 	// LC_ALL=C (measured on wget 1.25.0), which the server reads as
@@ -192,6 +150,27 @@ describe("how a room writes a fetching program's address", () => {
 			`its command gives wget an escape written by its own numbers (%252D) in an address (${address}), which wget may read once before it sends, so the server reads a letter the command doesn't show; a room's ask has wget send no escape of an escape`,
 		);
 	});
+
+	it.each([
+		["https://example.com/a%252db", "%252d"],
+		["https://example.com/a%2525", "%2525"],
+	])(
+		"refuses wget %s, an escape of an escape in either case",
+		(address, piece) => {
+			const call = ["wget", "--no-netrc", "--max-redirect=0", address];
+			expect(notAsked(call)?.why).toContain(
+				`an escape written by its own numbers (${piece})`,
+			);
+		},
+	);
+
+	it.each([["https://example.com/100%25"], ["https://example.com/a%25zz"]])(
+		"lets wget %s by, a percent sign and no escape after it",
+		(address) => {
+			const call = ["wget", "--no-netrc", "--max-redirect=0", address];
+			expect(notAsked(call)).toBeUndefined();
+		},
+	);
 
 	it("refuses a production project written past an escape and a capital", () => {
 		const address = `${COMPUTE}/projects%2FProd-Project/zones`;

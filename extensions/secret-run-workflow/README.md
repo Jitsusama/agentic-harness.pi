@@ -252,10 +252,13 @@ no escape of an escape (`%252D`), which it may read once before it
 sends. The production check reads the words of the command's call
 as a server does as well, so a production project is found right
 after an escape an address does need (`projects%2Fprod-project`).
-And no option of a fetching program's is given a value that starts
-with a dash and a letter, curl's data aside: the program takes it
-for the value and the production check for an option, so a write
-read as a read (`--output-dir -XGET`). kubectl's `-f`, helm's chart and `--repo`, and
+And whether a fetching program's call that names one is more than
+a read is told by this list's own reading of its options, which is
+the program's: the production guard's reads `-4XDELETE` as no
+option, the first of two methods, and a value after an option it
+doesn't know as an option (`--output-dir -XGET`). httpie and xh
+send a POST where anything is sent, so a read of production is
+written with its `GET`. kubectl's `-f`, helm's chart and `--repo`, and
 `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm

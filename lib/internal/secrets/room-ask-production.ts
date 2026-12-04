@@ -46,6 +46,7 @@ import {
 	cloudCallReads,
 	cloudCallsFound,
 	judgeProductionCloud,
+	namedProjects,
 	type ProductionProject,
 	takesNoValue,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
@@ -61,6 +62,7 @@ import {
 	shellUnread,
 	standsAlone,
 } from "./room-ask-plain.ts";
+import { fetched } from "./room-ask-programs.ts";
 
 /** The most namings of a production project one command is tried for. */
 const MOST_NAMINGS = 32;
@@ -544,6 +546,40 @@ function changesProduction(
 }
 
 /**
+ * Why a fetching program's call that names a production project is
+ * more than a read of it, or nothing. The guard reads a method from
+ * the words by rules of its own, which differ from the program's
+ * (`methodSent`, room-ask-sends.ts, says where), so it is asked of
+ * the call as this list reads it: the method sent, a body where one
+ * is implied, and the addresses, with the projects the command
+ * names as written and as a server reads it. So a read by a POST is
+ * still a read, by the guard's own list of them. httpie and xh
+ * written no method send a POST where anything is sent, a piped
+ * input among it, so a read of production is written with its GET.
+ */
+function sentToProduction(
+	argv: readonly string[],
+	read: readonly string[],
+	judged: CloudJudgement,
+	given: string,
+): string | undefined {
+	const sent = fetched(oneCall(argv, given));
+	if (sent === undefined) return undefined;
+	const named = [
+		...namedProjects(commandOf(argv), judged.projects),
+		...namedProjects(commandOf(read), judged.projects),
+	];
+	if (named.length === 0) return undefined;
+	const { program, method, addresses } = sent;
+	if (method === undefined) {
+		return `its command has ${program} name a production project and writes no GET or HEAD before its address, where ${program} sends a POST if anything is sent`;
+	}
+	const body = method === "POST" ? ["-d", "x"] : [];
+	const asSent = commandOf(["curl", "-X", method, ...body, ...addresses]);
+	return judgeProductionCloud(asSent, judged, named) ? CHANGES : undefined;
+}
+
+/**
  * What is said ahead of the list's own words (room-ask-programs.ts)
  * of a command the list refuses, or nothing where the list's words
  * are the ones to say. A change to production the guard itself finds
@@ -614,6 +650,8 @@ export function reachesProduction(
 	}
 	// A change the guard finds is said as one, whatever else is unread.
 	if (changesProduction(argv, judged, given)) return CHANGES;
+	const sent = sentToProduction(argv, read, judged, given);
+	if (sent !== undefined) return sent;
 	// So is one to what stands over every project, which names none
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account

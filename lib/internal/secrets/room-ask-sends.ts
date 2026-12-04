@@ -162,21 +162,6 @@ const BY_NUMBER = /%(?:2[de]|3\d|4[1-9a-f]|5[\daf]|6[1-9a-f]|7[\dae])/i;
  */
 const TWICE_BY_NUMBER = /%25[0-9a-f]{2}/i;
 
-/**
- * A value that reads as an option: a dash, then a letter or a dash.
- * curl and wget take the word after an option that holds a value
- * for that value whatever it is (measured on curl 8.23 and wget
- * 1.25.0: `--output-dir -XGET -X DELETE` and `--user-agent
- * --method=GET --method=DELETE` each sent a DELETE), and the
- * production guard, which knows fewer of their options, reads it as
- * an option and the call as a read (the second round on #2820).
- * `-` alone and a number below zero are values, and so is all of
- * what curl is given as data, which the guard reads as curl does;
- * `--proto` is held to one value by a rule of its own
- * (room-ask-reaches.ts).
- */
-const AS_AN_OPTION = /^-[a-z-]/i;
-
 /** What a line's end is, wherever it stands in a word. */
 const LINE_END = /[\r\n]/;
 
@@ -380,6 +365,44 @@ function writes(program: string, one: boolean, call: Call): boolean {
 }
 
 /**
+ * The method a fetching program's call sends, by this list's own
+ * reading of its options, or nothing where httpie or xh is written
+ * none and chooses by what it is sent. A method that is no read
+ * counts wherever it is written, since a program goes by the last
+ * of two; a read written with none is a read whatever is sent with
+ * it; and with none written curl and wget send a POST with a body
+ * or a form, and curl a PUT with an upload. The production check
+ * goes by this for a fetching program, and not by the guard's own
+ * reading of the words, which reads `-4XDELETE` as no option, the
+ * first of two methods, a form beside `--get` as a GET, and a word
+ * of httpie's with a space in its name as no body (the third round
+ * on #2820).
+ */
+export function methodSent(
+	program: string,
+	one: boolean,
+	call: Call,
+): string | undefined {
+	if (one) {
+		const [first = "", second] = call.words;
+		return second !== undefined && /^[a-z]+$/i.test(first)
+			? first.toUpperCase()
+			: undefined;
+	}
+	const said = call.given
+		.filter((given) => METHOD_BY.includes(given.name))
+		.map(taken);
+	const more = said.find((method) => !READS.test(method));
+	if (more !== undefined) return more.toUpperCase();
+	if (said.length > 0 || !writes(program, one, call)) return "GET";
+	return call.given.some(
+		(given) => given.name === "-T" || given.name === "--upload-file",
+	)
+		? "PUT"
+		: "POST";
+}
+
+/**
  * Why what `program` sends is more than its command says, or
  * nothing: for curl and wget, and where `one` word is the address,
  * for httpie and xh.
@@ -415,19 +438,6 @@ export function sendsUnread(
 	const named = namedOverALine(program, addresses);
 	if (named !== undefined) {
 		return `its command gives wget a line's end in the name before an address's host (${said(named)}), which wget sends as written where a server asks it to sign in by a digest, a header the command doesn't name; a room's ask names its server in the address and its headers in the command`;
-	}
-	const optioned = call.given.find(
-		(given) =>
-			!(
-				program === "curl" &&
-				[...DATA, "--json", "--proto"].includes(given.name)
-			) &&
-			[taken(given), unescaped(taken(given))].some((value) =>
-				AS_AN_OPTION.test(value),
-			),
-	);
-	if (optioned !== undefined) {
-		return `its command gives ${program} a value that reads as an option (${said(taken(optioned))}) for ${optioned.name}, which another reading of the command may take for one and so read a write as a read; a room's ask gives an option no value that starts with a dash and a letter`;
 	}
 	const header = headerUnread(one, call, addresses);
 	if (header !== undefined) {
