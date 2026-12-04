@@ -171,10 +171,15 @@ over every project and so names none for the production check to
 see (a grant on the organization, a folder or a billing
 account, and a write to what gcloud's `scc`, `resource-manager
 tags`, `billing budgets`, `iam workforce-pools` and `identity`
-keep there, each of which a room may list and describe; and the same
+keep there, each of which a room may list and describe; the rules
+`compute firewall-policies`, `compute org-security-policies` and
+`network-security org-address-groups` keep for an organization; any
+other gcloud call that is no read and names an organization, a
+folder or a billing account at the start of a word; and the same
 made by its address, where curl, wget, httpie or xh sends more than
 a GET or a HEAD to one of Google's own that names an organization,
-a folder or a billing account before it names a project) or names
+a folder or a billing account before it names a project, a POST
+that reads who may reach a thing aside) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's

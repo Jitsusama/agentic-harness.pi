@@ -86,7 +86,54 @@ describe("what a room may ask of a listed program above the project", () => {
 		[
 			["gcloud", "scc", "sources", "set-iam-policy", "s", "p.json"],
 			"gcloud scc sources run set-iam-policy",
+			"describe, get-iam-policy",
+		],
+		[
+			["gcloud", "scc", "custom-modules", "sha", "delete", "m"],
+			"gcloud scc custom-modules sha run delete",
+			"list, get, get-effective, list-descendant, list-effective",
+		],
+		[
+			["gcloud", "scc", "custom-modules", "later", "list"],
+			"gcloud scc custom-modules run later",
+			"sha, etd",
+		],
+		// HBZALA's probe of #2804: rules for every project under an
+		// organization or a folder, which is named by a number alone.
+		[
+			["gcloud", "compute", "firewall-policies", "delete", "123"],
+			"gcloud compute firewall-policies run delete",
+			"list, describe, list-rules, rules, associations",
+		],
+		[
+			["gcloud", "beta", "compute", "firewall-policies", "clone-rules", "1"],
+			"gcloud compute firewall-policies run clone-rules",
+			"list, describe, list-rules, rules, associations",
+		],
+		[
+			["gcloud", "compute", "firewall-policies", "rules", "delete", "10"],
+			"gcloud compute firewall-policies rules run delete",
 			"describe",
+		],
+		[
+			["gcloud", "compute", "firewall-policies", "associations", "create"],
+			"gcloud compute firewall-policies associations run create",
+			"list",
+		],
+		[
+			["gcloud", "compute", "org-security-policies", "move", "1"],
+			"gcloud compute org-security-policies run move",
+			"list, describe, list-rules, rules, associations",
+		],
+		[
+			["gcloud", "compute", "org-security-policies", "rules", "create", "10"],
+			"gcloud compute org-security-policies rules run create",
+			"describe",
+		],
+		[
+			["gcloud", "network-security", "org-address-groups", "add-items", "x"],
+			"gcloud network-security org-address-groups run add-items",
+			"list, describe, list-references",
 		],
 		[
 			["gcloud", "scc", "assets", "update-marks", "a"],
@@ -101,7 +148,7 @@ describe("what a room may ask of a listed program above the project", () => {
 		[
 			["gcloud", "alpha", "scc", "settings", "services", "disable"],
 			"gcloud scc run settings",
-			"findings, assets, sources, notifications, muteconfigs, bqexports, operations",
+			"findings, assets, sources, notifications, muteconfigs, bqexports, operations, custom-modules",
 		],
 		[
 			["gcloud", "resource-manager", "tags", "keys", "delete", "tagKeys/1"],
@@ -248,8 +295,22 @@ describe("what a room may ask of a listed program above the project", () => {
 		[["gcloud", "iam", "workforce-pools", "operations", "describe", "o"]],
 		[["gcloud", "identity", "groups", "describe", "g@example.com"]],
 		[["gcloud", "identity", "groups", "search", "--labels=x"]],
+		[["gcloud", "scc", "sources", "get-iam-policy", "s"]],
+		[["gcloud", "scc", "custom-modules", "sha", "list"]],
+		[["gcloud", "scc", "custom-modules", "etd", "list-effective"]],
+		[["gcloud", "compute", "firewall-policies", "list-rules", "123"]],
+		[["gcloud", "compute", "firewall-policies", "rules", "describe", "10"]],
+		[["gcloud", "compute", "firewall-policies", "associations", "list"]],
+		[["gcloud", "compute", "org-security-policies", "describe", "123"]],
+		[["gcloud", "network-security", "org-address-groups", "list"]],
 		[["gcloud", "iam", "service-accounts", "list"]],
 		[["gcloud", "billing", "projects", "describe", "dev-x"]],
+		// One project's own rules and groups are the production check's.
+		[["gcloud", "compute", "network-firewall-policies", "delete", "p"]],
+		[["gcloud", "compute", "firewall-rules", "delete", "r"]],
+		[["gcloud", "network-security", "address-groups", "delete", "g"]],
+		// A name that only begins as an organization's group does.
+		[["gcloud", "network-security", "address-groups", "describe", "org-x"]],
 	])("lets %j by, which reads what a smaller group keeps", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
@@ -296,6 +357,14 @@ describe("what a room may ask of a listed program above the project", () => {
 			);
 		},
 	);
+
+	it("refuses a group of network-security's written org- that no row has read", () => {
+		expect(
+			notAsked(["gcloud", "network-security", "org-later", "list"])?.why,
+		).toBe(
+			`its command has gcloud network-security run org-later, which ${ABOVE}`,
+		);
+	});
 
 	it.each([["access-context-manager"], ["essential-contacts"]])(
 		"refuses gcloud's %s group, which is on no list",

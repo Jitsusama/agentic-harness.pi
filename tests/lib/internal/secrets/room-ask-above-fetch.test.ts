@@ -84,6 +84,17 @@ describe("what a room may have a fetching program send above the project", () =>
 		["https://iam.googleapis.com/v1/locations/global/workforcePools/p"],
 		["https://accesscontextmanager.googleapis.com/v1/accessPolicies/1"],
 		["https://cloudidentity.googleapis.com/v1/groups/1/memberships"],
+		["https://admin.googleapis.com/admin/directory/v1/groups"],
+		[
+			"https://admin.googleapis.com/admin/directory/v1/customer/c/roleassignments",
+		],
+		// A read by POST is one only where the path ends in it.
+		[`${RESOURCES}/organizations/1:setIamPolicy?x=:getIamPolicy`],
+		[`${RESOURCES}/organizations/1:setIamPolicy#:getIamPolicy`],
+		[`${RESOURCES}/organizations/1:setIamPolicy%23:getIamPolicy`],
+		[`${RESOURCES}/organizations/1:setIamPolicy%3F:testIamPermissions`],
+		[`${RESOURCES}/organizations/1{:getIamPolicy,:setIamPolicy}`],
+		[`${RESOURCES}/organizations/1:getIamPolicy/x`],
 	])("is refused where curl writes to %s", (address) => {
 		expect(notAsked(["curl", "-X", "POST", address])?.why).toContain(
 			`and a write there ${ABOVE}`,
@@ -160,6 +171,25 @@ describe("what a room may have a fetching program send above the project", () =>
 	});
 
 	it.each([
+		// Google reads who may reach a thing with a POST.
+		[["curl", "-X", "POST", `${RESOURCES}/organizations/1:getIamPolicy`]],
+		[
+			[
+				"curl",
+				"-d",
+				"{}",
+				`${RESOURCES}/folders/1:testIamPermissions?alt=json`,
+			],
+		],
+		[
+			[
+				"curl",
+				"-X",
+				"POST",
+				"https://cloudidentity.googleapis.com/v1/groups/1:getIamPolicy",
+			],
+		],
+		[["curl", "https://admin.googleapis.com/admin/directory/v1/groups"]],
 		// A read of what stands above, however it is written.
 		[["curl", FOLDER]],
 		[["curl", "-X", "GET", FOLDER]],

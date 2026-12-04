@@ -118,8 +118,17 @@ const DOCKER_REACHES: readonly string[] = [
 /** Google's hosts for its cloud's own calls. */
 const GOOGLE_APIS: readonly string[] = ["googleapis.com", "*.googleapis.com"];
 
-/** Those of them whose every write is to what stands over every project: the organization's groups. */
-const ABOVE_WHOLE: readonly string[] = ["cloudidentity.googleapis.com"];
+/** Those of them whose every write is to what stands over every project: the organization's groups, people and roles. */
+const ABOVE_WHOLE: readonly string[] = [
+	"cloudidentity.googleapis.com",
+	"admin.googleapis.com",
+];
+
+/**
+ * How a path ends where Google reads with a POST: who may reach a
+ * thing, and what the caller may do to it.
+ */
+const READS_BY_POST = /:(?:getIamPolicy|testIamPermissions)$/;
 
 /**
  * Those of them that keep objects, whose names are whatever a person
@@ -230,8 +239,9 @@ function namesAbove(address: string): boolean {
 		if (!isAmong(host, GOOGLE_APIS) || isAmong(host, KEEPS_OBJECTS)) {
 			return false;
 		}
-		if (isAmong(host, ABOVE_WHOLE)) return true;
 		const named = unescaped(parts?.[2] ?? "");
+		if (READS_BY_POST.test(named.replace(/[?#].*$/s, ""))) return false;
+		if (isAmong(host, ABOVE_WHOLE)) return true;
 		const within = IN_A_PROJECT.exec(named);
 		return NAMES_ABOVE.test(within ? named.slice(0, within.index) : named);
 	});

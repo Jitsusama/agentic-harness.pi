@@ -28,6 +28,8 @@ export interface Held {
 	readonly only?: readonly string[];
 	/** Words that may not follow them. */
 	readonly not?: readonly string[];
+	/** How a word is written that may not follow them, where its kind is held whole. */
+	readonly unlike?: RegExp;
 	/**
 	 * Whether a word of `not` is refused wherever it stands after them:
 	 * for a program whose options may take the next word, so which word
@@ -81,8 +83,8 @@ export function breaks(
 	if (held.only && !(next !== undefined && held.only.includes(next))) {
 		return `its command has ${begins} run ${next === undefined ? "with no word after it" : said(next)}, where only ${held.only.join(", ")} may be asked of it, and any other ${held.why}`;
 	}
-	const refused = (held.anywhere ? words : after.slice(0, 1)).find((word) =>
-		held.not?.includes(word),
+	const refused = (held.anywhere ? words : after.slice(0, 1)).find(
+		(word) => held.not?.includes(word) || held.unlike?.test(word),
 	);
 	if (refused !== undefined) {
 		return `its command has ${begins} run ${refused}, which ${held.why}`;

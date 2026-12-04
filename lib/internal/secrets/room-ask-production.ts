@@ -41,6 +41,7 @@ import { readFileSync } from "node:fs";
 import {
 	type CloudCallFound,
 	type CloudJudgement,
+	cloudCallReads,
 	cloudCallsFound,
 	cloudProgramsRun,
 	judgeProductionCloud,
@@ -49,7 +50,15 @@ import {
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import { madeFrom, patternOf } from "./room-ask-built.ts";
-import { isReadPast, shellUnread, standsAlone } from "./room-ask-plain.ts";
+import { namedAbove } from "./room-ask-gcloud.ts";
+import { ABOVE } from "./room-ask-held.ts";
+import { said } from "./room-ask-options.ts";
+import {
+	isReadPast,
+	oneCall,
+	shellUnread,
+	standsAlone,
+} from "./room-ask-plain.ts";
 
 /**
  * Tools that change a cloud or move images. An ask from another machine
@@ -653,6 +662,19 @@ export function reachesProduction(
 	// A change the guard finds is said as one, whatever else is unread.
 	if (judgeProductionCloud(command, judged)) {
 		return "its command would change a production project";
+	}
+	// So is one to what stands over every project, which names none
+	// for the guard: a gcloud call the guard reads as no read, with a
+	// word that names an organization, a folder or a billing account
+	// (HBZALA's probe of #2804).
+	const above = namedAbove(oneCall(argv, given));
+	if (
+		above !== undefined &&
+		cloudCallReads(command).some(
+			(call) => call.program === "gcloud" && !call.read,
+		)
+	) {
+		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}`;
 	}
 	const shell = shellUnread(argv, given, listed);
 	if (shell) return `${shell}, so what it would do can't be read`;

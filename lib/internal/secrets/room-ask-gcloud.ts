@@ -24,6 +24,43 @@ function reads(at: readonly string[], only: readonly string[]): Held {
 /** What reads a thing that has a policy of who may reach it. */
 const READS = ["list", "describe", "get-iam-policy"];
 
+/** What reads a module of Security Command Center's, its own or one handed down. */
+const MODULE_READS = [
+	"list",
+	"get",
+	"get-effective",
+	"list-descendant",
+	"list-effective",
+];
+
+/**
+ * How a word of gcloud's names what stands over every project: an
+ * organization, a folder or a billing account at the start of a
+ * thing's name, bare or as an address (`//host/organizations/1`).
+ * One further in (`gs://bucket/folders/x`, `projects/x/…/folders/y`)
+ * is a name someone gave a thing of a project's.
+ */
+const NAMED_ABOVE =
+	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:organizations|folders|billingAccounts)\/[^/]/i;
+
+/**
+ * The word of a gcloud call that names what stands over every
+ * project, itself or as the value an option holds, or nothing where
+ * none does or the call is no gcloud's. Whether the call changes it
+ * is the production reading's to say (room-ask-production.ts): a
+ * group the rows here don't hold may write there too
+ * (`network-security security-profiles delete organizations/1/…`).
+ */
+export function namedAbove(call: readonly string[]): string | undefined {
+	const [program, ...words] = call;
+	if (program !== "gcloud") return undefined;
+	return words.find((word) =>
+		NAMED_ABOVE.test(
+			word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word,
+		),
+	);
+}
+
 /**
  * gcloud's products, less those that run a program at home
  * (`emulators`, `ai-platform`, `cloud-shell`, `docker`, `source`,
@@ -155,6 +192,7 @@ export const GCLOUD: Listed = {
 				"muteconfigs",
 				"bqexports",
 				"operations",
+				"custom-modules",
 			],
 		),
 		reads(["scc", "findings"], ["list", "group", "list-marks"]),
@@ -162,11 +200,41 @@ export const GCLOUD: Listed = {
 			["scc", "assets"],
 			["list", "group", "list-marks", "describe", "get-parent", "get-project"],
 		),
-		reads(["scc", "sources"], ["describe"]),
+		reads(["scc", "sources"], ["describe", "get-iam-policy"]),
+		reads(["scc", "custom-modules"], ["sha", "etd"]),
+		reads(["scc", "custom-modules", "sha"], MODULE_READS),
+		reads(["scc", "custom-modules", "etd"], MODULE_READS),
 		reads(["scc", "notifications"], ["list", "describe"]),
 		reads(["scc", "muteconfigs"], ["list", "get"]),
 		reads(["scc", "bqexports"], ["list", "get"]),
 		reads(["scc", "operations"], ["describe"]),
+		// Rules for every project under an organization or a folder,
+		// named there by a number alone, which no rule for a word
+		// would know (HBZALA's probe of #2804). What the address
+		// groups of `network-security` keep for an organization is
+		// held with them, and any group written `org-` that no row
+		// here has read.
+		reads(
+			["compute", "firewall-policies"],
+			["list", "describe", "list-rules", "rules", "associations"],
+		),
+		reads(["compute", "firewall-policies", "rules"], ["describe"]),
+		reads(["compute", "firewall-policies", "associations"], ["list"]),
+		reads(
+			["compute", "org-security-policies"],
+			["list", "describe", "list-rules", "rules", "associations"],
+		),
+		reads(["compute", "org-security-policies", "rules"], ["describe"]),
+		reads(["compute", "org-security-policies", "associations"], ["list"]),
+		reads(
+			["network-security", "org-address-groups"],
+			["list", "describe", "list-references"],
+		),
+		{
+			at: ["network-security"],
+			unlike: /^org-(?!address-groups$)/,
+			why: ABOVE,
+		},
 		{ at: ["config"], not: ["config-helper"], why: HANDS_BACK },
 		{
 			at: ["config"],
