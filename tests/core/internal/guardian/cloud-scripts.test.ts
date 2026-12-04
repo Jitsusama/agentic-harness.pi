@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	judgeWithScripts,
-	scriptsRun,
-} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import { scriptsRun } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up production project, as the person's settings would name one.

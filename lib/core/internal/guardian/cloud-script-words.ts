@@ -258,10 +258,15 @@ class Filler {
 		return found[1] ?? found[2];
 	}
 
-	/** The words `which` names: all of them, or the one of its number. */
+	/**
+	 * The words `which` names: all of them, or the one of its number.
+	 * Each is paid for by its length, since it is walked to be put.
+	 */
 	private named(which: string): readonly string[] {
-		if (which === "@" || which === "*") return this.words;
-		return [this.words[Number(which) - 1] ?? ""];
+		const all = which === "@" || which === "*";
+		const named = all ? this.words : [this.words[Number(which) - 1] ?? ""];
+		for (const word of named) spend(this.budget, word.length + 1);
+		return named;
 	}
 
 	/**
@@ -283,13 +288,27 @@ class Filler {
 		};
 	}
 
+	/**
+	 * Whether a variable may be set just here, so that the line is read
+	 * back, and paid for, only where one may: past an `=` whose name
+	 * starts a word or follows a bracket's close, or past a line's end
+	 * that a backslash joins to this one. `--flag=` sets nothing,
+	 * whatever its line holds.
+	 */
+	private maySet(): boolean {
+		const last = this.at - 1;
+		if (this.text[last] === "\n") return this.text[last - 1] === "\\";
+		if (this.text[last] !== "=") return false;
+		let from = last;
+		while (/\w/.test(this.text[from - 1] ?? "")) from -= 1;
+		const before = this.text[from - 1] ?? "\n";
+		if (before === ")") return true;
+		return /[\s;&|(]/.test(before);
+	}
+
 	/** Whether the line so far ends where a variable is being set. */
 	private sets(): boolean {
-		// Only past an `=`, or a line's end that a backslash may join to
-		// this one, so that a line is read back, and paid for, where
-		// one may be set.
-		const last = this.text[this.at - 1];
-		if (last !== "=" && last !== "\n") return false;
+		if (!this.maySet()) return false;
 		const line = this.line();
 		spend(this.budget, line.text.length);
 		// A line cut short begins mid-command, where nothing is set.
@@ -472,6 +491,7 @@ class Filler {
 		if ((this.sums[this.summed]?.from ?? Number.POSITIVE_INFINITY) <= this.at)
 			return true;
 		const line = this.line().text;
+		spend(this.budget, line.length);
 		return line.split("((").length > line.split("))").length;
 	}
 

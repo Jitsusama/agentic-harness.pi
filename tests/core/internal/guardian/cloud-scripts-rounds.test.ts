@@ -360,12 +360,13 @@ describe("a file read above and run again past the fourth file", () => {
 	const lines = (path: string) => LINES[path];
 
 	it("pays nothing more to fill in quotes and words that follow no `=`", () => {
-		// Five lengths of 3,642: two as it stands, three with its word.
+		// Five lengths of 3,642: two as it stands, three with its word,
+		// which is paid for at each of the 41 places it is put.
 		const found = judgeWithScripts(
 			"bash quotes.sh app.yaml",
 			PROD,
 			lines,
-			19_000,
+			19_500,
 		);
 
 		expect(found?.writes).toEqual([
@@ -386,7 +387,7 @@ describe("a file read above and run again past the fourth file", () => {
 			"bash sets.sh app.yaml",
 			PROD,
 			lines,
-			76_000,
+			77_000,
 		);
 
 		expect(short?.grave).toEqual(["kubectl --context acme-prod apply -f $1"]);

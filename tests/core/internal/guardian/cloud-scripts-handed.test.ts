@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	judgeWithScripts,
-	scriptsRun,
-} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import { scriptsRun } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // The round on #2759: a wrapper that hands its words to a cloud
@@ -640,6 +638,22 @@ describe("a folder a command changes to", () => {
 		expect(
 			scriptsRun(`${changes}; bash kc.sh`).map((run) => run.folder),
 		).toEqual(folders);
+	});
+
+	// The fifteenth round: a path is placed by its own steps, so that
+	// a long folder isn't read again for each; it is found as before.
+	it.each([
+		["under the root", "cd /; bash x.sh", "/x.sh"],
+		["past a dot", "cd ops; bash a/./x.sh", "ops/a/x.sh"],
+		["past two slashes", "cd ops; bash a//x.sh", "ops/a/x.sh"],
+		[
+			"above a folder above the start",
+			"cd ../..; bash ../x.sh",
+			"../../../x.sh",
+		],
+		["above a folder above home", "cd ~/../a; bash ../x.sh", "~/../a/../x.sh"],
+	])("is where a path is found by its own steps, %s", (_how, command, path) => {
+		expect(scriptsRun(command)[0]?.path).toBe(path);
 	});
 
 	it("is where a path with steps of its own is found", () => {

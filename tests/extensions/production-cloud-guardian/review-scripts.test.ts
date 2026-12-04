@@ -79,6 +79,7 @@ describe("a command that runs a script file", () => {
 	it("is detected for the file alone, since detect is told no folder", () => {
 		expect(guardian.detect("bash deploy.sh"), "a script run").toBe(true);
 		expect(guardian.detect("ls -la"), "no script, no cloud call").toBe(false);
+		expect(guardian.detect("cd ops"), "a folder, no script").toBe(false);
 	});
 
 	it("isn't detected where no production project is listed", () => {

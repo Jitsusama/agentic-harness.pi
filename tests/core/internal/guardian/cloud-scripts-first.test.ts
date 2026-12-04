@@ -59,11 +59,6 @@ const FILES: Record<string, string> = {
 	// a file whose delete names none.
 	"point.sh": 'gcloud config set project "$1-$2"\n',
 	"bare.sh": `${BARE_DELETE}\n`,
-	// A file its runner's words reach from another folder first.
-	"moves.sh": 'cd "$1"\nbash /srv/tools/far.sh\n',
-	"/srv/tools/far.sh": `${padding(4000)}${DELETE}\n./near.sh\n`,
-	"near.sh": "echo near\n",
-	"sub/near.sh": "echo near\n",
 	// A file too long for a short reading, run by one handed a word.
 	"words.sh": 'echo "$1"\n./long.sh\n',
 	"long.sh": `${padding(4000)}${DELETE}\n`,
@@ -77,6 +72,11 @@ const FILES: Record<string, string> = {
 	...Object.fromEntries(
 		Array.from({ length: 18 }, (_, at) => [`n${at}.sh`, "echo hello\n"]),
 	),
+	// One name in three folders, and a file from the root that runs it.
+	"x.sh": `${APPLY}\n`,
+	"a/x.sh": `${APPLY}\n`,
+	"/abs/x.sh": `${APPLY}\n`,
+	"/srv/runs-x.sh": "./x.sh\n",
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -138,14 +138,6 @@ describe("a file read as it stands before any is read with its words", () => {
 		expect(found?.unread).toEqual(["./ops4-api.sh"]);
 	});
 
-	it("keeps a file read at first as a shell's where its words reach it past the reading", () => {
-		const found = judged("bash moves.sh sub", 10_000);
-
-		expect(found?.writes).toEqual([DELETE]);
-		expect(found?.grave).toEqual([DELETE]);
-		expect(found?.unread).toEqual(["/srv/tools/far.sh", "moves.sh"]);
-	});
-
 	it("judges a file too long to read at first as a program's, and names it unread", () => {
 		const found = judged("bash words.sh x", 1_000);
 
@@ -178,6 +170,42 @@ describe("a file read as it stands before any is read with its words", () => {
 		]);
 		expect(found?.scripts).toHaveLength(16);
 		expect(found?.unread).not.toContain("./del.sh");
+	});
+});
+
+// The fifteenth round: what is read first is what main reads, in
+// main's order, so that no other reading takes a file's place.
+describe("the files read first after a `cd`", () => {
+	it.each([
+		[
+			"under the folder moved to, then where the command started",
+			"cd a && bash x.sh",
+			["a/x.sh", "x.sh"],
+		],
+		[
+			"a file's own from the folder it is first run in",
+			"cd a && bash /srv/runs-x.sh",
+			["/srv/runs-x.sh", "a/x.sh", "./x.sh"],
+		],
+		[
+			"where the command started alone, once a `cd` isn't plain",
+			'cd "$X"; cd /abs; bash x.sh',
+			["x.sh", "/abs/x.sh"],
+		],
+	])("are %s", (_what, command, scripts) => {
+		expect(judged(command)?.scripts).toEqual(scripts);
+	});
+});
+
+describe("a file only a word names, too long for the reading", () => {
+	it("is judged as a program's, and named unread", () => {
+		const found = judged("./go.sh long", 3_000);
+
+		expect(judged("./go.sh long")?.grave).toEqual([DELETE]);
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in ./long.sh (a program's script, whose calls can't be read)",
+		]);
+		expect(found?.unread).toEqual(["./long.sh", "./go.sh"]);
 	});
 });
 

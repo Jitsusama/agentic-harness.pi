@@ -55,7 +55,8 @@ back ask first, and records the rest without stopping the work.
   that runs itself or runs a file that runs it, is read once
   more with the words it is run with there, and what that
   reading runs is not followed. Every file is read as it stands
-  first, each once, and judged so before any is read with its
+  first, each once, found as it was before words were read, and
+  judged so, a program's file too, before any is read with its
   words, so the words' readings take no file's place among the
   sixteen and none of its reading; and again from each of those
   folders. As it stands a file asks where the filled reading
@@ -321,21 +322,31 @@ gets past. It also misses:
   takes a place those leave. A command's files are given
   sixteen million characters of reading between them. Each
   file spends twice its length to be read and judged as it
-  stands, which comes first, and once more for each further
-  folder it is run from, eight at most, where it names a
-  script, or a program by its path as `exec /usr/bin/kubectl`
-  does; each run with other words or by another program spends
-  three times its length, to fill the words in, to read what
-  it runs and to judge it, and each line again as far as a
-  quote or a `$` that follows an `=` in it, read back to tell
-  whether a variable is set there; all of it twice over where
-  a quote has it read both ways. Past them on a run's words the file
+  stands, which comes first; each filling of a file with words
+  not put in it before spends three times its length, to fill
+  the words in, to read what it runs and to judge it, each
+  word again by its length at each place it is put, and each
+  line again as far as a `$` that follows a name's `=`, or a
+  `<<`, read back to tell whether a variable is set or a sum
+  made there; all of it twice over where a quote has it read
+  both ways. The same words again, from another folder, spend
+  none of it. What a file runs is placed in each folder it is
+  run from, eight at most, from a like sum kept apart: each
+  run and each `cd` by its length and the folder's. Past
+  either on a run's words the file
   is asked about as it stands and named unread: a script that
   runs four of its own verbs with its words makes 341
   readings, so one longer than about fifteen thousand
   characters is asked about for a plain apply, as is one of
   five verbs longer than about six thousand, and one of nine
-  whatever its length, by the 4,096. Past them while the files
+  whatever its length, by the 4,096. One whose lines are read
+  back is asked about sooner by what that spends: of four
+  verbs, made of `--set tag="$V"` lines a backslash joins,
+  past about twelve thousand. A command that first
+  moves to a folder makes each reading from there and from
+  where it started, which fills nothing again and counts
+  twice: one of seven verbs is then asked about whatever its
+  length. Past them while the files
   are first read as they stand, which takes files built for
   it, a shell file is judged as a program's is: one that names
   none of gcloud, gsutil, bq, kubectl, helm, terraform, tofu or
@@ -350,10 +361,10 @@ gets past. It also misses:
   first met past the fourth, one that runs itself there by
   another path among them, is left unread and named so. The
   reading is bounded in characters, not in time: of the files
-  built for it that were measured, run a thousand times over
-  with other words, the slowest held a command four seconds
-  before it was judged, and one not measured may hold it
-  longer.
+  built for it that were measured, each run with other words
+  as often as the reading pays for, the slowest held a command
+  about five seconds before it was judged, and one not
+  measured may hold it longer.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a
