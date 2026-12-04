@@ -1,7 +1,11 @@
 /**
  * E2: a mycelium node of the sealed realm sees both conversations of one
  * host, as the person does through `mycelium sessions`, and a steer it
- * delivers reaches the conversation it names and no other. Once one
+ * delivers reaches the conversation it names and no other: one from a
+ * named asker, which the node takes from any process, and then the
+ * person's own, which it takes only from the person's login. Where this
+ * run is an agent's, as every run on a cloud room is, the node must
+ * refuse that one and nothing of it may arrive (support/node.ts). Once one
  * conversation is closed, the node no longer holds it and still holds
  * the other idle: a hosted conversation forgets its presence as it
  * closes, since its host lives on and would keep it reading idle
@@ -48,6 +52,9 @@ function said(): string {
 	return `The host wrote:\n${host?.errors()}\nThe node wrote:\n${node?.errors()}`;
 }
 
+/** How the node refuses the person's words from an agent's process. */
+const AGENT_REFUSED = "an agent can't speak as the person";
+
 /** A case a Mac can't yet run, as its steer never arrives there. */
 const onLinux = itOnlyOn(
 	"linux",
@@ -85,13 +92,29 @@ onLinux(
 			});
 
 			const word = `steered-${randomUUID()}`;
-			await mycelium.steer(at.b, word);
+			expect(await mycelium.steer(at.b, word, "tester")).toEqual({
+				taken: true,
+			});
 			await untilAnswered(
 				"the steer reaches the second conversation",
 				async () => textOf(b.file).includes(word),
 			);
-			expect(textOf(b.file)).toContain("is asking from outside this window");
+			expect(textOf(b.file)).toContain("asked by tester, not by the person");
 			expect(textOf(a.file)).not.toContain(word);
+
+			const own = `said-${randomUUID()}`;
+			const asPerson = await mycelium.steer(at.b, own);
+			if (asPerson.taken) {
+				await untilAnswered(
+					"the person's steer reaches the second conversation",
+					async () => textOf(b.file).includes(own),
+				);
+				expect(textOf(b.file)).toContain("is asking from outside this window");
+			} else {
+				expect(asPerson.why).toContain(AGENT_REFUSED);
+				expect(textOf(b.file)).not.toContain(own);
+			}
+			expect(textOf(a.file)).not.toContain(own);
 
 			await host.close(b.sessionId);
 			await untilAnswered(
