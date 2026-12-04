@@ -24,6 +24,7 @@ import {
 import {
 	keepRuns,
 	readSharedRuns,
+	SHARED_RUN_FILES_MOST,
 	sharedRunsPath,
 } from "../../../../lib/internal/carry/shared-runs.ts";
 
@@ -202,14 +203,40 @@ describe("the table home's node took from a worker", () => {
 		expect(view.from).toEqual([]);
 	});
 
-	it("takes the place of one of that worker's name beside the record", async () => {
+	// HBZALA's hold on #2791: the folder is believed by its name, and
+	// more than the node writes a quest's scratch, so what lies there
+	// never stands in place of a table beside the record.
+	it.each([
+		["an empty folder", () => mkdirSync(dirname(takenPath("optimus2")))],
+		[
+			"a forged table",
+			() => taken("optimus2", tableText("optimus2", [run("forged-1")])),
+		],
+		["a file that can't be read as one", () => taken("optimus2", "no table")],
+	])(
+		"hides no table beside the record where there is %s of its machine's name",
+		async (_what, plant) => {
+			const beside = sharedRunsPath(questDir, "optimus2");
+			mkdirSync(dirname(beside), { recursive: true });
+			writeFileSync(beside, tableText("optimus2", [run("council-2")]));
+			mkdirSync(join(workspaces, QUEST), { recursive: true });
+			plant();
+
+			const view = await atHome();
+
+			expect(
+				view.from
+					.filter((table) => table.sentHome !== true)
+					.map((table) => [table.machine, table.runs[0]?.runId]),
+				"the table beside the record",
+			).toEqual([["optimus2", "council-2"]]);
+		},
+	);
+
+	it("is read beside one of that worker's name beside the record, each under its own label", async () => {
 		const beside = sharedRunsPath(questDir, "room-4");
 		mkdirSync(dirname(beside), { recursive: true });
-		writeFileSync(beside, tableText("room-4", [run("planted-1")]));
-		writeFileSync(
-			sharedRunsPath(questDir, "room-7"),
-			tableText("room-7", [run("fleet-7")]),
-		);
+		writeFileSync(beside, tableText("room-4", [run("beside-1")]));
 		taken("room-4", tableText("room-4", [run("fleet-1")]));
 
 		const view = await atHome();
@@ -221,9 +248,30 @@ describe("the table home's node took from a worker", () => {
 				table.sentHome === true,
 			]),
 		).toEqual([
+			["room-4", "beside-1", false],
 			["room-4", "fleet-1", true],
-			["room-7", "fleet-7", false],
 		]);
+	});
+
+	it("leaves the tables beside the record their own most, however many were sent home", async () => {
+		mkdirSync(dirname(sharedRunsPath(questDir, "room-0")), {
+			recursive: true,
+		});
+		for (let at = 0; at < SHARED_RUN_FILES_MOST; at += 1) {
+			writeFileSync(
+				sharedRunsPath(questDir, `room-${at}`),
+				tableText(`room-${at}`, [run(`council-${at}`)]),
+			);
+			taken(`forged-${at}`, tableText(`forged-${at}`, [run("forged-1")]));
+		}
+
+		const view = await atHome();
+
+		expect(
+			view.from.filter((table) => table.sentHome !== true),
+			"every table beside the record",
+		).toHaveLength(SHARED_RUN_FILES_MOST);
+		expect(view.past).toEqual(NONE_PAST);
 	});
 
 	// Term (a): a regular file, directly in the folder the node made,

@@ -17,9 +17,12 @@
  * record: as data, whole or not at all, a claim of the machine that
  * wrote it.
  *
- * The folder is the node's to name, from the worker's connection, so
- * whose table a file is isn't the writer's to choose: a file there is
- * read only as the table of the worker its folder names.
+ * A file there is read only as the table of the worker its folder
+ * names, which the node chose from the worker's connection. The
+ * folder itself is believed by its name, though: more than the node
+ * writes a quest's scratch (any session on the quest), so a table
+ * read from one is a claim beside the others, marked as sent home,
+ * and never stands in place of a table beside the record.
  */
 
 import { lstat, mkdir, readdir } from "node:fs/promises";

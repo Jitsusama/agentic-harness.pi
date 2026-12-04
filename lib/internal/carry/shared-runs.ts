@@ -514,9 +514,12 @@ function failureSaid(error: unknown): string {
  *
  * Where `workspaces` is given, the tables home's node took from the
  * quest's workers are read from the quest's scratch there as well,
- * first, and a worker's table beside the record is then not read: the
- * node says whose the one it took is, and a file's name is its
- * writer's to choose.
+ * each marked as sent home. One never stands in place of a table
+ * beside the record: the folder it lies in is believed by its name,
+ * and more than the node writes a quest's scratch, so a folder made
+ * there for another machine's name would else hide that machine's
+ * table (HBZALA's hold on #2791). Each kind is read to its own most,
+ * so what was sent home only ever adds to what is read.
  */
 export async function readSharedRuns(opts: {
 	readonly quest: string;
@@ -526,56 +529,92 @@ export async function readSharedRuns(opts: {
 	readonly now?: () => Date;
 }): Promise<RunsView> {
 	const { quest, questDir, machine } = opts;
-	const taken =
-		opts.workspaces === undefined
-			? { tables: [], unread: [] }
-			: await takenTables({ workspaces: opts.workspaces, quest, machine });
+	const now = opts.now?.() ?? new Date();
 	const beside = await namedBeside(questDir);
-	const sent = new Set(taken.tables.map((table) => table.machine));
-	const theirs = [
-		...taken.tables.map((table) => ({ ...table, sentHome: true })),
-		...beside.names
+	const kept = await tablesRead(
+		beside.names
 			.sort()
 			.map((name) => ({ name, machine: writerOf(name) }))
 			.flatMap(({ name, machine: writer }) =>
-				writer === undefined || writer === machine || sent.has(writer)
+				writer === undefined || writer === machine
 					? []
 					: [
 							{
 								name,
 								machine: writer,
 								path: join(questDir, ATTACHMENTS_FOLDER, name),
-								sentHome: false,
 							},
 						],
 			),
-	];
-	const now = opts.now?.() ?? new Date();
+		{ quest, now, sentHome: false, unread: beside.unread },
+	);
+	if (opts.workspaces === undefined) return kept;
+	const taken = await takenTables({
+		workspaces: opts.workspaces,
+		quest,
+		machine,
+	});
+	const sent = await tablesRead(taken.tables, {
+		quest,
+		now,
+		sentHome: true,
+		unread: taken.unread,
+	});
+	return {
+		from: [...kept.from, ...sent.from].sort(lastWrittenFirst),
+		unread: [...kept.unread, ...sent.unread],
+		past: {
+			unopened: kept.past.unopened + sent.past.unopened,
+			tables: kept.past.tables + sent.past.tables,
+			unread: kept.past.unread + sent.past.unread,
+		},
+	};
+}
+
+/**
+ * The machines written last are the ones still at work on the quest;
+ * a name is the writer's to choose, so it only breaks a tie.
+ */
+function lastWrittenFirst(one: SharedRuns, other: SharedRuns): number {
+	return (
+		Date.parse(other.written) - Date.parse(one.written) ||
+		one.machine.localeCompare(other.machine)
+	);
+}
+
+/**
+ * The tables at `theirs`, read to the most one reading takes, with
+ * what it left out counted; `unread` are those already known unread.
+ */
+async function tablesRead(
+	theirs: readonly {
+		readonly name: string;
+		readonly machine: string;
+		readonly path: string;
+	}[],
+	how: {
+		readonly quest: string;
+		readonly now: Date;
+		readonly sentHome: boolean;
+		readonly unread: readonly { readonly name: string; readonly why: string }[];
+	},
+): Promise<RunsView> {
 	const from: SharedRuns[] = [];
-	const unread: { name: string; why: string }[] = [
-		...taken.unread,
-		...beside.unread,
-	];
+	const unread = [...how.unread];
 	for (const their of theirs.slice(0, NAMES_MOST)) {
 		const there = await readShared(
 			their.path,
-			quest,
+			how.quest,
 			their.machine,
-			now,
-			their.sentHome,
+			how.now,
+			how.sentHome,
 		);
 		if (there.kind === "runs") from.push(there.runs);
 		if (there.kind === "unreadable") {
 			unread.push({ name: their.name, why: there.why });
 		}
 	}
-	// The machines written last are the ones still at work on the quest;
-	// a name is the writer's to choose, so it only breaks a tie.
-	from.sort(
-		(one, other) =>
-			Date.parse(other.written) - Date.parse(one.written) ||
-			one.machine.localeCompare(other.machine),
-	);
+	from.sort(lastWrittenFirst);
 	return {
 		from: from.slice(0, SHARED_RUN_FILES_MOST),
 		unread: unread.slice(0, UNREAD_NAMED),

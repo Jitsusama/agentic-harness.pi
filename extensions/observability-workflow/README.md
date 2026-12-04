@@ -37,8 +37,12 @@ from real data rather than by re-parsing CLI args.
   takes into its own scratch for the quest,
   `outbox.from-<room>/`, for a room home's config lists.
   Home reads that one file there and nothing else, as the
-  table of the room its folder names, in place of any of that
-  name beside the record. It is held tighter than a table
+  table of the room its folder names, marked as sent home.
+  The folder is believed by its name, and more than the node
+  writes a quest's scratch, so such a table only adds a
+  claim: it never stands in place of a table of that name
+  beside the record, and both are read where both are there.
+  It is held tighter than a table
   beside the record, since a worker may run on a machine
   others administer: every word of every row is letters,
   digits and `. _ - / :`, and a file with one that isn't is
