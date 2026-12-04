@@ -316,7 +316,9 @@ gets past. It also misses:
   the words,
   `bash -c 'kubectl "$@"' _ "$@"`, or fed them as a string,
   `bash <<< "$@"`; a script that is all its words, `exec "$@"`,
-  where the run's words weren't filled in.
+  where the run's words weren't filled in; a variable set to the
+  words, `cmd="$@"`, more than four hundred characters into its
+  line, which is read as keeping the first word alone.
   A function's own `"$@"` is read as the script's, and a word
   of `#` that comments a call out is not believed, so a script
   may be asked about for a call that never runs.

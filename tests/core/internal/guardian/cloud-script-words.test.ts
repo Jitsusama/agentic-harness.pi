@@ -344,6 +344,22 @@ describe("a script's text, filled with the words it was run with", () => {
 		["past a word that begins a command", "if NS=$1; then run; fi"],
 		["past a bracket or a brace", "(NS=$1; run); { NS=$1; }"],
 		["on a line after another", "run\nNS=$1 run"],
+		// The round after: a case's pattern ends where a command begins.
+		["past a case's pattern", "case $M in\n  *) NS=$1 ;;\nesac"],
+		["past a case's pattern in brackets", "case $M in\n  (a|b) NS=$1 ;;\nesac"],
+		[
+			"past a case's second pattern on a line",
+			"case $M in a) run ;; b) NS=$1 ;; esac",
+		],
+		[
+			"past a case's second pattern in brackets",
+			"case $M in (a) run ;; (b) NS=$1 ;; esac",
+		],
+		[
+			"on a line a backslash joins, where a command begins",
+			"cd /srv && \\\nNS=$1 && run",
+		],
+		["past a setting that brackets close", "A=$(date +%s) NS=$1 run"],
 	])("takes a parameter set %s as one value", (_what, text) => {
 		expect(handed(`${text}\n`, ["x y"])).toBe(
 			`${text.replaceAll("$1", "'x y'")}\n`,
@@ -363,6 +379,7 @@ describe("a script's text, filled with the words it was run with", () => {
 		["a brace with no space after it", "echo {NS=$1"],
 		["a word that ends as one that declares", "make -f build.local NS=$1"],
 		["a flag that ends as one that declares", "./tool --export NS=$1"],
+		["a substitution that is the program", "$(which env) NS=$1 ./deploy.sh"],
 		[
 			"a line a backslash joins to its program's",
 			"env \\\n  NS=$1 ./deploy.sh",
@@ -392,6 +409,14 @@ describe("a script's text, filled with the words it was run with", () => {
 
 		expect(handed(line(394), ["x y"])).toContain("NS='x y'\n");
 		expect(handed(line(395), ["x y"])).toContain("NS=x y\n");
+		expect(
+			handed(`env \\\n${line(394)}`, ["x y"]),
+			"a line joined to one farther back is cut",
+		).toContain("NS=x y\n");
+		expect(
+			handed(`run\n${line(394)}`, ["x y"]),
+			"a line that only follows one is whole",
+		).toContain("NS='x y'\n");
 		expect(
 			handed(`${"true\n".repeat(100)}NS=$1\n`, ["x y"]),
 			"a line that begins farther back is whole",

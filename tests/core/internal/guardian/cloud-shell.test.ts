@@ -126,6 +126,40 @@ describe("a parameter in braces", () => {
 		);
 	});
 
+	// The round after: a quote there is a character in double quotes
+	// and in a heredoc's body, so the script is read both ways.
+	it.each([
+		[
+			"a heredoc a shell is fed",
+			"bash <<EOF\nkubectl -n ${NS:?NS isn't set} delete deployment web\nkubectl -n ${NS:?NS isn't set} get pods\nEOF",
+			"kubectl -n ${NS:?NS isn't set} delete deployment web",
+		],
+		[
+			"a string a far shell is given",
+			`ssh bastion "cd \${APP:?APP isn't set} && kubectl get pods -o jsonpath='{.items[0].name}' && gcloud projects delete x"`,
+			"gcloud projects delete x",
+		],
+	])(
+		"has the call past an apostrophe in one read, in %s",
+		(_what, script, call) => {
+			expect(commands(script)).toContain(call);
+		},
+	);
+
+	it("reads a script both ways where a quote alone holds one open, each command once", () => {
+		const script =
+			"run zero\nrun zero\necho ${A:?isn't set}; run zero; echo 'two'\n";
+
+		expect(commands(script)).toEqual([
+			"run zero",
+			"run zero",
+			"echo ${A:?isn't set}; run zero; echo 'two'\n",
+			"echo ${A:?isn't set}",
+			"run zero",
+			"echo two",
+		]);
+	});
+
 	it.each([
 		": ${X:=$(gcloud projects delete x)}",
 		": ${X:-`gcloud projects delete x`}",

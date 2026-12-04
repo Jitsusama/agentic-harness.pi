@@ -51,6 +51,34 @@ const HUGGED = /"\$(?:([@*1-9])|\{([@*1-9])\})"/y;
 const SETS =
 	/(?:^|[;&|(]|\{[ \t]|(?:^|[\s;&|(])(?:then|do|else|elif|if|while|until|export|local|declare|readonly|typeset)(?:[ \t]+-\w+)*[ \t])[ \t]*(?:[A-Za-z_]\w*=[^\s;&|()]*[ \t]+)*[A-Za-z_]\w*=$/;
 
+/**
+ * A line with each bracketed part taken for one word, so a `)` that
+ * ends `$(...)` begins no command. One that closes nothing on the
+ * line, or a part where a command would begin, ends a `case` pattern
+ * and is taken for a `;`: a command begins past it.
+ */
+function flat(line: string): string {
+	const out: string[] = [];
+	const open: number[] = [];
+	for (const c of line) {
+		if (c === "(") open.push(out.length);
+		if (c !== ")") {
+			out.push(c);
+			continue;
+		}
+		const from = open.pop();
+		if (from === undefined) {
+			out.push(";");
+			continue;
+		}
+		let before = from - 1;
+		while (out[before] === " " || out[before] === "\t") before -= 1;
+		out.length = from;
+		out.push(before < 0 || out[before] === ";" ? ";" : "_");
+	}
+	return out.join("");
+}
+
 /** How much of a line is read back to tell whether a variable is set. */
 const MOST_SET_BACK = 400;
 
@@ -227,24 +255,29 @@ class Filler {
 	}
 
 	/**
-	 * The line so far, read back no further than {@link MOST_SET_BACK},
-	 * and whether it is whole: neither cut short there nor joined by a
-	 * backslash to the line before.
+	 * The line so far, with the lines a backslash joins it to, read back
+	 * no further than {@link MOST_SET_BACK}, and whether it is whole or
+	 * cut short there.
 	 */
 	private line(): { readonly text: string; readonly whole: boolean } {
 		const from = Math.max(0, this.at - MOST_SET_BACK - 1);
 		const back = this.text.slice(from, this.at);
-		const start = back.lastIndexOf("\n") + 1;
-		const cut = start === 0 && back.length > MOST_SET_BACK;
-		const joined = start > 0 && this.text[from + start - 2] === "\\";
-		return { text: back.slice(start), whole: !cut && !joined };
+		let end = back.lastIndexOf("\n");
+		while (end > 0 && back[end - 1] === "\\")
+			end = back.lastIndexOf("\n", end - 1);
+		const before = end === 0 && this.text[from - 1] === "\\";
+		const cut = (end < 0 || before) && back.length > MOST_SET_BACK;
+		return {
+			text: back.slice(end + 1).replaceAll("\\\n", ""),
+			whole: !cut,
+		};
 	}
 
 	/** Whether the line so far ends where a variable is being set. */
 	private sets(): boolean {
 		const line = this.line();
-		// A line that isn't whole begins mid-command, where nothing is set.
-		return line.whole && SETS.test(line.text);
+		// A line cut short begins mid-command, where nothing is set.
+		return line.whole && SETS.test(flat(line.text));
 	}
 
 	/** Words in quotes of their own, as the text here takes them. */
@@ -259,8 +292,9 @@ class Filler {
 	/** A comment, as far as its line's end or the backtick that ends it. */
 	private comment(): void {
 		const line = ahead(this.text, "\n", this.at);
-		const tick = this.ticked > 0 ? ahead(this.text, "`", this.at) : line;
-		this.copy(Math.min(line, tick) - this.at);
+		// Looked for on its own line alone, so each line is read once.
+		const tick = this.text.slice(this.at, line).indexOf("`");
+		this.copy(this.ticked > 0 && tick >= 0 ? tick : line - this.at);
 	}
 
 	/**

@@ -64,6 +64,7 @@ const FILES: Record<string, string> = {
 	"deep.sh": `${'"$('.repeat(40)}true${')"'.repeat(40)}\nkubectl --context acme-prod "$@"\n`,
 	"bare.sh": "kubectl --context acme-prod $1\n",
 	"all.sh": 'cmd="$*"\n$cmd\n',
+	"arm.sh": 'case "$MODE" in\n  dry) exit 0 ;;\n  *) cmd="$@" ;;\nesac\n$cmd\n',
 	"wrap.sh": ". ./kc.sh\n",
 	"opt.sh": 'helm --kube-context acme-prod $2 uninstall "$1"\n',
 	"dry.sh": 'kubectl --context acme-prod delete ns x "$@"\n',
@@ -133,6 +134,11 @@ describe("a shell script handed words", () => {
 		[
 			"all of them, kept in a variable it then runs",
 			"bash all.sh 'kubectl --context acme-prod' delete ns x",
+			"kubectl --context acme-prod delete ns x",
+		],
+		[
+			"all of them, kept in a variable a case's branch sets",
+			"bash arm.sh 'kubectl --context acme-prod' delete ns x",
 			"kubectl --context acme-prod delete ns x",
 		],
 		[

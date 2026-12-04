@@ -135,20 +135,48 @@ interface Heredoc {
 	readonly owner: ShellWord[];
 }
 
-/** Every simple command `script` runs, in the order they are found. */
+/**
+ * Every simple command `script` runs, in the order they are found.
+ * A quote inside `${...}` is one in a script and a character in
+ * double quotes or a heredoc's body, and which of them `script` was
+ * isn't known: where a quote alone keeps one from ending sooner, the
+ * script is read again with `quotes` off, for what that reading alone
+ * finds. A call found and not run only asks.
+ */
 export function shellCommands(
 	script: string,
 	depth = 0,
 	budget?: ReadBudget,
+	quotes = true,
 ): ShellCommand[] {
 	if (depth > DEEPEST) return [];
 	spend(budget, script.length + 1);
-	const reader = new Reader(script, depth, budget);
+	const reader = new Reader(script, depth, budget, quotes);
 	reader.read();
-	return reader.commands.flatMap((command) => [
+	const found = reader.commands.flatMap((command) => [
 		command,
-		...scriptsWithin(command, depth, budget),
+		...scriptsWithin(command, depth, budget, quotes),
 	]);
+	if (!reader.torn) return found;
+	return found.concat(
+		unseen(found, shellCommands(script, depth, budget, false)),
+	);
+}
+
+/** Those of `again` that `found` doesn't hold already, each counted once. */
+function unseen(
+	found: readonly ShellCommand[],
+	again: readonly ShellCommand[],
+): ShellCommand[] {
+	const key = (command: ShellCommand) => JSON.stringify(command);
+	const held = new Map<string, number>();
+	for (const command of found)
+		held.set(key(command), (held.get(key(command)) ?? 0) + 1);
+	return again.filter((command) => {
+		const left = held.get(key(command)) ?? 0;
+		if (left > 0) held.set(key(command), left - 1);
+		return left === 0;
+	});
 }
 
 /** A command's word in command position, by its last path part. */
@@ -165,12 +193,13 @@ function scriptsWithin(
 	command: ShellCommand,
 	depth: number,
 	budget: ReadBudget | undefined,
+	quotes: boolean,
 ): ShellCommand[] {
 	const found: ShellCommand[] = [];
 	// One at a time: a script may hold more commands than a call takes
 	// as arguments.
 	const read = (script: string) => {
-		for (const within of shellCommands(script, depth + 1, budget)) {
+		for (const within of shellCommands(script, depth + 1, budget, quotes)) {
 			found.push(within);
 		}
 	};
@@ -220,6 +249,8 @@ function scriptsWithin(
 /** Reads one script's commands, character by character. */
 class Reader {
 	readonly commands: ShellCommand[] = [];
+	/** Whether a quote alone kept a `${...}` from ending sooner. */
+	torn = false;
 	private words: ShellWord[] = [];
 	private piped = false;
 	private text = "";
@@ -241,11 +272,19 @@ class Reader {
 	private readonly script: string;
 	private readonly depth: number;
 	private readonly budget: ReadBudget | undefined;
+	/** Whether a quote inside `${...}` is read as one. */
+	private readonly quotes: boolean;
 
-	constructor(script: string, depth: number, budget?: ReadBudget) {
+	constructor(
+		script: string,
+		depth: number,
+		budget: ReadBudget | undefined,
+		quotes: boolean,
+	) {
 		this.script = script;
 		this.depth = depth;
 		this.budget = budget;
+		this.quotes = quotes;
 	}
 
 	read(): void {
@@ -332,7 +371,12 @@ class Reader {
 	private inner(code: string): void {
 		// One at a time: a script may hold more commands than a call
 		// takes as arguments.
-		for (const found of shellCommands(code, this.depth + 1, this.budget)) {
+		for (const found of shellCommands(
+			code,
+			this.depth + 1,
+			this.budget,
+			this.quotes,
+		)) {
 			this.commands.push(found);
 		}
 	}
@@ -388,14 +432,13 @@ class Reader {
 	}
 
 	private parameter(): void {
-		const end = parameterEnd(this.script, this.at);
+		const end = parameterEnd(this.script, this.at, this.quotes);
 		// What a default or a pattern runs is run: `${X:-$(...)}`.
 		this.substitutions(this.script.slice(this.at + 2, end));
-		// Where only a quote kept it from ending sooner, what follows
-		// the sooner end is read as commands too: a quote in a heredoc's
-		// body is none, and a call found and not run only asks.
-		const sooner = parameterEnd(this.script, this.at, false);
-		if (sooner < end) this.inner(this.script.slice(sooner + 1, end + 1));
+		// Looked for no farther than its own end, so each is read once.
+		const own = this.script.slice(this.at, end);
+		if (this.quotes && !this.torn)
+			this.torn = parameterEnd(own, 0, false) < own.length;
 		this.add(this.script.slice(this.at, end + 1), end + 1 - this.at);
 	}
 
