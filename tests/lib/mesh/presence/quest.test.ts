@@ -403,6 +403,26 @@ describe("this session's peer", () => {
 		).toBeUndefined();
 	});
 
+	it("answers again to an address it gave up, once asked to", () => {
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		writeFileSync(
+			join(root, "sessions", `${session}.json`),
+			JSON.stringify({ quest: "QEST-20261021-LUQ49E" }),
+		);
+		const at = surroundings();
+		const peer = localPeer(at);
+
+		expect(peer.answerAgain("LUQ49E"), "never given up").toBe(false);
+		expect(peer.heldElsewhere("LUQ49E"), "given up").toBe(true);
+		expect(peer.answerAgain("luq49e"), "taken back, in any letters").toBe(true);
+		expect(peer.signature, "its quest's again").toBe("LUQ49E");
+		expect(at.presences.of(session), "and said so").toMatchObject({
+			addresses: ["LUQ49E", "24B025FE"],
+		});
+		expect(peer.answerAgain("LUQ49E"), "taken back once").toBe(false);
+		expect(peer.heldElsewhere("LUQ49E"), "and given up again").toBe(true);
+	});
+
 	it("answers to no address the node says a session elsewhere holds, older quests' included", () => {
 		const onto = (id: string) =>
 			writeFileSync(

@@ -15,6 +15,7 @@ import {
 	type Refused,
 	type WorkerLink,
 } from "../../lib/mesh/worker-link.ts";
+import { SOCKET_ROOT } from "../setup/temp-root.ts";
 
 /** The test's own folder, made afresh for each. */
 export let dir: string;
@@ -161,7 +162,11 @@ export function linked(
 /** Makes each test's folder, and ends its node and link after it. */
 export function useStandInNode(): void {
 	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), "worker-link-"));
+		// The run's short folder for sockets, where it names one: a socket's
+		// path past 108 bytes, as under a quest's scratch, can't be listened on.
+		dir = mkdtempSync(
+			join(process.env[SOCKET_ROOT] ?? tmpdir(), "worker-link-"),
+		);
 		path = join(dir, "worker.sock");
 	});
 	afterEach(async () => {
