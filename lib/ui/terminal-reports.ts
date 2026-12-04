@@ -26,6 +26,17 @@ const MOTION_BIT = 32;
 /** The low bits of a button code that say no button is held. */
 const NO_BUTTON = 3;
 
+/**
+ * The terminal's answer to pi asking its cell size, which pi-tui reads
+ * only after every listener has heard it.
+ */
+const CELL_SIZE = new RegExp(`^${String.fromCharCode(27)}\\[6;\\d+;\\d+t$`);
+
+/** Whether `data` answers a question pi put to the terminal. */
+export function isReply(data: string): boolean {
+	return CELL_SIZE.test(data);
+}
+
 /** Where `data` is a focus report, which way focus went. */
 export function focusReport(data: string): "in" | "out" | undefined {
 	if (data === FOCUS_IN) return "in";
@@ -63,14 +74,16 @@ export function isBareMotion(data: string): boolean {
 
 /**
  * Whether `data` says the person is at this window: a key, a click, a
- * scroll, a drag or focus arriving. Focus leaving and the pointer
- * passing over don't.
+ * scroll, a drag or focus arriving. Focus leaving, the pointer passing
+ * over and the terminal answering pi don't.
  */
 export function meansPresence(data: string): boolean {
-	return focusReport(data) !== "out" && !isBareMotion(data);
+	return focusReport(data) !== "out" && !isBareMotion(data) && !isReply(data);
 }
 
 /** Whether `data` is a key, rather than a focus or mouse report. */
 export function isTyped(data: string): boolean {
-	return focusReport(data) === undefined && !isMouseReport(data);
+	return (
+		focusReport(data) === undefined && !isMouseReport(data) && !isReply(data)
+	);
 }

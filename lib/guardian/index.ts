@@ -46,3 +46,4 @@ export {
 	type GuardianBlock,
 	type GuardianResult,
 } from "./types.ts";
+export type { Asked, AskInTime } from "./unanswered.ts";

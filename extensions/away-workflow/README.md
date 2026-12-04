@@ -141,6 +141,61 @@ one you stopped with Escape; if you asked it to stop, it is told to rest.
 Anything you type resets it. Saying
 you are away hands over to away mode. `PI_CARRY_ON=off` turns it off.
 
+## When an Approval Panel Goes Unanswered
+
+An approval panel waits for you, and the session behind it does
+nothing else while it stands. A panel nobody answers in 10 minutes is
+taken back: its call is not made, and the agent is told nobody
+answered, to carry on with other work, and to make the call again
+only once you show you are here, as a line you type does. Saying you
+are away while a panel stands takes it back at once, and its call is
+held for your return like any other. A gate with no guard behind it
+(none in the package today) has nowhere to hold a call: asked while
+you are away it is refused without a panel, keeps nothing for your
+return, and says so.
+
+The 10 minutes are counted for you, not for the panel:
+
+- They start when the panel has the screen. One that waits its turn
+  behind another approval panel hasn't been seen, and its wait there
+  counts for nothing.
+- Anything that shows you are there starts them again: a key
+  pressed in the panel, and on a terminal a key, a click or a scroll
+  anywhere in pi's window, the window gaining focus, a line you say
+  to the session, or your return from an absence. So a panel you are
+  reading, or one docked above the editor you are typing in, is
+  never taken from under you. The pointer passing over the window,
+  the window losing focus and the terminal's own answers to pi show
+  nobody, and count for nothing.
+- Once one panel has gone unanswered, the session takes it that
+  nobody is there: a later call that would ask is refused at once,
+  without a panel, until one of those shows you are. A session
+  nobody sits at waits 10 minutes once, not once for every call.
+
+`PI_TAKE_BACK=off` turns the 10 minutes off, and with them the
+refusals that follow an unanswered panel: a panel then stands until
+it is answered. Going away still takes it back.
+
+What it doesn't do: a note half written in a panel is lost when the
+panel is taken back; the 10 minutes can be turned off but not
+changed; a panel taken back leaves nothing on your look list, only
+the guard's report in the conversation; a slash command is not a
+line you said, though the keys that typed it count on a terminal;
+and a panel waiting behind something that is not an approval, a
+question of `ask`'s for one, waits as long as that stands. What
+shows you are there is told by two extensions, panel-lifecycle for
+the window and this one for a line or a return: with either off, a
+session falls back to the keys pressed in the panel itself.
+
+Nothing is ever approved this way: a panel taken back is a call not
+made. It covers the panels a guard or a gate opens to ask before
+something leaves in your name or changes something: a commit, a
+history rewrite, a pull request or issue, a review remark or merge,
+a Slack message, an email or calendar event, a production cloud
+change, the end of another session's hold. It doesn't cover a
+sign-in, `secret_run`, or `ask`, which parks its own questions
+(ask-workflow's README). `lib/guardian/unanswered.ts` holds it.
+
 ## When a Run Ends on a Job
 
 A turn that ends while background work runs is what you read until
@@ -212,9 +267,11 @@ so the agent is never told you are away after you returned.
 - Plain pi sessions nobody sits at, such as subagents and print-mode
   runs, neither follow the machine's absence nor start one. Hosted
   conversations follow it regardless of whether a viewer is attached.
-- A panel left open with nobody answering is not yet taken as a sign
-  you have gone; say you are leaving. A run that simply ended is, after
-  10 quiet minutes, as above.
+- An approval panel nobody answers is taken back after 10 minutes, as
+  above, but the session is not put away by it: later calls that
+  would ask are refused, not held, and nothing is kept for your
+  return. Say you are leaving, or let the machine's absence say it,
+  for calls to be held.
 - A restart while away comes back away, with what was held, and the
   first thing you type shows you what waited.
 - A reload while a send-back is held for a move loses the look for

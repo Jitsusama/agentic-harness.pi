@@ -35,6 +35,11 @@ nothing is sent, the agent is told it is held, and the report says
 "held for your return". Nothing is approved by your coming back;
 a call still wanted is made again and asks as usual.
 
+A panel nobody answers in 10 minutes is taken back, and its call is
+refused, not held: the report says "refused, nobody answering", and
+nothing is kept for later (away-workflow's README says the whole of
+it).
+
 ## Defaults
 
 The rule behind the defaults is that a guard blocks only where a

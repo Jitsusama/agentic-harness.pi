@@ -99,6 +99,8 @@ interface AwayState {
 	hereFrom?: string;
 	/** ISO timestamp the person last typed a line here. */
 	typedAt?: string;
+	/** ISO timestamp the last absence here ended, by the person's word. */
+	backAt?: string;
 }
 
 function freshState(): AwayState {
@@ -176,6 +178,16 @@ export function typedSince(since: string): boolean {
 	return typed !== undefined && typed > since;
 }
 
+/**
+ * When the person last said they were here, as an ISO timestamp: a line
+ * they typed or an absence they ended, wherever they said it, whichever
+ * is later. A time kept ahead of the clock is none.
+ */
+export function saidHereAt(): string | undefined {
+	const current = state();
+	return laterOf(notAhead(current.typedAt), notAhead(current.backAt));
+}
+
 /** When the absence began that this conversation alone came back from. */
 export function hereAloneFrom(): string | undefined {
 	return state().hereFrom;
@@ -231,6 +243,7 @@ export function comeBack(): Return | undefined {
 	current.goal = undefined;
 	current.held = [];
 	current.decided = [];
+	current.backAt = new Date().toISOString();
 	changed();
 	return back;
 }
@@ -367,4 +380,5 @@ export function resetAway(): void {
 	current.stoppedFromOutside = false;
 	current.hereFrom = undefined;
 	current.typedAt = undefined;
+	current.backAt = undefined;
 }

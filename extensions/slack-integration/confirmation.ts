@@ -20,6 +20,7 @@ import {
 	fenced,
 	unattendedRefusal,
 } from "../../lib/guardian/apply.ts";
+import type { AskInTime } from "../../lib/guardian/unanswered.ts";
 import { GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { frameTitle } from "../../lib/ui/frame.ts";
@@ -50,8 +51,8 @@ export type ConfirmResult<T> =
 	| null;
 
 /**
- * The gate's answer when it needs no panel, or undefined when it should
- * ask. The slack guard decides: approved without asking (reported when
+ * The gate's answer when it needs no panel, or the asker to show its
+ * panel through when it should ask. The slack guard decides: approved without asking (reported when
  * the guard reports), held while the person is away, or asked, which
  * with no screen to ask on is refused (`unattendedRefusal`).
  */
@@ -60,7 +61,7 @@ export function unasked<T>(
 	data: T,
 	title: string,
 	text?: string,
-): ConfirmResult<T> | undefined {
+): Exclude<ConfirmResult<T>, null> | Unsettled {
 	const approval = approvalUnder(
 		GUARDS.slack.name,
 		title,
@@ -72,7 +73,12 @@ export function unasked<T>(
 	if (!ctx.hasUI) {
 		return { approved: false, redirect: unattendedRefusal(`Slack: ${title}`) };
 	}
-	return undefined;
+	return { asked: approval.asked };
+}
+
+/** A gate left to ask, its panel shown through `asked` (see `unanswered.ts`). */
+interface Unsettled {
+	readonly asked: AskInTime;
 }
 
 /** Shorthand for a redirect result. */
@@ -110,29 +116,35 @@ export async function confirmSendMessage(
 	text: string,
 	table?: TableParam,
 ): Promise<ConfirmResult<{ text: string }>> {
-	const skip = unasked(
+	const gate = unasked(
 		ctx,
 		{ text },
 		`Send message to ${conversationName}`,
 		text,
 	);
-	if (skip) return skip;
+	if ("approved" in gate) return gate;
 
 	const context = `Send message to ${conversationName}:\n${text.slice(0, 200)}`;
 
-	const result = await promptSingle(ctx, {
-		content: (theme, width) => {
-			const lines = [
-				` ${frameTitle(theme, "Send Slack Message")}`,
-				"",
-				` ${theme.fg("muted", "To:")} ${conversationName}`,
-				"",
-			];
-			lines.push(...messageLines(text, table, theme, width));
-			return lines;
-		},
-		actions: REJECT_ACTION,
-	});
+	const asked = await gate.asked((closer) =>
+		promptSingle(ctx, {
+			closer,
+			content: (theme, width) => {
+				const lines = [
+					` ${frameTitle(theme, "Send Slack Message")}`,
+					"",
+					` ${theme.fg("muted", "To:")} ${conversationName}`,
+					"",
+				];
+				lines.push(...messageLines(text, table, theme, width));
+				return lines;
+			},
+			actions: REJECT_ACTION,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	return answered(result, context, { text });
 }
@@ -152,30 +164,36 @@ export async function confirmEditMessage(
 	text: string,
 	table?: TableParam,
 ): Promise<ConfirmResult<{ text: string }>> {
-	const skip = unasked(
+	const gate = unasked(
 		ctx,
 		{ text },
 		`Edit message ${ts} in ${conversationName}`,
 		text,
 	);
-	if (skip) return skip;
+	if ("approved" in gate) return gate;
 
 	const context = `Edit message ${ts} in ${conversationName}:\n${text.slice(0, 200)}`;
 
-	const result = await promptSingle(ctx, {
-		content: (theme, width) => {
-			const lines = [
-				` ${frameTitle(theme, "Edit Slack Message")}`,
-				"",
-				` ${theme.fg("muted", "In:")} ${conversationName}`,
-				` ${theme.fg("muted", "Message:")} ${ts}`,
-				"",
-			];
-			lines.push(...messageLines(text, table, theme, width));
-			return lines;
-		},
-		actions: REJECT_ACTION,
-	});
+	const asked = await gate.asked((closer) =>
+		promptSingle(ctx, {
+			closer,
+			content: (theme, width) => {
+				const lines = [
+					` ${frameTitle(theme, "Edit Slack Message")}`,
+					"",
+					` ${theme.fg("muted", "In:")} ${conversationName}`,
+					` ${theme.fg("muted", "Message:")} ${ts}`,
+					"",
+				];
+				lines.push(...messageLines(text, table, theme, width));
+				return lines;
+			},
+			actions: REJECT_ACTION,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	return answered(result, context, { text });
 }
@@ -190,30 +208,36 @@ export async function confirmReply(
 	text: string,
 	table?: TableParam,
 ): Promise<ConfirmResult<{ text: string }>> {
-	const skip = unasked(
+	const gate = unasked(
 		ctx,
 		{ text },
 		`Reply in ${conversationName} thread ${threadTs}`,
 		text,
 	);
-	if (skip) return skip;
+	if ("approved" in gate) return gate;
 
 	const context = `Reply in ${conversationName} thread ${threadTs}:\n${text.slice(0, 200)}`;
 
-	const result = await promptSingle(ctx, {
-		content: (theme, width) => {
-			const lines = [
-				` ${frameTitle(theme, "Reply to Thread")}`,
-				"",
-				` ${theme.fg("muted", "In:")} ${conversationName}`,
-				` ${theme.fg("muted", "Thread:")} ${threadTs}`,
-				"",
-			];
-			lines.push(...messageLines(text, table, theme, width));
-			return lines;
-		},
-		actions: REJECT_ACTION,
-	});
+	const asked = await gate.asked((closer) =>
+		promptSingle(ctx, {
+			closer,
+			content: (theme, width) => {
+				const lines = [
+					` ${frameTitle(theme, "Reply to Thread")}`,
+					"",
+					` ${theme.fg("muted", "In:")} ${conversationName}`,
+					` ${theme.fg("muted", "Thread:")} ${threadTs}`,
+					"",
+				];
+				lines.push(...messageLines(text, table, theme, width));
+				return lines;
+			},
+			actions: REJECT_ACTION,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	return answered(result, context, { text });
 }
@@ -230,32 +254,38 @@ export async function confirmUploadFile(
 ): Promise<ConfirmResult<true>> {
 	const [only] = files;
 	const context = `Upload ${files.length === 1 && only ? only.name : `${files.length} files`} to ${conversationName}`;
-	const skip = unasked(ctx, true as const, context, text);
-	if (skip) return skip;
+	const gate = unasked(ctx, true as const, context, text);
+	if ("approved" in gate) return gate;
 
-	const result = await promptSingle(ctx, {
-		content: (theme, width) => {
-			const lines = [
-				` ${frameTitle(theme, "Upload File")}`,
-				"",
-				` ${theme.fg("muted", "To:")} ${conversationName}`,
-			];
-			if (threadTs) {
-				lines.push(` ${theme.fg("muted", "Thread:")} ${threadTs}`);
-			}
-			lines.push("");
-			lines.push(...fileLines(files, theme));
-			if (text) {
-				lines.push("");
-				lines.push(` ${theme.fg("muted", "Comment:")}`);
-				for (const line of renderMarkdown(text, theme, width)) {
-					lines.push(line);
+	const asked = await gate.asked((closer) =>
+		promptSingle(ctx, {
+			closer,
+			content: (theme, width) => {
+				const lines = [
+					` ${frameTitle(theme, "Upload File")}`,
+					"",
+					` ${theme.fg("muted", "To:")} ${conversationName}`,
+				];
+				if (threadTs) {
+					lines.push(` ${theme.fg("muted", "Thread:")} ${threadTs}`);
 				}
-			}
-			return lines;
-		},
-		actions: REJECT_ACTION,
-	});
+				lines.push("");
+				lines.push(...fileLines(files, theme));
+				if (text) {
+					lines.push("");
+					lines.push(` ${theme.fg("muted", "Comment:")}`);
+					for (const line of renderMarkdown(text, theme, width)) {
+						lines.push(line);
+					}
+				}
+				return lines;
+			},
+			actions: REJECT_ACTION,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	return answered(result, context, true);
 }
@@ -415,13 +445,13 @@ export async function confirmSendThread(
 	messages: ThreadMessage[],
 	parentTs?: string,
 ): Promise<ConfirmResult<true>> {
-	const skip = unasked(
+	const gate = unasked(
 		ctx,
 		true as const,
 		`Send a thread of ${messages.length} to ${conversationName}`,
 		messages.map((m) => m.text).join("\n\n"),
 	);
-	if (skip) return skip;
+	if ("approved" in gate) return gate;
 
 	const isReplyMode = parentTs !== undefined;
 	const action = isReplyMode
@@ -433,36 +463,42 @@ export async function confirmSendThread(
 		: `Send Thread to ${conversationName}`;
 	const context = action;
 
-	const result = await promptTabbed(ctx, {
-		title,
-		items: messages.map((msg, i) => ({
-			label: `M${i + 1}`,
-			views: [
-				{
-					key: "1",
-					label: "Message",
-					content: (theme, width) => {
-						const lines: string[] = [];
-						const role = isReplyMode
-							? `Reply ${i + 1} of ${messages.length} (in thread ${parentTs})`
-							: i === 0
-								? "Thread parent"
-								: `Reply ${i}`;
-						lines.push(` ${theme.fg("muted", role)}`);
-						lines.push("");
-						lines.push(...messageLines(msg.text, msg.table, theme, width));
-						if (msg.files?.length) {
+	const asked = await gate.asked((closer) =>
+		promptTabbed(ctx, {
+			closer,
+			title,
+			items: messages.map((msg, i) => ({
+				label: `M${i + 1}`,
+				views: [
+					{
+						key: "1",
+						label: "Message",
+						content: (theme, width) => {
+							const lines: string[] = [];
+							const role = isReplyMode
+								? `Reply ${i + 1} of ${messages.length} (in thread ${parentTs})`
+								: i === 0
+									? "Thread parent"
+									: `Reply ${i}`;
+							lines.push(` ${theme.fg("muted", role)}`);
 							lines.push("");
-							lines.push(...fileLines(msg.files, theme));
-						}
-						return lines;
+							lines.push(...messageLines(msg.text, msg.table, theme, width));
+							if (msg.files?.length) {
+								lines.push("");
+								lines.push(...fileLines(msg.files, theme));
+							}
+							return lines;
+						},
 					},
-				},
-			],
-		})),
-		actions: REJECT_ACTION,
-		autoResolve: true,
-	});
+				],
+			})),
+			actions: REJECT_ACTION,
+			autoResolve: true,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	if (!result) return null;
 
@@ -505,21 +541,27 @@ export async function confirmGatewayWrite(
 	args: Record<string, unknown>,
 ): Promise<ConfirmResult<true>> {
 	const context = `Run ${tool} on Slack through the tool gateway`;
-	const skip = unasked(ctx, true as const, context, JSON.stringify(args));
-	if (skip) return skip;
+	const gate = unasked(ctx, true as const, context, JSON.stringify(args));
+	if ("approved" in gate) return gate;
 
-	const result = await promptSingle(ctx, {
-		content: (theme) => [
-			` ${frameTitle(theme, `Run ${tool}`)}`,
-			"",
-			` ${theme.fg("muted", "Through:")} the tool gateway, in your name`,
-			...Object.entries(args).map(
-				([key, value]) =>
-					` ${theme.fg("muted", `${key}:`)} ${typeof value === "string" ? value : JSON.stringify(value)}`,
-			),
-		],
-		actions: REJECT_ACTION,
-	});
+	const asked = await gate.asked((closer) =>
+		promptSingle(ctx, {
+			closer,
+			content: (theme) => [
+				` ${frameTitle(theme, `Run ${tool}`)}`,
+				"",
+				` ${theme.fg("muted", "Through:")} the tool gateway, in your name`,
+				...Object.entries(args).map(
+					([key, value]) =>
+						` ${theme.fg("muted", `${key}:`)} ${typeof value === "string" ? value : JSON.stringify(value)}`,
+				),
+			],
+			actions: REJECT_ACTION,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	return answered(result, context, true);
 }
@@ -536,19 +578,25 @@ export async function confirmReaction(
 ): Promise<ConfirmResult<true>> {
 	const verb = action === "add" ? "Add" : "Remove";
 	const context = `${verb} :${emoji}: reaction in ${conversationName}`;
-	const skip = unasked(ctx, true as const, context);
-	if (skip) return skip;
+	const gate = unasked(ctx, true as const, context);
+	if ("approved" in gate) return gate;
 
-	const result = await promptSingle(ctx, {
-		content: (theme) => [
-			` ${frameTitle(theme, `${verb} Reaction`)}`,
-			"",
-			` ${theme.fg("muted", "In:")} ${conversationName}`,
-			` ${theme.fg("muted", "Message:")} ${ts}`,
-			` ${theme.fg("muted", "Emoji:")} :${emoji}:`,
-		],
-		actions: REJECT_ACTION,
-	});
+	const asked = await gate.asked((closer) =>
+		promptSingle(ctx, {
+			closer,
+			content: (theme) => [
+				` ${frameTitle(theme, `${verb} Reaction`)}`,
+				"",
+				` ${theme.fg("muted", "In:")} ${conversationName}`,
+				` ${theme.fg("muted", "Message:")} ${ts}`,
+				` ${theme.fg("muted", "Emoji:")} :${emoji}:`,
+			],
+			actions: REJECT_ACTION,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const result = asked.answer;
 
 	return answered(result, context, true);
 }

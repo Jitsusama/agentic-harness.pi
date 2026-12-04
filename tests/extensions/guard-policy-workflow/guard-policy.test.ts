@@ -105,6 +105,17 @@ describe("a guard report in the transcript", () => {
 		expect(header).toContain("reported: Commit");
 	});
 
+	it("says an approval nobody answered was refused, and promises no hold", () => {
+		const [header] = guardReportLines(
+			{ guard: "commit", kind: "unanswered", title: "Commit" },
+			theme,
+			80,
+			false,
+		);
+		expect(header).toContain("refused, nobody answering: Commit");
+		expect(header).not.toContain("held");
+	});
+
 	it("collapses a long body and says how much is left", () => {
 		const lines = guardReportLines(
 			{ guard: "pr", kind: "shown", title: "PR", body: long },

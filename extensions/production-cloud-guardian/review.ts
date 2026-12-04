@@ -135,12 +135,21 @@ export function createProductionCloudGuardian(
 				};
 			if (!ctx.hasUI) return refused;
 
-			const result = await promptSingle(ctx, {
-				title: TITLE,
-				content: (theme, width) =>
-					renderMarkdown(`⚠ ${explain(parsed)}`, theme, width),
-				actions: REJECT,
-			});
+			const asked = await approval.asked((closer) =>
+				promptSingle(ctx, {
+					title: TITLE,
+					content: (theme, width) =>
+						renderMarkdown(`⚠ ${explain(parsed)}`, theme, width),
+					actions: REJECT,
+					closer,
+				}),
+			);
+			if ("takenBack" in asked)
+				return {
+					block: true,
+					reason: `${refusalLine(parsed)}\n${asked.takenBack}`,
+				};
+			const result = asked.answer;
 			const context = `Original command:\n${parsed.command}`;
 			if (result?.type === "redirect")
 				return formatRedirectBlock(result.note, context);

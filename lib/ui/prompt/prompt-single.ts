@@ -132,6 +132,7 @@ function createSingleController(
 		// under Kitty protocol flag 2 and would leak characters
 		// into the NoteEditor or double-fire actions.
 		if (isKeyRelease(data)) return;
+		config.closer?.touched?.();
 
 		if (editorMode) {
 			if (matchesKey(data, Key.escape)) {
@@ -345,6 +346,7 @@ export async function showSinglePrompt(
 					? closer.verdict
 					: singleVerdict(config, result)),
 			...(dismiss.length > 0 ? { dismiss: AbortSignal.any(dismiss) } : {}),
+			...(closer?.shown ? { onShow: closer.shown } : {}),
 		},
 	);
 }

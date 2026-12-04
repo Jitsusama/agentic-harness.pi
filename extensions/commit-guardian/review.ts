@@ -126,11 +126,16 @@ export function createCommitGuardian(
 			// subagent commits are gated, not stalled.
 			if (!ctx.hasUI) return ALLOW;
 
-			const result = await promptSingle(ctx, {
-				title: parsed.isAmend ? "Amend Commit" : "Commit",
-				content: renderCommitContent(parsed.message, parsed.isAmend),
-				actions: COMMIT_ACTIONS,
-			});
+			const asked = await approval.asked((closer) =>
+				promptSingle(ctx, {
+					title: parsed.isAmend ? "Amend Commit" : "Commit",
+					content: renderCommitContent(parsed.message, parsed.isAmend),
+					actions: COMMIT_ACTIONS,
+					closer,
+				}),
+			);
+			if ("takenBack" in asked) return { block: true, reason: asked.takenBack };
+			const result = asked.answer;
 
 			if (!result) {
 				return {

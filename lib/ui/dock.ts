@@ -43,7 +43,7 @@ import { DOCK_NAME } from "./gate/screen-gates.ts";
 import { repaintOnHeightChange } from "./panel/panel-height.ts";
 import { findEditor, focusedIn, roomForDock } from "./pi-layout.ts";
 import { screenShared } from "./screen-slot.ts";
-import { isTyped } from "./terminal-reports.ts";
+import { isTyped, meansPresence } from "./terminal-reports.ts";
 
 /**
  * The chord that moves focus from the editor through every widget that
@@ -139,6 +139,12 @@ interface DockProtocol {
 	 * mid-sentence. Absent until a copy that watches keys has seen one.
 	 */
 	lastTyped?: number;
+	/**
+	 * When the person was last seen at the window: a key, a click, a
+	 * scroll, a drag or focus arriving. Absent where only a copy from
+	 * before it was kept has watched.
+	 */
+	lastSeen?: number;
 	/**
 	 * Whether pi has announced that the session is about to be replaced, so
 	 * a gate its teardown closes leaves no record in a transcript that is
@@ -492,6 +498,18 @@ export function lastKeyAt(): number | undefined {
 }
 
 /**
+ * When the person was last seen at the window, in any copy, or
+ * undefined for never: a key at least, and a click, a scroll, a drag or
+ * focus arriving where the copy that heard it keeps those.
+ */
+export function lastSeenAt(): number | undefined {
+	const { lastSeen, lastTyped } = shared();
+	if (lastSeen === undefined || lastTyped === undefined)
+		return lastSeen ?? lastTyped;
+	return Math.max(lastSeen, lastTyped);
+}
+
+/**
  * Records whether pi has announced a session replace, which the next
  * thing the person or the agent does, or the new session starting,
  * clears: another handler can cancel a replace pi announced.
@@ -560,6 +578,7 @@ function noteKey(
 	owner: DockProtocol,
 	data: string,
 ): { consume: true } | undefined {
+	if (meansPresence(data)) owner.lastSeen = Date.now();
 	// Focus and mouse reports aren't typing, and say nothing of a key's repeats.
 	if (!isTyped(data)) return undefined;
 	if (!isKeyRelease(data)) owner.lastTyped = Date.now();

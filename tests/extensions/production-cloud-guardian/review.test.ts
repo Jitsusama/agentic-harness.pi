@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createProductionCloudGuardian,
 	explain,
@@ -15,6 +15,10 @@ import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
+import {
+	resetUnanswered,
+	TAKEN_BACK_AFTER_MS,
+} from "../../../lib/guardian/unanswered.ts";
 import {
 	goAway,
 	heldCalls,
@@ -44,6 +48,14 @@ function answering(answer: unknown): Ctx {
 	} as unknown as Ctx;
 }
 
+/** A screen whose panel nobody answers. */
+function unanswered(): Ctx {
+	return {
+		hasUI: true,
+		ui: { setStatus: () => {}, custom: () => new Promise(() => {}) },
+	} as unknown as Ctx;
+}
+
 const DELETE = "gcloud compute instances delete cp-1 --project acme-prod";
 
 function parsed(command: string) {
@@ -53,9 +65,11 @@ function parsed(command: string) {
 }
 
 afterEach(() => {
+	vi.useRealTimers();
 	recorded.length = 0;
 	setGuardReportSink(undefined);
 	resetAway();
+	resetUnanswered();
 	restoreSessionModes({});
 	clear();
 });
@@ -162,6 +176,40 @@ describe("what the person's answer does", () => {
 		const reason = result && "reason" in result ? result.reason : "";
 		expect(reason).toContain("use staging");
 		expect(reason).toContain(DELETE);
+	});
+});
+
+describe("a panel nobody answers", () => {
+	it("is taken back in ten minutes, the delete unrun and the agent told why", async () => {
+		vi.useFakeTimers();
+		declareGuards(GUARDS.productionCloud);
+		const review = guardian.review(parsed(DELETE), unanswered());
+		await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
+
+		const result = await review;
+		expect(result).toMatchObject({ block: true });
+		const reason = result && "reason" in result ? result.reason : "";
+		expect(reason).toContain(refusalLine(parsed(DELETE)));
+		expect(reason).toContain(
+			"nobody answered its panel in ten minutes, so it was taken back",
+		);
+	});
+
+	it("is taken back at once when the session goes away, the delete held for the return", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const review = guardian.review(parsed(DELETE), unanswered());
+		// A turn of the queue first, so the panel stands when they go.
+		await new Promise((turn) => setImmediate(turn));
+		goAway("finish the plan");
+
+		const result = await review;
+		expect(result).toMatchObject({ block: true });
+		expect(result && "reason" in result ? result.reason : "").toContain(
+			"Held as #1",
+		);
+		expect(heldCalls().map((call) => call.title)).toEqual([
+			"Production Cloud Change",
+		]);
 	});
 });
 

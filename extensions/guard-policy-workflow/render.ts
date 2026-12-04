@@ -25,6 +25,7 @@ const KIND_VERB: Record<GuardReport["kind"], string> = {
 	overridden: "overridden by the agent",
 	fixed: "fixed",
 	held: "held for your return",
+	unanswered: "refused, nobody answering",
 };
 
 /**

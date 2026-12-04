@@ -38,21 +38,22 @@ export const OVERRIDE_HINT =
  * - overridden: a redirect the agent made again unchanged, so it went ahead.
  * - fixed: the guard made the change itself and let it through.
  * - held: an approval kept for the person's return, since they are away.
+ * - unanswered: an approval nobody answered, refused and kept nowhere.
  */
-export type GuardReportKind =
-	| "shown"
-	| "waved"
-	| "overridden"
-	| "fixed"
-	| "held";
+export type GuardReportKind = (typeof REPORT_KINDS)[number];
 
-const REPORT_KINDS: readonly string[] = [
+/**
+ * Every kind, which the type is read from, so one a guard reports and
+ * this leaves out fails to compile rather than going undrawn.
+ */
+const REPORT_KINDS = [
 	"shown",
 	"waved",
 	"overridden",
 	"fixed",
 	"held",
-];
+	"unanswered",
+] as const;
 
 /** One guard's report, as stored. */
 export interface GuardReport {
@@ -100,6 +101,6 @@ export function isGuardReport(value: unknown): value is GuardReport {
 		typeof record.guard === "string" &&
 		typeof record.title === "string" &&
 		typeof record.kind === "string" &&
-		REPORT_KINDS.includes(record.kind)
+		(REPORT_KINDS as readonly string[]).includes(record.kind)
 	);
 }

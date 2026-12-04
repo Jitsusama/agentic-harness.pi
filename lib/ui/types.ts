@@ -182,6 +182,16 @@ export interface PromptCloser {
 	readonly signal: AbortSignal;
 	/** What its record says once closed this way. */
 	readonly verdict: string;
+	/**
+	 * Told of each key the person presses in the prompt, so what closes
+	 * one nobody answers can tell it from one being read.
+	 */
+	readonly touched?: () => void;
+	/**
+	 * Told once the prompt has the screen, which it may have waited for
+	 * behind another, so the time it stands is counted from there.
+	 */
+	readonly shown?: () => void;
 }
 
 /** What an unanswered prompt is waiting for, and the line saying it. */

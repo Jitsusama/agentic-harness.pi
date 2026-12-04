@@ -121,11 +121,16 @@ export async function reviewMarkdownEntity(
 	// enforcement, the panel is only the human review on top of it.
 	if (!ctx.hasUI) return ALLOW;
 
-	const result = await promptSingle(ctx, {
-		title: panelTitle,
-		content: (theme, width) => entityGateLines(entity, theme, width),
-		actions: REVIEW_ACTIONS,
-	});
+	const asked = await approval.asked((closer) =>
+		promptSingle(ctx, {
+			title: panelTitle,
+			content: (theme, width) => entityGateLines(entity, theme, width),
+			actions: REVIEW_ACTIONS,
+			closer,
+		}),
+	);
+	if ("takenBack" in asked) return { block: true, reason: asked.takenBack };
+	const result = asked.answer;
 
 	if (!result) {
 		return {

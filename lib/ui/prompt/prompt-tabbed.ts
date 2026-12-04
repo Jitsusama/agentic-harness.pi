@@ -404,6 +404,7 @@ function createTabbedController(
 
 	function handleInput(data: string) {
 		if (isKeyRelease(data)) return;
+		config.closer?.touched?.();
 
 		if (editorMode) {
 			if (matchesKey(data, Key.escape)) {
@@ -706,6 +707,7 @@ export async function showTabbedPrompt(
 					: `${OUTCOME_GLYPH.cancelled} cancelled`;
 			},
 			...(config.closer ? { dismiss: config.closer.signal } : {}),
+			...(config.closer?.shown ? { onShow: config.closer.shown } : {}),
 		},
 	);
 }

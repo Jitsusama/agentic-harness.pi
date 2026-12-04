@@ -379,6 +379,10 @@ describe("reports", () => {
 			"an overridden report reads back as one",
 		).toBe(true);
 		expect(
+			isGuardReport({ guard: "commit", kind: "unanswered", title: "x" }),
+			"a report of a panel nobody answered reads back as one, or it is never drawn",
+		).toBe(true);
+		expect(
 			isGuardReport({ guard: "commit", kind: "maybe", title: "x" }),
 			"a report of an unknown kind does not read back as one",
 		).toBe(false);

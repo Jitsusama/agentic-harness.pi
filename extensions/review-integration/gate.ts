@@ -29,9 +29,11 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import {
 	type Approval,
 	approvalUnder,
+	askedUnguarded,
 	fenced,
 	unattendedRefusal,
 } from "../../lib/guardian/apply.ts";
+import type { AskInTime } from "../../lib/guardian/unanswered.ts";
 import { promptSingle, promptTabbed } from "../../lib/ui/panel.ts";
 import { formatRedirectReason } from "../../lib/ui/redirect.ts";
 import { wordWrap } from "../../lib/ui/text-layout.ts";
@@ -227,13 +229,20 @@ export async function confirmBatch(
 		};
 	}
 
-	if (items.length === 1) return await single(ctx, title, items[0]);
+	if (items.length === 1)
+		return await single(ctx, title, items[0], approval.asked);
 
-	const answer = await promptTabbed(ctx, {
-		title,
-		items: withPosition(items),
-		actions: REJECT,
-	});
+	const asked = await approval.asked((closer) =>
+		promptTabbed(ctx, {
+			title,
+			items: withPosition(items),
+			actions: REJECT,
+			closer,
+		}),
+	);
+	if ("takenBack" in asked)
+		return { ...abandoned(), rejected: every, redirect: asked.takenBack };
+	const answer = asked.answer;
 	if (!answer) return abandoned();
 
 	const accepted: number[] = [];
@@ -266,14 +275,19 @@ async function single(
 	ctx: ExtensionContext,
 	title: string,
 	item: GateItem | undefined,
+	inTime: AskInTime,
 ): Promise<BatchDecision> {
-	const decision = decisionOf(
-		await promptSingle(ctx, {
+	const asked = await inTime((closer) =>
+		promptSingle(ctx, {
 			title,
 			content: (theme, width) => item?.views[0]?.content(theme, width) ?? [],
 			actions: REJECT,
+			closer,
 		}),
 	);
+	if ("takenBack" in asked)
+		return { ...abandoned(), rejected: [0], redirect: asked.takenBack };
+	const decision = decisionOf(asked.answer);
 	return decision.approved
 		? { proceed: true, accepted: [0], rejected: [] }
 		: {
@@ -335,16 +349,20 @@ export async function confirmWrite(
 	if (approval.kind === "held")
 		return { approved: false, redirect: approval.reason };
 	if (!ctx.hasUI) return { approved: true };
-	const decision = decisionOf(
-		await promptSingle(ctx, {
+	const asked = await approval.asked((closer) =>
+		promptSingle(ctx, {
 			title,
 			content: (theme, width) =>
 				typeof body === "string"
 					? wordWrap(body, Math.max(MIN_WRAP, width))
 					: gateLines(body, theme, width),
 			actions: REJECT,
+			closer,
 		}),
 	);
+	if ("takenBack" in asked)
+		return { approved: false, redirect: asked.takenBack };
+	const decision = decisionOf(asked.answer);
 	if (decision.approved || !decision.redirect) return decision;
 	return {
 		approved: false,
@@ -357,14 +375,14 @@ export async function confirmWrite(
  * report mode puts the panel's plain text in the transcript first, so
  * what went out can still be read; while the person is away a blocking
  * guard holds the write for their return. A gate that names no guard
- * always asks, as every gate did before the policy.
+ * asks whenever the person is here, and is refused while they are away.
  */
 function approvalOf(
 	guard: string | undefined,
 	title: string,
 	plain: () => string,
 ): Approval {
-	if (!guard) return { kind: "ask" };
+	if (!guard) return { kind: "ask", asked: askedUnguarded(title) };
 	return approvalUnder(guard, title, () => fenced(plain()));
 }
 
