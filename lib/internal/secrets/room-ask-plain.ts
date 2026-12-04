@@ -386,6 +386,21 @@ export function shellUnread(
 }
 
 /**
+ * The words of the command's one call: its own, or those of the one
+ * plain command a shell read here is handed. A command that hands a
+ * shell anything else is refused before this is asked (`shellUnread`),
+ * and answers its own words here.
+ */
+export function oneCall(
+	argv: readonly string[],
+	given: string,
+): readonly string[] {
+	if (!READ_SHELLS.has(argv[0] ?? "")) return argv;
+	const line = shellLine(argv, given);
+	return "words" in line ? line.words : argv;
+}
+
+/**
  * Whether `program`, a cloud program the guard read a call of, is the
  * command's one call: its first word, named bare, or the first word of
  * the one plain command a shell read here is handed. Anything else (a

@@ -28,6 +28,13 @@ scrubber, the stored results and the secret-run tool.
   into by what reads it (a list or a run in braces, a range in
   brackets, a pattern at a path's end), so a name is sought there as
   it is in the word itself.
+- **`room-ask-programs.ts`**: the programs such an ask may run, each
+  named bare, and what it may ask of each: nothing that hands a
+  credential of Joel's back, changes a program's setup at home or
+  runs a program the command doesn't show, and no path outside the
+  ask's own folder. A program is added by one line.
+- **`room-ask-unlisted.ts`**: the count, kept at home by name, of
+  the programs rooms asked for that are on no list.
 - **`room-ask-bounds.ts`**: the two bounds home holds a machine to:
   one ask waiting at a time, and none again within the hour of Joel's
   no.

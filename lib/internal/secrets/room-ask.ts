@@ -23,7 +23,9 @@
  *
  * What a command does to production is judged in
  * room-ask-production.ts, by the production-cloud guard and by what
- * the words alone show past it. Where the settings list can't be read,
+ * the words alone show past it. And it runs only a program listed in
+ * room-ask-programs.ts, asked only what the list lets by, since what
+ * any other does with its words is that program's to say. Where the settings list can't be read,
  * nothing is asked at all. And who asked is said only as an address,
  * its quest's title as one short line.
  *
@@ -46,7 +48,9 @@ import {
 	keepNo,
 	whatAsked,
 } from "./room-ask-bounds.ts";
+import { oneCall } from "./room-ask-plain.ts";
 import { reachesProduction } from "./room-ask-production.ts";
+import { notAsked } from "./room-ask-programs.ts";
 import {
 	answerOf,
 	asksAnswered,
@@ -265,14 +269,20 @@ export interface Filing {
 	 * record: nothing of it goes to the other machine.
 	 */
 	readonly says?: (line: string) => void;
+	/**
+	 * Told the program an ask was refused for, where it is on no list
+	 * of those a room may ask for, so this machine counts what rooms
+	 * asked (room-ask-unlisted.ts).
+	 */
+	readonly unlisted?: (program: string) => void | Promise<void>;
 }
 
 /**
  * Files the ask a want's body says, for the machine it came from, waits
  * on its answer and says how it ended. Nothing is filed, and Joel sees
  * nothing, where the body is no ask, the machine isn't named as a host
- * is, its command may reach a cloud's production, nothing answers
- * asks here, the machine already has an ask waiting, or Joel said no to
+ * is, its command may reach a cloud's production or isn't one a room
+ * may ask for (room-ask-programs.ts), nothing answers asks here, the machine already has an ask waiting, or Joel said no to
  * the same item and command from it within the hour
  * (room-ask-bounds.ts); each says why. The ask is taken back when the wait ends,
  * however it ends. A wait stopped once Joel had said yes says so, and
@@ -310,6 +320,17 @@ export async function fileRoomAsk(
 		return refused(
 			`${reaches}, and nothing that may reach production is asked for from another machine`,
 		);
+	}
+	const not = notAsked(oneCall(ask.argv, ask.given));
+	if (not) {
+		if (not.unlisted !== undefined) {
+			try {
+				await at.unlisted?.(not.unlisted);
+			} catch {
+				// The count is this machine's own: the refusal stands without it.
+			}
+		}
+		return refused(not.why);
 	}
 	const runtime = at.runtimeDir;
 	if (!(runtime && asksAnswered(runtime))) {

@@ -315,6 +315,41 @@ describe("pi-room-ask", () => {
 	);
 
 	it(
+		"counts at home the program a room asked for that is on no list, and says so beside the answer",
+		RUN_WITHIN,
+		async () => {
+			const ended = await piRoomAsk(
+				body({ argv: ["npm", "publish"] }),
+				"file",
+				"--from",
+				"room-8",
+			).ended;
+
+			expect(ended.code, ended.stderr).toBe(1);
+			expect(JSON.parse(ended.stdout).why).toContain(
+				"its command runs npm, which isn't among the programs a room may ask to run with a secret",
+			);
+			expect(ended.stderr).toContain(
+				"pi-room-ask: room-8 asked for npm, which is on no list of programs a room may ask for",
+			);
+			const counted = join(
+				home,
+				".local",
+				"state",
+				"pi",
+				"agentic-harness.pi",
+				"secret-run",
+				"room-asks-unlisted.json",
+			);
+			expect(JSON.parse(readFileSync(counted, "utf8")).npm).toMatchObject({
+				asked: 1,
+				from: "room-8",
+			});
+			expect(filed(), "an ask was filed").toEqual([]);
+		},
+	);
+
+	it(
 		"takes the ask back on a signal, so no line waits on Joel for a caller that has gone",
 		RUN_WITHIN,
 		async () => {
