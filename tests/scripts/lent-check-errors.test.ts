@@ -1,6 +1,7 @@
 /**
  * The lent check's reporter of errors outside any test: it writes their
- * count where LENT_CHECK_ERRORS names, and nothing where it names none.
+ * count where LENT_CHECK_ERRORS names, with the test files they came
+ * from beside it, and nothing where it names none.
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -30,6 +31,20 @@ describe("lent-check-errors.ts", () => {
 		new UnhandledErrors().onTestRunEnd([], [new Error("a"), new Error("b")]);
 
 		expect(readFileSync(file, "utf8")).toBe("2\n");
+	});
+
+	it("writes beside the count the test file each error came from, as the run's folder names it", () => {
+		const file = join(place(), "errors");
+		vi.stubEnv("LENT_CHECK_ERRORS", file);
+		const from = Object.assign(new Error("a"), {
+			VITEST_TEST_PATH: join(process.cwd(), "tests", "b.test.ts"),
+		});
+
+		new UnhandledErrors().onTestRunEnd([], [from, new Error("c")]);
+
+		expect(readFileSync(`${file}.from`, "utf8")).toBe(
+			`${join("tests", "b.test.ts")}\n?\n`,
+		);
 	});
 
 	it("writes a run with none as none, so the check can tell it from one cut short", () => {

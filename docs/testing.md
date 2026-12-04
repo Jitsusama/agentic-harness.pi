@@ -228,9 +228,10 @@ timing test even alone. A rule under `tests/package` is the base's only
 where it fails the same way, since one case reads every file, and a
 change of markdown alone is checked too, since those rules read it.
 Errors outside any test, which vitest's report doesn't hold, are
-counted in the first run, and one that raised any runs every test
-again and fails if they come again, unless a run of every test at the
-base raises them as well. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
+counted in the first run with the test files vitest says they came
+from, and one that raised any runs those files again alone (every test,
+where vitest names no file) and fails if they come again, unless the
+same run at the base raises them as well. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
 (`host/`, `lib/ui/`, `lib/core/session/`, `lib/core/viewer/`,
 `tests/host/`, the host scripts, `package.json`, the lockfile and the
 vitest config, and the extensions and libraries whose tools the host

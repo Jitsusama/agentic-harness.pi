@@ -36,10 +36,13 @@
 # reports judge rather than vitest's exit, which a teardown's error can
 # fail with every test passed (scripts/lent-check-failed.ts reads them).
 # Errors outside any test, which the reports don't hold, are counted in
-# the first run (scripts/lent-check-errors.ts), and a run that raised any
-# runs every test once more, since running again only the files that
-# failed would never meet them. Errors that come again fail the check
-# unless a run of every test at BASE raises them too, as a lender can
+# the first run (scripts/lent-check-errors.ts) with the test files vitest
+# says they came from, and a run that raised any runs those files once
+# more, alone, since running again only the files that failed would
+# never meet them. Running every test again instead took a lent run past
+# its wall (lent-c18, 3 December), so every test runs again only when
+# vitest names no file for an error. Errors that come again fail the
+# check unless the same run at BASE raises them too, as a lender can
 # make main do every time (1OGSE7's council on #2732, F4).
 set -euo pipefail
 
@@ -160,6 +163,14 @@ unhandled() {
   if [[ -s $1 ]]; then cat "$1"; else echo 1; fi
 }
 
+# The test files ERRORS' errors came from, into `from`, each once; none
+# where vitest named no file for one of them, or a run wrote no list.
+errors_from() {
+  from=()
+  if [[ ! -s $1.from ]] || grep -qxF '?' "$1.from"; then return 0; fi
+  mapfile -t from < <(sort -u "$1.from")
+}
+
 # Runs WORDS' tests at the head, its reports named for NAME, and ends the
 # check on a failure that runs again, at BASE and alone as the opening
 # says, and still fails only here, or on errors outside any test that a
@@ -176,12 +187,19 @@ judge() {
   fi
   if ((${#failed[@]} > 0)); then judge_files "$name"; fi
   if ((errors > 0)); then
-    echo "lent-check-run: $errors errors came outside any test, so every test runs again" >&2
-    everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "$@" || true
+    local asked=("$@")
+    errors_from "$reports/$name.errors"
+    if ((${#from[@]} > 0)); then
+      echo "lent-check-run: $errors errors came outside any test, from ${#from[@]} test files, which run again alone" >&2
+      asked=(--no-file-parallelism "${from[@]}")
+    else
+      echo "lent-check-run: $errors errors came outside any test, from no file vitest names, so every test runs again" >&2
+    fi
+    everything "$reports/$name-errors.json" "$reports/$name-errors.errors" "${asked[@]}" || true
     errors=$(unhandled "$reports/$name-errors.errors")
     if ((errors > 0)); then
-      echo "lent-check-run: $errors errors came outside any test again, so every test runs at $base" >&2
-      errors_at_base "$@"
+      echo "lent-check-run: $errors errors came outside any test again, so the same tests run at $base" >&2
+      errors_at_base "${asked[@]}"
       if [[ -s $reports/base.errors ]] && (($(< "$reports/base.errors") > 0)); then
         echo "lent-check-run: $base raises errors outside any test as well, so they count against neither" >&2
       else

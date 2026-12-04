@@ -7,7 +7,10 @@
 # and base-alone for one at the base a file at a time. Where the run
 # asks for scripts/lent-check-errors.ts as a reporter and
 # LENT_CHECK_ERRORS names a file, the count of errors outside any test in
-# $SCEN/<stage>.errors, or 0, goes there, as that reporter writes it. Each run's stage is logged to $SCEN/log.
+# $SCEN/<stage>.errors, or 0, goes there, as that reporter writes it,
+# and $SCEN/<stage>.from, where there is one, beside it as the files
+# they came from. Each run's stage is logged to $SCEN/log, and the words
+# after `vitest run` to $SCEN/asked-<stage>.
 [[ "$1 $2 $3" == "exec vitest run" ]] || exit 0
 out=""
 files=()
@@ -22,9 +25,13 @@ if [[ $stage == base && " $* " == *" --no-file-parallelism "* ]]; then
   stage=base-alone
 fi
 echo "$stage" >> "$SCEN/log"
+echo "${*:4}" > "$SCEN/asked-$stage"
 errors=0
 if [[ -s $SCEN/$stage.errors ]]; then errors=$(< "$SCEN/$stage.errors"); fi
-if [[ -n ${LENT_CHECK_ERRORS:-} && " $* " == *"lent-check-errors.ts "* ]]; then echo "$errors" > "$LENT_CHECK_ERRORS"; fi
+if [[ -n ${LENT_CHECK_ERRORS:-} && " $* " == *"lent-check-errors.ts "* ]]; then
+  echo "$errors" > "$LENT_CHECK_ERRORS"
+  if [[ -s $SCEN/$stage.from ]]; then cp "$SCEN/$stage.from" "$LENT_CHECK_ERRORS.from"; fi
+fi
 results=()
 failing=" "
 if [[ -s $SCEN/$stage ]]; then

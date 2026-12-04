@@ -4,7 +4,8 @@
  * change, with a stand-in pnpm (lent-check-run-pnpm.sh) whose vitest
  * fails what each case's scenario names for each run. A test file that
  * fails runs again, then at the base, then alone at both, twice, and a
- * run with errors outside any test runs every test again; nothing drove
+ * run with errors outside any test runs again the files they came from,
+ * or every test where vitest names none; nothing drove
  * that flow before (1OGSE7's councils on #2718, F, and #2728, E).
  */
 
@@ -77,9 +78,12 @@ async function repository() {
  * What the run script answers where each run `stages` names fails what
  * its text says: its exit, what it said, and the stages that ran.
  */
-async function judged(
-	stages: Record<string, string>,
-): Promise<{ code: number; said: string; ran: string[] }> {
+async function judged(stages: Record<string, string>): Promise<{
+	code: number;
+	said: string;
+	ran: string[];
+	asked: (stage: string) => string;
+}> {
 	const on = await repository();
 	for (const [stage, text] of Object.entries(stages))
 		writeFileSync(join(on.scenario, stage), text);
@@ -107,7 +111,9 @@ async function judged(
 	const ran = readFileSync(join(on.scenario, "log"), "utf8")
 		.split("\n")
 		.filter(Boolean);
-	return { code, said, ran };
+	const asked = (stage: string) =>
+		readFileSync(join(on.scenario, `asked-${stage}`), "utf8").trim();
+	return { code, said, ran, asked };
 }
 
 describe("lent-check-run.sh", () => {
@@ -171,14 +177,34 @@ describe("lent-check-run.sh", () => {
 		expect(answered.ran).toContain("head-alone-again");
 	});
 
-	it("runs every test again after errors outside any test, and passes when none come again", async () => {
-		const answered = await judged({ "head.errors": "2\n" });
+	it("runs again alone only the files errors outside any test came from, and passes when none come again", async () => {
+		const answered = await judged({
+			"head.errors": "2\n",
+			"head.from": "tests/b.test.ts\ntests/b.test.ts\n",
+		});
 
 		expect(answered.code, answered.said).toBe(0);
 		expect(answered.ran).toEqual(["head", "head-errors", "package"]);
 		expect(answered.said).toContain(
-			"2 errors came outside any test, so every test runs again",
+			"2 errors came outside any test, from 1 test files, which run again alone",
 		);
+		expect(answered.asked("head-errors")).toMatch(
+			/--no-file-parallelism tests\/b\.test\.ts$/,
+		);
+	});
+
+	it("runs every test again after errors outside any test that vitest names no file for", async () => {
+		const answered = await judged({
+			"head.errors": "2\n",
+			"head.from": "tests/b.test.ts\n?\n",
+		});
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.ran).toEqual(["head", "head-errors", "package"]);
+		expect(answered.said).toContain(
+			"from no file vitest names, so every test runs again",
+		);
+		expect(answered.asked("head-errors")).toMatch(/--changed [0-9a-f]{40}$/);
 	});
 
 	it("fails errors outside any test that come again, beside a file that only lost a race", async () => {
@@ -202,6 +228,7 @@ describe("lent-check-run.sh", () => {
 	it("lets errors outside any test that the base raises as well count against neither", async () => {
 		const answered = await judged({
 			"head.errors": "1\n",
+			"head.from": "tests/b.test.ts\n",
 			"head-errors.errors": "1\n",
 			"base-errors.errors": "3\n",
 		});
@@ -214,5 +241,9 @@ describe("lent-check-run.sh", () => {
 			"package",
 		]);
 		expect(answered.said).toContain("raises errors outside any test as well");
+		expect(
+			answered.asked("base-errors"),
+			"the base runs the same files",
+		).toMatch(/--no-file-parallelism tests\/b\.test\.ts$/);
 	});
 });
