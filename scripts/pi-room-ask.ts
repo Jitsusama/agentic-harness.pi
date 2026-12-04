@@ -31,11 +31,11 @@ import { packageConfigPath } from "../lib/internal/paths.ts";
 import {
 	fileRoomAsk,
 	itemAsked,
-	productionProjects,
 	ROOM_ASK_HELP,
 	type RoomAnswer,
 	roomAskAsked,
 } from "../lib/internal/secrets/room-ask.ts";
+import { productionProjects } from "../lib/internal/secrets/room-ask-production.ts";
 
 /** The status a wrong asking exits with. */
 const ASKED_WRONGLY = 2;
