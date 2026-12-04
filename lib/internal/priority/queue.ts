@@ -88,6 +88,7 @@ import {
 	searchesWorldWhole,
 	type Where,
 } from "./world-walk.ts";
+import { wrappedPrograms } from "./wrapped-program.ts";
 
 export {
 	CAPPED_NIX,
@@ -343,6 +344,34 @@ const RUNS_BODY = new RegExp(
 	String.raw`^\s*(?:\S*\/)?(?:ba|da|z|k)?sh\s(?:[^\n]*\s)?${BODY_MARK}\s*$`,
 );
 
+/** The shells {@link RUNS_BODY} names, as a wrapper may run them. */
+const SHELLS: ReadonlySet<string> = new Set([
+	"bash",
+	"dash",
+	"ksh",
+	"sh",
+	"zsh",
+]);
+
+/**
+ * Whether `step` runs a shell on {@link BODY_MARK}: as its program, or
+ * past a wrapper the queue doesn't strip, as `jobs-broker run -- bash
+ * -c` and `/usr/bin/nice sh -c` do (round 000020 on #2764, B).
+ */
+function runsBody(step: string): boolean {
+	const run = programRun(step);
+	// The step as written too, since stripping a bare `env` leaves its
+	// `-C /x` before the shell.
+	return (
+		RUNS_BODY.test(run) ||
+		[step, run].some((typed) =>
+			wrappedPrograms(typed, SHELLS).some((words) =>
+				RUNS_BODY.test(words.join(" ")),
+			),
+		)
+	);
+}
+
 /**
  * The most shells' words asked about in one command, each costing a read
  * of the command up to it, and the most shells deep.
@@ -384,7 +413,7 @@ export function shellBodies(command: string): string[] {
 		asked += 1;
 		const before = text.slice(0, found.index + found[0].length - body.length);
 		const step = runSteps(`${before}${BODY_MARK}`).at(-1);
-		if (step === undefined || !RUNS_BODY.test(programRun(step))) continue;
+		if (step === undefined || !runsBody(step)) continue;
 		bodies.push(unquoted(body));
 	}
 	return bodies;

@@ -33,6 +33,18 @@ const TEC_BUILDS = [
 	"stdbuf -o L tec build //a:b",
 	"/run/current-system/sw/bin/timeout 60 tec test //a:b",
 	"env -C /tmp tec build //a:b",
+	// An option's folder named for a builder, or a sender, hides nothing.
+	"env -C ~/world/trees/fix/src/nix tec build //a:b",
+	"env -C /tmp/ssh tec build //a:b",
+	"/usr/bin/nice nix shell nixpkgs#jq -c tec build //a:b",
+	// A shell's body under a wrapper the queue doesn't strip.
+	"jobs-broker run -- bash -c 'tec build //a:b'",
+	"/usr/bin/nice sh -c 'tec test //a:b'",
+	"env -C /tmp bash -c 'tec build //a:b'",
+	"watch -n 60 tec build //a:b",
+	"strace -f tec build //a:b",
+	"systemd-inhibit --what=idle tec test //a:b",
+	"xargs -n 1 tec build < targets",
 ] as const;
 
 const NIX_BUILDS = [
@@ -59,6 +71,12 @@ const NIX_NAMING_WORLD = [
 	"nix flake check $HOME/world/trees/fix/src/areas/tools",
 	"cd ~/world/trees/fix/src/areas/tools && nix build .#x",
 	"nix build path:/home/joel/world/trees/fix/src#x",
+	"nice nom build ~/world/trees/fix/src/areas/tools#x",
+	// A wrapper that moves the build into World, from outside it.
+	"env -C ~/world/trees/fix/src nix build .#x",
+	"direnv exec ~/world/trees/fix/src nix build .#x",
+	"systemd-run --user --scope --working-directory=/home/joel/world/trees/fix/src nix build .#x",
+	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
 const LEFT_ALONE = [
@@ -74,6 +92,10 @@ const LEFT_ALONE = [
 	"nice ssh room tec build //a:b",
 	"/usr/bin/timeout 600 nix-offload there --run -- tec build //a:b",
 	"nohup tec query //a/...",
+	"/usr/bin/nice /usr/bin/ssh room tec build //a:b",
+	// A folder named for a verb is a search, not a build.
+	"timeout 30 rg tec build/",
+	"jobs-broker run -- ssh room bash -c 'tec build //a:b'",
 	"git log --grep 'nix build'",
 	"nix build --help",
 	"cd ~/src/mycelium && nix build .#x",
