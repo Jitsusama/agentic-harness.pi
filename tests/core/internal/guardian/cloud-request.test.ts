@@ -318,6 +318,7 @@ describe("a bucket's request", () => {
 				{
 					production: false,
 					what: "PATCH storage.googleapis.com/storage/v1/b/lost/o/a",
+					unsure: "a bucket's project wasn't found",
 				},
 			],
 		});
@@ -336,28 +337,49 @@ describe("a bucket's request", () => {
 		});
 	});
 
-	it("looks up no more buckets than its limit, and then shows no owner", () => {
-		const uris = Array.from({ length: 17 }, (_, at) => `gs://bucket-${at}/o`);
-		const load = { configuration: { load: { sourceUris: uris } } };
-		expect(verdict(`POST ${BIGQUERY}/acme-rooms/jobs`, load)).toMatchObject({
-			pass: true,
-			recorded: [{ project: "acme-rooms" }],
+	it("looks up no more buckets than its limit, its path's own first, and says where it stopped", () => {
+		const names = Array.from({ length: 17 }, (_, at) => `bucket-${at}`);
+		const uris = names.map((name) => `gs://${name}/o`);
+		const note = { metadata: { note: uris.join(" ") } };
+		const patch = `PATCH ${STORAGE}/unknown-bucket/o/a`;
+		expect(verdict(patch, note)).toEqual({
+			pass: false,
+			bucket: "unknown-bucket",
 		});
-		expect(
-			verdict(`POST ${BIGQUERY}/acme-rooms/jobs`, {
-				configuration: { load: { sourceUris: uris.slice(1) } },
-			}),
-		).toEqual({ pass: false, bucket: expect.stringMatching(/^bucket-\d+$/) });
-		expect(
-			verdict(`POST ${BIGQUERY}/acme-rooms/queries`, {
-				query: `DROP TABLE t; -- ${uris.join(" ")}`,
-			}),
-		).toMatchObject(
+		const sixteen = names.slice(0, 16).map((name) => [name, "acme-rooms"]);
+		const known = {
+			...judgement,
+			buckets: new Map<string, string | undefined>([
+				["unknown-bucket", "acme-prod"],
+				...(sixteen as [string, string][]),
+			]),
+		};
+		const fifteen = { ...judgement, buckets: new Map(known.buckets) };
+		fifteen.buckets.delete("bucket-15");
+		const drop = request(`POST ${BIGQUERY}/acme-rooms/queries`, {
+			query: `DROP TABLE t; -- ${uris.join(" ")}`,
+		});
+		expect(judgeCloudRequest(drop, fifteen)).toEqual({
+			pass: false,
+			bucket: "bucket-15",
+		});
+		expect(judgeCloudRequest(drop, known)).toMatchObject(
 			asks(
 				false,
-				"its SQL deletes or grants, or is more than is read; it names more buckets than are looked up",
+				"its SQL deletes or grants; it names more buckets than are looked up",
 			),
 		);
+		expect(judgeCloudRequest(request(patch, note), known)).toEqual({
+			pass: true,
+			recorded: [
+				{
+					project: "acme-prod",
+					production: true,
+					what: "PATCH storage.googleapis.com/storage/v1/b/unknown-bucket/o/a",
+					unsure: "it names more buckets than are looked up",
+				},
+			],
+		});
 	});
 });
 
@@ -536,7 +558,7 @@ describe("a request that yields a credential", () => {
 
 describe("a batch", () => {
 	const batch = (parts: readonly CloudRequest[] | undefined): CloudRequest => ({
-		...request("POST compute.googleapis.com/batch/compute/v1"),
+		...request(`POST ${parts?.[0]?.host ?? "compute.googleapis.com"}/batch`),
 		...(parts === undefined ? {} : { parts }),
 	});
 	const deletes = (name: string) =>
@@ -580,7 +602,11 @@ describe("a batch", () => {
 		const key = request(
 			`POST iam.googleapis.com/v1/projects/acme-rooms/serviceAccounts/${SEATED}/keys`,
 		);
-		expect(judgeCloudRequest(batch([deletes("i"), key]), judgement)).toEqual({
+		const account = "x@acme-prod.iam.gserviceaccount.com";
+		const asked = request(
+			`DELETE iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/${account}`,
+		);
+		expect(judgeCloudRequest(batch([asked, key]), judgement)).toEqual({
 			pass: false,
 			refused: `request 2 of its batch: ${CREDENTIAL}`,
 		});
@@ -588,7 +614,7 @@ describe("a batch", () => {
 
 	it("waits for a bucket any request in it names", () => {
 		const held = batch([
-			deletes("i"),
+			request(`DELETE ${STORAGE}/prod-backups/o/a`),
 			request(`DELETE ${STORAGE}/unknown-bucket/o/a`),
 		]);
 		expect(judgeCloudRequest(held, judgement)).toEqual({
@@ -606,7 +632,9 @@ describe("a batch", () => {
 		});
 		expect(
 			judgeCloudRequest(batch([read, read, read]), judgement),
-		).toMatchObject({ pass: false, ask: [{ production: true }] });
+		).toMatchObject(
+			asks(true, `it holds more than the door reads; ${PRODUCTIONS}`),
+		);
 	});
 
 	it.each([

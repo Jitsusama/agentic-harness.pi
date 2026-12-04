@@ -233,7 +233,7 @@ describe("a grave change", () => {
 			name: "a table dropped",
 			line: `POST ${BIGQUERY}/acme-prod/queries`,
 			body: JSON.stringify({ query: "DROP TABLE ds.t" }),
-			why: "its SQL deletes or grants, or is more than is read",
+			why: "its SQL deletes or grants",
 		},
 		{
 			name: "a delete that starts as a read does",
@@ -241,25 +241,25 @@ describe("a grave change", () => {
 			body: JSON.stringify({
 				query: "WITH a AS (SELECT 1) DELETE ds.t WHERE true",
 			}),
-			why: "its SQL deletes or grants, or is more than is read",
+			why: "its SQL deletes or grants",
 		},
 		{
 			name: "a table dropped by Spanner",
 			line: `POST ${SPANNER}:executeSql`,
 			body: JSON.stringify({ sql: "DROP TABLE t" }),
-			why: "its SQL deletes or grants, or is more than is read",
+			why: "its SQL deletes or grants",
 		},
 		{
 			name: "a table dropped from another project",
 			line: `POST ${BIGQUERY}/acme-rooms/queries`,
 			body: JSON.stringify({ query: "DROP TABLE `acme-prod.ds.t`" }),
-			why: "its SQL deletes or grants, or is more than is read",
+			why: "its SQL deletes or grants",
 		},
 		{
 			name: "a drop hidden from a plain search",
 			line: `POST ${BIGQUERY}/acme-prod/queries`,
 			body: JSON.stringify({ query: "DROP\u0009TABLE ds.t" }),
-			why: "its SQL deletes or grants, or is more than is read",
+			why: "its SQL deletes or grants",
 		},
 		{
 			name: "a service account's delete",
@@ -398,6 +398,20 @@ describe("a grave change", () => {
 			"text built as it runs",
 			"EXECUTE IMMEDIATE CONCAT('DROP TABLE `acme-', 'prod.ds.t`')",
 		],
+		[
+			"text built as it runs, a comment between the two words",
+			"EXECUTE/**/IMMEDIATE CONCAT('DROP TABLE `acme-', 'prod.ds.t`')",
+		],
+		[
+			"text built as it runs, lines between the two words",
+			["EXECUTE", "IMMEDIATE CONCAT('DROP TABLE `acme-', 'prod.ds.t`')"].join(
+				"\n".repeat(9),
+			),
+		],
+		[
+			"a name where a setting it builds leads",
+			"DECLARE p STRING DEFAULT CONCAT('acme-', 'prod'); SET @@dataset_project_id = p; DROP TABLE ds.t",
+		],
 	])(
 		"is asked about where its SQL names what it drops by %s",
 		(_name, query) => {
@@ -406,7 +420,7 @@ describe("a grave change", () => {
 			).toMatchObject(
 				asks(
 					false,
-					"its SQL deletes or grants, or is more than is read; its SQL names what it changes by an escape, or as it runs",
+					"its SQL deletes or grants; its SQL names what it changes by an escape, or as it runs",
 				),
 			);
 		},

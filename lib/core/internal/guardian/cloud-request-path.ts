@@ -6,8 +6,8 @@
  * ways, or not at all.
  */
 
-/** A host that names its bucket before storage's own name. */
-const BUCKET_HOST = /^.+\.(storage|commondatastorage)\.googleapis\.com$/;
+/** The words of a host's label that say it is storage's. */
+const STORES = new Set(["storage", "commondatastorage"]);
 
 /** Services that hold buckets, named after a `b` in the path. */
 const BUCKET_SERVICES = ["storage", "commondatastorage", "firebasestorage"];
@@ -20,7 +20,10 @@ export type Segments = readonly string[];
 
 /** Where a request goes: its services, and how its path is read. */
 export interface Place {
-	/** Each word of the host's name, and of a `www` path's start. */
+	/**
+	 * Each word of the host's name, and of the path's start at a host
+	 * that names its service there (`www`, `content`).
+	 */
 	readonly services: ReadonlySet<string>;
 	/** Whether it is for storage's older API. */
 	readonly older: boolean;
@@ -31,18 +34,23 @@ export interface Place {
 /**
  * Where `host` and `raw`, a path as sent, go. One service answers at
  * a regional, an mtls and a `content-` name too, so each word of the
- * host counts; the oldest host names the service in the path.
+ * host counts; the oldest hosts name the service in the path, whose
+ * first two segments count with an escaped slash read as a slash too.
+ * A label before the one that says storage is a bucket's name, at
+ * whatever name storage answers.
  */
 export function placeOf(host: string, raw: string): Place {
 	const start = raw
 		.split("/")
 		.slice(1, 3)
-		.map((segment) => decodeSegment(segment) ?? segment);
-	const words = host.slice(0, -".googleapis.com".length).split(/[.-]/);
-	const services = new Set(
-		words.includes("www") ? [...words, ...start] : words,
-	);
-	if (BUCKET_HOST.test(host)) {
+		.flatMap((segment) => (decodeSegment(segment) ?? segment).split("/"));
+	const labels = host.slice(0, -".googleapis.com".length).split(".");
+	const words = labels.flatMap((label) => label.split("-"));
+	const routed = words.includes("www") || words.includes("content");
+	const services = new Set(routed ? [...words, ...start] : words);
+	const storage = (label: string) =>
+		label.split("-").some((word) => STORES.has(word));
+	if (labels.map(storage).lastIndexOf(true) > 0) {
 		return { services: new Set(["storage"]), older: true, buckets: false };
 	}
 	const stores = services.has("storage") || services.has("commondatastorage");

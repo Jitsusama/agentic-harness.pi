@@ -50,6 +50,9 @@ const READ = { pass: true, recorded: [] };
 const CREDENTIAL = { pass: false, refused: "it yields a credential" };
 const THING = "example.googleapis.com/v1/projects/acme-prod/things/t";
 const ROOMS = "example.googleapis.com/v1/projects/acme-rooms/things";
+const INSTANCES = "compute.googleapis.com/compute/v1/projects";
+const INSTANCE = `${INSTANCES}/acme-prod/zones/z/instances/i`;
+const ROOM_INSTANCES = `${INSTANCES}/acme-rooms/zones/z/instances`;
 const ACCOUNTS = "iam.googleapis.com/v1/projects/-/serviceAccounts";
 const TOKENS = "iamcredentials.googleapis.com/v1";
 const TOKEN = `${TOKENS}/projects/-/serviceAccounts/${SEATED}:generateAccessToken`;
@@ -73,7 +76,13 @@ describe("a POST whose path ends in a verb that reads", () => {
 		`${THING}/sessions/s:streamingRead`,
 		"logging.googleapis.com/v2/entries:tail",
 		`${THING}:analyzeIamPolicy`,
-		`${THING}/getIamPolicy`,
+		`${THING}:getEffectiveOrgPolicy`,
+		`${THING}:searchAllResources`,
+		`${THING}:listen`,
+		`${THING}:lookupEntry`,
+		`${THING}:batchGetDocuments`,
+		`${INSTANCE}/getIamPolicy`,
+		"example.googleapis.com/v1/b/x/o/y:searchAll",
 		`${ACCOUNTS}/${SEATED}/keys:list`,
 	])("is sent and not recorded: %s", (url) => {
 		expect(verdict(`POST ${url}`)).toEqual(READ);
@@ -81,7 +90,15 @@ describe("a POST whose path ends in a verb that reads", () => {
 
 	it.each<[string, string, unknown?]>([
 		["by another method", `PUT ${THING}:testIamPermissions`],
-		["in one reading of two", `POST ${ROOMS}/t%2FgetIamPolicy`],
+		["in one reading of two", `POST ${ROOM_INSTANCES}/t%2FgetIamPolicy`],
+		[
+			"by a verb that starts as one",
+			`POST ${ROOMS}/t:analyzeIamPolicyLongrunning`,
+		],
+		["by a verb that ends as one", `POST ${ROOMS}/t:relist`],
+		["by a query that runs what it names", `POST ${ROOMS}/t:query`],
+		["by a word after a slash, off compute", `POST ${ROOMS}/t/getIamPolicy`],
+		["by a verb whose colon came escaped", `POST ${ROOMS}/t%3AsearchAll`],
 		[
 			"where its SQL reads and its path reads two ways",
 			`POST ${BIGQUERY}/acme-rooms%2Fx/queries`,
@@ -177,9 +194,19 @@ describe("a grave change to production, by each of its marks", () => {
 			{ deleteAllDataFromTable: true },
 		],
 		[
-			"it sets deleteFromRowRange",
+			"it sets deleteFromRow",
 			`PATCH ${THING}`,
-			{ mutations: [{ deleteFromRowRange: {} }] },
+			{ mutations: [{ deleteFromRow: {} }] },
+		],
+		[
+			"it sets deleteFromFamily",
+			`PATCH ${THING}`,
+			{ mutations: [{ deleteFromFamily: { familyName: "f" } }] },
+		],
+		[
+			"it sets deleteFromColumn",
+			`PATCH ${THING}`,
+			{ mutations: [{ deleteFromColumn: { familyName: "f" } }] },
 		],
 		[
 			"it sets predefinedDefaultObjectAcl",
