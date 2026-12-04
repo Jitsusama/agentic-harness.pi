@@ -603,6 +603,37 @@ describe("taking the worktrees a live session left clean and pushed", () => {
 		]);
 	});
 
+	it("keeps one only a branch of another name holds, asking no other remote branch", async () => {
+		// Every remote branch asked, a tree at a time, read 17 GB from
+		// optimus's disk in 11 minutes on 3 December.
+		const setup = await setUp();
+		const tree = await setup.cut(
+			"renamed",
+			["-b", "renamed", "@", "main"],
+			[RUNNING],
+		);
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "work on renamed");
+		await git(tree, "push", "-q", "origin", "renamed:other-name");
+		await leaveAlone(setup, tree, IDLE);
+		const asked: string[][] = [];
+		const recording: typeof exec = (command, args, options) => {
+			asked.push([...args]);
+			return exec(command, args, options);
+		};
+
+		const outcome = await sweepWhileOpen(setup, { exec: recording });
+
+		expect(outcome.taken).toEqual([]);
+		expect(existsSync(tree), `the tree is kept: ${tree}`).toBe(true);
+		expect(
+			asked.filter(
+				(args) =>
+					args.includes("for-each-ref") && args.at(-1) === "refs/remotes",
+			),
+			"no ask walks every remote branch",
+		).toEqual([]);
+	});
+
 	it("keeps one whose own HEAD reflog alone holds a commit made there and reset away", async () => {
 		const setup = await setUp();
 		const { tree, commit } = await pushedAndLeft(setup, "reset", IDLE);

@@ -544,34 +544,68 @@ export async function nothingButItsBranch(
 }
 
 /**
- * A remote-tracking branch holding `commit`, its own branch `name` on
- * some remote first, as the place to find it. Only when none of those
- * holds it are every remote's branches asked, since that walk reads far
- * more: on 27 November it read 59 to 75 MB from the disk for one tree
- * of a repository with 7,196 remote branches, where asking its own read
- * at most 4 MB. A remote's HEAD, which git shortens to the remote's
- * bare name, only repeats its default branch, so it is never named.
+ * A remote-tracking branch holding `commit`: its own branch `name` on
+ * some remote, else origin's trunk, never any other. Every remote's
+ * branches were asked once its own held nothing, and that walk reads far
+ * more: on 27 November it read 59 to 75 MB from the disk for one tree of
+ * a repository with 7,196 remote branches, where asking its own read at
+ * most 4 MB, and on 3 December the hourly sweep read 17 GB in 11 minutes
+ * while Joel worked. Trunk is asked as one line of history, the one a
+ * landed branch's commit is found on. A tree whose commit only another
+ * branch holds is kept, as one no remote holds is. A remote's HEAD,
+ * which git shortens to the remote's bare name, only repeats its default
+ * branch, so it is never named.
  */
 async function remoteHolding(
 	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
 	commit: string,
 	name: string,
 ): Promise<string | undefined> {
-	for (const among of [`refs/remotes/*/${name}`, "refs/remotes"]) {
-		const holding = await git(
-			"for-each-ref",
-			`--contains=${commit}`,
-			"--format=%(refname:short)",
-			among,
-		);
-		if (holding.code !== 0) return undefined;
-		const found = holding.stdout
-			.split("\n")
-			.map((line) => line.trim())
-			.find((line) => line.includes("/") && !line.endsWith("/HEAD"));
-		if (found !== undefined) return found;
-	}
-	return undefined;
+	const holding = await git(
+		"for-each-ref",
+		`--contains=${commit}`,
+		"--format=%(refname:short)",
+		`refs/remotes/*/${name}`,
+	);
+	if (holding.code !== 0) return undefined;
+	const own = holding.stdout
+		.split("\n")
+		.map((line) => line.trim())
+		.find((line) => line.includes("/") && !line.endsWith("/HEAD"));
+	if (own !== undefined) return own;
+	const trunk = await originTrunk(git);
+	if (trunk === undefined) return undefined;
+	const held = await git(
+		"merge-base",
+		"--is-ancestor",
+		commit,
+		`refs/remotes/${trunk}`,
+	);
+	return held.code === 0 ? trunk : undefined;
+}
+
+/**
+ * Origin's trunk as its remote-tracking branch, such as origin/main: the
+ * branch origin's HEAD names, else origin/main where there is one.
+ */
+async function originTrunk(
+	git: (...args: string[]) => Promise<{ code: number; stdout: string }>,
+): Promise<string | undefined> {
+	const head = await git(
+		"symbolic-ref",
+		"-q",
+		"--short",
+		"refs/remotes/origin/HEAD",
+	);
+	const named = head.stdout.trim();
+	if (head.code === 0 && named.startsWith("origin/")) return named;
+	const main = await git(
+		"rev-parse",
+		"-q",
+		"--verify",
+		"refs/remotes/origin/main",
+	);
+	return main.code === 0 ? "origin/main" : undefined;
 }
 
 /**
