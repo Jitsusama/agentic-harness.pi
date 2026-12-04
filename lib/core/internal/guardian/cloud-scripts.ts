@@ -184,6 +184,9 @@ const MOST_TRIED = 1024;
 /** How many readings one command makes of the files it found. */
 const MOST_READ = 128;
 
+/** How many more past {@link DEEPEST}, where a reading is followed no further. */
+const MOST_READ_AGAIN = 1024;
+
 /** How many folders a command's `cd`s may have left it in. */
 const MOST_PLACES = 8;
 
@@ -425,7 +428,8 @@ interface ScriptsRead {
  * {@link MOST_SCRIPTS} files go. A shell's file run with other words,
  * or one that names a script and is run from another folder, is read
  * again, as far as {@link MOST_READ} readings, which keep no file
- * from its first; a program's is read once. A file that can't be
+ * from its first, and {@link MOST_READ_AGAIN} more past the depth; a
+ * program's is read once. A file that can't be
  * fetched spends none of the files read; one past a limit is kept as
  * unread. Past the depth no file is fetched: one read above is read
  * once more with the words it is run with there, as any reading is,
@@ -461,6 +465,7 @@ function scriptsRead(
 	const standing = new Set<ScriptRun>();
 	const alone = new Set<string>();
 	const left = (path: string): void => leftUnread(found.unread, path);
+	let again = 0;
 	let level = scriptsRun(command);
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
@@ -477,8 +482,9 @@ function scriptsRead(
 			const gone = looked.has(run.path) && !texts.has(run.path);
 			const seen = tried.has(key) || alone.has(what) || alone.has(mere);
 			if (seen || gone) continue;
+			const full = deep ? again >= MOST_READ_AGAIN : tried.size >= MOST_READ;
 			const past = known
-				? tried.size >= MOST_READ
+				? full
 				: deep ||
 					found.paths.length >= MOST_SCRIPTS ||
 					looked.size >= MOST_TRIED;
@@ -492,6 +498,7 @@ function scriptsRead(
 			if (stands === undefined) continue;
 			texts.set(run.path, stands);
 			tried.add(key);
+			if (deep) again += 1;
 			if (!known) found.paths.push(run.path);
 			const shell = readsAsShell(run, stands);
 			// Filling a file in walks it whole, so it is paid for as read.

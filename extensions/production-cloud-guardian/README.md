@@ -49,7 +49,7 @@ back ask first, and records the rest without stopping the work.
   shell's file run with other words, or by another program, is
   read again, and so is one that names a script, or a program
   by its path, for each folder it is run from, 128 readings at
-  most. A program's file is read once. Past the fourth file
+  most and 1,024 more past the fourth file. A program's file is read once. Past the fourth file
   from the command no file is fetched: one read above and run
   again there, a helper used at both ends of a chain or a file
   that runs itself or runs a file that runs it, is read once

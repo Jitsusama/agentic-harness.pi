@@ -56,6 +56,25 @@ const FILES: Record<string, string> = {
 	"n2.sh": "./n3.sh\n",
 	"n3.sh": "./n4.sh\n",
 	"n4.sh": "./kc.sh\n",
+	// A script of many verbs that runs four of its own with its words:
+	// each reading names four more, 256 of them past the fourth file.
+	"ops4.sh": `case "$1" in\n  up) ${["build", "push", "migrate", "roll"].map((verb) => `./ops4.sh ${verb} "$@"`).join("; ")} ;;\n  roll) ${APPLY} ;;\nesac\n`,
+	// A helper run above, and at the fourth file with as many other
+	// words as are read there, and with one more.
+	"many.sh": "./kc.sh get ns\n./many2.sh\n",
+	"many2.sh": "./many3.sh\n",
+	"many3.sh": "./many4.sh\n",
+	"many4.sh": Array.from(
+		{ length: 1024 },
+		(_, at) => `./kc.sh get pod-${at}\n`,
+	).join(""),
+	"more.sh": "./kc.sh get ns\n./more2.sh\n",
+	"more2.sh": "./more3.sh\n",
+	"more3.sh": "./more4.sh\n",
+	"more4.sh": Array.from(
+		{ length: 1025 },
+		(_, at) => `./kc.sh get pod-${at}\n`,
+	).join(""),
 	// A helper that runs a file that isn't there, at both ends.
 	"f1.sh": "./hm.sh get ns\n./f2.sh\n",
 	"f2.sh": "./f3.sh\n",
@@ -195,6 +214,22 @@ describe("files that run each other, past the fourth file", () => {
 });
 
 describe("a file read above and run again past the fourth file", () => {
+	// The thirteenth round: the readings past the fourth file were
+	// counted with those above, and 256 of them took a script of four
+	// verbs past the 128, so its apply was asked about. Main records.
+	it("records a script that runs four of its own verbs with its words", () => {
+		const found = judged("./ops4.sh up");
+
+		expect(found?.writes).toEqual([APPLY]);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("reads a helper there 1,024 times with other words, and no more", () => {
+		expect(judged("bash many.sh")).toBeNull();
+		expect(judged("bash more.sh")?.unread).toEqual(["./kc.sh"]);
+	});
+
 	it.each([
 		["a helper", "bash e1.sh", "exec kubectl", "delete ns x"],
 		["a helper that runs itself", "bash h1.sh", "exec kubectl", "delete ns x"],
@@ -284,6 +319,18 @@ describe("a file read above and run again past the fourth file", () => {
 		expect(short?.unread).toEqual(["./kc.sh"]);
 		expect(judgeWithScripts("bash g1.sh", PROD, long, 38_000)).toBeNull();
 	});
+
+	// The thirteenth round: the reading may run out on the filling
+	// itself, the first or the second, and the file is then unread.
+	it.each([3_000, 14_000])(
+		"leaves the helper unread where %d characters run out filling it in",
+		(reading) => {
+			const found = judgeWithScripts("bash g1.sh", PROD, long, reading);
+
+			expect(found?.unread).toContain("./kc.sh");
+			expect(found?.grave).not.toEqual([]);
+		},
+	);
 
 	it("pays nothing to fill in a run with no words, nor to read it twice", () => {
 		const found = judgeWithScripts("bash n1.sh", PROD, long, 26_000);
