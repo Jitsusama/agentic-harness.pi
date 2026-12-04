@@ -270,19 +270,17 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			["sh", "-c", "gcloud logging sinks delete folders/1/sinks/s"],
 			"folders/1/sinks/s",
 		],
+		// As the value of an option a room may write.
 		[
 			[
 				"gcloud",
-				"asset",
-				"feeds",
-				"delete",
-				"//cloudasset.googleapis.com/organizations/1/feeds/f",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=folders/1/x",
 			],
-			"//cloudasset.googleapis.com/organizations/1/feeds/f",
-		],
-		[
-			["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"],
-			"--log-filter=folders/1/x",
+			"--description=folders/1/x",
 		],
 	])(
 		"is refused where %j names what stands over every project and is no read",

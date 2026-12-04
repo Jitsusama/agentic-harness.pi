@@ -36,12 +36,12 @@ const MODULE_READS = [
 /**
  * How a word of gcloud's names what stands over every project: an
  * organization, a folder or a billing account at the start of a
- * thing's name, bare or as an address (`//host/organizations/1`).
- * One further in (`gs://bucket/folders/x`, `projects/x/…/folders/y`)
- * is a name someone gave a thing of a project's.
+ * thing's name. One further in (`gs://bucket/folders/x`,
+ * `projects/x/…/folders/y`) is a name someone gave a thing of a
+ * project's, and one written as an address (`//host/organizations/1`)
+ * is refused before this is asked, as a path outside the ask's folder.
  */
-const NAMED_ABOVE =
-	/^(?:\/\/[A-Za-z0-9.-]+\/)?(?:organizations|folders|billingAccounts)\/[^/]/i;
+const NAMED_ABOVE = /^(?:organizations|folders|billingAccounts)\/[^/]/i;
 
 /**
  * The word of a gcloud call that names what stands over every
