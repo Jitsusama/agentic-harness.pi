@@ -1295,7 +1295,7 @@ describe("a host's children", () => {
 			await busy();
 			await units.childOf(a).exit({ result: "signal", signal: "SIGKILL" });
 			await vi.waitFor(() =>
-				expect(said.some((line) => line.includes("SIGKILL ended"))).toBe(true),
+				expect(said).toContainEqual(expect.stringContaining("SIGKILL ended")),
 			);
 
 			await busy();

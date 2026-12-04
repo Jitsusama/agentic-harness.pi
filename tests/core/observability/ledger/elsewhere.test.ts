@@ -4,12 +4,16 @@
  * memory.
  */
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	type DayElsewhere,
 	openTurnStore,
 	type TurnRecord,
 } from "../../../../lib/core/observability/ledger/index.ts";
+import { toOlderShape } from "./older-shape.ts";
 
 const HEARD = "2026-12-03T19:00:00.000Z";
 
@@ -23,8 +27,21 @@ function day(over: Partial<DayElsewhere> = {}): DayElsewhere {
 		turns: 10,
 		cost: 4,
 		lastAt: "2026-12-03T18:55:00.000Z",
+		since: null,
 		...over,
 	};
+}
+
+/** The session's next day, on a machine whose clock is UTC's. */
+function nextDay(over: Partial<DayElsewhere> = {}): DayElsewhere {
+	return day({
+		day: "2026-12-04",
+		turns: 5,
+		cost: 5,
+		lastAt: "2026-12-04T01:00:00.000Z",
+		since: "2026-12-04T00:00:00.000Z",
+		...over,
+	});
 }
 
 /** A turn read from a log on this machine. */
@@ -279,6 +296,320 @@ describe("spend on other machines", () => {
 		);
 
 		expect((await store.elsewhereTotal()).turns).toBe(9);
+	});
+
+	it("keeps a day whole for a session that worked here until the evening before", async () => {
+		const store = await openTurnStore(":memory:");
+		// Here until 20:00Z, then carried to a machine on UTC's clock,
+		// whose day began four hours on: none of these is in its count.
+		await store.recordTurns([
+			turn("far-1", "2026-12-03T15:00:00.000Z"),
+			turn("far-1", "2026-12-03T19:00:00.000Z"),
+			turn("far-1", "2026-12-03T20:00:00.000Z"),
+		]);
+
+		await store.hearElsewhere([nextDay()], "2026-12-04T01:05:00.000Z");
+
+		expect(await store.elsewhereTotal()).toMatchObject({ cost: 5, turns: 5 });
+	});
+
+	it("takes off a turn made here after the day it says began", async () => {
+		const store = await openTurnStore(":memory:");
+		await store.recordTurns([
+			turn("far-1", "2026-12-03T23:59:59.999Z"),
+			turn("far-1", "2026-12-04T00:00:00.000Z"),
+		]);
+
+		await store.hearElsewhere([nextDay()], "2026-12-04T01:05:00.000Z");
+
+		expect(await store.elsewhereTotal()).toMatchObject({ cost: 4, turns: 4 });
+	});
+
+	it("takes a turn here off one day only, where neither says when it began", async () => {
+		const store = await openTurnStore(":memory:");
+		// Made here in the afternoon, before the session moved away: the
+		// day it moved counts it, and the next day's guess reaches it too.
+		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[day({ turns: 4, cost: 4 }), nextDay({ since: null })],
+			"2026-12-04T01:05:00.000Z",
+		);
+
+		expect(await store.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-04", cost: 5, turns: 5 },
+			{ key: "2026-12-03", cost: 3, turns: 3 },
+		]);
+	});
+
+	it("still takes a turn here off a day that guesses its start, with no day before it", async () => {
+		const store = await openTurnStore(":memory:");
+		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[nextDay({ since: null })],
+			"2026-12-04T01:05:00.000Z",
+		);
+
+		expect(await store.elsewhereTotal()).toMatchObject({ cost: 4, turns: 4 });
+	});
+
+	it("takes a turn off both days that say they hold it, as two clocks can", async () => {
+		const store = await openTurnStore(":memory:");
+		// Made here at 00:30Z: the evening of the 3rd on a clock five
+		// hours behind UTC, and the 4th on UTC's, so each day counted it.
+		await store.recordTurns([turn("far-1", "2026-12-04T00:30:00.000Z")]);
+
+		await store.hearElsewhere(
+			[
+				day({
+					turns: 4,
+					cost: 4,
+					since: "2026-12-03T05:00:00.000Z",
+					lastAt: "2026-12-04T00:45:00.000Z",
+				}),
+				nextDay(),
+			],
+			"2026-12-04T01:05:00.000Z",
+		);
+
+		expect(await store.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-04", cost: 4, turns: 4 },
+			{ key: "2026-12-03", cost: 3, turns: 3 },
+		]);
+	});
+
+	const LAST = "2026-12-04T01:00:00.000Z";
+
+	it.each([
+		["later than any clock's day of it", "2026-12-05T12:00:01.000Z", null],
+		["after its last turn", "2026-12-04T01:00:01.000Z", LAST],
+		["that isn't a time", "midnight", LAST],
+	])("reads a beginning %s as none said", async (_what, since, lastAt) => {
+		const store = await openTurnStore(":memory:");
+		// Inside the guess, which reaches back to 10:00Z on the 3rd.
+		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[nextDay({ since, lastAt })],
+			"2026-12-04T01:05:00.000Z",
+		);
+
+		expect((await store.elsewhereTotal()).turns).toBe(4);
+	});
+
+	// The round on #2720, C: a count begun afresh after a carry began at
+	// the carry, which may be any time of its day.
+	it("takes a beginning said part way through its day", async () => {
+		const store = await openTurnStore(":memory:");
+		// Made here that day before the count began, and inside what a
+		// guess from its last turn would reach (from 19:00Z on the 3rd).
+		await store.recordTurns([turn("far-1", "2026-12-04T10:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[
+				nextDay({
+					since: "2026-12-04T14:00:00.000Z",
+					lastAt: "2026-12-04T20:00:00.000Z",
+				}),
+			],
+			"2026-12-04T20:05:00.000Z",
+		);
+
+		expect((await store.elsewhereTotal()).turns).toBe(5);
+	});
+
+	// The round on #2722: a session carried west arrives on a date it
+	// has counted already. It goes on counting the day it brought, so
+	// that day runs from its start on the clock ahead to its last turn
+	// on the one behind, and the date before keeps its own row.
+	it("takes a day counted on across a carry west as one day, the date before left as it was", async () => {
+		const store = await openTurnStore(":memory:");
+		// Made here, five hours behind UTC, after the carry: on the 3rd
+		// by this clock, and on the 4th, all under the 4th's count.
+		await store.recordTurns([
+			turn("far-1", "2026-12-04T02:00:00.000Z"),
+			turn("far-1", "2026-12-04T20:00:00.000Z"),
+			turn("far-1", "2026-12-05T04:29:00.000Z"),
+		]);
+
+		await store.hearElsewhere(
+			[
+				day({ turns: 20, cost: 20, lastAt: "2026-12-03T10:30:00.000Z" }),
+				// Begun thirteen hours ahead of UTC: five turns there, three here.
+				nextDay({
+					turns: 8,
+					cost: 8,
+					since: "2026-12-03T11:00:00.000Z",
+					lastAt: "2026-12-05T04:29:00.000Z",
+				}),
+			],
+			"2026-12-05T04:30:00.000Z",
+		);
+
+		expect(await store.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-03", cost: 20, turns: 20 },
+			{ key: "2026-12-04", cost: 5, turns: 5 },
+		]);
+	});
+
+	// The round on #2720, B: a day heard first with no beginning, then
+	// with one, kept the earlier guess as its start and read as exact,
+	// so a turn the day before also held came off both.
+	it("takes a turn off one day alone where a later day's start is still an earlier guess", async () => {
+		const store = await openTurnStore(":memory:");
+		// Inside the 3rd's times, and inside the 4th's guess, which
+		// reaches back to 10:00Z on the 3rd.
+		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[day(), nextDay({ since: null })],
+			"2026-12-04T01:05:00.000Z",
+		);
+		// Grown, as a hearing writes a day again only where it has.
+		await store.hearElsewhere(
+			[nextDay({ turns: 6, cost: 6, lastAt: "2026-12-04T02:00:00.000Z" })],
+			"2026-12-04T02:05:00.000Z",
+		);
+
+		expect(await store.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-04", cost: 6, turns: 6 },
+			{ key: "2026-12-03", cost: 3, turns: 9 },
+		]);
+	});
+
+	it("reads a beginning earlier than any clock's for it as none said", async () => {
+		const store = await openTurnStore(":memory:");
+		// After the beginning said, before the guess, which starts at
+		// 10:00Z on the 3rd: a slip can't reach further back than a guess.
+		await store.recordTurns([turn("far-1", "2026-12-03T09:30:00.000Z")]);
+
+		await store.hearElsewhere(
+			[nextDay({ since: "2026-12-03T09:00:00.000Z" })],
+			"2026-12-04T01:05:00.000Z",
+		);
+
+		expect((await store.elsewhereTotal()).turns).toBe(5);
+	});
+
+	it.each([
+		["as its longest day's last line was stamped", "T01:05:00.000Z", 4],
+		["after its longest day ended", "T01:05:00.001Z", 5],
+	])(
+		"with a beginning and no last turn said, reads a turn made here %s",
+		async (_when, at, left) => {
+			const store = await openTurnStore(":memory:");
+			await store.recordTurns([turn("far-1", `2026-12-05${at}`)]);
+
+			await store.hearElsewhere(
+				[nextDay({ lastAt: null })],
+				"2026-12-04T01:05:00.000Z",
+			);
+
+			expect((await store.elsewhereTotal()).turns).toBe(left);
+		},
+	);
+
+	it("narrows a guessed start and widens the end as the last turn moves on", async () => {
+		const store = await openTurnStore(":memory:");
+		await store.recordTurns([
+			// Inside the first guess (from 11:00Z on the 2nd), before the
+			// second (from 17:55Z).
+			turn("far-1", "2026-12-02T15:00:00.000Z"),
+			// After the first hearing's last turn, before the second's.
+			turn("far-1", "2026-12-03T18:00:00.000Z"),
+		]);
+
+		await store.hearElsewhere(
+			[day({ turns: 6, cost: 6, lastAt: "2026-12-03T12:00:00.000Z" })],
+			"2026-12-03T12:05:00.000Z",
+		);
+		const first = await store.elsewhereTotal();
+		await store.hearElsewhere([day({ turns: 10, cost: 10 })], HEARD);
+
+		expect(first).toMatchObject({ cost: 5, turns: 5 });
+		expect(await store.elsewhereTotal()).toMatchObject({ cost: 9, turns: 9 });
+	});
+
+	it.each([
+		["the later one first", "T05:00:00.000Z", "T00:00:00.000Z"],
+		["the earlier one first", "T00:00:00.000Z", "T05:00:00.000Z"],
+	])(
+		"holds a day said from two clocks to its earliest beginning, %s",
+		async (_order, first, second) => {
+			const store = await openTurnStore(":memory:");
+			await store.recordTurns([turn("far-1", "2026-12-03T02:00:00.000Z")]);
+
+			await store.hearElsewhere(
+				[day({ turns: 5, cost: 5, since: `2026-12-03${first}` })],
+				"2026-12-03T18:56:00.000Z",
+			);
+			await store.hearElsewhere(
+				[day({ turns: 8, cost: 8, since: `2026-12-03${second}` })],
+				HEARD,
+			);
+
+			expect(await store.elsewhereTotal()).toMatchObject({ turns: 7 });
+		},
+	);
+
+	it("keeps an earlier guess over a beginning said later that day", async () => {
+		const store = await openTurnStore(":memory:");
+		// The greater count kept may be the one that said no beginning.
+		await store.recordTurns([turn("far-1", "2026-12-03T02:00:00.000Z")]);
+
+		await store.hearElsewhere(
+			[day({ turns: 5, cost: 5 })],
+			"2026-12-03T18:56:00.000Z",
+		);
+		await store.hearElsewhere(
+			[day({ turns: 8, cost: 8, since: "2026-12-03T05:00:00.000Z" })],
+			HEARD,
+		);
+
+		expect(await store.elsewhereTotal()).toMatchObject({ turns: 7 });
+	});
+
+	it("never narrows a start past one a count of that day once said", async () => {
+		const store = await openTurnStore(":memory:");
+		// Before the beginning said, inside the second hearing's guess
+		// (from 19:00Z on the 3rd) and before the third's (from 22:00Z).
+		await store.recordTurns([turn("far-1", "2026-12-03T20:00:00.000Z")]);
+
+		await store.hearElsewhere([nextDay()], "2026-12-04T01:05:00.000Z");
+		const said = await store.elsewhereTotal();
+		await store.hearElsewhere(
+			[nextDay({ turns: 8, since: null, lastAt: "2026-12-04T20:00:00.000Z" })],
+			"2026-12-04T20:05:00.000Z",
+		);
+		await store.hearElsewhere(
+			[nextDay({ turns: 9, since: null, lastAt: "2026-12-04T23:00:00.000Z" })],
+			"2026-12-04T23:05:00.000Z",
+		);
+
+		expect(said.turns).toBe(5);
+		expect((await store.elsewhereTotal()).turns).toBe(8);
+	});
+
+	it("takes when a day began into a ledger written before it was said", async () => {
+		const path = join(mkdtempSync(join(tmpdir(), "ledger-")), "ledger.db");
+		const store = await openTurnStore(path);
+		await store.recordTurns([turn("far-1", "2026-12-03T15:00:00.000Z")]);
+		await store.hearElsewhere([day({ turns: 4, cost: 4 })], HEARD);
+		await store.close();
+		await toOlderShape(
+			path,
+			"ALTER TABLE days_said_elsewhere DROP COLUMN began",
+		);
+
+		const reopened = await openTurnStore(path);
+		await reopened.hearElsewhere([nextDay()], "2026-12-04T01:05:00.000Z");
+
+		expect(await reopened.elsewhereBy("day")).toEqual([
+			{ key: "2026-12-04", cost: 5, turns: 5 },
+			{ key: "2026-12-03", cost: 3, turns: 3 },
+		]);
+		await reopened.close();
 	});
 
 	it("takes off no call a session made off its own loop", async () => {

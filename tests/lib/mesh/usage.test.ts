@@ -28,6 +28,8 @@ const call = (over: Partial<CallMessage> = {}): CallMessage => ({
 
 describe("a session's usage", () => {
 	const evening = new Date("2026-11-06T22:00:00");
+	/** When that evening's day began, on this machine's clock. */
+	const midnight = new Date("2026-11-06T00:00:00");
 
 	it("counts a call under gen_ai's names, as its last and into today", () => {
 		const usage = withCall(noUsage(localDay(evening)), call(), {
@@ -44,6 +46,7 @@ describe("a session's usage", () => {
 
 		expect(usage).toEqual({
 			day: "2026-11-06",
+			since: midnight.toISOString(),
 			"gen_ai.request.model": "claude-opus-5-5",
 			"gen_ai.response.model": "claude-opus-5-5",
 			"gen_ai.provider.name": "anthropic",
@@ -93,6 +96,139 @@ describe("a session's usage", () => {
 		});
 	});
 
+	it("says when the day it counts began, for as long as it counts that day", () => {
+		const first = withCall(noUsage(localDay(evening)), call(), {
+			at: new Date("2026-11-06T09:00:00"),
+		});
+		const later = withCall(first, call(), { at: evening });
+		const next = withCall(later, call(), {
+			at: new Date("2026-11-07T00:00:05"),
+		});
+
+		expect(first.since).toBe(midnight.toISOString());
+		expect(later.since).toBe(midnight.toISOString());
+		expect(next.since).toBe(new Date("2026-11-07T00:00:00").toISOString());
+	});
+
+	it("says no beginning for a count under way that said none", () => {
+		// Begun by a version before `since`, or on another machine's clock:
+		// this one's midnight may be hours from when its count began.
+		const { since: _since, ...before } = withCall(
+			noUsage(localDay(evening)),
+			call(),
+			{ at: new Date("2026-11-06T09:00:00") },
+		);
+
+		const later = withCall(before, call(), { at: evening });
+		const next = withCall(later, call(), {
+			at: new Date("2026-11-07T00:00:05"),
+		});
+
+		expect(later.turns.today).toBe(2);
+		expect(later.since).toBeUndefined();
+		expect(next.since).toBe(new Date("2026-11-07T00:00:00").toISOString());
+	});
+
+	// The round on #2720, C: a count begun afresh after a carry said
+	// this clock's midnight, hours before the carry, so the calls the
+	// session made on the machine it left came off the wrong day.
+	it("says a count begun afresh after a carry began at the carry, until the day turns", () => {
+		const yesterday = withCall(noUsage(localDay(evening)), call(), {
+			at: evening,
+		});
+		const carriedAt = new Date("2026-11-07T02:36:00");
+		const carried = carriedUsage(yesterday, carriedAt);
+		if (carried === undefined) throw new Error("nothing was carried in");
+
+		const first = withCall(carried, call(), {
+			at: new Date("2026-11-07T03:00:00"),
+		});
+		const later = withCall(first, call(), {
+			at: new Date("2026-11-07T09:00:00"),
+		});
+		const next = withCall(later, call(), {
+			at: new Date("2026-11-08T00:00:05"),
+		});
+
+		expect(carried.since).toBe(carriedAt.toISOString());
+		expect(first.since).toBe(carriedAt.toISOString());
+		expect(later.since).toBe(carriedAt.toISOString());
+		expect(later.turns.today).toBe(2);
+		expect(next.since).toBe(new Date("2026-11-08T00:00:00").toISOString());
+	});
+
+	it("counts on under the day a clock ahead began, for a session carried west onto the date before", () => {
+		// Its count for the 7th, begun where the 7th had come. Said in
+		// UTC, so wherever this runs it is the 6th or the 7th at each of
+		// the first three moments: on a clock behind UTC it is still the
+		// 6th at the carry, which the session counted before.
+		const carriedAt = new Date("2026-11-06T22:00:00.000Z");
+		const everywhereLater = new Date("2026-11-08T12:00:00.000Z");
+		const ahead = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-07",
+			since: "2026-11-06T12:00:00.000Z",
+		};
+
+		const carried = carriedUsage(ahead, carriedAt);
+		if (carried === undefined) throw new Error("nothing was carried in");
+		const sameEvening = withCall(carried, call(), {
+			at: new Date("2026-11-06T23:00:00.000Z"),
+		});
+		const nextDayHere = withCall(sameEvening, call(), {
+			at: new Date("2026-11-07T09:00:00.000Z"),
+		});
+		const dayAfter = withCall(nextDayHere, call(), { at: everywhereLater });
+
+		expect(carried).toEqual(ahead);
+		expect(sameEvening).toMatchObject({
+			day: "2026-11-07",
+			since: "2026-11-06T12:00:00.000Z",
+			turns: { today: 2 },
+		});
+		expect(nextDayHere).toMatchObject({
+			day: "2026-11-07",
+			since: "2026-11-06T12:00:00.000Z",
+			turns: { today: 3 },
+		});
+		expect(dayAfter).toMatchObject({
+			day: localDay(everywhereLater),
+			turns: { today: 1 },
+		});
+	});
+
+	it("takes a day for one a clock ahead began from the moment the earliest clock reaches it", () => {
+		const ahead = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-07",
+		};
+		// The 7th begins fourteen hours ahead of UTC first, at 10:00Z.
+		const reached = new Date("2026-11-06T10:00:00.000Z");
+		const notYet = new Date("2026-11-06T09:59:00.000Z");
+
+		expect(carriedUsage(ahead, reached)).toEqual(ahead);
+		expect(carriedUsage(ahead, notYet)).toMatchObject({
+			day: localDay(notYet),
+			turns: { today: 0 },
+		});
+	});
+
+	it("begins afresh from a count for a day no clock has reached, which is a slip", () => {
+		const slipped = {
+			...withCall(noUsage("2026-11-06"), call(), { at: evening }),
+			day: "2026-11-09",
+		};
+
+		expect(carriedUsage(slipped, evening)).toMatchObject({
+			day: "2026-11-06",
+			turns: { today: 0 },
+		});
+		expect(withCall(slipped, call(), { at: evening })).toMatchObject({
+			day: "2026-11-06",
+			turns: { today: 1 },
+		});
+	});
+
 	it("counts nothing for a message that is not a model call's", () => {
 		const usage = noUsage(localDay(evening));
 
@@ -121,6 +257,7 @@ describe("a session's usage", () => {
 
 		expect(usageFromLog(entries, evening)).toMatchObject({
 			day: "2026-11-06",
+			since: midnight.toISOString(),
 			turns: { today: 2 },
 			"pi.cost.usd": { today: 0.5 },
 			today: { "gen_ai.usage.cache_read.input_tokens": 180_000 },
@@ -152,6 +289,7 @@ describe("a session's usage", () => {
 
 		expect(carried).toEqual({
 			...noUsage("2026-11-07"),
+			since: new Date("2026-11-07T02:36:00").toISOString(),
 			"gen_ai.request.model": "claude-opus-5-5",
 			"gen_ai.response.model": "claude-opus-5-5",
 			"gen_ai.provider.name": "anthropic",

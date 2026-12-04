@@ -597,7 +597,10 @@ describe("a park the machine's boot outlived", () => {
 		parkBefore("s-old");
 
 		expect(clearOutlivedParks(folder, booted)).toEqual(["s-old"]);
-		expect(existsSync(parkedPath("s-old", folder))).toBe(false);
+		expect(
+			existsSync(parkedPath("s-old", folder)),
+			"the outlived park is gone",
+		).toBe(false);
 	});
 
 	it("is judged by nothing where the machine won't say when it booted", () => {

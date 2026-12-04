@@ -15,26 +15,42 @@
  * is held to more than a local ask is. A body holding anything but the
  * fields above is no ask, nor is one whose words hold a character that
  * isn't shown as it is (a control, a format mark such as one that turns
- * the reading order, a line or paragraph separator). Its words may not
- * name a tool that changes a cloud or moves images, nor a production
- * project the person's settings list: such an ask is refused here,
- * unseen, rather than put to Joel, since his yes to a line a stranger
- * may have shaped is a weak defence there. That check is a stand-in by
- * words until the production-cloud guard's own judgement can be called
- * from here: it reads through quotes, backticks, backslashes, dashes and
- * case, and
- * not through what a shell would build as it runs. Where the settings
- * list no production projects to judge by, nothing is asked at all. And
- * who asked is said only as an address, its quest's title as one short
- * line.
+ * the reading order, a line or paragraph separator). Its command may not
+ * reach a production project the person's settings list with more than
+ * a read: such an ask is refused here, unseen, rather than put to Joel,
+ * since his yes to a line a stranger may have shaped is a weak defence
+ * there.
+ *
+ * What a command does to production is judged in
+ * room-ask-production.ts, by the production-cloud guard and by what
+ * the words alone show past it. Where the settings list can't be read,
+ * nothing is asked at all. And who asked is said only as an address,
+ * its quest's title as one short line.
+ *
+ * A machine has one ask waiting at a time, and none for an item and
+ * command Joel said no to from it within the hour: the bounds a session
+ * holds itself to, kept here as well since nothing on the other machine
+ * can be relied on to keep them (room-ask-bounds.ts).
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type {
+	CloudAmbient,
+	ProductionProject,
+} from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
+import {
+	type Bounded,
+	fileWithinBounds,
+	keepNo,
+	whatAsked,
+} from "./room-ask-bounds.ts";
+import { reachesProduction } from "./room-ask-production.ts";
 import {
 	answerOf,
 	asksAnswered,
+	LONGEST_MINUTES,
 	namesAMachine,
 	putAsk,
 	type SecretAnswer,
@@ -59,37 +75,6 @@ const WAITS_MS = 10 * 60 * 1000;
 
 /** Past the ask's wait and its run, how long before nobody is taken to be answering. */
 const GRACE_MS = 60 * 1000;
-
-/** Tools that change a cloud, which no ask from another machine may name. */
-const CLOUD_TOOLS: ReadonlySet<string> = new Set([
-	"gcloud",
-	"gsutil",
-	"bq",
-	"kubectl",
-	"helm",
-	"terraform",
-	"tofu",
-	"gcp-provider",
-	"cloud-sql-proxy",
-	"pulumi",
-]);
-
-/**
- * Tools that move images. Each is refused whatever it is asked to do,
- * since which of its words send an image somewhere (push, copy, cp,
- * sync, `build --push`) is more than a list of words can keep up with.
- */
-const IMAGE_TOOLS: ReadonlySet<string> = new Set([
-	"docker",
-	"podman",
-	"crane",
-	"skopeo",
-	"buildx",
-	"docker-buildx",
-	"buildah",
-	"oras",
-	"regctl",
-]);
 
 /** The fields an ask's body holds, and the only ones it may. */
 const ASK_FIELDS: ReadonlySet<string> = new Set([
@@ -213,94 +198,6 @@ export function roomAskOf(
 }
 
 /**
- * A word as a shell would read it past its quotes, backticks and
- * backslashes, lower-cased.
- */
-function unquoted(word: string): string {
-	return word.toLowerCase().replace(/['"`\\]/g, "");
-}
-
-/**
- * The names a command's words hold, lower-cased and read past quotes and
- * backslashes: each run of letters, digits and the marks a program's or
- * a project's name may carry, with no dash, dot or plus before or after
- * it, and each part of one between its dots and pluses too. So a tool is
- * found by its name alone: at the end of a path, inside a shell line,
- * behind an option's dashes, or before a suffix.
- */
-function namesIn(argv: readonly string[]): string[] {
-	return argv.flatMap((word) =>
-		unquoted(word)
-			.split(/[^a-z0-9_.+-]+/)
-			.flatMap((name) => [name, ...name.split(/[.+]+/)])
-			.map((name) => name.replace(/^[-.+]+|[-.+]+$/g, ""))
-			.filter((name) => name !== ""),
-	);
-}
-
-/**
- * Why a command from another machine is refused unseen for what it may
- * do to a cloud, or nothing where its words name none of it: a tool
- * that changes one, a tool that moves images, or one of `projects`, the
- * production projects' ids and numbers, anywhere in a word, in any
- * case. By words alone, so it refuses reads as well; a session that
- * needs one asks on a machine of its own.
- */
-export function reachesProduction(
-	argv: readonly string[],
-	projects: readonly string[],
-): string | undefined {
-	const names = namesIn(argv);
-	const tool = names.find((name) => CLOUD_TOOLS.has(name));
-	if (tool) return `its command names ${tool}, which changes a cloud`;
-	const image = names.find((name) => IMAGE_TOOLS.has(name));
-	if (image) return `its command names ${image}, which moves images`;
-	const words = argv.map(unquoted);
-	const project = projects.find(
-		(project) =>
-			project !== "" &&
-			words.some((word) => word.includes(project.toLowerCase())),
-	);
-	if (project) return "its command names a production project";
-	return undefined;
-}
-
-/**
- * The production projects' ids and numbers the person's settings list,
- * in the section the production-cloud guard reads
- * (`sections["production-cloud"].projects`), or nothing when they can't
- * be read as that, which refuses every ask rather than judging by no
- * list: a file that is missing, half-saved or not a record, one with no
- * such section, and a project with no id or with a number that is
- * neither digits nor a number. Only a section whose list is there and
- * empty lists none.
- */
-export function productionNames(path: string): readonly string[] | undefined {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(readFileSync(path, "utf8"));
-	} catch {
-		// Missing, unreadable, half-saved or not JSON: no list to judge by.
-		return undefined;
-	}
-	const sections = isRecord(parsed) ? parsed.sections : undefined;
-	const section = isRecord(sections) ? sections["production-cloud"] : undefined;
-	if (!isRecord(section) || !Array.isArray(section.projects)) return undefined;
-	const names: string[] = [];
-	for (const project of section.projects) {
-		if (!isRecord(project) || typeof project.id !== "string") return undefined;
-		names.push(project.id);
-		const number = project.number;
-		if (number === undefined) continue;
-		if (typeof number !== "string" && typeof number !== "number") {
-			return undefined;
-		}
-		names.push(String(number));
-	}
-	return names;
-}
-
-/**
  * Who asked, as the line may say it: a mesh address, or `a session`
  * where what the other machine sent isn't one, so no words of its
  * choosing follow the machine's name.
@@ -332,8 +229,14 @@ export interface Filing {
 	readonly quest?: { readonly id: string; readonly title: string };
 	/** This account's runtime folder, where the asks are. */
 	readonly runtimeDir: string | undefined;
-	/** The production projects' names, or nothing when they can't be read. */
-	readonly projects: readonly string[] | undefined;
+	/** The production projects, or nothing when they can't be read. */
+	readonly projects: readonly ProductionProject[] | undefined;
+	/**
+	 * Where gcloud and kubectl point on this machine. The command runs
+	 * with the home's own configuration out of reach, so this judges a
+	 * bare call by the worst it could reach were that to fail.
+	 */
+	readonly ambient?: CloudAmbient;
 	/** Stops the wait and takes the ask back. */
 	readonly signal: AbortSignal;
 	/**
@@ -344,14 +247,18 @@ export interface Filing {
 	readonly released?: () => void;
 	/** How long the daemon waits on Joel, where a test says another. */
 	readonly waitsMs?: number;
+	/** The clock the bounds are kept by, where a test says another. */
+	readonly now?: () => number;
 }
 
 /**
  * Files the ask a want's body says, for the machine it came from, waits
  * on its answer and says how it ended. Nothing is filed, and Joel sees
  * nothing, where the body is no ask, the machine isn't named as a host
- * is, its command may reach a cloud's production, or nothing answers
- * asks here; each says why. The ask is taken back when the wait ends,
+ * is, its command may reach a cloud's production, nothing answers
+ * asks here, the machine already has an ask waiting, or Joel said no to
+ * the same item and command from it within the hour
+ * (room-ask-bounds.ts); each says why. The ask is taken back when the wait ends,
  * however it ends. A wait stopped once Joel had said yes says so, and
  * says the answer where the command had already ended, since by then
  * the item was released whatever the caller went on to do.
@@ -370,7 +277,10 @@ export async function fileRoomAsk(
 			"this machine's list of production projects can't be read, so nothing from another machine is asked",
 		);
 	}
-	const reaches = reachesProduction(ask.argv, at.projects);
+	const reaches = reachesProduction(ask.argv, {
+		projects: at.projects,
+		...(at.ambient === undefined ? {} : { ambient: at.ambient }),
+	});
 	if (reaches) {
 		return refused(
 			`${reaches}, and nothing that may reach production is asked for from another machine`,
@@ -382,20 +292,40 @@ export async function fileRoomAsk(
 	}
 	const folder = join(runtime, "secret-asks");
 	const title = at.quest ? titleSaid(at.quest.title) : undefined;
+	const bounded: Bounded = {
+		runtime,
+		machine: at.machine,
+		now: at.now ?? Date.now,
+	};
+	const what = whatAsked(ask.item, ask.argv);
+	const waits = at.waitsMs ?? WAITS_MS;
 	let id: string;
 	try {
-		id = putAsk(folder, {
-			session: askerSaid(at.session),
-			...(at.quest && title
-				? { quest: { id: askerSaid(at.quest.id), title } }
-				: {}),
-			item: ask.item,
-			why: ask.why,
-			argv: ask.argv,
-			given: ask.given,
-			minutes: ask.minutes,
-			from: at.machine,
-		}).id;
+		const put = await fileWithinBounds(
+			bounded,
+			folder,
+			what,
+			waits + LONGEST_MINUTES * 60 * 1000 + GRACE_MS,
+			() =>
+				putAsk(
+					folder,
+					{
+						session: askerSaid(at.session),
+						...(at.quest && title
+							? { quest: { id: askerSaid(at.quest.id), title } }
+							: {}),
+						item: ask.item,
+						why: ask.why,
+						argv: ask.argv,
+						given: ask.given,
+						minutes: ask.minutes,
+						from: at.machine,
+					},
+					bounded.now,
+				).id,
+		);
+		if ("refused" in put) return refused(put.refused);
+		id = put.filed;
 	} catch (error) {
 		return refused(error instanceof Error ? error.message : String(error));
 	}
@@ -404,7 +334,7 @@ export async function fileRoomAsk(
 			folder,
 			id,
 			at.signal,
-			(at.waitsMs ?? WAITS_MS) + ask.minutes * 60 * 1000 + GRACE_MS,
+			waits + ask.minutes * 60 * 1000 + GRACE_MS,
 		);
 		if (waited.kind === "unanswered") {
 			return {
@@ -417,6 +347,8 @@ export async function fileRoomAsk(
 			waited.kind === "answered" ? waited.answer : answerOf(folder, id);
 		if (answer) {
 			if (answer.state === "ran") at.released?.();
+			// Kept before the ask is taken back, so no re-ask finds neither.
+			if (answer.state === "refused") keepNo(bounded, what);
 			return answerSaid(answer);
 		}
 		// The daemon leaves this mark as it starts the command, on Joel's yes.
@@ -443,6 +375,10 @@ list of words), why, given and minutes. It is put to Joel marked as from
 MACHINE, and its command runs here in an empty folder, this machine's home
 out of reach. One line of JSON says how it ended: state, exit, output
 (the value masked where it shows as it is), cut and why.
+
+A machine has one ask waiting on Joel at a time, and the same item and
+command isn't asked for it again within an hour of his no: either is
+refused here, unseen.
 
   --from MACHINE         the machine the ask came from, as this node knows it
   --session ADDRESS      the asking session's address there

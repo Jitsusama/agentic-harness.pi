@@ -42,10 +42,13 @@ vi.mock("../../../lib/internal/away/machine.ts", async (original) => ({
 let installed: ReturnType<typeof installTestHost>;
 const cleanup: (() => unknown)[] = [];
 beforeEach(() => {
+	// A room's sessions start away; these sessions are at a desk.
+	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	installed = installTestHost();
 	rmSync(machineAwayPath(), { force: true });
 });
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	for (const stop of cleanup.splice(0)) await stop();
 	installed.dispose();
 	watches.clear();

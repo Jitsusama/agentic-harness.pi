@@ -272,6 +272,27 @@ export function judgeProductionCloud(
 	return { command, projects, pointed, writes, grave };
 }
 
+/**
+ * The cloud program of each call this gate finds in `command`, in the
+ * order found. A caller that can't take the gate's silence for a no,
+ * as one judging a command a stranger may have shaped, counts these
+ * against the programs the command's words name, to tell a call the
+ * gate read from a name it couldn't.
+ */
+export function cloudProgramsRun(command: string): string[] {
+	return cloudCalls(command).map((call) => call.program);
+}
+
+/**
+ * Each call this gate finds in `command`, as its words read, in the
+ * order found. The same caller tells by these a production project the
+ * gate read among a call's words from one named where it reads no
+ * call, which its silence says nothing of.
+ */
+export function cloudCallsRead(command: string): string[] {
+	return cloudCalls(command).map((call) => call.text);
+}
+
 /** One cloud program's call: its program, its words after, as written. */
 interface CloudCall {
 	readonly program: string;

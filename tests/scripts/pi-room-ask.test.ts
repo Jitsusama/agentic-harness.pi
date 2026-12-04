@@ -223,11 +223,11 @@ describe("pi-room-ask", () => {
 	);
 
 	it(
-		"refuses a command naming a cloud tool unseen, exiting 1 with why on stdout",
+		"refuses a command that changes a production project unseen, exiting 1 with why on stdout",
 		RUN_WITHIN,
 		async () => {
 			const ended = await piRoomAsk(
-				body({ argv: ["gcloud", "auth", "print-access-token"] }),
+				body({ argv: ["gcloud", "projects", "delete", "prod-project"] }),
 				"file",
 				"--from",
 				"room-8",
@@ -236,11 +236,67 @@ describe("pi-room-ask", () => {
 			expect(ended.code, ended.stderr).toBe(1);
 			expect(JSON.parse(ended.stdout)).toEqual({
 				state: "refused",
-				why: "refused before it reached Joel: its command names gcloud, which changes a cloud, and nothing that may reach production is asked for from another machine",
+				why: "refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
 			});
 			expect(filed(), "an ask was filed").toEqual([]);
 		},
 	);
+
+	it(
+		"refuses a bare change where this machine's gcloud points at a production project",
+		RUN_WITHIN,
+		async () => {
+			const gcloud = join(home, ".config", "gcloud");
+			mkdirSync(join(gcloud, "configurations"), { recursive: true });
+			writeFileSync(
+				join(gcloud, "configurations", "config_default"),
+				"[core]\nproject = prod-project\n",
+			);
+
+			const ended = await piRoomAsk(
+				body({ argv: ["gcloud", "compute", "instances", "delete", "x"] }),
+				"file",
+				"--from",
+				"room-8",
+			).ended;
+
+			expect(ended.code, ended.stderr).toBe(1);
+			expect(JSON.parse(ended.stdout).why).toBe(
+				"refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
+			);
+			expect(filed(), "an ask was filed").toEqual([]);
+		},
+	);
+
+	it("holds a machine to one ask waiting and to Joel's no, from one run of it to the next", {
+		timeout: 120_000,
+	}, async () => {
+		const first = piRoomAsk(body(), "file", "--from", "room-8");
+		await until("the first is filed", () => filed().length === 1, 30_000);
+
+		const second = await piRoomAsk(
+			body({ item: "op://Work/Other/token" }),
+			"file",
+			"--from",
+			"room-8",
+		).ended;
+
+		expect(second.code, second.stderr).toBe(1);
+		expect(JSON.parse(second.stdout).why).toBe(
+			"refused before it reached Joel: that machine already has an ask waiting on Joel, and one waits at a time",
+		);
+		expect(filed(), "a second line reached Joel").toHaveLength(1);
+
+		await answerWhenFiled({ state: "refused", why: "refused by Joel" });
+		await first.ended;
+		const again = await piRoomAsk(body(), "file", "--from", "room-8").ended;
+
+		expect(again.code, again.stderr).toBe(1);
+		expect(JSON.parse(again.stdout).why).toBe(
+			"refused before it reached Joel: Joel said no to this item for this command from that machine within the hour",
+		);
+		expect(filed(), "Joel was asked again").toEqual([]);
+	});
 
 	it(
 		"refuses every ask where the person's list of production projects can't be read",

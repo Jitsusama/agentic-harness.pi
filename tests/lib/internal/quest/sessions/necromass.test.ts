@@ -435,7 +435,7 @@ describe("waiting for a session's own words", () => {
 		});
 		stop.abort();
 		const started = Date.now();
-		expect(await waiting).toBe(false);
+		expect(await waiting, "a stopped wait that found no line").toBe(false);
 		expect(Date.now() - started, "well before its time").toBeLessThan(5_000);
 	});
 });

@@ -516,7 +516,10 @@ describe("the fence on a Mac", () => {
 				expect(text).not.toContain(
 					`(deny file-read* file-write* (subpath "${offload}"))`,
 				);
-				expect(lstatSync(join(offload, "granted")).isDirectory()).toBe(true);
+				expect(
+					lstatSync(join(offload, "granted")).isDirectory(),
+					"the granted folder still there as a folder",
+				).toBe(true);
 			} finally {
 				chmodSync(offload, 0o700);
 				rmSync(join(home, ".local"), { recursive: true, force: true });

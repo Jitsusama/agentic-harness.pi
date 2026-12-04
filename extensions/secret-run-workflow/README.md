@@ -54,6 +54,28 @@ its answer comes, when it's stopped or when its time runs out, which is
 home's sign to take the ask back. It's never shown among what waits on
 Joel, since the ask itself is.
 
+Home refuses, unseen by Joel, an ask whose command would change a
+production project, judged as the production-cloud guard judges a
+command run there (`lib/internal/secrets/room-ask-production.ts`). It
+refuses as
+well one that names a cloud tool where the guard finds no call of it
+(`kubectl-1.29` and `helm3` name theirs), or a production project past
+quotes or capitals or outside every call the guard reads (in a script
+for python, say), since the guard says nothing of what it can't read.
+A read, and work on any other project, is put to Joel as any ask is.
+What a shell builds as it runs is read by nothing: a call may hold the
+secret's own variable, so `curl $M` is a read whatever `$M` holds, and
+Joel's line shows the whole command.
+
+Home also holds a machine to the two bounds a session holds itself to
+below, one ask waiting at a time and none for the same item and command
+within an hour of Joel's no (`lib/internal/secrets/room-ask-bounds.ts`).
+A session's own bounds live on its machine, and whatever reaches that
+machine's worker socket can raise the want without them. Home's go by
+the machine's name as its own node gives it, not by the session's
+address, which is the other machine's word, so the sessions on one
+machine share them.
+
 What the daemon at home would refuse is refused where the ask is made,
 before anything is sent. Nothing tells the asking machine whether home
 carries secret asks yet, so where it doesn't, the ask isn't refused at

@@ -15,6 +15,13 @@
  * rollover in the presence the peer takes over; one from an earlier day
  * gives only its last call, and a session that takes over none counts
  * its own log since midnight.
+ *
+ * A reader on another machine can't tell when that day began: a
+ * presence names no time zone, and a day begins up to 26 hours apart
+ * across the clocks there are. A spend ledger that takes a session's
+ * turns here off the day it says elsewhere guessed, and took a carried
+ * session's evening here off its next day there (round 000037 on
+ * #2719, B). So a count says the moment it began beside its day.
  */
 
 /** Tokens, in gen_ai's names. */
@@ -35,8 +42,21 @@ export interface LastTurn {
 
 /** A session's usage, as its presence says it. */
 export interface SessionUsage {
-	/** The local day `today` counts, as YYYY-MM-DD. */
+	/**
+	 * The day `today` counts, as YYYY-MM-DD: the local day, or the day
+	 * after on a session carried in from a clock ahead of this one.
+	 */
 	readonly day: string;
+	/**
+	 * When today's count began, as an ISO time, so no call counted today
+	 * was made before it: the day's start on the clock that counts it,
+	 * or, for a count begun afresh from a presence carried in from
+	 * another day, the moment it was carried in. Missing while nothing
+	 * is counted in a session that carried none in, from a count begun
+	 * by a version before this one, and from one carried in whole from
+	 * such a count.
+	 */
+	readonly since?: string;
 	readonly "gen_ai.request.model"?: string;
 	readonly "gen_ai.response.model"?: string;
 	readonly "gen_ai.provider.name"?: string;
@@ -77,6 +97,28 @@ export function localDay(at: Date): string {
 	return `${at.getFullYear()}-${month}-${day}`;
 }
 
+/** When the local day a time falls on began, as an ISO time. */
+function dayBegan(at: Date): string {
+	const midnight = new Date(at);
+	midnight.setHours(0, 0, 0, 0);
+	return midnight.toISOString();
+}
+
+/** The widest a clock runs ahead of UTC, so the earliest a day begins anywhere. */
+const CLOCKS_AHEAD_MS = 14 * 60 * 60_000;
+
+/**
+ * Whether a count for `day` was begun on a clock ahead of this one,
+ * which hasn't reached that day yet at `at`: a session carried west
+ * to a machine whose date is still the one before. A day no clock has
+ * reached at `at` is a slip, not a clock ahead.
+ */
+function countedAhead(day: string, at: Date): boolean {
+	if (day <= localDay(at)) return false;
+	const earliest = Date.parse(`${day}T00:00:00.000Z`) - CLOCKS_AHEAD_MS;
+	return at.getTime() >= earliest;
+}
+
 /** Usage with nothing counted, for a day. */
 export function noUsage(day: string): SessionUsage {
 	return { day, today: NONE, turns: { today: 0 }, "pi.cost.usd": { today: 0 } };
@@ -88,6 +130,19 @@ export function noUsage(day: string): SessionUsage {
  * less the last for the day having turned: on 9 November a session
  * reloaded at 02:36 said no last turn at all, so a reader took it as
  * never having made one, and idle since it began (80ECO2 [800fe3db]).
+ *
+ * The fresh count begins now, not with this clock's day: a session
+ * carried here across a date line made calls on the clock it left
+ * after this one's midnight, and they are in that machine's count for
+ * its own day, not in this one (the round on #2720, C).
+ *
+ * One that counted a day this clock hasn't reached is carried in whole
+ * and counted on under that day: a session carried west arrives on a
+ * date it may already have counted, on this machine or another, before
+ * it went east. A count begun afresh for that date would be a second
+ * one of the same session and day, and the ledger that hears both
+ * keeps one row a session and day, the greater, so the lesser's turns
+ * were lost (the round on #2722).
  */
 export function carriedUsage(
 	value: unknown,
@@ -95,11 +150,12 @@ export function carriedUsage(
 ): SessionUsage | undefined {
 	if (!isUsage(value)) return undefined;
 	const day = localDay(now);
-	if (value.day === day) return value;
+	if (value.day === day || countedAhead(value.day, now)) return value;
 	const fresh = noUsage(day);
 	const last = value.turns.last;
 	return {
 		...fresh,
+		since: now.toISOString(),
 		...(value["gen_ai.request.model"]
 			? { "gen_ai.request.model": value["gen_ai.request.model"] }
 			: {}),
@@ -127,8 +183,9 @@ export interface CallTiming {
 
 /**
  * Usage with one more model call counted, starting today afresh when the
- * day has turned. A message that is not a model call's leaves it as it
- * was.
+ * day has turned. A count for a day this clock hasn't reached, carried
+ * in from a clock ahead, is counted on under that day until this clock
+ * passes it. A message that is not a model call's leaves it as it was.
  */
 export function withCall(
 	usage: SessionUsage,
@@ -136,14 +193,23 @@ export function withCall(
 	timing: CallTiming,
 ): SessionUsage {
 	if (message.role !== "assistant" || !message.usage) return usage;
-	const day = localDay(timing.at);
+	const day = countedAhead(usage.day, timing.at)
+		? usage.day
+		: localDay(timing.at);
 	const base = usage.day === day ? usage : noUsage(day);
+	// A count keeps the beginning it says: a carry's moment, or its
+	// day's start. One this call opens with none said began with its
+	// day; one under way that says none was begun by an earlier version,
+	// or carried in whole from one, and still says none.
+	const since =
+		base.since ?? (base.turns.today === 0 ? dayBegan(timing.at) : undefined);
 	const last = tokensOf(message.usage);
 	const cost = message.usage.cost?.total ?? 0;
 	const end = timing.at.getTime();
 	const started = timing.startedAt;
 	return {
 		day,
+		...(since ? { since } : {}),
 		...(message.model ? { "gen_ai.request.model": message.model } : {}),
 		"gen_ai.response.model": message.responseModel ?? message.model ?? "",
 		...(message.provider ? { "gen_ai.provider.name": message.provider } : {}),

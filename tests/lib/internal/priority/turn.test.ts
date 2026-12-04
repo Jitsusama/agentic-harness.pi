@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
 	HEADROOM,
@@ -54,12 +54,15 @@ let root: string;
 let dir: string;
 let undo: (() => void) | undefined;
 beforeEach(() => {
+	// A session that walks from Delta would read every fetch here as one.
+	vi.stubEnv("WORLD_GIT_WALK_FROM_DELTA", undefined);
 	root = mkdtempSync(join(tmpdir(), "turn-"));
 	dir = join(root, "jobs");
 	mkdirSync(dir);
 	writeFileSync(join(dir, "queue.json"), "{}\n");
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	undo?.();
 	undo = undefined;
 	rmSync(root, { recursive: true, force: true });

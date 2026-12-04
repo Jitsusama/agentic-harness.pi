@@ -26,15 +26,16 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { readCloudAmbient } from "../lib/core/internal/guardian/cloud-ambient.ts";
 import { packageConfigPath } from "../lib/internal/paths.ts";
 import {
 	fileRoomAsk,
 	itemAsked,
-	productionNames,
 	ROOM_ASK_HELP,
 	type RoomAnswer,
 	roomAskAsked,
 } from "../lib/internal/secrets/room-ask.ts";
+import { productionProjects } from "../lib/internal/secrets/room-ask-production.ts";
 
 /** The status a wrong asking exits with. */
 const ASKED_WRONGLY = 2;
@@ -95,7 +96,8 @@ try {
 		...(asked.session === undefined ? {} : { session: asked.session }),
 		...(asked.quest === undefined ? {} : { quest: asked.quest }),
 		runtimeDir: process.env.XDG_RUNTIME_DIR,
-		projects: productionNames(packageConfigPath()),
+		projects: productionProjects(packageConfigPath()),
+		ambient: readCloudAmbient(),
 		signal: stop.signal,
 		released: () => {
 			release.made = true;

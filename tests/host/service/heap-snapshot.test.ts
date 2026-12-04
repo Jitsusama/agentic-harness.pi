@@ -270,7 +270,7 @@ describe("a heap snapshot", () => {
 			},
 		);
 
-		expect(answer.keepsRaw).toBe(true);
+		expect(answer).toMatchObject({ keepsRaw: true });
 		await vi.waitFor(() => expect(said).toHaveLength(2));
 		expect(said[1]).toMatch(
 			/, keeping the raw file, as its asker asked, until the sweep, once 120 minutes old$/,

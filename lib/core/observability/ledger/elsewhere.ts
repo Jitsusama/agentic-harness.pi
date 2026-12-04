@@ -20,11 +20,25 @@
  * `spend_elsewhere` view): a session that moved away part way through
  * a day keeps only what it made elsewhere, and one whose log has since
  * come here, in whole or in part, is counted from the log. A day is
- * the day on the session's own machine, whose clock's zone a presence
- * doesn't say, so the turns taken off are those from as early as that
- * day could have begun to the session's last turn. That errs low:
- * turns a session made here late on the day before can be taken off
- * a day it then worked elsewhere.
+ * the day on the session's own machine, and a session says when its
+ * count for it began, so the turns taken off are those from that
+ * moment to its last turn: the day's start there, or, for a session
+ * carried in with another day's count, the moment it was carried in.
+ * A session carried west, onto a date it left behind, goes on counting
+ * the day it brought until the clock there passes it, so a session
+ * says one count a day and a row a session and day holds it. One of a
+ * version before that began a second count for the earlier date, and
+ * the row keeps the greater of the two.
+ *
+ * A session of a version before that says only the date, and a
+ * presence names no time zone, so its day is taken to have begun as
+ * early as any clock's could. That reached into the day before: a
+ * session that worked here until the evening and was then carried to
+ * a machine on another clock had that evening's turns taken off its
+ * next day there, which could leave the day out whole (round 000037
+ * on #2719, B). Such a day still errs low for the turns made here
+ * before it began, but a turn an earlier day of the session's already
+ * takes off comes off that day alone.
  */
 
 import type { Db } from "../../internal/sqlite/db.ts";
@@ -43,6 +57,8 @@ export interface DayElsewhere {
 	readonly cost: number;
 	/** When the last turn counted ended, as an ISO time, where it said. */
 	readonly lastAt: string | null;
+	/** When its count for that day began, as an ISO time, where it said. */
+	readonly since: string | null;
 }
 
 /** What one hearing wrote: the days new to the ledger and those that grew. */
@@ -95,15 +111,22 @@ const STAMPED_WITHIN_MS = 5 * 60_000;
 interface CountedBetween {
 	readonly from: string;
 	readonly to: string;
+	/** When the day began, where the session said a time one could. */
+	readonly began: string | null;
 }
 
 /**
  * Between which times the turns a day counts were made, as far as
- * what it says can tell: from as early as that day could have begun,
- * on any clock, and never more than a day before its last turn, to
- * that last turn. One saying no last turn, or one that falls outside
- * any clock's day of that date, is given the whole of what any
- * clock's day could span. Nothing where the day isn't a date.
+ * what it says can tell: from when it says the day began to its last
+ * turn. One that says no beginning is given as early as that day
+ * could have begun, on any clock, and never more than a day before
+ * its last turn. One saying no last turn, or one that falls outside
+ * any clock's day of that date, is given the whole of the day it says
+ * began, or of what any clock's day could span. A beginning may fall
+ * anywhere in the day, since a count begun afresh after a carry began
+ * at the carry. One outside any clock's day of that date, or after
+ * the last turn, is another machine's slip and reads as none said.
+ * Nothing where the day isn't a date.
  */
 function countedBetween(day: DayElsewhere): CountedBetween | undefined {
 	const midnight = Date.parse(`${day.day}T00:00:00.000Z`);
@@ -112,11 +135,22 @@ function countedBetween(day: DayElsewhere): CountedBetween | undefined {
 	const latest = midnight + 24 * HOUR_MS + CLOCKS_BEHIND_MS;
 	const last = day.lastAt === null ? Number.NaN : Date.parse(day.lastAt);
 	const within = !Number.isNaN(last) && last >= earliest && last <= latest;
-	const from = within ? Math.max(earliest, last - LONGEST_DAY_MS) : earliest;
-	const to = within ? Math.min(latest, last + STAMPED_WITHIN_MS) : latest;
+	const since = day.since === null ? Number.NaN : Date.parse(day.since);
+	const began =
+		!Number.isNaN(since) &&
+		since >= earliest &&
+		since <= latest &&
+		(!within || since <= last);
+	const guessed = within ? Math.max(earliest, last - LONGEST_DAY_MS) : earliest;
+	const from = began ? since : guessed;
+	const whole = began
+		? Math.min(latest, since + LONGEST_DAY_MS + STAMPED_WITHIN_MS)
+		: latest;
+	const to = within ? Math.min(latest, last + STAMPED_WITHIN_MS) : whole;
 	return {
 		from: new Date(from).toISOString(),
 		to: new Date(to).toISOString(),
+		began: began ? new Date(since).toISOString() : null,
 	};
 }
 
@@ -192,6 +226,7 @@ export async function writeDays(
 			day.cost,
 			between.from,
 			between.to,
+			between.began,
 			heardAt,
 			heardAt,
 		]);

@@ -130,7 +130,9 @@ describe("nix-offload's grant folder, before the fence", () => {
 		expect(settleGrantFolder(home)).toBe("settled");
 
 		const made = lstatSync(folder);
-		expect(made.isDirectory()).toBe(true);
+		expect(made.isDirectory(), "the grant folder was made as a folder").toBe(
+			true,
+		);
 		expect(made.mode & 0o777).toBe(0o700);
 	});
 

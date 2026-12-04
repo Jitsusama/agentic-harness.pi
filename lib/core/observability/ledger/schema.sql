@@ -97,7 +97,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 -- machine can give again: its turns were made, and logged, elsewhere.
 -- counted_from and counted_to are the times between which the day's
 -- turns were made, as far as what it said can tell, so the turns this
--- machine's own logs hold of it can be taken off as it is read.
+-- machine's own logs hold of it can be taken off as it is read. The
+-- migration adds `began`: when the day began on the session's own
+-- clock, where it said, so that counted_from is no guess.
 CREATE TABLE IF NOT EXISTS days_said_elsewhere (
 	session_id TEXT NOT NULL,
 	day TEXT NOT NULL,

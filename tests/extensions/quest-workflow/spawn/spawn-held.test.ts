@@ -483,7 +483,10 @@ describe("a start asked again after the node answered nothing", () => {
 		);
 		expect(starts, "the node isn't asked again").toHaveLength(1);
 		expect(again.ok || again.refusal).toContain("isn't asked again");
-		expect(again.ok ? undefined : again.mayStillStart).toBe(true);
+		expect(
+			again.ok ? undefined : again.mayStillStart,
+			"a refusal that says the node may still start it",
+		).toBe(true);
 
 		// Within its ten minutes it stays refused, and a refusal neither
 		// drops the name nor restarts its time.
