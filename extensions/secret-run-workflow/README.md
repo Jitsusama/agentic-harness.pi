@@ -121,7 +121,8 @@ its own to say, and six rounds of review each found another that made
 a word into a call (git's alias, tmux, make, `timeout`), so the door
 opens for what is known and not for what no rule has caught yet.
 Of a listed program a room asks nothing that hands a credential of
-Joel's back (`gcloud auth print-access-token`, `kubectl config view
+Joel's back (`gcloud auth print-access-token`, a verb that makes one
+such as `gcloud sql generate-login-token` or `kubectl create token`, `kubectl config view
 --raw` or `--flatten`, `gh auth`, `curl --netrc`, `gsutil -D` or
 `-d` before its command, an httpie `--session`), changes how it is set up at home (`gcloud config
 set`, `get-credentials`, a `login`, `helm repo add`), runs a
@@ -154,11 +155,18 @@ follows a redirect only with `--proto =https`, wget is written with
 `--max-redirect=0`, and httpie and xh follow none. wget is written
 with `--no-netrc` and httpie and xh with `--ignore-netrc`, since each
 signs a call with what home's `.netrc` holds for its host, or for
-any host. kubectl's `-f`, helm's chart, values, `--set-file` and
-`--repo`, and `gh api` are held to the same wherever a word of
-theirs holds an address, gh's `--hostname` and `-R` to a host that is
-none of home's, and an image tool to a registry that is none of
-home's. docker is asked only for a registry listed for it in that
+any host. kubectl's `-f`, helm's chart and `--repo`, and `gh api`
+are held to the same wherever a word of theirs holds an address, and
+an image tool to a registry that is none of home's. kubectl, helm
+and gh follow a redirect wherever it leads and can't be told not to,
+so a road that hands the answer back is closed: gh speaks only to
+GitHub's own hosts, by an address, `--hostname` or `-R`; kubectl
+fetches a file only from a host listed for it, which sends no
+redirect of a writer's choosing; and helm's `--values` and
+`--set-file` take no address, since what they fetch is read back
+from the release. A chart by its address, `--repo` and `oci://`
+stay, and are said open: what comes back of them is a chart or an
+error. docker is asked only for a registry listed for it in that
 file, since its daemon speaks in the clear to any name that leads to
 this machine.
 No word names a path outside the ask's own folder, where
