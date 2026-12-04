@@ -118,13 +118,15 @@ export function createState(
 	// peer gone with its load offers nothing.
 	const offering = offeringAgain((address) => m.peer?.answerAgain(address));
 	const workerLink = workerLinkFor(pi, env, messages, local, (address) => {
-		if (!m.peer?.heldElsewhere(address)) return;
-		if (!offering.givenUp(address)) return;
+		if (!m.peer?.heldElsewhere(address)) return false;
+		// An offer again the node refused, said when it was first given up.
+		if (!offering.givenUp(address)) return true;
 		pi.appendEntry(HELD_ELSEWHERE, {
 			address,
 			from: "the node's worker socket",
 			why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature}, offering it again after a minute and then less often`,
 		});
+		return false;
 	});
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
@@ -600,7 +602,8 @@ function workerLinkFor(
 	env: NodeJS.ProcessEnv,
 	messages: string,
 	local: Transport,
-	heldAway: (address: string) => void,
+	// Gives the address up, true where the refusal was already told.
+	heldAway: (address: string) => boolean,
 ): WorkerLink | undefined {
 	const socket = workerSocket(env);
 	if (socket === undefined) return undefined;
@@ -612,6 +615,10 @@ function workerLinkFor(
 		held: () => local.recentIds(),
 		lastRead: (addresses) => local.lastRead(addresses),
 		refused: (refusal) => {
+			// Told once a give-up, not again at each offer the node refuses
+			// (1OGSE7's round 000015 on #2740, D).
+			const held = heldAwayIn(refusal);
+			if (held !== undefined && heldAway(held)) return;
 			pi.sendMessage(
 				{
 					customType: WORKER_REFUSED,
@@ -620,8 +627,6 @@ function workerLinkFor(
 				},
 				{ triggerTurn: false },
 			);
-			const held = heldAwayIn(refusal);
-			if (held !== undefined) heldAway(held);
 		},
 		reachedAgain: () =>
 			pi.sendMessage(

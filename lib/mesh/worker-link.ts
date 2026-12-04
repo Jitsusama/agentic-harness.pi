@@ -566,9 +566,20 @@ export const OFFER_AGAIN_FIRST_MS = 60 * 1000;
 /** The longest an address given up waits between offers, doubling to it. */
 export const OFFER_AGAIN_MOST_MS = 15 * 60 * 1000;
 
+/**
+ * How soon after an offer the node's refusal comes when it refuses that
+ * offer, in milliseconds or less; a refusal later than this came after
+ * the node took the offer, of a presence said since.
+ */
+export const REFUSED_WITHIN_MS = 30 * 1000;
+
 /** Offers an address given up for a refused presence to the node again. */
 export interface OfferingAgain {
-	/** Say `address` was given up, true the first time it is. */
+	/**
+	 * Say `address` was given up: true where it is news, the first time
+	 * or after the node took an offer of it, false where the node refused
+	 * the offer just made.
+	 */
 	givenUp(address: string): boolean;
 }
 
@@ -582,22 +593,32 @@ export interface OfferingAgain {
  * that rightly holds it (1OGSE7's round 000001 on #2740, Q). Its own
  * presence taken without the address replaces that old one, so the
  * next offer is taken, while one another session holds is refused and
- * given up again.
+ * given up again. An address the node took and later refused is news
+ * again, waiting the first wait (1OGSE7's read of #2740, B).
  */
 export function offeringAgain(
 	offer: (address: string) => void,
 	firstMs: number = OFFER_AGAIN_FIRST_MS,
 	mostMs: number = OFFER_AGAIN_MOST_MS,
+	now: () => number = Date.now,
 ): OfferingAgain {
 	const waits = new Map<string, number>();
+	const offered = new Map<string, number>();
 	return {
 		givenUp(address) {
 			const was = waits.get(address);
-			const wait = was === undefined ? firstMs : Math.min(was * 2, mostMs);
+			const at = offered.get(address);
+			const news =
+				was === undefined || at === undefined || now() - at > REFUSED_WITHIN_MS;
+			const wait = news ? firstMs : Math.min((was ?? firstMs) * 2, mostMs);
 			waits.set(address, wait);
+			offered.delete(address);
 			// Unreferenced, so a session ending isn't held open for it.
-			setTimeout(() => offer(address), wait).unref();
-			return was === undefined;
+			setTimeout(() => {
+				offered.set(address, now());
+				offer(address);
+			}, wait).unref();
+			return news;
 		},
 	};
 }

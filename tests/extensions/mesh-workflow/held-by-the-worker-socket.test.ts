@@ -12,7 +12,11 @@ import {
 	HELD_ELSEWHERE,
 	WORKER_REFUSED,
 } from "../../../extensions/mesh-workflow/delivery.ts";
-import { heldAwayIn, offeringAgain } from "../../../lib/mesh/worker-link.ts";
+import {
+	heldAwayIn,
+	offeringAgain,
+	REFUSED_WITHIN_MS,
+} from "../../../lib/mesh/worker-link.ts";
 import {
 	type Answer,
 	type Connection,
@@ -97,7 +101,7 @@ describe("a worker's presence refused for an address another session holds", () 
 		vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout"] });
 		try {
 			const held = await node(refusing("7M6JKG", TAKEN));
-			const { entries } = await startSession(onAWorker(), {
+			const { entries, sent } = await startSession(onAWorker(), {
 				isIdle: () => true,
 			});
 			await vi.waitFor(() =>
@@ -118,6 +122,10 @@ describe("a worker's presence refused for an address another session holds", () 
 			expect(
 				entries.filter((one) => one.type === HELD_ELSEWHERE),
 				"the yield said once",
+			).toHaveLength(1);
+			expect(
+				sent.filter((one) => one.message.customType === WORKER_REFUSED),
+				"the refusal shown once, not at each offer",
 			).toHaveLength(1);
 		} finally {
 			vi.useRealTimers();
@@ -174,6 +182,33 @@ describe("offering an address given up again", () => {
 			expect(offering.givenUp("5UTLKM"), "another's first time").toBe(true);
 			vi.advanceTimersByTime(1000);
 			expect(offered.at(-1), "on its own first wait").toBe("5UTLKM");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe("an address the node took and later refused", () => {
+	it("is news again, offered after the first wait", () => {
+		vi.useFakeTimers();
+		try {
+			const offered: string[] = [];
+			const offering = offeringAgain(
+				(address) => offered.push(address),
+				1000,
+				8000,
+			);
+			offering.givenUp("7M6JKG");
+			vi.advanceTimersByTime(1000);
+			expect(offering.givenUp("7M6JKG"), "the offer refused").toBe(false);
+			vi.advanceTimersByTime(2000);
+			expect(offered, "offered twice").toHaveLength(2);
+
+			vi.advanceTimersByTime(REFUSED_WITHIN_MS + 1);
+
+			expect(offering.givenUp("7M6JKG"), "refused long after").toBe(true);
+			vi.advanceTimersByTime(1000);
+			expect(offered, "after the first wait again").toHaveLength(3);
 		} finally {
 			vi.useRealTimers();
 		}
