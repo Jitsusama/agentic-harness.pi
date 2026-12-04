@@ -473,6 +473,48 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		},
 	);
 
+	// The same round: a table that appeared after the look, and couldn't
+	// be opened at the write, read as nothing there and was written over.
+	it.skipIf(process.getuid?.() === 0)(
+		"leave a table that appears after the look and can't be opened at the write",
+		async () => {
+			const path = sharedRunsPath(questDir, "room-4");
+			const theirs = JSON.stringify(
+				table("room-4", [read(run("council-1", "correctness"))]),
+			);
+			let looks = 0;
+			let kept: Awaited<ReturnType<typeof keepRuns>>;
+			try {
+				kept = await keepRuns({
+					quest: QUEST,
+					questDir,
+					machine: "room-4",
+					runs: [run("council-2", "judge")],
+					lock: lock(),
+					now: () => {
+						looks += 1;
+						// The second reading of the clock follows the look.
+						if (looks === 2) {
+							plant("room-4", theirs);
+							chmodSync(path, 0o000);
+						}
+						return WRITTEN;
+					},
+				});
+			} finally {
+				chmodSync(path, 0o644);
+			}
+
+			// The round on #2763: said as a record that may only be read.
+			expect(kept).toEqual({
+				kind: "unwritable",
+				why: "what lies in its place is left as it lies: it can't be read (EACCES)",
+				readOnly: false,
+			});
+			expect(fileText(), "as it appeared").toBe(theirs);
+		},
+	);
+
 	it("write over a file there that is past what an attachment may be", async () => {
 		plant("room-4", "x".repeat(ATTACHMENT_LIMITS.textBytes + 1));
 
