@@ -9,6 +9,7 @@ import {
 	isCarriedNote,
 	keepingHolds,
 	notesOf,
+	recordOwed,
 	takeNotes,
 } from "../../../../lib/internal/carry/notes.ts";
 import type { MemoryStore } from "../../../../lib/memory/index.ts";
@@ -27,6 +28,139 @@ afterEach(async () => {
 	vi.unstubAllEnvs();
 	await leaving.close();
 	await arriving.close();
+});
+
+describe("the holds a store owes the record of holds", () => {
+	const scope = { kind: "quest", id: QUEST } as const;
+	const leavingHold = (fact: number) =>
+		({ quest: QUEST, way: "leaving", reason: "credential", fact }) as const;
+	const heldFact = async () => {
+		const fact = await leaving.retain({ scope, text: "held" });
+		await leaving.hold([{ id: fact.id, reason: "credential" }]);
+		return fact;
+	};
+
+	it("are owed no more once the record took them", async () => {
+		const fact = await heldFact();
+		const written: unknown[] = [];
+
+		const took = await recordOwed(leaving, QUEST, async (entries) => {
+			written.push(...entries);
+		});
+
+		expect(took, "the record took them").toBe(true);
+		expect(written).toEqual([leavingHold(fact.id)]);
+		expect(await leaving.owed(scope)).toEqual([]);
+	});
+
+	// The round on #2755, C: a carry's holds the record didn't take were
+	// told to nobody again.
+	it("stay owed where the record of holds couldn't be written", async () => {
+		const fact = await heldFact();
+
+		const took = await recordOwed(leaving, QUEST, async () => false);
+
+		expect(took, "the record didn't take them").toBe(false);
+		expect(await leaving.owed(scope)).toEqual([
+			{ id: fact.id, reason: "credential" },
+		]);
+	});
+
+	// The round on #2767, A: a carry and a sharing never stop for their
+	// record, so nothing it meets is thrown on.
+	it("stay owed where the record of holds threw, and nothing is thrown on", async () => {
+		await heldFact();
+
+		const took = await recordOwed(leaving, QUEST, async () => {
+			throw new Error("no disk");
+		});
+
+		expect(took, "the record didn't take them").toBe(false);
+		expect(await leaving.owed(scope)).toHaveLength(1);
+	});
+
+	it("are said unwritten, the record unasked, where the store can't say what it owes", async () => {
+		await heldFact();
+		vi.spyOn(leaving, "owed").mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+		let asked = 0;
+
+		const took = await recordOwed(leaving, QUEST, async () => {
+			asked += 1;
+		});
+
+		expect(took, "nothing was written").toBe(false);
+		expect(asked).toBe(0);
+	});
+
+	// The same round, C: the record took them, so it isn't said that it
+	// couldn't; they are written once more, not lost.
+	it("are said written, and owed still, where the store couldn't be told the record took them", async () => {
+		const fact = await heldFact();
+		vi.spyOn(leaving, "recorded").mockRejectedValueOnce(
+			new Error("SQLITE_BUSY"),
+		);
+
+		const took = await recordOwed(leaving, QUEST, async () => undefined);
+
+		expect(took, "the record took them").toBe(true);
+		expect(await leaving.owed(scope)).toEqual([
+			{ id: fact.id, reason: "credential" },
+		]);
+	});
+
+	it("ask nothing of the record where none is owed, or only another quest's is", async () => {
+		const elsewhere = await leaving.retain({
+			scope: { kind: "quest", id: OTHER },
+			text: "another's",
+		});
+		await leaving.hold([{ id: elsewhere.id, reason: "credential" }]);
+		let asked = 0;
+
+		const took = await recordOwed(leaving, QUEST, async () => {
+			asked += 1;
+		});
+
+		expect(took, "nothing was owed").toBe(true);
+		expect(asked).toBe(0);
+	});
+
+	// The same round, D: a carry wrote what its own look judged, so it
+	// wrote a recorded hold again at every carry, and never one whose
+	// fact its look no longer judges.
+	it("are what a carry writes: each its look marked once, and one a look no longer judges", async () => {
+		const value = `pk${"9zQ".repeat(8)}`;
+		vi.stubEnv("NOTES_TEST_TOKEN", value);
+		await leaving.retain({ scope, text: "clean" });
+		const held = await leaving.retain({
+			scope,
+			text: `it answers to ${value}`,
+		});
+		const written: unknown[][] = [];
+		const record = async (entries: readonly unknown[]) => {
+			written.push([...entries]);
+		};
+
+		await notesOf(leaving, QUEST, keepingHolds().judging);
+		expect(await leaving.owed(scope)).toEqual([
+			{ id: held.id, reason: "credential" },
+		]);
+		await recordOwed(leaving, QUEST, record);
+		await notesOf(leaving, QUEST, keepingHolds().judging);
+		await recordOwed(leaving, QUEST, record);
+
+		expect(written, "written at the first carry alone").toEqual([
+			[leavingHold(held.id)],
+		]);
+
+		const gone = await heldFact();
+		await leaving.invalidate(gone.id);
+		await notesOf(leaving, QUEST, keepingHolds().judging);
+		await recordOwed(leaving, QUEST, record);
+
+		expect(written[1], "a forgotten fact's hold is written too").toEqual([
+			leavingHold(gone.id),
+		]);
+	});
 });
 
 describe("a quest's carried notes", () => {

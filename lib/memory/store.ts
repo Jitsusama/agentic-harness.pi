@@ -171,9 +171,25 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 					"INSERT INTO held (fact_id, reason, held_at) VALUES (?, ?, ?) ON CONFLICT (fact_id) DO NOTHING RETURNING fact_id",
 					[id, reason, now],
 				);
+				// The mark's own statement owes it (schema.sql's trigger).
 				if (made.length > 0) marked.push(id);
 			}
 			return marked;
+		},
+
+		async owed(scope: Scope) {
+			return await db.all<{ id: number; reason: string }>(
+				"SELECT held.fact_id AS id, held.reason AS reason FROM held_owed JOIN held ON held.fact_id = held_owed.fact_id WHERE held_owed.scope = ? ORDER BY held.fact_id ASC",
+				[serializeScope(scope)],
+			);
+		},
+
+		async recorded(ids): Promise<void> {
+			// One statement, so they are recorded together or not at all.
+			await db.run(
+				"DELETE FROM held_owed WHERE fact_id IN (SELECT value FROM json_each(?))",
+				[JSON.stringify(ids)],
+			);
 		},
 
 		async held(scope: Scope): Promise<number[]> {

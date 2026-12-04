@@ -71,11 +71,23 @@ export interface MemoryStore {
 	 * Marks facts as held on this machine, each with why, answering the
 	 * ids newly marked. A fact marked before keeps its first reason. The
 	 * mark stays until the fact is invalidated or its scope concluded,
-	 * whatever its text is amended to.
+	 * whatever its text is amended to. Each newly marked is owed to the
+	 * record of holds until {@link recorded} says it was written there.
 	 */
 	hold(
 		holds: readonly { readonly id: number; readonly reason: string }[],
 	): Promise<number[]>;
+	/**
+	 * The holds of facts in exactly this scope that the record of holds
+	 * hasn't taken, each with its reason, by id, lowest first: whatever
+	 * became of the fact since, its scope dropped too, and whichever
+	 * session marked it.
+	 */
+	owed(
+		scope: Scope,
+	): Promise<{ readonly id: number; readonly reason: string }[]>;
+	/** Says the record of holds took the holds of these facts, so none is owed. */
+	recorded(ids: readonly number[]): Promise<void>;
 	/** The active facts in exactly this scope that are held, by id, lowest first. */
 	held(scope: Scope): Promise<number[]>;
 	/**
