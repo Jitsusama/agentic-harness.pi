@@ -254,6 +254,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		[["gcloud", "compute", "connect-to-serial-port", "vm"], RUNS],
 		[["gcloud", "compute", "copy-files", "vm:log.txt", "log.txt"], RUNS],
 		[["gcloud", "compute", "diagnose", "routes"], RUNS],
+		[["gcloud", "compute", "diagnose", "sosreport", "vm", "--zone=z"], RUNS],
 	])(
 		"is no mention where the call itself starts it at home: %j",
 		async (argv, why) => {

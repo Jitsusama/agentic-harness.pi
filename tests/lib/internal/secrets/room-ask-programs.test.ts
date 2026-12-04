@@ -194,6 +194,35 @@ describe("what a room asks of a listed program", () => {
 		},
 	);
 
+	// HBZALA's probes of #2785 (routes) and the round on #2796
+	// (sosreport): every verb of the group but one runs ssh at home.
+	it.each([
+		[["gcloud", "compute", "diagnose", "routes"], "routes"],
+		[["gcloud", "beta", "compute", "diagnose", "routes", "--quiet"], "routes"],
+		[
+			["gcloud", "compute", "diagnose", "sosreport", "vm", "--zone=z"],
+			"sosreport",
+		],
+		[
+			["gcloud", "alpha", "compute", "diagnose", "sosreport", "vm"],
+			"sosreport",
+		],
+		[["gcloud", "compute", "diagnose"], "with no word after it"],
+	])(
+		"is refused where %j may start ssh at home for a diagnosis",
+		(call, verb) => {
+			expect(notAsked(call)?.why).toBe(
+				`its command has gcloud compute diagnose run ${verb}, where only export-logs may be asked of it, and any other ${RUNS}`,
+			);
+		},
+	);
+
+	it("lets a diagnosis by that asks only the API", () => {
+		expect(
+			notAsked(["gcloud", "compute", "diagnose", "export-logs", "vm"]),
+		).toBeUndefined();
+	});
+
 	it.each([
 		[["gcloud", "auth", "print-access-token"], "gcloud auth", "list"],
 		[["gcloud", "beta", "auth", "print-identity-token"], "gcloud auth", "list"],
@@ -276,16 +305,6 @@ describe("what a room asks of a listed program", () => {
 		[
 			["gcloud", "compute", "copy-files", "vm:log.txt", "log.txt"],
 			"gcloud run copy-files",
-			RUNS,
-		],
-		[
-			["gcloud", "compute", "diagnose", "routes"],
-			"gcloud compute diagnose run routes",
-			RUNS,
-		],
-		[
-			["gcloud", "beta", "compute", "diagnose", "routes", "--quiet"],
-			"gcloud compute diagnose run routes",
 			RUNS,
 		],
 		// HBZALA's finding on #2766: verbs that make a credential and
