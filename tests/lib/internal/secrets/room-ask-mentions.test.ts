@@ -31,6 +31,8 @@ const RUNS = "would run a program at home that the command doesn't show";
 /** The refusal of gcloud's ssh, by the row that holds it. */
 const SSH = `its command has gcloud run ssh, which ${RUNS}`;
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
+const ABOVE =
+	"would change what stands over every project, production among them";
 
 /** A body a session on another machine sends, asking for `argv`. */
 function body(argv: readonly string[]): string {
@@ -238,6 +240,81 @@ describe("a word that only names a cloud tool or a program that runs its words",
 	])("is still held by the program's own rows: %j", async (argv, why) => {
 		expect(await refusal(argv)).toContain(why);
 	});
+
+	// HBZALA's probe of #2804: a write to what stands over every
+	// project names no project for the guard, in a group no row holds.
+	it.each([
+		[
+			[
+				"gcloud",
+				"network-security",
+				"security-profiles",
+				"delete",
+				"organizations/1/locations/global/securityProfiles/x",
+			],
+			"organizations/1/locations/global/securityProfiles/x",
+		],
+		[
+			["gcloud", "beta", "iam", "policy-bindings", "delete", "folders/1/x/y"],
+			"folders/1/x/y",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "billingAccounts/1/sinks/s"],
+			"billingAccounts/1/sinks/s",
+		],
+		[
+			["gcloud", "logging", "sinks", "delete", "ORGANIZATIONS/1/sinks/s"],
+			"ORGANIZATIONS/1/sinks/s",
+		],
+		[
+			["sh", "-c", "gcloud logging sinks delete folders/1/sinks/s"],
+			"folders/1/sinks/s",
+		],
+		[
+			[
+				"gcloud",
+				"asset",
+				"feeds",
+				"delete",
+				"//cloudasset.googleapis.com/organizations/1/feeds/f",
+			],
+			"//cloudasset.googleapis.com/organizations/1/feeds/f",
+		],
+		[
+			["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"],
+			"--log-filter=folders/1/x",
+		],
+	])(
+		"is refused where %j names what stands over every project and is no read",
+		async (argv, word) => {
+			expect(await refusal(argv)).toContain(
+				`its command names ${word} in a call of gcloud's that is no read, and a write there ${ABOVE}`,
+			);
+		},
+	);
+
+	it.each([
+		[["gcloud", "logging", "sinks", "describe", "organizations/1/sinks/s"]],
+		[
+			[
+				"gcloud",
+				"network-security",
+				"security-profiles",
+				"describe",
+				"organizations/1/locations/global/securityProfiles/x",
+			],
+		],
+		[["gcloud", "logging", "read", "resource.labels.x=organizations/1"]],
+		// A name someone gave a thing of a project's.
+		[["gcloud", "storage", "cp", "x.txt", "gs://bucket/folders/y"]],
+		[["gcloud", "storage", "rm", "gs://bucket/organizations/1"]],
+		[["gcloud", "logging", "sinks", "delete", "projects/dev-x/sinks/folders"]],
+	])(
+		"is let by where %j reads what stands above, or names a project's own thing",
+		async (argv) => {
+			expect(await refusal(argv)).toBe(LET_BY);
+		},
+	);
 
 	// The hold on #2785: gcloud starts ssh and scp at home itself, as
 	// Joel and on his keys, and runs a room's words on another

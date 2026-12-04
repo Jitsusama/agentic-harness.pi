@@ -63,65 +63,20 @@
  * and `-e`, and curl's `-K`, are room-ask-production.ts's.
  */
 
+import { GCLOUD } from "./room-ask-gcloud.ts";
 import {
-	ABOVE,
 	breaks,
 	HANDS_BACK,
-	type Held,
 	OPENS,
 	READS_UNSAID,
 	RUNS,
 	SETS_UP,
 	verbsOf,
 } from "./room-ask-held.ts";
+import type { Listed } from "./room-ask-listed.ts";
 import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
 import { namesOutside } from "./room-ask-outside.ts";
-import { type Reach, reaches } from "./room-ask-reaches.ts";
-
-/**
- * What a program keeps that a room may make or remove and the program
- * never prints for it: the cluster's secrets, for kubectl. What a
- * program the room starts in the cluster reads is not this rule's: a
- * pod may mount a secret and print it, by the cluster's own access
- * rules (the round on #2777). A token made as a secret
- * and read back is one of Joel's rights that doesn't expire, and any
- * secret read is a credential handed to the room (the round on
- * #2771, D, and HBZALA's ruling on it). `get` with no output option
- * stays: its table is a name, a type, a count and an age, and whether
- * a secret is there is what a room most often needs. `describe` is
- * held: it prints a service account's token whole. An order by a
- * field is held with the output options: beside secrets a room wrote,
- * the order tells a value a letter at a time.
- */
-interface Keeps {
-	/** How a word of the call's own names it: alone, in a list, by a name or by its group. */
-	readonly names: RegExp;
-	/** What it is, as a refusal says it. */
-	readonly what: string;
-	/** The only first words that may stand in a call that names it. */
-	readonly but: readonly string[];
-	/** First words that speak of its kind and read none of them. */
-	readonly about: readonly string[];
-	/** The first word that lists it and shows no value, given none of `shown`. */
-	readonly lists: string;
-	/** The options, as written, that have `lists` show more than its table. */
-	readonly shown: readonly string[];
-	/** The options that name what a call works on in a file. */
-	readonly unsaid: readonly string[];
-	/** The options that have a call print what it worked on, and the one value that prints its name alone. */
-	readonly printed: readonly string[];
-	readonly plain: string;
-	/** The first words that hand the words past `--` to a program in the cluster. */
-	readonly handsOn: readonly string[];
-}
-
-/** What a listed program may be asked for. */
-interface Listed extends Reach {
-	/** The first words its call may have, where it is held to some. */
-	readonly verbs?: readonly string[];
-	readonly held?: readonly Held[];
-	readonly keeps?: Keeps;
-}
+import { reaches } from "./room-ask-reaches.ts";
 
 /**
  * An image tool: what it does with a registry and nothing more, since
@@ -224,215 +179,7 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 		],
 	},
-	// gcloud's products, less those that run a program at home
-	// (`emulators`, `ai-platform`, `cloud-shell`, `docker`, `source`,
-	// `interactive`) or change it (`components`, `init`).
-	gcloud: {
-		verbs: [
-			"auth",
-			"config",
-			"projects",
-			"organizations",
-			"iam",
-			"services",
-			"compute",
-			"container",
-			"run",
-			"functions",
-			"app",
-			"storage",
-			"secrets",
-			"kms",
-			"sql",
-			"pubsub",
-			"logging",
-			"monitoring",
-			"artifacts",
-			"builds",
-			"deploy",
-			"dns",
-			"scheduler",
-			"tasks",
-			"redis",
-			"spanner",
-			"firestore",
-			"datastore",
-			"bigtable",
-			"dataflow",
-			"dataproc",
-			"composer",
-			"endpoints",
-			"api-gateway",
-			"certificate-manager",
-			"resource-manager",
-			"asset",
-			"billing",
-			"eventarc",
-			"workflows",
-			"batch",
-			"filestore",
-			"memcache",
-			"identity",
-			"network-connectivity",
-			"network-services",
-			"network-security",
-			"service-directory",
-			"recommender",
-			"scc",
-			"info",
-			"version",
-		],
-		held: [
-			{ at: ["auth"], only: ["list"], why: HANDS_BACK },
-			// A grant on the organization, a folder or a billing account
-			// holds every project under it and names none, so the
-			// production check never sees it: a production write,
-			// refused as one (HBZALA's ruling of 4 December). An
-			// organization's policy has no row: above the project it is
-			// set only with `--organization` or `--folder`, which no
-			// room may write (room-ask-options.ts), and listing either
-			// there would open it; with `--project` it is one project's,
-			// and the production check's to judge (the round on #2801).
-			{
-				at: ["organizations"],
-				only: ["list", "describe", "get-iam-policy"],
-				why: ABOVE,
-			},
-			{
-				at: ["resource-manager", "folders"],
-				only: ["list", "describe", "get-iam-policy"],
-				why: ABOVE,
-			},
-			{
-				at: ["billing", "accounts"],
-				only: ["list", "describe", "get-iam-policy"],
-				why: ABOVE,
-			},
-			{ at: ["config"], not: ["config-helper"], why: HANDS_BACK },
-			{
-				at: ["config"],
-				not: ["set", "unset", "configurations"],
-				why: SETS_UP,
-			},
-			// Wherever gcloud takes them: `get-credentials` writes the
-			// kubeconfig for a cluster of any kind, `config-ssh` writes
-			// ssh's settings, and the words past `--` are handed to the
-			// ssh or scp it runs (the round on #2758, C, D). `sql connect`
-			// runs the database's own client.
-			{
-				at: [],
-				not: ["get-credentials", "config-ssh"],
-				anywhere: true,
-				why: SETS_UP,
-			},
-			{ at: [], endsAtDashes: true, why: RUNS },
-			{ at: ["sql"], not: ["connect"], why: RUNS },
-			// Programs gcloud itself starts at home: its ssh and scp
-			// run as Joel, on his keys and agent, and run a room's
-			// words on another machine, a wider reach than a pod's
-			// (the hold on #2785, and HBZALA's ruling on it). Refused
-			// here, such a call is no listed one, so every word of it
-			// is sought as a program's name, as before 4 December.
-			// `copy-files` is scp by its older name, and `compute
-			// diagnose` runs ssh into instances for every verb but the
-			// one that asks the API for logs (HBZALA's probes of #2785,
-			// and the round on #2796 for sosreport: main let all by).
-			{
-				at: [],
-				not: ["ssh", "scp", "copy-files", "connect-to-serial-port"],
-				anywhere: true,
-				why: RUNS,
-			},
-			{ at: ["compute", "diagnose"], only: ["export-logs"], why: RUNS },
-			// A browser started on Joel's desktop, and a database's own
-			// client as `sql connect` is (HBZALA's ruling of 4
-			// December); `migrate` runs spanner's migration tool at home
-			// and serves its pages there (the round on #2799).
-			{
-				at: ["app"],
-				not: ["browse", "open-console"],
-				anywhere: true,
-				why: RUNS,
-			},
-			{ at: ["spanner"], not: ["cli", "migrate"], why: RUNS },
-			// A key on Joel's own OS Login profile logs in as him on
-			// every machine that takes it, names no project and
-			// outlasts the ask (HBZALA's ruling on #2796).
-			{
-				at: ["compute", "os-login"],
-				only: ["describe-profile", "ssh-keys"],
-				why: HANDS_BACK,
-			},
-			{
-				at: ["compute", "os-login", "ssh-keys"],
-				only: ["list", "describe"],
-				why: HANDS_BACK,
-			},
-			// A secret's value, which gcloud prints for no room, as
-			// kubectl prints none of a cluster's.
-			{ at: ["secrets", "versions"], not: ["access"], why: HANDS_BACK },
-			// What a key within Joel's reach opens or signs (HBZALA's
-			// rows on the round on #2777): the plaintext is printed, or
-			// written where the room names, and a signature is what
-			// iam's `sign-blob` makes. `decapsulate` is held with them
-			// whatever it prints (HBZALA, the round on #2781).
-			{
-				at: ["kms"],
-				not: [
-					"decrypt",
-					"asymmetric-decrypt",
-					"raw-decrypt",
-					"decapsulate",
-					"asymmetric-sign",
-					"mac-sign",
-				],
-				why: HANDS_BACK,
-			},
-			// Verbs that make a credential and print it (HBZALA's finding
-			// on #2766): a token of Joel's own account, a key or a
-			// signature of a service account's, a password.
-			{
-				at: [],
-				not: [
-					"generate-login-token",
-					"sign-jwt",
-					"sign-blob",
-					"reset-windows-password",
-					"get-auth-string",
-					"get-key-string",
-					"sign-url",
-				],
-				anywhere: true,
-				why: HANDS_BACK,
-			},
-			// A key made for a service account, or the room's own put on
-			// one (HBZALA's ruling of 4 December): either signs as it
-			// after the ask.
-			{
-				at: ["iam", "service-accounts", "keys"],
-				not: ["create", "upload"],
-				why: HANDS_BACK,
-			},
-			// The round on #2771, A: an API key, a storage key and a
-			// database's client certificate are made and printed too.
-			{ at: ["services", "api-keys"], not: ["create"], why: HANDS_BACK },
-			{ at: ["storage", "hmac"], not: ["create"], why: HANDS_BACK },
-			{
-				at: ["sql", "ssl", "client-certs"],
-				not: ["create"],
-				why: HANDS_BACK,
-			},
-			{ at: ["sql", "ssl-certs"], not: ["create"], why: HANDS_BACK },
-			// A port opened at home is no use to a room, and is Joel's
-			// access for whatever else is here (the round on #2766, H).
-			{
-				at: [],
-				not: ["proxy", "start-iap-tunnel"],
-				anywhere: true,
-				why: OPENS,
-			},
-		],
-	},
+	gcloud: GCLOUD,
 	gsutil: {
 		held: [
 			{ at: [], not: ["config", "update"], why: SETS_UP },
@@ -575,7 +322,7 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			// `--dry-run` asks no cluster by helm's own page on lookup,
 			// which answers empty there; no helm was run to see it (the
 			// same ruling, and the round on #2801).
-			{ at: [], naming: /^--dry-run=server$/i, why: HANDS_BACK },
+			{ at: [], naming: /^--dry-run=.*server/i, why: HANDS_BACK },
 			// As json or yaml, `status` prints the release whole, its
 			// manifest and hooks among it; its table prints neither and
 			// is what it shows unasked (HBZALA's probe of #2801).

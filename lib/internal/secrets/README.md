@@ -37,6 +37,12 @@ scrubber, the stored results and the secret-run tool.
   runs a program the command doesn't show, and no path outside the
   ask's own folder. A program is added by one line, and takes no
   option until some are listed for it.
+- **`room-ask-listed.ts`**: the shape of a line of the programs'
+  table: a program's first words, its rows and what it keeps.
+- **`room-ask-gcloud.ts`**: gcloud's line of that table, the one
+  with rows enough for a file of its own: what hands a credential
+  back, runs a program at home, or changes what stands over every
+  project.
 - **`room-ask-held.ts`**: the shape of a row that holds a listed
   program's calls (to some next words, away from others, away from an
   option or from a word written a certain way) and how a call breaks
