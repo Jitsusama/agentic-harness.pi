@@ -111,6 +111,16 @@ const NIX_NAMING_WORLD = [
 	// A bwrap with no --chdir runs at the caller's path, bound from World.
 	'bwrap --bind ~/world/trees/fix/src "$PWD" nix build .#x',
 	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
+	// Round 000001 on #2772: the caller's folder spelled as the shell
+	// reads it, a mount at the root, a wrapper's move before bwrap, the
+	// last mount winning, and an overlay.
+	"bwrap --bind ~/world/trees/fix/src ~/src/core.nix nix build .#x",
+	'bwrap --bind ~/world/trees/fix/src "$PWD"/ nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix/ nix build .#x",
+	"bwrap --bind ~/world / nix build .#x",
+	"env -C /tmp bwrap --bind ~/world/trees/fix/src /tmp nix build .#x",
+	"bwrap --bind /tmp/y /home/joel --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
+	'bwrap --overlay-src ~/world/trees/fix/src --tmp-overlay "$PWD" nix build .#x',
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
 ] as const;
 
@@ -160,6 +170,10 @@ const NAMING_WORLD_IN_PLACE = [
 	"systemd-run --user -p WorkingDirectory=/home/joel/src/x nix build .#x",
 	"bwrap --ro-bind ~/world /world --chdir /tmp nix build .#x",
 	"bwrap --setenv WORLD ~/world/trees/fix/src nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y /home/joel nix build .#x",
+	// A builder's own folder option moves no wrapper (round 000001 on
+	// #2772, E).
+	"env nix-fast-build --chdir ../../world/trees/fix/src",
 ] as const;
 
 /** A zone's dev environment built here, by dev or by Nix, however wrapped. */
