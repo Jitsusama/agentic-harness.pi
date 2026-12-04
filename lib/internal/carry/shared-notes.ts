@@ -66,8 +66,9 @@ import { isMachineName } from "../machine/machine.ts";
 import { atomicWriteFile, withQuestLock } from "../quest/io.ts";
 import { isRecord } from "../record.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
-import { type Judged, lookWith } from "./judged-notes.ts";
+import { type Judged, judgedFirst, lookWith } from "./judged-notes.ts";
 import { type CarriedNote, isCarriedNote, noToolListed } from "./notes.ts";
+import { sameFacts, sameIds, sameNotes } from "./same-notes.ts";
 
 /**
  * The most notes a file may hold. The largest quest held 448 facts on
@@ -202,7 +203,11 @@ export interface SharedView {
 	readonly dropped: readonly { readonly name: string; readonly why: string }[];
 	/** What else was not read, each a sentence without its period. */
 	readonly more: readonly string[];
-	/** Each note the drop rule held back, for the held log: never its text. */
+	/**
+	 * Each note the drop rule held back, for the held log: never its
+	 * text. They follow `from`'s order, each machine's `heldHere` of
+	 * them together, so a reader can tell whose file each came from.
+	 */
 	readonly holds: readonly HeldEntry[];
 }
 
@@ -646,8 +651,10 @@ function textNow(path: string): string | undefined {
  * quest is dropped whole.
  *
  * A note `judged` holds is not judged again, and one the look has no
- * time left for is left out and counted in what was not read
- * (judged-notes.ts).
+ * time left for is left out and counted in what was not read. The
+ * machines whose notes took least to judge on the last look are judged
+ * first, so one that writes its file anew before each look doesn't
+ * keep the others' notes unread (judged-notes.ts).
  */
 export async function readSharedNotes(opts: {
 	readonly store: MemoryStore;
@@ -719,24 +726,29 @@ export async function readSharedNotes(opts: {
 	const facts = await store.active({ kind: "quest", id: quest });
 	const kept = new Set(facts.map((fact) => fact.text));
 	const known = opts.known ?? knownSecrets();
-	const holds: HeldEntry[] = [];
+	const heldOf = new Map<SharedNotes, HeldEntry[]>();
 	const look = lookWith(known, opts.judged, opts.elapsed);
-	const from = read.slice(0, SHARED_FILES_MOST).map((notes): MachineNotes => {
+	const files = read.slice(0, SHARED_FILES_MOST);
+	const judgedOf = new Map<SharedNotes, MachineNotes>();
+	for (const notes of judgedFirst(files, opts.judged)) {
 		const shown: CarriedNote[] = [];
-		let heldHere = 0;
+		const holds: HeldEntry[] = [];
 		for (const note of notes.notes) {
 			if (kept.has(note.text)) continue;
-			const why = look.judge(noteOnly(note));
+			const why = look.judge(noteOnly(note), notes.machine);
 			if (why === undefined) continue;
 			if (why === null) {
 				shown.push(note);
 				continue;
 			}
-			heldHere += 1;
 			holds.push({ quest, way: "arriving", reason: why });
 		}
-		return { ...notes, notes: shown, heldHere };
-	});
+		heldOf.set(notes, holds);
+		judgedOf.set(notes, { ...notes, notes: shown, heldHere: holds.length });
+	}
+	// Shown as they were read, the machines written last first.
+	const from = files.flatMap((notes) => judgedOf.get(notes) ?? []);
+	const holds = files.flatMap((notes) => heldOf.get(notes) ?? []);
 	more.push(...look.end());
 	return { from, dropped: dropped.slice(0, DROPPED_NAMED), more, holds };
 }
@@ -748,38 +760,6 @@ function writerOf(name: string): string | undefined {
 	}
 	const writer = name.slice("notes-from-".length, -".json".length);
 	return namesAFile(writer) ? writer : undefined;
-}
-
-/** Whether two lists hold the same notes in the same order. */
-function sameNotes(
-	one: readonly CarriedNote[],
-	other: readonly CarriedNote[],
-): boolean {
-	if (one.length !== other.length) return false;
-	return one.every((note, at) => {
-		const beside = other[at];
-		return (
-			beside !== undefined &&
-			note.text === beside.text &&
-			note.source === beside.source &&
-			note.tags.length === beside.tags.length &&
-			note.tags.every((tag, index) => tag === beside.tags[index])
-		);
-	});
-}
-
-/** Whether two looks at the store saw the same facts saying the same. */
-function sameFacts(one: readonly Fact[], other: readonly Fact[]): boolean {
-	return (
-		sameIds(
-			one.map((fact) => fact.id),
-			other.map((fact) => fact.id),
-		) && sameNotes(one, other)
-	);
-}
-
-function sameIds(one: readonly number[], other: readonly number[]): boolean {
-	return one.length === other.length && one.every((id, at) => id === other[at]);
 }
 
 function isMissing(error: unknown): boolean {

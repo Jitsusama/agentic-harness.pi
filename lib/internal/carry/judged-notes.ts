@@ -11,6 +11,14 @@
  * the rule said of each note, by a digest of its words, and a look
  * judges notes new to it for a bounded time and leaves the rest to the
  * next.
+ *
+ * A machine that writes its file anew before each look keeps its notes
+ * new, and read first it would take every look's time and leave the
+ * other machines' notes unread for good (the round on #2723). So the
+ * reader also keeps how long each machine's notes took to judge, and
+ * a look judges first the machines whose notes took least
+ * (`judgedFirst`): the others' notes, once judged, cost nothing, and
+ * the one that keeps the rule busy waits behind them.
  */
 
 import { createHash } from "node:crypto";
@@ -35,21 +43,40 @@ export interface Judged {
 	under: string;
 	/** Each note by its digest: why it is held, or null where it isn't. */
 	notes: Map<string, HeldReason | null>;
+	/**
+	 * How long judging each machine's notes took, in milliseconds, on
+	 * the last look that judged any of them: none for a machine whose
+	 * notes that look had all judged before, and what it was before for
+	 * one the look's time ran out on with none of its notes judged.
+	 */
+	took: Map<string, number>;
 }
 
 /** Nothing judged yet. */
 export function nothingJudged(): Judged {
-	return { under: "", notes: new Map() };
+	return { under: "", notes: new Map(), took: new Map() };
+}
+
+/**
+ * `machines` in the order a look judges their notes: those whose notes
+ * took least to judge last time first, the rest as they came.
+ */
+export function judgedFirst<T extends { readonly machine: string }>(
+	machines: readonly T[],
+	judged: Judged | undefined,
+): T[] {
+	const took = (one: T): number => judged?.took.get(one.machine) ?? 0;
+	return [...machines].sort((one, other) => took(one) - took(other));
 }
 
 /** One look's judging of the notes it meets. */
 export interface Look {
 	/**
-	 * Why `note` is held, or null where it isn't: as `judged` holds it,
-	 * or by the rule. Undefined, and counted late, where the note is new
-	 * and the look's time is up.
+	 * Why `note`, which `machine` keeps, is held, or null where it
+	 * isn't: as `judged` holds it, or by the rule. Undefined, and
+	 * counted late, where the note is new and the look's time is up.
 	 */
-	judge(note: JudgedFact): HeldReason | null | undefined;
+	judge(note: JudgedFact, machine: string): HeldReason | null | undefined;
 	/**
 	 * Leaves in what the reader keeps only the notes this look met,
 	 * answering what was not read, a sentence without its period, where
@@ -76,25 +103,51 @@ export function lookWith(
 	const met = new Map<string, HeldReason | null>();
 	const until = elapsed() + SHARED_JUDGING_MS;
 	let late = 0;
+	/** How long each machine's notes took the rule on this look. */
+	const took = new Map<string, number>();
+	/** The machines with a note this look had no time for. */
+	const unreached = new Set<string>();
+	/** The machine whose note the rule was last put to, and when. */
+	let judging: { machine: string; since: number } | undefined;
+	const settle = (now: number): void => {
+		if (judging === undefined) return;
+		const before = took.get(judging.machine) ?? 0;
+		took.set(judging.machine, before + now - judging.since);
+		judging = undefined;
+	};
 	return {
-		judge(note) {
+		judge(note, machine) {
 			const key = digestOf([note.text, note.source ?? "", ...note.tags]);
 			// As judged on an earlier look, or earlier in this one where two
 			// machines keep the same note.
 			let why = before.has(key) ? before.get(key) : met.get(key);
 			if (why === undefined) {
-				if (elapsed() >= until) {
+				const now = elapsed();
+				settle(now);
+				if (now >= until) {
 					late += 1;
+					unreached.add(machine);
 					return undefined;
 				}
+				judging = { machine, since: now };
 				why = heldFact(note, noToolListed, known)?.reason ?? null;
 			}
 			met.set(key, why);
 			return why;
 		},
 		end() {
+			if (judging !== undefined) settle(elapsed());
+			// A machine none of whose notes were reached is no quicker
+			// for that: it keeps what its notes took before.
+			for (const machine of unreached) {
+				const before = judged.took.get(machine);
+				if (!took.has(machine) && before !== undefined) {
+					took.set(machine, before);
+				}
+			}
 			judged.under = under;
 			judged.notes = met;
+			judged.took = took;
 			return late === 0
 				? []
 				: [

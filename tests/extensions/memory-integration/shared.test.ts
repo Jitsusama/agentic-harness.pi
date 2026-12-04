@@ -324,6 +324,69 @@ describe("a session's reading of what its quest's other machines keep", () => {
 		expect(held, "each recorded once").toHaveLength(2);
 	});
 
+	// The round on #2723: the holds were counted recorded before the
+	// record was written, so one the log never took was never written.
+	it("records at a later reading the holds a record that couldn't be written didn't take", async () => {
+		plant("optimus", fileOf("optimus", ["clean", `the token is ${TOKEN}`]));
+		const answers = [false, true, true];
+		const asked: HeldEntry[][] = [];
+		const failing = sharingWith({
+			held: async (entries) => {
+				asked.push([...entries]);
+				return answers[asked.length - 1];
+			},
+		});
+		const arriving = { quest: QUEST, way: "arriving", reason: "credential" };
+
+		await failing.read(store, ctx);
+		await failing.read(store, ctx);
+		await failing.read(store, ctx);
+
+		expect(asked, "asked again once, and not after it was written").toEqual([
+			[arriving],
+			[arriving],
+		]);
+	});
+
+	it("records them at a later reading where the record threw, and still says so", async () => {
+		plant("optimus", fileOf("optimus", [`the token is ${TOKEN}`]));
+		let asked = 0;
+		const throwing = sharingWith({
+			held: async () => {
+				asked += 1;
+				if (asked === 1) throw new Error("no disk");
+			},
+		});
+
+		await expect(throwing.read(store, ctx)).rejects.toThrow("no disk");
+		await throwing.read(store, ctx);
+		await throwing.read(store, ctx);
+
+		expect(asked).toBe(2);
+	});
+
+	// The same round, F4: counted by all the files read together, one
+	// machine writing its file anew recorded every other machine's holds
+	// again.
+	it("records no machine's holds again when another machine's file is written anew", async () => {
+		plant("optimus", fileOf("optimus", [`optimus's token is ${TOKEN}`]));
+		plant("room-7", fileOf("room-7", [`room-7's token is ${TOKEN}`, "kept"]));
+		const arriving = { quest: QUEST, way: "arriving", reason: "credential" };
+
+		await sharing.read(store, ctx);
+		expect(held, "one hold from each machine").toEqual([arriving, arriving]);
+
+		plant(
+			"room-7",
+			fileOf("room-7", [`room-7's token is ${TOKEN}`, "kept", "more"], {
+				written: "2026-12-02T10:00:00.000Z",
+			}),
+		);
+		await sharing.read(store, ctx);
+
+		expect(held, "room-7's anew, optimus's not again").toHaveLength(3);
+	});
+
 	it("says a file it dropped whole, and logs that once, however many writes go well between", async () => {
 		plant("optimus", "{ not json");
 		await store.retain({ scope: SCOPE, text: "kept here" });
