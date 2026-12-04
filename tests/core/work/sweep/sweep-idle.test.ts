@@ -784,6 +784,51 @@ describe("taking the snapshots a live session pinned and left", () => {
 		).toBeUndefined();
 	});
 
+	it("judges first, in its next run, the other providers' trees a bounded run left unjudged behind one it kept", async () => {
+		// In the broker's order, each run judged the kept tree at its front
+		// again and ran out before the spent one behind it, for good.
+		const setup = await setUp();
+		const kept = setup.elsewhereTree("a-kept");
+		const spent = setup.elsewhereTree("b-spent");
+		settleFolder(kept);
+		settleFolder(spent);
+		let clock = 0;
+		const judgingOne = {
+			...elsewhere(undefined),
+			whyKept: async (held: HeldTree) => {
+				clock += 60_000;
+				return held.path === kept ? "its provider keeps it" : undefined;
+			},
+		};
+		// Each run has a minute, which one judgement spends.
+		const run = () =>
+			sweepEndedTrees({
+				exec,
+				memory: setup.memory,
+				claims: [],
+				lockPath: setup.lockPath,
+				facts: machineWithUs,
+				busyAmong: async () => new Set(),
+				providers: () => [judgingOne],
+				awake: () => clock,
+				stopsJudgingAt: clock + 60_000,
+			});
+
+		const first = await run();
+		const second = await run();
+
+		expect(
+			first.kept.map((one) => one.path),
+			"the first run judged the broker's first tree",
+		).toContain(kept);
+		expect(first.othersLeft, "the first run left one").toBe(1);
+		expect(
+			second.taken.map((one) => one.path),
+			"the next run judged the kept tree again, ahead of the one never judged",
+		).toEqual([spent]);
+		expect(existsSync(kept), "the kept tree went").toBe(true);
+	});
+
 	it("judges other providers' spent trees before the idle snapshots for the share its runner gives, the rest after", async () => {
 		// Judged only after the idle phase, they got none of a bounded run's
 		// moment once the phases before it had spent it.
