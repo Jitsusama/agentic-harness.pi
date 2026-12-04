@@ -46,7 +46,11 @@ import {
 	resetUnanswered,
 	TAKEN_BACK_AFTER_MS,
 } from "../../lib/guardian/unanswered.ts";
-import { hearLines, resetAway } from "../../lib/internal/away/state.ts";
+import {
+	hearLines,
+	resetAway,
+	sawTyping,
+} from "../../lib/internal/away/state.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { reviewMarkdownEntity } from "../../lib/internal/guardian/review-entity.ts";
 
@@ -203,6 +207,10 @@ describe("a write whose panel nobody answers in ten minutes", () => {
 			block: true,
 			reason: expect.stringContaining("hasn't been seen here since"),
 		});
+
+		await vi.advanceTimersByTimeAsync(60_000);
+		sawTyping();
+		expect(await write(), "once they are seen").toBeUndefined();
 	});
 
 	it.each(commands)("doesn't run %s, and says why", async (_what, raise) => {

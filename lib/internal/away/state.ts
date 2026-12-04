@@ -92,8 +92,11 @@ interface AwayState {
 	held: HeldCall[];
 	decided: Decision[];
 	listeners: Set<Listener>;
-	/** Told at each line the person types here. */
-	typing: Set<() => void>;
+	/**
+	 * Told at each line the person types here. Absent from a state a
+	 * copy from before it was kept made, which a reload hands on.
+	 */
+	typing?: Set<() => void>;
 	progress?: () => PlanProgress | undefined;
 	/** The run under way was stopped from outside its window. */
 	stoppedFromOutside?: boolean;
@@ -170,12 +173,25 @@ export function backHereAlone(from?: string): void {
 export function sawTyping(now: Date = new Date()): void {
 	const current = state();
 	current.typedAt = laterOf(notAhead(current.typedAt), now.toISOString());
-	for (const listener of current.typing) listener();
+	for (const listener of typingOf(current)) {
+		try {
+			listener();
+		} catch {
+			// As in `changed`: the line was typed whatever a listener makes
+			// of it, and what follows the line here must still run.
+		}
+	}
+}
+
+/** The listeners told of a line, made where an older copy's state has none. */
+function typingOf(current: AwayState): Set<() => void> {
+	current.typing ??= new Set();
+	return current.typing;
 }
 
 /** Be told at each line the person types here. Returns the call that stops. */
 export function onTyping(listener: () => void): () => void {
-	const typing = state().typing;
+	const typing = typingOf(state());
 	typing.add(listener);
 	return () => typing.delete(listener);
 }
@@ -183,8 +199,8 @@ export function onTyping(listener: () => void): () => void {
 /**
  * Say that this session listens for the person's lines and for their
  * return, so no line since a time means none was said. It is said once,
- * by whatever listens: it is how the session is built, not what
- * happened in it.
+ * by whatever listens, and only where a line typed can reach it: it is
+ * how the session is built, not what happened in it.
  */
 export function hearLines(): void {
 	state().heard = true;

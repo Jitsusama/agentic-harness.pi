@@ -146,4 +146,15 @@ describe("a session refusing calls for a panel left unanswered", () => {
 
 		expect(marked(), "an earlier line is nobody back").toBe(true);
 	});
+
+	// Words from the launcher count from when they were written, and a
+	// session parked or restarting takes them late.
+	it("keeps the mark for words written before the panel went unanswered and taken after", async () => {
+		await leftUnanswered();
+		await vi.advanceTimersByTimeAsync(MINUTE);
+
+		sawTyping(new Date(Date.now() - 20 * MINUTE));
+
+		expect(marked(), "words from before are nobody back").toBe(true);
+	});
 });

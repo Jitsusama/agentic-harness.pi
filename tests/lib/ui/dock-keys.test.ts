@@ -6,7 +6,12 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lastKeyAt, lastSeenAt, watchKeys } from "../../../lib/ui/dock.ts";
+import {
+	keysWatched,
+	lastKeyAt,
+	lastSeenAt,
+	watchKeys,
+} from "../../../lib/ui/dock.ts";
 import { FOCUS_IN, FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
 
 /** A terminal context whose input reaches the returned `send`. */
@@ -30,6 +35,20 @@ function watched() {
 
 afterEach(() => {
 	vi.useRealTimers();
+});
+
+describe("the window's watch", () => {
+	it("stands until the last of its watchers stops, however often one does", () => {
+		const first = watched();
+		const second = watched();
+
+		first.stop();
+		first.stop();
+		expect(keysWatched(), "with one still watching").toBe(true);
+
+		second.stop();
+		expect(keysWatched(), "with none").toBe(false);
+	});
 });
 
 describe("the dock's typing", () => {

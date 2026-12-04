@@ -18,6 +18,7 @@ import {
 	hearLines,
 	restore,
 } from "../../lib/internal/away/state.ts";
+import { drawsToTerminal } from "../../lib/ui/dock.ts";
 import { footerMark, type MarkTheme } from "../../lib/ui/footer-mark.ts";
 
 /** The custom entry type an absence is stored under. */
@@ -96,10 +97,12 @@ export function savedSnapshotOf(
 /**
  * Put back the absence this session was in, if it was in one. It runs
  * at each session's start, so it also says that the person's lines and
- * returns are listened for here from now on.
+ * returns are listened for here from now on, where pi draws to a
+ * terminal: only a line typed there counts as theirs, so a session
+ * whose words come another way would wait for a line that can't come.
  */
 export function restoreAway(ctx: ExtensionContext): void {
-	hearLines();
+	if (drawsToTerminal(ctx)) hearLines();
 	const saved = savedSnapshotOf(ctx.sessionManager.getBranch());
 	restore(saved ?? { held: [], decided: [] });
 }

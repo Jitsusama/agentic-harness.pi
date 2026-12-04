@@ -147,7 +147,7 @@ function forget(known: Quiet): void {
 
 /** What the launcher says of a session whose panel went unanswered. */
 const UNANSWERED_WANT =
-	"A panel here went unanswered, so calls that need a yes are refused until a line is typed here";
+	"A panel here went unanswered, so calls that need a yes are refused until you are seen here";
 
 /**
  * Ends what a panel left unanswered began, once the person has been
@@ -244,7 +244,10 @@ export function askInTime(asking: Asking): AskInTime {
 			known.since = Date.now();
 			// Where nobody could be seen the next call asks, so nothing is marked.
 			if (told && known.lower === undefined) {
-				const lower = wants.raise("approval", UNANSWERED_WANT);
+				// Beneath what stands, so a look's choices stay answerable.
+				const lower =
+					wants.raiseBeneath?.("approval", UNANSWERED_WANT) ??
+					wants.raise("approval", UNANSWERED_WANT);
 				const unlisten = settleOnReturn;
 				settleOnReturn = undefined;
 				known.lower = () => {

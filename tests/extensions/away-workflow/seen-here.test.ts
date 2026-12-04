@@ -30,13 +30,14 @@ const GUARD = "t-lines";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
-/** The extension on a session at a desk. */
-function activate() {
+/** The extension on a session at a desk, or one pi draws no terminal for. */
+function activate(mode?: string) {
 	const handlers = new Map<string, Handler[]>();
 	const events = createEventBus();
 	const entries: unknown[] = [];
 	const ctx = {
 		hasUI: true,
+		...(mode === undefined ? {} : { mode }),
 		cwd: "/work/live",
 		isIdle: () => true,
 		sessionManager: { getBranch: () => entries, getSessionId: () => "live" },
@@ -118,6 +119,17 @@ describe("a session's lines", () => {
 		await session.fire("session_start");
 
 		expect(linesHeard(), "once started").toBe(true);
+	});
+
+	// The round on #2751: words that come another way are never a line
+	// typed, so such a session would refuse with nothing able to end it.
+	it("aren't listened for where pi draws no terminal to type them at", async () => {
+		const spoken = activate("rpc");
+
+		await spoken.fire("session_start");
+
+		expect(linesHeard(), "once started").toBe(false);
+		await spoken.fire("session_shutdown");
 	});
 
 	it.each([

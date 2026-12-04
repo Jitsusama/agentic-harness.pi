@@ -33,7 +33,17 @@ const calls = (tool: string) =>
 		["its helper for reads", "tool_gateway_run_read_tool", { tool_name: tool }],
 		["the helper, the tool as `name`", "tool_gateway_run_tool", { name: tool }],
 		["a direct tool", tool, {}],
+		[
+			"a helper the helper runs",
+			"tool_gateway_run_tool",
+			{ tool_name: "tool_gateway_run_read_tool", arguments: { name: tool } },
+		],
 		["pi's own MCP tool", `mcp__tool_gateway__${tool}`, {}],
+		[
+			"pi's own MCP tool for the helper",
+			"mcp__tool_gateway__tool_gateway_run_tool",
+			{ tool_name: tool },
+		],
 	] as const;
 
 beforeAll(() => declareGuards(GUARDS.slack));
@@ -75,6 +85,57 @@ describe("which gateway calls write to Slack", () => {
 			"no name",
 		).toBeUndefined();
 	});
+
+	// The third round on #2751: which spelling the gateway runs is its
+	// to say, so a read under one can't cover a write under the other.
+	it.each([
+		["slack_read_channel", "slack_post_message"],
+		["slack_post_message", "slack_read_channel"],
+		["", "slack_post_message"],
+		["observe_query", "slack_post_message"],
+	])(
+		"counts the helper's call as a write where it says %j as `tool_name` and %j as `name`",
+		(tool_name, name) => {
+			expect(
+				gatewaySlackWrite("tool_gateway_run_tool", { tool_name, name }),
+			).toBe("slack_post_message");
+		},
+	);
+
+	it.each(["tool_gateway_run_tool", "run_tool", "run_read_tool"])(
+		"reads %s on pi's MCP road as the helper it is",
+		(helper) => {
+			const mcp = `mcp__tool_gateway__${helper}`;
+			expect(gatewaySlackWrite(mcp, { tool_name: "slack_post_message" })).toBe(
+				"slack_post_message",
+			);
+			expect(
+				gatewaySlackWrite(mcp, { tool_name: "slack_read_channel" }),
+				"a read",
+			).toBeUndefined();
+		},
+	);
+
+	it("takes a tool named as the helper's short name for no helper off pi's MCP road", () => {
+		expect(
+			gatewaySlackWrite("run_tool", { tool_name: "slack_post_message" }),
+		).toBeUndefined();
+	});
+
+	it("counts helpers nested too deep to read as a write", () => {
+		const nested = (deep: number): unknown =>
+			deep === 0
+				? { tool_name: "observe_query" }
+				: { tool_name: "tool_gateway_run_tool", arguments: nested(deep - 1) };
+
+		expect(
+			gatewaySlackWrite("tool_gateway_run_tool", nested(3)),
+			"read through",
+		).toBeUndefined();
+		expect(gatewaySlackWrite("tool_gateway_run_tool", nested(4))).toMatch(
+			/^slack_.*too_deep/,
+		);
+	});
 });
 
 describe("a gateway Slack write", () => {
@@ -94,7 +155,11 @@ describe("a gateway Slack write", () => {
 	);
 
 	it("through the gateway's own tools is left to its gate at a screen, so Joel is asked once", async () => {
-		for (const [how, name, input] of calls("slack_update_canvas").slice(0, 2))
+		const own = calls("slack_update_canvas").filter(
+			([, name]) => !name.startsWith("mcp__"),
+		);
+		expect(own.map(([how]) => how)).toContain("a direct tool");
+		for (const [how, name, input] of own)
 			expect(await gateGatewayWrite(SCREEN, name, input), how).toBeUndefined();
 	});
 

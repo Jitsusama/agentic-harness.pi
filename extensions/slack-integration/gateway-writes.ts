@@ -7,7 +7,8 @@
  * The gateway's Slack tools are reached three ways: its helper
  * `tool_gateway_run_tool`, a direct tool its integration registers,
  * and pi's own MCP tool `mcp__tool_gateway__<tool>`, which codemode
- * scripts call. Every one passes pi's `tool_call`, codemode's included.
+ * scripts call, the helper among them. Every one passes pi's
+ * `tool_call`, codemode's included.
  * The integration's own write gate already asks at a screen, so this
  * asks only for pi's MCP tool, which nothing else gates, and keeps Joel
  * from being asked twice; with no screen, or while he's away, it
@@ -35,6 +36,15 @@ const RUN_TOOLS = new Set([
 /** How pi names the gateway's tools as an MCP server's. */
 const MCP_PREFIX = "mcp__tool_gateway__";
 
+/** What a helper may be called as an MCP server's tool, its own prefix dropped. */
+const MCP_RUN_TOOLS = new Set([...RUN_TOOLS, "run_tool", "run_read_tool"]);
+
+/** How many helpers deep a call is read. */
+const DEEPEST = 4;
+
+/** What a helper past {@link DEEPEST} is taken to run: unread, so a write. */
+const UNREAD = "slack_call_nested_too_deep_to_read";
+
 /** Gateway Slack tools that read, by how their names begin. */
 const READS = /^slack_(read_|search_|find_|who_am_i$)/;
 
@@ -51,25 +61,47 @@ function fieldsOf(value: unknown): Record<string, unknown> {
 		: {};
 }
 
-/** The gateway tool a call runs, and with what, or undefined for any other call. */
-function gatewayCall(
+/** A gateway tool a call may run, and with what. */
+interface GatewayCall {
+	readonly tool: string;
+	readonly args: Record<string, unknown>;
+	/** Whether it came by pi's MCP road, which nothing else gates. */
+	readonly mcp: boolean;
+}
+
+/**
+ * Every gateway tool a call may run. pi's MCP prefix comes off first,
+ * so a helper reached on that road is read as a helper. The helper
+ * takes its tool as `tool_name`; `name` is read too, and both where a
+ * call gives both, since which of them the gateway runs is its to say.
+ * A helper asked to run a helper is read through, and one too deep to
+ * read counts as a write.
+ */
+function gatewayCalls(
 	toolName: string,
 	input: unknown,
-): { tool: string; args: Record<string, unknown>; mcp: boolean } | undefined {
-	const fields = fieldsOf(input);
-	if (RUN_TOOLS.has(toolName)) {
-		// The helper takes the tool as `tool_name`; `name` is read too,
-		// as this was written for, so neither spelling goes unseen.
-		const name = [fields.tool_name, fields.name].find(
-			(one) => typeof one === "string",
-		);
-		return typeof name === "string"
-			? { tool: name, args: fieldsOf(fields.arguments), mcp: false }
-			: undefined;
+	mcp = false,
+	depth = 0,
+): GatewayCall[] {
+	if (toolName.startsWith(MCP_PREFIX)) {
+		const rest = toolName.slice(MCP_PREFIX.length);
+		return gatewayCalls(rest, input, true, depth);
 	}
-	if (toolName.startsWith(MCP_PREFIX))
-		return { tool: toolName.slice(MCP_PREFIX.length), args: fields, mcp: true };
-	return { tool: toolName, args: fields, mcp: false };
+	const fields = fieldsOf(input);
+	if (!(mcp ? MCP_RUN_TOOLS : RUN_TOOLS).has(toolName))
+		return [{ tool: toolName, args: fields, mcp }];
+	if (depth >= DEEPEST) return [{ tool: UNREAD, args: fields, mcp }];
+	return [fields.tool_name, fields.name]
+		.filter((one) => typeof one === "string")
+		.flatMap((name) => gatewayCalls(name, fields.arguments, mcp, depth + 1));
+}
+
+/** The Slack write among what a call may run, or undefined when none is. */
+function slackWrite(toolName: string, input: unknown): GatewayCall | undefined {
+	return gatewayCalls(toolName, input).find(
+		({ tool }) =>
+			tool.startsWith("slack_") && !READS.test(tool) && !DRAFTS.has(tool),
+	);
 }
 
 /**
@@ -80,9 +112,7 @@ export function gatewaySlackWrite(
 	toolName: string,
 	input: unknown,
 ): string | undefined {
-	const tool = gatewayCall(toolName, input)?.tool;
-	if (!tool?.startsWith("slack_")) return undefined;
-	return READS.test(tool) || DRAFTS.has(tool) ? undefined : tool;
+	return slackWrite(toolName, input)?.tool;
 }
 
 /**
@@ -94,9 +124,9 @@ export async function gateGatewayWrite(
 	toolName: string,
 	input: unknown,
 ): Promise<Blocked | undefined> {
-	const tool = gatewaySlackWrite(toolName, input);
-	const call = gatewayCall(toolName, input);
-	if (!tool || !call) return undefined;
+	const call = slackWrite(toolName, input);
+	if (!call) return undefined;
+	const tool = call.tool;
 	if (!call.mcp) {
 		const skip = unasked(ctx, true as const, `Run ${tool} on Slack`);
 		if ("approved" in skip && !skip.approved)

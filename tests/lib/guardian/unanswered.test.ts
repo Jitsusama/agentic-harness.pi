@@ -26,6 +26,7 @@ import {
 	resetAway,
 	sawTyping,
 } from "../../../lib/internal/away/state.ts";
+import { sessionWants } from "../../../lib/internal/session/wants.ts";
 import { watchKeys } from "../../../lib/ui/dock.ts";
 import type { PromptCloser } from "../../../lib/ui/types.ts";
 import { installTestHost } from "../../support/session-host.ts";
@@ -536,6 +537,8 @@ describe("under a host, where each conversation has its own screen", () => {
 				expect(again, "a panel for nobody, in a").not.toHaveBeenCalled();
 			});
 			await withSession("b", async () => {
+				// Listened to as well, so only a's record could refuse it.
+				hearLines();
 				const shown = panel();
 				void askedUnguarded("Post Remark")(shown.show);
 				expect(
@@ -551,14 +554,17 @@ describe("under a host, where each conversation has its own screen", () => {
 	it("takes a panel back, rather than throw, where its time runs out with no conversation around", async () => {
 		const host = installTestHost();
 		try {
-			const asked = withSession("a", () =>
-				askedUnguarded("Post Remark")(panel().show),
-			);
+			const asked = withSession("a", () => {
+				hearLines();
+				return askedUnguarded("Post Remark")(panel().show);
+			});
 			// The timer fires here, outside every conversation, where
 			// nothing of the window's can be read.
 			await vi.advanceTimersByTimeAsync(TAKEN_BACK_AFTER_MS);
 
 			expect(await asked).toHaveProperty("takenBack");
+			const wants = withSession("a", sessionWants);
+			expect(wants.stands?.("approval"), "marked from the timer").toBe(true);
 		} finally {
 			host.dispose();
 		}

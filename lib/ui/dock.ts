@@ -146,10 +146,10 @@ interface DockProtocol {
 	 */
 	lastSeen?: number;
 	/**
-	 * Whether a copy watches the window for the whole session, so the
-	 * two times above would say it if somebody were here.
+	 * How many watch the window for the whole session, in any copy, so
+	 * the two times above would say it if somebody were here.
 	 */
-	watched?: boolean;
+	watchers?: number;
 	/**
 	 * Whether pi has announced that the session is about to be replaced, so
 	 * a gate its teardown closes leaves no record in a transcript that is
@@ -504,9 +504,12 @@ export function watchKeys(
 		heard?.();
 		return taken;
 	});
-	owner.watched = true;
+	owner.watchers = (owner.watchers ?? 0) + 1;
+	let stopped = false;
 	return () => {
-		owner.watched = false;
+		if (stopped) return;
+		stopped = true;
+		owner.watchers = Math.max(0, (owner.watchers ?? 0) - 1);
 		unwatch();
 	};
 }
@@ -516,7 +519,7 @@ export function watchKeys(
  * window nobody watches says nothing of whether somebody is at it.
  */
 export function keysWatched(): boolean {
-	return shared().watched === true;
+	return (shared().watchers ?? 0) > 0;
 }
 
 /** When a key last arrived, in any copy, or undefined for none yet. */

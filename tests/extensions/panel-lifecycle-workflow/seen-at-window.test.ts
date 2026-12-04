@@ -7,6 +7,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import panelLifecycle from "../../../extensions/panel-lifecycle-workflow/index.ts";
+import { withSession } from "../../../lib/core/session/index.ts";
 import { approvalUnder } from "../../../lib/guardian/apply.ts";
 import { declareGuard } from "../../../lib/guardian/policy.ts";
 import { setGuardReportSink } from "../../../lib/guardian/report.ts";
@@ -16,6 +17,7 @@ import {
 } from "../../../lib/guardian/unanswered.ts";
 import { sessionWants } from "../../../lib/internal/session/wants.ts";
 import { keysWatched } from "../../../lib/ui/dock.ts";
+import { installTestHost } from "../../support/session-host.ts";
 
 const GUARD = "t-window";
 
@@ -107,5 +109,26 @@ describe("a session's window", () => {
 		window.hears("a");
 
 		expect(sessionWants().stands?.("approval"), "with them back").toBe(false);
+	});
+
+	it("says so under a host, where the key comes with no conversation around it", async () => {
+		const host = installTestHost();
+		const marked = () =>
+			withSession("live", () => sessionWants().stands?.("approval"));
+		try {
+			await withSession("live", async () => {
+				await window.fire("session_start");
+				await leftUnanswered();
+			});
+			expect(marked(), "while refusing").toBe(true);
+			await vi.advanceTimersByTimeAsync(60_000);
+
+			window.hears("a");
+
+			expect(marked(), "with them back").toBe(false);
+			await withSession("live", () => window.fire("session_shutdown"));
+		} finally {
+			host.dispose();
+		}
 	});
 });
