@@ -68,6 +68,7 @@ import { isRecord } from "../record.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
 import { type Judged, judgedFirst, lookWith } from "./judged-notes.ts";
 import { type CarriedNote, isCarriedNote, noToolListed } from "./notes.ts";
+import { sameFacts, sameIds, sameNotes } from "./same-notes.ts";
 
 /**
  * The most notes a file may hold. The largest quest held 448 facts on
@@ -759,38 +760,6 @@ function writerOf(name: string): string | undefined {
 	}
 	const writer = name.slice("notes-from-".length, -".json".length);
 	return namesAFile(writer) ? writer : undefined;
-}
-
-/** Whether two lists hold the same notes in the same order. */
-function sameNotes(
-	one: readonly CarriedNote[],
-	other: readonly CarriedNote[],
-): boolean {
-	if (one.length !== other.length) return false;
-	return one.every((note, at) => {
-		const beside = other[at];
-		return (
-			beside !== undefined &&
-			note.text === beside.text &&
-			note.source === beside.source &&
-			note.tags.length === beside.tags.length &&
-			note.tags.every((tag, index) => tag === beside.tags[index])
-		);
-	});
-}
-
-/** Whether two looks at the store saw the same facts saying the same. */
-function sameFacts(one: readonly Fact[], other: readonly Fact[]): boolean {
-	return (
-		sameIds(
-			one.map((fact) => fact.id),
-			other.map((fact) => fact.id),
-		) && sameNotes(one, other)
-	);
-}
-
-function sameIds(one: readonly number[], other: readonly number[]): boolean {
-	return one.length === other.length && one.every((id, at) => id === other[at]);
 }
 
 function isMissing(error: unknown): boolean {
