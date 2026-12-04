@@ -464,11 +464,7 @@ export async function shareNotes(opts: {
 		try {
 			wrote = writeUnlessChanged(questDir, path, textSeen(there), text);
 		} catch (error) {
-			return {
-				kind: "unwritable",
-				why: whyUnwritten(error),
-				readOnly: READ_ONLY.has(codeOf(error)),
-			};
+			return unwritten(error);
 		}
 		// A mark changes no fact, so it is asked after by itself (the
 		// round on #2784, B). No store is asked between the marks read
@@ -483,19 +479,22 @@ export async function shareNotes(opts: {
 				(one, other) => one - other,
 			);
 			made = composed(facts, late, [...new Set(found.values())]);
+			const none = fileText(quest, machine, now, made, late);
 			try {
-				wrote = writeUnlessChanged(
-					questDir,
-					path,
-					text,
-					fileText(quest, machine, now, made, late),
-				);
-			} catch (error) {
-				return {
-					kind: "unwritable",
-					why: whyUnwritten(error),
-					readOnly: READ_ONLY.has(codeOf(error)),
-				};
+				wrote = writeUnlessChanged(questDir, path, text, none);
+			} catch {
+				// The note is in the file, so the write is tried once
+				// more, at once and whichever try this is, before the
+				// look answers that it can't be written (the round on
+				// #2792, A). Once, since a write that throws has
+				// waited the file's lock out already; looking again
+				// for it would wait that out each time (the round on
+				// #2793, B and D).
+				try {
+					wrote = writeUnlessChanged(questDir, path, text, none);
+				} catch (error) {
+					return unwritten(error);
+				}
 			}
 		}
 		// Another session of the quest wrote meanwhile, or changed a fact
@@ -506,6 +505,15 @@ export async function shareNotes(opts: {
 		}
 	}
 	return { kind: "behind" };
+}
+
+/** What a look answers where its file couldn't be written. */
+function unwritten(error: unknown): Shared {
+	return {
+		kind: "unwritable",
+		why: whyUnwritten(error),
+		readOnly: READ_ONLY.has(codeOf(error)),
+	};
 }
 
 /** The file's text for what a look composed. */
