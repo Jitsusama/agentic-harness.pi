@@ -1,0 +1,94 @@
+/**
+ * A quest's shared notes where the store changes under the look that
+ * writes them: what the look's own rule found is held, whatever the
+ * store says of the fact by the time it is asked.
+ */
+
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	sharedNotesPath,
+	shareNotes,
+} from "../../../../lib/internal/carry/shared-notes.ts";
+import type { MemoryStore } from "../../../../lib/memory/index.ts";
+import { openMemoryStore } from "../../../../lib/memory/store.ts";
+
+const QUEST = "QEST-20261204-LOOK01";
+const SCOPE = { kind: "quest", id: QUEST } as const;
+const WRITTEN = new Date("2026-12-04T09:00:00.000Z");
+/** A GitHub token's shape, made here so no file holds one. */
+const TOKEN = `github_pat_${"a1B2c3D4".repeat(4)}`;
+
+let root: string;
+let questDir: string;
+let home: MemoryStore;
+beforeEach(async () => {
+	root = mkdtempSync(join(tmpdir(), "shared-notes-look-"));
+	questDir = join(root, QUEST);
+	mkdirSync(questDir);
+	writeFileSync(join(questDir, "README.md"), "# A Quest\n");
+	home = await openMemoryStore(":memory:");
+});
+afterEach(async () => {
+	vi.restoreAllMocks();
+	await home.close();
+	rmSync(root, { recursive: true, force: true });
+});
+
+/** Every text the notes' file held when the store was next asked for its facts. */
+function fileAtEachLook(): string[] {
+	const seen: string[] = [];
+	const path = sharedNotesPath(questDir, "optimus");
+	const active = home.active.bind(home);
+	vi.spyOn(home, "active").mockImplementation(async (scope) => {
+		if (existsSync(path)) seen.push(readFileSync(path, "utf8"));
+		return await active(scope);
+	});
+	return seen;
+}
+
+describe("a look whose store changes under it", () => {
+	// The round on #2778, B: the file was withheld by what the store
+	// answered as held, which leaves out a fact invalidated since the
+	// look read it, so its note went out with its secret until the
+	// next look wrote over it.
+	it("writes no note of a fact its rule held that was invalidated before the store was asked", async () => {
+		await home.retain({ scope: SCOPE, text: "clean" });
+		const dirty = await home.retain({ scope: SCOPE, text: `uses ${TOKEN}` });
+		const hold = home.hold.bind(home);
+		vi.spyOn(home, "hold").mockImplementationOnce(async (holds) => {
+			await home.invalidate(dirty.id);
+			return await hold(holds);
+		});
+		const seen = fileAtEachLook();
+
+		const shared = await shareNotes({
+			store: home,
+			quest: QUEST,
+			questDir,
+			machine: "optimus",
+			now: () => WRITTEN,
+			known: [],
+		});
+
+		// Read after each write, the first among them.
+		expect(seen.length).toBeGreaterThan(1);
+		expect(seen.join("\n")).not.toContain(TOKEN);
+		expect(shared, "the next look wrote what is left").toEqual({
+			kind: "written",
+			notes: 1,
+		});
+		expect(
+			readFileSync(sharedNotesPath(questDir, "optimus"), "utf8"),
+		).not.toContain(TOKEN);
+	});
+});

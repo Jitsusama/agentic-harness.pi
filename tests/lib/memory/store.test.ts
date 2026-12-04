@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { openDb } from "../../../lib/core/internal/sqlite/db.ts";
 import type { MemoryStore, Scope } from "../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../lib/memory/store.ts";
 
@@ -191,17 +192,32 @@ describe("memory store", () => {
 
 	// The second round on #2767, C: it answered such an id as newly
 	// marked, and owed nothing for it.
+	// Read in the table itself: what the store answers of its marks
+	// joins its facts, so a mark with no fact shows in none of it (the
+	// round on #2778, A).
 	it("marks nothing, and owes nothing, for a fact it doesn't have", async () => {
-		const fact = await store.retain({ scope: quest, text: "held" });
+		const folder = mkdtempSync(join(tmpdir(), "store-marks-"));
+		const path = join(folder, "memory.db");
+		const kept = await openMemoryStore(path);
+		const fact = await kept.retain({ scope: quest, text: "held" });
 
-		const marked = await store.hold([
+		const marked = await kept.hold([
 			{ id: 4242, reason: "credential" },
 			{ id: fact.id, reason: "credential" },
 		]);
 
+		const owed = await kept.owed(quest);
+		await kept.close();
+		const db = await openDb(path, { readOnly: true });
+		const rows = await db.all<{ fact_id: number }>(
+			"SELECT fact_id FROM held ORDER BY fact_id ASC",
+		);
+		await db.close();
+		rmSync(folder, { recursive: true, force: true });
 		expect(marked, "each newly marked is owed").toEqual([fact.id]);
-		expect(await store.owed(quest)).toEqual([
-			{ id: fact.id, reason: "credential" },
+		expect(owed).toEqual([{ id: fact.id, reason: "credential" }]);
+		expect(rows, "the table holds no mark for it").toEqual([
+			{ fact_id: fact.id },
 		]);
 	});
 
