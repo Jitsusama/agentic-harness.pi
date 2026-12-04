@@ -8,10 +8,9 @@
 
 import { asSent } from "./room-ask-above-sent.ts";
 import { unescaped } from "./room-ask-held.ts";
-import { type Call, said } from "./room-ask-options.ts";
+import { type Call, type Given, said } from "./room-ask-options.ts";
 import {
 	fromAFile,
-	type Given,
 	headersGiven,
 	headerWords,
 	itemsOf,

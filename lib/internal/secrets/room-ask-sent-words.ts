@@ -8,7 +8,7 @@
  * call's head and its address leave unsaid (room-ask-sends.ts).
  */
 
-import type { Call } from "./room-ask-options.ts";
+import type { Call, Given } from "./room-ask-options.ts";
 
 /** The options by which curl and wget give a header. */
 const HEADER_BY: readonly string[] = ["--header", "-H"];
@@ -47,7 +47,8 @@ export const PUT_AS_A_WORD = /^((?:\\.|[^=:@\\])*)==(.*)$/s;
  * out, in the value as in the name (measured on httpie 3.2.4 and xh
  * 0.26.3: both sent `?a=1%26_method%3Ddelete` for
  * `a==1&_method\=delete` and `?a%3Bb=1` for `a\;b==1`, and kept the
- * backslash of `a\&b==x` and of `a==b\c`).
+ * backslash of `a\&b==x` and of `a==b\c`). Of two backslashes xh
+ * sent one and httpie both, which no name sought here holds.
  */
 export function unmarked(part: string): string {
 	return part.replace(/\\([=:@;])/g, "$1");
@@ -77,9 +78,6 @@ const READS_A_FILE: readonly string[] = [
 	"--data-ascii",
 	"--json",
 ];
-
-/** An option of a call's, as its words were read. */
-export type Given = Call["given"][number];
 
 /**
  * What curl or wget takes for an option's value: all of it, an `=`

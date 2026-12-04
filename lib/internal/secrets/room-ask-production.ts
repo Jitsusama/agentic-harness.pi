@@ -504,14 +504,21 @@ function builtNaming(
 const CHANGES = "its command would change a production project";
 
 /**
- * `argv` with each `%XX` read as its letter, as a server reads an
- * address, or nothing where it holds none.
+ * The words of `argv`'s one call with each `%XX` read as its letter,
+ * as a server reads an address, or nothing where they hold none.
+ * The call's words and not the command's: a shell's line is one
+ * word of the command, which the guard reads again as a script, and
+ * a letter read from its number there would be the shell's (a `#`
+ * after a space ends the line for the guard and not for sh, which
+ * never reads a number so; the second round on #2820).
  */
 function asAServerReads(
 	argv: readonly string[],
+	given: string,
 ): readonly string[] | undefined {
-	const read = argv.map(unescaped);
-	return read.some((word, at) => word !== argv[at]) ? read : undefined;
+	const words = oneCall(argv, given);
+	const read = words.map(unescaped);
+	return read.some((word, at) => word !== words[at]) ? read : undefined;
 }
 
 /**
@@ -526,8 +533,9 @@ function asAServerReads(
 function changesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
+	given: string,
 ): boolean {
-	const read = asAServerReads(argv);
+	const read = asAServerReads(argv, given);
 	return (
 		judgeProductionCloud(commandOf(argv), judged) !== null ||
 		(read !== undefined &&
@@ -552,7 +560,7 @@ export function saidAhead(
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
-	if (changesProduction(argv, judged)) return CHANGES;
+	if (changesProduction(argv, judged, given)) return CHANGES;
 	const line = lineUnread(argv, given);
 	return line === undefined
 		? undefined
@@ -597,16 +605,15 @@ export function reachesProduction(
 	const built = builtNaming(argv, judged.projects);
 	if (built) return `${built}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
-	const read = asAServerReads(argv) ?? [];
-	if (
-		[...namings, ...projectNamings(read, judged.projects)].some(
-			(naming) => !naming.plain,
-		)
-	) {
+	// As a server reads it too: a name past an escape is held to
+	// all a name written out is, here and below.
+	const read = asAServerReads(argv, given) ?? [];
+	const past = projectNamings(read, judged.projects);
+	if ([...namings, ...past].some((naming) => !naming.plain)) {
 		return "its command names a production project past quotes or capitals";
 	}
 	// A change the guard finds is said as one, whatever else is unread.
-	if (changesProduction(argv, judged)) return CHANGES;
+	if (changesProduction(argv, judged, given)) return CHANGES;
 	// So is one to what stands over every project, which names none
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account
@@ -634,7 +641,12 @@ export function reachesProduction(
 	}
 	const unread = fetchUnread(argv);
 	if (unread) return `${unread}, so what it would do can't be read`;
-	if (namings.length > MOST_NAMINGS || projectUnread(argv, namings)) {
+	if (
+		namings.length > MOST_NAMINGS ||
+		past.length > MOST_NAMINGS ||
+		projectUnread(argv, namings) ||
+		projectUnread(read, past)
+	) {
 		return "its command names a production project outside any call that can be read";
 	}
 	return undefined;

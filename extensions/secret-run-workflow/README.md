@@ -246,10 +246,16 @@ may add the file's. No letter, digit or `-._~` of an address is
 written by its number (`prod%2Dproject`), which a server reads as
 the letter, so the letters of each name in it are the ones Joel
 reads; almost no address needs one, and one that does (a part that
-is a dot alone, a server that tells `%2E` from a dot) can't be asked
-for. The production check reads the command as a server does as
-well, so a production project is found right after an escape an
-address does need (`projects%2Fprod-project`). kubectl's `-f`, helm's chart and `--repo`, and
+is a dot alone, a server that tells `%2E` from a dot, an address a
+server signed with `%7E` in it) can't be asked for. wget is given
+no escape of an escape (`%252D`), which it may read once before it
+sends. The production check reads the words of the command's call
+as a server does as well, so a production project is found right
+after an escape an address does need (`projects%2Fprod-project`).
+And no option of a fetching program's is given a value that starts
+with a dash and a letter, curl's data aside: the program takes it
+for the value and the production check for an option, so a write
+read as a read (`--output-dir -XGET`). kubectl's `-f`, helm's chart and `--repo`, and
 `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm

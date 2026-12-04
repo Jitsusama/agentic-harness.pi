@@ -110,6 +110,89 @@ describe("how a room writes a fetching program's address", () => {
 		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(CHANGES);
 	});
 
+	// A shell's line is read word by word: a letter read from its
+	// number is the server's and never the shell's, so a `#` or a
+	// quote made of one hides nothing (the second round on #2820).
+	it.each([
+		["-H X-A:%20%23 -X DELETE"],
+		["-H X-A:%27 -X DELETE"],
+		['-A x%20%23 -X DELETE -H "Authorization: Bearer $SECRET"'],
+	])(
+		"says a shell's curl %s to an escaped project would change production",
+		(words) => {
+			const address = `${COMPUTE}/projects%2Fprod-project/zones/z/instances/i`;
+			const call = ["sh", "-c", `curl ${address} ${words}`];
+			expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(CHANGES);
+		},
+	);
+
+	// A program the guard reads no call of is held to a production
+	// name past an escape as it is to one written out.
+	it.each([
+		["repos/acme/prod-project"],
+		["repos/acme/prod%2Dproject"],
+		["repos/acme%2Fprod-project"],
+	])("refuses gh a production project written %s", (path) => {
+		const call = ["gh", "api", "-X", "DELETE", path];
+		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toContain(
+			"its command names a production project outside any call that can be read",
+		);
+	});
+
+	// curl and wget take the word after a valued option for its
+	// value whatever it is, and each sent the DELETE (measured); the
+	// guard reads the value as an option and the call as a read.
+	it.each([
+		[["curl", "-X", "DELETE"], "--output-dir", "-XGET"],
+		[["curl", "-X", "DELETE"], "--output-dir", "%2DXGET"],
+		[["curl", "-d", "{}"], "--output-dir", "-G"],
+		[["curl", "-d", "{}"], "--max-redirs", "--get"],
+		[
+			["wget", "--no-netrc", "--max-redirect=0"],
+			"--user-agent",
+			"--method=GET",
+		],
+	])(
+		"refuses %j a value of %s that reads as an option",
+		(call, option, value) => {
+			const program = call[0] ?? "";
+			const whole = [...call, option, value, "https://example.com/x"];
+			expect(notAsked(whole)?.why).toBe(
+				`its command gives ${program} a value that reads as an option (${value}) for ${option}, which another reading of the command may take for one and so read a write as a read; a room's ask gives an option no value that starts with a dash and a letter`,
+			);
+		},
+	);
+
+	it("refuses unseen a write to production the guard reads as a read", () => {
+		const address = `${COMPUTE}/projects/prod-project/zones/z/instances/i`;
+		const call = ["curl", "-X", "DELETE", "--output-dir", "-XGET", address];
+		expect(reachesProduction(call, JUDGED)).toBeUndefined();
+		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toContain(
+			"a value that reads as an option (-XGET) for --output-dir",
+		);
+	});
+
+	it.each([
+		[["curl", "-o", "-", "https://example.com/x"]],
+		[["curl", "--range", "-500", "https://example.com/x"]],
+		[["curl", "-d", "-x", "https://example.com/x"]],
+		[["curl", "--json", "--x", "https://example.com/x"]],
+	])("lets %j by, whose value is no option", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// wget reads an address's escapes once before it sends where its
+	// locale is no UTF-8: `a%252Db` was sent as `a%2Db` under
+	// LC_ALL=C (measured on wget 1.25.0), which the server reads as
+	// the letter. curl, httpie and xh send it as written.
+	it("refuses wget an escape of an escape", () => {
+		const address = "https://example.com/prod%252Dproject";
+		const call = ["wget", "--no-netrc", "--max-redirect=0", address];
+		expect(notAsked(call)?.why).toBe(
+			`its command gives wget an escape written by its own numbers (%252D) in an address (${address}), which wget may read once before it sends, so the server reads a letter the command doesn't show; a room's ask has wget send no escape of an escape`,
+		);
+	});
+
 	it("refuses a production project written past an escape and a capital", () => {
 		const address = `${COMPUTE}/projects%2FProd-Project/zones`;
 		expect(refusedUnseen(["curl", address], JUDGED, "SECRET")?.why).toContain(
@@ -194,6 +277,7 @@ describe("how a room writes a fetching program's address", () => {
 		[`${RESOURCES}/google.cloud.resourcemanager.v3.Folders/DeleteFolder/.`],
 		[`${RESOURCES}/a.B/C?x=y/z`],
 		[`${RESOURCES}/v3%3F/%24rpc/a.B/C`],
+		[`${RESOURCES}/a.B/C%3Fx/y`],
 	])("refuses a write to %s, a call by its RPC name", (address) => {
 		const why = notAsked(["curl", "-X", "POST", "-d", "x", address])?.why;
 		expect(why).toContain(
@@ -213,20 +297,23 @@ describe("how a room writes a fetching program's address", () => {
 
 	// xh sends a backslash as a slash, so one part as written is a
 	// service and a method as sent.
+	const BY_ITS_NAME = `${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`;
 	it.each([
-		[["http", "POST"], `${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`],
-		[["xh", "POST"], `${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`],
-		[["xh", "POST"], `${RESOURCES}/google.iam.v1.IAMPolicy\\SetIamPolicy`],
+		[["http", "POST", BY_ITS_NAME, "--ignore-netrc"]],
+		[["xh", "POST", BY_ITS_NAME, "--ignore-netrc"]],
 		[
-			["wget", "--no-netrc", "--max-redirect=0", "--method=POST"],
-			`${RESOURCES}/google.iam.v1.IAMPolicy/SetIamPolicy`,
+			[
+				"xh",
+				"POST",
+				`${RESOURCES}/google.iam.v1.IAMPolicy\\SetIamPolicy`,
+				"--ignore-netrc",
+			],
 		],
-	])("refuses %j to %s, a write by an RPC name", (call, address) => {
-		const whole = [...call, address, "--ignore-netrc"].slice(
-			0,
-			call[0] === "wget" ? -1 : undefined,
+		[["wget", "--no-netrc", "--max-redirect=0", "--method=POST", BY_ITS_NAME]],
+	])("refuses %j, a write by an RPC name", (call) => {
+		expect(notAsked(call)?.why).toContain(
+			"send more than a read to one of Google's calls by its RPC name (",
 		);
-		expect(notAsked(whole)?.why).toContain("by its RPC name (");
 	});
 
 	// A read sends no body to name anything; another host's path is
@@ -236,7 +323,8 @@ describe("how a room writes a fetching program's address", () => {
 		[["curl", `${RESOURCES}/%24rpc/a.B/Get`]],
 		[["curl", "-X", "POST", "https://example.com/$rpc/a.B/C"]],
 		[["curl", "-X", "POST", "https://example.com/a.B/C"]],
-		[["curl", "-X", "POST", "https://storage.googleapis.com/a.b/C"]],
+		[["curl", "-X", "POST", "https://storage.googleapis.com/a.B/C"]],
+		[["curl", "-X", "POST", "https://storage.googleapis.com/b/$rpc/x"]],
 		[
 			[
 				"curl",
@@ -317,7 +405,8 @@ describe("how a room writes a fetching program's address", () => {
 	});
 
 	it("lets a word by whose backslash stands before no mark", () => {
-		const call = ["http", "GET", "https://example.com/x", "a==b\\_method"];
+		const word = "a==1&\\_method\\=delete";
+		const call = ["http", "GET", "https://example.com/x", word];
 		expect(notAsked([...call, "--ignore-netrc"])).toBeUndefined();
 	});
 

@@ -41,11 +41,10 @@ import {
 } from "./room-ask-above-sent.ts";
 import { ABOVE, unescaped } from "./room-ask-held.ts";
 import { asksAnother } from "./room-ask-method.ts";
-import { type Call, said } from "./room-ask-options.ts";
+import { type Call, type Given, said } from "./room-ask-options.ts";
 import {
 	DATA,
 	encodesAFile,
-	type Given,
 	headersGiven,
 	headerWords,
 	inAddress,
@@ -143,12 +142,40 @@ const WGET_SENDS: readonly string[] = [
  *
  * Almost no address needs one escaped, and what is given up is
  * this: a part of a path that is a dot alone, which every program
- * here takes out unless it is written `%2E`, and a server that
- * tells a dot written `%2E` from one written out, as one that
- * reads `.rb` at a path's end for a format may. A room that needs
- * either has no way to ask for it.
+ * here takes out unless it is written `%2E`; a server that tells a
+ * dot written `%2E` from one written out, as one that reads `.rb`
+ * at a path's end for a format may; and an address a server made
+ * and signed with `%7E` in it, which no longer matches written
+ * `~`. A room that needs one of them has no way to ask for it.
  */
 const BY_NUMBER = /%(?:2[de]|3\d|4[1-9a-f]|5[\daf]|6[1-9a-f]|7[\dae])/i;
+
+/**
+ * A percent sign by its number before two more such digits: an
+ * escape of an escape. wget reads an address's escapes once before
+ * it sends where its locale is no UTF-8, the percent sign's among
+ * them, so the server is sent the escape and reads the letter
+ * (measured on wget 1.25.0 under LC_ALL=C, as a daemon's unit may
+ * run: `a%252Db` was sent as `a%2Db`, and as written under a UTF-8
+ * locale; curl, httpie and xh sent it as written; the second round
+ * on #2820).
+ */
+const TWICE_BY_NUMBER = /%25[0-9a-f]{2}/i;
+
+/**
+ * A value that reads as an option: a dash, then a letter or a dash.
+ * curl and wget take the word after an option that holds a value
+ * for that value whatever it is (measured on curl 8.23 and wget
+ * 1.25.0: `--output-dir -XGET -X DELETE` and `--user-agent
+ * --method=GET --method=DELETE` each sent a DELETE), and the
+ * production guard, which knows fewer of their options, reads it as
+ * an option and the call as a read (the second round on #2820).
+ * `-` alone and a number below zero are values, and so is all of
+ * what curl is given as data, which the guard reads as curl does;
+ * `--proto` is held to one value by a rule of its own
+ * (room-ask-reaches.ts).
+ */
+const AS_AN_OPTION = /^-[a-z-]/i;
 
 /** What a line's end is, wherever it stands in a word. */
 const LINE_END = /[\r\n]/;
@@ -184,6 +211,9 @@ function putByWords(call: Call, addresses: readonly string[]): readonly Put[] {
 		const before = put.at(-1)?.through;
 		put.push({
 			word,
+			// As the program sends it; a backslash left in is read as
+			// a slash as well (`asSent`), so this is for truth to what
+			// is sent and changes no answer a test could show.
 			through: `${before === undefined ? "" : `${before}&`}${unmarked(name)}=${unmarked(value)}`,
 			filed: value.startsWith("@"),
 		});
@@ -386,6 +416,19 @@ export function sendsUnread(
 	if (named !== undefined) {
 		return `its command gives wget a line's end in the name before an address's host (${said(named)}), which wget sends as written where a server asks it to sign in by a digest, a header the command doesn't name; a room's ask names its server in the address and its headers in the command`;
 	}
+	const optioned = call.given.find(
+		(given) =>
+			!(
+				program === "curl" &&
+				[...DATA, "--json", "--proto"].includes(given.name)
+			) &&
+			[taken(given), unescaped(taken(given))].some((value) =>
+				AS_AN_OPTION.test(value),
+			),
+	);
+	if (optioned !== undefined) {
+		return `its command gives ${program} a value that reads as an option (${said(taken(optioned))}) for ${optioned.name}, which another reading of the command may take for one and so read a write as a read; a room's ask gives an option no value that starts with a dash and a letter`;
+	}
 	const header = headerUnread(one, call, addresses);
 	if (header !== undefined) {
 		return `its command gives ${program} ${header}; a room's ask names its server in the address and its headers in the command`;
@@ -432,6 +475,13 @@ function byNumber(
 	call: Call,
 	addresses: readonly string[],
 ): string | undefined {
+	const twice =
+		program === "wget"
+			? addresses.find((written) => TWICE_BY_NUMBER.test(written))
+			: undefined;
+	if (twice !== undefined) {
+		return `its command gives wget an escape written by its own numbers (${TWICE_BY_NUMBER.exec(twice)?.[0]}) in an address (${said(twice)}), which wget may read once before it sends, so the server reads a letter the command doesn't show; a room's ask has wget send no escape of an escape`;
+	}
 	const address = addresses.find((written) => BY_NUMBER.test(written));
 	const data = address === undefined && !one ? putInAddress(call) : [];
 	const ends = data.find((_, at) =>
