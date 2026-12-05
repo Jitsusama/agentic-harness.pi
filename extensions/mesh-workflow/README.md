@@ -623,8 +623,19 @@ from any peer, still waiting on a peer it named in the last two
 hours, oldest first with its age, and says which of those peers
 have gone. A question waiting only on peers gone from the mesh is
 counted in one line naming the oldest rather than listed, so a night
-of moves leaves the oldest waits on live peers in view. An answer anywhere in a question's thread counts, and an
-asker's own follow-up question closes the one it answers. An answer
+of moves leaves the oldest waits on live peers in view. A question
+whose every peer still there has written to its asker in the last
+half hour, though not in answer, is counted the same way, and such a
+peer is marked in a listed line, so the list is the questions whose
+peer has said nothing. A proposal, a line the mesh sent in a peer's
+name and any line of a peer parked with its last wake refused are no
+such writing. An answer anywhere in a question's thread counts, and an
+asker's own follow-up question closes the one it answers. In this
+view alone a message also answers each message its text names by its
+short id, where it is itself `re` something or is put to the asker,
+as a lane on a room does that answers its relay's copy. The reminders
+above and what a session rests on go by `re` alone, so a peer that
+answered by naming an id may still be asked again. An answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 
 A quest whose README says `stands-at-top: {name, keywords}`
