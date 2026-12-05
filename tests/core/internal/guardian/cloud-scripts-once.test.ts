@@ -116,6 +116,16 @@ const FILES: Record<string, string> = {
 	"/repo/svc1/hook.sh": `${DELETE}\n`,
 	// One that runs it by a path under its folder, then from the root.
 	"/repo/outer.sh": "bash wrap.sh\ncd svc1\nbash /repo/wrap.sh\n",
+	// One that runs it under its folder alone, one beside it in a
+	// folder, and two that come to it by either spelling of the folder.
+	"/repo/inner.sh": "bash wrap.sh\n",
+	"/repo/tools/wrap.sh": "./hook.sh\n",
+	"bent.sh": "cd /repo/svc0/..\nbash wrap.sh\n",
+	"straight.sh": "cd /repo\nbash wrap.sh\n",
+	// The path from the root, two files down, so that it is come to
+	// after what the files beside it run.
+	"deeper.sh": "bash deepest.sh\n",
+	"deepest.sh": "cd /repo/svc1\nbash /repo/wrap.sh\n",
 	// A file written from the root, run past a `cd` one reading sees.
 	"/srv/tools/all.sh": "bash there.sh\n",
 	"ops/there.sh": `${DELETE}\n`,
@@ -414,6 +424,38 @@ describe("what is placed once", () => {
 		expect(asItStands("cd /repo/svc0/..; bash outer.sh")?.grave).toEqual([
 			DELETE,
 		]);
+		expect(thenWhole("cd /; cd .//repo; bash wrap.sh")).toEqual([DELETE]);
+		// Each spelling of a path or a folder it wrote otherwise is
+		// one still.
+		expect(
+			thenWhole("cd /repo/svc0/..; bash wrap.sh; cd /repo/.; bash wrap.sh"),
+		).toEqual([DELETE]);
+		expect(
+			thenWhole(
+				"cd /repo/svc0/..; bash svc0/../wrap.sh; cd /repo; bash svc0/../wrap.sh",
+			),
+		).toEqual([DELETE]);
+	});
+
+	it("follows it anew after a path under a folder main wrote otherwise, however the file that runs it is named", () => {
+		// Main asks about each: the folder kept its step up, its `.`
+		// or its slash twice under a file named from the root too, and
+		// under each `cd` by a name after it.
+		for (const bent of ["/repo/svc0/..", "/repo/.", "//repo"])
+			expect(asItStands(`cd ${bent}; bash /repo/outer.sh`)?.grave).toEqual([
+				DELETE,
+			]);
+		expect(
+			asItStands(
+				"cd /repo/svc0/..; cd tools; bash wrap.sh; cd /repo/svc1; bash /repo/tools/wrap.sh",
+			)?.grave,
+		).toEqual([DELETE]);
+		// It read a file named from the root by its first folder alone.
+		expect(
+			asItStands(
+				"cd /repo/svc0/..; bash /repo/outer.sh; cd /repo; bash /repo/outer.sh",
+			)?.grave,
+		).toEqual([DELETE]);
 	});
 
 	it("follows it from its first folder alone after a path main wrote as it is", () => {
@@ -433,6 +475,44 @@ describe("what is placed once", () => {
 		]);
 		expect(asItStands("cd /repo; bash svc0/../outer.sh")).toBeNull();
 		expect(asked).not.toContain("/repo/svc1/hook.sh");
+	});
+
+	it("follows it from its first folder alone where main wrote the path as it is by one spelling of two", () => {
+		// Main asks about none: it dropped a `./` before a folder's
+		// name, and read the path by each spelling of it or its folder,
+		// in one file or two, one of them the path from the root.
+		const thenWhole = (
+			first: string,
+			then = "cd /repo/svc1; bash /repo/wrap.sh",
+		) => {
+			const found = asItStands(`${first}; ${then}`);
+			return [found, asked.includes("/repo/svc1/hook.sh")];
+		};
+
+		expect(thenWhole("cd /; cd ./repo; bash wrap.sh")).toEqual([null, false]);
+		expect(
+			thenWhole("cd /repo/svc0/..; bash wrap.sh; cd /repo; bash wrap.sh"),
+		).toEqual([null, false]);
+		expect(thenWhole("cd /repo; bash wrap.sh; bash svc0/../wrap.sh")).toEqual([
+			null,
+			false,
+		]);
+		expect(
+			thenWhole("bash bent.sh; bash straight.sh", "bash deeper.sh"),
+		).toEqual([null, false]);
+		// What a file runs is under its folder as main wrote that once.
+		expect(
+			thenWhole(
+				"cd /repo/svc0/..; bash inner.sh; cd /repo; bash inner.sh",
+				"bash deeper.sh",
+			),
+		).toEqual([null, false]);
+		expect(
+			thenWhole(
+				"cd /repo; bash inner.sh; cd /repo/svc0/..; bash svc0/../inner.sh",
+				"bash deeper.sh",
+			),
+		).toEqual([null, false]);
 	});
 
 	it("follows a file found from the root from the folder each reading first runs it in", () => {

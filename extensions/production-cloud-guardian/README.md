@@ -347,8 +347,9 @@ gets past. It also misses:
   where its quotes have it read two ways, and from the others
   only by the placing that is paid for. Fetched before by a
   path under a folder with no `..`, `.` or empty step in it or
-  in the `cd`s that led there, it is the file already read,
-  and is followed from no folder more. No
+  in the `cd`s that led there, past a `./` either opens with,
+  it is the file already read, and is followed from no folder
+  more. No
   folder longer than 4,096 characters is followed then, until
   a `cd` from the root or the home folder: a file run after
   climbing back out of one is found only by the placing that
