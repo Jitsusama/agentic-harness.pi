@@ -219,6 +219,10 @@ function scriptsWithin(
 	};
 	const words = command.words;
 	let runner = false;
+	// Whether nothing but the shell's own words stands before a word,
+	// so the word is the command's own: kept as the words go by, so no
+	// word is looked at twice.
+	let leads = true;
 	for (const [at, word] of words.entries()) {
 		const name = word.quoted ? "" : programName(word.text);
 		// Each of these looks through the words after it.
@@ -250,22 +254,15 @@ function scriptsWithin(
 			);
 		}
 		// `trap 'script' EXIT` runs its first word when the signal comes.
-		if (name === "trap" && !asMain && leads(words.slice(0, at))) {
+		if (name === "trap" && !asMain && leads) {
 			const code = words.slice(at + 1).find((w) => w.text !== "--");
 			if (code && !code.text.startsWith("-")) read(code.text);
 		}
+		leads &&= /^(then|else|do|\{)$/.test(word.text);
 		if (word.quoted && runner) read(word.text);
 		if (RUNNERS.has(name)) runner = true;
 	}
 	return found;
-}
-
-/**
- * Whether nothing but the shell's own words stands among `before`, so
- * the word after them is the command's own.
- */
-function leads(before: readonly ShellWord[]): boolean {
-	return before.every((word) => /^(then|else|do|\{)$/.test(word.text));
 }
 
 /** Reads one script's commands, character by character. */

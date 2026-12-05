@@ -55,6 +55,9 @@ function refusing(name: string, why: string): Answer {
 		if ("Watch" in asked) {
 			return ['{"Ok":"Watching"}', '{"MessagesChanged":{"messages":[]}}'];
 		}
+		// Kept beside the presence it took, so the one refusal a case
+		// counts is the presence's.
+		if ("Leases" in asked) return ['{"Ok":"Leased"}'];
 		return ['{"Err":"not asked of a worker"}'];
 	};
 }

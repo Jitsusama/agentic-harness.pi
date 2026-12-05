@@ -94,6 +94,16 @@ describe("a command that runs a script file", () => {
 		const command = 'cat <<E"O"F\necho one\nE\nbash deploy.sh\nEOF';
 
 		expect(guardian.detect(command), "a run past main's `E`").toBe(true);
+		expect(guardian.parse(command, here)?.grave).toEqual([DELETE]);
+	});
+
+	it("records a change a run only the gate's first reading finds makes", () => {
+		// Main recorded it, the file read as it stands.
+		const command = 'cat <<E"O"F\necho one\nE\nbash update.sh\nEOF';
+
+		expect(guardian.parse(command, here)?.writes).toEqual([
+			"gcloud run deploy web --project acme-prod",
+		]);
 	});
 
 	it("isn't detected where no production project is listed", () => {

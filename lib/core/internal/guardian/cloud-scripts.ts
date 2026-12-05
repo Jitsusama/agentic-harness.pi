@@ -45,6 +45,7 @@ import {
 	placed,
 	placedAtFirst,
 	runKey,
+	runWords,
 	type ScriptRun,
 	SHELLS,
 	Spellings,
@@ -250,8 +251,6 @@ interface ScriptsRead {
 	readonly stands: Map<string, ScriptText>;
 	/** Shell files some run of which wasn't read with its words. */
 	readonly unfilled: Set<string>;
-	/** The files a run followed here reached, by their paths. */
-	readonly met: Set<string>;
 }
 
 /**
@@ -290,10 +289,9 @@ function scriptsRead(
 		programs: [],
 		stands: new Map(first.shell),
 		unfilled: new Set(),
-		met: new Set(),
 	};
 	const tried = new Set<string>();
-	const met = found.met;
+	const met = new Set<string>();
 	// Paths looked for and the text each held: one fetch serves all.
 	const looked = new Set(first.texts.keys());
 	const texts = new Map<string, string>();
@@ -471,7 +469,10 @@ function paidEach<Read>(
  * own. A
  * shell script is then judged as its words make it. As it
  * stands counts where a filled reading hides a grave call of it
- * ({@link hides}), or there is none; and where a run's words weren't
+ * ({@link hides}), or there is none, or main's reading ran it with
+ * words no reading since ran it with ({@link runWords}), so that a
+ * run main found and they lost is recorded as main recorded it,
+ * whatever other run of the file they reached; and where a run's words weren't
  * filled in, or weren't judged within the budget, when every change
  * it makes is grave, since the words left out may make it so. A
  * shell script too long to judge as it stands within the budget is
@@ -510,8 +511,25 @@ export function judgeWithScripts(
 	// is paid for apart: a reading with no words is placed when the
 	// words of others have spent the reading.
 	const placing = { left: reading };
+	// The words of each run main's reading made of a file, by the path
+	// as main wrote it; the files so written, by their paths; and the
+	// words of each run a reading since made, by the file's path.
+	const ran = new Map<number, Set<string>>();
+	const written = new Map<string, Set<number>>();
+	const since = new Map<string, Set<string>>();
+	const asMainRan = (runs: FirstRun[]): FirstRun[] => {
+		for (const { run, as } of runs) {
+			const known = written.get(run.path) ?? new Set<number>();
+			written.set(run.path, known.add(as));
+		}
+		return runs;
+	};
+	const ranSince = (run: ScriptRun): void => {
+		namedBy(since, run.path).add(runWords(run));
+	};
 	const runsOf: RunsOf = (text, folder, by) =>
 		placed(steps(text), folder, placing).map((one) => {
+			ranSince(one);
 			const run = by === undefined ? one : sourcedBy(by, one);
 			// Words handed on to a sourced file are paid for as its own are.
 			if (run !== one) spend(placing, wordsLength(run.args));
@@ -539,18 +557,18 @@ export function judgeWithScripts(
 		return known;
 	});
 	const spellings = new Spellings();
-	const firstRuns = placedAtFirst(
-		stepsAsMain(command),
-		typed,
-		spellings.start,
-		spellings,
+	const firstRuns = asMainRan(
+		placedAtFirst(stepsAsMain(command), typed, spellings.start, spellings, ran),
 	);
 	const first = scriptsStanding(firstRuns, read, (text, from) =>
-		placedAtFirst(
-			mainSteps(text),
-			withinBudget(() => besideSteps(text)) ?? [],
-			from,
-			spellings,
+		asMainRan(
+			placedAtFirst(
+				mainSteps(text),
+				withinBudget(() => besideSteps(text)) ?? [],
+				from,
+				spellings,
+				ran,
+			),
 		),
 	);
 	const besideFirst = namedProjects(
@@ -573,6 +591,7 @@ export function judgeWithScripts(
 			programFindings(run, text, besideFirst, judgement, budget),
 		);
 	const ownRuns = withinBudget(() => placed(typed, "", placing));
+	for (const run of ownRuns ?? []) ranSince(run);
 	const scripts = scriptsRead(
 		ownRuns ?? firstRuns.map(({ run }) => run),
 		read,
@@ -647,9 +666,14 @@ export function judgeWithScripts(
 		else if (unfilled)
 			found(run, { ...stands, grave: [...stands.grave, ...stands.writes] });
 		else if (
-			// A file main's reading ran that no run followed here reached
-			// is found as it stands, as main found it.
-			!scripts.met.has(path) ||
+			// A file main's reading ran with words no reading since ran it
+			// with is found as it stands, as main found it: that run's
+			// words were read in it by none of them.
+			[...(written.get(path) ?? [])].some((as) =>
+				[...(ran.get(as) ?? [])].some(
+					(words) => since.get(path)?.has(words) !== true,
+				),
+			) ||
 			[...(filled.get(path) ?? [[]])].some((grave) =>
 				hides(grave, stands.grave),
 			)
