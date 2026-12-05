@@ -30,6 +30,9 @@ import { heredocNamed, JOINED, parameterEnd } from "./cloud-shell-ends.ts";
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
 
+/** What stands for joined lines no name starts with: a name holds no newline. */
+const NEVER = "\n";
+
 /** How deep commands inside quoted strings are followed. */
 export const MOST_NESTED = 32;
 
@@ -495,7 +498,9 @@ class Filler {
 	 * The bodies of the heredocs named on the line that ends here,
 	 * each as far as bash has it: under an unquoted name a line a
 	 * lone backslash ends is joined to the next before the name is
-	 * looked for.
+	 * looked for. What was joined is kept past its tabs, and only
+	 * while the name may still start so, so a body of such lines
+	 * costs its length and no more.
 	 */
 	private heredocBodies(): void {
 		this.copy(1);
@@ -505,11 +510,11 @@ class Filler {
 				const end = this.text.indexOf("\n", this.at);
 				const line = this.text.slice(this.at, end < 0 ? undefined : end);
 				const whole = joined + line;
+				const bare = heredoc.stripTabs ? whole.replace(/^\t+/, "") : whole;
 				const goes = !heredoc.asWritten && JOINED.test(line);
-				joined = goes ? whole.slice(0, -1) : "";
-				const ends =
-					(heredoc.stripTabs ? whole.replace(/^\t+/, "") : whole) ===
-					heredoc.name;
+				const rest = bare.slice(0, -1);
+				joined = goes ? (heredoc.name.startsWith(rest) ? rest : NEVER) : "";
+				const ends = bare === heredoc.name;
 				if (ends || heredoc.asWritten) this.copy(line.length);
 				else this.bodyLine(this.at + line.length);
 				if (end >= 0) this.copy(1);
