@@ -5,6 +5,7 @@ import {
 	shellCommands,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { nonePast } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up project: which projects are production is the person's
@@ -642,6 +643,32 @@ describe("the readings beside a script's own", () => {
 		shellCommands(script, 0, { left: 100 * script.length });
 
 		expect(performance.now() - from).toBeLessThan(2_000);
+	});
+
+	// A command that hands nothing on is kept for the readers above
+	// the one that found it, which look through it no more. The first
+	// reader has none above, and keeping each of a file's commands
+	// there cost a tenth of its reading.
+	it("keep a command that hands nothing on for a reader above alone", () => {
+		const past = nonePast();
+		const found = shellCommands(
+			"echo a; echo $(echo b)",
+			0,
+			undefined,
+			undefined,
+			past,
+		);
+
+		expect(found.map((one) => one.words.map((w) => w.text).join(" "))).toEqual([
+			"echo a",
+			"echo b",
+			"echo $(…)",
+		]);
+		expect(found.map((one) => past.plain.has(one))).toEqual([
+			false,
+			true,
+			false,
+		]);
 	});
 
 	// A text said again is said by the same commands, so the guard
