@@ -20,6 +20,16 @@ export const OPENING = /^(?:\(+\s*|\{\s+|(?:then|do|else|!)\s+)+/;
 export const WORLD_FOLDER = "world";
 
 /**
+ * Where a cloud room keeps World in World's own layout, its git and
+ * its trees: the room's base folder for World's tools is `/world/home`,
+ * not the home of the room's worker (lib/internal/sandbox/tree-git.ts's
+ * `ROOM_ROOT`). Its git is the one whose pre-push runs the LFS hook;
+ * the trees the work tool cuts under `/world/trees` come from a git
+ * that keeps no hooks.
+ */
+export const ROOM_WORLD = "/world/home/world";
+
+/**
  * A git command that walks a repository's objects, past options such as
  * `-C <dir>` and `-c <key>=<value>`: a push (the LFS pre-push hook runs
  * `git rev-list --objects` over what it sends), a fetch or pull, a
@@ -74,7 +84,7 @@ export function worldWalkSteps(
 	steps: readonly RunStep[],
 	where: Where,
 ): { readonly at: number; readonly walk: RegExpExecArray }[] {
-	const world = join(where.home, WORLD_FOLDER);
+	const world = where.world ?? join(where.home, WORLD_FOLDER);
 	const inWorld = (path: string | undefined) =>
 		path !== undefined && (path === world || path.startsWith(`${world}/`));
 	const start: Walking = {
