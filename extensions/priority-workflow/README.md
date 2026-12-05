@@ -642,7 +642,15 @@ is a build, never a VM check.
   keeper's look, two seconds, from the truth. A VM job says how long
   it ran before a VM of its own was seen (`vmAfterS`): a build with
   deadlines it asked Nix for, or a qemu in its own cgroup. That is the
-  time it held a VM slot while it only built. The shell writes its exit status as it exits; a
+  time it held a VM slot while it only built. It says where its run
+  went as `sent`: the machine's name, as what handed the run over
+  wrote it in the file the job's work is told of in `PI_QUEUE_SENT`, or
+  null where nothing wrote one. Beside it `believedSent` says whether
+  the queue believed ahead, from the command's words and where its
+  kind was placed then, that the whole run would go elsewhere: a
+  belief, so true beside a null `sent` is a run whose sender doesn't
+  say yet, and false beside null is a run here. A line an older
+  harness wrote has neither. The shell writes its exit status as it exits; a
   shell killed outright, or work that sets its own EXIT trap, leaves
   none. The file keeps its newer half past 2 MiB, about a month of
   work. A VM that failed (exit 1 to 125) beside a capped build in the

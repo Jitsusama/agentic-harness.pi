@@ -46,6 +46,7 @@ import {
 	whatOf,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+import { SENT_VARIABLE } from "./sent-to.ts";
 import { inSharedSlice, SYSTEM_ENVIRONMENT } from "./shared-slice.ts";
 import {
 	asksToBeTurnedAway,
@@ -427,6 +428,9 @@ export function waitsForTurn(
 			CAPPING,
 			"__since=$(( SECONDS - __since ))",
 			`[ "$__since" -ge ${saidAfterS} ] && printf 'Waited %ss for its turn in the machine queue.\\n' "$__since" >&2`,
+			// Where what hands its run to another machine says which
+			// (sent-to.ts), for the work and every program it starts.
+			`export ${SENT_VARIABLE}='${dir}/${id}.sent'`,
 			"__ran=$SECONDS",
 			`trap "__end=\\$?; ${ended}printf '%s\\\\n' \\"\\$__end\\" 2>/dev/null > '${dir}/${id}.end'; __room=\\$(cat '${dir}/room' 2>/dev/null); [ \\$(( SECONDS - $__ran )) -ge ${roomSaidAfterS} ] && [ -n \\"\\$__room\\" ] && printf '${ROOM_SAID}\\\\n' \\"\\$__room\\" >&2" EXIT`,
 			"unset __queue __job __since __into __ran __then __now __grace __told __late; :",

@@ -15,6 +15,7 @@ import {
 	processOutcomes,
 } from "./outcome.ts";
 import type { Job } from "./queue.ts";
+import { sentTo } from "./sent-to.ts";
 
 /** What a queue keeps of the jobs it gave up. */
 export interface KeptOutcomes {
@@ -94,7 +95,8 @@ export function keptOutcomes(
 					text(path(job.id, "main-before")),
 					text(path(job.id, "main-after")),
 				);
-			const measured = outcomeOf(job, at, exit, moved);
+			const sent = sentTo(text(path(job.id, "sent")));
+			const measured = outcomeOf(job, at, exit, moved, sent);
 			const { ranS: _unknown, ...unmeasured } = measured;
 			const outcome = cutAt !== undefined && unsaid ? unmeasured : measured;
 			const file = outcomes;
