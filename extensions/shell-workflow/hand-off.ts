@@ -122,6 +122,8 @@ export async function runOrHandOff<T>(
 		// Its end is read as the command started, a printed environment as one.
 		input: { command },
 		kind: "shell",
+		// A command prints as it runs, so its job keeps what it last showed.
+		shows: true,
 		label: labelOf(command),
 		noun: "background command",
 		filePrefix: "pi-bash",
