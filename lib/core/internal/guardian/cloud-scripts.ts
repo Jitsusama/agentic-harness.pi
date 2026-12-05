@@ -672,12 +672,15 @@ function judgedThrough(
 	const mainsFound = new Map<string, ProductionFindings>();
 	for (const [path, { text }] of first.shell) {
 		const paid = mainsAsBash.left;
+		const led = first.asBash.has(path);
 		// One only main's reading as bash led to, from that reading's sum.
-		const mainsOwn = asMainJudged(
-			text,
-			first.asBash.has(path) ? mainsAsBash : mains,
-		);
+		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
 		if (mainsOwn) mainsFound.set(text, mainsOwn);
+		// Main's one sum spent in it, main stopped there, most often
+		// before any reading as bash: those readings pay nothing for it
+		// here, or a file only such a reading led to would find their sum
+		// spent on readings main never made. It is cut short below.
+		if (!led && mainsLeft() < 0) mainsAsBash.left = paid;
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
 		if (mainsLeft() < 0) spentIn.add(text);
 		if (spentIn.has(text) || cut) cutIn.add(text);

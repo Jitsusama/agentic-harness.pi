@@ -134,6 +134,22 @@ const FILES: Record<string, string> = {
 	"apart.sh": `echo $'a\\'b'; ./led.sh #'\n./long3.sh; cd d; ../long3.sh\ntrap '${EVALS}true' EXIT\n`,
 	"long3.sh": `echo $'x'\n${padding(5_000)}`,
 	"led.sh": "./del.sh\n",
+	// The thirtieth: main's one sum is spent reading `big.sh`, so it
+	// judged `calls.sh` no further and never as bash, beside a file
+	// only its reading as bash runs, which no program's name tells of.
+	"apart2.sh": `echo $'a\\'b'; ./led2.sh #'\n./calls.sh; ./big.sh\ntrap '${EVALS}true' EXIT\n`,
+	"calls.sh": `echo $'x'\n${`curl https://example.com/${"a".repeat(75)}\n`.repeat(38)}`,
+	"big.sh": padding(6_000),
+	"led2.sh": "./api-del.sh\n",
+	"api-del.sh": `${padding(1_500)}${API_DELETE}\n`,
+	// Past main's one sum likewise, two files only its reading as
+	// bash runs, the first costing that reading's sum most of it.
+	"part3.sh": `echo $'a\\'b'; ./led5.sh #'\n./big.sh\ntrap '${EVALS}true' EXIT\n`,
+	"led5.sh": "./gets.sh; ./late.sh\n",
+	"gets.sh": `curl https://example.com/${"a".repeat(75)}\n`.repeat(30),
+	"late.sh": `${padding(500)}${DELETE}\n`,
+	// And within main's one sum, where its reading as bash was made.
+	"part4.sh": `echo $'a\\'b'; ./led5.sh #'\n./calls.sh\ntrap '${EVALS}true' EXIT\n`,
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -499,6 +515,41 @@ describe("what main's reading as bash found, where the other readings spent thei
 		// never made: that sum still read `led.sh`, and what it runs.
 		const found = judged("bash apart.sh", 9_000);
 
+		expect(found?.unread).toContain("./long3.sh");
 		expect(found?.grave).toContain(DELETE);
+	});
+
+	it("charges nothing for a reading as bash of a text judged past main's one sum", () => {
+		// Main's sum was spent once `big.sh` was read, so it judged
+		// `calls.sh` no further, and never as bash: that reading and its
+		// 38 calls, some 7,700, would leave the 1,600 of `api-del.sh`
+		// unpaid, and `curl` is no program a file is known by.
+		const found = judged("bash apart2.sh", 9_000);
+
+		expect(found?.unread).toContain("./calls.sh");
+		expect(found?.grave).toContain(API_DELETE);
+	});
+
+	it("still charges the readings as bash for a file only they led to, past main's one sum", () => {
+		// Main's sum was spent once `big.sh` was read. `gets.sh`, which
+		// only the reading as bash runs, costs that reading's sum its
+		// 3,000 and its thirty calls all the same: `late.sh` is past it,
+		// as on main, and is known by its words alone.
+		const found = judged("bash part3.sh", 5_500);
+
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in ./late.sh (a program's script, whose calls can't be read)",
+		]);
+	});
+
+	it("charges the readings as bash for a text judged within main's one sum", () => {
+		// Within 13,250 main's sum pays for `calls.sh` whole, so main
+		// read it as bash too, some 7,700 of that reading's sum: what is
+		// left can't pay for `gets.sh`, and `late.sh` is past it.
+		const found = judged("bash part4.sh", 13_250);
+
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in ./late.sh (a program's script, whose calls can't be read)",
+		]);
 	});
 });
