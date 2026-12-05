@@ -31,7 +31,6 @@
 import { randomBytes } from "node:crypto";
 import {
 	existsSync,
-	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -761,16 +760,30 @@ async function stampOff(dir: string): Promise<string | undefined> {
 
 /**
  * What changes about a record's file whenever what it holds does: which
- * file it is, its size and its times. A record is never written in
- * place, only renamed over, so a new record is a new file; and a time
- * put back by hand, as a write that isn't an ask puts back when the
- * record was last asked for, still moves the change time, which nothing
- * can set. Throws where the file can't be seen, as reading it would.
+ * file it is, its size and its times, with when it last changed. The
+ * file is the one reading it would open, a link followed. A record is
+ * never written in place, only renamed over, so a new record is a new
+ * file; and a time put back by hand, as a write that isn't an ask puts
+ * back when the record was last asked for, still moves the change time,
+ * which nothing can set. Throws where the file can't be seen, as
+ * reading it would.
  */
-function fileStamp(at: string): string {
-	const seen = lstatSync(at, { bigint: true });
-	return `${seen.dev}:${seen.ino}:${seen.size}:${seen.mtimeNs}:${seen.ctimeNs}`;
+function fileStamp(at: string): { stamp: string; changedMs: number } {
+	const seen = statSync(at, { bigint: true });
+	return {
+		stamp: `${seen.dev}:${seen.ino}:${seen.size}:${seen.mtimeNs}:${seen.ctimeNs}`,
+		changedMs: Number(seen.ctimeNs / 1_000_000n),
+	};
 }
+
+/**
+ * How long a record's file must have stood unchanged before what it
+ * holds is kept: past any disk's clock tick, which on some is seconds,
+ * so a record written twice within one tick is never kept between the
+ * two and read as the first. Git keeps its index's entries by the same
+ * rule.
+ */
+const KEPT_ONCE_STILL_MS = 3000;
 
 /** A directory's stamp from its stat. */
 function stampOf(seen: {
@@ -1286,7 +1299,11 @@ export async function standingOff(
  */
 export function createTreeMemory(
 	dir: string,
-	known: { sessions?: () => readonly string[] } = {},
+	known: {
+		sessions?: () => readonly string[];
+		/** The time now, in milliseconds since the epoch; the clock's, by default. */
+		now?: () => number;
+	} = {},
 ): TreeMemory {
 	/** The record's sessions, with ours added or, `leaving`, taken out. */
 	function sessionsWith(
@@ -1565,23 +1582,29 @@ export function createTreeMemory(
 	 * and not opened again; its text is parsed afresh each reading, so no
 	 * two readings share a record a caller could change under the other.
 	 *
-	 * The stamp is read before the file, so text read from a record
-	 * written between the two is kept under the older stamp and read again
-	 * next time, never the other way. A stale record would need its file's
-	 * number given to a later record of the same size within one tick of
-	 * the disk's clock; and what a release or a write judges under a
-	 * record's lock it reads again from the file itself (`recordAgainAt`).
+	 * Every judgement reads through this, those made under a record's
+	 * lock among them, so a text kept wrongly would be judged from. Two
+	 * rules keep one from being kept. The stamp is read before the file,
+	 * so text read from a record written between the two is kept under
+	 * the older stamp and read again next time, never the other way. And
+	 * a text is kept only once its file has stood unchanged for
+	 * {@link KEPT_ONCE_STILL_MS}: a record written since is a file
+	 * changed since, whose stamp differs however coarse the disk's clock,
+	 * unless the machine's clock is set back across it.
 	 */
 	const texts = new Map<string, { stamp: string; text: string }>();
+	const clock = known.now ?? Date.now;
 
 	/** What the record file `name` holds, opened only when it changed. */
 	function textOf(name: string): string {
 		const at = join(dir, name);
-		const stamp = fileStamp(at);
+		const { stamp, changedMs } = fileStamp(at);
 		const kept = texts.get(name);
 		if (kept?.stamp === stamp) return kept.text;
 		const text = readFileSync(at, "utf8");
-		texts.set(name, { stamp, text });
+		if (clock() - changedMs >= KEPT_ONCE_STILL_MS)
+			texts.set(name, { stamp, text });
+		else texts.delete(name);
 		return text;
 	}
 

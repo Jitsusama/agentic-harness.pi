@@ -220,10 +220,9 @@ export interface TreeBroker {
 	heldHere(trees: readonly HeldTree[]): Promise<ReadonlySet<string>>;
 	/**
 	 * Hold, undated, each of those trees whose record already names this
-	 * session, and answer their paths: what a listing asks of its own
-	 * trees, in one reading of the records for them all. The rest, a
-	 * record that lacks this session or is being removed, are left for
-	 * `used` to hold one at a time.
+	 * session, and answer their paths: what a listing asks of its own, in
+	 * one reading of the records. The rest, a record that lacks this
+	 * session or is being removed, `used` holds one at a time.
 	 */
 	heldAlready(trees: readonly HeldTree[]): Promise<ReadonlySet<string>>;
 	/**
@@ -693,9 +692,12 @@ export function createTreeBroker(
 		async heldAlready(asked) {
 			if (memory === undefined) return new Set();
 			const named = await memory.namingUs(asked);
+			// Once a path: a tree filed under two keys is one tree to release.
 			const mine = new Set(trees.map((tree) => tree.path));
 			for (const tree of asked) {
-				if (named.has(tree.path) && !mine.has(tree.path)) trees.push(tree);
+				if (!named.has(tree.path) || mine.has(tree.path)) continue;
+				mine.add(tree.path);
+				trees.push(tree);
 			}
 			return named;
 		},

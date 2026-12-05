@@ -19,29 +19,52 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import type { HeldTree } from "../../../lib/core/work/broker.ts";
-import { createTreeMemory } from "../../../lib/core/work/memory.ts";
+import {
+	createTreeBroker,
+	type HeldTree,
+} from "../../../lib/core/work/broker.ts";
+import {
+	createTreeMemory as memoryAt,
+	type TreeMemory,
+} from "../../../lib/core/work/memory.ts";
 
 let root: string;
 let cut: string;
 const opened: string[] = [];
+let listings = 0;
 const readFile = fs.readFileSync;
+const readDir = fs.readdirSync;
+
+/**
+ * A memory whose clock runs ten seconds on, so a record just written
+ * reads as long unchanged and what it holds is kept.
+ */
+const createTreeMemory = (
+	dir: string,
+	known: { sessions?: () => readonly string[] } = {},
+): TreeMemory => memoryAt(dir, { ...known, now: () => Date.now() + 10_000 });
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "work-memory-reads-"));
 	cut = join(root, "cut");
 	opened.length = 0;
+	listings = 0;
 	// Counted where every module reads it: node's own export, which the
 	// memory's import of it follows.
 	fs.readFileSync = ((path: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
 		if (typeof path === "string" && path.startsWith(cut)) opened.push(path);
 		return Reflect.apply(readFile, fs, [path, ...rest]);
 	}) as typeof fs.readFileSync;
+	fs.readdirSync = ((path: fs.PathLike, ...rest: unknown[]) => {
+		if (path === cut) listings += 1;
+		return Reflect.apply(readDir, fs, [path, ...rest]);
+	}) as typeof fs.readdirSync;
 	syncBuiltinESMExports();
 });
 
 afterEach(() => {
 	fs.readFileSync = readFile;
+	fs.readdirSync = readDir;
 	syncBuiltinESMExports();
 	rmSync(root, { recursive: true, force: true });
 });
@@ -103,6 +126,47 @@ it("sees what another session wrote, though the file's size and time are as they
 	expect(ours.recall()[0]?.usedAt, "the earlier record was read").toBe(2222);
 });
 
+it("reads again a record changed where it stands, its size and written time put back", async () => {
+	// Only when it last changed tells the two apart: the same file, as
+	// long, and dated as it was.
+	const memory = createTreeMemory(cut);
+	memory.remember(tree("shared", { usedAt: 1111 }));
+	const file = join(cut, "shared.json");
+	// A whole second, which putting a time back can say exactly.
+	const written = new Date(1_796_000_000_000);
+	utimesSync(file, written, written);
+	const before = statSync(file);
+	memory.recall();
+	// any time: past a tick of the disk's clock, which dates a change no
+	// finer; within one the two would read as one, which is why a record
+	// just written is never kept.
+	await new Promise((resolve) => setTimeout(resolve, 30));
+
+	writeFileSync(file, readFile(file, "utf8").replace("1111", "2222"));
+	utimesSync(file, written, written);
+
+	const after = statSync(file);
+	expect(
+		[after.ino, after.size, after.mtimeMs],
+		"the same file, as long, dated as it was",
+	).toEqual([before.ino, before.size, before.mtimeMs]);
+	expect(memory.recall()[0]?.usedAt, "the earlier record was read").toBe(2222);
+});
+
+it("keeps nothing of a record written within the last seconds, so two writes in one tick are both read", () => {
+	// The machine's own clock: every record here was just written.
+	const memory = memoryAt(cut);
+	memory.remember(tree("fresh"));
+
+	memory.recall();
+	opened.length = 0;
+	memory.recall();
+
+	expect(opened, "a record just written is opened each reading").toEqual([
+		join(cut, "fresh.json"),
+	]);
+});
+
 it("hands each reading records of its own, so one changed in hand changes no other", () => {
 	const memory = createTreeMemory(cut);
 	memory.remember(tree("one", { owners: [{ pid: 1, startedAt: 1 }] }));
@@ -139,6 +203,7 @@ it("names the trees whose records already hold this session, in one reading for 
 	await createTreeMemory(cut).rememberHeldByUs(unsessioned, facts);
 	memory.recall();
 	opened.length = 0;
+	listings = 0;
 
 	const settled = await memory.namingUs([named, another, unsessioned], facts);
 
@@ -146,5 +211,62 @@ it("names the trees whose records already hold this session, in one reading for 
 		[...settled],
 		"only a record naming this holder and its session",
 	).toEqual([named.path]);
+	expect(listings, "the folder is read once for them all").toBe(1);
 	expect(opened, "no record opened again to say so").toEqual([]);
+});
+
+it("names no tree a removal has marked, which holding it must refuse", async () => {
+	const memory = createTreeMemory(cut, { sessions: () => ["this-session"] });
+	const going = tree("going");
+	await memory.rememberHeldByUs(going, facts);
+	const [held] = memory.recall();
+	if (held === undefined) throw new Error("no record of the tree");
+	memory.remember({
+		...held,
+		going: { by: { pid: 1, startedAt: 1 }, at: 1 },
+	} as HeldTree);
+
+	expect([...(await memory.namingUs([going], facts))]).toEqual([]);
+});
+
+it("holds in a listing's one reading each tree already naming this session, a tree filed twice once", async () => {
+	const provider = {
+		id: "git",
+		specificity: 1,
+		appliesTo: () => true,
+		ensure: async () => {
+			throw new Error("nothing is cut here");
+		},
+		release: async () => undefined,
+	};
+	const first = createTreeBroker({
+		providers: () => [provider],
+		memory: createTreeMemory(cut),
+	});
+	// The same tree under two keys, as World files one.
+	const one = tree("one");
+	const twin: HeldTree = {
+		...one,
+		identity: { key: "one-twin", shareable: true },
+	};
+	await first.used(one);
+	await first.used(twin);
+	// A broker of the same process that cut neither, as after a reload.
+	const reloaded = createTreeBroker({
+		providers: () => [provider],
+		memory: createTreeMemory(cut),
+	});
+
+	const already = await reloaded.heldAlready([one, twin]);
+
+	expect([...already]).toEqual([one.path]);
+	expect(reloaded.cutHere(one.path), "held by the session now").toBe(true);
+	expect(
+		reloaded.held().filter((held) => held.path === one.path).length,
+		"held once, though filed twice",
+	).toBe(1);
+	expect(
+		[...(await createTreeBroker([provider]).heldAlready([one]))],
+		"a broker with no memory settles none",
+	).toEqual([]);
 });
