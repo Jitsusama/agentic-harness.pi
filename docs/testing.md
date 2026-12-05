@@ -41,12 +41,14 @@ It travels only from a session on a quest, through that quest's
 handover; with no quest elsewhere would run it here. On optimus the
 `elsewhere-here` guard refuses, before it starts, a run that would
 stay there: one told `--here`, one from a session on no quest, one
-mycelium places there now, and one whose command changes what
-elsewhere reads, so where it goes can't be told. A machine a person
+mycelium places there now or elsewhere says nothing of, and one whose
+command names or changes what elsewhere reads, so where it goes can't
+be told. A machine a person
 works at checks, builds and tests nothing (Joel, 4 December), and on
 5 December a harness check sent this way ran on optimus for want of
-a machine to take it. The refusal names the room road above, and
-`--there`, which elsewhere never makes here. Since core.nix#7934, a run
+a machine to take it. The refusal names `bash scripts/lent-check.sh`,
+which has a cloud room judge a pushed commit, and `--there`, which
+elsewhere never makes here. Since core.nix#7934, a run
 placed on another machine that can't be sent there is refused rather
 than run here, saying "KIND couldn't be sent to MACHINE", why, and
 "try --here": exit 69 when mycelium didn't carry it, 75 when the far

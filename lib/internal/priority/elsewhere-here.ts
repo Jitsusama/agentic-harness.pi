@@ -6,15 +6,22 @@
  * works at checks nothing didn't hold: on 5 December a harness check
  * sent through it from optimus ran there (OSPHT4), after Joel's "we
  * should not be building fuck all on this machine" of the day before.
- * So the shell's call is refused there once it would stay, naming where
- * the work goes instead. One that leaves goes ahead, and so does one
- * told `--there`, which elsewhere never makes here.
+ * So the shell's call is refused there unless it plainly leaves, naming
+ * where the work goes instead.
+ *
+ * What goes ahead rests on elsewhere as core.nix's `modules/elsewhere`
+ * had it on 4 December (de12fff4): a run takes its job only after `--`
+ * and is refused without one (exit 64), its options stand between the
+ * kind and that `--`, and one told `--there` is sent to the first
+ * machine without asking mycelium and is never made here. A placement
+ * that moves between this guard's ask and the run still runs here:
+ * that is elsewhere's own to close.
  */
 
-import { elsewhereKindOf, reroutesElsewhere } from "./needs.ts";
+import { reroutesElsewhere } from "./needs.ts";
 import { programsRun } from "./programs-run.ts";
 import { MOST_SHELLS_DEEP, shellBodies } from "./shell-bodies.ts";
-import { markedRunSteps, programPart } from "./steps.ts";
+import { markedShellSteps, programPart } from "./steps.ts";
 import { BUILDS_SENT_FROM } from "./world-builds.ts";
 import { nameOf, wrappedPrograms } from "./wrapped-program.ts";
 
@@ -24,22 +31,71 @@ const ELSEWHERE: ReadonlySet<string> = new Set(["elsewhere"]);
 /** The longest a refused run is quoted, cut past it. */
 const MOST_QUOTED = 120;
 
+/** A line the shell joins to the next: a backslash ending it. */
+const CONTINUED = /\\\r?\n/g;
+
+/** What quotes or escapes a word without changing what it says. */
+const QUOTING = /["'\\]/g;
+
+/**
+ * What a run under it may not hand the session's quest, so elsewhere
+ * would make the run here for want of one: `env` clearing or unsetting
+ * variables, and what starts a program as another unit or account.
+ */
+const DROPS_QUEST =
+	/(?<![\w./-])(?:env\s+(?:(?:-\S*|\w+=\S*)\s+)*?(?:-i|-|--ignore-environment|-u|--unset)(?=[\s=])|(?:systemd-run|sudo|su|doas|run0|pkexec)(?![\w.-]))/;
+
+/** Where a step opens a process substitution, whose command it runs. */
+const PROCESS_SUBSTITUTION = /[<>]\(\s*/g;
+
+/** What ends a step, or opens a command within one. */
+const STEP_EDGE = /[;&|\n('"`]/;
+
+/**
+ * The first thing a command runs an `elsewhere` under that may not hand
+ * it its quest, read in the words of its own step before it; the job's
+ * own words, after it, are the far machine's.
+ */
+function dropsQuest(command: string): string | undefined {
+	for (const before of command.split("elsewhere").slice(0, -1)) {
+		const step = before.split(STEP_EDGE).pop() ?? "";
+		const drops = DROPS_QUEST.exec(step)?.[0].trim().split(/\s+/)[0];
+		if (drops !== undefined) return drops;
+	}
+	return undefined;
+}
+
+/** A word as the shell hands it on: without its quotes and escapes. */
+function plain(word: string): string {
+	return word.replace(QUOTING, "");
+}
+
 /**
  * Every `elsewhere run` a command makes, each as its words from
  * `elsewhere` on: read as the queue reads work, past prefixes and
- * wrappers, within `find -exec`, a substitution and `bash -c`, never in
- * quotes or a heredoc.
+ * wrappers, within `find -exec`, a substitution of either kind and `bash -c`, never in
+ * quotes or a heredoc. A line continued with a backslash is read as the
+ * one line the shell makes of it, and a step that only looks, as `echo`
+ * does, is still read for what a substitution in it runs.
  */
 export function elsewhereRunsOf(command: string): string[][] {
-	return runsWithin(command, 0);
+	return runsWithin(command.replace(CONTINUED, ""), 0);
 }
 
 /** {@link elsewhereRunsOf}, read `depth` shells in. */
 function runsWithin(command: string, depth: number): string[][] {
 	const seen = new Set<string>();
 	const runs: string[][] = [];
-	for (const { step } of markedRunSteps(command)) {
-		for (const typed of [step, programPart(step), ...programsRun(step)]) {
+	for (const { step } of markedShellSteps(command)) {
+		const within = [...step.matchAll(PROCESS_SUBSTITUTION)].map((opens) =>
+			step.slice(opens.index + opens[0].length),
+		);
+		for (const typed of [
+			step,
+			programPart(step),
+			...programsRun(step),
+			...within,
+		]) {
 			for (const words of wrappedPrograms(typed, ELSEWHERE)) {
 				if (nameOf(words[0]) !== "elsewhere" || words[1] !== "run") continue;
 				const said = words.join(" ");
@@ -62,13 +118,16 @@ export interface ElsewhereWhere {
 	readonly machine: string;
 	/** The quest the command's session has loaded, if any. */
 	readonly quest?: string;
-	/** Whether elsewhere places a kind of job on another machine now. */
-	readonly placedFar: (kind: string) => boolean;
+	/**
+	 * Whether elsewhere places a kind of job on another machine now, or
+	 * nothing when it gave no answer.
+	 */
+	readonly placedFar: (kind: string) => boolean | undefined;
 }
 
 /**
- * Why one run would be made here, ending "would run on MACHINE, since",
- * or nothing when it leaves or elsewhere itself refuses it.
+ * Why one run would be made here, or nothing when it leaves or
+ * elsewhere itself refuses it.
  */
 function whyHere(
 	words: readonly string[],
@@ -77,24 +136,33 @@ function whyHere(
 ): string | undefined {
 	// elsewhere takes the job only after `--`, and refuses a run without
 	// one (exit 64), so such a run makes nothing anywhere.
-	const end = words.indexOf("--");
+	const end = words.findIndex((word, at) => at > 1 && plain(word) === "--");
 	if (end === -1) return undefined;
-	const options = words.slice(3, end).map((word) => word.replace(/["']/g, ""));
+	// Where the run goes is said before that `--`; the job's own words
+	// after it are the far machine's to read.
+	const said = words.slice(2, end);
+	const options = said.slice(1).map(plain);
 	if (options.includes("--here")) return "it asks for `--here`";
-	const kind = elsewhereKindOf(["elsewhere", ...words.slice(1)]);
-	if (kind === undefined) {
-		return "its words hold something the shell works out first (a `$(...)`, a backtick, or a variable among its options), so where it goes can't be told; write the run plain";
+	const kind = plain(said[0] ?? "");
+	if (said.some((word) => /[$`]/.test(word)) || !/^\w[\w.-]*$/.test(kind)) {
+		return "its kind or options hold something the shell works out first (a `$(...)`, a backtick or a variable), so where it goes can't be told; write them plain";
 	}
 	if (options.includes("--there")) return undefined;
 	if (!where.quest) {
 		return "this session is on no quest, and only a quest's handover carries a run's files";
 	}
 	if (reroutesElsewhere(command)) {
-		return "the command changes PI_QUEST, PATH, HOME or what `elsewhere` names, so where it goes can't be told";
+		return "the command names PI_QUEST or PATH, or changes HOME or what `elsewhere` names, so where it goes can't be told";
 	}
-	return where.placedFar(kind)
-		? undefined
-		: `mycelium places a ${kind} job here now (\`elsewhere where ${kind}\` says why)`;
+	const drops = dropsQuest(command);
+	if (drops !== undefined) {
+		return `the command runs something under \`${drops}\`, which may not hand the run its quest, so where it goes can't be told`;
+	}
+	const far = where.placedFar(kind);
+	if (far === true) return undefined;
+	return far === false
+		? `mycelium places a ${kind} job here now (\`elsewhere where ${kind}\` says why)`
+		: `elsewhere didn't say where it places a ${kind} job, and a run it can't place it makes here (\`elsewhere where ${kind}\` asks it)`;
 }
 
 /**
@@ -108,9 +176,10 @@ export function elsewhereHereRefusal(
 	where: ElsewhereWhere,
 ): string | undefined {
 	if (!BUILDS_SENT_FROM.has(where.machine)) return undefined;
-	if (!command.includes("elsewhere")) return undefined;
+	if (!namesElsewhere(command)) return undefined;
+	const read = command.replace(CONTINUED, "");
 	for (const words of elsewhereRunsOf(command)) {
-		const why = whyHere(words, command, where);
+		const why = whyHere(words, read, where);
 		if (why === undefined) continue;
 		const run = words.join(" ");
 		const quoted =
@@ -120,11 +189,10 @@ export function elsewhereHereRefusal(
 	return undefined;
 }
 
-/** The kinds of job a command's `elsewhere run`s name, each once. */
-export function elsewhereKindsOf(command: string): string[] {
-	if (!command.includes("elsewhere")) return [];
-	const kinds = elsewhereRunsOf(command)
-		.map((words) => words[2] ?? "")
-		.filter((kind) => /^\w[\w.-]*$/.test(kind));
-	return [...new Set(kinds)];
+/**
+ * Whether a command could run elsewhere at all, however the name is
+ * quoted or broken over lines: the cheap reading made before any other.
+ */
+export function namesElsewhere(command: string): boolean {
+	return plain(command.replace(CONTINUED, "")).includes("elsewhere");
 }

@@ -57,7 +57,7 @@ import {
 } from "../../lib/internal/priority/call.ts";
 import {
 	elsewhereHereRefusal,
-	elsewhereKindsOf,
+	namesElsewhere,
 } from "../../lib/internal/priority/elsewhere-here.ts";
 import {
 	machineLockDir,
@@ -202,8 +202,11 @@ export function refuseWorldBuildsHere(
 export interface ElsewhereAsked {
 	/** The quest the session's commands are given, if any. */
 	quest(): string | undefined;
-	/** Whether elsewhere places a quest's run of a kind on another machine now. */
-	placedFar(kind: string, quest: string): Promise<boolean>;
+	/**
+	 * Whether elsewhere places a quest's run of a kind on another machine
+	 * now, or nothing when it gave no answer.
+	 */
+	placedFar(kind: string, quest: string): Promise<boolean | undefined>;
 }
 
 /** The session's own quest, and elsewhere as it answers. */
@@ -225,22 +228,41 @@ export function refuseElsewhereHere(
 	pi.on("tool_call", async (event) => {
 		if (!isToolCallEventType("bash", event)) return;
 		const command = event.input.command;
-		if (!BUILDS_SENT_FROM.has(machine)) return;
+		// The cheap readings first: every shell call passes here, and
+		// nearly none names elsewhere.
+		if (!BUILDS_SENT_FROM.has(machine) || !namesElsewhere(command)) return;
 		const quest = asked.quest();
-		// Asked before judging, each kind once, so a run is judged on where
-		// elsewhere places it now. No answer in time reads as here.
-		const far = new Map<string, boolean>();
-		for (const kind of quest ? elsewhereKindsOf(command) : []) {
-			far.set(
-				kind,
-				await asked.placedFar(kind, quest ?? "").catch(() => false),
-			);
-		}
-		const reason = elsewhereHereRefusal(command, {
-			machine,
-			...(quest ? { quest } : {}),
-			placedFar: (kind) => far.get(kind) === true,
+		const where = { machine, ...(quest ? { quest } : {}) };
+		// Judged once as though every kind left, which names the kinds
+		// whose placing decides: a run refused whatever elsewhere says, or
+		// one that needs no answer, asks it nothing.
+		const kinds = new Set<string>();
+		let reason = elsewhereHereRefusal(command, {
+			...where,
+			placedFar: (kind) => {
+				kinds.add(kind);
+				return true;
+			},
 		});
+		if (reason === undefined && quest && kinds.size > 0) {
+			// Asked together, each kind once, so a run is judged on where
+			// elsewhere places it now; no answer is said as none.
+			const far = new Map(
+				await Promise.all(
+					[...kinds].map(
+						async (kind) =>
+							[
+								kind,
+								await asked.placedFar(kind, quest).catch(() => undefined),
+							] as const,
+					),
+				),
+			);
+			reason = elsewhereHereRefusal(command, {
+				...where,
+				placedFar: (kind) => far.get(kind),
+			});
+		}
 		return refusalUnder(
 			GUARDS.elsewhereHere.name,
 			reason ? { block: true, reason } : undefined,

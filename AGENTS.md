@@ -188,9 +188,9 @@ On a machine a person works at, optimus and the Macs, nothing here
 is checked, built or tested (Joel, 4 December): commit, push the
 branch and run `bash scripts/lent-check.sh`, which has a cloud room
 run the merge gate on that commit and says what it found. The
-commands above are for a session on a cloud room, and so is `--here`
-below: on optimus an `elsewhere run` that would run there, told
-`--here`, on no quest or placed there, is refused before it starts.
+commands above are for a session on a cloud room. On optimus an
+`elsewhere run` that would run there, told `--here`, on no quest or
+placed there, is refused before it starts.
 
 On optimus, from the checkout's top, a typecheck or tests on paths
 as you go may still go far through `elsewhere run harness-check --
@@ -200,7 +200,7 @@ as tight as optimus's. One placed far that can't be sent is refused,
 not run here: try again on exit 69 or 75. Only tracked, unhidden
 files travel, so check `git status` first. Whatever reads git or
 `.pi`, and the tests that skip on the Mac for being Linux-only or
-wanting a tool it lacks, run on a cloud room, where `--here` is for.
+wanting a tool it lacks, run on a cloud room.
 [`docs/testing.md`](./docs/testing.md#sending-a-check-elsewhere) says
 what travels.
 

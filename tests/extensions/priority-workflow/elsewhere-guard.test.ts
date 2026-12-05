@@ -1,8 +1,8 @@
 /**
  * The priority workflow's guard on an `elsewhere run` that would run on
  * the person's own machine: refused every time, naming a room, asked of
- * elsewhere once a kind before it is judged, left alone on any other
- * machine, and waved through when the person turns it off.
+ * elsewhere once a kind and only where its answer decides, left alone
+ * on any other machine, and waved through when the person turns it off.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -20,15 +20,24 @@ import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 type Verdict = { block?: boolean; reason?: string } | undefined;
 type Handler = (event: unknown, ctx: { cwd: string }) => Promise<Verdict>;
 
-/** A session on `quest`, or on none, with elsewhere placing every kind `far`. */
-function asking(far: boolean | "fails", quest: string | null = "QEST-1") {
+type Placing = boolean | "fails" | "silent";
+
+/**
+ * A session on `quest`, or on none, with elsewhere placing every kind
+ * `far`, or each kind as `far` names it.
+ */
+function asking(
+	far: Placing | Record<string, Placing>,
+	quest: string | null = "QEST-1",
+) {
 	const asked: string[] = [];
 	const answers: ElsewhereAsked = {
 		quest: () => quest ?? undefined,
 		placedFar: async (kind, of) => {
 			asked.push(`${kind} for ${of}`);
-			if (far === "fails") throw new Error("elsewhere gave no answer");
-			return far;
+			const says = typeof far === "object" ? far[kind] : far;
+			if (says === "fails") throw new Error("elsewhere gave no answer");
+			return says === "silent" ? undefined : says;
 		},
 	};
 	return { asked, answers };
@@ -80,11 +89,63 @@ describe("an elsewhere run on the person's machine", () => {
 		).toBeUndefined();
 	});
 
-	it("is refused when elsewhere gives no answer, as placed here", async () => {
-		const verdict = await guard("optimus", asking("fails").answers)(RUN, HERE);
+	it("is refused when elsewhere gives no answer, said as none", async () => {
+		for (const none of ["fails", "silent"] as const) {
+			const verdict = await guard("optimus", asking(none).answers)(RUN, HERE);
 
-		expect(verdict).toMatchObject({ block: true });
-		expect(verdict?.reason).toContain("mycelium places a harness-check job");
+			expect(verdict, none).toMatchObject({ block: true });
+			expect(verdict?.reason, none).toContain(
+				"elsewhere didn't say where it places a harness-check job",
+			);
+		}
+	});
+
+	it("judges each run by its own kind's placing, asking each kind once", async () => {
+		const { asked, answers } = asking({
+			"harness-check": true,
+			"model-check": false,
+		});
+		const handler = guard("optimus", answers);
+
+		const verdict = await handler(
+			bash(
+				"elsewhere run harness-check -- pnpm typecheck && elsewhere run model-check -- tla-rs Spec.tla; elsewhere run harness-check -- pnpm lint",
+			),
+			HERE,
+		);
+
+		expect(verdict?.reason).toContain(
+			"mycelium places a model-check job here now",
+		);
+		expect(verdict?.reason).toContain("`elsewhere run model-check -- tla-rs");
+		expect(asked.sort()).toEqual([
+			"harness-check for QEST-1",
+			"model-check for QEST-1",
+		]);
+		expect(
+			await guard("optimus", asking({ "harness-check": true }).answers)(
+				RUN,
+				HERE,
+			),
+			"a run of the kind placed far goes ahead",
+		).toBeUndefined();
+	});
+
+	it("asks elsewhere nothing for a run its answer can't change", async () => {
+		for (const [command, refused] of [
+			["elsewhere run harness-check --here -- pnpm typecheck", true],
+			["elsewhere run harness-check --there -- pnpm typecheck", false],
+			["elsewhere run harness-check", false],
+			["elsewhere where harness-check", false],
+			["PI_QUEST= elsewhere run harness-check -- pnpm typecheck", true],
+		] as const) {
+			const { asked, answers } = asking(false);
+
+			const verdict = await guard("optimus", answers)(bash(command), HERE);
+
+			expect(verdict?.block === true, command).toBe(refused);
+			expect(asked, command).toEqual([]);
+		}
 	});
 
 	it("is refused on no quest, asking elsewhere nothing", async () => {
