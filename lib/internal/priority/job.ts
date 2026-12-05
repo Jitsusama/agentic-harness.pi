@@ -40,6 +40,13 @@ export interface Job {
 	 */
 	readonly dueToStart?: number;
 	/**
+	 * The cores its command said its heavy step will use, through
+	 * `PI_HEAVY_CORES` (cores-said.ts); none for a command that said
+	 * none. It changes nothing about its turn: the record sums it for a
+	 * reader packing machines ({@link coresOf}).
+	 */
+	readonly cores?: number;
+	/**
 	 * Where it stood when a keep first found it past {@link dueToStart}
 	 * with no turn yet, noted once, as its waiter was told (late.ts).
 	 */
@@ -371,4 +378,20 @@ export type WaitReason =
 export interface RoomLeft {
 	readonly vms: number;
 	readonly builds: number;
+}
+
+/**
+ * The cores `job` said, as a machine of `cores` reads them: its own
+ * {@link Job.cores} where that is a whole number from 1 to the
+ * machine's, and nothing otherwise, since a job file is any harness's
+ * to write and more than the machine has is no count a run uses here.
+ */
+export function coresOf(job: Job, cores: number): number | undefined {
+	const said = job.cores;
+	return typeof said === "number" &&
+		Number.isInteger(said) &&
+		said >= 1 &&
+		said <= cores
+		? said
+		: undefined;
 }

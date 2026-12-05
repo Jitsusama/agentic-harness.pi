@@ -7,7 +7,7 @@
 
 import { NOBODY } from "./awaited.ts";
 import type { Processes } from "./folder.ts";
-import type { Late } from "./job.ts";
+import { coresOf, type Late } from "./job.ts";
 import { workNameIn } from "./name.ts";
 import { type Outcome, ranSAfter } from "./outcome.ts";
 import { type PushClass, pushClassOfJob } from "./push-class.ts";
@@ -44,6 +44,14 @@ import type { Reading } from "./room.ts";
 export interface InHand {
 	readonly running: Readonly<Partial<Record<Kind, number>>>;
 	readonly waiting: number;
+	/**
+	 * The cores the runs counted in `running` said they use
+	 * (cores-said.ts), summed, and how many of them said none: a sum of
+	 * what some said is not the machine's whole use while others say
+	 * nothing, so a reader takes `said` as all of it only where `unsaid`
+	 * is 0.
+	 */
+	readonly cores: { readonly said: number; readonly unsaid: number };
 }
 
 /**
@@ -97,6 +105,8 @@ export interface QueueRecord {
 		readonly owner: Job["owner"];
 		readonly what: string;
 		readonly memoryGib: number;
+		/** The cores it said its heavy step uses, where it said (cores-said.ts). */
+		readonly cores?: number;
 		/**
 		 * The class World's push gate ranks it by, which it waits by among
 		 * the walks, 0 first: its own, or 2 for one that carries none. Only
@@ -172,10 +182,19 @@ export function shapeOf(record: QueueRecord | undefined): string {
 	return JSON.stringify({ ...record, at: "", heartbeat: 0, machine });
 }
 
-/** {@link InHand} of `jobs`, of which `waiting` wait in order. */
-function inHand(jobs: readonly Job[], waiting: readonly Job[]): InHand {
+/**
+ * {@link InHand} of `jobs`, of which `waiting` wait in order, on a
+ * machine of `cores`.
+ */
+function inHand(
+	jobs: readonly Job[],
+	waiting: readonly Job[],
+	cores: number,
+): InHand {
 	const running: Partial<Record<Kind, number>> = {};
 	let planning = 0;
+	let said = 0;
+	let unsaid = 0;
 	// A run sent whole elsewhere waits its turn like any other, and
 	// carries nothing here once it has it, so it is in neither count.
 	const here = (job: Job) => !job.sent && !job.answered;
@@ -184,9 +203,16 @@ function inHand(jobs: readonly Job[], waiting: readonly Job[]): InHand {
 			if (job.planning) planning += 1;
 		} else {
 			running[job.kind] = (running[job.kind] ?? 0) + 1;
+			const its = coresOf(job, cores);
+			said += its ?? 0;
+			unsaid += its === undefined ? 1 : 0;
 		}
 	}
-	return { running, waiting: waiting.filter(here).length + planning };
+	return {
+		running,
+		waiting: waiting.filter(here).length + planning,
+		cores: { said, unsaid },
+	};
 }
 
 /**
@@ -238,7 +264,10 @@ export function queueRecord(
 			...(reading.offload ? { offload: reading.offload } : {}),
 			...(reading.uplink ? { uplink: reading.uplink } : {}),
 		},
-		room: { ...roomLeft(jobs, reading, now, rules), ...inHand(jobs, waiting) },
+		room: {
+			...roomLeft(jobs, reading, now, rules),
+			...inHand(jobs, waiting, reading.cores),
+		},
 		quiet: reading.onCall === true ? { call: true } : null,
 		...(reading.walksOutside !== undefined && reading.walksOutside > 0
 			? { walksOutside: reading.walksOutside }
@@ -258,6 +287,7 @@ export function queueRecord(
 					? workNameIn(processes.commandsIn?.(slice) ?? [])
 					: undefined) ?? workNameIn([job.what]);
 			const lastRanS = ranSAfter(job.what, outcomes);
+			const cores = coresOf(job, reading.cores);
 			const waitingOn =
 				job.started === undefined ? reasons.get(job.id) : undefined;
 			return {
@@ -268,6 +298,7 @@ export function queueRecord(
 				owner: job.owner,
 				what: job.what,
 				memoryGib: needsGibOf(job),
+				...(cores !== undefined ? { cores } : {}),
 				...(job.kind === "world-walk"
 					? { pushClass: pushClassOfJob(job) }
 					: {}),
