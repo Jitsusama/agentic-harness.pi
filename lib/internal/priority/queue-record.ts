@@ -30,6 +30,7 @@ import {
 	waitsWithRoom,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+import type { TurnedAway } from "./turned-away.ts";
 
 /**
  * The heavy runs a machine has in hand: how many run on it now, by
@@ -55,6 +56,13 @@ export interface InHand {
 	 * build here, which `running` leaves out too.
 	 */
 	readonly runningCores: { readonly said: number; readonly unsaid: number };
+	/**
+	 * The runs turned away of late for want of cores, and the cores they
+	 * asked, summed (turned-away.ts): what the machine was asked to carry
+	 * and did not, which no count of what it carries says. Left out while
+	 * there is none.
+	 */
+	readonly turnedAway?: { readonly runs: number; readonly cores: number };
 }
 
 /**
@@ -100,6 +108,11 @@ export interface QueueRecord {
 	 * here, when only light work starts; null otherwise.
 	 */
 	readonly quiet: { readonly call: true } | null;
+	/**
+	 * The runs turned away of late, oldest first, none of them ever
+	 * started (turned-away.ts); left out while there is none.
+	 */
+	readonly turnedAway?: readonly TurnedAway[];
 	readonly jobs: readonly {
 		readonly id: string;
 		readonly class: Class;
@@ -187,12 +200,13 @@ export function shapeOf(record: QueueRecord | undefined): string {
 
 /**
  * {@link InHand} of `jobs`, of which `waiting` wait in order, on a
- * machine of `cores`.
+ * machine of `cores` that turned `turnedAway` away of late.
  */
 function inHand(
 	jobs: readonly Job[],
 	waiting: readonly Job[],
 	cores: number,
+	turnedAway: readonly TurnedAway[],
 ): InHand {
 	const running: Partial<Record<Kind, number>> = {};
 	let planning = 0;
@@ -215,6 +229,14 @@ function inHand(
 		running,
 		waiting: waiting.filter(here).length + planning,
 		runningCores: { said, unsaid },
+		...(turnedAway.length > 0
+			? {
+					turnedAway: {
+						runs: turnedAway.length,
+						cores: turnedAway.reduce((sum, run) => sum + run.cores, 0),
+					},
+				}
+			: {}),
 	};
 }
 
@@ -242,6 +264,7 @@ export function queueRecord(
 	awaited: ReadonlySet<string> = NOBODY,
 	first: ReadonlySet<string> = NOBODY,
 	outcomes: readonly Outcome[] = [],
+	turnedAway: readonly TurnedAway[] = [],
 ): QueueRecord {
 	const at = new Date(now).toISOString();
 	const day = at.slice(0, 10);
@@ -269,9 +292,10 @@ export function queueRecord(
 		},
 		room: {
 			...roomLeft(jobs, reading, now, rules),
-			...inHand(jobs, waiting, reading.cores),
+			...inHand(jobs, waiting, reading.cores, turnedAway),
 		},
 		quiet: reading.onCall === true ? { call: true } : null,
+		...(turnedAway.length > 0 ? { turnedAway } : {}),
 		...(reading.walksOutside !== undefined && reading.walksOutside > 0
 			? { walksOutside: reading.walksOutside }
 			: {}),

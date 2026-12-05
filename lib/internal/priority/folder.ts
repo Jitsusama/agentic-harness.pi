@@ -35,6 +35,7 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -89,6 +90,7 @@ import {
 import { type QueueRecord, queueRecord, shapeOf } from "./queue-record.ts";
 import { type CopyFault, recordCopyAt } from "./record-copy.ts";
 import { type BuildSeen, isVmCommand, type Reading } from "./room.ts";
+import { turnedAwayIn } from "./turned-away.ts";
 
 export type { QueueRecord } from "./queue-record.ts";
 
@@ -609,14 +611,7 @@ export function queueFolder(
 			replace(path(job.id, "job"), `${JSON.stringify(asked)}\n`);
 		},
 
-		hasTurn(id) {
-			try {
-				statSync(path(id, "turn"));
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		hasTurn: (id) => existsSync(path(id, "turn")),
 
 		hasJobs() {
 			return names(dir).some((name) => name.endsWith(".job"));
@@ -742,6 +737,7 @@ export function queueFolder(
 					awaited,
 					first,
 					recorded(),
+					turnedAwayIn(dir, now),
 				);
 				// One with no heartbeat isn't a record this wrote, so it's due.
 				const due =

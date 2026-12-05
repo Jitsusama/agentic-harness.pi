@@ -23,13 +23,13 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, loadavg } from "node:os";
 import { hosted, sessionCell } from "../../core/session/index.ts";
 import { offeredShellEnvironment } from "../shell/environment.ts";
 import { coresSaidOf } from "./cores-said.ts";
 import { DUE_TO_START_VARIABLE, dueToStartOf } from "./due-to-start.ts";
 import { FETCHED_FOLDER, readsMain, worldGit } from "./fetched.ts";
-import { type QueueFolder, UNKEPT_MS } from "./folder.ts";
+import { type QueueFolder, readQueue, UNKEPT_MS } from "./folder.ts";
 import { planFor, planLines } from "./plan.ts";
 import { PUSH_CLASS_VARIABLE, pushClassOf } from "./push-class.ts";
 import { placePushHooks, pushesLine } from "./pushes.ts";
@@ -47,6 +47,13 @@ import {
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
 import { inSharedSlice, SYSTEM_ENVIRONMENT } from "./shared-slice.ts";
+import {
+	asksToBeTurnedAway,
+	fullFor,
+	keepTurnedAway,
+	turnedAwayCommand,
+	turnedAwayLine,
+} from "./turned-away.ts";
 
 /** What a session's queue is kept with, set while the session runs. */
 export interface Queueing {
@@ -60,6 +67,12 @@ export interface Queueing {
 	readonly room: () => Reading | undefined;
 	readonly cgroupFor: (job: Job) => string | undefined;
 	readonly now?: () => number;
+	/**
+	 * The machine's load over the last minute, which a run that asks to
+	 * be turned away is weighed by (turned-away.ts); the machine's own
+	 * where left out.
+	 */
+	readonly load1?: () => number;
 	/**
 	 * Whether a command run from a folder, for the quest its session has
 	 * loaded, sends its whole run to another machine (send.ts's
@@ -281,6 +294,8 @@ export function queuedCommand(
 			offered[DUE_TO_START_VARIABLE] ?? process.env[DUE_TO_START_VARIABLE],
 		),
 	};
+	const away = turnedAway(queueing, command, where, job, now);
+	if (away !== undefined) return away;
 	try {
 		queueing.folder.ask(job);
 		const reading = queueing.room();
@@ -309,6 +324,52 @@ export function queuedCommand(
 				)
 			: wrap(command);
 	return `${before}${run}`;
+}
+
+/**
+ * What the shell runs in place of `command` where it asked to be
+ * turned away and the machine's cores are taken (turned-away.ts): a
+ * line saying so and the ending a sender reads as "try elsewhere",
+ * with `job` never asked for. Nothing where it waits as any run does,
+ * as when it didn't ask, said no cores, fits, or can't be kept as
+ * turned away for the record to list.
+ */
+function turnedAway(
+	queueing: Queueing,
+	command: string,
+	where: Parameters<typeof asksToBeTurnedAway>[1],
+	job: Job,
+	now: number,
+): string | undefined {
+	if (job.cores === undefined || !asksToBeTurnedAway(command, where)) {
+		return undefined;
+	}
+	const { dir } = queueing.folder;
+	const load1 = queueing.load1?.() ?? loadavg()[0] ?? 0;
+	const full = fullFor(job.cores, readQueue(dir, now), load1);
+	if (full === undefined) return undefined;
+	const turned = {
+		id: job.id,
+		what: job.what,
+		cores: job.cores,
+		inHand: full.inHand,
+		load: full.load,
+		session: job.owner.session,
+		at: job.since,
+	};
+	try {
+		keepTurnedAway(dir, turned);
+	} catch {
+		return undefined;
+	}
+	try {
+		// Kept at once where the room is in hand, so the record says it now.
+		const reading = queueing.room();
+		if (reading) queueing.folder.keep(reading, now, queueing.cgroupFor);
+	} catch {
+		// The next keep lists it.
+	}
+	return turnedAwayCommand(turnedAwayLine(turned, full.machine));
 }
 
 /**
