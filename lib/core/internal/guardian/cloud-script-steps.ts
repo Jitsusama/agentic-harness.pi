@@ -27,6 +27,13 @@ export interface ScriptRun {
 	readonly folder: string;
 	/** The words it is run with, after its path, their quotes gone. */
 	readonly args: readonly string[];
+	/**
+	 * Set where the path is written from the root or the home folder,
+	 * so one file wherever it is run from, and `folder` is where a
+	 * text first ran it as it stands ({@link placedAtFirst}): what it
+	 * runs is looked for beside that folder alone.
+	 */
+	readonly once?: true;
 }
 
 export const SHELLS = new Set([
@@ -245,18 +252,24 @@ function stood(at: string): Stood {
  * takes its place or its share of the budget. It is paid for by
  * nothing, so it does no more than the text is long: a `cd` by names
  * followed before is followed by those names alone, a path is placed
- * under a folder once as it is written, one from the root once
- * wherever it is run from, and {@link MOST_PLACED} placings are
- * made, which is more than are ever looked for.
+ * under a folder once as it is written, one written from the root
+ * once in each reading wherever it is run from, and
+ * {@link MOST_PLACED} placings are made, which is more than are ever
+ * looked for. Such a path is marked `once` in the folder it is first
+ * placed in: main read it there alone, and by one reading, which
+ * may be the later one here, so another reading's folder for it is
+ * left unmarked and followed too.
  */
 export function placedAtFirst(steps: Steps, folder: string): ScriptRun[] {
 	const found = new Map<string, ScriptRun>();
 	const known = new Map<string, Stood>();
 	const start = standing(folder, known);
-	const wholes = new Set<string>();
+	// The folder each path written from the root was first placed in.
+	const firsts = new Map<string, string>();
 	let left = MOST_PLACED;
 	for (const reading of steps) {
 		let now: Stood | undefined = start;
+		const wholes = new Set<string>();
 		for (const step of reading) {
 			if (!("run" in step)) {
 				now = led(now, step.to, known);
@@ -276,8 +289,11 @@ export function placedAtFirst(steps: Steps, folder: string): ScriptRun[] {
 				// What a file runs is beside the folder it is run from, and
 				// a shell's reading of it is another than a program's.
 				const key = `${place.at}\0${path}\0${run.kind}`;
-				if (path.length <= LONGEST_PATH)
-					found.set(key, { ...run, path, folder: place.at });
+				if (path.length > LONGEST_PATH) continue;
+				const first = whole ? (firsts.get(as) ?? place.at) : undefined;
+				if (first !== undefined) firsts.set(as, first);
+				const placed = { ...run, path, folder: place.at };
+				found.set(key, first === place.at ? { ...placed, once: true } : placed);
 			}
 		}
 	}
@@ -389,7 +405,7 @@ function under(folder: string, path: string): string {
 }
 
 /** A path found from the root or the home folder, wherever it is named. */
-export const ROOTED = /^([/~]|\$HOME\b|\$\{HOME\})/;
+const ROOTED = /^([/~]|\$HOME\b|\$\{HOME\})/;
 
 /** `path` as it is written under a folder: past a leading `$PWD` and `./`. */
 function written(path: string): string {

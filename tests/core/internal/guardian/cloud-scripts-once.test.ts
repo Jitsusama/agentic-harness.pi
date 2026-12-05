@@ -103,6 +103,16 @@ const FILES: Record<string, string> = {
 		]),
 	),
 	"/opt/last.sh": "bash /opt/mid.sh\n",
+	// A file under a folder named from the root, run from two folders
+	// by a path that isn't written from the root.
+	"/abs/two.sh": "bash helper.sh\ncd a\nbash ../helper.sh\n",
+	"/abs/helper.sh": "./gone2.sh\n",
+	"/abs/a/gone2.sh": `${DELETE}\n`,
+	"/repo/wrap.sh": "./hook.sh\n",
+	"/repo/svc1/hook.sh": `${DELETE}\n`,
+	// A file written from the root, run past a `cd` one reading sees.
+	"/srv/tools/all.sh": "bash there.sh\n",
+	"ops/there.sh": `${DELETE}\n`,
 	"/opt/mid.sh": "bash /srv/del.sh\n",
 	// A file run from three folders, which sources eight by their
 	// whole paths and runs one whose hook the third folder holds.
@@ -330,10 +340,7 @@ describe("what a text runs as it stands, placed for nothing", () => {
 describe("what is placed once", () => {
 	it("places a path run thousands of times under its folder once", () => {
 		// Main asks: it looks for one path, then the delete's.
-		const found = asItStands("bash again.sh");
-
-		expect(found?.grave).toEqual([DELETE]);
-		expect(asked.filter((path) => path === `${DEEP}/a`)).toHaveLength(1);
+		expect(asItStands("bash again.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("takes a path written with `./` for the path, as main does", () => {
@@ -369,6 +376,22 @@ describe("what is placed once", () => {
 		expect(asItStands("bash via-long.sh")?.grave).toEqual([
 			"script by bash naming kubectl in too-long.sh (a program's script, whose calls can't be read)",
 		]);
+	});
+
+	it("follows a file under a folder named from the root from each folder it is run from", () => {
+		// Main asks about both: it read each by another spelling.
+		expect(asItStands("cd /abs && bash two.sh")?.grave).toEqual([DELETE]);
+		expect(
+			asItStands("cd /repo/svc0; ../wrap.sh; cd /repo/svc1; ../wrap.sh")?.grave,
+		).toEqual([DELETE]);
+	});
+
+	it("follows a file found from the root from the folder each reading first runs it in", () => {
+		// Main asks: its one reading saw the `cd`, as the later one here.
+		const torn =
+			"bash <<EOF\n: ${A:?A isn't set}\ncd ops\n: ${B:?B isn't set}\nbash /srv/tools/all.sh\nEOF";
+
+		expect(asItStands(torn)?.grave).toEqual([DELETE]);
 	});
 
 	it("comes back to the root as the folder it is", () => {

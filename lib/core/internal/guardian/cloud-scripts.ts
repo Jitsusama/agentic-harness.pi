@@ -41,7 +41,6 @@ import { leftUnread, sourcedBy } from "./cloud-script-runs.ts";
 import {
 	placed,
 	placedAtFirst,
-	ROOTED,
 	runKey,
 	type ScriptRun,
 	SHELLS,
@@ -138,10 +137,11 @@ interface ScriptsStanding {
  * no word it is run with filled in, found where `runsOf` places a
  * text's runs. A shell's file come to again from another folder is
  * fetched once and followed from that one too, as far as
- * {@link MOST_ELSEWHERE} times, where it isn't found from the root
+ * {@link MOST_ELSEWHERE} times, where it isn't written from the root
  * or the home folder: main read such a path once, so what it runs is
- * looked for beside its first folder alone, and no file main never
- * looked for takes a place from one it read. A file fetched for
+ * looked for beside its first folder alone (`once`), and no file main
+ * never looked for takes a place from one it read. A path written
+ * under a folder is another file in each, whatever folder that is. A file fetched for
  * another program that a shell runs after is followed as a shell's
  * too. A file that can't be fetched spends
  * none of the files read. Another program's file, and a shell's too long to read
@@ -198,9 +198,10 @@ function scriptsStanding(
 			}
 			if (found.texts.has(run.path)) {
 				// Fetched before: what it runs is beside this folder now.
-				// Main read a path from the root once, from its first folder.
+				// Main read a path written from the root once, from its
+				// first folder.
 				const known = followed.get(run.path);
-				if (known === undefined || ROOTED.test(run.path)) continue;
+				if (known === undefined || run.once === true) continue;
 				if (elsewhere >= MOST_ELSEWHERE) continue;
 				elsewhere += 1;
 				const here = withinBudget(() => runsOf(known.text, run.folder));
