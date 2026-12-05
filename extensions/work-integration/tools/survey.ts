@@ -4,6 +4,8 @@
  * by the other with every branch kept.
  */
 
+import { existsSync } from "node:fs";
+import { join, sep } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -166,13 +168,20 @@ async function treesLeftBehind(
 		...claims.paths,
 		...(claims.untilSpent ?? []),
 	].map(resolved);
+	// A claim or a record may name a folder that holds its checkout
+	// rather than the checkout: a World tree is cut as a folder with its
+	// checkout in `src/`, a quest lists the folder, and git lists only
+	// the checkout. Compared path for path, three live quests' trees read
+	// as nobody's and a reclaim took them on 4 December.
+	const within = checkoutsWithin(remembered);
 	// The checkout and every held tree are kept whatever they hold, so
 	// git is asked nothing more of them than where they are.
 	const keeping = new Set([resolved(mainPath), ...remembered]);
+	const kept = (path: string): boolean => keeping.has(path) || within(path);
 
 	const worktrees = (
 		await history.worktrees(mainPath, trunk, {
-			kept: (path) => keeping.has(resolved(path)),
+			kept: (path) => kept(resolved(path)),
 			statusExec: spawnExec({
 				...(signal ? { signal } : {}),
 				timeoutMs: TIDY_STATUS_MS,
@@ -197,7 +206,10 @@ async function treesLeftBehind(
 		// never runs, which is a whole feature that reads as implemented
 		// and does nothing. A claim is added back afterwards, since a
 		// quest saying it wants a tree outranks a record saying nothing.
-		remembered,
+		remembered: [
+			...remembered,
+			...worktrees.map((tree) => tree.path).filter(within),
+		],
 		unattributed: [...unattributed].map(resolved),
 	});
 	return {
@@ -223,6 +235,20 @@ async function treesLeftBehind(
 			),
 		)),
 	};
+}
+
+/**
+ * Whether a path lies inside one of `held` that is a folder holding
+ * checkouts rather than a checkout itself, so whoever holds the folder
+ * holds the checkout git names inside it. A held checkout holds only
+ * itself: a worktree somebody cut in a folder under it is a tree of its
+ * own, which its own holder answers for.
+ */
+function checkoutsWithin(held: readonly string[]): (path: string) => boolean {
+	const folders = held
+		.filter((path) => !existsSync(join(path, ".git")))
+		.map((path) => `${path}${sep}`);
+	return (path) => folders.some((folder) => path.startsWith(folder));
 }
 
 /** The trees left behind beside a checkout, and those nothing can use. */

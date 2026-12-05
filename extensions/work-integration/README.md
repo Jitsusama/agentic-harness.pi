@@ -296,6 +296,15 @@ contains it. It keeps no record of such a tree, and `release`
 refuses it with `quest tree-release` as the way back: one owner,
 one removal path.
 
+A claim may name a folder that holds its checkout rather than the
+checkout: a World tree is cut as a folder with its checkout in
+`src/`, the quest lists the folder, and git lists the checkout. So
+`tidy` and `reclaim` keep every worktree inside a claimed or recorded
+folder that is no checkout itself. On 4 December they compared path
+for path, and a reclaim took three live quests' World trees, clean
+and pushed, leaving their sessions in empty folders. A claimed
+checkout holds only itself, never a worktree cut under it.
+
 A tree standing where the broker cuts them that git won't read
 is stranded: one cut from a clone the fence doesn't guard, or
 whose git folder is gone. No checkout's git lists one cut from

@@ -271,6 +271,40 @@ describe("reclaim", () => {
 		},
 	);
 
+	it("keeps the checkout inside a folder a quest claims, saying something holds it", async () => {
+		// A World tree is a folder holding its checkout in `src/`: a quest
+		// lists the folder, and git lists the checkout. On 4 December a
+		// reclaim took three live quests' trees so, clean and pushed, and
+		// left their sessions standing in empty folders.
+		const folder = join(scratchDir(), "quest-tree");
+		const inside = join(folder, "src");
+		mkdirSync(folder);
+		await git(checkout(), "worktree", "add", "-q", "-b", "quest-tree", inside);
+		claim(folder);
+
+		const tidy = await work({ action: "tidy", tree: checkout() });
+		const reclaim = await work({ action: "reclaim", tree: checkout() });
+
+		expect(tidy.text).toContain(
+			`${displayPath(inside)}: something still holds it`,
+		);
+		expect(reclaim.details).toEqual({ ok: true, reclaimed: 0, setAside: 0 });
+		expect(existsSync(inside), "it stays where it was").toBe(true);
+	});
+
+	it("takes back a tree inside a claimed checkout, which is a tree of its own", async () => {
+		// A claim on a checkout holds that checkout, not every worktree
+		// somebody cut in a folder under it.
+		const nested = join(checkout(), ".worktrees", "spare");
+		await git(checkout(), "worktree", "add", "-q", "-b", "spare", nested);
+		claim(checkout());
+
+		const reclaim = await work({ action: "reclaim", tree: checkout() });
+
+		expect(reclaim.details).toEqual({ ok: true, reclaimed: 1, setAside: 0 });
+		expect(existsSync(nested), "the tree is gone").toBe(false);
+	});
+
 	it("takes back a tree nothing holds and keeps its branch", async () => {
 		const spare = await spareTree();
 		const named = displayPath(checkout());
