@@ -30,10 +30,17 @@ import {
 	isHttpieRead,
 	isWgetRead,
 } from "./cloud-http.ts";
+import {
+	isKubeGrave,
+	KUBE_BARE,
+	kubeHidden,
+	kubeResource,
+} from "./cloud-kubectl.ts";
 import { readAsBash } from "./cloud-read-budget.ts";
 import {
 	callReadings,
 	lengthOf,
+	mainReadings,
 	positionals,
 	programName,
 	type ReadBudget,
@@ -68,6 +75,11 @@ export interface CloudJudgement {
 	 * stranger's (`cloud-shell.ts`); a session's guard gives none.
 	 */
 	readonly budget?: ReadBudget;
+	/**
+	 * Read as main reads a command and no further ({@link mainReadings}),
+	 * with no variable followed: for a file whose fuller reading ran out.
+	 */
+	readonly asMain?: boolean;
 }
 
 /**
@@ -193,11 +205,7 @@ const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
 	),
 	gsutil: new Set(["-m", "-q", "-D", "-DD", "-d"]),
 	bq: new Set(["-q", "--quiet", "--headless", "--sync", "--nosync"]),
-	kubectl: new Set(
-		"--insecure-skip-tls-verify --warnings-as-errors -A --all-namespaces -w --watch -i -t -it".split(
-			" ",
-		),
-	),
+	kubectl: KUBE_BARE,
 	helm: new Set(["--debug", "-A", "--all-namespaces"]),
 	docker: new Set(["-q", "--quiet", "-a", "--all", "--push", "--load"]),
 	podman: new Set(["-q", "--quiet", "-a", "--all"]),
@@ -285,7 +293,7 @@ export function judgeProductionCloud(
 	beside: readonly string[] = [],
 ): ProductionFindings | null {
 	if (judgement.projects.length === 0) return null;
-	const calls = cloudCalls(command, judgement.budget);
+	const calls = cloudCalls(command, judgement.budget, judgement.asMain);
 	if (calls.length === 0) return null;
 	const named = [
 		...new Set([...beside, ...namedProjects(command, judgement.projects)]),
@@ -395,12 +403,19 @@ interface CloudCall {
  * that call's words, as `$KUBECTL delete ns x` does, and a command
  * that uses one set more than once is read once for each.
  */
-function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
-	const { asEver, asMain, asBash } = callReadings(command, budget);
+function cloudCalls(
+	command: string,
+	budget?: ReadBudget,
+	mains = false,
+): CloudCall[] {
+	const [own = [], ...ownAsBash] = mains ? mainReadings(command, budget) : [];
+	const { asEver, asMain, asBash } = mains
+		? { asEver: [own], asMain: undefined, asBash: ownAsBash }
+		: callReadings(command, budget);
 	const ever = asMain === undefined ? asEver : [...asEver, asMain];
-	const calls = ever.flatMap((reading) => callsIn(reading, budget));
+	const calls = ever.flatMap((reading) => callsIn(reading, budget, !mains));
 	const more = readAsBash(budget, (sum) =>
-		asBash.map((reading) => callsIn(reading, sum)),
+		asBash.map((reading) => callsIn(reading, sum, !mains)),
 	);
 	if (!more) return calls;
 	// Each as often as bash runs it in any one of them: one the
@@ -426,16 +441,20 @@ function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 
 /**
  * The cloud calls among one reading's commands, paid from `budget`.
- * What a variable holds is held for one reading of the command.
+ * What a variable holds is held for one reading of the command, where
+ * `holds` says one is followed: main followed none, and paid for none.
  */
 function callsIn(
 	reading: readonly ShellCommand[],
 	budget: ReadBudget | undefined,
+	holds: boolean,
 ): CloudCall[] {
 	const held: HeldCalls = new Map();
+	const each = (words: readonly ShellWord[]) =>
+		holds ? withHeldPrograms(words, held, CLOUD_PROGRAMS, budget) : [words];
 	return reading.flatMap((found) =>
-		withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
-			(words) => callsAmong(words, found.piped, budget),
+		each(found.words).flatMap((words) =>
+			callsAmong(words, found.piped, budget),
 		),
 	);
 }
@@ -632,113 +651,6 @@ function isGcloudGrave(
 		words.some((w) => /^--delete-unmatched-destination-objects\b/.test(w)) ||
 		words.some((w) => /^--allow-unauthenticated\b/.test(w)) ||
 		words.some((w) => /ssh-keys|block-project-ssh-keys|enable-oslogin/.test(w))
-	);
-}
-
-/**
- * A kubectl resource word as its types read: in lower case, since
- * kubectl takes `ClusterRoleBinding` for `clusterrolebindings`, and
- * with no API group after a dot, as in
- * `clusterrolebindings.rbac.authorization.k8s.io`. Each part's group
- * is found from its end, so a long word is read once.
- */
-function kubeResource(word: string): string {
-	const cut = (part: string) => {
-		let run = part.length;
-		while (run > 0 && /[a-z0-9.-]/.test(part[run - 1] ?? "")) run--;
-		const dot = part.indexOf(".", run);
-		return dot < 0 ? part : part.slice(0, dot);
-	};
-	return word
-		.toLowerCase()
-		.split(/(?=[,/])/)
-		.map(cut)
-		.join("");
-}
-
-/** kubectl's commonest flags that hold the next word, so it is no verb or kind. */
-const KUBE_HOLDS = new Set(
-	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename -k --kustomize --from-file --patch-file -c --container -p --patch --type --tail --since --replicas --timeout --for --image --field-selector --field-manager".split(
-		" ",
-	),
-);
-
-/**
- * The words a kubectl flag that may stand alone was read as holding,
- * before the verb as read and after it, up to `--`: any of them may
- * be the call's own word, which that reading hid. One pass.
- */
-function kubeHidden(words: readonly string[]): {
-	before: string[];
-	after: string[];
-} {
-	const bare = BARE_FLAGS.kubectl;
-	const hidden = { before: [] as string[], after: [] as string[] };
-	let side = hidden.before;
-	for (let i = 0; i < words.length && words[i] !== "--"; i++) {
-		const word = words[i] ?? "";
-		const flag = words[i - 1] ?? "";
-		if (word.startsWith("-")) continue;
-		if (!flag.startsWith("-") || flag.includes("=") || bare?.has(flag))
-			side = hidden.after;
-		else if (!KUBE_HOLDS.has(flag)) side.push(word);
-	}
-	return hidden;
-}
-
-/** A kubectl kind whose change is grave: a role, a binding, a service account or a secret. */
-const KUBE_GRAVE_KIND =
-	/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/;
-
-const isKubeGraveKind = (word: string) =>
-	KUBE_GRAVE_KIND.test(kubeResource(word));
-
-/** A kubectl verb that is grave with the word after it: `auth reconcile`, `create token`. */
-const KUBE_GRAVE_SECOND: Readonly<Record<string, string>> = {
-	auth: "reconcile",
-	create: "token",
-};
-
-/** Whether a kubectl verb, and the word after it, are grave by themselves. */
-function isKubeVerbGrave(verb: string, second: string | undefined): boolean {
-	if (/^(delete|drain)$/.test(verb)) return true;
-	if (verb === "certificate") return second !== "deny";
-	return second !== undefined && KUBE_GRAVE_SECOND[verb] === second;
-}
-
-/**
- * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
- * a certificate's approval, a service account's token, or a change to
- * roles, bindings, service accounts or secrets. A flag that stands
- * alone, read as holding a word, would hide the verb before it or the
- * kind after it, so each word such a flag may hold is tried as what it
- * could be: before the verb as read, the verb; after it, a kind or the
- * verb's second word.
- */
-function isKubeGrave(
-	path: readonly string[],
-	words: readonly string[],
-): boolean {
-	if (words.some((w) => /^--prune\b/.test(w))) return true;
-	const verb = path[0] ?? "";
-	if (isKubeVerbGrave(verb, path[1])) return true;
-	if (path.slice(1).some(isKubeGraveKind)) return true;
-	const hidden = kubeHidden(words);
-	// A held word may be the verb, and its second word the verb as read
-	// or any word held after it, a flag's own value standing between.
-	const later = new Set<string>();
-	for (const held of [...hidden.before].reverse()) {
-		if (isKubeVerbGrave(held, verb)) return true;
-		const second = KUBE_GRAVE_SECOND[held];
-		if (second !== undefined && later.has(second)) return true;
-		later.add(held);
-	}
-	// With a held word as the verb, the verb as read is a kind, and so
-	// is any word held after it.
-	if (hidden.before.length > 0 && isKubeGraveKind(verb)) return true;
-	if (hidden.before.slice(1).some(isKubeGraveKind)) return true;
-	return hidden.after.some(
-		(held) => isKubeGraveKind(held) || KUBE_GRAVE_SECOND[verb] === held,
 	);
 }
 

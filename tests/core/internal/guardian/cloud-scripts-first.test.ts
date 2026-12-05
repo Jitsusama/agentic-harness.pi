@@ -27,6 +27,9 @@ const BARE_DELETE = "gcloud compute instances delete vm-1 --zone z";
 /** A comment line of `length` characters, as a long script has many. */
 const padding = (length: number) => `#${"-".repeat(length)}\n`;
 
+/** A variable that holds a long call, used two hundred times for a read. */
+const HELD = `K="kubectl --context acme-prod -n ${"n".repeat(180)}"\n${"$K get pods\n".repeat(200)}`;
+
 const VERBS = ["build", "push", "migrate", "roll", "tidy"];
 
 /** A script of many verbs whose `up` runs `count` of its own with its words. */
@@ -77,6 +80,18 @@ const FILES: Record<string, string> = {
 	"a/x.sh": `${APPLY}\n`,
 	"/abs/x.sh": `${APPLY}\n`,
 	"/srv/runs-x.sh": "./x.sh\n",
+	// The twenty-first round: a file's first judging was paid from the
+	// sum the other readings spend before it.
+	"trapped.sh": `${API_DELETE}\ntrap './tail.sh' EXIT\n${padding(3_000)}`,
+	"tail.sh": padding(11_000),
+	"torn.sh": `${API_DELETE}\n: \${A:-'}'}\n: '\n${padding(6_000)}`,
+	"held.sh": `${API_DELETE}\n${HELD}`,
+	"quoted.sh": `echo $'a\\'b'; ${DELETE} #'\ntrap './tail.sh' EXIT\n${padding(3_000)}`,
+	"quoted-held.sh": `echo $'a\\'b'; ${DELETE} #'\n${HELD}`,
+	"twin-a.sh": `echo hi\n${padding(4_500)}`,
+	"twin-b.sh": `echo hi\n${padding(4_500)}`,
+	"look.py":
+		"import subprocess\nsubprocess.run(['kubectl', '--context', 'acme-prod', 'get', 'pods'])\n",
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -238,5 +253,44 @@ describe("a script of many verbs that runs its own with its words", () => {
 		expect(found?.writes).toEqual([APPLY]);
 		expect(found?.grave).toEqual([APPLY]);
 		expect(found?.unread).toEqual(["./ops4-16k.sh"]);
+	});
+});
+
+describe("a file's first judging, where the other readings spent their sum", () => {
+	// Main read each file once and judged it once by its own reading,
+	// from one sum. Each of these it records, and the round before
+	// answered nothing, or named a file where main named the call.
+	it.each([
+		["a file only its trap runs is long", "bash trapped.sh", 16_000],
+		["a quote tears it, so it is read twice", "bash torn.sh", 16_000],
+		["a variable in it stands for many words", "bash held.sh", 6_000],
+	])("is made as main made it where %s", (_, command, reading) => {
+		const found = judged(command, reading);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("finds what only main's reading as bash finds", () => {
+		expect(judged("bash quoted.sh", 16_000)?.grave).toEqual([DELETE]);
+	});
+
+	it("follows no variable in that reading as bash, as main followed none", () => {
+		expect(judged("bash quoted-held.sh", 16_000)?.grave).toEqual([DELETE]);
+	});
+
+	it("counts a program's file grave where main's sum ran out before it", () => {
+		// Main paid for reading both twins and judging both from its one
+		// sum, which the second judging ended: it read no call of the
+		// program's file, and counted it grave.
+		const found = judged(
+			"bash twin-a.sh; bash twin-b.sh; python look.py",
+			16_000,
+		);
+
+		expect(found?.grave).toEqual([
+			"script by python naming kubectl in look.py (a program's script, whose calls can't be read)",
+		]);
+		expect(judged("bash twin-a.sh; python look.py", 16_000)?.grave).toEqual([]);
 	});
 });

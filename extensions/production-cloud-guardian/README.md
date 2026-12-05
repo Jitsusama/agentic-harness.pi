@@ -59,7 +59,12 @@ back ask first, and records the rest without stopping the work.
   judged so, a program's file too, before any is read with its
   words, so the words' readings take no file's place among the
   sixteen and none of its reading; and again from each of those
-  folders. What a file does as it stands is kept whatever its
+  folders. Where those readings have spent the sum a file is
+  judged from, it is judged by the gate's first reading alone,
+  no variable followed, from a sum of its own, as it was before
+  words were read; and a program's file is counted grave where
+  reading and judging the shell files so would have left
+  nothing of one sum to look at it with. What a file does as it stands is kept whatever its
   words make of it (see what a script is handed, below), so a
   plain `./kc.sh get pods` is recorded as the change the file
   makes with none of its words; and where a run's words weren't

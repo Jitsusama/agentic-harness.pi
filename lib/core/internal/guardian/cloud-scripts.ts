@@ -640,18 +640,38 @@ function judgedThrough(
 		),
 		judgement.projects,
 	);
+	// Main judged each by its own readings alone. Where the sum the
+	// other readings spend runs out on one, it is judged so, from a
+	// sum as large that pays for nothing else: main's had paid for
+	// reading the files too, so it had no more than this.
+	const mains = { left: reading };
+	const asMainJudged = (text: string) =>
+		withinBudget(() =>
+			judgeProductionCloud(
+				text,
+				{ ...judgement, budget: mains, asMain: true },
+				besideFirst,
+			),
+		);
+	// Main looked at each program's file with what reading and judging
+	// the shell files had left of its one sum. Where one waits, each
+	// shell file is judged so first, to know what that left.
+	const owed = first.programs.size > 0;
 	const stood = new Map<string, ProductionFindings | null>();
 	for (const { text } of first.shell.values()) {
-		const judged = judge(text, besideFirst);
+		const mainsOwn = owed ? asMainJudged(text) : undefined;
+		const judged =
+			judge(text, besideFirst) ?? (owed ? mainsOwn : asMainJudged(text));
 		if (judged !== undefined) stood.set(text, judged);
 	}
 	// A program's file among them is judged here too, and what is
 	// found in it stands whatever is read after.
+	const mainsLeft = { left: asMain.left - (reading - mains.left) };
 	const early = new Map<string, ProductionFindings[]>();
 	for (const { run, text } of first.programs.values())
 		early.set(
 			run.path,
-			programFindings(run, text, besideFirst, judgement, budget),
+			programFindings(run, text, besideFirst, judgement, mainsLeft),
 		);
 	const ownRuns = withinBudget(() => placed(typed, "", placing));
 	// The steps asked about are those `runsOf` placed, read already.
