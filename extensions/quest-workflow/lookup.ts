@@ -11,6 +11,7 @@
  * them from their own files.
  */
 
+import { kindFrom } from "../../lib/core/quest/kind-words.ts";
 import { sessionsDir } from "../../lib/internal/paths.ts";
 import {
 	discoverQuests,
@@ -213,7 +214,9 @@ export function findQuestEntries(
 	const matches: { hit: FindHit; entry: QuestEntry; _sortKey: number }[] = [];
 	for (const entry of index.quests.values()) {
 		const fm = entry.doc.frontMatter;
-		if (params.kind && fm.kind !== params.kind) continue;
+		if (params.kind && fm.kind !== (kindFrom(params.kind) ?? params.kind)) {
+			continue;
+		}
 		if (params.status && fm.status !== params.status) continue;
 		if (params.priority && fm.priority !== params.priority) continue;
 		if (params.parent !== undefined) {

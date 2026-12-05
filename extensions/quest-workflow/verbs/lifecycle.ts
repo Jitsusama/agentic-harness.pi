@@ -37,7 +37,6 @@ import {
 	mintId,
 	type QuestAlias,
 	type QuestFrontMatter,
-	type QuestKind,
 	type QuestPriority,
 	scaffoldQuestReadme,
 } from "../../../lib/quest/index.ts";
@@ -97,6 +96,11 @@ function statusTier(status: string): number {
 }
 
 import {
+	KIND_WORDS,
+	kindFrom,
+	kindWord,
+} from "../../../lib/core/quest/kind-words.ts";
+import {
 	type ListingDetails,
 	type ListingFlatRow,
 	paginate,
@@ -111,7 +115,6 @@ import {
 	currentSessionId,
 	isPersistedSession,
 	ok,
-	QUEST_KINDS_SET,
 	type QuestResult,
 	type QuestToolParams,
 	refuse,
@@ -134,7 +137,7 @@ export function questIdFromCwd(
 
 /** Mint a new quest, optionally seeded from a URL. */
 /**
- * Change the loaded quest's kind (quest, subquest or sidequest), so a
+ * Change the loaded quest's kind (hypha, ramus or sidequest), so a
  * misclassification made at create time is fixable in place instead
  * of forcing a delete-and-recreate.
  */
@@ -143,17 +146,17 @@ export function reclassify(
 	params: QuestToolParams,
 ): QuestResult {
 	if (!state.questId) return refuse("Load a quest first.");
-	const kind = params.kind as QuestKind | undefined;
-	if (!kind || !QUEST_KINDS_SET.has(kind)) {
+	const kind = kindFrom(params.kind);
+	if (!kind) {
 		return refuse(
-			`Pass the new kind: quest, subquest or sidequest (got "${params.kind ?? ""}").`,
+			`Pass the new kind: ${KIND_WORDS} (got "${params.kind ?? ""}").`,
 		);
 	}
 	const from = state.questKind;
 	const result = setLoadedKind(state, kind);
 	if (!result.ok) return refuse(result.guidance);
 	if (!result.changed) {
-		return ok(`Quest ${state.questId} is already a ${kind}.`, {
+		return ok(`Quest ${state.questId} is already a ${kindWord(kind)}.`, {
 			from,
 			to: kind,
 		});
@@ -167,7 +170,8 @@ export function reclassify(
 		]);
 	}
 	appendJourneyEntry(state, `Reclassified from ${from ?? "?"} to ${kind}.`);
-	return ok(`Quest ${state.questId} is now a ${kind} (was ${from ?? "?"}).`, {
+	const was = from ? kindWord(from) : "?";
+	return ok(`Quest ${state.questId} is now a ${kindWord(kind)} (was ${was}).`, {
 		from,
 		to: kind,
 	});
@@ -192,11 +196,9 @@ export async function create(
 	params: QuestToolParams,
 	signal?: AbortSignal,
 ): Promise<QuestResult> {
-	const kind = (params.kind ?? "sidequest") as QuestKind;
-	if (!QUEST_KINDS_SET.has(kind)) {
-		return refuse(
-			`Unknown kind "${params.kind}". Use quest, subquest or sidequest.`,
-		);
+	const kind = kindFrom(params.kind ?? "sidequest");
+	if (!kind) {
+		return refuse(`Unknown kind "${params.kind}". Use ${KIND_WORDS}.`);
 	}
 	let seededAlias: QuestAlias | undefined;
 	let seededTitle: string | undefined = params.title?.trim() || undefined;
@@ -366,7 +368,7 @@ export async function create(
 		);
 	}
 	for (const line of born.journey) appendJourneyByPath(dir, line);
-	const made = `Created ${kind} ${id} at ${displayPath(path)}${born.clause}`;
+	const made = `Created ${kindWord(kind)} ${id} at ${displayPath(path)}${born.clause}`;
 	const details = { id, path, kind, ...born.details };
 	// A session already on a quest is usually filing a follow-up or a
 	// subquest for later, or for another session, so it stays on its
@@ -674,7 +676,9 @@ export function list(state: QuestState, params: QuestToolParams): QuestResult {
 	const entries = all.filter((e) => {
 		const fm = e.doc.frontMatter;
 		if (params.priority && fm.priority !== params.priority) return false;
-		if (params.kind && fm.kind !== params.kind) return false;
+		if (params.kind && fm.kind !== (kindFrom(params.kind) ?? params.kind)) {
+			return false;
+		}
 		if (params.status && fm.status !== params.status) return false;
 		if (params.parent !== undefined) {
 			const expected = params.parent === "null" ? null : params.parent;

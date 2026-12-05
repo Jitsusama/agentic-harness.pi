@@ -41,7 +41,7 @@ export const QUEST_PARAMETERS = Type.Object({
 	kind: Type.Optional(
 		Type.String({
 			description:
-				"create, reclassify: quest, subquest or sidequest. think, or draft over think's choice: plan, research, brief or report.",
+				"create, reclassify, list, find: hypha (or quest), ramus (or subquest) or sidequest. think, or draft over think's choice: plan, research, brief or report.",
 		}),
 	),
 	note: Type.Optional(

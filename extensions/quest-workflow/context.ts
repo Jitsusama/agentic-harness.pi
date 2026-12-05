@@ -6,6 +6,7 @@
  * the cached conversation at the next prompt.
  */
 
+import { kindWord } from "../../lib/core/quest/kind-words.ts";
 import type { StandingContextWording } from "../../lib/prompt/index.ts";
 import type { QuestState } from "./state.ts";
 
@@ -26,7 +27,7 @@ export const QUEST_CONTEXT: StandingContextWording = {
 export function renderQuestContext(state: QuestState): string | null {
 	if (!state.questId) return null;
 	const parts = [
-		`Quest ${state.questId} loaded (${state.questKind ?? "quest"}, ${state.questStatus ?? "active"}/${state.questPriority ?? "active"}).`,
+		`Quest ${state.questId} loaded (${kindWord(state.questKind ?? "quest")}, ${state.questStatus ?? "active"}/${state.questPriority ?? "active"}).`,
 	];
 	if (state.questTitle) parts.push(`Title: ${state.questTitle}.`);
 	if (state.documentId) {

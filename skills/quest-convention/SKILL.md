@@ -46,6 +46,12 @@ sidequest that grows a north star becomes a quest with
 Reclassifying to a subquest needs a parent to rank within,
 so reparent it under a quest first if it has none.
 
+The tool's answers call a quest a hypha and a subquest a
+ramus, the mycelium's words, and take either word in
+`kind` for `create`, `reclassify`, `list` and `find`. A
+README keeps `kind: quest` or `kind: subquest`, which every
+reader of the folders knows.
+
 ## Priority Buckets and Rank
 
 Priority is one of: `driving`, `active`, `queued`, `bench`,
