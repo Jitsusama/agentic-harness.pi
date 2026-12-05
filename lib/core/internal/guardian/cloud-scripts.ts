@@ -194,10 +194,10 @@ function scriptsStanding(
 				fetched !== undefined &&
 				readsAsShell(run, fetched) &&
 				mere.delete(run.path);
-			if (from.has(key) && !turned) continue;
-			from.add(key);
 			const again = run.once === true && asMain.has(run.path);
 			if (run.respelt === undefined) asMain.add(run.path);
+			if (from.has(key) && !turned) continue;
+			from.add(key);
 			if (turned) {
 				follows(run, fetched);
 				continue;
@@ -499,7 +499,7 @@ export function judgeWithScripts(
 	const typed = stepsOf(command);
 	const firstRuns = placedAtFirst(typed, "");
 	const first = scriptsStanding(firstRuns, read, (text, from) =>
-		placedAtFirst(steps(text), from.folder, from.respelt !== "folder"),
+		placedAtFirst(steps(text), from.folder, from.bent === undefined),
 	);
 	const besideFirst = namedProjects(
 		[command, ...first.shell.map(({ text }) => text)].join("\n"),
