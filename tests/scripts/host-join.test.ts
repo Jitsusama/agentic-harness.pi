@@ -276,7 +276,11 @@ describe("host-join under its own holder", () => {
 		);
 		expect(joined.code, "it exited as a park does").toBe(PARKED_EXIT);
 		const next: unknown = JSON.parse(readFileSync(files.again, "utf8"));
-		const joinAt = Array.isArray(next) ? next.indexOf(process.execPath) : -1;
+		// The carried join's node comes first, run only for a view whose
+		// host left it a carried note; the join again is the last of them.
+		const joinAt = Array.isArray(next)
+			? next.lastIndexOf(process.execPath)
+			: -1;
 		expect(
 			Array.isArray(next) ? next.slice(joinAt, joinAt + 4) : next,
 			"after the attach, node starts the join quietly",
