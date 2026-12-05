@@ -175,6 +175,49 @@ export function namesAbove(address: string): boolean {
 }
 
 /**
+ * A service's name as a call by its RPC name writes it: parts with
+ * dots between, the last starting with a capital
+ * (`google.iam.v1.IAMPolicy`). A bucket named as a domain has a dot
+ * too, and no capital anywhere, so a write to `my.bucket/Report.pdf`
+ * at a name of storage's that `KEEPS_OBJECTS` doesn't know is no
+ * call by its RPC name (the first round on #2820). The guardian's
+ * own check asks only for the dot, since it knows storage's hosts.
+ */
+const SERVICE = /\.[A-Z][^.]*$/;
+
+/**
+ * Whether `address` is one of Google's calls by its RPC name: a path
+ * that holds `$rpc`, or that is a service and a method and no more
+ * (`google.cloud.resourcemanager.v3.Folders/DeleteFolder`). Such a
+ * call names what it changes in its body alone, so its address says
+ * nothing of where it stands (lib/core/internal/guardian's
+ * cloud-request-path.ts refuses it for the same; the second round on
+ * #2817). Read as the server reads it, each `%XX` as its letter,
+ * and with the path ended before that and after, since a `?` may be
+ * written by its number. A dot alone is no part: each program takes
+ * one at the path's end out before it sends.
+ */
+export function byRpcName(address: string): boolean {
+	return asSent(address).some((one) => {
+		const call = googlesCall(one);
+		if (call === undefined) return false;
+		const ended = (path: string): string => path.replace(/[?#].*$/s, "");
+		return [unescaped(ended(call.rest)), ended(unescaped(call.rest))].some(
+			(path) => {
+				const parts = flattened(path)
+					.split("/")
+					.filter((part) => part !== "" && part !== ".");
+				const [first = "", second = ""] = parts;
+				return (
+					parts.some((part) => part.toLowerCase() === "$rpc") ||
+					(parts.length === 2 && SERVICE.test(first) && /^[A-Z]/.test(second))
+				);
+			},
+		);
+	});
+}
+
+/**
  * Whether `address` names what stands over every project once `data`
  * is put in it: after a `?`, or after an `&` where it holds one
  * (measured on curl 8.23 and httpie 3.2.4, which join it so).

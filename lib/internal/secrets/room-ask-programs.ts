@@ -82,7 +82,9 @@ import {
 import type { Listed } from "./room-ask-listed.ts";
 import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
 import { namesOutside } from "./room-ask-outside.ts";
-import { reaches } from "./room-ask-reaches.ts";
+import { addressesOf, reaches } from "./room-ask-reaches.ts";
+import { methodSent } from "./room-ask-sends.ts";
+import { dataOf, joined, joinedBare } from "./room-ask-sent-words.ts";
 
 /**
  * An image tool: what it does with a registry and nothing more, since
@@ -424,6 +426,47 @@ const APART =
 
 /** A program's name as one is written: no path, no option, nothing to show oddly. */
 const NAMES_A_PROGRAM = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+
+/** What a fetching program's call sends, by this list's reading of it. */
+export interface Fetched {
+	readonly program: string;
+	/** Its method, or nothing where httpie or xh is written none. */
+	readonly method: string | undefined;
+	readonly addresses: readonly string[];
+	/**
+	 * curl's data as it joins it, a body or what `--get` puts in the
+	 * address: as written, and with a piece read from a file as nothing.
+	 */
+	readonly data: readonly string[];
+	/** Whether it is httpie or xh, which take one address. */
+	readonly one: boolean;
+}
+
+/**
+ * What `call` sends where its program is one that fetches and its
+ * options can be read, or nothing: the method by this list's own
+ * reading (`methodSent`, room-ask-sends.ts) and the addresses it is
+ * sent to, with curl's data as curl joins it.
+ */
+export function fetched(call: readonly string[]): Fetched | undefined {
+	const [program = "", ...words] = call;
+	const listed = Object.hasOwn(MAY_BE_ASKED, program)
+		? MAY_BE_ASKED[program]
+		: undefined;
+	if (listed?.fetches === undefined) return undefined;
+	const read = readCall(words, optionsOf(program));
+	if (!("words" in read)) return undefined;
+	return {
+		program,
+		method: methodSent(program, listed.fetches === "one", read),
+		addresses: addressesOf(listed, read),
+		data:
+			program === "curl"
+				? [joined(dataOf(read)), joinedBare(dataOf(read))]
+				: [],
+		one: listed.fetches === "one",
+	};
+}
 
 /**
  * Why `call`, the words of a command's one call, isn't what a room

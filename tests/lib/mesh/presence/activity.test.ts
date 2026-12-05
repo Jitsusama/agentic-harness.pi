@@ -488,7 +488,10 @@ describe("this session's peer", () => {
 			asked,
 		);
 		expect(
-			kept()?.wanting?.map((want) => [want.kind, want.forPerson]),
+			kept()?.wanting?.map((want) => [
+				want.kind,
+				"forPerson" in want && want.forPerson,
+			]),
 			"every want standing, each saying whether it is the person's",
 		).toEqual([
 			["secret-ask", false],
