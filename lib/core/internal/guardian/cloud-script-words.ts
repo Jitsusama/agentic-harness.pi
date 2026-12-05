@@ -27,6 +27,11 @@
 import { heredocNamed, type ReadBudget, spend } from "./cloud-shell.ts";
 import { parameterEnd } from "./cloud-shell-ends.ts";
 
+/** How many characters `words` hold, with a space after each. */
+export function wordsLength(words: readonly string[]): number {
+	return words.reduce((sum, word) => sum + word.length + 1, 0);
+}
+
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
 
