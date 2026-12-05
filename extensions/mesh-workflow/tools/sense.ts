@@ -43,6 +43,15 @@
  * host's restart carry only a bash call today, so a wait keeps its
  * session awake and is ended by a restart, as a watch of a change's
  * checks is; the node wakes no parked cell yet (J181AW, 5 December).
+ *
+ * A cell's presence also holds the senses this harness says for its
+ * own watches (lib/mesh/sense-watch.ts), each marked as a watch's:
+ * a watch on a change's checks, or word of a change read twice. Those
+ * are told by their own jobs. So this tool works on the senses the
+ * conversation said alone: it lists and waits on those, a record of
+ * a watch's sense ends no wait, and a watch's sense is not dropped
+ * here. A line a watch holds becomes the conversation's own when it
+ * says it, and then outlives the watch.
  */
 
 import { setTimeout as delay } from "node:timers/promises";
@@ -86,6 +95,12 @@ export interface SenseState {
 	end?: () => void;
 	/** The records read so far, so a wait says only what is new. */
 	seen?: Seen;
+	/**
+	 * The ids of the senses the conversation said itself, as its last
+	 * call found them: a wait tells of these alone. Unset, as for a wait
+	 * a version before this carried in, every record is told.
+	 */
+	own?: ReadonlySet<string>;
 }
 
 /** What a wait runs through: the tray, the session's state and the clock. */
@@ -118,6 +133,8 @@ interface CarriedWait extends CarriedWork {
 	readonly cell: string;
 	/** How each record it had read stood. */
 	readonly seen: Seen;
+	/** The ids of the senses its conversation said itself. */
+	readonly own?: readonly string[];
 }
 
 /** How long a wait lasts when the cell names no time. */
@@ -157,11 +174,40 @@ const refused = (text: string) => answer(`⊘ ${text}`);
 
 const clock = (waiting: Waiting) => (waiting.now ?? (() => new Date()))();
 
-/** Each sense held, for an answer that names them. */
+/** The senses among `senses` the conversation said itself, not a watch. */
+function ownOf(senses: readonly Sense[]): Sense[] {
+	return senses.filter((one) => one.watch !== true);
+}
+
+/** Keep which senses are the conversation's own, as the cell now stands. */
+function keepOwn(at: Local, state: SenseState): void {
+	state.own = new Set(ownOf(at.peer.senses).map((one) => one.id));
+}
+
+/** The records among `records` of senses the conversation said itself. */
+function ofOwn(state: SenseState, records: readonly Sensed[]): Sensed[] {
+	const { own } = state;
+	return own === undefined
+		? [...records]
+		: records.filter((one) => own.has(one.want));
+}
+
+/** What is said of the senses a cell holds for this harness's own watches. */
+function watchesHeld(senses: readonly Sense[]): string {
+	const watches = senses.length - ownOf(senses).length;
+	return watches > 0
+		? ` This harness holds ${count(watches, "more sense")} for watches of its own, each told by its own job.`
+		: "";
+}
+
+/** Each sense the conversation holds, for an answer that names them. */
 function held(senses: readonly Sense[]): string {
-	return senses.length > 0
-		? `This cell holds: ${senses.map((one) => `${one.id} (${one.said})`).join("; ")}.`
-		: "This cell wants word of nothing.";
+	const own = ownOf(senses);
+	return `${
+		own.length > 0
+			? `This cell holds: ${own.map((one) => `${one.id} (${one.said})`).join("; ")}.`
+			: "This cell wants word of nothing."
+	}${watchesHeld(senses)}`;
 }
 
 /** The records among `records` the cell hasn't read as they now stand. */
@@ -206,9 +252,24 @@ async function want(
 			"Say what is wanted as a unit and its terms, such as changes/HOST/OWNER/NAME/NUMBER on=checks,state.",
 		);
 	}
-	const made = senseOf(params.said, clock(sensing), at.peer.senses);
+	const line = params.said.trim().split(/\s+/u).join(" ");
+	const watched = at.peer.senses.find(
+		(one) => one.watch === true && one.said === line,
+	);
+	// A line a watch of this harness holds is taken as the conversation's
+	// own under the id it has, so it stands once that watch ends.
+	const made =
+		watched === undefined
+			? senseOf(params.said, clock(sensing), at.peer.senses)
+			: {
+					id: watched.id,
+					kind: watched.kind,
+					since: watched.since,
+					said: line,
+				};
 	if (typeof made === "string") return refused(`Not wanted: ${made}.`);
 	at.peer.sense(made);
+	keepOwn(at, sensing.state);
 	const tray = await sensing.tray.read(undefined, signal);
 	const said = `Wanted as ${made.id}: ${made.said}.`;
 	if ("unanswered" in tray) {
@@ -238,13 +299,19 @@ function drop(at: Local, params: SenseParams, sensing: Sensing): Answer {
 			`No sense of this cell goes by ${params.id ?? params.said ?? "nothing named"}. ${held(senses)}`,
 		);
 	}
+	if (named.watch === true) {
+		return refused(
+			`${named.id} (${named.said}) is held by a watch this harness runs for the session, which lowers it as it ends: stop that watch's job to lower it sooner. ${held(senses)}`,
+		);
+	}
 	at.peer.unsense(named.id);
 	const { state } = sensing;
+	keepOwn(at, state);
 	if (state.seen) Reflect.deleteProperty(state.seen, named.id);
 	// The node says no last word of a want its cell lowered, so a wait
 	// left on nothing would run out its time and take a turn to say so.
 	// Ended now, its end is said in this run instead.
-	const ended = at.peer.senses.length === 0 && underWay(state);
+	const ended = ownOf(at.peer.senses).length === 0 && underWay(state);
 	if (ended) state.end?.();
 	return answer(
 		`Dropped ${named.id}: ${named.said}. ${held(at.peer.senses)}${ended ? ` The wait under way as ${ended.id} ends with it.` : ""}`,
@@ -257,20 +324,25 @@ async function read(
 	sensing: Sensing,
 	signal: AbortSignal | undefined,
 ): Promise<Answer> {
-	const senses = at.peer.senses;
-	if (senses.length === 0) return answer(sensedText(senses, [], READ_CHARS));
+	const senses = ownOf(at.peer.senses);
+	const watches = watchesHeld(at.peer.senses);
+	const beside = watches ? `\n\n${watches.trim()}` : "";
+	if (senses.length === 0) {
+		return answer(`${sensedText(senses, [], READ_CHARS)}${beside}`);
+	}
 	const tray = await sensing.tray.read(undefined, signal);
 	if ("unanswered" in tray) {
 		return answer(
-			`${sensedText(senses, [], READ_CHARS)}\n\nThe tray wasn't read: ${tray.unanswered}.${tray.noTray ? ` ${LOOK_YOURSELF}` : ""}`,
+			`${sensedText(senses, [], READ_CHARS)}\n\nThe tray wasn't read: ${tray.unanswered}.${tray.noTray ? ` ${LOOK_YOURSELF}` : ""}${beside}`,
 			{ senses },
 		);
 	}
-	see(sensing.state, tray.records, true);
+	const records = ofOwn(sensing.state, tray.records);
+	see(sensing.state, records, true);
 	const passed = passedOver(tray.passed ?? 0);
 	return answer(
-		`${sensedText(senses, tray.records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}`,
-		{ senses, records: tray.records },
+		`${sensedText(senses, records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}${beside}`,
+		{ senses, records },
 	);
 }
 
@@ -297,6 +369,7 @@ function carryOf(
 						until,
 						cell,
 						seen: { ...state.seen },
+						...(state.own ? { own: [...state.own] } : {}),
 					} satisfies CarriedWait),
 		handed: () => under()?.stop(),
 	};
@@ -366,8 +439,9 @@ async function wordByReading(
 		} else {
 			failed = 0;
 			passed = read.passed ?? 0;
-			const fresh = unseen(state, read.records).filter(saysSomething);
-			see(state, read.records, true);
+			const records = ofOwn(state, read.records);
+			const fresh = unseen(state, records).filter(saysSomething);
+			see(state, records, true);
 			if (fresh.length > 0) return told(wordOf(fresh, passed));
 			if (by.left() < 1) break;
 		}
@@ -405,16 +479,14 @@ async function wordBy(
 	if (signal.aborted) return undefined;
 	if ("unanswered" in standing) return unread(standing);
 	let passed = standing.passed ?? 0;
-	const fresh = unseen(state, standing.records).filter(saysSomething);
-	see(state, standing.records, true);
+	const stood = ofOwn(state, standing.records);
+	const fresh = unseen(state, stood).filter(saysSomething);
+	see(state, stood, true);
 	if (fresh.length > 0) return wordOf(fresh, passed);
-	if (
-		standing.records.length > 0 &&
-		standing.records.every((one) => one.state !== "taken")
-	) {
+	if (stood.length > 0 && stood.every((one) => one.state !== "taken")) {
 		// Refused or ended, a want is told nothing more.
 		return {
-			summary: `Nothing this cell wants word of can change any more, so nothing is waited on: drop each, and say anew what is still wanted.\n${sensedText(standing.records.map(wantOf), standing.records, WAIT_CHARS)}`,
+			summary: `Nothing this cell wants word of can change any more, so nothing is waited on: drop each, and say anew what is still wanted.\n${sensedText(stood.map(wantOf), stood, WAIT_CHARS)}`,
 		};
 	}
 	let after = standing.last ?? 0;
@@ -447,8 +519,10 @@ async function wordBy(
 			return unread(changed);
 		}
 		passed += changed.passed ?? 0;
-		see(state, changed.records, false);
-		const word = changed.records.filter(saysSomething);
+		// A record of a watch's sense is that watch's to tell: asked past.
+		const records = ofOwn(state, changed.records);
+		see(state, records, false);
+		const word = records.filter(saysSomething);
 		if (word.length > 0) return wordOf(word, passed);
 		// Nothing printed is the time passing, as the tray's command says.
 		if (changed.last === undefined) return noWord(seconds, passed);
@@ -511,10 +585,10 @@ function arm(waiting: Waiting, job: Job, until: number): Armed {
 }
 
 function wait(at: Local, params: SenseParams, sensing: Sensing): Answer {
-	const senses = at.peer.senses;
+	const senses = ownOf(at.peer.senses);
 	if (senses.length === 0) {
 		return answer(
-			"This cell wants word of nothing from outside, so there is nothing to wait on. If it wanted something before this session started again, that didn't come with it: say it again with action want.",
+			`This cell wants word of nothing from outside, so there is nothing to wait on. If it wanted something before this session started again, that didn't come with it: say it again with action want.${watchesHeld(at.peer.senses)}`,
 		);
 	}
 	const seconds = Math.floor(params.seconds ?? WAIT_SECONDS);
@@ -546,6 +620,16 @@ function wait(at: Local, params: SenseParams, sensing: Sensing): Answer {
 	return answer(
 		`Waiting up to ${seconds} seconds for word of ${count(senses.length, "sense")}, as ${job.id}. It arrives as a message of its own the moment one changes, or when the time passes; carry on, and look at nothing meanwhile.`,
 		{ job: job.id },
+	);
+}
+
+/** The senses a carried wait says were its conversation's own, if it says. */
+function ownIn(value: unknown): ReadonlySet<string> | undefined {
+	if (!Array.isArray(value)) return undefined;
+	return new Set(
+		value
+			.slice(0, SEEN_MOST)
+			.filter((id): id is string => typeof id === "string" && isSenseId(id)),
 	);
 }
 
@@ -593,6 +677,7 @@ export function takeUpWait(
 	// What the wait itself had read, not what this process last kept for
 	// whichever session it ran before.
 	waiting.state.seen = seenIn(work.seen);
+	waiting.state.own = ownIn(work.own);
 	let armed: Armed | undefined;
 	return {
 		carry: carryOf(until, cell, waiting.state, () => armed),
@@ -609,6 +694,7 @@ export async function sense(
 	sensing: Sensing,
 	signal?: AbortSignal,
 ): Promise<Answer> {
+	keepOwn(at, sensing.state);
 	switch (params.action) {
 		case "want":
 			return want(at, params, sensing, signal);

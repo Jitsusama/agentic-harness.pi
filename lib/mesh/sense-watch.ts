@@ -93,8 +93,6 @@ const HELD_MS = 1_000;
 /** One sense the watcher holds, and the watches of it. */
 interface Held {
 	readonly sense: Sense;
-	/** Whether the watcher said it, so the watcher lowers it. */
-	readonly own: boolean;
 	readonly heard: Set<Heard>;
 	/** How its record stood when its watches were last told. */
 	mark?: string;
@@ -124,10 +122,20 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 	let running = false;
 	let ended: string | undefined;
 
+	/**
+	 * Lower the sense `one` holds, where it stands as a watch's: one
+	 * the conversation said itself, before the watch or since, stands.
+	 */
+	const lower = (one: Held): void => {
+		const cell = options.cell();
+		const standing = cell?.senses.find((sense) => sense.id === one.sense.id);
+		if (standing?.watch === true) cell?.unsense(one.sense.id);
+	};
+
 	const lose = (one: Held, why: string): void => {
 		if (held.get(one.sense.id) !== one) return;
 		held.delete(one.sense.id);
-		if (one.own) options.cell()?.unsense(one.sense.id);
+		lower(one);
 		for (const heard of [...one.heard]) heard.lost(why);
 	};
 
@@ -290,7 +298,7 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 				if (typeof sense === "string") return sense;
 				const mine = standing ?? { ...sense, watch: true as const };
 				if (standing === undefined) cell.sense(mine);
-				one = { sense: mine, own: standing === undefined, heard: new Set() };
+				one = { sense: mine, heard: new Set() };
 				held.set(mine.id, one);
 			}
 			const watched = one;
@@ -303,7 +311,7 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 				if (!watched.heard.delete(heard) || watched.heard.size > 0) return;
 				if (held.get(watched.sense.id) !== watched) return;
 				held.delete(watched.sense.id);
-				if (watched.own) options.cell()?.unsense(watched.sense.id);
+				lower(watched);
 				if (held.size === 0) round?.abort();
 			};
 		},
