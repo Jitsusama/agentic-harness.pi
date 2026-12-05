@@ -15,6 +15,7 @@ import {
 	type Refused,
 	type WorkerLink,
 } from "../../lib/mesh/worker-link.ts";
+import { uncountedText } from "../../lib/mesh/worker-uncounted.ts";
 import { SOCKET_ROOT } from "../setup/temp-root.ts";
 
 /** The test's own folder, made afresh for each. */
@@ -132,6 +133,8 @@ export interface Session {
 	readonly refused: Refused[];
 	/** Each send answered for: its id, and whether the node took it. */
 	readonly went: [id: string, took: boolean][];
+	/** Each telling of the groups the node doesn't count, as worded. */
+	readonly uncounted: string[];
 	reachedAgain: number;
 }
 
@@ -142,7 +145,13 @@ export function linked(
 	lastRead?: () => string | undefined,
 	mostLine?: number,
 ): Session {
-	const session: Session = { kept: [], refused: [], went: [], reachedAgain: 0 };
+	const session: Session = {
+		kept: [],
+		refused: [],
+		went: [],
+		uncounted: [],
+		reachedAgain: 0,
+	};
 	link = createWorkerLink({
 		socket: path,
 		keep: (one) => {
@@ -153,6 +162,8 @@ export function linked(
 		...(lastRead ? { lastRead } : {}),
 		refused: (one) => session.refused.push(one),
 		went: (one, took) => session.went.push([one.id, took]),
+		uncounted: (said, groups) =>
+			session.uncounted.push(uncountedText(said, groups)),
 		reachedAgain: () => {
 			session.reachedAgain += 1;
 		},

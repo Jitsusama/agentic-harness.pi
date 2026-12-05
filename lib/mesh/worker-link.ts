@@ -43,6 +43,11 @@ import {
 	stampedAt,
 	writeAtomically,
 } from "./transport.ts";
+import {
+	type UncountedSaid,
+	uncountedIn,
+	uncountedKey,
+} from "./worker-uncounted.ts";
 
 /** How long a dropped connection waits before it is first opened again. */
 export const FIRST_RETRY_MS = 1000;
@@ -128,6 +133,12 @@ export interface WorkerLinkOptions {
 	/** Tell the session the node refused something. */
 	readonly refused: (refusal: Refused) => void;
 	/**
+	 * Tell the session which groups its presence lists the node doesn't
+	 * count, when that differs from what it was last told: `groups` is
+	 * what that presence listed (worker-uncounted.ts).
+	 */
+	readonly uncounted?: (said: UncountedSaid, groups: readonly string[]) => void;
+	/**
 	 * A message the session sent is answered for: `took` where the node
 	 * holds it, false where it refused it or the link closed before it
 	 * went.
@@ -159,7 +170,7 @@ export interface WorkerLink {
 
 /** A reply the presence connection waits on, in the order asked. */
 type Awaited =
-	| { readonly kind: "presence" }
+	| { readonly kind: "presence"; readonly groups: readonly string[] }
 	| { readonly kind: "send"; readonly message: Message };
 
 /** Opens a session's link to its node's worker socket. */
@@ -174,6 +185,9 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	// kind, so a node that refuses on each reconnect or each presence fills
 	// no conversation, and a presence taken doesn't bring back a watch's.
 	const told = new Map<string, Refused["what"]>();
+	// What the session was last told of groups the node doesn't count:
+	// at first, that every one counts.
+	let toldUncounted = uncountedKey({ uncounted: [], more: 0 }, []);
 	let presence: Presence | undefined;
 	// What waits for the presence connection: messages not yet written to
 	// it, and those written whose replies haven't come.
@@ -238,7 +252,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	};
 
 	const presentOn = (socket: Socket, said: Presence) => {
-		awaited.push({ kind: "presence" });
+		awaited.push({ kind: "presence", groups: said.groups ?? [] });
 		write(socket, { Presence: { presence: said } });
 	};
 
@@ -263,6 +277,13 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 				if (toldUnreachable) {
 					toldUnreachable = false;
 					tell(options.reachedAgain);
+				}
+				// Said whole at every presence, so told only when it differs.
+				const said = uncountedIn(line);
+				const key = uncountedKey(said, asked.groups);
+				if (key !== toldUncounted) {
+					toldUncounted = key;
+					tell(() => options.uncounted?.(said, asked.groups));
 				}
 				if (!holding) {
 					holding = true;

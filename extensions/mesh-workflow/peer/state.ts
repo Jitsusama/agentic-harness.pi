@@ -84,6 +84,7 @@ import {
 	type Unwritten,
 } from "../../../lib/mesh/worker-sends.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
+import { uncountedText } from "../../../lib/mesh/worker-uncounted.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
@@ -663,6 +664,17 @@ function workerLinkFor(
 				{ triggerTurn: false },
 			);
 		},
+		// Shown as a refusal is, without a turn: a group the node doesn't
+		// count is one this session hears nothing from.
+		uncounted: (said, groups) =>
+			pi.sendMessage(
+				{
+					customType: WORKER_REFUSED,
+					content: uncountedText(said, groups),
+					display: true,
+				},
+				{ triggerTurn: false },
+			),
 		reachedAgain: () =>
 			pi.sendMessage(
 				{
