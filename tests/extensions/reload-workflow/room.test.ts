@@ -2,6 +2,10 @@
  * A room's seat following the harness its node lays: it asks its node
  * to start it again on its own conversation once nothing would be
  * lost, quits as parked, and otherwise keeps the code it runs.
+ *
+ * Long because every case sits one seat on the same stand-in room, with
+ * its node's answers, its clock and its quit, and a second file would
+ * have to copy that seat and keep the two in step.
  */
 
 import {
@@ -26,6 +30,7 @@ import {
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { spreadOf } from "../../../lib/internal/reload/follow.ts";
 import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
+import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import {
 	holdForMove,
 	letMoveGo,
@@ -128,18 +133,32 @@ function seat({
 	};
 	if (!noLog) writeLog();
 
-	const state = { idle: !busy, pending: false, typed: "", stale: false };
+	const state = {
+		idle: !busy,
+		// A run has started since the last settled, by the run's own events.
+		underWay: false,
+		prompting: false,
+		pending: false,
+		typed: "",
+		stale: false,
+		// Whether pi's quit holds; where it doesn't, the seat stays up.
+		quitHolds: true,
+	};
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const asked: { socket: string; command: readonly string[] }[] = [];
 	const restarts: RestartAsk[] = [];
+	// Each ask as the bus carried it, which whoever heard it reads later.
+	const said: RestartAsk[] = [];
 	const quits: number[] = [];
 	// What the node's answer waits on, for a seat that changes meanwhile.
 	let release: (() => void) | undefined;
 	const gate = { hold: false };
 	const events = createEventBus();
 	events.on(RESTART_ASK, (data) => {
-		if (isRestartAsk(data)) restarts.push({ ...data });
+		if (!isRestartAsk(data)) return;
+		restarts.push({ ...data });
+		said.push(data);
 	});
 	const pi = {
 		events,
@@ -194,7 +213,12 @@ function seat({
 				if (answer === undefined) throw new Error("no answer to give");
 				return answer;
 			},
-			quit: () => quits.push(Date.now()),
+			quit: (_ctx, stayed) => {
+				quits.push(Date.now());
+				if (!state.quitHolds) stayed();
+			},
+			underWay: () => state.underWay,
+			prompting: () => state.prompting,
 		});
 	const follower = follow();
 	stops.push(() => stopFollowingLaid(ctx as never));
@@ -209,6 +233,7 @@ function seat({
 		entries,
 		asked,
 		restarts,
+		said,
 		quits,
 		events,
 		ctx,
@@ -282,7 +307,7 @@ describe("a room's seat whose node has laid another harness", () => {
 		]);
 	});
 
-	it("says on the bus that it starts again, for its presence to read no ending", async () => {
+	it("says on the bus that it starts again, for the mesh to keep its talks", async () => {
 		const room = seat();
 
 		await until("the seat to quit", () => room.quits.length > 0);
@@ -326,6 +351,7 @@ describe("a room's seat that stays on the code it runs", () => {
 		],
 		["told not to follow", { PI_FOLLOW_INSTALL: " off " }],
 		["a fleet's subagent", { SUBAGENT_RUN_ID: "run-1" }],
+		["started from another pi's command", { PI_BASH_CALL: "call-9" }],
 	])("follows nothing %s", async (_what, env) => {
 		const room = seat({ env });
 
@@ -567,6 +593,33 @@ const HOLDS: [string, (room: Room) => () => void][] = [
 		},
 	],
 	[
+		"a prompt is open for the person",
+		(room) => {
+			room.state.prompting = true;
+			return () => {
+				room.state.prompting = false;
+			};
+		},
+	],
+	[
+		"a reload waits for its run to end",
+		() => {
+			reloadSlot().request = { reason: "a tree to try", by: "agent" };
+			return () => {
+				reloadSlot().request = undefined;
+			};
+		},
+	],
+	[
+		"its log is rolling over",
+		() => {
+			reloadSlot().rolling = true;
+			return () => {
+				reloadSlot().rolling = false;
+			};
+		},
+	],
+	[
 		"its work is being carried",
 		() => {
 			const hold = holdForCarry(SESSION, "optimus");
@@ -635,14 +688,23 @@ describe("a room's seat choosing its moment", () => {
 		expect(heard).toHaveLength(1);
 	});
 
-	it("goes at once as a run of its own ends", async () => {
+	it("goes at once as a run of its own ends, before pi counts itself idle", async () => {
 		const room = seat({ spreadMs: MINUTE });
 		room.state.idle = false;
 
 		room.follower?.consider(true);
 
-		await until("the node to be asked", () => room.asked.length > 0);
+		await until("the seat to quit", () => room.quits.length > 0);
 		expect(room.asked).toHaveLength(1);
+	});
+
+	it("holds at a look while pi isn't idle, though no run has said it started", async () => {
+		const room = seat({ busy: true });
+
+		room.follower?.consider();
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
 	});
 
 	it.each(HOLDS)(
@@ -671,7 +733,7 @@ describe("a room's seat choosing its moment", () => {
 		room.follower?.consider(true);
 		await until("the node to be asked", () => room.asked.length > 0);
 
-		room.state.idle = false;
+		room.state.underWay = true;
 		room.gate.hold = false;
 		room.answer();
 		await quietFor(LOOK_MS);
@@ -680,7 +742,7 @@ describe("a room's seat choosing its moment", () => {
 		expect(room.entries).toEqual([]);
 		expect(room.restarts).toEqual([]);
 
-		room.state.idle = true;
+		room.state.underWay = false;
 		room.follower?.consider(true);
 
 		await until("the seat to quit", () => room.quits.length > 0);
@@ -700,6 +762,33 @@ describe("a room's seat choosing its moment", () => {
 
 		await until("the seat to quit", () => room.quits.length > 0);
 		expect(room.asked).toHaveLength(1);
+	});
+
+	it("stays up when its quit doesn't hold, and follows again later", async () => {
+		const room = seat({ heldMs: MINUTE, at: 1_000 });
+		room.state.quitHolds = false;
+
+		await until("the seat to try its quit", () => room.quits.length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.follower?.leaving(), "it is still here").toBe(false);
+		expect(
+			room.said.map((ask) => ask.restarting),
+			"said as no start",
+		).toEqual([false]);
+		expect(
+			room.entries
+				.filter((entry) => entry.type === RESTARTING_ENTRY)
+				.map((entry) => entry.data.stayed),
+			"its log says it started, then that it stayed",
+		).toEqual([undefined, true]);
+		expect(room.asked, "not asked again at once").toHaveLength(1);
+
+		room.state.quitHolds = true;
+		room.clock.at = 1_000 + MINUTE;
+
+		await until("the seat to quit again", () => room.quits.length > 1);
+		expect(room.follower?.leaving(), "it is on its way out").toBe(true);
 	});
 
 	it("looks no more once its session has stopped following", async () => {

@@ -107,11 +107,37 @@ describe("the harness a room's node has laid", () => {
 		},
 	);
 
+	it("is nothing to a pi run from a tree, which no node laid", () => {
+		const harnesses = store(["now"]);
+		const link = harnesses.linkTo("now");
+		const tree = mkdtempSync(join(tmpdir(), "tree-"));
+		made.push(tree);
+
+		expect(laidElsewhere(tree, link)).toBeUndefined();
+		expect(
+			laidElsewhere(join(harnesses.at("now"), "sub"), link),
+			"nor to one run from inside a laid harness",
+		).toBeUndefined();
+	});
+
 	it("is still told from a running harness whose folder has gone", () => {
 		const harnesses = store(["now"]);
 
 		const laid = laidElsewhere(
 			join(harnesses.at("now"), "..", "collected"),
+			harnesses.linkTo("now"),
+		);
+
+		expect(laid).toBe(harnesses.at("now"));
+	});
+
+	it("is told from one that has gone and was run by a link to its store", () => {
+		const harnesses = store(["now"]);
+		const byLink = join(harnesses.at("now"), "..", "by-link");
+		symlinkSync(dirname(harnesses.at("now")), byLink);
+
+		const laid = laidElsewhere(
+			join(byLink, "collected"),
 			harnesses.linkTo("now"),
 		);
 
@@ -160,6 +186,31 @@ describe("asking a node to start a seat's hold again", () => {
 		const answer = await askAgain(socket(), command);
 
 		expect(answer).toEqual({ ok: false, why: "the asker runs in no hold" });
+	});
+
+	it("keeps a refusal to one line of a few hundred characters", async () => {
+		const long = `the hold is\n${"busy ".repeat(200)}`;
+		await node(() => [JSON.stringify({ Err: long })]);
+
+		const answer = await askAgain(socket(), command);
+
+		const why = answer.ok ? "" : answer.why;
+		expect(why).toMatch(/^the hold is busy busy /);
+		expect(why).toHaveLength(300);
+	});
+
+	it("gives up on an answer that never ends its line", async () => {
+		await node((_asked, on) => {
+			on.socket.write("x".repeat(20 * 1024));
+			return [];
+		});
+
+		const answer = await askAgain(socket(), command, 60_000);
+
+		expect(answer).toEqual({
+			ok: false,
+			why: "its node answered what doesn't read",
+		});
 	});
 
 	it("reads an answer that arrives in pieces", async () => {

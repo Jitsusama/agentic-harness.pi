@@ -28,7 +28,7 @@ import {
 	quitAsker,
 	takeBackQuit,
 } from "../../../lib/internal/session/quit-asker.ts";
-import { until } from "../../support/until.ts";
+import { quietFor, until } from "../../support/until.ts";
 import {
 	node,
 	dir as nodeDir,
@@ -36,8 +36,10 @@ import {
 } from "../../support/worker-node.ts";
 
 // The node's link is a fixed path of a room's image; here it is the
-// test's own, named as each test makes it.
-const laid = vi.hoisted(() => ({ link: "" }));
+// test's own, named as each test makes it. The harness under test runs
+// from this checkout, which no node laid, so it is read as one laid
+// beside the test's (`runs`), as a seat's is on a room.
+const laid = vi.hoisted(() => ({ link: "", runs: "" }));
 vi.mock(
 	"../../../lib/internal/reload/laid.ts",
 	async (
@@ -51,6 +53,8 @@ vi.mock(
 			get LAID_HARNESS() {
 				return laid.link;
 			},
+			laidElsewhere: (_running: string, link?: string) =>
+				real.laidElsewhere(laid.runs, link),
 		};
 	},
 );
@@ -86,7 +90,10 @@ beforeEach(() => {
 		writeFileSync(join(now, file), "");
 	}
 	laid.link = join(dir, "node-harness");
+	laid.runs = join(dir, "store", "was");
 	symlinkSync(now, laid.link);
+	// As a seat's own pi: no command of another pi's started it.
+	vi.stubEnv("PI_BASH_CALL", undefined);
 	writeFileSync(join(dir, "log.jsonl"), "{}\n");
 	Object.defineProperty(process.stdout, "isTTY", {
 		value: true,
@@ -109,8 +116,10 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-/** One seat of the extension, as pi would load it on a room. */
-function seat() {
+/** One seat of the extension, as pi would load it on a room; `quits` says whether pi's quit holds. */
+function seat(quits = true) {
+	// What was armed for this process's exit before the seat armed its own.
+	const before = new Set(process.listeners("exit"));
 	const handlers = new Map<string, Handler[]>();
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const exits: (string | number | null | undefined)[] = [];
@@ -142,9 +151,13 @@ function seat() {
 			getEditorText: () => "",
 			theme: { fg: (_colour: string, text: string) => text },
 		},
-		// pi's quit ends the process; here it only reads the code armed.
+		// pi's quit ends the process; here it only reads the code the seat
+		// armed, by running what it added for the exit and nothing else's.
 		shutdown: async () => {
-			process.emit("exit", 0);
+			if (!quits) throw new Error("pi couldn't quit");
+			for (const armed of process.listeners("exit")) {
+				if (!before.has(armed)) Reflect.apply(armed, process, [0]);
+			}
 			exits.push(process.exitCode);
 			process.exitCode = undefined;
 		},
@@ -153,7 +166,14 @@ function seat() {
 	const fire = async (name: string, event: unknown = {}) => {
 		for (const handler of handlers.get(name) ?? []) await handler(event, ctx);
 	};
-	return { entries, exits, fire };
+	return {
+		entries,
+		exits,
+		fire,
+		/** How many exit listeners the seat has armed and not taken back. */
+		armed: () =>
+			process.listeners("exit").filter((one) => !before.has(one)).length,
+	};
 }
 
 describe("a room's seat, from its start to its quit", () => {
@@ -237,6 +257,8 @@ describe("a room's seat, from its start to its quit", () => {
 
 		await room.fire("session_shutdown", { reason: "reload" });
 		await room.fire("agent_settled");
+		// any time: long enough for an ask to reach the node, had one gone.
+		await quietFor(20, 5);
 
 		expect(vi.getTimerCount(), "its look at the link is over").toBe(
 			looking - 1,
@@ -244,4 +266,93 @@ describe("a room's seat, from its start to its quit", () => {
 		expect(heard.connections).toEqual([]);
 		expect(room.exits).toEqual([]);
 	});
+
+	it(
+		"holds while a prompt is open for the person, and goes once it closes",
+		LANDS,
+		async () => {
+			const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
+			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			const room = seat();
+			await room.fire("session_start", { reason: "startup" });
+
+			await room.fire("ui_prompt_start");
+			await room.fire("agent_settled");
+			// any time: long enough for an ask to reach the node, had one gone.
+			await quietFor(20, 5);
+			expect(heard.connections, "held").toEqual([]);
+
+			await room.fire("ui_prompt_end");
+			await room.fire("agent_settled");
+
+			await until("the seat to quit", () => room.exits.length > 0);
+		},
+	);
+
+	it(
+		"holds through a run that began before its node answered",
+		LANDS,
+		async () => {
+			const named = '{"Ok":{"Named":{"held":"hold-7"}}}';
+			// The first ask is answered when the test says, the rest at once.
+			let answer: (() => void) | undefined;
+			const heard = await node((_asked, on) => {
+				if (answer !== undefined) return [named];
+				answer = () => on.socket.write(`${named}\n`);
+				return [];
+			});
+			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
+			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			const room = seat();
+			await room.fire("session_start", { reason: "startup" });
+			await room.fire("agent_settled");
+			await until("its node to be asked", () => heard.connections.length > 0);
+
+			await room.fire("agent_start");
+			answer?.();
+			// any time: long enough for the answer to be read and acted on.
+			await quietFor(20, 5);
+			expect(room.exits, "the run goes on").toEqual([]);
+
+			await room.fire("agent_settled");
+
+			await until("the seat to quit", () => room.exits.length > 0);
+			expect(heard.connections, "asked again as that run ended").toHaveLength(
+				2,
+			);
+		},
+	);
+
+	it(
+		"stays up, armed for nothing, when pi's quit doesn't hold",
+		LANDS,
+		async () => {
+			const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
+			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+			const room = seat(false);
+			await room.fire("session_start", { reason: "startup" });
+
+			await room.fire("agent_settled");
+			await until(
+				"it to say it stayed",
+				() =>
+					room.entries.filter((entry) => entry.type === RESTARTING_ENTRY)
+						.length === 2,
+			);
+			await room.fire("session_shutdown", { reason: "quit" });
+
+			expect(heard.connections).toHaveLength(1);
+			expect(room.armed(), "no parked exit left armed").toBe(0);
+			expect(
+				quitAsker(),
+				"nobody asked for the quit that comes",
+			).toBeUndefined();
+			expect(room.entries.at(-1)?.data, "its log says it stayed").toMatchObject(
+				{ stayed: true },
+			);
+			expect(process.stdout.isTTY, "pi hints as it always does").toBe(true);
+		},
+	);
 });

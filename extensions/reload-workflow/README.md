@@ -111,20 +111,29 @@ loads the install and the install is `main`.
     there the seat keeps the code it runs and says why once, in a
     `reload-waiting` entry.
   - It goes at a moment that loses nothing: with no run under way, no
-    message waiting, no background job out, nothing typed and no
-    carry or move of its work under way. An idle seat waits its place
-    in the ten-minute spread; one whose run just ended goes at once.
+    message waiting, no background job out, no prompt open, nothing
+    typed, no reload waiting and no carry or move of its work under
+    way. An idle seat waits its place in the ten-minute spread; one
+    whose run just ended goes at once. A run that began while the node
+    was asked keeps the seat, which asks again as that run ends.
   - A node from before the ask is asked no more by that pi. Any other
     refusal is said once, in the node's words, and asked again ten
     minutes later.
   - A `reload-restarting` entry names the harness it went for. A
     seat that finds itself started for the harness still laid, and
     not running it, stays as it is rather than start again each look.
+    A seat whose quit didn't hold says so in a second entry, takes
+    its parked exit and its bus ask back, and follows again ten
+    minutes later.
   - It says the start on the bus (`session:restart-ask:v1`, already
-    `restarting`) so its presence reads no ending; the park watch
-    leaves such an ask alone.
-  - Not for a hosted conversation, a subagent or a pi with no screen,
-    and `PI_FOLLOW_INSTALL=off` turns it off too.
+    `restarting`) so the mesh keeps its talks for the start to carry
+    on with, as for a restart in place. Its presence still says it
+    ended until the start says it again. The park watch leaves such
+    an ask alone.
+  - Only the seat itself, running a harness its node laid: not a
+    hosted conversation, a subagent, a pi with no screen, a pi started
+    from another pi's command, or one run from a tree, and
+    `PI_FOLLOW_INSTALL=off` turns it off too.
 - **MCP servers kept across a reload.** pi drops what an extension
   registered as it loaded, so on 30 October every reloaded session
   lost the tool gateway. The servers pi lists as a reload begins are

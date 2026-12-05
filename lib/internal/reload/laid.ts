@@ -21,7 +21,7 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { createConnection } from "node:net";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 /** The link a room's node lays its harness under, read as a session starts. */
 export const LAID_HARNESS = "/nix/var/nix/profiles/node-harness";
@@ -48,7 +48,10 @@ const NEEDED = [
 /**
  * The harness `link` leads to, when it is another than the one
  * `running` and one the launcher would start a session on; nothing
- * where there is no link, it leads here, or it leads to less.
+ * where there is no link, it leads here, or it leads to less. Nothing
+ * either where this pi runs no harness laid as that one is, beside it
+ * in the same store: one run from a tree on purpose is not the
+ * launcher's to move, as the install's follower leaves a tree alone.
  */
 export function laidElsewhere(
 	running: string,
@@ -61,7 +64,8 @@ export function laidElsewhere(
 		// No link, or one that leads nowhere: nothing is laid.
 		return undefined;
 	}
-	if (laid === real(running)) return undefined;
+	const runs = real(running);
+	if (laid === runs || dirname(laid) !== dirname(runs)) return undefined;
 	return NEEDED.every((file) => existsSync(join(laid, file)))
 		? laid
 		: undefined;
@@ -71,8 +75,14 @@ function real(path: string): string {
 	try {
 		return realpathSync(path);
 	} catch {
-		// A folder that has gone is still the one this process runs.
-		return path;
+		// A folder that has gone is still the one this process runs, in
+		// the store it was laid in.
+		try {
+			return join(realpathSync(dirname(path)), basename(path));
+		} catch {
+			// Its store has gone too.
+			return path;
+		}
 	}
 }
 
@@ -83,6 +93,12 @@ export type AgainAnswer =
 
 /** How long the node gets to answer before the ask is given up. */
 const ANSWERS_WITHIN_MS = 10_000;
+
+/** The most of an answer read: a line longer than this is no answer. */
+const MOST_ANSWER = 16 * 1024;
+
+/** The most of a node's refusal kept, as one line. */
+const MOST_WHY = 300;
 
 /**
  * Ask the node at `socket` to start the hold this process runs in again
@@ -122,6 +138,9 @@ export function askAgain(
 			heard += chunk;
 			const end = heard.indexOf("\n");
 			if (end >= 0) settle(answered(heard.slice(0, end)));
+			else if (heard.length > MOST_ANSWER) {
+				settle({ ok: false, why: "its node answered what doesn't read" });
+			}
 		});
 		connection.on("error", (error) =>
 			settle({
@@ -148,7 +167,10 @@ function answered(line: string): AgainAnswer {
 	const why = field(said, "Err");
 	return {
 		ok: false,
-		why: typeof why === "string" ? why : "its node answered what doesn't read",
+		why:
+			typeof why === "string"
+				? why.replace(/\s+/g, " ").trim().slice(0, MOST_WHY)
+				: "its node answered what doesn't read",
 	};
 }
 

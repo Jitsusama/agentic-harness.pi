@@ -131,6 +131,14 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 	const started = () => {
 		underWay = true;
 	};
+	// Prompts open for the person, which a room's seat never quits under.
+	let prompts = 0;
+	pi.on("ui_prompt_start", () => {
+		prompts += 1;
+	});
+	pi.on("ui_prompt_end", () => {
+		prompts = Math.max(0, prompts - 1);
+	});
 	pi.on("agent_start", started);
 	pi.on("turn_start", started);
 	pi.on("tool_execution_start", started);
@@ -187,7 +195,10 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 			running = loaded;
 		});
 		follower = await follow(pi, ctx, settings, () => running);
-		laid = followLaid(pi, ctx, () => running);
+		laid = followLaid(pi, ctx, () => running, {
+			underWay: () => underWay,
+			prompting: () => prompts > 0,
+		});
 	});
 
 	// The run that asked has ended: hand the request to the command,
