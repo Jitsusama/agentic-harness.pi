@@ -8,7 +8,15 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +40,7 @@ describe.skipIf(bwrap === undefined)(
 		let socket = "";
 		let login = "";
 		let compileRoot = "";
+		let mark = "";
 		let server: Server | undefined;
 
 		/**
@@ -67,6 +76,10 @@ describe.skipIf(bwrap === undefined)(
 			login = join(base, "login");
 			mkdirSync(login, { mode: 0o700 });
 			compileRoot = join(login, RUNTIME_COMPILE);
+			mkdirSync(join(login, "asks"), { mode: 0o700 });
+			mark = join(login, "someone-at-the-machine");
+			writeFileSync(mark, "");
+			utimesSync(mark, 1_000_000_000, 1_000_000_000);
 			const listening = createServer((client) => client.end());
 			server = listening;
 			await new Promise<void>((settle) => listening.listen(socket, settle));
@@ -128,6 +141,30 @@ describe.skipIf(bwrap === undefined)(
 				existsSync(join(host, "entry")),
 				"a fenced command wrote into the compile folder outside",
 			).toBe(false);
+		});
+
+		it("can't touch, remove or add anything in the login's runtime folder it doesn't empty, so the desk's mark stays the desk's", () => {
+			for (const script of [
+				`touch '${mark}'`,
+				`rm -f '${mark}'`,
+				`echo here > '${join(login, "planted")}'`,
+				`echo ask > '${join(login, "asks", "planted")}'`,
+			]) {
+				expect(fenced(script), `${script} ran inside`).toBe(false);
+			}
+			expect(statSync(mark).mtimeMs, "the mark is as the desk left it").toBe(
+				1_000_000_000_000,
+			);
+			expect(
+				["planted", join("asks", "planted")].filter((name) =>
+					existsSync(join(login, name)),
+				),
+				"nothing was added there",
+			).toEqual([]);
+			expect(
+				fenced(`test -f '${mark}' && test -d '${join(login, "asks")}'`),
+				"what is there is still seen",
+			).toBe(true);
 		});
 
 		it("lays a tmpfs of its own over the login's compile folder, outside the fenced runtime folder", () => {

@@ -400,7 +400,9 @@ export interface FencePlace extends Worktrees {
 	 * compiled code (`compile-cache-place.ts`), `loginCompileRoots()`
 	 * unless a test names its own. One the fenced runtime folder holds is
 	 * emptied with it; any other is a tmpfs of the fence's own, since a pi
-	 * started without `XDG_RUNTIME_DIR`, as from ssh, fences none.
+	 * started without `XDG_RUNTIME_DIR`, as from ssh, fences none. The
+	 * folder such a one lies in is the login's own, which the fence then
+	 * keeps from being written (`writeKeptLogins`).
 	 */
 	readonly compileRoots?: readonly string[];
 	/**
@@ -518,6 +520,11 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 	// to it, so one missing while it runs could be made and filled by it.
 	remakeNamedHomes(place.home);
 	const named = namedHomesKept(place.home, disk);
+	const frozen = frozenRuntimeArgs(unfencedCompileRoots(place), disk);
+	// Those not kept read-only whole already, where a root was planted.
+	const logins = writeKeptLogins(place, disk).filter(
+		(login) => !frozen.includes(login),
+	);
 	// A /dev of its own, with only what any program needs (null, zero,
 	// random, a tty), and the GPU's render nodes, never its card nodes
 	// (fence-gpu.ts): the TPM, the camera, the microphone and the security
@@ -541,7 +548,10 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		"/proc",
 		...renderNodeArgs(disk),
 		// First, so the fence's own mounts inside go over it, writable.
-		...frozenRuntimeArgs(unfencedCompileRoots(place), disk),
+		...frozen,
+		// A mount of its own, which the last argument of all makes
+		// read-only once the fence has laid what it lays inside.
+		...logins.flatMap((login) => ["--bind", login, login]),
 		...workerFolderArgs(place.workerSocket, exists),
 		...steerFolderArgs(place.steerInboxes, disk),
 	];
@@ -608,7 +618,10 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		),
 		...afterHidden,
 	];
-	return pinnedAbove(laid, place.home, disk, named);
+	const pinned = pinnedAbove(laid, place.home, disk, named);
+	// Last, so a folder the fence makes there for a mount of its own is
+	// made first; what is mounted inside stays as it was laid.
+	return [...pinned, ...loginRemountArgs(logins, pinned)];
 }
 
 /**
@@ -1277,6 +1290,50 @@ function unfencedCompileRoots(place: FencePlace): readonly string[] {
 }
 
 /**
+ * The login's runtime folders the fence doesn't empty, as a pi started
+ * without `XDG_RUNTIME_DIR` leaves its login's: each folder, made
+ * already, that an unfenced compile root lies in. The fence keeps each
+ * from being written, since the desktop's mark that someone is at the
+ * machine is a file there (`../away/evidence.ts`), and a command that
+ * touched it would end the absence of every session reading it. Its
+ * sockets are still reached, as a connect writes nothing, so what such
+ * a pi's commands reach there stays theirs; emptying it as the fenced
+ * runtime folder is emptied would close that too, and is not done here.
+ * Each once, whatever roots it holds: a second mount of its own would
+ * lie over the first, and leave neither remounted.
+ */
+function writeKeptLogins(place: FencePlace, disk: Disk): string[] {
+	const logins = unfencedCompileRoots(place)
+		.map((root) => dirname(root))
+		.filter((login) => disk.kind(login) === "folder");
+	return [...new Set(logins)];
+}
+
+/**
+ * bubblewrap's arguments making each of `logins` read-only, where the
+ * mount of its own that `args` gave it is still what a command meets
+ * there. One a later mount lies over, as the home's would where it
+ * holds the folder, or a grant of a folder above it, is left as that
+ * mount leaves it: bubblewrap refuses to remount a path that is no
+ * mount, and the fence would then run nothing at all.
+ */
+function loginRemountArgs(
+	logins: readonly string[],
+	args: readonly string[],
+): string[] {
+	const mounts = mountsOf(args);
+	return logins.flatMap((login) => {
+		// The first laid there is the fence's own, before any grant.
+		const own = mounts.find(({ from, to }) => from === login && to === login);
+		const laid = own?.at ?? args.length;
+		const covered = mounts.some(
+			({ at, to }) => at > laid && (to === login || login.startsWith(`${to}/`)),
+		);
+		return covered ? [] : ["--remount-ro", login];
+	});
+}
+
+/**
  * A tmpfs of the fence's own over each compile root, whether or not it
  * is there yet, or a command could make it and plant code a host runs;
  * bubblewrap makes the folder for its mount. Where the runtime folder it
@@ -1370,6 +1427,7 @@ export function fenceRefusesWrite(
 		// Written inside, but only to a tmpfs that goes with the command.
 		...(place.tempCaches ?? tempCodeCaches()),
 		...unfencedCompileRoots(place),
+		...writeKeptLogins(place, disk),
 		// As named, and where a link among them leads.
 		...steerFolders(place.steerInboxes),
 		...steerFoldersOn(place.steerInboxes, disk),
