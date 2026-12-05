@@ -384,9 +384,9 @@ describe("waiting on the tray", () => {
 	// no reason to tell a cell its machine keeps no tray.
 	it("asks again a minute on when the node stops answering mid-wait, and says so only when it stays away", async () => {
 		const away: TrayAnswer = { unanswered: "no node answers", noTray: true };
-		// The reads of all that stands answer; none past a record does.
+		// The reads before the wait answer; none after it was asked does.
 		const back = cell({
-			past: away,
+			gone: away,
 			waits: [away, holding(record({ seq: 3 }))],
 		});
 		await back.call({ action: "want", said: UNIT });
@@ -394,7 +394,7 @@ describe("waiting on the tray", () => {
 		await until("the wait's word", () => back.finished.length > 0);
 
 		const gone = cell({
-			past: away,
+			gone: away,
 			waits: Array.from({ length: 9 }, () => away),
 		});
 		await gone.call({ action: "want", said: UNIT });

@@ -43,8 +43,8 @@ export interface Answers {
 	read?: TrayAnswer;
 	/** The first reads' answers, in turn. */
 	reads?: TrayAnswer[];
-	/** What a read past a record answers, where a test says. */
-	past?: TrayAnswer;
+	/** What every read answers once a wait was asked: a node that went away under it. */
+	gone?: TrayAnswer;
 	/** A wait past the last of these finds the time passed. */
 	waits?: (TrayAnswer | Promise<TrayAnswer>)[];
 }
@@ -55,15 +55,17 @@ function trayOf(answers: Answers) {
 	const signals: (AbortSignal | undefined)[] = [];
 	const waits = [...(answers.waits ?? [])];
 	const reads = [...(answers.reads ?? [])];
+	let waited = false;
 	const tray: Tray = {
 		read: async (after) => {
 			asked.push(["read", after]);
-			if (after !== undefined && answers.past) return answers.past;
+			if (waited && answers.gone) return answers.gone;
 			return reads.shift() ?? answers.read ?? { records: [] };
 		},
 		wait: async (seconds, after, signal) => {
 			asked.push(["wait", seconds, after]);
 			signals.push(signal);
+			waited = true;
 			return (await waits.shift()) ?? { records: [] };
 		},
 	};
@@ -100,6 +102,7 @@ export function cell(answers: Answers = {}, state: SenseState = {}) {
 	const labels: string[] = [];
 	const carries: JobCarry[] = [];
 	const paused: number[] = [];
+	let afterPause = (): void => {};
 	let now = Date.parse("2026-12-04T23:40:00.000Z");
 	const sensing: Sensing = {
 		tray,
@@ -107,6 +110,7 @@ export function cell(answers: Answers = {}, state: SenseState = {}) {
 		pause: async (ms) => {
 			paused.push(ms);
 			now += ms;
+			afterPause();
 		},
 		state,
 		hold: (label, carry) => {
@@ -134,6 +138,12 @@ export function cell(answers: Answers = {}, state: SenseState = {}) {
 		labels,
 		carries,
 		paused,
+		/** Do this as each pause ends. */
+		onPause: (then: () => void) => {
+			afterPause = then;
+		},
+		/** Let what is already settled run on, as a wait's own callbacks. */
+		settled: () => new Promise((resolve) => setImmediate(resolve)),
 		pass,
 		sensing,
 		...jobs,
