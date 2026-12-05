@@ -659,6 +659,25 @@ while it waits its turn leaves without running.
   redirect: asked again, it goes through). A codemode
   script's read goes through at once, since only what the
   script returns reaches the context.
+- A quest a room wasn't given (`verbs/far.ts`): a room's own
+  files are the quests it was given, and any other is kept by
+  the machine the room hangs from. Where the machine names a
+  node's worker socket and its files hold nothing by an id,
+  `show` asks the node for that one quest
+  (`lib/mesh/hyphae.ts`, mycelium's hyphae ask), which asks
+  that machine in turn: it answers the quest's record, its
+  documents by name and its README's outline, one section or
+  item with `title` or `query`, and a document of a quest
+  shown this way by that document's id. Nothing is laid on the
+  room's disk and no verb that edits takes such an id; `load`
+  keeps its own refusal and says where such a quest is read,
+  asking nothing. The ask is made after the tool's shared
+  turn, since a node may wait a minute and three quarters on
+  the machine it hangs from, and a stopped call ends it. A
+  refusal says the node's own words, on one line; a node from
+  before the ask leaves the room's own refusal as it was. A
+  list or a `find` is still the room's own files alone. On a
+  machine that names no worker socket nothing is asked.
 - The gates are guards under the guard policy:
   `quest-record`, `quest-owned-fields` and
   `quest-plan-stage` block. `quest-document-read` and
