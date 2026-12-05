@@ -11,9 +11,19 @@
  * takes no next command, has no window to keep: its carry closes the
  * window as before. A close that fails takes the telling back, so a
  * session left running here is never shown its own carried twin.
+ *
+ * A host's conversation has no window of its own: the windows viewing
+ * it run the carried join once their attach ends
+ * (lib/internal/session/host-holds.ts's viewingWords), so it leaves them
+ * a carried note naming where it went ({@link carriedNoteOf}).
  */
 
-import { fileURLToPath } from "node:url";
+import {
+	CARRIED_JOIN_SCRIPT,
+	carriedNotePath,
+	noteCarried,
+	unnoteCarried,
+} from "../../lib/internal/session/carried-note.ts";
 import {
 	goQuiet,
 	tellHolder,
@@ -22,15 +32,6 @@ import {
 import { JOIN_QUIET } from "../../lib/internal/session/host-holds.ts";
 import { holderFiles } from "../../lib/internal/session/park.ts";
 import type { HandOver } from "./in-place.ts";
-
-/**
- * The carried join, beside this package's scripts, in the version this
- * pi loaded: its holder starts it at once, while that version is still
- * on disk.
- */
-export const CARRIED_JOIN_SCRIPT = fileURLToPath(
-	new URL("../../scripts/carried-join.ts", import.meta.url),
-);
 
 /** What a pi needs to hand a carried session's window on. */
 export interface CarriedWindowFacts {
@@ -80,6 +81,32 @@ export function carriedHandOverOf(
 		quiet: () => {
 			unquiet = (facts.quiet ?? goQuiet)();
 		},
+	};
+}
+
+/**
+ * How a host's conversation carried to `to` leaves the windows viewing
+ * it a carried note, so each joins it there once its host closed it:
+ * the note is the telling, and there is no terminal of its own to quiet.
+ */
+export function carriedNoteOf(
+	session: string,
+	to: string,
+	env: NodeJS.ProcessEnv = process.env,
+): HandOver {
+	const note = carriedNotePath(session, env);
+	return {
+		tell: () => {
+			try {
+				noteCarried(note, to);
+				return undefined;
+			} catch (error) {
+				unnoteCarried(note);
+				return `its carried note couldn't be written: ${error instanceof Error ? error.message : String(error)}`;
+			}
+		},
+		untell: () => unnoteCarried(note),
+		quiet: () => undefined,
 	};
 }
 

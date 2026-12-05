@@ -21,10 +21,15 @@ import {
 	handingOver,
 } from "../../../extensions/mesh-workflow/carried-close.ts";
 import {
-	CARRIED_JOIN_SCRIPT,
 	carriedHandOverOf,
+	carriedNoteOf,
 } from "../../../extensions/mesh-workflow/carried-window.ts";
 import type { HandOver } from "../../../extensions/mesh-workflow/in-place.ts";
+import {
+	CARRIED_JOIN_SCRIPT,
+	carriedNotePath,
+	takeCarriedNote,
+} from "../../../lib/internal/session/carried-note.ts";
 
 /** The flag that keeps node's module-type warning out of a window's join. */
 const QUIET = "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON";
@@ -115,6 +120,32 @@ describe("a carried session's window", () => {
 			quiet: 1,
 			loud: 1,
 		});
+	});
+});
+
+describe("a carried host's conversation", () => {
+	it("leaves the windows viewing it a note of where it went", () => {
+		const env = { XDG_RUNTIME_DIR: folder };
+		const over = carriedNoteOf("01a1", "kestrel", env);
+
+		expect(over.tell(), "noted, with no why").toBeUndefined();
+		expect(takeCarriedNote(carriedNotePath("01a1", env))).toBe("kestrel");
+	});
+
+	it("takes its note back for a close that failed", () => {
+		const env = { XDG_RUNTIME_DIR: folder };
+		const over = carriedNoteOf("01a1", "kestrel", env);
+		over.tell();
+		over.untell();
+
+		expect(existsSync(carriedNotePath("01a1", env))).toBe(false);
+	});
+
+	it("says why, leaving no note, where none can be written", () => {
+		writeFileSync(join(folder, "pi-carried"), "a file in the folder's place");
+		const over = carriedNoteOf("01a1", "kestrel", { XDG_RUNTIME_DIR: folder });
+
+		expect(over.tell()).toMatch(/carried note couldn't be written/);
 	});
 });
 

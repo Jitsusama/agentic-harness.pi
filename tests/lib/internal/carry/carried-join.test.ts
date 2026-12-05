@@ -72,7 +72,11 @@ describe("a carried session's arrival", () => {
 
 	it("never joins a row on another machine, nor one with no words", async () => {
 		const elsewhere = { ...arrived, machine: "skiff" };
-		const unheld: NodeSession = { id: "01a1", machine: "kestrel" };
+		const unheld: NodeSession = {
+			id: "01a1",
+			machine: "kestrel",
+			state: "idle",
+		};
 		const other = { ...arrived, id: "0b2c" };
 		const look = looking([elsewhere, unheld, other]);
 

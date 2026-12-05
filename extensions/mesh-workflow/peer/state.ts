@@ -80,7 +80,7 @@ import {
 } from "../../../lib/mesh/worker-link.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import type { Settling } from "../acts.ts";
-import { carriedHandOverOf } from "../carried-window.ts";
+import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
 import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
@@ -307,11 +307,15 @@ export function createState(
 	// what holds the session set aside.
 	let orderedHold: CarryHold | undefined;
 	// A carried session's window joins it where it went (carried-window.ts);
-	// a host's conversation has no window of its own to hand.
-	const carriedHandOver = (to: string) =>
-		m.ctx?.hasUI && m.peer && m.hostKey === undefined
+	// a host's conversation has no window of its own, so it leaves the
+	// windows viewing it a note of where it went.
+	const carriedHandOver = (to: string) => {
+		if (!m.peer) return undefined;
+		if (m.hostKey !== undefined) return carriedNoteOf(m.peer.session, to, env);
+		return m.ctx?.hasUI
 			? carriedHandOverOf({ env, pid: ownPid(), session: m.peer.session }, to)
 			: undefined;
+	};
 	// Pause, Resume, Stop, Close and Carry from outside the window (pausing.ts).
 	const pausing = createPausing({
 		now: Date.now,

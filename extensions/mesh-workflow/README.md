@@ -1279,7 +1279,11 @@ A steer may instead carry an `act`, with no text needed
   shows the session where it runs now. One that doesn't arrive
   in time is said, and the window waits for a key. A close that
   fails takes the join back and the window draws again; a pi no
-  holder runs itself, or a host's conversation, closes as before.
+  holder runs itself closes as before. A host's conversation
+  leaves a carried note naming the machine instead
+  ([`carried-note.ts`](../../lib/internal/session/carried-note.ts)),
+  and each window viewing it, once its attach ends, takes the
+  note and runs the same join.
   The work integration's README says what the handover holds.
 - `fill`, with `text`, puts the text in the session's prompt
   without sending it, for the person to read and send: what a
