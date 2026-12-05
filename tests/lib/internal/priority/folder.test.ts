@@ -274,7 +274,7 @@ describe("the machine's queue folder", () => {
 			builds: 0,
 			running: { "vm-test": 1 },
 			waiting: 1,
-			cores: { said: 0, unsaid: 1 },
+			runningCores: { said: 0, unsaid: 1 },
 		});
 		expect(readFileSync(join(dir, "room"), "utf8")).toBe("");
 		expect(shown.jobs).toEqual([
