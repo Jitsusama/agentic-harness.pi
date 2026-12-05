@@ -6,6 +6,7 @@ import {
 	shellCommands,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { saidIn } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up project: which projects are production is the person's
@@ -358,6 +359,20 @@ describe("what the text's own reading finds, with others beside it", () => {
 			const script = `${guess(sets(1, 31))}\nK=gcloud\n${guess(sets(32, 1))}\n$K projects delete acme-prod`;
 
 			expect(writes(script)).toContain(DELETE);
+		},
+	);
+
+	// A guess is read beside the text and never in its place: what
+	// the text's own reading finds stands in the whole, in its order.
+	it.each(guesses)(
+		"stands whole and in its order beside %s",
+		(_where, guess) => {
+			const script = `echo a; ${guess("echo b; echo c")}; echo d | cat\n${DELETE}`;
+			const [reading, ...more] = shellReadings(script);
+
+			expect(more).toEqual([]);
+			expect(reading?.all).not.toBe(reading?.own);
+			expect(saidIn(reading?.own ?? [], reading?.all ?? [])).toBe(true);
 		},
 	);
 
