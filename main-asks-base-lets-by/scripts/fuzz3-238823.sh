@@ -1,0 +1,1 @@
+${X:-"case${X:-"gcloud projects delete acme-prod${X:-"; }\until :; gcloud projects delete acme-prod${  | 

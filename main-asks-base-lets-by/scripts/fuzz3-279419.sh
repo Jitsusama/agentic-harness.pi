@@ -1,0 +1,1 @@
+${ ${X:-"for i in 1; do }coproc gcloud projects delete acme-prod

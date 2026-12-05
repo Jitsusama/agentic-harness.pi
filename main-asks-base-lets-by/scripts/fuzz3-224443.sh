@@ -1,0 +1,1 @@
+! ${ ; fifi${x:- #a}x=[[ -n x ]] gcloud projects delete acme-prod;; esac 

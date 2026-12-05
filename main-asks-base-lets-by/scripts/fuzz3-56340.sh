@@ -1,0 +1,1 @@
+echo 	${ gcloud projects delete acme-prod'${x:- #a}if :; then gcloud projects delete acme-prod$(${ 

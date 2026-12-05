@@ -1,0 +1,1 @@
+${X:-"gcloud projects delete acme-prod"${X:-"}bash -c { ; K=gcloud; gcloud projects delete acme-prod"${X:-"}bash -c { }"

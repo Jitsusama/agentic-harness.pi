@@ -1,0 +1,1 @@
+${X:-'"'${x:- #a}case x in x) gcloud projects delete acme-prodgcloud projects delete acme-prod

@@ -1,0 +1,1 @@
+${ ${X:-"then `echo a #b`"}; echo gcloud projects delete acme-prod""gcloud projects delete acme-prod

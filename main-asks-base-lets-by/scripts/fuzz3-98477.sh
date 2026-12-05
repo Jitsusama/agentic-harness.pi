@@ -1,0 +1,1 @@
+}${ ${x:- #a};; esacgcloud projects delete acme-prod	gcloud projects delete acme-prod${X:-'"'

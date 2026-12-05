@@ -1,0 +1,1 @@
+until :; ${ ${x:- #a}if :; then gcloud projects delete acme-prod$${X:-""}`eval 

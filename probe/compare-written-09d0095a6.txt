@@ -1,0 +1,72 @@
+calls 205114; same answer 198090 (let by on both 83385); threw 0; count changed 0
+
+NOW REFUSED, let by before: 6712 in 10 kinds
+  2312  its command gives curl a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["curl","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["curl","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+   976  its command gives http a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["http","POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+   976  its command gives xh a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a room'
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["xh","POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+   976  its command gives https a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a ro
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["https","POST","cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+   464  its command gives wget a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+   432  its command has curl send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-d","x","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+   144  its command has wget send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data=x","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+   144  its command has http send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+   144  its command has xh send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads, 
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+   144  its command has https send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here read
+         e.g. ["https","cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","POST","cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+
+NOW LET BY, refused before: 0 in 0 kinds
+
+refused on both with other words: 312 in 5 kinds
+   120  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has curl send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-d","x","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+    48  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has wget send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data=x","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+    48  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has http send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+    48  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has xh send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads, 
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+    48  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has https send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here read
+         e.g. ["https","cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","POST","cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]

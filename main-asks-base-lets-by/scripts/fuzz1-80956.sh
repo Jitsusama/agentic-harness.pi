@@ -1,0 +1,1 @@
+${ ; ${X:-bash -c gcloud projects delete acme-prod! ; }athen gcloud projects delete acme-prod

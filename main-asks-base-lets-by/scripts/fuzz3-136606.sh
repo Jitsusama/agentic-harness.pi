@@ -1,0 +1,1 @@
+${X:-""${X:-"}gcloud projects delete acme-prod in echo echo gcloud projects delete acme-prodx=

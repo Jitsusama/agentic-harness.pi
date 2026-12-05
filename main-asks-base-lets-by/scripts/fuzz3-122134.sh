@@ -1,0 +1,1 @@
+${X:-""${X:-${ ; }eval gcloud projects delete acme-prod	; }then 

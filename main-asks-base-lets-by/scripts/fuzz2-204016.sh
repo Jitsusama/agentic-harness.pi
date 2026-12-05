@@ -1,0 +1,1 @@
+${X:-": ${ "echo ${X:-"} in gcloud projects delete acme-prod

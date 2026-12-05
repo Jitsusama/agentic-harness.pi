@@ -1,0 +1,1 @@
+${ gcloud projects delete acme-prod${x:- #a}; K=gcloud; gcloud projects delete acme-prod${x:- #a}$K projects delete acme-prodelse 

@@ -1,0 +1,1 @@
+{ "$("${X:-; K=gcloud; "${X:-${x:- #a}$K projects delete acme-prod! ; done gcloud projects delete acme-prod

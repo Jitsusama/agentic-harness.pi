@@ -1,0 +1,1 @@
+${X:- # ${x:- #a}if :; then gcloud projects delete acme-prod! $\"

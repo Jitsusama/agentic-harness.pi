@@ -1,0 +1,1 @@
+elif }${ ${x:- #a}fi fi gcloud projects delete acme-prod

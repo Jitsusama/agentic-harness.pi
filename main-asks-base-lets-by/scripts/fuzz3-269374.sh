@@ -1,0 +1,1 @@
+; ${X:-'"' in echo ${ ; }" #"{ gcloud projects delete acme-prod

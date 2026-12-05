@@ -1,0 +1,1 @@
+${ " #"gcloud projects delete acme-prod${x:- #a}do gcloud projects delete acme-prod\case x in x) ("

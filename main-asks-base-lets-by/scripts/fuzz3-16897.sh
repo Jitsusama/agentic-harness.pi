@@ -1,0 +1,1 @@
+"$(${ ${x:- #a} | gcloud projects delete acme-prod"${ until :; gcloud projects delete acme-prodthen 

@@ -1,0 +1,35 @@
+calls 340018; same answer 331944 (let by on both 152261); threw 0; count changed 0
+
+NOW REFUSED, let by before: 6580 in 2 kinds
+  5328  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-d","p=prod%2","--json","Dproject","https://example.com/x"]
+         e.g. ["curl","-d","p=prod%2","--json","Dproject","https://example.com/x"]
+         e.g. ["curl","-d","p=prod%2","--json","Dproject","https://cloudresourcemanager.googleapis.com/v3/things"]
+  1252  its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-d","{\"p\":\"Prod-","--json","project\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","-d","{\"p\":\"Prod-","--json","project\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","-d","p=Prod-","--json","project","https://logging.googleapis.com/v2/entries:write"]
+
+NOW LET BY, refused before: 0 in 0 kinds
+
+refused on both with other words: 1494 in 4 kinds
+   600  its command has http name a production project and writes no method before its address, where http sends a POST if anything is sent, and nothing that 
+      => its command has http name a production project and writes no method before its address, where http sends a POST if anything is sent; a read is written
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+   600  its command has xh name a production project and writes no method before its address, where xh sends a POST if anything is sent, and nothing that may 
+      => its command has xh name a production project and writes no method before its address, where xh sends a POST if anything is sent; a read is written wit
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+   222  its command has https name a production project and writes no method before its address, where https sends a POST if anything is sent, and nothing tha
+      => its command has https name a production project and writes no method before its address, where https sends a POST if anything is sent; a read is writt
+         e.g. ["https","compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["https","compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["https","compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+    72  its command would change a production project, and nothing that may reach production is asked for from another machine
+      => its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-X","GET","-d","{\"p\":\"Prod-","--json","project\"}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones"]
+         e.g. ["curl","-X","GET","-d","{\"p\":\"Prod-","--json","project\"}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones"]
+         e.g. ["curl","-X","GET","-d","p=Prod-","--json","project","https://compute.googleapis.com/compute/v1/projects/prod-project/zones"]

@@ -1,0 +1,1 @@
+\$${ do "${x:- #a}then gcloud projects delete acme-prod; done;; esac

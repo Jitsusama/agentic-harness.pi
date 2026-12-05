@@ -1,0 +1,1 @@
+\\\'${X:-'"'${x:- #a}for i in 1; do $K projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod{ 

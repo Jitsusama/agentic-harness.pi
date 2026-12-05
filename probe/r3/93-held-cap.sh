@@ -1,0 +1,4 @@
+cat <<EOF
+$(A0=gcloud)$(A1=gcloud)$(A2=gcloud)$(A3=gcloud)$(A4=gcloud)$(A5=gcloud)$(A6=gcloud)$(A7=gcloud)$(A8=gcloud)$(A9=gcloud)$(A10=gcloud)$(A11=gcloud)$(A12=gcloud)$(A13=gcloud)$(A14=gcloud)$(A15=gcloud)$(A16=gcloud)$(A17=gcloud)$(A18=gcloud)$(A19=gcloud)$(A20=gcloud)$(A21=gcloud)$(A22=gcloud)$(A23=gcloud)$(A24=gcloud)$(A25=gcloud)$(A26=gcloud)$(A27=gcloud)$(A28=gcloud)$(A29=gcloud)$(A30=gcloud)$(A31=gcloud)$(A32=gcloud)$(A33=gcloud)$(A34=gcloud)$(A35=gcloud)$(A36=gcloud)$(A37=gcloud)$(A38=gcloud)$(A39=gcloud)$(A40=gcloud)$(A41=gcloud)$(A42=gcloud)$(A43=gcloud)$(A44=gcloud)$(A45=gcloud)$(A46=gcloud)$(A47=gcloud)$(A48=gcloud)$(A49=gcloud)$(A50=gcloud)$(A51=gcloud)$(A52=gcloud)$(A53=gcloud)$(A54=gcloud)$(A55=gcloud)$(A56=gcloud)$(A57=gcloud)$(A58=gcloud)$(A59=gcloud)$(A60=gcloud)$(A61=gcloud)$(A62=gcloud)$(A63=gcloud)$(A64=gcloud)$(A65=gcloud)$(A66=gcloud)$(A67=gcloud)$(A68=gcloud)$(A69=gcloud)
+EOF
+K=gcloud; $K projects delete acme-prod

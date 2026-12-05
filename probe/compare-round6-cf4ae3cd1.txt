@@ -1,0 +1,40 @@
+calls 402468; same answer 398238 (let by on both 187853); threw 0; count changed 0
+
+NOW REFUSED, let by before: 3760 in 2 kinds
+  1980  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","--json","{\"q\":\"DROP TABLE\\nprod-project.ds.t\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","--json","{\"q\":\"DROP TABLE\\nprod-project.ds.t\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","-d","{\"q\":\"DROP TABLE\\nprod-project.ds.t\"}","https://logging.googleapis.com/v2/entries:write"]
+  1780  its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","--json","{\"q\":\"DROP TABLE\\nProd-project.ds.t\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","--json","{\"q\":\"DROP TABLE\\nProd-project.ds.t\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","-d","{\"q\":\"DROP TABLE\\nProd-project.ds.t\"}","https://logging.googleapis.com/v2/entries:write"]
+
+NOW LET BY, refused before: 0 in 0 kinds
+
+refused on both with other words: 470 in 5 kinds
+   330  its command would change a production project, and nothing that may reach production is asked for from another machine
+      => its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","--json","{\"q\":\"DROP TABLE\\nProd-project.ds.t\"}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones"]
+         e.g. ["curl","--json","{\"q\":\"DROP TABLE\\nProd-project.ds.t\"}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones"]
+         e.g. ["curl","-d","{\"q\":\"DROP TABLE\\nProd-project.ds.t\"}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones"]
+    40  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nProd-project\"}","--ignore-netrc"]
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nProd-project\"}","--ignore-netrc"]
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\tProd-project\"}","--ignore-netrc"]
+    40  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nProd-project\"}","--ignore-netrc"]
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nProd-project\"}","--ignore-netrc"]
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\tProd-project\"}","--ignore-netrc"]
+    30  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nprod-project\"}","--ignore-netrc"]
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nprod-project\"}","--ignore-netrc"]
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\tprod-project\"}","--ignore-netrc"]
+    30  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nprod-project\"}","--ignore-netrc"]
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\nprod-project\"}","--ignore-netrc"]
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"x\\tprod-project\"}","--ignore-netrc"]

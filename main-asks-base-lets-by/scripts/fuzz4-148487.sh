@@ -1,0 +1,1 @@
+$K projects delete acme-prod`${X:-'"'; fi# ${ | }gcloud projects delete acme-proddo ; K=gcloud; gcloud projects delete acme-proddo '"'

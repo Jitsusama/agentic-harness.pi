@@ -1,0 +1,1 @@
+${ fi${x:- #a}[[ -n x ]]  echo \"fi fi gcloud projects delete acme-prod

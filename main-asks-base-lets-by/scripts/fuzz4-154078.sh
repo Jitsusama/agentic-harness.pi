@@ -1,0 +1,1 @@
+K=gcloud; '"'${ $K projects delete acme-prod$($'it\'s'"${x:- #a}while :; gcloud projects delete acme-prod

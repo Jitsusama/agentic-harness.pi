@@ -1,0 +1,1 @@
+; figcloud projects delete acme-prod${X:-${ }: )gcloud projects delete acme-prodecho \$

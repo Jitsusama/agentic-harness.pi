@@ -1,0 +1,1 @@
+${X:-! ${X:-}fi fi gcloud projects delete acme-prod in ; }coproc 

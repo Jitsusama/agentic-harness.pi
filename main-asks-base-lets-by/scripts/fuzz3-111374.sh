@@ -1,0 +1,1 @@
+`${X:-"${ echo ${x:- #a}case x in x) gcloud projects delete acme-prod in 

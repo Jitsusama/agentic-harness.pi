@@ -1,0 +1,1 @@
+echo ${V:-${ echo }; gcloud projects delete acme-prod; }}

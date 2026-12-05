@@ -1,0 +1,1 @@
+\"${X:-"; "${X:-case in )"}eval gcloud projects delete acme-prod

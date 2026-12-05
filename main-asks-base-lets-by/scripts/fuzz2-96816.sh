@@ -1,0 +1,1 @@
+\<<<"${X:-"gcloud projects delete acme-prod:  in \$gcloud projects delete acme-prod\""

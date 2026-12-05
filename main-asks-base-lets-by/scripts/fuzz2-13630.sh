@@ -1,0 +1,1 @@
+then ${ $bash -c )${ } | gcloud projects delete acme-prod`

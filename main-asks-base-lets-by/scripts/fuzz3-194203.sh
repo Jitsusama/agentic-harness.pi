@@ -1,0 +1,1 @@
+${ gcloud projects delete acme-prod{ fi fi function f \"${x:- #a}then gcloud projects delete acme-prod

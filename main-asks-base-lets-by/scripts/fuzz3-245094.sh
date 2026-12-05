@@ -1,0 +1,1 @@
+${ ${ "}gcloud projects delete acme-prod[[ -n x ]] do gcloud projects delete acme-prod

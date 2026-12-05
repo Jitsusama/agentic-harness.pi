@@ -1,0 +1,303 @@
+calls 264672; same answer 252754 (let by on both 104403); threw 0; count changed 0
+
+NOW REFUSED, let by before: 900 in 4 kinds
+   234  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-4XDELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+         e.g. ["curl","-4XDELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+         e.g. ["sh","-c","curl -4XDELETE https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   222  its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+   222  its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+   222  its command has https name a production project and writes no GET or HEAD before its address, where https sends a POST if anything is sent, and nothin
+         e.g. ["https","compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["https","compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["https","compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+
+NOW LET BY, refused before: 6116 in 20 kinds
+   396  its command gives curl a value that reads as an option (…) for --output-dir, which another reading of the command may take for one and so read a write
+         e.g. ["curl","--output-dir","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--output-dir","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--output-dir","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for --max-redirs, which another reading of the command may take for one and so read a write
+         e.g. ["curl","--max-redirs","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--max-redirs","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--max-redirs","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for --aws-sigv4, which another reading of the command may take for one and so read a write 
+         e.g. ["curl","--aws-sigv4","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--aws-sigv4","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--aws-sigv4","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for -o, which another reading of the command may take for one and so read a write as a read
+         e.g. ["curl","-o","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-o","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-o","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for --output, which another reading of the command may take for one and so read a write as 
+         e.g. ["curl","--output","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--output","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--output","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for -A, which another reading of the command may take for one and so read a write as a read
+         e.g. ["curl","-A","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-A","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-A","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for --user-agent, which another reading of the command may take for one and so read a write
+         e.g. ["curl","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for -H, which another reading of the command may take for one and so read a write as a read
+         e.g. ["curl","-H","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-H","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-H","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for --range, which another reading of the command may take for one and so read a write as a
+         e.g. ["curl","--range","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--range","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--range","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for -u, which another reading of the command may take for one and so read a write as a read
+         e.g. ["curl","-u","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-u","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-u","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for --max-time, which another reading of the command may take for one and so read a write a
+         e.g. ["curl","--max-time","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--max-time","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","--max-time","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   396  its command gives curl a value that reads as an option (…) for -e, which another reading of the command may take for one and so read a write as a read
+         e.g. ["curl","-e","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-e","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-e","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for --user-agent, which another reading of the command may take for one and so read a write
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for -U, which another reading of the command may take for one and so read a write as a read
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for --header, which another reading of the command may take for one and so read a write as 
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for -O, which another reading of the command may take for one and so read a write as a read
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for --tries, which another reading of the command may take for one and so read a write as a
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for --referer, which another reading of the command may take for one and so read a write as
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   176  its command gives wget a value that reads as an option (…) for --http-user, which another reading of the command may take for one and so read a write 
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+   132  its command gives wget a value that reads as an option (…) for --post-data, which another reading of the command may take for one and so read a write 
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data","-XGET","https://compute.googleapis.com/compute/v1/projects/dev-x/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data","-XGET","https://compute.googleapis.com/compute/v1/projects/dev-x/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--post-data","-XGET","https://compute.googleapis.com/compute/v1/projects/dev-x/zones/z/instances/i"]
+
+refused on both with other words: 4902 in 40 kinds
+   308  its command gives http a value that reads as an option (…) for --auth, which another reading of the command may take for one and so read a write as a 
+      => its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+         e.g. ["http","--auth","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--auth","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--auth","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives http a value that reads as an option (…) for -a, which another reading of the command may take for one and so read a write as a read
+      => its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+         e.g. ["http","-a","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-a","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-a","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives http a value that reads as an option (…) for --timeout, which another reading of the command may take for one and so read a write as
+      => its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+         e.g. ["http","--timeout","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--timeout","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--timeout","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives http a value that reads as an option (…) for --output, which another reading of the command may take for one and so read a write as 
+      => its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+         e.g. ["http","--output","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--output","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--output","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives http a value that reads as an option (…) for -o, which another reading of the command may take for one and so read a write as a read
+      => its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+         e.g. ["http","-o","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-o","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-o","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives xh a value that reads as an option (…) for --auth, which another reading of the command may take for one and so read a write as a re
+      => its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+         e.g. ["xh","--auth","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--auth","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--auth","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives xh a value that reads as an option (…) for -a, which another reading of the command may take for one and so read a write as a read; 
+      => its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+         e.g. ["xh","-a","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-a","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-a","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives xh a value that reads as an option (…) for --timeout, which another reading of the command may take for one and so read a write as a
+      => its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+         e.g. ["xh","--timeout","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--timeout","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--timeout","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives xh a value that reads as an option (…) for --output, which another reading of the command may take for one and so read a write as a 
+      => its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+         e.g. ["xh","--output","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--output","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--output","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   308  its command gives xh a value that reads as an option (…) for -o, which another reading of the command may take for one and so read a write as a read; 
+      => its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+         e.g. ["xh","-o","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-o","-XGET","GET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-o","-XGET","GET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   132  its command gives wget a value that reads as an option (…) for --user-agent, which another reading of the command may take for one and so read a write
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--user-agent","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for -U, which another reading of the command may take for one and so read a write as a read
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","-U","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for --header, which another reading of the command may take for one and so read a write as 
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--header","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for -O, which another reading of the command may take for one and so read a write as a read
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","-O","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for --post-data, which another reading of the command may take for one and so read a write 
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--post-data","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for --tries, which another reading of the command may take for one and so read a write as a
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--tries","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for --referer, which another reading of the command may take for one and so read a write as
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--referer","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   132  its command gives wget a value that reads as an option (…) for --http-user, which another reading of the command may take for one and so read a write 
+      => its command gives wget an escape written by its own numbers (…), which wget may read once before it sends, so the server reads a letter the command do
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=DELETE","--http-user","-XGET","https://compute.googleapis.com/compute/v1/projects/prod%252Dproject/zones"]
+   100  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","--auth","-","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--auth","-","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--auth","-","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+   100  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","--auth","-","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--auth","-","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--auth","-","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives http a value that reads as an option (…) for --auth, which another reading of the command may take for one and so read a write as a 
+      => its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","--auth","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--auth","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--auth","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives http a value that reads as an option (…) for -a, which another reading of the command may take for one and so read a write as a read
+      => its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","-a","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-a","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-a","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives http a value that reads as an option (…) for --timeout, which another reading of the command may take for one and so read a write as
+      => its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","--timeout","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--timeout","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--timeout","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives http a value that reads as an option (…) for --output, which another reading of the command may take for one and so read a write as 
+      => its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","--output","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--output","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","--output","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives http a value that reads as an option (…) for -o, which another reading of the command may take for one and so read a write as a read
+      => its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+         e.g. ["http","-o","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-o","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","-o","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives xh a value that reads as an option (…) for --auth, which another reading of the command may take for one and so read a write as a re
+      => its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","--auth","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--auth","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--auth","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives xh a value that reads as an option (…) for -a, which another reading of the command may take for one and so read a write as a read; 
+      => its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","-a","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-a","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-a","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives xh a value that reads as an option (…) for --timeout, which another reading of the command may take for one and so read a write as a
+      => its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","--timeout","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--timeout","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--timeout","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives xh a value that reads as an option (…) for --output, which another reading of the command may take for one and so read a write as a 
+      => its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","--output","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--output","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","--output","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    44  its command gives xh a value that reads as an option (…) for -o, which another reading of the command may take for one and so read a write as a read; 
+      => its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+         e.g. ["xh","-o","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-o","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["xh","-o","-XGET","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+    28  its command gives curl a value that reads as an option (…) for --output-dir, which another reading of the command may take for one and so read a write
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-X","DELETE","--output-dir","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-X","DELETE","--output-dir","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-d","{}","--output-dir","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+    28  its command gives curl a value that reads as an option (…) for --max-redirs, which another reading of the command may take for one and so read a write
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-X","DELETE","--max-redirs","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-X","DELETE","--max-redirs","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-d","{}","--max-redirs","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+    28  its command gives curl a value that reads as an option (…) for --aws-sigv4, which another reading of the command may take for one and so read a write 
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-X","DELETE","--aws-sigv4","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-X","DELETE","--aws-sigv4","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["curl","-d","{}","--aws-sigv4","-XGET","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for --user-agent, which another reading of the command may take for one and so read a write
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--user-agent","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for -U, which another reading of the command may take for one and so read a write as a read
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-U","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for --header, which another reading of the command may take for one and so read a write as 
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for -O, which another reading of the command may take for one and so read a write as a read
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for --tries, which another reading of the command may take for one and so read a write as a
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--tries","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for --referer, which another reading of the command may take for one and so read a write as
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--referer","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+     6  its command gives wget a value that reads as an option (…) for --http-user, which another reading of the command may take for one and so read a write 
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects%2Fprod-project/zones/z/instances/i"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--http-user","--method=GET","--method=DELETE","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]

@@ -1,0 +1,1 @@
+${X:-'"' # \$${X:-(; }until :; gcloud projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod

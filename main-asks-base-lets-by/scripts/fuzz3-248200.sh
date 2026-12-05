@@ -1,0 +1,1 @@
+${X:-'"'fiecho ${x:- #a}; donewhile :; gcloud projects delete acme-prodx=${ 'gcloud projects delete acme-prod

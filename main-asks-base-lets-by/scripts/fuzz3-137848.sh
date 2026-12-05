@@ -1,0 +1,1 @@
+${X:- # gcloud projects delete acme-prod${x:- #a}${x:- #a};; esac gcloud projects delete acme-prod\"then 

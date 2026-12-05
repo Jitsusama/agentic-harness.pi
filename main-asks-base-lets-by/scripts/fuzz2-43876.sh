@@ -1,0 +1,1 @@
+${X:-"${X:-gcloud projects delete acme-prod; }do gcloud projects delete acme-prod

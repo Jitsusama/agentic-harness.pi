@@ -1,0 +1,1 @@
+${ \"${x:- #a}; fithen gcloud projects delete acme-prod

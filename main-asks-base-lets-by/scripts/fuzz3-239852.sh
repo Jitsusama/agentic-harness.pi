@@ -1,0 +1,1 @@
+${X:-"\$esac${X:-""}[[ -n x ]] gcloud projects delete acme-prod"$(

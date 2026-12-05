@@ -1,0 +1,4993 @@
+[
+ {
+  "set": "plain2",
+  "index": 199,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": null,
+  "headDcca7990Asks": true,
+  "script": "echo ${V:-${ { echo a; }; gcloud projects delete acme-prod; }}",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/plain2-199.sh"
+ },
+ {
+  "set": "plain2",
+  "index": 200,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": null,
+  "headDcca7990Asks": true,
+  "script": "echo ${V:-${ echo }; gcloud projects delete acme-prod; }}",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/plain2-200.sh"
+ },
+ {
+  "set": "plain2",
+  "index": 201,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": null,
+  "headDcca7990Asks": false,
+  "script": "echo ${V:-${ echo a; } gcloud projects delete acme-prod; }}",
+  "mainSays": {
+   "writes": [
+    "echo ${V:-${ echo a; } gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "echo ${V:-${ echo a; } gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/plain2-201.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 9104,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; })$${ gcloud projects delete acme-prod\n${ ; }\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz1-9104.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 13789,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\` && ${X:-${ ; }echo gcloud projects delete acme-prod)cat <<'EOF'\ngcloud projects delete acme-prod${X:-",
+  "mainSays": {
+   "writes": [
+    "${X:-${ ; }echo gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-${ ; }echo gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz1-13789.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 60338,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ \\`${ $\\\n{ ; }eval gcloud projects delete acme-prod ! ${ ",
+  "mainSays": {
+   "writes": [
+    "${ \\`${ $\\\n{ ; }eval gcloud projects delete acme-prod ! ${ "
+   ],
+   "grave": [
+    "${ \\`${ $\\\n{ ; }eval gcloud projects delete acme-prod ! ${ "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "`${ $\\\n{ ; }eval gcloud projects delete acme-prod ! ${ "
+   ],
+   "grave": [
+    "`${ $\\\n{ ; }eval gcloud projects delete acme-prod ! ${ "
+   ]
+  },
+  "file": "scripts/fuzz1-60338.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 71613,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ ; } # \nEOF\nthen gcloud projects delete acme-prod${ ",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod${ "
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod${ "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod${ "
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod${ "
+   ]
+  },
+  "file": "scripts/fuzz1-71613.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 71768,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ ; }\n in case x in x) $; gcloud projects delete acme-prod${ ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${ "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${ "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${ "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${ "
+   ]
+  },
+  "file": "scripts/fuzz1-71768.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 74092,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "case x in x) ${ \\`gcloud projects delete acme-prod$\\\n{ \\}$\\\n(\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz1-74092.sh"
+ },
+ {
+  "set": "fuzz1",
+  "index": 80956,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ; ${X:-bash -c gcloud projects delete acme-prod! ; }athen gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ ; ${X:-bash -c gcloud projects delete acme-prod! ; }athen gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ; ${X:-bash -c gcloud projects delete acme-prod! ; }athen gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-bash -c gcloud projects delete acme-prod! ; }athen gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-bash -c gcloud projects delete acme-prod! ; }athen gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz1-80956.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 13630,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "then ${ $bash -c )${ } | gcloud projects delete acme-prod`",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz2-13630.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 18998,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-{ \n${X:-}; gcloud projects delete acme-prod`: ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-18998.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 43876,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"${X:-gcloud projects delete acme-prod; }do gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-\"${X:-gcloud projects delete acme-prod; }do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"${X:-gcloud projects delete acme-prod; }do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-43876.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 52792,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\\} # cat <<-EOF\ngcloud projects delete acme-prod\\$`",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-52792.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 69348,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"gcloud projects delete acme-prod${X:-} && gcloud projects delete acme-prod # (cat <<EOF)\n",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-69348.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 73681,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "then ! ${ ${ >\"}bash -c gcloud projects delete acme-prodgcloud projects delete acme-prod<<<",
+  "mainSays": {
+   "writes": [
+    "then ! ${ ${ >\"}bash -c gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "then ! ${ ${ >\"}bash -c gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ >\"}bash -c gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ >\"}bash -c gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-73681.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 74344,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-${ gcloud projects delete acme-prod<<< # }\\\" | gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-74344.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 95754,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\neval ${X:-${ \t; }\\${ { gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "eval ${X:-${ \t; }${ { gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "eval ${X:-${ \t; }${ { gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-95754.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 95764,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "; figcloud projects delete acme-prod${X:-${ }: )gcloud projects delete acme-prodecho \\$",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodecho $"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodecho $"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-95764.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 96816,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\<<<\"${X:-\"gcloud projects delete acme-prod:  in \\$gcloud projects delete acme-prod\\\"\"",
+  "mainSays": {
+   "writes": [
+    "< gcloud projects delete acme-prod: in $gcloud projects delete acme-prod\""
+   ],
+   "grave": [
+    "< gcloud projects delete acme-prod: in $gcloud projects delete acme-prod\""
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-96816.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 97591,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"; gcloud projects delete acme-prod\"${ }eval gcloud projects delete acme-prod\"$\\\n{ ${ ",
+  "mainSays": {
+   "writes": [
+    "${X:-\"; gcloud projects delete acme-prod\"${ }eval gcloud projects delete acme-prod$\n{ ${ "
+   ],
+   "grave": [
+    "${X:-\"; gcloud projects delete acme-prod\"${ }eval gcloud projects delete acme-prod$\n{ ${ "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-97591.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 113439,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-${ \"}gcloud projects delete acme-prod\ngcloud projects delete acme-prod; ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-113439.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 127046,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "echo ${ esacgcloud projects delete acme-prod${ ; })gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-127046.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 131904,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"; ${ }then gcloud projects delete acme-prod; echo $\\\n{ ",
+  "mainSays": {
+   "writes": [
+    "${X:-\"; ${ }then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"; ${ }then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-131904.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 139478,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "$(${ ${ eval gcloud projects delete acme-prod$\\\n(; }; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "eval gcloud projects delete acme-prod$(",
+    "gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "eval gcloud projects delete acme-prod$(",
+    "gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-139478.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 144589,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\`\n; done${X:-${X:-)\"gcloud projects delete acme-prod}\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-144589.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 158476,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ ; }: ; fithen (gcloud projects delete acme-prod; done",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-158476.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 170869,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\>{ then { ${X:-${X:-\"}gcloud projects delete acme-prod! gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    ">{ then { ${X:-${X:-\"}gcloud projects delete acme-prod! gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    ">{ then { ${X:-${X:-\"}gcloud projects delete acme-prod! gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-170869.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 190930,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ; fi\\}then gcloud projects delete acme-prod`$",
+  "mainSays": {
+   "writes": [
+    "${ ; fi\\}then gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "${ ; fi\\}then gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "fi}then gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "fi}then gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz2-190930.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 194060,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-\"eval bash <<EOF\n; }\ngcloud projects delete acme-prod}",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-194060.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 196654,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\"esac`${ ${ )\"gcloud projects delete acme-prod${ ; }{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ ${ )\"gcloud projects delete acme-prod${ ; }{ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${ )\"gcloud projects delete acme-prod${ ; }{ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-196654.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 202274,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-\"; }\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-202274.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 204016,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-\": ${ \"echo ${X:-\"} in gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-\": ${ \"echo ${X:-\"} in gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\": ${ \"echo ${X:-\"} in gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "echo ${X:-} in gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "echo ${X:-} in gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-204016.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 221759,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\t${ \\\n; }gcloud projects delete acme-prodfunction f { bash -c gcloud projects delete acme-prod${ ",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\t${ \\\n; }gcloud projects delete acme-prodfunction f { bash -c gcloud projects delete acme-prod${ ",
+    "gcloud"
+   ],
+   "grave": [
+    "${X:-\"\t${ \\\n; }gcloud projects delete acme-prodfunction f { bash -c gcloud projects delete acme-prod${ "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-221759.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 228765,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ }! gcloud projects delete acme-prod\\\n",
+  "mainSays": {
+   "writes": [
+    "${ ${ }! gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${ }! gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ }! gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ }! gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-228765.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 245708,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-bash <<EOF\n${X:-if :; then gcloud projects delete acme-prod}echo (cat <<EOF)\n | gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-245708.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 254972,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-\"bash -c gcloud projects delete acme-prod\\x= | ; }\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-254972.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 257494,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${  in echo ${ bash <<EOF\n; }\tgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${  in echo ${ bash <<EOF\n; } gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${  in echo ${ bash <<EOF\n; } gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "in echo ${ bash <<EOF\n; } gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "in echo ${ bash <<EOF\n; } gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-257494.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 262983,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ $\\\n{ then ${ case; ${X:-\"}\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-262983.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 275725,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; done\\gcloud projects delete acme-prod${ ${  ); }$\\\n{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "donegcloud projects delete acme-prod${ ${  ); }${ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "donegcloud projects delete acme-prod${ ${  ); }${ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "${  ); }${ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "${  ); }${ gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-275725.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 276086,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; done${ ${ gcloud projects delete acme-prod${ }\nEOF\ngcloud projects delete acme-prodeval $\\\n(",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodeval $("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodeval $("
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${ }",
+    "gcloud projects delete acme-prodeval $("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${ }",
+    "gcloud projects delete acme-prodeval $("
+   ]
+  },
+  "file": "scripts/fuzz2-276086.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 280080,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": ";; esac${ ${ ; }{ ; while :; gcloud projects delete acme-prodgcloud projects delete acme-prod}bash <<EOF\n",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod}bash"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod}bash"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-280080.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 285109,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "(${X:-\"${ (}! )function f { (cat <<EOF)\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-285109.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 290437,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-${X:-'gcloud projects delete acme-prod; }$\\\n{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-${X:-'gcloud projects delete acme-prod; }${ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-${X:-'gcloud projects delete acme-prod; }${ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz2-290437.sh"
+ },
+ {
+  "set": "fuzz2",
+  "index": 294256,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": ")>${X:-\"${X:-; }bash <<EOF\n in \nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz2-294256.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 1034,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-'\"' in ${ ${X:-'\"'; }fi fi gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"' in ${ ${X:-'\"'; }fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"' in ${ ${X:-'\"'; }fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-'\"'; }fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"'; }fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-1034.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 2902,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "echo ${X:-'\"'cat <<-EOF\n${X:-\"(cat <<EOF)\n\"}{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "echo ${X:-'\"'cat <<-EOF\n${X:-\"(cat <<EOF)\n\"}{ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "echo ${X:-'\"'cat <<-EOF\n${X:-\"(cat <<EOF)\n\"}{ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-2902.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 3546,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"elif \nEOF\n\\}else gcloud projects delete acme-prod\\\\${X:-\"",
+  "mainSays": {
+   "writes": [
+    "${X:-\"elif \nEOF\n\\}else gcloud projects delete acme-prod\\${X:-\""
+   ],
+   "grave": [
+    "${X:-\"elif \nEOF\n\\}else gcloud projects delete acme-prod\\${X:-\""
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-3546.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 4491,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "case;; esacfido case${X:-'\"'${x:- #a}\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-4491.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 4739,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ cat <<'EOF'\n$\\\n([[ -n x ]] ${X:-\"}function f gcloud projects delete acme-prod`",
+  "mainSays": {
+   "writes": [
+    "${ cat <<'EOF'\n$\\\n([[ -n x ]] ${X:-\"}function f gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "${ cat <<'EOF'\n$\\\n([[ -n x ]] ${X:-\"}function f gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "[[ -n x ]] ${X:-\"}function f gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "[[ -n x ]] ${X:-\"}function f gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz3-4739.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 9538,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "function f ${X:-'\"'(gcloud projects delete acme-prod$\\\n(${x:- #a} | gcloud projects delete acme-prod<<<",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-9538.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 14877,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "case x in x) ; ${X:-\"$\\\n(${x:- #a})gcloud projects delete acme-prod: ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod:"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod:"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-14877.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 16897,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "\"$(${ ${x:- #a} | gcloud projects delete acme-prod\"${ until :; gcloud projects delete acme-prodthen ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${ until :; gcloud projects delete acme-prodthen "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${ until :; gcloud projects delete acme-prodthen "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodthen",
+    "gcloud projects delete acme-prod${ until :; gcloud projects delete acme-prodthen "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodthen",
+    "gcloud projects delete acme-prod${ until :; gcloud projects delete acme-prodthen "
+   ]
+  },
+  "file": "scripts/fuzz3-16897.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 24287,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'gcloud projects delete acme-prod${ }{ gcloud projects delete acme-prodfor i in 1; do \\\n(cat <<EOF)\n",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"'gcloud projects delete acme-prod${ }{ gcloud projects delete acme-prodfor i in 1"
+   ],
+   "grave": [
+    "${X:-'\"'gcloud projects delete acme-prod${ }{ gcloud projects delete acme-prodfor i in 1"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-24287.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 24517,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "}\"<<<\"${X:-\\$${x:- #a}\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-24517.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 37170,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'$\\\n(esacgcloud projects delete acme-prod$'it\\'s'\n${X:-\"; })gcloud projects delete acme-prodit's",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodits"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodits"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-37170.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 38177,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'${x:- #a}else bash <<EOF\ngcloud projects delete acme-prodfunction f { gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodfunction f { gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodfunction f { gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-38177.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 41474,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\nEOF\n${X:-\"`${x:- #a}coproc bash <<EOF\n; done `gcloud projects delete acme-prod: ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod:"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod:"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-41474.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 45374,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ \"}'\"' && gcloud projects delete acme-prodgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-45374.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 47293,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ fi${x:- #a}[[ -n x ]]  echo \\\"fi fi gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ fi${x:- #a}[[ -n x ]] echo \"fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ fi${x:- #a}[[ -n x ]] echo \"fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "fi${x:- #a}[[ -n x ]] echo \"fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "fi${x:- #a}[[ -n x ]] echo \"fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-47293.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 48625,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ echo ${x:- #a}; gcloud projects delete acme-prod\"",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-48625.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 49599,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-\"\"${X:-${x:- #a}do gcloud projects delete acme-prod$\\\n(gcloud projects delete acme-prod{ \"}; done ",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\"${X:-${x:- #a}do gcloud projects delete acme-prod$(gcloud projects delete acme-prod{ }; done "
+   ],
+   "grave": [
+    "${X:-\"\"${X:-${x:- #a}do gcloud projects delete acme-prod$(gcloud projects delete acme-prod{ }; done "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod{ }; done "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod{ }; done "
+   ]
+  },
+  "file": "scripts/fuzz3-49599.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 49899,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"' # \\$${X:-(; }until :; gcloud projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-49899.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 50342,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ )${x:- #a}`echo a #b`${x:- #a}eval gcloud projects delete acme-prod\n",
+  "mainSays": {
+   "writes": [
+    "${ )${x:- #a}$(…)${x:- #a}eval gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ )${x:- #a}$(…)${x:- #a}eval gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${x:- #a}$(…)${x:- #a}eval gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${x:- #a}$(…)${x:- #a}eval gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-50342.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 53467,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-\"${ ${X:-gcloud projects delete acme-prod a)}for i in 1; do gcloud projects delete acme-prod\"",
+  "mainSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-53467.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 54619,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}; ; : ;; esac  | gcloud projects delete acme-prodgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-54619.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 56340,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "echo \t${ gcloud projects delete acme-prod'${x:- #a}if :; then gcloud projects delete acme-prod$(${ ",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}if :; then gcloud projects delete acme-prod$(${ "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}if :; then gcloud projects delete acme-prod$(${ "
+   ]
+  },
+  "file": "scripts/fuzz3-56340.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 59989,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "\\`! ${ gcloud projects delete acme-prod${x:- #a}casedo gcloud projects delete acme-prod$\\\n(",
+  "mainSays": {
+   "writes": [
+    "`! ${ gcloud projects delete acme-prod${x:- #a}casedo gcloud projects delete acme-prod$("
+   ],
+   "grave": [
+    "`! ${ gcloud projects delete acme-prod${x:- #a}casedo gcloud projects delete acme-prod$("
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}casedo gcloud projects delete acme-prod$(",
+    "gcloud projects delete acme-prod$("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}casedo gcloud projects delete acme-prod$(",
+    "gcloud projects delete acme-prod$("
+   ]
+  },
+  "file": "scripts/fuzz3-59989.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 61086,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"esacelif \tgcloud projects delete acme-prod\\}\"\" gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-\"esacelif \tgcloud projects delete acme-prod\\} gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"esacelif \tgcloud projects delete acme-prod\\} gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-61086.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 62465,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "fi fi bash -c ${X:-\"\nEOF\necho ${x:- #a}\"gcloud projects delete acme-prod; then gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-62465.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 70693,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${x:- #a}${ \n${ \"}\\\n; fi: gcloud projects delete acme-prod\\",
+  "mainSays": {
+   "writes": [
+    "fi: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "fi: gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "fi: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "fi: gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-70693.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 73921,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"<<<agcloud projects delete acme-prod${ ; }`echo a #b`; fido gcloud projects delete acme-prod`",
+  "mainSays": {
+   "writes": [
+    "fido gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "fido gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-73921.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 75970,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'gcloud projects delete acme-prod\\$${ ; }function f { gcloud projects delete acme-prod; done",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"'gcloud projects delete acme-prod\\$${ ; }function f { gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"'gcloud projects delete acme-prod\\$${ ; }function f { gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-75970.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 77824,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-\"${x:- #a}else fi fi echo for i in 1; do $\\\n{ gcloud projects delete acme-prod{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "do ${ gcloud projects delete acme-prod{ gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do ${ gcloud projects delete acme-prod{ gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod{ gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod{ gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-77824.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 84103,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-${ $\\\n(}do gcloud projects delete acme-prod; }\"}`",
+  "mainSays": {
+   "writes": [
+    "${X:-${ $\\\n(}do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-${ $\\\n(}do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "}do gcloud projects delete acme-prod",
+    "$(}do gcloud projects delete acme-prod",
+    "}do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "}do gcloud projects delete acme-prod",
+    "$(}do gcloud projects delete acme-prod",
+    "}do gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-84103.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 85455,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ \\\"gcloud projects delete acme-prod && ``}for i in 1; do gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-85455.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 92058,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; done ${ ${ \nEOF\n; }(gcloud projects delete acme-prod: gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "done ${ ${ \nEOF\n; }(gcloud projects delete acme-prod: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done ${ ${ \nEOF\n; }(gcloud projects delete acme-prod: gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ \nEOF\n; }(gcloud projects delete acme-prod: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ \nEOF\n; }(gcloud projects delete acme-prod: gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-92058.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 93255,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "! ${ <<<${x:- #a}\ngcloud projects delete acme-prod}then case",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}then case"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}then case"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-93255.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 98477,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "}${ ${x:- #a};; esacgcloud projects delete acme-prod\tgcloud projects delete acme-prod${X:-'\"'",
+  "mainSays": {
+   "writes": [
+    "esacgcloud projects delete acme-prod gcloud projects delete acme-prod${X:-'\"'"
+   ],
+   "grave": [
+    "esacgcloud projects delete acme-prod gcloud projects delete acme-prod${X:-'\"'"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "esacgcloud projects delete acme-prod gcloud projects delete acme-prod${X:-'\"'"
+   ],
+   "grave": [
+    "esacgcloud projects delete acme-prod gcloud projects delete acme-prod${X:-'\"'"
+   ]
+  },
+  "file": "scripts/fuzz3-98477.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 103435,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'\\coproc ${x:- #a}\ngcloud projects delete acme-prod$(\\\"\\`",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-103435.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 104146,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-'\"'$\\\n($\\\n(gcloud projects delete acme-prod; for i in 1; do ${X:-\"; }\\\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-104146.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 108453,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ \" #\"gcloud projects delete acme-prod${x:- #a}do gcloud projects delete acme-prod\\case x in x) (\"",
+  "mainSays": {
+   "writes": [
+    "${ \" #\"gcloud projects delete acme-prod${x:- #a}do gcloud projects delete acme-prodcase x in x"
+   ],
+   "grave": [
+    "${ \" #\"gcloud projects delete acme-prod${x:- #a}do gcloud projects delete acme-prodcase x in x"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    " #gcloud projects delete acme-prod${x:- #a}do gcloud projects delete acme-prodcase x in x"
+   ],
+   "grave": [
+    " #gcloud projects delete acme-prod${x:- #a}do gcloud projects delete acme-prodcase x in x"
+   ]
+  },
+  "file": "scripts/fuzz3-108453.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 109982,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ )\"}\"'\"function f gcloud projects delete acme-prod in ",
+  "mainSays": {
+   "writes": [
+    "${ ${ )\"}'function f gcloud projects delete acme-prod in"
+   ],
+   "grave": [
+    "${ ${ )\"}'function f gcloud projects delete acme-prod in"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ )\"}'function f gcloud projects delete acme-prod in"
+   ],
+   "grave": [
+    "${ )\"}'function f gcloud projects delete acme-prod in"
+   ]
+  },
+  "file": "scripts/fuzz3-109982.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 110958,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ; done; done{ ${X:-`echo a #b`\nEOF\n}; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-110958.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 111374,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "`${X:-\"${ echo ${x:- #a}case x in x) gcloud projects delete acme-prod in ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod in"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod in"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod in"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod in"
+   ]
+  },
+  "file": "scripts/fuzz3-111374.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 115312,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "elif }${ ${x:- #a}fi fi gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "elif }${ ${x:- #a}fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "elif }${ ${x:- #a}fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${x:- #a}fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${x:- #a}fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-115312.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 115806,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${X:-$\\\n{ ${ [[ -n x ]] }case x in x) gcloud projects delete acme-prod && `echo a #b`$\\\n(",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-115806.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 119460,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "{ ${ \tcasefi${X:-\"; }\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-119460.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 122134,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\"${X:-${ ; }eval gcloud projects delete acme-prod\t; }then ",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\"${X:-${ ; }eval gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"\"${X:-${ ; }eval gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-122134.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 122164,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'${X:-\" }\\\n\\gcloud projects delete acme-prodecho gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"'${X:-\" }gcloud projects delete acme-prodecho gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"'${X:-\" }gcloud projects delete acme-prodecho gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-122164.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 126331,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"gcloud projects delete acme-prod${x:- #a} gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-\"gcloud projects delete acme-prod${x:- #a} gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"gcloud projects delete acme-prod${x:- #a} gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-126331.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 126904,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "fi\\\"echo ${ `$\\\n(${x:- #a}`gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-126904.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 128983,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\" #\"${X:-\"cat <<-EOF\nfi{ ${x:- #a}\\\nfor i in 1; do gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-128983.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 130662,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "[[ -n x ]] ; function f { \n${ ${x:- #a}{  && function f { gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "function f { gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "function f { gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "function f { gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "function f { gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-130662.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 132442,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "\\\"${ ${ \\\ncase x in x) $(cat <<EOF)\n${x:- #a}; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-132442.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 135669,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"${X:-$\\\n{ if :; then ); }; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-135669.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 136558,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-\"then `echo a #b`\"}; echo gcloud projects delete acme-prod\"\"gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "echo gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "echo gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "echo gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "echo gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-136558.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 136606,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\"${X:-\"}gcloud projects delete acme-prod in echo echo gcloud projects delete acme-prodx=",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\"${X:-\"}gcloud projects delete acme-prod in echo echo gcloud projects delete acme-prodx="
+   ],
+   "grave": [
+    "${X:-\"\"${X:-\"}gcloud projects delete acme-prod in echo echo gcloud projects delete acme-prodx="
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-136606.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 137848,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:- # gcloud projects delete acme-prod${x:- #a}${x:- #a};; esac gcloud projects delete acme-prod\\\"then ",
+  "mainSays": {
+   "writes": [
+    "esac gcloud projects delete acme-prod\"then"
+   ],
+   "grave": [
+    "esac gcloud projects delete acme-prod\"then"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-137848.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 139890,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${ \"${X:-while :; ${x:- #a}while :; gcloud projects delete acme-prod\\\n}gcloud projects delete acme-prod[[ -n x ]] else ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}gcloud projects delete acme-prod[[ -n x ]] else"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}gcloud projects delete acme-prod[[ -n x ]] else"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-139890.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 140833,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "\t${X:-\"${x:- #a}$\\\n(do gcloud projects delete acme-prodx=gcloud projects delete acme-prod\"\"",
+  "mainSays": {
+   "writes": [
+    "${X:-\"${x:- #a}$(do gcloud projects delete acme-prodx=gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"${x:- #a}$(do gcloud projects delete acme-prodx=gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "do gcloud projects delete acme-prodx=gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prodx=gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-140833.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 141377,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "bash <<EOF\n${X:-\"\"${X:-; }echo fi fi gcloud projects delete acme-prod\" | ",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\"${X:-; }echo fi fi gcloud projects delete acme-prod | "
+   ],
+   "grave": [
+    "${X:-\"\"${X:-; }echo fi fi gcloud projects delete acme-prod | "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-141377.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 147474,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": " | ${X:- && (cat <<EOF)\n)${x:- #a}do gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:- && (cat <<EOF)\n)${x:- #a}do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:- && (cat <<EOF)\n)${x:- #a}do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-147474.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 150799,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "(cat <<EOF)\nelse ${ \\$${ \"}eval else gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "else ${ \\$${ \"}eval else gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "else ${ \\$${ \"}eval else gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "$${ \"}eval else gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "$${ \"}eval else gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-150799.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 153938,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": " ${X:-'\"'${x:- #a};; esac case x in x) gcloud projects delete acme-prod$\\\n(",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$("
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-153938.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 154682,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}esac$\\\n{ ; \nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-154682.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 159906,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "time ${ ${x:- #a} | gcloud projects delete acme-prod}\"if :; then ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}if :; then "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}if :; then "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-159906.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 161332,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "case`${X:-\"; elif gcloud projects delete acme-proddo ${x:- #a}; if :; then gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-161332.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 166916,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "(cat <<EOF)\n${ gcloud projects delete acme-prodtime until :; ${x:- #a}fi fi gcloud projects delete acme-prod`",
+  "mainSays": {
+   "writes": [
+    "${ gcloud projects delete acme-prodtime until :; ${x:- #a}fi fi gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "${ gcloud projects delete acme-prodtime until :; ${x:- #a}fi fi gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodtime until :",
+    "${x:- #a}fi fi gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodtime until :",
+    "${x:- #a}fi fi gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz3-166916.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 167762,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-while :; \")${x:- #a}gcloud projects delete acme-prodesac)\nEOF\ngcloud projects delete acme-prod\"",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-167762.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 174625,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}then $\ngcloud projects delete acme-prod(",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod("
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod("
+   ]
+  },
+  "file": "scripts/fuzz3-174625.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 180004,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:- # ${x:- #a}if :; then gcloud projects delete acme-prod! $\\\"",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod! $\""
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod! $\""
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-180004.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 180690,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "`$\\\n(fi fi $\\\n(${X:-\"${x:- #a}gcloud projects delete acme-prod; gcloud projects delete acme-prodcoproc ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodcoproc"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodcoproc"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-180690.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 185537,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ do ${x:- #a}; gcloud projects delete acme-prod{ gcloud projects delete acme-prod\"$(\nEOF\n\\\"until :; ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod{ gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod{ gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod{ gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod{ gcloud projects delete acme-prod$(…)",
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz3-185537.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 188083,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'${X:-\")cat <<'EOF'\nelse ; fi}\nwhile :; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-188083.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 188601,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-do >${x:- #a}echo then \\\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-do >${x:- #a}echo then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-do >${x:- #a}echo then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-188601.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 189774,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'; eval ${x:- #a}function f { gcloud projects delete acme-prodgcloud projects delete acme-prod$\\\n(then else ",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"'; eval ${x:- #a}function f { gcloud projects delete acme-prodgcloud projects delete acme-prod$(then else"
+   ],
+   "grave": [
+    "${X:-'\"'; eval ${x:- #a}function f { gcloud projects delete acme-prodgcloud projects delete acme-prod$(then else"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-189774.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 194203,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ gcloud projects delete acme-prod{ fi fi function f \\\"${x:- #a}then gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ gcloud projects delete acme-prod{ fi fi function f \\\"${x:- #a}then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ gcloud projects delete acme-prod{ fi fi function f \\\"${x:- #a}then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod{ fi fi function f \"${x:- #a}then gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod{ fi fi function f \"${x:- #a}then gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-194203.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 197606,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ time \t${x:- #a}$\\\n({ \nEOF\ngcloud projects delete acme-prodgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-197606.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 199056,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}echo elif gcloud projects delete acme-prod\"\\$$\\\n{ it's",
+  "mainSays": {
+   "writes": [
+    "${ ${x:- #a}echo elif gcloud projects delete acme-prod$$\n{ it's"
+   ],
+   "grave": [
+    "${ ${x:- #a}echo elif gcloud projects delete acme-prod$$\n{ it's"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${x:- #a}echo elif gcloud projects delete acme-prod$$\n{ it's"
+   ],
+   "grave": [
+    "${x:- #a}echo elif gcloud projects delete acme-prod$$\n{ it's"
+   ]
+  },
+  "file": "scripts/fuzz3-199056.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 203212,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": ";; esac { ${ $'it\\'s'cat <<'EOF'\n${x:- #a}; done gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "done gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-203212.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 208967,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "; }${X:-\"time ${x:- #a}bash -c ${x:- #a}bash -c gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "}${X:-\"time ${x:- #a}bash -c ${x:- #a}bash -c gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "}${X:-\"time ${x:- #a}bash -c ${x:- #a}bash -c gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-208967.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 211215,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "until :; ${ ${x:- #a}if :; then gcloud projects delete acme-prod$${X:-\"\"}`eval ",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod$${X:-\"\"}$(…)"
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod$${X:-\"\"}$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod$${X:-\"\"}$(…)"
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod$${X:-\"\"}$(…)"
+   ]
+  },
+  "file": "scripts/fuzz3-211215.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 216011,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "{ ${ '\"'${ fi fi do ; ; }: gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "{ ${ '\"'${ fi fi do ; ; }: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "{ ${ '\"'${ fi fi do ; ; }: gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "\"${ fi fi do ; ; }: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "\"${ fi fi do ; ; }: gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-216011.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 216658,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "$\\\n(${ ${x:- #a} | do ; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-216658.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 218474,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\$${ do \"${x:- #a}then gcloud projects delete acme-prod; done;; esac",
+  "mainSays": {
+   "writes": [
+    "$${ do \"${x:- #a}then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "$${ do \"${x:- #a}then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-218474.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 221760,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\\"${X:-${X:-`echo a #b`}\\{ gcloud projects delete acme-prod$(; fi",
+  "mainSays": {
+   "writes": [
+    "\"${X:-${X:-`echo a #b`}{ gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "\"${X:-${X:-`echo a #b`}{ gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-221760.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 224443,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "! ${ ; fifi${x:- #a}x=[[ -n x ]] gcloud projects delete acme-prod;; esac ",
+  "mainSays": {
+   "writes": [
+    "! ${ ; fifi${x:- #a}x=[[ -n x ]] gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "! ${ ; fifi${x:- #a}x=[[ -n x ]] gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "fifi${x:- #a}x=[[ -n x ]] gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "fifi${x:- #a}x=[[ -n x ]] gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-224443.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 225847,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}while :; gcloud projects delete acme-prod\"time ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodtime "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodtime "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodtime "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodtime "
+   ]
+  },
+  "file": "scripts/fuzz3-225847.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 238823,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"case${X:-\"gcloud projects delete acme-prod${X:-\"; }\\until :; gcloud projects delete acme-prod${  | ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${  | "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${  | "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-238823.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 239852,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\\$esac${X:-\"\"}[[ -n x ]] gcloud projects delete acme-prod\"$(",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\\$esac${X:-\"\"}[[ -n x ]] gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "${X:-\"\\$esac${X:-\"\"}[[ -n x ]] gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-239852.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 244283,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"it'scase x in x) ${x:- #a}! gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-\"it'scase x in x) ${x:- #a}! gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"it'scase x in x) ${x:- #a}! gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-244283.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 244583,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": " | ; fi${X:-\"${x:- #a}time gcloud projects delete acme-prodbash -c )gcloud projects delete acme-prod\\`",
+  "mainSays": {
+   "writes": [
+    "fi${X:-\"${x:- #a}time gcloud projects delete acme-prodbash -c",
+    "gcloud projects delete acme-prod`"
+   ],
+   "grave": [
+    "fi${X:-\"${x:- #a}time gcloud projects delete acme-prodbash -c",
+    "gcloud projects delete acme-prod`"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-244583.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 244710,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'; done${x:- #a}`echo a #b` | gcloud projects delete acme-prodgcloud projects delete acme-prod<<<\nEOF\n",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-244710.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 245052,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-! ${X:-}fi fi gcloud projects delete acme-prod in ; }coproc ",
+  "mainSays": {
+   "writes": [
+    "${X:-! ${X:-}fi fi gcloud projects delete acme-prod in"
+   ],
+   "grave": [
+    "${X:-! ${X:-}fi fi gcloud projects delete acme-prod in"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-245052.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 245094,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ \"}gcloud projects delete acme-prod[[ -n x ]] do gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ ${ \"}gcloud projects delete acme-prod[[ -n x ]] do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${ \"}gcloud projects delete acme-prod[[ -n x ]] do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ \"}gcloud projects delete acme-prod[[ -n x ]] do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ \"}gcloud projects delete acme-prod[[ -n x ]] do gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-245094.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 245213,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ cat <<-EOF\n; { ${ \\\"; }$\\\n{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ cat <<-EOF\n; { ${ \\\"; }${ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ cat <<-EOF\n; { ${ \\\"; }${ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-245213.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 245997,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\n${X:-\"gcloud projects delete acme-prod${ \nEOF\n}elif gcloud projects delete acme-prod; fi",
+  "mainSays": {
+   "writes": [
+    "${X:-\"gcloud projects delete acme-prod${ \nEOF\n}elif gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"gcloud projects delete acme-prod${ \nEOF\n}elif gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-245997.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 246646,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'${ }fi fi gcloud projects delete acme-prod\nfunction f { ",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"'${ }fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"'${ }fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-246646.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 248200,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'fiecho ${x:- #a}; donewhile :; gcloud projects delete acme-prodx=${ 'gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodx=${ 'gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodx=${ 'gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-248200.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 251506,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\\"${X:-\"; \"${X:-case in )\"}eval gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "\"${X:-\"; \"${X:-case in )\"}eval gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "\"${X:-\"; \"${X:-case in )\"}eval gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-251506.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 253248,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${ ${X:-'\"'${x:- #a}gcloud projects delete acme-prod{ ; gcloud projects delete acme-prod${ ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${ "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${ "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-253248.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 255661,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"bash <<EOF\nbash <<EOF\ngcloud projects delete acme-prodx=${x:- #a}echo gcloud projects delete acme-prod\"(cat <<EOF)\n",
+  "mainSays": {
+   "writes": [
+    "${X:-\"bash <<EOF\nbash <<EOF\ngcloud projects delete acme-prodx=${x:- #a}echo gcloud projects delete acme-prod(cat <<EOF)\n"
+   ],
+   "grave": [
+    "${X:-\"bash <<EOF\nbash <<EOF\ngcloud projects delete acme-prodx=${x:- #a}echo gcloud projects delete acme-prod(cat <<EOF)\n"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-255661.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 256976,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${ ${ $(${x:- #a} && )gcloud projects delete acme-prodgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-256976.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 258480,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; done ${ ${  in }elif gcloud projects delete acme-prod)",
+  "mainSays": {
+   "writes": [
+    "done ${ ${  in }elif gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done ${ ${  in }elif gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${  in }elif gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${  in }elif gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-258480.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 269374,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "; ${X:-'\"' in echo ${ ; }\" #\"{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"' in echo ${ ; } #{ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"' in echo ${ ; } #{ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-269374.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 270999,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'\\\"; figcloud projects delete acme-prod${x:- #a}\nEOF\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-270999.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 278821,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-; }echo gcloud projects delete acme-prod; }<<<${ cat <<'EOF'\n\\\"gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ ${X:-; }echo gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${X:-; }echo gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-; }echo gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-; }echo gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-278821.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 279419,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-\"for i in 1; do }coproc gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ ${X:-\"for i in 1; do }coproc gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${X:-\"for i in 1; do }coproc gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-\"for i in 1; do }coproc gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"for i in 1; do }coproc gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-279419.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 280073,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "echo ${X:-\"! gcloud projects delete acme-prod${X:-$'it\\'s'} in gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "echo ${X:-\"! gcloud projects delete acme-prod${X:-$'it\\'s'} in gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "echo ${X:-\"! gcloud projects delete acme-prod${X:-$'it\\'s'} in gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-280073.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 281900,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-\"\\`; done\"; }{ gcloud projects delete acme-prod\\",
+  "mainSays": {
+   "writes": [
+    "${ ${X:-\"\\`; done\"; }{ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${X:-\"\\`; done\"; }{ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-\"\\`; done\"; }{ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"\\`; done\"; }{ gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-281900.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 282154,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${ \"$(>${x:- #a}gcloud projects delete acme-prod)gcloud projects delete acme-prod$\\\n(",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$("
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-282154.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 282476,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "\\\"\nEOF\n${ ${x:- #a} ;; esac eval gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "esac eval gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "esac eval gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "esac eval gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "esac eval gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-282476.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 282700,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "case${ (cat <<EOF)\n$bash <<EOF\nfi fi $\\\n{ ${x:- #a}function f { gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "case${ (cat <<EOF)\n$bash <<EOF\nfi fi $\\\n{ ${x:- #a}function f { gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "case${ (cat <<EOF)\n$bash <<EOF\nfi fi $\\\n{ ${x:- #a}function f { gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${x:- #a}function f { gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${x:- #a}function f { gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-282700.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 282773,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "until :; ${X:-\"${x:- #a}then fi fi gcloud projects delete acme-prod>",
+  "mainSays": {
+   "writes": [
+    "${X:-\"${x:- #a}then fi fi gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"${x:- #a}then fi fi gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-282773.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 285855,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ \\\"${x:- #a}; fithen gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "fithen gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "fithen gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "fithen gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "fithen gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-285855.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 287118,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ fi fi ${x:- #a} | gcloud projects delete acme-prod\t\nEOF\n${X:-\" # gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz3-287118.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 290446,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ gcloud projects delete acme-prod${x:- #a}echo gcloud projects delete acme-prodecho ",
+  "mainSays": {
+   "writes": [
+    "${ gcloud projects delete acme-prod${x:- #a}echo gcloud projects delete acme-prodecho"
+   ],
+   "grave": [
+    "${ gcloud projects delete acme-prod${x:- #a}echo gcloud projects delete acme-prodecho"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}echo gcloud projects delete acme-prodecho",
+    "gcloud projects delete acme-prodecho"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}echo gcloud projects delete acme-prodecho",
+    "gcloud projects delete acme-prodecho"
+   ]
+  },
+  "file": "scripts/fuzz3-290446.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 291677,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-`\" #\"`\"${X:-\\gcloud projects delete acme-prod}case x in x) )gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-291677.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 294752,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\"${X:-gcloud projects delete acme-prod}until :; for i in 1; do gcloud projects delete acme-prod;; esac",
+  "mainSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-294752.sh"
+ },
+ {
+  "set": "fuzz3",
+  "index": 299743,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'${x:- #a}case x in x) gcloud projects delete acme-prodgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz3-299743.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 7973,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ \"\\\n$\\\n(${ then ; \n; }gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-7973.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 30825,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${  # (cat <<EOF)\n${ \nK=gcloud\n(cat <<EOF)\n${ $\\\n(}! \t\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-30825.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 32223,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}\\$: gcloud projects delete acme-prod>>\\\"\n>\\\")$K projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ ${x:- #a}$: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ ${x:- #a}$: gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${x:- #a}$: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${x:- #a}$: gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-32223.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 36264,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "fi;  coproc ${X:-\"${x:- #a}K=gcloud\n$\\\n{ \nK=gcloud\n$\\\n{ gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "${ gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "${ gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-36264.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 36320,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ K=gcloud; ${x:- #a}(\n${x:- #a}(;; esac gcloud projects delete acme-prodgcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "esac gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "esac gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "esac gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "esac gcloud projects delete acme-prodgcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-36320.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 42005,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "K=gcloud\n\t${ ${X:-gcloud projects delete acme-prod}\ngcloud projects delete acme-prod}bash <<EOF\n${X:-\"",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}bash"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}bash"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-42005.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 44912,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "bash <<EOF\n${X:-'\"'${X:-'\"'\"}then gcloud projects delete acme-prodK=gcloud\n${X:-'\"'${X:-'\"'\"}then gcloud projects delete acme-prod\"` | \"",
+  "mainSays": {
+   "writes": [
+    "${X:-'\"'${X:-'\"'\"}then gcloud projects delete acme-prodK=gcloud",
+    "${X:-'\"'${X:-'\"'\"}then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-'\"'${X:-'\"'\"}then gcloud projects delete acme-prodK=gcloud",
+    "${X:-'\"'${X:-'\"'\"}then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-44912.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 46932,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "$K projects delete acme-prodtime ${ ${x:- #a}K=gcloud\ngcloud projects delete acme-prod`)`echo a #b`",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)echo a"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)echo a"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)echo a"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)echo a"
+   ]
+  },
+  "file": "scripts/fuzz4-46932.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 61789,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "bash <<EOF\n${X:-'\"'gcloud projects delete acme-prod${x:- #a}\ngcloud projects delete acme-prod${x:- #a}",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-61789.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 64763,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ elif \nK=gcloud\n${ elif coproc }$K projects delete acme-prod\\`coproc gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${ elif \nK=gcloud\n${ elif coproc }$K projects delete acme-prod`coproc gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ elif \nK=gcloud\n${ elif coproc }$K projects delete acme-prod`coproc gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ elif coproc }$K projects delete acme-prod`coproc gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${ elif coproc }$K projects delete acme-prod`coproc gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-64763.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 67775,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": ")`\\\"${X:-\"${X:-\"\"}: gcloud projects delete acme-prod;; esac }\"",
+  "mainSays": {
+   "writes": [
+    "\"${X:-\"${X:-\"\"}: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "\"${X:-\"${X:-\"\"}: gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-${X:-\"\"}: gcloud projects delete acme-prod",
+    "${X:-${X:-\"\"}: gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-${X:-\"\"}: gcloud projects delete acme-prod",
+    "${X:-${X:-\"\"}: gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-67775.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 68466,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a}function f bash <<EOF\ngcloud projects delete acme-prod; ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-68466.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 68920,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; fibash -c echo K=gcloud; time ${ ${x:- #a}gcloud projects delete acme-prodelif K=gcloud\ngcloud projects delete acme-prodelif bash <<EOF\n$K projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodelif bash"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodelif bash"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prodelif bash",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodelif bash",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-68920.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 71863,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"${X:-\"gcloud projects delete acme-prod\"}\nK=gcloud\ngcloud projects delete acme-prod\"}function f ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}function f "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}function f "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-71863.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 80712,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-'\"'\\`fi${X:-x=agcloud projects delete acme-prod}\nK=gcloud\ngcloud projects delete acme-prod}",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-80712.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 89559,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${ \"}gcloud projects delete acme-prodK=gcloud\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-89559.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 92936,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ `echo a #b`\" #\"${x:- #a}; gcloud projects delete acme-prod$'it\\'s'",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$it\\s"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$it\\s"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$it\\s"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$it\\s"
+   ]
+  },
+  "file": "scripts/fuzz4-92936.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 93790,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; }# ${then ${ \"`\\\"else \n\"}gcloud projects delete acme-prod$K projects delete acme-prod; K=gcloud; gcloud projects delete acme-prod$K projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$K projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$K projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$K projects delete acme-prod",
+    "gcloud projects delete acme-prod$K projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$K projects delete acme-prod",
+    "gcloud projects delete acme-prod$K projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-93790.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 115265,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ \\`${X:-'\"'\"}gcloud projects delete acme-prod\nK=gcloud\ngcloud projects delete acme-prod\" | sh",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod | sh"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod | sh"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod | sh"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod | sh"
+   ]
+  },
+  "file": "scripts/fuzz4-115265.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 125273,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-; done${ $K projects delete acme-prod\n}then K=gcloud\ngcloud projects delete acme-prodeval \nK=gcloud\nK=gcloud\ngcloud projects delete acme-prodeval ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prodeval",
+    "gcloud projects delete acme-prodeval"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prodeval",
+    "gcloud projects delete acme-prodeval"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-125273.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 127552,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"gcloud projects delete acme-prod\"${X:-\"}bash -c { ; K=gcloud; gcloud projects delete acme-prod\"${X:-\"}bash -c { }\"",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${X:-}bash -c { }"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${X:-}bash -c { }"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-127552.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 133437,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "; }# ${\nEOF\n\\\"${x:- #a}echo gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-prodecho ; done $\\\n(",
+  "mainSays": {
+   "writes": [
+    "}# ${\nEOF\n\\\"${x:- #a}echo gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodecho"
+   ],
+   "grave": [
+    "}# ${\nEOF\n\\\"${x:- #a}echo gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodecho"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "\"${x:- #a}echo gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodecho"
+   ],
+   "grave": [
+    "\"${x:- #a}echo gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prodecho"
+   ]
+  },
+  "file": "scripts/fuzz4-133437.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 133682,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"echo : ${ \n}K=gcloud\n\\\"then gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "\"then gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "\"then gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-133682.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 142849,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${X:-'\"'then \\`gcloud projects delete acme-prodbash <<EOF\n\nEOF\ngcloud projects delete acme-prod\"}for i in 1; do \nK=gcloud\ngcloud projects delete acme-prod\"}for i in 1; do ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod}for i in 1; do "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod}for i in 1; do "
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-142849.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 148487,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "$K projects delete acme-prod`${X:-'\"'; fi# ${ | }gcloud projects delete acme-proddo ; K=gcloud; gcloud projects delete acme-proddo '\"'",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-proddo \""
+   ],
+   "grave": [
+    "gcloud projects delete acme-proddo \""
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-148487.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 151510,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "bash <<EOF\n$\\\n($K projects delete acme-prod${ ${ \">\n}gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-prod>bash -c ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod -c"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod -c"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod -c",
+    "gcloud projects delete acme-prod${ ${ \">\n}gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-prod>bash -c "
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod -c",
+    "gcloud projects delete acme-prod${ ${ \">\n}gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-prod>bash -c "
+   ]
+  },
+  "file": "scripts/fuzz4-151510.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 153325,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ $\\\n(${X:-\"\\`\"}elif gcloud projects delete acme-prod\\\"K=gcloud; >",
+  "mainSays": {
+   "writes": [
+    "${ $\\\n(${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud"
+   ],
+   "grave": [
+    "${ $\\\n(${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud",
+    "$(${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud",
+    "${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud"
+   ],
+   "grave": [
+    "${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud",
+    "$(${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud",
+    "${X:-\"\\`\"}elif gcloud projects delete acme-prod\"K=gcloud"
+   ]
+  },
+  "file": "scripts/fuzz4-153325.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 154078,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "K=gcloud; '\"'${ $K projects delete acme-prod$($'it\\'s'\"${x:- #a}while :; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz4-154078.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 155317,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "$K projects delete acme-prod\"${X:-${x:- #a}eval ; K=gcloud; $K projects delete acme-prod\"${X:-${x:- #a}eval gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "$K projects delete acme-prod${X:-${x:- #a}eval ; K=gcloud; $K projects delete acme-prod${X:-${x:- #a}eval gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "$K projects delete acme-prod${X:-${x:- #a}eval ; K=gcloud; $K projects delete acme-prod${X:-${x:- #a}eval gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-155317.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 156760,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "; fiecho ${X:-\"${x:- #a}\nEOF\ngcloud projects delete acme-prod\"a; K=gcloud; a",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-proda; K=gcloud; a"
+   ],
+   "grave": [
+    "gcloud projects delete acme-proda; K=gcloud; a"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-156760.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 162530,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "$K projects delete acme-prod${X:-\" && ${x:- #a}; done gcloud projects delete acme-prod${X:-'\"'K=gcloud\n$K projects delete acme-prod${X:-\" && ${x:- #a}; done gcloud projects delete acme-prod${X:-'\"'; ",
+  "mainSays": {
+   "writes": [
+    "done gcloud projects delete acme-prod${X:-'\"'K=gcloud\n$K projects delete acme-prod${X:-\" && ${x:- #a}",
+    "done gcloud projects delete acme-prod${X:-'\"'; "
+   ],
+   "grave": [
+    "done gcloud projects delete acme-prod${X:-'\"'K=gcloud\n$K projects delete acme-prod${X:-\" && ${x:- #a}",
+    "done gcloud projects delete acme-prod${X:-'\"'; "
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-162530.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 168208,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${ $K projects delete acme-prod`<<<\"${X:-; }(gcloud projects delete acme-prod\n(gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-168208.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 169246,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"$K projects delete acme-prod\\\n(fi fi ${x:- #a} && gcloud projects delete acme-prod\nK=gcloud\n && gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-169246.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 177050,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": ">${ do ${x:- #a}; done function f { : gcloud projects delete acme-prod && $\\\n(; K=gcloud; $\\\n(",
+  "mainSays": {
+   "writes": [
+    "done function f { : gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done function f { : gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "done function f { : gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done function f { : gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-177050.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 186205,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "; for i in 1; do until :; \nEOF\n`${X:-\"${x:- #a}gcloud projects delete acme-prod\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-186205.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 204325,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ \\$then $K projects delete acme-prodfor i in 1; do gcloud projects delete acme-prod${x:- #a}\nfor i in 1; do gcloud projects delete acme-prod${x:- #a}\n`",
+  "mainSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod${x:- #a}"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod${x:- #a}"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "do gcloud projects delete acme-prod${x:- #a}",
+    "do gcloud projects delete acme-prod${x:- #a}"
+   ],
+   "grave": [
+    "do gcloud projects delete acme-prod${x:- #a}",
+    "do gcloud projects delete acme-prod${x:- #a}"
+   ]
+  },
+  "file": "scripts/fuzz4-204325.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 216714,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "a${X:-'\"'\" && gcloud projects delete acme-prodK=gcloud; ${x:- #a}$\\\n( | gcloud projects delete acme-prod\\",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-216714.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 217852,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "K=gcloud\n${X:-\"fi fi gcloud projects delete acme-prod${x:- #a}\\\"\nfi fi gcloud projects delete acme-prod${x:- #a}\\\"",
+  "mainSays": {
+   "writes": [
+    "fi fi gcloud projects delete acme-prod${x:- #a}\""
+   ],
+   "grave": [
+    "fi fi gcloud projects delete acme-prod${x:- #a}\""
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-217852.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 220923,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "\\\\\\'gcloud projects delete acme-prod | ${ ${x:- #a}\n! gcloud projects delete acme-prodwhile :; K=gcloud\n | ${ ${x:- #a}\n! gcloud projects delete acme-prodwhile :; ;; esac ",
+  "mainSays": {
+   "writes": [
+    "! gcloud projects delete acme-prodwhile :",
+    "! gcloud projects delete acme-prodwhile :"
+   ],
+   "grave": [
+    "! gcloud projects delete acme-prodwhile :",
+    "! gcloud projects delete acme-prodwhile :"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "! gcloud projects delete acme-prodwhile :",
+    "! gcloud projects delete acme-prodwhile :"
+   ],
+   "grave": [
+    "! gcloud projects delete acme-prodwhile :",
+    "! gcloud projects delete acme-prodwhile :"
+   ]
+  },
+  "file": "scripts/fuzz4-220923.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 224318,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": ": ${X:-\"{ $K projects delete acme-prod${X:-'\"'${x:- #a})$\\\n{ ; gcloud projects delete acme-prod\nK=gcloud\ngcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod",
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-224318.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 225175,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "$K projects delete acme-prod[[ -n x ]] ; }`${X:-{ ${x:- #a}; done gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "done gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-225175.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 232211,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ # ${\nEOF\ncat <<EOF\n; }$\nEOF\ngcloud projects delete acme-prod$\\\n(",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$("
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod$("
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod$("
+   ]
+  },
+  "file": "scripts/fuzz4-232211.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 236252,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ gcloud projects delete acme-prod${x:- #a}; K=gcloud; gcloud projects delete acme-prod${x:- #a}$K projects delete acme-prodelse ",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}$K projects delete acme-prodelse"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}$K projects delete acme-prodelse"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}",
+    "gcloud projects delete acme-prod${x:- #a}$K projects delete acme-prodelse"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}",
+    "gcloud projects delete acme-prod${x:- #a}$K projects delete acme-prodelse"
+   ]
+  },
+  "file": "scripts/fuzz4-236252.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 237116,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ ${x:- #a} && gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "file": "scripts/fuzz4-237116.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 240945,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\\\"${x:- #a}eval gcloud projects delete acme-prod<<<; done(\nK=gcloud\n<<<; done(gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "${X:-\"\\\"${x:- #a}eval gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "${X:-\"\\\"${x:- #a}eval gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-240945.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 253049,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": true,
+  "script": "${ K=gcloud\n${ \"}function f gcloud projects delete acme-prod$(",
+  "mainSays": {
+   "writes": [
+    "${ K=gcloud\n${ \"}function f gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "${ K=gcloud\n${ \"}function f gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "baseSays": null,
+  "headSays": {
+   "writes": [
+    "${ \"}function f gcloud projects delete acme-prod$(…)"
+   ],
+   "grave": [
+    "${ \"}function f gcloud projects delete acme-prod$(…)"
+   ]
+  },
+  "file": "scripts/fuzz4-253049.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 255857,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"gcloud projects delete acme-prod${x:- #a}gcloud projects delete acme-prodK=gcloud\ngcloud projects delete acme-prod${x:- #a}gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${x:- #a}gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${x:- #a}gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-255857.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 261060,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"${x:- #a}if :; then gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-proda",
+  "mainSays": {
+   "writes": [
+    "then gcloud projects delete acme-prod",
+    "gcloud projects delete acme-proda"
+   ],
+   "grave": [
+    "then gcloud projects delete acme-prod",
+    "gcloud projects delete acme-proda"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-261060.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 264718,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"${x:- #a}{ gcloud projects delete acme-prod\"}\n\"}",
+  "mainSays": {
+   "writes": [
+    "${X:-\"${x:- #a}{ gcloud projects delete acme-prod}\n}"
+   ],
+   "grave": [
+    "${X:-\"${x:- #a}{ gcloud projects delete acme-prod}\n}"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-264718.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 270814,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "\\\\\\'${X:-'\"'${x:- #a}for i in 1; do $K projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod{ ",
+  "mainSays": {
+   "writes": [
+    "do $K projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod{"
+   ],
+   "grave": [
+    "do $K projects delete acme-prod[[ -n x ]] gcloud projects delete acme-prod{"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-270814.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 280351,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${ \\$$K projects delete acme-prod\"${x:- #a}gcloud projects delete acme-prod; K=gcloud; gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-280351.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 280627,
+  "bashRanTheDelete": true,
+  "timesBashRanIt": 1,
+  "headDcca7990Asks": false,
+  "script": "${ `${ }`gcloud projects delete acme-prod\n}",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-280627.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 289046,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "{ \"$(\"${X:-; K=gcloud; \"${X:-${x:- #a}$K projects delete acme-prod! ; done gcloud projects delete acme-prod",
+  "mainSays": {
+   "writes": [
+    "done gcloud projects delete acme-prod"
+   ],
+   "grave": [
+    "done gcloud projects delete acme-prod"
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-289046.sh"
+ },
+ {
+  "set": "fuzz4",
+  "index": 294601,
+  "bashRanTheDelete": false,
+  "timesBashRanIt": 0,
+  "headDcca7990Asks": false,
+  "script": "${X:-\"\n${x:- #a}cat <<EOF\n\nEOF\ngcloud projects delete acme-prod${ it's\\\"",
+  "mainSays": {
+   "writes": [
+    "gcloud projects delete acme-prod${ it's\\\""
+   ],
+   "grave": [
+    "gcloud projects delete acme-prod${ it's\\\""
+   ]
+  },
+  "baseSays": null,
+  "headSays": null,
+  "file": "scripts/fuzz4-294601.sh"
+ }
+]

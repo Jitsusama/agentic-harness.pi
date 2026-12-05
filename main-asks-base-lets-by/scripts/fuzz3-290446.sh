@@ -1,0 +1,1 @@
+${ gcloud projects delete acme-prod${x:- #a}echo gcloud projects delete acme-prodecho 

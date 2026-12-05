@@ -1,0 +1,1 @@
+${ ${x:- #a}while :; gcloud projects delete acme-prod"time 

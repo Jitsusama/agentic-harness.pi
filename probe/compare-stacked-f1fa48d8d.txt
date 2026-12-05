@@ -1,0 +1,113 @@
+calls 143488; same answer 138952 (let by on both 41043); threw 0; count changed 0
+
+NOW REFUSED, let by before: 3962 in 13 kinds
+  2046  its command has curl send more than a read to X with data put in its address (…) that names what stands over every project, and a write there would ch
+         e.g. ["curl","-G","-d","parent=organizations/1","-X","POST","https://cloudresourcemanager.googleapis.com/v3/things"]
+         e.g. ["curl","-G","-d","parent=organizations/1","-X","POST","https://cloudresourcemanager.googleapis.com/v3/things"]
+         e.g. ["curl","-d","parent=organizations/1","-X","POST","https://cloudresourcemanager.googleapis.com/v3/things","-G"]
+   360  its command has http send more than a read to X with a word put in its address (…) that names what stands over every project, and a write there would 
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/things","parent==organizations/1","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/things","parent==organizations/1","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/things","q==1","parent==organizations/1","--ignore-netrc"]
+   360  its command has xh send more than a read to X with a word put in its address (…) that names what stands over every project, and a write there would ch
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/things","parent==organizations/1","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/things","parent==organizations/1","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/things","q==1","parent==organizations/1","--ignore-netrc"]
+   360  its command has https send more than a read to X with a word put in its address (…) that names what stands over every project, and a write there would
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/things","parent==organizations/1","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/things","parent==organizations/1","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/things","q==1","parent==organizations/1","--ignore-netrc"]
+   212  its command has curl send more than a read to X with data for its address read from a file (…), which may name what stands over every project, and a w
+         e.g. ["curl","-G","--data-urlencode","parent@f.txt","-X","POST","https://cloudresourcemanager.googleapis.com/v3/things"]
+         e.g. ["curl","-G","--data-urlencode","parent@f.txt","-X","POST","https://cloudresourcemanager.googleapis.com/v3/things"]
+         e.g. ["curl","--data-urlencode","parent@f.txt","-X","POST","https://cloudresourcemanager.googleapis.com/v3/things","-G"]
+   144  its command has http send more than a read to X with a word for its address read from a file (…), which may name what stands over every project, and a
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/things","parent==@f.txt","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/things","parent==@f.txt","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/things","q==1","parent==@f.txt","--ignore-netrc"]
+   144  its command has xh send more than a read to X with a word for its address read from a file (…), which may name what stands over every project, and a w
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/things","parent==@f.txt","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/things","parent==@f.txt","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/things","q==1","parent==@f.txt","--ignore-netrc"]
+   144  its command has https send more than a read to X with a word for its address read from a file (…), which may name what stands over every project, and 
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/things","parent==@f.txt","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/things","parent==@f.txt","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/things","q==1","parent==@f.txt","--ignore-netrc"]
+    60  its command gives wget a line's end in what --http-user takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-","--http-user=a\nX: 1","https://example.com/list"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-","--http-user=a\nX: 1","https://example.com/list"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","-O","-","--http-user=a\r\nX-HTTP-Method-Override: DELETE","https://example.com/list"]
+    40  its command gives https a Host header (…), so its address doesn't say which server is asked; a room's ask names its server in the address and its head
+         e.g. ["https","Host:evil.example@real.example.com","Host:evil.example@real.example.com","--ignore-netrc"]
+         e.g. ["https","Host:evil.example@real.example.com","Host:evil.example@real.example.com","--ignore-netrc"]
+         e.g. ["https","Host:evil.example@real.example.com","Host:evil.example@real.example.com","Host:evil.example@real.example.com","--ignore-netrc"]
+    40  its command gives wget a line's end in the name before an address's host (…), which wget sends as written where a server asks it to sign in by a diges
+         e.g. ["wget","--no-netrc","--max-redirect=0","https://a%0AX@example.com/x"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","https://a%0AX@example.com/x"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://a%0AX@example.com/x"]
+    32  its command gives https a header that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method whe
+         e.g. ["https","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com","--ignore-netrc"]
+         e.g. ["https","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com","--ignore-netrc"]
+         e.g. ["https","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com","--ignore-netrc"]
+    20  its command gives https a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where
+         e.g. ["https","_method==DELETE@real.example.com","_method==DELETE@real.example.com","--ignore-netrc"]
+         e.g. ["https","_method==DELETE@real.example.com","_method==DELETE@real.example.com","--ignore-netrc"]
+         e.g. ["https","_method==DELETE@real.example.com","_method==DELETE@real.example.com","_method==DELETE@real.example.com","--ignore-netrc"]
+
+NOW LET BY, refused before: 436 in 1 kinds
+   436  its command has curl send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+         e.g. ["curl","-G","--json","parent=organizations/1","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["curl","-G","--json","parent=organizations/1","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["curl","--json","parent=organizations/1","https://cloudresourcemanager.googleapis.com/v3/folders/9","-G"]
+
+refused on both with other words: 138 in 10 kinds
+    28  its command has wget follow a redirect wherever it leads, and a room's ask reaches only an https address of a host named with a dot, none of them at h
+      => its command gives wget a line's end in what --http-user takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["wget","--http-user=a\nX: 1","https://example.com/x"]
+         e.g. ["wget","--http-user=a\nX: 1","https://example.com/x"]
+         e.g. ["wget","--http-user=a\r\nX-HTTP-Method-Override: DELETE","https://example.com/x"]
+    28  its command has wget send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives wget a line's end in what --http-user takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["wget","--max-redirect=0","--no-netrc","--method=POST","--http-user=a\nX: 1","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["wget","--max-redirect=0","--no-netrc","--method=POST","--http-user=a\nX: 1","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["wget","--max-redirect=0","--no-netrc","--method=POST","--http-user=a\r\nX-HTTP-Method-Override: DELETE","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+    20  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a Host header (…), so its address doesn't say which server is asked; a room's ask names its server in the address and its head
+         e.g. ["https","--ignore-netrc","Host:evil.example@real.example.com","Host:evil.example@real.example.com"]
+         e.g. ["https","--ignore-netrc","Host:evil.example@real.example.com","Host:evil.example@real.example.com"]
+         e.g. ["https","--ignore-netrc","Host:@real.example.com","Host:@real.example.com"]
+    16  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a header that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method whe
+         e.g. ["https","--ignore-netrc","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com"]
+         e.g. ["https","--ignore-netrc","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com"]
+         e.g. ["https","--ignore-netrc","GET","X-HTTP-Method-Override:DELETE@real.example.com","X-HTTP-Method-Override:DELETE@real.example.com"]
+    12  its command has https send more than a read to X, and a write there would change what stands over every project, production among them; it is read wit
+      => its command gives https a header that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method whe
+         e.g. ["https","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","X-HTTP-Method:PUT@cloudresourcemanager.googleapis.com/v3/folders/9","--i
+    10  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where
+         e.g. ["https","--ignore-netrc","_method==DELETE@real.example.com","_method==DELETE@real.example.com"]
+         e.g. ["https","--ignore-netrc","_method==DELETE@real.example.com","_method==DELETE@real.example.com"]
+         e.g. ["https","--ignore-netrc","GET","_method==DELETE@real.example.com","_method==DELETE@real.example.com"]
+     8  its command has wget read home's .netrc for the host it calls, which would hand a credential of Joel's back to the room where that host or its headers
+      => its command gives wget a line's end in what --http-user takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["wget","--max-redirect=0","--http-user=a\nX: 1","https://example.com/x"]
+         e.g. ["wget","--max-redirect=0","--http-user=a\nX: 1","https://example.com/x"]
+         e.g. ["wget","--max-redirect=0","--http-user=a\r\nX-HTTP-Method-Override: DELETE","https://example.com/x"]
+     8  its command has wget send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives wget a line's end in the name before an address's host (…), which wget sends as written where a server asks it to sign in by a diges
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://a%0AX@cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://a%0AX@cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://a%0dX%3A%201@cloudresourcemanager.googleapis.com/v3/folders/9"]
+     4  its command gives wget a Host header (…), so its address doesn't say which server is asked; a room's ask names its server in the address and its heade
+      => its command gives wget a line's end in what --http-user takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header=Host: localhost","--http-user=a\nX: 1","https://example.com/list"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header=Host: localhost","--http-user=a\nX: 1","https://example.com/list"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--header=Host: localhost","--http-user=a\r\nX-HTTP-Method-Override: DELETE","https://example.com/list"]
+     4  its command gives wget a header that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method wher
+      => its command gives wget a line's end in what --http-user takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["wget","--max-redirect=0","--no-netrc","--header=X-HTTP-Method-Override: DELETE","--http-user=a\nX: 1","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["wget","--max-redirect=0","--no-netrc","--header=X-HTTP-Method-Override: DELETE","--http-user=a\nX: 1","https://cloudresourcemanager.googleapis.com/v3/folders/9"]
+         e.g. ["wget","--max-redirect=0","--no-netrc","--header=X-HTTP-Method-Override: DELETE","--http-user=a\r\nX-HTTP-Method-Override: DELETE","https://cloudresourcemanager.googleapis.com/v3/folders/9"]

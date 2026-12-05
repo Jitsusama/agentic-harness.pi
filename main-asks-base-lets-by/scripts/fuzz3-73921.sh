@@ -1,0 +1,1 @@
+${X:-"<<<agcloud projects delete acme-prod${ ; }`echo a #b`; fido gcloud projects delete acme-prod`

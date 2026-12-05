@@ -1,0 +1,29 @@
+calls 1096074; same answer 1093473 (let by on both 601092); threw 0; count changed 0
+
+NOW REFUSED, let by before: 2295 in 3 kinds
+  2193  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","--json","{\"q\":\"a\\\\ua11ce\\u002dprod\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","-d","{\"q\":\"a\\\\ua11ce\\u002dprod\"}","https://logging.googleapis.com/v2/entries:write"]
+         e.g. ["curl","-X","DELETE","--json","{\"q\":\"a\\\\ua11ce\\u002dprod\"}","https://logging.googleapis.com/v2/entries:write"]
+    51  its command has http name a production project and writes no method before its address, where http sends a POST if anything is sent; a read is written
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","q:=\"a\\\\ua11ce\\u002dprod\"","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","q:=\"a\\\\\\\\ua11ce\\u002dprod\"","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","q:=\"a%5C%5Cua11ce\\u002dprod\"","--ignore-netrc"]
+    51  its command has xh name a production project and writes no method before its address, where xh sends a POST if anything is sent; a read is written wit
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","q:=\"a\\\\ua11ce\\u002dprod\"","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","q:=\"a\\\\\\\\ua11ce\\u002dprod\"","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","q:=\"a%5C%5Cua11ce\\u002dprod\"","--ignore-netrc"]
+
+NOW LET BY, refused before: 0 in 0 kinds
+
+refused on both with other words: 306 in 2 kinds
+   153  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"a\\\\ua11ce\\u002dprod\"}","--ignore-netrc"]
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"a\\\\\\\\ua11ce\\u002dprod\"}","--ignore-netrc"]
+         e.g. ["http","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"a%5C%5Cua11ce\\u002dprod\"}","--ignore-netrc"]
+   153  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"a\\\\ua11ce\\u002dprod\"}","--ignore-netrc"]
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"a\\\\\\\\ua11ce\\u002dprod\"}","--ignore-netrc"]
+         e.g. ["xh","POST","https://logging.googleapis.com/v2/entries:write","--raw","{\"q\":\"a%5C%5Cua11ce\\u002dprod\"}","--ignore-netrc"]

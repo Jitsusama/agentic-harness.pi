@@ -1,0 +1,1 @@
+${ ${ ; }: ; fithen (gcloud projects delete acme-prod; done

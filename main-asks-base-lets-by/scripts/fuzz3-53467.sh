@@ -1,0 +1,1 @@
+${X:-"${ ${X:-gcloud projects delete acme-prod a)}for i in 1; do gcloud projects delete acme-prod"

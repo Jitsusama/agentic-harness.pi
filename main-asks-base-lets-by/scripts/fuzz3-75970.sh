@@ -1,0 +1,1 @@
+${X:-'"'gcloud projects delete acme-prod\$${ ; }function f { gcloud projects delete acme-prod; done

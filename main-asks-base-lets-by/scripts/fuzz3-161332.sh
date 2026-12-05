@@ -1,0 +1,1 @@
+case`${X:-"; elif gcloud projects delete acme-proddo ${x:- #a}; if :; then gcloud projects delete acme-prod

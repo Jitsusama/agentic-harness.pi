@@ -1,0 +1,7 @@
+calls 1096074; same answer 1096074 (let by on both 601092); threw 0; count changed 0
+
+NOW REFUSED, let by before: 0 in 0 kinds
+
+NOW LET BY, refused before: 0 in 0 kinds
+
+refused on both with other words: 0 in 0 kinds

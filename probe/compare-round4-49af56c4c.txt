@@ -1,0 +1,36 @@
+calls 291974; same answer 289776 (let by on both 125029); threw 0; count changed 0
+
+NOW REFUSED, let by before: 712 in 3 kinds
+   708  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-X","GET","-d","{}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+         e.g. ["curl","-X","GET","-d","{}","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i"]
+         e.g. ["curl","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","-X","GET","-d","{}"]
+     2  its command has http name a production project and writes no method before its address, where http sends a POST if anything is sent, and nothing that 
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","p=prod\\u002dproject","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","p=prod\\u002dproject","--ignore-netrc"]
+     2  its command has xh name a production project and writes no method before its address, where xh sends a POST if anything is sent, and nothing that may 
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","p=prod\\u002dproject","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/dev-x/zones:getIamPolicy","p=prod\\u002dproject","--ignore-netrc"]
+
+NOW LET BY, refused before: 96 in 1 kinds
+    96  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["http","OPTIONS","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","OPTIONS","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","--ignore-netrc"]
+         e.g. ["http","OPTIONS","https://compute.googleapis.com/compute/v1/projects/prod-project/zones/z/instances/i","a=b","--ignore-netrc"]
+
+refused on both with other words: 1390 in 3 kinds
+   584  its command has http name a production project and writes no GET or HEAD before its address, where http sends a POST if anything is sent, and nothing 
+      => its command has http name a production project and writes no method before its address, where http sends a POST if anything is sent, and nothing that 
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["http","https://compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+   584  its command has xh name a production project and writes no GET or HEAD before its address, where xh sends a POST if anything is sent, and nothing that
+      => its command has xh name a production project and writes no method before its address, where xh sends a POST if anything is sent, and nothing that may 
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["xh","https://compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]
+   222  its command has https name a production project and writes no GET or HEAD before its address, where https sends a POST if anything is sent, and nothin
+      => its command has https name a production project and writes no method before its address, where https sends a POST if anything is sent, and nothing tha
+         e.g. ["https","compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["https","compute.googleapis.com/compute/v1/projects/prod-project/x","--ignore-netrc"]
+         e.g. ["https","compute.googleapis.com/compute/v1/things","project==prod-project","--ignore-netrc"]

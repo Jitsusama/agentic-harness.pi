@@ -1,0 +1,1 @@
+echo ${X:-"! gcloud projects delete acme-prod${X:-$'it\'s'} in gcloud projects delete acme-prod

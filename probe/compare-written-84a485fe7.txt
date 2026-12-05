@@ -1,0 +1,298 @@
+calls 230188; same answer 214350 (let by on both 94841); threw 0; count changed 0
+
+NOW REFUSED, let by before: 13874 in 24 kinds
+  2838  its command gives curl a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["curl","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["curl","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+  1796  its command would change a production project, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","-X","POST","https://compute.googleapis.com/compute/v1/projects/prod%2Dproject/zones/z/instances/i"]
+         e.g. ["curl","-X","POST","https://compute.googleapis.com/compute/v1/projects/prod%2Dproject/zones/z/instances/i"]
+         e.g. ["curl","-X","POST","https://compute.googleapis.com/compute/v1/things?project=prod%2Dproject"]
+  1248  its command has curl send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-d","x","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+  1126  its command gives http a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["http","POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+  1126  its command gives xh a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a room'
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["xh","POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+   936  its command gives https a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a ro
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+         e.g. ["https","POST","cloudresourcemanager.googleapis.com/v3/projects/%2e","--ignore-netrc"]
+   696  its command has wget send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data=x","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+   696  its command has http send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+   696  its command has xh send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads, 
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","POST","https://cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+   624  its command names a production project past quotes or capitals, and nothing that may reach production is asked for from another machine
+         e.g. ["curl","https://compute.googleapis.com/compute/v1/projects%2FProd-Project/zones/z/instances/i"]
+         e.g. ["curl","https://compute.googleapis.com/compute/v1/projects%2FProd-Project/zones/z/instances/i"]
+         e.g. ["curl","https://iam.googleapis.com/v1/projects/-/serviceAccounts/deploy%2FProd-Project.iam.gserviceaccount.com"]
+   596  its command gives wget a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","https://cloudresourcemanager.googleapis.com/v3/projects/%2e"]
+   396  its command gives http a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where 
+         e.g. ["http","https://example.com/x","a;_method==delete","--ignore-netrc"]
+         e.g. ["http","https://example.com/x","a;_method==delete","--ignore-netrc"]
+         e.g. ["http","https://example.com/x","q==1","a;_method==delete","--ignore-netrc"]
+   396  its command gives xh a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where xh
+         e.g. ["xh","https://example.com/x","a;_method==delete","--ignore-netrc"]
+         e.g. ["xh","https://example.com/x","a;_method==delete","--ignore-netrc"]
+         e.g. ["xh","https://example.com/x","q==1","a;_method==delete","--ignore-netrc"]
+   396  its command gives https a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where
+         e.g. ["https","example.com/x","a;_method==delete","--ignore-netrc"]
+         e.g. ["https","example.com/x","a;_method==delete","--ignore-netrc"]
+         e.g. ["https","example.com/x","q==1","a;_method==delete","--ignore-netrc"]
+   128  its command has https send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here read
+         e.g. ["https","cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","POST","cloudresourcemanager.googleapis.com/%24rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+    20  its command gives http a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names
+         e.g. ["http","--auth=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--auth=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--auth=a\nX: 1:pw","https://example.com/x","--ignore-netrc"]
+    20  its command gives http a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask nam
+         e.g. ["http","--bearer=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--bearer=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--bearer=a\nX: 1:pw","https://example.com/x","--ignore-netrc"]
+    20  its command gives http a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask n
+         e.g. ["http","--boundary=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--boundary=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--boundary=a\nX: 1:pw","https://example.com/x","--ignore-netrc"]
+    20  its command gives xh a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names i
+         e.g. ["xh","--auth=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--auth=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--auth=a\nX: 1:pw","https://example.com/x","--ignore-netrc"]
+    20  its command gives xh a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names
+         e.g. ["xh","--bearer=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--bearer=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--bearer=a\nX: 1:pw","https://example.com/x","--ignore-netrc"]
+    20  its command gives xh a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask nam
+         e.g. ["xh","--boundary=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--boundary=a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--boundary=a\nX: 1:pw","https://example.com/x","--ignore-netrc"]
+    20  its command gives https a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask name
+         e.g. ["https","--auth=a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--auth=a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--auth=a\nX: 1:pw","example.com/x","--ignore-netrc"]
+    20  its command gives https a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask na
+         e.g. ["https","--bearer=a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--bearer=a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--bearer=a\nX: 1:pw","example.com/x","--ignore-netrc"]
+    20  its command gives https a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["https","--boundary=a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--boundary=a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--boundary=a\nX: 1:pw","example.com/x","--ignore-netrc"]
+
+NOW LET BY, refused before: 0 in 0 kinds
+
+refused on both with other words: 1964 in 39 kinds
+   264  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has curl send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-X","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["curl","-d","x","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+   144  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has wget send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--post-data=x","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy"]
+   144  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has http send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["http","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+   144  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has xh send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here reads, 
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["xh","POST","https://cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+    70  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command gives http a line's end in what -a takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names its
+         e.g. ["http","-a","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","-a","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","-aa\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+    70  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command gives xh a line's end in what -a takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names its s
+         e.g. ["xh","-a","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","-a","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","-aa\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+    70  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a line's end in what -a takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names it
+         e.g. ["https","-a","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","-a","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","-aa\n X: 1:pw","example.com/x","--ignore-netrc"]
+    56  its command has http send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives http a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where 
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/folders/9","a;_method==delete","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/folders/9","a;_method==delete","--ignore-netrc"]
+         e.g. ["http","https://cloudresourcemanager.googleapis.com/v3/folders/9","q==1","a;_method==delete","--ignore-netrc"]
+    56  its command has xh send more than a read to X, and a write there would change what stands over every project, production among them; it is read with G
+      => its command gives xh a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where xh
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/folders/9","a;_method==delete","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/folders/9","a;_method==delete","--ignore-netrc"]
+         e.g. ["xh","https://cloudresourcemanager.googleapis.com/v3/folders/9","q==1","a;_method==delete","--ignore-netrc"]
+    56  its command has https send more than a read to X, and a write there would change what stands over every project, production among them; it is read wit
+      => its command gives https a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/folders/9","a;_method==delete","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/folders/9","a;_method==delete","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/v3/folders/9","q==1","a;_method==delete","--ignore-netrc"]
+    50  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command gives http a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names
+         e.g. ["http","--auth","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--auth","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","-A","digest","--auth","a\n X: 1:pw","GET","https://example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command gives http a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask nam
+         e.g. ["http","--bearer","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--bearer","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","-A","digest","--bearer","a\n X: 1:pw","GET","https://example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in http's call, so what it would do can't be read, and nothing that may reach production is asked fo
+      => its command gives http a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask n
+         e.g. ["http","--boundary","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","--boundary","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["http","-A","digest","--boundary","a\n X: 1:pw","GET","https://example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command gives xh a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names i
+         e.g. ["xh","--auth","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--auth","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","-A","digest","--auth","a\n X: 1:pw","GET","https://example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command gives xh a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names
+         e.g. ["xh","--bearer","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--bearer","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","-A","digest","--bearer","a\n X: 1:pw","GET","https://example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in xh's call, so what it would do can't be read, and nothing that may reach production is asked for 
+      => its command gives xh a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask nam
+         e.g. ["xh","--boundary","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","--boundary","a\n X: 1:pw","https://example.com/x","--ignore-netrc"]
+         e.g. ["xh","-A","digest","--boundary","a\n X: 1:pw","GET","https://example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask name
+         e.g. ["https","--auth","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--auth","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","-A","digest","--auth","a\n X: 1:pw","GET","example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask na
+         e.g. ["https","--bearer","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--bearer","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","-A","digest","--bearer","a\n X: 1:pw","GET","example.com/x","--ignore-netrc"]
+    50  its command writes an option apart from its value in https's call, so what it would do can't be read, and nothing that may reach production is asked f
+      => its command gives https a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["https","--boundary","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","--boundary","a\n X: 1:pw","example.com/x","--ignore-netrc"]
+         e.g. ["https","-A","digest","--boundary","a\n X: 1:pw","GET","example.com/x","--ignore-netrc"]
+    48  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command has https send more than a read to one of Google's calls by its RPC name (…), which names what it changes only in a body nothing here read
+         e.g. ["https","cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+         e.g. ["https","POST","cloudresourcemanager.googleapis.com/$rpc/google.cloud.resourcemanager.v3.Organizations/SetIamPolicy","--ignore-netrc"]
+    40  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives http a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where 
+         e.g. ["http","https://example.com/x","a==1;$httpMethod=DELETE","--ignore-netrc"]
+         e.g. ["http","https://example.com/x","a==1;$httpMethod=DELETE","--ignore-netrc"]
+         e.g. ["http","https://example.com/x","q==1","a==1;$httpMethod=DELETE","--ignore-netrc"]
+    40  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives xh a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where xh
+         e.g. ["xh","https://example.com/x","a==1;$httpMethod=DELETE","--ignore-netrc"]
+         e.g. ["xh","https://example.com/x","a==1;$httpMethod=DELETE","--ignore-netrc"]
+         e.g. ["xh","https://example.com/x","q==1","a==1;$httpMethod=DELETE","--ignore-netrc"]
+    40  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives https a word that asks for another method (…), which a server may go by whatever method is sent; a room's ask names its method where
+         e.g. ["https","example.com/x","a==1;$httpMethod=DELETE","--ignore-netrc"]
+         e.g. ["https","example.com/x","a==1;$httpMethod=DELETE","--ignore-netrc"]
+         e.g. ["https","example.com/x","q==1","a==1;$httpMethod=DELETE","--ignore-netrc"]
+    20  its command has http send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives http a line's end in what -a takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names its
+         e.g. ["http","-a","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","-a","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","-aa\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has http send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives http a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names
+         e.g. ["http","--auth","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","--auth","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","--auth=a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has http send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives http a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask nam
+         e.g. ["http","--bearer","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","--bearer","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","--bearer=a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has http send more than a read to X, and a write there would change what stands over every project, production among them; it is read with
+      => its command gives http a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask n
+         e.g. ["http","--boundary","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","--boundary","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["http","--boundary=a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has xh send more than a read to X, and a write there would change what stands over every project, production among them; it is read with G
+      => its command gives xh a line's end in what -a takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names its s
+         e.g. ["xh","-a","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","-a","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","-aa\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has xh send more than a read to X, and a write there would change what stands over every project, production among them; it is read with G
+      => its command gives xh a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names i
+         e.g. ["xh","--auth","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","--auth","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","--auth=a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has xh send more than a read to X, and a write there would change what stands over every project, production among them; it is read with G
+      => its command gives xh a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names
+         e.g. ["xh","--bearer","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","--bearer","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","--bearer=a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has xh send more than a read to X, and a write there would change what stands over every project, production among them; it is read with G
+      => its command gives xh a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask nam
+         e.g. ["xh","--boundary","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","--boundary","a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["xh","--boundary=a\n X: 1:pw","https://cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has https send more than a read to X, and a write there would change what stands over every project, production among them; it is read wit
+      => its command gives https a line's end in what -a takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask names it
+         e.g. ["https","-a","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","-a","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","-aa\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has https send more than a read to X, and a write there would change what stands over every project, production among them; it is read wit
+      => its command gives https a line's end in what --auth takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask name
+         e.g. ["https","--auth","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","--auth","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","--auth=a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has https send more than a read to X, and a write there would change what stands over every project, production among them; it is read wit
+      => its command gives https a line's end in what --bearer takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask na
+         e.g. ["https","--bearer","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","--bearer","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","--bearer=a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command has https send more than a read to X, and a write there would change what stands over every project, production among them; it is read wit
+      => its command gives https a line's end in what --boundary takes (…), and what follows it may be sent as a header the command doesn't name; a room's ask 
+         e.g. ["https","--boundary","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","--boundary","a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+         e.g. ["https","--boundary=a\n X: 1:pw","cloudresourcemanager.googleapis.com/v3/folders/9","--ignore-netrc"]
+    20  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives curl a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["curl","https://cloudresourcemanager.googleapis.com/$rpc/a.b/c/%2e"]
+         e.g. ["curl","https://cloudresourcemanager.googleapis.com/$rpc/a.b/c/%2e"]
+         e.g. ["curl","https://pubsub.googleapis.com/$rpc/a.b/c/%2e"]
+     4  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives xh a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a room'
+         e.g. ["xh","POST","https://storage.googleapis.com/$rpc/a.b/c/%2e","--ignore-netrc"]
+         e.g. ["xh","POST","https://storage.googleapis.com/$rpc/a.b/c/%2e","--ignore-netrc"]
+         e.g. ["xh","POST","https://example.com/$rpc/a.b/c/%2e","--ignore-netrc"]
+     4  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives http a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["http","POST","https://storage.googleapis.com/$rpc/a.b/c/%2e","--ignore-netrc"]
+         e.g. ["http","POST","https://storage.googleapis.com/$rpc/a.b/c/%2e","--ignore-netrc"]
+         e.g. ["http","POST","https://example.com/$rpc/a.b/c/%2e","--ignore-netrc"]
+     4  its command holds more than $SECRET for a shell to fill in, so what it would do can't be read, and nothing that may reach production is asked for from
+      => its command gives wget a letter written by its number (…), which a server reads as the letter, so a name there is not the one the command shows; a roo
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://storage.googleapis.com/$rpc/a.b/c/%2e"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://storage.googleapis.com/$rpc/a.b/c/%2e"]
+         e.g. ["wget","--no-netrc","--max-redirect=0","--method=POST","https://example.com/$rpc/a.b/c/%2e"]

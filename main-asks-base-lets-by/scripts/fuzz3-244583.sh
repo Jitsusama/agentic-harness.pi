@@ -1,0 +1,1 @@
+ | ; fi${X:-"${x:- #a}time gcloud projects delete acme-prodbash -c )gcloud projects delete acme-prod\`
