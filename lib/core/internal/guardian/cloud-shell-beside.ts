@@ -150,7 +150,8 @@ export class Group {
 	private ends = true;
 	private named = false;
 	private test = false;
-	private cased = false;
+	/** The words from a `case` where a command could start, to here. */
+	private since = 0;
 	/** Whether `case WORD` ended a line, so its `in` opens the next. */
 	private due = false;
 	/** How many a `case` stands open, one inside the other. */
@@ -162,22 +163,23 @@ export class Group {
 		if (this.count === 0) {
 			this.named = !quoted && NAMERS.has(text);
 			this.test = !quoted && text === "[[";
-			this.cased = !quoted && text === "case";
 			this.ends = !quoted && CLOSERS.has(text);
 			if (this.ends && text === "esac")
 				this.cases = Math.max(0, this.cases - 1);
 			if (this.due) this.cases += 1;
 		}
+		if (this.since > 0) this.since += 1;
+		else if (this.leads && !quoted && text === "case") this.since = 1;
 		this.count += 1;
 		this.leads &&= !quoted && LEADS.has(text);
 		this.last = text;
-		if (this.cased && this.count === 3) this.cases += 1;
+		if (this.since === 3) this.cases += 1;
 	}
 
-	/** Starts the next command. */
+	/** Starts the next command: a line with none leaves an `in` due. */
 	clear(): void {
-		this.due = this.cased && this.count === 2;
-		this.cased = false;
+		if (this.count > 0) this.due = this.since === 2;
+		this.since = 0;
 		this.count = 0;
 		this.leads = true;
 		this.ends = true;

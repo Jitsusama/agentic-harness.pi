@@ -602,8 +602,14 @@ class Reader {
 		this.add("$(…)", end + 1 - this.at);
 	}
 
+	/**
+	 * Reads a bracket's inside. In a `${ command; }`, whose reading
+	 * is a guess, it ends where bash may hold it past a pattern of a
+	 * `case`, so a brace that is one closes nothing after it.
+	 */
 	private subshell(): void {
-		const end = closing(this.script, this.at);
+		const ends = this.braced ? commandsEnd : closing;
+		const end = ends(this.script, this.at);
 		this.endCommand(false);
 		const past = within(this.past, this.at + 1);
 		this.inner(this.script.slice(this.at + 1, end), past);

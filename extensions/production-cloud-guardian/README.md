@@ -521,10 +521,11 @@ gets past. It also misses:
   script hands on in turn, as the inner of
   `bash -c 'bash -c "..."'`, is read as it always was, with
   nothing beside. In a `${ command; }` no brace inside a
-  `case` that starts its command is taken for a group's,
-  since one may be a pattern there; inside a `case` that
-  follows `then`, `do`, `else`, `{` or `!`, or whose `in`
-  stands past an empty line, one still is.
+  `case` is taken for a group's, since one may be a pattern
+  there: a `case` is one wherever a command could start, as
+  after `then`, `do` or `!`, and its `in` may stand past
+  empty lines. A bracket's inside there is read as far as
+  bash may hold it past a pattern of a `case`.
   Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc
