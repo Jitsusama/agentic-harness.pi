@@ -40,7 +40,7 @@
 import { connect, type Socket } from "node:net";
 import type { Message } from "./message.ts";
 import { oneLine } from "./one-line.ts";
-import type { Presence, Presences } from "./presence.ts";
+import type { Presence } from "./presence.ts";
 import {
 	folderTransport,
 	senderOf,
@@ -616,23 +616,6 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 				held.end();
 				held.unref();
 			}
-		},
-	};
-}
-
-/**
- * This session's presences, with each it publishes said to the node too,
- * so the node counts the session for as long as the link holds.
- */
-export function presentedPresences(
-	local: Presences,
-	link: Pick<WorkerLink, "present">,
-): Presences {
-	return {
-		...local,
-		publish(presence: Presence) {
-			local.publish(presence);
-			link.present(presence);
 		},
 	};
 }
