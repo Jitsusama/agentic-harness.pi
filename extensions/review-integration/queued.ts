@@ -203,8 +203,14 @@ interface SensedChange {
 	readonly stop: () => void;
 	/** When it was last looked at. */
 	looked: number;
-	/** The node had word that it is no longer open. */
+	/**
+	 * The node's last word of it didn't say it is open: read at each
+	 * look until it lands or word says it is open, since a forge may be
+	 * a moment behind the node.
+	 */
 	due: boolean;
+	/** Its last read failed: read at the next look. */
+	failed: boolean;
 }
 
 /**
@@ -223,7 +229,7 @@ export function queuedLooks(looks: QueuedLooks): {
 	// refused, or one lost.
 	const unsensed = new Set<string>();
 	let looking = false;
-	// Word came while a look was out.
+	// A look was asked for while one was out.
 	let again = false;
 
 	/** Ask for word of each queued change not yet asked of. */
@@ -240,9 +246,9 @@ export function queuedLooks(looks: QueuedLooks): {
 					: watcher.watch(changeSense(unit), {
 							word: (record) => {
 								const one = sensed.get(label);
-								if (one === undefined || changeStillOpen(record, unit)) return;
-								one.due = true;
-								void look();
+								if (one === undefined) return;
+								one.due = !changeStillOpen(record, unit);
+								if (one.due) void look(true);
 							},
 							// Nothing tells of it any more: look as before.
 							lost: () => {
@@ -255,17 +261,25 @@ export function queuedLooks(looks: QueuedLooks): {
 					stop,
 					looked: Number.NEGATIVE_INFINITY,
 					due: false,
+					failed: false,
 				});
 			} else unsensed.add(label);
 		}
 	};
 
-	const look = (): Promise<void> =>
-		once().catch(() => {
+	/**
+	 * Look once. One the node's word began (`byWord`) reads only what
+	 * word made due; the clock's own reads the changes no node tells of
+	 * too. One asked for while a look is out is made after it as word's,
+	 * for what word made due meanwhile: the clock's own turn then reads
+	 * nothing more, as a turn that met a look always did.
+	 */
+	const look = (byWord = false): Promise<void> =>
+		once(byWord).catch(() => {
 			// A look that fails is made again next time.
 		});
 
-	const once = async (): Promise<void> => {
+	const once = async (byWord: boolean): Promise<void> => {
 		if (looking) {
 			again = true;
 			return;
@@ -292,31 +306,30 @@ export function queuedLooks(looks: QueuedLooks): {
 					return await looks.read(change);
 				} catch (error) {
 					const told = sensed.get(change.label);
-					if (told) told.due = true;
+					if (told) told.failed = true;
 					throw error;
 				}
 			};
 			await settleQueued(read, looks.bus, at, (one) => {
 				const told = sensed.get(one.change.label);
-				if (told === undefined) return true;
-				if (!told.due && at - told.looked < QUEUED_SENSED_MS) return false;
-				// Taken as read before the read is out, so word that comes
-				// while it is leaves the change due again.
+				if (told === undefined) return !byWord;
+				const waits = !told.due && !told.failed;
+				if (waits && at - told.looked < QUEUED_SENSED_MS) return false;
 				told.looked = at;
-				told.due = false;
+				told.failed = false;
 				return true;
 			});
 		} finally {
 			looking = false;
 			if (again) {
 				again = false;
-				void look();
+				void look(true);
 			}
 		}
 	};
 
 	return {
-		look,
+		look: () => look(),
 		stop: () => {
 			for (const one of sensed.values()) one.stop();
 			sensed.clear();

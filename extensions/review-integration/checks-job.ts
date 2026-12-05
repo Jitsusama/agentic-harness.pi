@@ -251,13 +251,22 @@ function arm(
 			timer.unref?.();
 		};
 		const pollMs = watch.pollMs ?? CHECKS_POLL_MS;
+		const sensedMs = watch.sensedMs ?? CHECKS_SENSED_MS;
 		const { unit } = watch;
 		const sensed =
 			unit === undefined
 				? undefined
 				: senses?.watch(changeSense(unit), {
 						word: (record) => {
-							if (checksStillRun(record, unit)) return;
+							// Still running: the slow clock is enough again.
+							if (checksStillRun(record, unit)) {
+								every(sensedMs);
+								return;
+							}
+							// Looked at now, and on the half minute until a look
+							// settles it: a read that fails, or a forge a moment
+							// behind the node, would else wait out the slow clock.
+							every(pollMs);
 							if (looking) again = true;
 							else void look();
 						},
@@ -269,7 +278,7 @@ function arm(
 					});
 		if (typeof sensed === "function") {
 			unsense = sensed;
-			every(watch.sensedMs ?? CHECKS_SENSED_MS);
+			every(sensedMs);
 		} else every(pollMs);
 
 		job.signal.addEventListener("abort", stop, { once: true });

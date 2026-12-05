@@ -188,6 +188,16 @@ describe("a watcher of what a cell senses", () => {
 		expect(lost).toEqual([]);
 	});
 
+	it("marks the sense it says as a watch's, so it is told from the conversation's own", () => {
+		const { watcher, cell: mine } = watching();
+
+		taken(watcher, listener().heard);
+
+		expect(mine.senses.map((sense) => [sense.said, sense.watch])).toEqual([
+			[SAID, true],
+		]);
+	});
+
 	it("tells a watch at once how its unit stands where the node already holds it", async () => {
 		const { watcher, tray, cell: mine } = watching();
 		const { heard, words } = listener();
@@ -623,6 +633,42 @@ describe("a watch no node will tell", () => {
 		expect(mine.senses.map((sense) => sense.said)).toEqual([
 			"changes/github.com/shop/app/8 on=state",
 		]);
+	});
+});
+
+describe("a watcher ended with its session's load", () => {
+	it("loses every watch, lowers what it said, leaves the session's own and ends its wait", async () => {
+		const own: Sense = {
+			id: "sense@2026-12-05T13:00:00.000Z",
+			kind: "sense",
+			since: "2026-12-05T13:00:00.000Z",
+			said: "changes/github.com/shop/app/8 on=review",
+		};
+		const { watcher, tray, cell: mine } = watching({ cell: cell([own]) });
+		const one = listener();
+		const other = listener();
+		taken(watcher, one.heard);
+		taken(watcher, other.heard, own.said);
+		await until("the tray is waited on", () => tray.held.length === 1);
+		const waited = tray.held[0];
+
+		watcher.end("its load ended");
+
+		expect([one.lost, other.lost]).toEqual([
+			["its load ended"],
+			["its load ended"],
+		]);
+		expect(mine.senses).toEqual([own]);
+		expect(waited?.signal?.aborted, "its wait is stopped").toBe(true);
+		await until("no wait is held", () => tray.held.length === 0);
+	});
+
+	it("watches no more, saying why, and says no sense", () => {
+		const { watcher, cell: mine } = watching();
+		watcher.end("its load ended");
+
+		expect(watcher.watch(SAID, listener().heard)).toBe("its load ended");
+		expect(mine.senses).toEqual([]);
 	});
 });
 

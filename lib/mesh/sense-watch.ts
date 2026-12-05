@@ -25,7 +25,12 @@
  * restarting answers nothing for a moment.
  *
  * The watcher is found over pi's bus (`findSenseWatcher`), since the
- * cell is the mesh extension's and no extension imports another.
+ * cell is the mesh extension's and no extension imports another. It
+ * lasts as long as the load that made it: ended with its session's
+ * load (`end`), it loses every watch and lowers what it said, so a
+ * reload leaves one watcher and one wait, the new load's. Each sense
+ * it says is marked as a watch's, so one it never got to lower is
+ * known for what it is.
  */
 
 import { setTimeout as delay } from "node:timers/promises";
@@ -55,6 +60,12 @@ export interface SenseWatcher {
 	 * wanting it, or why it can't be wanted here.
 	 */
 	watch(said: string, heard: Heard): (() => void) | string;
+}
+
+/** A watcher as the cell that made it holds it. */
+export interface OwnSenseWatcher extends SenseWatcher {
+	/** Lose every watch, saying `why`, lower what it said and watch no more. */
+	end(why: string): void;
 }
 
 /** What a watcher runs by. */
@@ -98,7 +109,7 @@ interface Stumble {
 }
 
 /** A watcher for one session's cell, reading its tray. */
-export function createSenseWatcher(options: SenseWatching): SenseWatcher {
+export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 	const { tray } = options;
 	const now = options.now ?? Date.now;
 	const pause =
@@ -111,6 +122,7 @@ export function createSenseWatcher(options: SenseWatching): SenseWatcher {
 	const held = new Map<string, Held>();
 	let round: AbortController | undefined;
 	let running = false;
+	let ended: string | undefined;
 
 	const lose = (one: Held, why: string): void => {
 		if (held.get(one.sense.id) !== one) return;
@@ -257,7 +269,13 @@ export function createSenseWatcher(options: SenseWatching): SenseWatcher {
 	};
 
 	return {
+		end(why) {
+			ended = why;
+			loseAll(why);
+			round?.abort();
+		},
 		watch(said, heard) {
+			if (ended !== undefined) return ended;
 			const cell = options.cell();
 			if (cell === undefined) {
 				return "this session has no address on the mesh yet";
@@ -270,9 +288,10 @@ export function createSenseWatcher(options: SenseWatching): SenseWatcher {
 			if (one === undefined) {
 				const sense = standing ?? senseOf(line, new Date(now()), cell.senses);
 				if (typeof sense === "string") return sense;
-				if (standing === undefined) cell.sense(sense);
-				one = { sense, own: standing === undefined, heard: new Set() };
-				held.set(sense.id, one);
+				const mine = standing ?? { ...sense, watch: true as const };
+				if (standing === undefined) cell.sense(mine);
+				one = { sense: mine, own: standing === undefined, heard: new Set() };
+				held.set(mine.id, one);
 			}
 			const watched = one;
 			watched.heard.add(heard);

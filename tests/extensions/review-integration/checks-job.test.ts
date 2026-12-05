@@ -359,6 +359,46 @@ describe("watching checks where the node senses the change", () => {
 		expect(answers).toHaveLength(2);
 	});
 
+	// The node tells a change's checks once as they settle. A read of
+	// the forge that failed then, or ran a moment behind the node, waited
+	// out the slow clock where it waited half a minute before.
+	it("looks again on the half minute after word, where the look it began failed", async () => {
+		const { bus, outcomes } = recordingHost();
+		const asked = sensing(bus);
+		let looks = 0;
+		sensed(bus, {
+			read: async () => {
+				looks += 1;
+				if (looks === 1) throw new Error("the forge answered nothing");
+				return rollup(looks === 2 ? "pending" : "passing");
+			},
+		});
+
+		asked[0]?.heard.word(told({ checks: ["passing"], state: ["open"] }));
+		await until(
+			"the watch to settle",
+			() => outcomes.length > 0,
+			ENDS_WITHIN_MS,
+		);
+
+		expect(outcomes[0]?.summary).toContain("have settled: passing");
+		expect(looks).toBe(3);
+	});
+
+	it("goes back to its slow clock on word that the checks run again", async () => {
+		const { bus, outcomes } = recordingHost();
+		const asked = sensing(bus);
+		const { seen } = sensed(bus);
+
+		asked[0]?.heard.word(told({ checks: ["failing"], state: ["open"] }));
+		await until("the forge to be looked at", () => seen.looks >= 1);
+		asked[0]?.heard.word(told({ checks: ["pending"], state: ["open"] }));
+		const then = seen.looks;
+		await quietFor(POLL_MS, 6);
+
+		expect([seen.looks - then, outcomes.length]).toEqual([0, 0]);
+	});
+
 	it("still looks on a clock of its own, for word that never comes", async () => {
 		const { bus, outcomes } = recordingHost();
 		sensing(bus);

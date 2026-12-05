@@ -1,7 +1,7 @@
 /**
  * The session's sense watcher as the extension announces it: a watch
  * another extension runs says its sense in this session's presence,
- * and lets it go through the peer the session's newest load holds.
+ * and the watcher ends with its load, lowering what it said.
  */
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
@@ -83,26 +83,46 @@ it("tells a watch it is lost, and lowers its sense, where no node keeps a tray",
 	await until("the sense to be lowered", () => wanted().length === 0);
 });
 
-it("lets a watch's sense go through the peer a later load of the session made", async () => {
+// A checks watch outlives a reload. Its watcher kept with it held a
+// second wait on the tray beside the new load's, one more a reload.
+it("ends its watcher as the session's load ends: each watch is lost and its sense lowered", async () => {
 	standInMycelium("exit 0");
 	const first = await startSession();
-	const stop = findSenseWatcher({ emit: first.emit })?.watch(
-		SAID,
-		listener().heard,
-	);
+	const { heard, lost } = listener();
+	const watcher = findSenseWatcher({ emit: first.emit });
+	const stop = watcher?.watch(SAID, heard);
 	if (typeof stop !== "function") throw new Error(`not watched: ${stop}`);
 	await until("the sense to stand in its presence", () =>
 		wanted().includes(SAID),
 	);
 
-	// A reload: the load that began the watch ends, and another starts
-	// the same session with a peer of its own.
 	await first.fire("session_shutdown");
-	await startSession();
-	await until("the new load to say the sense it found", () =>
-		wanted().includes(SAID),
+
+	expect(lost).toEqual(["the load of the session that watched it ended"]);
+	expect(wanted(), "lowered while its peer stood").toEqual([]);
+	expect(
+		findSenseWatcher({ emit: first.emit }),
+		"the ended load answers no watcher",
+	).toBeUndefined();
+	expect(watcher?.watch(SAID, heard), "and its watcher watches no more").toBe(
+		"the load of the session that watched it ended",
 	);
 	stop();
+});
 
-	await until("the sense to be lowered", () => wanted().length === 0);
+it("lowers, as the session starts, a sense a watch said and a killed process left standing, and keeps the conversation's own", async () => {
+	standInMycelium("exit 0");
+	const first = await startSession();
+	const own = "changes/github.com/shop/app/9 on=review";
+	await first.tools
+		.get("mesh_sense")
+		?.execute("call-1", { action: "want", said: own });
+	findSenseWatcher({ emit: first.emit })?.watch(SAID, listener().heard);
+	await until("both to stand in its presence", () => wanted().length === 2);
+
+	// Killed: nothing shut the load down, and its presence still says both.
+	await startSession();
+
+	await until("the watch's sense to be lowered", () => wanted().length === 1);
+	expect(wanted()).toEqual([own]);
 });

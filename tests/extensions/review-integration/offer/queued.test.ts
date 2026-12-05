@@ -498,6 +498,71 @@ describe("the looks at queued changes where the node senses them", () => {
 		expect(reads).toEqual(["1", "1", "1"]);
 	});
 
+	// Word of one change began a whole look, which read every queued
+	// change no node tells of off its five-minute clock.
+	it("reads on word only the change word came of, not those no node tells of", async () => {
+		const { events, asked } = session();
+		const { looks, reads } = looking(
+			events,
+			{ "1": open, "2": open },
+			async (ref) => (ref.id === "1" ? unitOf(ref) : undefined),
+		);
+		noteQueued(change("1"), undefined, NOW);
+		noteQueued(change("2"), undefined, NOW);
+		await looks.look();
+		expect([...reads].sort()).toEqual(["1", "2"]);
+
+		asked[0]?.heard.word(told("1", { state: ["merged"] }));
+
+		await until("the change to be read again", () => reads.length === 3);
+		expect(reads.at(-1)).toBe("1");
+	});
+
+	// A forge may be a moment behind the node.
+	it("reads it at each look after word that it is no longer open, until word says it is open", async () => {
+		const { events, asked } = session();
+		const { looks, reads, clock } = looking(events, { "1": open });
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		asked[0]?.heard.word(told("1", { state: ["merged"] }));
+		await until("the change to be read again", () => reads.length === 2);
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+		expect(reads, "read at the next look too").toHaveLength(3);
+
+		asked[0]?.heard.word(told("1", { state: ["open"] }));
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+
+		expect(reads, "left to word again").toHaveLength(3);
+	});
+
+	it("reads nothing again for the clock's turn that comes while a look is out", async () => {
+		const { events } = session(false);
+		const answers: ((seen: Seen) => void)[] = [];
+		const looks = queuedLooks({
+			read: () =>
+				new Promise((answer) => {
+					answers.push(answer);
+				}),
+			unitOf,
+			bus: events,
+			now: () => NOW,
+		});
+		noteQueued(change("1"), undefined, NOW);
+
+		const first = looks.look();
+		await until("the first read to be out", () => answers.length === 1);
+		await looks.look();
+		answers[0]?.(open);
+		await first;
+		// The look made after it, for what word made due, has its turn.
+		await new Promise((turn) => setImmediate(turn));
+
+		expect(answers).toHaveLength(1);
+	});
+
 	it("looks once more where word came while a look was out", async () => {
 		const { events, asked, landed } = session();
 		const answers: ((seen: Seen) => void)[] = [];

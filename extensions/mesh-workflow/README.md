@@ -363,8 +363,12 @@ and can answer a question or a gate left open on screen.
   quarter minute until there is word or its time passes.
   A watch another extension runs, as of a change's checks, asks
   through the session's sense watcher (`peer/sensing.ts`,
-  `lib/mesh/sense-watch.ts`), which says a sense of its own and holds
-  one wait on the tray for every such watch.
+  `lib/mesh/sense-watch.ts`), which says a sense of its own, marked
+  as a watch's, and holds one wait on the tray for every such watch.
+  The watcher ends with its load: as the session shuts down or
+  reloads it lowers what it said and each watch looks on its own
+  clock again, and a watch's sense a killed process left standing is
+  lowered as the session next starts.
   Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`

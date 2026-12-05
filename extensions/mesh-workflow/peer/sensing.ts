@@ -4,69 +4,65 @@
  * word of the change through this session's senses rather than reading
  * its forge on a clock (`lib/mesh/sense-watch.ts`).
  *
- * A watch outlives the load that began it: a reload makes the peer
- * anew, and a watch begun before still ends, lowering its sense, under
- * the load that is gone. So a watcher reaches the peer through a slot
- * each load points at its own, never through the peer it began with,
- * whose presence a later write would put back as it stood then. The
- * slot is pointed as the session's peer is made (`start.ts`).
+ * A watcher lasts as long as its load. A watch outlives the load that
+ * began it, as a checks watch does a reload, and a watcher kept with
+ * it would hold a second wait on the tray beside the new load's, one
+ * more for each reload, where a node allows a session four. So as its
+ * session shuts down, while the peer still stands to lower senses
+ * through, the watcher loses every watch, which then looks on its own
+ * clock as it did before, and lowers what it said. A sense a watch
+ * said and never lowered, its process killed first, is lowered as the
+ * session next starts: it is marked as a watch's, and no watch of the
+ * new load holds one yet.
  */
 
 import {
-	type SessionRef,
-	sessionSlot,
-} from "../../../lib/core/session/index.ts";
-import {
 	announceSenseWatcher,
 	createSenseWatcher,
-	type SenseWatcher,
-	type SensingCell,
+	type OwnSenseWatcher,
 } from "../../../lib/mesh/sense-watch.ts";
 import { commandTray } from "../../../lib/mesh/sensed.ts";
 import type { MeshState } from "./mesh.ts";
 
-/** The slot keeping how a session's watchers reach its peer. */
-const SENSING_SLOT = "agentic-harness.mesh-workflow.sensing.v1";
-
-/** The session's peer as its newest load holds it. */
-interface Sensing {
-	cell?: () => SensingCell | undefined;
-	/** The session's address, for the tray's command. */
-	address?: () => string | undefined;
-	/** The session's id, which a host's node tells its sessions apart by. */
-	session?: () => string | undefined;
-}
-
-/** What announcing the watcher gives the part that makes the peer. */
-export interface SensingPointed {
-	/** Point the session's watchers at this load's peer, once it is made. */
-	pointSensing(session: SessionRef): void;
+/** What announcing the watcher gives the parts that make and end the peer. */
+export interface SensingLoad {
+	/** The session's peer is made: its watcher answers from here on. */
+	startSensing(): void;
+	/** The session shuts down: end its watcher while its peer stands. */
+	endSensing(): void;
 }
 
 /** Announce this session's watcher to whatever asks on its bus. */
-export function announceSensing(m: MeshState): SensingPointed {
-	let sensing: Sensing | undefined;
-	const pointSensing = (session: SessionRef): void => {
-		sensing = sessionSlot<Sensing>(SENSING_SLOT, session, () => ({}));
-		sensing.cell = () => m.peer;
-		sensing.address = () => m.peer?.signature;
-		sensing.session = () => m.peer?.session;
+export function announceSensing(m: MeshState): SensingLoad {
+	let started = false;
+	let watcher: OwnSenseWatcher | undefined;
+	const endSensing = (): void => {
+		started = false;
+		watcher?.end("the load of the session that watched it ended");
+		watcher = undefined;
 	};
-	if (!m.pi.events) return { pointSensing };
-	let watcher: SenseWatcher | undefined;
-	announceSenseWatcher(m.pi.events, () => {
-		// Pointed as the peer is first made; once the session has ended, a
-		// watch is told it has no address rather than given no watcher.
-		const through = sensing;
-		if (through === undefined) return undefined;
-		watcher ??= createSenseWatcher({
-			cell: () => through.cell?.(),
-			tray: commandTray(
-				() => through.address?.(),
-				() => through.session?.(),
-			),
+	const startSensing = (): void => {
+		// A session started again with no shutdown between ends the same.
+		endSensing();
+		for (const one of m.peer?.senses ?? []) {
+			if (one.watch) m.peer?.unsense(one.id);
+		}
+		started = true;
+	};
+	if (m.pi.events) {
+		announceSenseWatcher(m.pi.events, () => {
+			// Until the peer is made, and once the session has ended, no
+			// watcher answers, so a watch looks on its own clock.
+			if (!started) return undefined;
+			watcher ??= createSenseWatcher({
+				cell: () => m.peer,
+				tray: commandTray(
+					() => m.peer?.signature,
+					() => m.peer?.session,
+				),
+			});
+			return watcher;
 		});
-		return watcher;
-	});
-	return { pointSensing };
+	}
+	return { startSensing, endSensing };
 }

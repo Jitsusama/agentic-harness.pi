@@ -184,13 +184,19 @@ reads the forge when the node has word: the watch once the change's
 checks no longer run or it is no longer open, the look once it is no
 longer open (`lib/mesh/sensed-change.ts`). Both still look on a slow
 clock, ten minutes and half an hour, as a fail-safe for word that
-never came.
+never came. Once word says a look is worth making, the forge may be
+a moment behind the node, or the read may fail: the watch then looks
+every half minute until it settles or word says the checks run
+again, and the queued change is read at each five-minute look until
+it lands or word says it is open. Word of one queued change reads
+that change alone, never those no node tells of.
 
 A change is named to the node by its provider, the changes facet's
 `unit`: `changes/github.com/OWNER/NAME/NUMBER` for GitHub. A
 provider that names none, a node that keeps no tray or refuses the
 sense, and one that stops answering each leave the watch looking as
-it did before.
+it did before. So does a reload, for a watch begun before it: the
+watcher ends with its load.
 
 ## Waiting Through a Move
 
