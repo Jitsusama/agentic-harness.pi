@@ -101,7 +101,14 @@ async function machine() {
 		'[[ "$1 $2" == "passed ran" ]] || exit 64\nexit 69',
 	);
 	program(bin, "hostname", 'echo "$FAKE_HOST"');
-	for (const tool of ["node", "gcc", "mycelium"]) program(bin, tool, "exit 0");
+	for (const tool of ["gcc", "mycelium"]) program(bin, tool, "exit 0");
+	// A stand-in for the node a run here looks for, which still walks what
+	// a host's program reaches when host-gate.sh asks it to.
+	program(
+		bin,
+		"node",
+		`if [[ "$1" == */host-reach.ts ]]; then exec "${process.execPath}" "$@"; fi\nexit 0`,
+	);
 	copyFileSync(PNPM, join(bin, "pnpm"));
 	chmodSync(join(bin, "pnpm"), 0o755);
 	const runs = join(folder(made, "runs"), "runs");

@@ -16,22 +16,12 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { RolledCode } from "../../lib/core/session/host.ts";
 import { dependenciesReady } from "../../lib/internal/reload/follow.ts";
 import { headFromFiles } from "../../lib/internal/reload/head.ts";
 import { installOfVersion } from "../../lib/internal/reload/loaded.ts";
-
-/**
- * The host program, from a version's root: the entry a unit starts,
- * which starts the stripped-source cache before it runs the program,
- * and the program itself, which a unit written before that entry
- * starts directly.
- */
-export const HOST_ENTRIES = [
-	"scripts/pi-host.mjs",
-	"scripts/pi-host.ts",
-] as const;
+import { hostModules } from "../../scripts/host-reach.ts";
 
 /**
  * What a host loads beside its own modules: the third-party packages it
@@ -44,18 +34,6 @@ const GIT_TIMEOUT_MS = 5_000;
 
 /** How long one systemctl call may take before the unit counts as unread. */
 const SYSTEMCTL_TIMEOUT_MS = 5_000;
-
-/**
- * A module's relative imports, each a static import or re-export that
- * isn't type-only, a side-effect import, or a dynamic import of a
- * literal. Type-only imports vanish as node strips types, so a change to
- * a module only they reach changes nothing the host runs.
- */
-const IMPORTS = [
-	/(?:^|[\n;])\s*(?:import|export)\s+(type\s+)?[^;'"]*?\sfrom\s*["'](\.{1,2}\/[^"']+)["']/g,
-	/(?:^|[\n;])\s*import\s*()["'](\.{1,2}\/[^"']+)["']/g,
-	/\bimport\(\s*()["'](\.{1,2}\/[^"']+)["']\s*\)/g,
-] as const;
 
 /**
  * The fingerprint of the harness code a host started from `root` loads
@@ -250,38 +228,6 @@ export function versionsMove(): (root: string) => Promise<string | undefined> {
 		}
 		return ask();
 	};
-}
-
-/** Every module the host program under `root` reaches, in a stable order. */
-export async function hostModules(root: string): Promise<string[]> {
-	const seen = new Set<string>();
-	const waiting = HOST_ENTRIES.map((entry) => resolve(root, entry));
-	for (let file = waiting.pop(); file !== undefined; file = waiting.pop()) {
-		if (seen.has(file)) continue;
-		seen.add(file);
-		let text: string;
-		try {
-			text = await readFile(file, "utf8");
-		} catch {
-			// A module the program names but the version lacks: kept in the
-			// list, so its absence is part of the fingerprint.
-			continue;
-		}
-		for (const specifier of relativeImports(text))
-			waiting.push(resolve(dirname(file), specifier));
-	}
-	return [...seen].sort();
-}
-
-/** The relative specifiers a module imports at runtime. */
-export function relativeImports(text: string): string[] {
-	const found: string[] = [];
-	for (const pattern of IMPORTS)
-		for (const match of text.matchAll(pattern)) {
-			const [, typeOnly, specifier] = match;
-			if (!typeOnly && specifier) found.push(specifier);
-		}
-	return found;
 }
 
 async function contentOf(file: string): Promise<Buffer | string> {
