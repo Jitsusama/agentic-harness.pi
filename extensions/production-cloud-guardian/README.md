@@ -455,16 +455,21 @@ gets past. It also misses:
   once. An opener nothing closes, a lone backtick or a `$(`,
   has the rest of the body read as commands, though bash runs
   none of it. A backtick pair is read as bash hands its inside
-  on, so one pair holds another. Two readings stand beside the
-  rest, since where each ends is a guess: in double quotes, a
-  default or a body, what a `$( )` holds past a bracket that
+  on, so one pair holds another. Three readings stand beside
+  the rest, since where each ends is a guess: in double quotes,
+  a default or a body, what a `$( )` holds past a bracket that
   closes nothing to bash, in a comment or after a `case`
-  pattern; and the commands of bash 5.3's `${ command; }`.
-  The text is read on from where it always was, so a wrong
-  guess reads a call no shell runs or counts one twice, and
-  hides none. Inside a `$( )` a bracket in a heredoc's body, or
-  after an apostrophe in a comment or in `$'\''`, still ends
-  it sooner than bash does.
+  pattern; the commands of bash 5.3's `${ command; }`; and
+  what a `$` runs that a backslash joins to the bracket or
+  brace a line below. The text is read on from where it always
+  was, so a wrong guess reads a call no shell runs or counts
+  one twice, and hides none. Inside a `$( )` a bracket in a
+  heredoc's body, or after an apostrophe in a comment or in
+  `$'\''`, still ends it sooner than bash does. A heredoc
+  named inside brackets that close on its own line, as
+  `(cat <<EOF)`, has the lines below read as commands and not
+  as its body, and one whose name a backslash breaks over two
+  lines is read under the wrong name: both as they were.
   A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc

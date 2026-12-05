@@ -20,7 +20,14 @@
  * shouldn't only asks.
  */
 
-import { putBefore, said } from "./cloud-shell-beside.ts";
+import {
+	closesAfter,
+	nonePast,
+	opensGroup,
+	type Past,
+	putBefore,
+	said,
+} from "./cloud-shell-beside.ts";
 import {
 	backtickEnd,
 	closing,
@@ -291,6 +298,8 @@ class Reader {
 	private readonly braced: boolean;
 	/** How many `{ ...; }` stand open in it. */
 	private open = 0;
+	/** How far the readings beside this script's own have got. */
+	private readonly past = nonePast();
 
 	constructor(
 		script: string,
@@ -365,15 +374,12 @@ class Reader {
 
 	/**
 	 * Whether a `}` here closes something in the `${ command; }` being
-	 * read: bash takes one for a closing brace where a command could
-	 * start, which is also right after the word that ends a compound
-	 * one, and ends the whole at the first that closes no
-	 * `{ ...; }` inside it. After a redirection it names a file.
+	 * read, which ends at the first that closes no `{ ...; }` inside
+	 * it. After a redirection it names a file.
 	 */
 	private closes(): boolean {
 		if (!this.braced || this.inWord || this.target !== undefined) return false;
-		const [only, more] = this.words;
-		return more === undefined && (!only || CLOSERS.has(only.text));
+		return closesAfter(this.words);
 	}
 
 	/** Steps over the `}` of a `{ ...; }` inside a `${ command; }`. */
@@ -383,9 +389,9 @@ class Reader {
 	}
 
 	private endWord(): void {
-		const first = this.words.length === 0 && this.target === undefined;
-		if (this.braced && first && !this.quoted && this.text === "{")
-			this.open += 1;
+		const brace = !this.quoted && this.text === "{";
+		if (this.braced && brace && this.target === undefined)
+			this.open += opensGroup(this.words) ? 1 : 0;
 		if (this.inWord && this.target === undefined)
 			this.words.push({ text: this.text, quoted: this.quoted });
 		else if (this.inWord && this.target === "string") {
@@ -445,9 +451,8 @@ class Reader {
 	private doubleQuoted(): void {
 		const s = this.script;
 		let i = this.at + 1;
-		const past: Past = { braces: 0, bracket: 0 };
 		while (i < s.length && s[i] !== '"') {
-			const ran = s[i] === "$" ? this.ran(s, i, past) : undefined;
+			const ran = s[i] === "$" ? this.ran(s, i, this.past) : undefined;
 			if (s[i] === "\\" && i + 1 < s.length) {
 				this.text += s[i + 1];
 				i += 2;
@@ -471,16 +476,19 @@ class Reader {
 	/** A `$` on a line of commands: what it runs, or what it names. */
 	private dollar(next: string): void {
 		const s = this.script;
-		// Past each line a backslash ends, which bash joins first.
-		const open = pastJoins(s, this.at + 1);
-		if (s[open] === "(") {
+		if (next === "(") {
 			// The line goes on as commands past the end found, so what
 			// a later end would hold is read there.
-			const end = closing(s, open);
-			this.inner(s.slice(open + 1, end));
+			const end = closing(s, this.at + 1);
+			this.inner(s.slice(this.at + 2, end));
 			this.add("$(…)", end + 1 - this.at);
 		} else if (next === "{") this.parameter();
-		else this.add("$", 1);
+		else {
+			// A backslash ends the line: bash joins the `$` to what is
+			// below, which is read beside the words it was taken for.
+			if (next === "\\") this.ran(s, this.at, this.past);
+			this.add("$", 1);
+		}
 	}
 
 	/**
@@ -490,14 +498,19 @@ class Reader {
 	 * read on from where it always was. What bash would still hold
 	 * inside it, past a comment's or a `case` pattern's bracket, and
 	 * the commands of a `${ command; }`, are read beside that, each
-	 * stretch of `text` once: `past` holds how far each has got.
+	 * stretch of `text` once: `past` holds how far each has got. A
+	 * `$` a backslash joins to its bracket was never taken for one,
+	 * so all it runs is read beside and no end is said.
 	 */
 	private ran(text: string, at: number, past: Past): number | undefined {
+		// Past each line a backslash ends, which bash joins first.
 		const open = pastJoins(text, at + 1);
 		if (text[open] !== "(") {
 			if (at >= past.braces) past.braces = this.braces(text, at);
 			return;
 		}
+		const joined = open > at + 1;
+		if (joined && at < past.joined) return;
 		const end = closing(text, open);
 		this.inner(text.slice(open + 1, end));
 		const far = at >= past.bracket ? commandsEnd(text, open) : end;
@@ -505,7 +518,8 @@ class Reader {
 			this.inner(text.slice(end + 1, far));
 			past.bracket = far;
 		}
-		return end;
+		if (joined) past.joined = end;
+		return joined ? undefined : end;
 	}
 
 	/**
@@ -539,7 +553,9 @@ class Reader {
 		const braces = this.braces(this.script, this.at, end) - this.at - 2;
 		// What a default or a pattern runs is run: `${X:-$(...)}`.
 		const inside = this.script.slice(this.at + 2, end);
-		const ran = this.beside(from, () => this.substitutions(inside, braces));
+		const ran = this.beside(from, () =>
+			this.substitutions(inside, braces, true),
+		);
 		for (const one of ran) this.commands.push(one);
 		// Looked for no farther than its own end, so each is read once.
 		const own = this.script.slice(this.at, end);
@@ -565,16 +581,19 @@ class Reader {
 	/**
 	 * Reads each `$(...)` and backtick pair of `text` no backslash
 	 * keeps, and each `${ command; }` past the first `braces` of it,
-	 * which were read for theirs.
+	 * which were read for theirs. Where `quotes`, a double quote in
+	 * it is one, and a pair inside two is read as it is there.
 	 */
-	private substitutions(text: string, braces = 0): void {
-		const past: Past = { braces, bracket: 0 };
+	private substitutions(text: string, braces = 0, quotes = false): void {
+		const past = nonePast(braces);
+		let quoted = false;
 		for (let i = 0; i < text.length; i++) {
 			if (text[i] === "\\") i += 1;
+			else if (text[i] === '"') quoted = quotes && !quoted;
 			else if (text[i] === "$") i = this.ran(text, i, past) ?? i;
 			else if (text[i] === "`") {
 				const end = backtickEnd(text, i);
-				this.inner(ticked(text.slice(i + 1, end)));
+				this.inner(ticked(text.slice(i + 1, end), quoted));
 				i = end;
 			}
 		}
@@ -744,20 +763,6 @@ class Reader {
 		while (";|&".includes(this.script[this.at] ?? "x")) this.at += 1;
 	}
 }
-
-/**
- * How far into a text that is no line of commands two readings beside
- * it have got: the commands of a `${ command; }`, and what a `$( )`
- * holds past a bracket that closes nothing to bash. Neither is
- * started again before there, so no stretch is read over and over.
- */
-interface Past {
-	braces: number;
-	bracket: number;
-}
-
-/** The words that end a compound command, after which one could start. */
-const CLOSERS = new Set(["fi", "done", "esac"]);
 
 /** A line a lone backslash ends, which bash joins to the next. */
 const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;

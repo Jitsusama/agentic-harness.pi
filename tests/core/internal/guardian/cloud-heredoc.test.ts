@@ -58,6 +58,10 @@ describe("what the shell that writes a heredoc runs itself", () => {
 			`cat <<EOF\nx \\\nEOF\n# $(${DELETE})\nEOF`,
 		],
 		[
+			"one after a # below a name joined to two lines above",
+			`cat <<EOF\nx \\\ny \\\nEOF\n# $(${DELETE})\nEOF`,
+		],
+		[
 			"one in single quotes below such a name",
 			`cat <<EOF\nx \\\nEOF\necho '$(${DELETE})'\nEOF`,
 		],
