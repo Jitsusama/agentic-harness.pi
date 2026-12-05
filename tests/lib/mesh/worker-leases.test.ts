@@ -441,6 +441,31 @@ describe("the sayer of a session's leases", () => {
 		expect(refused, "nothing is told while a try is left").toEqual([]);
 	});
 
+	// A wide run on a loaded room, 5 December: a case of this suite sat
+	// at its limit once, where it takes half a second. A timer set late
+	// in a busy turn of the loop fires a millisecond before the clock
+	// reaches what it was set for, and the list's turn was judged by the
+	// clock, which is the one way found for that case to wait for good.
+	it("says the list once its wait's timer fires, though the clock has not caught up with it", () => {
+		// The timers alone are stood in for, so the clock stays where it was
+		// when the wait began: the timer fires with its time not yet come.
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const { sayer, asked, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+
+		vi.advanceTimersByTime(waitAfter(1));
+		sayer.present();
+		// One wait is one try: a presence taken again adds none, nor does
+		// one taken once that try is refused, before its own wait ends.
+		sayer.present();
+		sayer.answered(no("two"));
+		sayer.present();
+
+		expect(presents()).toBe(1);
+		expect(asked).toEqual([[lease("a.ts")], [lease("a.ts")]]);
+	});
+
 	it("passes over a presence the node takes sooner, so a busy session keeps its tries", () => {
 		vi.useFakeTimers();
 		const { sayer, asked } = saying(() => [lease("a.ts")]);
