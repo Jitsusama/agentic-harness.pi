@@ -13,12 +13,20 @@
  * answer to it, is closed. One that crossed from another realm waits on
  * nobody, since no answer reaches back there. A reply that only
  * proposes an answer (`proposes`) answers nothing, so an ask to the
- * person stays open until the person's own answer comes. An
+ * person stays open until the person's own answer comes. A message
+ * also answers each message its text names by its short id, as if it
+ * were `re` it: a send answers one message, and a lane on a room that
+ * hears a question only as a relay's copy answers the copy, naming the
+ * question it was put. At 05:01Z on 5 December the view listed 172
+ * open, and of 31 old waits naming four room seats at most two were
+ * unanswered. Only what the answering message itself names counts,
+ * never what a message above it names, so a peer that acknowledges a
+ * list of open questions has answered none of them. An
  * orchestrator sees only those of its own orchestration ({@link withinOrchestration}), since the rest of the
  * mesh is not its to unstick.
  */
 
-import type { Message } from "./message.ts";
+import { type Message, shortId } from "./message.ts";
 import { MOST_THREAD_DEPTH } from "./thread.ts";
 
 /** How far back a question is still listed as open. */
@@ -59,6 +67,25 @@ export function aliasesIn(
 	};
 }
 
+/** A short id as a message's text names one: eight hex digits alone. */
+const NAMED_ID = /\b[0-9a-f]{8}\b/g;
+
+/**
+ * The ids of the messages a text names by their short ids, among those
+ * `byShort` knows. A short id two messages share names neither.
+ */
+function namedIn(
+	text: string,
+	byShort: ReadonlyMap<string, string | undefined>,
+): string[] {
+	const named = new Set<string>();
+	for (const [short] of text.matchAll(NAMED_ID)) {
+		const id = byShort.get(short);
+		if (id !== undefined) named.add(id);
+	}
+	return [...named];
+}
+
 /** A question, and the addresses it went to that have not answered. */
 export interface Open {
 	readonly message: Message;
@@ -93,6 +120,11 @@ export function unanswered(
 		(message) => now - Date.parse(message.at) <= UNANSWERED_WITHIN_MS,
 	);
 	const byId = new Map(messages.map((message) => [message.id, message]));
+	const byShort = new Map<string, string | undefined>();
+	for (const message of messages) {
+		const short = shortId(message);
+		byShort.set(short, byShort.has(short) ? undefined : message.id);
+	}
 	const sameAs = (one: string, other: string) =>
 		one === other || aliases(one).includes(other);
 	const withdrawn = new Set(
@@ -104,26 +136,35 @@ export function unanswered(
 	for (const message of recent) {
 		// A suggested answer is never the answer, nor any above it.
 		if (message.proposes) continue;
-		let re = message.re;
-		for (
-			let depth = 0;
-			re !== undefined && depth < MOST_THREAD_DEPTH;
-			depth++
-		) {
-			const above = byId.get(re);
-			if (
-				depth === 0 &&
-				above &&
-				message.intent === "question" &&
-				sameAs(message.from, above.from)
+		const answers = (first: string | undefined, asksAgain: boolean) => {
+			let re = first;
+			for (
+				let depth = 0;
+				re !== undefined && depth < MOST_THREAD_DEPTH;
+				depth++
 			) {
-				withdrawn.add(re);
+				const above = byId.get(re);
+				if (
+					depth === 0 &&
+					asksAgain &&
+					above &&
+					message.intent === "question" &&
+					sameAs(message.from, above.from)
+				) {
+					withdrawn.add(re);
+				}
+				const by = answeredBy.get(re) ?? new Set<string>();
+				for (const address of aliases(message.from)) by.add(address);
+				by.add(message.from);
+				answeredBy.set(re, by);
+				re = above?.re;
 			}
-			const by = answeredBy.get(re) ?? new Set<string>();
-			for (const address of aliases(message.from)) by.add(address);
-			by.add(message.from);
-			answeredBy.set(re, by);
-			re = above?.re;
+		};
+		answers(message.re, true);
+		// What its text names it answers too, and the thread above each;
+		// naming its own earlier question in passing withdraws nothing.
+		for (const named of namedIn(message.text, byShort)) {
+			if (named !== message.id && named !== message.re) answers(named, false);
 		}
 	}
 	const open: Open[] = [];
