@@ -35,7 +35,7 @@ import {
 	programName,
 	type ReadBudget,
 	type ShellWord,
-	shellCommands,
+	shellCommandsRead,
 	spend,
 } from "./cloud-shell.ts";
 import { isGraveSql } from "./cloud-sql.ts";
@@ -389,7 +389,7 @@ interface CloudCall {
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 	const calls: CloudCall[] = [];
-	for (const found of shellCommands(command, 0, budget)) {
+	for (const found of shellCommandsRead(command, budget)) {
 		const words = found.words;
 		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
 		let whole = true;

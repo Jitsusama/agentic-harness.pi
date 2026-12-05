@@ -38,7 +38,7 @@ import {
 	type ReadBudget,
 	ReadBudgetSpent,
 	type ShellWord,
-	shellCommands,
+	shellReadings,
 } from "./cloud-shell.ts";
 import {
 	type CloudJudgement,
@@ -224,25 +224,28 @@ export function scriptsRun(
 ): ScriptRun[] {
 	const found: ScriptRun[] = [];
 	const seen = new Set<string>();
-	let now: string | undefined = folder;
-	for (const one of shellCommands(command, 0, budget)) {
-		const words = one.words;
-		const first = words[startsAt(words)]?.text ?? "";
-		if (first === "cd" || first === "pushd") {
-			const to = words[startsAt(words) + 1]?.text;
-			const plain = to !== undefined && !/[$`*?]|^-/.test(to);
-			now = plain && now !== undefined ? under(now, to) : undefined;
-			continue;
-		}
-		if (first === "popd") now = undefined;
-		for (const run of scriptOf(words)) {
-			const places =
-				now === undefined || now === folder ? [folder] : [now, folder];
-			for (const place of places) {
-				const path = under(place, run.path);
-				if (seen.has(path)) continue;
-				seen.add(path);
-				found.push({ ...run, path, folder: place });
+	for (const reading of shellReadings(command, budget)) {
+		// Each reading starts where the command stood.
+		let now: string | undefined = folder;
+		for (const one of reading) {
+			const words = one.words;
+			const first = words[startsAt(words)]?.text ?? "";
+			if (first === "cd" || first === "pushd") {
+				const to = words[startsAt(words) + 1]?.text;
+				const plain = to !== undefined && !/[$`*?]|^-/.test(to);
+				now = plain && now !== undefined ? under(now, to) : undefined;
+				continue;
+			}
+			if (first === "popd") now = undefined;
+			for (const run of scriptOf(words)) {
+				const places =
+					now === undefined || now === folder ? [folder] : [now, folder];
+				for (const place of places) {
+					const path = under(place, run.path);
+					if (seen.has(path)) continue;
+					seen.add(path);
+					found.push({ ...run, path, folder: place });
+				}
 			}
 		}
 	}

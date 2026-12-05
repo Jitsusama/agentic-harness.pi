@@ -314,7 +314,14 @@ gets past. It also misses:
 - **A deploy's identity:** `--service-account` on a deploy or a
   create is recorded, not asked.
 - **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
-  may hide what follows it on that line. An unquoted cloud program's
+  may hide what follows it on that line. A `$'...'` is read as a
+  `$` before a quote, and a command holding one is read once more
+  with each as bash has it: ended past an apostrophe a backslash
+  stands before and taken for its text, with `\n`, `\t`, `\'`,
+  `\"` and `\\` for what they stand for and any other form left
+  as written. A production project named right after a `\t` or a
+  `\n` there is not seen as one, and neither is a program's name
+  written in octal or hex. An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
 a boundary: the sign-in it watches can still do all it could. A
