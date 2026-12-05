@@ -5,7 +5,33 @@
  * person's voice, and refers to them as "the user".
  */
 
-import type { Return } from "../../lib/internal/away/state.ts";
+import { ROOM_TAKEN_BACK } from "../../lib/internal/away/room.ts";
+import type { HeldCall, Return } from "../../lib/internal/away/state.ts";
+import { oneLine } from "../../lib/mesh/one-line.ts";
+
+/**
+ * What the model is told of a held call it asked to take back: that it
+ * waits on the person no longer, or, where none went by the number,
+ * which are still held.
+ */
+export function takenBackSaid(
+	id: number,
+	taken: HeldCall | undefined,
+	held: readonly HeldCall[],
+	room: boolean,
+): string {
+	if (!taken) {
+		const still =
+			held.length > 0
+				? `Held: ${held.map((one) => `#${one.id} (${oneLine(one.title)})`).join(", ")}.`
+				: "Nothing is held.";
+		return `⊘ No held call goes by #${id}. ${still}`;
+	}
+	return [
+		`Took back #${taken.id} (${oneLine(taken.title)}): it waits on the user no longer, and the call was not made.`,
+		...(room ? [ROOM_TAKEN_BACK] : []),
+	].join(" ");
+}
 
 /** What the model is told when an absence starts. */
 export function awayNow(goal: string | undefined, already: boolean): string {

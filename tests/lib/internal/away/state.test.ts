@@ -16,6 +16,7 @@ import {
 	sawTyping,
 	setProgressSource,
 	snapshot,
+	takeBackHeld,
 	typedSince,
 } from "../../../../lib/internal/away/state.ts";
 
@@ -62,6 +63,20 @@ describe("an absence", () => {
 		goAway();
 
 		expect(hold({ guard: "slack", title: "Other" }).id).toBe(1);
+	});
+
+	// A hold stood until the person came back, which on a cloud room
+	// nobody does (OA18TQ 8765ffc9, 4 December).
+	it("takes back a call no longer wanted, by its number, and numbers the next past those standing", () => {
+		goAway();
+		hold({ guard: "slack", title: "Send" });
+		const second = hold({ guard: "slack", title: "Other" });
+
+		expect(takeBackHeld(1)?.title).toBe("Send");
+		expect(takeBackHeld(1), "no call goes by it now").toBeUndefined();
+
+		expect(snapshot().held).toEqual([second]);
+		expect(hold({ guard: "slack", title: "Third" }).id).toBe(3);
 	});
 
 	it("holds the same call once", () => {

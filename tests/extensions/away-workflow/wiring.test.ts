@@ -194,6 +194,17 @@ function activate({
 	const goAway = async (goal?: string) => {
 		await tool?.execute("t1", goal ? { goal } : {}, undefined, undefined, ctx);
 	};
+	/** The model taking back a call it no longer wants held. */
+	const withdraw = async (id: number): Promise<string> => {
+		const answer = await tool?.execute(
+			"t3",
+			{ withdraw: id },
+			undefined,
+			undefined,
+			ctx,
+		);
+		return answer?.content[0]?.text ?? "";
+	};
 	/** The model passing on that the person says they are back. */
 	const sayBack = async (): Promise<string> => {
 		const answer = await tool?.execute(
@@ -251,6 +262,7 @@ function activate({
 		session,
 		goAway,
 		sayBack,
+		withdraw,
 		command,
 		runEnds,
 		wants,
@@ -557,6 +569,31 @@ describe("saying what it wants of the person", () => {
 	const saidOf = (wants: WantEvent[]) => wants.map((w) => [w.kind, w.said]);
 	const askedOf = (wants: WantEvent[]) =>
 		wants.map((w) => ("asked" in w ? w.asked : undefined));
+
+	// 4 December: a room lane's held call it no longer needed stood on
+	// the person's list, and nothing the lane could call took it off.
+	it("stops waiting on the person for a held call its session takes back", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		hold({ guard: "cloud", title: "Production Cloud Change" });
+		hold({ guard: "pr", title: "Open PR #2" });
+
+		const first = await pi.withdraw(1);
+		const none = await pi.withdraw(1);
+		const last = await pi.withdraw(2);
+
+		expect(first).toMatch(
+			/^Took back #1 \(Production Cloud Change\): it waits on the user no longer/,
+		);
+		expect(none).toBe("⊘ No held call goes by #1. Held: #2 (Open PR #2).");
+		expect(last).toMatch(/^Took back #2/);
+		expect(saidOf(pi.wants).slice(2)).toEqual([
+			["approval", "Holds a call for you: Open PR #2"],
+			["approval", null],
+		]);
+		expect(isAway(), "taking a call back ends no absence").toBe(true);
+	});
 
 	it("says the calls held, latest last, until the person is back", async () => {
 		const pi = activate();

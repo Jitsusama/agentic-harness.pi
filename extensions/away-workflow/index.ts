@@ -165,6 +165,7 @@ import {
 	heldWant,
 	stopNotice,
 } from "./reach.ts";
+import { takeBack } from "./take-back.ts";
 import { AWAY_COMMAND_DESCRIPTION, AWAY_TOOL } from "./tool-words.ts";
 import { wakersOf } from "./wakers.ts";
 
@@ -258,8 +259,13 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			return;
 		}
 		const said = heldWant(now.held);
-		if (said) wanting.say("approval", said, undefined, heldAsk(now.held));
-		else void withdrawNotices(["held"]);
+		if (said) {
+			wanting.say("approval", said, undefined, heldAsk(now.held));
+			return;
+		}
+		// None held, or the last taken back: nothing waits on them for it.
+		wanting.settle("approval");
+		void withdrawNotices(["held"]);
 	};
 
 	const disposeListener = onAwayChange((now) => {
@@ -757,30 +763,18 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		...AWAY_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			latest = ctx;
-			if (params.back === true) {
-				return {
-					content: [{ type: "text", text: sayBack(ctx) }],
-					details: { started: false },
-				};
-			}
+			const said = (text: string, started = false) => ({
+				content: [{ type: "text" as const, text }],
+				details: { started },
+			});
+			if (params.withdraw !== undefined) return said(takeBack(params.withdraw));
+			if (params.back === true) return said(sayBack(ctx));
 			if (isTheVoid(ctx.cwd)) {
-				const told = publishAway(ctx, params.goal);
-				return {
-					content: [{ type: "text", text: told ? VOID_AWAY : VOID_UNTOLD }],
-					details: { started: false },
-				};
+				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
 			}
 			const started = goAway(params.goal);
 			publishAway(ctx, params.goal);
-			return {
-				content: [
-					{
-						type: "text",
-						text: awayNow(params.goal ?? snapshot().goal, !started),
-					},
-				],
-				details: { started },
-			};
+			return said(awayNow(params.goal ?? snapshot().goal, !started), started);
 		},
 		renderCall(args, theme, context) {
 			const goal = typeof args.goal === "string" ? args.goal : undefined;

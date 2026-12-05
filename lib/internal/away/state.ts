@@ -317,7 +317,9 @@ export function hold(
 	const existing = current.held.find((h) => h.fingerprint === fingerprint);
 	if (existing) return existing;
 	const held: HeldCall = {
-		id: current.held.length + 1,
+		// One past the highest standing, so a call taken back leaves no
+		// two holds under one number.
+		id: Math.max(0, ...current.held.map((h) => h.id)) + 1,
 		guard: call.guard,
 		title: call.title,
 		...(call.body !== undefined ? { body: call.body } : {}),
@@ -327,6 +329,23 @@ export function hold(
 	current.held.push(held);
 	changed();
 	return held;
+}
+
+/**
+ * Take back a call held in this absence that its session no longer
+ * wants, so it stops waiting on the person: the call it names, or
+ * nothing when none goes by that number. A hold stood until the person
+ * came back, which on a cloud room nobody does: on 4 December a call a
+ * lane no longer needed sat on the person's list with no way off it
+ * (OA18TQ 8765ffc9).
+ */
+export function takeBackHeld(id: number): HeldCall | undefined {
+	const current = state();
+	const at = current.held.findIndex((h) => h.id === id);
+	if (at < 0) return undefined;
+	const [taken] = current.held.splice(at, 1);
+	changed();
+	return taken;
 }
 
 /** Record a question answered without the person. */
