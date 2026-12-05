@@ -24,10 +24,7 @@
 import type { Notice } from "../../lib/internal/away/notify.ts";
 import type { PlanProgress } from "../../lib/internal/away/state.ts";
 import { endingOf } from "../../lib/internal/session/ending.ts";
-import {
-	type OwnWants,
-	sessionWants,
-} from "../../lib/internal/session/wants.ts";
+import type { OwnWants } from "../../lib/internal/session/wants.ts";
 import { askIn } from "./asking.ts";
 import { MAX_NUDGES, type RunSummary } from "./keep-going.ts";
 import { withdrawNotices } from "./notices.ts";
@@ -97,14 +94,6 @@ export function takeBackOnNothingLeft(
 	wanting.settle("question");
 	memory.askedSaid = false;
 	void withdrawNotices(["asked"]);
-}
-
-/**
- * Whether a question to the person still stands, however long ago it was
- * asked: each carry-on while it does is told how to keep it standing.
- */
-export function questionStands(): boolean {
-	return sessionWants().stands?.("question") ?? false;
 }
 
 /**

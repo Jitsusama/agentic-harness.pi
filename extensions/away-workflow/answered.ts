@@ -8,8 +8,8 @@
  * five of six did not (asking.ts).
  *
  * So this judges nothing in the reply. A line the person wrote is
- * noted as it arrives; the next reply to settle within the hour is
- * the one that answers it; and where the session's host says no
+ * noted as it arrives; the next run to end is the one that answers
+ * it, within a working day's eight hours; and where the session's host says no
  * window views it, that reply is said as a question of the session's,
  * "Answered you: ..." with the reply whole, which the launcher lists
  * under what needs them. Their next line settles it as it does any
@@ -23,8 +23,12 @@
 
 import { lastLineOf } from "../../lib/internal/session/ending.ts";
 
-/** How long after their line a reply still counts as its answer. */
-export const ANSWERS_WITHIN_MS = 60 * 60 * 1000;
+/**
+ * How long after their line a reply still counts as its answer: a
+ * long run is the one they walk away from, and every run that ends
+ * takes the line with it, so this bounds only a line no run answered.
+ */
+export const ANSWERS_WITHIN_MS = 8 * 60 * 60 * 1000;
 
 /** What a session remembers of the line its next reply answers. */
 export interface Answering {
@@ -42,9 +46,14 @@ export function heard(memory: Answering, at: number): void {
 	memory.heardAt = Math.max(memory.heardAt ?? at, at);
 }
 
+/** The line is answered by a run that is judged elsewhere, or not at all. */
+export function forget(memory: Answering): void {
+	delete memory.heardAt;
+}
+
 /**
  * Whether the reply settling at `now` answers a line its person wrote
- * within the hour, taking the line as answered either way.
+ * within the eight hours, taking the line as answered either way.
  */
 export function answersLine(memory: Answering, now: number): boolean {
 	const at = memory.heardAt;
