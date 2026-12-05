@@ -87,6 +87,7 @@ const FILES: Record<string, string> = {
 	"a/x.sh": `${APPLY}\n`,
 	"/abs/x.sh": `${APPLY}\n`,
 	"/srv/runs-x.sh": "./x.sh\n",
+	"/srv/padded.sh": `bash kc.sh\n${padding(100)}`,
 	// The twenty-first round: a file's first judging was paid from the
 	// sum the other readings spend before it.
 	"trapped.sh": `${API_DELETE}\ntrap './tail.sh' EXIT\n${padding(3_000)}`,
@@ -113,13 +114,18 @@ const FILES: Record<string, string> = {
 	"runs-kc.sh": "bash ./kc.sh get pods\n",
 	"outer.sh": "bash ./quoted-run.sh\n",
 	// One beside fifteen that only a `trap`'s words run.
-	"traps.sh": `trap '${Array.from({ length: 15 }, (_, at) => `./n${at + 1}.sh`).join("; ")}' EXIT\necho $'a\\'b'; ./del.sh #'\n`,
+	"traps.sh": `trap '${Array.from({ length: 15 }, (_, at) => `./t${at + 1}.sh`).join("; ")}' EXIT\necho $'a\\'b'; ./del.sh #'\n`,
 	...Object.fromEntries(
 		Array.from({ length: 15 }, (_, at) => [
-			`n${at + 1}.sh`,
+			`t${at + 1}.sh`,
 			"kubectl --context acme-prod get pods\n",
 		]),
 	),
+	// The twenty-seventh round: one text only main's reading as bash
+	// led to, followed from two folders, and what it runs in the second.
+	"again.sh": `echo $'a\\'b'; ./wide.sh; cd d; ../wide.sh #'\ntrap '${EVALS}true' EXIT\n`,
+	"wide.sh": `./under.sh\n${padding(5_000)}`,
+	"d/under.sh": `${DELETE}\n`,
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -240,6 +246,15 @@ describe("the files read first after a `cd`", () => {
 	])("are %s", (_what, command, scripts) => {
 		expect(judged(command)?.scripts).toEqual(scripts);
 	});
+
+	it("have one found past them, with no sum left to read it, judged by its words", () => {
+		// After a `cd` nobody can follow, `kc.sh` is no file of the first
+		// reading: it is found once the sum is spent, so nothing judged
+		// it as it stood either.
+		const found = judged("cd rel[12]; bash /srv/padded.sh", 356);
+
+		expect(found?.grave).toEqual([byWords("kc.sh")]);
+	});
 });
 
 describe("a file only a word names, too long for the reading", () => {
@@ -347,6 +362,17 @@ describe("a file's first judging, where the other readings spent their sum", () 
 	it("names none where main's sum ran out on a later file that names no program", () => {
 		expect(judged("bash harmless.sh; bash pad.sh", 700)).toBeNull();
 	});
+
+	it("reads no words of a file main's sum ran out on from a sum that has more", () => {
+		// Main read `pad.sh` once for each path and judged it for each:
+		// 1,250 by the second file. Read here once, the other sum has
+		// enough left to find the `get`, which main couldn't read.
+		const found = judged("bash pad.sh; bash ./pad.sh; bash harmless.sh", 1_200);
+
+		expect(found?.grave).toEqual([
+			"script by bash naming kubectl in harmless.sh (a program's script, whose calls can't be read)",
+		]);
+	});
 });
 
 describe("what main's reading as bash found, where the other readings spent their sum", () => {
@@ -434,5 +460,15 @@ describe("what main's reading as bash found, where the other readings spent thei
 
 		expect(found?.grave).toEqual([DELETE]);
 		expect(found?.scripts.slice(0, 2)).toEqual(["traps.sh", "./del.sh"]);
+	});
+
+	it("follows a file that reading led to once more for what main paid", () => {
+		// The reading as bash has one sum: `wide.sh`, 5,010 a following,
+		// is followed twice within 12,000, and paid for twice over it
+		// would not be, with nothing said of what it runs from `d`.
+		const found = judged("bash again.sh", 12_000);
+
+		expect(found?.grave).toContain(DELETE);
+		expect(found?.scripts).toContain("d/under.sh");
 	});
 });

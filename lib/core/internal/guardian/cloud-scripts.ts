@@ -61,7 +61,7 @@ import {
 	stepsApart,
 	stepsOfMain,
 } from "./cloud-script-steps.ts";
-import { handed } from "./cloud-script-words.ts";
+import { handed, wordsLength } from "./cloud-script-words.ts";
 import {
 	programName,
 	type ReadBudget,
@@ -111,11 +111,6 @@ const MOST_READ_AGAIN = 4096;
  * text is a stranger's as the command's own words are not.
  */
 const MOST_READING = 16_000_000;
-
-/** How many characters `words` hold, with a space after each. */
-function wordsLength(words: readonly string[]): number {
-	return words.reduce((sum, word) => sum + word.length + 1, 0);
-}
 
 /** The program a script run by nix-shell says reads it: `-i bash`. */
 const NIX_SHELL_READS = /^#!\s*nix-shell\s[^\n]*?-i\s+(\S+)/m;
@@ -196,7 +191,8 @@ function scriptsStanding(
 				const { run, as, from } = one;
 				const later = waits[turnOf(one) - 1];
 				if (later !== undefined && turnOf(one) > turn) {
-					later[depth] = [...(later[depth] ?? []), one];
+					later[depth] ??= [];
+					later[depth]?.push(one);
 					continue;
 				}
 				if (tried.has(as)) continue;
@@ -581,8 +577,10 @@ function judgedThrough(
 			return run;
 		});
 	// Texts nobody read whole: a reading as bash of one was cut short
-	// while it was judged, or main's sum ran out on it.
+	// while it was judged, or main's sum ran out on it (`spentIn`),
+	// and then no other sum reads its words for main.
 	const cutIn = new Set<string>();
+	const spentIn = new Set<string>();
 	const judge = (text: string, beside: readonly string[]) => {
 		const cut = cutShort(budget);
 		const judged = withinBudget(() =>
@@ -681,7 +679,8 @@ function judgedThrough(
 		);
 		if (mainsOwn) mainsFound.set(text, mainsOwn);
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
-		if (mainsLeft() < 0 || cut) cutIn.add(text);
+		if (mainsLeft() < 0) spentIn.add(text);
+		if (spentIn.has(text) || cut) cutIn.add(text);
 		const judged = judge(text, besideFirst) ?? mainsOwn;
 		if (judged !== undefined) stood.set(text, judged);
 	}
@@ -779,7 +778,8 @@ function judgedThrough(
 	// nothing was found in is judged beside every project named since.
 	for (const { run, text } of programs.values()) {
 		const known = early.get(run.path) ?? [];
-		const now = () => programFindings(run, text, named, judgement, budget);
+		const paid = spentIn.has(text) ? { left: -1 } : budget;
+		const now = () => programFindings(run, text, named, judgement, paid);
 		found(run, ...(known.length > 0 ? known : now()));
 	}
 	if (all.size === 0) return { found: null, more };

@@ -112,7 +112,8 @@ export function paidAsBash(budget: ReadBudget): ReadBudget {
  * from the sum its readings as bash have ({@link paidAsBash}), each
  * time it is asked for as it was the first: main read a file again,
  * and paid again, for each path it came to it by, so what is followed
- * for nothing is no more than main paid to follow.
+ * for nothing is no more than main paid to follow. A `sum` that is
+ * itself that of the readings as bash is one sum, and pays once.
  */
 export function paidEach<Read>(
 	sum: ReadBudget,
@@ -124,7 +125,7 @@ export function paidEach<Read>(
 		const held = known.get(text);
 		if (held !== undefined) {
 			// A reading as bash is left out past its sum, never stopped.
-			bash.left -= held.asBash;
+			if (bash !== sum) bash.left -= held.asBash;
 			spend(sum, held.cost);
 			return held.read;
 		}
