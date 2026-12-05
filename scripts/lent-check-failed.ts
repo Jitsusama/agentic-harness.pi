@@ -19,10 +19,13 @@
  * say passed or failed, as a run cut short leaves it, counts as failed.
  * Any other exit than 0, or 3 from `new`, is the script's own failure,
  * node's 1 for a crash included, which the run script reads as a fail.
- * `none` exits 0 where REPORT says the run counted no test at all, and
- * 1 for any other report or none: a vitest that fails before it runs a
- * test, as one whose projects it won't run together does, writes such a
- * report, and the base then fails the same way, which would excuse it.
+ * `none` exits 0 where REPORT says the run counted no test and started
+ * no file, and 1 for any other report or none: a vitest that fails
+ * before it runs a test, as one whose projects it won't run together
+ * does, writes such a report, and the base then fails the same way,
+ * which would excuse it. A run whose every file failed to load counted
+ * no test either, but it names those files, and is judged as any
+ * failure is.
  *
  * A failure is the base's too where it has the same file and name, but
  * a rule under tests/package reads every file in one case, so one main
@@ -109,9 +112,10 @@ export function failuresOf(
 }
 
 /**
- * Whether the vitest report at `report` says its run counted no test at
- * all. Only a report that says so: one that can't be read, or holds no
- * count, says nothing either way.
+ * Whether the vitest report at `report` says its run counted no test and
+ * started no file. Only a report that says so: one that can't be read,
+ * or holds no count, says nothing either way, and one naming a file,
+ * as a file that failed to load is named, ran that far.
  */
 export function ranNone(report: string): boolean {
 	let parsed: unknown;
@@ -121,7 +125,12 @@ export function ranNone(report: string): boolean {
 		// No report, or half of one, counts nothing, which isn't a count of none.
 		return false;
 	}
-	return isRecord(parsed) && parsed.numTotalTests === 0;
+	return (
+		isRecord(parsed) &&
+		parsed.numTotalTests === 0 &&
+		Array.isArray(parsed.testResults) &&
+		parsed.testResults.length === 0
+	);
 }
 
 /**

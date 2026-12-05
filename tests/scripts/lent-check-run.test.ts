@@ -78,11 +78,15 @@ async function repository() {
  * What the run script answers where each run `stages` names fails what
  * its text says: its exit, what it said, and the stages that ran.
  */
-async function judged(stages: Record<string, string>): Promise<{
+async function judged(
+	stages: Record<string, string>,
+	given: NodeJS.ProcessEnv = {},
+): Promise<{
 	code: number;
 	said: string;
 	ran: string[];
 	asked: (stage: string) => string;
+	workers: (stage: string) => string;
 }> {
 	const on = await repository();
 	for (const [stage, text] of Object.entries(stages))
@@ -93,6 +97,7 @@ async function judged(stages: Record<string, string>): Promise<{
 		SCEN: on.scenario,
 		GIT_CONFIG_GLOBAL: "/dev/null",
 		GIT_CONFIG_NOSYSTEM: "1",
+		...given,
 	};
 	let code = 0;
 	let said: string;
@@ -113,7 +118,9 @@ async function judged(stages: Record<string, string>): Promise<{
 		.filter(Boolean);
 	const asked = (stage: string) =>
 		readFileSync(join(on.scenario, `asked-${stage}`), "utf8").trim();
-	return { code, said, ran, asked };
+	const workers = (stage: string) =>
+		readFileSync(join(on.scenario, `workers-${stage}`), "utf8").trim();
+	return { code, said, ran, asked, workers };
 }
 
 describe("lent-check-run.sh", () => {
@@ -244,6 +251,14 @@ describe("lent-check-run.sh", () => {
 		expect(answered.said).toContain(
 			"vitest failed before it ran any test, so nothing was checked",
 		);
+	});
+
+	it("runs its tests without the worker count test:host sets, whatever shell asked", async () => {
+		const answered = await judged({}, { PI_HOST_WORKERS: "8" });
+
+		expect(answered.code, answered.said).toBe(0);
+		expect(answered.workers("head")).toBe("unset");
+		expect(answered.workers("package")).toBe("unset");
 	});
 
 	it("lets errors outside any test that the base raises as well count against neither", async () => {

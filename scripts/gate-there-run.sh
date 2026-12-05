@@ -1,27 +1,44 @@
 #!/usr/bin/env bash
 # What a cloud room runs to judge a commit for a machine that is none.
 # gate-there.sh sends this file's text there as the program of a
-# `bash -c`, with origin's address and the commit as its two words, so a
-# room needs no harness of its own to run it:
+# `bash -c`, with the harness's address, the commit and, where the
+# asking machine has one, the runtime its hosts are proven on, so a room
+# needs no harness of its own to run it:
 #
-#   bash scripts/gate-there-run.sh URL SHA
+#   bash scripts/gate-there-run.sh URL SHA [RUNTIME]
 #
 # In a folder of its own under /tmp it checks the commit out from URL,
-# installs its dependencies, as the checkout review_offer merge runs the
-# gate in has them, and runs merge-gate.sh on it. The gate that runs is
-# main's, laid out apart from the checkout, never the commit's own: a
-# head that rewrote the gate would otherwise pass itself. The gate
-# fetches the commit again into its own store, by its id, and judges
-# only that. A commit origin doesn't hold can't be judged, so the branch
-# is pushed first.
+# installs its dependencies with none of their scripts run, as the gate
+# needs only the Biome the commit pins there, and runs merge-gate.sh on
+# it. The gate that runs is main's, laid out apart from the checkout
+# once the install is done, never the commit's own: a head that rewrote
+# the gate would otherwise pass itself. Main's gate decides what runs
+# and judges Biome and the counts itself; the check and test:host it
+# then runs are the commit's own files, run as this account, as on any
+# room, so it holds what a room's own gate holds and no more
+# (gate-here.sh). The gate fetches the commit again into its own store,
+# by its id, and judges only that. A commit origin doesn't hold can't be
+# judged, so the branch is pushed first.
 #
-# The folder goes as this ends, however it ends. Under /tmp, since the
-# tests the gate runs open Unix sockets under their temporary folder,
-# and a longer path passes what a socket's may be.
+# The folder goes as this ends, however it ends, with all the run said
+# into it, so a refusal ends on what failed. One a killed run left is
+# swept by a later run, three hours on. Under /tmp, since the tests the
+# gate runs open Unix sockets under their temporary folder, and a longer
+# path passes what a socket's may be.
 set -euo pipefail
 
-url=${1:?gate-there-run.sh URL SHA}
-sha=${2:?gate-there-run.sh URL SHA}
+url=${1:?gate-there-run.sh URL SHA [RUNTIME]}
+sha=${2:?gate-there-run.sh URL SHA [RUNTIME]}
+runtime=${3:-}
+
+# Only on a cloud room, by the name gate-room.sh knows one by, said
+# before anything is fetched or installed: a run the node placed
+# elsewhere judges nothing, and a person's machine checks nothing.
+name=$(hostname 2> /dev/null || echo a machine with no name)
+if [[ $name != v2s-gcp-provider-* ]]; then
+  echo "gate-there-run: the node ran this on $name, which is no cloud room, so nothing judged $sha." >&2
+  exit 1
+fi
 
 # node, pnpm and gcc as a room's kit has them, else nixpkgs' own with
 # its git, as gate-here.sh takes them for a run on a room. It starts
@@ -37,7 +54,11 @@ if [[ -z ${GATE_THERE_INSIDE:-} ]] &&
     nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c "${again[@]}" "$url" "$sha"
 fi
 
-echo "gate-there-run: judging $sha on $(hostname 2> /dev/null || echo a machine with no name)"
+echo "gate-there-run: judging $sha on $name"
+# What a run killed outright left, three hours on, as gate-here.sh
+# sweeps its own.
+find /tmp -maxdepth 1 -name 'gate-there.*' -user "$(id -u)" -mmin +180 \
+  -exec chmod -R u+w {} + -exec rm -rf {} + 2> /dev/null || true
 tree=$(mktemp -d /tmp/gate-there.XXXXXX)
 # A test can leave a folder it took its own write bit from.
 trap 'chmod -R u+w "$tree" 2> /dev/null || true; rm -rf "$tree"' EXIT
@@ -54,12 +75,24 @@ if ! git fetch -q --no-tags origin "$sha"; then
   exit 1
 fi
 git checkout -q --detach "$sha"
-mkdir "$tree/gate"
-git archive "$main" scripts | tar -x -C "$tree/gate"
-if ! pnpm install --frozen-lockfile > "$tree/install.log" 2>&1; then
+# None of the commit's own scripts run here: the gate's own checkout
+# installs again for the check, where they may.
+if ! pnpm install --frozen-lockfile --ignore-scripts > "$tree/install.log" 2>&1; then
   tail -n 20 "$tree/install.log" >&2
   echo "gate-there-run: the dependencies of $sha didn't install, so nothing judged it." >&2
   exit 1
+fi
+mkdir "$tree/gate"
+git archive "$main" scripts | tar -x -C "$tree/gate"
+# The runtime a change pi hosts run is tested on: the asking machine's,
+# brought here when this room holds none of it. One that can't be had is
+# left unnamed, and host-gate.sh then refuses such a change, saying so.
+if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ ]]; then
+  if [[ -e $runtime ]] || nix-store -r "$runtime" > "$tree/runtime.log" 2>&1; then
+    export PI_HOST_RUNTIME=$runtime
+  else
+    echo "gate-there-run: this room couldn't bring $runtime, so a change pi hosts run can't be tested here." >&2
+  fi
 fi
 # The gate keeps its store and its checkouts under pi's state folder,
 # which the fence the node runs this in keeps read-only: the first run
@@ -70,5 +103,20 @@ fi
 # GATE_THERE_JUDGING is said to the gate, so one that finds itself on no
 # room after all refuses rather than asks for a room again, and again
 # from there.
+ended=0
 XDG_STATE_HOME="$tree/state" GATE_THERE_JUDGING=1 \
-  bash "$tree/gate/scripts/merge-gate.sh" "$sha"
+  bash "$tree/gate/scripts/merge-gate.sh" "$sha" || ended=$?
+if ((ended == 0)); then
+  echo "gate-there-run: main's gate passed $sha"
+  exit 0
+fi
+# What the checks said goes with the folder, so what failed is said
+# last, where a refused merge shows it: each test that failed, and how
+# the check ended.
+for log in "$tree"/state/pi/agentic-harness.pi/merge-gate/here/*.log; do
+  [[ -e $log ]] || continue
+  echo "gate-there-run: from $(basename "$log"):" >&2
+  grep -E '^ FAIL |^lent-check-run: |^host-gate: |^ +Tests ' "$log" | sort -u | tail -n 15 | cut -c1-220 >&2 || true
+done
+echo "gate-there-run: main's gate ended $ended at $sha" >&2
+exit "$ended"

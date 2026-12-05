@@ -18,11 +18,21 @@
 # built, checked or borrowed here, and no lender is asked.
 #
 # The room is sent gate-there-run.sh's text as this install has it, the
-# origin's address and the commit, and nothing of the checkout: it
-# takes the commit from origin by its id and runs main's own gate on
-# it. So only a commit origin holds can be judged, which a change put up
-# for review is. No pass is kept: a merge asked again is judged again,
-# and there is no kept pass to forge.
+# harness's address and the commit, and nothing of the checkout: it
+# takes the commit from there by its id and runs main's own gate on it.
+# So only a commit origin holds can be judged, which a change put up
+# for review is. The address is the harness's own, named below, never
+# the checkout's: a checkout's config is a session's to write, and one
+# naming a repository of its own would have the room take main's gate
+# from it. No pass is kept: a merge asked again is judged again, and
+# there is no kept pass to forge. The room's word counts with its exit:
+# a run that ends 0 without the line the program closes on judged
+# nothing.
+#
+# A change pi hosts run is tested on the runtime this machine's hosts
+# are proven on, so its path goes too, and the room brings it; a
+# machine with no such runtime sends none, and the room's gate then
+# refuses such a change, saying so.
 #
 # What it holds against a session is what a room's own gate holds
 # (gate-here.sh): the node runs it on a room as the account every lane
@@ -50,6 +60,10 @@ GATE_THERE_LASTS=90m
 COULD_NOT_RUN=255
 # Where a session on such a machine merges instead, said with each refusal.
 road="Merge it from a session on a cloud room, where the gate runs its checks itself"
+# Where the harness is, as a room reads it: over HTTPS, signed in to no
+# forge.
+GATE_ORIGIN=https://github.com/Jitsusama/agentic-harness.pi.git
+url=$GATE_ORIGIN
 
 # A run a machine asked a room for that finds itself here was placed on
 # no room, and asking again from here would never end.
@@ -61,29 +75,22 @@ if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
   printf '%s\n' "gate-there: $sha isn't a commit's full id, so no room is asked to judge it." | shown >&2
   exit 1
 fi
-if ! origin=$(git remote get-url origin 2> /dev/null); then
-  echo "gate-there: $PWD has no origin, so no room can be told where $sha is. Run it from a checkout of the harness." >&2
-  exit 1
-fi
-# A room signs in to no forge, so it reads origin over HTTPS, whatever
-# way this checkout reaches it.
-case $origin in
-  git@*:*)
-    at=${origin#git@}
-    url=https://${at%%:*}/${at#*:}
-    ;;
-  ssh://git@*) url=https://${origin#ssh://git@} ;;
-  *) url=$origin ;;
-esac
-# One plain word, so nothing in an address a checkout's config names is
-# read by a shell on the way.
-if [[ ! $url =~ ^https://[A-Za-z0-9._/-]+$ ]]; then
-  printf '%s\n' "gate-there: origin, $origin, isn't an address a room can read over HTTPS, so none is asked to judge $sha. $road." | shown >&2
+realm=${MYCELIUM_REALM:-work}
+if [[ ! $realm =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  printf '%s\n' "gate-there: MYCELIUM_REALM, $realm, isn't a realm's name, so no room is asked to judge $sha." | shown >&2
   exit 1
 fi
 if ! command -v mycelium > /dev/null; then
   echo "gate-there: this machine is no cloud room and has no mycelium to ask one with, so nothing can judge $sha. $road." >&2
   exit 1
+fi
+# The runtime this machine's hosts are proven on, as host-gate.sh finds
+# it, for the room to test a change pi hosts run on; none where the
+# machine has none, or names one outside the store.
+runtime=$(readlink -f "${PI_HOST_RUNTIME:-${XDG_STATE_HOME:-$HOME/.local/state}/pi-host/runtime}" 2> /dev/null) || runtime=""
+more=()
+if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ && -e $runtime ]]; then
+  more=("$runtime")
 fi
 
 program=$(< "$here/gate-there-run.sh")
@@ -91,19 +98,36 @@ program=$(< "$here/gate-there-run.sh")
 # refusal's reason from stderr where it holds anything, and the reason
 # is what the room's gate said.
 echo "gate-there: this machine is no cloud room, so one judges $sha from $url" >&2
+# Said first, as the gate's clock would otherwise stop it with advice
+# that leads through ten, twenty and forty minutes.
+echo "gate-there: that takes 7 to 16 minutes, so this machine's review.merge.gates entry for the harness needs \"minutes\": 90" >&2
+said=$(mktemp)
+trap 'rm -f "$said"' EXIT
+# A line at a time, so what the room says shows as it says it and a run
+# stopped part-way has shown what came before.
 set +e
-mycelium --realm "${MYCELIUM_REALM:-work}" run --need cloud --lasts "$GATE_THERE_LASTS" \
-  --folder /tmp -- bash -c "$program" gate-there-run "$url" "$sha" < /dev/null 2>&1 | shown >&2
+mycelium --realm "$realm" run --need cloud --lasts "$GATE_THERE_LASTS" \
+  --folder /tmp -- bash -c "$program" gate-there-run "$url" "$sha" ${more[@]+"${more[@]}"} < /dev/null 2>&1 |
+  while IFS= read -r line || [[ -n $line ]]; do
+    # A link that ends its lines as a terminal does still says the word.
+    line=${line%$'\r'}
+    printf '%s\n' "$line" >> "$said"
+    printf '%s\n' "$line" | shown >&2
+  done
 status=${PIPESTATUS[0]}
 set -e
 if [[ $status == 0 ]]; then
-  echo "gate-there: a room's gate passed $sha" >&2
-  exit 0
+  if grep -qxF "gate-there-run: main's gate passed $sha" "$said"; then
+    echo "gate-there: a room's gate passed $sha" >&2
+    exit 0
+  fi
+  echo "gate-there: the run ended 0 without the room saying its gate passed $sha, so nothing judged it." >&2
+  exit 1
 fi
 if [[ $status == "$COULD_NOT_RUN" ]]; then
   echo "gate-there: the node could run nothing on a room (mycelium run ended $status), so nothing judged $sha." >&2
   echo "Ask again once a room stands. $road." >&2
   exit 1
 fi
-echo "gate-there: a room's gate ended $status at $sha, so it doesn't merge. What it said is above." >&2
+echo "gate-there: a room's gate ended $status at $sha, so it doesn't merge. What it said is above; the room keeps nothing of the run." >&2
 exit 1

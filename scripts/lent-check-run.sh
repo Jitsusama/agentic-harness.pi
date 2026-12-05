@@ -183,8 +183,8 @@ judge() {
   local name=$1 errors
   shift
   everything "$reports/$name.json" "$reports/$name.errors" "$@" && return
-  # A vitest that failed having counted no test checked nothing. It is
-  # never judged beside the base, which fails the same way and would
+  # A vitest that failed having started no test file checked nothing. It
+  # is never judged beside the base, which fails the same way and would
   # excuse it: on 5 December five such runs read as passed.
   if node scripts/lent-check-failed.ts none "$reports/$name.json"; then
     echo "lent-check-run: vitest failed before it ran any test, so nothing was checked; what it said is above" >&2

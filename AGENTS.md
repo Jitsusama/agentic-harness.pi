@@ -188,7 +188,9 @@ On a machine a person works at, optimus and the Macs, nothing here
 is checked, built or tested (Joel, 4 December): commit, push the
 branch and run `bash scripts/lent-check.sh`, which has a cloud room
 run the merge gate on that commit and says what it found. The
-commands above are for a session on a cloud room.
+commands above are for a session on a cloud room, and so is `--here`
+below: where `elsewhere` would run a check on such a machine, for want
+of a quest or of a machine to send it to, don't run it.
 
 On optimus, from the checkout's top, run a typecheck or tests on
 paths as you go through `elsewhere run harness-check -- pnpm

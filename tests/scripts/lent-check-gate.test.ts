@@ -30,6 +30,7 @@ import { git } from "../support/git-fixture.ts";
 import "../../scripts/lent-check-gate.sh";
 import "../../scripts/lent-check-run.sh";
 import "../../scripts/lent-check-words.sh";
+import "../../scripts/merge-gate.sh";
 
 const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "..", "..");

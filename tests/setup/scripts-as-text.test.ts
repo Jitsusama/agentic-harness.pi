@@ -14,6 +14,9 @@ import {
 // Imported only to be named, so `--changed` runs this file when a script
 // it reads changes alone; it reads them from their paths below.
 import "../../scripts/gate-here.sh";
+import "../../scripts/gate-room.sh";
+import "../../scripts/gate-there.sh";
+import "../../scripts/gate-there-run.sh";
 import "../../scripts/host-gate.sh";
 import "../../scripts/host-run.sh";
 import "../../scripts/host-send-runtime.sh";

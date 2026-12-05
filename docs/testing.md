@@ -192,12 +192,17 @@ the process lane stays one file at a time. `scripts/merge-gate.sh` is the harnes
 `review.merge.gates` entry. All of it runs on a cloud room. On any
 other machine it runs nothing itself: `scripts/gate-there.sh` asks the
 node for a room (`mycelium run --need cloud`), which takes the commit
-from origin, lays main's own `scripts/` apart from it, and runs that
-gate on it (`scripts/gate-there-run.sh`), and the room's answer is the
-gate's. So a head is pushed before it is judged, a head that rewrote
-the gate is still judged by main's, and a machine a person works at
+from the harness's own repository, lays main's own `scripts/` apart
+from it, and runs that gate on it (`scripts/gate-there-run.sh`), and
+the room's answer is the gate's: its exit, and the line it closes on. So
+a head is pushed before it is judged, and a machine a person works at
 checks, builds and borrows nothing (Joel, 4 December: "we should not be
-building fuck all on this machine"). `bash scripts/lent-check.sh` asks
+building fuck all on this machine"). Main's gate decides what runs and
+judges Biome and the counts itself; the check and `test:host` it then
+runs are the head's own files, run as the room's account, so the run
+holds what a room's own gate holds, below, and no more. A change pi
+hosts run is tested on the runtime the asking machine's hosts are
+proven on, which the room brings. `bash scripts/lent-check.sh` asks
 the same of the commit checked out, before a merge is. On the room, it
 first runs Biome's check over every file the
 head changes, read from that commit, with the Biome the head pins, so a
@@ -225,10 +230,10 @@ commit the change was cut from, every test under `tests/package`, which
 `--changed` reaches only when one changes itself, and the load check.
 Before it nothing at merge
 ran those, and a change whose last commit came after its `pnpm check`
-merged with them unrun at its head. A vitest that fails having run no
-test fails the check at once, whatever the base does: five runs on 5
-December read one that wouldn't start, at the head and the base alike,
-as a failure the base shares. A test file that fails runs once more, and what
+merged with them unrun at its head. A vitest that fails having started
+no test file fails the check at once, whatever the base does: five runs
+on 5 December read one that wouldn't start, at the head and the base
+alike, as a failure the base shares. A test file that fails runs once more, and what
 still fails runs at the base too: only a failure the base doesn't share
 fails the check, since a change that reaches every test runs main's own
 few failures on a lender. What the base doesn't share runs a file at a

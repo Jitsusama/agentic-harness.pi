@@ -118,6 +118,12 @@ describe("lent-check-failed.ts", () => {
 		const none = join(folder, "none.json");
 		const some = join(folder, "some.json");
 		const uncounted = join(folder, "uncounted.json");
+		const unloaded = join(folder, "unloaded.json");
+		// Every file failed to load: no test counted, but each file named.
+		writeFileSync(
+			unloaded,
+			'{"numTotalTests": 0, "testResults": [{"name": "/r/tests/a.test.ts", "status": "failed", "assertionResults": []}]}',
+		);
 		writeFileSync(none, '{"numTotalTests": 0, "testResults": []}');
 		writeFileSync(some, '{"numTotalTests": 3, "testResults": []}');
 		writeFileSync(uncounted, '{"testResults": []}');
@@ -125,6 +131,7 @@ describe("lent-check-failed.ts", () => {
 		expect(run(folder, ["none", none]).code, "none ran").toBe(0);
 		expect(run(folder, ["none", some]).code, "some ran").toBe(1);
 		expect(run(folder, ["none", uncounted]).code, "no count").toBe(1);
+		expect(run(folder, ["none", unloaded]).code, "files that ran").toBe(1);
 		expect(run(folder, ["none", join(folder, "gone")]).code, "no report").toBe(
 			1,
 		);
