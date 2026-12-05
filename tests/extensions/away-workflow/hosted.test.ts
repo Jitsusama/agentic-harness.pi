@@ -5,7 +5,13 @@
  * same `activate` helper, wants, jobs and keys together, and a split
  * would copy that helper into each file it made.
  */
-import { rmSync, utimesSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUIET_MS } from "../../../extensions/away-workflow/carry-on.ts";
@@ -19,7 +25,12 @@ import {
 } from "../../../extensions/away-workflow/kept-wants.ts";
 import { sessionEnv, withSession } from "../../../lib/core/session/index.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
-import { typedDir } from "../../../lib/internal/away/evidence.ts";
+import {
+	AT_DESK_FOR_MS,
+	deskMark,
+	PARTING_MS,
+	typedDir,
+} from "../../../lib/internal/away/evidence.ts";
 import {
 	type MachineWord,
 	machineAwayPath,
@@ -28,6 +39,7 @@ import {
 } from "../../../lib/internal/away/machine.ts";
 import {
 	decide,
+	hereAloneFrom,
 	hold,
 	onAwayChange,
 	planProgress,
@@ -786,63 +798,135 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 // while he typed into session after session: each line brought back
 // its own session and left the word standing.
 describe("lines typed in two conversations while the machine says away", () => {
-	it("end the absence on every session, the ones nobody typed in among them", async () => {
-		const a = activate("a");
-		const b = activate("b");
-		const c = activate("c");
-		for (const one of [a, b, c]) await one.fire("session_start");
-		publishMachineWord({ since: "2026-01-01T00:00:00.000Z" });
+	const SINCE = "2026-01-01T00:00:00.000Z";
+	/** Move the clock on from now; it stands still between moves. */
+	const later = (ms: number) => {
+		const now = Date.now();
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(now + ms);
+	};
+	/** Mark someone at the desk, as the desktop does on a key or touch. */
+	const atTheDesk = () => {
+		const mark = deskMark() ?? "";
+		mkdirSync(join(mark, ".."), { recursive: true });
+		writeFileSync(mark, "");
+		utimesSync(mark, Date.now() / 1000, Date.now() / 1000);
+	};
+	/** Four conversations, their person gone long enough to have left. */
+	const left = async () => {
+		const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => activate(id));
+		if (!a || !b || !c || !d) throw new Error("four were asked for");
+		for (const one of [a, b, c, d]) await one.fire("session_start");
+		publishMachineWord({ since: SINCE });
 		followMachine();
+		later(PARTING_MS);
+		return { a, b, c, d };
+	};
+	const type = (one: ReturnType<typeof activate>, text: string) =>
+		one.fire("input", { source: "interactive", text });
+	afterEach(() => {
+		rmSync(deskMark() ?? "", { force: true });
+		chmodSync(join(typedDir(), ".."), 0o755);
+	});
 
-		await a.fire("input", { source: "interactive", text: "one answer" });
-		await a.fire("input", { source: "interactive", text: "and another" });
+	it("end the absence on every session once they span ten minutes at the desk", async () => {
+		const { a, b, c } = await left();
+		atTheDesk();
+		await type(a, "one answer");
+		await type(b, "and one to another");
 		expect(
 			readMachineWord()?.away,
-			"one conversation's lines end it there alone",
+			"two answers in a minute are no sitting",
 		).toBeDefined();
 
-		await b.fire("input", { source: "interactive", text: "morning" });
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(c, "morning");
 
 		expect(readMachineWord()?.away, "the machine's word").toBeUndefined();
 		expect(readMachineWord()?.by).toContain(
-			"typed in two sessions since leaving in session b",
+			"typed at the desk over ten minutes in session c",
 		);
-		expect(b.ctx.ui.notify).toHaveBeenLastCalledWith(
+		expect(withSession("c", snapshot).since, "the one typed in").toBe(
+			undefined,
+		);
+		expect(c.ctx.ui.notify).toHaveBeenLastCalledWith(
 			expect.stringContaining("ended on every session"),
 			"info",
 		);
 		followMachine();
-		expect(withSession("c", snapshot).since, "one nobody typed in").toBe(
+		expect(withSession("d", snapshot).since, "one nobody typed in").toBe(
 			undefined,
 		);
 	});
 
-	it("count no words from the launcher, which reach a session from anywhere", async () => {
-		const a = activate("a");
-		const b = activate("b");
-		for (const one of [a, b]) await one.fire("session_start");
-		publishMachineWord({ since: "2026-01-01T00:00:00.000Z" });
-		followMachine();
+	it("end it nowhere else with nobody at the desk, however many they are typed in", async () => {
+		const { a, b } = await left();
+		await type(a, "an answer from bed");
 
+		later(AT_DESK_FOR_MS);
+		await type(b, "and one to another");
+
+		expect(readMachineWord()?.away, "still away").toBeDefined();
+		expect(withSession("b", snapshot).since, "b, typed in").toBeUndefined();
+	});
+
+	it("count no words from the launcher, which reach a session from anywhere", async () => {
+		const { a, b } = await left();
+		atTheDesk();
 		a.talk();
-		await b.fire("input", { source: "interactive", text: "one answer" });
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(b, "one answer");
 
 		expect(readMachineWord()?.away, "still away").toBeDefined();
 		expect(withSession("a", snapshot).since, "a, never typed in").toBeDefined();
 	});
 
 	it("count nothing typed in an absence before this one", async () => {
-		const a = activate("a");
-		const b = activate("b");
-		for (const one of [a, b]) await one.fire("session_start");
-		publishMachineWord({ since: "2026-01-01T00:00:00.000Z" });
-		followMachine();
-		await a.fire("input", { source: "interactive", text: "one answer" });
+		const { a, b } = await left();
+		atTheDesk();
+		await type(a, "one answer");
 		publishMachineWord({ since: "2026-01-02T00:00:00.000Z" });
 		followMachine();
 
-		await b.fire("input", { source: "interactive", text: "one answer" });
+		later(PARTING_MS);
+		atTheDesk();
+		await type(b, "one answer");
 
 		expect(readMachineWord()?.away, "the new absence stands").toBeDefined();
+	});
+
+	// Marked back alone, or the word still standing sends it away again
+	// the next time it is read.
+	it("bring back the one typed in alone where the others can't be told", async () => {
+		const { a, b } = await left();
+		atTheDesk();
+		await type(a, "one answer");
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		chmodSync(join(typedDir(), ".."), 0o555);
+
+		await type(b, "morning");
+
+		expect(readMachineWord()?.away, "the word nothing could write").toEqual({
+			since: SINCE,
+		});
+		expect(withSession("b", hereAloneFrom), "b is marked back alone").toBe(
+			SINCE,
+		);
+		expect(b.pi.recorded.sent.at(-1)?.content).toContain(
+			"away mode has ended here",
+		);
+		expect(b.ctx.ui.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("ended in this session"),
+			"info",
+		);
+		followMachine();
+		expect(
+			withSession("b", snapshot).since,
+			"and the standing word leaves it back",
+		).toBeUndefined();
 	});
 });

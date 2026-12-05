@@ -10,56 +10,75 @@
  * into held its asks of him for a person it took to be gone.
  *
  * So each session writes down the lines typed into it during the
- * absence, in a folder all of them read, and two things end the
- * absence on every session: a line in a second session, since nobody
- * answers two from bed for long, and a line at the desk at least ten
- * minutes after the first, since someone who sat down for one answer
- * has left by then. The desk is known by the mark the desktop keeps
- * while a key or touch came within two minutes
+ * absence, in a folder all of them read, and the absence ends on every
+ * session once those lines show one sitting at the machine of at least
+ * ten minutes: someone who got up for one answer has left by then. A
+ * sitting is lines typed, in whichever sessions, each within the hour
+ * of the one before, so two answers hours apart are two sittings and
+ * prove nothing. A line typed within ten minutes of the leave being
+ * said is a parting word and no part of one.
+ *
+ * The desk is known by the mark the desktop touches as a key or touch
+ * comes and removes two minutes after the last
  * (`$XDG_RUNTIME_DIR/someone-at-the-machine`, core.nix's
- * swayidle-away); a machine with no such mark, a Mac among them, has
- * only the first. One line, at night or not, still ends the absence
- * where it was typed and nowhere else.
+ * swayidle-away). The line that ends the absence must find it touched
+ * within ten minutes, so a line typed from elsewhere proves nothing,
+ * nor one beside a mark whose keeper stopped and left it standing. A
+ * machine with a place for the mark that nothing keeps so ends an
+ * absence only on the person's word. One with no place for it, a Mac
+ * among them, asks instead that the sitting has lines in two sessions.
+ * One line, at night or not, still ends the absence where it was typed
+ * and nowhere else.
+ *
+ * An absence is told by when its word was last said, not by the start
+ * the word names: a leave said through a session still away keeps that
+ * session's start, and the lines from before it are no part of it.
  *
  * The void's lines and the launcher's words are no evidence: both are
  * how the person talks to the machine from away.
  */
 
-import {
-	existsSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	statSync,
-} from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "../paths.ts";
 import { isRecord } from "../record.ts";
 import { writeWhole } from "../write-whole.ts";
 
-/** How long after the absence's first line a line at the desk ends it. */
+/** How long a sitting's lines must span to end the absence. */
 export const AT_DESK_FOR_MS = 10 * 60_000;
+
+/** How long after a leave is said a typed line is a parting word. */
+export const PARTING_MS = 10 * 60_000;
+
+/** How long after one line the next still belongs to its sitting. */
+export const ONE_SITTING_MS = 60 * 60_000;
+
+/** How long ago the desktop may have touched its mark and someone be there. */
+export const MARK_FRESH_MS = 10 * 60_000;
 
 /** How long a session's record nothing wrote to is kept. */
 const KEPT_FOR_MS = 24 * 60 * 60_000;
 
-/** The lines typed into one session during one absence. */
+/** The lines of one sitting typed into one session. */
 export interface Typed {
-	/** The absence they were typed in, as the machine's word dates it. */
-	readonly since: string;
-	/** When the first was typed, as an ISO time. */
+	/** The absence they were typed in: when its word was last said. */
+	readonly said: string;
+	/** When the sitting's first was typed here, as an ISO time. */
 	readonly first: string;
 	/** When the latest was. */
 	readonly last: string;
 }
 
-/** What is known of the lines typed during an absence. */
-export interface TypedLines {
-	/** The asking session's own. */
-	readonly own: Typed;
-	/** How many other sessions have one. */
-	readonly others: number;
+/** The sitting a typed line belongs to, across the machine's sessions. */
+export interface Sitting {
+	/** When its first line was typed, in whichever session. */
+	readonly began: string;
+	/** How many sessions it has a line in, the asking one among them. */
+	readonly sessions: number;
 }
+
+/** What the desktop's mark says of the desk; a machine may keep none. */
+export type Desk = "someone" | "nobody" | "unmarked";
 
 /** Where sessions write down the lines typed into them, one file each. */
 export function typedDir(): string {
@@ -81,45 +100,49 @@ function typedIn(file: string): Typed | undefined {
 		return undefined;
 	}
 	if (!isRecord(read)) return undefined;
-	const { since, first, last } = read;
-	if (typeof since !== "string") return undefined;
+	const { said, first, last } = read;
+	if (typeof said !== "string") return undefined;
 	if (typeof first !== "string" || Number.isNaN(Date.parse(first))) {
 		return undefined;
 	}
 	if (typeof last !== "string" || Number.isNaN(Date.parse(last))) {
 		return undefined;
 	}
-	return { since, first, last };
+	return { said, first, last };
 }
 
 /**
  * Write down that a line was typed into `session` at `at`, during the
- * absence the machine dates from `since`, and say what is known of
- * that absence's lines. Records of an earlier absence count for
- * nothing, and one nothing wrote to in a day is removed.
+ * absence whose word was last said at `said`, and say what sitting it
+ * belongs to. A parting word is not written down and belongs to none.
+ * Records of another absence or an earlier sitting count for nothing,
+ * and one nothing wrote to in a day is removed.
  */
 export function noteTyped(
 	session: string,
-	since: string,
+	said: string,
 	at: Date,
 	dir = typedDir(),
-): TypedLines {
+): Sitting | undefined {
+	if (at.getTime() - Date.parse(said) < PARTING_MS) return undefined;
+	const sitsOn = (typed: Typed | undefined): typed is Typed =>
+		typed?.said === said &&
+		at.getTime() - Date.parse(typed.last) <= ONE_SITTING_MS;
 	const mine = fileOf(dir, session);
 	const before = typedIn(mine);
 	const now = at.toISOString();
-	const own: Typed = {
-		since,
-		first: before?.since === since ? before.first : now,
-		last: now,
-	};
+	const first = sitsOn(before) ? before.first : now;
+	const own: Typed = { said, first, last: now };
 	writeWhole(mine, `${JSON.stringify(own)}\n`);
-	let others = 0;
+	let began = first;
+	let sessions = 1;
 	for (const name of readdirSync(dir)) {
 		const file = join(dir, name);
 		if (!name.endsWith(".json") || file === mine) continue;
 		const theirs = typedIn(file);
-		if (theirs?.since === since) {
-			others += 1;
+		if (sitsOn(theirs)) {
+			sessions += 1;
+			if (Date.parse(theirs.first) < Date.parse(began)) began = theirs.first;
 			continue;
 		}
 		try {
@@ -128,7 +151,7 @@ export function noteTyped(
 			// Gone as it was looked at, which is what removing it is for.
 		}
 	}
-	return { own, others };
+	return { began, sessions };
 }
 
 /** Where the desktop keeps its mark that someone is at it, where it has one. */
@@ -140,24 +163,37 @@ export function deskMark(
 		: undefined;
 }
 
-/** Whether a key or touch came at the desktop within its two minutes. */
-export function atTheDesk(mark: string | undefined = deskMark()): boolean {
-	return mark !== undefined && existsSync(mark);
+/**
+ * What the desktop's `mark` says at `at`. It is touched as a key or touch
+ * comes after a second without one, so a mark older than
+ * `MARK_FRESH_MS` is one its keeper left behind.
+ */
+export function deskAt(at: Date, mark: string | undefined): Desk {
+	if (mark === undefined) return "unmarked";
+	try {
+		const touched = statSync(mark).mtimeMs;
+		return at.getTime() - touched <= MARK_FRESH_MS ? "someone" : "nobody";
+	} catch {
+		// No mark: no key or touch came in the desktop's two minutes.
+		return "nobody";
+	}
 }
 
 /**
- * What the lines typed during an absence prove at `at`, as what the
- * person did: nothing while they prove no more than one answer.
+ * What a typed line's sitting proves at `at`, as what the person did:
+ * nothing while it proves no more than one answer.
  */
 export function backOn(
-	lines: TypedLines,
+	sitting: Sitting,
 	at: Date,
-	desk: boolean,
+	desk: Desk,
 ): string | undefined {
-	if (lines.others > 0) return "typed in two sessions since leaving";
-	const sat = at.getTime() - Date.parse(lines.own.first);
-	if (desk && sat >= AT_DESK_FOR_MS) {
-		return "typed at the desk ten minutes after your first line";
+	if (at.getTime() - Date.parse(sitting.began) < AT_DESK_FOR_MS) {
+		return undefined;
+	}
+	if (desk === "someone") return "typed at the desk over ten minutes";
+	if (desk === "unmarked" && sitting.sessions > 1) {
+		return "typed in two sessions over ten minutes";
 	}
 	return undefined;
 }

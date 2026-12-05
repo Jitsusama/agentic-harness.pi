@@ -7,7 +7,14 @@
  * that harness into each part.
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -29,6 +36,9 @@ import { automatedText } from "../../../lib/internal/automated.ts";
 import {
 	AT_DESK_FOR_MS,
 	deskMark,
+	MARK_FRESH_MS,
+	ONE_SITTING_MS,
+	PARTING_MS,
 	typedDir,
 } from "../../../lib/internal/away/evidence.ts";
 import {
@@ -1992,17 +2002,19 @@ describe("a session opened on a log that held a send-back back", () => {
 	});
 });
 
-// The desktop keeps a mark while a key or touch came within two
-// minutes (core.nix's swayidle-away), so a line typed at the desk
-// finds it and one typed over ssh from bed doesn't.
-describe("a line at the desk while the machine says away", () => {
-	/** Mark someone at the desk, as the desktop does. */
-	const atTheDesk = () => {
+// The desktop touches a mark as a key or touch comes and removes it two
+// minutes after the last (core.nix's swayidle-away), so a line typed at
+// the desk finds it fresh and one typed over ssh from bed doesn't.
+describe("lines typed at the desk while the machine says away", () => {
+	/** Mark someone at the desk, as the desktop did `ago` before now. */
+	const atTheDesk = (ago = 0) => {
 		const mark = deskMark() ?? "";
 		mkdirSync(join(mark, ".."), { recursive: true });
 		writeFileSync(mark, "");
+		const touched = (Date.now() - ago) / 1000;
+		utimesSync(mark, touched, touched);
 	};
-	/** Move the clock on from now. */
+	/** Move the clock on from now; it stands still between moves. */
 	const later = (ms: number) => {
 		const now = Date.now();
 		vi.useFakeTimers({ toFake: ["Date"] });
@@ -2010,13 +2022,19 @@ describe("a line at the desk while the machine says away", () => {
 	};
 	const type = (pi: ReturnType<typeof activate>, text: string) =>
 		pi.fire("input", { text, source: "interactive" });
+	/** A session whose person left long enough ago to have gone. */
+	const left = async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		later(PARTING_MS);
+		return pi;
+	};
 
 	// A prompt given on pi's command line, and a sprout's or a spawn's
 	// brief, come as typed input too, and nobody at the machine typed them.
 	it("takes no line pi was handed as it started, nor an automated one, as typed", async () => {
-		const pi = activate();
-		await pi.fire("session_start");
-		await pi.goAway();
+		const pi = await left();
 		atTheDesk();
 		const argv = process.argv;
 		process.argv = [argv[0] ?? "node", "pi", "--", "Carry on"];
@@ -2033,6 +2051,7 @@ describe("a line at the desk while the machine says away", () => {
 		await type(pi, automatedText("a peer's brief", "do the thing"));
 
 		later(AT_DESK_FOR_MS + 1_000);
+		atTheDesk();
 		await type(pi, "morning");
 
 		expect(
@@ -2041,74 +2060,190 @@ describe("a line at the desk while the machine says away", () => {
 		).toBeDefined();
 	});
 
-	it("ends the absence on every session ten minutes after the first line", async () => {
-		const pi = activate();
+	it("takes no line typed into a session with no window as typed", async () => {
+		const pi = activate({ hasUI: false });
 		await pi.fire("session_start");
-		await pi.goAway();
+		publishMachineWord({ since: new Date().toISOString() });
+		later(PARTING_MS);
 		atTheDesk();
-		await type(pi, "one answer before bed");
+		await type(pi, "a subagent's task");
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "and its next");
+
+		expect(readMachineWord()?.away, "nobody sat at it").toBeDefined();
+		expect(existsSync(typedDir()), "and nothing was written down").toBe(false);
+	});
+
+	it("end the absence on every session once they span ten minutes", async () => {
+		const pi = await left();
+		atTheDesk();
+		await type(pi, "one answer in the night");
 		expect(
 			readMachineWord()?.away,
 			"one line ends it here alone",
 		).toBeDefined();
 
 		later(AT_DESK_FOR_MS - 1_000);
+		atTheDesk();
 		await type(pi, "and one more");
 		expect(readMachineWord()?.away, "not yet ten minutes").toBeDefined();
 
 		later(1_000);
+		atTheDesk();
 		await type(pi, "morning");
 
 		expect(readMachineWord()?.away, "the machine's word").toBeUndefined();
-		expect(readMachineWord()?.by).toContain("typed at the desk");
+		expect(readMachineWord()?.by).toContain(
+			"typed at the desk over ten minutes",
+		);
 		expect(pi.notices.at(-1)).toContain("ended on every session");
 	});
 
-	it("ends it here alone with nobody at the desk, however long after", async () => {
+	it("take a word typed within ten minutes of leaving as a parting one", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
 		await pi.goAway();
+		atTheDesk();
+		later(PARTING_MS - 1_000);
+		atTheDesk();
+		await type(pi, "one more thing before I go");
+		expect(isAway(), "which still ends it here").toBe(false);
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "an answer in the night");
+		expect(
+			readMachineWord()?.away,
+			"ten minutes after a parting word is one answer",
+		).toBeDefined();
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "morning");
+		expect(readMachineWord()?.away, "ten minutes of sitting").toBeUndefined();
+	});
+
+	it("take two answers over an hour apart as two sittings", async () => {
+		const pi = await left();
+		atTheDesk();
+		await type(pi, "an answer at one");
+
+		later(ONE_SITTING_MS + 1_000);
+		atTheDesk();
+		await type(pi, "an answer at three");
+		expect(readMachineWord()?.away, "each was one answer").toBeDefined();
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "morning");
+		expect(
+			readMachineWord()?.away,
+			"the second sitting reached ten minutes",
+		).toBeUndefined();
+	});
+
+	it("take a mark the desktop last touched over ten minutes ago as nobody there", async () => {
+		const pi = await left();
+		atTheDesk();
+		await type(pi, "one answer");
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk(MARK_FRESH_MS + 1_000);
+		await type(pi, "typed from elsewhere, the mark's keeper gone");
+		expect(readMachineWord()?.away, "a mark left standing").toBeDefined();
+
+		atTheDesk(MARK_FRESH_MS - 1_000);
+		await type(pi, "morning");
+		expect(readMachineWord()?.away, "a mark still kept").toBeUndefined();
+	});
+
+	it("end it here alone with nobody at the desk, however long the sitting", async () => {
+		const pi = await left();
 		await type(pi, "an answer from bed");
 
-		later(9 * 60 * 60_000);
+		later(AT_DESK_FOR_MS);
 		await type(pi, "and another");
 
 		expect(readMachineWord()?.away, "every other one stays away").toBeDefined();
 		expect(isAway(), "this one is back").toBe(false);
 	});
 
-	it("takes no line in the void as one, at the desk or not", async () => {
+	// A leave said through a session still away keeps the start it holds
+	// (machine-word.ts), so the start alone can't date the lines.
+	it("count from when the leave was last said, whatever start it names", async () => {
+		const pi = await left();
+		atTheDesk();
+		await type(pi, "one answer");
+		const since = readMachineWord()?.away?.since ?? "";
+
+		later(60_000);
+		publishMachineWord({ since });
+		later(PARTING_MS);
+		atTheDesk();
+		await type(pi, "an answer in the night");
+		expect(
+			readMachineWord()?.away,
+			"the line from before the leave was said again counts for nothing",
+		).toBeDefined();
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "morning");
+		expect(readMachineWord()?.away, "ten minutes since").toBeUndefined();
+	});
+
+	it("write nothing down once the person is back", async () => {
+		const pi = await left();
+		await pi.command("away", "off");
+		later(PARTING_MS);
+		atTheDesk();
+		await type(pi, "back at it");
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "and on");
+
+		expect(existsSync(typedDir()), "no absence to end").toBe(false);
+		expect(pi.notices.join("\n")).not.toContain("ended on every session");
+	});
+
+	it("take no line in the void as one, at the desk or not", async () => {
 		const theVoid = activate({
 			sessionId: "void",
 			cwd: join(homedir(), ".local/state/void"),
 		});
 		await theVoid.fire("session_start");
 		await theVoid.goAway("overnight work");
+		later(PARTING_MS);
 		atTheDesk();
 		await type(theVoid, "how goes it");
 		const pi = activate();
 		await pi.fire("session_start");
 
 		later(AT_DESK_FOR_MS);
+		atTheDesk();
 		await type(theVoid, "and now");
 		expect(readMachineWord()?.away, "the void ends nothing").toBeDefined();
 
-		atTheDesk();
 		await type(pi, "one answer");
 		expect(
 			readMachineWord()?.away,
-			"nor counts as a second session",
+			"nor starts a sitting another session's line ends",
 		).toBeDefined();
 	});
 
-	it("takes no line on a room as one, where a start types its brief", async () => {
+	it("take no line on a room as one, where a start types its brief", async () => {
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
 		const room = activate();
 		await room.fire("session_start");
+		later(PARTING_MS);
 		atTheDesk();
 		await type(room, "take up the brief");
 
 		later(AT_DESK_FOR_MS);
+		atTheDesk();
 		await type(room, "and this");
 
 		expect(isAway(), "a room stays away").toBe(true);
