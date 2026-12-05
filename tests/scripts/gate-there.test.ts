@@ -299,9 +299,12 @@ describe("lent-check.sh", () => {
 });
 
 describe("gate-there-run.sh", () => {
-	/** A gate that says which commit it was given, where, and whose it is. */
+	/**
+	 * A gate that says which commit it was given, where, and whose it is,
+	 * then where it would keep its state and that it was asked for a room.
+	 */
 	const gateOf = (whose: string): string =>
-		`#!/usr/bin/env bash\necho "${whose} gate judged $1 in $PWD, installed: $(cat installed)"\n`;
+		`#!/usr/bin/env bash\necho "${whose} gate judged $1 in $PWD, installed: $(cat installed)"\necho "state: $XDG_STATE_HOME, judging: $GATE_THERE_JUDGING"\n`;
 
 	/**
 	 * An origin whose main holds a gate of the test's own, a clone to
@@ -379,6 +382,12 @@ describe("gate-there-run.sh", () => {
 		);
 		const where = said?.[2] ?? "";
 		expect(where).toMatch(/^\/tmp\/gate-there\.[^/]+\/head$/);
+		// 5 December: the fence a node runs it in keeps pi's state folder
+		// read-only, and the first run asked from optimus ended there.
+		expect(
+			answered.out,
+			"the gate's state is the run's own, and it knows a room was asked",
+		).toContain(`state: ${dirname(where)}/state, judging: 1`);
 		expect(existsSync(dirname(where)), "its folder is gone").toBe(false);
 	});
 

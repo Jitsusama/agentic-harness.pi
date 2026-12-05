@@ -61,6 +61,14 @@ if ! pnpm install --frozen-lockfile > "$tree/install.log" 2>&1; then
   echo "gate-there-run: the dependencies of $sha didn't install, so nothing judged it." >&2
   exit 1
 fi
-# Said to the gate, so one that finds itself on no room after all
-# refuses rather than asks for a room again, and again from there.
-GATE_THERE_JUDGING=1 bash "$tree/gate/scripts/merge-gate.sh" "$sha"
+# The gate keeps its store and its checkouts under pi's state folder,
+# which the fence the node runs this in keeps read-only: the first run
+# asked from optimus ended there, on 5 December. So its state is this
+# run's own, in the folder that goes with it; nothing of it is read by
+# a later run, since a room keeps no pass.
+#
+# GATE_THERE_JUDGING is said to the gate, so one that finds itself on no
+# room after all refuses rather than asks for a room again, and again
+# from there.
+XDG_STATE_HOME="$tree/state" GATE_THERE_JUDGING=1 \
+  bash "$tree/gate/scripts/merge-gate.sh" "$sha"
