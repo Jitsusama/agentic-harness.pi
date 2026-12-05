@@ -636,13 +636,18 @@ view alone a message also answers each message its text names by its
 short id, where it is itself `re` something or is put to the asker,
 as a lane on a room does that answers its relay's copy. The reminders
 above and an asker's turn take the narrower half of that: a line put
-to the asker, from a peer the question was asked of, that names the
-question by a short id one message alone has, answers it, so the
-asker's turn starts though the line was sent as an fyi, the asker is
-told of nothing stuck, and the peer is not asked again
-([`lib/mesh/named-answer.ts`](../../lib/mesh/named-answer.ts)). A line
-put to somebody else, and one from a peer that wasn't asked, answer
-nothing there. What a session rests on still goes by `re` alone. An
+to the asker, from a peer the question named by address, that names
+the question by a short id one recent message alone has, answers it,
+so the asker's turn starts though the line was sent as an fyi, the
+asker is told of nothing stuck, and the peer is not asked again
+([`lib/mesh/named-answer.ts`](../../lib/mesh/named-answer.ts)). The
+id must stand alone, so the date in a quest's id names nothing. A line
+put to somebody else answers nothing there, nor does one from a peer
+the question didn't name, a proposal, a question or a hold of its own,
+or a line naming more than sixteen ids. A question is answered so
+once: a later line that names it again is news like any other. One
+that has moved to its day's folder, six hours on, is answered by `re`
+alone, as is what a session rests on. An
 answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 

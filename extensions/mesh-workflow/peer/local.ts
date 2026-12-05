@@ -109,7 +109,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						}
 						// A line put to an asker that names its question pays it too.
 						for (const question of answeredByName(message, {
-							ids: () => m.transport.recentIds(),
+							find: f.named,
 							read: (id) => m.transport.read(id),
 							asker: (asked) => f.addressesOf(asked.from),
 							sender: () => m.peer?.addresses ?? [message.from],

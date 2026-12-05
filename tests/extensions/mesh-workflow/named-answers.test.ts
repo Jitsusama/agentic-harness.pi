@@ -15,16 +15,20 @@ const later = () => vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1000);
 afterEach(() => vi.useRealTimers());
 
 /** A session looking at what it owes and awaits every 20 ms. */
-const start = (idle = true) =>
+const start = () =>
 	startSession(
 		{},
-		{ isIdle: () => idle },
+		{ isIdle: () => true },
 		[],
 		undefined,
 		undefined,
 		undefined,
 		20,
 	);
+
+/** What was handed over with a turn of its own. */
+const turns = (sent: Session["sent"]) =>
+	sent.filter((one) => JSON.stringify(one.options) === '{"triggerTurn":true}');
 
 const said = (sent: Session["sent"]) =>
 	sent.map((one) => String(one.message.content)).join("\n");
@@ -57,6 +61,36 @@ describe("a line put to an asker that names its question", () => {
 		expect(JSON.stringify(sent[0]?.message.details)).toContain(
 			"answering this peer's question",
 		);
+	});
+
+	it("starts one turn, however many lines name the question after", async () => {
+		const { sent, tools } = await start();
+		const asked = await askedOfWcjqsg(tools);
+		const names = (text: string) =>
+			fromElsewhere({ to: ["@7M6JKG"], text: `${text} ${shortId(asked)}` });
+
+		names("yes, on");
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		names("as I said on");
+		names("and once more,");
+		await vi.waitFor(() => expect(said(sent)).toContain("and once more,"));
+
+		expect(turns(sent), "the first line alone").toHaveLength(1);
+	});
+
+	it("starts no turn for a line naming a question a reply has answered", async () => {
+		const { sent, tools } = await start();
+		const asked = await askedOfWcjqsg(tools);
+		fromElsewhere({ to: ["@7M6JKG"], re: asked.id, text: "yes, since noon" });
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+		fromElsewhere({
+			to: ["@7M6JKG"],
+			text: `as I said on ${shortId(asked)}, since noon`,
+		});
+		await vi.waitFor(() => expect(said(sent)).toContain("as I said on"));
+
+		expect(turns(sent), "the reply alone").toHaveLength(1);
 	});
 
 	it("starts no turn when it names no question, as any fyi to an idle peer", async () => {
@@ -171,9 +205,11 @@ describe("a peer that answers two questions in a line naming them", () => {
 		to: string,
 		text: string,
 	) {
+		const before = sentOut().length;
 		await tools
 			.get("mesh_send")
 			?.execute("call-1", { to, intent: "fyi", text });
+		expect(sentOut(), "it went").toHaveLength(before + 1);
 		expect(sentOut().at(-1)?.re, "sent as no reply").toBeUndefined();
 		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
