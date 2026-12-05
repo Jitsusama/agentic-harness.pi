@@ -164,6 +164,11 @@ interface Reading {
 	readonly quotes: boolean;
 	/** Whether a quote alone kept one from ending sooner, however deep. */
 	torn: boolean;
+	/**
+	 * Whether it parted from main's reading: a `${` ended past its
+	 * first `}`, or a heredoc was named otherwise.
+	 */
+	parted?: boolean;
 	/** Whether it reads as main did ({@link shellAsMain}). */
 	readonly asMain?: boolean;
 }
@@ -182,11 +187,39 @@ export function shellReadings(
 	script: string,
 	budget?: ReadBudget,
 ): ShellCommand[][] {
+	return readingsOf(script, budget).found;
+}
+
+/**
+ * Each reading a command's calls are judged from: those of
+ * {@link shellReadings} and, where one parted from main's, main's
+ * too ({@link shellAsMain}). Main ended a `${` at its first `}` and
+ * read what stood past it as script, so a call it found there is
+ * found still, beside what is read now. Its reading is paid as main
+ * paid for it, from a sum of its own as large as `budget` came, so
+ * the readings made now are paid no less for it.
+ */
+export function callReadings(
+	script: string,
+	budget?: ReadBudget,
+): ShellCommand[][] {
+	const asMain = budget && { left: budget.left };
+	const { found, parted } = readingsOf(script, budget);
+	return parted ? [...found, shellAsMain(script, asMain)] : found;
+}
+
+/** The readings of {@link shellReadings}, and whether one parted from main's. */
+function readingsOf(
+	script: string,
+	budget?: ReadBudget,
+): { found: ShellCommand[][]; parted: boolean } {
 	const first: Reading = { quotes: true, torn: false };
-	const found = shellCommands(script, 0, budget, first);
-	if (!first.torn) return [found];
+	const found = [shellCommands(script, 0, budget, first)];
+	if (!first.torn) return { found, parted: first.parted === true };
 	const second: Reading = { quotes: false, torn: false };
-	return [found, shellCommands(script, 0, budget, second)];
+	found.push(shellCommands(script, 0, budget, second));
+	// A quote kept one from ending at its first `}`.
+	return { found, parted: true };
 }
 
 /**
@@ -485,6 +518,7 @@ class Reader {
 			return;
 		}
 		const end = parameterEnd(this.script, this.at, reading.quotes);
+		if (end !== this.script.indexOf("}", this.at)) reading.parted = true;
 		// What a default or a pattern runs is run: `${X:-$(...)}`.
 		this.substitutions(this.script.slice(this.at + 2, end));
 		// Looked for no farther than its own end, so each is read once.
@@ -546,7 +580,11 @@ class Reader {
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
 	private heredoc(): void {
 		this.endWord();
-		const named = heredocNamed(this.script, this.at, this.reading.asMain);
+		const reading = this.reading;
+		const named = heredocNamed(this.script, this.at, reading.asMain);
+		const asMain = heredocNamed(this.script, this.at, true);
+		if (named?.length !== asMain?.length || named?.name !== asMain?.name)
+			reading.parted = true;
 		if (!named) {
 			this.at += 2;
 			return;

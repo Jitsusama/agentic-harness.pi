@@ -31,12 +31,12 @@ import {
 	isWgetRead,
 } from "./cloud-http.ts";
 import {
+	callReadings,
 	lengthOf,
 	positionals,
 	programName,
 	type ReadBudget,
 	type ShellWord,
-	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
 import { isGraveSql } from "./cloud-sql.ts";
@@ -393,7 +393,7 @@ interface CloudCall {
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 	// What a variable holds is held for one reading of the command.
-	return shellReadings(command, budget).flatMap((reading) => {
+	return callReadings(command, budget).flatMap((reading) => {
 		const held: HeldCalls = new Map();
 		return reading.flatMap((found) =>
 			withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
