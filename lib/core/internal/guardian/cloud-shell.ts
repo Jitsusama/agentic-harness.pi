@@ -543,12 +543,11 @@ class Reader {
 		// as the fed shell gets it, a backslash taken off what it keeps.
 		if (script) this.inner(body);
 		if (heredoc.asWritten) return;
-		this.written(body, from);
-		if (!script) return;
 		const fed = body.replace(/\\([\\$`\n])/g, (_, kept: string) =>
 			kept === "\n" ? "" : kept,
 		);
-		if (fed !== body) this.inner(fed);
+		if (script && fed !== body) this.inner(fed);
+		this.written(body, from);
 	}
 
 	/**
@@ -557,13 +556,18 @@ class Reader {
 	 * what a `${...}` default runs, inside the body's quotes and after
 	 * a `#` in it too, since neither is a quote or a comment to that
 	 * shell (measured on bash 5: `bash <<EOF` with `echo '$(id)'` or
-	 * `# $(id)` runs id). A command the body's own reading found since
-	 * `from` is the same call, and is counted once.
+	 * `# $(id)` runs id). That shell first joins a line a backslash
+	 * ends to the next, so a `$` and its bracket may stand a line
+	 * apart. A command the body's own reading found since `from` is
+	 * the same call, and is counted once.
 	 */
 	private written(body: string, from: number): void {
 		const found = new Set(this.commands.slice(from).map(said));
 		const start = this.commands.length;
-		this.substitutions(body);
+		const joined = body.replace(/\\([\\\n])/g, (pair, kept: string) =>
+			kept === "\n" ? "" : pair,
+		);
+		this.substitutions(joined);
 		const ran = this.commands.splice(start);
 		// One at a time, as `inner` adds them.
 		for (const one of ran) if (!found.has(said(one))) this.commands.push(one);

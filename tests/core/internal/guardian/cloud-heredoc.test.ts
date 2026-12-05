@@ -50,6 +50,14 @@ describe("what the shell that writes a heredoc runs itself", () => {
 			"one over two lines",
 			"cat <<EOF\n$(gcloud projects \\\ndelete acme-prod)\nEOF",
 		],
+		[
+			"one whose bracket a backslash joins to its dollar",
+			`cat <<EOF\n$\\\n(${DELETE})\nEOF`,
+		],
+		[
+			"one below a line a kept backslash ends",
+			`cat <<EOF\n\\\\\n$(${DELETE})\nEOF`,
+		],
 		["one inside another", `cat <<EOF\n$(echo $(${DELETE}))\nEOF`],
 		["one in the second of two bodies", `cat <<A <<B\nx\nA\n$(${DELETE})\nB`],
 		["one fed to a file's writer", `tee notes.md <<EOF\n$(${DELETE})\nEOF`],
@@ -99,6 +107,7 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		["at the body's top", `bash <<EOF\n$(${DELETE})\nEOF`],
 		["in a word of its command", `bash <<EOF\necho $(${DELETE})\nEOF`],
 		["in double quotes", `sh <<EOF\necho "$(${DELETE})"\nEOF`],
+		["a line below its dollar", `bash <<EOF\n$\\\n(${DELETE})\nEOF`],
 	])(
 		"counts once what a fed shell's own reading found: %s",
 		(_what, script) => {
