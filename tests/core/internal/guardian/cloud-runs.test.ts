@@ -672,9 +672,10 @@ describe("the readings beside a script's own", () => {
 		"read a text once where nothing is read beside it: %s",
 		(_what, script) => {
 			const budget = { left: 1_000 };
-			shellReadings(script, budget);
+			const [reading] = shellReadings(script, budget);
 
 			expect(1_000 - budget.left).toBe(spent(script));
+			expect(reading?.all).toBe(reading?.own);
 		},
 	);
 
