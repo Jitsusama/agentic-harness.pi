@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+	type ReadBudget,
 	ReadBudgetSpent,
-	shellCommands,
+	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+
+/** Every command each reading of `script` finds. */
+const shellCommandsRead = (script: string, budget?: ReadBudget) =>
+	shellReadings(script, budget).flat();
 
 /** What reading `script` leaves of a budget of `left`. */
 function spent(script: string, left = 1_000_000): number {
 	const budget = { left };
-	shellCommands(script, 0, budget);
+	shellCommandsRead(script, budget);
 	return left - budget.left;
 }
 
@@ -30,18 +35,18 @@ describe("a reader's budget", () => {
 
 	it("stops the reader once it is spent", () => {
 		expect(() =>
-			shellCommands(`${"eval ".repeat(200)}x`, 0, { left: 100_000 }),
+			shellCommandsRead(`${"eval ".repeat(200)}x`, { left: 100_000 }),
 		).toThrow(ReadBudgetSpent);
 		expect(() =>
-			shellCommands(`${"sh ".repeat(2000)}-c x`, 0, { left: 100_000 }),
+			shellCommandsRead(`${"sh ".repeat(2000)}-c x`, { left: 100_000 }),
 		).toThrow(ReadBudgetSpent);
 	});
 
 	it("reads the same commands as a reader with none, where it is enough", () => {
 		const script = "sudo sh -c 'eval gcloud projects list' | cat";
 
-		expect(shellCommands(script, 0, { left: 10_000 })).toEqual(
-			shellCommands(script),
+		expect(shellCommandsRead(script, { left: 10_000 })).toEqual(
+			shellCommandsRead(script),
 		);
 	});
 });

@@ -46,6 +46,7 @@ import {
 	whatOf,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+import { SENT_VARIABLE } from "./sent-to.ts";
 import { inSharedSlice, SYSTEM_ENVIRONMENT } from "./shared-slice.ts";
 import {
 	asksToBeTurnedAway,
@@ -380,7 +381,9 @@ function turnedAway(
 /**
  * The lines a shell runs to wait for job `id`'s turn in the queue kept
  * at `dir`, or nothing for a folder that can't be quoted plainly. They
- * leave no variable behind and `$?` at 0. Given World's repository, the
+ * leave `$?` at 0 and no variable behind but the one they export, the
+ * file its sender says a machine in (sent-to.ts). Given World's
+ * repository, the
  * job fetches its main (fetched.ts): answered, the shell puts the
  * queue's `git` first on its PATH; otherwise it reads `origin/main` as
  * its run begins and as it ends, to say whether the fetch moved it.
@@ -427,6 +430,9 @@ export function waitsForTurn(
 			CAPPING,
 			"__since=$(( SECONDS - __since ))",
 			`[ "$__since" -ge ${saidAfterS} ] && printf 'Waited %ss for its turn in the machine queue.\\n' "$__since" >&2`,
+			// Where what hands its run to another machine says which
+			// (sent-to.ts), for the work and every program it starts.
+			`export ${SENT_VARIABLE}='${dir}/${id}.sent'`,
 			"__ran=$SECONDS",
 			`trap "__end=\\$?; ${ended}printf '%s\\\\n' \\"\\$__end\\" 2>/dev/null > '${dir}/${id}.end'; __room=\\$(cat '${dir}/room' 2>/dev/null); [ \\$(( SECONDS - $__ran )) -ge ${roomSaidAfterS} ] && [ -n \\"\\$__room\\" ] && printf '${ROOM_SAID}\\\\n' \\"\\$__room\\" >&2" EXIT`,
 			"unset __queue __job __since __into __ran __then __now __grace __told __late; :",

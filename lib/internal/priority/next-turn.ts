@@ -396,9 +396,11 @@ function memoryWaitedMs(job: Job, now: number): number {
  * cores its runs in hand said they use, which a keeper on older rules
  * would take away at each of its turns (cores-said.ts). 32: the record
  * lists the runs turned away for want of cores, which a keeper on older
- * rules would take away the same (turned-away.ts).
+ * rules would take away the same (turned-away.ts). 33: a job's outcome
+ * says the machine its sender said its run went to, which a keeper on
+ * older rules would give up unread at each of its turns (sent-to.ts).
  */
-export const RULES_VERSION = 32;
+export const RULES_VERSION = 33;
 
 /**
  * The job to start now, if any: the first waiting in order that its
