@@ -18,7 +18,10 @@
  * its joined groups, across a reload and a rollover.
  *
  * What it waits on is never kept across a start, since whatever asked
- * belonged to the process that ended.
+ * belonged to the process that ended. What it wants word of from outside
+ * (sense.ts) is kept, since the cell itself asked and its conversation
+ * remembers asking: dropped at a start, it would wait on word nobody
+ * watches for.
  *
  * Long because `localPeer` is one closure over the peer's state: its
  * addresses, groups, roles and the presence last published are refreshed
@@ -75,6 +78,7 @@ import {
 } from "./presence.ts";
 import type { Share } from "./presence-shares.ts";
 import { heldTreesOf } from "./scope.ts";
+import { type Sense, sensesIn } from "./sense.ts";
 import { DETAIL_CHARS, type StepDetail, stepName } from "./step.ts";
 import type { Stop } from "./stop.ts";
 import { ownedPrefixes, subjectsOf } from "./subjects.ts";
@@ -178,6 +182,12 @@ export interface Peer {
 	want(want: Want): void;
 	/** Say it no longer waits for this kind; answers whether it did. */
 	settle(kind: WantKind): boolean;
+	/** What it wants word of from outside, oldest first (see sense.ts). */
+	readonly senses: readonly Sense[];
+	/** Say it wants word of this, in place of any sense of its id. */
+	sense(sense: Sense): void;
+	/** Say it no longer wants word of this; answers whether it did. */
+	unsense(id: string): boolean;
 	/**
 	 * Look its addresses and work up again, and publish any change; from
 	 * `everyone`, when a clock has just listed every peer off the thread,
@@ -695,6 +705,10 @@ export function localPeer(at: Surroundings): Peer {
 				: undefined,
 		);
 	const personal = () => [...wanting.values()].filter(forPerson);
+	// What it wants word of from outside, as its last presence said it.
+	const senses = new Map<string, Sense>(
+		sensesIn(before?.wanting).map((one) => [one.id, one]),
+	);
 	let usage = carriedUsage(before?.usage, new Date(now()));
 	// Never carried from its last presence: its job host says them again
 	// at each start, and a start asks it (lib/jobs/waits.ts).
@@ -726,13 +740,19 @@ export function localPeer(at: Surroundings): Peer {
 			...(busy && step ? { step: stepName(step) } : {}),
 			...stepDetailOf(busy, step, longestStanding(personal())),
 			...(personal().length > 0 ? { wants: longestStanding(personal()) } : {}),
-			...(wanting.size > 0
+			// Its senses go after its wants, as the node reads them: each as
+			// it was said, with no word of the person, whom none waits on.
+			...(wanting.size + senses.size > 0
 				? {
-						wanting: [...wanting.values()]
-							.sort(
-								(one, other) => Date.parse(one.since) - Date.parse(other.since),
-							)
-							.map((want) => ({ ...want, forPerson: forPerson(want) })),
+						wanting: [
+							...[...wanting.values()]
+								.sort(
+									(one, other) =>
+										Date.parse(one.since) - Date.parse(other.since),
+								)
+								.map((want) => ({ ...want, forPerson: forPerson(want) })),
+							...senses.values(),
+						],
 					}
 				: {}),
 			...(usage ? { usage } : {}),
@@ -978,6 +998,9 @@ export function localPeer(at: Surroundings): Peer {
 		get wants() {
 			return longestStanding(personal());
 		},
+		get senses() {
+			return [...senses.values()];
+		},
 		get usage() {
 			return usage;
 		},
@@ -1022,6 +1045,15 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		settle(kind) {
 			if (!wanting.delete(kind)) return false;
+			publish();
+			return true;
+		},
+		sense(sense) {
+			senses.set(sense.id, sense);
+			publish();
+		},
+		unsense(id) {
+			if (!senses.delete(id)) return false;
 			publish();
 			return true;
 		},

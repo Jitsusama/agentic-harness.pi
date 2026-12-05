@@ -339,6 +339,23 @@ and can answer a question or a gate left open on screen.
   how to join it, and that the tie is there only once the map
   shows it.
   Loaded on demand.
+- `mesh_sense`: ask for word of something outside the machine
+  rather than polling it (`lib/mesh/sense.ts`, `lib/mesh/sensed.ts`),
+  as Joel asked on 4 December for "anything that we are tempted to
+  poll really that is some sort of media from outside of the
+  system". `want` says a sense, a unit and its terms in mycelium's
+  grammar, as one entry of kind `sense` in the presence's `wanting`
+  list, where the node's receptors read it; `drop` takes it out. A
+  sense waits on no person, so it is never the presence's `wants`,
+  and it is kept across a start. `read` shows each sense with the
+  node's record of it, read through `mycelium sensed`, which answers
+  only for the asking session and goes through the worker socket on a
+  room. `wait` runs `mycelium sensed --wait` as a background job and
+  says the record that changed as the job's result, since a
+  receptor's word starts no turn unasked. What is shown is held to
+  the grammar's letters and framed as outside data. Where no node
+  keeps a tray the tool says so, and that the cell must look itself.
+  Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
   that it no longer waits. It is kept in
