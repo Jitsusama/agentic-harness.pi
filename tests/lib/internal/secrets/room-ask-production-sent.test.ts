@@ -32,6 +32,11 @@ const READ = `${PROD}:getIamPolicy`;
 const OBJECT = "https://storage.googleapis.com/prod-project/x:getIamPolicy";
 const TRANSFER = "https://storagetransfer.googleapis.com/v1/transferJobs/1";
 const LOGS = "https://logging.googleapis.com/v2/entries:write";
+const BUCKETS = "https://storage.googleapis.com/storage/v1/b";
+/** Projects whose names open as JSON's escapes do. */
+const OPENS_AS_AN_ESCAPE = {
+	projects: [{ id: "test-prod" }, { id: "note-prod" }, { id: "ua11ce-prod" }],
+};
 const SPLIT = ["-d", "projectId=prod-", "--json", "project"];
 const SPLIT_NUMBER = ["-d", "projectId=123456", "--json", "789012"];
 const SPLIT_PAST = ["-d", "parent=projects%2Fprod-", "--json", "project"];
@@ -193,6 +198,27 @@ describe("what a fetching program sends to a production project", () => {
 		[["curl", "-d", "p=prod-", "-d", "project", LOGS]],
 	])("lets %j by", (call) => {
 		expect(refusedUnseen(call, JUDGED, "SECRET")).toBeUndefined();
+	});
+
+	// Each reading stands beside the one before it: a backslash a
+	// server keeps before a name that opens as an escape does (`\\t`,
+	// `\\n`, `\\uXXXX`) is no escape, and read as one alone the name
+	// loses its head (HBZALA's probe of cf4ae3cd).
+	it.each([
+		[["curl", "-d", "q=a%5Ctest-prod", LOGS]],
+		[["curl", "-d", "path=C%3A%5Cnote-prod%5Cx", LOGS]],
+		[["curl", "-d", "q=a%5Cua11ce-prod", LOGS]],
+		[["curl", "-X", "DELETE", `${LOGS}?q=a%5Ctest-prod`]],
+		[["curl", "-X", "DELETE", `${BUCKETS}/x%5Ctest-prod/o/y`]],
+		[["curl", "--json", '{"q":"a\\u005ctest-prod"}', LOGS]],
+		[["curl", "--json", '{"q":"a\\\\t\\u0065st-prod"}', LOGS]],
+		[["curl", "--json", '{"q":"DROP TABLE\\ntest-prod.ds.t"}', LOGS]],
+		[["curl", "--json", '{"q":"DROP TABLE\\tnote-prod.ds.t"}', LOGS]],
+		[["sh", "-c", `curl -d q=a%5Ctest-prod ${LOGS}`]],
+	])("says %j would change a project named as an escape opens", (call) => {
+		expect(refusedUnseen(call, OPENS_AS_AN_ESCAPE, "SECRET")?.why).toBe(
+			CHANGES,
+		);
 	});
 
 	// The guard refuses a body of wget's wherever it is sent, so the

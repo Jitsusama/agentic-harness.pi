@@ -516,39 +516,51 @@ const BY_JSON = /\\u([0-9a-f]{4})/gi;
 const SPACE_BY_JSON = /\\[bfnrt]/g;
 
 /**
- * `word` as a server reads it: each `%XX` and each `\uXXXX` as its
- * letter, and JSON's `\n` and its like as a space (`DROP
- * TABLE\nprod-project` names the project to the server and
- * `nprod-project` to a reader of the words; the sixth round on
- * #2820). A body in another dress (XML's `&#45;`, base64) is not
- * read.
+ * `word` as a server may read it, each a reading of its own: with
+ * each `%XX` as its letter; that with each `\uXXXX` as its letter
+ * besides, as a JSON body is read; and that with JSON's `\n` and
+ * its like as a space (`DROP TABLE\nprod-project` names the project
+ * to the server and `nprod-project` to a reader of the words; the
+ * sixth round on #2820). Each stands beside the one before and not
+ * in its place: a backslash a server keeps (`%5C`) before a name
+ * that opens as an escape does is no escape, and read as one the
+ * name loses its head (`a%5Ctest-prod`, `a%5Cua11ce-prod`; HBZALA's
+ * probe of cf4ae3cd). A body in another dress (XML's `&#45;`,
+ * YAML's `\x2d`, base64) is not read.
  */
-function asRead(word: string): string {
-	return unescaped(word)
-		.replaceAll(BY_JSON, (_, hex: string) =>
-			String.fromCharCode(Number.parseInt(hex, 16)),
-		)
-		.replaceAll(SPACE_BY_JSON, " ");
+function asReadEachWay(word: string): readonly string[] {
+	const plain = unescaped(word);
+	const lettered = plain.replaceAll(BY_JSON, (_, hex: string) =>
+		String.fromCharCode(Number.parseInt(hex, 16)),
+	);
+	return [plain, lettered, lettered.replaceAll(SPACE_BY_JSON, " ")];
 }
 
 /**
- * The words of `argv`'s one call with each `%XX` read as its letter,
- * as a server reads an address, and each `\uXXXX` as a server reads
- * a JSON body (`prod\u002dproject`; the fourth round on #2820), or
- * nothing where they hold none. The call's words and not the
- * command's: a shell's line is one word of the command, which the
- * guard reads again as a script, and a letter read from its number
- * there would be the shell's (a `#` after a space ends the line for
- * the guard and not for sh, which never reads a number so; the
- * second round on #2820).
+ * The words of `argv`'s one call as a server may read them, each
+ * reading that differs from the words as written and from the
+ * readings before it (`asReadEachWay`), or none where they hold no
+ * escape. The call's words and not the command's: a shell's line is
+ * one word of the command, which the guard reads again as a script,
+ * and a letter read from its number there would be the shell's (a
+ * `#` after a space ends the line for the guard and not for sh,
+ * which never reads a number so; the second round on #2820).
  */
 function asAServerReads(
 	argv: readonly string[],
 	given: string,
-): readonly string[] | undefined {
+): readonly (readonly string[])[] {
 	const words = oneCall(argv, given);
-	const read = words.map(asRead);
-	return read.some((word, at) => word !== words[at]) ? read : undefined;
+	const each = words.map(asReadEachWay);
+	const seen = new Set([JSON.stringify(words)]);
+	return [0, 1, 2]
+		.map((way) => each.map((ways) => ways[way] ?? ""))
+		.filter((read) => {
+			const key = JSON.stringify(read);
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
 }
 
 /**
@@ -565,11 +577,8 @@ function changesProduction(
 	judged: CloudJudgement,
 	given: string,
 ): boolean {
-	const read = asAServerReads(argv, given);
-	return (
-		judgeProductionCloud(commandOf(argv), judged) !== null ||
-		(read !== undefined &&
-			judgeProductionCloud(commandOf(read), judged) !== null)
+	return [argv, ...asAServerReads(argv, given)].some(
+		(read) => judgeProductionCloud(commandOf(read), judged) !== null,
 	);
 }
 
@@ -593,18 +602,18 @@ function changesProduction(
  */
 function sentToProduction(
 	argv: readonly string[],
-	read: readonly string[],
+	readings: readonly (readonly string[])[],
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
 	const sent = fetched(oneCall(argv, given));
 	if (sent === undefined) return undefined;
 	const { program, method, addresses, data, one } = sent;
-	const joinedUp = data.flatMap((each) => [each, asRead(each)]);
+	const joinedUp = data.flatMap((each) => [each, ...asReadEachWay(each)]);
 	if (projectNamings(joinedUp, judged.projects).some((each) => !each.plain)) {
 		return PAST_CAPITALS;
 	}
-	const named = [commandOf(argv), commandOf(read), ...joinedUp].flatMap(
+	const named = [...[argv, ...readings].map(commandOf), ...joinedUp].flatMap(
 		(text) => namedProjects(text, judged.projects),
 	);
 	if (named.length === 0) return undefined;
@@ -681,14 +690,22 @@ export function reachesProduction(
 	const namings = projectNamings(argv, judged.projects);
 	// As a server reads it too: a name past an escape is held to
 	// all a name written out is, here and below.
-	const read = asAServerReads(argv, given) ?? [];
-	const past = projectNamings(read, judged.projects);
+	const readings = asAServerReads(argv, given).map((read) => ({
+		read,
+		past: projectNamings(read, judged.projects),
+	}));
+	const past = readings.flatMap((each) => each.past);
 	if ([...namings, ...past].some((naming) => !naming.plain)) {
 		return PAST_CAPITALS;
 	}
 	// A change the guard finds is said as one, whatever else is unread.
 	if (changesProduction(argv, judged, given)) return CHANGES;
-	const sent = sentToProduction(argv, read, judged, given);
+	const sent = sentToProduction(
+		argv,
+		readings.map((each) => each.read),
+		judged,
+		given,
+	);
 	if (sent !== undefined) return sent;
 	// So is one to what stands over every project, which names none
 	// for the guard: a gcloud call the guard reads as no read, with a
@@ -719,9 +736,9 @@ export function reachesProduction(
 	if (unread) return `${unread}, so what it would do can't be read`;
 	if (
 		namings.length > MOST_NAMINGS ||
-		past.length > MOST_NAMINGS ||
+		readings.some((each) => each.past.length > MOST_NAMINGS) ||
 		projectUnread(argv, namings) ||
-		projectUnread(read, past)
+		readings.some((each) => projectUnread(each.read, each.past))
 	) {
 		return "its command names a production project outside any call that can be read";
 	}
