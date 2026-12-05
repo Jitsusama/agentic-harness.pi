@@ -555,7 +555,9 @@ is a build, never a VM check.
   be able to write that file's folder, which should be on the
   machine's own disk or memory. A folder its group or anyone may
   write, or one owned by an account other than the keeper's and
-  root, is refused: nothing is written or cleared there. A copy that
+  root, is refused: nothing is written or cleared there. So is a
+  folder that isn't there, which whoever names the copy makes, since
+  one made here would take the keeper's umask. A copy that
   can't be written never stops a turn; the session says so once each
   time it stops landing, in its window or, with none or with its
   window gone, on its error output, and tries again at each keep the

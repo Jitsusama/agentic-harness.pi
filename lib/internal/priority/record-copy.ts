@@ -10,7 +10,10 @@
  * the keeper's account must be able to write the file's folder, and
  * no other but root may, since whatever writes there decides what the
  * node reads and what the keeper clears: a folder its group or anyone
- * may write, or another account's, is refused and said. The jobs stay
+ * may write, or another account's, is refused and said. So is one
+ * that isn't there: made here it would take the keeper's umask, closed
+ * to the reader under one and refused at the next keep under another,
+ * so whoever names the copy makes its folder. The jobs stay
  * behind: they name
  * commands, sessions and quests, and no reader outside takes them.
  */
@@ -127,17 +130,17 @@ function copied(file: string, record: QueueRecord): string | undefined {
  * Why `folder` is no place for the copy, where an account other than
  * the keeper's and root could write there: it could put another file
  * under the copy's name, or have the keeper clear files elsewhere.
- * Nothing where it isn't there yet, since the write then makes it the
- * keeper's own.
+ * Nor is one that isn't there, which is never made here: its mode
+ * would be the keeper's umask's, not its reader's.
  */
 function shared(folder: string): string | undefined {
 	let at: ReturnType<typeof statSync>;
 	try {
 		at = statSync(folder);
 	} catch {
-		return undefined;
+		return "its folder isn't there, and is made by whoever names the copy";
 	}
-	if (!at.isDirectory()) return undefined;
+	if (!at.isDirectory()) return "its folder is no folder";
 	if ((at.mode & 0o022) !== 0)
 		return "its folder can be written by its group or by anyone";
 	if (at.uid !== 0 && at.uid !== process.getuid?.())

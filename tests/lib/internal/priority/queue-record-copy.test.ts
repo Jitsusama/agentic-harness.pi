@@ -39,11 +39,15 @@ afterEach(() => vi.unstubAllEnvs());
 const copying = (copy?: string) =>
 	queueFolder(dir, processes, undefined, undefined, undefined, undefined, copy);
 
-/** A folder beside the queue's for another account to read, and the copy in it. */
+/**
+ * A folder beside the queue's for another account to read, and the copy
+ * in it: the keeper's alone to write, whatever umask the tests run under.
+ */
 const shared = () => {
 	const beside = join(dir, "..", "shared");
 	rmSync(beside, { recursive: true, force: true });
 	mkdirSync(beside);
+	chmodSync(beside, 0o755);
 	return join(beside, "queue.json");
 };
 
@@ -142,14 +146,37 @@ describe("the copy of the queue's record for another account", () => {
 		expect(queue.isDue(Date.now()), "and no longer once it is").toBe(false);
 	});
 
-	it("is never written or cleared in a folder another account may write", () => {
+	it("is refused where its folder isn't there, which is never made", () => {
+		// A folder made here would take the keeper's umask: closed to the
+		// reader under one, refused at the next keep under another.
+		const copy = shared();
+		rmSync(join(copy, ".."), { recursive: true });
+		const queue = copying(copy);
+		queue.keep(ROOMY, NOW, () => undefined);
+		expect(existsSync(join(copy, "..")), "no folder is made").toBe(false);
+		expect(queue.copyFault()).toEqual({
+			file: copy,
+			why: "its folder isn't there, and is made by whoever names the copy",
+		});
+
+		// Made by whoever names it, the next keep writes the copy.
+		shared();
+		queue.keep(ROOMY, NOW + 1_000, () => undefined);
+		expect(read(copy)).toEqual(outside());
+		expect(queue.copyFault()).toBeUndefined();
+	});
+
+	it.each([
+		["its group", 0o775],
+		["anyone", 0o757],
+	])("is never written or cleared in a folder %s may write", (_who, open) => {
 		// Whoever else writes there could put another file under the
 		// copy's name, or have the keeper clear files it points elsewhere.
 		const copy = shared();
 		const staged = join(copy, "..", WRITING);
 		mkdirSync(staged);
 		writeFileSync(join(staged, "queue.json.1.left"), "{}");
-		chmodSync(join(copy, ".."), 0o775);
+		chmodSync(join(copy, ".."), open);
 		const queue = copying(copy);
 		queue.keep(ROOMY, Date.now() + 10 * 60_000, () => undefined);
 		expect(existsSync(copy), "nothing is written there").toBe(false);
@@ -221,7 +248,7 @@ describe("the copy of the queue's record for another account", () => {
 		// Once its folder is there the next keep writes it, due or not,
 		// and there is no more to say.
 		rmSync(blocked);
-		mkdirSync(blocked);
+		mkdirSync(blocked, { mode: 0o755 });
 		queue.keep(ROOMY, NOW + 1_000, () => undefined);
 		expect(read(copy)).toEqual(outside());
 		expect(queue.copyFault()).toBeUndefined();

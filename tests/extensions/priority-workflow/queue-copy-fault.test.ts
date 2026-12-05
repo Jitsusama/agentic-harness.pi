@@ -108,7 +108,7 @@ it("says it again once a copy that landed can't be written a second time", async
 
 	// Its folder is there by the next heartbeat, so the copy lands.
 	rmSync(blocked);
-	mkdirSync(blocked);
+	mkdirSync(blocked, { mode: 0o755 });
 	await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + KEEP_MS);
 	expect(notify, "a copy that lands says nothing").toHaveBeenCalledTimes(1);
 
