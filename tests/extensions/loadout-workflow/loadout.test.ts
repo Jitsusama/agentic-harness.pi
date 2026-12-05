@@ -71,6 +71,13 @@ function activate(active: string[]) {
 	return { fire, search, declared: () => declared, told };
 }
 
+/**
+ * How a message is sent that pi appends to the conversation without
+ * starting a turn: at once where no run is under way, and once the turn
+ * under way has its results where one is.
+ */
+const NO_TURN = { triggerTurn: false };
+
 /** A call's result, as pi hands it to `tool_result`. */
 function called(toolName: string) {
 	return { toolName, input: {}, content: [], isError: false };
@@ -315,12 +322,28 @@ describe("putting down what a session stopped using", () => {
 					customType: "loadout-put-down",
 					display: false,
 					content: expect.stringMatching(
-						/unused since the one before: browser_go\..*tool_search loads any of them again/,
+						/unused since the one before: browser_go\. They are not gone, whatever is said of their being no longer available: tool_search loads any of them again/,
 					),
 				}),
-				options: { deliverAs: "nextTurn" },
+				options: NO_TURN,
 			},
 		]);
+	});
+
+	// 4 December: a compaction in the middle of a run put review_ask down,
+	// pi said at once that it was no longer available and not to be
+	// called, and the note waited for the next run. The session read the
+	// ban, obeyed it for the rest of the run, and reported that it could
+	// start no review round (36FE9CE7).
+	it("never holds the note for the next run, and asks for no turn of its own", async () => {
+		const { fire, told } = activate(["bash", "browser_go"]);
+		await fire("session_start", {});
+
+		await fire("session_compact", {});
+
+		const options = told[0]?.options as Record<string, unknown>;
+		expect(options.deliverAs, "held for no later run").toBeUndefined();
+		expect(options.triggerTurn, "starts no turn for itself").toBe(false);
 	});
 
 	it("keeps a tool loaded since the last compaction until one more passes without a call", async () => {
