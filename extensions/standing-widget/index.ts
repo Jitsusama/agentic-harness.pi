@@ -53,10 +53,22 @@ import {
 } from "../../lib/internal/session/said-behind.ts";
 import { sayStrip } from "../../lib/internal/session/strip.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
+import { findJobHost, type Job } from "../../lib/jobs/host.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
+import {
+	ENDED_JOB,
+	ENDED_LABEL,
+	ENDED_MESSAGE,
+	endedBehind,
+	endedNote,
+	mergedIn,
+	type RunWork,
+	runAt,
+	workedTurn,
+} from "./ended.ts";
 import {
 	countedFrom,
 	hasPassed,
@@ -150,6 +162,35 @@ export default function standingWidget(
 	let passed: Passed | undefined;
 	/** Whether the session was told that work has passed its Now line. */
 	let toldPassed = false;
+	/** The run under way, as far as its end is held to the strip. */
+	let work: RunWork | undefined;
+	/** The send-back not yet gone out, to take back once the strip is set. */
+	let back: Job | undefined;
+	/** Whether the next run to begin is one a send-back started. */
+	let startsBack = false;
+
+	/**
+	 * Send the run that just ended back to set its strip, with `note`:
+	 * through a job, whose result starts the next turn, and where no job
+	 * host is loaded beside the next run instead, which starts none.
+	 */
+	const sendBack = (note: string) => {
+		const host = pi.events ? findJobHost(pi.events) : undefined;
+		if (!host) {
+			pi.sendMessage(
+				{ customType: ENDED_MESSAGE, content: note, display: true },
+				{ deliverAs: "nextTurn" },
+			);
+			return;
+		}
+		const job = host.start({ kind: ENDED_JOB, label: ENDED_LABEL });
+		back = job;
+		job.onDelivered(() => {
+			if (back === job) back = undefined;
+			startsBack = true;
+		});
+		job.finish({ summary: note });
+	};
 	/** What the strip says of work past the Now line, once enough is. */
 	const behindNow = () =>
 		passed !== undefined && standing.now !== undefined && hasPassed(passed)
@@ -293,6 +334,8 @@ export default function standingWidget(
 	pi.on("agent_start", async () => {
 		run = { awayAtStart: isAway(), theirs: false, left: false };
 		worked = false;
+		work = runAt(Date.now(), startsBack);
+		startsBack = false;
 		// The wait before a run is no work of the session's.
 		if (passed !== undefined) passed = runBegan(passed, Date.now());
 		// A session begun with no entries, as a spawn's is, began now.
@@ -314,7 +357,9 @@ export default function standingWidget(
 	// Landed line is for a merge, not for each item.
 	const unlistenLanded = pi.events
 		? onLanded(pi.events, (landing) => {
-				if (isMerge(landing)) behind = { landing, turns: 0 };
+				if (!isMerge(landing)) return;
+				behind = { landing, turns: 0 };
+				if (work !== undefined) work = mergedIn(work);
 			})
 		: undefined;
 	// Heard for each turn that ended, the merge's own first, as the next
@@ -323,6 +368,18 @@ export default function standingWidget(
 	// is read a turn after the count is reached; one said as a run ends
 	// would wait unread, so there it is kept for the next run.
 	onTurnEnd(pi, (turn, ctx) => {
+		if (work !== undefined) {
+			work = workedTurn(work, Date.now());
+			if (turn.endsRun === true) {
+				const ended = work;
+				work = undefined;
+				// A run the person stopped, or one that failed, ended on
+				// their word or a fault, not on its work.
+				if (turn.outcome === "completed" && endedBehind(ended, standing)) {
+					sendBack(endedNote(ended, standing, Date.now()));
+				}
+			}
+		}
 		const now = standing.now;
 		if (passed !== undefined && now !== undefined) {
 			passed = turnEnded(passed, Date.now());
@@ -377,6 +434,9 @@ export default function standingWidget(
 			// and one cleared claims nothing. Words kept as they were after a
 			// telling make the next one take twice the work.
 			if (params.now !== undefined) {
+				// A send-back still waiting to go out asks for what was just done.
+				back?.withdraw();
+				back = undefined;
 				const same = standing.now?.text === before;
 				const kept = same ? (passed?.kept ?? 0) + (toldPassed ? 1 : 0) : 0;
 				passed = standing.now ? countedFrom(said, kept) : undefined;

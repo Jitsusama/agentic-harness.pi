@@ -96,9 +96,21 @@ left Landed naming the change before.
   in its tree, since a log that rolled over keeps too few answers to
   count from. The note goes to a session with no terminal too, as the
   Landed note does: its standing is kept for whoever opens it next.
+- A run's end is held to the strip (`ended.ts`). On 5 December three
+  windows were each asked "where are we at?" with a strip 3 to 81
+  minutes old, one with none, and each wrote a fresh one within 40 s
+  of the ask: the strip was written once he had to ask. So a run that
+  worked five turns over five minutes, or merged a change, and ends
+  with a Now line said before it began, or with none, is sent back
+  once to set it: by a job whose result starts the next turn, as away
+  mode sends a run back, or beside the next run where no job host is
+  loaded. The run a send-back starts is never sent back itself, so a
+  strip left as it was costs one turn a run. A run the person stopped,
+  or one that failed, is not sent back, and a send-back still waiting
+  to go out is taken back once the Now line is said.
 - A fleet's subagent is never given the tool, since nobody watches its
-  screen and its standing is its parent's to say; it is told neither
-  note.
+  screen and its standing is its parent's to say; it is told none of
+  the notes and is never sent back.
 
 ## Not Yet
 
