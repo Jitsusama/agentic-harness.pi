@@ -332,8 +332,18 @@ gets past. It also misses:
   both ways. The same words again, from another folder, spend
   none of it. What a file runs is placed in each folder it is
   run from, eight at most, from a like sum kept apart: each
-  run and each `cd` by its length and the folder's. Past
-  either on a run's words the file
+  run and each `cd` by its length and the folder's, and each
+  file sourced by the words handed on to it. As a file
+  stands, what it runs is first placed for nothing, so that no
+  reading with words takes its place: under the folder its
+  `cd`s have led to and where it started, each path once in
+  each folder and a path from the root once, 2,048 placings a
+  text at most, twice the paths a command looks for. No
+  folder longer than 4,096 characters is followed then, until
+  a `cd` from the root or the home folder: a file run after
+  climbing back out of one is found only by the placing that
+  is paid for. Past
+  either sum on a run's words the file
   is asked about as it stands and named unread: a script that
   runs four of its own verbs with its words makes 341
   readings, so one longer than about fifteen thousand
@@ -341,8 +351,10 @@ gets past. It also misses:
   five verbs longer than about six thousand, and one of nine
   whatever its length, by the 4,096. One whose lines are read
   back is asked about sooner by what that spends: of four
-  verbs, made of `--set tag="$V"` lines a backslash joins,
-  past about twelve thousand. A command that first
+  verbs, made of `--set image.tag="$V"` lines a backslash
+  joins, past about twelve thousand, and of `--set tag="$V"`
+  lines, where a name stands at the `=`, past about two and a
+  half thousand. A command that first
   moves to a folder makes each reading from there and from
   where it started, which fills nothing again and counts
   twice: one of seven verbs is then asked about whatever its
@@ -363,8 +375,9 @@ gets past. It also misses:
   reading is bounded in characters, not in time: of the files
   built for it that were measured, each run with other words
   as often as the reading pays for, the slowest held a command
-  about five seconds before it was judged, and one not
-  measured may hold it longer.
+  four to eight seconds before it was judged, on a machine
+  busy with other work, and one not measured may hold it
+  longer.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
   else. These still run a delete unasked: a word copied into a

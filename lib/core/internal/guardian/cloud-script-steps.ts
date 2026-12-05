@@ -129,6 +129,27 @@ const SUBCOMMAND: Record<string, RegExp> = {
 const MOST_PLACES = 8;
 
 /**
+ * How many placings a text's runs are given at first: twice the
+ * paths one command looks for, each run being placed in two folders
+ * at most.
+ */
+const MOST_PLACED = 2048;
+
+/**
+ * How long a path a file is opened by may be, as Linux counts: one
+ * longer is looked for nowhere, since no file is fetched by it.
+ */
+const LONGEST_PATH = 4096;
+
+/**
+ * A folder too far to follow, which stands for every folder longer
+ * than a path may be: written as one above the home folder, where no
+ * step up is taken, so that whatever is placed under it is longer
+ * still and no file is looked for there.
+ */
+const FAR = `~/..${"/-".repeat(LONGEST_PATH / 2)}`;
+
+/**
  * A step of a command that bears on the scripts it runs: a script
  * run, or a folder moved `to` by a plain `cd DIR` or `pushd DIR`,
  * which is nothing for any other and for a `popd`.
@@ -184,6 +205,7 @@ export function placed(
 			}
 			for (const place of places) {
 				const path = under(place, step.run.path);
+				if (path.length > LONGEST_PATH) continue;
 				const run = { ...step.run, path, folder: place };
 				found.set(`${place}\0${runKey(run)}`, run);
 			}
@@ -198,28 +220,62 @@ function sized(run: Omit<ScriptRun, "folder">): number {
 }
 
 /**
+ * A folder a text stands in at first, known by the `cd`s that led to
+ * it, name by name as they are written, so that one come to by the
+ * same names twice is one.
+ */
+interface Stood {
+	/** The folder, tidy, or {@link FAR}. */
+	readonly at: string;
+	/** Where a `cd` of one name leads from it, by that name. */
+	readonly below: Map<string, Stood>;
+	/** The paths placed under it, each as it is {@link written}. */
+	readonly placed: Set<string>;
+}
+
+/** The folder `at`, with nothing led to from it or placed under it yet. */
+function stood(at: string): Stood {
+	return { at, below: new Map(), placed: new Set() };
+}
+
+/**
  * The script files `steps` run from `folder` as the gate found them
  * before it read a file with its words, each path once: under the
- * folder each `cd` so far led to, while every one was plain, and
- * where the command started. What this finds is read first, so no
- * reading with words takes its place or its share of the budget.
- * It is paid for by nothing, as it was: each step is placed by its
- * own length, whatever that of the folder it is placed in.
+ * folder each `cd` so far led to ({@link led}), and where the text
+ * started. What this finds is read first, so no reading with words
+ * takes its place or its share of the budget. It is paid for by
+ * nothing, so it does no more than the text is long: a `cd` by names
+ * followed before is followed by those names alone, a path is placed
+ * under a folder once as it is written, one from the root once
+ * wherever it is run from, and {@link MOST_PLACED} placings are
+ * made, which is more than are ever looked for.
  */
 export function placedAtFirst(steps: Steps, folder: string): ScriptRun[] {
 	const found = new Map<string, ScriptRun>();
+	const start = stood(folder);
+	const roots = new Map<string, Stood>();
+	const wholes = new Set<string>();
+	let left = MOST_PLACED;
 	for (const reading of steps) {
-		let now: string | undefined = folder;
+		let now: Stood | undefined = start;
 		for (const step of reading) {
-			const from: string | undefined = now;
 			if (!("run" in step)) {
-				now = led(from, step.to);
+				now = led(now, step.to, roots);
 				continue;
 			}
-			for (const place of [from ?? folder, folder]) {
-				const path = under(place, step.run.path);
-				if (!found.has(path))
-					found.set(path, { ...step.run, path, folder: place });
+			const run = step.run;
+			// A path found from the root is one, wherever it is run from.
+			const whole = ROOTED.test(run.path);
+			for (const place of now === undefined ? [start] : [now, start]) {
+				if (left === 0) break;
+				const seen = whole ? wholes : place.placed;
+				const as = place.at === "" ? run.path : written(run.path);
+				if (seen.has(as)) continue;
+				seen.add(as);
+				left -= 1;
+				const path = under(place.at, run.path);
+				if (path.length <= LONGEST_PATH && !found.has(path))
+					found.set(path, { ...run, path, folder: place.at });
 			}
 		}
 	}
@@ -227,15 +283,45 @@ export function placedAtFirst(steps: Steps, folder: string): ScriptRun[] {
 }
 
 /**
- * Where a plain `cd to` leads from the folder `from`, tidy as that
- * is, or nothing where either isn't known. A folder named from the
- * root, or from where the command started, is as it was written.
+ * Where a plain `cd to` leads from the folder `from`, or nothing
+ * where either isn't known: name by name, each leading where
+ * {@link landed} has it, which is worked out the first time and kept.
+ * A folder named from the root or the home folder starts from one of
+ * `roots`, whatever `from` is. Past {@link LONGEST_PATH} a name leads
+ * {@link FAR}, as every name under that does.
  */
 function led(
-	from: string | undefined,
+	from: Stood | undefined,
 	to: string | undefined,
-): string | undefined {
+	roots: Map<string, Stood>,
+): Stood | undefined {
 	if (from === undefined || to === undefined) return undefined;
+	const names = to.split("/");
+	let at = from;
+	if (ROOTED.test(to)) {
+		const root = to.startsWith("/") ? "/" : (names.shift() ?? "");
+		at = roots.get(root) ?? stood(root);
+		roots.set(root, at);
+	}
+	for (const name of names) {
+		if (name === "" || name === ".") continue;
+		const next = at.below.get(name) ?? stood(below(at.at, name));
+		at.below.set(name, next);
+		at = next;
+	}
+	return at;
+}
+
+/** The folder one `name` leads to from the folder `from`, tidy, or {@link FAR}. */
+function below(from: string, name: string): string {
+	if (from === FAR) return FAR;
+	// Under it whatever it begins with: a `~` past the first name is a name.
+	const at = landed(from, `./${name}`);
+	return at.length > LONGEST_PATH ? FAR : at;
+}
+
+/** `to` under `from`, tidy: what {@link under} places there is so already. */
+function landed(from: string, to: string): string {
 	const at = under(from, to);
 	return at === to ? tidied(at) : at;
 }
@@ -265,7 +351,7 @@ function reached(
 	start: string,
 ): readonly string[] {
 	const [held = start, ...others] = places;
-	const lands = (place: string) => tidied(under(place, to));
+	const lands = (place: string) => landed(place, to);
 	const all = [
 		...new Set([lands(held), lands(start), ...others.map(lands), ...places]),
 	];
@@ -286,11 +372,17 @@ export function runKey(run: ScriptRun): string {
  * root or the home folder. A leading `$PWD` is `folder` itself.
  */
 function under(folder: string, path: string): string {
-	if (folder === "" || /^([/~]|\$HOME\b|\$\{HOME\})/.test(path)) return path;
-	const rest = path
-		.replace(/^(\$PWD\b|\$\{PWD\})\/?/, "")
-		.replace(/^(\.\/)+/, "");
+	if (folder === "" || ROOTED.test(path)) return path;
+	const rest = written(path);
 	return stepped(folder, rest) ?? tidied(`${folder}/${rest}`);
+}
+
+/** A path found from the root or the home folder, wherever it is named. */
+const ROOTED = /^([/~]|\$HOME\b|\$\{HOME\})/;
+
+/** `path` as it is written under a folder: past a leading `$PWD` and `./`. */
+function written(path: string): string {
+	return path.replace(/^(\$PWD\b|\$\{PWD\})\/?/, "").replace(/^(\.\/)+/, "");
 }
 
 /**
@@ -305,8 +397,13 @@ function stepped(folder: string, rest: string): string | undefined {
 	let at = folder;
 	for (const step of rest.split("/")) {
 		if (step === "" || step === ".") continue;
+		// A folder that is all steps up takes one more as it stands.
+		if (step === ".." && (at === ".." || at.endsWith("/.."))) {
+			at = `${at}/..`;
+			continue;
+		}
 		const cut = step === ".." ? at.lastIndexOf("/") : at.length;
-		if (cut <= 0 || (step === ".." && at.endsWith("/.."))) return undefined;
+		if (cut <= 0) return undefined;
 		at = step === ".." ? at.slice(0, cut) : `${at}/${step}`;
 	}
 	return at;
