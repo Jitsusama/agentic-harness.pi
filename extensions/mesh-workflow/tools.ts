@@ -19,7 +19,11 @@ import type {
 import { Type } from "@sinclair/typebox";
 import { citeListing } from "../../lib/core/result/listing.ts";
 import { openSessionStore } from "../../lib/core/result/location.ts";
-import { sessionSlot } from "../../lib/core/session/index.ts";
+import {
+	ambientSession,
+	sessionKeyOf,
+	sessionSlot,
+} from "../../lib/core/session/index.ts";
 import { askAuthored } from "../../lib/internal/session/authored.ts";
 import { findJobHost } from "../../lib/jobs/index.ts";
 import { takesUpCarried } from "../../lib/jobs/take-up.ts";
@@ -618,12 +622,18 @@ export function registerTools(
 
 	// A wait a move carried into this session waits on here, for the cell
 	// it was written down with: the session may have no peer yet.
-	takesUpCarried(pi.events, SENSE_WAIT_WORK, (work) =>
-		takeUpWait(work, {
-			tray: commandTray(() => carriedCell(work)),
+	takesUpCarried(pi.events, SENSE_WAIT_WORK, (work) => {
+		// Named now: the wait reads the tray long after this call, when no
+		// session is the one running.
+		const session = ambientSession();
+		return takeUpWait(work, {
+			tray: commandTray(
+				() => carriedCell(work),
+				() => session,
+			),
 			state: sessionSlot<SenseState>(SENSE_SLOT, undefined, () => ({})),
-		}),
-	);
+		});
+	});
 
 	pi.registerTool({
 		name: "mesh_sense",
@@ -658,11 +668,15 @@ export function registerTools(
 			// Named now, as a string: a wait outlives this call, and a reload
 			// replaces the peer it was made through.
 			const cell = at.peer.signature;
+			const session = ctx ? sessionKeyOf(ctx) : ambientSession();
 			return sense(
 				at,
 				params,
 				{
-					tray: commandTray(() => cell),
+					tray: commandTray(
+						() => cell,
+						() => session,
+					),
 					state: sessionSlot<SenseState>(SENSE_SLOT, ctx, () => ({})),
 					hold: (label, carry) =>
 						findJobHost(pi.events)?.start({ kind: "sense", label, carry }),
