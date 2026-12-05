@@ -177,11 +177,15 @@ export function onBus(m: MeshState, f: Handing) {
 
 	// Its strip, as whoever keeps it says it, held in its presence so
 	// where it stands is read there; kept until the peer is made, as its
-	// wants are.
+	// wants are. One said for another session is not this peer's: a
+	// session started again in this process would else show the lines of
+	// the one before it (council 000015).
 	if (m.pi.events) {
-		onStrip(m.pi.events, (strip) => {
-			m.strip = strip;
-			m.peer?.setStrip(strip);
+		onStrip(m.pi.events, (said) => {
+			m.strip = said;
+			if (m.peer && said.session === m.peer.session) {
+				m.peer.setStrip(said.strip);
+			}
 		});
 	}
 

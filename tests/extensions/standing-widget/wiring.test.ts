@@ -64,7 +64,10 @@ function loaded(start: unknown[] = [], mode = "tui") {
 	const ctx = {
 		hasUI: true,
 		mode,
-		sessionManager: { getBranch: () => branch },
+		sessionManager: {
+			getBranch: () => branch,
+			getSessionId: () => "the-session",
+		},
 		ui: {
 			theme: plainTheme(),
 			setWidget: (key: string, factory: unknown) => {
@@ -79,8 +82,11 @@ function loaded(start: unknown[] = [], mode = "tui") {
 	};
 	return {
 		entries,
-		/** Each strip said over the bus, oldest first. */
+		/** Each strip said over the bus, oldest first, with whose it is. */
 		said,
+		/** The lines of each strip said over the bus, oldest first. */
+		lines: () =>
+			said.map((one) => (one as { strip?: unknown } | undefined)?.strip),
 		start: () => handlers.get("session_start")?.({ reason: "startup" }, ctx),
 		/** Moves the session to `to` in its tree, as /tree does. */
 		move: (to: unknown[]) => {
@@ -238,7 +244,14 @@ describe("the standing strip", () => {
 		await session.call({ now: "its tests" });
 		await session.call({ landed: "", now: "" });
 
-		expect(session.said).toEqual([
+		expect(session.said[1], "said as its own session's").toEqual({
+			session: "the-session",
+			strip: {
+				landed: { text: "the fence fix", at: first },
+				now: { text: "the strip", at: first },
+			},
+		});
+		expect(session.lines()).toEqual([
 			// As it started, having said nothing yet.
 			{},
 			{
@@ -263,7 +276,7 @@ describe("the standing strip", () => {
 		await again.start();
 		await again.move([]);
 
-		expect(again.said).toEqual([
+		expect(again.lines()).toEqual([
 			{ waitingOn: { text: "a check run", at: expect.any(Number) } },
 			{},
 		]);

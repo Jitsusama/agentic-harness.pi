@@ -7,11 +7,14 @@
  * to 34 times each in a fortnight to 5 December, and at each ask the
  * strip he could have read was in that window alone. Said here each
  * time it changes and as the session starts, the mesh keeps it in the
- * session's presence, where the launcher, cadence and the map read
- * every window's lines and their age without opening one.
+ * session's presence, where whoever reads presences can read every
+ * window's lines and their age without opening one.
  *
  * Whoever keeps the strip says it whole each time, so a line taken
- * away is heard as gone.
+ * away is heard as gone, and names its session, as a session's waits
+ * are said (lib/jobs/waits.ts): a mesh that hears a strip takes it only
+ * for the session it speaks for, so one started again in the same
+ * process never shows the session before it.
  */
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
@@ -35,12 +38,20 @@ export interface SaidLine {
 /** The strip as said: each line that stands. */
 export type SaidStrip = Readonly<Partial<Record<StripPart, SaidLine>>>;
 
-/** Say the strip as it stands now. */
+/** One saying of a strip: whose it is, and the lines that stand. */
+export interface StripSaid {
+	readonly session: string;
+	readonly strip: SaidStrip;
+}
+
+/** Say `session`'s strip as it stands now. */
 export function sayStrip(
 	bus: Pick<EventBus, "emit"> | undefined,
+	session: string,
 	strip: SaidStrip,
 ): void {
-	bus?.emit(SESSION_STRIP, strip);
+	const said: StripSaid = { session, strip };
+	bus?.emit(SESSION_STRIP, said);
 }
 
 /** The lines of `data` that read as lines, or nothing when it is no strip. */
@@ -61,13 +72,14 @@ function stripFrom(data: unknown): SaidStrip | undefined {
 	return read;
 }
 
-/** Hear the strip each time it is said. Returns a disposer. */
+/** Hear each session's strip each time it is said. Returns a disposer. */
 export function onStrip(
 	bus: EventBus,
-	listener: (strip: SaidStrip) => void,
+	listener: (said: StripSaid) => void,
 ): () => void {
 	return bus.on(SESSION_STRIP, (data) => {
-		const strip = stripFrom(data);
-		if (strip !== undefined) listener(strip);
+		if (!isRecord(data) || typeof data.session !== "string") return;
+		const strip = stripFrom(data.strip);
+		if (strip !== undefined) listener({ session: data.session, strip });
 	});
 }

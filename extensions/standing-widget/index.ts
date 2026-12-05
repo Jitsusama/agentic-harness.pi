@@ -222,7 +222,7 @@ export default function standingWidget(
 		leafNow = () => leafOf(ctx.sessionManager.getBranch());
 		standing = standingOf(branch) ?? {};
 		// Said for the session's presence, which keeps none across a start.
-		sayStrip(pi.events, standing);
+		sayStrip(pi.events, ctx.sessionManager.getSessionId(), standing);
 		// Counted from here: a log that rolled over keeps too few of the
 		// session's answers to count from (council 000030).
 		passed = standing.now ? countedFrom(Date.now()) : undefined;
@@ -383,7 +383,7 @@ export default function standingWidget(
 				toldPassed = false;
 			}
 			pi.appendEntry<Standing>(STANDING_ENTRY, standing);
-			sayStrip(pi.events, standing);
+			sayStrip(pi.events, ctx.sessionManager.getSessionId(), standing);
 			const shown = show(ctx);
 			return {
 				content: [{ type: "text", text: answerFor(standing, shown) }],

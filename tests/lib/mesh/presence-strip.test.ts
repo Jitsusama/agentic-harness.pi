@@ -39,6 +39,19 @@ describe("the strip a session's presence says", () => {
 		expect(said?.landed?.text).toBe(`${"a".repeat(200)}...`);
 	});
 
+	// A presence is read by every peer and crosses a link whole, so a
+	// credential a line quoted goes no further than the session's log.
+	it("scrubs a credential a line quotes", () => {
+		const token = `ghp_${"a1B2".repeat(9)}`;
+
+		const said = stripToSay({
+			waitingOn: { text: `a new token for ${token} to retry`, at: noon },
+		});
+
+		expect(said?.waitingOn?.text).toMatch(/^a new token for .+ to retry$/);
+		expect(JSON.stringify(said)).not.toContain(token);
+	});
+
 	it("leaves out a line whose time is no date", () => {
 		expect(
 			stripToSay({

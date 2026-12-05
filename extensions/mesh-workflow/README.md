@@ -152,7 +152,10 @@ and can answer a question or a gate left open on screen.
   landed, what it does now, what it waits on), each with when
   it was said, as the standing widget says them over the bus
   (`lib/mesh/presence-strip.ts`): a reader holds each to one
-  line of 200 characters and a time with its zone.
+  line of 200 characters, with the mark of a cut after a longer
+  one, and a time with its zone. A line's secrets are scrubbed
+  as it is said, and a strip said for another session is not
+  taken.
   A parked peer is taken as there while its
   marker stands, so what is sent to it waits on disk, and a
   message that would give it a turn wakes it through its
