@@ -2,9 +2,9 @@
  * A stack round's reviewers run on a room, as a council's do, when every
  * member lists a head the tip's tree holds: a room's reviewer checks out
  * one commit, the tip's, so a stack the tip doesn't hold whole stays here and
- * waits on this machine's bars, as does one whose brief a room's start
- * can't carry. The room is read again after the wait, so one taken out
- * of the config meanwhile sends the round back to the bars.
+ * reads this machine as it starts, as does one whose brief a room's
+ * start can't carry. The room is weighed once, since the start comes
+ * at once.
  */
 
 import {
@@ -24,15 +24,14 @@ import {
 	beginStackRound,
 	type StackStartAsk,
 	type StackStartReads,
-	settleStackRoom,
 } from "../../../../extensions/review-integration/tools/ask-stack.ts";
 import type { ChangeRef } from "../../../../lib/core/review/index.ts";
 import { MAX_ROOM_BRIEF_BYTES } from "../../../../lib/subagent/runpi/room-launch.ts";
 import { askFunctions } from "./ask-source.ts";
 
-/** Long enough past the last start that no spacing holds a round. */
+/** How long before now the line's last start and its waiting asks were. */
 const LONG_AGO_MS = 2 * 60 * 60_000;
-/** How long a round may look before the test calls it held, under the test's own limit. */
+/** How long a start may take before the test calls it held, under the test's own limit. */
 const HELD_AFTER_MS = 3000;
 /** The tip's head, which a room's reviewer checks out. */
 const HEAD = "c".repeat(40);
@@ -70,8 +69,8 @@ afterEach(() => {
 const linePath = () => join(dirname(councilStartsPath()), "line.json");
 
 /**
- * A line whose last start was long ago, with rounds of a live process
- * waiting ahead, as rounds held by this machine's memory wait.
+ * A line whose last start was long ago, with asks of a live process
+ * ahead in it, as an older harness's rounds held by memory leave them.
  */
 function heldLine(ids: readonly string[]): void {
 	const now = Date.now();
@@ -103,17 +102,14 @@ function config(review: unknown): string {
 	return path;
 }
 
-/** This machine's bars, counting how often a start reads them. */
+/** This machine's reading, short or not, counting how often a start reads it. */
 function bars(held: boolean): RosterRoom & { asked: () => number } {
 	let asked = 0;
 	return {
 		short: async () => {
 			asked += 1;
-			return held
-				? { said: "memory is short", readings: ["memory"], passable: false }
-				: undefined;
+			return held ? { said: "memory is short" } : undefined;
 		},
-		startedUnjudged: () => undefined,
 		asked: () => asked,
 	};
 }
@@ -127,11 +123,6 @@ function reads(path: string, here: RosterRoom): StackStartReads {
 	};
 }
 
-/** A stack round's start, its wait and then its room, as askStack takes them with nothing pushed meanwhile. */
-async function stackRoundStart(ask: StackStartAsk, with_: StackStartReads) {
-	return await settleStackRoom(await beginStackRound(ask, with_), ask, with_);
-}
-
 /** A stack round's start, every member's head held unless said. */
 function asked(overrides: Partial<StackStartAsk> = {}): StackStartAsk {
 	return {
@@ -141,23 +132,24 @@ function asked(overrides: Partial<StackStartAsk> = {}): StackStartAsk {
 		unheld: [],
 		headless: [],
 		harness: () => ({ root: "/pkg", entryLoads: ["/pkg/fence.ts"] }),
-		signal: AbortSignal.timeout(HELD_AFTER_MS), // any time: the test's own cut-off for a held round, which ends only one held past it, never one the test waits on
+		signal: AbortSignal.timeout(HELD_AFTER_MS), // any time: the test's own cut-off for a held start, which ends only one held past it, never one the test waits on
 		...overrides,
 	};
 }
 
 describe("a stack round with a room configured", () => {
-	it("starts past this machine's bars when the tip holds every head, handing its reviewers the room at the tip's commit", async () => {
+	it("starts without reading this machine when the tip holds every head, handing its reviewers the room at the tip's commit", async () => {
 		heldLine(["memory", "cpu"]);
 		const here = bars(true);
 
-		const { start, room } = await stackRoundStart(
+		const { start, room } = await beginStackRound(
 			asked(),
 			reads(config({ room: { machine: "room-1" } }), here),
 		);
 
 		expect(start.cancelled, "started, not held").toBeUndefined();
-		expect(here.asked(), "never read this machine's bars").toBe(0);
+		expect(here.asked(), "never read this machine").toBe(0);
+		expect(start.said, "says nothing of this machine").toBeUndefined();
 		expect(room?.place.machine).toBe("room-1");
 		expect(room?.code).toEqual({ repo: "agentic-harness.pi", commit: HEAD });
 		const line = JSON.parse(readFileSync(linePath(), "utf8"));
@@ -169,24 +161,26 @@ describe("a stack round with a room configured", () => {
 		await start.release?.();
 	});
 
-	it("stays here and waits on the bars when the tip doesn't hold a member's head", async () => {
-		const here = bars(false);
+	it("stays here, starting at once and saying what read short, when the tip doesn't hold a member's head", async () => {
+		heldLine(["memory", "cpu"]);
+		const here = bars(true);
 
-		const { start, room } = await stackRoundStart(
+		const { start, room } = await beginStackRound(
 			asked({ unheld: ["feature-b"] }),
 			reads(config({ room: { machine: "room-1" } }), here),
 		);
 
 		expect(start.cancelled).toBeUndefined();
 		expect(room, "no room for a stack the tip doesn't hold").toBeUndefined();
-		expect(here.asked(), "read this machine's bars").toBeGreaterThan(0);
+		expect(here.asked(), "read this machine once").toBe(1);
+		expect(start.said).toContain("memory is short");
 		await start.release?.();
 	});
 
-	it("stays here and waits on the bars when a member lists no head", async () => {
+	it("stays here and reads this machine when a member lists no head", async () => {
 		const here = bars(false);
 
-		const { start, room } = await stackRoundStart(
+		const { start, room } = await beginStackRound(
 			asked({ headless: ["feature-b"] }),
 			reads(config({ room: { machine: "room-1" } }), here),
 		);
@@ -196,45 +190,21 @@ describe("a stack round with a room configured", () => {
 			room,
 			"no room for a head nothing shows the tip holds",
 		).toBeUndefined();
-		expect(here.asked(), "read this machine's bars").toBeGreaterThan(0);
+		expect(here.asked(), "read this machine once").toBe(1);
 		await start.release?.();
 	});
 
-	it("stays here and waits on the bars when its brief is too large for a room", async () => {
+	it("stays here and reads this machine when its brief is too large for a room", async () => {
 		const here = bars(false);
 
-		const { start, room } = await stackRoundStart(
+		const { start, room } = await beginStackRound(
 			asked({ prompt: "a".repeat(MAX_ROOM_BRIEF_BYTES + 1) }),
 			reads(config({ room: { machine: "room-1" } }), here),
 		);
 
 		expect(start.cancelled).toBeUndefined();
 		expect(room, "no room for a brief it can't carry").toBeUndefined();
-		expect(here.asked(), "read this machine's bars").toBeGreaterThan(0);
-		await start.release?.();
-	});
-
-	it("goes back to the bars when the room is taken out of the config while it waits", async () => {
-		const here = bars(false);
-		const path = config({ room: { machine: "room-1" } });
-		let looked = 0;
-		const taken: StackStartReads = {
-			roomOf: async (change, head, harness) => {
-				const room = await roomFor(change, head, harness, path, () => MYCELIUM);
-				looked += 1;
-				// Gone from the config by the time the wait is over.
-				if (looked === 1) config({});
-				return room;
-			},
-			here,
-		};
-
-		const { start, room } = await stackRoundStart(asked(), taken);
-
-		expect(looked, "read the room again after the wait").toBe(2);
-		expect(start.cancelled).toBeUndefined();
-		expect(room, "no room once the config names none").toBeUndefined();
-		expect(here.asked(), "waited on this machine's bars").toBeGreaterThan(0);
+		expect(here.asked(), "read this machine once").toBe(1);
 		await start.release?.();
 	});
 });
@@ -250,23 +220,11 @@ describe("a stack round's reviewers", () => {
 		);
 	});
 
-	it("weigh the room again only once the stack is built again after the wait", () => {
+	it("take their start with the round's signal, from what the stack was built as", () => {
 		const body = askFunctions().get("askStack") ?? "";
-		const rebuilt = body.indexOf("built = afterWait.rebuilt;");
-		const settles = body.indexOf("await settleStackRoom(");
-
-		expect(rebuilt, "the stack is built again after its wait").toBeGreaterThan(
-			-1,
-		);
-		expect(settles, "after that rebuild").toBeGreaterThan(rebuilt);
-		expect(body.slice(settles)).toMatch(/stackStartOf\(built, seat\.signal\)/);
-	});
-
-	it("wait for their start with the round's signal, on a room and on the bars alike", () => {
 		const begin = askFunctions().get("beginStackRound") ?? "";
-		const settle = askFunctions().get("settleStackRoom") ?? "";
 
+		expect(body).toMatch(/stackStartOf\(built, seat\.signal\)/);
 		expect(begin.split("ask.signal,").length - 1).toBe(1);
-		expect(settle.split("ask.signal,").length - 1).toBe(1);
 	});
 });

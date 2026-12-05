@@ -141,16 +141,20 @@ export function joinCommand(
  * log there are no plain pi words, and mycelium's node gives today's
  * attach words instead. The plain pi words carry the conversation's
  * fence, so a fenced one taken back runs its commands fenced still.
+ * `openedAt` is when the host opened it, or reloaded it, as its owner's
+ * start says of a pi of its own.
  */
 export function hostedPresence(
 	host: string,
 	session: string,
 	sessionFile: string | undefined,
+	openedAt: number,
 	env: NodeJS.ProcessEnv = {},
 ): NonNullable<Presence["hosted"]> {
 	return {
 		host,
 		conversation: session,
+		openedAt,
 		...(sessionFile === undefined
 			? {}
 			: { view: viewWords(session, holderCommand(sessionFile, [], env)) }),

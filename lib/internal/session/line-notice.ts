@@ -1,7 +1,7 @@
 /**
  * A start-line notice: said on pi's event bus when a review round owed
- * to another session failed to start or went past the time its start was
- * promised by, so the mesh can tell that session without the review
+ * to another session failed to start or started past the time its start
+ * was promised by, so the mesh can tell that session without the review
  * extension importing it.
  *
  * On 27 November fourteen booked rounds never started and nobody was

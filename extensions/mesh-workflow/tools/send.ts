@@ -7,7 +7,10 @@ import { refusalUnder } from "../../../lib/guardian/apply.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { namedAtStart } from "../../../lib/mesh/address.ts";
 import type { Crossed } from "../../../lib/mesh/flow.ts";
-import type { GoneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
+import {
+	type GoneElsewhere,
+	wentAfter,
+} from "../../../lib/mesh/gone-elsewhere.ts";
 import {
 	ALL,
 	groupNamed,
@@ -723,6 +726,10 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// presence behind, so it isn't known by its asking: what is written
 	// to it is read by nobody (KP0L6A, 3 December).
 	const askerGone = asker ? goneAsker(at, asker, unbarred, standing) : [];
+	// An answer read by nobody doesn't count as the question handed, so its
+	// last asking is still to come once its asker is back (round 000002 on
+	// #2790, A).
+	if (asker && askerGone.length > 0) at.refused?.(asker.id);
 	const known = [
 		...(asker && askerGone.length === 0 ? [homeOf(asker.from)] : []),
 		...(proposalAsker ? [proposalAsker] : []),
@@ -971,7 +978,7 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone && gone.at > Date.parse(asker.at) ? [{ to, gone }] : [];
+	return gone && wentAfter(gone, asker.at) ? [{ to, gone }] : [];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */

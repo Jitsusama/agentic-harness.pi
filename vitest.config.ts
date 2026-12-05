@@ -239,6 +239,7 @@ export default defineConfig({
 						"./tests/setup/xdg-sandbox.ts",
 						"./tests/setup/signal-stamp.ts",
 						"./tests/setup/quest-lock-folder.ts",
+						"./tests/setup/pid-namespace.ts",
 					],
 					// A held session's variable, set before the setup files so
 					// xdg-sandbox.test.ts proves the setup drops it on any runner,
@@ -261,6 +262,7 @@ export default defineConfig({
 					setupFiles: [
 						"./tests/setup/pi-install.ts",
 						"./tests/setup/xdg-sandbox.ts",
+						"./tests/setup/pid-namespace.ts",
 					],
 					// One at a time, and one worker. The point is not to be
 					// quick here: it is that a test watching a grandchild

@@ -1,19 +1,17 @@
 /**
- * Whether the machine has room to start a council: memory `full avg60`
+ * Whether the machine reads short for a council: memory `full avg60`
  * under 5 and at least 16 GiB of `MemAvailable`, and CPU `some avg60`
  * under 20 on the agents' slice and under 2 on Joel's app and session
  * slices, or under 40 on the machine's figure where a slice can't be
  * read. Memory `full avg60` is read from the same three slices, under
  * 5 on each, or from the machine's figure where a slice can't be read.
- * Any reading the machine doesn't keep says nothing, and CPU alone is
- * the bar a round may pass in time.
+ * Any reading the machine doesn't keep says nothing.
  */
 
 import { describe, expect, it } from "vitest";
 import {
 	cpuShort,
 	type MachineReads,
-	machineQuiet,
 	machineShort,
 	readSliceCpuPressure,
 	readSliceMemoryPressure,
@@ -55,15 +53,6 @@ const reads = (over: Partial<MachineReads> = {}): MachineReads => ({
 	meminfo: meminfo(16),
 	...over,
 });
-
-/** Whether a machine quiet on every reading, with `over` put in, is quiet. */
-const quiet = (over: Partial<MachineReads> = {}) =>
-	machineQuiet({
-		memoryPressure: pressure("full", "1.99"),
-		cpuPressure: pressure("some", "24.99"),
-		meminfo: meminfo(20),
-		...over,
-	});
 
 /** What the machine says it is short of, or nothing when it has room. */
 const saidOf = async (machine: MachineReads) =>
@@ -191,38 +180,6 @@ describe("whether the machine has room for a round", () => {
 		expect(short?.said).toBe(
 			"the machine's memory full avg60 was 12, at or past 5, since a slice can't be read; MemAvailable was 8.0 GiB, under 16.0; the machine's CPU some avg60 was 54, at or past 40, since a slice can't be read",
 		);
-		expect(short?.readings).toEqual([
-			"memory full avg60",
-			"MemAvailable",
-			"CPU some avg60",
-		]);
-	});
-
-	// A210E4CA, 26 November: optimus sat past the CPU bar for hours.
-	it("calls a hold passable only when CPU alone is short", async () => {
-		const cpu = pressure("some", "46");
-		const passable = async (over: Partial<MachineReads>) =>
-			(await machineShort(reads(over)))?.passable;
-
-		expect(
-			await passable({ cpuPressure: cpu }),
-			"CPU alone short, not passable",
-		).toBe(true);
-		expect(
-			await passable({
-				cpuPressure: cpu,
-				memoryPressure: pressure("full", "6"),
-			}),
-			"memory pressure short too, passable",
-		).toBe(false);
-		expect(
-			await passable({ cpuPressure: cpu, meminfo: meminfo(4) }),
-			"available memory short too, passable",
-		).toBe(false);
-		expect(
-			await passable({ meminfo: meminfo(4) }),
-			"available memory alone short, passable",
-		).toBe(false);
 	});
 
 	it("has room where no reading is kept, as on a Mac", async () => {
@@ -255,28 +212,6 @@ describe("whether the machine has room for a round", () => {
 		).toBe(
 			"the machine's CPU some avg60 was 41, at or past 40, since a slice can't be read",
 		);
-	});
-
-	it("is quiet only under CPU some avg60 25, memory full avg60 2 and with 20 GiB available", async () => {
-		expect(await quiet(), "every reading inside its bar").toBe(true);
-		expect(
-			await quiet({ memoryPressure: pressure("full", "2.00") }),
-			"memory full avg60 at 2",
-		).toBe(false);
-		expect(
-			await quiet({ cpuPressure: pressure("some", "25.00") }),
-			"CPU some avg60 at 25",
-		).toBe(false);
-		expect(
-			await quiet({ meminfo: meminfo(19.99) }),
-			"under 20 GiB available",
-		).toBe(false);
-	});
-
-	it("is never quiet where a reading isn't kept, as on a Mac", async () => {
-		for (const gone of ["memoryPressure", "cpuPressure", "meminfo"] as const) {
-			expect(await quiet({ [gone]: missing }), gone).toBe(false);
-		}
 	});
 
 	it("says nothing of a reading that holds no line it reads", async () => {
@@ -324,8 +259,6 @@ describe("the CPU bar where the user's slices can be read", () => {
 		expect(short?.said).toBe(
 			"agents.slice CPU some avg60 was 20, at or past 20",
 		);
-		expect(short?.readings).toEqual(["CPU some avg60"]);
-		expect(short).toMatchObject({ passable: true });
 		expect(
 			await machineShort(
 				reads({ sliceCpuPressure: slices({ agents: "19.99" }) }),
@@ -353,7 +286,6 @@ describe("the CPU bar where the user's slices can be read", () => {
 		expect(short?.said).toBe(
 			"agents.slice CPU some avg60 was 25, at or past 20; app.slice CPU some avg60 was 3, at or past 2",
 		);
-		expect(short?.readings).toEqual(["CPU some avg60"]);
 	});
 
 	it.each(["agents", "session"] as const)(
@@ -431,8 +363,6 @@ describe("the memory bar where the user's slices can be read", () => {
 			expect(short?.said).toBe(
 				`${slice}.slice memory full avg60 was 5, at or past 5`,
 			);
-			expect(short?.readings).toEqual(["memory full avg60"]);
-			expect(short?.passable, "memory is never passed").toBe(false);
 		},
 	);
 
@@ -446,7 +376,6 @@ describe("the memory bar where the user's slices can be read", () => {
 		);
 
 		expect(short?.said).toBe("MemAvailable was 15.5 GiB, under 16.0");
-		expect(short?.passable, "a real shortage is never passed").toBe(false);
 	});
 
 	it("reads the machine's figure, saying so, where a slice can't be read", async () => {
@@ -460,22 +389,6 @@ describe("the memory bar where the user's slices can be read", () => {
 		).toBe(
 			"the machine's memory full avg60 was 5.5, at or past 5, since a slice can't be read",
 		);
-	});
-
-	it("is quiet by the slices' memory, not the machine's", async () => {
-		const machine = pressure("full", "3");
-
-		expect(
-			await quiet({ memoryPressure: machine, sliceMemoryPressure: slices() }),
-			"quiet slices on a machine stalled by jobs",
-		).toBe(true);
-		expect(
-			await quiet({
-				memoryPressure: machine,
-				sliceMemoryPressure: slices({ session: "2" }),
-			}),
-			"the session slice at 2",
-		).toBe(false);
 	});
 
 	it("reads a slice's memory file for the user, and refuses with no user", async () => {

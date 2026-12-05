@@ -189,8 +189,7 @@ describe("a round's prompt on a room", () => {
 
 	it("keeps a round too large for a room here, never asking one", () => {
 		const body = askFunctions().get("councilRound") ?? "";
-		expect(body).toMatch(/briefFitsARoom\(prompt\)/);
-		expect(body).toMatch(/briefFits\s*\?\s*await roomFor\(/);
+		expect(body).toMatch(/briefFitsARoom\(prompt\)\s*\?\s*await roomFor\(/);
 	});
 });
 

@@ -26,18 +26,30 @@ function brokerHolding(
 	ours: readonly string[],
 	taken: readonly string[] = [],
 	refused = false,
+	already: readonly string[] = [],
 ) {
 	const dated: string[] = [];
 	const asked: (boolean | undefined)[] = [];
+	const settling: string[][] = [];
 	return {
 		dated,
 		asked,
+		settling,
 		heldHere: (trees: readonly HeldTree[]) =>
 			Promise.resolve(
 				new Set(
 					trees.map((one) => one.path).filter((path) => ours.includes(path)),
 				),
 			),
+		heldAlready: (trees: readonly HeldTree[]) => {
+			settling.push(trees.map((one) => one.path));
+			if (refused) return Promise.reject(new Error("the records won't read"));
+			return Promise.resolve(
+				new Set(
+					trees.map((one) => one.path).filter((path) => already.includes(path)),
+				),
+			);
+		},
 		used: (held: HeldTree, how?: { asked?: boolean }) => {
 			if (refused) return Promise.reject(new Error("the lock is held"));
 			dated.push(held.path);
@@ -73,6 +85,52 @@ describe("dating the trees it names", () => {
 
 		expect(broker.dated, "its own tree wasn't held").toEqual(["/trees/ours"]);
 		expect(broker.asked, "the listing dated a use").toEqual([false]);
+	});
+
+	// 5 December: holding each of 2,100 trees read 2,600 records three
+	// times over, and a listing on that Mac took half an hour.
+	it("holds one at a time only those a listing's one reading didn't settle", async () => {
+		const broker = brokerHolding(
+			["/trees/named", "/trees/unnamed"],
+			[],
+			false,
+			["/trees/named"],
+		);
+
+		const listed = await datedHeld(
+			broker,
+			[tree("/trees/named"), tree("/trees/unnamed"), tree("/trees/theirs")],
+			false,
+		);
+
+		expect(broker.dated, "held one at a time").toEqual(["/trees/unnamed"]);
+		expect(broker.settling, "asked of this session's own alone").toEqual([
+			["/trees/named", "/trees/unnamed"],
+		]);
+		expect(listed.map((one) => one.path)).toEqual([
+			"/trees/named",
+			"/trees/unnamed",
+			"/trees/theirs",
+		]);
+	});
+
+	it("asks for no reading of them all when a tree is named, not listed", async () => {
+		const broker = brokerHolding(["/trees/ours"], [], false, ["/trees/ours"]);
+
+		await datedHeld(broker, [tree("/trees/ours")]);
+
+		expect(broker.dated, "a named tree's use is dated").toEqual([
+			"/trees/ours",
+		]);
+		expect(broker.settling, "no reading of them all").toEqual([]);
+	});
+
+	it("lists every tree still when the one reading fails", async () => {
+		const broker = brokerHolding(["/trees/ours"], [], true);
+
+		const listed = await datedHeld(broker, [tree("/trees/ours")], false);
+
+		expect(listed.map((one) => one.path)).toEqual(["/trees/ours"]);
 	});
 
 	it("leaves out one of ours a sweep took", async () => {

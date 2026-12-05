@@ -192,7 +192,7 @@ export async function askCritique(
 	const tooLarge = tooLargeToAsk(prompt, NARROWER_WEIGHING);
 	if (tooLarge !== undefined) return refuse(tooLarge);
 	// Nothing to challenge asks nobody (runCritique), so it takes no
-	// slot to hold the next round behind.
+	// start for the record to name.
 	const start: CouncilStart =
 		raised.length === 0
 			? {}
@@ -221,7 +221,7 @@ export async function askCritique(
 	return say(
 		[
 			`It pushed back on ${judged.id}.`,
-			...(start.waited === undefined ? [] : [start.waited]),
+			...(start.said === undefined ? [] : [start.said]),
 			answerFor(run, warnings, saidOfTree(tree)),
 			...(critiques.length === 0
 				? ["Nobody took a position."]

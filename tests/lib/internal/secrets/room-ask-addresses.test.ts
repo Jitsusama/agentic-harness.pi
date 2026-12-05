@@ -11,7 +11,7 @@ import { notAsked } from "../../../../lib/internal/secrets/room-ask-programs.ts"
 
 const HANDS_BACK = "would hand a credential of Joel's back to the room";
 const GH_ONLY =
-	"a room's ask has gh reach only github.com, *.github.com, *.githubusercontent.com, *.ghe.com: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts";
+	"a room's ask has gh reach only github.com, api.github.com, uploads.github.com, gist.github.com, codeload.github.com, *.githubusercontent.com, *.ghe.com: it follows a redirect wherever it leads, which may be home, and hands back what is answered there; another host is added by a word in lib/internal/secrets/room-ask-options.ts";
 
 describe("an address a room has a program fetch", () => {
 	const reaches = (program: string, word: string, schemed = true) =>
@@ -112,7 +112,6 @@ describe("an address a room has a program fetch", () => {
 		[["curl", "https://example.com/a/b?c=d#e"]],
 		[["curl", "HTTPS://Example.COM:8443/x"]],
 		[["curl", "https://x-access-token:$TOKEN@api.github.com/user"]],
-		[["curl", "https://example.com/{a,b}/[1-3]"]],
 		[["curl", "https://example.com./x"]],
 		[["curl", "https://xn--bcher-kva.example/x"]],
 		[["curl", "https://example.com/?next=http://localhost/"]],
@@ -125,11 +124,247 @@ describe("an address a room has a program fetch", () => {
 				"https://example.org/list",
 			],
 		],
-		[["http", "--ignore-netrc", "https://example.com/list", "Host:localhost"]],
+		[["http", "--ignore-netrc", "https://example.com/list", "Accept:host"]],
+		[["curl", "-H", "X-Host: example.org", "https://example.com/list"]],
 		[["xh", "--ignore-netrc", "post", "https://example.com/x", "a=b"]],
 		[["https", "--ignore-netrc", "PUT", "example.com/x", "path=v1/x"]],
 		[["https", "--ignore-netrc", "https://example.com/x"]],
 	])("is let by where %j reaches a host that is none of home's", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	// HBZALA's probe of #2808: Google's front goes by the Host header,
+	// whatever host the address names.
+	it.each([
+		[["curl", "-H", "Host: admin.googleapis.com", "https://www.google.com/x"]],
+		[["curl", "--header", "host:localhost", "https://example.com/list"]],
+		[["curl", "-H", " HOST ;", "https://example.com/list"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"--header=Host: localhost",
+				"https://example.com/list",
+			],
+		],
+		[["http", "--ignore-netrc", "https://example.com/list", "Host:localhost"]],
+		[["xh", "--ignore-netrc", "get", "https://example.com/x", "host;"]],
+		[["https", "--ignore-netrc", "example.com/x", "Host:example.org"]],
+	])("is refused where %j names its server by a Host header", (call) => {
+		expect(notAsked(call)?.why).toContain(
+			"so its address doesn't say which server is asked; a room's ask names its server in the address and its headers in the command",
+		);
+	});
+
+	// A word that only looks like one: a field of the body named
+	// host, a field that holds such a line, and a header curl is
+	// given with an = before it, which curl keeps.
+	it.each([
+		[["http", "--ignore-netrc", "POST", "https://example.com/x", "host:=1"]],
+		[["xh", "--ignore-netrc", "post", "https://example.com/x", "host=a"]],
+		[
+			[
+				"http",
+				"--ignore-netrc",
+				"POST",
+				"https://example.com/x",
+				"note=a\nhost: b",
+			],
+		],
+		[["curl", "-H=Host: localhost", "https://example.com/x"]],
+	])("is let by where %j gives no Host header", (call) => {
+		expect(notAsked(call)).toBeUndefined();
+	});
+
+	it.each([
+		[["curl", "-H", "@headers.txt", "https://example.com/list"]],
+		[["curl", "--header", "@headers.txt", "https://example.com/list"]],
+	])("is refused where %j has curl read a header from a file", (call) => {
+		expect(notAsked(call)?.why).toBe(
+			"its command gives curl a header read from a file (@headers.txt), which may name another server than its address or ask for another method; a room's ask names its server in the address and its headers in the command",
+		);
+	});
+
+	// An address is one line: what follows a line's end in it may be
+	// sent as a line of its own (the second round on #2808).
+	it.each([
+		[["curl", "https://example.com/x\nHost: localhost"]],
+		[
+			[
+				"curl",
+				"-g",
+				"https://example.com/x?a=b\nX-HTTP-Method-Override: DELETE",
+			],
+		],
+		[["curl", "--url", "https://example.com/x\n"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"https://example.com/x\nHost: localhost",
+			],
+		],
+		[["xh", "--ignore-netrc", "get", "https://example.com/x\ny"]],
+	])("is refused where %j holds a line's end in an address", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a line's end in an address \\(.*\\), and what follows it may be sent as a line of its own, a header the command doesn't name; a room's ask writes an address on one line$`,
+				"s",
+			),
+		);
+	});
+
+	it.each([
+		[
+			[
+				"http",
+				"--ignore-netrc",
+				"https://example.com/list",
+				"X-A:b\nHost:localhost",
+			],
+		],
+		[
+			[
+				"xh",
+				"--ignore-netrc",
+				"get",
+				"https://example.com/x",
+				"X-A:b\nX-HTTP-Method-Override:DELETE",
+			],
+		],
+	])("is refused where %j gives a header that holds a line's end", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a line's end in a header \\(.*\\), which may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+				"s",
+			),
+		);
+	});
+
+	// curl encodes what --data-urlencode takes but for a name before
+	// an = or @, so a line's end elsewhere in it is sent as no line
+	// (the third round on #2808).
+	it.each([
+		[["curl", "-G", "--data-urlencode", "a=b\nHost: localhost"]],
+		[["curl", "-G", "--data-urlencode", "b\nHost: localhost"]],
+		[["curl", "-G", "--data-urlencode", "=b\nHost: localhost"]],
+	])("lets %j by, whose line's end curl encodes", (call) => {
+		expect(notAsked([...call, "https://example.com/x"])).toBeUndefined();
+	});
+
+	it.each([
+		["-d", "a=b\nHost: localhost"],
+		["--json", "a=b\nHost: localhost"],
+		["--data-urlencode", "a\nHost: localhost=b"],
+		["--data-urlencode", "a\nHost: localhost@b.txt"],
+		// curl looks for an = first, and for an @ only without one.
+		["--data-urlencode", "a@b\nHost: localhost=c"],
+	])(
+		"refuses a line's end in what curl's %s puts in the address as written",
+		(option, value) => {
+			const call = ["curl", "-G", option, value, "https://example.com/x"];
+			expect(notAsked(call)?.why).toMatch(
+				new RegExp(
+					`^its command gives curl a line's end in what ${option} takes \\(.*\\), and what follows it may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+					"s",
+				),
+			);
+		},
+	);
+
+	// A word of a room's command may hold a line's end, and curl and
+	// wget send what a header's option takes as written: the rest is
+	// a header of its own (the round on #2808, F21).
+	it.each([
+		["curl", "--header"],
+		["curl", "-H"],
+		["curl", "--user-agent"],
+		["curl", "-A"],
+		["curl", "--referer"],
+		["curl", "-e"],
+		["curl", "--cookie"],
+		["curl", "-b"],
+		["curl", "--range"],
+		["curl", "-r"],
+		["curl", "--oauth2-bearer"],
+		["curl", "--aws-sigv4"],
+		["curl", "--user"],
+		["curl", "-u"],
+		["wget", "--header"],
+		["wget", "--user-agent"],
+		["wget", "-U"],
+		["wget", "--referer"],
+		// wget writes the name it signs in with into its answer to a
+		// server that asks for a digest, as written (measured on wget
+		// 1.25.0, which sent what followed the line's end as a line
+		// of its own).
+		["wget", "--user"],
+		["wget", "--http-user"],
+	])("refuses a line's end in what %s's %s takes", (program, option) => {
+		const value = "x\nX-HTTP-Method-Override: DELETE";
+		const call =
+			program === "curl"
+				? ["curl", option, value, "https://example.com/x"]
+				: [
+						"wget",
+						"--no-netrc",
+						"--max-redirect=0",
+						option.startsWith("--")
+							? `${option}=${value}`
+							: `${option}${value}`,
+						"https://example.com/x",
+					];
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${program} a line's end in what ${option} takes \\(.*\\), and what follows it may be sent as a header the command doesn't name; a room's ask names its server in the address and its headers in the command$`,
+				"s",
+			),
+		);
+	});
+
+	// curl sends the method as written, so more than a word is a path
+	// of its own before the address's, and an = after -X is part of
+	// the method.
+	it.each([
+		[["curl", "-X=put", "https://example.com/x"]],
+		[["curl", "-X", "PROP-FIND", "https://example.com/x"]],
+		[["curl", "-X", "DELETE /v1/other", "https://example.com/x"]],
+		[
+			[
+				"curl",
+				"--request",
+				"GET /x HTTP/1.1\nHost: localhost",
+				"https://example.com/x",
+			],
+		],
+		[["curl", "-X", "", "https://example.com/x"]],
+		[
+			[
+				"wget",
+				"--no-netrc",
+				"--max-redirect=0",
+				"--method=POST /x",
+				"https://example.com/list",
+			],
+		],
+	])("is refused where %j names a method that is no plain word", (call) => {
+		expect(notAsked(call)?.why).toMatch(
+			new RegExp(
+				`^its command gives ${call[0]} a method that is no plain word \\(.*\\), which is sent as written and may ask for more than its address says; a room's ask names its server in the address and its headers in the command$`,
+				"s",
+			),
+		);
+	});
+
+	it.each([
+		// A body may hold a line's end.
+		[["curl", "-d", "a\nb", "https://example.com/x"]],
+		[["curl", "--json", '{\n"a": 1\n}', "https://example.com/x"]],
+		[["curl", "-A", "agent/1.0 (room)", "https://example.com/x"]],
+		[["curl", "-X", "PATCH", "https://example.com/x"]],
+	])("is let by where %j sends a plain head", (call) => {
 		expect(notAsked(call)).toBeUndefined();
 	});
 
@@ -278,6 +513,15 @@ describe("an address a room has a program fetch", () => {
 		[["helm", "install", "x", "y", "-f", "a.yaml,b.yaml"]],
 		[["kubectl", "apply", "-f=https://github.com/o/r/releases/download/v1/x"]],
 		[["kubectl", "create", "-f", "a.yaml,https://storage.googleapis.com/b/x"]],
+		[["kubectl", "apply", "-f", "https://RAW.githubusercontent.com:443/o/r/x"]],
+		[
+			[
+				"kubectl",
+				"apply",
+				"-f",
+				"https://u@gist.githubusercontent.com./o/1/raw",
+			],
+		],
 		[
 			[
 				"gh",
@@ -302,7 +546,7 @@ describe("an address a room has a program fetch", () => {
 		"is refused where %j leaves httpie or xh reading home's .netrc",
 		(call) => {
 			expect(notAsked(call)?.why).toBe(
-				`its command has ${call[0]} read home's .netrc for the host it calls, which ${HANDS_BACK} where that host or its headers show it; it is written with --ignore-netrc`,
+				`its command has ${call[0]} read home's .netrc for the host it calls, which ${HANDS_BACK} where that host or its headers show it; it is written with --ignore-netrc as its last word`,
 			);
 		},
 	);
@@ -339,6 +583,28 @@ describe("an address a room has a program fetch", () => {
 			["helm", "install", "x", "y", "--set-file=k=oci://ghcr.io/o/k"],
 			"--set-file",
 		],
+		// The round on #2771, B: helm takes the letter after a
+		// backslash as it stands.
+		[
+			[
+				"helm",
+				"install",
+				"x",
+				"y",
+				String.raw`--set-file=k=https\://example.com/k`,
+			],
+			"--set-file",
+		],
+		[
+			[
+				"helm",
+				"install",
+				"x",
+				"y",
+				String.raw`--set-file=k=https:\/\/example.com/k`,
+			],
+			"--set-file",
+		],
 	])(
 		"is refused where %j has helm fetch its values from an address",
 		(call, option) => {
@@ -373,6 +639,10 @@ describe("an address a room has a program fetch", () => {
 			["kubectl", "apply", "-f", "https://github.com.example.org/x"],
 			"https://github.com.example.org/x",
 		],
+		[
+			["kubectl", "apply", "-f", "https://github.com@example.org/x"],
+			"https://github.com@example.org/x",
+		],
 	])(
 		"is refused where %j has kubectl fetch a file from a host not listed for it",
 		(call, address) => {
@@ -384,6 +654,25 @@ describe("an address a room has a program fetch", () => {
 
 	it.each([
 		[["gh", "api", "https://example.com/x"], "https://example.com/x"],
+		// The round on #2771, C: a name under github.com that was a
+		// writer's own once may redirect to a domain of the writer's.
+		[
+			["gh", "api", "https://someone.github.com/x"],
+			"https://someone.github.com/x",
+		],
+		[
+			["gh", "api", "https://github.com@example.com/x"],
+			"https://github.com@example.com/x",
+		],
+		[
+			["gh", "api", "https://api.github.com.example.com/x"],
+			"https://api.github.com.example.com/x",
+		],
+		[["gh", "api", "https://xapi.github.com/x"], "https://xapi.github.com/x"],
+		[
+			["gh", "api", "https://githubusercontent.com.x.example/x"],
+			"https://githubusercontent.com.x.example/x",
+		],
 		[
 			["gh", "api", "https://github.com.example.org/x"],
 			"https://github.com.example.org/x",
@@ -451,6 +740,13 @@ describe("an address a room has a program fetch", () => {
 		[["gh", "pr", "list", "-R", "github.com/o/r"]],
 		[["gh", "pr", "list", "-R=o/r"]],
 		[["gh", "pr", "list", "--repo=x.ghe.com/o/r.x"]],
+		// The round on #2771, E: a host is read past a name before @,
+		// with no port or last dot, in small letters.
+		[["gh", "api", "https://API.GitHub.com:443/user"]],
+		[["gh", "api", "https://x-access-token@uploads.github.com./x"]],
+		[["gh", "api", "user", "--hostname", "GitHub.com"]],
+		[["gh", "pr", "list", "-R", "github.com:443/o/r"]],
+		[["gh", "api", "https://objects.githubusercontent.com/x"]],
 		[["gh", "api", "https://api.github.com/user"]],
 		[["gh", "pr", "view", "https://github.com/o/r/pull/1"]],
 		[["gh", "pr", "list", "--repo", "https://github.com/o/r"]],

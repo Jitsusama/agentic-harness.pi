@@ -56,6 +56,7 @@ function orchestrator(
 			on: (name: string, handler: () => unknown) => {
 				if (name === "agent_end") turnEnded.push(handler);
 			},
+			events: { on: () => () => {}, emit: () => {} },
 		} as unknown as ExtensionAPI,
 		() => ({
 			peer: { ...self, orchestrates },

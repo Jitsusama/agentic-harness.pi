@@ -40,6 +40,7 @@ import {
 	type CarriedNote,
 	keepingHolds,
 	notesOf,
+	recordOwed,
 } from "../../lib/internal/carry/notes.ts";
 import {
 	type Act,
@@ -59,7 +60,6 @@ import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { questLoadedIn } from "../../lib/internal/quest/sessions/loaded.ts";
 import { questWorkspacesRoot } from "../../lib/internal/quest/workspace/workspace-root.ts";
 import { treesHeldByNow } from "../../lib/internal/work-records.ts";
-import { logHeld } from "../../lib/memory/held-log.ts";
 import { memoryDbPath, openMemoryStore } from "../../lib/memory/index.ts";
 
 /** How long an ended run may take to wind down before the carry gives up. */
@@ -259,16 +259,18 @@ async function carryWatched(
 
 /**
  * The quest's facts in this machine's memory store that may leave it,
- * each the drop rule holds recorded by its reason.
+ * each hold the store owes the record written by its reason: those
+ * this look marked and those an earlier look's record didn't take. A
+ * carry never stops for its record, so what can't be written stays
+ * owed and whatever reading the notes threw is what goes on.
  */
 async function questNotes(quest: string): Promise<CarriedNote[]> {
 	const store = await openMemoryStore(await memoryDbPath());
-	const { judging, holds } = keepingHolds();
 	try {
-		return await notesOf(store, quest, judging);
+		return await notesOf(store, quest, keepingHolds().judging);
 	} finally {
+		await recordOwed(store, quest);
 		await store.close();
-		await logHeld(holds);
 	}
 }
 

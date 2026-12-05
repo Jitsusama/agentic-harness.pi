@@ -26,7 +26,7 @@ interface Session {
 function session(
 	idle: boolean,
 	carry: (to: string) => Promise<void> = async () => {},
-	closing: Pick<PausingHost, "closeMs"> & {
+	closing: Pick<PausingHost, "closeMs" | "carriedHandOver"> & {
 		/** What the host's close then does, given its failed and closed. */
 		readonly afterwards?: (
 			failed: (error: unknown) => void,
@@ -88,6 +88,9 @@ function session(
 				else closed?.();
 			},
 			...(closing.closeMs === undefined ? {} : { closeMs: closing.closeMs }),
+			...(closing.carriedHandOver === undefined
+				? {}
+				: { carriedHandOver: closing.carriedHandOver }),
 			carry: async (to) => {
 				did.push(`carry to ${to}`);
 				underWay = to;
@@ -654,6 +657,24 @@ describe("the person's Carry from outside the window, once carried", () => {
 		expect(one.told.at(-1)).toBe(STOPPED);
 	});
 
+	it("hands its window to the session where it went before it closes", async () => {
+		const handed: string[] = [];
+		const one = session(true, async () => {}, {
+			carriedHandOver: (to) => ({
+				tell: () => {
+					handed.push(`tell ${to}`);
+					return undefined;
+				},
+				untell: () => handed.push("untell"),
+				quiet: () => handed.push("quiet"),
+			}),
+		});
+		await one.pausing.carry("penelope");
+
+		expect(handed).toEqual(["tell penelope", "quiet"]);
+		expect(one.did.at(-1), "and then it closes").toBe("close");
+	});
+
 	it("counts a close that hangs past its deadline as failed", async () => {
 		const one = session(true, async () => {}, {
 			afterwards: () => undefined,
@@ -690,6 +711,37 @@ describe("the person's Carry from outside the window, once carried", () => {
 		const after = "Carried to penelope, and it closed here after all.";
 		expect(one.told.filter((line) => line === after)).toHaveLength(1);
 		expect(one.journal.at(-1)).toBe(after);
+	});
+
+	it("hands its window over again for a close that lands past its deadline", async () => {
+		const handed: string[] = [];
+		let land: (() => void) | undefined;
+		const one = session(true, async () => {}, {
+			afterwards: (_failed, closed) => {
+				land = closed;
+			},
+			closeMs: 20,
+			carriedHandOver: () => ({
+				tell: () => {
+					handed.push("tell");
+					return undefined;
+				},
+				untell: () => handed.push("untell"),
+				quiet: () => handed.push("quiet"),
+			}),
+		});
+		await one.pausing.carry("penelope");
+		await vi.waitFor(() => expect(handed).toContain("untell"));
+
+		land?.();
+
+		expect(handed, "told, taken back at the deadline, told again").toEqual([
+			"tell",
+			"quiet",
+			"untell",
+			"tell",
+			"quiet",
+		]);
 	});
 
 	it("never counts a close that landed as failed, once its deadline has passed", async () => {

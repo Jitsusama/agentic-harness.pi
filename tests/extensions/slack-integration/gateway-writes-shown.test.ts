@@ -46,6 +46,18 @@ beforeEach(() => vi.mocked(confirmGatewayWrite).mockClear());
 
 const POST = { channel: "C-all", text: "hi" };
 
+it("asks here on the gateway's own road where one reading of a write is by pi's MCP name", async () => {
+	const names = {
+		tool_name: "slack_post_message",
+		name: "mcp__tool_gateway__slack_post_message",
+	};
+	const input = { ...names, arguments: { ...names, ...POST } };
+
+	expect(await shown(input, "tool_gateway_run_tool")).toEqual([
+		["slack_post_message", { ...names, ...POST }],
+	]);
+});
+
 describe("what a gateway Slack write on pi's MCP road shows", () => {
 	it.each([
 		["tool_name", "a record", POST],

@@ -90,9 +90,12 @@ ping-pong over the mesh. One is told to ping the other's address; the
 other is handed the question, which starts its turn, and answers pong.
 
 steer.test.ts is E2: a mycelium node of the sealed realm sees both
-conversations idle, a steer it delivers reaches the one it names and no
-other, and once that one is closed the node no longer holds it while
-the other stays idle. A hosted conversation forgets its presence as it
+conversations idle, a steer it delivers from a named asker reaches the
+one it names and no other, the person's own steer does the same where
+the node takes it and leaves nothing where the node refuses it as an
+agent's (as it must on a cloud room, where every run is one), and once
+that conversation is closed the node no longer holds it while the other
+stays idle. A hosted conversation forgets its presence as it
 closes, since its host lives on (the keying design's 2.5).
 
 budgets.test.ts is E3: two conversations in one host, each opened on

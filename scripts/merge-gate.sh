@@ -21,11 +21,27 @@
 # the merge would make, and each of its lists may only shrink against
 # main's, so a head can't loosen a rule or raise its own list to pass, and
 # a line main took off since the branch was cut stays off. Then it hands
-# the commit to lent-check-gate.sh beside it, which asks for a lent
-# builder's type check, knip, changed tests and load check at that
-# commit, and that to host-gate.sh, which asks for a whole test:host run
-# of anything pi hosts run. A refusal says what clears it.
+# the commit to lent-check-gate.sh beside it, which runs the type check,
+# knip, changed tests and load check at that commit, and that to
+# host-gate.sh, which runs the whole of test:host for anything pi hosts
+# run. A refusal says what clears it.
+#
+# All of that runs on a cloud room. On any other machine, optimus and a
+# Mac among them, it judges nothing itself: gate-there.sh has a room run
+# main's copy of this gate on the commit and its answer is the gate's,
+# so no machine a person works at checks, builds or borrows a builder
+# for a merge.
 set -euo pipefail
+
+sha=${1:?Name the commit to merge: merge-gate.sh SHA}
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Before anything this machine's bash or checkout is asked for, since a
+# room's are what judge it.
+# shellcheck source=gate-room.sh
+source "$here/gate-room.sh"
+if ! gate_on_room; then
+  exec bash "$here/gate-there.sh" "$sha"
+fi
 
 # The changed files are read whole with mapfile -d, which came in bash 4.4;
 # macOS's own bash is 3.2, and there it would fail on the first list.
@@ -35,8 +51,6 @@ if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); 
   exit 1
 fi
 
-sha=${1:?Name the commit to merge: merge-gate.sh SHA}
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=gate-objects.sh
 source "$here/gate-objects.sh"
 biome="$PWD/node_modules/.bin/biome"

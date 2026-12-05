@@ -3,6 +3,7 @@
  * is still what the writer's look read.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
@@ -15,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ATTACHMENT_LIMITS } from "../../../../lib/core/internal/quest/record.ts";
 import {
 	LeftUnread,
 	writeIfUnchanged,
@@ -63,6 +65,59 @@ describe("a write that goes ahead only where the file is as it was read", () => 
 		expect(readFileSync(path, "utf8")).toBe("mine");
 	});
 
+	// The round on #2763, F3: what a writer that leaves an unopened file
+	// does where the file can be opened was pinned for the other writer
+	// alone.
+	describe("for a writer that leaves a file it can't open", () => {
+		it("writes where nothing is there and where the file is what was read", () => {
+			expect(
+				writeIfUnchanged(path, undefined, "one", "left"),
+				"nothing there",
+			).toBe(true);
+			expect(
+				writeIfUnchanged(path, "one", "two", "left"),
+				"as it was read",
+			).toBe(true);
+			expect(readFileSync(path, "utf8")).toBe("two");
+		});
+
+		it("writes nothing where the file is no longer what was read", () => {
+			writeFileSync(path, "theirs");
+
+			expect(
+				writeIfUnchanged(path, undefined, "mine", "left"),
+				"one appeared",
+			).toBe(false);
+			expect(
+				writeIfUnchanged(path, "older", "mine", "left"),
+				"one changed",
+			).toBe(false);
+			expect(readFileSync(path, "utf8")).toBe("theirs");
+		});
+
+		it("puts a file in the place of a pipe, waiting on no writer of it", () => {
+			execFileSync("mkfifo", [path]);
+
+			expect(
+				writeIfUnchanged(path, undefined, "mine", "left"),
+				"it wrote",
+			).toBe(true);
+
+			expect(readFileSync(path, "utf8")).toBe("mine");
+		});
+
+		it("puts a file in the place of one past the size an attachment may be", () => {
+			writeFileSync(path, "x".repeat(ATTACHMENT_LIMITS.textBytes + 1));
+
+			expect(
+				writeIfUnchanged(path, undefined, "mine", "left"),
+				"it wrote",
+			).toBe(true);
+
+			expect(readFileSync(path, "utf8")).toBe("mine");
+		});
+	});
+
 	// Root opens whatever a file's mode says, so the refusal these need
 	// can't be had as root; the builders and CI run them as a user.
 	describe.skipIf(process.getuid?.() === 0)(
@@ -90,6 +145,21 @@ describe("a write that goes ahead only where the file is as it was read", () => 
 				);
 
 				expect(held()).toBe("rows");
+			});
+
+			it("says why with the failure it met, so a caller can tell it from a record it may not write", () => {
+				let thrown: unknown;
+				try {
+					writeIfUnchanged(path, undefined, "mine", "left");
+				} catch (error) {
+					thrown = error;
+				}
+
+				expect(thrown).toBeInstanceOf(LeftUnread);
+				expect(thrown).toMatchObject({
+					message: "it can't be read (EACCES)",
+					cause: { code: "EACCES" },
+				});
 			});
 
 			it("writes over it for a writer that makes its file anew each time", () => {

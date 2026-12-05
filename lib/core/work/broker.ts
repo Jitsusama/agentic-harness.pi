@@ -219,6 +219,13 @@ export interface TreeBroker {
 	 */
 	heldHere(trees: readonly HeldTree[]): Promise<ReadonlySet<string>>;
 	/**
+	 * Hold, undated, each of those trees whose record already names this
+	 * session, and answer their paths: what a listing asks of its own, in
+	 * one reading of the records. The rest, a record that lacks this
+	 * session or is being removed, `used` holds one at a time.
+	 */
+	heldAlready(trees: readonly HeldTree[]): Promise<ReadonlySet<string>>;
+	/**
 	 * Date a use of a tree this session is sent to without asking for
 	 * it, as attaching a change that names a held snapshot does, and hold
 	 * it as asking would. A sweep takes a snapshot left unused four hours
@@ -680,6 +687,19 @@ export function createTreeBroker(
 					.map((tree) => tree.path)
 					.filter((path) => mine.has(path) || named.has(path)),
 			);
+		},
+
+		async heldAlready(asked) {
+			if (memory === undefined) return new Set();
+			const named = await memory.namingUs(asked);
+			// Once a path: a tree filed under two keys is one tree to release.
+			const mine = new Set(trees.map((tree) => tree.path));
+			for (const tree of asked) {
+				if (!named.has(tree.path) || mine.has(tree.path)) continue;
+				mine.add(tree.path);
+				trees.push(tree);
+			}
+			return named;
 		},
 
 		async used(held, how) {

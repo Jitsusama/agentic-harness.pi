@@ -62,7 +62,6 @@ import { askAudit, askCritique, askJudge } from "./ask-weigh.ts";
 import { person } from "./heard.ts";
 import {
 	type Answer,
-	boundAgain,
 	boundFor,
 	messageOf,
 	refuse,
@@ -105,8 +104,8 @@ export async function runAsk(
 	ctx: ExtensionContext,
 ): Promise<Answer> {
 	const action = params.action ?? "runs";
-	// A round waits for its start for up to two hours, through reloads
-	// that leave this call's own bus refusing everything said on it.
+	// A round runs through reloads that leave this call's own bus
+	// refusing everything said on it.
 	const bus = liveBus(pi.events);
 	// A round runs for minutes, deaf to the person and the mesh while
 	// it holds the turn, so one still going after a minute moves to a
@@ -133,18 +132,18 @@ export async function runAsk(
 	// every board this call opens comes down as its answer is handed
 	// back, including the answer to a round that threw.
 	function answerAsk(signal: AbortSignal): Promise<Answer> {
-		// A council or a background round takes its place in the start
-		// line at its ask, and one that fails before it opens is kept
-		// there marked failed (ask-place.ts).
+		// A council or a background round takes its place in the record
+		// of starts at its ask, and one that fails before it opens is
+		// kept there marked failed (ask-place.ts).
 		const placing = action === "council" || action === "start";
 		const owed = owedOf(params);
 		let round = roundOf(askedChange(params), owed);
-		// Whether the round went to take its place: one that found the line
+		// Whether the round went to take its place: one that found the record
 		// too busy to take one may yet open, so nothing marks it failed,
 		// since nothing could tell its start from another's.
 		let askedForPlace = false;
 		// A round stopped on purpose is no failed start: its place leaves
-		// the line and nobody is told, wherever the stop lands.
+		// the record and nobody is told, wherever the stop lands.
 		const ended = async (said: string): Promise<void> => {
 			if (signal.aborted) return leaveAskPlace(round);
 			if (askedForPlace && round.held === undefined) return;
@@ -171,27 +170,17 @@ export async function runAsk(
 					);
 				}
 
-				const rebind = () => boundAgain(pi, bound);
 				if (placing) {
 					askedForPlace = true;
 					round = await takeAskPlace(roundOf(change.label, owed));
 					const seat = {
 						...(await seatFor(ctx, params, change, signal)),
-						line: placeForWait(round, bus, (held) => {
-							round = { ...round, held };
-						}),
+						line: placeForWait(round, bus),
 					};
 					const answer =
 						action === "council"
-							? await askCouncil(
-									bound,
-									change,
-									params,
-									seat,
-									watch("council"),
-									rebind,
-								)
-							: await startRound(bus, bound, change, params, seat, rebind);
+							? await askCouncil(bound, change, params, seat, watch("council"))
+							: await startRound(bus, bound, change, params, seat);
 					const refused = refusalOf(answer);
 					if (refused !== undefined) await ended(refused);
 					return answer;
@@ -235,8 +224,8 @@ export async function runAsk(
 }
 
 /**
- * What has been asked about this change so far, and where any round
- * still waiting for its start stands in the machine's line.
+ * What has been asked about this change so far, and each start of a
+ * round on it that failed before it opened.
  */
 async function reportRuns(change: ChangeRef): Promise<Answer> {
 	const runs = await createRunStore(runDir()).list(change);

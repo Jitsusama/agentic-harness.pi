@@ -1,9 +1,9 @@
 /**
- * A council whose reviewers run on a room waits on none of this
- * machine's bars: its reviewers load and think there, so this machine's
- * memory and CPU say nothing of whether they can start. It still takes
- * its place in the line, ahead of the rounds those bars hold, and keeps
- * the spacing. The round's own wiring can't be driven without a room,
+ * A council whose reviewers run on a room starts when it is asked, as
+ * every round does, and its start is kept in this machine's record of
+ * starts. Its reviewers load and think there, so this machine's memory
+ * and CPU say nothing of them. The round's own wiring can't be driven
+ * without a room,
  * so where the room is read is checked from the round's source, as
  * refuses-a-prompt-too-large.test.ts reads it.
  */
@@ -25,7 +25,7 @@ import {
 } from "../../../../extensions/review-integration/tools/ask-round.ts";
 import { askFunctions } from "./ask-source.ts";
 
-/** Long enough past the last start that no spacing holds a round. */
+/** How long ago the line's last start and its old tickets were asked. */
 const LONG_AGO_MS = 2 * 60 * 60_000;
 /** How long a round may look before the test calls it held, under the test's own limit. */
 const HELD_AFTER_MS = 3000;
@@ -55,7 +55,7 @@ const linePath = () => join(dirname(councilStartsPath()), "line.json");
 
 /**
  * A line whose last start was long ago, with rounds of a live process
- * waiting ahead, as rounds held by this machine's memory wait.
+ * in it, as rounds an older install holds on this machine's memory are.
  */
 function heldLine(ids: readonly string[]): void {
 	const now = Date.now();
@@ -81,7 +81,7 @@ function heldLine(ids: readonly string[]): void {
 }
 
 describe("a council whose reviewers run on a room", () => {
-	it("starts past rounds this machine's bars hold, which keep their places", async () => {
+	it("starts past rounds an older install holds on this machine, whose tickets stay", async () => {
 		heldLine(["memory", "cpu"]);
 
 		const start = await awaitRosterStart(
@@ -102,15 +102,20 @@ describe("a council whose reviewers run on a room", () => {
 		await start.release?.();
 	});
 
-	it("reads its room again after the wait, and waits on this machine's bars when it's gone", () => {
+	it("weighs its room once, before the one start it takes", () => {
 		const body = askFunctions().get("councilRound") ?? "";
+		const weighed = body.indexOf("await roomFor(");
 		const started = body.indexOf("await awaitRosterStart(");
-		const again = body.indexOf("await roomNow()", started);
-		const local = body.indexOf("await awaitRosterStart(", again);
 
-		expect(started, "councilRound takes a start").toBeGreaterThan(-1);
-		expect(again, "and reads the room after it").toBeGreaterThan(started);
-		expect(local, "then waits again on the bars here").toBeGreaterThan(again);
+		expect(weighed, "councilRound weighs a room").toBeGreaterThan(-1);
+		expect(started, "and takes its start after it").toBeGreaterThan(weighed);
+		expect(
+			body.split("await awaitRosterStart(").length - 1,
+			"one start, since none is given back for a room that went",
+		).toBe(1);
+		expect(body.slice(started)).toMatch(
+			/room === undefined \? undefined : ROOM_ROUND/,
+		);
 	});
 
 	it("is the room both council rounds start their reviewers on", () => {

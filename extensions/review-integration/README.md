@@ -387,118 +387,60 @@ default, is refused with the count and how to raise it.
 A machine that should run no rounds of its own says so in
 `notHere` under `ask`, as words naming where rounds run. A council,
 stack round or critique asked there whose reviewers would run on that
-machine is stopped at once with those words, and joins no line. One
-sent to a room still waits its place. Optimus's line held 21 rounds for
-hours on 2 December behind bars that never cleared, while the Mac had
-room for them all.
+machine is stopped at once with those words. One sent to a room
+starts.
 
-Rounds on one machine start in the order they were asked, each as
-soon as the machine has room for it. On Linux that is while the
-kernel's memory `full avg60` is under 5, `MemAvailable` is at least
-16 GiB (half of all memory on a machine with less than 32 GiB) and
-CPU `some avg60` is under 20 on the agents' slice and under 2 on
-Joel's app and session slices, read from `/proc/pressure`,
-`/proc/meminfo` and each slice's `cpu.pressure`
-(`lib/internal/machine/room.ts`). The jobs slice stalls on itself by
-design, so it holds nothing; where a slice can't be read, the
-machine's CPU `some avg60` must be under 40, and the hold says so.
-The `MemAvailable` floor is judged after 4 GiB is kept back for each
-round still young, as a Mac's reading is below, since its reviewers
-may not have loaded yet; each start is claimed for its round the same
-way, and the hold names the young rounds. Linux sets no cap on rounds
-at once. They start at most two a minute, so a long line drains no faster than those
-minute-long averages can show what the rounds before took. While
-the machine is quiet, well inside every bar (memory `full avg60`
-under 2, CPU `some avg60` under 25 and at least 20 GiB
-available), a round starts one look, fifteen seconds, after the
-last, and the live `MemAvailable` stops a burst the averages are
-slow to show (27 November). A figure Linux doesn't keep holds
-nothing back. The CPU bar came on 26 November, when optimus sat
-over 40 for an hour with 24 councils running, since only memory
-was read. A Mac keeps none of those
-figures, so it reads the rule the machine queue reads there
-(`lib/core/review/ask/mac-room.ts`): it is short at the kernel's warning pressure, after a swap-out within
-the last minute, or with under 35% of its memory available. It reads
-only `/usr/sbin/sysctl` and `/usr/bin/vm_stat`, each apart and
-without blocking, and waits for a reading a minute old, from the
-swap history every session shares in the queue's lock folder. A
-program that takes past 5 seconds reads as short, as a Mac swapping
-hard makes it. A Mac starts one round at a time unless
-`roundsAtOnce` under `mac` sets more (a whole number; anything
-else reads as one): while that many rounds' reviewers are running
-or starting there, by the leases its rounds' folders keep, the next
-waits for one to end, saying how long each has run. Below that number
-with a round running, a further round starts only while
-`kern.memorystatus_level` reads at least 60% free once 4 GB's share
-of the Mac is kept back for each round under 3 minutes in, whose
-reviewers may not have loaded or show in the reading yet, unless
-two or more of its reviewers have been asked (a council of one
-model asks its lead alone first, the rest once it first responds;
-one of several models asks the others beside the lead, so it may
-read loaded sooner) and each of its running
-reviewers' processes has run a minute, as its lease says, by when it
-has loaded; the wait
-says which of the count, a round too young or too little free held
-it. A start claims its round under the transcripts' `starting` as
-it takes it, and the claim counts as a young round until its own
-round's folder comes, since a round builds its tree and writes its
-ledger before its first reviewer leaves a folder: the round names its
-run in the claim before it asks its first reviewer, and only that
-run's folder answers it. A claim whose process is gone, that says it
-was taken more than 5 seconds ahead of the look, or with no folder 5
-minutes on, counts no more, and a round that gives its start back
-drops its claim. A claim that can't be written gives the start back,
-and the round ends saying why. A round past two
-hours holds no start, however its supervisors stand, since the
-longest reviewer wall here is 90 minutes and a wedged supervisor
-would otherwise hold every round behind it. A retry's reviewer counts while it runs, and so does a
-reviewer whose model runs elsewhere, since its supervisor runs here.
-It also starts its rounds at least half a minute apart, which a
-`startSpacingMinutes` may widen but never narrow, or one look,
-fifteen seconds, apart while it is quiet: every round running there
-has settled, and its free reading leaves room for one more round's
-share above 60%. The claims and the share kept back let the next
-start count and make room for every round started before it, so
-that reading, not a fixed minute, keeps starts from piling into one
-moment of reviewers loading; a fixed minute held 755 of 773 starts
-on 30 November for a minute or more while the Mac had room. One reading, or one failure to
-read, serves a session's rounds for 20 seconds, and a program that
-sits out its timeout is killed. A short reading holds a round for as long as it lasts, as on
-Linux. A wait with no verdict, for a figure it can't read or a
-baseline not yet a minute old, lasts at most 10 minutes of looks for
-the session's rounds, under the 15 the velocity cell allows. After
-that the next round to start starts and says why, and the next round
-waits its own 10 minutes. The wait starts over after a minute with
-no round looking, as while each waits behind a running round. On 25 November a Mac swapped hard while rounds still
-started on it, and Joel's window froze; on 26 November two rounds
-ran on it at once.
-The 4 GB and the 60% are a Mac's defaults, set when the work Mac
-had swapped: `youngRoundGB` under `mac` sets the GiB kept back for
-each round under 3 minutes in (1 to 64) and `freeFloorPercent` the
-free share another round starts on (0 to 100), read at each look as
-`roundsAtOnce` is. A share or floor out of bounds keeps the last
-good read this session made, and a config that can't be read keeps
-all three, `roundsAtOnce` too. A key left out or misspelt, or a `mac`
-that isn't an object, reads as the default. So a mistyped value never
-loosens a limit a running session already read tighter, while a
-misspelt key, or a session that starts after the mistake, reads the
-default. A floor of 0 still keeps each young round's share back. On
-1 December the Mac read 83% free with no swap at 16 rounds while
-its starts still came in bursts.
-Rounds with the same first ask, as two sessions' rounds on one
-change always have, take their turns by ticket id, so every look
-agrees which is ahead. A
-round that waited says how long, behind whom, and what the machine
-was short of. On 24 November a round waited half an hour behind ten
-others under the fixed three-minute gap this replaced, on a machine
-with room for all of them. `startSpacingMinutes` under `ask` sets a
-gap between starts for a machine that wants one, held between half
-a minute and thirty minutes, and while it is set the quiet pace is
-not taken, since a gap set by hand may be for what pressure can't
-show, such as a provider's limit. Each waiting round reads it again
-at each look, keeping the last good value while the config can't be
-read. Below half a minute two rounds could start before a round that
-lost track of the start it took looked again.
+A round starts when it is asked. It waits on no other round, no gap
+between starts and no reading of the machine, so rounds run side by
+side. Until 4 December 2026 each round took a place in a line and
+started once it was first, a gap had passed and the machine read no
+memory or CPU short. That held rounds on machines with room for them:
+755 of 773 starts waited a minute or more on 30 November, and on
+4 December a round waited five minutes on a Mac's memory while Joel
+watched. He ruled the waiting out that day. A machine that can't
+carry its rounds sends their reviewers to a room (`room` under
+`review`), and `notHere` turns rounds away from it outright.
+
+A round whose reviewers run here still reads the machine once as it
+starts, and its answer says what read short, so a machine that slowed
+can be told why. On Linux that is the kernel's memory `full avg60` at
+5 or more, `MemAvailable` under 16 GiB (half of all memory on a
+machine with less than 32 GiB), or CPU `some avg60` at 20 or more on
+the agents' slice or 2 or more on Joel's app and session slices, read
+from `/proc/pressure`, `/proc/meminfo` and each slice's
+`cpu.pressure` (`lib/internal/machine/room.ts`). Where a slice
+can't be read, the machine's CPU `some avg60` reads short at 40. The
+`MemAvailable` floor is read after 4 GiB is kept back for each round
+still young, since its reviewers may not have loaded yet: a start
+claims its round under the transcripts' `starting` as it takes it,
+and the claim counts as a young round until its own round's folder
+comes. A claim whose process is gone, that says it was taken more than
+5 seconds ahead of the look, or with no folder 5 minutes on, counts no
+more, and a round that gives its start back drops its claim. A Mac
+keeps none of those figures, so it reads the rule the machine queue
+reads there (`lib/core/review/ask/mac-room.ts`): short at the
+kernel's warning pressure, after a swap-out within the last minute, or
+with under 35% of its memory available. It reads only
+`/usr/sbin/sysctl` and `/usr/bin/vm_stat`, each apart and without
+blocking. A reading that fails says nothing, and holds nothing.
+
+Four settings no longer do anything, and may be taken out of a
+config: `startSpacingMinutes` under `ask`, and `roundsAtOnce`,
+`youngRoundGB` and `freeFloorPercent` under `mac`. So does a mark
+in the `urgent` file beside the record of starts.
+
+A round that was already waiting when this install came keeps the
+rule it loaded, and reads those settings still: it spaces itself from
+the newest start, and every round started here moves that on, so it
+waits longer rather than shorter. Ask it again from a session that has
+loaded this install, which replaces the waiting ask, and take the
+settings out only once no session runs the older one.
+
+The record of starts (`line.json` beside the council-starts state)
+keeps what a round still needs of it: its place from the moment it is
+asked, so a round that fails before it opens stays there as failed
+with why, and whom its start is owed to, who is told once if it fails
+or comes past its promised time.
 
 Persona charters are read from your persona directory first and
 then from `personas/` here, which ships seven: the four above,

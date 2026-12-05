@@ -215,6 +215,7 @@ function heldReason(id: number, guard: string, title: string): string {
 		`Held as #${id} (${titleSaid(title)}): the user is away, and the ${guard} guard needs them to approve this. Nothing was sent.`,
 		"Carry on with work that does not depend on it, and do not try another way round the gate.",
 		"When they are back they will see it listed; if it is still wanted then, make the call again and they will be asked.",
+		`If it stops being wanted, take it back with the away tool (withdraw: ${id}), so it waits on them no longer.`,
 		...(onRoom() ? [ROOM_HELD] : []),
 	].join(" ");
 }

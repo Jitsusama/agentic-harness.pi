@@ -82,6 +82,15 @@ describe("the slice a pi sits in", () => {
 	it("is none outside a user manager", () => {
 		expect(sliceOf("0::/system.slice/sshd.service\n")).toBeUndefined();
 	});
+
+	// A cloud room's pi: started by another account's manager.
+	it("is none below another account's manager, which this one can't ask", () => {
+		const lane = `${MANAGER}/agents.slice/mycelium-pi-a12c6bf8.scope\n`;
+
+		expect(sliceOf(lane, 1001), "the worker, under 1000's").toBeUndefined();
+		expect(sliceOf(lane, 1000), "the account it serves").toBe("agents.slice");
+		expect(sliceOf(lane), "an account nobody said").toBe("agents.slice");
+	});
 });
 
 describe("how a language server starts", () => {
@@ -121,6 +130,7 @@ describe("how a language server starts", () => {
 		["off Linux", { platform: "darwin" }],
 		["without a cgroup to read", { cgroup: undefined }],
 		["in no slice", { cgroup: `${MANAGER}/init.scope\n` }],
+		["below another account's user manager, as on a cloud room", { uid: 1001 }],
 		["without systemd-run in the system's profile", { find: () => undefined }],
 		["without a runtime folder", { env: {} }],
 		["where no user manager answers", { exists: () => false }],
@@ -147,15 +157,17 @@ const here = await scopeSettingHere({
 /**
  * Whether systemd should make this machine's scopes: Linux, the user's
  * bus, systemd-run in the system's profile and a slice above this
- * process. Read apart from the code under test, so a broken probe
- * fails these cases rather than skipping them.
+ * process under this account's own manager. Read apart from the probe
+ * under test, so a broken probe fails these cases rather than skipping
+ * them.
  */
 const scoped =
 	process.platform === "linux" &&
 	runtime !== undefined &&
 	existsSync(join(runtime, "bus")) &&
 	systemdRunKnowsExpansion() &&
-	sliceOf(readFileSync("/proc/self/cgroup", "utf8")) !== undefined;
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8"), process.getuid?.()) !==
+		undefined;
 
 /**
  * Whether the system's systemd-run takes --expand-environment, which
@@ -218,6 +230,24 @@ function watchingSystemdRuns() {
 		},
 	};
 }
+
+/**
+ * Whether this process was started by another account's user manager,
+ * as a cloud room's pi is: in a slice, and not one of its own account's.
+ */
+const lent =
+	process.platform === "linux" &&
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8")) !== undefined &&
+	sliceOf(readFileSync("/proc/self/cgroup", "utf8"), process.getuid?.()) ===
+		undefined;
+
+describe.skipIf(!lent)("below another account's user manager", () => {
+	it("tries no scope, and starts a server directly where it is", () => {
+		expect(here.unmade, "no scope was tried, so none failed").toBeUndefined();
+		expect(here.forget, "nothing tried to forget").toBeUndefined();
+		expect(serverStart(["true"], here)).toEqual({ command: "true", args: [] });
+	});
+});
 
 describe.skipIf(!scoped)("the first scope tried", () => {
 	it("says why it failed where a bus seems to be but no user manager answers", async () => {

@@ -179,7 +179,11 @@ const GH: Options = {
 	shortBy: { label: { bare: "f", valued: "dc" } },
 	fetchesWords: true,
 	speaksTo: { "--hostname": "host", "--repo": "repo", "-R": "repo" },
-	hosts: of("github.com *.github.com *.githubusercontent.com *.ghe.com"),
+	// Each of GitHub's names gh needs, not every name under github.com:
+	// one a writer was given there once may still redirect to a
+	// domain of the writer's own (the round on #2771, C).
+	hosts: of(`github.com api.github.com uploads.github.com gist.github.com
+		codeload.github.com *.githubusercontent.com *.ghe.com`),
 };
 
 /**
@@ -419,6 +423,8 @@ export interface Call {
 	/** The words that are no option and no option's value, in order. */
 	readonly words: readonly string[];
 	readonly given: readonly Given[];
+	/** How many of `words`, its last, stood past the `--` that ended its options. */
+	readonly past: number;
 }
 
 /** Why a call's words don't read by its program's options. */
@@ -445,9 +451,11 @@ export function readCall(
 ): Call | Unread {
 	const own: string[] = [];
 	const given: Given[] = [];
+	let past = 0;
 	for (let at = 0; at < words.length; at += 1) {
 		const word = words[at] ?? "";
 		if (word === "--") {
+			past = words.length - at - 1;
 			own.push(...words.slice(at + 1));
 			break;
 		}
@@ -513,7 +521,7 @@ export function readCall(
 			break;
 		}
 	}
-	return { words: own, given };
+	return { words: own, given, past };
 }
 
 /** The most of a word of the room's that a refusal says back. */

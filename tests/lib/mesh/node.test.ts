@@ -200,6 +200,25 @@ describe("asking the node who is on which machine", () => {
 		]);
 	});
 
+	it("hears the words that join a held session, only as a list of words", () => {
+		const attach = ["gcp-provider", "run", "room", "--", "mycelium", "attach"];
+		const heard = nodeSessionsFrom(
+			sessions(
+				{ id: "carried", machine: "room", state: "idle", attach },
+				{ id: "said", machine: "room", state: "idle", attach: "ssh room" },
+				{ id: "mixed", machine: "room", state: "idle", attach: ["ssh", 4] },
+				{ id: "empty", machine: "room", state: "idle", attach: [] },
+			),
+		);
+
+		expect(heard?.map((one) => [one.id, one.attach])).toEqual([
+			["carried", attach],
+			["said", undefined],
+			["mixed", undefined],
+			["empty", undefined],
+		]);
+	});
+
 	it("hears nothing where no node serves or none answers in time", async () => {
 		const socket = await serving(() => undefined);
 
@@ -413,6 +432,25 @@ describe("asking the node to start a session held", () => {
 		const answer = startedFrom('{"Err":"no seat is free"}');
 		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
 		expect(answer).not.toHaveProperty("unreached");
+	});
+
+	// On 4 December a room's start was answered so twice, each read as
+	// nothing started and asked again, and four pis ran.
+	it.each([
+		"the link to v2s-gcp-provider-pur3w9-1796385722 dropped before it answered",
+		"v2s-gcp-provider-pur3w9-1796385722 didn't answer within 900s",
+	])("takes a start sent on and unanswered as one that may land: %s", (why) => {
+		const answer = startedFrom(JSON.stringify({ Err: why }));
+		expect(answer).toEqual({ ok: false, reason: why, mayLand: true });
+	});
+
+	// A link that dropped before the ask went was never asked.
+	it("takes a link that dropped before the ask went as nothing started", () => {
+		const answer = startedFrom(
+			'{"Err":"the link to equilibrius has just dropped"}',
+		);
+		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
+		expect(answer).not.toHaveProperty("mayLand");
 	});
 
 	// A newer node's answer may say it started in words this one can't

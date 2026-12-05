@@ -72,12 +72,10 @@ import {
 import { access } from "node:fs/promises";
 import { basename } from "node:path";
 import type { Readable, Writable } from "node:stream";
-import {
-	type BashOperations,
-	getShellConfig,
-} from "@earendil-works/pi-coding-agent";
+import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../core/session/host.ts";
 import { systemProgram } from "../sandbox/system-program.ts";
+import { shellHere } from "./shell-here.ts";
 import { registerSpawner, type Spawned, startOf } from "./spawner-register.ts";
 import {
 	type ScopeSetting,
@@ -414,7 +412,7 @@ export function spawnedBy(
 		exec: async (command, cwd, settings) => {
 			if (swept) await swept;
 			try {
-				shell ??= getShellConfig(options.shellPath);
+				shell ??= shellHere(options.shellPath);
 			} catch {
 				// pi's own spawn says why the shell can't be found.
 				return fallback.exec(command, cwd, settings);
