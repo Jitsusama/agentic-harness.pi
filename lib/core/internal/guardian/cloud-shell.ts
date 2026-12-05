@@ -99,7 +99,12 @@ interface Reading {
 	parted?: boolean;
 	/** Whether it reads as main did ({@link shellAsMain}). */
 	readonly asMain?: boolean;
+	/** How much it read below a name bash may read otherwise. */
+	below?: number;
 }
+
+/** How much is read so before no more than a body whole is. */
+const MOST_BELOW = 250_000;
 
 /** A reading that has met nothing yet. */
 const UNREAD = { quotes: true, torn: false, guessed: false, again: false };
@@ -200,6 +205,7 @@ export function shellCommands(
 	budget?: ReadBudget,
 	reading: Reading = { ...UNREAD },
 	past: Past = nonePast(),
+	starts?: Set<number>,
 ): ShellCommand[] {
 	if (depth > DEEPEST) return [];
 	// A text read from this depth before is said as it was read then.
@@ -208,6 +214,7 @@ export function shellCommands(
 	reading.again ||= before !== undefined;
 	if (before) return before;
 	const reader = new Reader(script, depth, budget, reading, past);
+	reader.starts = starts;
 	reader.read();
 	const found: ShellCommand[] = [];
 	for (const command of reader.commands) {
@@ -260,6 +267,8 @@ class Reader {
 	private readonly group = new Group();
 	/** Where the script stands, and how far the readings beside got. */
 	private readonly past: Past;
+	/** Where to say each line it came to between two commands. */
+	starts: Set<number> | undefined;
 
 	constructor(
 		script: string,
@@ -381,9 +390,13 @@ class Reader {
 	}
 
 	/** A part read as a script of its own; `past` where it is cut whole. */
-	private inner(code: string, past = apart(this.past, code)): void {
+	private inner(
+		code: string,
+		past = apart(this.past, code),
+		starts?: Set<number>,
+	): void {
 		const { depth, budget, reading } = this;
-		this.put(shellCommands(code, depth + 1, budget, reading, past));
+		this.put(shellCommands(code, depth + 1, budget, reading, past, starts));
 	}
 
 	/**
@@ -633,6 +646,7 @@ class Reader {
 		this.heredocBodies(piped);
 		this.heredocs = [];
 		this.lineStart = this.commands.length;
+		this.starts?.add(this.at);
 	}
 
 	/**
@@ -694,21 +708,38 @@ class Reader {
 		if (joined) this.reading.parted = true;
 		this.at = end;
 		const body = lines.join("\n");
-		// Under a name bash may read otherwise, a line may stand past
-		// the body's end, so each is read as a command too.
 		const shell = piped || feedsAShell(heredoc.owner);
-		const script = shell || heredoc.unsure === true;
 		const from = this.commands.length;
 		// As a script, both as written and as the fed shell gets it, a
 		// backslash taken off what it keeps.
-		if (script) this.inner(body);
+		if (heredoc.unsure) this.below(body);
+		else if (shell) this.inner(body);
 		if (heredoc.asWritten) return [];
 		const fed = body.replace(/\\([\\$`])/g, "$1");
-		if (script && fed !== body) this.inner(fed);
+		if (shell && fed !== body) this.inner(fed);
 		if (this.past.alone) return [];
 		const past = apart(this.past, body);
 		const wrote = () => this.substitutions(body, past);
 		return this.beside(from, wrote, past.kept?.wrote);
+	}
+
+	/**
+	 * Reads what stands below a name bash may read otherwise: bash
+	 * ends the body at a line not known here and reads on from the
+	 * next as commands, so it is read from each line that no reading
+	 * of it before came to between two commands, the first with it.
+	 * Past {@link MOST_BELOW} only the whole is read.
+	 */
+	private below(body: string): void {
+		const starts = new Set<number>();
+		for (let at = 0; at >= 0; at = body.indexOf("\n", at) + 1 || -1) {
+			const read = (this.reading.below ?? 0) + body.length - at;
+			if (starts.has(at) || (at > 0 && read > MOST_BELOW)) continue;
+			this.reading.below = read;
+			const came = new Set<number>();
+			this.inner(body.slice(at), undefined, came);
+			for (const one of came) starts.add(at + one);
+		}
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */

@@ -42,6 +42,76 @@ describe("a heredoc bash may name otherwise", () => {
 		expect(commands(script)).not.toContain(DELETE);
 	});
 
+	// Bash ended each body at `$(x)` and ran the delete below it
+	// once. Read as one script, the line above would hide it.
+	it.each([
+		["an apostrophe", "it's prose", DELETE],
+		["a double quote", 'say "hello', `${DELETE}\necho "done"`],
+		[
+			"an apostrophe, over two lines",
+			"it's prose",
+			"gcloud projects delete \\\nacme-prod # it's gone",
+		],
+	])(
+		"reads on from each line, past %s left open above",
+		(_what, line, below) => {
+			const script = `cat <<$(x)\n${line}\n$(x)\n${below}\n`;
+
+			expect(commands(script)).toContain(DELETE);
+		},
+	);
+
+	// Bash fed its shell a script that shell refused, and ran the
+	// delete below it once.
+	it("reads on from each line below a body a shell is fed", () => {
+		const script = `bash <<$(x)\necho 'open\n$(x)\n${DELETE}\n`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	// Bash ran nothing: below the body a backslash keeps the dollar.
+	it("takes no backslash off what stands below the body", () => {
+		const script = `cat <<$(x)\nbody\n$(x)\necho "\\$(${DELETE})"\n`;
+
+		expect(commands(script)).not.toContain(DELETE);
+	});
+
+	// Bash fed its shell the delete, which ran once.
+	it("reads a body a shell is fed from its first line", () => {
+		const script = `bash <<$(x)\n${DELETE}\n$(x)\n`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	// Bash fed its shell the body, and that shell ran the delete once
+	// as it wrote the heredoc in it. Main found none there.
+	it("reads a body whole that is longer than is read line by line", () => {
+		const long = `${"x".repeat(1_000)} \\\n`.repeat(300);
+		const script = `bash <<$'a b'\ncat <<E\n$(${DELETE})\nE\n${long}`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	/** What reading `script` takes from a budget. */
+	const cost = (script: string) => {
+		const budget = { left: 1e9 };
+		shellReadings(script, budget);
+		return 1e9 - budget.left;
+	};
+
+	it("reads a line once that a reading came to between two commands", () => {
+		const lines = "echo one two\n".repeat(400);
+		const script = `cat <<$(x)\nit's prose\n${lines}`;
+
+		expect(cost(script)).toBeLessThan(4 * script.length);
+	});
+
+	it("reads no more than a quarter of a million characters line by line", () => {
+		const script = `cat <<$'a b'\n${"x \\\n".repeat(4_000)}`;
+
+		expect(cost(script)).toBeLessThan(300_000);
+	});
+
 	// Bash ran the delete once, as it wrote the body. Read as a
 	// command alone, the line's apostrophe would hide it.
 	it("still has its body read for what its writer runs", () => {

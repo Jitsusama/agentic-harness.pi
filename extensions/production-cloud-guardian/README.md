@@ -537,9 +537,12 @@ gets past. It also misses:
   lines is read under the wrong name: both as they were.
   Where a name holds a `$(`, `${` or `$[`, a backtick, or a
   dollar before a quote, bash reads more into it than is read
-  here and ends the body at a line not known here, so each
-  line below, to the name as read here or the file's end, is
-  read as a command as well as for what its writer runs.
+  here and ends the body at a line not known here. So what
+  stands below, to the name as read here or the file's end, is
+  read for what its writer runs and as commands too, from each
+  line on that no reading of it came to between two commands:
+  an apostrophe in a line above hides none below. Past a
+  quarter of a million characters read so, only from the first.
   A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
