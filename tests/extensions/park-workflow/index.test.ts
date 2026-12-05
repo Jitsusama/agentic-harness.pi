@@ -5,21 +5,31 @@
 
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import parkWorkflow from "../../../extensions/park-workflow/index.ts";
+import { PERSON_SPOKE } from "../../../extensions/park-workflow/spoke.ts";
+import { LOOK_EVERY_MS } from "../../../extensions/park-workflow/watch.ts";
+import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import {
+	BACKGROUND_PARK_AFTER_MS,
+	PARK_AFTER_MS,
 	PARK_SAID_ENV,
 	PARKED_ENV,
+	parkSwitch,
 	WAKE_ENV,
 } from "../../../lib/internal/session/park.ts";
 import { fakePi } from "../../support/fake-pi.ts";
+import { installTestHost } from "../../support/session-host.ts";
+
+const SESSION = "01a1af3c-26bc-7b80-990f-37848859ff67";
 
 let folder: string;
 let parked: string;
@@ -35,6 +45,7 @@ beforeEach(() => {
 	writeFileSync(parked, "");
 	vi.stubEnv(WAKE_ENV, join(folder, "held.wake"));
 	vi.stubEnv(PARKED_ENV, parked);
+	vi.stubEnv("XDG_STATE_HOME", join(folder, "state"));
 });
 
 afterEach(() => {
@@ -50,6 +61,209 @@ describe("park workflow as it loads", () => {
 
 		expect(existsSync(parked), "up again, it hasn't parked").toBe(false);
 		expect(process.env[PARK_SAID_ENV], "forgotten").toBe(undefined);
+	});
+
+	/** The workflow loaded and its session started, as one that may park. */
+	const started = async (wake = true, loaded?: ReturnType<typeof fakePi>) => {
+		if (!wake) vi.stubEnv(WAKE_ENV, "");
+		const pi = loaded ?? fakePi();
+		if (!loaded) parkWorkflow(pi);
+		const ctx = {
+			hasUI: true,
+			cwd: folder,
+			isIdle: () => true,
+			hasPendingMessages: () => false,
+			shutdown: () => undefined,
+			ui: { getEditorText: () => "" },
+			sessionManager: {
+				getSessionId: () => SESSION,
+				getSessionFile: () => join(folder, "session.jsonl"),
+			},
+		};
+		const say = async (event: string, data: unknown = {}) => {
+			for (const handler of pi.recorded.handlers.get(event) ?? []) {
+				await handler(data, ctx);
+			}
+		};
+		await say("session_start");
+		return { pi, say };
+	};
+	/** A background host no window views, on Linux: where a line is weighed. */
+	const background = () => {
+		vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		const host = installTestHost("one-background");
+		host.host.park = () => undefined;
+		host.host.viewed = () => false;
+		return {
+			dispose: () => {
+				host.dispose();
+				vi.restoreAllMocks();
+			},
+		};
+	};
+	const spoken = (pi: ReturnType<typeof fakePi>) =>
+		pi.recorded.entries
+			.filter((entry) => entry.customType === PERSON_SPOKE)
+			.map((entry) => entry.data);
+
+	it("keeps in the session's log that its person wrote to it, typed or sent from the launcher, and nothing a machine sent", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const host = background();
+		const { pi, say } = await started();
+		try {
+			await say("input", { source: "extension", text: "a peer's message" });
+			for (const source of ["interactive", "rpc"]) {
+				await say("input", {
+					source,
+					text: "[Automated message, no human input: a job is reporting.]",
+				});
+				await say("input", {
+					source,
+					text: "[Kp0l6a is asking from outside this window: answer first.]\n\ncarry on",
+				});
+			}
+			await say("input", { source: "extension", text: "where are we at?" });
+			expect(spoken(pi), "nothing a machine sent").toEqual([]);
+
+			await say("input", { source: "interactive", text: "where are we at?" });
+			await say("input", { source: "rpc", text: "and the deploy?" });
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:40:00.000Z" });
+			pi.events.emit(PERSON_TALKED, { at: "no time at all" });
+			expect(spoken(pi), "one entry for lines within five minutes").toEqual([
+				{ at: "2026-12-05T04:53:00.000Z" },
+			]);
+
+			vi.setSystemTime(Date.parse("2026-12-05T04:58:00.000Z"));
+			await say("input", { source: "rpc", text: "opened from the launcher" });
+			vi.setSystemTime(Date.parse("2026-12-05T05:04:00.000Z"));
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T05:03:00.000Z" });
+			expect(spoken(pi), "and one for each five minutes on").toEqual([
+				{ at: "2026-12-05T04:53:00.000Z" },
+				{ at: "2026-12-05T04:58:00.000Z" },
+				{ at: "2026-12-05T05:03:00.000Z" },
+			]);
+		} finally {
+			await say("session_shutdown");
+			host.dispose();
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps nothing in the log of a session whose parking weighs no line, as a plain pi's", async () => {
+		const { pi, say } = await started();
+
+		await say("input", { source: "interactive", text: "where are we at?" });
+		pi.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		await say("session_shutdown");
+
+		expect(spoken(pi)).toEqual([]);
+	});
+
+	it("keeps a background conversation its person typed to past its five minutes, and parks one a machine wrote to", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		// A background host parks nothing on its own on a Mac, so the
+		// runner's own system is not read.
+		vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		mkdirSync(dirname(parkSwitch()), { recursive: true });
+		writeFileSync(parkSwitch(), "on\n");
+		writeFileSync(join(folder, "session.jsonl"), "{}\n");
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		host.host.park = (id) => asked.push(id);
+		host.host.viewed = () => false;
+		const idleFor = BACKGROUND_PARK_AFTER_MS + LOOK_EVERY_MS;
+		try {
+			const typed = await started();
+			await typed.say("input", {
+				source: "interactive",
+				text: "where are we at?",
+			});
+			vi.advanceTimersByTime(idleFor);
+			expect(asked, "typed to, it stays").toEqual([]);
+			await typed.say("session_shutdown");
+
+			const told = await started();
+			await told.say("input", { source: "extension", text: "a peer's word" });
+			vi.advanceTimersByTime(idleFor);
+			expect(asked, "written to by a machine, it parks").toEqual([SESSION]);
+			await told.say("session_shutdown");
+		} finally {
+			host.dispose();
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it("hears words said from the launcher before its session starts, as those that woke it may be", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const host = background();
+		const pi = fakePi();
+		parkWorkflow(pi);
+		pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:00.000Z" });
+		const { say } = await started(true, pi);
+		try {
+			expect(spoken(pi)).toEqual([{ at: "2026-12-05T04:52:00.000Z" }]);
+		} finally {
+			await say("session_shutdown");
+			host.dispose();
+			vi.useRealTimers();
+		}
+	});
+
+	it("hears nothing said from the launcher once its session has ended, until it starts again", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const host = background();
+		const { pi, say } = await started();
+		try {
+			await say("session_shutdown");
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:00.000Z" });
+			await say("session_start");
+			expect(spoken(pi), "said to nobody").toEqual([]);
+
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:30.000Z" });
+			expect(spoken(pi), "heard by the start after").toEqual([
+				{ at: "2026-12-05T04:52:30.000Z" },
+			]);
+		} finally {
+			await say("session_shutdown");
+			host.dispose();
+			vi.useRealTimers();
+		}
+	});
+
+	it("says in its log that a park judged their line", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		mkdirSync(dirname(parkSwitch()), { recursive: true });
+		writeFileSync(parkSwitch(), "on\n");
+		writeFileSync(join(folder, "session.jsonl"), "{}\n");
+		const host = installTestHost("one-background");
+		host.host.park = () => undefined;
+		host.host.viewed = () => false;
+		try {
+			const { pi, say } = await started();
+			await say("input", { source: "interactive", text: "where are we at?" });
+			vi.advanceTimersByTime(PARK_AFTER_MS + LOOK_EVERY_MS);
+
+			expect(spoken(pi)).toEqual([
+				{ at: "2026-12-05T04:53:00.000Z" },
+				{ ended: expect.stringMatching(/^2026-12-05T05:2[34]:/) },
+			]);
+			await say("session_shutdown");
+		} finally {
+			host.dispose();
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps nothing for a session that never parks", async () => {
+		const { pi, say } = await started(false);
+
+		await say("input", { source: "interactive", text: "where are we at?" });
+		await say("session_shutdown");
+
+		expect(spoken(pi)).toEqual([]);
 	});
 
 	// One-writer's hand-over may have said a real park for this window.
