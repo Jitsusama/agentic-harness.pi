@@ -23,6 +23,7 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
+import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
 	isCurlRead,
 	isHttpGrave,
@@ -30,12 +31,12 @@ import {
 	isWgetRead,
 } from "./cloud-http.ts";
 import {
+	callReadings,
 	lengthOf,
 	positionals,
 	programName,
 	type ReadBudget,
 	type ShellWord,
-	shellCommands,
 	spend,
 } from "./cloud-shell.ts";
 import { isGraveSql } from "./cloud-sql.ts";
@@ -385,38 +386,55 @@ interface CloudCall {
  * and `docker run image gcloud ... delete` are judged for the gcloud
  * inside too. The word that starts the command, past any `NAME=value`,
  * runs however it is quoted or wherever its path leads, since
- * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too.
+ * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too. A variable
+ * an earlier `NAME=value` set to a cloud program's call stands for
+ * that call's words, as `$KUBECTL delete ns x` does, and a command
+ * that uses one set more than once is read once for each.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
+	// What a variable holds is held for one reading of the command.
+	return callReadings(command, budget).flatMap((reading) => {
+		const held: HeldCalls = new Map();
+		return reading.flatMap((found) =>
+			withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
+				(words) => callsAmong(words, found.piped, budget),
+			),
+		);
+	});
+}
+
+/** Each cloud program's call among one command's `words`. */
+function callsAmong(
+	words: readonly ShellWord[],
+	piped: boolean,
+	budget?: ReadBudget,
+): CloudCall[] {
 	const calls: CloudCall[] = [];
-	for (const found of shellCommands(command, 0, budget)) {
-		const words = found.words;
-		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
-		let whole = true;
-		for (const [at, word] of words.entries()) {
-			const runs =
-				at === first
-					? CLOUD_PROGRAMS.has(programName(word.text))
-					: isCloudProgram(word);
-			if (!runs) continue;
-			// The first call keeps the command's words whole, as `sudo gcloud
-			// ...` reads; one inside another's words starts at its own name.
-			const from = whole ? 0 : at;
-			whole = false;
-			// By its characters: a read walks each word's every one.
-			spend(budget, lengthOf(words.slice(from)));
-			calls.push({
-				program: programName(word.text),
-				named: word.text,
-				starts: at === first,
-				words: words.slice(at + 1).map((w) => w.text),
-				piped: found.piped,
-				text: words
-					.slice(from)
-					.map((w) => w.text)
-					.join(" "),
-			});
-		}
+	const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
+	let whole = true;
+	for (const [at, word] of words.entries()) {
+		const runs =
+			at === first
+				? CLOUD_PROGRAMS.has(programName(word.text))
+				: isCloudProgram(word);
+		if (!runs) continue;
+		// The first call keeps the command's words whole, as `sudo gcloud
+		// ...` reads; one inside another's words starts at its own name.
+		const from = whole ? 0 : at;
+		whole = false;
+		// By its characters: a read walks each word's every one.
+		spend(budget, lengthOf(words.slice(from)));
+		calls.push({
+			program: programName(word.text),
+			named: word.text,
+			starts: at === first,
+			words: words.slice(at + 1).map((w) => w.text),
+			piped,
+			text: words
+				.slice(from)
+				.map((w) => w.text)
+				.join(" "),
+		});
 	}
 	return calls;
 }

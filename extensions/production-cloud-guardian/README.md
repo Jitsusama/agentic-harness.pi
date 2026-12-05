@@ -41,16 +41,57 @@ back ask first, and records the rest without stopping the work.
   with the file's text read as shell, and the scripts that file
   runs, four deep and sixteen in all, the command's own first. A
   relative path after a plain `cd DIR` is read under `DIR`, and
-  where the command started as well. A project named in the
-  command or in any file read holds for a bare call in them all.
+  under each folder the command may stand in by then, eight at
+  most, where it started always among them. A shell script is
+  read with the words it is handed in place of `"$@"`, `$*` and
+  `$1` to `$9`, each filled in by the quoting it stands in, so
+  `./kc.sh delete ns x` is judged as the call it makes; a
+  shell's file run with other words, or by another program, is
+  read again, and so is one that names a script, or a program
+  by its path, for each folder it is run from, 1,024 readings
+  at most and 4,096 more past the fourth file. A program's file
+  is read once. Past the fourth file from the command no file is fetched: one read above and run
+  again there, a helper used at both ends of a chain or a file
+  that runs itself or runs a file that runs it, is read once
+  more with the words it is run with there, and what that
+  reading runs is not followed, each file it runs being found
+  as it stands. Every file is read as it stands
+  first, each once, found as it was before words were read, and
+  judged so, a program's file too, before any is read with its
+  words, so the words' readings take no file's place among the
+  sixteen and none of its reading; and again from each of those
+  folders. As it stands a file asks where the filled reading
+  hides a grave call, and where a run's words weren't filled
+  in, past a limit, a million characters or the reading the
+  command is given, every change the file and the files it
+  names make is asked about. A
+  variable set to a cloud program's call stands for each call it
+  was set to, and what a `trap` runs is read, where `trap` is
+  its command's first word or only `then`, `else`, `do` or
+  `{` stand before it there, so not in a
+  `function arm { trap … EXIT; }` on one line. A project named in
+  the command or in any file read holds for a bare call in them
+  all.
   A file handed to python, node, deno, bun, ruby or perl, or whose
   first line names one, can't be read as calls: where its text
   names gcloud, gsutil, bq, kubectl, helm, terraform, tofu or
   pulumi and production is named or pointed at, it is recorded,
   and asked about where the words after the program's name, read
   as a call, are what this guard asks about at a prompt. The panel
-  and the refusal name the files read, and the panel those left
-  unread past a limit.
+  and the refusal name the files read, those that hold what is
+  asked about first, and the panel those left unread past a limit.
+  A command that holds more than twenty grave calls is refused
+  without asking, since a yes would cover calls nobody was
+  shown; it is kept in the guard's reports. A file read with
+  its words and as it stands counts each call it holds twice,
+  and so does a command read both ways for a quote inside
+  `${ }`, where the two readings word a call differently.
+  A `${` ends at the `}` that closes it, past the ones inside,
+  where the guard once ended it at the first `}` and read what
+  stood past that as commands. Where the two part, or a heredoc
+  is named another way than it was then, the command is read
+  that way as well, so a call asked about before is asked about
+  still; it too may count a call again.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -277,17 +318,146 @@ gets past. It also misses:
 
 - **Scripts it can't find:** a path with a variable or a
   substitution in it, but for a leading `$HOME` or `$PWD`; a
-  folder changed to other than by a plain `cd DIR`; a script
+  folder changed to other than by a plain `cd DIR`, or the ninth
+  a command may stand in; a script
   found by its bare name on `PATH`, or run through `uv run`,
   `npx` and the like; one fed on standard input, `bash < FILE`,
   or to a runner, `xargs bash FILE`; one on another machine,
-  `ssh host bash FILE`; a file over 256 KB; a script past four
-  deep or sixteen files, which passes unsaid where nothing else
-  in the command is found.
-- **What a script is handed:** a script that runs a cloud
-  program with the words it was given, `exec kubectl "$@"` run
-  as `./kc.sh delete ns x`, that holds the program's name in a
-  variable, or that runs it from a `trap`, is read without them.
+  `ssh host bash FILE`; a file over 256 KB; a script first met
+  past four deep or sixteen files, or the thousand and
+  twenty-fifth path
+  looked for, which passes unsaid where nothing else in the
+  command is found: sixteen harmless files run first leave the
+  seventeenth unread, as do sixteen named in text no shell
+  runs that the first reading took for commands, a
+  here-document's lines under a name quoted in part; a file
+  that only another's words name
+  takes a place those leave. A command's files are given
+  sixteen million characters of reading between them. Each
+  file spends twice its length to be read and judged as it
+  stands, which comes first; each filling of a file with words
+  not put in it before spends three times its length, to fill
+  the words in, to read what it runs and to judge it, each
+  word again by its length at each place it is put, and each
+  line again as far as a `$` that follows a name's `=`, or a
+  `<<`, read back to tell whether a variable is set or a sum
+  made there; all of it twice over where a quote has it read
+  both ways. The same words again, from another folder, spend
+  none of it. What a file runs is placed in each folder it is
+  run from, eight at most, from a like sum kept apart: each
+  run and each `cd` by its length and the folder's, and each
+  file sourced by the words handed on to it. As a file
+  stands, what it runs is first placed for nothing, so that no
+  reading with words takes its place: under the folder its
+  `cd`s have led to and where it started, each path once as
+  it is written there, in 2,048 places a reading at most, a
+  run after a `cd` taking two; any `cd` but a plain one leaves
+  the text where it started from then on. A path is looked for
+  once as it is so written. A file come to again under a
+  folder a `cd` led to, by a path written otherwise there,
+  through another folder, a `..`, a `.` or a slash twice, is
+  fetched once and what it runs is followed from that folder
+  too, sixteen times a command at most; a path from the root,
+  or one where the command starts in no folder, is the file
+  it is written as, and two ways of writing it are two of the
+  sixteen files. What a text runs as the gate first read it is
+  followed through first: no `trap`'s words read, a `${`
+  ended at the first `}` with nothing in it run, a
+  here-document named by one pair of quotes at most. What only
+  the readings since run, a quote read both ways among them,
+  is followed after it, among the paths and followings left.
+  Each time a text is followed, the first too, spends what it
+  cost to read, the first reading's from a sum as large as the
+  reading's and the others' from another; past that one, what
+  only they run is found by the placing that is paid for. No
+  folder longer than 4,096 characters is followed then, until
+  a `cd` from the root or the home folder: a file run after
+  climbing back out of one is found only by the placing that
+  is paid for. Past
+  either sum on a run's words the file
+  is asked about as it stands and named unread, as each file
+  is where the command's own runs are past the placing sum: a
+  script that
+  runs four of its own verbs with its words makes 341
+  readings, so one longer than about fifteen thousand
+  characters is asked about for a plain apply, as is one of
+  five verbs longer than about six thousand, and one of nine
+  whatever its length, by the 4,096. One whose lines are read
+  back is asked about sooner by what that spends: of four
+  verbs, made of `--set image.tag="$V"` lines a backslash
+  joins, past about twelve thousand, and of `--set tag="$V"`
+  lines, where a name stands at the `=`, past about two and a
+  half thousand. A command that first
+  moves to a folder makes each reading from there and from
+  where it started, which fills nothing again and counts
+  twice: one of seven verbs is then asked about whatever its
+  length. Past them while the files
+  are first read as they stand, which takes files built for
+  it, a shell file is judged as a program's is: one that names
+  none of gcloud, gsutil, bq, kubectl, helm, terraform, tofu or
+  pulumi passes unsaid, its own calls and the files it runs.
+  A file read above and run again past
+  the fourth file from the command is read there once more
+  with its words, and what that reading runs is not read with
+  them: the next run of a file that runs itself, or of two
+  that run each other, with one more word each time, which is
+  the sixth from the command, and a helper one file further
+  on. Each is found as it stands, as it was first found, its
+  change recorded with none of those words, so a delete only
+  those words make of it is missed. A file
+  first met past the fourth, one that runs itself there by
+  another path among them, is left unread and named so. The
+  reading is bounded in characters, not in time: of the files
+  built for it that were measured, each run with other words
+  as often as the reading pays for, the slowest held a command
+  four to eight seconds before it was judged, on a machine
+  busy with other work, and one not measured may hold it
+  longer.
+- **What a script is handed:** the words are put where the
+  script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
+  else. These still run a delete unasked: a word copied into a
+  variable of its own, `ACTION=$1` then `kubectl "$ACTION"`,
+  since only a variable holding a cloud program is followed; a
+  function called with words, `k() { kubectl "$@"; }` then
+  `k delete ns x`; a `shift` or a `set --`, which are read
+  past; a run that only the reading as it stands finds, a word
+  of the command's having hidden it from the other, which is
+  read with none of the words the file gives it, so a
+  `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
+  file the first reading ran as no reading since ran it, from
+  the same text read in the same folder, in the same folder
+  and with the same words, its folder lost to them past the
+  seven they keep, or ran from a file whose words do more to
+  what it runs than fill each run's words, in the order it
+  runs them, as the shell would with no quotes round them:
+  another file, folder or way of running it, a run more or
+  fewer, or other words, a word in quotes that is empty or
+  holds a space among them, since it isn't told from one the
+  shell splits; or ran from a file whose reading as it stands
+  is past the placing sum, or from one read past the fourth
+  file, which is found as it stands, as each file it runs
+  is, its change recorded with none of those words; a
+  default as in `${1:-x}`, the words in another
+  variable's default, `${OUT:=$(kubectl "$@")}`, a word past
+  the ninth, or an array built from them; an inner shell handed
+  the words,
+  `bash -c 'kubectl "$@"' _ "$@"`, or fed them as a string,
+  `bash <<< "$@"`; a script that is all its words, `exec "$@"`,
+  where the run's words weren't filled in; a variable set to the
+  words, `cmd="$@"`, more than four hundred characters into its
+  line, which is read as keeping the first word alone.
+  A function's own `"$@"` is read as the script's, and a word
+  of `#` that comments a call out is not believed, so a script
+  may be asked about for a call that never runs.
+- **A program's name held in a variable** is followed where it
+  is set by a plain `NAME=words` earlier in the same text, not
+  where it is set after, read from the environment, given a
+  default as in `${KUBECTL:-kubectl}`, or built up. A name set
+  to more than thirty-two calls is read as the first thirty-one
+  and the newest, and the sixty-fifth name is not followed.
+  Given in quotes as a flag's value, `--as "$K"`, the name is
+  still read as the program, which can hide the call it is given
+  to.
 - **Files that change:** a file is read when the command is
   judged and run after, so one the command fetches or writes and
   then runs, `curl -o x.sh URL && bash x.sh`, is judged as it
@@ -314,7 +484,21 @@ gets past. It also misses:
 - **A deploy's identity:** `--service-account` on a deploy or a
   create is recorded, not asked.
 - **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
-  may hide what follows it on that line. An unquoted cloud program's
+  may hide what follows it on that line, and a `$( )` in single
+  quotes in a heredoc a shell is fed is not read, though the shell that
+  feeds it runs it. A `<<` whose name ends no later line is
+  read as a shift inside arithmetic and as a heredoc to the
+  file's end outside it, by brackets a quote in a heredoc
+  above may lead astray. A command is read with each quote
+  inside `${ }` as a quote, and where that moves one's end,
+  again with each as a character, as double quotes and a
+  heredoc's body have it. Where one part of a command wants
+  the first and another the second, neither reading has both
+  right, and a call between two such quotes may go unread.
+  A call written out in a default, as in
+  `${RUN:-kubectl delete ns x}`, is a word of its command and
+  no call, past a `${ }` inside the default too.
+  An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
 a boundary: the sign-in it watches can still do all it could. A

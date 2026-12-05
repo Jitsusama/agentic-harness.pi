@@ -42,13 +42,22 @@ export function changeName(write: string): string {
 	return kept.join(" ");
 }
 
-/** One record line for `findings`, at `at`. */
+/** How many changes one record line names. */
+const MOST_CHANGES = 50;
+
+/**
+ * One record line for `findings`, at `at`: each change's name once, as
+ * many as {@link MOST_CHANGES}, and how many more there were.
+ */
 export function recordLine(findings: ProductionFindings, at: Date): string {
+	const changes = [...new Set(findings.writes.map(changeName))];
+	const more = changes.length - MOST_CHANGES;
 	return JSON.stringify({
 		at: at.toISOString(),
 		projects: findings.projects,
 		pointed: findings.pointed,
-		changes: findings.writes.map(changeName),
+		changes: changes.slice(0, MOST_CHANGES),
+		...(more > 0 ? { more } : {}),
 	});
 }
 
