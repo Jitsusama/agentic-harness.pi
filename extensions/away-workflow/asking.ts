@@ -14,13 +14,17 @@
  * So a reply asks when it is marked `Needs you:`, which the model is
  * taught to end on and is read for certain: on a line of its last two
  * paragraphs, so a closing remark under it hides nothing, with what
- * it needs on that line or on the lines under it. Unmarked, it asks
+ * it needs on that line, on the lines under it or in the paragraph
+ * after it. A mark that says "nothing" asks nothing, and a quoted one
+ * is somebody else's. Unmarked, it asks
  * when it ends on a question: its last line, or the line its closing
  * list of choices stands under ("Which do you want?", then the two).
  * A question with anything else after it is taken as answered or
- * rhetorical ("Is it live? Yes."), and so are a quoted line and a
- * heading over a list. That misses "Do you want A or B? I'd pick A.",
- * and a reply that asks in plain statements: no phrase is matched and
+ * rhetorical ("Is it live? Yes."), and so are a quoted line, a line
+ * that only ends by quoting a question, and a heading over a list.
+ * That misses "Do you want A or B? I'd pick A.", choices that each
+ * run past a line, and a reply that asks in plain statements: no
+ * phrase is matched and
  * no model is asked, since either would guess, and a list of what
  * needs someone that cries wolf is read by nobody. Such a reply is
  * reached by the mark, and by what its session knows without reading
@@ -30,8 +34,8 @@
 
 import { endingOf } from "../../lib/internal/session/ending.ts";
 
-/** Markdown a model dresses a line's start in: a bullet, a number, a quote, a heading, emphasis. */
-const DRESSING = /^(?:(?:[-*+>]|#{1,6}|\d+[.)])\s+)*[*_]*/;
+/** Markdown a model dresses a line's start in: a bullet, a number, a heading, emphasis. */
+const DRESSING = /^(?:(?:[-*+]|#{1,6}|\d+[.)])\s+)*[*_]*/;
 
 /** The mark a line opens with when its reply needs its person. */
 const NEEDS_YOU = /^needs you[*_]*:[*_]*\s*/i;
@@ -39,8 +43,12 @@ const NEEDS_YOU = /^needs you[*_]*:[*_]*\s*/i;
 /** A fenced block of code, whose question marks ask nothing. */
 const FENCED = /^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm;
 
-/** A question mark that ends a line, with only closing marks after it. */
-const ENDS_ASKING = /\?["')\]*_]*$/;
+/** What a mark says when its reply needs nothing: no ask at all. */
+const NOTHING =
+	/^(?:nothing|none|n\/a|no)(?:\s+(?:yet|more|else|now|further|here|at all|for now|right now))*[.!]?$/i;
+
+/** A question mark that ends a line, with only its emphasis closing after it. */
+const ENDS_ASKING = /\?[*_]*$/;
 
 /** A line that is one item of a list. */
 const LIST_ITEM = /^(?:[-*+]|\d+[.)])\s+/;
@@ -78,19 +86,23 @@ function undressed(line: string): string {
 
 /**
  * What a reply says it needs its person for, where a line of its last
- * two paragraphs is marked `Needs you:`: what follows the mark, or the
- * lines under it where the mark stands alone. Nothing where no line is
- * marked, or the mark says nothing.
+ * two paragraphs is marked `Needs you:`: what follows the mark, or,
+ * where the mark stands alone, the lines under it, in its paragraph or
+ * else the one after. Nothing where no line is marked, or the mark
+ * says nothing.
  */
 export function needsYouLine(text: string): string | undefined {
-	for (const lines of paragraphs(text).slice(-MARKED_WITHIN).reverse()) {
+	const all = paragraphs(text);
+	const first = Math.max(0, all.length - MARKED_WITHIN);
+	for (let within = all.length - 1; within >= first; within--) {
+		const lines = all[within] ?? [];
 		for (let at = lines.length - 1; at >= 0; at--) {
 			const bare = undressed(lines[at] ?? "");
 			if (!NEEDS_YOU.test(bare)) continue;
 			const said = undressed(bare.replace(NEEDS_YOU, ""));
-			if (said !== "") return said;
-			const under = lines
-				.slice(at + 1)
+			if (said !== "") return NOTHING.test(said) ? undefined : said;
+			const rest = lines.slice(at + 1);
+			const under = (rest.length > 0 ? rest : (all[within + 1] ?? []))
 				.map(undressed)
 				.filter((line) => line !== "");
 			return under.length > 0 ? under.join("; ") : undefined;
@@ -117,8 +129,11 @@ function endsOn(text: string): string | undefined {
 	const line = lines[at];
 	if (line === undefined || QUOTED.test(line)) return undefined;
 	if (!ENDS_ASKING.test(line)) return undefined;
-	// A heading over a list is what the list is about, not an ask.
-	if (at < lines.length - 1 && HEADING.test(line)) return undefined;
+	// A heading over a list is what the list is about, not an ask,
+	// numbered or not.
+	if (at < lines.length - 1 && HEADING.test(line.replace(LIST_ITEM, ""))) {
+		return undefined;
+	}
 	return line;
 }
 

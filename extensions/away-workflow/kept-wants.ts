@@ -29,7 +29,14 @@
  * gone with the process that drew it.
  */
 
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { stateDir } from "../../lib/internal/paths.ts";
 import { isRecord } from "../../lib/internal/record.ts";
@@ -38,6 +45,7 @@ import { sessionLogHeader } from "../../lib/internal/session/log-header.ts";
 import { rolledFrom } from "../../lib/internal/session/rollover.ts";
 import {
 	type OwnWants,
+	oneLine,
 	type WantKind,
 	wholeAsk,
 } from "../../lib/internal/session/wants.ts";
@@ -73,6 +81,12 @@ export const KEPT_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** How long a write may take before what it staged is taken for left behind. */
 const STAGED_FOR_MS = 60 * 1000;
+
+/** How often the folder is swept, whichever session starts. */
+const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** The file in the folder whose time says when it was last swept. */
+const SWEPT = ".swept";
 
 /** The name a roll's record carries a session's kept wants under. */
 export const WANTS_CARRY = "away-wants";
@@ -143,14 +157,30 @@ export function writeKept(
 	});
 }
 
+/** Whether the folder was swept within the day before `now`. */
+function sweptLately(dir: string, now: number): boolean {
+	try {
+		const at = statSync(join(dir, SWEPT)).mtimeMs;
+		return at <= now && now - at < SWEEP_EVERY_MS;
+	} catch {
+		// Never swept, as far as can be told: sweep.
+		return false;
+	}
+}
+
 /**
  * Remove the files nothing wrote to in {@link KEPT_FOR_MS}, and what a
- * writer that died left staged.
+ * writer that died left staged: once a day for the machine, since a
+ * host starts every conversation on one thread and each start would
+ * list the folder again.
  */
 export function sweepKept(now: number, dir = keptWantsDir()): void {
+	if (sweptLately(dir, now)) return;
 	let names: string[];
 	try {
 		names = readdirSync(dir);
+		writeFileSync(join(dir, SWEPT), "");
+		utimesSync(join(dir, SWEPT), now / 1000, now / 1000);
 	} catch {
 		// No folder yet: nothing was ever kept.
 		return;
@@ -172,10 +202,14 @@ export function sweepKept(now: number, dir = keptWantsDir()): void {
  * session's kept wants, for the fresh log's session to take up where
  * it has no file of its own yet. The file of the log it rolled from is
  * emptied: that log is over, and opened again it would say them too.
+ * A want that first stood {@link KEPT_FOR_MS} ago is left behind, as
+ * its file would be: the fresh session's file, which says the carry
+ * was taken up, is swept at that age, and the roll's record stays.
  */
 export function carriedKept(
 	branch: readonly unknown[],
 	dir = keptWantsDir(),
+	now = Date.now(),
 ): KeptWant[] {
 	const rolled = rolledFrom(branch);
 	if (!rolled) return [];
@@ -183,7 +217,9 @@ export function carriedKept(
 	if (before !== undefined && readKept(before, dir) !== undefined) {
 		writeKept(before, [], dir);
 	}
-	return keptIn(rolled.carried[WANTS_CARRY]);
+	return keptIn(rolled.carried[WANTS_CARRY]).filter(
+		(kept) => now - Date.parse(kept.since) < KEPT_FOR_MS,
+	);
 }
 
 /** Where a session's kept wants are read and written. */
@@ -229,6 +265,11 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 	const session = (): string | undefined => {
 		const now = store.session();
 		if (now === undefined || now === heldFor) return now;
+		// Another session in this process: what the last one held is
+		// its own, and no longer said here.
+		if (heldFor !== undefined) {
+			for (const kind of held.keys()) wants.settle(kind);
+		}
 		held.clear();
 		try {
 			for (const kept of store.load(now)) held.set(kept.kind, kept);
@@ -257,10 +298,12 @@ export function keptWants(wants: OwnWants, store: KeptStore): KeptWants {
 		if (!isKept(kind) || session() === undefined) return;
 		const before = held.get(kind);
 		const line = scrubSecrets(said).text;
+		// Against the line as it is shown, cut: a long one-line ask is
+		// kept whole, as the session's own memory keeps it.
 		const whole =
 			asked === undefined
 				? undefined
-				: wholeAsk(scrubSecrets(asked).text, line);
+				: wholeAsk(scrubSecrets(asked).text, oneLine(line));
 		const next: KeptWant = {
 			kind,
 			said: line,

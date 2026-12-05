@@ -696,12 +696,64 @@ describe("saying what it wants of the person", () => {
 		await pi.goAway();
 
 		await pi.runEnds("Blocked: needs your npm one-time password.");
+		expect(desktop.filter(Boolean), "its notice is up").toHaveLength(1);
 		await pi.runEnds("A peer lent one.\n\nDone: published.");
 
 		expect(saidOf(pi.wants)).toEqual([
 			["blocked", "needs your npm one-time password."],
 			["blocked", null],
 		]);
+		expect(desktop.filter(Boolean), "and its notice goes with it").toEqual([]);
+	});
+
+	// An unmarked ending while away is no ending: the run is sent back,
+	// or rests past its nudges, blocked on the person all the same.
+	it("keeps a Blocked run's want through a later run that ends unmarked", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		for (let i = 0; i < 4; i++) await pi.runEnds("Noted.", 0);
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+		]);
+	});
+
+	it("says what a bare Blocked: can, away as here", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked:");
+		await pi.runEnds("Blocked:");
+
+		expect(saidOf(pi.wants).at(-1)).toEqual([
+			"blocked",
+			"Blocked, and it didn't say on what",
+		]);
+	});
+
+	it("keeps the notice of a Blocked: their words were written before", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+		const before = new Date(Date.now() - 60_000).toISOString();
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+
+		pi.events.emit(PERSON_TALKED, { at: before });
+		expect(desktop.filter(Boolean), "written before it stood").toHaveLength(1);
+		expect(saidOf(pi.wants)).toHaveLength(1);
+
+		pi.events.emit(PERSON_TALKED, {
+			at: new Date(Date.now() + 1_000).toISOString(),
+		});
+		await vi.waitFor(() => expect(desktop.filter(Boolean)).toEqual([]));
+		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
 	});
 
 	// Back at the machine, they have still not given it what it needs.

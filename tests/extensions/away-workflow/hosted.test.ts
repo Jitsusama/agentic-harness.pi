@@ -41,7 +41,7 @@ import {
 	type WantEvent,
 } from "../../../lib/internal/session/wants.ts";
 import { announceJobHost, type Job } from "../../../lib/jobs/index.ts";
-import { FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
+import { FOCUS_IN, FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
 import { fakePi } from "../../support/fake-pi.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
@@ -447,6 +447,13 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 
 		a.key(FOCUS_OUT);
 		expect(a.wants, "focus leaving its window").toHaveLength(1);
+		a.key("\x1b[<35;10;10M");
+		expect(a.wants, "the pointer passing over it").toHaveLength(1);
+		a.key(FOCUS_IN);
+		expect(said(a.wants).at(-1), "focus arriving").toEqual(["question", null]);
+
+		a.talk();
+		await a.runEnds("And the checks pass.");
 		await a.fire("session_shutdown");
 		expect(a.hearing(), "no key is heard once it shut").toBe(0);
 		expect(readKept("a"), "and it stands in its file").toMatchObject([
@@ -491,6 +498,55 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 		]);
 	});
 
+	it("keeps an answer nobody saw through a run that ends with no words, which answers no line", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+
+		a.talk();
+		await a.runEnds("");
+		await a.runEnds("The build is green.");
+		expect(said(a.wants), "the line waited for a reply with words").toEqual([
+			["question", "Answered you: The build is green."],
+		]);
+
+		await a.runEnds("");
+		expect(a.wants, "a wordless run after it").toHaveLength(1);
+	});
+
+	it("ends an answer nobody saw when the reply after it is blocked", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+		a.talk();
+		await a.runEnds("The build is green.");
+
+		await a.runEnds("Blocked: the token has to be yours");
+
+		expect(said(a.wants).slice(1)).toEqual([
+			["question", null],
+			["blocked", "the token has to be yours"],
+		]);
+	});
+
+	it("leaves a question of its own standing when the reply after it answers words written before it", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+		const before = new Date(Date.now() - 60_000);
+		await a.runEnds("Deploy tonight?");
+
+		a.talk(before);
+		await a.runEnds("Looked at the logs, nothing new.");
+		a.key();
+
+		expect(said(a.wants)).toEqual([["question", "Deploy tonight?"]]);
+		expect(readKept("a")).toMatchObject([{ said: "Deploy tonight?" }]);
+		expect(readKept("a")?.[0]?.answered, "no answer in its place").toBe(
+			undefined,
+		);
+	});
+
 	// A host hands the words its launcher opened it with as rpc input.
 	it("counts the words a host was opened with as their line, and no words a program wrote", async () => {
 		installed.host.viewed = () => false;
@@ -519,10 +575,13 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 
 		await a.runEnds("Blocked: the token has to be yours");
 		await a.runEnds("Blocked: the token has to be yours, still");
-		expect(said(a.wants), "never ended between the two").toEqual([
-			["blocked", "the token has to be yours"],
-			["blocked", "the token has to be yours, still"],
-		]);
+		await a.runEnds("Noted, and told the peer that asked.");
+		expect(said(a.wants), "never ended by a reply that says no ending").toEqual(
+			[
+				["blocked", "the token has to be yours"],
+				["blocked", "the token has to be yours, still"],
+			],
+		);
 		await a.runEnds("Done: deployed, with the token a peer lent.");
 
 		expect(said(a.wants).at(-1)).toEqual(["blocked", null]);
@@ -565,6 +624,13 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 
 		a.talk(new Date(Date.now() + 1_000));
 		expect(said(a.wants).at(-1)).toEqual(["question", null]);
+
+		await a.runEnds("Blocked: the token has to be yours");
+		const blocked = a.wants.length;
+		a.talk(before);
+		expect(a.wants, "nor a Blocked: said after them").toHaveLength(blocked);
+		a.talk(new Date(Date.now() + 1_000));
+		expect(said(a.wants).at(-1)).toEqual(["blocked", null]);
 	});
 
 	it("takes a run their absence judges as the answer to their line", async () => {
@@ -587,20 +653,29 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 		).toEqual([]);
 	});
 
-	it("keeps a Blocked: through a reload", async () => {
+	it("keeps a Blocked: through a reload, in the copy it loads", async () => {
 		const a = activate("a");
 		await a.fire("session_start");
 		await a.runEnds("Blocked: the token has to be yours");
+		const kept = readKept("a");
 
-		await a.fire("session_start", { reason: "reload" });
+		await a.fire("session_shutdown", { reason: "reload" });
+		const again = activate("a");
+		await again.fire("session_start", { reason: "reload" });
+
 		expect(
-			said(a.wants).every(([, line]) => line !== null),
+			said([...a.wants, ...again.wants]).every(([, line]) => line !== null),
 			"a reload never ends it",
 		).toBe(true);
 		expect(
-			new Set(a.wants.map((want) => (want as { since?: string }).since)).size,
+			new Set(
+				[...a.wants, ...again.wants].map(
+					(want) => (want as { since?: string }).since,
+				),
+			).size,
 			"nor dates it anew",
 		).toBe(1);
+		expect(readKept("a"), "and its file is as it was").toEqual(kept);
 	});
 
 	it("says again, in the process a wake starts, a Blocked: it rested on", async () => {

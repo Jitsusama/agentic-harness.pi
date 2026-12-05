@@ -186,8 +186,8 @@ describe("a session starting on what it kept", () => {
 		expect(onDisk(), "one it took up, ended").toEqual([standing[0]]);
 	});
 
-	// A start settles some wants before it says any again (an absence
-	// that ended while the session was parked).
+	// A start can settle a want before it says any again (their words,
+	// taken as the session wakes).
 	it("ends in its file what is settled before the start has said it again", () => {
 		writeKept("sess-1", standing, dir);
 		const { wants, said, onDisk } = kept();
@@ -205,12 +205,21 @@ describe("a session starting on what it kept", () => {
 	it("takes up another session's file when the session it speaks for changes", () => {
 		writeKept("other", [standing[1] as KeptWant], dir);
 		const named = { session: "sess-1" as string | undefined };
-		const { wants, onDisk } = kept(named);
+		const { wants, said, onDisk } = kept(named);
 		wants.say("question", "Deploy?", AT);
 
 		named.session = "other";
 
 		expect(wants.all(), "the other session's").toEqual([standing[1]]);
+		expect(said.at(-1), "the first's is no longer said here").toEqual([
+			"question",
+			null,
+		]);
+		wants.restore(() => false);
+		expect(said.at(-1)?.slice(0, 2), "and the other's is").toEqual([
+			"blocked",
+			"needs a token",
+		]);
 		wants.settle("blocked");
 		expect(onDisk("sess-1"), "the first's is as it was").toEqual([
 			{ kind: "question", said: "Deploy?", since },
@@ -243,6 +252,34 @@ describe("a session starting on what it kept", () => {
 		expect(readdirSync(dir).filter((name) => name.endsWith(".json"))).toEqual([
 			".._.._elsewhere.json",
 		]);
+	});
+
+	it("keeps the whole of a one-line ask longer than the line it is listed by", () => {
+		const { wants, onDisk } = kept();
+		const long = `${"Should I deploy the ".padEnd(150, "x")}?`;
+
+		wants.say("question", long, AT, long);
+
+		expect(onDisk()).toEqual([
+			{ kind: "question", said: long, asked: long, since },
+		]);
+	});
+
+	it("sweeps once a day, and leaves what a writer staged a moment ago", () => {
+		writeKept("old", standing, dir);
+		const now = Date.now();
+		const fresh = join(dir, ".writing", "being-written");
+		writeFileSync(fresh, "half");
+		utimesSync(fresh, (now - 1_000) / 1000, (now - 1_000) / 1000);
+		sweepKept(now, dir);
+		expect(existsSync(fresh), "staged a second ago").toBe(true);
+
+		const then = (now - KEPT_FOR_MS) / 1000;
+		utimesSync(join(dir, "old.json"), then, then);
+		sweepKept(now + 60_000, dir);
+		expect(existsSync(join(dir, "old.json")), "swept a minute ago").toBe(true);
+		sweepKept(now + 24 * 60 * 60_000, dir);
+		expect(existsSync(join(dir, "old.json")), "a day on").toBe(false);
 	});
 
 	it("sweeps a file nothing wrote to in thirty days, and what a dead writer staged", () => {
@@ -291,8 +328,18 @@ describe("a session that rolled onto a fresh log", () => {
 		writeKept("before", [question], dir);
 		const branch = rolledFrom(logOf("before"), { [WANTS_CARRY]: [question] });
 
-		expect(carriedKept(branch, dir)).toEqual([question]);
+		expect(carriedKept(branch, dir, AT.getTime())).toEqual([question]);
 		expect(readKept("before", dir), "the log it rolled from").toEqual([]);
+	});
+
+	// The fresh log's file, which says the carry was taken up, is swept
+	// at that age; the roll's record is not.
+	it("leaves behind a carried want that first stood thirty days ago", () => {
+		const branch = rolledFrom(logOf("before"), { [WANTS_CARRY]: [question] });
+		const at = AT.getTime();
+
+		expect(carriedKept(branch, dir, at + KEPT_FOR_MS - 1)).toEqual([question]);
+		expect(carriedKept(branch, dir, at + KEPT_FOR_MS)).toEqual([]);
 	});
 
 	it("carries nothing on a log that never rolled, or whose roll carried none", () => {
@@ -309,7 +356,8 @@ describe("a session that rolled onto a fresh log", () => {
 				{ say: (kind) => said.push(kind), settle: () => undefined },
 				{
 					session: () => "after",
-					load: (session) => readKept(session, dir) ?? carriedKept(branch, dir),
+					load: (session) =>
+						readKept(session, dir) ?? carriedKept(branch, dir, AT.getTime()),
 					save: (session, all) => writeKept(session, all, dir),
 				},
 			);

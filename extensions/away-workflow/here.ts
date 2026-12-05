@@ -12,10 +12,14 @@
  * A line the person writes settles them, typed here or sent from the
  * launcher: before this their words from the launcher answered a
  * question and left it listed. Words written before a want first
- * stood answer nothing it asks. A later reply ends a `Blocked:`
- * unless it ends so too. While an answer is listed as unseen, a later
- * reply nobody sees is listed in its place, and one a window shows,
- * or one with nothing left for them, ends it.
+ * stood answer nothing it asks. A later reply ends a `Blocked:` only
+ * by saying nothing is left for them (`Done:`, `Waiting:`): a reply
+ * to a peer's line, ending unmarked, is no word that the block is
+ * over. While an answer is listed as unseen, a later reply nobody
+ * sees is listed in its place, and one a window shows, or one with
+ * nothing left for them, ends it. A question of the session's own is
+ * never replaced so. A run that ends with no words says nothing and
+ * ends nothing.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -37,10 +41,17 @@ import {
 import { askIn } from "./asking.ts";
 import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
 
+/** What a `Blocked:` line that names nothing is listed as. */
+export const BLOCKED_UNSAID = "Blocked, and it didn't say on what";
+
 /** What the session's events tell of its person being here. */
 export interface HereWants {
-	/** Their line arrived, written at `at`: what asked for them is answered. */
-	wrote(at: number): void;
+	/**
+	 * Their line arrived, written at `at`: what asked for them is
+	 * answered. Answers with the kinds it ended, which leaves out one
+	 * that first stood after their words were written.
+	 */
+	wrote(at: number): readonly KeptKind[];
 	/** A run settled on `text` with them not away, in a session they can read. */
 	settled(ctx: ExtensionContext, text: string, now?: number): void;
 	/**
@@ -59,6 +70,8 @@ export interface HereWants {
 	/** Take up what the session's file says still stands. */
 	restore(): void;
 }
+
+const KEPT_KINDS: readonly KeptKind[] = ["question", "blocked"];
 
 /** Whether a window shows this session's conversation, as its host says. */
 function unseen(ctx: ExtensionContext): boolean {
@@ -79,22 +92,26 @@ export function hereWants(wanting: KeptWants): HereWants {
 				const since = wanting.standing(kind)?.since;
 				return since === undefined || Date.parse(since) <= at;
 			};
-			if (answers("question")) wanting.settle("question");
-			if (answers("blocked")) wanting.settle("blocked");
+			const ended = KEPT_KINDS.filter(answers);
+			for (const kind of ended) wanting.settle(kind);
 			heard(answering, at);
+			return ended;
 		},
 		settled(ctx, text, now = Date.now()) {
+			// No words: it answers no line of theirs, and ends nothing.
+			if (lastLineOf(text) === "") return;
 			const answers = answersLine(answering, now);
 			const ending = endingOf(text);
+			const standing = wanting.standing("question");
 			// An answer nobody has seen yet: a reply after it is one more.
-			const unread = wanting.standing("question")?.answered === true;
-			// A block the reply before it said is over, unless it is blocked still.
-			if (ending !== "blocked") wanting.settle("blocked");
+			const unread = standing?.answered === true;
+			// A block is over once a reply says nothing is left for them.
+			if (ending === "done" || ending === "waiting") wanting.settle("blocked");
 			if (ending === "blocked") {
 				if (unread) wanting.settle("question");
 				wanting.say(
 					"blocked",
-					blockedLine(text) || "Blocked, and it didn't say on what",
+					blockedLine(text) || BLOCKED_UNSAID,
 					undefined,
 					text,
 				);
@@ -106,12 +123,9 @@ export function hereWants(wanting: KeptWants): HereWants {
 				wanting.say("question", asked, undefined, text);
 				return;
 			}
-			if (
-				ending === undefined &&
-				(answers || unread) &&
-				unseen(ctx) &&
-				lastLineOf(text) !== ""
-			) {
+			// What the session itself asked stands, whatever this reply answers.
+			if (standing !== undefined && !unread) return;
+			if (ending === undefined && (answers || unread) && unseen(ctx)) {
 				wanting.sayAnswered(answeredLine(text), text);
 				return;
 			}

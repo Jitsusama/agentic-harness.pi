@@ -40,6 +40,14 @@ describe("a reply marked as needing its person", () => {
 			"two asks under one mark",
 		).toBe("pick A or B; say when the window opens");
 		expect(
+			needsYouLine("Looked.\n\nNeeds you:\n\n- pick the window\n- say go"),
+			"its list a blank line under it",
+		).toBe("pick the window; say go");
+		expect(
+			needsYouLine("Needs you: no rush, but pick A or B"),
+			"a line that only opens like nothing",
+		).toBe("no rush, but pick A or B");
+		expect(
 			needsYouLine("Needs you: the first.\n\nNeeds you: the second."),
 			"the last of two",
 		).toBe("the second.");
@@ -58,6 +66,16 @@ describe("a reply marked as needing its person", () => {
 		).toBeUndefined();
 		expect(needsYouLine("Needs you:"), "nothing after it").toBeUndefined();
 		expect(needsYouLine("This needs you: a yes."), "mid-line").toBeUndefined();
+		for (const nothing of ["nothing.", "None", "nothing yet", "n/a", "No."]) {
+			expect(
+				needsYouLine(`All green.\n\nNeeds you: ${nothing}`),
+				`a mark that says ${nothing}`,
+			).toBeUndefined();
+		}
+		expect(
+			needsYouLine("You wrote:\n\n> Needs you: say go"),
+			"a mark quoted from elsewhere",
+		).toBeUndefined();
 		expect(
 			needsYouLine("It reads:\n\n```\nNeeds you: a yes\n```"),
 			"in a fenced block",
@@ -83,9 +101,9 @@ describe("the line of a reply that asks", () => {
 	it("is the question it ends on", () => {
 		expect(askIn("Built it.\n\nShall I merge it?\n")).toBe("Shall I merge it?");
 		expect(
-			askIn('Ready.\n\nOr should I save each as a draft (for you to send)?"'),
-			"closing marks after it",
-		).toBe('Or should I save each as a draft (for you to send)?"');
+			askIn("Ready.\n\nOr should I save each as a draft (for you to send)?"),
+			"a bracket inside it",
+		).toBe("Or should I save each as a draft (for you to send)?");
 		expect(askIn("Built it.\n\n**Deploy tonight?**"), "in bold").toBe(
 			"**Deploy tonight?**",
 		);
@@ -139,6 +157,16 @@ describe("the line of a reply that asks", () => {
 			],
 			["Step 3 of 5.\n\n> where are we at?", "a quote it ends on"],
 			["It returns a ? b : c when unset.", "a ternary in prose"],
+			['Renamed the entry to "How do I reset it?"', "a question it quotes"],
+			["It passes now (was it ever green?)", "a question in brackets"],
+			[
+				"1. **Why did it fail?**\n   - the token expired",
+				"a numbered heading over its answer",
+			],
+			[
+				"Which do you want?\n\n1. **Deploy tonight**\n   Risk: the window is short.\n2. **Wait**\n   Safer.",
+				"choices that each run past a line, which the mark is for",
+			],
 			[
 				"Shall I merge it?\n\nI merged it, since you said so earlier.",
 				"an earlier paragraph",

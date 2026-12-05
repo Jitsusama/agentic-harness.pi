@@ -129,7 +129,7 @@ import {
 	movedOn,
 	moveWaits,
 } from "./held-back.ts";
-import { hereWants } from "./here.ts";
+import { BLOCKED_UNSAID, hereWants } from "./here.ts";
 import { afterJobWait, freshJobWait } from "./job-wait.ts";
 import {
 	afterRun,
@@ -402,16 +402,17 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// resting or past the nudging. Its notice may then come again.
 		takeBackOnNothingLeft(finished.lastText, wanting, carrying);
 		// The absence's end no longer takes a `Blocked:` back, so a run
-		// that ends otherwise does, here as with the person not away.
-		if (ending !== "blocked") wanting.settle("blocked");
-		if (ending === "waiting") {
+		// that says nothing is left for them does, and its notice with
+		// it. One that ends unmarked is no ending: it is sent back.
+		if (ending === "done" || ending === "waiting") {
+			wanting.settle("blocked");
 			void withdrawNotices(["blocked"]);
 			reached.blockedSaid.clear();
 		}
 		if (verdict.kind === "rest" && verdict.why === "blocked") {
 			wanting.say(
 				"blocked",
-				blockedLine(finished.lastText) ?? "Blocked",
+				blockedLine(finished.lastText) || BLOCKED_UNSAID,
 				undefined,
 				finished.lastText,
 			);
@@ -714,8 +715,12 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (!(latest && at)) return;
 		withSession(sessionKeyOf(latest), () => {
 			sawTyping(at);
-			here.wrote(at.getTime());
-			void withdrawNotices(["asked", "blocked"]);
+			// Only what their words answered: a notice for a want that
+			// first stood after they were written stays with it.
+			const ended = here.wrote(at.getTime());
+			void withdrawNotices(
+				ended.map((kind) => (kind === "question" ? "asked" : "blocked")),
+			);
 		});
 	});
 

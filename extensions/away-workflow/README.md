@@ -122,7 +122,9 @@ asking you something, or a panel left unanswered for five seconds.
 They are said on the bus as `session:wants:v1`
 (`lib/internal/session/wants.ts`), and the mesh writes the one
 waiting longest into the session's presence file. Each ends when you
-answer, type or come back. A run that ends `Done:` or `Waiting:` asks
+answer or type, and a held call when you come back; a `Blocked:`
+outlives the absence it was said in, as below. A run that ends
+`Done:` or `Waiting:` asks
 you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no
 window on would otherwise hold it for good.
@@ -133,12 +135,16 @@ What counts as asking you, away or not (`here.ts`):
   on when a reply needs your go, choice or answer. It is read for
   certain, whatever the reply's prose (`asking.ts`): in its last two
   paragraphs, so a closing remark under it hides nothing, with what
-  it needs on that line or on the lines under it.
+  it needs on that line, on the lines under it or in the paragraph
+  after it. A mark that says "nothing" asks nothing, and a quoted one
+  is not the reply's own.
 - **A question the reply ends on:** its last line, or the line its
   closing list of choices stands under. A question with anything else
   after it is taken as answered or rhetorical, and so are a quoted
-  line and a heading over a list, since a list that cries wolf is
-  read by nobody. That misses an ask made in plain statements: on
+  line, a line that only ends by quoting a question and a heading
+  over a list, since a list that cries wolf is read by nobody. That
+  misses choices that each run past a line, and an ask made in plain
+  statements: on
   4 December five of six replies that put a deploy's go to you ended
   "say so, and I'll start it" or "Say go and I'll start.", and you
   found out by asking where things were. The mark and the last bullet
@@ -146,13 +152,17 @@ What counts as asking you, away or not (`here.ts`):
 - **A run that ends `Blocked:`,** which was listed only while you
   were away, though the machine's word of an absence stood wrong for
   23 hours that week. It stands until you write to the session or a
-  later run ends otherwise, past the end of the absence it was said
-  in: back at the machine, you have still not given it what it needs.
+  later run ends `Done:` or `Waiting:`, past the end of the absence
+  it was said in: back at the machine, you have still not given it
+  what it needs. A later run that ends unmarked, as a reply to a
+  peer's line does, leaves it standing.
 - **A reply to a line you wrote, in a conversation no window shows**
   (`answered.ts`). Nothing in it is read: you wrote, the next run to
   end answered, and you were not looking, so it is listed as
   "Answered you: ..." with the reply whole. A later reply nobody sees
-  is listed in its place. A key or a click in its window takes it
+  is listed in its place, though never in place of a question the
+  session itself asked, and a run that ends with no words changes
+  nothing. A key or a click in its window takes it
   back, since reading it is all it asked, and so does a reply a window
   shows or one that says nothing is left. A plain pi and a
   conversation a window views are left alone. Read in the launcher

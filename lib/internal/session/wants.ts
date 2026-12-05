@@ -13,10 +13,15 @@
  * at once and are answered apart, and a fourth is answered for him by
  * his own machine:
  *
- * - question: the session asked something and is waiting for the answer.
+ * - question: the session asked something and is waiting for the answer,
+ *   or answered a line of the person's that no window showed them
+ *   ("Answered you: ...", away-workflow's answered.ts), which asks only
+ *   to be read.
  * - approval: a gate is waiting for a yes or no, or calls were held for
  *   the person's return while they were away.
- * - blocked: an away run ended on something only the person can do.
+ * - blocked: a run ended on something only the person can do, away or
+ *   not, until they write to the session or a later run says nothing
+ *   is left for them.
  * - secret-ask: a session on a machine with no daemon to ask sent a
  *   secret ask home (lib/internal/secrets/ask-home.ts). The person's own
  *   machine files it and answers the want with how it ended, so it is
