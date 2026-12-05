@@ -142,7 +142,13 @@ and can answer a question or a gate left open on screen.
   is not woken on every call), `waiting` when idle with a
   want standing, or `paused` when its person paused it, over
   all the rest but `parked`: ended idle to hold no memory
-  (park-workflow). A parked peer is taken as there while its
+  (park-workflow). Its `changed` is when it last went from
+  idle to a run or back, or when its peer was made, at a
+  process's start or a reload; nothing else stamps it, so a
+  node can tell a lane that moved between two looks from one
+  that only said a step. A host that rests a child parked
+  whose pi never ended its run stamps it for that end.
+  A parked peer is taken as there while its
   marker stands, so what is sent to it waits on disk, and a
   message that would give it a turn wakes it through its
   holder. Its presence names that holder's `wake` file, so
