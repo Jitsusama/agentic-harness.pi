@@ -126,6 +126,9 @@ export function heardAs(one: Message): Message {
 	return { ...one, hosted: true };
 }
 
+/** How far apart a link opened here says its leases. */
+export const LEASES_SPACED_MS = 40;
+
 /** What a session using the link has been handed. */
 export interface Session {
 	readonly kept: Message[];
@@ -143,6 +146,7 @@ export function linked(
 	lastRead?: (address: string) => string | undefined,
 	mostLine?: number,
 	went?: (one: Message, took: boolean) => void,
+	leases?: () => readonly unknown[] | undefined,
 ): Session {
 	const session: Session = {
 		kept: [],
@@ -169,6 +173,7 @@ export function linked(
 		},
 		retryMs: 10,
 		...(mostLine === undefined ? {} : { mostLine }),
+		...(leases ? { leases, leasesSpacedMs: LEASES_SPACED_MS } : {}),
 	});
 	return session;
 }
