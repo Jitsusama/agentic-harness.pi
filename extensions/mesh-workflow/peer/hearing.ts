@@ -43,11 +43,13 @@ import {
 	asksEach,
 	clock,
 	isHomeTo,
+	isPutTo,
 	type Message,
 	reaches,
 	senderIdentity,
 	shortId,
 } from "../../../lib/mesh/message.ts";
+import { answeredByName } from "../../../lib/mesh/named-answer.ts";
 import { nodeSocket, servedAt } from "../../../lib/mesh/node.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { wakeForCarriedIn, wakeSteered } from "../../../lib/mesh/parked.ts";
@@ -393,8 +395,10 @@ export function createHearing(m: MeshState, f: Handing) {
 					routedFor.addresses,
 				),
 		);
-		const asked = messages.map((message) =>
-			answersQuestion(message, read, self),
+		const asked = messages.map(
+			(message) =>
+				answersQuestion(message, read, self) ||
+				namedOwn(message, self).length > 0,
 		);
 		const concerns = await Promise.all(
 			messages.map((message, at) =>
@@ -777,6 +781,12 @@ export function createHearing(m: MeshState, f: Handing) {
 				m.answered.add(re);
 				if (n === 0 || reached) m.awaiting.answered(re, replier);
 			}
+			// A line put to this peer that names a question it asked answers
+			// it too (named-answer.ts); put to it, it reaches it.
+			const self = { addresses: m.peer.addresses, ...senderIdentity() };
+			for (const question of namedOwn(message, self)) {
+				m.awaiting.answered(question.id, replier);
+			}
 		}
 		if (!reached) return undefined;
 		// An old copy written back at the top, as a link to another machine
@@ -880,6 +890,21 @@ export function createHearing(m: MeshState, f: Handing) {
 	const addressesOf = (from: string): readonly string[] =>
 		m.presences.all().find((one) => one.addresses.includes(from))
 			?.addresses ?? [from];
+
+	/**
+	 * The questions this peer asked that a message answers by naming
+	 * them. Only one put to this peer is looked at, so the folder is
+	 * listed for few of the messages the mesh carries.
+	 */
+	const namedOwn = (message: Message, self: Self): Message[] =>
+		isPutTo(message, self.addresses)
+			? answeredByName(message, {
+					ids: () => m.transport.recentIds(),
+					read: (id) => m.transport.read(id),
+					asker: (question) => (sentBy(question, self) ? self.addresses : []),
+					sender: () => addressesOf(message.from),
+				})
+			: [];
 
 	/**
 	 * Whether the question's asker lived on a linked machine and has gone
