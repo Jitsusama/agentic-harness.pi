@@ -7,6 +7,7 @@
 
 import { vi } from "vitest";
 import standingWidget from "../../../extensions/standing-widget/index.ts";
+import { PASSED_MESSAGE } from "../../../extensions/standing-widget/passed.ts";
 import {
 	OWED_MESSAGE,
 	STALE_MESSAGE,
@@ -89,6 +90,14 @@ export function loaded(began: unknown[] = [], env: NodeJS.ProcessEnv = {}) {
 		stale: () =>
 			pi.recorded.sentWith
 				.filter((one) => one.message.customType === STALE_MESSAGE)
+				.map((one) => ({
+					content: one.message.content,
+					how: one.options?.deliverAs,
+				})),
+		/** The notes that work has passed the Now line, and beside which turn. */
+		passed: () =>
+			pi.recorded.sentWith
+				.filter((one) => one.message.customType === PASSED_MESSAGE)
 				.map((one) => ({
 					content: one.message.content,
 					how: one.options?.deliverAs,

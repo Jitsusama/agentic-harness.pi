@@ -70,6 +70,19 @@ left Landed naming the change before.
   told once which change and when, read by its next request, or by
   its next run where the run ended there. A ticked plan item, which
   lands too, is never told.
+- A Now line the session's own work has passed says so on the strip,
+  before its words: "31 turns of work since: ...". Work has passed it
+  once thirty turns have ended since it was said and twenty minutes
+  have gone by: both, since a burst of quick turns on one task leaves
+  the line true, and a session that stopped did no work it misses. The
+  session is told once, in the run under way, or beside its next run
+  where the thirtieth turn ended one: if the line still holds, say it
+  again so its time moves, and if not, say what it does now. Saying
+  the Now line, the same words or new, clears the count. A session
+  that never said one is told to, counted from its first run, and its
+  strip gains a Now row reading "unsaid". The count is read again from
+  the session's log when it starts, an answer of the model's a turn,
+  and a session already told since its line was said isn't told again.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told neither
   note.
@@ -97,6 +110,14 @@ never used (a prompt, a follow-up, launcher words), and a revert once
 sessions hold `standing-owed` entries costs each of them one rewrite
 of its provider cache from its first noted line: to switch the note
 off, stop recording and leave the placing.
+
+Whether what a session does has changed is not read: the count says
+only that work went by, so a session thirty turns into the one task
+is told too, and says its line again. On 4 December the window Joel
+asked "where are we at?" for the twenty-eighth time had set its strip
+seventeen minutes before (85PKB2's read of its log), so a strip that
+is current still doesn't always answer him; what he was looking for
+there is not known.
 
 A run that ends on questions to the person when evidence at hand
 decides them (Joel, 4 December, 14:07: "i need for you to figure this

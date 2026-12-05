@@ -33,6 +33,43 @@ describe("the strip", () => {
 		]);
 	});
 
+	it("says how much work has passed the Now line, before its words", () => {
+		const rows = stripRows(
+			{
+				landed: { text: "the fence fix", at: TUESDAY.getTime() },
+				now: { text: "the next change", at: TUESDAY.getTime() },
+			},
+			120,
+			plainTheme(),
+			TUESDAY,
+			"31 turns of work since",
+		);
+
+		expect(rows).toEqual([
+			"✓ Landed      22:41  the fence fix",
+			"▸ Now         22:41  31 turns of work since: the next change",
+		]);
+	});
+
+	it("says a Now line is unsaid where work has gone by with none", () => {
+		expect(
+			stripRows(
+				{ landed: { text: "the fence fix", at: TUESDAY.getTime() } },
+				120,
+				plainTheme(),
+				TUESDAY,
+				"31 turns of work since",
+			),
+		).toEqual([
+			"✓ Landed      22:41  the fence fix",
+			"▸ Now                31 turns of work since: unsaid",
+		]);
+		expect(
+			stripRows({}, 120, plainTheme(), TUESDAY, "31 turns of work since"),
+			"with no line said at all",
+		).toEqual(["▸ Now           31 turns of work since: unsaid"]);
+	});
+
 	it("says the weekday of a time from another day, keeping the times aligned", () => {
 		const rows = stripRows(
 			{

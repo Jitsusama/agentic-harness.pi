@@ -2,7 +2,9 @@
  * The standing drawn as the strip above the input: a row a line said,
  * each led by its mark and name in its kind's colour, its time muted,
  * then its words, cut to the width rather than wrapped, so the strip
- * never grows past three rows.
+ * never grows past three rows. Where work has passed the Now line
+ * (`passed.ts`), the row says how much before the line's words, and a
+ * strip with no Now line gains a row saying it is unsaid.
  */
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
@@ -28,19 +30,31 @@ const NAME_WIDTH = Math.max(
 	...Object.values(SHOWN).map((shown) => shown.name.length),
 );
 
+/** The words of a Now row nobody said, which work has gone by. */
+const UNSAID = "unsaid";
+
 /**
  * The strip's rows for `standing` at `width`, times read against
- * `today`: a time from another day says its weekday too.
+ * `today`: a time from another day says its weekday too. `passed` is
+ * what the strip says of work that has passed the Now line, when
+ * enough has.
  */
 export function stripRows(
 	standing: Standing,
 	width: number,
 	theme: RenderTheme,
 	today: Date = new Date(),
+	passed?: string,
 ): string[] {
 	const said = STANDING_PARTS.flatMap((part) => {
 		const line = standing[part];
-		return line ? [{ part, line, time: timeOf(new Date(line.at), today) }] : [];
+		if (line) {
+			return [{ part, line, time: timeOf(new Date(line.at), today) }];
+		}
+		// A Now line never said, or cleared, with work gone by since.
+		return part === "now" && passed !== undefined
+			? [{ part, line: { text: UNSAID, at: 0 }, time: "" }]
+			: [];
 	});
 	// Times line up too, though one from another day is longer.
 	const timeWidth = Math.max(0, ...said.map((one) => one.time.length));
@@ -51,7 +65,11 @@ export function stripRows(
 			`${shown.mark} ${shown.name.padEnd(NAME_WIDTH)}`,
 		);
 		const when = theme.fg("muted", time.padStart(timeWidth));
-		return truncateToWidth(`${lead}  ${when}  ${line.text}`, width);
+		const behind =
+			part === "now" && passed !== undefined
+				? `${theme.fg("warning", `${passed}:`)} `
+				: "";
+		return truncateToWidth(`${lead}  ${when}  ${behind}${line.text}`, width);
 	});
 }
 

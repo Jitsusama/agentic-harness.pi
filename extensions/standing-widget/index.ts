@@ -23,6 +23,10 @@
  * merged a change and went a turn on with the Landed line naming
  * nothing of it is told which change and when.
  *
+ * And a Now line the session's own work has passed (`passed.ts`), by
+ * thirty turns over twenty minutes, is told to it once, in the run
+ * under way, while the strip says how much work has gone by.
+ *
  * On a cloud room only the hour counts. Its sessions are away always,
  * since nobody sits at its screen, so "away" there says nothing of
  * whether the person saw the work: with it counted, every line ten
@@ -52,6 +56,14 @@ import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
+import {
+	hasPassed,
+	PASSED_MESSAGE,
+	type Passed,
+	passedIn,
+	passedNote,
+	passedSaid,
+} from "./passed.ts";
 import {
 	oneLine,
 	STANDING_ENTRY,
@@ -127,6 +139,12 @@ export default function standingWidget(
 	const owed = saidBehind(OWED_MESSAGE);
 	/** The newest change merged that the session wasn't told of, and the turns ended since. */
 	let behind: { landing: Landing; turns: number } | undefined;
+	/** The session's own work since its Now line was said. */
+	let passed: Passed = { turns: 0 };
+	/** Whether the session was told that work has passed its Now line. */
+	let toldPassed = false;
+	/** Where the strip was last shown, for a turn's end to show it again. */
+	let shownIn: ExtensionContext | undefined;
 
 	/**
 	 * pi read a line of the person's, in a message made at `readAt`.
@@ -162,7 +180,8 @@ export default function standingWidget(
 	 * to draw on never has.
 	 */
 	const show = (ctx: ExtensionContext): boolean => {
-		if (!saysAnything(standing)) {
+		shownIn = ctx;
+		if (!saysAnything(standing) && !hasPassed(passed, Date.now())) {
 			docked?.close();
 			docked = undefined;
 			return false;
@@ -174,7 +193,18 @@ export default function standingWidget(
 		docked = dock(
 			ctx,
 			KEY,
-			{ render: (width) => stripRows(standing, width, ctx.ui.theme) },
+			{
+				render: (width) => {
+					const today = new Date();
+					return stripRows(
+						standing,
+						width,
+						ctx.ui.theme,
+						today,
+						hasPassed(passed, today.getTime()) ? passedSaid(passed) : undefined,
+					);
+				},
+			},
 			{
 				name: "standing",
 				onGone: () => {
@@ -190,6 +220,7 @@ export default function standingWidget(
 		const branch = ctx.sessionManager.getBranch();
 		leafNow = () => leafOf(ctx.sessionManager.getBranch());
 		standing = standingOf(branch) ?? {};
+		({ passed, told: toldPassed } = passedIn(branch, standing));
 		owed.restore(branch);
 		show(ctx);
 		return branch;
@@ -256,6 +287,8 @@ export default function standingWidget(
 	pi.on("agent_start", async () => {
 		run = { awayAtStart: isAway(), theirs: false, left: false };
 		worked = false;
+		// A session with no Now line has done no work before its first run.
+		if (passed.since === undefined) passed = { ...passed, since: Date.now() };
 		// A session begun with no entries, as a spawn's is, began now.
 		if (stretch.ranSince === undefined) {
 			stretch = { ...stretch, ranSince: Date.now() };
@@ -284,6 +317,22 @@ export default function standingWidget(
 	// is read a turn after the count is reached; one said as a run ends
 	// would wait unread, so there it is kept for the next run.
 	onTurnEnd(pi, (turn) => {
+		passed = { ...passed, turns: passed.turns + 1 };
+		if (hasPassed(passed, Date.now())) {
+			// The strip counts on with each turn, told or not.
+			if (shownIn !== undefined) show(shownIn);
+			if (!toldPassed) {
+				toldPassed = true;
+				pi.sendMessage(
+					{
+						customType: PASSED_MESSAGE,
+						content: passedNote(standing, passed, Date.now()),
+						display: true,
+					},
+					{ deliverAs: turn.endsRun === true ? "nextTurn" : "steer" },
+				);
+			}
+		}
 		if (behind === undefined) return;
 		behind = { ...behind, turns: behind.turns + 1 };
 		if (behind.turns < TOLD_AFTER_TURNS) return;
@@ -312,7 +361,14 @@ export default function standingWidget(
 		label: "Standing",
 		...STANDING_TOOL,
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-			standing = standingAfter(standing, saidIn(params), Date.now());
+			const said = Date.now();
+			standing = standingAfter(standing, saidIn(params), said);
+			// A Now line said, the same words or new, has no work behind it;
+			// one cleared counts from here.
+			if (params.now !== undefined) {
+				passed = { since: said, turns: 0 };
+				toldPassed = false;
+			}
 			pi.appendEntry<Standing>(STANDING_ENTRY, standing);
 			const shown = show(ctx);
 			return {
