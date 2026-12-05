@@ -33,6 +33,7 @@ import {
 	isSenseKey,
 	isSenseValue,
 	type Sense,
+	senseRefusal,
 	unitRefusal,
 } from "./sense.ts";
 import { shownLines } from "./shown-line.ts";
@@ -107,27 +108,38 @@ export interface Told {
 	readonly changed: readonly string[];
 	/** What each field holds now. */
 	readonly fields: Readonly<Record<string, readonly string[]>>;
+	/** Some of what it held fell outside the grammar's letters and is left out. */
+	readonly cut?: true;
 }
 
 /** One want's record in the tray. */
 export interface Sensed {
 	/** The want's id, as the cell's presence says it. */
 	readonly want: string;
+	/** What the want said, where the record carries it within the grammar. */
+	readonly said?: string;
 	readonly state: SensedState;
 	/** A number that only rises, by which a later read asks for what is new. */
 	readonly seq?: number;
 	/** Why the node refused it, when it did. */
 	readonly why?: string;
 	readonly told: readonly Told[];
+	/**
+	 * How many units it was told of that couldn't be read here: one
+	 * outside the grammar, or past the most kept. A record that changed
+	 * must never read as one that says nothing.
+	 */
+	readonly unread: number;
 }
 
-/** The values a field holds, those within the grammar's letters. */
-function valuesOf(held: unknown): string[] {
+/** The values a field holds, those within the grammar's letters, and whether all were. */
+function valuesOf(held: unknown): { values: string[]; whole: boolean } {
 	const said = Array.isArray(held) ? held : [held];
-	return said
+	const values = said
 		.filter((one): one is string => typeof one === "string")
 		.filter(isSenseValue)
 		.slice(0, FIELDS_MOST);
+	return { values, whole: values.length === said.length };
 }
 
 /** What was told of one unit, or nothing when it names no unit and time. */
@@ -139,20 +151,28 @@ function toldFrom(value: unknown): Told | undefined {
 	}
 	if (typeof at !== "string" || !STAMP.test(at)) return undefined;
 	const read: Record<string, readonly string[]> = {};
+	let whole = true;
 	if (typeof fields === "object" && fields !== null) {
-		for (const [name, held] of Object.entries(fields).slice(0, FIELDS_MOST)) {
-			const values = valuesOf(held);
-			if (isSenseKey(name) && values.length > 0) read[name] = values;
+		const named = Object.entries(fields);
+		whole = named.length <= FIELDS_MOST;
+		for (const [name, held] of named.slice(0, FIELDS_MOST)) {
+			const kept = valuesOf(held);
+			if (isSenseKey(name) && kept.values.length > 0) read[name] = kept.values;
+			whole &&= isSenseKey(name) && kept.whole;
 		}
 	}
+	const named = Array.isArray(changed) ? changed : [];
+	const changes = named
+		.filter((one): one is string => typeof one === "string")
+		.filter(isSenseKey)
+		.slice(0, FIELDS_MOST);
+	whole &&= changes.length === named.length;
 	return {
 		unit,
 		at,
-		changed: (Array.isArray(changed) ? changed : [])
-			.filter((one): one is string => typeof one === "string")
-			.filter(isSenseKey)
-			.slice(0, FIELDS_MOST),
+		changed: changes,
 		fields: read,
+		...(whole ? {} : { cut: true as const }),
 	};
 }
 
@@ -165,12 +185,22 @@ export function sensedFrom(line: string): Sensed | undefined {
 		return undefined;
 	}
 	if (typeof value !== "object" || value === null) return undefined;
-	const { want, state, seq, why, told } = value as Record<string, unknown>;
+	const { want, said, state, seq, why, told } = value as Record<
+		string,
+		unknown
+	>;
 	if (typeof want !== "string" || !isSenseId(want)) return undefined;
 	const stands = STATES.find((one) => one === state);
 	if (stands === undefined) return undefined;
+	const tellings = Array.isArray(told) ? told : [];
+	const read = tellings
+		.slice(0, TOLD_MOST)
+		.flatMap((one) => toldFrom(one) ?? []);
 	return {
 		want,
+		...(typeof said === "string" && senseRefusal(said) === undefined
+			? { said }
+			: {}),
 		state: stands,
 		...(typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0
 			? { seq }
@@ -178,9 +208,8 @@ export function sensedFrom(line: string): Sensed | undefined {
 		...(typeof why === "string" && plainWords(why, WHY_CHARS) !== ""
 			? { why: plainWords(why, WHY_CHARS) }
 			: {}),
-		told: (Array.isArray(told) ? told : [])
-			.slice(0, TOLD_MOST)
-			.flatMap((one) => toldFrom(one) ?? []),
+		told: read,
+		unread: tellings.length - read.length,
 	};
 }
 
@@ -217,6 +246,35 @@ export function lastSeqIn(stdout: string): number | undefined {
 	return last;
 }
 
+/**
+ * What a record looks like as it stands, so one read before is known
+ * again and one that changed is not: its number, its state, and how
+ * much it tells and of when. A cell keeps this for each want it has
+ * read rather than one number for them all, since the node's count is
+ * one for every cell, begins again where the node lost what it held,
+ * and a cell's highest record goes when the cell lowers that want.
+ */
+export function markOf(record: Sensed): string {
+	const newest = record.told.reduce(
+		(at, one) => (one.at > at ? one.at : at),
+		"",
+	);
+	return [
+		record.seq ?? "",
+		record.state,
+		record.told.length,
+		record.unread,
+		newest,
+	].join("/");
+}
+
+/** Whether a record says anything yet: a want only taken, told nothing, doesn't. */
+export function saysSomething(record: Sensed): boolean {
+	return (
+		record.state !== "taken" || record.told.length > 0 || record.unread > 0
+	);
+}
+
 /** One unit's line: when it was read, what changed, and what it holds. */
 function toldLine(told: Told): string {
 	const changed =
@@ -224,10 +282,13 @@ function toldLine(told: Told): string {
 	const fields = Object.entries(told.fields)
 		.map(([name, values]) => `${name}=${values.join(",")}`)
 		.join(" ");
-	return cutWhole(
+	const cut = told.cut
+		? " (some of it left out: not in the grammar's letters)"
+		: "";
+	return `${cutWhole(
 		`  ${told.unit} at ${told.at}, changed ${changed}${fields ? `: ${fields}` : ""}`,
 		LINE_CHARS,
-	);
+	)}${cut}`;
 }
 
 /** How one want stands, by its record. */
@@ -237,53 +298,86 @@ function standing(record: Sensed | undefined): string {
 		return `refused: ${record.why ?? "the node gave no reason"}`;
 	}
 	if (record.state === "ended") return "ended";
-	return record.told.length > 0 ? "taken" : "taken, nothing told yet";
+	if (record.told.length > 0) return "taken";
+	return record.unread > 0 ? "taken" : "taken, nothing told yet";
+}
+
+/** What is said of units a record told of that couldn't be read here. */
+function unreadLine(unread: number): string {
+	return `  ${count(unread, "unit")} it was told of ${unread === 1 ? "isn't" : "aren't"} readable here; read what it names yourself.`;
+}
+
+/** A want as it is shown: its id and what it said. */
+export type ShownWant = Pick<Sense, "id" | "said">;
+
+/** A record's want as it is shown, where the cell's own list isn't at hand. */
+export function wantOf(record: Sensed): ShownWant {
+	return {
+		id: record.want,
+		said: record.said ?? "what it said isn't readable here",
+	};
 }
 
 /**
- * What a cell is shown of its senses and the tray's records of them,
- * framed as outside data, in about `most` characters: every sense and
- * how it stands, then the units each was told of, the newest first,
- * while they fit. A record of a want the cell no longer holds is left
- * out.
+ * What a cell is shown of its wants and the tray's records of them,
+ * framed as outside data, in about `most` characters: every want and
+ * how it stands, then the units each was told of while they fit, each
+ * want's newest first and one of each want before a second of any, so
+ * one want of a whole repository can't crowd out the rest. A record of
+ * a want that isn't among `wants` is left out.
  */
 export function sensedText(
-	senses: readonly Sense[],
+	wants: readonly ShownWant[],
 	records: readonly Sensed[],
 	most: number,
 ): string {
-	if (senses.length === 0) {
+	if (wants.length === 0) {
 		return "This cell wants word of nothing from outside. Say what it wants with action want.";
 	}
-	const shown = senses.map((sense) => {
-		const record = records.find((one) => one.want === sense.id);
+	const shown = wants.map((want) => {
+		const record = records.find((one) => one.want === want.id);
 		return {
-			head: `${sense.id}: ${sense.said}: ${standing(record)}`,
+			head: `${want.id}: ${want.said}: ${standing(record)}`,
 			told: [...(record?.told ?? [])]
 				.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
 				.map(toldLine),
+			unread: record?.unread ?? 0,
+			take: 0,
 		};
 	});
 	let room =
 		most -
 		OUTSIDE_DATA.length -
-		shown.reduce((sum, one) => sum + one.head.length + 1, 0);
-	let left = 0;
-	const lines = [OUTSIDE_DATA];
-	for (const one of shown) {
-		lines.push(one.head);
-		for (const line of one.told) {
-			if (line.length + 1 > room) {
-				left++;
-				continue;
-			}
+		shown.reduce(
+			(sum, one) =>
+				sum +
+				one.head.length +
+				1 +
+				(one.unread > 0 ? unreadLine(one.unread).length + 1 : 0),
+			0,
+		);
+	for (let rank = 0; ; rank++) {
+		let any = false;
+		for (const one of shown) {
+			const line = one.told[rank];
+			if (line === undefined || one.take < rank) continue;
+			if (line.length + 1 > room) continue;
 			room -= line.length + 1;
-			lines.push(line);
+			one.take = rank + 1;
+			any = true;
 		}
+		if (!any) break;
+	}
+	const lines = [OUTSIDE_DATA];
+	let left = 0;
+	for (const one of shown) {
+		lines.push(one.head, ...one.told.slice(0, one.take));
+		if (one.unread > 0) lines.push(unreadLine(one.unread));
+		left += one.told.length - one.take;
 	}
 	if (left > 0) {
 		lines.push(
-			`${count(left, "unit")} more, older, ${left === 1 ? "is" : "are"} left out to keep this short; a sense of one change rather than a repository holds fewer.`,
+			`${count(left, "unit")} more ${left === 1 ? "is" : "are"} left out to keep this short, each want's newest shown first; a want of one change rather than a repository holds fewer.`,
 		);
 	}
 	return lines.join("\n");
@@ -298,6 +392,8 @@ export type TrayAnswer =
 			 * read here or a line passed over; nothing when it carried none.
 			 */
 			readonly last?: number;
+			/** How many of its lines weren't read as records, when any. */
+			readonly passed?: number;
 	  }
 	| {
 			readonly unanswered: string;
@@ -369,7 +465,7 @@ export function commandTray(
 		if (ran.stdout.length >= ANSWER_BYTES) {
 			return {
 				unanswered:
-					"the tray's answer passed the 1 MiB that is read of it, so none of it was taken",
+					"the tray's answer passed the 1 MiB that is read of it, so none of it was taken; a want of one change rather than a whole repository holds less",
 			};
 		}
 		if (ran.timedOut) {
@@ -381,7 +477,11 @@ export function commandTray(
 					: "mycelium didn't answer in time",
 			};
 		}
-		const said = plainWords(shownLines(ran.stderr, SAID_CHARS), SAID_CHARS);
+		// Mycelium's complaint can quote what an outsider wrote, so it is
+		// kept to plain words and named as a program's words, never ours.
+		const words = plainWords(shownLines(ran.stderr, SAID_CHARS), SAID_CHARS);
+		const said =
+			words === "" ? "it said nothing" : `its own words, data only: ${words}`;
 		if (ran.code === NO_SUCH_WORD) {
 			return {
 				unanswered: `this machine's mycelium senses nothing yet (${said})`,
@@ -401,16 +501,24 @@ export function commandTray(
 		}
 		if (ran.code !== 0) {
 			return {
-				unanswered:
-					said === ""
-						? `mycelium ended ${ran.code ?? "unread"} and said nothing`
-						: `mycelium said: ${said}`,
+				unanswered: `mycelium ended ${ran.code ?? "unread"} (${said})`,
 			};
 		}
 		const last = lastSeqIn(ran.stdout);
+		const records = sensedIn(ran.stdout);
+		const lines = ran.stdout.split("\n").filter((one) => one.trim() !== "");
+		const passed = lines.length - records.length;
+		// Lines none of which is a record or carries a number are no tray's
+		// answer at all, and read as a quiet tray they would hide that.
+		if (records.length === 0 && last === undefined && passed > 0) {
+			return {
+				unanswered: `mycelium answered ${count(passed, "line")}, none of which reads as a record of the tray`,
+			};
+		}
 		return {
-			records: sensedIn(ran.stdout),
+			records,
 			...(last === undefined ? {} : { last }),
+			...(passed > 0 ? { passed } : {}),
 		};
 	};
 	const past = (after: number | undefined) =>

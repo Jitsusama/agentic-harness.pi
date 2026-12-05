@@ -193,8 +193,15 @@ export function senseFrom(value: unknown): Sense | undefined {
 	if (typeof said !== "string" || senseRefusal(said) !== undefined) {
 		return undefined;
 	}
-	if (!isSenseId(id) || !Number.isFinite(Date.parse(since))) return undefined;
-	return { id, kind: SENSE_KIND, since, said: spaced(said) };
+	const at = Date.parse(since);
+	if (!isSenseId(id) || !Number.isFinite(at)) return undefined;
+	// The time is said again as this harness writes one, never as found.
+	return {
+		id,
+		kind: SENSE_KIND,
+		since: new Date(at).toISOString(),
+		said: spaced(said),
+	};
 }
 
 /**

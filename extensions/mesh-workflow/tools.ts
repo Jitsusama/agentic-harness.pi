@@ -75,6 +75,7 @@ import {
 import { MOST_READ, read } from "./tools/read.ts";
 import { type SendParams, send, sendAcross } from "./tools/send.ts";
 import {
+	carriedCell,
 	SENSE_WAIT_WORK,
 	type SenseParams,
 	type SenseState,
@@ -615,15 +616,11 @@ export function registerTools(
 		},
 	});
 
-	// The cell's senses and address as they stand whenever read: a reload
-	// replaces the peer, and a wait outlives the call that began it.
-	const senses = () => local()?.peer.senses ?? [];
-	const tray = commandTray(() => local()?.peer.signature);
-
-	// A wait a move carried into this session waits on here.
+	// A wait a move carried into this session waits on here, for the cell
+	// it was written down with: the session may have no peer yet.
 	takesUpCarried(pi.events, SENSE_WAIT_WORK, (work) =>
-		takeUpWait(work, senses, {
-			tray,
+		takeUpWait(work, {
+			tray: commandTray(() => carriedCell(work)),
 			state: sessionSlot<SenseState>(SENSE_SLOT, undefined, () => ({})),
 		}),
 	);
@@ -657,20 +654,22 @@ export function registerTools(
 				}),
 			),
 		}),
-		execute: using((at, params: SenseParams, ctx, signal) =>
-			sense(
+		execute: using((at, params: SenseParams, ctx, signal) => {
+			// Named now, as a string: a wait outlives this call, and a reload
+			// replaces the peer it was made through.
+			const cell = at.peer.signature;
+			return sense(
 				at,
 				params,
 				{
-					tray,
-					senses,
+					tray: commandTray(() => cell),
 					state: sessionSlot<SenseState>(SENSE_SLOT, ctx, () => ({})),
 					hold: (label, carry) =>
 						findJobHost(pi.events)?.start({ kind: "sense", label, carry }),
 				},
 				signal,
-			),
-		),
+			);
+		}),
 	});
 
 	pi.registerTool({
