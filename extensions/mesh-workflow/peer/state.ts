@@ -83,6 +83,7 @@ import {
 	type WorkerSends,
 } from "../../../lib/mesh/worker-sends.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
+import type { TidyKind } from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
@@ -132,6 +133,9 @@ export function createState(
 	// holds in memory, which it has once it starts, and never its file
 	// read back, which the node writes and takes away too.
 	const holds = { now: (): readonly unknown[] | undefined => m.own?.leases };
+	// What of the messages' folder the node says it tidies, which this
+	// session's sweep leaves to it (lib/mesh/worker-tidies.ts).
+	const nodes: { tidies: readonly TidyKind[] } = { tidies: [] };
 	const workerLink = workerLinkFor(
 		pi,
 		env,
@@ -139,6 +143,9 @@ export function createState(
 		local,
 		sends,
 		() => holds.now(),
+		(kinds) => {
+			nodes.tidies = kinds;
+		},
 		(address) => {
 			if (!m.peer?.heldElsewhere(address)) return false;
 			// An offer again the node refused, said when it was first given up.
@@ -196,6 +203,8 @@ export function createState(
 			board,
 			...(swept !== undefined ? { inboxes: swept } : {}),
 			needs: paths.mesh,
+			// On a room the node tidies the messages' folder (worker-tidies.ts).
+			nodeTidies: () => nodes.tidies,
 		},
 		SWEEP_EVERY_MS,
 		Date.now,
@@ -644,6 +653,7 @@ function workerLinkFor(
 	local: Transport,
 	sends: WorkerSends,
 	leases: () => readonly unknown[] | undefined,
+	tidies: (kinds: readonly TidyKind[]) => void,
 	// Gives the address up, true where the refusal was already told.
 	heldAway: (address: string) => boolean,
 ): WorkerLink | undefined {
@@ -655,6 +665,7 @@ function workerLinkFor(
 		keep,
 		went: sends.went,
 		leases,
+		tidies,
 		lastRead: (address) => local.lastRead([address]),
 		refused: (refusal) => {
 			// Told once a give-up, not again at each offer the node refuses

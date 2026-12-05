@@ -23,6 +23,13 @@
  * a cloud room the folder it reads is the node's own store
  * (`worker-sends.ts`).
  *
+ * Once the node takes the presence that opens a connection, the session
+ * asks it what of the messages' folder it tidies (`worker-tidies.ts`),
+ * where the session wants to know, and its own sweep leaves that to
+ * the node for as long as the connection holds. A connection that drops
+ * takes the answer with it, so the session sweeps all of it again until
+ * the next one is asked.
+ *
  * The node judges everything a worker says (who it may write to, as
  * whom, which intents), so nothing here decides what reaches it. What
  * it hands over is judged here only as far as keeping it safely: an id
@@ -42,6 +49,7 @@ import {
 } from "./transport.ts";
 import { createLeaseSayer, type LeaseSayerOptions } from "./worker-leases.ts";
 import { eventFrom, isBareId, replyFrom, saidAlready } from "./worker-said.ts";
+import { type TidyKind, tidiesIn } from "./worker-tidies.ts";
 import { uncountedIn, uncountedText } from "./worker-uncounted.ts";
 
 /** How long a dropped connection waits before it is first opened again. */
@@ -143,6 +151,12 @@ export interface WorkerLinkOptions {
 	readonly leases?: LeaseSayerOptions["leases"];
 	/** How far apart its leases are said; tests shorten it. */
 	readonly leasesSpacedMs?: number;
+	/**
+	 * Told the kinds of file in the messages' folder the node tidies, as
+	 * it answers on each connection, and that it tidies none once that
+	 * connection drops. Where nothing wants to know, the node isn't asked.
+	 */
+	readonly tidies?: (kinds: readonly TidyKind[]) => void;
 	/** How long a dropped connection first waits; tests shorten it. */
 	readonly retryMs?: number;
 	/** The longest line either connection reads; tests shorten it. */
@@ -174,6 +188,7 @@ export interface WorkerLink {
 type Awaited =
 	| { readonly kind: "presence"; readonly groups: readonly string[] }
 	| { readonly kind: "leases" }
+	| { readonly kind: "tidies" }
 	| { readonly kind: "send"; readonly message: Message };
 
 /** Opens a session's link to its node's worker socket. */
@@ -201,6 +216,8 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	// Whether the node refused the presence said last, which is said again
 	// though an earlier one is still held (3FF1KI, 4 December).
 	let refused = false;
+	// Whether the node said it tidies anything on the connection now held.
+	let tidying = false;
 	let watching: Socket | undefined;
 	let newestKept: string | undefined;
 	// The session's read marker as the link first said its presence, read
@@ -269,6 +286,14 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			: { spacedMs: options.leasesSpacedMs }),
 	});
 
+	/** Ask what the node tidies: never a connection's first ask, which it refuses. */
+	const askTidies = () => {
+		if (options.tidies === undefined) return;
+		if (held === undefined || held.connecting) return;
+		awaited.push({ kind: "tidies" });
+		write(held, { Tidies: {} });
+	};
+
 	const sendOn = (socket: Socket, message: Message) => {
 		awaited.push({ kind: "send", message });
 		write(socket, { Send: { message } });
@@ -296,6 +321,11 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			if (reply.ok) taken("leases");
 			return leases.answered(reply);
 		}
+		if (asked.kind === "tidies") {
+			const kinds = tidiesIn(line);
+			tidying = kinds.length > 0;
+			return tell(() => options.tidies?.(kinds));
+		}
 		if (asked.kind === "presence") {
 			if (reply.ok) {
 				retries.hold = firstRetry;
@@ -315,6 +345,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 					holding = true;
 					openWatch();
 					leases.opened();
+					askTidies();
 				}
 			} else {
 				refused = true;
@@ -395,6 +426,10 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			if (held !== socket) return;
 			held = undefined;
 			holding = false;
+			if (tidying) {
+				tidying = false;
+				tell(() => options.tidies?.([]));
+			}
 			leases.dropped();
 			watching?.destroy();
 			const unanswered = awaited
