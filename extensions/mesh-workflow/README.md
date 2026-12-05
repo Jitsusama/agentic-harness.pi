@@ -612,7 +612,8 @@ answer was sent. What a peer catches up on as it starts is
 noted, since it rides the first prompt.
 
 A question put to this peer that it hasn't answered (no message
-from it with `re` set to the question) is asked again five
+from it with `re` set to the question, and none put to the asker
+that names the question's short id) is asked again five
 minutes after it was last handed over, with a turn, at most
 twice and within the hour. The peer that asked it of named
 addresses is told once, on screen and in a note, which of them
@@ -634,8 +635,20 @@ asker's own follow-up question closes the one it answers. In this
 view alone a message also answers each message its text names by its
 short id, where it is itself `re` something or is put to the asker,
 as a lane on a room does that answers its relay's copy. The reminders
-above and what a session rests on go by `re` alone, so a peer that
-answered by naming an id may still be asked again. An answer
+above and an asker's turn take the narrower half of that: a line put
+to the asker, from a peer the question named by address, that names
+the question by a short id one recent message alone has, answers it,
+so the asker's turn starts though the line was sent as an fyi, the
+asker is told of nothing stuck, and the peer is not asked again
+([`lib/mesh/named-answer.ts`](../../lib/mesh/named-answer.ts)). The
+id must stand alone, so the date in a quest's id names nothing. A line
+put to somebody else answers nothing there, nor does one from a peer
+the question didn't name, a proposal, a question or a hold of its own,
+or a line naming more than sixteen ids. A question is answered so
+once: a later line that names it again is news like any other. One
+that has moved to its day's folder, six hours on, is answered by `re`
+alone, as is what a session rests on. An
+answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 
 A quest whose README says `stands-at-top: {name, keywords}`
