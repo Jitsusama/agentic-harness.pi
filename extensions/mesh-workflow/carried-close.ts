@@ -15,9 +15,15 @@
  *
  * Nothing here asks a person to end the session: a host's later close
  * joins the one that hangs (SessionHost.finish), so it couldn't.
+ *
+ * A window its holder keeps is handed to the carried join before the
+ * close (carried-window.ts), so the close ends as a park and the window
+ * joins the session where it went; a close that fails takes the telling
+ * back, so the window never joins a twin of a session still here.
  */
 
 import { messageOf } from "../../lib/internal/carry/message.ts";
+import type { HandOver } from "./in-place.ts";
 
 /** How long a carried session's close may take before it counts as failed. */
 export const CLOSE_WAIT_MS = 2 * 60_000;
@@ -46,6 +52,12 @@ export interface ClosingCarried {
 	readonly closedLate: () => void;
 	/** How long the close may take; {@link CLOSE_WAIT_MS} unless a test names less. */
 	readonly closeMs?: number;
+	/**
+	 * How the window hands itself to the carried join, where its holder
+	 * keeps it; with none, or one whose holder can't be told, the close
+	 * ends the window as before.
+	 */
+	readonly handOver?: HandOver;
 }
 
 /** Closes a carried session as `closing` says, failing it past its deadline. */
@@ -56,6 +68,10 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 	let timedOut = false;
 	let saidWhyLate = false;
 	let goneTo: string | undefined;
+	// Told before the close, so the quit it ends in is a park its holder
+	// answers with the join; untold, the close ends the window as before.
+	const handedOver =
+		closing.handOver !== undefined && closing.handOver.tell() === undefined;
 	const settle = (): boolean => {
 		if (settled) return false;
 		settled = true;
@@ -72,6 +88,7 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 			return;
 		}
 		goneTo = closing.to;
+		if (handedOver) closing.handOver?.untell();
 		closing.unclosed(messageOf(error));
 	};
 	const deadline = setTimeout(() => {
@@ -80,6 +97,7 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 	}, closeMs);
 	// A close that lands ends the process; the deadline mustn't hold it.
 	deadline.unref?.();
+	if (handedOver) closing.handOver?.quiet();
 	try {
 		closing.close(failed, () => {
 			if (settle() || goneTo === undefined || saidLate) return;
@@ -90,6 +108,18 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 		failed(error);
 	}
 	return { goneTo: () => goneTo };
+}
+
+/**
+ * The hand-over a carried close takes, as a field to spread: the one
+ * `of` gives for `to`, or none where there is none.
+ */
+export function handingOver(
+	of: ((to: string) => HandOver | undefined) | undefined,
+	to: string,
+): { readonly handOver?: HandOver } {
+	const handOver = of?.(to);
+	return handOver === undefined ? {} : { handOver };
 }
 
 /** What a run stopped once its session's close failed says. */

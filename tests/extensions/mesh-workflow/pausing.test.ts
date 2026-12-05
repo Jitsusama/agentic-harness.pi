@@ -26,7 +26,7 @@ interface Session {
 function session(
 	idle: boolean,
 	carry: (to: string) => Promise<void> = async () => {},
-	closing: Pick<PausingHost, "closeMs"> & {
+	closing: Pick<PausingHost, "closeMs" | "carriedHandOver"> & {
 		/** What the host's close then does, given its failed and closed. */
 		readonly afterwards?: (
 			failed: (error: unknown) => void,
@@ -88,6 +88,9 @@ function session(
 				else closed?.();
 			},
 			...(closing.closeMs === undefined ? {} : { closeMs: closing.closeMs }),
+			...(closing.carriedHandOver === undefined
+				? {}
+				: { carriedHandOver: closing.carriedHandOver }),
 			carry: async (to) => {
 				did.push(`carry to ${to}`);
 				underWay = to;
@@ -652,6 +655,24 @@ describe("the person's Carry from outside the window, once carried", () => {
 		);
 		expect(one.did.at(-1)).toBe("abort");
 		expect(one.told.at(-1)).toBe(STOPPED);
+	});
+
+	it("hands its window to the session where it went before it closes", async () => {
+		const handed: string[] = [];
+		const one = session(true, async () => {}, {
+			carriedHandOver: (to) => ({
+				tell: () => {
+					handed.push(`tell ${to}`);
+					return undefined;
+				},
+				untell: () => handed.push("untell"),
+				quiet: () => handed.push("quiet"),
+			}),
+		});
+		await one.pausing.carry("penelope");
+
+		expect(handed).toEqual(["tell penelope", "quiet"]);
+		expect(one.did.at(-1), "and then it closes").toBe("close");
 	});
 
 	it("counts a close that hangs past its deadline as failed", async () => {

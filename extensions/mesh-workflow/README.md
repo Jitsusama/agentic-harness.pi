@@ -1270,6 +1270,16 @@ A steer may instead carry an `act`, with no text needed
   over 15 minutes ago refuses at once, naming both versions, so
   it carries only once it has reloaded onto current code
   ([`current-code.ts`](../../lib/internal/carry/current-code.ts)).
+  A pi its mycelium holder runs itself keeps its window
+  ([`carried-window.ts`](carried-window.ts)): before it closes
+  it names the carried join (`scripts/carried-join.ts`) as its
+  holder's next command and goes quiet, and the join waits up
+  to 20 minutes for the session to arrive on that machine, then
+  runs the words the node gives to join it there, so the window
+  shows the session where it runs now. One that doesn't arrive
+  in time is said, and the window waits for a key. A close that
+  fails takes the join back and the window draws again; a pi no
+  holder runs itself, or a host's conversation, closes as before.
   The work integration's README says what the handover holds.
 - `fill`, with `text`, puts the text in the session's prompt
   without sending it, for the person to read and send: what a

@@ -522,6 +522,11 @@ export interface NodeSession {
 	readonly host?: string;
 	/** The holder that holds it, by its id, where a holder does. */
 	readonly held?: string;
+	/**
+	 * The words that join it from a terminal on this machine, run as
+	 * given, where it is held and its machine is in reach.
+	 */
+	readonly attach?: readonly string[];
 }
 
 /**
@@ -555,7 +560,7 @@ export function nodeSessionsFrom(line: string): NodeSession[] | undefined {
 	if (!Array.isArray(sessions)) return undefined;
 	return sessions.flatMap((one: unknown): NodeSession[] => {
 		if (!isRecord(one)) return [];
-		const { id, address, machine, state, host, held } = one;
+		const { id, address, machine, state, host, held, attach } = one;
 		return [
 			{
 				// A row with no id is still a session there, never nobody.
@@ -565,9 +570,19 @@ export function nodeSessionsFrom(line: string): NodeSession[] | undefined {
 				state: typeof state === "string" ? state : "unknown",
 				...(isNamed(host) ? { host } : {}),
 				...(isNamed(held) ? { held } : {}),
+				...(isWords(attach) ? { attach } : {}),
 			},
 		];
 	});
+}
+
+/** Whether a row's field is words to run: a list of strings, not empty. */
+function isWords(value: unknown): value is string[] {
+	return (
+		Array.isArray(value) &&
+		value.length > 0 &&
+		value.every((word) => typeof word === "string")
+	);
 }
 
 /** Whether a row's field names something: a string with words in it. */
