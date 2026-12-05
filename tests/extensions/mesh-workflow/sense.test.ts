@@ -41,9 +41,14 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/** What a test's tray answers: every read the same, each wait the next in turn. */
+/** What a test's tray answers: each read and each wait the next in turn. */
 interface Answers {
+	/** What every read answers, past the last of `reads`. */
 	read?: TrayAnswer;
+	/** The first reads' answers, in turn. */
+	reads?: TrayAnswer[];
+	/** What a read past a record answers, where a test says. */
+	past?: TrayAnswer;
 	/** A wait past the last of these finds the time passed. */
 	waits?: (TrayAnswer | Promise<TrayAnswer>)[];
 }
@@ -53,10 +58,12 @@ function trayOf(answers: Answers) {
 	const asked: unknown[][] = [];
 	const signals: (AbortSignal | undefined)[] = [];
 	const waits = [...(answers.waits ?? [])];
+	const reads = [...(answers.reads ?? [])];
 	const tray: Tray = {
 		read: async (after) => {
 			asked.push(["read", after]);
-			return answers.read ?? { records: [] };
+			if (after !== undefined && answers.past) return answers.past;
+			return reads.shift() ?? answers.read ?? { records: [] };
 		},
 		wait: async (seconds, after, signal) => {
 			asked.push(["wait", seconds, after]);
@@ -157,6 +164,9 @@ const record = (over: Partial<Sensed> = {}): Sensed => ({
 
 /** A record of the first want the node took and has told nothing yet. */
 const taken = (seq: number): Sensed => record({ seq, told: [] });
+
+/** What a tray holding nothing new answers. */
+const QUIET: TrayAnswer = { records: [] };
 
 /** What the tray answers with `records`, the highest number among them said. */
 const holding = (...records: Sensed[]): TrayAnswer => ({
@@ -524,12 +534,19 @@ describe("waiting on the tray", () => {
 	// no reason to tell a cell its machine keeps no tray.
 	it("asks again a minute on when the node stops answering mid-wait, and says so only when it stays away", async () => {
 		const away: TrayAnswer = { unanswered: "no node answers", noTray: true };
-		const back = cell({ waits: [away, holding(record({ seq: 3 }))] });
+		// The reads of all that stands answer; none past a record does.
+		const back = cell({
+			past: away,
+			waits: [away, holding(record({ seq: 3 }))],
+		});
 		await back.call({ action: "want", said: UNIT });
 		await back.call({ action: "wait", seconds: 600 });
 		await until("the wait's word", () => back.finished.length > 0);
 
-		const gone = cell({ waits: Array.from({ length: 9 }, () => away) });
+		const gone = cell({
+			past: away,
+			waits: Array.from({ length: 9 }, () => away),
+		});
 		await gone.call({ action: "want", said: UNIT });
 		await gone.call({ action: "wait", seconds: 3600 });
 		await until("the wait's end", () => gone.finished.length > 0);
@@ -543,6 +560,87 @@ describe("waiting on the tray", () => {
 		expect(gone.paused).toHaveLength(5);
 		expect(gone.finished[0]).toMatchObject({ failed: true });
 		expect(gone.finished[0]?.summary).toMatch(/no word of it will come/);
+	});
+
+	// A node from mycelium ffbf1b37 up to 46f052e0 keeps the tray and
+	// refuses a wait, its command ending as where none is kept (J181AW).
+	describe("on a node that keeps the tray and can't wait on it", () => {
+		const cantWait: TrayAnswer = {
+			unanswered: "no node here keeps a tray yet",
+			noTray: true,
+		};
+
+		it("reads again every quarter minute, and says the word a read brings", async () => {
+			const one = cell({
+				// The want's read, the wait's first, the one beside the wait
+				// it refused, then one each quarter minute.
+				reads: [
+					QUIET,
+					QUIET,
+					holding(taken(2)),
+					QUIET,
+					holding(record({ seq: 3 })),
+				],
+				waits: [cantWait],
+			});
+			await one.call({ action: "want", said: UNIT });
+			await one.call({ action: "wait", seconds: 600 });
+			await until("the wait's word", () => one.finished.length > 0);
+
+			expect(one.finished[0]?.summary).toContain("checks=passing");
+			expect(one.finished[0]?.failed, "no failure").toBeUndefined();
+			expect(one.waited(), "asked to wait once").toHaveLength(1);
+			expect(one.paused, "two reads a quarter minute apart").toEqual([
+				15_000, 15_000,
+			]);
+			expect(one.asked.slice(-3), "each read past the last number").toEqual([
+				["read", 0],
+				["read", 2],
+				["read", 2],
+			]);
+		});
+
+		it("ends with its time when no read brings word", async () => {
+			const one = cell({ waits: [cantWait] });
+			await one.call({ action: "want", said: UNIT });
+			await one.call({ action: "wait", seconds: 40 });
+			await until("the wait's end", () => one.finished.length > 0);
+
+			expect(one.finished[0]?.summary).toMatch(
+				/^No word in 40 seconds of what this cell wants/,
+			);
+			expect(one.paused, "the last pause no longer than what is left").toEqual([
+				15_000, 15_000, 10_000,
+			]);
+		});
+
+		it("asks it once more in the session's next wait, in case it has been replaced", async () => {
+			const one = cell({ waits: [cantWait, cantWait] });
+			await one.call({ action: "want", said: UNIT });
+			await one.call({ action: "wait", seconds: 20 });
+			await until("the first wait's end", () => one.finished.length > 0);
+			await one.call({ action: "wait", seconds: 20 });
+			await until("the second wait's end", () => one.finished.length > 1);
+
+			expect(one.waited(), "one ask a wait").toHaveLength(2);
+			expect(one.paused, "and reads between").toEqual([
+				15_000, 5_000, 15_000, 5_000,
+			]);
+		});
+
+		it("says a read that stops answering as a node that went away", async () => {
+			const away: TrayAnswer = { unanswered: "no node answers" };
+			const one = cell({
+				reads: [QUIET, QUIET, QUIET, away],
+				waits: [cantWait],
+			});
+			await one.call({ action: "want", said: UNIT });
+			await one.call({ action: "wait", seconds: 600 });
+			await until("the wait's end", () => one.finished.length > 0);
+
+			expect(one.finished[0]).toMatchObject({ failed: true });
+			expect(one.finished[0]?.summary).toContain("no node answers");
+		});
 	});
 
 	it("says why a wait ended unread, and that none will come where no tray is kept", async () => {

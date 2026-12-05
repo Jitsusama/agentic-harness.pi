@@ -23,6 +23,14 @@
  * wait: it goes on under the same job until there is word or its time
  * passes.
  *
+ * A node can keep the tray and not yet be able to wait on it: its
+ * command then ends as where no tray is kept, though a plain read
+ * beside it answers (J181AW, 5 December). Such a wait goes on by
+ * reading again every quarter minute until there is word or its time
+ * passes. The next wait asks the node once more, since a node is
+ * replaced under a session that lives on, and a node that was only
+ * restarting as it was asked would otherwise be read for good.
+ *
  * A wait reads the tray's records and nothing of the session that
  * began it, and names its cell by the address it had then, so it
  * outlives a reload that replaces the session's peer. A move carries
@@ -44,6 +52,7 @@ import {
 	saysSomething,
 	sensedText,
 	type Tray,
+	type TrayAnswer,
 	WAIT_CHARS,
 	WAIT_MOST_SECONDS,
 	wantOf,
@@ -121,6 +130,9 @@ const AWAY_MS = 60_000;
 
 /** The most times one wait asks again of a node that stopped answering. */
 const AWAY_MOST = 5;
+
+/** How long a wait leaves a node that can't wait before it reads again. */
+const READ_AGAIN_MS = 15_000;
 
 /** The most wants a carried wait's record of what was read may name. */
 const SEEN_MOST = 64;
@@ -343,13 +355,35 @@ async function wordBy(
 	}
 	let after = standing.last ?? 0;
 	let away = 0;
-	for (let asked = 0; asked < ASKS_MOST; asked++) {
-		const changed = await tray.wait(
-			Math.min(Math.max(1, left()), WAIT_MOST_SECONDS),
-			after,
-			signal,
-		);
+	// The node keeps the tray and answered that it can't wait on it, so
+	// this wait reads again and again rather than ask it to.
+	let readsOnly = false;
+	/** Read again a quarter minute on, where the node can't be asked to wait. */
+	const readAgain = async (): Promise<TrayAnswer> => {
+		await pause(Math.min(READ_AGAIN_MS, Math.max(1, left()) * 1000), signal);
+		return signal.aborted ? { records: [] } : tray.read(after, signal);
+	};
+	// Each ask of a node that waits may hold for its whole time, so the
+	// asks are counted; reads a quarter minute apart end with the time.
+	for (let asked = 0; readsOnly || asked < ASKS_MOST; asked++) {
+		let changed = readsOnly
+			? await readAgain()
+			: await tray.wait(
+					Math.min(Math.max(1, left()), WAIT_MOST_SECONDS),
+					after,
+					signal,
+				);
 		if (signal.aborted) return undefined;
+		if ("unanswered" in changed && changed.noTray && !readsOnly) {
+			// A wait refused beside a read that answers is a node that keeps
+			// the tray and can't wait on it yet, not one that keeps none.
+			const read = await tray.read(after, signal);
+			if (signal.aborted) return undefined;
+			if (!("unanswered" in read)) {
+				readsOnly = true;
+				changed = read;
+			}
+		}
 		if ("unanswered" in changed) {
 			// A node restarting answers nothing for a moment; that is no
 			// reason to tell a cell its machine keeps no tray.
@@ -365,6 +399,13 @@ async function wordBy(
 		see(state, changed.records, false);
 		const word = changed.records.filter(saysSomething);
 		if (word.length > 0) return wordOf(word, passed);
+		if (readsOnly) {
+			// A read past the last number answers at once, with or without
+			// records; only the clock ends it.
+			after = Math.max(after, changed.last ?? after);
+			if (left() < 1) return noWord(seconds, passed);
+			continue;
+		}
 		// Nothing printed is the time passing, as the tray's command says.
 		if (changed.last === undefined) return noWord(seconds, passed);
 		if (changed.last <= after) {

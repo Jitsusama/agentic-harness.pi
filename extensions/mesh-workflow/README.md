@@ -358,6 +358,9 @@ and can answer a question or a gate left open on screen.
   receptor's word starts no turn unasked. What is shown is held to
   the grammar's letters and framed as outside data. Where no node
   keeps a tray the tool says so, and that the cell must look itself.
+  Where a node keeps the tray and can't yet wait on it (a wait
+  refused beside a read that answers), the wait reads again every
+  quarter minute until there is word or its time passes.
   Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
