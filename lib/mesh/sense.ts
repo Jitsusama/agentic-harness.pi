@@ -45,6 +45,26 @@ const KEY = /^[a-z]{1,16}$/;
 const VALUE = /^[A-Za-z0-9._\-:/()]{1,100}$/;
 const VISIBLE = /^[\x21-\x7e]+$/;
 
+/** Whether `key` may name a term, or a field a receptor reads. */
+export function isSenseKey(key: string): boolean {
+	return KEY.test(key);
+}
+
+/** Whether `value` may be one value of a term, or of a field read. */
+export function isSenseValue(value: string): boolean {
+	return VALUE.test(value);
+}
+
+/** Whether `id` is one a sense goes by. */
+export function isSenseId(id: string): boolean {
+	return (
+		id.startsWith(`${SENSE_KIND}@`) &&
+		id.length > SENSE_KIND.length + 1 &&
+		id.length <= ID_BYTES &&
+		VISIBLE.test(id)
+	);
+}
+
 /** One thing a cell wants word of, as its presence says it. */
 export interface Sense {
 	/** `sense@` and when it began; no two in one presence share one. */
@@ -163,12 +183,7 @@ export function senseFrom(value: unknown): Sense | undefined {
 	if (typeof said !== "string" || senseRefusal(said) !== undefined) {
 		return undefined;
 	}
-	if (!id.startsWith(`${SENSE_KIND}@`) || id.length > ID_BYTES) {
-		return undefined;
-	}
-	if (!VISIBLE.test(id) || !Number.isFinite(Date.parse(since))) {
-		return undefined;
-	}
+	if (!isSenseId(id) || !Number.isFinite(Date.parse(since))) return undefined;
 	return { id, kind: SENSE_KIND, since, said: spaced(said) };
 }
 
