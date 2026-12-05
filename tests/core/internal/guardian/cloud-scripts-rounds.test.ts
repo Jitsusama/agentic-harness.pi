@@ -196,10 +196,15 @@ describe("files that run each other, past the fourth file", () => {
 		]);
 	});
 
-	it("misses what a file's sixth run of itself would make of it", () => {
+	it("records as it stands a file whose sixth run of itself isn't followed", () => {
+		// The seventeenth round: what the fifth reading runs is let go, so
+		// the file is found as main found it, with none of its words.
 		const found = judged("./count6.sh a");
 
-		expect(found?.writes).toEqual(["kubectl --context acme-prod  ns x"]);
+		expect(found?.writes).toEqual([
+			"kubectl --context acme-prod  ns x",
+			"kubectl --context acme-prod $6 ns x",
+		]);
 		expect(found?.grave).toEqual([]);
 		expect(found?.unread).toEqual([]);
 	});

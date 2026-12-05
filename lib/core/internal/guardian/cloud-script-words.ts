@@ -109,6 +109,74 @@ export function handed(
 	}
 }
 
+/** A positional parameter, wherever a word holds one. */
+const PARAMETERS = /\$(?:([@*1-9])|\{([@*1-9])\})/g;
+
+/** A run's words as the shell splits them where no quotes hold them. */
+export interface SplitWords {
+	/** What each word is split into, in the words' order. */
+	readonly each: readonly (readonly string[])[];
+	/** All they are split into, one after another. */
+	readonly all: readonly string[];
+}
+
+/** `words`, each split at its spaces ({@link SplitWords}). */
+export function splitWords(words: readonly string[]): SplitWords {
+	const each = words.map((word) =>
+		word.split(/\s+/).filter((one) => one !== ""),
+	);
+	return { each, all: each.flat() };
+}
+
+/**
+ * Whether `made` are the words a file's text hands a run as `args`
+ * where the file is run with the words `split`: each parameter
+ * filled and split at its spaces, as the shell does one no quotes
+ * hold. Quotes aren't told here, so a word they hold that is empty
+ * or holds a space is told as other words than the shell hands on,
+ * and `made`, read from the text as filled, are then not these. It
+ * reads no further than the first word that differs, so it does no
+ * more than `args` and `made` are long.
+ */
+export function handsOn(
+	args: readonly string[],
+	split: SplitWords,
+	made: readonly string[],
+): boolean {
+	let at = 0;
+	let word = "";
+	const ends = (): boolean => {
+		if (made[at] !== word) return false;
+		at += 1;
+		word = "";
+		return true;
+	};
+	for (const arg of args) {
+		let from = 0;
+		for (const found of arg.matchAll(PARAMETERS)) {
+			word += arg.slice(from, found.index);
+			from = found.index + found[0].length;
+			const which = found[1] ?? found[2] ?? "";
+			const named =
+				which === "@" || which === "*"
+					? split.all
+					: (split.each[Number(which) - 1] ?? []);
+			// The first joins the word before it; each other starts one.
+			let first = true;
+			for (const one of named) {
+				if (!first && !ends()) return false;
+				word += one;
+				first = false;
+			}
+		}
+		word += arg.slice(from);
+		// A word its parameters leave nothing of is no word at all.
+		if (from > 0 && word === "") continue;
+		if (!ends()) return false;
+	}
+	return at === made.length;
+}
+
 /** Where each line of `text` last starts, whole and past its tabs. */
 function lastLines(text: string): Record<"whole" | "untabbed", LastLines> {
 	const whole = new Map<string, number>();
