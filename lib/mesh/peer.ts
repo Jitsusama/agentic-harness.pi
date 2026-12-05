@@ -676,6 +676,9 @@ export function localPeer(at: Surroundings): Peer {
 	let busy = false;
 	// When the run in progress began, and the step it was last said on.
 	let since: string | undefined;
+	// When this peer was made, or its session last began or ended a
+	// run: nothing else stamps it (Presence.changed).
+	let changed: string | undefined;
 	let step: (Step & { at: number }) | undefined;
 	// The newest step said inside the window, said when the window ends,
 	// so a long tool started just after a short one is not hidden by it.
@@ -740,6 +743,7 @@ export function localPeer(at: Surroundings): Peer {
 	let disposed = false;
 	const publish = () => {
 		if (disposed) return;
+		changed ??= new Date(now()).toISOString();
 		const said: Omit<Presence, "at"> = {
 			session: at.session,
 			addresses,
@@ -754,6 +758,7 @@ export function localPeer(at: Surroundings): Peer {
 			...(parked && wakeFile ? { wake: wakeFile } : {}),
 			...(ended ? { ended } : {}),
 			...(busy && since ? { since } : {}),
+			changed,
 			...(busy && step ? { step: stepName(step) } : {}),
 			...stepDetailOf(busy, step, longestStanding(personal())),
 			...(personal().length > 0 ? { wants: longestStanding(personal()) } : {}),
@@ -1110,8 +1115,10 @@ export function localPeer(at: Surroundings): Peer {
 			return true;
 		},
 		setBusy(running) {
-			if (running && !busy) since = new Date(now()).toISOString();
+			const stamp = new Date(now()).toISOString();
+			if (running && !busy) since = stamp;
 			if (!running) since = undefined;
+			if (running !== busy) changed = stamp;
 			step = undefined;
 			dropPending();
 			busy = running;
