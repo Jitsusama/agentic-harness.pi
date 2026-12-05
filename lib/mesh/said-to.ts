@@ -11,8 +11,16 @@
  * its talk didn't open on this machine, or its file doesn't stand, so
  * nothing here will ever mark it: it is said as sent, never as "not
  * taken up", which read to the person as ignored (KP0L6A, 5 December).
- * A node from before then names no talk, so there an unmarked word
- * reads as sent until it is taken up.
+ * The node opens a word's talk itself as it tells the session, so a
+ * word waiting on a session here names its talk and still reads "not
+ * taken up".
+ *
+ * A node from before then names no talk at all. It is told by its own
+ * listing where it can be: a node that names talks marks only a word
+ * that names one, so a marked word with no talk came from a node that
+ * names none, and there an unmarked word reads "not taken up" as it
+ * did. A listing with no marked word can't be told, and reads by the
+ * new rule.
  */
 
 import { isRecord } from "../internal/record.ts";
@@ -27,6 +35,7 @@ export type SaidStanding =
 	| "answered"
 	| "working"
 	| "not taken up"
+	| "nothing took it"
 	| "ended with no answer"
 	| "sent, its answers not followed here"
 	| "put in its prompt";
@@ -51,11 +60,15 @@ export function saidFrom(
 	since: number,
 	most: number,
 ): SaidTo[] {
-	return listing
-		.split("\n")
-		.flatMap((line) => {
-			const said = saidOf(line);
-			return said && Date.parse(said.at) >= since ? [said] : [];
+	const records = listing.split("\n").flatMap((line) => recordOf(line) ?? []);
+	// A node that names talks marks no word without one.
+	const namesTalks = !records.some(
+		(record) => marked(record) && typeof record.talk !== "string",
+	);
+	return records
+		.flatMap((record) => {
+			const said = saidOf(record, namesTalks);
+			return Date.parse(said.at) >= since ? [said] : [];
 		})
 		.sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
 		.slice(0, most);
@@ -67,11 +80,17 @@ export function saidFrom(
  * reads.
  */
 export function unreadSaid(listing: string): string | undefined {
-	return firstUnread(listing, (line) => saidOf(line) !== undefined);
+	return firstUnread(listing, (line) => recordOf(line) !== undefined);
 }
 
-/** The thing said one line of the listing holds, or none. */
-function saidOf(line: string): SaidTo | undefined {
+/** A thing said as the node wrote it, to a session and at a time. */
+type Record_ = Record<string, unknown> & {
+	readonly address: string;
+	readonly at: string;
+};
+
+/** The thing said one line of the listing holds, as written, or none. */
+function recordOf(line: string): Record_ | undefined {
 	if (line.trim() === "") return undefined;
 	let value: unknown;
 	try {
@@ -81,11 +100,26 @@ function saidOf(line: string): SaidTo | undefined {
 		return undefined;
 	}
 	if (!isRecord(value)) return undefined;
-	const { address, at, text, machine } = value;
+	const { address, at } = value;
 	if (typeof address !== "string" || address === "") return undefined;
 	if (typeof at !== "string" || !Number.isFinite(Date.parse(at))) {
 		return undefined;
 	}
+	return { ...value, address, at };
+}
+
+/** Whether the node marked what became of a word. */
+function marked(said: Record<string, unknown>): boolean {
+	return (
+		typeof said.taken_up === "string" ||
+		typeof said.answered === "string" ||
+		isRecord(said.failed)
+	);
+}
+
+/** A thing said, with how it stands. */
+function saidOf(said: Record_, namesTalks: boolean): SaidTo {
+	const { address, at, text, machine } = said;
 	return {
 		address: oneLine(address),
 		...(typeof machine === "string" && machine !== ""
@@ -93,21 +127,37 @@ function saidOf(line: string): SaidTo | undefined {
 			: {}),
 		at,
 		text: typeof text === "string" ? oneLine(text) : "",
-		standing: standingOf(value),
+		standing: standingOf(said, namesTalks),
 	};
 }
 
-/** How a thing said stands, by what the node recorded of it. */
-function standingOf(said: Record<string, unknown>): SaidStanding {
+/**
+ * How a thing said stands, by what the node recorded of it;
+ * `namesTalks` is whether its node names the talk a word opened.
+ */
+function standingOf(
+	said: Record<string, unknown>,
+	namesTalks: boolean,
+): SaidStanding {
 	if (said.act === "fill") return "put in its prompt";
 	if (typeof said.answered === "string") return "answered";
-	// The session ended its turn on the word without answering it.
-	if (isRecord(said.failed)) return "ended with no answer";
+	if (isRecord(said.failed)) {
+		// A session that took the word ended its turn on it unanswered;
+		// one never taken is an answer of his that nothing waited for any
+		// more (steer.ts `markAnswer`).
+		return typeof said.taken_up === "string"
+			? "ended with no answer"
+			: "nothing took it";
+	}
 	if (typeof said.taken_up === "string") return "working";
-	const words = typeof said.text === "string" && said.text !== "";
-	if (words && typeof said.talk !== "string") {
+	// Words alone open a talk. An act, a pause say, opens none wherever
+	// it goes, with words or without, and stays as it was.
+	const words =
+		typeof said.text === "string" &&
+		said.text !== "" &&
+		typeof said.act !== "string";
+	if (namesTalks && words && typeof said.talk !== "string") {
 		return "sent, its answers not followed here";
 	}
-	// An act alone, as a pause, opens no talk and stays as it was.
 	return "not taken up";
 }
