@@ -43,11 +43,13 @@ import {
 	asksEach,
 	clock,
 	isHomeTo,
+	isPutTo,
 	type Message,
 	reaches,
 	senderIdentity,
 	shortId,
 } from "../../../lib/mesh/message.ts";
+import { answeredByName, namedAmong } from "../../../lib/mesh/named-answer.ts";
 import { nodeSocket, servedAt } from "../../../lib/mesh/node.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { wakeForCarriedIn, wakeSteered } from "../../../lib/mesh/parked.ts";
@@ -102,6 +104,9 @@ import {
 /** Wakes kept to tell a later ask from a first, before they are let go. */
 const MOST_ASKED = 1000;
 
+/** Questions kept as answered, and messages as read for what they name, before they are let go. */
+const MOST_NAMED_KEPT = 1000;
+
 /**
  * The parked peers each message carried in was asked to wake, by any
  * hearing in this process: every running peer judges every arrival, and
@@ -150,6 +155,17 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * one wake a resting run, so news after it waits for a run to rest again.
 	 */
 	let wokeFor: string | undefined;
+
+	// A line that names a question answers it (named-answer.ts): the
+	// questions answered already, by name or by a reply, and what each
+	// message lately heard answers so, by its id.
+	const namedOnce = new Set<string>();
+	const namedBy = new Map<string, Message[]>();
+	const named = namedAmong(() => m.transport.recentIds());
+	const answeredOnce = (question: string) => {
+		if (namedOnce.size >= MOST_NAMED_KEPT) namedOnce.clear();
+		namedOnce.add(question);
+	};
 
 	/** Count who is live, of `everyone` when a clock has just listed them. */
 	const countLive = async (everyone?: readonly Presence[]) => {
@@ -393,8 +409,10 @@ export function createHearing(m: MeshState, f: Handing) {
 					routedFor.addresses,
 				),
 		);
-		const asked = messages.map((message) =>
-			answersQuestion(message, read, self),
+		const asked = messages.map(
+			(message) =>
+				answersQuestion(message, read, self) ||
+				namedOwn(message, self).length > 0,
 		);
 		const concerns = await Promise.all(
 			messages.map((message, at) =>
@@ -775,7 +793,15 @@ export function createHearing(m: MeshState, f: Handing) {
 			);
 			for (const [n, re] of credited.entries()) {
 				m.answered.add(re);
+				// Answered by a reply, a later line that names it answers nothing.
+				answeredOnce(re);
 				if (n === 0 || reached) m.awaiting.answered(re, replier);
+			}
+			// A line put to this peer that names a question it asked answers
+			// it too (named-answer.ts); put to it, it reaches it.
+			const self = { addresses: m.peer.addresses, ...senderIdentity() };
+			for (const question of namedOwn(message, self)) {
+				m.awaiting.answered(question.id, replier);
 			}
 		}
 		if (!reached) return undefined;
@@ -880,6 +906,33 @@ export function createHearing(m: MeshState, f: Handing) {
 	const addressesOf = (from: string): readonly string[] =>
 		m.presences.all().find((one) => one.addresses.includes(from))
 			?.addresses ?? [from];
+
+	/**
+	 * The questions this peer asked that a message answers by naming
+	 * them. Only one put to this peer is looked at, and a question is
+	 * answered so once: a later line that names it again is news like any
+	 * other, with no turn of its own. What a message answers is kept
+	 * while it is heard and judged, so both read the same.
+	 */
+	const namedOwn = (message: Message, self: Self): Message[] => {
+		const kept = namedBy.get(message.id);
+		if (kept !== undefined) return kept;
+		const answers = isPutTo(message, self.addresses)
+			? answeredByName(message, {
+					find: named,
+					read: (id) => m.transport.read(id),
+					asker: (question) => (sentBy(question, self) ? self.addresses : []),
+					sender: () => addressesOf(message.from),
+				}).filter((question) => !namedOnce.has(question.id))
+			: [];
+		for (const question of answers) answeredOnce(question.id);
+		if (namedBy.size >= MOST_NAMED_KEPT) {
+			const oldest = namedBy.keys().next().value;
+			if (oldest !== undefined) namedBy.delete(oldest);
+		}
+		namedBy.set(message.id, answers);
+		return answers;
+	};
 
 	/**
 	 * Whether the question's asker lived on a linked machine and has gone
@@ -1115,6 +1168,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		lookIfPassedOver,
 		reconsider,
 		addressesOf,
+		named,
 		chase,
 		lookAgain,
 	};
