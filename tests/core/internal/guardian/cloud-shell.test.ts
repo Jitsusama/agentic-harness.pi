@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	callReadings,
 	ReadBudgetSpent,
+	readingAsMain,
 	shellAsMain,
 	shellCommands,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 /** What reading `script` leaves of a budget of `left`. */
 function spent(script: string, left = 1_000_000): number {
@@ -79,6 +82,90 @@ describe("a text as the gate first read it", () => {
 			"bash b.sh",
 		]);
 		expect(commands(script)).toContain("bash x.sh");
+	});
+});
+
+// ACZWX5's probe: main ended a `${` at its first `}` and asked about
+// a call it read past it, in 215 scripts of a million.
+describe("the readings a command's calls are judged from", () => {
+	const PAST = "${ `${x}`run one";
+
+	it("holds main's reading too where a `${` ends past its first `}`", () => {
+		expect(commands(PAST)).not.toContain("run one");
+		expect(callReadings(PAST)).toEqual([
+			...shellReadings(PAST),
+			readingAsMain(PAST),
+		]);
+		expect(asMain(PAST)).toContain("run one");
+	});
+
+	it("holds main's reading after both where a quote tears a `${`", () => {
+		const script = "X=${X:-'}'}; run one";
+
+		expect(callReadings(script)).toEqual([
+			...shellReadings(script),
+			readingAsMain(script),
+		]);
+		expect(callReadings(script)).toHaveLength(3);
+	});
+
+	it("holds no more where each `${` ends at its first `}`", () => {
+		const script = "echo ${A:-b} ${C}; run one";
+
+		expect(callReadings(script)).toEqual(shellReadings(script));
+	});
+
+	it.each([
+		["by another name of its length", "cat <<\\EOF\nrun one\nEOF\n"],
+		["by its name, at another length", "cat <<EOF''\nrun one\nEOF\n"],
+	])("holds main's reading too where a heredoc is named %s", (_how, script) => {
+		expect(callReadings(script)).toEqual([
+			...shellReadings(script),
+			readingAsMain(script),
+		]);
+	});
+
+	it("holds no more where a heredoc is named as main named it", () => {
+		const script = "cat <<EOF\nrun one\nEOF\n";
+
+		expect(callReadings(script)).toEqual(shellReadings(script));
+	});
+
+	it("pays for main's reading from a sum of its own, as large", () => {
+		const left = { left: 1_000_000 };
+		callReadings(PAST, left);
+		const alone = { left: 1_000_000 };
+		shellReadings(PAST, alone);
+		const main = { left: 1_000_000 };
+		shellAsMain(PAST, main);
+
+		expect(left.left).toBe(alone.left);
+		expect(main.left).toBeLessThan(left.left);
+		// Main's own sum can't buy its reading, though this one's could.
+		const cost = 1_000_000 - alone.left;
+		expect(() => callReadings(PAST, { left: cost })).toThrow(ReadBudgetSpent);
+		expect(shellReadings(PAST, { left: cost })).toHaveLength(1);
+	});
+});
+
+// ACZWX5's probe: bash 5.3 runs the first of these; main asked about
+// each, reading on from the first `}` or under the name it took.
+describe("a call only main's reading finds", () => {
+	const DELETE = "gcloud projects delete acme-prod";
+
+	it.each([
+		[DELETE, `\${ \`\${ }\`${DELETE}\n}`],
+		[
+			`echo \${V:-\${ echo a; } ${DELETE}`,
+			`echo \${V:-\${ echo a; } ${DELETE}; }}`,
+		],
+		[`< ${DELETE}: in x"`, `\\<<<"\${X:-"${DELETE}: in x\\""`],
+	])("is asked about still, as %s", (found, command) => {
+		const judged = judgeProductionCloud(command, {
+			projects: [{ id: "acme-prod", number: "111122223333" }],
+		});
+
+		expect(judged?.grave).toEqual([found]);
 	});
 });
 

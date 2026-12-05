@@ -85,6 +85,12 @@ back ask first, and records the rest without stopping the work.
   its words and as it stands counts each call it holds twice,
   and so does a command read both ways for a quote inside
   `${ }`, where the two readings word a call differently.
+  A `${` ends at the `}` that closes it, past the ones inside,
+  where the guard once ended it at the first `}` and read what
+  stood past that as commands. Where the two part, or a heredoc
+  is named another way than it was then, the command is read
+  that way as well, so a call asked about before is asked about
+  still; it too may count a call again.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no

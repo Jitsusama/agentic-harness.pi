@@ -32,13 +32,13 @@ import {
 	isWgetRead,
 } from "./cloud-http.ts";
 import {
+	callReadings,
 	lengthOf,
 	positionals,
 	programName,
 	type ReadBudget,
 	type ShellCommand,
 	type ShellWord,
-	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
 import { unsaid } from "./cloud-shell-beside.ts";
@@ -400,7 +400,7 @@ interface CloudCall {
  * one the text did set.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
-	return shellReadings(command, budget).flatMap(({ all, own, again }) => {
+	return callReadings(command, budget).flatMap(({ all, own, again }) => {
 		const idle = again ? new WeakSet<ShellCommand>() : undefined;
 		if (own === all) return callsIn(all, idle, budget);
 		// The text's own calls cost what they did; the whole's are paid

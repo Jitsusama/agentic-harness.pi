@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
+	callReadings,
 	ReadBudgetSpent,
 	shellCommands,
 	shellReadings,
@@ -561,5 +562,26 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 		const script = 'cat <<EOF\n$(echo ${X:-"}"})\nEOF';
 
 		expect(shellReadings(script)).toHaveLength(2);
+	});
+});
+
+// A `${` that ends past its first `}` parts a reading from main's,
+// whichever of a text's two readings met it.
+describe("main's reading, where a reading of the text parted from it", () => {
+	it("is made where only what is read beside the text met such a `${`", () => {
+		const script = "cat <<EOF\n$(echo ${X:-${Y}})\nEOF\n";
+
+		expect(shellReadings(script)).toHaveLength(1);
+		expect(callReadings(script)).toHaveLength(2);
+	});
+
+	it("is made where the sum beside ran out before one was met", () => {
+		const script = "`echo \\$b`\n: ${Y:-${Z}}; run one";
+		const budget = { left: 1_000_000 };
+		shellReadings(script, budget);
+		const left = 1_000_000 - budget.left;
+
+		expect(spent(script)).toBeGreaterThan(left);
+		expect(callReadings(script, { left })).toHaveLength(2);
 	});
 });
