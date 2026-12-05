@@ -4,14 +4,16 @@ import { describe, expect, it } from "vitest";
 import { createPresences, type Presence } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
-	eventFrom,
 	FIRST_RECENT,
-	isBareId,
 	keptIn,
 	presentedPresences,
 	refusalText,
-	replyFrom,
 } from "../../../lib/mesh/worker-link.ts";
+import {
+	eventFrom,
+	isBareId,
+	replyFrom,
+} from "../../../lib/mesh/worker-said.ts";
 import { quietFor, until } from "../../support/until.ts";
 import {
 	agreed,
