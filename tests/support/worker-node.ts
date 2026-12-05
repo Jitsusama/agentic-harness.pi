@@ -132,6 +132,8 @@ export interface Session {
 	readonly refused: Refused[];
 	/** Each send answered for: its id, and whether the node took it. */
 	readonly went: [id: string, took: boolean][];
+	/** Each telling of the groups the node doesn't count, as worded. */
+	readonly uncounted: (string | undefined)[];
 	reachedAgain: number;
 }
 
@@ -143,7 +145,13 @@ export function linked(
 	mostLine?: number,
 	went?: (one: Message, took: boolean) => void,
 ): Session {
-	const session: Session = { kept: [], refused: [], went: [], reachedAgain: 0 };
+	const session: Session = {
+		kept: [],
+		refused: [],
+		went: [],
+		uncounted: [],
+		reachedAgain: 0,
+	};
 	link = createWorkerLink({
 		socket: path,
 		keep: (one) => {
@@ -157,6 +165,7 @@ export function linked(
 			session.went.push([one.id, took]);
 			went?.(one, took);
 		},
+		uncounted: (words) => session.uncounted.push(words),
 		reachedAgain: () => {
 			session.reachedAgain += 1;
 		},
