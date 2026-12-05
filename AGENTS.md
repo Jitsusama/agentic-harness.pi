@@ -179,10 +179,16 @@ pnpm test            # everything, about 94 s
 pnpm test:unit       # the unit project, about 26 s
 pnpm test:changed    # the tests this branch's changes reach, before a merge
 pnpm test:host       # the host end to end and its engine, on the host's built pi
-bash scripts/lent-check.sh   # typecheck, knip, changed and package tests and load check at the head, on a lent builder; the merge gate asks for it
+bash scripts/lent-check.sh   # the whole merge gate at the commit checked out, pushed first, judged on a cloud room
 pnpm test:browser    # the browser lane, which needs a Chrome
 pnpm exec vitest run <paths>   # the tests a change touches, as you go
 ```
+
+On a machine a person works at, optimus and the Macs, nothing here
+is checked, built or tested (Joel, 4 December): commit, push the
+branch and run `bash scripts/lent-check.sh`, which has a cloud room
+run the merge gate on that commit and says what it found. The
+commands above are for a session on a cloud room.
 
 On optimus, from the checkout's top, run a typecheck or tests on
 paths as you go through `elsewhere run harness-check -- pnpm
@@ -200,7 +206,7 @@ what travels.
 Always run `lint:fix` first: Biome's fixes are safe here. Fix the
 code to satisfy the linter rather than suppressing a rule, and fix
 a failing type on the spot rather than excluding its file. There
-is no CI: `pnpm check` runs before merging, on this machine, and
+is no CI: `pnpm check` runs before merging, on a cloud room, and
 runs only the tests the change touches beside origin's main; run
 `pnpm test` as well for a change that crosses many modules. The
 load check installs production dependencies only, as pi does from

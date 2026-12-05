@@ -189,7 +189,17 @@ which `scripts/host-run.sh` sets from the lender's own cores), since
 nothing else runs there and each file keeps its host's folders its own;
 on a laptop, which sets none,
 the process lane stays one file at a time. `scripts/merge-gate.sh` is the harness's
-`review.merge.gates` entry. It first runs Biome's check over every file the
+`review.merge.gates` entry. All of it runs on a cloud room. On any
+other machine it runs nothing itself: `scripts/gate-there.sh` asks the
+node for a room (`mycelium run --need cloud`), which takes the commit
+from origin, lays main's own `scripts/` apart from it, and runs that
+gate on it (`scripts/gate-there-run.sh`), and the room's answer is the
+gate's. So a head is pushed before it is judged, a head that rewrote
+the gate is still judged by main's, and a machine a person works at
+checks, builds and borrows nothing (Joel, 4 December: "we should not be
+building fuck all on this machine"). `bash scripts/lent-check.sh` asks
+the same of the commit checked out, before a merge is. On the room, it
+first runs Biome's check over every file the
 head changes, read from that commit, with the Biome the head pins, so a
 change written where Biome can't run (the work Mac's security software
 stops it while its wrapper exits 0) can't merge unformatted or unlinted;
@@ -208,17 +218,17 @@ file holding its target, and a head tracking a `node_modules` folder is
 refused. Nothing imports those rules, so before the
 gate held them only a whole `pnpm test` ran them, and by 23 November
 35 long files and 5 crowded folders sat past an empty list unrefused. Then it runs
-`scripts/lent-check-gate.sh`: a change merges only once the keeper
-kept a pass at that very
-commit of what `bash scripts/lent-check.sh` runs on a lent builder, the
+`scripts/lent-check-gate.sh`: a change merges only once
+`scripts/lent-check-run.sh` passes at that very commit, the
 type check, knip, the tests `vitest run --changed` picks against the
 commit the change was cut from, every test under `tests/package`, which
-`--changed` reaches only when one changes itself, and the load check,
-with exactly the
-words `scripts/lent-check-words.sh` makes. Before it nothing at merge
+`--changed` reaches only when one changes itself, and the load check.
+Before it nothing at merge
 ran those, and a change whose last commit came after its `pnpm check`
-merged with them unrun at its head. Rebasing moves the base, so it asks
-for the run again. A test file that fails runs once more, and what
+merged with them unrun at its head. A vitest that fails having run no
+test fails the check at once, whatever the base does: five runs on 5
+December read one that wouldn't start, at the head and the base alike,
+as a failure the base shares. A test file that fails runs once more, and what
 still fails runs at the base too: only a failure the base doesn't share
 fails the check, since a change that reaches every test runs main's own
 few failures on a lender. What the base doesn't share runs a file at a
@@ -238,11 +248,9 @@ vitest config, and the extensions and libraries whose tools the host
 cases drive: jobs, loadout, mesh, park, quest, reload, result store,
 spend and subagent; a folder's README.md under them doesn't count, since
 nothing a host runs reads one) merges as before, even from a machine
-that runs no hosts; one that does merges only once the
-keeper kept a whole run passing at that very commit, its words exactly
-those `scripts/host-test-words.sh` makes for that runtime and this
-machine's tools, since the keeper keeps any program that passed. A refusal names the
-command that clears it. A merge outside `review_offer`, on GitHub's page,
+that runs no hosts; one that does merges only once the whole of
+`pnpm test:host` passes at that very commit. A merge outside
+`review_offer`, on GitHub's page,
 skips it, as it skips core.nix's `merge-net ready`.
 
 A cloud room runs no keeper and borrows no builder, so there both
@@ -262,9 +270,13 @@ them, so one can write the gate's store and reach into a run under way,
 and the head's own code runs there as that account. A check run on a
 room is as strong as the room's own bar. Once rooms are fenced as
 optimus is, the run needs a fence of its own and a scratch no session
-can write. Any other machine with no keeper, a Mac among them, is
-refused as before. The runs take minutes, so a
-room's `review.merge.gates` entry names its time:
+can write. The same holds for a run a machine that is no room asks
+for, since the node runs it on a room as that account. Both scripts
+still take a pass nix-offload's keeper kept where a machine runs one,
+which the gate no longer reaches from such a machine and a later
+change removes. The runs take minutes, so a
+`review.merge.gates` entry names its time, on a room and on a machine
+that asks one alike:
 
 ```json
 {
