@@ -26,13 +26,19 @@
  * a line typed from elsewhere proves nothing, nor one beside a mark
  * whose keeper stopped and left it standing: someone who answered from
  * bed and then got up for one answer has typed one line at the desk.
- * The folder is the one the machine makes for the login, whatever the
- * process was told, since a pi started over ssh or from cron may be
- * told of none. A machine with a place for the mark that nothing keeps
- * so ends an absence only on the person's word. One with no place for
- * it, a Mac among them, asks instead that the sitting has lines in two
- * sessions. One line, at night or not, still ends the absence where it
- * was typed and nowhere else.
+ * The folder is the runtime folder the process was told of, and where
+ * it was told of none, or of one that is no absolute path, the one the
+ * machine makes for the login, since a pi started over ssh or from
+ * cron may be told of none. A machine with a place for the mark that
+ * nothing keeps so ends an absence only on the person's word, a Linux
+ * one with no login folder among them. One with no place for it, a Mac
+ * among them, asks instead that the sitting has lines in two sessions.
+ * One line, at night or not, still ends the absence where it was typed
+ * and nowhere else.
+ *
+ * A record says that its lines were typed at the desk (`desk`), and
+ * one that doesn't counts for nothing: a session still running the
+ * code from before lines were checked writes down an answer from bed.
  *
  * A time read from a file may be one no session wrote, or one from
  * before the clock was set back. One that can't be read, or lies
@@ -50,6 +56,7 @@
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loginRuntimeFolder } from "../fence/compile-cache-place.ts";
+import { plainRuntimeDir } from "../fence/fence-runtime-dir.ts";
 import { stateDir } from "../paths.ts";
 import { isRecord } from "../record.ts";
 import { clearWriting, writeWhole } from "../write-whole.ts";
@@ -77,6 +84,11 @@ export interface Typed {
 	readonly first: string;
 	/** When the latest was. */
 	readonly last: string;
+	/**
+	 * That each was typed with someone at the desk, or on a machine
+	 * with no mark to say so.
+	 */
+	readonly desk: true;
 }
 
 /** The sitting a typed line belongs to, across the machine's sessions. */
@@ -110,21 +122,22 @@ function typedIn(file: string): Typed | undefined {
 		return undefined;
 	}
 	if (!isRecord(read)) return undefined;
-	const { said, first, last } = read;
-	if (typeof said !== "string") return undefined;
+	const { said, first, last, desk } = read;
+	if (typeof said !== "string" || desk !== true) return undefined;
 	if (typeof first !== "string" || Number.isNaN(Date.parse(first))) {
 		return undefined;
 	}
 	if (typeof last !== "string" || Number.isNaN(Date.parse(last))) {
 		return undefined;
 	}
-	return { said, first, last };
+	return { said, first, last, desk };
 }
 
 /**
  * Write down that a line was typed into `session` at `at`, during the
  * absence whose word was last said at `said`, and say what sitting it
- * belongs to. A parting word is not written down and belongs to none.
+ * belongs to. The caller has found the desk not empty. A parting word
+ * is not written down and belongs to none.
  * Records of another absence or an earlier sitting count for nothing,
  * nor does one whose times make no sense, and one nothing wrote to in
  * a day is removed.
@@ -142,12 +155,13 @@ export function noteTyped(
 		typed?.said === said &&
 		Math.abs(at.getTime() - Date.parse(typed.last)) <= ONE_SITTING_MS &&
 		Date.parse(typed.first) <= Date.parse(typed.last) &&
+		Date.parse(typed.first) <= at.getTime() &&
 		Date.parse(typed.first) >= parted;
 	const mine = fileOf(dir, session);
 	const before = typedIn(mine);
 	const now = at.toISOString();
 	const first = sitsOn(before) ? before.first : now;
-	const own: Typed = { said, first, last: now };
+	const own: Typed = { said, first, last: now, desk: true };
 	writeWhole(mine, `${JSON.stringify(own)}\n`);
 	clearWriting(dir, at.getTime() - KEPT_FOR_MS);
 	let began = first;
@@ -173,13 +187,15 @@ export function noteTyped(
 /**
  * Where the desktop keeps its mark that someone is at it, where it has
  * one: in the runtime folder the process was told of, or else the one
- * the machine makes for its `login`, null where it makes none.
+ * the machine makes for its `login`, null where it makes none. A
+ * relative one names no folder, as the fence reads it, so a mark is
+ * never looked for in the tree the model writes.
  */
 export function deskMark(
 	env: NodeJS.ProcessEnv = process.env,
 	login: string | null = loginRuntimeFolder() ?? null,
 ): string | undefined {
-	const folder = env.XDG_RUNTIME_DIR || login;
+	const folder = plainRuntimeDir(env.XDG_RUNTIME_DIR) ?? login;
 	return folder ? join(folder, "someone-at-the-machine") : undefined;
 }
 

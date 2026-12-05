@@ -2058,6 +2058,9 @@ describe("lines typed at the desk while the machine says away", () => {
 			readMachineWord()?.away,
 			"the first line anyone typed, so one line and no proof",
 		).toBeDefined();
+		expect(pi.notices.at(-1), "a line that lacked nothing says no more").toBe(
+			"Away mode ended in this session: you typed here. The others stay away until /away off.",
+		);
 	});
 
 	it("takes no line typed into a session with no window as typed", async () => {

@@ -312,16 +312,20 @@ answers hours apart prove nothing, and a line typed within ten
 minutes of your saying you are leaving is a parting word and no part
 of one. The desk is known by the mark the desktop touches as a key or
 touch comes (`someone-at-the-machine` in the login's runtime folder,
-read there even by a pi told of no `XDG_RUNTIME_DIR`): only a line
+read there even by a pi told of no `XDG_RUNTIME_DIR`, or of a
+relative one): only a line
 that finds it touched within ten minutes is part of a sitting, so a
 line typed over ssh with nobody at the desk proves nothing and
 starts none, nor does one beside a mark whose keeper stopped. The
 notice that ends away in that session says that nothing marks you at
 the desk, or that the line couldn't be written down, so an absence
-that stands through a day of typing says why. A machine with a place
-for the mark that nothing keeps ends an absence only on your word.
-One with no place for it, a Mac among them, asks instead that the
-sitting has lines in two sessions. A time in a record or on the mark
+that stands through a day of typing says why in each session as it
+comes back. A machine with a place for the mark that nothing keeps
+ends an absence only on your word, a Linux one with no login folder
+among them. One with no place for it, a Mac among them, asks instead
+that the sitting has lines in two sessions. A record says that its
+lines were typed at the desk, and one that doesn't, as a session not
+yet reloaded writes, counts for nothing. A time in a record or on the mark
 that can't be read, or lies further ahead of the clock than its rule
 reaches behind, counts for nothing. Each session writes its sitting's
 times to `typed/<session>.json` beside the machine's word, under the

@@ -52,6 +52,7 @@ describe("the sitting a typed line belongs to", () => {
 			said: SAID,
 			first: AT.toISOString(),
 			last: later(MINUTE).toISOString(),
+			desk: true,
 		});
 	});
 
@@ -147,21 +148,82 @@ describe("the sitting a typed line belongs to", () => {
 		expect(existsSync(join(dir, "notes.txt")), "no record of ours").toBe(true);
 	});
 
+	// A session still running the code from before lines were checked
+	// at the desk writes down an answer from bed, and its record says so
+	// by what it lacks.
+	it("counts no record that doesn't say its lines were typed at the desk", () => {
+		const before = later(-30 * MINUTE).toISOString();
+		const record = (desk: unknown) =>
+			writeFileSync(
+				join(dir, "old.json"),
+				JSON.stringify({ said: SAID, first: before, last: before, desk }),
+			);
+
+		record(undefined);
+		expect(noteTyped("a", SAID, AT, dir), "one that says nothing").toEqual({
+			began: AT.toISOString(),
+			sessions: 1,
+		});
+		record("yes");
+		expect(
+			noteTyped("a", SAID, AT, dir)?.sessions,
+			"nor one saying it oddly",
+		).toBe(1);
+		record(true);
+		expect(noteTyped("a", SAID, AT, dir), "one that does").toEqual({
+			began: before,
+			sessions: 2,
+		});
+	});
+
+	it("takes in a session whose first line came at this very moment", () => {
+		noteTyped("b", SAID, AT, dir);
+
+		expect(noteTyped("a", SAID, AT, dir)).toEqual({
+			began: AT.toISOString(),
+			sessions: 2,
+		});
+	});
+
+	// After a clock set back the session's own record begins ahead of the
+	// line, and carried on it would be written with its first after its last.
+	it("begins anew past the session's own record begun ahead of the clock", () => {
+		noteTyped("a", SAID, later(20 * MINUTE), dir);
+		noteTyped("a", SAID, later(25 * MINUTE), dir);
+
+		expect(noteTyped("a", SAID, AT, dir)).toEqual({
+			began: AT.toISOString(),
+			sessions: 1,
+		});
+		expect(JSON.parse(readFileSync(join(dir, "a.json"), "utf8"))).toEqual({
+			said: SAID,
+			first: AT.toISOString(),
+			last: AT.toISOString(),
+			desk: true,
+		});
+	});
+
 	// A time this code didn't write may make no sense, from a clock set
 	// back or another hand, and one that doesn't proves nothing.
 	it("counts no record whose times make no sense", () => {
 		const record = (name: string, first: unknown, last: unknown) =>
 			writeFileSync(
 				join(dir, `${name}.json`),
-				JSON.stringify({ said: SAID, first, last }),
+				JSON.stringify({ said: SAID, first, last, desk: true }),
 			);
 		const before = later(-30 * MINUTE).toISOString();
 		record("no-first", "no time", AT.toISOString());
 		record("no-last", before, 3);
 		writeFileSync(
 			join(dir, "no-said.json"),
-			JSON.stringify({ said: 3, first: before, last: AT.toISOString() }),
+			JSON.stringify({
+				said: 3,
+				first: before,
+				last: AT.toISOString(),
+				desk: true,
+			}),
 		);
+		record("begun-ahead", later(1).toISOString(), later(MINUTE).toISOString());
 		record("ahead", before, later(ONE_SITTING_MS + 1).toISOString());
 		record("backwards", AT.toISOString(), before);
 		record(
@@ -265,7 +327,7 @@ describe("the desktop's mark", () => {
 	// A pi started over ssh or from cron may have no XDG_RUNTIME_DIR, and
 	// the desktop's mark is no less there: read as a machine that keeps
 	// none, two lines from bed would end the absence.
-	it("is in the login's folder as the machine makes it, whatever the process was told", () => {
+	it("is in the login's folder as the machine makes it, where the process was told of none", () => {
 		expect(deskMark({}, "/run/user/1000")).toBe(
 			"/run/user/1000/someone-at-the-machine",
 		);
@@ -276,6 +338,23 @@ describe("the desktop's mark", () => {
 			deskMark({ XDG_RUNTIME_DIR: "/tmp/sandbox" }, "/run/user/1000"),
 			"what the process was told comes first",
 		).toBe("/tmp/sandbox/someone-at-the-machine");
+		// The fence reads a relative one as unset and empties nothing, so
+		// the mark would be a file in the tree the model writes.
+		expect(
+			deskMark({ XDG_RUNTIME_DIR: "run" }, "/run/user/1000"),
+			"a relative one names no folder",
+		).toBe("/run/user/1000/someone-at-the-machine");
+		expect(deskMark({ XDG_RUNTIME_DIR: "run" }, null)).toBeUndefined();
+	});
+
+	// The whole of what keeps a pi over ssh from being taken for a Mac.
+	it("is looked for in the login's folder by a pi told nothing", () => {
+		const uid = process.getuid?.();
+		expect(deskMark({})).toBe(
+			process.platform === "linux" && uid !== undefined
+				? `/run/user/${uid}/someone-at-the-machine`
+				: undefined,
+		);
 	});
 
 	it("says someone is at the desk while it stands, touched within ten minutes", () => {
@@ -286,6 +365,10 @@ describe("the desktop's mark", () => {
 		};
 
 		expect(deskAt(AT, mark), "no mark").toBe("nobody");
+		expect(
+			deskAt(AT, join(dir, "no-login", "someone-at-the-machine")),
+			"no folder where the login's would be",
+		).toBe("nobody");
 		expect(deskAt(AT, undefined), "no folder for one").toBe("unmarked");
 		writeFileSync(mark, "");
 		touched(MARK_FRESH_MS - 1000);
@@ -293,9 +376,10 @@ describe("the desktop's mark", () => {
 		touched(MARK_FRESH_MS + 1000);
 		expect(deskAt(AT, mark), "one its keeper left standing").toBe("nobody");
 		touched(-MARK_FRESH_MS + 1000);
-		expect(deskAt(AT, mark), "one touched as this line was typed").toBe(
-			"someone",
-		);
+		expect(
+			deskAt(AT, mark),
+			"one dated a little ahead, as its keeper's clock may read",
+		).toBe("someone");
 		touched(-MARK_FRESH_MS - 1000);
 		expect(deskAt(AT, mark), "one dated ahead, from a clock set back").toBe(
 			"nobody",
