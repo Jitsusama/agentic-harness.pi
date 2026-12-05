@@ -14,10 +14,26 @@ import {
 	olderAddresses,
 	olderAddressesOff,
 	questAddress,
+	sessionAddress,
 	signedSince,
 	signingSince,
 	yieldsTo,
 } from "../../../lib/mesh/address.ts";
+
+describe("the address a session always has", () => {
+	// Mycelium works out the same address for itself (sessions_own in
+	// its src/link/mod.rs, #834), to tell a room's session at it. A case
+	// that must change here names a change owed there.
+	it("is the last eight characters of its id, dashes left out, in capitals", () => {
+		expect(sessionAddress("01a241dc-8656-7569-947f-e5f377672744")).toBe(
+			"77672744",
+		);
+		expect(sessionAddress("01a205fd-bc62-74c4-a0ac-387a8855bd77")).toBe(
+			"8855BD77",
+		);
+		expect(sessionAddress("a-b-c"), "a short id, whole").toBe("ABC");
+	});
+});
 
 describe("what can be a peer's address", () => {
 	it("takes a quest's six and a session's eight, in any letters", () => {

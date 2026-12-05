@@ -192,6 +192,11 @@ export function addressesOf(
 /**
  * The address a session always has: the last eight characters of its
  * id, the last because a pi session id begins with its start time.
+ *
+ * Mycelium keeps a copy of this rule (`sessions_own` in its
+ * `src/link/mod.rs`, mycelium #834): a node tells a room's session at
+ * the address it works out so, where the session's presence lists it.
+ * A change here needs the same change there.
  */
 export function sessionAddress(sessionId: string): string {
 	return sessionId.replace(/-/g, "").slice(-8).toUpperCase();

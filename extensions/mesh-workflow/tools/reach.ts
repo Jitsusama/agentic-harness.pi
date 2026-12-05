@@ -188,6 +188,11 @@ function idleAddressed(
 			one.session === peer.session ||
 			one.busy ||
 			one.wants ||
+			// A stub of a session past another link says no want, only a
+			// state: one waiting or paused isn't idle.
+			(one.relayedFrom !== undefined &&
+				one.state !== undefined &&
+				one.state !== "listening") ||
 			(asker !== undefined && one.addresses.includes(asker)) ||
 			!one.addresses.some((each) => addressed.includes(homeOf(each)))
 		) {
