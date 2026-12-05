@@ -336,12 +336,15 @@ gets past. It also misses:
   file sourced by the words handed on to it. As a file
   stands, what it runs is first placed for nothing, so that no
   reading with words takes its place: under the folder its
-  `cd`s have led to and where it started, each path once for
-  each way its folder was come to and a path from the root
+  `cd`s have led to and where it started, each path once in
+  each folder and a path from the root
   once, 2,048 placings a text at most, twice the paths a
   command looks for. A file come to again from another folder
   is fetched once and what it runs looked for beside that
-  folder too, sixteen times a command at most. No
+  folder too, sixteen times a command at most; one found from
+  the root or the home folder is so followed from its first
+  folder alone, and from the others only by the placing that
+  is paid for. No
   folder longer than 4,096 characters is followed then, until
   a `cd` from the root or the home folder: a file run after
   climbing back out of one is found only by the placing that

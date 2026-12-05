@@ -1,5 +1,4 @@
-import { posix } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
@@ -92,6 +91,50 @@ const FILES: Record<string, string> = {
 	"hips.sh": lines(17, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
 	"hip.sh": "./tip.sh\n",
 	"h16/tip.sh": `${DELETE}\n`,
+	// A wrapper run from four folders, which runs a tool by its whole
+	// path, which runs four hooks beside wherever it is run from; and
+	// a chain of three files by their whole paths.
+	"wrap.sh": "bash /opt/tool.sh\n",
+	"/opt/tool.sh": lines(4, (at) => `./hook${at}.sh`),
+	...Object.fromEntries(
+		Array.from({ length: 16 }, (_, at) => [
+			`svc${at >> 2}/hook${at & 3}.sh`,
+			"echo hi\n",
+		]),
+	),
+	"/opt/last.sh": "bash /opt/mid.sh\n",
+	"/opt/mid.sh": "bash /srv/del.sh\n",
+	// A file run from three folders, which sources eight by their
+	// whole paths and runs one whose hook the third folder holds.
+	"libs.sh": `${lines(8, (at) => `. /opt/lib${at}.sh`)}bash ../via.sh\n`,
+	...Object.fromEntries(
+		Array.from({ length: 8 }, (_, at) => [`/opt/lib${at}.sh`, "echo hi\n"]),
+	),
+	"via.sh": "./hook.sh\n",
+	"svc2/hook.sh": `${DELETE}\n`,
+	// 80,000 steps up from wherever it is run.
+	"/srv/ups.sh": `cd ${"../".repeat(40_000)}\ncd ${"../".repeat(40_000)}\nbash /srv/del.sh\n`,
+	// Into a folder and back to where the text started, then two paths
+	// and 1,023 too long to look for: 1,026 placings, or 2,051 were
+	// that another folder than the one it started in.
+	[`${DEEP}/returns.sh`]: `cd e\ncd ..\n./a.sh\n./b.sh\n${LONG}bash /srv/del.sh\n`,
+	// A file that runs one too long to read in what is left to spend.
+	"via-long.sh": "bash too-long.sh\n",
+	"too-long.sh": `${DELETE}\n${"echo hello there\n".repeat(70_000)}`,
+	// To the root 2,100 times, and a path there each time: one placing.
+	"rootagain.sh": `${"cd /\n./x.sh\n".repeat(2100)}cd /srv\n./only.sh\n`,
+	// Up to the root from a folder under it, and two steps up twice.
+	"upto.sh": "cd /srv\ncd ..\nbash srv/del.sh\n",
+	"uproot.sh": "cd /../srv\n./only.sh\n",
+	"../../../../deep.sh": `${DELETE}\n`,
+	// Sixteen files that each walk into a long folder and back out
+	// of it 50,000 times.
+	...Object.fromEntries(
+		Array.from({ length: 16 }, (_, at) => [
+			`/srv/walk${at}.sh`,
+			`cd /${"k".repeat(4000)}\ncd ${"a/../".repeat(50_000)}\n`,
+		]),
+	),
 	// A file that runs kubectl with the words it is handed.
 	[`${DEEP}/e/f/k`]: 'kubectl --context acme-prod "$@"\n',
 	// A text read two ways by its quotes: with only its `cd`, and
@@ -109,10 +152,13 @@ const FILES: Record<string, string> = {
 		(folder) =>
 			`cd /srv/n${folder}\n${lines(52, (more) => `${"./".repeat(more + 1)}x.sh`)}`,
 	)}bash /srv/del.sh\n`,
-	// A file by its whole path from each of 2,100 folders.
-	"each.sh": `${lines(2100, (at) => `cd a${at}\nbash /srv/x.sh`)}bash /srv/del.sh\n`,
+	// A file by its whole path from each of 2,100 folders, none so
+	// deep that it is too long to follow.
+	"each.sh": `${lines(2100, (at) => `cd /n/a${at}\nbash /srv/x.sh`)}bash /srv/del.sh\n`,
 	// A file by a folder from the root, 2,100 times.
 	"rooted.sh": `${lines(2100, () => "cd /srv\n./x.sh")}./del.sh\n`,
+	// A file in a folder gone into and come back out of 2,100 times.
+	"inout.sh": `${lines(2100, () => "cd a\n./x.sh\ncd ..")}bash /srv/del.sh\n`,
 	// One path in each of 50 folders, each named 41 ways: with more
 	// slashes after it, and with more `./` before it.
 	"slashed.sh": `${lines(50, (folder) =>
@@ -191,6 +237,8 @@ describe("what a text runs as it stands, placed for nothing", () => {
 		expect(asked.filter((path) => path.length > 4096)).toEqual([]);
 		// One of 4,096 is followed.
 		expect(asItStands("bash near.sh")?.grave).toEqual([DELETE]);
+		// And the placing that is paid for finds it.
+		expect(judged("bash aside.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("takes a folder named `~` where the text starts for that folder", () => {
@@ -222,6 +270,15 @@ describe("what a text runs as it stands, placed for nothing", () => {
 		expect(found?.grave).toEqual([DELETE]);
 	});
 
+	it("follows a file a program is handed first as the shell runs it after", () => {
+		// Main asks: by its two paths it read the file twice.
+		const found = asItStands("cd a && python3 b/../both.sh; bash both.sh");
+
+		expect(found?.grave).toEqual([DELETE]);
+		// Handed to a program again, it is followed as no shell's.
+		expect(asItStands("python3 a/both.sh; cd a && python3 both.sh")).toBeNull();
+	});
+
 	it("follows a file found twice from each folder it is run from", () => {
 		// Main asks about both: what it runs is beside the first folder
 		// and beside the second. Unfilled, an apply there is asked about.
@@ -238,6 +295,23 @@ describe("what a text runs as it stands, placed for nothing", () => {
 
 		expect(within?.grave).toEqual([DELETE]);
 		expect(past).toBeNull();
+	});
+
+	it("follows a file found from the root from its first folder alone", () => {
+		// Main asks about both, having read a path from the root once.
+		// Followed from each folder, the tool's hooks beside the other
+		// three took the places of the sixteen that the chain's last
+		// file needs, and the libraries spent the sixteen followings.
+		const services = (run: string, count: number) =>
+			Array.from(
+				{ length: count },
+				(_, at) => `cd ${at === 0 ? "" : "../"}svc${at}; ${run}`,
+			).join("; ");
+		const wrapped = `${services("bash ../wrap.sh", 4)}; bash /opt/last.sh`;
+
+		expect(judged(wrapped)?.grave).toEqual([DELETE]);
+		expect(asItStands(wrapped)?.grave).toEqual([DELETE]);
+		expect(asItStands(services("bash ../libs.sh", 3))?.grave).toEqual([DELETE]);
 	});
 
 	it("asks about each file as it stands where the command's own runs aren't all placed", () => {
@@ -278,6 +352,38 @@ describe("what is placed once", () => {
 	it("comes to a folder named from the root as the one it is", () => {
 		// Main asks: one path, then the delete's.
 		expect(asItStands("bash rooted.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("comes back to a folder as the one it is", () => {
+		// Main looks for the path by a spelling of its own each time and
+		// stops short of the delete. Taken for a folder of its own each
+		// time it is come to, it would be 2,100 placings and no delete.
+		expect(asItStands("bash inout.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("keeps a file too long to follow as a program's, where only its first reading finds it", () => {
+		// Nothing is placed with its words here, so the file that runs
+		// it leads to it at first alone.
+		expect(asItStands("bash via-long.sh")?.grave).toEqual([
+			"script by bash naming kubectl in too-long.sh (a program's script, whose calls can't be read)",
+		]);
+	});
+
+	it("comes back to the root as the folder it is", () => {
+		// Placed for nothing, 2,048 placings would end before the last.
+		expect(asItStands("bash rootagain.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("comes back to where the text started as the folder it is", () => {
+		expect(asItStands(`cd ${DEEP} && bash returns.sh`)?.grave).toEqual([
+			DELETE,
+		]);
+	});
+
+	it("takes a step up to the root, past it, and past steps up", () => {
+		expect(judged("bash upto.sh")?.grave).toEqual([DELETE]);
+		expect(judged("bash uproot.sh")?.grave).toEqual([DELETE]);
+		expect(judged("cd ../..; bash ../../deep.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("comes to a folder by its names, whatever `./` and slashes are written about them", () => {
@@ -345,21 +451,33 @@ describe("what is placed once", () => {
 		expect(found?.grave).toHaveLength(19_000);
 	});
 
-	it("finds a name under a long folder without reading the folder again", () => {
-		// Tidied whole for each name, the folder was read for thirty-two
-		// million characters; by its steps, for the names alone.
-		const tidied = vi.spyOn(posix, "normalize");
+	it("comes back out of 2,000 names under a long folder to the one it left", () => {
+		expect(judged("bash names.sh")?.grave).toEqual([DELETE]);
+	});
 
-		const found = judged("bash names.sh");
+	it("walks a folder of steps up by the steps alone", () => {
+		// Each step up read the whole folder again: eight readings of
+		// these 80,000 took over twenty seconds, and main a moment.
+		const from = performance.now();
 
-		const read = tidied.mock.calls.reduce(
-			(sum, [path]) => sum + path.length,
-			0,
-		);
-		tidied.mockRestore();
-		expect(read).toBeLessThan(1_000_000);
-		// And the folder its steps come back to is the one it left.
+		const found = judged("cd p; cd q; cd r; bash /srv/ups.sh");
+
+		expect(performance.now() - from).toBeLessThan(4000);
 		expect(found?.grave).toEqual([DELETE]);
+	});
+
+	it("walks into a folder and back out by its names, however often", () => {
+		// Each name worked out again, sixteen such files took a quarter
+		// of a minute; kept, under a second.
+		const command = Array.from(
+			{ length: 16 },
+			(_, file) => `bash /srv/walk${file}.sh`,
+		).join("; ");
+		const from = performance.now();
+
+		judged(command);
+
+		expect(performance.now() - from).toBeLessThan(4000);
 	});
 
 	it("judges sixteen full files of `cd`s past the longest path in seconds", () => {
