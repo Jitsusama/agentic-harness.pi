@@ -7,6 +7,7 @@
 
 import type { TUI } from "@earendil-works/pi-tui";
 import { vi } from "vitest";
+import { ENDED_MESSAGE } from "../../../extensions/standing-widget/ended.ts";
 import standingWidget from "../../../extensions/standing-widget/index.ts";
 import { PASSED_MESSAGE } from "../../../extensions/standing-widget/passed.ts";
 import {
@@ -15,6 +16,11 @@ import {
 } from "../../../extensions/standing-widget/told.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import { ROLLOVER_CARRY } from "../../../lib/internal/session/rollover.ts";
+import {
+	announceJobHost,
+	type Job,
+	type JobSpec,
+} from "../../../lib/jobs/host.ts";
 import { ASKING_FROM_OUTSIDE } from "../../../lib/mesh/steer.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../lib/mesh/worker-socket.ts";
 import { plainTheme } from "../../lib/ui/fake-theme.ts";
@@ -37,6 +43,21 @@ export const kept = (message: Line) => ({
 	timestamp: new Date(message.timestamp).toISOString(),
 	message,
 });
+
+/**
+ * A job a stand-in host was handed, and what became of it. The host
+ * tells a job's listeners as its result is read, and as it is taken
+ * back, each once, as job-workflow's does (jobs.ts).
+ */
+export interface HeldJob {
+	readonly spec: JobSpec;
+	/** What it finished with, once it has. */
+	summary?: string;
+	/** Whether it was taken back before it went out. */
+	withdrawn: boolean;
+	/** Its result is read by the session, as a host's delivery is. */
+	deliver(): void;
+}
 
 /** A cloud room's environment: it names its node's worker socket. */
 export const ROOM = {
@@ -66,7 +87,8 @@ export function loaded(
 	standingWidget(pi, env);
 	const widgets = new Map<string, { render(width: number): string[] }>();
 	const ctx = {
-		hasUI: true,
+		// Whether anybody reads the session; `unread` says nobody does.
+		hasUI: true as boolean,
 		mode,
 		isIdle: () => true,
 		sessionManager: {
@@ -102,9 +124,9 @@ export function loaded(
 		await fire("message_start", { message });
 		return message;
 	};
-	/** A turn's answer comes in. */
-	const answered = async () => {
-		const message = { role: "assistant", content: [], stopReason: "stop" };
+	/** A turn's answer comes in, ending as `stopReason` says. */
+	const answered = async (stopReason = "stop") => {
+		const message = { role: "assistant", content: [], stopReason };
 		await fire("message_start", { message });
 		await fire("message_end", { message });
 	};
@@ -183,10 +205,55 @@ export function loaded(
 			await answered();
 			await fire("turn_start");
 		},
-		/** A turn ends, and the run with it. */
-		lastTurn: async () => {
-			await answered();
+		/** A turn ends, and the run with it, as `stopReason` says. */
+		lastTurn: async (stopReason = "stop") => {
+			await answered(stopReason);
 			await fire("agent_end", { messages: [] });
+		},
+		/** The run that ended settles: nothing more of it is to come. */
+		settles: (aborted = false) => fire("agent_settled", { aborted }),
+		/** Nobody reads the session from here on, as one with no window. */
+		unread: () => {
+			ctx.hasUI = false;
+		},
+		/** The notes a run that ended behind its strip left beside the next. */
+		ended: () =>
+			pi.recorded.sentWith
+				.filter((one) => one.message.customType === ENDED_MESSAGE)
+				.map((one) => ({
+					content: one.message.content,
+					how: one.options?.deliverAs,
+				})),
+		/** A job host comes to listen; the jobs it is handed, as they go. */
+		hosts: (): HeldJob[] => {
+			const held: HeldJob[] = [];
+			announceJobHost(pi.events, {
+				start(spec) {
+					const delivered: (() => void)[] = [];
+					const tell = () => {
+						for (const listener of delivered.splice(0)) listener();
+					};
+					const one: HeldJob = { spec, withdrawn: false, deliver: tell };
+					held.push(one);
+					const job: Job = {
+						id: `job-${held.length}`,
+						signal: new AbortController().signal,
+						finish: (outcome) => {
+							one.summary ??= outcome.summary;
+						},
+						onDelivered: (listener) => {
+							delivered.push(listener);
+						},
+						withdraw: () => {
+							one.withdrawn = true;
+							tell();
+							return true;
+						},
+					};
+					return job;
+				},
+			});
+			return held;
 		},
 		call: (params: object) =>
 			pi.recorded.tools[0]?.execute(
