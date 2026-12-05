@@ -421,11 +421,14 @@ gets past. It also misses:
   of the command's having hidden it from the other, which is
   read with none of the words the file gives it, so a
   `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
-  file the first reading ran with words no reading since ran
-  it with from the same text, its folder lost to them past
-  the seven they keep, which is found as it stands, as each
-  file it runs is, its change recorded with none of those
-  words; a
+  file the first reading ran as no reading since ran it, from
+  the same text read in the same folder, in the same folder
+  and with the same words, its folder lost to them past the
+  seven they keep, or ran from a file whose words make the
+  reading with them run other files than the reading as it
+  stands, or the same from other folders or more or less
+  often, which is found as it stands, as each file it runs
+  is, its change recorded with none of those words; a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed

@@ -80,6 +80,46 @@ const FILES: Record<string, string> = {
 	"twice-hand.sh": `cd ops\nbash hand.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash hand.sh delete ns x\n`,
 	"ops/hand-on.sh": ". ./kc.sh\n",
 	"twice-hand-on.sh": `cd ops\nbash hand-on.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash hand-on.sh delete ns x\n`,
+	// The file that hands its words on under the lost folder, at another
+	// path; a file one more between; and one found from the root.
+	"ops/again.sh": `cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh "$@"\n`,
+	"ops/hand2.sh": 'bash hand.sh "$@"\n',
+	"twice-hand2.sh": `cd ops\nbash hand2.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash hand2.sh delete ns x\n`,
+	"/w/hand.sh": 'bash kc.sh "$@"\n',
+	"twice-up.sh": `cd ops\nbash /w/hand.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash /w/hand.sh delete ns x\n`,
+	// Files whose words move what they run: each word a folder a trap
+	// changes to; one more folder past the eight kept; a run made a
+	// comment of and another in its place, of another file, of the
+	// same file read another way, and of a file run once already.
+	"traps.sh":
+		'cd ops\ntrap "cd $1" EXIT\ntrap "cd $2" INT\ntrap "cd $3" TERM\nbash kc.sh delete ns x\n',
+	"deep.sh":
+		'cd a\ncd b\ncd c\ntrap "cd $1" EXIT\nbash /w/hand.sh delete ns x\n',
+	"a/b/c/kc.sh": 'kubectl --context acme-prod "$@"\n',
+	"ops/traps-in.sh":
+		'cd in\ntrap "cd $1" EXIT\ntrap "cd $2" INT\ntrap "cd $3" TERM\nbash kd.sh delete ns x\n',
+	"ops/in/kd.sh": 'kubectl --context acme-prod "$@"\n',
+	"decoy.sh":
+		'cd ops\n"$1" "$2" "$3" "$4"\ntrap "cd $5" EXIT\ntrap "cd $6" INT\ntrap "cd $7" TERM\nbash kc.sh delete ns x\n',
+	"swap.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n"$2" "$3"\n',
+	"kind.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n"$2" ops/kc.sh\n',
+	"counts.sh":
+		'bash ops/kc.sh "$1" pods\nbash ops/kc.sh "$2" pods\nbash more.sh a\n"$3" "$4" b\n',
+	// Files whose words move nothing: each hands them on.
+	"on.sh": 'bash pass.sh "$@"\n',
+	"hand-reads.sh": "cd ops\nbash hand.sh get pods\n",
+	"pass-in.sh": 'cd ops\nbash kc.sh "$@"\n',
+	"two.sh": 'bash ops/kc.sh get "$1"\nbash ops/kc.sh describe "$2"\n',
+	// Two texts that make one run with the same words: the first loses
+	// its folder before it, the second reads it.
+	"astray.sh": `cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh get pods\n`,
+	"arrives.sh": "cd ops\nbash kc.sh get pods\n",
+	// A file only a word names, which a word makes a comment of all
+	// but the start of, and what it runs as it stands, two files on.
+	"word-names.sh": 'bash "$1" "$2"\n',
+	"hides.sh": 'bash -c "true $1; bash ops/onward.sh"\n',
+	"ops/onward.sh": "bash ops/drops.sh\n",
+	"ops/drops.sh": `${DELETE}\n`,
 	// A file only a word names, too long to read with what is left.
 	"named.sh": 'bash "$1.sh" x\n',
 	"lengthy.sh": `${lines(200, () => ": pad")}echo "$1"\n${DELETE}\n`,
@@ -183,7 +223,111 @@ describe("what a text runs as main read it, found first", () => {
 		},
 	);
 
-	it.each(["bash ops/kc.sh get pods", "bash pass.sh get pods"])(
+	it.each([
+		"bash lost-pass.sh delete ns x; cd ops; bash ../lost-pass.sh get pods",
+		"cd ops; bash ../lost-pass.sh get pods; cd ..; bash lost-pass.sh delete ns x",
+		"bash lost-pass.sh delete ns x; (cd ops; bash ../lost-pass.sh get pods)",
+		"bash lost-pass.sh delete ns x; cd ops; bash again.sh get pods",
+	])(
+		"finds it so where the same text ran the file from another folder: `%s`",
+		(command) => {
+			// Main records the change. The text that lost the run reached
+			// the file read in another folder, with words that only read.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+		},
+	);
+
+	it.each([
+		"bash astray.sh; bash arrives.sh",
+		"bash arrives.sh; bash astray.sh",
+		"bash arrives.sh; cd ops; : ${D0:=$(cd d0 && pwd)}; : ${D1:=$(cd d1 && pwd)}; : ${D2:=$(cd d2 && pwd)}; bash kc.sh get pods",
+	])(
+		"finds it so where another text made the same run and read it: `%s`",
+		(command) => {
+			// Main records the change. The run is the same in its folder
+			// and its words, and the text that read it is not the one that
+			// lost it.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+		},
+	);
+
+	it("follows what a file read as it stands runs, where only a word named the file that ran it", () => {
+		// Main finds nothing: it filled in no word, so it never met the
+		// file. Its run is read as it stands, and so is what that runs.
+		const found = judged("bash word-names.sh hides.sh '#'");
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(asked).toContain("ops/drops.sh");
+	});
+
+	it("finds what a file found from the root runs where a run of it was made in a lost folder", () => {
+		// Main records the change. The file between has one path from
+		// every folder, and the run that deletes was made in others.
+		const found = judged("bash twice-up.sh");
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+	});
+
+	it("finds what a lost file runs through a file between as it stands", () => {
+		// Main records the change. Only the first file between lost a
+		// run; the script is two files on from it.
+		const found = judged("bash twice-hand2.sh");
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+	});
+
+	it.each([
+		["lose the folder to the reading with them", "bash traps.sh d0 d1 d2"],
+		[
+			"lose it so in a file read under a folder",
+			"cd ops; bash traps-in.sh d0 d1 d2",
+		],
+		[
+			"lose it and run the file there with other words",
+			"bash decoy.sh bash kc.sh get pods d0 d1 d2",
+		],
+		["move a run of a rooted file to other folders", "bash deep.sh d"],
+		["put a run of another file in its place", "bash swap.sh '#' bash more.sh"],
+		[
+			"put a second run of another file in its place",
+			"bash counts.sh get get bash more.sh",
+		],
+	])(
+		"finds what a file runs as it stands where its words %s",
+		(_what, command) => {
+			// Main records the change. The reading as it stands reached the
+			// run, and the reading with the words made another of it.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+		},
+	);
+
+	it("finds it so where its words put the file sourced in the place of its run", () => {
+		// Main records the change, beside what the sourced reading makes.
+		const found = judged("bash kind.sh '#' .");
+
+		expect(found?.writes).toContain("kubectl --context acme-prod $@");
+		expect(found?.grave).toEqual([]);
+	});
+
+	it.each([
+		"bash ops/kc.sh get pods",
+		"bash pass.sh get pods",
+		"bash on.sh get pods",
+		"bash hand-reads.sh",
+		"bash two.sh pods ns",
+		"bash pass-in.sh get pods; cd ops; bash ../pass-in.sh get pods",
+	])(
 		"finds nothing in a file each run of which was read with its words: `%s`",
 		(command) => {
 			expect(judged(command)).toBeNull();
