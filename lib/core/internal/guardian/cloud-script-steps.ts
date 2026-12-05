@@ -7,6 +7,7 @@
 import {
 	programName,
 	type ReadBudget,
+	type ShellCommand,
 	type ShellWord,
 	shellReadings,
 	spend,
@@ -160,20 +161,43 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
-/** The steps of `command`, which reading it is paid for from `budget`. */
+/**
+ * The steps of `command`, which reading it is paid for from `budget`.
+ * The text's own readings stand as they did, main's last. Where one
+ * holds commands read beside the text's own, as what a heredoc's
+ * writer runs, the whole is one more reading, before main's: a
+ * `cd` or a run read beside is one no shell may make, and takes no
+ * place of what the text's own reading runs.
+ */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
-	return shellReadings(command, budget).map((reading) =>
-		reading.flatMap((one): Step[] => {
-			const at = startsAt(one.words);
-			const first = one.words[at]?.text ?? "";
-			if (first === "popd") return [{ to: undefined }];
-			if (first !== "cd" && first !== "pushd")
-				return scriptOf(one.words).map((run) => ({ run }));
-			const to = one.words[at + 1]?.text;
-			const plain = to !== undefined && !/[$`*?]|^-/.test(to);
-			return [{ to: plain ? to : undefined }];
-		}),
-	);
+	const readings = shellReadings(command, budget);
+	const own = readings.map((one) => one.own);
+	const whole = readings.filter((one) => one.all !== one.own);
+	const beside = whole.map((one) => one.all);
+	const all = [...own.slice(0, -1), ...beside, ...own.slice(-1)];
+	if (!readings.some((one) => one.again))
+		return all.map((reading) => reading.flatMap((one) => stepsIn(one.words)));
+	// A text said again is said by the same commands, so the steps
+	// of each are worked out once.
+	const known = new WeakMap<ShellCommand, readonly Step[]>();
+	const steps = (one: ShellCommand) => {
+		const made = known.get(one) ?? stepsIn(one.words);
+		known.set(one, made);
+		return made;
+	};
+	return all.map((reading) => reading.flatMap(steps));
+}
+
+/** The steps of one command, by its `words`. */
+function stepsIn(words: readonly ShellWord[]): readonly Step[] {
+	const at = startsAt(words);
+	const first = words[at]?.text ?? "";
+	if (first === "popd") return [{ to: undefined }];
+	if (first !== "cd" && first !== "pushd")
+		return scriptOf(words).map((run) => ({ run }));
+	const to = words[at + 1]?.text;
+	const plain = to !== undefined && !/[$`*?]|^-/.test(to);
+	return [{ to: plain ? to : undefined }];
 }
 
 /**
@@ -313,9 +337,9 @@ export interface FirstRun {
  * before it read a file with its words, which is how main found
  * them ({@link foundAsMain}). Main read a text one way, a quote
  * inside `${...}` a character, which is the last reading here; where
- * a quote has the text read two ways, what the first reading runs is
- * found the same way after it and marked `beside`, so that it takes
- * no place of what main found.
+ * the text is read more ways, what each reading before it runs is
+ * found the same way after it, in their order, and marked `beside`,
+ * so that it takes no place of what main found.
  */
 export function placedAtFirst(
 	steps: Steps,
@@ -323,8 +347,10 @@ export function placedAtFirst(
 	spellings: Spellings,
 ): FirstRun[] {
 	const found = foundAsMain(steps.at(-1) ?? [], folder, spellings, false);
-	if (steps.length < 2) return found;
-	return found.concat(foundAsMain(steps[0] ?? [], folder, spellings, true));
+	for (const reading of steps.slice(0, -1))
+		for (const one of foundAsMain(reading, folder, spellings, true))
+			found.push(one);
+	return found;
 }
 
 /**

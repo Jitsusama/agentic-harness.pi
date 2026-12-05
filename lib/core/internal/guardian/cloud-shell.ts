@@ -23,6 +23,8 @@
 import {
 	apart,
 	Group,
+	keep,
+	keptAt,
 	mark,
 	nonePast,
 	type Past,
@@ -33,8 +35,10 @@ import {
 } from "./cloud-shell-beside.ts";
 import {
 	backtickEnd,
+	bodyLines,
 	closing,
 	commandsEnd,
+	type HeredocNaming,
 	heredocNamed,
 	parameterEnd,
 	pastJoins,
@@ -82,8 +86,9 @@ const DEEPEST = 8;
  * How much reading a caller allows, where the words read are a
  * stranger's. A script within a script is read again a level deeper,
  * so words chosen to nest cost far more than their length: each script
- * read spends its length here, and each command that hands a script on
- * its words. A reader given a budget stops with `ReadBudgetSpent`
+ * read spends its length here, each command that hands a script on
+ * its words, and a text said again as it was read its commands. A
+ * reader given a budget stops with `ReadBudgetSpent`
  * once it is spent; one given none reads on, as a session's guard does.
  */
 export interface ReadBudget {
@@ -116,11 +121,7 @@ export function spend(budget: ReadBudget | undefined, cost: number): void {
 }
 
 /** A heredoc waiting for its body, which starts at the next line. */
-interface Heredoc {
-	readonly delimiter: string;
-	readonly stripTabs: boolean;
-	/** Whether its body stands as written, its name being quoted. */
-	readonly asWritten: boolean;
+interface Heredoc extends HeredocNaming {
 	/** The command the heredoc feeds, filled in as it is read. */
 	readonly owner: ShellWord[];
 }
@@ -131,27 +132,56 @@ interface Reading {
 	readonly quotes: boolean;
 	/** Whether a quote alone kept one from ending sooner, however deep. */
 	torn: boolean;
+	/** Whether anything was read beside the text's own reading. */
+	guessed: boolean;
+	/** Whether a text read before was said again as it was read. */
+	again: boolean;
+}
+
+/** A reading that has met nothing yet. */
+const UNREAD = { quotes: true, torn: false, guessed: false, again: false };
+
+/**
+ * One way a script is read: `all` the simple commands it runs, in
+ * the order they are found, and those its `own` reading finds
+ * alone, with no heredoc's writer and no guess read beside it,
+ * which is `all` where there was none. A command read beside may
+ * set a variable or move to a folder that no shell does, so what
+ * the text's own reading finds is judged alone as well, and
+ * nothing read beside it hides a call of its. Where a text read
+ * before was said `again`, a command may stand in them many times.
+ */
+export interface ShellReading {
+	readonly all: ShellCommand[];
+	readonly own: ShellCommand[];
+	readonly again: boolean;
 }
 
 /**
- * Each way `script` is read: the simple commands it runs, in the
- * order they are found. A quote inside `${...}` is one in a script
- * and a character in double quotes or a heredoc's body, and which of
- * them a part was isn't known. So where a quote alone keeps one from
- * ending sooner, however deep, the whole is read a second time with
- * every such quote a character. Each reading stands alone: a folder
- * changed to or a variable set counts for the commands after it in
- * that reading and in no other. A call found and not run only asks.
+ * Each way `script` is read. A quote inside `${...}` is one in a
+ * script and a character in double quotes or a heredoc's body, and
+ * which of them a part was isn't known. So where a quote alone keeps
+ * one from ending sooner, however deep, the whole is read a second
+ * time with every such quote a character. Each reading stands
+ * alone: a folder changed to or a variable set counts for the
+ * commands after it in that reading and in no other. A call found
+ * and not run only asks.
  */
 export function shellReadings(
 	script: string,
 	budget?: ReadBudget,
-): ShellCommand[][] {
-	const first: Reading = { quotes: true, torn: false };
-	const found = shellCommands(script, 0, budget, first);
-	if (!first.torn) return [found];
-	const second: Reading = { quotes: false, torn: false };
-	return [found, shellCommands(script, 0, budget, second)];
+): ShellReading[] {
+	const read = (quotes: boolean) => {
+		const reading: Reading = { ...UNREAD, quotes };
+		const all = shellCommands(script, 0, budget, reading);
+		const alone: Reading = { ...UNREAD, quotes };
+		const own = reading.guessed
+			? shellCommands(script, 0, budget, alone, nonePast(true))
+			: all;
+		return { all, own, again: reading.again, torn: reading.torn };
+	};
+	const first = read(true);
+	return first.torn ? [first, read(false)] : [first];
 }
 
 /** Every simple command one `reading` of `script` finds, in order. */
@@ -159,13 +189,14 @@ export function shellCommands(
 	script: string,
 	depth = 0,
 	budget?: ReadBudget,
-	reading: Reading = { quotes: true, torn: false },
+	reading: Reading = { ...UNREAD },
 	past: Past = nonePast(),
 ): ShellCommand[] {
 	if (depth > DEEPEST) return [];
 	// A text read from this depth before is said as it was read then.
-	const before = past.kept?.read[depth];
+	const before = keptAt(past, depth);
 	spend(budget, (before ?? script).length + 1);
+	reading.again ||= before !== undefined;
 	if (before) return before;
 	const reader = new Reader(script, depth, budget, reading, past);
 	reader.read();
@@ -174,14 +205,17 @@ export function shellCommands(
 		found.push(command);
 		if (past.plain.has(command)) continue;
 		let hands = false;
+		// Each command comes to the first reader, which hands its
+		// script on to be read whole: one deeper reads it alone.
 		const handed = (text: string) => {
 			hands = true;
-			return shellCommands(text, depth + 1, budget, reading, apart(past, text));
+			const whole = apart(past, text, past.alone || depth > 0);
+			return shellCommands(text, depth + 1, budget, reading, whole);
 		};
 		for (const one of scriptsWithin(command, budget, handed)) found.push(one);
 		if (!hands) past.plain.add(command);
 	}
-	if (past.kept) past.kept.read[depth] = found;
+	keep(past, depth, found);
 	return found;
 }
 
@@ -417,6 +451,7 @@ class Reader {
 	private ticks(inside: string): void {
 		const from = this.commands.length;
 		this.inner(inside);
+		if (this.past.alone) return;
 		for (const way of new Set([ticked(inside), ticked(inside, true)]))
 			if (way !== inside) this.put(this.beside(from, () => this.inner(way)));
 	}
@@ -504,7 +539,7 @@ class Reader {
 		// Past each line a backslash ends, which bash joins first.
 		const open = pastJoins(text, at + 1);
 		const fresh = (kind: "braces" | "bracket" | "joined") =>
-			unread(past, kind, this.depth, at);
+			!past.alone && unread(past, kind, this.depth, at);
 		if (text[open] !== "(") {
 			if (at >= skip && fresh("braces"))
 				mark(past, "braces", this.depth, this.braces(text, at, past));
@@ -513,13 +548,17 @@ class Reader {
 		const joined = open > at + 1;
 		if (joined && !fresh("joined")) return undefined;
 		const end = closing(text, open);
+		const before = this.commands.length;
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
+		// What is read beside the text's own starts here.
+		const beside = joined ? before : this.commands.length;
 		const far = fresh("bracket") ? commandsEnd(text, open) : end;
 		if (far > end) {
 			this.inner(text.slice(end + 1, far), within(past, end + 1));
 			mark(past, "bracket", this.depth, far);
 		}
 		if (joined) mark(past, "joined", this.depth, end);
+		if (this.commands.length > beside) this.reading.guessed = true;
 		return joined ? undefined : end;
 	}
 
@@ -539,13 +578,14 @@ class Reader {
 		const open = pastJoins(text, at + 1);
 		const first = pastJoins(text, open + 1);
 		if (text[open] !== "{" || !" \t\n|".includes(text[first] ?? "x")) return at;
-		if (this.depth >= DEEPEST) return at;
+		if (this.depth >= DEEPEST || past.alone) return at;
 		const { depth, budget, reading } = this;
 		const inside = text.slice(first + 1, until);
 		const from = within(past, first + 1);
 		const reader = new Reader(inside, depth + 1, budget, reading, from, true);
 		reader.read();
 		spend(budget, reader.at + 1);
+		if (reader.commands.length > 0) reading.guessed = true;
 		this.put(reader.commands);
 		return first + 1 + reader.at;
 	}
@@ -571,14 +611,20 @@ class Reader {
 	 * What `read` adds, taken off again: nothing where what was found
 	 * since `from` says each of them in the same order, and else the
 	 * whole, since a command may mean what it does by where it stands.
-	 * What `kept` holds from this depth is taken for it, unread.
+	 * What `kept` holds from this depth is taken for it, unread, and
+	 * paid for by its commands.
 	 */
 	private beside(from: number, read: () => void, kept: ShellCommand[][] = []) {
 		const start = this.commands.length;
-		if (!kept[this.depth]) read();
-		const added = kept[this.depth] ?? this.commands.splice(start);
+		const before = kept[this.depth];
+		if (before) spend(this.budget, before.length + 1);
+		else read();
+		if (before) this.reading.again = true;
+		const added = before ?? this.commands.splice(start);
 		kept[this.depth] = added;
-		return saidIn(added, this.commands.slice(from)) ? [] : added;
+		if (saidIn(added, this.commands.slice(from))) return [];
+		this.reading.guessed = true;
+		return added;
 	}
 
 	/**
@@ -666,12 +712,7 @@ class Reader {
 			this.at += 2;
 			return;
 		}
-		this.heredocs.push({
-			delimiter: named.name,
-			stripTabs: named.stripTabs,
-			asWritten: named.asWritten,
-			owner: this.words,
-		});
+		this.heredocs.push({ ...named, owner: this.words });
 		this.at += named.length;
 	}
 
@@ -687,7 +728,9 @@ class Reader {
 	 * left out where the body read as a script says each in order.
 	 */
 	private heredocBody(heredoc: Heredoc, piped: boolean): ShellCommand[] {
-		const body = this.bodyLines(heredoc).join("\n");
+		const { lines, end } = bodyLines(this.script, this.at, heredoc);
+		this.at = end;
+		const body = lines.join("\n");
 		const script = piped || feedsAShell(heredoc.owner);
 		const from = this.commands.length;
 		// As a script, both as written and as the fed shell gets it, a
@@ -696,49 +739,10 @@ class Reader {
 		if (heredoc.asWritten) return [];
 		const fed = body.replace(/\\([\\$`])/g, "$1");
 		if (script && fed !== body) this.inner(fed);
+		if (this.past.alone) return [];
 		const past = apart(this.past, body);
 		const wrote = () => this.substitutions(body, past);
 		return this.beside(from, wrote, past.kept?.wrote);
-	}
-
-	/**
-	 * The lines of a heredoc's body, to the one that is its name. Under
-	 * an unquoted name bash first joins a line a lone backslash ends to
-	 * the next, and looks for the name, and for the tabs a dash
-	 * strips, in the line so joined (measured on bash 5.3: `x \` above
-	 * the name's line ends no body, and `EO\` above `F` ends one).
-	 */
-	private bodyLines(heredoc: Heredoc): string[] {
-		const lines: string[] = [];
-		while (this.more()) {
-			const parts = [this.line()];
-			// Each part alone: what is joined ends in no lone backslash.
-			while (!heredoc.asWritten && this.more()) {
-				const last = parts.at(-1) ?? "";
-				if (!JOINED.test(last)) break;
-				parts[parts.length - 1] = last.slice(0, -1);
-				parts.push(this.line());
-			}
-			const line = parts.join("");
-			const bare = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
-			if (bare === heredoc.delimiter) break;
-			lines.push(bare);
-		}
-		return lines;
-	}
-
-	/** Whether any of the script is left. */
-	private more(): boolean {
-		return this.at < this.script.length;
-	}
-
-	/** Takes the line at hand, and steps past its end. */
-	private line(): string {
-		const end = this.script.indexOf("\n", this.at);
-		const stop = end < 0 ? this.script.length : end;
-		const line = this.script.slice(this.at, stop);
-		this.at = stop + 1;
-		return line;
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
@@ -763,9 +767,6 @@ class Reader {
 		while (";|&".includes(this.script[this.at] ?? "x")) this.at += 1;
 	}
 }
-
-/** A line a lone backslash ends, which bash joins to the next. */
-const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;
 
 /** Whether a heredoc's command is a shell, which runs its body. */
 function feedsAShell(owner: readonly ShellWord[]): boolean {

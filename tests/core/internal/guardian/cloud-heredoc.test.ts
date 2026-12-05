@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	ReadBudgetSpent,
 	shellCommands,
@@ -15,7 +16,7 @@ const READ = "gcloud projects describe acme-prod";
 /** The commands `script` runs in any reading, each as its words. */
 const commands = (script: string) =>
 	shellReadings(script).flatMap((reading) =>
-		reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 	);
 
 /** What reading `script` takes from a budget. */
@@ -56,6 +57,10 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		[
 			"one after a # below a name a backslash joins to the line above",
 			`cat <<EOF\nx \\\nEOF\n# $(${DELETE})\nEOF`,
+		],
+		[
+			"one after a # below a name three backslashes join to the line above",
+			`cat <<EOF\nx \\\\\\\nEOF\n# $(${DELETE})\nEOF`,
 		],
 		[
 			"one after a # below a name joined to two lines above",
@@ -108,6 +113,10 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		[
 			"one in single quotes below a name a kept backslash stands above",
 			`cat <<EOF\nx \\\\\nEOF\necho '$(${DELETE})'`,
+		],
+		[
+			"one in single quotes below a name four backslashes stand above",
+			`cat <<EOF\nx \\\\\\\\\nEOF\necho '$(${DELETE})'`,
 		],
 		[
 			"a dollar joined to a bracket past a tab, under a dash",
@@ -195,7 +204,7 @@ describe("what the shell that writes a heredoc runs itself", () => {
 
 	it("is counted beside the same words a pipe feeds, or that ran before", () => {
 		const post = "http https://api.example/acme-prod/x";
-		const piped = `bash <<EOF\n${post}\n# $(echo '{}' | ${post})\nEOF`;
+		const piped = `bash <<EOF\necho '{}'\n${post}\n# $(echo '{}' | ${post})\nEOF`;
 		const before = `${DELETE}\ncat <<EOF\n$(${DELETE})\nEOF`;
 
 		const posts = shellCommands(piped).filter(
@@ -264,5 +273,168 @@ describe("a variable set before the call that uses it", () => {
 		],
 	])("is read: %s", (_where, script) => {
 		expect(writes(script)).toContain(DELETE);
+	});
+});
+
+// A text worded as one read before is said again only as it was
+// read from the same depth and for the same reader, a fed shell or
+// the body's writer: met otherwise it is read anew, with nothing
+// yet read beside it. Each row ran the delete under bash 5.3.20.
+describe("a text worded as one read before, met another way", () => {
+	const braces = 'echo "${ $K projects delete acme-prod; }"';
+	const two = `${braces} $(echo "\${ :; }")`;
+	const nested = 'echo "${ $K projects delete acme-prod; echo "${ :; }"; }"';
+	const quoted = `: '\${ ${DELETE}; }' "\${ :; }"`;
+	const deep = `eval 'echo $(echo "\${ ${DELETE}; }") "$x"'`;
+
+	it.each([
+		[
+			"a body cat is fed in a substitution, then handed on after a set",
+			`: $(cat <<EOF\n${braces}\nEOF\n)\nK=gcloud\neval '${braces}'`,
+		],
+		[
+			"a backtick pair, then in a substitution after a set",
+			`\`${nested}\`\nK=gcloud\n: $(\`${nested}\`)`,
+		],
+		[
+			"a backtick pair, then in brackets after a set",
+			`echo \`${two}\`\nK=gcloud\n(echo \`${two}\`)`,
+		],
+		[
+			"a body a shell is fed as written, then in brackets after a set",
+			`bash <<'EOF'\n${two}\nEOF\nexport K=gcloud\n(bash <<'EOF'\n${two}\nEOF\n)`,
+		],
+		[
+			"a body a shell is fed as written, then one cat is fed",
+			`bash <<'EOF'\n${quoted}\nEOF\n(cat <<EOF\n${quoted}\nEOF\n)`,
+		],
+		[
+			"a script handed on in a substitution, then a pair there after a set",
+			`: $(eval '${braces}')\nK=gcloud\n: $(echo \`${braces}\`)`,
+		],
+		[
+			"a script handed on from eight brackets deep",
+			`${"( ".repeat(8)}${deep}${" )".repeat(8)}`,
+		],
+	])("is read: %s", (_how, script) => {
+		expect(writes(script)).toContain(DELETE);
+	});
+});
+
+// A command read beside the text's own may set a variable, move to a
+// folder or run a file that no shell does, and the guard keeps only
+// so many of each: the text's own reading is judged alone as well,
+// so none of them takes the place of one the text made. Each row ran
+// the delete under bash 5.3.20.
+describe("what the text's own reading finds, with others beside it", () => {
+	const bracket = (inside: string) =>
+		`: "$(echo case x in y) ; ${inside}; esac)"`;
+	const guesses: [string, (inside: string) => string][] = [
+		["what a substitution holds past a pattern's bracket", bracket],
+		["braces in brackets", (inside) => `( : "\${ ${inside}; }" )`],
+		["braces in no quotes", (inside) => `( : \${ ${inside}; } )`],
+		["a dollar joined to its bracket", (inside) => `: $\\\n(${inside})`],
+		["a pair inside a pair", (inside) => `: \`echo \\\`${inside}\\\`\``],
+		["a heredoc's writer", (inside) => `cat <<EOF\n$(${inside})\nEOF`],
+		[
+			"a script handed on",
+			(inside) => `eval "${bracket(inside).replace(/["$\\]/g, "\\$&")}"`,
+		],
+	];
+	const sets = (from: number, count: number) =>
+		Array.from(
+			{ length: count },
+			(_, at) => `K='gcloud a${from + at} list'`,
+		).join("; ");
+	const files = (kept: Record<string, string>) => (path: string) =>
+		kept[path.replace(/^\.\//, "")];
+	const runs = (script: string, kept: Record<string, string>) =>
+		judgeWithScripts(script, { projects: PROJECTS }, files(kept))?.writes;
+
+	it.each(guesses)(
+		"is found past thirty-two calls its variable is set to in %s",
+		(_where, guess) => {
+			const script = `${guess(sets(1, 31))}\nK=gcloud\n${guess(sets(32, 1))}\n$K projects delete acme-prod`;
+
+			expect(writes(script)).toContain(DELETE);
+		},
+	);
+
+	it("is found past sixty-four variables a heredoc's writer sets", () => {
+		const names = Array.from({ length: 70 }, (_, at) => `$(A${at}=gcloud)`);
+		const script = `cat <<EOF\n${names.join("")}\nEOF\nK=gcloud; $K projects delete acme-prod`;
+
+		expect(writes(script)).toContain(DELETE);
+	});
+
+	it("is set again by a text said again, past thirty-two calls", () => {
+		const script = `${sets(1, 31)}\neval ':; K=gcloud'\n${sets(32, 1)}\neval ':; K=gcloud'\n$K projects delete acme-prod`;
+
+		expect(writes(script)).toContain(DELETE);
+	});
+
+	it("is counted once where the reading beside it says it too", () => {
+		const script = `${DELETE}\ncat <<EOF\n$(echo a)\nEOF`;
+
+		expect(writes(script)).toEqual([DELETE]);
+	});
+
+	it("is counted each time a text that holds it is said again", () => {
+		const script = `eval '${DELETE}'\neval '${DELETE}'\ncat <<EOF\n$(echo a)\nEOF`;
+
+		expect(writes(script)).toEqual([DELETE, DELETE]);
+	});
+
+	// A pipe makes httpie send what it is fed, so the call a pipe
+	// feeds is another than the same words a guess holds with none.
+	it("is told from a call worded alike that no pipe feeds", () => {
+		const post =
+			"http https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod";
+		const last = `${sets(32, 1)}; ${post}`;
+		const script = `${bracket(sets(1, 31))}\nK=http\n${bracket(last)}\necho '{}' | $K ${post.slice(5)}`;
+
+		expect(writes(script)).toEqual([post]);
+	});
+
+	it("is run through a file past sixteen files a guess runs", () => {
+		const made = Array.from({ length: 16 }, (_, at) => `bash a${at}.sh`);
+		const script = `${bracket(made.join("; "))}\nbash del.sh`;
+		const kept = Object.fromEntries(
+			made.map((_, at) => [`a${at}.sh`, "echo hi\n"]),
+		);
+
+		expect(runs(script, { ...kept, "del.sh": DELETE })).toContain(DELETE);
+	});
+
+	it("is run through a file from its folder, whatever a guess moves to", () => {
+		const script = `${bracket("cd d")}\nbash del.sh`;
+		const kept = { "del.sh": DELETE, "d/del.sh": "echo hi\n" };
+
+		expect(runs(script, kept)).toContain(DELETE);
+	});
+
+	// The reading a quote ends sooner runs the file and main's
+	// doesn't, so it is followed beside main's, before any guess.
+	it("is run through a file before a guess's, where a quote has it read twice", () => {
+		const made = Array.from({ length: 16 }, (_, at) => `bash a${at}.sh`);
+		const script = `${bracket(made.join("; "))}\necho \${X:-"}"}; bash del.sh`;
+		const kept = Object.fromEntries(
+			made.map((_, at) => [`a${at}.sh`, "echo hi\n"]),
+		);
+
+		expect(runs(script, { ...kept, "del.sh": DELETE })).toContain(DELETE);
+	});
+
+	it("leaves a file a heredoc's writer runs read", () => {
+		const script = "cat <<EOF\n$(bash w.sh)\nEOF";
+
+		expect(runs(script, { "w.sh": DELETE })).toContain(DELETE);
+	});
+
+	it("leaves such a file read where a quote has the text read twice", () => {
+		const script =
+			"echo ${X:-'} ; echo a; echo '}\ncat <<EOF\n$(bash w.sh)\nEOF";
+
+		expect(runs(script, { "w.sh": DELETE })).toContain(DELETE);
 	});
 });

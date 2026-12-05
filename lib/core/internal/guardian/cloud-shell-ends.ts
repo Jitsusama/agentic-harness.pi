@@ -2,7 +2,7 @@
  * Where a part of a shell script ends, for the reader in
  * `cloud-shell.ts`: a bracket's, a brace's and a backtick's close, and
  * what bash joins or takes off before it reads on, and where a
- * heredoc's naming ends.
+ * heredoc's naming and its body end.
  */
 
 /**
@@ -152,7 +152,7 @@ const HEREDOC =
 	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
 
 /** How a heredoc is named, and how much of the text names it. */
-interface HeredocNaming {
+export interface HeredocNaming {
 	readonly length: number;
 	/** The line that ends its body: the name without its quoting. */
 	readonly name: string;
@@ -177,4 +177,46 @@ export function heredocNamed(
 		stripTabs: found[1] === "-",
 		asWritten: name !== word,
 	};
+}
+
+/** A line a lone backslash ends, which bash joins to the next. */
+export const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;
+
+/**
+ * The lines of the body of `heredoc`, which starts at `at` of
+ * `script`, to the one that is its name, and where the script goes
+ * on. Under an unquoted name bash first joins a line a lone
+ * backslash ends to the next, and looks for the name, and for the
+ * tabs a dash strips, in the line so joined (measured on bash 5.3:
+ * `x \` above the name's line ends no body, and `EO\` above `F`
+ * ends one).
+ */
+export function bodyLines(
+	script: string,
+	at: number,
+	heredoc: Pick<HeredocNaming, "name" | "stripTabs" | "asWritten">,
+): { readonly lines: string[]; readonly end: number } {
+	const lines: string[] = [];
+	let end = at;
+	const next = () => {
+		const stop = script.indexOf("\n", end);
+		const line = script.slice(end, stop < 0 ? script.length : stop);
+		end = (stop < 0 ? script.length : stop) + 1;
+		return line;
+	};
+	while (end < script.length) {
+		const parts = [next()];
+		// Each part alone: what is joined ends in no lone backslash.
+		while (!heredoc.asWritten && end < script.length) {
+			const last = parts.at(-1) ?? "";
+			if (!JOINED.test(last)) break;
+			parts[parts.length - 1] = last.slice(0, -1);
+			parts.push(next());
+		}
+		const line = parts.join("");
+		const bare = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
+		if (bare === heredoc.name) break;
+		lines.push(bare);
+	}
+	return { lines, end };
 }

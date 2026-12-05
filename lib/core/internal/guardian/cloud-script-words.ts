@@ -25,7 +25,7 @@
  */
 
 import { type ReadBudget, spend } from "./cloud-shell.ts";
-import { heredocNamed, parameterEnd } from "./cloud-shell-ends.ts";
+import { heredocNamed, JOINED, parameterEnd } from "./cloud-shell-ends.ts";
 
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
@@ -491,15 +491,24 @@ class Filler {
 		return line.split("((").length > line.split("))").length;
 	}
 
-	/** The bodies of the heredocs named on the line that ends here. */
+	/**
+	 * The bodies of the heredocs named on the line that ends here,
+	 * each as far as bash has it: under an unquoted name a line a
+	 * lone backslash ends is joined to the next before the name is
+	 * looked for.
+	 */
 	private heredocBodies(): void {
 		this.copy(1);
 		for (const heredoc of this.waiting.splice(0)) {
+			let joined = "";
 			while (this.more()) {
 				const end = this.text.indexOf("\n", this.at);
 				const line = this.text.slice(this.at, end < 0 ? undefined : end);
+				const whole = joined + line;
+				const goes = !heredoc.asWritten && JOINED.test(line);
+				joined = goes ? whole.slice(0, -1) : "";
 				const ends =
-					(heredoc.stripTabs ? line.replace(/^\t+/, "") : line) ===
+					(heredoc.stripTabs ? whole.replace(/^\t+/, "") : whole) ===
 					heredoc.name;
 				if (ends || heredoc.asWritten) this.copy(line.length);
 				else this.bodyLine(this.at + line.length);

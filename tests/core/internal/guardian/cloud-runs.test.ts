@@ -1,23 +1,28 @@
 import { describe, expect, it } from "vitest";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	ReadBudgetSpent,
 	shellCommands,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
+// A made-up project: which projects are production is the person's
+// to say, in their own settings, never in this package.
+const PROJECTS = [{ id: "acme-prod", number: "111122223333" }];
 const DELETE = "gcloud projects delete acme-prod";
 
 /** The commands `script` runs in any reading, each as its words. */
 const commands = (script: string) =>
 	shellReadings(script).flatMap((reading) =>
-		reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 	);
 
 /** What reading `script` takes from a budget. */
 function spent(script: string): number {
-	const budget = { left: 1_000_000 };
+	const budget = { left: 10_000_000 };
 	shellCommands(script, 0, budget);
-	return 1_000_000 - budget.left;
+	return 10_000_000 - budget.left;
 }
 
 // Each row was run under bash 5.3.20 with a stand-in for gcloud: the
@@ -59,6 +64,50 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 			`echo "\${ if false; then :; elif { :; }; then :; fi; ${DELETE}; }"`,
 		],
 		["past a group after if", `echo "\${ if { :; }; then :; fi; ${DELETE}; }"`],
+		[
+			"past a brace that is a case's pattern",
+			`x=}; echo "\${ case $x in a) :;; }) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one that is its first pattern, a line below",
+			`x=}; echo "\${ case $x in\n}) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one a bar stands before",
+			`x=}; echo "\${ case $x in a|}) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one in brackets",
+			`x=}; echo "\${ case $x in (}) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one after a pattern that falls through",
+			`x=}; echo "\${ case $x in a) :;& }) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one after a case inside the case",
+			`x=}; echo "\${ case $x in a) case b in b) :;; esac;; }) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one after an esac a backslash makes a command",
+			`x=}; echo "\${ \\esac; case $x in a) :;; }) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one a line below an in that stands a line below its case",
+			`x=}; echo "\${ case $x\nin\n}) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one after a quoted esac, which is a command",
+			`x=}; echo "\${ case $x in a) 'esac';; }) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one after an esac that is an argument",
+			`x=}; echo "\${ case $x in a) echo esac;; }) ${DELETE};; esac; }"`,
+		],
+		[
+			"past one of a case whose in stands a line below",
+			`x=}; echo "\${ case $x\nin }) ${DELETE};; esac; }"`,
+		],
 		[
 			"past a group after while",
 			`echo "\${ while { false; }; do :; done; ${DELETE}; }"`,
@@ -137,6 +186,18 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 			`echo "\${ 'function' f { }; :; }; ${DELETE}; }"`,
 		],
 		["a bracket where a blank must stand", `echo "\${(${DELETE}); }"`],
+		[
+			"what follows it past a quoted case",
+			`echo "\${ 'case' x in; }; ${DELETE}; }"`,
+		],
+		[
+			"what follows it past a case's end",
+			`echo "\${ case x in x) :;; esac; } ${DELETE}; }"`,
+		],
+		[
+			"what follows it past an opening brace that is a pattern",
+			`x={; echo "\${ case $x in a) :;; {) :;; esac; } ${DELETE}; }"`,
+		],
 	])("is not read as one: %s", (_what, script) => {
 		expect(commands(script)).not.toContain(DELETE);
 	});
@@ -172,6 +233,13 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		],
 	])("is counted once: %s", (_where, script) => {
 		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
+	});
+
+	// Bash refuses the line, so nothing runs: read on, it only asks.
+	it("reads on past an esac that ends no case", () => {
+		const script = `x=}; echo "\${ esac; case $x in a) :;; }) ${DELETE};; esac; }"`;
+
+		expect(commands(script)).toContain(DELETE);
 	});
 
 	it("leaves a default that opens with no blank one word", () => {
@@ -513,10 +581,24 @@ describe("the readings beside a script's own", () => {
 			(inside) => `eval "${inside.replace(/[\\"$`]/g, "\\$&")}" | sh`,
 			"x ".repeat(words),
 		);
+	// Each way of handing a pair on halves the backslashes before a
+	// quote its own way, so no two of the 765 texts read here are
+	// worded alike and none is said again: measured at 225 times.
+	const slashes = (count: number) => "\\".repeat(count);
+	const ladder = Array.from({ length: 8 }).reduceRight<string>(
+		(inside, _, nth) =>
+			`${slashes(2 ** nth - 1)}\`${inside}${slashes(2 ** nth - 1)}\``,
+		`${"x ".repeat(3000)}${Array.from({ length: 127 }, (_, nth) => `${slashes(nth + 1)}" `).join("")}`,
+	);
 	const texts: [string, string, number][] = [
 		["a heredoc in each body", bodies("cat"), 60],
 		["a heredoc a shell is fed in each body", bodies("bash"), 200],
 		["a backtick pair in each pair", pairs, 60],
+		[
+			"a pair in each pair, each way wording the next anew",
+			`echo "${ladder}"`,
+			300,
+		],
 		["a script handed on and sent down a pipe in each", sent(1000), 100],
 	];
 
@@ -562,11 +644,73 @@ describe("the readings beside a script's own", () => {
 		expect(performance.now() - from).toBeLessThan(2_000);
 	});
 
+	// A text said again is said by the same commands, so the guard
+	// looks once through one that holds no call and works out once
+	// what one runs: without either, this took four to thirteen
+	// seconds.
+	it("have a command they say again looked through once for a call", () => {
+		const script = sent(40_000);
+		const from = performance.now();
+		judgeProductionCloud(script, { projects: PROJECTS });
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+	});
+
+	it("have what a command they say again runs worked out once", () => {
+		const script = sent(40_000);
+		const from = performance.now();
+		judgeWithScripts(script, { projects: PROJECTS }, () => undefined);
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+	});
+
+	it.each([
+		["a substitution", "echo $(echo a)"],
+		["a substitution in double quotes", 'echo "$(echo a)"'],
+		["braces that hold no command", 'echo "${ }"'],
+	])(
+		"read a text once where nothing is read beside it: %s",
+		(_what, script) => {
+			const budget = { left: 1_000 };
+			shellReadings(script, budget);
+
+			expect(1_000 - budget.left).toBe(spent(script));
+		},
+	);
+
+	it.each([
+		["a script handed on", `eval 'echo a'\neval 'echo a'`, true],
+		["what a heredoc's writer runs", "cat <<A\n$(x)\nA\n".repeat(2), true],
+		["no text", `eval 'echo a'\ncat <<A\n$(x)\nA\neval 'echo b'`, false],
+	])("tell where a text was said again: %s", (_what, script, again) => {
+		expect(shellReadings(script).map((one) => one.again)).toEqual([again]);
+	});
+
 	it("pay for each command of a text said again", () => {
 		const line = `eval "${"a;".repeat(1000)}"\n`;
 		const many = line.repeat(50);
 
 		expect(spent(many) - many.length - spent(line)).toBeGreaterThan(40_000);
+	});
+
+	it("pay for each command a heredoc's writer ran, said again", () => {
+		const body = `cat <<EOF\n$(${"a;".repeat(1000)})\nEOF\n`;
+		const many = body.repeat(50);
+
+		expect(spent(many) - many.length - spent(body)).toBeGreaterThan(40_000);
+	});
+
+	// Each command comes to the first reader, which hands its script
+	// on to be read whole: a reader deeper reads it as it always was,
+	// so what is read beside it is found once, not once a reader.
+	it("read beside what a command hands on from the first reader alone", () => {
+		const within = (inside: string) => `$(${inside})`;
+		const deep = Array.from({ length: 4 }).reduce<string>(
+			within,
+			`eval 'echo "\${ ${DELETE}; }"'`,
+		);
+
+		expect(commands(deep).filter((one) => one === DELETE)).toHaveLength(1);
 	});
 
 	// Three readers come to the call: the joined bracket's, the

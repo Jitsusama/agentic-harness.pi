@@ -474,11 +474,22 @@ gets past. It also misses:
   reads a call no shell runs or counts one twice, and hides
   nothing the text's own reading finds. A reading beside
   is left out only where the first says each of its commands
-  in the same order. A stretch is read beside once from each
-  depth, so a guess that ran on over a later one's place
-  leaves the later one unread beside. A body, a pair's inside
-  or a script a command hands on, worded as one read before
-  from the same depth, is said again as that one was read.
+  in the same order. Where one was found, the text's own
+  reading is judged alone as well, so a variable, a folder or
+  a file a guess made up takes the place of none the text
+  set, and the scripts its own reading runs are followed
+  before any a guess runs. In one reading of a text a stretch
+  is read beside once from each depth, so a guess that ran on
+  over a later one's place leaves the later one unread beside.
+  A body, a pair's inside or a script a command hands on,
+  worded as one read before from the same depth for the same
+  reader, is said again as that one was read: met from
+  another depth, or by a body's writer where a fed shell read
+  it, it is read anew. A script a command hands on is read
+  with its readings beside by the first reader alone, which
+  every command comes to, and deeper as it always was. In a
+  `${ command; }` no brace inside a `case` is taken for a
+  group's, since one may be a pattern there.
   Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc

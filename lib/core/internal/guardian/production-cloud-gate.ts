@@ -35,10 +35,12 @@ import {
 	positionals,
 	programName,
 	type ReadBudget,
+	type ShellCommand,
 	type ShellWord,
 	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
+import { unsaid } from "./cloud-shell-beside.ts";
 import { isGraveSql } from "./cloud-sql.ts";
 
 /** A production project, by the two names a command may call it. */
@@ -389,17 +391,50 @@ interface CloudCall {
  * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too. A variable
  * an earlier `NAME=value` set to a cloud program's call stands for
  * that call's words, as `$KUBECTL delete ns x` does, and a command
- * that uses one set more than once is read once for each.
+ * that uses one set more than once is read once for each. Where a
+ * reading holds commands read beside the text's own, as what a
+ * heredoc's writer runs, the text's own are judged alone as well,
+ * and each call of theirs the whole doesn't say is kept: one read
+ * beside may set a variable no shell sets, which takes the place of
+ * one the text did set.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
+	return shellReadings(command, budget).flatMap(({ all, own, again }) => {
+		const idle = again ? new WeakSet<ShellCommand>() : undefined;
+		const found = callsIn(all, idle, budget);
+		if (own === all) return found;
+		return found.concat(unsaid(callsIn(own, idle, budget), found, sameCall));
+	});
+}
+
+/** Whether two calls are worded alike, a pipe feeding both or neither. */
+const sameCall = (one: CloudCall, other: CloudCall) =>
+	one.text === other.text && one.piped === other.piped;
+
+/**
+ * The calls in one reading's `commands`, in order. A text said again
+ * is said by the same commands, so where one was, a command that
+ * holds no call, uses no variable and sets none is kept in `idle`
+ * and looked through once.
+ */
+function callsIn(
+	commands: readonly ShellCommand[],
+	idle?: WeakSet<ShellCommand>,
+	budget?: ReadBudget,
+): CloudCall[] {
 	// What a variable holds is held for one reading of the command.
-	return shellReadings(command, budget).flatMap((reading) => {
-		const held: HeldCalls = new Map();
-		return reading.flatMap((found) =>
-			withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
-				(words) => callsAmong(words, found.piped, budget),
-			),
-		);
+	const held: HeldCalls = new Map();
+	return commands.flatMap((found) => {
+		if (idle?.has(found)) return [];
+		const calls = withHeldPrograms(
+			found.words,
+			held,
+			CLOUD_PROGRAMS,
+			budget,
+		).flatMap((words) => callsAmong(words, found.piped, budget));
+		const plain = !found.words.some((word) => /[$=]/.test(word.text));
+		if (plain && calls.length === 0) idle?.add(found);
+		return calls;
 	});
 }
 

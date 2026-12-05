@@ -20,45 +20,50 @@ type Marks = Record<Kind, number[]>;
  * `${ command; }`, what a `$( )` holds past a bracket that closes
  * nothing to bash, and what a `$` a backslash joins to its bracket
  * runs. Each is kept by the depth it was read from and shared by
- * every reader of a part of the same text, so no stretch is read
- * beside twice from one depth, whichever reader comes to it. A
- * reading that ran on over a later one's place leaves that one
- * unmade. A text that is no part of another, as a heredoc's body
- * with its lines joined, a backtick pair's inside or a script a
- * command hands on, is known by its words in `texts`, which the
- * whole script shares: one worded as a text read before is that
- * text, and `kept` holds what it was read as from each depth, which
- * is said again wherever it is met. A command seen to hand no
- * script on is kept in `plain`, since each reader a command is
- * passed up to looks through its words anew.
+ * every reader of a part of the text in one reading of it, so no
+ * stretch is read beside twice from one depth in that reading,
+ * whichever reader comes to it. A reading that ran on over a later
+ * one's place leaves that one unmade. A text that is no part of
+ * another, as a heredoc's body with its lines joined, a backtick
+ * pair's inside or a script a command hands on, is known by its
+ * words in `texts`, which the whole script shares: one worded as a
+ * text read before is that text, and `kept` holds what it was read
+ * as from each depth, which is said again wherever it is met. What
+ * isn't said again is read anew, with nothing yet read beside it,
+ * since a reading from another depth, or for what a heredoc's
+ * writer runs, finds what the first didn't. A command seen to hand
+ * no script on is kept in `plain`, since each reader a command is
+ * passed up to looks through its words anew. Where it is read
+ * `alone`, nothing is read beside a text's own reading at all.
  */
 export interface Past {
 	readonly at: number;
 	readonly marks: Marks;
-	readonly texts: Map<string, Known>;
+	readonly texts: Map<string, Kept>;
 	readonly plain: WeakSet<ShellCommand>;
+	readonly alone: boolean;
 	readonly kept?: Kept;
 }
 
 /**
  * What a text that is no part of the script was read as, by the
- * depth it was read from: as a script of its own, and as what the
- * shell that writes it into a heredoc runs.
+ * depth it was read from: as a script of its own, with what is read
+ * beside that and `alone`, and as what the shell that writes it
+ * into a heredoc runs.
  */
 interface Kept {
 	readonly read: ShellCommand[][];
+	readonly alone: ShellCommand[][];
 	readonly wrote: ShellCommand[][];
 }
-
-/** What is known of a text that is no part of the script. */
-type Known = { marks: Marks; kept: Kept };
 
 /** No reading made yet. */
 const none = (): Marks => ({ braces: [], bracket: [], joined: [] });
 
 /** The record of a script cut from no other, with nothing read yet. */
-export function nonePast(): Past {
-	return { at: 0, marks: none(), texts: new Map(), plain: new WeakSet() };
+export function nonePast(alone = false): Past {
+	const plain = new WeakSet<ShellCommand>();
+	return { at: 0, marks: none(), texts: new Map(), plain, alone };
 }
 
 /** The record of the part of `past`'s text that starts at `from`. */
@@ -66,12 +71,24 @@ export function within(past: Past, from: number): Past {
 	return { ...past, at: past.at + from, kept: undefined };
 }
 
-/** The record of `text`, made of `past`'s script and no part of it. */
-export function apart(past: Past, text: string): Past {
-	const fresh = { marks: none(), kept: { read: [], wrote: [] } };
-	const known = past.texts.get(text) ?? fresh;
-	past.texts.set(text, known);
-	return { ...past, at: 0, ...known };
+/**
+ * The record of `text`, made of `past`'s script and no part of it:
+ * read `alone` where the script is, or where that is asked.
+ */
+export function apart(past: Past, text: string, alone = past.alone): Past {
+	const kept = past.texts.get(text) ?? { read: [], alone: [], wrote: [] };
+	past.texts.set(text, kept);
+	return { ...past, at: 0, marks: none(), alone, kept };
+}
+
+/** What `past`'s text was read as from `depth`, the way it is read. */
+export function keptAt(past: Past, depth: number): ShellCommand[] | undefined {
+	return past.kept?.[past.alone ? "alone" : "read"][depth];
+}
+
+/** Keeps what `past`'s text was read as from `depth`. */
+export function keep(past: Past, depth: number, found: ShellCommand[]): void {
+	if (past.kept) past.kept[past.alone ? "alone" : "read"][depth] = found;
 }
 
 /** Whether no reading of `kind` from `depth` has got to `at` yet. */
@@ -106,7 +123,10 @@ const NAMERS = new Set(["function", "coproc"]);
  * `${ command; }`, kept as each word ends, so a brace costs no walk
  * over them. Bash takes a brace for a group's where a command could
  * start, which is also after a word that leads one or ends a
- * compound one.
+ * compound one. Inside a `case` none is taken for one, since a
+ * brace may be a pattern there, and a group's in it closes before
+ * its `esac` (measured on bash 5.3: `case $x in a) :;; }) id;; esac`
+ * runs id).
  */
 export class Group {
 	private count = 0;
@@ -114,6 +134,11 @@ export class Group {
 	private ends = true;
 	private named = false;
 	private test = false;
+	private cased = false;
+	/** Whether `case WORD` ended a line, so its `in` opens the next. */
+	private due = false;
+	/** How many a `case` stands open, one inside the other. */
+	private cases = 0;
 	private last = "";
 
 	/** Takes the command's next word. */
@@ -121,15 +146,22 @@ export class Group {
 		if (this.count === 0) {
 			this.named = !quoted && NAMERS.has(text);
 			this.test = !quoted && text === "[[";
+			this.cased = !quoted && text === "case";
 			this.ends = !quoted && CLOSERS.has(text);
+			if (this.ends && text === "esac")
+				this.cases = Math.max(0, this.cases - 1);
+			if (this.due) this.cases += 1;
 		}
 		this.count += 1;
 		this.leads &&= !quoted && LEADS.has(text);
 		this.last = text;
+		if (this.cased && this.count === 3) this.cases += 1;
 	}
 
 	/** Starts the next command. */
 	clear(): void {
+		this.due = this.cased && this.count === 2;
+		this.cased = false;
 		this.count = 0;
 		this.leads = true;
 		this.ends = true;
@@ -140,6 +172,7 @@ export class Group {
 	 * lead a command, as `then {`, and after a function's name.
 	 */
 	get opens(): boolean {
+		if (this.cases > 0) return false;
 		return this.leads || (this.named && this.count === 2);
 	}
 
@@ -149,6 +182,7 @@ export class Group {
 	 * follow, as `fi fi`, and after the `]]` of a `[[`.
 	 */
 	get closes(): boolean {
+		if (this.cases > 0) return false;
 		if (this.ends) return true;
 		return this.test && this.last === "]]";
 	}
@@ -168,6 +202,25 @@ function alike(one: ShellCommand, other: ShellCommand): boolean {
 }
 
 /**
+ * Those of `added` from the first that `found` doesn't say on, each
+ * looked for after the one before it and told by `same`: none where
+ * `found` says each in the same order.
+ */
+export function unsaid<One>(
+	added: readonly One[],
+	found: readonly One[],
+	same: (one: One, other: One) => boolean,
+): readonly One[] {
+	let at = 0;
+	for (const [nth, one] of added.entries()) {
+		while (at < found.length && !same(one, found[at] ?? one)) at += 1;
+		if (at === found.length) return added.slice(nth);
+		at += 1;
+	}
+	return [];
+}
+
+/**
  * Whether `found` says each of `added`, in the same order: what a
  * second reading of the same text adds to the first, which is then
  * nothing. One command worded as another is not left out for that
@@ -178,13 +231,7 @@ export function saidIn(
 	added: readonly ShellCommand[],
 	found: readonly ShellCommand[],
 ): boolean {
-	let at = 0;
-	for (const one of added) {
-		while (at < found.length && !alike(one, found[at] ?? one)) at += 1;
-		if (at === found.length) return false;
-		at += 1;
-	}
-	return true;
+	return unsaid(added, found, alike).length === 0;
 }
 
 /**
