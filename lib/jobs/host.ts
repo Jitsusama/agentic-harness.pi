@@ -23,6 +23,27 @@ export interface JobSpec {
 	 * until it ends.
 	 */
 	readonly carry?: JobCarry;
+	/**
+	 * What the work has shown so far, for work whose output is held as it
+	 * runs. Asking changes nothing. A job without it says what it showed
+	 * only as it ends.
+	 */
+	readonly shown?: () => JobShown;
+}
+
+/** What a running job has shown so far, as it may be said. */
+export interface JobShown {
+	/**
+	 * Its output so far, already scrubbed, as whole lines; empty when it
+	 * has shown none.
+	 */
+	readonly output: string;
+	/** How long ago it last showed anything new, or started. */
+	readonly silentForMs: number;
+	/** What to say when it has shown nothing, if not the plain words. */
+	readonly quiet?: string;
+	/** Why its output is not said, when it could not be scrubbed. */
+	readonly withheld?: string;
 }
 
 /**
