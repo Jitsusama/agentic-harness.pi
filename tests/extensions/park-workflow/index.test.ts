@@ -88,6 +88,19 @@ describe("park workflow as it loads", () => {
 		await say("session_start");
 		return { pi, say };
 	};
+	/** A background host no window views, on Linux: where a line is weighed. */
+	const background = () => {
+		vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		const host = installTestHost("one-background");
+		host.host.park = () => undefined;
+		host.host.viewed = () => false;
+		return {
+			dispose: () => {
+				host.dispose();
+				vi.restoreAllMocks();
+			},
+		};
+	};
 	const spoken = (pi: ReturnType<typeof fakePi>) =>
 		pi.recorded.entries
 			.filter((entry) => entry.customType === PERSON_SPOKE)
@@ -95,6 +108,7 @@ describe("park workflow as it loads", () => {
 
 	it("keeps in the session's log that its person wrote to it, typed or sent from the launcher, and nothing a machine sent", async () => {
 		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const host = background();
 		const { pi, say } = await started();
 		try {
 			await say("input", { source: "extension", text: "a peer's message" });
@@ -130,8 +144,19 @@ describe("park workflow as it loads", () => {
 			]);
 		} finally {
 			await say("session_shutdown");
+			host.dispose();
 			vi.useRealTimers();
 		}
+	});
+
+	it("keeps nothing in the log of a session whose parking weighs no line, as a plain pi's", async () => {
+		const { pi, say } = await started();
+
+		await say("input", { source: "interactive", text: "where are we at?" });
+		pi.events.emit(PERSON_TALKED, { at: new Date().toISOString() });
+		await say("session_shutdown");
+
+		expect(spoken(pi)).toEqual([]);
 	});
 
 	it("keeps a background conversation its person typed to past its five minutes, and parks one a machine wrote to", async () => {
@@ -171,6 +196,7 @@ describe("park workflow as it loads", () => {
 
 	it("hears words said from the launcher before its session starts, as those that woke it may be", async () => {
 		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const host = background();
 		const pi = fakePi();
 		parkWorkflow(pi);
 		pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:00.000Z" });
@@ -179,12 +205,14 @@ describe("park workflow as it loads", () => {
 			expect(spoken(pi)).toEqual([{ at: "2026-12-05T04:52:00.000Z" }]);
 		} finally {
 			await say("session_shutdown");
+			host.dispose();
 			vi.useRealTimers();
 		}
 	});
 
 	it("hears nothing said from the launcher once its session has ended, until it starts again", async () => {
 		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const host = background();
 		const { pi, say } = await started();
 		try {
 			await say("session_shutdown");
@@ -198,6 +226,7 @@ describe("park workflow as it loads", () => {
 			]);
 		} finally {
 			await say("session_shutdown");
+			host.dispose();
 			vi.useRealTimers();
 		}
 	});

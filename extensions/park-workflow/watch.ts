@@ -298,9 +298,11 @@ export interface Watch {
 	/**
 	 * Its person wrote to it at `at`, typed to it or sent from the
 	 * launcher: for an hour a background conversation waits as one a
-	 * window views does (spoke.ts). It counts idle from now.
+	 * window views does (spoke.ts). It counts idle from now. Answers
+	 * whether a line is weighed here at all, which only a background
+	 * host's conversation does, so nothing else keeps one in its log.
 	 */
-	spoke(at: number): void;
+	spoke(at: number): boolean;
 	/** Look now whether it may park, and park it if so; answers why not. */
 	look(): string | undefined;
 	/**
@@ -988,9 +990,11 @@ export function watch(
 			presentAt = now();
 		},
 		spoke(at) {
+			last = now();
+			if (!inBackgroundHost(options.platform)) return false;
 			const said = Math.min(at, now());
 			spokeAt = Math.max(spokeAt ?? said, said);
-			last = now();
+			return true;
 		},
 		look,
 		turnEnded,

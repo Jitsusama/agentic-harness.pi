@@ -90,9 +90,9 @@ It is off until one of these turns it on:
   usual limit for it, so a plain pi, an attended host and a Mac's
   are as they were. An ask to ease still parks it at two minutes,
   since that is the machine short of memory, and the switch naming
-  it at its two. The line's time is kept in the session's log
-  (`park-person-spoke`, at most one entry each five minutes), so a
-  reload starts its watch knowing it. A park ends it, since their own
+  it at its two. The line's time is kept in such a conversation's
+  log (`park-person-spoke`, at most one entry each five minutes), so
+  a reload starts its watch knowing it; no other session logs one. A park ends it, since their own
   Park, an ask to ease or the idle rule has then judged it, and the
   log says so in an entry of the same kind, so no wake, reload,
   drain or roll after brings the line back; only a park its host's

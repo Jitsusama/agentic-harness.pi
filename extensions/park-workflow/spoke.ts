@@ -13,8 +13,8 @@
  * views does, its usual half hour idle, by the same reasoning: they
  * may come back to it, and would wait out its wake. No session waits
  * longer than the usual limit for it, so a plain pi and an attended
- * host are as they were. The time is kept in the session's log, so a
- * reload starts its watch knowing it. A park ends it, since a park the
+ * host are as they were, and keep nothing of it. The time is kept in
+ * the conversation's log, so a reload starts its watch knowing it. A park ends it, since a park the
  * person asked for, an ask to ease or the idle rule itself has then
  * judged it, and the log says that too, so no later reload, drain or
  * roll brings it back. Only a park its host's drain or roll made, which

@@ -64,7 +64,9 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 			if (!begun) early = Math.max(early ?? at, at);
 			return;
 		}
-		watching.spoke(at);
+		// Only where a line is weighed: a host shows its extensions the log
+		// plain pi does, but for what being a background host changes.
+		if (!watching.spoke(at)) return;
 		if (loggedAt !== undefined && at - loggedAt < SPOKE_LOGGED_EVERY_MS) return;
 		loggedAt = at;
 		pi.appendEntry(PERSON_SPOKE, spokeEntry(at));
