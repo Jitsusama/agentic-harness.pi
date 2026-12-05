@@ -21,6 +21,7 @@ move is tested beside that step, pause or move.
 | `serves.test.ts`        | the needs its quest took, as the node reads them        |
 | `lineage.test.ts`       | the cell its quest split from, as the node reads it     |
 | `signs-as-itself.test.ts` | what it signs with and holds on a far node's word     |
+| `strip.test.ts`         | the strip its session says, held and read strictly      |
 
 - `support/`: what they share, this session's id, a peer's presence and
   the surroundings its own peer runs in.
