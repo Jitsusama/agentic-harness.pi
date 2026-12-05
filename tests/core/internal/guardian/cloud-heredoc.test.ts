@@ -396,6 +396,25 @@ describe("what the text's own reading finds, with others beside it", () => {
 		expect(writes(script)).toEqual([post]);
 	});
 
+	// A call is judged by its words, so one a guess holds in other
+	// words that join alike is another call: httpie gets a page at
+	// `'DELETE URL'` and deletes at `DELETE URL`.
+	it("is told from a call whose words join alike, cut otherwise", () => {
+		const url =
+			"https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod";
+		const last = `${sets(32, 1)}; http 'DELETE ${url}'`;
+		const script = `${bracket(sets(1, 31))}\nK=http\n${bracket(last)}\n$K DELETE ${url}`;
+
+		expect(writes(script)).toEqual([`http DELETE ${url}`]);
+	});
+
+	it("is told from a call worded alike past another first word", () => {
+		const last = `${sets(32, 1)}; ${DELETE}`;
+		const script = `${bracket(sets(1, 31))}\nK='env gcloud'\n${bracket(last)}\n$K projects delete acme-prod`;
+
+		expect(writes(script)).toEqual([DELETE, `env ${DELETE}`]);
+	});
+
 	it("is run through a file past sixteen files a guess runs", () => {
 		const made = Array.from({ length: 16 }, (_, at) => `bash a${at}.sh`);
 		const script = `${bracket(made.join("; "))}\nbash del.sh`;

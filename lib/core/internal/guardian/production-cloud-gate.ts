@@ -407,9 +407,16 @@ function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 	});
 }
 
-/** Whether two calls are worded alike, a pipe feeding both or neither. */
+/**
+ * Whether two calls are worded alike word by word, a pipe feeding
+ * both or neither. A call is judged by its words, and words that
+ * join alike may be cut otherwise: `http 'DELETE URL'` gets a page
+ * where `http DELETE URL` deletes.
+ */
 const sameCall = (one: CloudCall, other: CloudCall) =>
-	one.text === other.text && one.piped === other.piped;
+	one.text === other.text &&
+	one.piped === other.piped &&
+	one.words.every((word, at) => word === other.words[at]);
 
 /**
  * The calls in one reading's `commands`, in order. A text said again
