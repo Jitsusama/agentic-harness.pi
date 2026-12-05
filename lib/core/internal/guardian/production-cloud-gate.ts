@@ -306,17 +306,6 @@ export function judgeProductionCloud(
 	return { command, projects, pointed, writes, grave };
 }
 
-/**
- * The cloud program of each call this gate finds in `command`, in the
- * order found. A caller that can't take the gate's silence for a no,
- * as one judging a command a stranger may have shaped, counts these
- * against the programs the command's words name, to tell a call the
- * gate read from a name it couldn't.
- */
-export function cloudProgramsRun(command: string): string[] {
-	return cloudCalls(command).map((call) => call.program);
-}
-
 /** A call this gate finds in a command, for a caller that reads its words. */
 export interface CloudCallFound {
 	readonly program: string;

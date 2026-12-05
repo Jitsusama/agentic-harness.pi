@@ -26,7 +26,7 @@ import {
 	writeRefusedWake,
 } from "../../../../lib/internal/session/refused-wake.ts";
 import type { Wanted } from "../../../../lib/internal/write-whole.ts";
-import { createPresences } from "../../../../lib/mesh/presence.ts";
+import { createPresences, titleWork } from "../../../../lib/mesh/presence.ts";
 import { presence, session } from "./support/presences.ts";
 
 let root: string;
@@ -79,7 +79,176 @@ describe("presences", () => {
 		);
 
 		expect(presences.of("s-1")?.hosted?.view).toEqual(view);
-		expect(presences.of("s-2")?.hosted).toBeUndefined();
+		expect(presences.of("s-2")?.hosted).toEqual({
+			host: "work-attended",
+			conversation: "s-2",
+		});
+	});
+
+	it("keep when a hosted conversation opened, only when it is a time", () => {
+		const presences = createPresences(root);
+		presences.publish(
+			presence({
+				hosted: {
+					host: "work-attended",
+					conversation: "s-1",
+					openedAt: 1_796_393_000_000,
+				},
+			}),
+		);
+		writeFileSync(
+			join(root, "s-2.json"),
+			JSON.stringify({
+				...presence({ session: "s-2" }),
+				hosted: { host: "work-attended", conversation: "s-2", openedAt: "now" },
+			}),
+			"utf8",
+		);
+
+		expect(presences.of("s-1")?.hosted?.openedAt).toBe(1_796_393_000_000);
+		expect(presences.of("s-2")?.hosted).toEqual({
+			host: "work-attended",
+			conversation: "s-2",
+		});
+	});
+
+	// An ending signals the host's conversation only while hosted is kept;
+	// without it the owner is the shared host's process, every
+	// conversation in it.
+	it("keep a hosted conversation whose opening time will not read", () => {
+		const presences = createPresences(root);
+		for (const [session, openedAt] of [
+			["s-1", null],
+			["s-2", "1e999"],
+			["s-3", { at: 1 }],
+		] as const) {
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					...presence({ session }),
+					hosted: { host: "work-attended", conversation: session, openedAt },
+				}),
+				"utf8",
+			);
+		}
+		writeFileSync(
+			join(root, "s-4.json"),
+			JSON.stringify({
+				...presence({ session: "s-4" }),
+				hosted: {
+					host: "work-attended",
+					conversation: "s-4",
+					openedAt: "TOO-FAR",
+				},
+				// JSON reads 1e999 as Infinity, which no stringify writes.
+			}).replace('"TOO-FAR"', "1e999"),
+			"utf8",
+		);
+
+		for (const session of ["s-1", "s-2", "s-3", "s-4"]) {
+			expect(presences.of(session)?.hosted, session).toEqual({
+				host: "work-attended",
+				conversation: session,
+			});
+		}
+	});
+
+	// Read as a pi of its own, it would be ended by signalling its host's
+	// process, every conversation there (round 000008 on #2802, A).
+	it("pass over a session in a host whose host or conversation will not read", () => {
+		const presences = createPresences(root);
+		const write = (session: string, hosted?: unknown) =>
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					...presence({ session }),
+					...(hosted === undefined ? {} : { hosted }),
+				}),
+				"utf8",
+			);
+		const unread = [
+			["s-1", { host: "", conversation: "s-1", openedAt: 1 }],
+			["s-2", { host: "work-attended", openedAt: 1 }],
+			["s-3", "work-attended"],
+			["s-4", { hostName: "work-attended", conversation: "s-4" }],
+		] as const;
+		for (const [session, hosted] of unread) write(session, hosted);
+		write("s-5", null);
+		write("s-6");
+
+		expect(presences.of("s-6")?.session, "read without a host").toBe("s-6");
+		const none = presences.of("s-5");
+		expect(none?.session, "a null host is none").toBe("s-5");
+		expect(none?.hosted, "a null host is none").toBeUndefined();
+		for (const [session] of unread) {
+			expect(presences.of(session), session).toBeUndefined();
+		}
+		// The census and mesh_end read the whole listing, not one by one.
+		expect(
+			presences
+				.all()
+				.map((one) => one.session)
+				.sort(),
+			"the listing",
+		).toEqual(["s-5", "s-6"]);
+	});
+
+	// Only its own node judges or ends a session elsewhere, so a host this
+	// version can't read costs it nothing but its owner (round 000014 on
+	// #2803, A).
+	it("keep a session elsewhere whose host will not read, with no owner", () => {
+		const presences = createPresences(root);
+		const owner = { pid: 101, startedAt: 1000, bootId: "boot", startTicks: 10 };
+		for (const [session, machine] of [
+			["s-1", "penelope"],
+			["s-2", ""],
+		] as const) {
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					...presence({ session }),
+					owner,
+					machine,
+					hosted: { host: "work-attended" },
+				}),
+				"utf8",
+			);
+		}
+
+		const elsewhere = presences.of("s-1");
+		expect(elsewhere?.machine, "its machine").toBe("penelope");
+		expect(elsewhere?.hosted, "its host").toBeUndefined();
+		expect(elsewhere?.owner, "its owner").toBeUndefined();
+		expect(presences.of("s-2"), "a machine named by nothing").toBeUndefined();
+	});
+
+	it("keep a hosted conversation's good extra beside a bad one", () => {
+		const presences = createPresences(root);
+		const view = ["node", "host-join.ts", "--", "pi"];
+		for (const [session, extras] of [
+			["s-1", { openedAt: 1_796_393_000_000, view: [] }],
+			["s-2", { openedAt: null, view }],
+		] as const) {
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					...presence({ session }),
+					hosted: { host: "work-attended", conversation: session, ...extras },
+				}),
+				"utf8",
+			);
+		}
+
+		expect(presences.of("s-1")?.hosted, "its time").toEqual({
+			host: "work-attended",
+			conversation: "s-1",
+			openedAt: 1_796_393_000_000,
+		});
+		expect(presences.of("s-2")?.hosted, "its window").toEqual({
+			host: "work-attended",
+			conversation: "s-2",
+			view,
+		});
 	});
 
 	// As a mycelium node writes a session that runs on another machine.
@@ -100,6 +269,86 @@ describe("presences", () => {
 		expect(read?.owner).toBeUndefined();
 		const here = createPresences(root).of("s-1");
 		expect(here?.machine).toBeUndefined();
+	});
+
+	// As a node writes a session living past another of home's links
+	// (mycelium #810): the link it came through, and its own machine.
+	it("say which machine a stub's session runs on, apart from the one it came through", () => {
+		writeFileSync(
+			join(root, "s-4.json"),
+			JSON.stringify({
+				session: "s-4",
+				addresses: ["8855BD77"],
+				groups: [],
+				fence: "none",
+				machine: "optimus",
+				relayedFrom: "equilibrius\nOWNERQ on optimus",
+				state: "listening",
+				title: "π - Make All Work Faster - joel.gerber",
+			}),
+			"utf8",
+		);
+
+		const read = createPresences(root).of("s-4");
+
+		expect(read?.machine).toBe("optimus");
+		expect(read?.busy, "listening, it is in no run").toBe(false);
+		expect(read?.relayedFrom, "on one line").toBe(
+			"equilibrius OWNERQ on optimus",
+		);
+		expect(titleWork(read?.title ?? "")).toBe("Make All Work Faster");
+		expect(titleWork("π - joel.gerber"), "no name: its folder").toBe(
+			"joel.gerber",
+		);
+		expect(titleWork("vim notes"), "no title of pi's").toBe("vim notes");
+	});
+
+	it("read a stub that says it is busy as in a run", () => {
+		writeFileSync(
+			join(root, "s-5.json"),
+			JSON.stringify({
+				session: "s-5",
+				addresses: ["8855BD77"],
+				groups: [],
+				machine: "optimus",
+				relayedFrom: "equilibrius",
+				state: "busy",
+			}),
+			"utf8",
+		);
+
+		expect(createPresences(root).of("s-5")?.busy, "its state says so").toBe(
+			true,
+		);
+	});
+
+	it("read a record as no stub when its own machine is blank or it says its run", () => {
+		const record = (session: string, more: Record<string, unknown>) =>
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					session,
+					addresses: ["8855BD77"],
+					groups: [],
+					machine: "optimus",
+					state: "busy",
+					...more,
+				}),
+				"utf8",
+			);
+		record("s-6", { relayedFrom: "\n \n" });
+		record("s-7", {});
+		record("s-8", { relayedFrom: "equilibrius", busy: false });
+		const presences = createPresences(root);
+
+		expect(presences.of("s-6")?.relayedFrom, "only breaks").toBeUndefined();
+		expect(presences.of("s-6")?.busy, "no stub: its state says nothing").toBe(
+			false,
+		);
+		expect(presences.of("s-7")?.busy, "no stub at all").toBe(false);
+		expect(presences.of("s-8")?.busy, "what it says of its run stands").toBe(
+			false,
+		);
 	});
 
 	it("read a file again only once it has changed", () => {

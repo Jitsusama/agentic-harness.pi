@@ -42,7 +42,7 @@ const WRITTEN = "2026-12-02T09:00:00.000Z";
 const TOKEN = `github_pat_${"a1B2c3D4".repeat(4)}`;
 /** What a quest's log is told where the record of holds wasn't written. */
 const UNRECORDED =
-	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. This session's next reading or sharing of them tries again.";
+	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next reading or sharing of them on this machine tries again.";
 
 /** A session whose log's last quest entry names `quest`, or none. */
 function sessionOn(quest: string | undefined): ExtensionContext {
@@ -227,41 +227,6 @@ describe("a session's writing of its quest's notes", () => {
 			expect(logged).toEqual([]);
 		},
 	);
-
-	// The round on #2755, B: a fact is marked held once, so the holds a
-	// failed record didn't take were said to be tried again and never were.
-	it("records at its next sharing the holds a record that couldn't be written didn't take", async () => {
-		const answers = [false, false, true];
-		const asked: HeldEntry[][] = [];
-		const failing = sharingWith({
-			held: async (entries) => {
-				asked.push([...entries]);
-				return answers[asked.length - 1];
-			},
-		});
-		const leaving = (fact: number) => ({
-			quest: QUEST,
-			way: "leaving",
-			reason: "credential",
-			fact,
-		});
-		const one = await store.retain({ scope: SCOPE, text: `one ${TOKEN}` });
-		await failing.share(store, ctx);
-		const two = await store.retain({ scope: SCOPE, text: `two ${TOKEN}` });
-		await failing.share(store, ctx);
-		await failing.share(store, ctx);
-		await failing.share(store, ctx);
-
-		expect(asked, "each owed until the record took it, and not after").toEqual([
-			[leaving(one.id)],
-			[leaving(one.id), leaving(two.id)],
-			[leaving(one.id), leaving(two.id)],
-		]);
-		expect(
-			logged.filter((line) => line.includes("was not recorded")),
-			"told once",
-		).toEqual([`quest: ${UNRECORDED}`]);
-	});
 
 	it("still says what went wrong where the quest's log can't be written", async () => {
 		const unlogged = sharingWith({

@@ -1,15 +1,14 @@
 /**
- * A start a Mac gives a roster round is claimed for that round until
- * its folder comes, so the next start counts it. These pin which starts
- * claim (those a machine's room counts, never a room's or a stopped
- * one's), that
+ * A start on a machine whose reading counts its young rounds is claimed
+ * for its round until its folder comes, so the next start's reading
+ * counts it. These pin which starts claim (Linux's, never a Mac's, a
+ * room's or a stopped one's), that
  * giving the start back drops the claim, that the round names its claim
  * for its run once whatever its reviewers, and that a claim that can't
  * be written gives the start back rather than starting unclaimed.
  */
 
 import { describe, expect, it } from "vitest";
-import { macLimits } from "../../../../extensions/review-integration/roster.ts";
 import type { ClaimedStart } from "../../../../extensions/review-integration/round-running.ts";
 import {
 	askNamingItsStart,
@@ -19,8 +18,8 @@ import {
 } from "../../../../extensions/review-integration/tools/ask-round.ts";
 import type { CouncilStart } from "../../../../lib/core/review/ask/start-spacing.ts";
 
-/** A room that counts its young rounds, as a Mac's and Linux's do. */
-const MAC = { claimsStarts: true };
+/** A reading that counts its young rounds, as Linux's does. */
+const COUNTING = { claimsStarts: true };
 
 /** Each platform's own room, built with nothing running and room to spare. */
 function roomOn(platform: NodeJS.Platform) {
@@ -28,12 +27,8 @@ function roomOn(platform: NodeJS.Platform) {
 		platform,
 		() => ({
 			short: async () => undefined,
-			startedUnjudged: () => undefined,
-			freePercent: async () => 95,
 		}),
 		async () => [],
-		async () => macLimits(undefined),
-		undefined,
 		async () => undefined,
 	);
 }
@@ -71,23 +66,30 @@ function givenBack(
 }
 
 describe("which starts are claimed for their round", () => {
-	// Round -000020's F1: dropping the Mac's claim passed the suite, which
-	// would bring back two starts side by side on one reading.
-	it.each(["darwin", "linux"] as const)(
-		"claims a start on %s's own room",
-		async (platform) => {
-			const { said, claim } = recorded();
-
-			await claimed(givenBack(said), "a#1", roomOn(platform), claim);
-
-			expect(said).toEqual(["claimed"]);
-		},
-	);
-
-	it("claims a Mac's start, which names its run and drops on release", async () => {
+	// Round -000020's F1: dropping a claim passed the suite, which leaves
+	// the next start's reading without the round just started.
+	it("claims a start on Linux, whose reading counts its young rounds", async () => {
 		const { said, claim } = recorded();
 
-		const start = await claimed(givenBack(said), "a#1", MAC, claim);
+		await claimed(givenBack(said), "a#1", roomOn("linux"), claim);
+
+		expect(said).toEqual(["claimed"]);
+	});
+
+	// A Mac reads the queue's rule alone since 4 December, which counts
+	// no rounds, so a claim there would be read by nothing.
+	it("claims nothing on a Mac, whose reading counts no rounds", async () => {
+		const { said, claim } = recorded();
+		const start = givenBack(said);
+
+		expect(await claimed(start, "a#1", roomOn("darwin"), claim)).toBe(start);
+		expect(said).toEqual([]);
+	});
+
+	it("claims a start that names its run and drops on release", async () => {
+		const { said, claim } = recorded();
+
+		const start = await claimed(givenBack(said), "a#1", COUNTING, claim);
 		await start.named?.("council-1");
 		await start.release?.();
 
@@ -106,9 +108,9 @@ describe("which starts are claimed for their round", () => {
 		const { said, claim } = recorded();
 		const start = givenBack(said);
 
-		expect(await claimed(start, "a#1", { ...MAC, away: true }, claim)).toBe(
-			start,
-		);
+		expect(
+			await claimed(start, "a#1", { ...COUNTING, away: true }, claim),
+		).toBe(start);
 		expect(said).toEqual([]);
 	});
 
@@ -116,7 +118,7 @@ describe("which starts are claimed for their round", () => {
 		const { said, claim } = recorded();
 		const start = givenBack(said, { cancelled: "It was stopped." });
 
-		expect(await claimed(start, "a#1", MAC, claim)).toBe(start);
+		expect(await claimed(start, "a#1", COUNTING, claim)).toBe(start);
 		expect(said).toEqual([]);
 	});
 
@@ -126,7 +128,9 @@ describe("which starts are claimed for their round", () => {
 			throw new Error("no space left on device");
 		};
 
-		await expect(claimed(givenBack(said), "a#1", MAC, failing)).rejects.toThrow(
+		await expect(
+			claimed(givenBack(said), "a#1", COUNTING, failing),
+		).rejects.toThrow(
 			"The round couldn't claim its start on this machine, so it gave the start back: no space left on device",
 		);
 		expect(said).toEqual(["released"]);

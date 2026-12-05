@@ -552,9 +552,7 @@ export async function confirmGatewayWrite(
 				` ${frameTitle(theme, `Run ${tool}`)}`,
 				"",
 				` ${theme.fg("muted", "Through:")} the tool gateway, in your name`,
-				...Object.entries(args).flatMap(([key, value]) =>
-					fieldLines(key, value, width, (label) => theme.fg("muted", label)),
-				),
+				...writeLines(args, width, (label) => theme.fg("muted", label)),
 			],
 			actions: REJECT_ACTION,
 		}),
@@ -573,15 +571,61 @@ export async function confirmGatewayWrite(
  */
 const NOT_DRAWN = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu;
 
+/**
+ * A line that draws nothing: space, and the marks that take no room
+ * (a zero-width space, a soft hyphen, a filler, a blank of braille).
+ */
+const DRAWS_BLANK = /^[\s\p{Default_Ignorable_Code_Point}\u2800]*$/u;
+
 /** The narrowest a field is wrapped to, on a panel too narrow to say. */
 const NARROWEST = 8;
+
+/** A field's name that is drawn as it is; any other is drawn quoted. */
+const PLAIN_KEY = /^[A-Za-z0-9_.-]+$/;
+
+/** A mark a terminal acts on, written as its escape. */
+function escaped(mark: string): string {
+	return `\\u${mark.charCodeAt(0).toString(16).padStart(4, "0")}`;
+}
+
+/**
+ * A field's name as it is drawn: quoted as JSON where it holds more
+ * than a name does, a line feed among it, so a name can't draw as a
+ * field and its value.
+ */
+function shownKey(key: string): string {
+	const name = PLAIN_KEY.test(key) ? key : JSON.stringify(key);
+	return name.replace(NOT_DRAWN, escaped);
+}
+
+/**
+ * A gateway write's fields as the lines that show them. Their names
+ * come first, so the first screen says every field the write holds
+ * however long one of them runs: a write is shown only with few
+ * fields, shortly named (gateway-writes.ts). Then each field, the
+ * shortest first, so a long text can't push a channel or a thread
+ * below the panel's fold.
+ */
+export function writeLines(
+	args: Record<string, unknown>,
+	width: number,
+	label: (text: string) => string = (text) => text,
+): string[] {
+	const names = Object.keys(args).map(shownKey).join(", ");
+	const fields = Object.entries(args)
+		.map(([key, value]) => fieldLines(key, value, width, label))
+		.sort((one, other) => one.length - other.length);
+	return [...fieldLines("Fields", names, width, label), ...fields.flat()];
+}
 
 /**
  * One field of a gateway write as the lines that show all of it, so a
  * yes is to the whole: wrapped to `width`, where a line left whole is
  * cut at the panel's edge, with each mark a terminal acts on written
  * as its escape. A line after the first is set in, so text that holds
- * a line feed can't pass its next line off as another field.
+ * a line feed can't pass its next line off as another field, and a run
+ * of lines that draw nothing is one line that says how many, in the
+ * panel's own voice, so it can't push what follows out of sight.
  */
 export function fieldLines(
 	key: string,
@@ -590,17 +634,42 @@ export function fieldLines(
 	label: (text: string) => string = (text) => text,
 ): string[] {
 	const held = typeof value === "string" ? value : JSON.stringify(value);
-	const plain = `${key}: ${held}`.replace(NOT_DRAWN, (mark) =>
-		mark === "\n"
-			? mark
-			: `\\u${mark.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	const named = `${shownKey(key)}:`;
+	const text = `${held}`.replace(NOT_DRAWN, (mark) =>
+		mark === "\n" ? mark : escaped(mark),
 	);
-	const [first = "", ...rest] = wordWrap(plain, Math.max(NARROWEST, width - 4));
-	const named = `${key}:`;
+	const [first = "", ...rest] = wordWrap(
+		`${named} ${text}`,
+		Math.max(NARROWEST, width - 4),
+	);
 	const opening = first.startsWith(named)
 		? `${label(named)}${first.slice(named.length)}`
 		: first;
-	return [` ${opening}`, ...rest.map((line) => `   ${line}`)];
+	const after = withoutBlankRuns(rest, label);
+	return [` ${opening}`, ...after.map((line) => `   ${line}`)];
+}
+
+/**
+ * `lines` with each run of ones that draw nothing as one line saying
+ * how many, marked by `label` as the panel's own and not the text's.
+ */
+function withoutBlankRuns(
+	lines: readonly string[],
+	label: (text: string) => string,
+): string[] {
+	const kept: string[] = [];
+	let blank = 0;
+	for (const line of [...lines, "end"]) {
+		if (DRAWS_BLANK.test(line)) {
+			blank += 1;
+			continue;
+		}
+		if (blank === 1) kept.push("");
+		if (blank > 1) kept.push(label(`(${blank} blank lines)`));
+		blank = 0;
+		kept.push(line);
+	}
+	return kept.slice(0, -1);
 }
 
 /**

@@ -151,25 +151,29 @@ describe("handing a window over", () => {
 });
 
 describe("a hosted conversation's presence", () => {
+	// When the host opened the conversation.
+	const OPENED = 1_796_393_000_000;
+
 	it("names the join as what a window opened on it runs", () => {
-		expect(hostedPresence("work-attended", "01a1", "/logs/01a1.jsonl")).toEqual(
-			{
-				host: "work-attended",
-				conversation: "01a1",
-				view: [
-					process.execPath,
-					QUIET,
-					JOIN_SCRIPT,
-					"--view",
-					"--session",
-					"01a1",
-					"--",
-					"pi",
-					"--session",
-					"/logs/01a1.jsonl",
-				],
-			},
-		);
+		expect(
+			hostedPresence("work-attended", "01a1", "/logs/01a1.jsonl", OPENED),
+		).toEqual({
+			host: "work-attended",
+			conversation: "01a1",
+			openedAt: OPENED,
+			view: [
+				process.execPath,
+				QUIET,
+				JOIN_SCRIPT,
+				"--view",
+				"--session",
+				"01a1",
+				"--",
+				"pi",
+				"--session",
+				"/logs/01a1.jsonl",
+			],
+		});
 	});
 
 	it("keeps a fenced conversation fenced in the window that takes it back", () => {
@@ -177,6 +181,7 @@ describe("a hosted conversation's presence", () => {
 			"work-attended",
 			"01a1",
 			"/logs/01a1.jsonl",
+			OPENED,
 			{
 				PI_SANDBOX: "fence",
 				HOME: "/home/joel",
@@ -195,9 +200,10 @@ describe("a hosted conversation's presence", () => {
 	});
 
 	it("names no words with no log for plain pi to take up", () => {
-		expect(hostedPresence("work-attended", "01a1", undefined)).toEqual({
+		expect(hostedPresence("work-attended", "01a1", undefined, OPENED)).toEqual({
 			host: "work-attended",
 			conversation: "01a1",
+			openedAt: OPENED,
 		});
 	});
 });

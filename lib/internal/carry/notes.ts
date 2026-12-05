@@ -22,10 +22,11 @@
 import {
 	type FactOrigin,
 	type Held,
+	type HeldReason,
 	heldFact,
 	type ToolClasses,
 } from "../../memory/drop-rule.ts";
-import type { HeldEntry } from "../../memory/held-log.ts";
+import { type HeldEntry, logHeld } from "../../memory/held-log.ts";
 import type { MemoryStore } from "../../memory/index.ts";
 import { type KnownSecret, knownSecrets } from "../secrets/secrets.ts";
 
@@ -62,8 +63,9 @@ export const noToolListed: ToolClasses = {
 
 /**
  * Judging with no list of tools, but this machine's credentials by
- * value, keeping each hold in `holds` so the caller can record them
- * once the notes are read.
+ * value, keeping each hold in `holds` so the caller can see what
+ * the look held. A leaving fact's hold is recorded from what the store
+ * owes ({@link recordOwed}), not from these.
  */
 export function keepingHolds(): {
 	readonly judging: NoteJudging;
@@ -81,6 +83,63 @@ export function keepingHolds(): {
 }
 
 /**
+ * How writing what a store owes went: the record has them, or which
+ * side didn't answer. The store unread, no hold is known unwritten
+ * and the record wasn't asked, so it isn't said of the record that it
+ * can't be written (the second round on #2767, B).
+ */
+export type Recorded = "recorded" | "store unread" | "record unwritten";
+
+/**
+ * Writes the holds `store` owes the record of holds for `quest` and,
+ * where the record took them, says so to the store, answering how it
+ * went. A hold the record didn't take stays owed, so the quest's
+ * next carry or sharing on this machine writes it, in whichever
+ * session: until 4 December a carry's unwritten holds were told to
+ * nobody, and a sharing's were owed only as long as its session lived
+ * (the round on #2755, C).
+ *
+ * What is written is what the store owes, not what one look judged: a
+ * look judges only the facts that are active and held by today's
+ * rule, and tells every one of those again, recorded or not (the
+ * round on #2767, D).
+ *
+ * It never throws, since a carry and a sharing never stop for their
+ * record: a store that can't be read or a record that threw leaves the
+ * holds owed, and a store that couldn't be told the record took them
+ * has them written once more, not lost (the same round, A and C).
+ */
+export async function recordOwed(
+	store: MemoryStore,
+	quest: string,
+	record: (entries: readonly HeldEntry[]) => Promise<unknown> = logHeld,
+): Promise<Recorded> {
+	let owed: readonly { readonly id: number; readonly reason: string }[];
+	try {
+		owed = await store.owed({ kind: "quest", id: quest });
+	} catch {
+		return "store unread";
+	}
+	if (owed.length === 0) return "recorded";
+	try {
+		const took = await record(
+			owed.map(({ id, reason }) => ({
+				quest,
+				way: "leaving",
+				// Written by the store from a hold's own reason.
+				reason: reason as HeldReason,
+				fact: id,
+			})),
+		);
+		if (took === false) return "record unwritten";
+	} catch {
+		return "record unwritten";
+	}
+	await store.recorded(owed.map(({ id }) => id)).catch(() => undefined);
+	return "recorded";
+}
+
+/**
  * The quest's facts in `store` that may leave, as a done file carries
  * them. Each the drop rule holds is marked held in `store` and told to
  * `judging`; one the store marked held before stays behind too, untold,
@@ -93,7 +152,7 @@ export async function notesOf(
 ): Promise<CarriedNote[]> {
 	const scope = { kind: "quest", id: quest } as const;
 	const facts = await store.active(scope);
-	const marked = new Set(await store.held(scope));
+	const marked = new Set(await store.marked(facts.map((fact) => fact.id)));
 	const notes: CarriedNote[] = [];
 	for (const fact of facts) {
 		const held = heldFact(fact, judging.tools, judging.known);

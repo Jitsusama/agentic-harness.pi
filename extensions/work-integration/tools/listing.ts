@@ -73,16 +73,26 @@ import { type Answer, refuse, say } from "./shared.ts";
  * own. The broker lists every tree recorded on the machine, and holding
  * them all made the lister an owner of every tree, which no sweep could
  * then take; and each reads the whole record folder.
+ *
+ * A listing asks first which of its own already name it, in one reading
+ * of the records, and holds only the rest one at a time: each of those
+ * reads the whole folder three times, so on 5 December a session's
+ * listing on a Mac holding 2,600 records took half an hour.
  */
 export async function datedHeld(
-	broker: Pick<TreeBroker, "used" | "heldHere">,
+	broker: Pick<TreeBroker, "used" | "heldHere" | "heldAlready">,
 	held: readonly HeldTree[],
 	asked = true,
 ): Promise<HeldTree[]> {
 	const ours = await broker.heldHere(held).catch(() => new Set<string>());
+	const already = asked
+		? new Set<string>()
+		: await broker
+				.heldAlready(held.filter((tree) => ours.has(tree.path)))
+				.catch(() => new Set<string>());
 	const standing = await Promise.all(
 		held.map(async (tree) => {
-			if (!ours.has(tree.path)) return tree;
+			if (!ours.has(tree.path) || already.has(tree.path)) return tree;
 			try {
 				return (await broker.used(tree, { asked })) ? tree : undefined;
 			} catch {

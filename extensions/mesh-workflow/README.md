@@ -339,6 +339,23 @@ and can answer a question or a gate left open on screen.
   how to join it, and that the tie is there only once the map
   shows it.
   Loaded on demand.
+- `mesh_sense`: ask for word of something outside the machine
+  rather than polling it (`lib/mesh/sense.ts`, `lib/mesh/sensed.ts`),
+  as Joel asked on 4 December for "anything that we are tempted to
+  poll really that is some sort of media from outside of the
+  system". `want` says a sense, a unit and its terms in mycelium's
+  grammar, as one entry of kind `sense` in the presence's `wanting`
+  list, where the node's receptors read it; `drop` takes it out. A
+  sense waits on no person, so it is never the presence's `wants`,
+  and it is kept across a start. `read` shows each sense with the
+  node's record of it, read through `mycelium sensed`, which answers
+  only for the asking session and goes through the worker socket on a
+  room. `wait` runs `mycelium sensed --wait` as a background job and
+  says the record that changed as the job's result, since a
+  receptor's word starts no turn unasked. What is shown is held to
+  the grammar's letters and framed as outside data. Where no node
+  keeps a tray the tool says so, and that the cell must look itself.
+  Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
   that it no longer waits. It is kept in
@@ -1253,6 +1270,22 @@ A steer may instead carry an `act`, with no text needed
   over 15 minutes ago refuses at once, naming both versions, so
   it carries only once it has reloaded onto current code
   ([`current-code.ts`](../../lib/internal/carry/current-code.ts)).
+  A pi its mycelium holder runs itself keeps its window
+  ([`carried-window.ts`](carried-window.ts)): before it closes
+  it names the carried join (`scripts/carried-join.ts`) as its
+  holder's next command and goes quiet, and the join waits up
+  to 20 minutes for the session to arrive on that machine, then
+  runs the words the node gives to join it there, so the window
+  shows the session where it runs now. One that doesn't arrive
+  in time is said, and the window waits for a key. A close that
+  fails takes the join back and the window draws again; a pi no
+  holder runs itself closes as before. A host's conversation
+  leaves a carried note naming the machine instead
+  ([`carried-note.ts`](../../lib/internal/session/carried-note.ts)),
+  and each window viewing it, once its attach ends, reads the
+  note and runs the same join. A note is read only for the five
+  minutes a carry's close may still be landing in, so a session
+  carried back and hosted here again closes its views as before.
   The work integration's README says what the handover holds.
 - `fill`, with `text`, puts the text in the session's prompt
   without sending it, for the person to read and send: what a
@@ -1625,7 +1658,10 @@ told, and a plan item ticked tells nobody.
 ## Shared Hosts
 
 In a shared host, each conversation publishes its own presence with
-hosted.host and hosted.conversation beside the process owner. The census
+hosted.host and hosted.conversation beside the process owner, and
+hosted.openedAt, when the host opened or reloaded it, in epoch ms,
+which says of a conversation what the owner's start says of a pi of
+its own. The census
 judges each conversation independently through the session seam rather
 than keeping only the newest presence from a process. A true close
 forgets that presence; a reload keeps it. Trailing step publication stops

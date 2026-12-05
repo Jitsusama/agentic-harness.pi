@@ -24,6 +24,7 @@ import {
 	type Presence,
 	roomToBringBack,
 	roomToJoin,
+	titleWork,
 } from "../../../lib/mesh/presence.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
@@ -369,7 +370,8 @@ function listedWant(want: NonNullable<Presence["wants"]>): typeof want {
 function listed(one: Presence): Presence[] {
 	const [signature, ...others] = one.addresses;
 	if (signature === undefined || !isAddress(signature)) return [];
-	const { quest, machine, stepDetail, wants, joined, ...rest } = one;
+	const { quest, machine, relayedFrom, stepDetail, wants, joined, ...rest } =
+		one;
 	const named = questNamed(quest);
 	return [
 		{
@@ -380,6 +382,9 @@ function listed(one: Presence): Presence[] {
 			...(joined !== undefined ? { joined: joined.filter(isGroup) } : {}),
 			...(named !== undefined ? { quest: named } : {}),
 			...(machine !== undefined && isName(machine) ? { machine } : {}),
+			...(relayedFrom !== undefined && isName(relayedFrom)
+				? { relayedFrom }
+				: {}),
 			...(stepDetail !== undefined &&
 			(stepDetail.kind !== "tool" || isName(stepDetail.name))
 				? { stepDetail: { ...stepDetail, detail: oneLine(stepDetail.detail) } }
@@ -419,10 +424,17 @@ export function peersText(
 	const lines = present.flatMap((one) => {
 		const address = one.addresses[0];
 		if (one.session === peer.session || !address) return [];
-		const work = oneLine(one.worksOn);
+		// A stub of a session past another machine's link says no work,
+		// only its window's title, and names the link as its machine.
+		const work =
+			oneLine(one.worksOn) ||
+			(one.relayedFrom !== undefined && one.title !== undefined
+				? oneLine(titleWork(one.title))
+				: "");
 		const cut =
 			work.length > WORK_CHARS ? `${work.slice(0, WORK_CHARS - 3)}...` : work;
-		const where = one.machine ? ` on ${one.machine}` : "";
+		const machine = one.relayedFrom ?? one.machine;
+		const where = machine ? ` on ${machine}` : "";
 		// Its own quest, apart from the groups it joined, which any peer
 		// may: a grant comes from the peer whose own quest holds the work.
 		const named = questNamed(one.quest);
@@ -443,6 +455,12 @@ export function peersText(
  */
 function runText(one: Presence, now: number): string {
 	if (one.state === "parked") return "parked";
+	// A stub says its state and never whether a run is under way.
+	if (one.relayedFrom !== undefined && !one.busy) {
+		return one.state === undefined || one.state === "listening"
+			? "idle"
+			: one.state;
+	}
 	if (!one.busy) return "idle";
 	const step = one.stepDetail;
 	const lasted = step ? now - Date.parse(step.since) : Number.NaN;

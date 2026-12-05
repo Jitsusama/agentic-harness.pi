@@ -188,6 +188,10 @@ export function onSessionStart(
 		m.signed = undefined;
 		const host = hosted();
 		m.hostKey = host?.key;
+		// When the host opened this conversation, or reloaded it: a hosted
+		// owner started long before, so the desktop reads this in place of
+		// its start (XY9H5C [0181324d], 4 December).
+		const openedAt = Date.now();
 		m.peer = localPeer({
 			live: () => m.live,
 			session,
@@ -208,6 +212,7 @@ export function onSessionStart(
 							host.key,
 							session,
 							started.sessionManager.getSessionFile(),
+							openedAt,
 							m.env,
 						),
 					}

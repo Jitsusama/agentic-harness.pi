@@ -111,7 +111,88 @@ const NIX_NAMING_WORLD = [
 	// A bwrap with no --chdir runs at the caller's path, bound from World.
 	'bwrap --bind ~/world/trees/fix/src "$PWD" nix build .#x',
 	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
+	// Round 000001 on #2772: the caller's folder spelled as the shell
+	// reads it, a mount at the root, a wrapper's move before bwrap, the
+	// last mount winning, and an overlay.
+	"bwrap --bind ~/world/trees/fix/src ~/src/core.nix nix build .#x",
+	'bwrap --bind ~/world/trees/fix/src "$PWD"/ nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix/ nix build .#x",
+	"bwrap --bind ~/world / nix build .#x",
+	"env -C /tmp bwrap --bind ~/world/trees/fix/src /tmp nix build .#x",
+	"bwrap --bind /tmp/y /home/joel --bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x",
+	'bwrap --overlay-src ~/world/trees/fix/src --tmp-overlay "$PWD" nix build .#x',
+	// Round 000005 on #2775: a sure World mount before one it can't read,
+	// a relative folder outside read from where bwrap was started, and a
+	// wrapper inside bwrap moving into a World mount.
+	'bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y "$TMPDIR" nix build .#x',
+	"env -C /home/joel bwrap --bind world/trees/fix/src /home/joel nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /src env -C /src nix build .#x",
+	// Round 000008 on #2776: a quoted inside with a space, which reaches
+	// the reader empty; a relative folder mounted from a folder in doubt;
+	// bwrap's HOME where no mount holds the caller's folder; and a
+	// relative inside, which bwrap reads from its root.
+	'bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y "/tmp/a b" nix build .#x',
+	'env -C "$T" bwrap --bind world/trees/fix/src "$PWD" nix build .#x',
+	"env -C /tmp bwrap --bind ~/world/trees/fix/src /home/joel nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src home/joel/src/core.nix nix build .#x",
+	// Round 000013 on #2779: a relative source below bwrap's --chdir from a
+	// folder in doubt, an inner wrapper's relative folder, a HOME the shell
+	// gives bwrap, and a HOME fallen back on where the source holding the
+	// caller's folder lacks it (round 000008 on #2782, D).
+	'env -C "$T" bwrap --bind world/trees/fix/src /src --chdir /src/a nix build .#x',
+	"bwrap --bind /tmp/y /home/joel/src/core.nix --bind ~/world/trees/fix/src /home/joel/src/core.nix/sub env --chdir sub nix build .#x",
+	"HOME=/tmp/h bwrap --bind ~/world/trees/fix/src /tmp/h nix build .#x",
+	"env HOME=/tmp/h bwrap --bind ~/world/trees/fix/src /tmp/h nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /home/joel --bind /tmp/empty /home/joel/src nix build .#x",
+	// Round 000005 on #2779: a two-value option bwrap's list lacked, and
+	// an option newer than bwrap 0.13.1, before the mounts.
+	"bwrap --chmod 0755 /tmp --bind ~/world/trees/fix/src /src --chdir /src nix build .#x",
+	"bwrap --newer-than-these --bind ~/world/trees/fix/src /src --chdir /src nix build .#x",
+	// Round 000008 on #2782: a folder bound from a descriptor, a link
+	// bwrap's --chdir follows, options read from a descriptor, and an
+	// inner --chdir past an option bwrap's list lacks.
+	"bwrap --bind-fd 3 /src --chdir /src nix build .#x 3<~/world/trees/fix/src",
+	"bwrap --bind ~/world/trees/fix/src /src --symlink /src /w --chdir /w nix build .#x",
+	"bwrap --args 3 nix build .#x 3<args.bin",
+	// Round 000013 on #2787: a bind through a link made before it, and a
+	// World folder a redirect alone names.
+	"bwrap --dir /src --symlink src /x --bind ~/world/trees/fix/src /x/a --chdir /src/a nix build .#x",
+	"nix build .#x <~/world/trees/fix/src/in",
+	// A HOME= word that is flock's lock file, not the HOME bwrap is given,
+	// and a World tree at bwrap's root, where it falls back to running.
+	"flock HOME=/tmp bwrap --bind ~/world/trees/fix/src /home/joel --bind /tmp/empty /home/joel/src nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/e /home nix build .#x",
+	// Round 000022 on #2789: a link onto the caller's folder (a), a mount
+	// climbing out past a link (b), a link onto a folder only the shell
+	// names (c), and a root under a caller's folder bwrap may leave
+	// unmade, or a HOME it may unset (d).
+	'bwrap --bind ~/world/trees/fix/src /w --symlink /w "$PWD" nix build .#x',
+	"bwrap --bind /tmp/e /src/sub --symlink /src/sub /l --bind ~/world/trees/fix/src /l/../sub --chdir /src/sub nix build .#x",
+	'bwrap --bind ~/world/trees/fix/src /w --symlink /w "$T" nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/h /home --bind-try /tmp/e /home/joel/src/core.nix nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/h /home/joel --unsetenv HOME nix build .#x",
+	"bwrap --newer-than-these --bind ~/world/trees/fix/src /home/joel/src/core.nix env --chdir /tmp nix build .#x",
 	"/usr/bin/nice nix-fast-build --flake ~/world/trees/fix/src#checks",
+	// A folder climbing past a link may be anywhere below a mount, World
+	// under the root's, and a mount past a link in doubt may be anywhere
+	// (round 000036 on #2789, F4 and F2).
+	"bwrap --ro-bind / / --symlink usr/lib /lib64 --chdir /home/joel env -C world/trees/fix/src/a/.. nix build .#x",
+	"bwrap --ro-bind / / --symlink usr/lib /lib64 --chdir home/joel/world/trees/fix/src/a/.. nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src / --symlink /tmp/s /home/x/../joel/src --bind /tmp/c /home/joel/src/core.nix --bind /tmp/hh /tmp --setenv HOME /tmp/h nix build .#x",
+	// A try-bind may leave the mount before it in place, a tmpfs hides
+	// the caller's folder, and a quoted or HOME climb is still a climb.
+	'bwrap --bind ~/world/trees/fix/src "$PWD" --bind-try /tmp/missing "$PWD" nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src / --bind /tmp/c /home/joel/src/core.nix --bind /tmp/h /tmp/h --setenv HOME /tmp/h --tmpfs /home nix build .#x",
+	'bwrap --bind /tmp/e /src/sub --symlink /src/sub /l --bind ~/world/trees/fix/src "/l/.."/sub --chdir /src/sub nix build .#x',
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind-try /tmp/missing /home/joel/src/core.nix nix build .#x",
+	// A quoted source, and a link a later tmpfs hides (round 000006 on
+	// #2794, F2 and F1).
+	'bwrap --bind "/home/joel/world" "$T" nix build .#x',
+	"bwrap --symlink /src /tmp/l --tmpfs /tmp --bind ~/world/trees/fix/src /tmp/l --chdir /tmp/l nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /src --symlink /src/sub /l --setenv HOME /l/.. --bind /tmp/c /home/joel/src/core.nix nix build .#x",
+	// A World tree bound past more places than are walked after an option
+	// bwrap's list lacks (round 000005 on #2789, A).
+	`bwrap --newer-than-these ${"--ro-bind /tmp/e /tmp/e ".repeat(20)}--bind ~/world/trees/fix/src /home/joel/src/core.nix nix build .#x`,
 ] as const;
 
 const LEFT_ALONE = [
@@ -160,6 +241,16 @@ const NAMING_WORLD_IN_PLACE = [
 	"systemd-run --user -p WorkingDirectory=/home/joel/src/x nix build .#x",
 	"bwrap --ro-bind ~/world /world --chdir /tmp nix build .#x",
 	"bwrap --setenv WORLD ~/world/trees/fix/src nix build .#x",
+	"bwrap --bind ~/world/trees/fix/src /home/joel/src/core.nix --bind /tmp/y /home/joel nix build .#x",
+	// A mount in doubt below a folder World is never in (round 000036 on
+	// #2789, F4).
+	'bwrap --ro-bind /nix /nix --bind /tmp/x "$T" --chdir /nix/store nix build .#x',
+	// A folder bound onto itself stays where it was (round 000006 on
+	// #2794, F3).
+	'bwrap --ro-bind / / --bind "$TMPDIR" "$TMPDIR" nix build .#x',
+	// A builder's own folder option moves no wrapper (round 000001 on
+	// #2772, E).
+	"env nix-fast-build --chdir ../../world/trees/fix/src",
 ] as const;
 
 /** A zone's dev environment built here, by dev or by Nix, however wrapped. */

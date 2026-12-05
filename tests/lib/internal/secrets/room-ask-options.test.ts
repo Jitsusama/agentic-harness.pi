@@ -27,6 +27,7 @@ describe("a call's words read by its program's options", () => {
 		expect(readCall(["get", "pods", "-", "a=b"], PLAIN)).toEqual({
 			words: ["get", "pods", "-", "a=b"],
 			given: [],
+			past: 0,
 		});
 	});
 
@@ -39,6 +40,7 @@ describe("a call's words read by its program's options", () => {
 				{ name: "-q" },
 				{ name: "-A" },
 			],
+			past: 0,
 		});
 	});
 
@@ -56,6 +58,7 @@ describe("a call's words read by its program's options", () => {
 				{ name: "-o", value: "yaml" },
 				{ name: "-n", value: "y" },
 			],
+			past: 0,
 		});
 	});
 
@@ -69,6 +72,7 @@ describe("a call's words read by its program's options", () => {
 				{ name: "--namespace", value: "" },
 				{ name: "--output", value: "-x" },
 			],
+			past: 0,
 		});
 	});
 
@@ -76,10 +80,12 @@ describe("a call's words read by its program's options", () => {
 		expect(readCall(["-qAonq", "x"], PLAIN)).toEqual({
 			words: ["x"],
 			given: [{ name: "-q" }, { name: "-A" }, { name: "-o", value: "nq" }],
+			past: 0,
 		});
 		expect(readCall(["-qn", "x", "y"], PLAIN)).toEqual({
 			words: ["y"],
 			given: [{ name: "-q" }, { name: "-n", value: "x" }],
+			past: 0,
 		});
 	});
 
@@ -87,6 +93,7 @@ describe("a call's words read by its program's options", () => {
 		expect(readCall(["--all=false", "get"], PLAIN)).toEqual({
 			words: ["get"],
 			given: [{ name: "--all", value: "false" }],
+			past: 0,
 		});
 	});
 
@@ -94,6 +101,7 @@ describe("a call's words read by its program's options", () => {
 		expect(readCall(["exec", "-q", "--", "--raw", "-x", "--"], PLAIN)).toEqual({
 			words: ["exec", "--raw", "-x", "--"],
 			given: [{ name: "-q" }],
+			past: 3,
 		});
 	});
 
@@ -101,15 +109,18 @@ describe("a call's words read by its program's options", () => {
 		expect(readCall(["logs", "-f", "pod"], PLAIN)).toEqual({
 			words: ["logs", "pod"],
 			given: [{ name: "-f" }],
+			past: 0,
 		});
 		expect(readCall(["apply", "-f", "x.yaml"], PLAIN)).toEqual({
 			words: ["apply"],
 			given: [{ name: "-f", value: "x.yaml" }],
+			past: 0,
 		});
 		// The first word's say stands before the program's.
 		expect(readCall(["top", "-n", "pods"], PLAIN)).toEqual({
 			words: ["top", "pods"],
 			given: [{ name: "-n" }],
+			past: 0,
 		});
 		expect(readCall(["get", "-f", "x"], PLAIN)).toEqual({ unknown: "-f" });
 		expect(readCall(["-f", "logs"], PLAIN)).toEqual({ unknown: "-f" });
@@ -152,6 +163,7 @@ describe("a call's words read by its program's options", () => {
 				{ name: "--output", value: "x=y" },
 				{ name: "-o", value: "x=y" },
 			],
+			past: 0,
 		});
 	});
 });

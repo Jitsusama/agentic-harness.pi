@@ -39,7 +39,9 @@ that would wait for them.
 - **Approvals that block are held.** A Slack message, an email, or
   any approval you switched to block with `/guards` is not sent and
   opens no panel. The agent is told it is held as `#N`, to carry on
-  with other work, and not to look for a way round the gate.
+  with other work, and not to look for a way round the gate. A call
+  it no longer wants it takes back by that number (`away` with
+  `withdraw`), which takes it off what waits on you.
   Approvals that redirect (commits, PRs, the review tools by
   default) go ahead as they always do.
 - **Sign-ins are held too.** If Slack or Google needs signing in,

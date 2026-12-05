@@ -47,6 +47,8 @@ import "../../scripts/host-test-there.sh";
 // holds the gate's list to it.
 import "../../host/service/proof.ts";
 import "../../lib/core/internal/keyring/secrets.ts";
+import "../../lib/internal/process/pid-namespace.ts";
+import "../../lib/internal/process/process-global.ts";
 import "../support/memory-secret-store.ts";
 
 const run = promisify(execFile);
@@ -108,6 +110,10 @@ async function harness() {
 	const bin = folder(made, "bin");
 	writeFileSync(join(bin, "nix-offload"), OFFLOAD);
 	chmodSync(join(bin, "nix-offload"), 0o755);
+	// No cloud room, where the gate would run test:host itself
+	// (gate-here.test.ts), whatever machine runs this.
+	writeFileSync(join(bin, "hostname"), "#!/bin/sh\necho optimus\n");
+	chmodSync(join(bin, "hostname"), 0o755);
 	const keeper = folder(made, "keeper");
 	const generations = folder(made, "generations");
 	return {
@@ -513,6 +519,9 @@ describe("host-gate.sh", () => {
 		"tests/setup/xdg-sandbox.ts",
 		"tests/setup/held-session.ts",
 		"tests/setup/temp-root.ts",
+		"tests/setup/pid-namespace.ts",
+		"lib/internal/process/pid-namespace.ts",
+		"lib/internal/process/process-global.ts",
 		"tests/support/memory-secret-store.ts",
 		"lib/core/internal/keyring/store.ts",
 		"lib/core/internal/keyring/secret-service-call.mjs",

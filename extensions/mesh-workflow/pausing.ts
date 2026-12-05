@@ -64,8 +64,10 @@ import type { SteerAct } from "../../lib/mesh/steer.ts";
 import {
 	type CarriedClose,
 	closeCarried,
+	handingOver,
 	stoppedRun,
 } from "./carried-close.ts";
+import type { HandOver } from "./in-place.ts";
 
 /**
  * Why a Park is refused where no park watch answers: one starts only for
@@ -106,6 +108,11 @@ export interface PausingHost {
 	) => void;
 	/** How long a carried close may take before it counts as failed (carried-close.ts). */
 	readonly closeMs?: number;
+	/**
+	 * How its window hands itself to the session carried to `to`, where a
+	 * holder of its own keeps it (carried-window.ts); else nothing.
+	 */
+	readonly carriedHandOver?: (to: string) => HandOver | undefined;
 	/**
 	 * Carry its work for the machine `to`, once its run has wound down,
 	 * settling once its done file is written.
@@ -369,6 +376,7 @@ export function createPausing(host: PausingHost): Pausing {
 					sayAnyway(() => host.journal(line));
 				},
 				...(host.closeMs === undefined ? {} : { closeMs: host.closeMs }),
+				...handingOver(host.carriedHandOver, to),
 			});
 		},
 		started() {
@@ -407,7 +415,3 @@ function sayAnyway(say: () => void): void {
 		// Nothing more can say it; the run is still stopped.
 	}
 }
-
-/** What the session reads when its person resumes it. */
-export const RESUMED_TEXT =
-	"[Resumed by the person from outside this window, after they paused it: carry on where you left off.]";

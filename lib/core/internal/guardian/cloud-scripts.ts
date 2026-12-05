@@ -90,6 +90,11 @@ const MOST_READ_AGAIN = 4096;
  */
 const MOST_READING = 16_000_000;
 
+/** How many characters `words` hold, with a space after each. */
+function wordsLength(words: readonly string[]): number {
+	return words.reduce((sum, word) => sum + word.length + 1, 0);
+}
+
 /** The program a script run by nix-shell says reads it: `-i bash`. */
 const NIX_SHELL_READS = /^#!\s*nix-shell\s[^\n]*?-i\s+(\S+)/m;
 
@@ -99,8 +104,11 @@ interface ScriptText {
 	readonly text: string;
 }
 
-/** The runs a text names from a folder, the text read once for all. */
-type RunsOf = (text: string, folder: string) => ScriptRun[];
+/**
+ * The runs a text names from a folder, the text read once for all;
+ * as `by` runs them where it is given, a sourced one with its words.
+ */
+type RunsOf = (text: string, folder: string, by?: ScriptRun) => ScriptRun[];
 
 /** A text as words make it, filled once for the same words. */
 type Fills = (text: string, words: readonly string[]) => string | undefined;
@@ -286,9 +294,7 @@ function scriptsRead(
 				continue;
 			}
 			const follows = (text: string): ScriptRun[] | undefined =>
-				withinBudget(() => runsOf(text, run.folder))?.map((one) =>
-					sourcedBy(run, one),
-				);
+				withinBudget(() => runsOf(text, run.folder, run));
 			const filled = plain
 				? []
 				: made === undefined
@@ -418,7 +424,13 @@ export function judgeWithScripts(
 	// is paid for apart: a reading with no words is placed when the
 	// words of others have spent the reading.
 	const placing = { left: reading };
-	const runsOf: RunsOf = (text, folder) => placed(steps(text), folder, placing);
+	const runsOf: RunsOf = (text, folder, by) =>
+		placed(steps(text), folder, placing).map((one) => {
+			const run = by === undefined ? one : sourcedBy(by, one);
+			// Words handed on to a sourced file are paid for as its own are.
+			if (run !== one) spend(placing, wordsLength(run.args));
+			return run;
+		});
 	const judge = (text: string, beside: readonly string[]) =>
 		withinBudget(() =>
 			judgeProductionCloud(text, { ...judgement, budget }, beside),
@@ -470,15 +482,17 @@ export function judgeWithScripts(
 	const programs = new Map(
 		[...first.programs, ...scripts.programs].map((one) => [one.run.path, one]),
 	);
-	const all: ProductionFindings[] = [];
+	// What a text was found to do once, however many readings make it.
+	const all = new Set<ProductionFindings>();
 	const graveIn = new Set<string>();
 	const found = (run: ScriptRun, ...ones: ProductionFindings[]): void => {
-		for (const one of ones) all.push(one);
+		for (const one of ones) all.add(one);
 		if (ones.some((one) => one.grave.length > 0)) graveIn.add(run.path);
 	};
 	const own = judgeProductionCloud(command, judgement, named);
-	if (own !== null) all.push(own);
-	const filled = new Map<string, (readonly string[])[]>();
+	if (own !== null) all.add(own);
+	// The grave calls each filling of a file found, each filling once.
+	const filled = new Map<string, Set<readonly string[]>>();
 	for (const { run, text } of scripts.shell) {
 		const made = judged(text);
 		if (made === undefined) {
@@ -487,7 +501,8 @@ export function judgeWithScripts(
 			leftUnread(scripts.unread, run.path);
 			continue;
 		}
-		filled.set(run.path, [...(filled.get(run.path) ?? []), made?.grave ?? []]);
+		const graves = filled.get(run.path) ?? new Set<readonly string[]>();
+		filled.set(run.path, graves.add(made?.grave ?? []));
 		if (made !== null) found(run, made);
 	}
 	for (const [path, { run, text }] of scripts.stands) {
@@ -504,7 +519,9 @@ export function judgeWithScripts(
 		else if (unfilled)
 			found(run, { ...stands, grave: [...stands.grave, ...stands.writes] });
 		else if (
-			(filled.get(path) ?? [[]]).some((grave) => hides(grave, stands.grave))
+			[...(filled.get(path) ?? [[]])].some((grave) =>
+				hides(grave, stands.grave),
+			)
 		)
 			found(run, stands);
 	}
@@ -515,9 +532,9 @@ export function judgeWithScripts(
 		const now = () => programFindings(run, text, named, judgement, budget);
 		found(run, ...(known.length > 0 ? known : now()));
 	}
-	if (all.length === 0) return null;
+	if (all.size === 0) return null;
 	const each = (pick: (one: ProductionFindings) => readonly string[]) => [
-		...new Set(all.flatMap(pick)),
+		...new Set([...all].flatMap(pick)),
 	];
 	return {
 		command,
@@ -537,8 +554,7 @@ export function judgeWithScripts(
  * fewer, or lacks one that holds no parameter, which no word changes.
  */
 function hides(filled: readonly string[], stands: readonly string[]): boolean {
-	return (
-		stands.length > filled.length ||
-		stands.some((call) => !call.includes("$") && !filled.includes(call))
-	);
+	if (stands.length > filled.length) return true;
+	const found = new Set(filled);
+	return stands.some((call) => !call.includes("$") && !found.has(call));
 }

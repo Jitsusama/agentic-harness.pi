@@ -1,7 +1,13 @@
 /**
  * E2: a mycelium node of the sealed realm sees both conversations of one
  * host, as the person does through `mycelium sessions`, and a steer it
- * delivers reaches the conversation it names and no other. Once one
+ * delivers reaches the conversation it names and no other: one from a
+ * named asker, which the node takes from any process, and then the
+ * person's own, which it takes only from the person's login. Where this
+ * run is an agent's the node refuses that one and nothing of it may
+ * arrive, which a later steer arriving without it shows; on a cloud
+ * room every run is an agent's, so there it must refuse
+ * (support/node.ts). Once one
  * conversation is closed, the node no longer holds it and still holds
  * the other idle: a hosted conversation forgets its presence as it
  * closes, since its host lives on and would keep it reading idle
@@ -16,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
+import { onRoom } from "../../../lib/internal/away/room.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { type HostProcess, startPiHost } from "./support/host-process.ts";
 import {
@@ -47,6 +54,9 @@ afterEach(async () => {
 function said(): string {
 	return `The host wrote:\n${host?.errors()}\nThe node wrote:\n${node?.errors()}`;
 }
+
+/** How the node refuses the person's words from an agent's process. */
+const AGENT_REFUSED = "an agent can't speak as the person";
 
 /** A case a Mac can't yet run, as its steer never arrives there. */
 const onLinux = itOnlyOn(
@@ -85,12 +95,46 @@ onLinux(
 			});
 
 			const word = `steered-${randomUUID()}`;
-			await mycelium.steer(at.b, word);
+			expect(await mycelium.steer(at.b, word, "tester")).toEqual({
+				ok: true,
+				machine: "sealed",
+			});
 			await untilAnswered(
 				"the steer reaches the second conversation",
 				async () => textOf(b.file).includes(word),
 			);
-			expect(textOf(b.file)).toContain("is asking from outside this window");
+			expect(textOf(b.file)).toContain("asked by tester, not by the person");
+			expect(textOf(a.file)).not.toContain(word);
+
+			const own = `said-${randomUUID()}`;
+			const asPerson = await mycelium.steer(at.b, own);
+			if (onRoom(process.env)) {
+				expect(
+					asPerson.ok,
+					"a room's run is an agent's, which is refused",
+				).toBe(false);
+			}
+			if (asPerson.ok) {
+				await untilAnswered(
+					"the person's steer reaches the second conversation",
+					async () => textOf(b.file).includes(own),
+				);
+				expect(textOf(b.file)).toContain("is asking from outside this window");
+			} else {
+				// mycelium's own words (its src/node/asker.rs).
+				expect(asPerson.reason).toContain(AGENT_REFUSED);
+				// Steers are read in the order they were put, so one put
+				// after the refusal arrives after anything the refusal left.
+				const after = `after-${randomUUID()}`;
+				const sent = await mycelium.steer(at.b, after, "tester");
+				expect(sent.ok, "a named asker is taken after it too").toBe(true);
+				await untilAnswered(
+					"a steer put after the refusal reaches the second conversation",
+					async () => textOf(b.file).includes(after),
+				);
+				expect(textOf(b.file)).not.toContain(own);
+			}
+			expect(textOf(a.file)).not.toContain(own);
 			expect(textOf(a.file)).not.toContain(word);
 
 			await host.close(b.sessionId);
@@ -105,5 +149,5 @@ onLinux(
 			});
 		});
 	},
-	ROUND_TRIP_MS * 2,
+	ROUND_TRIP_MS * 3,
 );

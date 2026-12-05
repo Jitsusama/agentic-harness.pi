@@ -1,0 +1,231 @@
+/**
+ * A carried session's window: a pi its holder runs itself names the
+ * carried join as what its holder starts next, goes quiet and closes,
+ * so the window joins the session where it went; a close that fails
+ * takes the telling back and lets the window draw again, and a pi no
+ * holder keeps closes as before.
+ */
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	closeCarried,
+	handingOver,
+} from "../../../extensions/mesh-workflow/carried-close.ts";
+import {
+	carriedHandOverOf,
+	carriedNoteOf,
+} from "../../../extensions/mesh-workflow/carried-window.ts";
+import type { HandOver } from "../../../extensions/mesh-workflow/in-place.ts";
+import {
+	CARRIED_JOIN_SCRIPT,
+	carriedNotePath,
+	carriedNoteTo,
+} from "../../../lib/internal/session/carried-note.ts";
+
+/** The flag that keeps node's module-type warning out of a window's join. */
+const QUIET = "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON";
+
+let folder: string;
+let wake: string;
+let again: string;
+
+beforeEach(() => {
+	folder = mkdtempSync(join(tmpdir(), "carried-window-"));
+	wake = join(folder, "0d1e.wake");
+	again = join(folder, "0d1e.again");
+	writeFileSync(join(folder, "0d1e.json"), JSON.stringify({ pid: 4242 }));
+});
+
+afterEach(() => {
+	rmSync(folder, { recursive: true, force: true });
+});
+
+/** A window's facts, counting each time it goes quiet and draws again. */
+function window(pid = 4242) {
+	const counts = { quiet: 0, loud: 0 };
+	const facts = {
+		env: { MYCELIUM_WAKE: wake, MYCELIUM_AGAIN: again },
+		pid,
+		session: "01a1",
+		quiet: () => {
+			counts.quiet += 1;
+			return () => {
+				counts.loud += 1;
+			};
+		},
+	};
+	return { facts, counts };
+}
+
+describe("a carried session's window", () => {
+	it("names the carried join as what its holder starts next", () => {
+		const { facts, counts } = window();
+		const over = carriedHandOverOf(facts, "kestrel");
+
+		expect(over?.tell(), "told, with no why").toBeUndefined();
+		expect(counts.quiet, "telling alone leaves it drawing").toBe(0);
+		expect(JSON.parse(readFileSync(again, "utf8"))).toEqual([
+			process.execPath,
+			QUIET,
+			CARRIED_JOIN_SCRIPT,
+			"--session",
+			"01a1",
+			"--to",
+			"kestrel",
+		]);
+		expect(JSON.parse(readFileSync(wake, "utf8"))).toMatchObject({
+			session: "01a1",
+			carriedTo: "kestrel",
+		});
+		expect(existsSync(CARRIED_JOIN_SCRIPT), "the join is there to run").toBe(
+			true,
+		);
+	});
+
+	it("has no window to keep where no holder runs it itself", () => {
+		expect(carriedHandOverOf(window(9999).facts, "kestrel")).toBeUndefined();
+		expect(
+			carriedHandOverOf({ ...window().facts, env: {} }, "kestrel"),
+		).toBeUndefined();
+	});
+
+	it("says why, leaving nothing named, when its holder can't be told", () => {
+		mkdirSync(wake);
+		const over = carriedHandOverOf(window().facts, "kestrel");
+
+		expect(over?.tell()).toMatch(/couldn't be told the join: EISDIR.*wake/);
+		expect(existsSync(again), "no join left for a later start").toBe(false);
+	});
+
+	it("takes back what it told and draws again once untold", () => {
+		const { facts, counts } = window();
+		const over = carriedHandOverOf(facts, "kestrel");
+		over?.tell();
+		over?.quiet();
+		over?.untell();
+		over?.untell();
+
+		expect(existsSync(again), "no join left for a later start").toBe(false);
+		expect(existsSync(wake), "no wake into it either").toBe(false);
+		expect(counts, "quiet once, and loud once again").toEqual({
+			quiet: 1,
+			loud: 1,
+		});
+	});
+});
+
+describe("a carried host's conversation", () => {
+	it("leaves the windows viewing it a note of where it went", () => {
+		const env = { XDG_RUNTIME_DIR: folder };
+		const over = carriedNoteOf("01a1", "kestrel", env);
+
+		expect(over.tell(), "noted, with no why").toBeUndefined();
+		expect(carriedNoteTo(carriedNotePath("01a1", env))).toBe("kestrel");
+	});
+
+	it("takes its note back for a close that failed", () => {
+		const env = { XDG_RUNTIME_DIR: folder };
+		const over = carriedNoteOf("01a1", "kestrel", env);
+		over.tell();
+		over.untell();
+
+		expect(existsSync(carriedNotePath("01a1", env)), "the note is gone").toBe(
+			false,
+		);
+	});
+
+	it("says why, leaving no note, where none can be written", () => {
+		writeFileSync(join(folder, "pi-carried"), "a file in the folder's place");
+		const over = carriedNoteOf("01a1", "kestrel", { XDG_RUNTIME_DIR: folder });
+
+		expect(over.tell()).toMatch(/carried note couldn't be written/);
+	});
+});
+
+/** A hand-over recording what was done to it, in order. */
+function recorded(why?: string) {
+	const done: string[] = [];
+	const over: HandOver = {
+		tell: () => {
+			done.push("tell");
+			return why;
+		},
+		untell: () => done.push("untell"),
+		quiet: () => done.push("quiet"),
+	};
+	return { over, done };
+}
+
+describe("closing a carried session with its window kept", () => {
+	it("tells its holder, goes quiet, then closes", () => {
+		const { over, done } = recorded();
+		closeCarried({
+			to: "kestrel",
+			close: () => done.push("close"),
+			unclosed: () => done.push("unclosed"),
+			closedLate: () => done.push("late"),
+			handOver: over,
+		});
+
+		expect(done).toEqual(["tell", "quiet", "close"]);
+	});
+
+	it("closes its window as before when its holder can't be told", () => {
+		const { over, done } = recorded("its holder couldn't be told the join");
+		closeCarried({
+			to: "kestrel",
+			close: () => done.push("close"),
+			unclosed: () => done.push("unclosed"),
+			closedLate: () => done.push("late"),
+			handOver: over,
+		});
+
+		expect(done).toEqual(["tell", "close"]);
+	});
+
+	it("takes the telling back before saying a close failed", () => {
+		const { over, done } = recorded();
+		closeCarried({
+			to: "kestrel",
+			close: (failed) => {
+				done.push("close");
+				failed(new Error("the engine is gone"));
+			},
+			unclosed: (why) => done.push(`unclosed: ${why}`),
+			closedLate: () => done.push("late"),
+			handOver: over,
+		});
+
+		expect(done).toEqual([
+			"tell",
+			"quiet",
+			"close",
+			"untell",
+			"unclosed: the engine is gone",
+		]);
+	});
+
+	it("hands over only where its host has a window to hand", () => {
+		const { over } = recorded();
+		const asked: string[] = [];
+
+		expect(
+			handingOver((to) => {
+				asked.push(to);
+				return over;
+			}, "kestrel"),
+		).toEqual({ handOver: over });
+		expect(asked).toEqual(["kestrel"]);
+		expect(handingOver(() => undefined, "kestrel")).toEqual({});
+		expect(handingOver(undefined, "kestrel")).toEqual({});
+	});
+});

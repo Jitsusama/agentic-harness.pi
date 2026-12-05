@@ -1,10 +1,12 @@
 /**
- * Every start the machine's line gave, one JSON line each, so how long
- * rounds waited can be read back afterwards: the line itself keeps only
- * its last start, and the velocity cell asked on 27 November for each
- * ticket's ask and start, to read a p95 wait from (A210E4CA 1490ad4d).
+ * Every start the machine recorded, one JSON line each, so how long
+ * each took from its ask can be read back afterwards: the record itself
+ * keeps only its last start, and the velocity cell asked on 27 November
+ * for each ticket's ask and start, to read a p95 wait from (A210E4CA
+ * 1490ad4d). A round starts when it is asked for now, so what is read
+ * back is how long its snapshot and prompt took.
  *
- * Kept a file a day beside the line, in `history/`, so a day is read
+ * Kept a file a day beside the record, in `history/`, so a day is read
  * with `jq` alone and an old day goes by removing its file; days older
  * than {@link KEEP_DAYS} go when a new day's file is first written.
  */
@@ -15,7 +17,7 @@ import { join } from "node:path";
 /** How many days of starts are kept. */
 export const KEEP_DAYS = 14;
 
-/** The folder beside the line the history is kept in. */
+/** The folder beside the record the history is kept in. */
 const HISTORY = "history";
 
 /** How a day's file is named: its UTC date, then `.jsonl`. */
@@ -38,14 +40,12 @@ export interface StartRecord {
 	readonly askedAt: string;
 	/** When it started, in ISO form. */
 	readonly startAt: string;
-	/** How long it waited, in milliseconds. */
+	/** How long after its ask it started, in milliseconds. */
 	readonly waitedMs: number;
-	/** What the machine was last short of while it waited, if anything. */
-	readonly heldBy?: string;
 }
 
 /**
- * Adds `record` to the history kept in `folder`, the line's own folder,
+ * Adds `record` to the history kept in `folder`, the record's own folder,
  * under the day it started. One write a line, appended, so rounds
  * starting at once never lose each other's lines.
  */

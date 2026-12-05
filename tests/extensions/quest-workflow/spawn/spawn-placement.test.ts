@@ -135,6 +135,67 @@ describe("sharing a quest through mycelium", () => {
 		]);
 	});
 
+	it("gives it to write as well when asked, by mycelium's own word", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return { code: 0, stdout: "{}\n", stderr: "" };
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({ ok: true });
+		expect(asked).toEqual([
+			[
+				"share",
+				"QEST-1",
+				"--to",
+				"tern",
+				"--wait",
+				"--within",
+				"20",
+				"--write",
+			],
+		]);
+	});
+
+	it("gives it to read alone where mycelium doesn't know --write, and says so", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return args.includes("--write")
+				? {
+						code: 2,
+						stdout: "",
+						stderr:
+							"error: unexpected argument '--write' found\n\nUsage: mycelium share [OPTIONS] <QUEST>\n",
+					}
+				: { code: 0, stdout: "{}\n", stderr: "" };
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+		});
+		expect(asked.map((words) => words.includes("--write"))).toEqual([
+			true,
+			false,
+		]);
+	});
+
+	it("asks once where a share with --write fails for another reason", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return {
+				code: 1,
+				stdout: "",
+				stderr: "mycelium: no link reaches tern\n",
+			};
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: false,
+			reason: "mycelium: no link reaches tern",
+		});
+		expect(asked).toHaveLength(1);
+	});
+
 	it("counts a quest given but still landing as shared", async () => {
 		const share = shareThrough(async () => ({
 			code: 1,

@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { openDb } from "../../../lib/core/internal/sqlite/db.ts";
 import type { MemoryStore, Scope } from "../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../lib/memory/store.ts";
 
@@ -99,7 +103,7 @@ describe("memory store", () => {
 		expect(again[0]?.recalledCount).toBeGreaterThanOrEqual(1);
 	});
 
-	it("marks a fact held once, keeping its first reason, and names the scope's held facts while they are active", async () => {
+	it("marks a fact held once, keeping its first reason, and says which of the facts asked after are marked", async () => {
 		const clean = await store.retain({ scope: quest, text: "clean" });
 		const first = await store.retain({ scope: quest, text: "held first" });
 		const second = await store.retain({ scope: quest, text: "held second" });
@@ -117,19 +121,161 @@ describe("memory store", () => {
 
 		expect(marked).toEqual([second.id, first.id, elsewhere.id]);
 		expect(again, "only the fact newly marked").toEqual([clean.id]);
-		expect(await store.held(quest), "this scope's, lowest first").toEqual([
+		const all = [second.id, elsewhere.id, first.id, clean.id, 9_999];
+		expect(await store.marked(all), "those marked, lowest first").toEqual([
 			clean.id,
 			first.id,
 			second.id,
+			elsewhere.id,
 		]);
-		expect(await store.held(global)).toEqual([]);
+		expect(await store.marked([first.id]), "of those asked alone").toEqual([
+			first.id,
+		]);
+		expect(await store.marked([])).toEqual([]);
+	});
+
+	// The rounds on #2780 and #2784, A and C: a look reads its facts and
+	// then asks for their marks, so a fact that was forgotten, archived
+	// or dropped with its scope between the two keeps its mark.
+	it.each([
+		["invalidated", (id: number) => store.invalidate(id)],
+		["amended", (id: number) => store.edit(id, { text: "amended" })],
+		["archived with its scope", () => store.concludeScope(quest, "archive")],
+		["dropped with its scope", () => store.concludeScope(quest, "drop")],
+	] as const)("keeps the mark of a fact since %s", async (_what, change) => {
+		const fact = await store.retain({ scope: quest, text: "held" });
+		await store.hold([{ id: fact.id, reason: "credential" }]);
+
+		await change(fact.id);
+
+		expect(await store.marked([fact.id])).toEqual([fact.id]);
+	});
+
+	// The round on #2786, C: a mark is read by its fact's id alone,
+	// which leans on an id never being given to a second fact, the
+	// last one's among them once its scope is dropped.
+	it("gives a dropped fact's id to no later fact, so its mark marks no other", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "store-ids-"));
+		const path = join(folder, "memory.db");
+		const kept = await openMemoryStore(path);
+		const gone = await kept.retain({ scope: quest, text: "held" });
+		await kept.hold([{ id: gone.id, reason: "credential" }]);
+		await kept.concludeScope(quest, "drop");
+		const next = await kept.retain({ scope: quest, text: "clean" });
+		await kept.close();
+		const again = await openMemoryStore(path);
+		await again.concludeScope(quest, "drop");
+		const last = await again.retain({ scope: quest, text: "clean too" });
+
+		const marks = await again.marked([gone.id, next.id, last.id]);
+		await again.close();
+		rmSync(folder, { recursive: true, force: true });
+		expect([next.id > gone.id, last.id > next.id], "each id is new").toEqual([
+			true,
+			true,
+		]);
+		expect(marks).toEqual([gone.id]);
+	});
+
+	// The round on #2755, C: a hold the record of holds didn't take was
+	// owed in a session's memory, and went with the session.
+	it("owes each hold it newly marks to the record of holds, until told the record took it", async () => {
+		const first = await store.retain({ scope: quest, text: "held first" });
+		const second = await store.retain({ scope: quest, text: "held second" });
+		const elsewhere = await store.retain({ scope: other, text: "another's" });
+		await store.hold([
+			{ id: second.id, reason: "credential" },
+			{ id: first.id, reason: "person-id" },
+			{ id: elsewhere.id, reason: "talent" },
+		]);
+		await store.hold([{ id: first.id, reason: "credential" }]);
+
+		expect(await store.owed(quest), "this scope's, lowest first").toEqual([
+			{ id: first.id, reason: "person-id" },
+			{ id: second.id, reason: "credential" },
+		]);
+		expect(await store.owed(global)).toEqual([]);
 
 		await store.invalidate(first.id);
-		expect(await store.held(quest), "a forgotten fact holds nothing").toEqual([
-			clean.id,
-			second.id,
+		expect(
+			await store.owed(quest),
+			"a forgotten fact's hold is owed still",
+		).toHaveLength(2);
+
+		await store.recorded([first.id, 9999]);
+		expect(await store.owed(quest)).toEqual([
+			{ id: second.id, reason: "credential" },
 		]);
-		await store.edit(second.id, { text: "amended, and still held" });
-		expect(await store.held(quest)).toEqual([clean.id, second.id]);
+		expect(await store.owed(other), "another scope's is untouched").toEqual([
+			{ id: elsewhere.id, reason: "talent" },
+		]);
+
+		await store.hold([{ id: first.id, reason: "credential" }]);
+		expect(
+			await store.owed(quest),
+			"a hold once recorded is never owed again",
+		).toHaveLength(1);
+	});
+
+	// The round on #2767, E: what is owed was listed through its fact,
+	// so a dropped scope's holds were owed and never listed.
+	it("owes a hold still where its fact's scope was dropped", async () => {
+		const fact = await store.retain({ scope: quest, text: "held" });
+		await store.hold([{ id: fact.id, reason: "credential" }]);
+
+		await store.concludeScope(quest, "drop");
+
+		expect(await store.owed(quest)).toEqual([
+			{ id: fact.id, reason: "credential" },
+		]);
+	});
+
+	// The second round on #2767, C: it answered such an id as newly
+	// marked, and owed nothing for it.
+	// Read in the table itself as well as asked of the store: what is
+	// owed joins its facts, so a mark with no fact shows in none of it
+	// (the round on #2778, A).
+	it("marks nothing, and owes nothing, for a fact it doesn't have", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "store-marks-"));
+		const path = join(folder, "memory.db");
+		const kept = await openMemoryStore(path);
+		const fact = await kept.retain({ scope: quest, text: "held" });
+
+		const marked = await kept.hold([
+			{ id: 4242, reason: "credential" },
+			{ id: fact.id, reason: "credential" },
+		]);
+
+		const owed = await kept.owed(quest);
+		const asked = await kept.marked([4242, fact.id]);
+		await kept.close();
+		const db = await openDb(path, { readOnly: true });
+		const rows = await db.all<{ fact_id: number }>(
+			"SELECT fact_id FROM held ORDER BY fact_id ASC",
+		);
+		await db.close();
+		rmSync(folder, { recursive: true, force: true });
+		expect(marked, "each newly marked is owed").toEqual([fact.id]);
+		expect(asked, "the marks the store answers").toEqual([fact.id]);
+		expect(owed).toEqual([{ id: fact.id, reason: "credential" }]);
+		expect(rows, "the table holds no mark for it").toEqual([
+			{ fact_id: fact.id },
+		]);
+	});
+
+	it("owes a hold still where the store is opened again", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "store-owed-"));
+		const path = join(folder, "memory.db");
+		const before = await openMemoryStore(path);
+		const fact = await before.retain({ scope: quest, text: "held" });
+		await before.hold([{ id: fact.id, reason: "credential" }]);
+		await before.close();
+
+		const after = await openMemoryStore(path);
+		const owed = await after.owed(quest);
+		await after.close();
+		rmSync(folder, { recursive: true, force: true });
+
+		expect(owed).toEqual([{ id: fact.id, reason: "credential" }]);
 	});
 });

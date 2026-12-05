@@ -49,10 +49,6 @@ import {
 	nextSeq,
 	ROOM_ROUND,
 	type RosterRoom,
-	refsOf,
-	rereadFailed,
-	treeGone,
-	waitChanged,
 } from "./ask-round.ts";
 import { type Answer, type boundFor, refuse, say } from "./shared.ts";
 
@@ -65,9 +61,9 @@ import { type Answer, type boundFor, refuse, say } from "./shared.ts";
  * below it: a stack applies in order, so reading the tip is reading
  * the stack as it will land.
  *
- * Built before its wait for a start and read again after it: on 28
- * November a stack round over mycelium #473 to #497 read heads five
- * commits old, built hours before it started.
+ * Built once, since its start comes as soon as it is asked for: while
+ * a start could wait hours the round read its stack again after the
+ * wait, which no round has now.
  */
 export async function askStack(
 	pi: ExtensionAPI,
@@ -79,8 +75,7 @@ export async function askStack(
 	const { roster } = await rosterOrThrow(params, "reviewers", seat);
 	const { engine } = await reviewEngine(pi);
 
-	// The stack and each proposed change's diff: the material, read once
-	// before the wait and again after it, since the wait can last hours.
+	// The stack and each proposed change's diff: the material.
 	const readStack = async () => {
 		const stack = await bound.stack();
 		if (!stack) {
@@ -125,8 +120,7 @@ export async function askStack(
 		{ refused: Answer }
 	>;
 
-	// Everything that follows from the material, made once before the
-	// wait and again after it.
+	// Everything that follows from the material.
 	const build = async ({ nodes, changes }: StackRead) => {
 		await Promise.all(
 			changes.map((one) =>
@@ -208,82 +202,21 @@ export async function askStack(
 		};
 	};
 
-	type Built = Exclude<Awaited<ReturnType<typeof build>>, { refused: Answer }>;
-
-	// Read again and built again after a wait, keeping the start held:
-	// building asks for the tree again, which dates a still one so no
-	// sweep takes it as the reviewers start, and cuts afresh one a sweep
-	// took. Each change is bound afresh as it is read, so its diff is the
-	// one there now. Refused, or failing, it gives its slot back.
-	const rebuildAfterWait = async (before: Built, held: CouncilStart) => {
-		const wasGone = treeGone(before.tree);
-		let again: Awaited<ReturnType<typeof readStack>>;
-		let rebuilt: Awaited<ReturnType<typeof build>>;
-		try {
-			again = await readStack();
-			rebuilt = again.refused === undefined ? await build(again) : again;
-		} catch (error) {
-			await held.release?.();
-			return { refused: refuse(rereadFailed(error)) };
-		}
-		if (again.refused !== undefined) {
-			await held.release?.();
-			return { refused: again.refused };
-		}
-		if (rebuilt.refused !== undefined) {
-			await held.release?.();
-			return { refused: rebuilt.refused };
-		}
-		const said = waitChanged(
-			refsOf(before.changes),
-			refsOf(again.changes),
-			wasGone,
-		);
-		return { rebuilt, said };
-	};
-
 	const read = await readStack();
 	if (read.refused !== undefined) return read.refused;
-	const first = await build(read);
-	if (first.refused !== undefined) return first.refused;
-	// What the round reads: what was built before its wait, or what was
-	// built again after it, which is what a start decided then follows.
-	let built: Built = first;
-	// A room is weighed before the wait, so a round bound for one waits on
-	// no bar here, and settled after it from the heads as they are then.
-	const begun = await beginStackRound(stackStartOf(built, seat.signal));
-	const { start } = begun;
-	if (start.cancelled !== undefined) return refuse(start.cancelled);
-	// What each wait changed, in the order the round waited.
-	const rebuiltSaid: string[] = [];
-	if (start.waited !== undefined) {
-		const afterWait = await rebuildAfterWait(built, start);
-		if (afterWait.refused !== undefined) return afterWait.refused;
-		if (afterWait.said !== undefined) rebuiltSaid.push(afterWait.said);
-		built = afterWait.rebuilt;
-	}
-	// After the reread, so a member pushed past the tip while the round
-	// waited keeps it here.
-	const settled = await settleStackRoom(
-		begun,
+	const built = await build(read);
+	if (built.refused !== undefined) return built.refused;
+	// A room is weighed before the start, so a round bound for one says
+	// nothing of this machine and starts where this machine runs none.
+	const { start, room } = await beginStackRound(
 		stackStartOf(built, seat.signal),
 	);
-	if (settled.start.cancelled !== undefined)
-		return refuse(settled.start.cancelled);
-	// A room that no longer held sent the round back to wait on the bars
-	// here, which can take hours more, so it reads and builds once again.
-	if (settled.waitedAgain) {
-		const afterWait = await rebuildAfterWait(built, settled.start);
-		if (afterWait.refused !== undefined) return afterWait.refused;
-		if (afterWait.said !== undefined) rebuiltSaid.push(afterWait.said);
-		built = afterWait.rebuilt;
-	}
+	if (start.cancelled !== undefined) return refuse(start.cancelled);
 	const { changes, tip, tree, charters, witnesses, unheld } = built;
 	const { conventions, prompt } = built;
 	const stackRefs = changes.map((one) => one.ref);
 	const changeFor = new Map(changes.map((one) => [one.ref, one.change]));
 	const findings = createFindingStore(findingDir());
-	const { room } = settled;
 	const asking = deps(tip.change, tree.path, watch, charters, undefined, room);
 	const { run, warnings } = await runStackCouncil(
 		{
@@ -302,7 +235,7 @@ export async function askStack(
 			...givenBy(ISOLATED, conventions),
 		},
 		{
-			ask: askNamingItsStart(asking.ask, settled.start),
+			ask: askNamingItsStart(asking.ask, start),
 			warmed: asking.warmed,
 			async record(ref, raised) {
 				const change = changeFor.get(ref);
@@ -322,8 +255,7 @@ export async function askStack(
 	return say(
 		[
 			`${stackRefs.length} changes put to ${roster.reviewers.length} reviewers together.`,
-			...(settled.start.waited === undefined ? [] : [settled.start.waited]),
-			...rebuiltSaid,
+			...(start.said === undefined ? [] : [start.said]),
 			...(unheld.length === 0
 				? []
 				: [
@@ -349,11 +281,11 @@ export interface StackStartAsk {
 	readonly headless: readonly string[];
 	/** The code a room's reviewers read, asked only once a room is named. */
 	readonly harness: () => RoomHarness;
-	/** Stops the wait. */
+	/** Stops the start as it is taken. */
 	readonly signal: AbortSignal | undefined;
 }
 
-/** Where a stack round's start reads its room and this machine's bars. */
+/** Where a stack round's start reads its room and this machine. */
 export interface StackStartReads {
 	/** The room the tip's reviewers would run on now, or nothing. */
 	readonly roomOf: (
@@ -361,11 +293,11 @@ export interface StackStartReads {
 		head: string | undefined,
 		harness: () => RoomHarness,
 	) => Promise<RoomAsk | undefined>;
-	/** This machine's bars; left out, its platform's own. */
+	/** This machine's reading; left out, its platform's own. */
 	readonly here?: RosterRoom;
 }
 
-/** The room and the bars a stack round reads outside a test. */
+/** The room a stack round reads outside a test. */
 const READS: StackStartReads = {
 	roomOf: (change, head, harness) => roomFor(change, head, harness),
 };
@@ -375,10 +307,6 @@ const READS: StackStartReads = {
  * here. A room's reviewer checks out one commit, the tip's, so the
  * round goes there only when every member lists a head and the tip's
  * tree holds each one, and only with a prompt a room's start can carry.
- *
- * Asked before the wait and again after it, from the stack as the
- * round built it again then: a member pushed while it waited may no
- * longer be held by the tip.
  */
 async function stackRoom(
 	ask: StackStartAsk,
@@ -422,74 +350,28 @@ function stackStartOf(
 	};
 }
 
-/** A stack round's start as its wait ended, and the room it waited for. */
+/** A stack round's start, and the room its reviewers run on. */
 export interface StackRoundBegun {
 	readonly start: CouncilStart;
-	/** The room weighed before the wait, which let it pass the bars. */
-	readonly asked: RoomAsk | undefined;
+	/** The room its reviewers run on, or nothing when they run here. */
+	readonly room: RoomAsk | undefined;
 }
 
 /**
- * Waits for a stack round's start, as a council waits for its own: past
- * this machine's bars when its reviewers would run on a room, since they
- * load and think there, and on the bars otherwise.
+ * Takes a stack round's start, as a council takes its own: where its
+ * reviewers would run on a room it reads nothing of this machine, since
+ * they load and think there, and otherwise it says what read short.
  */
 export async function beginStackRound(
 	ask: StackStartAsk,
 	reads: StackStartReads = READS,
 ): Promise<StackRoundBegun> {
-	const asked = await stackRoom(ask, reads);
+	const room = await stackRoom(ask, reads);
 	const start = await awaitRosterStart(
 		ask.tip.label,
 		ask.signal,
 		"stack",
-		asked === undefined ? reads.here : ROOM_ROUND,
+		room === undefined ? reads.here : ROOM_ROUND,
 	);
-	return { start, asked };
-}
-
-/**
- * The room a begun stack round's reviewers run on, weighed again from
- * `ask`, the stack as the round built it after its wait, which can last
- * hours. A room taken out of the config meanwhile, or a member the tip
- * no longer holds, gives the start back and waits on the bars here.
- */
-export async function settleStackRoom(
-	begun: StackRoundBegun,
-	ask: StackStartAsk,
-	reads: StackStartReads = READS,
-): Promise<StackRoundSettled> {
-	const { start, asked } = begun;
-	if (start.cancelled !== undefined || asked === undefined) {
-		return { start, room: undefined, waitedAgain: false };
-	}
-	const room = await stackRoom(ask, reads);
-	if (room !== undefined) return { start, room, waitedAgain: false };
-	await start.release?.();
-	const local = await awaitRosterStart(
-		ask.tip.label,
-		ask.signal,
-		"stack",
-		reads.here,
-	);
-	// What it said of its first wait, when the second said nothing.
-	const waited = local.waited ?? start.waited;
-	return {
-		start: waited === undefined ? local : { ...local, waited },
-		room: undefined,
-		waitedAgain: local.waited !== undefined,
-	};
-}
-
-/** A stack round's start once its room was weighed again after its wait. */
-export interface StackRoundSettled {
-	readonly start: CouncilStart;
-	/** The room its reviewers run on, or nothing when they run here. */
-	readonly room: RoomAsk | undefined;
-	/**
-	 * Whether the room no longer held, so the round gave its start back
-	 * and waited again on this machine's bars, which can take hours: what
-	 * it built before then may have moved, and its tree may be gone.
-	 */
-	readonly waitedAgain: boolean;
+	return { start, room };
 }

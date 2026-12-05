@@ -1,0 +1,99 @@
+/**
+ * The join a window runs once the session it showed was carried to
+ * another machine, so the window shows it where it runs now, as a room's
+ * lane is shown over its provider's ssh. Two windows run it:
+ *
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/carried-join.ts \
+ *     --session ID --to MACHINE
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/carried-join.ts \
+ *     --session ID --noted NOTE
+ *
+ * The first is plain pi's window, whose pi named it as its holder's next
+ * command before its carry closed it (extensions/mesh-workflow/carried-window.ts).
+ * The second is a window viewing a hosted conversation, whose attach
+ * ended as its host closed the conversation for a carry, and which finds
+ * the machine it went to in the note the conversation left
+ * (lib/internal/session/carried-note.ts), as every other window viewing
+ * it does; with no fresh note, nothing was carried, and the window ends
+ * as it would have.
+ *
+ * It looks in this machine's node for the session arrived on that
+ * machine with the words that join it from here
+ * (lib/internal/carry/carried-join.ts). Under its own holder, one whose
+ * record names this process, it names those words as what the holder
+ * starts next and exits as a park does; under none it runs them itself.
+ * A window opened from a shell under some pi's holder inherits its
+ * variables, so only the holder's record naming this process lets it
+ * write that holder a wake. Should the session not arrive in time it says
+ * why and waits for a key, so the window isn't gone before the person
+ * reads it. It never starts plain pi: the log here is of a session that
+ * runs elsewhere now. Its words are read by later versions than the one
+ * that wrote them, as host-join's are: keep every flag above accepted.
+ */
+
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { arrivalOf } from "../lib/internal/carry/carried-join.ts";
+import { carriedNoteTo } from "../lib/internal/session/carried-note.ts";
+import {
+	AGAIN_ENV,
+	heldDirectly,
+	PARKED_EXIT,
+	sayParked,
+	WAKE_ENV,
+} from "../lib/internal/session/park.ts";
+import { nodeSessionsAt, nodeSocket } from "../lib/mesh/node.ts";
+
+const args = process.argv.slice(2);
+/** The word after `flag`, or nothing. */
+const after = (flag: string) =>
+	args.includes(flag) ? (args[args.indexOf(flag) + 1] ?? "") : "";
+const session = after("--session");
+const noted = after("--noted");
+if (session === "" || (after("--to") === "" && noted === "")) {
+	throw new Error(
+		"Usage: carried-join.ts --session ID (--to MACHINE | --noted NOTE)",
+	);
+}
+const to = noted === "" ? after("--to") : carriedNoteTo(noted);
+// No note, one naming no machine or one older than a carry's close: its
+// host closed it for something other than a carry, so the window ends as
+// its attach did.
+if (to === undefined) process.exit(0);
+
+const wake = process.env[WAKE_ENV] ?? "";
+const again = process.env[AGAIN_ENV] ?? "";
+const held = wake !== "" && again !== "" && heldDirectly(wake, process.pid);
+const say = (line: string) => process.stdout.write(`\r\n${line}\r\n`);
+const socket = nodeSocket();
+const arrival = await arrivalOf(
+	{
+		sessions: () => nodeSessionsAt(socket),
+		say,
+		now: Date.now,
+		pause: (ms) => delay(ms),
+	},
+	session,
+	to,
+);
+if ("gaveUp" in arrival) {
+	say(`${arrival.gaveUp} Press any key to close this window.`);
+	process.stdin.setRawMode?.(true);
+	process.stdin.resume();
+	await new Promise((pressed) => process.stdin.once("data", pressed));
+	process.exit(0);
+}
+if (held) {
+	writeFileSync(again, JSON.stringify(arrival.attach));
+	writeFileSync(
+		wake,
+		JSON.stringify({ session, carriedTo: to, at: new Date().toISOString() }),
+	);
+	sayParked(process.env, process.pid);
+	process.exitCode = PARKED_EXIT;
+} else {
+	const [program = "", ...words] = arrival.attach;
+	const ran = spawnSync(program, words, { stdio: "inherit" });
+	process.exitCode = ran.status ?? 1;
+}

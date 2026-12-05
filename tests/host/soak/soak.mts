@@ -559,6 +559,8 @@ const report = {
 			}
 		: {}),
 	requests: provider.answered(),
+	// A hosted viewer types its steer; plain pi's client sends its own.
+	toldToAnswerFirst: provider.toldToAnswerFirst(),
 	faults,
 	hostErrors: errorsIn(hosted.errors),
 	plainErrors: plain.errors.flatMap(errorsIn),

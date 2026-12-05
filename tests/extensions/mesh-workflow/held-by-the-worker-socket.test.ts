@@ -16,7 +16,7 @@ import {
 	heldAwayIn,
 	offeringAgain,
 	REFUSED_WITHIN_MS,
-} from "../../../lib/mesh/worker-link.ts";
+} from "../../../lib/mesh/worker-given-up.ts";
 import {
 	type Answer,
 	type Connection,

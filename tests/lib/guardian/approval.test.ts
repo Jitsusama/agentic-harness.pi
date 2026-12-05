@@ -75,6 +75,9 @@ describe("an approval gate while the person is away", () => {
 		expect(reason).toContain("Held as #1 (Send to #team)");
 		expect(reason).toContain("Nothing was sent.");
 		expect(reason).toContain("do not try another way round the gate");
+		expect(reason, "how a call no longer wanted is taken back").toContain(
+			"take it back with the away tool (withdraw: 1)",
+		);
 		expect(heldCalls().map((h) => h.title)).toEqual(["Send to #team"]);
 		expect(reports.map((r) => r.kind)).toEqual(["held"]);
 	});

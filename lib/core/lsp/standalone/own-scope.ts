@@ -24,6 +24,16 @@
  * reach or a slice above pi, or where one scope tried first fails to
  * start, the server starts directly, as it always has. When the server
  * exits its scope is stopped, ending whatever it left running there.
+ *
+ * A pi on a cloud room is started by another account's user manager:
+ * its cgroup sits under `user@1000.service` while it runs as the
+ * worker. This account can't ask that manager for a scope, and its own
+ * would make one in another tree, away from whatever holds and counts
+ * the lane. So where the manager above pi isn't this account's, there
+ * is no slice of pi's to start in, and the server starts directly and
+ * stays in its lane's cgroup, with no scope tried: until 4 December one
+ * was tried at each start there and refused ("Failed to connect to
+ * user scope bus via local transport: No data available").
  */
 
 import { execFile } from "node:child_process";
@@ -48,6 +58,8 @@ export interface ScopeSetting {
 	readonly platform: NodeJS.Platform;
 	/** This process's /proc/self/cgroup text, or none where it can't be read. */
 	readonly cgroup: string | undefined;
+	/** The account this process runs as; any, where none says. */
+	readonly uid?: number;
 	readonly env: NodeJS.ProcessEnv;
 	readonly exists: (path: string) => boolean;
 	/** Where a program is in the system's profile, or nothing. */
@@ -104,6 +116,7 @@ export async function scopeSettingHere(
 	const setting: ScopeSetting = {
 		platform: process.platform,
 		cgroup,
+		uid: process.getuid?.(),
 		env,
 		exists: existsSync,
 		find: (program) => systemProgram(program),
@@ -174,21 +187,25 @@ export function endScope(scope: string): void {
 	}
 }
 
+/** A user manager's step in a cgroup path, and the account it serves. */
+const MANAGER = /^user@(\d+)\.service$/u;
+
 /**
  * The slice this process sits in, as systemd names it, from its cgroup
  * text: the nearest step above its own that is a slice. None when it
- * sits in no slice below a user manager.
+ * sits in no slice below a user manager, or below the manager of
+ * another account than `uid`, which this one can't ask for a scope.
  */
-export function sliceOf(cgroup: string): string | undefined {
+export function sliceOf(cgroup: string, uid?: number): string | undefined {
 	const path = cgroup
 		.split("\n")
 		.find((line) => line.startsWith("0::"))
 		?.slice(3);
 	const steps = path?.split("/").filter(Boolean) ?? [];
-	const manager = steps.findIndex(
-		(step) => step.startsWith("user@") && step.endsWith(".service"),
-	);
-	if (manager < 0) return undefined;
+	const manager = steps.findIndex((step) => MANAGER.test(step));
+	const serves = MANAGER.exec(steps[manager] ?? "")?.[1];
+	if (serves === undefined) return undefined;
+	if (uid !== undefined && Number(serves) !== uid) return undefined;
 	return steps
 		.slice(manager + 1, -1)
 		.reverse()
@@ -208,7 +225,9 @@ export function serverStart(
 	if (setting.platform !== "linux" || setting.unmade !== undefined)
 		return direct;
 	const slice =
-		setting.cgroup === undefined ? undefined : sliceOf(setting.cgroup);
+		setting.cgroup === undefined
+			? undefined
+			: sliceOf(setting.cgroup, setting.uid);
 	const run = setting.find("systemd-run");
 	const runtime = setting.env.XDG_RUNTIME_DIR;
 	if (slice === undefined || run === undefined || !runtime) return direct;

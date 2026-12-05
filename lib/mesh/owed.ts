@@ -36,6 +36,13 @@ export const ASK_AGAIN_MS = 5 * 60 * 1000;
 /** The most times a question is handed again after the first. */
 export const MOST_ASKED_AGAIN = 2;
 
+/**
+ * The most askings taken back for answers refused, so an asker that
+ * comes and goes is asked at most this many times more (round 000013
+ * on #2798, B).
+ */
+export const MOST_TAKEN_BACK = 2;
+
 /** How long after it was asked a question is still owed. */
 export const OWED_FOR_MS = 60 * 60 * 1000;
 
@@ -55,10 +62,30 @@ export interface Owing {
 	 */
 	withdrawn(id: string, now?: number): void;
 	/**
-	 * The questions to hand again now, with how many times each has
-	 * been handed before; each is counted as handed again.
+	 * An answer to the question with this id was refused, read by nobody,
+	 * so its last hand-over is not counted against the times it may be
+	 * asked again (round 000002 on #2790, A). Each hand-over is taken
+	 * back once, however many answers to it are refused (round 000011 on
+	 * #2797, B), and at most {@link MOST_TAKEN_BACK} are taken back.
 	 */
-	due(now?: number): readonly Again[];
+	refused(id: string): void;
+	/**
+	 * The questions to hand again now, with how many times each has
+	 * been handed before; each is counted as handed again. One `held`
+	 * says is not to be handed now is left as it was, still owed, and not
+	 * counted; `held` is told whether it held the question at its last
+	 * look. Each owed no more, at the hour or past its last asking, is
+	 * told to `letGo`, with whether it was ever held back.
+	 *
+	 * Each question's holds are kept with it, so they go when it is
+	 * answered or withdrawn, and no caller keeps a list of its own to
+	 * prune (round 000001 on #2800, A).
+	 */
+	due(
+		now?: number,
+		held?: (message: Message, heldLastLook: boolean) => boolean,
+		letGo?: (message: Message, onceHeld: boolean) => void,
+	): readonly Again[];
 }
 
 /** A question handed again, and the times it was handed before. */
@@ -96,7 +123,15 @@ export interface Stuck {
 export function createOwing(): Owing {
 	const owed = new Map<
 		string,
-		{ message: Message; handed: number; last: number }
+		{
+			message: Message;
+			handed: number;
+			last: number;
+			takenBack?: number;
+			timesTakenBack?: number;
+			heldLastLook?: boolean;
+			onceHeld?: boolean;
+		}
 	>();
 	// When each answered question was answered, kept as long as a
 	// question can be owed, so a late hand-over of one is not owed again.
@@ -116,7 +151,20 @@ export function createOwing(): Owing {
 			owed.delete(id);
 			answered.set(id, now);
 		},
-		due(now = Date.now()) {
+		refused(id) {
+			const one = owed.get(id);
+			if (!one || one.handed <= 1 || one.takenBack === one.handed) return;
+			const times = one.timesTakenBack ?? 0;
+			if (times >= MOST_TAKEN_BACK) return;
+			one.handed -= 1;
+			one.takenBack = one.handed;
+			one.timesTakenBack = times + 1;
+		},
+		due(
+			now = Date.now(),
+			held = (_message: Message, _heldLastLook: boolean) => false,
+			letGo = (_message: Message, _onceHeld: boolean) => undefined,
+		) {
 			for (const [id, at] of answered) {
 				if (now - at > OWED_FOR_MS) answered.delete(id);
 			}
@@ -124,11 +172,18 @@ export function createOwing(): Owing {
 			for (const [id, one] of owed) {
 				if (now - Date.parse(one.message.at) > OWED_FOR_MS) {
 					owed.delete(id);
+					letGo(one.message, one.onceHeld === true);
 					continue;
 				}
 				if (now - one.last < ASK_AGAIN_MS) continue;
+				one.heldLastLook = held(one.message, one.heldLastLook === true);
+				if (one.heldLastLook) {
+					one.onceHeld = true;
+					continue;
+				}
 				if (one.handed > MOST_ASKED_AGAIN) {
 					owed.delete(id);
+					letGo(one.message, one.onceHeld === true);
 					continue;
 				}
 				again.push({ message: one.message, handed: one.handed });

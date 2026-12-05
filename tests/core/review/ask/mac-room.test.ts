@@ -1,6 +1,6 @@
 /**
- * Whether a Mac has memory to start a council: the queue's own rule
- * over the swap history the machine shares.
+ * What a Mac reads short of as a council starts on it: the queue's own
+ * rule over the swap history the machine shares.
  */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -18,8 +18,6 @@ import {
 	PROGRAM_TIMEOUT_MS,
 	runBounded,
 	sharedReading,
-	UNJUDGED_LOOK_GAP_MS,
-	UNJUDGED_WAIT_MS,
 } from "../../../../lib/core/review/ask/mac-room.ts";
 import {
 	historyInMemory,
@@ -52,33 +50,11 @@ function mac(read: () => MacFigures | Error): MacSources & {
 			clock,
 			history,
 		),
-		clock,
-		unjudged: { since: undefined },
 		history,
 		advance: (ms) => {
 			now += ms;
 		},
 	};
-}
-
-/** How often a waiting round looks at its room. */
-const LOOK_EVERY_MS = 15_000;
-
-/**
- * Moves the clock `ms` on with `room` looking every 15 s, as a waiting
- * round does, answering what its last look said.
- */
-async function lookFor(
-	room: ReturnType<typeof macRoundRoom>,
-	sources: ReturnType<typeof mac>,
-	ms: number,
-): Promise<string | undefined> {
-	let said: string | undefined;
-	for (let left = ms; left > 0; left -= LOOK_EVERY_MS) {
-		sources.advance(Math.min(left, LOOK_EVERY_MS));
-		said = await room.short();
-	}
-	return said;
 }
 
 /**
@@ -105,14 +81,13 @@ function alive(pid: number): boolean {
 	}
 }
 
-describe("whether a Mac has memory for a round", () => {
-	it("waits for a reading a minute old, then starts while nothing says short", async () => {
+describe("what a Mac reads short of as a round starts", () => {
+	it("says nothing while no figure says short, with a reading a minute old or none", async () => {
 		const sources = mac(() => roomy);
 		const room = macRoundRoom(sources);
-		expect(await room.short()).toContain("a reading a minute old");
+		expect(await room.short(), "no reading a minute old yet").toBeUndefined();
 		sources.advance(SWAPPING_MS);
-		expect(await room.short()).toBeUndefined();
-		expect(room.startedUnjudged()).toBeUndefined();
+		expect(await room.short(), "a minute on").toBeUndefined();
 	});
 
 	it("is short at warning pressure, saying the level", async () => {
@@ -132,109 +107,28 @@ describe("whether a Mac has memory for a round", () => {
 		);
 	});
 
-	it("holds a round as long as it reads short, with no cap", async () => {
+	it("is short on too little memory available, however long it stays so", async () => {
 		const sources = mac(() => ({ ...roomy, availablePercent: 34 }));
 		const room = macRoundRoom(sources);
 		expect(await room.short()).toContain("34% of its memory is available");
-		sources.advance(UNJUDGED_WAIT_MS * 3);
+		sources.advance(30 * 60_000);
 		expect(await room.short()).toContain("34% of its memory is available");
-		expect(room.startedUnjudged()).toBeUndefined();
 	});
 
-	it("reads the baseline another session left in the shared history", async () => {
-		const sources = mac(() => roomy);
-		sources.history.save([{ at: 1_000_000 - SWAPPING_MS, swapouts: 1000 }]);
-		expect(await macRoundRoom(sources).short()).toBeUndefined();
-	});
-
-	it("waits on figures it can't read for at most ten minutes, then starts and says why", async () => {
-		const sources = mac(() => new Error("sysctl timed out"));
-		const room = macRoundRoom(sources);
-		expect(await room.short()).toBe(
-			"this Mac's memory can't be read (sysctl timed out)",
+	it("tells a swap by the baseline another session left in the shared history", async () => {
+		const sources = mac(() => ({ ...roomy, swapouts: 1500 }));
+		sources.history.save([{ at: 1_000_000 - SWAPPING_MS / 2, swapouts: 1000 }]);
+		expect(await macRoundRoom(sources).short()).toBe(
+			"it swapped out 500 pages in the last 30 s",
 		);
-		expect(await lookFor(room, sources, UNJUDGED_WAIT_MS - 1)).toBeDefined();
-		sources.advance(1);
+	});
+
+	it("says nothing of a Mac it can't read, since nothing waits on it", async () => {
+		const room = macRoundRoom(mac(() => new Error("sysctl timed out")));
 		expect(await room.short()).toBeUndefined();
-		expect(room.startedUnjudged()).toBe(
-			"It started though this Mac's room couldn't be judged for 10 minutes: this Mac's memory can't be read (sysctl timed out).",
-		);
 	});
 
-	it("counts the wait for a baseline toward the same cap", async () => {
-		// A history another writer keeps emptying never gives the swap rule
-		// a reading a minute old to compare against: each reading here
-		// finds the history emptied before it joins.
-		const sources = mac(() => {
-			sources.history.save([]);
-			return roomy;
-		});
-		const room = macRoundRoom(sources);
-		expect(await room.short()).toContain("a reading a minute old");
-		expect(await lookFor(room, sources, UNJUDGED_WAIT_MS)).toBeUndefined();
-		expect(room.startedUnjudged()).toContain("a reading a minute old");
-	});
-
-	it("starts the wait again for the next round once the cap lets one start", async () => {
-		const sources = mac(() => new Error("gone"));
-		const first = macRoundRoom(sources);
-		await first.short();
-		expect(await lookFor(first, sources, UNJUDGED_WAIT_MS)).toBeUndefined();
-		expect(first.startedUnjudged(), "the first round started").toBeDefined();
-		sources.advance(MAC_READING_SERVES_MS);
-		const next = macRoundRoom(sources);
-		expect(await next.short(), "the next round waits its own").toContain(
-			"can't be read",
-		);
-		expect(next.startedUnjudged()).toBeUndefined();
-	});
-
-	// The council of 27 November: a look the cap let through, whose round
-	// then waited its turn behind another, spent the wait all the same,
-	// so the round first in line waited ten minutes more.
-	it("spends nothing at a look the cap let through whose round didn't start", async () => {
-		const sources = mac(() => new Error("gone"));
-		const behind = macRoundRoom(sources);
-		const first = macRoundRoom(sources);
-		await first.short();
-		expect(await lookFor(behind, sources, UNJUDGED_WAIT_MS)).toBeUndefined();
-		expect(await first.short(), "the round first in line may start").toBe(
-			undefined,
-		);
-		expect(first.startedUnjudged()).toContain("gone");
-	});
-
-	// A round that waited behind a running round, or came after none
-	// looked for a while, would otherwise start at its first look with
-	// no baseline, on a clock some earlier wait left running.
-	it("starts the wait over after a gap no round looked in", async () => {
-		const sources = mac(() => new Error("gone"));
-		const room = macRoundRoom(sources);
-		await lookFor(room, sources, UNJUDGED_WAIT_MS / 2);
-		sources.advance(UNJUDGED_LOOK_GAP_MS + 1);
-		expect(await room.short(), "the wait starts over").toContain("gone");
-		expect(
-			await lookFor(room, sources, UNJUDGED_WAIT_MS - LOOK_EVERY_MS),
-		).toContain("gone");
-		expect(await lookFor(room, sources, LOOK_EVERY_MS)).toBeUndefined();
-	});
-
-	it("stops saying it started unjudged once a later look gives a verdict", async () => {
-		let broken = true;
-		const sources = mac(() => (broken ? new Error("gone") : roomy));
-		const room = macRoundRoom(sources);
-		await room.short();
-		expect(await lookFor(room, sources, UNJUDGED_WAIT_MS)).toBeUndefined();
-		expect(room.startedUnjudged()).toContain("gone");
-		broken = false;
-		sources.advance(MAC_READING_SERVES_MS);
-		await room.short();
-		sources.advance(SWAPPING_MS);
-		expect(await room.short()).toBeUndefined();
-		expect(room.startedUnjudged()).toBeUndefined();
-	});
-
-	it("is short when a program ran out of time, with no cap, as a Mac swapping hard makes it", async () => {
+	it("is short when a program ran out of time, as a Mac swapping hard makes it", async () => {
 		const sources = mac(() => ({
 			availablePercent: Number.NaN,
 			pressureLevel: Number.NaN,
@@ -245,9 +139,6 @@ describe("whether a Mac has memory for a round", () => {
 		expect(await room.short()).toBe(
 			"sysctl took past 5 s to answer, as on a Mac swapping hard",
 		);
-		sources.advance(UNJUDGED_WAIT_MS * 3);
-		expect(await room.short()).toContain("took past 5 s");
-		expect(room.startedUnjudged()).toBeUndefined();
 	});
 
 	it("is short on warning pressure though vm_stat failed", async () => {
@@ -262,38 +153,24 @@ describe("whether a Mac has memory for a round", () => {
 		expect(await room.short()).toContain("pressure level is 4");
 	});
 
-	it("counts figures sysctl didn't give as unread, not as 0, saying why", async () => {
+	it("counts figures sysctl didn't give as unread, not as 0% available", async () => {
 		const room = macRoundRoom(
 			mac(() => ({
 				...macFiguresFrom("", "Swapouts: 7.\n"),
 				failed: ["/usr/sbin/sysctl failed (ENOENT)"],
 			})),
 		);
-		expect(await room.short()).toBe(
-			"this Mac's memory can't be read (no figure for availablePercent, pressureLevel: /usr/sbin/sysctl failed (ENOENT))",
-		);
+		expect(await room.short()).toBeUndefined();
 	});
 
-	it("shares the wait between the rounds of a process", async () => {
-		const sources = mac(() => new Error("gone"));
-		const earlier = macRoundRoom(sources);
-		await earlier.short();
-		await lookFor(earlier, sources, UNJUDGED_WAIT_MS - LOOK_EVERY_MS);
-		sources.advance(LOOK_EVERY_MS);
-		const later = macRoundRoom(sources);
-		expect(await later.short()).toBeUndefined();
-		expect(later.startedUnjudged()).toContain("gone");
-	});
-
-	it("counts a swap count vm_stat didn't give as unread, not as none", async () => {
+	it("counts a swap count vm_stat didn't give as unread, not as a swap", async () => {
 		const figures = macFiguresFrom(
 			"kern.memorystatus_level: 50\nkern.memorystatus_vm_pressure_level: 1\n",
 			"Pages free: 1.\n",
 		);
-		const room = macRoundRoom(mac(() => figures));
-		expect(await room.short()).toBe(
-			"this Mac's memory can't be read (no figure for swapouts)",
-		);
+		const sources = mac(() => figures);
+		sources.history.save([{ at: 1_000_000 - SWAPPING_MS / 2, swapouts: 0 }]);
+		expect(await macRoundRoom(sources).short()).toBeUndefined();
 	});
 
 	it("reads the figures from sysctl's and vm_stat's answers", () => {
@@ -303,49 +180,6 @@ describe("whether a Mac has memory for a round", () => {
 				"Pageouts: 9.\nSwapouts:                     1234.\n",
 			),
 		).toEqual({ availablePercent: 41, pressureLevel: 2, swapouts: 1234 });
-	});
-
-	it("starts the wait again once a reading gives a verdict", async () => {
-		let broken = true;
-		const sources = mac(() => (broken ? new Error("gone") : roomy));
-		sources.history.save([{ at: 1_000_000 - SWAPPING_MS, swapouts: 1000 }]);
-		const room = macRoundRoom(sources);
-		await room.short();
-		sources.advance(UNJUDGED_WAIT_MS - MAC_READING_SERVES_MS);
-		// The first baseline is too old by now to date a window, so the
-		// verdict needs one a minute before this reading.
-		sources.history.save([
-			{ at: sources.clock() - SWAPPING_MS, swapouts: roomy.swapouts },
-		]);
-		broken = false;
-		expect(await room.short()).toBeUndefined();
-		broken = true;
-		sources.advance(MAC_READING_SERVES_MS);
-		expect(await room.short()).toContain("can't be read");
-	});
-});
-
-// A second round beside a first reads the free memory the first's
-// reading does, so the two never judge on different figures.
-describe("how much of a Mac's memory is free", () => {
-	it("is kern.memorystatus_level from the reading its room judges", async () => {
-		const room = macRoundRoom(mac(() => ({ ...roomy, availablePercent: 72 })));
-
-		expect(await room.freePercent()).toBe(72);
-	});
-
-	it("is none when the level went unread", async () => {
-		const room = macRoundRoom(
-			mac(() => ({ ...roomy, availablePercent: Number.NaN })),
-		);
-
-		expect(await room.freePercent()).toBeUndefined();
-	});
-
-	it("is none when the Mac can't be read at all", async () => {
-		const room = macRoundRoom(mac(() => new Error("sysctl is gone")));
-
-		expect(await room.freePercent()).toBeUndefined();
 	});
 });
 

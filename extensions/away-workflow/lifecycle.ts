@@ -61,6 +61,7 @@ export function isAwaySnapshot(value: unknown): value is AwaySnapshot {
 	if (!("held" in value) || !Array.isArray(value.held)) return false;
 	if (!("decided" in value) || !Array.isArray(value.decided)) return false;
 	if ("since" in value && typeof value.since !== "string") return false;
+	if ("heldEver" in value && typeof value.heldEver !== "number") return false;
 	if ("goal" in value && typeof value.goal !== "string") return false;
 	if ("hereFrom" in value && typeof value.hereFrom !== "string") {
 		return false;

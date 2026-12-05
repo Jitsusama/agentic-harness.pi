@@ -69,15 +69,33 @@ export interface MemoryStore {
 	invalidate(id: number): Promise<void>;
 	/**
 	 * Marks facts as held on this machine, each with why, answering the
-	 * ids newly marked. A fact marked before keeps its first reason. The
+	 * ids newly marked. A fact marked before keeps its first reason, and
+	 * an id the store has no fact for is not marked. The
 	 * mark stays until the fact is invalidated or its scope concluded,
-	 * whatever its text is amended to.
+	 * whatever its text is amended to. Each newly marked is owed to the
+	 * record of holds until {@link recorded} says it was written there.
 	 */
 	hold(
 		holds: readonly { readonly id: number; readonly reason: string }[],
 	): Promise<number[]>;
-	/** The active facts in exactly this scope that are held, by id, lowest first. */
-	held(scope: Scope): Promise<number[]>;
+	/**
+	 * The holds of facts in exactly this scope that the record of holds
+	 * hasn't taken, each with its reason, by id, lowest first: whatever
+	 * became of the fact since, its scope dropped too, and whichever
+	 * session marked it.
+	 */
+	owed(
+		scope: Scope,
+	): Promise<{ readonly id: number; readonly reason: string }[]>;
+	/** Says the record of holds took the holds of these facts, so none is owed. */
+	recorded(ids: readonly number[]): Promise<void>;
+	/**
+	 * Which of these facts are marked held, by id, lowest first,
+	 * whatever became of each since: one invalidated or archived, or
+	 * dropped with its scope, keeps its mark, so a look that read it
+	 * while it was active still finds it held.
+	 */
+	marked(ids: readonly number[]): Promise<number[]>;
 	/**
 	 * Archive or drop every fact in a scope, for when the scope's
 	 * owner (a quest, say) concludes or retires. Returns the count

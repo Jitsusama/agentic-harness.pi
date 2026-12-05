@@ -33,7 +33,11 @@ import { clearTreeProviders } from "../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../lib/core/work/sweep.ts";
 import { IDLE_TAKES_PER_SWEEP } from "../../lib/core/work/sweep-idle.ts";
 import { cutTreeDir } from "../../lib/internal/work-records.ts";
-import { exitCodeOf, sweepOutside } from "../../scripts/pi-sweep.ts";
+import {
+	exitCodeOf,
+	harnessFromHere,
+	sweepOutside,
+} from "../../scripts/pi-sweep.ts";
 
 const SPENT = "/src/repo/.worktrees/spent";
 
@@ -1210,6 +1214,67 @@ it("fails before sweeping when another realm's quests are a link to nothing", as
 	expect(String(logLines()[0]?.failed), "the line it logged").toContain(
 		`the quests aren't at ${store}`,
 	);
+});
+
+/** What the hook for an install at /harness passed on to node's resolver. */
+function resolvedFrom(specifier: string, parentURL: string | undefined) {
+	const asks: { asked: string; context: Record<string, unknown> }[] = [];
+	harnessFromHere("/harness")(
+		specifier,
+		{ parentURL, conditions: ["node"] },
+		(asked: string, context?: Record<string, unknown>) => {
+			asks.push({ asked, context: context ?? {} });
+		},
+	);
+	expect(asks, "node is asked once").toHaveLength(1);
+	return asks[0];
+}
+
+it("resolves this package, named from outside its install, as the install, keeping the rest of the context", () => {
+	const module = "file:///packages/world/sweep-providers.ts";
+	for (const specifier of [
+		"agentic-harness.pi",
+		"agentic-harness.pi/core/exec",
+	]) {
+		expect(resolvedFrom(specifier, module), specifier).toEqual({
+			asked: specifier,
+			context: {
+				parentURL: "file:///harness/package.json",
+				conditions: ["node"],
+			},
+		});
+	}
+	// No parent given: not the install's own, so bound as well.
+	expect(
+		resolvedFrom("agentic-harness.pi/core/work", undefined)?.context.parentURL,
+	).toBe("file:///harness/package.json");
+});
+
+it("leaves the install's own imports, and every other package, to node", () => {
+	const own = "file:///harness/extensions/work-integration/sweep.ts";
+	expect(
+		resolvedFrom("agentic-harness.pi/core/exec", own)?.context.parentURL,
+		"the install naming itself",
+	).toBe(own);
+	// A folder beside the install whose name only starts as its does.
+	expect(
+		resolvedFrom(
+			"agentic-harness.pi/core/exec",
+			"file:///harness-copy/sweep-providers.ts",
+		)?.context.parentURL,
+		"a module in a folder beside the install",
+	).toBe("file:///harness/package.json");
+	const module = "file:///packages/world/sweep-providers.ts";
+	for (const specifier of [
+		"agentic-harness.pi-more",
+		"@scope/agentic-harness.pi",
+		"node:fs",
+		"./room-provider.ts",
+	]) {
+		expect(resolvedFrom(specifier, module)?.context.parentURL, specifier).toBe(
+			module,
+		);
+	}
 });
 
 it("says a stamp it couldn't write", async () => {

@@ -44,6 +44,7 @@ import {
 import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
+import { MACHINES_OWN } from "../../lib/internal/process/pid-namespace.ts";
 import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
 import {
 	foldersOfSessionsNobodyClosed,
@@ -589,12 +590,6 @@ async function standingIn(): Promise<string[]> {
 const PROCESSES_AT_ONCE = 64;
 
 /**
- * The link the kernel gives the machine's own process namespace, which
- * it numbers the same on every boot.
- */
-const HOST_PID_NAMESPACE = "pid:[4026531836]";
-
-/**
  * Whether this process sees the machine's own processes, rather than a
  * namespace's share of them as in a container or the fence.
  */
@@ -602,7 +597,7 @@ export async function seesEveryProcess(
 	link: (path: string) => Promise<string> = readlink,
 ): Promise<boolean> {
 	try {
-		return (await link("/proc/self/ns/pid")) === HOST_PID_NAMESPACE;
+		return (await link("/proc/self/ns/pid")) === MACHINES_OWN;
 	} catch {
 		// No /proc, as on macOS.
 		return false;

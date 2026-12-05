@@ -42,7 +42,15 @@ export function selfEndTarget(
 	>[],
 ): EndTarget {
 	const one = present.find((each) => each.session === self);
-	if (!one?.hosted) {
+	// One whose presence doesn't read here may be in a host, so it is not
+	// told it runs as a pi of its own (round 000014 on #2803, F1).
+	if (!one) {
+		return {
+			refused:
+				"this session's presence doesn't read here, so whether it runs in a pi host is not known and there is nothing to close; its window or its holder ends it, or it ends itself once its quest is concluded or retired",
+		};
+	}
+	if (!one.hosted) {
 		return {
 			refused:
 				"that is this session, and it runs as a pi of its own rather than in a pi host, so its window or its holder ends it, or it ends itself once its quest is concluded or retired",

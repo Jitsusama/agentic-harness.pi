@@ -1,16 +1,13 @@
 /**
- * What the review tool hands a round's wait of the place its ask took:
- * the place itself, whom it is owed to, and how the wait tells a late
+ * What the review tool hands a round's start of the place its ask took:
+ * the place itself, whom it is owed to, and how the start tells a late
  * promise and another round whose process ended (F113 of #2510's third
  * round: nothing reached this at the tool, so deleting it passed).
  */
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
-import {
-	placeAgain,
-	placeForWait,
-} from "../../../../extensions/review-integration/tools/ask-place.ts";
+import { placeForWait } from "../../../../extensions/review-integration/tools/ask-place.ts";
 import type {
 	FailedStart,
 	HeldPlace,
@@ -43,7 +40,7 @@ function hearing(): {
 	return { bus, heard };
 }
 
-describe("the place a round's wait is handed", () => {
+describe("the place a round's start is handed", () => {
 	it("is the place its ask took, owed to whom the ask named", () => {
 		const { bus } = hearing();
 
@@ -53,7 +50,7 @@ describe("the place a round's wait is handed", () => {
 		expect(place.owed).toEqual(owed);
 	});
 
-	it("tells the asker a promise gone by, answering its question", async () => {
+	it("tells the asker its start comes past its promise, answering its question", async () => {
 		const { bus, heard } = hearing();
 
 		await placeForWait(round, bus).onLate?.(owed);
@@ -62,7 +59,9 @@ describe("the place a round's wait is handed", () => {
 			expect.objectContaining({
 				asker: "CGFUHT",
 				question: "cd3d8017",
-				text: expect.stringContaining("on o/r#7 has not opened by"),
+				text: expect.stringMatching(
+					/on o\/r#7 starts now, past .*, the time it was promised by\.$/,
+				),
 			}),
 		]);
 	});
@@ -106,16 +105,5 @@ describe("the place a round's wait is handed", () => {
 		await placeForWait(round, bus).onEnded?.(ended);
 
 		expect(heard).toEqual([]);
-	});
-
-	it("keeps telling ended rounds on a wait after the first, but not a late promise", () => {
-		const { bus } = hearing();
-
-		const again = placeAgain(placeForWait(round, bus));
-
-		expect(again.onLate).toBeUndefined();
-		expect(again.onEnded).toBeDefined();
-		expect(again.held?.askedAt).toBe(held.askedAt);
-		expect(again.held?.id).not.toBe(held.id);
 	});
 });

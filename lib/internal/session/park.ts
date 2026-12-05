@@ -63,7 +63,6 @@ import {
 	lstatSync,
 	readdirSync,
 	readFileSync,
-	readlinkSync,
 	renameSync,
 	rmSync,
 	statSync,
@@ -74,6 +73,7 @@ import { readdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type Booted, machineBooted } from "../machine/booted.ts";
 import { stateDir } from "../paths.ts";
+import { pidNamespaceHere } from "../process/pid-namespace.ts";
 import { isRecord } from "../record.ts";
 import { writeWhole } from "../write-whole.ts";
 import { carriedEnvironment } from "./carried-environment.ts";
@@ -956,12 +956,7 @@ export interface Awake {
 
 /** This process's pid namespace, as Linux names it, or nothing where none is read, as on a Mac. */
 export function pidSpace(): string | undefined {
-	try {
-		return readlinkSync("/proc/self/ns/pid");
-	} catch {
-		// No /proc, as on a Mac: pids are the machine's own.
-		return undefined;
-	}
+	return pidNamespaceHere();
 }
 
 /**

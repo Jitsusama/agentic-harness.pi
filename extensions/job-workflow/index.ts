@@ -16,7 +16,8 @@
  * (recorded.ts), so a kill that writes nothing, as of a host systemd
  * gave up waiting on, leaves the next start a call to take up. A line
  * the person types during a run is said on the bus for calls that can
- * move, and pi's working line says what it waits on (typed-line.ts).
+ * move, pi's working line says what it waits on (typed-line.ts), and
+ * the model is told beside it to answer it first (answer-first.ts).
  */
 
 import type {
@@ -36,6 +37,11 @@ import { carriedOnIn } from "../../lib/internal/session/log-header.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { answerSteerWaiting, saySteered } from "../../lib/jobs/steer.ts";
 import { offerCarried } from "../../lib/jobs/take-up.ts";
+import {
+	ANSWER_FIRST_MESSAGE,
+	answerFirst,
+	answerFirstRecord,
+} from "./answer-first.ts";
 import { sessionIdOf } from "./carry.ts";
 import { showJobs } from "./command.ts";
 import {
@@ -340,6 +346,20 @@ function branchOf(ctx: ExtensionContext): readonly unknown[] | undefined {
 	}
 }
 
+/**
+ * Every entry the session's log holds, on whichever branch of its
+ * tree, or none when it can't say: a move in the tree starts no
+ * session, and the branch moved to keeps the lines typed on it.
+ */
+function entriesOf(ctx: ExtensionContext): readonly unknown[] {
+	try {
+		return ctx.sessionManager.getEntries();
+	} catch {
+		// No log to read: no line was typed into it.
+		return [];
+	}
+}
+
 /** Whether the session is between runs; one that can't say is taken as busy. */
 function idle(ctx: ExtensionContext): boolean {
 	try {
@@ -451,17 +471,20 @@ function showWaiting(line: TypedLine, ctx: ExtensionContext): void {
 /**
  * Let go the typed line pi read in a user message of `content`, or
  * every line once the run ends (no `content`), giving pi back its
- * working line when none waits any more.
+ * working line when none waits any more. Answers whether the message
+ * was a typed line in the words typed.
  */
 function lineRead(
 	line: TypedLine,
 	ctx: ExtensionContext,
 	content?: unknown,
-): void {
-	if (!line.waiting()) return;
+): boolean {
+	if (!line.waiting()) return false;
+	const typed =
+		content !== undefined && line.read(content, ctx.hasPendingMessages());
 	if (content === undefined) line.settled();
-	else line.read(content, ctx.hasPendingMessages());
 	showWaiting(line, ctx);
+	return typed;
 }
 
 /** Tell a waiting line whether pi holds messages queued to be read. */
@@ -494,6 +517,7 @@ export default function jobWorkflow(
 	let signals: EndWatch | undefined;
 	let crashes: (() => void) | undefined;
 	const line = typedLine();
+	const answer = answerFirst();
 	let answering: (() => void) | undefined;
 	let carriedWait: CarriedWait | undefined;
 	/** Stop waiting on a carried run, answering the wait there was. */
@@ -512,6 +536,7 @@ export default function jobWorkflow(
 		// Read before the session opens, since its jobs note again as they change.
 		const ended = RETURNS.has(event.reason) ? endedNoteOf(ctx) : undefined;
 		session = openSession(pi, ctx, event.reason);
+		answer.restore(entriesOf(ctx));
 		const history = [...userTexts(ctx)];
 		shown = shownReports(history);
 		// A session that comes back numbers on from what it reported, so a
@@ -682,8 +707,24 @@ export default function jobWorkflow(
 	pi.on("message_start", (event, ctx) => {
 		// Only a read of the line itself lets it go: the run's prompt, or a
 		// steer from elsewhere, may be read before it (typed-line.ts).
-		if (event.message.role === "user")
-			lineRead(line, ctx, event.message.content);
+		if (event.message.role !== "user") return;
+		if (!lineRead(line, ctx, event.message.content)) return;
+		// Words under the harness's header or in a peer's frame are no
+		// line of the person's, though they came through the editor.
+		if (!isPersonsOwnText(textOf(event.message) ?? "")) return;
+		// Recorded as pi reads the line, ahead of the request that carries
+		// it, so a session that comes back places the instruction again.
+		// Written before it is taken up, so a write that fails leaves a
+		// line the session and its log both hold nothing of.
+		const record = answerFirstRecord(event.message.timestamp);
+		pi.appendEntry(ANSWER_FIRST_MESSAGE, record);
+		answer.read(record);
+	});
+
+	// What each request sends: a typed line, then the word to answer it first.
+	pi.on("context", (event) => {
+		const messages = answer.beside(event.messages);
+		return messages ? { messages } : undefined;
 	});
 
 	pi.on("message_end", (event, ctx) => {

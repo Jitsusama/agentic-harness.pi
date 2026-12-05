@@ -12,7 +12,11 @@ One tool, `quest`, with action verbs. Every verb below is
 shipped and tested.
 
 - **Lifecycle**: `create`, `load`, `unload`, `show`, `list`,
-  `tree`, `expand`, `reopen`, `reclassify`.
+  `tree`, `expand`, `reopen`, `reclassify`. `reopen` returns a
+  concluded or retired quest to active: the loaded one, or with an
+  `id` another where it lies, the session staying on its own.
+  A reopen by id is one `undo` takes back, and its answer names
+  the priority the seal left, which it doesn't restore.
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is
@@ -429,6 +433,32 @@ shipped and tested.
   other is left to the fence's stage. `fence` is right only
   when the work needs none of optimus's own credentials and
   reads no stranger's text.
+- **A pi on a cloud room**: a room starts every session at
+  its own fence level and none strict: handed strict, it ends
+  the session as it begins, after its start answered as
+  started, or starts it at fence all the same. So a pi that
+  would start strict on one (a `cloud` need, or a machine a
+  provider named), declared so or undeclared under a strict
+  spawner, is refused here before its node is asked, naming
+  `fence: "fence"` and the two tests. One handed no fence
+  starts, and the answer says it runs at the room's fence
+  level. The room's launcher starts a session only for a
+  command whose first word, after `env` and its variables, is
+  `pi`, so a room's pi is told word for word, through no
+  shell, and one whose words a shell would read as more than
+  themselves is refused here. A command of the caller's own
+  starts as before, through `sh`. The room's node can't enter
+  its worker's home, and a room begins a session only under
+  its trees, so a pi's start names a folder there: one under
+  `/world/trees` the spawn named, or else a folder of the
+  lane's own, made first through `mycelium run` and named for
+  the quest and the start, for work in a repository too, whose
+  checkout the room may not hold. One that can't be made
+  leaves the start in `/world/trees`, said in the answer, and
+  the lane is told to make its own. Its quest is shared to the
+  room with `mycelium share --write`, so what the lane writes
+  of its record comes home; a mycelium that doesn't know the
+  word shares it to read alone, and the answer says so.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what

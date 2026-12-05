@@ -384,7 +384,8 @@ function tooMuch(why: string): Composed {
  * holds, by its words or as one of `known`'s values (the environment's
  * unless given), or that `store` has marked held before, leaves the
  * file with no notes, naming every such fact; each fact newly held is
- * marked in `store` and told to `held`. Notes that are more than a file
+ * marked in `store`, which owes its hold to the record of holds until
+ * a writer of that record takes it. Notes that are more than a file
  * may hold leave it saying only that. A file of this machine's name
  * that can't be read as its notes is written over: no other machine
  * writes it.
@@ -396,7 +397,6 @@ export async function shareNotes(opts: {
 	readonly machine: string;
 	readonly now?: () => Date;
 	readonly known?: readonly KnownSecret[];
-	readonly held?: (entry: HeldEntry) => void;
 }): Promise<Shared> {
 	const { store, quest, questDir, machine } = opts;
 	if (!existsSync(join(questDir, "README.md"))) return { kind: "no-record" };
@@ -421,16 +421,18 @@ export async function shareNotes(opts: {
 			const why = heldFact(fact, noToolListed, known);
 			if (why !== undefined) found.set(fact.id, why.reason);
 		}
-		const marked = await store.hold(
-			[...found].map(([id, reason]) => ({ id, reason })),
+		await store.hold([...found].map(([id, reason]) => ({ id, reason })));
+		// Held are the facts this look read that carry a mark, whatever
+		// became of them since, and what its own rule found: a fact
+		// invalidated after it was read, or dropped with its scope, was
+		// among neither, so its note, read before, was written with its
+		// secret until the next look wrote over it (the rounds on
+		// #2778, B, #2780, A, and #2784, A).
+		const read = facts.map((fact) => fact.id);
+		const marked = await store.marked(read);
+		const held = [...new Set([...marked, ...found.keys()])].sort(
+			(one, other) => one - other,
 		);
-		for (const id of marked) {
-			const reason = found.get(id);
-			if (reason !== undefined) {
-				opts.held?.({ quest, way: "leaving", reason, fact: id });
-			}
-		}
-		const held = await store.held(scope);
 		let made = composed(facts, held, [...new Set(found.values())]);
 		if (
 			there.kind === "notes" &&
@@ -462,11 +464,38 @@ export async function shareNotes(opts: {
 		try {
 			wrote = writeUnlessChanged(questDir, path, textSeen(there), text);
 		} catch (error) {
-			return {
-				kind: "unwritable",
-				why: whyUnwritten(error),
-				readOnly: READ_ONLY.has(codeOf(error)),
-			};
+			return unwritten(error);
+		}
+		// A mark changes no fact, so it is asked after by itself (the
+		// round on #2784, B). No store is asked between the marks read
+		// above and the write, so a later one shows only here.
+		const after = wrote ? await store.marked(read) : marked;
+		if (!sameIds(marked, after)) {
+			// A fact this look wrote a note of was marked meanwhile.
+			// Its note is taken back at once and not on the next look:
+			// a look out of tries has none, and left the note in the
+			// file until some later one (the round on #2786, A).
+			const late = [...new Set([...held, ...after])].sort(
+				(one, other) => one - other,
+			);
+			made = composed(facts, late, [...new Set(found.values())]);
+			const none = fileText(quest, machine, now, made, late);
+			try {
+				wrote = writeUnlessChanged(questDir, path, text, none);
+			} catch {
+				// The note is in the file, so the write is tried once
+				// more, at once and whichever try this is, before the
+				// look answers that it can't be written (the round on
+				// #2792, A). Once, since a write that throws has
+				// waited the file's lock out already; looking again
+				// for it would wait that out each time (the round on
+				// #2793, B and D).
+				try {
+					wrote = writeUnlessChanged(questDir, path, text, none);
+				} catch (error) {
+					return unwritten(error);
+				}
+			}
 		}
 		// Another session of the quest wrote meanwhile, or changed a fact
 		// between this look and its write: look again rather than leave
@@ -476,6 +505,15 @@ export async function shareNotes(opts: {
 		}
 	}
 	return { kind: "behind" };
+}
+
+/** What a look answers where its file couldn't be written. */
+function unwritten(error: unknown): Shared {
+	return {
+		kind: "unwritable",
+		why: whyUnwritten(error),
+		readOnly: READ_ONLY.has(codeOf(error)),
+	};
 }
 
 /** The file's text for what a look composed. */
