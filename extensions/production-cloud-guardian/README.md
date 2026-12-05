@@ -59,13 +59,21 @@ back ask first, and records the rest without stopping the work.
   judged so, a program's file too, before any is read with its
   words, so the words' readings take no file's place among the
   sixteen and none of its reading; and again from each of those
-  folders. Where those readings have spent the sum a file is
-  judged from, it is judged by the gate's first reading alone,
-  no variable followed, from a sum of its own, as it was before
-  words were read; and a program's file is counted grave where
-  reading and judging the shell files so would have left
-  nothing of one sum to look at it with. What a file does as it stands is kept whatever its
-  words make of it (see what a script is handed, below), so a
+  folders. Each file is judged by the gate's first readings
+  besides, no variable followed, from a sum of its own, as it
+  was before words were read: what that finds stands whatever
+  the sum those readings spend finds. A file only that first
+  reading made once more as bash has a `$'...'` runs takes no
+  place from those: all is judged once more with such files,
+  followed after the files the first reading runs and before
+  any other's, and read and judged from the sum such readings
+  have, and what that finds is added. One sum is reckoned too, spent by
+  reading the files and judging each so, and one by doing both
+  as bash has a `$'...'`: a file either runs out on is named
+  unread and asked about by its words too, whatever was found
+  in it, and a program's file is counted grave where the first
+  leaves nothing to look at one with. What a file does as it
+  stands is kept whatever its words make of it (see what a script is handed, below), so a
   plain `./kc.sh get pods` is recorded as the change the file
   makes with none of its words; and where a run's words weren't
   filled in, past a limit, a million characters or the reading the

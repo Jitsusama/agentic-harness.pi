@@ -6,6 +6,7 @@
 
 import {
 	callReadings,
+	mainReadings,
 	programName,
 	type ReadBudget,
 	type ShellCommand,
@@ -194,6 +195,16 @@ export function stepsAsMain(
 	return stepsIn(shellAsMain(command, budget));
 }
 
+/**
+ * The steps of `command` in each reading main made of it
+ * ({@link mainReadings}), paid for from `budget`: its own first, and
+ * where that meets a dollar-quoted string the same once more as bash
+ * has one.
+ */
+export function stepsOfMain(command: string, budget?: ReadBudget): Steps {
+	return mainReadings(command, budget).map(stepsIn);
+}
+
 /** The steps among the commands one reading found. */
 function stepsIn(reading: readonly ShellCommand[]): Step[] {
 	return reading.flatMap((one): Step[] => {
@@ -314,20 +325,25 @@ export interface Place {
 /**
  * A run as main found it: its path as main wrote it, and its folder.
  * It is `beside` main's where the reading that found it is one main
- * didn't make.
+ * didn't make, and found `asBash` where only main's reading as bash
+ * has a dollar-quoted string found it: main read such a file after
+ * all the rest, from that reading's sum.
  */
 export interface FirstRun {
 	readonly run: ScriptRun;
 	readonly as: number;
 	readonly from: Place;
 	readonly beside: boolean;
+	readonly asBash: boolean;
 }
 
 /**
  * The script files a text runs from `folder` as the gate found them
  * before it read a file with its words, which is how main found
  * them ({@link foundAsMain}): those of `asMain`, the text's steps as
- * main read it ({@link stepsAsMain}). What each reading of `steps`
+ * main read it ({@link stepsAsMain}), and then those of `asBash`,
+ * main's readings of it as bash has a dollar-quoted string
+ * ({@link stepsOfMain}). What each reading of `steps`
  * runs, which finds what main's didn't, a `trap`'s script or one a
  * default runs, and loses a folder where main's kept it, is found
  * the same way after those and marked `beside`, so that it takes no
@@ -339,9 +355,13 @@ export function placedAtFirst(
 	steps: Steps,
 	folder: Place,
 	spellings: Spellings,
+	asBash: Steps = [],
 ): FirstRun[] {
 	const seen = new Set<number>();
 	const found = foundAsMain(asMain, folder, spellings, seen, false);
+	for (const reading of asBash)
+		for (const one of foundAsMain(reading, folder, spellings, seen, false))
+			found.push({ ...one, asBash: true });
 	for (const reading of steps)
 		for (const one of foundAsMain(reading, folder, spellings, seen, true))
 			found.push(one);
@@ -386,7 +406,7 @@ function foundAsMain(
 			if (found.length === MOST_PLACED) return found;
 			const path = under(place.at, step.run.path);
 			const run = { ...step.run, path, folder: place.at };
-			found.push({ run, as, from: place, beside });
+			found.push({ run, as, from: place, beside, asBash: false });
 		}
 	}
 	return found;

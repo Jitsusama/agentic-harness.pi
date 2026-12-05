@@ -20,6 +20,7 @@ const BARE = [
 /** What a program's script is said as, by what ran it and what it names. */
 const said = (by: string, names: string, path: string) =>
 	`script by ${by} naming ${names} in ${path} (a program's script, whose calls can't be read)`;
+const ASKED = said("bash", "gcloud", "deploy.sh");
 
 /** Script files by the path a command names them with. */
 const FILES: Record<string, string> = {
@@ -596,14 +597,14 @@ describe("the limits on the script files read for one command", () => {
 	});
 
 	it.each([
-		[40, "before its scripts are looked for"],
-		[250, "before it is judged"],
+		[40, "before its scripts are looked for", [ASKED]],
+		[250, "before it is judged", [DELETE, ASKED]], // from a sum of its own
 	])(
 		"asks about a shell script too long to read as a program's: %i characters, spent %s",
-		(reading) => {
+		(reading, _, grave) => {
 			const found = judgeWithScripts("bash deploy.sh", PROD, read, reading);
 
-			expect(found?.grave).toEqual([said("bash", "gcloud", "deploy.sh")]);
+			expect(found?.grave).toEqual(grave);
 		},
 	);
 

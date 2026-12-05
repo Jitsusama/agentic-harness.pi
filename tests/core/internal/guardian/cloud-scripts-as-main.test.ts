@@ -510,7 +510,12 @@ describe("what following a text again costs", () => {
 
 		expect(asItStands(thrice)?.grave ?? []).toEqual([]);
 		expect(asked).not.toContain("g3/long-del.sh");
-		expect(asItStands(twice)?.grave).toEqual([DELETE]);
+		// Main's sum is reckoned with the reading of what it never read,
+		// so the file found is named as one that sum ran out on besides.
+		expect(asItStands(twice)?.grave).toEqual([
+			DELETE,
+			"script by bash naming kubectl in g3/long-del.sh (a program's script, whose calls can't be read)",
+		]);
 	});
 
 	it("follows what the other reading runs from another folder for what it cost to read, from a like sum", () => {

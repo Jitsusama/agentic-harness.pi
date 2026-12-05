@@ -38,7 +38,7 @@
  * library rather than a cloud program.
  */
 
-import { cutShort } from "./cloud-read-budget.ts";
+import { cutShort, paidAsBash, paidEach } from "./cloud-read-budget.ts";
 import { MOST_CALL_CHARS, programFindings } from "./cloud-script-programs.ts";
 import {
 	type Fills,
@@ -59,7 +59,7 @@ import {
 	Spellings,
 	type Steps,
 	stepsApart,
-	stepsAsMain,
+	stepsOfMain,
 } from "./cloud-script-steps.ts";
 import { handed } from "./cloud-script-words.ts";
 import {
@@ -140,6 +140,8 @@ interface ScriptsStanding {
 	readonly names: Map<string, Set<string>>;
 	/** Paths main's reading named and didn't look for, past a limit. */
 	readonly unread: string[];
+	/** The paths only main's reading as bash led to, read after the rest. */
+	readonly asBash: Set<string>;
 }
 
 /**
@@ -153,7 +155,9 @@ interface ScriptsStanding {
  * otherwise is the same file fetched once and followed from its own
  * folder too, as main read it anew, {@link MOST_ELSEWHERE} times at
  * most, which is more than main read files again. What main's
- * reading found is followed through first, and what is `beside` it
+ * reading found is followed through first, what only its reading
+ * as bash has a dollar-quoted string led to after that, paid for
+ * from that reading's sum as main paid, and what is `beside` it
  * only then, with all it leads to, among the paths and followings
  * left: nothing of it is looked for ahead of a path main looked
  * for. A file that can't be fetched, or whose path is longer than
@@ -166,7 +170,7 @@ interface ScriptsStanding {
 function scriptsStanding(
 	runs: FirstRun[],
 	read: ReadScript,
-	runsOf: (text: string, from: Place) => FirstRun[],
+	runsOf: (text: string, from: Place, asBash: boolean) => FirstRun[],
 ): ScriptsStanding {
 	const found: ScriptsStanding = {
 		paths: [],
@@ -175,22 +179,24 @@ function scriptsStanding(
 		texts: new Map(),
 		names: new Map(),
 		unread: [],
+		asBash: new Set(),
 	};
-	// What is beside main's, by how deep it was found.
-	const aside: FirstRun[][] = [];
+	// What waits its turn, by how deep it was found: what only main's
+	// reading as bash found, and then what is beside main's.
+	const waits: [FirstRun[][], FirstRun[][]] = [[], []];
+	const turnOf = (one: FirstRun) => (one.beside ? 2 : one.asBash ? 1 : 0);
 	// Each path looked for, as main wrote it.
 	const tried = new Set<number>();
 	let elsewhere = 0;
-	const followed = (starts: FirstRun[][], beside: boolean): void => {
+	const followed = (starts: FirstRun[][], turn: 0 | 1 | 2): void => {
 		let level: FirstRun[] = [];
 		for (let depth = 1; depth <= DEEPEST; depth += 1) {
 			const next: FirstRun[] = [];
 			for (const one of level.concat(starts[depth] ?? [])) {
 				const { run, as, from } = one;
-				if (one.beside && !beside) {
-					const later = aside[depth] ?? [];
-					aside[depth] = later;
-					later.push(one);
+				const later = waits[turnOf(one) - 1];
+				if (later !== undefined && turnOf(one) > turn) {
+					later[depth] = [...(later[depth] ?? []), one];
 					continue;
 				}
 				if (tried.has(as)) continue;
@@ -214,11 +220,15 @@ function scriptsStanding(
 				found.texts.set(run.path, held);
 				if (held === undefined) continue;
 				if (!found.paths.includes(run.path)) found.paths.push(run.path);
-				const within = readsAsShell(run, held)
-					? withinBudget(() => runsOf(held, from))
+				if (turn === 1) found.asBash.add(run.path);
+				const shell = readsAsShell(run, held);
+				const within = shell
+					? withinBudget(() => runsOf(held, from, turn === 1))
 					: undefined;
 				// Kept by its path each way it is read, however often it is followed.
 				if (within === undefined) {
+					// One main's sum ran out on while it was read, main named unread.
+					if (shell) leftUnread(found.unread, run.path);
 					found.programs.set(run.path, { run, text: held });
 					continue;
 				}
@@ -236,8 +246,9 @@ function scriptsStanding(
 			if (!other && !tried.has(as) && found.texts.get(run.path) === undefined)
 				leftUnread(found.unread, run.path);
 	};
-	followed([[], runs], false);
-	followed(aside, true);
+	followed([[], runs], 0);
+	followed(waits[0], 1);
+	followed(waits[1], 2);
 	return found;
 }
 
@@ -440,30 +451,6 @@ function readsAsShell(run: ScriptRun, text: string): boolean {
 }
 
 /**
- * What `reads` makes of a text, kept, and paid for from `sum` each
- * time it is asked for as it was the first: main read a file again,
- * and paid again, for each path it came to it by, so what is followed
- * for nothing is no more than main paid to follow.
- */
-function paidEach<Read>(
-	sum: ReadBudget,
-	reads: (text: string) => Read,
-): (text: string) => Read {
-	const known = new Map<string, { read: Read; cost: number }>();
-	return (text) => {
-		const held = known.get(text);
-		if (held !== undefined) {
-			spend(sum, held.cost);
-			return held.read;
-		}
-		const before = sum.left;
-		const read = reads(text);
-		known.set(text, { read, cost: before - sum.left });
-		return read;
-	};
-}
-
-/**
  * What a command does to production, the script files it runs
  * included: the gate's judgement of the command and of each shell
  * script it runs, every one a text of its own with the projects any
@@ -490,12 +477,12 @@ function paidEach<Read>(
  * program's, and so too is one a reading as bash of which was cut
  * short. Null as the gate's is.
  *
- * All of that is judged with the files found by the readings made
- * as ever alone, so that no file a reading as bash finds takes a
- * place, a sum or a turn from them. Where such a reading runs a
- * file by steps none of those takes, all of it is judged once more
- * from sums of its own with those readings' steps too, and what
- * that finds is added.
+ * All of that is judged as ever first, following no file that only
+ * a reading as bash runs, so that none takes a place, a sum or a
+ * turn from the files the readings made as ever find. Where such a
+ * reading runs a file by steps none of those takes, all of it is
+ * judged once more from sums of its own with those files too, read
+ * in main's order, and what that finds is added.
  */
 export function judgeWithScripts(
 	command: string,
@@ -593,7 +580,8 @@ function judgedThrough(
 			if (run !== one) spend(placing, wordsLength(run.args));
 			return run;
 		});
-	// Texts a reading as bash of which was cut short while judged.
+	// Texts nobody read whole: a reading as bash of one was cut short
+	// while it was judged, or main's sum ran out on it.
 	const cutIn = new Set<string>();
 	const judge = (text: string, beside: readonly string[]) => {
 		const cut = cutShort(budget);
@@ -607,11 +595,33 @@ function judgedThrough(
 	// with its words: what those readings spend takes nothing from it.
 	// The command's own steps are read as the command is, unpaid.
 	const typed = stepsFor(command);
-	// Main's reading of each text is paid for from a sum of its own,
-	// as much as main had: what the readings main didn't make spend,
-	// or are too spent to find, takes no file from what main found.
-	const asMain = { left: reading };
-	const mainSteps = paidEach(asMain, (text) => stepsAsMain(text, asMain));
+	// Main's readings of each text, its own and that as bash, are
+	// paid for from a sum of their own, as much as main had: what the
+	// readings main didn't make spend, or are too spent to find,
+	// takes no file from what main found.
+	const asMain: ReadBudget = { left: reading };
+	const mainSteps = paidEach(asMain, (text) => stepsOfMain(text, asMain));
+	// A file only main's reading as bash led to is read from that
+	// reading's sum, as main read it.
+	const asMainAsBash = paidAsBash(asMain);
+	const mainStepsAsBash = paidEach(asMainAsBash, (text) =>
+		stepsOfMain(text, asMainAsBash),
+	);
+	// Judged as ever, no file only that reading runs is read, which
+	// would take a place from those the readings as ever find: all
+	// is judged once more with them, read in main's order.
+	const placedOf = (
+		[own = [], ...asBashToo]: Steps,
+		beside: Steps,
+		from: Place,
+	) => {
+		more ||= asBashToo.some(
+			(one) =>
+				one.some((step) => "run" in step) &&
+				JSON.stringify(one) !== JSON.stringify(own),
+		);
+		return placedAtFirst(own, beside, from, spellings, asBash ? asBashToo : []);
+	};
 	// The other readings' steps are followed from a like sum.
 	const aside = { left: reading };
 	const besideSteps = paidEach(aside, (text) => {
@@ -620,18 +630,12 @@ function judgedThrough(
 		spend(aside, before - budget.left);
 		return known;
 	});
-	const firstRuns = placedAtFirst(
-		stepsAsMain(command),
-		typed,
-		spellings.start,
-		spellings,
-	);
-	const first = scriptsStanding(firstRuns, read, (text, from) =>
-		placedAtFirst(
-			mainSteps(text),
+	const firstRuns = placedOf(stepsOfMain(command), typed, spellings.start);
+	const first = scriptsStanding(firstRuns, read, (text, from, asBashToo) =>
+		placedOf(
+			(asBashToo ? mainStepsAsBash : mainSteps)(text),
 			withinBudget(() => besideSteps(text)) ?? [],
 			from,
-			spellings,
 		),
 	);
 	const besideFirst = namedProjects(
@@ -640,38 +644,55 @@ function judgedThrough(
 		),
 		judgement.projects,
 	);
-	// Main judged each by its own readings alone. Where the sum the
-	// other readings spend runs out on one, it is judged so, from a
-	// sum as large that pays for nothing else: main's had paid for
-	// reading the files too, so it had no more than this.
-	const mains = { left: reading };
-	const asMainJudged = (text: string) =>
+	// Main judged each by its own readings alone. Each is judged so
+	// here, from a sum as large that pays for nothing else: main's
+	// had paid for reading the files too, so it had no more than this.
+	const mains: ReadBudget = { left: reading };
+	const mainsAsBash = paidAsBash(mains);
+	const asMainJudged = (text: string, paid: ReadBudget) =>
 		withinBudget(() =>
 			judgeProductionCloud(
 				text,
-				{ ...judgement, budget: mains, asMain: true },
+				{ ...judgement, budget: paid, asMain: true },
 				besideFirst,
 			),
 		);
-	// Main looked at each program's file with what reading and judging
-	// the shell files had left of its one sum. Where one waits, each
-	// shell file is judged so first, to know what that left.
-	const owed = first.programs.size > 0;
+	// Main's one sum paid for reading the files and then for judging
+	// each. What it had left is what reading them as main and judging
+	// them so leave: no more than main had, so a file main's sum ran
+	// out on is named unread and judged by its words too, as main
+	// named it, whatever another sum finds in it.
+	const mainsLeft = () => asMain.left - (reading - mains.left);
+	// Its readings as bash had one sum likewise: what those of the
+	// files' steps left, less what those of the judging spend. A
+	// file read so past it was cut short on main.
+	const mainsLeftAsBash = () =>
+		asMainAsBash.left - (reading - mainsAsBash.left);
 	const stood = new Map<string, ProductionFindings | null>();
-	for (const { text } of first.shell.values()) {
-		const mainsOwn = owed ? asMainJudged(text) : undefined;
-		const judged =
-			judge(text, besideFirst) ?? (owed ? mainsOwn : asMainJudged(text));
+	// What main found in each as it stands, which stands whatever a
+	// sum spent on more than main read finds there.
+	const mainsFound = new Map<string, ProductionFindings>();
+	for (const [path, { text }] of first.shell) {
+		const paid = mainsAsBash.left;
+		// One only main's reading as bash led to, from that reading's sum.
+		const mainsOwn = asMainJudged(
+			text,
+			first.asBash.has(path) ? mainsAsBash : mains,
+		);
+		if (mainsOwn) mainsFound.set(text, mainsOwn);
+		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
+		if (mainsLeft() < 0 || cut) cutIn.add(text);
+		const judged = judge(text, besideFirst) ?? mainsOwn;
 		if (judged !== undefined) stood.set(text, judged);
 	}
-	// A program's file among them is judged here too, and what is
-	// found in it stands whatever is read after.
-	const mainsLeft = { left: asMain.left - (reading - mains.left) };
+	// A program's file among them is judged here too, with what that
+	// left, and what is found in it stands whatever is read after.
+	const left = { left: mainsLeft() };
 	const early = new Map<string, ProductionFindings[]>();
 	for (const { run, text } of first.programs.values())
 		early.set(
 			run.path,
-			programFindings(run, text, besideFirst, judgement, mainsLeft),
+			programFindings(run, text, besideFirst, judgement, left),
 		);
 	const ownRuns = withinBudget(() => placed(typed, "", placing));
 	// The steps asked about are those `runsOf` placed, read already.
@@ -735,6 +756,8 @@ function judgedThrough(
 		if (made !== null) found(run, made);
 	}
 	for (const [path, { run, text }] of scripts.stands) {
+		const mainsOwn = mainsFound.get(text);
+		if (mainsOwn !== undefined) found(run, mainsOwn);
 		const now = judged(text);
 		// Past the budget it stands as it was first judged, where it was,
 		// without the projects only a file's words name.
