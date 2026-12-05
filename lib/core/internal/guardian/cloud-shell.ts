@@ -11,12 +11,34 @@
  * quoted word, heredoc and here-string on a line that pipes into a shell,
  * as `cat <<EOF | bash` does. A quoted word or a heredoc fed to anything
  * else is data: a commit message or a file that mentions `gcloud` runs
- * nothing.
+ * nothing. Bash takes a `$'...'` whole for its text and a `$"..."`
+ * without its `$`, so a command that holds one is read once more with
+ * each as bash has it.
  *
  * It is a reader for one judgement, not a shell: where it can't tell,
  * it finds more commands rather than fewer, since a command it finds and
  * shouldn't only asks.
  */
+
+import {
+	type ReadBudget,
+	readAsBash,
+	spend,
+	sumAsBash,
+} from "./cloud-read-budget.ts";
+import {
+	backtickEnd,
+	closing,
+	dollarQuote,
+	parameterEnd,
+} from "./cloud-shell-ends.ts";
+
+export {
+	type ReadBudget,
+	ReadBudgetSpent,
+	spend,
+	withinBudget,
+} from "./cloud-read-budget.ts";
 
 /** One word of a command, as the shell would hand it over. */
 export interface ShellWord {
@@ -55,41 +77,9 @@ const RUNNERS = new Set([
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
 
-/**
- * How much reading a caller allows, where the words read are a
- * stranger's. A script within a script is read again a level deeper,
- * so words chosen to nest cost far more than their length: each script
- * read spends its length here, and each command that hands a script on
- * its words. A reader given a budget stops with `ReadBudgetSpent`
- * once it is spent; one given none reads on, as a session's guard does.
- */
-export interface ReadBudget {
-	left: number;
-}
-
-/** A reader's budget ran out before its script was read whole. */
-export class ReadBudgetSpent extends Error {}
-
-/** What `reads` finds, or nothing where its budget ran out first. */
-export function withinBudget<Found>(reads: () => Found): Found | undefined {
-	try {
-		return reads();
-	} catch (error) {
-		if (error instanceof ReadBudgetSpent) return undefined;
-		throw error;
-	}
-}
-
 /** How many characters `words` hold, with a space after each. */
 export function lengthOf(words: readonly ShellWord[]): number {
 	return words.reduce((sum, word) => sum + word.text.length + 1, 0);
-}
-
-/** Takes `cost` from a budget, where there is one, and stops past it. */
-export function spend(budget: ReadBudget | undefined, cost: number): void {
-	if (budget === undefined) return;
-	budget.left -= cost;
-	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
 }
 
 /**
@@ -171,6 +161,13 @@ interface Reading {
 	parted?: boolean;
 	/** Whether it reads as main did ({@link shellAsMain}). */
 	readonly asMain?: boolean;
+	/**
+	 * Whether a `$'...'` and a `$"..."` are read as bash has them,
+	 * not as a `$` before a quote.
+	 */
+	readonly asBash?: boolean;
+	/** Whether it met one of them, however deep. */
+	met?: boolean;
 }
 
 /**
@@ -182,12 +179,28 @@ interface Reading {
  * every such quote a character. Each reading stands alone: a folder
  * changed to or a variable set counts for the commands after it in
  * that reading and in no other. A call found and not run only asks.
+ *
+ * Bash takes a `$'...'` whole for its text and a `$"..."` without
+ * its `$`, and these read each as a `$` before a quote. So where one
+ * is met the whole is read once more as bash has it
+ * ({@link asBashToo}).
  */
 export function shellReadings(
 	script: string,
 	budget?: ReadBudget,
 ): ShellCommand[][] {
-	return readingsOf(script, budget).found;
+	const { found, asBash } = readingsOf(script, budget);
+	return [...found, ...asBash];
+}
+
+/** The readings a command's calls are judged from ({@link callReadings}). */
+export interface CallReadings {
+	/** Those made as ever ({@link shellReadings}'s, but for the last). */
+	readonly asEver: ShellCommand[][];
+	/** Main's, where one of those parted from it. */
+	readonly asMain?: ShellCommand[] | undefined;
+	/** Each made once more as bash has a dollar-quoted string, main's too. */
+	readonly asBash: ShellCommand[][];
 }
 
 /**
@@ -197,29 +210,85 @@ export function shellReadings(
  * read what stood past it as script, so a call it found there is
  * found still, beside what is read now. Its reading is paid as main
  * paid for it, from a sum of its own as large as `budget` came, so
- * the readings made now are paid no less for it.
+ * the readings made now are paid no less for it. Main reads a
+ * command that holds a dollar-quoted string once more as bash has
+ * it, and so is its reading here: where a reading parted from it,
+ * or with `always` wherever one was read as bash, and before the
+ * others so read.
  */
 export function callReadings(
 	script: string,
 	budget?: ReadBudget,
-): ShellCommand[][] {
-	const asMain = budget && { left: budget.left };
-	const { found, parted } = readingsOf(script, budget);
-	return parted ? [...found, shellAsMain(script, asMain)] : found;
+	always = false,
+): CallReadings {
+	const came = budget && { left: budget.left };
+	const { found, asBash, parted, partedAsBash } = readingsOf(script, budget);
+	const asMainToo = parted || partedAsBash || (always && asBash.length > 0);
+	if (!asMainToo) return { asEver: found, asBash };
+	// Where only the reading as bash parted, main's is the first, which
+	// met what that was made for.
+	const main: Reading = {
+		quotes: false,
+		torn: false,
+		asMain: true,
+		met: !parted,
+	};
+	const asMain = parted ? shellCommands(script, 0, came, main) : undefined;
+	const more = asBashToo(script, budget, main);
+	return { asEver: found, asMain, asBash: [...more, ...asBash] };
 }
 
-/** The readings of {@link shellReadings}, and whether one parted from main's. */
+/**
+ * The readings of {@link shellReadings}, and whether one made as ever
+ * `parted` from main's, or the one made as bash did from main's so
+ * read.
+ */
 function readingsOf(
 	script: string,
 	budget?: ReadBudget,
-): { found: ShellCommand[][]; parted: boolean } {
+): {
+	found: ShellCommand[][];
+	asBash: ShellCommand[][];
+	parted: boolean;
+	partedAsBash: boolean;
+} {
+	// Asked for before a reading spends, to be as large as they may be.
+	sumAsBash(budget);
 	const first: Reading = { quotes: true, torn: false };
 	const found = [shellCommands(script, 0, budget, first)];
-	if (!first.torn) return { found, parted: first.parted === true };
+	const more: Reading = { quotes: true, torn: false, asBash: true };
+	const asBash = asBashToo(script, budget, first, more);
+	const partedAsBash = more.parted === true;
+	const parted = first.parted === true;
+	if (!first.torn) return { found, asBash, parted, partedAsBash };
 	const second: Reading = { quotes: false, torn: false };
 	found.push(shellCommands(script, 0, budget, second));
 	// A quote kept one from ending at its first `}`.
-	return { found, parted: true };
+	return { found, asBash, parted: true, partedAsBash };
+}
+
+/**
+ * `script` read once more where `reading` met a `$'...'` or a
+ * `$"..."`, as bash has it: a `$'...'` ended past an apostrophe a
+ * backslash stands before and taken for its text, a `$"..."` without
+ * its `$`, a `$$` whole, and a backslash inside double quotes kept
+ * where bash keeps it. It is read as `reading` was in all else, or as
+ * `more` says. The reading before stands as it was, so this only
+ * adds. It is paid for from the sum every reading as bash under
+ * `budget` is ({@link sumAsBash}), and left out and counted where
+ * that runs out ({@link readAsBash}).
+ */
+function asBashToo(
+	script: string,
+	budget: ReadBudget | undefined,
+	reading: Reading,
+	more: Reading = { ...reading, asBash: true, met: false },
+): ShellCommand[][] {
+	if (!reading.met) return [];
+	const found = readAsBash(budget, (sum) =>
+		shellCommands(script, 0, sum, more),
+	);
+	return found ? [found] : [];
 }
 
 /**
@@ -236,6 +305,21 @@ export function shellAsMain(
 ): ShellCommand[] {
 	const reading: Reading = { quotes: false, torn: false, asMain: true };
 	return shellCommands(script, 0, budget, reading);
+}
+
+/**
+ * The readings main makes of `script`: its own ({@link shellAsMain})
+ * and, where that meets a dollar-quoted string, the same once more
+ * as bash has one, paid for and counted as {@link asBashToo} says.
+ */
+export function mainReadings(
+	script: string,
+	budget?: ReadBudget,
+): ShellCommand[][] {
+	sumAsBash(budget);
+	const main: Reading = { quotes: false, torn: false, asMain: true };
+	const first = shellCommands(script, 0, budget, main);
+	return [first, ...asBashToo(script, budget, main)];
 }
 
 /** Every simple command one `reading` of `script` finds, in order. */
@@ -375,6 +459,10 @@ class Reader {
 			else if (c === '"') this.doubleQuoted();
 			else if (c === "$" && next === "(") this.substitution(this.at + 1);
 			else if (c === "$" && next === "{") this.parameter();
+			else if (c === "$" && next === "$" && this.reading.asBash)
+				this.add("$$", 2);
+			else if (c === "$" && (next === "'" || next === '"'))
+				this.dollarQuoted(next);
 			else if (c === "`") this.backticks();
 			else if (c === "(" && !this.inWord) this.subshell();
 			else if (c === "#" && !this.inWord) this.comment();
@@ -477,15 +565,31 @@ class Reader {
 		this.at = stop + 1;
 	}
 
+	/**
+	 * A `$'...'`, which bash takes whole for its text, or a `$"..."`,
+	 * which it takes without its `$`: read so in a reading made for
+	 * it, and as a `$` before a quote in any other.
+	 */
+	private dollarQuoted(quote: string): void {
+		this.reading.met = true;
+		if (!this.reading.asBash) this.add("$", 1);
+		else if (quote === '"') this.at += 1;
+		else {
+			const { end, text } = dollarQuote(this.script, this.at + 1);
+			this.quoted = true;
+			this.add(text, end + 1 - this.at);
+		}
+	}
+
 	private doubleQuoted(): void {
 		const s = this.script;
 		let i = this.at + 1;
 		while (i < s.length && s[i] !== '"') {
 			if (s[i] === "\\" && i + 1 < s.length) {
-				this.text += s[i + 1];
+				this.text += this.backslashed(s[i + 1] ?? "");
 				i += 2;
 			} else if (s[i] === "$" && s[i + 1] === "(") {
-				const end = closing(s, i + 1);
+				const end = closing(s, i + 1, this.reading.asBash);
 				this.inner(s.slice(i + 2, end));
 				this.text += "$(…)";
 				i = end + 1;
@@ -503,8 +607,18 @@ class Reader {
 		this.at = i + 1;
 	}
 
+	/**
+	 * What a backslash before `next` leaves inside double quotes: `next`
+	 * alone, or as bash has it, which keeps the backslash before all but
+	 * these.
+	 */
+	private backslashed(next: string): string {
+		if (!this.reading.asBash || '$`"\\'.includes(next)) return next;
+		return `\\${next}`;
+	}
+
 	private substitution(open: number): void {
-		const end = closing(this.script, open);
+		const end = closing(this.script, open, this.reading.asBash);
 		this.inner(this.script.slice(open + 1, end));
 		this.add("$(…)", end + 1 - this.at);
 	}
@@ -533,7 +647,7 @@ class Reader {
 		for (let i = 0; i < text.length; i++) {
 			if (text[i] === "\\") i += 1;
 			else if (text[i] === "$" && text[i + 1] === "(") {
-				const end = closing(text, i + 1);
+				const end = closing(text, i + 1, this.reading.asBash);
 				this.inner(text.slice(i + 2, end));
 				i = end;
 			} else if (text[i] === "`") {
@@ -551,7 +665,7 @@ class Reader {
 	}
 
 	private subshell(): void {
-		const end = closing(this.script, this.at);
+		const end = closing(this.script, this.at, this.reading.asBash);
 		this.endCommand(false);
 		this.inner(this.script.slice(this.at + 1, end));
 		this.at = end + 1;
@@ -652,70 +766,6 @@ class Reader {
 /** Whether a heredoc's command is a shell, which runs its body. */
 function feedsAShell(owner: readonly ShellWord[]): boolean {
 	return owner.some((w) => !w.quoted && SHELLS.has(programName(w.text)));
-}
-
-/**
- * Where the `)` that closes the `(` at `open` is, past nested pairs and
- * quotes; the script's end when none does.
- */
-function closing(s: string, open: number): number {
-	let deep = 0;
-	for (let i = open; i < s.length; i++) {
-		const c = s[i];
-		if (c === "\\") i += 1;
-		else if (c === "'") i = endOf(s, i, "'");
-		else if (c === '"') i = endOf(s, i, '"');
-		else if (c === "(") deep += 1;
-		else if (c === ")") {
-			deep -= 1;
-			if (deep === 0) return i;
-		}
-	}
-	return s.length;
-}
-
-/**
- * Where the `}` that closes the `${` at `open` is, past the ones
- * inside it, escapes and, where `quotes` are read, each quote that
- * closes: `'...'`, `"..."` and `$'...'`. A quote nothing closes is
- * a character, as an apostrophe is in a heredoc's body. The script's
- * end when no `}` closes it.
- */
-export function parameterEnd(s: string, open: number, quotes = true): number {
-	let deep = 0;
-	for (let i = open; i < s.length; i++) {
-		const c = s[i];
-		const ansi = c === "$" && s[i + 1] === "'";
-		if (c === "\\") i += 1;
-		else if (quotes && (ansi || c === "'" || c === '"')) {
-			const end = ansi ? endOf(s, i + 1, "'", true) : endOf(s, i, c);
-			if (end < s.length) i = end;
-		} else if (c === "$" && s[i + 1] === "{") deep += 1;
-		else if (c === "}") {
-			deep -= 1;
-			if (deep === 0) return i;
-		}
-	}
-	return s.length;
-}
-
-/** Where the backtick that closes the one at `open` is. */
-function backtickEnd(s: string, open: number): number {
-	return endOf(s, open, "`");
-}
-
-/** Where the `quote` that closes the one at `open` is, past escapes. */
-function endOf(
-	s: string,
-	open: number,
-	quote: string,
-	escapes = quote !== "'",
-): number {
-	for (let i = open + 1; i < s.length; i++) {
-		if (s[i] === "\\" && escapes) i += 1;
-		else if (s[i] === quote) return i;
-	}
-	return s.length;
 }
 
 /**

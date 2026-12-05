@@ -24,12 +24,8 @@
  * function's own words aren't read.
  */
 
-import {
-	heredocNamed,
-	parameterEnd,
-	type ReadBudget,
-	spend,
-} from "./cloud-shell.ts";
+import { heredocNamed, type ReadBudget, spend } from "./cloud-shell.ts";
+import { parameterEnd } from "./cloud-shell-ends.ts";
 
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;

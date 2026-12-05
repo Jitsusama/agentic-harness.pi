@@ -30,12 +30,14 @@ import {
 	isHttpieRead,
 	isWgetRead,
 } from "./cloud-http.ts";
+import { readAsBash } from "./cloud-read-budget.ts";
 import {
 	callReadings,
 	lengthOf,
 	positionals,
 	programName,
 	type ReadBudget,
+	type ShellCommand,
 	type ShellWord,
 	spend,
 } from "./cloud-shell.ts";
@@ -376,6 +378,8 @@ interface CloudCall {
 	readonly starts: boolean;
 	readonly piped: boolean;
 	readonly text: string;
+	/** Whether only a reading as bash found it. */
+	readonly asBash?: true;
 }
 
 /**
@@ -392,15 +396,48 @@ interface CloudCall {
  * that uses one set more than once is read once for each.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
-	// What a variable holds is held for one reading of the command.
-	return callReadings(command, budget).flatMap((reading) => {
-		const held: HeldCalls = new Map();
-		return reading.flatMap((found) =>
-			withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
-				(words) => callsAmong(words, found.piped, budget),
-			),
-		);
-	});
+	const { asEver, asMain, asBash } = callReadings(command, budget);
+	const ever = asMain === undefined ? asEver : [...asEver, asMain];
+	const calls = ever.flatMap((reading) => callsIn(reading, budget));
+	const more = readAsBash(budget, (sum) =>
+		asBash.map((reading) => callsIn(reading, sum)),
+	);
+	if (!more) return calls;
+	// Each as often as bash runs it in any one of them: one the
+	// readings as ever hold is said there, and only its further runs
+	// here.
+	const held = new Map<string, number>();
+	const hold = (key: string) => held.set(key, (held.get(key) ?? 0) + 1);
+	for (const call of calls) hold(JSON.stringify(call));
+	for (const reading of more) {
+		const left = new Map(held);
+		for (const call of reading) {
+			const key = JSON.stringify(call);
+			const still = left.get(key) ?? 0;
+			if (still > 0) left.set(key, still - 1);
+			else {
+				calls.push({ ...call, asBash: true });
+				hold(key);
+			}
+		}
+	}
+	return calls;
+}
+
+/**
+ * The cloud calls among one reading's commands, paid from `budget`.
+ * What a variable holds is held for one reading of the command.
+ */
+function callsIn(
+	reading: readonly ShellCommand[],
+	budget: ReadBudget | undefined,
+): CloudCall[] {
+	const held: HeldCalls = new Map();
+	return reading.flatMap((found) =>
+		withHeldPrograms(found.words, held, CLOUD_PROGRAMS, budget).flatMap(
+			(words) => callsAmong(words, found.piped, budget),
+		),
+	);
 }
 
 /** Each cloud program's call among one command's `words`. */
@@ -523,8 +560,16 @@ function isRead(call: CloudCall): boolean {
  * project or its keys. Where a tool can't say what a change holds, as
  * `terraform apply` or `pulumi up`, it counts, since either may delete
  * or grant; what a file or a login's own commands do isn't seen.
+ * One only a reading as bash found is read from those readings' sum,
+ * and counts where it runs out, since nobody read it.
  */
 function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
+	if (!call.asBash) return changesGravely(call, budget);
+	return readAsBash(budget, (sum) => changesGravely(call, sum)) ?? true;
+}
+
+/** Whether `call` is grave, read from `budget`. */
+function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
 	const verb = path[0] ?? "";
 	switch (call.program) {
