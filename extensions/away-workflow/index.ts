@@ -165,7 +165,7 @@ import {
 	heldWant,
 	stopNotice,
 } from "./reach.ts";
-import { takeBack } from "./take-back.ts";
+import { takeBackAsked, takeBackSubject } from "./take-back.ts";
 import { AWAY_COMMAND_DESCRIPTION, AWAY_TOOL } from "./tool-words.ts";
 import { wakersOf } from "./wakers.ts";
 
@@ -767,7 +767,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 				content: [{ type: "text" as const, text }],
 				details: { started },
 			});
-			if (params.withdraw !== undefined) return said(takeBack(params.withdraw));
+			const tookBack = takeBackAsked(params);
+			if (tookBack !== undefined) return said(tookBack);
 			if (params.back === true) return said(sayBack(ctx));
 			if (isTheVoid(ctx.cwd)) {
 				return said(publishAway(ctx, params.goal) ? VOID_AWAY : VOID_UNTOLD);
@@ -778,8 +779,9 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		},
 		renderCall(args, theme, context) {
 			const goal = typeof args.goal === "string" ? args.goal : undefined;
+			const subject = takeBackSubject(args.withdraw) ?? goal;
 			return renderToolCall(
-				{ tool: "away", subject: goal },
+				{ tool: "away", subject },
 				theme,
 				asText(context?.lastComponent),
 			);

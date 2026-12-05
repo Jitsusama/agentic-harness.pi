@@ -33,6 +33,7 @@ import {
 	isAway,
 	resetAway,
 	setProgressSource,
+	snapshot,
 	stoppingFromOutside,
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
@@ -194,17 +195,14 @@ function activate({
 	const goAway = async (goal?: string) => {
 		await tool?.execute("t1", goal ? { goal } : {}, undefined, undefined, ctx);
 	};
-	/** The model taking back a call it no longer wants held. */
-	const withdraw = async (id: number): Promise<string> => {
-		const answer = await tool?.execute(
-			"t3",
-			{ withdraw: id },
-			undefined,
-			undefined,
-			ctx,
-		);
+	/** The model calling the away tool, and what it is told. */
+	const call = async (params: Record<string, unknown>): Promise<string> => {
+		const answer = await tool?.execute("t3", params, undefined, undefined, ctx);
 		return answer?.content[0]?.text ?? "";
 	};
+	/** The model taking back a call it no longer wants held. */
+	const withdraw = async (id: number): Promise<string> =>
+		call({ withdraw: id });
 	/** The model passing on that the person says they are back. */
 	const sayBack = async (): Promise<string> => {
 		const answer = await tool?.execute(
@@ -263,6 +261,7 @@ function activate({
 		goAway,
 		sayBack,
 		withdraw,
+		call,
 		command,
 		runEnds,
 		wants,
@@ -583,16 +582,64 @@ describe("saying what it wants of the person", () => {
 		const none = await pi.withdraw(1);
 		const last = await pi.withdraw(2);
 
-		expect(first).toMatch(
-			/^Took back #1 \(Production Cloud Change\): it waits on the user no longer/,
+		expect(first).toBe(
+			"Took back #1 (Production Cloud Change): it waits on the user no longer, and the call was not made. They are still told of it when they are back.",
 		);
 		expect(none).toBe("⊘ No held call goes by #1. Held: #2 (Open PR #2).");
 		expect(last).toMatch(/^Took back #2/);
+		expect(await pi.withdraw(2)).toBe(
+			"⊘ No held call goes by #2. Nothing is held.",
+		);
 		expect(saidOf(pi.wants).slice(2)).toEqual([
 			["approval", "Holds a call for you: Open PR #2"],
 			["approval", null],
 		]);
 		expect(isAway(), "taking a call back ends no absence").toBe(true);
+	});
+
+	// Raised once an absence, the notice was never raised again for a
+	// call held after the last one was taken back and its notice withdrawn.
+	it("raises the desktop notice again for a call held after the last was taken back", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		hold({ guard: "pr", title: "Open PR #1" });
+		await pi.withdraw(1);
+
+		hold({ guard: "pr", title: "Open PR #2" });
+
+		expect(desktop, "one raised for each").toHaveLength(2);
+		expect(desktop[1]?.title).toMatch(/ holds a call for you$/);
+	});
+
+	// A model that fills every field sends a 0 or a null beside its goal,
+	// and means the goal; a number beside a goal could mean either.
+	it("takes back nothing for a withdraw that names no call, and refuses one beside a goal", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		const went = await pi.call({ goal: "finish the plan", withdraw: 0 });
+		hold({ guard: "pr", title: "Open PR #1" });
+		const beside = await pi.call({ goal: "something else", withdraw: 1 });
+		const nothing = await pi.call({ withdraw: null });
+
+		expect(went).toMatch(/finish the plan/);
+		expect(isAway(), "a withdraw of 0 is no take-back").toBe(true);
+		expect(beside).toMatch(
+			/^⊘ withdraw takes back one held call and does nothing else/,
+		);
+		expect(nothing).not.toMatch(/Took back|No held call/);
+		expect(snapshot().held, "nothing was taken back").toHaveLength(1);
+	});
+
+	it("tells a room's session that takes a call back to say so to its orchestrator", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		await room.goAway();
+		hold({ guard: "cloud", title: "Production Cloud Change" });
+
+		expect(await room.withdraw(1)).toMatch(/orchestrator/);
 	});
 
 	it("says the calls held, latest last, until the person is back", async () => {

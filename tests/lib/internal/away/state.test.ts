@@ -79,6 +79,52 @@ describe("an absence", () => {
 		expect(hold({ guard: "slack", title: "Third" }).id).toBe(3);
 	});
 
+	// Numbered by those standing, the next hold took the number just
+	// taken back, and a take-back said twice removed a call still wanted.
+	it("never gives a taken-back number to another call, through a restart too", () => {
+		goAway();
+		hold({ guard: "slack", title: "Send" });
+		takeBackHeld(1);
+		const saved = snapshot();
+		resetAway();
+		restore(saved);
+
+		const next = hold({ guard: "slack", title: "Other" });
+
+		expect(next.id).toBe(2);
+		expect(takeBackHeld(1), "the old number names nothing").toBeUndefined();
+		expect(snapshot().held).toEqual([next]);
+	});
+
+	it("holds again, under a new number, a call taken back and made again", () => {
+		goAway();
+		hold({ guard: "slack", title: "Send", body: "hi" });
+		takeBackHeld(1);
+
+		expect(hold({ guard: "slack", title: "Send", body: "hi" }).id).toBe(2);
+		expect(snapshot().held).toHaveLength(1);
+	});
+
+	// A gate held the call for the person's eyes: taking it back must
+	// not take it out of what they are told on their return.
+	it("keeps a taken-back call among what was decided without the person", () => {
+		goAway();
+		hold({ guard: "cloud", title: "Production Cloud Change" });
+		takeBackHeld(1, new Date("2026-12-04T23:50:00Z"));
+
+		expect(comeBack()).toMatchObject({
+			held: [],
+			decided: [
+				{
+					question: "Held call #1, Production Cloud Change (cloud)",
+					answer: "taken back as no longer wanted; it was not made",
+					by: "model",
+					at: "2026-12-04T23:50:00.000Z",
+				},
+			],
+		});
+	});
+
 	it("holds the same call once", () => {
 		goAway();
 		const first = hold({ guard: "slack", title: "Send", body: "hi" });

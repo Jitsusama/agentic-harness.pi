@@ -59,6 +59,9 @@ export function heldNotice(
 	memory: ReachMemory,
 ): Notice | undefined {
 	inAbsence(memory, since);
+	// None held now, as when the last was taken back: its notice is
+	// withdrawn, so the next call held raises one again.
+	if (held === 0) memory.heldSaid = false;
 	if (held === 0 || memory.heldSaid) return undefined;
 	memory.heldSaid = true;
 	return {
