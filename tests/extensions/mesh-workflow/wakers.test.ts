@@ -80,6 +80,26 @@ describe("what of a peer's own on the mesh will wake it", () => {
 		expect(meshWakers(own, NOW)).toEqual(["a question [1] awaiting B"]);
 	});
 
+	// Resting on it would wait for an answer already given: a lane on a
+	// room is answered through its relay, by the question's id.
+	it("names no question its peer answered by naming its id", () => {
+		const own = {
+			...NOBODY,
+			messages: [
+				message({ id: "1-A-1-0000abcd", from: "A" }),
+				message({
+					id: "2-B-1-0000abce",
+					from: "B",
+					to: ["@C"],
+					intent: "fyi",
+					text: "on 0000abcd: yes",
+				}),
+			],
+		};
+
+		expect(meshWakers(own, NOW)).toEqual([]);
+	});
+
 	it("names a Needs You item it filed, not another session's", () => {
 		const own = {
 			...NOBODY,
