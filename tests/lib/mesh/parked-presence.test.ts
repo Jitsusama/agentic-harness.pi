@@ -78,6 +78,7 @@ describe("a presence its host speaks for", () => {
 			state: "parked",
 			wake: WAKE,
 			at: AT.toISOString(),
+			changed: AT.toISOString(),
 		});
 		const marked = () => true;
 		const left = await census([crashed], nobody, undefined, marked, unheld);
@@ -93,6 +94,25 @@ describe("a presence its host speaks for", () => {
 			unheld,
 		);
 		expect(standing.present.map((one) => one.session)).toEqual(["c-crashed"]);
+	});
+
+	// A node tells a lane that moved between two looks by `changed`:
+	// a run that ended with its pi must not read as one still going.
+	it("says the run ended when it rests a child mid-run, and leaves an idle child's own time", () => {
+		const began = "2026-11-28T01:50:00.000Z";
+		const { since: _since, step: _step, ...quiet } = crashed;
+		const idle: Presence = {
+			...quiet,
+			busy: false,
+			state: "listening",
+			changed: began,
+		};
+
+		const midRun = parkedPresence({ ...crashed, changed: began }, WAKE, AT);
+		const rested = parkedPresence(idle, WAKE, AT);
+
+		expect(midRun?.changed).toBe(AT.toISOString());
+		expect(rested).toMatchObject({ state: "parked", changed: began });
 	});
 
 	it("wakes on a question sent to it once rested, where its end left it deaf", () => {

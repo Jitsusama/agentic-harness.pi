@@ -48,6 +48,7 @@ import {
 	section,
 	tick,
 } from "./verbs/document.ts";
+import { asksNode, loadFar, showFar } from "./verbs/far.ts";
 import {
 	create,
 	focus,
@@ -147,7 +148,7 @@ export async function handle(
 		async () => {
 			const unready = await ready(state, params, signal);
 			if (unready) return refuse(unready);
-			return turns.runExclusive(
+			const here = await turns.runExclusive(
 				async () => {
 					const actedOn = targetsOf(state, params);
 					const result = await dispatch(state, pi, ctx, params, signal);
@@ -157,6 +158,9 @@ export async function handle(
 				},
 				{ signal },
 			);
+			// After the shared turn: a node may take a minute and three
+			// quarters to answer, which must hold no other's quest calls.
+			return orOfNode(state, params, here, signal);
 		},
 		{ signal },
 	);
@@ -340,6 +344,29 @@ function idsNamed(id: string | undefined): string[] {
 		.split(",")
 		.map((one) => one.trim())
 		.filter((one) => one.length > 0);
+}
+
+/**
+ * What `here` came to, or, where it was refused for an id this
+ * machine's files hold nothing by and the machine has a node to ask,
+ * what the node's answer comes to (verbs/far.ts).
+ */
+async function orOfNode(
+	state: QuestState,
+	params: QuestToolParams,
+	here: QuestResult,
+	signal?: AbortSignal,
+): Promise<QuestResult> {
+	if (here.ok || !asksNode(state, params.id)) return here;
+	switch (params.action) {
+		case "load":
+			return loadFar(here, params.id);
+		case "show":
+		case "status":
+			return showFar(state, params, here, undefined, signal);
+		default:
+			return here;
+	}
 }
 
 async function dispatch(
