@@ -74,6 +74,9 @@ export function parkedPresence(
 	} = presence;
 	return {
 		...kept,
+		// A run its pi never ended ends here, so this is the stamp its
+		// own end would have written (Presence.changed).
+		...(presence.busy ? { changed: at.toISOString() } : {}),
 		busy: false,
 		state: "parked",
 		wake,
