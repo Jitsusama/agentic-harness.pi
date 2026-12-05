@@ -377,6 +377,127 @@ describe("what a text runs as main read it, found first", () => {
 	});
 });
 
+describe("a path main's reading left unread, past a limit", () => {
+	// The nineteenth round's council. Main named a file past the
+	// sixteen or the depth under the two places it looked for it; the
+	// readings since place a run in each folder it may be run from,
+	// and their eight names of one run left no room for main's.
+	const unreadOf = (command: string, files: Record<string, string>) =>
+		judgeWithScripts(command, PROD, (path) => files[path])?.unread;
+
+	it("is named as main named it where the other readings lost its folder", () => {
+		const files: Record<string, string> = {
+			"lost17.sh": `${lines(15, (at) => `bash s${at}.sh`)}cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash x.sh\n`,
+			"s0.sh": "kubectl --context acme-prod apply -f app.yaml\n",
+		};
+		for (let at = 1; at < 15; at += 1) files[`s${at}.sh`] = "echo hello\n";
+
+		expect(unreadOf("bash lost17.sh", files)?.slice(0, 2)).toEqual([
+			"ops/x.sh",
+			"x.sh",
+		]);
+	});
+
+	it("is named ahead of each place the other readings put the one before it, past the depth", () => {
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "cd a\ncd b\ncd c\nbash x.sh\nbash y.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([
+			"a/b/c/x.sh",
+			"x.sh",
+			"a/b/c/y.sh",
+			"y.sh",
+			"c/x.sh",
+			"b/c/x.sh",
+			"a/c/x.sh",
+			"a/b/x.sh",
+		]);
+	});
+
+	it("is named past the sixteen files a command runs itself", () => {
+		const files: Record<string, string> = {
+			"a/b/c/f1.sh": "kubectl --context acme-prod apply -f a.yaml\n",
+		};
+		for (let at = 2; at <= 18; at += 1) files[`a/b/c/f${at}.sh`] = "echo\n";
+		const command = `cd a; cd b; cd c; ${Array.from({ length: 18 }, (_, at) => `bash f${at + 1}.sh`).join("; ")}`;
+
+		expect(unreadOf(command, files)?.slice(0, 5)).toEqual([
+			"f16.sh",
+			"a/b/c/f17.sh",
+			"f17.sh",
+			"a/b/c/f18.sh",
+			"f18.sh",
+		]);
+	});
+
+	it("is named past the 1,024 paths a command looks for", () => {
+		const files: Record<string, string> = {
+			"many.sh": `${lines(1023, (at) => `bash n${at}.sh`)}cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash x.sh\n`,
+		};
+
+		expect(unreadOf(`${DELETE}; bash many.sh`, files)?.slice(0, 2)).toEqual([
+			"ops/x.sh",
+			"x.sh",
+		]);
+	});
+
+	it("is named ahead of what only the other readings of a file before it run", () => {
+		// A trap's eight files, which main never read, and then the
+		// one file main's reading of the next text runs past the depth.
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\nbash t4.sh\n",
+			"s4.sh": `trap '${lines(8, (at) => `bash z${at}.sh`)
+				.trim()
+				.replaceAll("\n", "; ")}' EXIT\n`,
+			"t4.sh": "bash y.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)?.[0]).toBe("y.sh");
+	});
+
+	it("names no file fetched before that is come to by one more path than it is followed by", () => {
+		const files: Record<string, string> = {
+			"hips18.sh": lines(18, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
+			"hip.sh": "./tip.sh\n",
+			"h17/tip.sh": `${DELETE}\n`,
+		};
+
+		expect(unreadOf("bash hips18.sh", files)).toEqual([]);
+	});
+
+	it("names no path past the depth that was looked for above and wasn't there", () => {
+		const files: Record<string, string> = {
+			"s1.sh": "bash gone.sh\nbash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "bash gone.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([]);
+	});
+
+	it("names no file read above that is run again past the depth by another path", () => {
+		// Main named `d/../s1.sh`, which is `s1.sh`, read first of all.
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "cd d\nbash ../s1.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([
+			"../s1.sh",
+			"d/s2.sh",
+		]);
+	});
+});
+
 describe("what following a text again costs", () => {
 	it("follows a text from another folder for what main paid to read it there, and no further", () => {
 		// Main asks about neither: it read a file again, and paid

@@ -137,6 +137,8 @@ interface ScriptsStanding {
 	readonly texts: Map<string, string | undefined>;
 	/** The paths each shell file names, by its own. */
 	readonly names: Map<string, Set<string>>;
+	/** Paths main's reading named and didn't look for, past a limit. */
+	readonly unread: string[];
 }
 
 /**
@@ -156,8 +158,9 @@ interface ScriptsStanding {
  * for. A file that can't be fetched, or whose path is longer than
  * one may be, spends none of the files read. Another program's
  * file, and a shell's too long to read within the budget, is kept
- * as a program's. What is past a limit is left to
- * {@link scriptsRead} to say.
+ * as a program's. A path main's reading named past a limit, whose
+ * file wasn't fetched, is kept as unread, as main kept it; what
+ * else is past one is left to {@link scriptsRead} to say.
  */
 function scriptsStanding(
 	runs: FirstRun[],
@@ -170,6 +173,7 @@ function scriptsStanding(
 		programs: new Map(),
 		texts: new Map(),
 		names: new Map(),
+		unread: [],
 	};
 	// What is beside main's, by how deep it was found.
 	const aside: FirstRun[][] = [];
@@ -188,15 +192,19 @@ function scriptsStanding(
 					later.push(one);
 					continue;
 				}
-				if (tried.has(as) || tried.size >= MOST_TRIED) continue;
+				if (tried.has(as)) continue;
 				// A file fetched before is followed from here too, and one
 				// not looked for yet is one more of the files read.
 				const known = found.texts.get(run.path);
 				const full =
-					known === undefined
+					tried.size >= MOST_TRIED ||
+					(known === undefined
 						? found.paths.length >= MOST_SCRIPTS
-						: elsewhere >= MOST_ELSEWHERE;
-				if (full) continue;
+						: elsewhere >= MOST_ELSEWHERE);
+				if (full) {
+					if (known === undefined) leftUnread(found.unread, run.path);
+					continue;
+				}
 				tried.add(as);
 				if (known !== undefined) elsewhere += 1;
 				const held =
@@ -222,6 +230,10 @@ function scriptsStanding(
 			}
 			level = next;
 		}
+		// What main's reading runs past the depth, main named unread.
+		for (const { run, as, beside: other } of level)
+			if (!other && !tried.has(as) && found.texts.get(run.path) === undefined)
+				leftUnread(found.unread, run.path);
 	};
 	followed([[], runs], false);
 	followed(aside, true);
@@ -283,7 +295,7 @@ function scriptsRead(
 ): ScriptsRead {
 	const found: ScriptsRead = {
 		paths: [...first.paths],
-		unread: [],
+		unread: [...first.unread],
 		shell: [],
 		programs: [],
 		stands: new Map(first.shell),

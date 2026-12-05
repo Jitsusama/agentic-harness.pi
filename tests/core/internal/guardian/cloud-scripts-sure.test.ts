@@ -14,15 +14,18 @@ import type { CloudJudgement } from "../../../../lib/core/internal/guardian/prod
 // was handed, and a word a shell reads again, a file that sets its
 // own words and a folder nothing reads each made them other words,
 // unsaid: a delete ran where main recorded a change and this found
-// none. A reading with words is now held to only where each word is
-// plain and neither text may change its words or its folder; where
-// one isn't, each file main's reading ran is found as main found it.
+// none. A reading with words was then held to only where each word
+// was plain and neither text might change its words or its folder;
+// where one wasn't, each file main's reading ran was found as main
+// found it.
 //
 // The nineteenth. No list of what makes words unsure was ever whole:
 // a file with no parameter of its own, a pipe into xargs, a folder
 // named by `~-`, each left out what main recorded. Each file main's
 // reading ran is now found as main found it whatever its words are,
-// and what the words make of it is found beside that.
+// and what the words make of it is found beside that. The tables
+// below stand as each round wrote them, and all hold by that one
+// rule now: none is told from another by any line of the reader.
 
 // A made-up production project, as the person's settings would name one.
 const PROD: CloudJudgement = {
@@ -344,6 +347,15 @@ describe("a reading with words that isn't followed", () => {
 		expect(found?.unread).toEqual([]);
 	});
 
+	it("finds as it stands a file only another's words name, which main never met", () => {
+		// Main records nothing: it filled in no word. The words this
+		// fills in are no surer here than a file's own are.
+		const found = judged("bash /w/run.sh bash ops/kc.sh get pods");
+
+		expect(found?.writes).toEqual([STANDS]);
+		expect(found?.grave).toEqual([]);
+	});
+
 	it("records as main does a file sourced and run by one path", () => {
 		const found = judged("bash both.sh get pods");
 
@@ -519,9 +531,12 @@ describe("a file run with words no list of doubts told as unsure", () => {
 describe("what a file runs, read from folders with long names", () => {
 	it("is read in no more time for the length of the folders", () => {
 		// Eight files of 51,000 runs each, read in one folder of 4,000
-		// characters and run in another: with both folders written out
+		// characters and run in another. With both folders written out
 		// for each run, as the eighteenth round kept them, two such
-		// files held a command five seconds, and main a quarter of one.
+		// files held a command five seconds. Nothing keeps a folder for
+		// each run now: main reads these in under a second and this in
+		// half as long again, on a busy machine, and the bound is many
+		// times that, for whatever next writes a folder out for each.
 		const files: Record<string, string> = {
 			"go.sh": `cd /${"j".repeat(4000)}\n${Array.from({ length: 8 }, (_, at) => `bash /srv/r${at}.sh\n`).join("")}`,
 		};
