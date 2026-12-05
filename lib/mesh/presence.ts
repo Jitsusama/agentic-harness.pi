@@ -94,6 +94,7 @@ import {
 	scopesOf,
 	treesFrom,
 } from "./scope.ts";
+import { type Sense, sensesIn } from "./sense.ts";
 import { isStepDetail, type StepDetail } from "./step.ts";
 import { type Stop, stopsFrom } from "./stop.ts";
 import { declaredSubjects, subjectsOf } from "./subjects.ts";
@@ -300,9 +301,11 @@ export interface Presence {
 	 * Every want standing, oldest first, each saying whether it is the
 	 * person's to answer: an orchestrated session's question is its
 	 * orchestrator's. `wants` stays the person's longest standing, as
-	 * every peer reads it. Missing while none stands.
+	 * every peer reads it. After them, what the cell wants word of from
+	 * outside (sense.ts), which the node's receptors read here and which
+	 * waits on nobody. Missing while none of either stands.
 	 */
-	readonly wanting?: readonly StandingWant[];
+	readonly wanting?: readonly (StandingWant | Sense)[];
 	/** The step a run is on, in full, while busy (see step.ts). */
 	readonly stepDetail?: StepDetail;
 	/** What its model calls took, today and last (see usage.ts). */
@@ -1263,16 +1266,20 @@ function isWords(value: unknown): value is readonly string[] {
 	);
 }
 
-/** The wants a presence lists, skipping any this version can't read. */
-function standingFrom(value: unknown): StandingWant[] {
+/**
+ * The wants a presence lists, then its senses, skipping any this
+ * version can't read.
+ */
+function standingFrom(value: unknown): (StandingWant | Sense)[] {
 	if (!Array.isArray(value)) return [];
-	return value.flatMap((one) => {
+	const wants = value.flatMap((one) => {
 		const want = wantFrom(one);
 		const forPerson = (one as { forPerson?: unknown } | null)?.forPerson;
 		return want && typeof forPerson === "boolean"
 			? [{ ...want, forPerson }]
 			: [];
 	});
+	return [...wants, ...sensesIn(value)];
 }
 
 function isQuestInfo(value: unknown): value is QuestInfo {

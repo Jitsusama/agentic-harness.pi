@@ -196,7 +196,8 @@ thing aside; what a program puts in the address is read as part of
 it, curl's `--get` data and a `name==value` word of httpie's or xh's,
 and such a write is refused where that is read from a file and what
 follows the address's path is read at all; what the body of such a
-call names is not read) or names
+call names is not read, so a write to one of Google's calls by its
+RPC name, which names all it changes there, is refused) or names
 the server it speaks to, which
 would be sent what it keeps of Joel's (`kubectl --server`, `docker
 --host`). A word after an option may be its value or the program's
@@ -225,8 +226,9 @@ holds for its host, or for any host. None is given a `Host` header,
 which a server may go by whatever host the address names, and none
 asks for another method than the one it sends, by a header, a name
 in the address or data put there, which Google's calls go by on a
-read. httpie's and xh's words after the address are read by their
-place: the program named `https` takes `Host:a@host.example` for an
+read. A word httpie or xh puts in the address is read for that as
+the address is, past a `;` or an `&` in it. httpie's and xh's words
+after the address are read by their place: the program named `https` takes `Host:a@host.example` for an
 address, and sends the same word after it as a header. curl reads no
 header from a file. An address holds no line's
 end, no tab and no space at an end, and for curl and wget a header's
@@ -234,12 +236,37 @@ value holds no line's end and a method is one plain word, since each
 is sent as written. The name wget signs in with holds none either,
 given by an option or before the host in its address, since wget
 writes it into its answer to a server that asks for a digest; its
-password is never sent as written. curl is given no list or range
+password is never sent as written. Nor does what httpie or xh signs
+in with, a bearer's token or a form's boundary, which httpie writes
+into a header as given. curl is given no list or range
 in an address (`{a,b}`, `[1-3]`), of which it makes addresses the command doesn't show,
 unless `--globoff` has it send the word as written, and sends no
 file with `-T` to an address with no name at its end, to which it
-may add the file's. kubectl's `-f`, helm's chart and `--repo`, and
-`gh api` are held to an https address of such a host wherever a
+may add the file's. No letter, digit or `-._~` of an address is
+written by its number (`prod%2Dproject`), which a server reads as
+the letter, so the letters of each name in it are the ones Joel
+reads; almost no address needs one, and one that does (a part that
+is a dot alone, a server that tells `%2E` from a dot, an address a
+server signed with `%7E` in it) can't be asked for. wget is given
+no escape of an escape (`%252D`), which it may read once before it
+sends. The production check reads the words of the command's call
+as a server does as well, so a production project is found right
+after an escape an address does need (`projects%2Fprod-project`).
+And whether a fetching program's call that names one is more than
+a read is told by this list's reading of its options as well as
+the production guard's, which reads `-4XDELETE` as no option,
+wget's first of two methods, and a value after an option it
+doesn't know as an option (`--output-dir -XGET`). Any method
+written that is no read is judged, a POST only where no other is;
+curl's upload is a PUT; and a body under curl's or wget's written
+GET is more than a read. httpie and xh send a POST where anything
+is sent, so a call of theirs to production writes its method. A
+project is read too as curl joins its data, in a body or in the
+address, an empty file's piece between two or not, and as a JSON
+body's `\u002d` and `\n` are read, each reading beside the one
+before it; a body in another dress (XML's `&#45;`, YAML's `\x2d`,
+base64) is not read. kubectl's
+`-f`, helm's chart and `--repo`, and `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm
 and gh follow a redirect wherever it leads and can't be told not to,

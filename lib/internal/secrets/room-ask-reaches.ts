@@ -162,7 +162,7 @@ function registryOf(word: string): string | undefined {
 }
 
 /** The words of a fetching program's call that are its addresses. */
-function addressesOf(listed: Reach, call: Call): readonly string[] {
+export function addressesOf(listed: Reach, call: Call): readonly string[] {
 	if (listed.fetches === "every") {
 		return [
 			...call.words,

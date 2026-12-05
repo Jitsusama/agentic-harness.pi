@@ -5,7 +5,37 @@
  * person's voice, and refers to them as "the user".
  */
 
-import type { Return } from "../../lib/internal/away/state.ts";
+import { titleSaid } from "../../lib/guardian/unanswered.ts";
+import { ROOM_TAKEN_BACK } from "../../lib/internal/away/room.ts";
+import type { HeldCall, Return } from "../../lib/internal/away/state.ts";
+
+/**
+ * What the model is told of a held call it asked to take back: that it
+ * waits on the person no longer, or, where none went by the number,
+ * which are still held.
+ */
+export function takenBackSaid(
+	id: number,
+	taken: HeldCall | undefined,
+	held: readonly HeldCall[],
+	room: boolean,
+): string {
+	if (!taken) {
+		const still =
+			held.length > 0
+				? `Held: ${held.map((one) => `#${one.id} (${titleSaid(one.title)})`).join(", ")}.`
+				: "Nothing is held.";
+		return `⊘ No held call goes by #${id}. ${still}`;
+	}
+	return [
+		`Took back #${taken.id} (${titleSaid(taken.title)}): it waits on the user no longer, and the call was not made. They are still told of it when they are back.`,
+		...(room ? [ROOM_TAKEN_BACK] : []),
+	].join(" ");
+}
+
+/** What the model is told when a take-back is asked beside something else. */
+export const TAKE_BACK_ALONE =
+	"⊘ withdraw takes back one held call and does nothing else: call away with withdraw alone, then again for the rest. Nothing was changed.";
 
 /** What the model is told when an absence starts. */
 export function awayNow(goal: string | undefined, already: boolean): string {

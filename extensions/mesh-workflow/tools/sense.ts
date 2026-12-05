@@ -1,0 +1,537 @@
+/**
+ * mesh_sense: a cell saying what it wants word of from outside the
+ * machine, dropping it, reading what the node's receptors sensed for
+ * it, and waiting for word without looking again and again.
+ *
+ * What it wants is said in its presence (lib/mesh/sense.ts), which the
+ * node reads; what was sensed is read from the node's tray
+ * (lib/mesh/sensed.ts). A receptor's word starts no turn by itself
+ * (HBZALA's ruling R6), so a cell that wants to be told asks to wait:
+ * the wait runs as a background job, and the record that changed is
+ * said as that job's own result.
+ *
+ * A wait first reads every record standing and says any the cell has
+ * not read as it now stands, so a change written between a want and
+ * its wait, or between two waits, is never lost. Only then does it ask
+ * the node to wait, past the highest number standing, which is right
+ * whatever became of the node's count: the count is one for every cell
+ * and a change always takes the next. What the cell has read is kept
+ * for each want by how its record stood (`markOf`), never as one
+ * number, since the cell's highest record goes when it lowers that
+ * want and the count begins again where a node lost what it held. A
+ * record that says nothing yet (a want taken, nothing told) ends no
+ * wait: it goes on under the same job until there is word or its time
+ * passes.
+ *
+ * A wait reads the tray's records and nothing of the session that
+ * began it, and names its cell by the address it had then, so it
+ * outlives a reload that replaces the session's peer. A move carries
+ * it as the time it ends at, its cell and what was read, and the
+ * process that takes the session up waits on from there. A park and a
+ * host's restart carry only a bash call today, so a wait keeps its
+ * session awake and is ended by a restart, as a watch of a change's
+ * checks is; the node wakes no parked cell yet (J181AW, 5 December).
+ */
+
+import { setTimeout as delay } from "node:timers/promises";
+import type { CarriedWork, Job, JobCarry } from "../../../lib/jobs/index.ts";
+import type { Taking } from "../../../lib/jobs/take-up.ts";
+import { isSenseId, type Sense, senseOf } from "../../../lib/mesh/sense.ts";
+import {
+	markOf,
+	READ_CHARS,
+	type Sensed,
+	saysSomething,
+	sensedText,
+	type Tray,
+	WAIT_CHARS,
+	WAIT_MOST_SECONDS,
+	wantOf,
+} from "../../../lib/mesh/sensed.ts";
+import { count } from "../../../lib/ui/count.ts";
+import { type Answer, answer, type Local } from "./local.ts";
+
+/** What mesh_sense is called with. */
+export interface SenseParams {
+	readonly action: "want" | "drop" | "read" | "wait";
+	/** For want: the unit and its terms. For drop: the same, in place of an id. */
+	readonly said?: string;
+	/** For drop: the sense's id. */
+	readonly id?: string;
+	/** For wait: how long to wait for word. */
+	readonly seconds?: number;
+}
+
+/** How each record the cell has read stood then, by its want's id. */
+type Seen = Record<string, string>;
+
+/** What one session's tool keeps between its calls. */
+export interface SenseState {
+	/** The wait under way, when one is. */
+	waiting?: Job;
+	/** End the wait under way now, said in the run that ends it. */
+	end?: () => void;
+	/** The records read so far, so a wait says only what is new. */
+	seen?: Seen;
+}
+
+/** What a wait runs through: the tray, the session's state and the clock. */
+export interface Waiting {
+	readonly tray: Tray;
+	readonly state: SenseState;
+	readonly now?: () => Date;
+	/** Let `ms` pass, or less once `signal` fires; a test passes none. */
+	readonly pause?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+/** What the tool acts through, beside the cell's own peer. */
+export interface Sensing extends Waiting {
+	/**
+	 * Hold a wait as a background job, named by `label` and carried by
+	 * `carry` when its session moves; nothing where no job host is loaded.
+	 */
+	readonly hold?: (label: string, carry: JobCarry) => Job | undefined;
+}
+
+/** The kind a carried wait is written down as. */
+export const SENSE_WAIT_WORK = "mesh-sense-wait";
+
+/** A wait as a move writes it down. */
+interface CarriedWait extends CarriedWork {
+	readonly kind: typeof SENSE_WAIT_WORK;
+	/** When it ends, in milliseconds since the epoch. */
+	readonly until: number;
+	/** The address of the cell that waits. */
+	readonly cell: string;
+	/** How each record it had read stood. */
+	readonly seen: Seen;
+}
+
+/** How long a wait lasts when the cell names no time. */
+const WAIT_SECONDS = 900;
+
+/**
+ * The most times one wait asks the tray again after records that said
+ * nothing, so a tray that keeps answering can't keep a job for good.
+ */
+const ASKS_MOST = 64;
+
+/** How long a wait leaves a node that stopped answering before it asks again. */
+const AWAY_MS = 60_000;
+
+/** The most times one wait asks again of a node that stopped answering. */
+const AWAY_MOST = 5;
+
+/** The most wants a carried wait's record of what was read may name. */
+const SEEN_MOST = 64;
+
+/** What a cell does while no tray answers on its machine. */
+const LOOK_YOURSELF =
+	"Until one does, no word of it will come: read what it names yourself, as review_see checks with watch does for a change's checks.";
+
+const refused = (text: string) => answer(`⊘ ${text}`);
+
+const clock = (waiting: Waiting) => (waiting.now ?? (() => new Date()))();
+
+/** Each sense held, for an answer that names them. */
+function held(senses: readonly Sense[]): string {
+	return senses.length > 0
+		? `This cell holds: ${senses.map((one) => `${one.id} (${one.said})`).join("; ")}.`
+		: "This cell wants word of nothing.";
+}
+
+/** The records among `records` the cell hasn't read as they now stand. */
+function unseen(state: SenseState, records: readonly Sensed[]): Sensed[] {
+	const seen = state.seen ?? {};
+	return records.filter((one) => seen[one.want] !== markOf(one));
+}
+
+/** Keep `records` as read; `whole` when they are every record standing. */
+function see(
+	state: SenseState,
+	records: readonly Sensed[],
+	whole: boolean,
+): void {
+	const seen: Seen = whole ? {} : { ...state.seen };
+	for (const one of records) seen[one.want] = markOf(one);
+	state.seen = seen;
+}
+
+/** What is said of lines of the tray this harness couldn't read. */
+function passedOver(passed: number): string {
+	return passed > 0
+		? ` ${count(passed, "line")} of the tray ${passed === 1 ? "wasn't" : "weren't"} readable by this harness and ${passed === 1 ? "was" : "were"} passed over; a newer node may say more than this version reads.`
+		: "";
+}
+
+/** Whether a wait of this session's is still under way. */
+function underWay(state: SenseState): Job | undefined {
+	return state.waiting !== undefined && !state.waiting.signal.aborted
+		? state.waiting
+		: undefined;
+}
+
+async function want(
+	at: Local,
+	params: SenseParams,
+	sensing: Sensing,
+	signal: AbortSignal | undefined,
+): Promise<Answer> {
+	if (params.said === undefined || params.said.trim() === "") {
+		return refused(
+			"Say what is wanted as a unit and its terms, such as changes/HOST/OWNER/NAME/NUMBER on=checks,state.",
+		);
+	}
+	const made = senseOf(params.said, clock(sensing), at.peer.senses);
+	if (typeof made === "string") return refused(`Not wanted: ${made}.`);
+	at.peer.sense(made);
+	const tray = await sensing.tray.read(undefined, signal);
+	const said = `Wanted as ${made.id}: ${made.said}.`;
+	if ("unanswered" in tray) {
+		// Whether anything senses for it is what the cell most needs said:
+		// told that word will come, it stops looking.
+		return answer(
+			tray.noTray
+				? `${said} It stands in this cell's presence, but nothing on this machine senses for it yet: ${tray.unanswered}. ${LOOK_YOURSELF}`
+				: `${said} It stands in this cell's presence, but the tray wasn't read: ${tray.unanswered}. So whether anything senses for it isn't known: read it with action read before leaving off looking yourself.`,
+			{ sense: made, tray: false },
+		);
+	}
+	return answer(
+		`${said} The node's receptor takes or refuses it within seconds, which action read shows. Action wait hands this session the word when it changes, so look at nothing meanwhile.`,
+		{ sense: made },
+	);
+}
+
+function drop(at: Local, params: SenseParams, sensing: Sensing): Answer {
+	const senses = at.peer.senses;
+	const line = params.said?.trim().split(/\s+/u).join(" ");
+	const named = senses.find(
+		(one) => one.id === params.id || (line !== undefined && one.said === line),
+	);
+	if (named === undefined) {
+		return refused(
+			`No sense of this cell goes by ${params.id ?? params.said ?? "nothing named"}. ${held(senses)}`,
+		);
+	}
+	at.peer.unsense(named.id);
+	const { state } = sensing;
+	if (state.seen) Reflect.deleteProperty(state.seen, named.id);
+	// The node says no last word of a want its cell lowered, so a wait
+	// left on nothing would run out its time and take a turn to say so.
+	// Ended now, its end is said in this run instead.
+	const ended = at.peer.senses.length === 0 && underWay(state);
+	if (ended) state.end?.();
+	return answer(
+		`Dropped ${named.id}: ${named.said}. ${held(at.peer.senses)}${ended ? ` The wait under way as ${ended.id} ends with it.` : ""}`,
+		{ dropped: named },
+	);
+}
+
+async function read(
+	at: Local,
+	sensing: Sensing,
+	signal: AbortSignal | undefined,
+): Promise<Answer> {
+	const senses = at.peer.senses;
+	if (senses.length === 0) return answer(sensedText(senses, [], READ_CHARS));
+	const tray = await sensing.tray.read(undefined, signal);
+	if ("unanswered" in tray) {
+		return answer(
+			`${sensedText(senses, [], READ_CHARS)}\n\nThe tray wasn't read: ${tray.unanswered}.${tray.noTray ? ` ${LOOK_YOURSELF}` : ""}`,
+			{ senses },
+		);
+	}
+	see(sensing.state, tray.records, true);
+	const passed = passedOver(tray.passed ?? 0);
+	return answer(
+		`${sensedText(senses, tray.records, READ_CHARS)}${passed ? `\n\n${passed.trim()}` : ""}`,
+		{ senses, records: tray.records },
+	);
+}
+
+/** A wait under way, which a move can stop without saying anything. */
+interface Armed {
+	readonly ended: () => boolean;
+	/** Stop it here, its job saying nothing: it has been handed on. */
+	readonly stop: () => void;
+}
+
+/** What a move carries of a wait ending at `until`, or nothing once it ended. */
+function carryOf(
+	until: number,
+	cell: string,
+	state: SenseState,
+	under: () => Armed | undefined,
+): JobCarry {
+	return {
+		what: () =>
+			under()?.ended()
+				? undefined
+				: ({
+						kind: SENSE_WAIT_WORK,
+						until,
+						cell,
+						seen: { ...state.seen },
+					} satisfies CarriedWait),
+		handed: () => under()?.stop(),
+	};
+}
+
+/** What a wait says as its job's result. */
+type Outcome = { summary: string; failed?: true };
+
+/** What a wait says when the tray gave no answer to read. */
+function unread(tray: {
+	readonly unanswered: string;
+	readonly noTray?: true;
+}): Outcome {
+	return {
+		summary: `The wait for word of what this cell wants ended unread: ${tray.unanswered}.${tray.noTray ? ` ${LOOK_YOURSELF}` : " Its senses still stand; read them with mesh_sense read."}`,
+		failed: true,
+	};
+}
+
+/** What a wait says of the records that have word, as outside data. */
+function wordOf(records: readonly Sensed[], passed: number): Outcome {
+	return {
+		summary: `Word of ${count(records.length, "sense")} this cell wanted:\n${sensedText(records.map(wantOf), records, WAIT_CHARS)}${passedOver(passed)}`,
+	};
+}
+
+/** What a wait says when its time passed with nothing to say. */
+function noWord(seconds: number, passed: number): Outcome {
+	return {
+		summary: `No word in ${seconds} seconds of what this cell wants. Its senses still stand: wait again with mesh_sense, or carry on.${passedOver(passed)}`,
+	};
+}
+
+/**
+ * Wait until `until` for word of what the cell wants, as the tray's
+ * records say it, asking again past each record that said nothing;
+ * nothing once `signal` fired.
+ */
+async function wordBy(
+	waiting: Waiting,
+	until: number,
+	signal: AbortSignal,
+): Promise<Outcome | undefined> {
+	const { tray, state } = waiting;
+	const pause =
+		waiting.pause ??
+		((ms, stop) =>
+			delay(ms, undefined, { signal: stop, ref: false }).catch(() => {
+				// Stopped by its signal, which the wait reads for itself next.
+			}));
+	const left = () => Math.ceil((until - clock(waiting).getTime()) / 1000);
+	const seconds = Math.max(1, left());
+	const standing = await tray.read(undefined, signal);
+	if (signal.aborted) return undefined;
+	if ("unanswered" in standing) return unread(standing);
+	let passed = standing.passed ?? 0;
+	const fresh = unseen(state, standing.records).filter(saysSomething);
+	see(state, standing.records, true);
+	if (fresh.length > 0) return wordOf(fresh, passed);
+	if (
+		standing.records.length > 0 &&
+		standing.records.every((one) => one.state !== "taken")
+	) {
+		// Refused or ended, a want is told nothing more.
+		return {
+			summary: `Nothing this cell wants word of can change any more, so nothing is waited on: drop each, and say anew what is still wanted.\n${sensedText(standing.records.map(wantOf), standing.records, WAIT_CHARS)}`,
+		};
+	}
+	let after = standing.last ?? 0;
+	let away = 0;
+	for (let asked = 0; asked < ASKS_MOST; asked++) {
+		const changed = await tray.wait(
+			Math.min(Math.max(1, left()), WAIT_MOST_SECONDS),
+			after,
+			signal,
+		);
+		if (signal.aborted) return undefined;
+		if ("unanswered" in changed) {
+			// A node restarting answers nothing for a moment; that is no
+			// reason to tell a cell its machine keeps no tray.
+			if (changed.noTray && away < AWAY_MOST && left() * 1000 > AWAY_MS) {
+				away++;
+				await pause(AWAY_MS, signal);
+				if (signal.aborted) return undefined;
+				continue;
+			}
+			return unread(changed);
+		}
+		passed += changed.passed ?? 0;
+		see(state, changed.records, false);
+		const word = changed.records.filter(saysSomething);
+		if (word.length > 0) return wordOf(word, passed);
+		// Nothing printed is the time passing, as the tray's command says.
+		if (changed.last === undefined) return noWord(seconds, passed);
+		if (changed.last <= after) {
+			return {
+				summary: `The wait ended on records the tray had already been asked past (${after}), so it can't be waited on as it stands. This cell's senses still stand; read them with mesh_sense read.`,
+				failed: true,
+			};
+		}
+		after = changed.last;
+		if (left() < 1) return noWord(seconds, passed);
+	}
+	return {
+		summary: `The tray answered ${ASKS_MOST} times with records that say nothing of what this cell wants, so the wait ended. Its senses still stand; read them with mesh_sense read.`,
+		failed: true,
+	};
+}
+
+/**
+ * Wait under `job` until `until`, saying what the wait came to as the
+ * job's result; nothing is said of a wait its job stopped, or one a
+ * move handed on.
+ */
+function arm(waiting: Waiting, job: Job, until: number): Armed {
+	let ended = false;
+	const handedOn = new AbortController();
+	const signal = AbortSignal.any([job.signal, handedOn.signal]);
+	const over = () => {
+		ended = true;
+		if (waiting.state.waiting === job) {
+			waiting.state.waiting = undefined;
+			waiting.state.end = undefined;
+		}
+	};
+	const armed: Armed = {
+		ended: () => ended,
+		stop: () => {
+			handedOn.abort();
+			over();
+		},
+	};
+	waiting.state.waiting = job;
+	waiting.state.end = () => {
+		armed.stop();
+		job.finish({ summary: "The wait ended: its cell lowered what it wanted." });
+	};
+	wordBy(waiting, until, signal)
+		.catch(
+			(error: unknown): Outcome => ({
+				summary: `The wait for word of what this cell wants ended unread: ${error instanceof Error ? error.message : String(error)}.`,
+				failed: true,
+			}),
+		)
+		.then((outcome) => {
+			const quiet = signal.aborted;
+			over();
+			if (!quiet && outcome) job.finish(outcome);
+		});
+	return armed;
+}
+
+function wait(at: Local, params: SenseParams, sensing: Sensing): Answer {
+	const senses = at.peer.senses;
+	if (senses.length === 0) {
+		return answer(
+			"This cell wants word of nothing from outside, so there is nothing to wait on. If it wanted something before this session started again, that didn't come with it: say it again with action want.",
+		);
+	}
+	const seconds = Math.floor(params.seconds ?? WAIT_SECONDS);
+	if (!(seconds >= 1 && seconds <= WAIT_MOST_SECONDS)) {
+		return refused(
+			`A wait lasts 1 to ${WAIT_MOST_SECONDS} seconds; wait again when one ends with no word.`,
+		);
+	}
+	const { state } = sensing;
+	const already = underWay(state);
+	if (already !== undefined) {
+		return answer(
+			`A wait is already under way as ${already.id}; its word arrives as a message of its own.`,
+			{ job: already.id },
+		);
+	}
+	const until = clock(sensing).getTime() + seconds * 1000;
+	let armed: Armed | undefined;
+	const job = sensing.hold?.(
+		`word of ${count(senses.length, "sense")}`,
+		carryOf(until, at.peer.signature, state, () => armed),
+	);
+	if (job === undefined) {
+		return answer(
+			"Nothing can hold a wait here, since no job host is loaded; read the tray again later with action read.",
+		);
+	}
+	armed = arm(sensing, job, until);
+	return answer(
+		`Waiting up to ${seconds} seconds for word of ${count(senses.length, "sense")}, as ${job.id}. It arrives as a message of its own the moment one changes, or when the time passes; carry on, and look at nothing meanwhile.`,
+		{ job: job.id },
+	);
+}
+
+/** What a carried wait says was read, each entry a want's id and a mark. */
+function seenIn(value: unknown): Seen {
+	if (typeof value !== "object" || value === null) return {};
+	const seen: Seen = {};
+	for (const [id, mark] of Object.entries(value).slice(0, SEEN_MOST)) {
+		if (isSenseId(id) && typeof mark === "string") seen[id] = mark;
+	}
+	return seen;
+}
+
+/** The cell a carried wait names as its own, or nothing when it names none. */
+export function carriedCell(work: CarriedWork): string | undefined {
+	return work.kind === SENSE_WAIT_WORK &&
+		typeof work.cell === "string" &&
+		work.cell !== ""
+		? work.cell
+		: undefined;
+}
+
+/**
+ * Wait on, here, for the word a move carried a wait for, under the job
+ * id it had and to the time it was to end, or the longest a wait may
+ * last from now where the time written is later, from what it had read;
+ * nothing when the work is not a wait this version can read.
+ */
+export function takeUpWait(
+	work: CarriedWork,
+	waiting: Waiting,
+): Taking | undefined {
+	const cell = carriedCell(work);
+	if (
+		cell === undefined ||
+		typeof work.until !== "number" ||
+		!Number.isFinite(work.until)
+	) {
+		return undefined;
+	}
+	const until = Math.min(
+		work.until,
+		clock(waiting).getTime() + WAIT_MOST_SECONDS * 1000,
+	);
+	// What the wait itself had read, not what this process last kept for
+	// whichever session it ran before.
+	waiting.state.seen = seenIn(work.seen);
+	let armed: Armed | undefined;
+	return {
+		carry: carryOf(until, cell, waiting.state, () => armed),
+		start: (job) => {
+			armed = arm(waiting, job, until);
+		},
+	};
+}
+
+/** What mesh_sense does with `params`, for the cell at `at`. */
+export async function sense(
+	at: Local,
+	params: SenseParams,
+	sensing: Sensing,
+	signal?: AbortSignal,
+): Promise<Answer> {
+	switch (params.action) {
+		case "want":
+			return want(at, params, sensing, signal);
+		case "drop":
+			return drop(at, params, sensing);
+		case "read":
+			return read(at, sensing, signal);
+		case "wait":
+			return wait(at, params, sensing);
+	}
+}

@@ -34,6 +34,12 @@ export const AWAY_TOOL = {
 					"What the user asked to have done while they are away, in their words, e.g. 'work through the remaining subquests'.",
 			}),
 		),
+		withdraw: Type.Optional(
+			Type.Number({
+				description:
+					"The number of a call held for the user (the 2 of 'Held as #2') that is no longer wanted: it stops waiting on them. Nothing else changes, and the call is not made.",
+			}),
+		),
 		back: Type.Optional(
 			Type.Boolean({
 				description:
