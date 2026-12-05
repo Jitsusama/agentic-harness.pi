@@ -5,6 +5,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -18,6 +19,7 @@ import {
 	type Wanted,
 	WRITE_FAILED_ENTRY,
 	WRITING,
+	type WriteWholeOptions,
 	wholeWrites,
 	writeWhole,
 	writeWholeBy,
@@ -35,6 +37,45 @@ afterEach(() => {
 });
 
 describe("writing a file whole", () => {
+	it.each([
+		[
+			"writeWhole",
+			(file: string, options: WriteWholeOptions) =>
+				writeWhole(file, "new", options),
+		],
+		[
+			"writeWholeBy",
+			(file: string, options: WriteWholeOptions) =>
+				writeWholeBy(file, (write) => write("new"), options),
+		],
+		[
+			"writeWholeOff",
+			(file: string, options: WriteWholeOptions) =>
+				writeWholeOff(file, "new", options),
+		],
+	])(
+		"%s holds a mode past the writer's umask only where asked",
+		async (_, write) => {
+			// A file another account reads must not be closed to it by the
+			// umask of whoever writes it, at any moment it is in place.
+			const [cut, held] = [join(dir, "cut.json"), join(dir, "held.json")];
+			const umask = process.umask(0o077);
+			try {
+				await write(cut, { mode: 0o644 });
+				await write(held, { mode: 0o644, pastUmask: true });
+			} finally {
+				process.umask(umask);
+			}
+
+			expect(
+				statSync(cut).mode & 0o777,
+				"the umask cuts a mode as it always has",
+			).toBe(0o600);
+			expect(statSync(held).mode & 0o777).toBe(0o644);
+			expect(readFileSync(held, "utf8")).toBe("new");
+		},
+	);
+
 	it.each([
 		["writeWhole", (file: string) => writeWhole(file, "new")],
 		[

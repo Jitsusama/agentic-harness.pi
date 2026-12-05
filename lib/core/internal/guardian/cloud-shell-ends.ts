@@ -161,11 +161,32 @@ export interface HeredocNaming {
 	readonly asWritten: boolean;
 }
 
-/** The heredoc `text` names at `at`, where it names one. */
+/**
+ * Where main named a heredoc: its name whole in one pair of quotes
+ * or in none, and no further.
+ */
+const HEREDOC_AS_MAIN = /<<(-?)[ \t]*(['"]?)([^\s'"<>;&|()]+)\2/y;
+
+/**
+ * The heredoc `text` names at `at`, where it names one; `asMain`, the
+ * one main took it to name, whose body it read once, as written.
+ */
 export function heredocNamed(
 	text: string,
 	at: number,
+	asMain = false,
 ): HeredocNaming | undefined {
+	if (asMain) {
+		HEREDOC_AS_MAIN.lastIndex = at;
+		const found = HEREDOC_AS_MAIN.exec(text);
+		if (found === null) return undefined;
+		return {
+			length: found[0].length,
+			name: found[3] ?? "",
+			stripTabs: found[1] === "-",
+			asWritten: true,
+		};
+	}
 	HEREDOC.lastIndex = at;
 	const found = HEREDOC.exec(text);
 	if (found === null) return undefined;

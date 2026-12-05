@@ -15,6 +15,7 @@ import {
 	CLASS_OF,
 	type Class,
 	type Job,
+	type Kind,
 	needsGibOf,
 	type Offload,
 	type Pressed,
@@ -29,6 +30,21 @@ import {
 	waitsWithRoom,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+
+/**
+ * The heavy runs a machine has in hand: how many run on it now, by
+ * kind, and how many are asked and not yet started. What it would start
+ * next says nothing of what it already carries, which a reader packing
+ * machines counts. A run sent whole to a builder elsewhere and a fetch
+ * another's walk answers carry nothing here, so neither is running,
+ * and a sent run still waiting its turn is no wait counted; one still
+ * planning has no turn to wait for yet, but it is asked, so it waits,
+ * as its job's `state` says.
+ */
+export interface InHand {
+	readonly running: Readonly<Partial<Record<Kind, number>>>;
+	readonly waiting: number;
+}
 
 /**
  * The whole queue, as queue.json holds it. mycelium's node reads `v`,
@@ -57,8 +73,11 @@ export interface QueueRecord {
 		 */
 		readonly uplink?: Reading["uplink"];
 	};
-	/** How many more VMs and builds would get their turns now. */
-	readonly room: RoomLeft;
+	/**
+	 * How many more VMs and builds would get their turns now, and the
+	 * heavy runs in hand.
+	 */
+	readonly room: RoomLeft & InHand;
 	/**
 	 * World's push gate's turns held by a walk no running job started, as
 	 * a terminal's own git, each counted among the walks running; left out
@@ -153,6 +172,35 @@ export function shapeOf(record: QueueRecord | undefined): string {
 	return JSON.stringify({ ...record, at: "", heartbeat: 0, machine });
 }
 
+/** {@link InHand} of `jobs`, of which `waiting` wait in order. */
+function inHand(jobs: readonly Job[], waiting: readonly Job[]): InHand {
+	const running: Partial<Record<Kind, number>> = {};
+	let planning = 0;
+	// A run sent whole elsewhere waits its turn like any other, and
+	// carries nothing here once it has it, so it is in neither count.
+	const here = (job: Job) => !job.sent && !job.answered;
+	for (const job of jobs.filter(here)) {
+		if (job.started === undefined) {
+			if (job.planning) planning += 1;
+		} else {
+			running[job.kind] = (running[job.kind] ?? 0) + 1;
+		}
+	}
+	return { running, waiting: waiting.filter(here).length + planning };
+}
+
+/**
+ * The part of `record` a reader outside the harness takes, which is all
+ * a copy for another account holds: the jobs name commands, sessions
+ * and quests, and no reader outside takes them.
+ */
+export function outsidePart(
+	record: QueueRecord,
+): Pick<QueueRecord, "v" | "at" | "heartbeat" | "machine" | "room"> {
+	const { v, at, heartbeat, machine, room } = record;
+	return { v, at, heartbeat, machine, room };
+}
+
 /** The whole queue as queue.json holds it, counting a wasted minute. */
 export function queueRecord(
 	jobs: readonly Job[],
@@ -190,7 +238,7 @@ export function queueRecord(
 			...(reading.offload ? { offload: reading.offload } : {}),
 			...(reading.uplink ? { uplink: reading.uplink } : {}),
 		},
-		room: roomLeft(jobs, reading, now, rules),
+		room: { ...roomLeft(jobs, reading, now, rules), ...inHand(jobs, waiting) },
 		quiet: reading.onCall === true ? { call: true } : null,
 		...(reading.walksOutside !== undefined && reading.walksOutside > 0
 			? { walksOutside: reading.walksOutside }

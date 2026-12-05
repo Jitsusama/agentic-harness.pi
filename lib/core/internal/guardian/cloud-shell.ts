@@ -20,6 +20,7 @@
  * shouldn't only asks.
  */
 
+import { type ReadBudget, spend } from "./cloud-budget.ts";
 import {
 	apart,
 	Group,
@@ -29,6 +30,7 @@ import {
 	nonePast,
 	type Past,
 	putBefore,
+	type ShellReading,
 	saidIn,
 	unread,
 	within,
@@ -44,6 +46,15 @@ import {
 	pastJoins,
 	ticked,
 } from "./cloud-shell-ends.ts";
+
+export {
+	lengthOf,
+	type ReadBudget,
+	ReadBudgetSpent,
+	spend,
+	withinBudget,
+} from "./cloud-budget.ts";
+export type { ShellReading } from "./cloud-shell-beside.ts";
 
 /** One word of a command, as the shell would hand it over. */
 export interface ShellWord {
@@ -82,44 +93,6 @@ const RUNNERS = new Set([
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
 
-/**
- * How much reading a caller allows, where the words read are a
- * stranger's. A script within a script is read again a level deeper,
- * so words chosen to nest cost far more than their length: each script
- * read spends its length here, each command that hands a script on
- * its words, and a text said again as it was read its commands. A
- * reader given a budget stops with `ReadBudgetSpent`
- * once it is spent; one given none reads on, as a session's guard does.
- */
-export interface ReadBudget {
-	left: number;
-}
-
-/** A reader's budget ran out before its script was read whole. */
-export class ReadBudgetSpent extends Error {}
-
-/** What `reads` finds, or nothing where its budget ran out first. */
-export function withinBudget<Found>(reads: () => Found): Found | undefined {
-	try {
-		return reads();
-	} catch (error) {
-		if (error instanceof ReadBudgetSpent) return undefined;
-		throw error;
-	}
-}
-
-/** How many characters `words` hold, with a space after each. */
-export function lengthOf(words: readonly ShellWord[]): number {
-	return words.reduce((sum, word) => sum + word.text.length + 1, 0);
-}
-
-/** Takes `cost` from a budget, where there is one, and stops past it. */
-export function spend(budget: ReadBudget | undefined, cost: number): void {
-	if (budget === undefined) return;
-	budget.left -= cost;
-	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
-}
-
 /** A heredoc waiting for its body, which starts at the next line. */
 interface Heredoc extends HeredocNaming {
 	/** The command the heredoc feeds, filled in as it is read. */
@@ -136,26 +109,12 @@ interface Reading {
 	guessed: boolean;
 	/** Whether a text read before was said again as it was read. */
 	again: boolean;
+	/** Whether it reads as main did ({@link shellAsMain}). */
+	readonly asMain?: boolean;
 }
 
 /** A reading that has met nothing yet. */
 const UNREAD = { quotes: true, torn: false, guessed: false, again: false };
-
-/**
- * One way a script is read: `all` the simple commands it runs, in
- * the order they are found, and those its `own` reading finds
- * alone, with no heredoc's writer and no guess read beside it,
- * which is `all` where there was none. A command read beside may
- * set a variable or move to a folder that no shell does, so what
- * the text's own reading finds is judged alone as well, and
- * nothing read beside it hides a call of its. Where a text read
- * before was said `again`, a command may stand in them many times.
- */
-export interface ShellReading {
-	readonly all: ShellCommand[];
-	readonly own: ShellCommand[];
-	readonly again: boolean;
-}
 
 /**
  * Each way `script` is read. A quote inside `${...}` is one in a
@@ -182,6 +141,31 @@ export function shellReadings(
 	};
 	const first = read(true);
 	return first.torn ? [first, read(false)] : [first];
+}
+
+/**
+ * The simple commands of `script` as main read it, before the gate
+ * read a file with its words: a `${` ended at the first `}` and
+ * nothing inside it was run, a `trap`'s word was no script, a
+ * heredoc was named by one pair of quotes at most, and its body was
+ * read once. What the gate found then is found by this, so that no
+ * reading since takes its place.
+ */
+export function shellAsMain(
+	script: string,
+	budget?: ReadBudget,
+): ShellCommand[] {
+	return readingAsMain(script, budget).all;
+}
+
+/** That reading ({@link shellAsMain}), and whether a text was said again. */
+export function readingAsMain(
+	script: string,
+	budget?: ReadBudget,
+): ShellReading {
+	const reading: Reading = { ...UNREAD, quotes: false, asMain: true };
+	const all = shellCommands(script, 0, budget, reading, nonePast(true));
+	return { all, own: all, again: reading.again };
 }
 
 /** Every simple command one `reading` of `script` finds, in order. */
@@ -212,7 +196,8 @@ export function shellCommands(
 			const whole = apart(past, text, past.alone || depth > 0);
 			return shellCommands(text, depth + 1, budget, reading, whole);
 		};
-		for (const one of scriptsWithin(command, budget, handed)) found.push(one);
+		const within = scriptsWithin(command, budget, handed, reading.asMain);
+		for (const one of within) found.push(one);
 		if (!hands) past.plain.add(command);
 	}
 	keep(past, depth, found);
@@ -233,6 +218,7 @@ function scriptsWithin(
 	command: ShellCommand,
 	budget: ReadBudget | undefined,
 	handed: (script: string) => readonly ShellCommand[],
+	asMain = false,
 ): ShellCommand[] {
 	const found: ShellCommand[] = [];
 	// One at a time: a script may hold more commands than a call takes
@@ -273,7 +259,7 @@ function scriptsWithin(
 			);
 		}
 		// `trap 'script' EXIT` runs its first word when the signal comes.
-		if (name === "trap") {
+		if (name === "trap" && !asMain) {
 			const code = words.slice(at + 1).find((w) => w.text !== "--");
 			if (code && !code.text.startsWith("-")) read(code.text);
 		}
@@ -592,6 +578,12 @@ class Reader {
 
 	private parameter(): void {
 		const reading = this.reading;
+		if (reading.asMain) {
+			const close = this.script.indexOf("}", this.at);
+			const stop = close < 0 ? this.script.length - 1 : close;
+			this.add(this.script.slice(this.at, stop + 1), stop + 1 - this.at);
+			return;
+		}
 		const end = parameterEnd(this.script, this.at, reading.quotes);
 		// No farther than its end: the line is read on as commands.
 		const braces = this.braces(this.script, this.at, this.past, end);
@@ -707,7 +699,7 @@ class Reader {
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
 	private heredoc(): void {
 		this.endWord();
-		const named = heredocNamed(this.script, this.at);
+		const named = heredocNamed(this.script, this.at, this.reading.asMain);
 		if (!named) {
 			this.at += 2;
 			return;

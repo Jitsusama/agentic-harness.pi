@@ -337,17 +337,26 @@ gets past. It also misses:
   stands, what it runs is first placed for nothing, so that no
   reading with words takes its place: under the folder its
   `cd`s have led to and where it started, each path once as
-  it is written there, 2,048 runs a text at most, twice the
-  paths a command looks for; any `cd` but a plain one leaves
+  it is written there, in 2,048 places a reading at most, a
+  run after a `cd` taking two; any `cd` but a plain one leaves
   the text where it started from then on. A path is looked for
-  once as it is so written. A file come to again by a path
-  written otherwise, from another folder or through a `..`, a
-  `.` or a slash twice, is fetched once and what it runs is
-  followed from that folder too, sixteen times a command at
-  most. Where a quote has a text read two ways, what the
-  reading that ends `${` at the first `}` runs is followed
-  through first, and what only the other runs after it, among
-  the paths and followings left. No
+  once as it is so written. A file come to again under a
+  folder a `cd` led to, by a path written otherwise there,
+  through another folder, a `..`, a `.` or a slash twice, is
+  fetched once and what it runs is followed from that folder
+  too, sixteen times a command at most; a path from the root,
+  or one where the command starts in no folder, is the file
+  it is written as, and two ways of writing it are two of the
+  sixteen files. What a text runs as the gate first read it is
+  followed through first: no `trap`'s words read, a `${`
+  ended at the first `}` with nothing in it run, a
+  here-document named by one pair of quotes at most. What only
+  the readings since run, a quote read both ways among them,
+  is followed after it, among the paths and followings left.
+  Each time a text is followed, the first too, spends what it
+  cost to read, the first reading's from a sum as large as the
+  reading's and the others' from another; past that one, what
+  only they run is found by the placing that is paid for. No
   folder longer than 4,096 characters is followed then, until
   a `cd` from the root or the home folder: a file run after
   climbing back out of one is found only by the placing that

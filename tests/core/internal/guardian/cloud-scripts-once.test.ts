@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	placedAtFirst,
 	Spellings,
+	stepsAsMain,
 	stepsOf,
 } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
@@ -12,8 +13,9 @@ import type { CloudJudgement } from "../../../../lib/core/internal/guardian/prod
 // as long as all before it, and each run was placed under it again,
 // so files of `cd`s held a command for minutes. It is placed for
 // nothing still, since what main finds mustn't hang on what is left
-// to spend, and does no more than the text is long: a folder is known
-// by the names that led to it, and a path is placed under it once.
+// to spend, and does no more than the text is long: each name of a
+// `cd` is one step from the folder before it, and a path is placed
+// under that folder once.
 
 // A made-up production project, as the person's settings would name one.
 const PROD: CloudJudgement = {
@@ -170,9 +172,9 @@ const FILES: Record<string, string> = {
 	),
 	// A file that runs kubectl with the words it is handed.
 	[`${DEEP}/e/f/k`]: 'kubectl --context acme-prod "$@"\n',
-	// A text read two ways by its quotes: with only its `cd`, and
-	// with a run before it.
-	"quotes.sh": "echo ${X:?isn't}; ./quoted.sh; echo ${Y:?isn't}; cd sub\n",
+	// A text read two ways by its quotes: main's reading holds only
+	// its `cd`, and the other a run before it.
+	"quotes.sh": ": ${A:-'}'}\n./quoted.sh\n: \\'; cd sub\n",
 	// A hundred files sourced, by a script handed a thousand letters.
 	"sources.sh": `${lines(100, (at) => `. ./s${at}.sh`)}${APPLY_WORD}`,
 	// A long folder, then 2,000 names moved to under it and back.
@@ -206,8 +208,11 @@ const FILES: Record<string, string> = {
 	"rung1.sh": "bash rung2.sh\n",
 	"rung2.sh": "bash rung3.sh\n",
 	"rung3.sh": ": ${A:-'}'}\nbash rung4.sh\n: '\n",
-	"rung4.sh": `${DELETE}\n`,
-	"tornops.sh": ": ${A:-'}'}\ncd ops\n: ${B:-'}'}\nbash /srv/tools/all.sh\n",
+	"rung4.sh": `${DELETE}\nbash rung5.sh\n`,
+	"rung5.sh": "echo hello\n",
+	// Main's reading runs the path where the text starts; the other
+	// reads a `cd` first.
+	"tornops.sh": ": ${A:-'}'}\ncd ops\n: \\'\nbash /srv/tools/all.sh\n",
 	// One path in each of 50 folders, each named 41 ways: with more
 	// slashes after it, and with more `./` before it.
 	"slashed.sh": `${lines(50, (folder) =>
@@ -303,8 +308,10 @@ describe("what a text runs as it stands, placed for nothing", () => {
 	});
 
 	it("starts each reading of a text where the text starts", () => {
-		// One reading ends in `sub`; the run of the other isn't there.
+		// Main's reading ends in `sub`; the run of the other isn't there.
 		expect(asItStands("bash quotes.sh")).toBeNull();
+		expect(asked).toContain("./quoted.sh");
+		expect(asked).not.toContain("sub/quoted.sh");
 	});
 
 	it("keeps a file found twice in one folder as it was first found", () => {
@@ -419,14 +426,18 @@ describe("what is placed once", () => {
 		expect(found?.grave).toEqual([DELETE]);
 	});
 
-	it("follows a path main found from the folder the other reading runs it in too", () => {
-		// Main read no `cd`, and followed the path from where it started.
-		expect(asItStands("bash tornops.sh")?.grave).toEqual([DELETE]);
+	it("follows a path main found from the folder main ran it in alone, until it is placed with its words", () => {
+		// Main read no `cd`, and followed the path from where it
+		// started; so does this, which knows the path by one spelling.
+		expect(asItStands("bash tornops.sh")).toBeNull();
+		// Placed with its words it is followed from the other reading's.
+		expect(judged("bash tornops.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("follows what the other reading runs as deep as it is found", () => {
 		// The fourth file down: no deeper for being followed after.
 		expect(asItStands("bash rung1.sh")?.grave).toEqual([DELETE]);
+		expect(asked).not.toContain("rung5.sh");
 	});
 
 	it("keeps a file too long to follow as a program's, where only its first reading finds it", () => {
@@ -574,7 +585,7 @@ describe("what is placed once", () => {
 		expect(asItStands(torn)?.grave).toEqual([DELETE]);
 	});
 
-	it("leaves a path from the root as main wrote it in each reading's folder", () => {
+	it("finds a path from the root once, in the folder main's reading left it in", () => {
 		const body =
 			": ${A:?A isn't set}\ncd ops\n: ${B:?B isn't set}\nbash /srv/tools/all.sh\n";
 		const run = {
@@ -585,12 +596,17 @@ describe("what is placed once", () => {
 		};
 
 		const spellings = new Spellings();
-		const found = placedAtFirst(stepsOf(body), spellings.start, spellings);
+		const found = placedAtFirst(
+			stepsAsMain(body),
+			stepsOf(body),
+			spellings.start,
+			spellings,
+		);
 
-		// Main's reading, which saw the `cd`, and then the other.
+		// Main's reading saw the `cd`; the reading that didn't runs
+		// the same path, which is found once.
 		expect(found.map((one) => [one.run, one.beside])).toEqual([
 			[{ ...run, folder: "ops" }, false],
-			[{ ...run, folder: "" }, true],
 		]);
 	});
 
@@ -632,7 +648,12 @@ describe("what is placed once", () => {
 			"bash ./x.sh\nbash x.sh\ncd a/\nbash ./x.sh\nbash x.sh\ncd b//\nbash x.sh\ncd /r\nbash $PWD/x.sh\nbash /r/x.sh\ncd /\nbash z.sh\nbash /z.sh\ncd //\nbash w.sh\nbash //w.sh\n";
 		const spellings = new Spellings();
 
-		const found = placedAtFirst(stepsOf(text), spellings.start, spellings);
+		const found = placedAtFirst(
+			stepsAsMain(text),
+			stepsOf(text),
+			spellings.start,
+			spellings,
+		);
 
 		expect(found.map(({ run }) => [run.path, run.folder])).toEqual([
 			["./x.sh", ""],
@@ -655,7 +676,12 @@ describe("what is placed once", () => {
 		const spellings = new Spellings();
 		const text = `./r0\n${lines(2049, (at) => `./r${at}`)}`;
 
-		const found = placedAtFirst(stepsOf(text), spellings.start, spellings);
+		const found = placedAtFirst(
+			stepsAsMain(text),
+			stepsOf(text),
+			spellings.start,
+			spellings,
+		);
 
 		expect(found).toHaveLength(2048);
 		expect(found.at(-1)?.run.path).toBe("./r2047");
@@ -716,8 +742,8 @@ describe("what is placed once", () => {
 	});
 
 	it("walks into a folder and back out by its names, however often", () => {
-		// Each name worked out again, sixteen such files took a quarter
-		// of a minute; kept, under a second.
+		// Each step read the whole folder again, and sixteen such files
+		// took a quarter of a minute. A step reads its own name alone.
 		const command = Array.from(
 			{ length: 16 },
 			(_, file) => `bash /srv/walk${file}.sh`,

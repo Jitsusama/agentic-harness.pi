@@ -144,7 +144,9 @@ describe("a file read as it stands before any is read with its words", () => {
 		expect(found?.grave).toEqual([
 			"script by path naming kubectl in ./long.sh (a program's script, whose calls can't be read)",
 		]);
-		expect(found?.unread).toEqual(["words.sh", "./long.sh"]);
+		// Named in main's order: the file its reading found, then the one
+		// whose words weren't filled in.
+		expect(found?.unread).toEqual(["./long.sh", "words.sh"]);
 	});
 
 	it("reads a file only its runner's words name each time it is run", () => {

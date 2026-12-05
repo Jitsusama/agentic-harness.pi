@@ -115,14 +115,22 @@ describe("what the session is told", () => {
 });
 
 describe("a question left unanswered", () => {
-	it("is read from the reply's last line", () => {
+	it("is read from what the reply ends on, or its mark", () => {
 		expect(
 			endsAsking("Built it.\n\nShall I merge it?\n"),
 			"a last line ending in a question mark",
 		).toBe(true);
 		expect(
+			endsAsking("Plan ready.\n\nNeeds you: say go, and I'll deploy."),
+			"a marked line with no question mark",
+		).toBe(true);
+		expect(
+			endsAsking("Which?\n\n1. Tonight\n2. The window"),
+			"a question over its choices",
+		).toBe(true);
+		expect(
 			endsAsking("Is it? Yes.\nMerged."),
-			"a question mark on an earlier line",
+			"a question answered on its own line, further up",
 		).toBe(false);
 		expect(endsAsking(""), "an empty reply").toBe(false);
 	});
@@ -137,8 +145,8 @@ describe("a question left unanswered", () => {
 		);
 		expect(
 			endsAsking("Blocked: may I push to your branch?"),
-			"a Blocked: line still asks",
-		).toBe(true);
+			"a Blocked: line, which says its own want",
+		).toBe(false);
 	});
 
 	it("reaches the person once a stretch", () => {
@@ -150,5 +158,17 @@ describe("a question left unanswered", () => {
 			urgency: "normal",
 		});
 		expect(askedNotice("PLAN-9", "Again?", memory)).toBeUndefined();
+	});
+
+	it("reaches them with what the mark says, not the remark under it", () => {
+		const notice = askedNotice(
+			"PLAN-9",
+			"Ready.\n\nNeeds you: say go to deploy.\n\nI keep watching the build.",
+			freshCarryOn(),
+		);
+
+		expect(notice?.body).toBe(
+			"say go to deploy. It carries on with the rest meanwhile.",
+		);
 	});
 });

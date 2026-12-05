@@ -7,6 +7,7 @@
 import {
 	programName,
 	type ReadBudget,
+	readingAsMain,
 	type ShellCommand,
 	type ShellWord,
 	shellReadings,
@@ -163,33 +164,53 @@ export type Steps = readonly (readonly Step[])[];
 
 /**
  * The steps of `command`, which reading it is paid for from `budget`.
- * The text's own readings stand as they did, main's last. Where one
- * holds commands read beside the text's own, as what a heredoc's
- * writer runs, the whole is one more reading, before main's: a
- * `cd` or a run read beside is one no shell may make, and takes no
- * place of what the text's own reading runs.
+ * The text's own readings stand first, as they did. Where one holds
+ * commands read beside the text's own, as what a heredoc's writer
+ * runs, the whole is one more reading, after them: a `cd` or a run
+ * read beside is one no shell may make, and takes no place of what
+ * the text's own reading runs.
  */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
 	const readings = shellReadings(command, budget);
 	const own = readings.map((one) => one.own);
 	const whole = readings.filter((one) => one.all !== one.own);
-	const beside = whole.map((one) => one.all);
-	const all = [...own.slice(0, -1), ...beside, ...own.slice(-1)];
-	if (!readings.some((one) => one.again))
-		return all.map((reading) => reading.flatMap((one) => stepsIn(one.words)));
+	const all = [...own, ...whole.map((one) => one.all)];
 	// A text said again is said by the same commands, so the steps
 	// of each are worked out once.
-	const known = new WeakMap<ShellCommand, readonly Step[]>();
-	const steps = (one: ShellCommand) => {
-		const made = known.get(one) ?? stepsIn(one.words);
-		known.set(one, made);
+	const again = readings.some((one) => one.again);
+	const known = again ? new WeakMap<ShellCommand, Step[]>() : undefined;
+	return all.map((reading) => stepsIn(reading, known));
+}
+
+/**
+ * The steps of `command` as main read it ({@link readingAsMain}), paid
+ * for from `budget`.
+ */
+export function stepsAsMain(
+	command: string,
+	budget?: ReadBudget,
+): Steps[number] {
+	const { all, again } = readingAsMain(command, budget);
+	return stepsIn(all, again ? new WeakMap() : undefined);
+}
+
+/**
+ * The steps among the commands one reading found, each command's
+ * kept in `known` where there is one.
+ */
+function stepsIn(
+	reading: readonly ShellCommand[],
+	known?: WeakMap<ShellCommand, Step[]>,
+): Step[] {
+	return reading.flatMap((one): Step[] => {
+		const made = known?.get(one) ?? stepsFor(one.words);
+		known?.set(one, made);
 		return made;
-	};
-	return all.map((reading) => reading.flatMap(steps));
+	});
 }
 
 /** The steps of one command, by its `words`. */
-function stepsIn(words: readonly ShellWord[]): readonly Step[] {
+function stepsFor(words: readonly ShellWord[]): Step[] {
 	const at = startsAt(words);
 	const first = words[at]?.text ?? "";
 	if (first === "popd") return [{ to: undefined }];
@@ -240,23 +261,6 @@ export function placed(
 /** How long a run is: its path and each word it is run with. */
 function sized(run: Omit<ScriptRun, "folder">): number {
 	return run.args.reduce((sum, word) => sum + word.length + 1, run.path.length);
-}
-
-/**
- * A folder a text stands in at first, known by the `cd`s that led to
- * it, name by name as they are written, so that one come to by the
- * same names twice is one.
- */
-interface Stood {
-	/** The folder, tidy, or {@link FAR}. */
-	readonly at: string;
-	/** Where a `cd` of one name leads from it, by that name. */
-	readonly below: Map<string, Stood>;
-}
-
-/** The folder `at`, with nothing led to from it yet. */
-function stood(at: string): Stood {
-	return { at, below: new Map() };
 }
 
 /**
@@ -322,8 +326,8 @@ export interface Place {
 
 /**
  * A run as main found it: its path as main wrote it, and its folder.
- * It is `beside` main's where the reading that found it, or the one
- * that found the file whose text it is in, is one main didn't make.
+ * It is `beside` main's where the reading that found it is one main
+ * didn't make.
  */
 export interface FirstRun {
 	readonly run: ScriptRun;
@@ -333,22 +337,26 @@ export interface FirstRun {
 }
 
 /**
- * The script files `steps` run from `folder` as the gate found them
+ * The script files a text runs from `folder` as the gate found them
  * before it read a file with its words, which is how main found
- * them ({@link foundAsMain}). Main read a text one way, a quote
- * inside `${...}` a character, which is the last reading here; where
- * the text is read more ways, what each reading before it runs is
- * found the same way after it, in their order, and marked `beside`,
- * so that it takes no place of what main found.
+ * them ({@link foundAsMain}): those of `asMain`, the text's steps as
+ * main read it ({@link stepsAsMain}). What each reading of `steps`
+ * runs, which finds what main's didn't, a `trap`'s script or one a
+ * default runs, and loses a folder where main's kept it, is found
+ * the same way after those and marked `beside`, so that it takes no
+ * place of what main found. A path main wrote is found once, by the
+ * first reading that runs it.
  */
 export function placedAtFirst(
+	asMain: Steps[number],
 	steps: Steps,
 	folder: Place,
 	spellings: Spellings,
 ): FirstRun[] {
-	const found = foundAsMain(steps.at(-1) ?? [], folder, spellings, false);
-	for (const reading of steps.slice(0, -1))
-		for (const one of foundAsMain(reading, folder, spellings, true))
+	const seen = new Set<number>();
+	const found = foundAsMain(asMain, folder, spellings, seen, false);
+	for (const reading of steps)
+		for (const one of foundAsMain(reading, folder, spellings, seen, true))
 			found.push(one);
 	return found;
 }
@@ -359,38 +367,32 @@ export function placedAtFirst(
  * the folder the `cd`s so far led to and where the text started. Any
  * `cd` but a plain one leaves the text where it started for good.
  * What this finds is read first, so no reading with words takes its
- * place or its share of the budget. It is paid for by nothing, so it
- * does no more than the text is long: a `cd` by names followed before
- * is followed by those names alone ({@link led}), no path is written
- * out but the tidy one a file is fetched by, and {@link MOST_PLACED}
- * runs are found, which is more than are ever looked for.
+ * place or its share of the budget. The caller pays for the steps as
+ * they are read and this for nothing, so it does no more than the
+ * text is long: each name of a `cd` is one step from the folder
+ * before it ({@link led}), no folder is kept to be looked up by its
+ * name, and {@link MOST_PLACED} places are found, which is more than
+ * are ever looked for.
  */
 function foundAsMain(
 	reading: readonly Step[],
 	folder: Place,
 	spellings: Spellings,
+	seen: Set<number>,
 	beside: boolean,
 ): FirstRun[] {
 	const found: FirstRun[] = [];
-	const seen = new Set<number>();
-	const known = new Map<string, Stood>();
-	const start = { place: folder, stood: standing(folder.at, known) };
-	let now: typeof start | undefined = start;
+	let now: Place | undefined = folder;
 	for (const step of reading) {
 		if (!("run" in step)) {
 			const to = step.to;
-			const stood = led(now?.stood, to, known);
-			now =
-				now === undefined || to === undefined || stood === undefined
-					? undefined
-					: {
-							place: spellings.place(spellings.under(now.place, to), stood.at),
-							stood,
-						};
+			if (to === undefined) now = undefined;
+			else if (now !== undefined)
+				now = spellings.place(spellings.under(now, to), led(now.at, to));
 			continue;
 		}
 		// Where it started is where the `cd`s led by the same path.
-		for (const { place } of now === undefined ? [start] : [now, start]) {
+		for (const place of now === undefined ? [folder] : [now, folder]) {
 			const as = spellings.under(place, step.run.path);
 			if (seen.has(as)) continue;
 			seen.add(as);
@@ -404,43 +406,18 @@ function foundAsMain(
 }
 
 /**
- * Where a plain `cd to` leads from the folder `from`, or nothing
- * where either isn't known: name by name, each leading where
- * {@link landed} has it, which is worked out the first time and kept.
- * A folder named from the root or the home folder starts from there,
- * whatever `from` is, and each folder is one among `known`
- * ({@link standing}). Past {@link LONGEST_PATH} a name leads
- * {@link FAR}, as every name under that does.
+ * Where a plain `cd to` leads from the folder `from`: name by
+ * name, each leading where {@link landed} has it. A folder named
+ * from the root or the home folder starts from there, whatever
+ * `from` is. Past {@link LONGEST_PATH} a name leads {@link FAR}, as
+ * every name under that does.
  */
-function led(
-	from: Stood | undefined,
-	to: string | undefined,
-	known: Map<string, Stood>,
-): Stood | undefined {
-	if (from === undefined || to === undefined) return undefined;
+function led(from: string, to: string): string {
 	const names = to.split("/");
 	let at = from;
-	if (ROOTED.test(to)) {
-		const root = to.startsWith("/") ? "/" : (names.shift() ?? "");
-		at = standing(root, known);
-	}
-	for (const name of names) {
-		const next = at.below.get(name) ?? standing(below(at.at, name), known);
-		at.below.set(name, next);
-		at = next;
-	}
+	if (ROOTED.test(to)) at = to.startsWith("/") ? "/" : (names.shift() ?? "");
+	for (const name of names) at = below(at, name);
 	return at;
-}
-
-/**
- * The folder `at` among those `known`: one folder however it is come
- * to, so a walk in and back out is followed once and a path is placed
- * under it once.
- */
-function standing(at: string, known: Map<string, Stood>): Stood {
-	const stands = known.get(at) ?? stood(at);
-	known.set(at, stands);
-	return stands;
 }
 
 /** The folder one `name` leads to from the folder `from`, tidy, or {@link FAR}. */

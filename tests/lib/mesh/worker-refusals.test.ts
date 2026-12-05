@@ -97,7 +97,7 @@ describe("what a worker's link tells of its node", () => {
 			}
 			return agreed()(asked, on);
 		});
-		const session = linked([], undefined, undefined, 256);
+		const session = linked(undefined, undefined, 256);
 
 		link?.present(presence());
 		await until("the watch opens", () => held.connections.length === 3);
@@ -124,7 +124,7 @@ describe("what a worker's link tells of its node", () => {
 			}
 			return agreed()(asked, on);
 		});
-		const session = linked([], undefined, undefined, 256);
+		const session = linked(undefined, undefined, 256);
 
 		link?.present(presence());
 		await until("the watch opens", () => held.connections.length === 3);
@@ -149,7 +149,7 @@ describe("what a worker's link tells of its node", () => {
 					]
 				: agreed()(asked, on),
 		);
-		const session = linked([], undefined, undefined, 256);
+		const session = linked(undefined, undefined, 256);
 
 		link?.present(presence());
 		await until("what came after is kept", () => session.kept.length === 1);
@@ -167,7 +167,7 @@ describe("what a worker's link tells of its node", () => {
 
 	it("keeps back a send too long for the node's reply to it to be read", async () => {
 		const held = await node(agreed());
-		const session = linked([], undefined, undefined, 2048);
+		const session = linked(undefined, undefined, 2048);
 		link?.present(presence());
 		await until("the watch opens", () => held.connections.length === 2);
 

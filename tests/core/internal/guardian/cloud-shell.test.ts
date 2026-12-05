@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	ReadBudgetSpent,
+	shellAsMain,
 	shellCommands,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
@@ -20,6 +21,66 @@ const readings = (script: string) =>
 
 /** The commands `script` runs in any reading, each as its words. */
 const commands = (script: string) => readings(script).flat();
+
+/** The commands `script` ran as the gate first read it, each as its words. */
+const asMain = (script: string) =>
+	shellAsMain(script).map((one) => one.words.map((w) => w.text).join(" "));
+
+describe("a text as the gate first read it", () => {
+	it("runs no trap's words", () => {
+		expect(asMain("trap 'bash t.sh' EXIT; bash b.sh")).toEqual([
+			"trap bash t.sh EXIT",
+			"bash b.sh",
+		]);
+	});
+
+	it("runs nothing inside `${`", () => {
+		expect(asMain(": ${A:-$(bash in.sh)}; bash b.sh")).toEqual([
+			": ${A:-$(bash in.sh)}",
+			"bash b.sh",
+		]);
+	});
+
+	it("ends `${` at the first `}`, a quote's own too", () => {
+		expect(asMain(": ${A:-'}'}\nbash b.sh\n: '\n")).toEqual([
+			": ${A:-'}}\nbash b.sh\n: ",
+		]);
+	});
+
+	it("takes a `${` nothing closes to the text's end", () => {
+		expect(asMain(": ${A\nbash b.sh")).toEqual([": ${A\nbash b.sh"]);
+	});
+
+	it("names a heredoc by one pair of quotes or none, and no further", () => {
+		expect(asMain('cat <<E"O"F\nbash a.sh\nE\nbash b.sh\nEOF\n')).toEqual([
+			"cat OF",
+			"bash b.sh",
+			"EOF",
+		]);
+		expect(asMain("bash <<\\EOF\nbash a.sh\nEOF\nbash b.sh\n")).toEqual([
+			"bash",
+			"bash a.sh",
+			"EOF",
+			"bash b.sh",
+		]);
+		expect(asMain("bash <<- 'EOF'\n\tbash a.sh\n\tEOF\nbash b.sh\n")).toEqual([
+			"bash",
+			"bash a.sh",
+			"bash b.sh",
+		]);
+	});
+
+	it("reads a heredoc a shell is fed once, as written", () => {
+		const script = "bash <<EOF\n: \\\\'; bash x.sh; : '\nEOF\nbash b.sh\n";
+
+		expect(asMain(script)).toEqual([
+			"bash",
+			": \\; bash x.sh; : ",
+			"bash b.sh",
+		]);
+		expect(commands(script)).toContain("bash x.sh");
+	});
+});
 
 describe("what a trap runs", () => {
 	it.each([

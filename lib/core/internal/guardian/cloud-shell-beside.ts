@@ -8,6 +8,22 @@
 
 import type { ShellCommand } from "./cloud-shell.ts";
 
+/**
+ * One way a script is read: `all` the simple commands it runs, in
+ * the order they are found, and those its `own` reading finds
+ * alone, with no heredoc's writer and no guess read beside it,
+ * which is `all` where there was none. A command read beside may
+ * set a variable or move to a folder that no shell does, so what
+ * the text's own reading finds is judged alone as well, and
+ * nothing read beside it hides a call of its. Where a text read
+ * before was said `again`, a command may stand in them many times.
+ */
+export interface ShellReading {
+	readonly all: ShellCommand[];
+	readonly own: ShellCommand[];
+	readonly again: boolean;
+}
+
 /** The readings made beside a text's own, where each ends a guess. */
 type Kind = "braces" | "bracket" | "joined";
 
