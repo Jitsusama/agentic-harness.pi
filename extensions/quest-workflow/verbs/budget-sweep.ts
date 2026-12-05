@@ -27,8 +27,7 @@
  * environment under the model calls running beside them.
  */
 
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { FolderBudget, WorkBudget } from "../../../lib/budget/host.ts";
 import type { WorkToBudget } from "../../../lib/budget/provider.ts";
@@ -36,6 +35,10 @@ import {
 	discoverQuests,
 	type QuestEntry,
 } from "../../../lib/internal/quest/discovery/discovery.ts";
+import {
+	journeyEntriesFrom,
+	readJourneyFile,
+} from "../../../lib/internal/quest/documents/journey.ts";
 import { extractSection } from "../../../lib/internal/quest/documents/quest-doc.ts";
 import {
 	budgetFoundInRecord,
@@ -75,8 +78,7 @@ const SEALED: ReadonlySet<string> = new Set(["concluded", "retired"]);
  * entry that opens so counts: one quoting it, or a seeded summary that
  * says it, is no judgement.
  */
-const JUDGED_BEFORE =
-	/^- \*\*\d{4}-\d{2}-\d{2}\*\*: Budget: (?:unsure, so none named\.|none named, since)/m;
+const JUDGED_BEFORE = /^Budget: (?:unsure, so none named\.|none named, since)/;
 
 /** What the sweep found for one quest. */
 type Swept =
@@ -192,16 +194,14 @@ export async function budgetSweep(
 
 /**
  * Whether a quest's Journey already says a judgement named nothing for
- * it, personal or unsure, in the README's newest entries or JOURNEY.md.
+ * it, personal or unsure, in the README's newest entries or in the
+ * Journey kept beside it, whichever machine wrote the entry.
  */
 function journaledJudged(entry: QuestEntry): boolean {
-	let journey = extractSection(entry.doc.body, "journey").join("\n");
-	try {
-		journey += `\n${readFileSync(join(entry.dir, "JOURNEY.md"), "utf8")}`;
-	} catch {
-		// No JOURNEY.md yet: the README's own entries are all there are.
-	}
-	return JUDGED_BEFORE.test(journey);
+	return journeyEntriesFrom([
+		...extractSection(entry.doc.body, "journey"),
+		...readJourneyFile(entry.dir),
+	]).some((one) => JUDGED_BEFORE.test(one.prose));
 }
 
 /** `quests` grouped by how many parents each has, the top first. */

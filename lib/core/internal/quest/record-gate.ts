@@ -17,6 +17,9 @@ import {
 	ATTACHMENTS_FOLDER,
 	attachmentNameProblem,
 	DOCUMENT_FOLDERS,
+	FORMER_JOURNEY_FILE_NAME,
+	JOURNEY_DAY_FILE_NAME,
+	JOURNEY_FOLDER_NAME,
 	type QuestRecordPath,
 	questRecordPath,
 } from "./record.ts";
@@ -77,7 +80,8 @@ function judgeRemoval(place: QuestRecordPath): RecordRefusal | undefined {
 		kind === "log" ||
 		kind === "folder" ||
 		kind === "quest" ||
-		(kind === "stray" && isKindFolderPattern(rel));
+		(kind === "stray" && isKindFolderPattern(rel)) ||
+		(kind === "attachment" && isJourneyPattern(rel));
 	if (!kept) return undefined;
 	const what = kind === "quest" ? `the quest ${place.quest}` : rel;
 	return {
@@ -158,13 +162,48 @@ function judgeWrite(
 		rule: "stray",
 		reason:
 			`${rel} is not part of ${place.quest}'s record, which holds only its ` +
-			"README, its JOURNEY.md, its documents and attachments/. Put it in the quest's " +
+			"README, its Journey, its documents and attachments/. Put it in the quest's " +
 			`scratch folder instead: ${instead}` +
 			(citable
 				? `. If a document will cite it, ${ATTACHMENTS_FOLDER}/${basename(rel)} is its place.`
 				: ""),
 		instead,
 	};
+}
+
+/**
+ * Whether a path among the attachments is a pattern that could name the
+ * Journey: its folder, its former file, or a day's file in the folder.
+ * A pattern is judged as written, so one that could is read as one that
+ * does.
+ */
+function isJourneyPattern(rel: string): boolean {
+	const [, name, file, ...deeper] = rel.split("/");
+	if (name === undefined || deeper.length > 0) return false;
+	const folder =
+		name === JOURNEY_FOLDER_NAME ||
+		(GLOB.test(name) && couldName(name, JOURNEY_FOLDER_NAME));
+	if (file === undefined) {
+		return (
+			GLOB.test(name) && (folder || couldName(name, FORMER_JOURNEY_FILE_NAME))
+		);
+	}
+	return folder && (GLOB.test(file) || JOURNEY_DAY_FILE_NAME.test(file));
+}
+
+/** Whether a shell pattern could match `name`; one that can't be read could. */
+function couldName(pattern: string, name: string): boolean {
+	const source = pattern
+		.replace(/[.+^${}()|\\]/g, "\\$&")
+		.replace(/\*/g, ".*")
+		.replace(/\?/g, ".")
+		.replace(/\[!/g, "[^");
+	try {
+		return new RegExp(`^${source}$`).test(name);
+	} catch {
+		// A bracket the shell reads another way: taken as matching.
+		return true;
+	}
 }
 
 /** Whether a path is a pattern inside a kind folder, which may name documents. */

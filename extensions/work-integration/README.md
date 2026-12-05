@@ -296,6 +296,26 @@ contains it. It keeps no record of such a tree, and `release`
 refuses it with `quest tree-release` as the way back: one owner,
 one removal path.
 
+A claim may name a folder that holds its checkout rather than the
+checkout: a World tree is cut as a folder with its checkout in
+`src/`, the quest lists the folder, and git lists the checkout. So
+`tidy` and `reclaim` keep the worktrees inside a claimed or recorded
+folder that git lists as no tree of the repository, down to the first:
+a tree cut under one of those, or under a claimed checkout, is a tree
+of its own. On 4 December they compared path for path, and a reclaim
+took three live quests' World trees, clean and pushed, leaving their
+sessions in empty folders. Git's list says which held paths are
+trees, never a `.git` on the disk, so a `git init` run in a held
+folder switches nothing off. A folder whose record names no owner
+puts the tree inside it to a person, as its own record would. The
+unattended sweep reads a claim on another provider's tree and on an
+idle tree wider, holding what lies inside or around it, since it
+takes with nobody watching; a person's reclaim that held as widely
+would keep every finished tree under a claimed main checkout for
+good. A held folder that is another repository's checkout, or one
+above many trees, holds the first trees under it all the same,
+which errs toward keeping.
+
 A tree standing where the broker cuts them that git won't read
 is stranded: one cut from a clone the fence doesn't guard, or
 whose git folder is gone. No checkout's git lists one cut from
@@ -411,6 +431,15 @@ it waited in `waitedMs`. Each
 sweep writes a JSON line to `sweep.log` in the work state folder,
 but for one that rested. One that found another running says so,
 as the sign of a sweep that holds the lock and never ends.
+Each tree in its `taken` says `why`, given where it was taken and
+saying only what that rule read: that every session its record named
+had ended and what holds its commits, which provider judged it, that
+a removal of it had stopped part way, that it sat unused in a live
+session, that its clone was gone, or that its folder was already gone
+when its release failed. A snapshot taken at a commit no
+branch or tag holds names the commit. On 5 December a line named
+three worktrees by path alone, which read as a loss until the source
+was read.
 
 A sweep asks git's status only of the trees it could take, one at a
 time, never of the other worktrees beside them: on 25 November it

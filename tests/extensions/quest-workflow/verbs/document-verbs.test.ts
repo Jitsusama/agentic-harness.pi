@@ -370,7 +370,7 @@ describe("journal", () => {
 		const { state, run } = await questWithPlan();
 		succeeded(await run({ action: "journal", note: "Landed the verbs." }));
 		expect(journeyOf(state.questDir ?? "")).toMatch(
-			/^- \*\*\d{4}-\d{2}-\d{2}\*\*: Landed the verbs\./,
+			/^- \*\*\d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{2}:\d{2}\*\*: Landed the verbs\./,
 		);
 	});
 

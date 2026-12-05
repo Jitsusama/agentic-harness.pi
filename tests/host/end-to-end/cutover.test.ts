@@ -28,6 +28,7 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { hostKey } from "../../../host/service/address.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
+import { readJourneyFile } from "../../../lib/internal/quest/documents/journey.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
 import { questAddress, sessionAddress } from "../../../lib/mesh/address.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
@@ -339,17 +340,17 @@ onLinux(
 					.map((one) => `not journaled: ${one}, no quest`)
 					.sort(),
 			);
+			// The Journey as it is read: this machine's file of the day, under
+			// the quest's attachments, where an entry is written.
 			expect(
-				await readFile(
+				readJourneyFile(
 					join(
 						harnessUnder(sealed, "XDG_DATA_HOME"),
 						"quest-workflow",
 						"quests",
 						QUEST,
-						"JOURNEY.md",
 					),
-					"utf8",
-				),
+				).join("\n"),
 				"the quest's journal says what only the host held",
 			).toMatch(
 				new RegExp(
