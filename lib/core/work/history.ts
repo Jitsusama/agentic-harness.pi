@@ -74,8 +74,10 @@ interface WorktreeAsk {
 	/**
 	 * Whether the caller keeps this tree whatever it holds, given the
 	 * path as git names it and every path git listed, its own among
-	 * them. A kept tree is listed with its branch but asked nothing
-	 * more: no status, and no question about its commit.
+	 * them: a bare repository's and a tree's whose folder has gone too,
+	 * which the listing answers with leaves out, and the same list at
+	 * each call of one listing. A kept tree is listed with its branch but
+	 * asked nothing more: no status, and no question about its commit.
 	 */
 	readonly kept?: (path: string, listed: readonly string[]) => boolean;
 	/**
@@ -400,6 +402,9 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 			// `branch <ref>` or `detached`, and `prunable <why>` once the
 			// tree's folder has gone.
 			const found: { path: string; commit?: string; branch?: string }[] = [];
+			// Every path git named, the ones passed over below among them,
+			// for a caller that asks which paths are git's.
+			const listedPaths: string[] = [];
 			for (const record of listed.split("\n\n")) {
 				let path: string | undefined;
 				let commit: string | undefined;
@@ -425,6 +430,7 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 				// A bare repository's own record is its common dir, with no work
 				// tree to ask the status of and nothing checked out to reclaim.
 				// Asking failed, and refused the survey of World's 125 trees.
+				if (path) listedPaths.push(path);
 				if (!path || gone || bare) continue;
 				found.push({
 					path,
@@ -435,7 +441,6 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 
 			// A tree the caller keeps whatever it holds is asked nothing:
 			// its status and its commit could not change the answer.
-			const listedPaths = found.map((tree) => tree.path);
 			const asking = found.filter(
 				(tree) => !options.kept?.(tree.path, listedPaths),
 			);

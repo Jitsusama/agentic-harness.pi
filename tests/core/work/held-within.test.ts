@@ -47,6 +47,15 @@ describe("what a held path holds beside itself", () => {
 		]);
 	});
 
+	it("holds the tree inside a held folder that itself stands under a tree", () => {
+		// The tree above the folder isn't between the folder and the tree.
+		const listed = ["/repo", "/repo/notes/kept/src"];
+
+		expect(listed.filter(heldWithin(["/repo/notes/kept"], listed))).toEqual([
+			"/repo/notes/kept/src",
+		]);
+	});
+
 	it("holds nothing where nothing is held", () => {
 		expect(LISTED.filter(heldWithin([], LISTED))).toEqual([]);
 	});

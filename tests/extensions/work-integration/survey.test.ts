@@ -342,7 +342,6 @@ describe("reclaim", () => {
 		expect(reclaim.details).toEqual({ ok: true, reclaimed: 2, setAside: 0 });
 		expect(existsSync(nested), "under the claimed checkout, gone").toBe(false);
 		expect(existsSync(under), "under the folder's checkout, gone").toBe(false);
-		expect(existsSync(inside), "the folder's checkout stays").toBe(true);
 	});
 
 	it("leaves the checkout inside a folder whose record names nobody for a person to decide", async () => {

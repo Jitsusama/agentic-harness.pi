@@ -308,10 +308,13 @@ sessions in empty folders. Git's list says which held paths are
 trees, never a `.git` on the disk, so a `git init` run in a held
 folder switches nothing off. A folder whose record names no owner
 puts the tree inside it to a person, as its own record would. The
-unattended sweep reads a claim wider, holding what lies inside or
-around it, since it takes with nobody watching; a person's reclaim
-that held as widely would keep every finished tree under a claimed
-main checkout for good.
+unattended sweep reads a claim on another provider's tree and on an
+idle tree wider, holding what lies inside or around it, since it
+takes with nobody watching; a person's reclaim that held as widely
+would keep every finished tree under a claimed main checkout for
+good. A held folder that is another repository's checkout, or one
+above many trees, holds the first trees under it all the same,
+which errs toward keeping.
 
 A tree standing where the broker cuts them that git won't read
 is stranded: one cut from a clone the fence doesn't guard, or

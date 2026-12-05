@@ -603,6 +603,30 @@ describe("reading a repository with many branches and trees", () => {
 		expect(asked).toHaveLength(1);
 	});
 
+	it("tells the caller every path git listed, a tree's whose folder has gone among them", async () => {
+		const { local } = await repoWithRemote();
+		await git(local, "worktree", "add", "-q", "--detach", `${local}/.wt/here`);
+		await git(local, "worktree", "add", "-q", "--detach", `${local}/.wt/gone`);
+		await rm(`${local}/.wt/gone`, { recursive: true });
+		const told: (readonly string[])[] = [];
+
+		const trees = await createGitHistory({ exec }).worktrees(local, "main", {
+			kept: (_path, listed) => {
+				told.push(listed);
+				return false;
+			},
+		});
+
+		expect(trees.map((t) => t.path)).not.toContain(`${local}/.wt/gone`);
+		expect(told, "asked once of each tree it answers with").toHaveLength(2);
+		expect(told[0], "the same list each time").toBe(told[1]);
+		expect(told[0]?.map((path) => path.replace(/^.*\/\.wt\//, ""))).toEqual([
+			realpathSync(local),
+			"gone",
+			"here",
+		]);
+	});
+
 	it("asks nothing of a tree the caller already keeps", async () => {
 		const { local } = await repoWithRemote();
 		await git(local, "worktree", "add", "-q", "--detach", `${local}/.wt/held`);
