@@ -14,9 +14,12 @@
  * may come back to it, and would wait out its wake. No session waits
  * longer than the usual limit for it, so a plain pi and an attended
  * host are as they were. The time is kept in the session's log, so a
- * reload starts its watch knowing it; a park ends it, unless its
- * host's drain or roll moved it, since a park the person asked for, an
- * ask to ease or the idle rule itself has then already judged it.
+ * reload starts its watch knowing it. A park ends it, since a park the
+ * person asked for, an ask to ease or the idle rule itself has then
+ * judged it, and the log says that too, so no later reload, drain or
+ * roll brings it back. Only a park its host's drain or roll made, which
+ * judged nothing, leaves it standing, as does a process that ended
+ * with no park at all.
  */
 
 import { isRecord } from "../../lib/internal/record.ts";
@@ -35,15 +38,25 @@ export const SPOKE_LOGGED_EVERY_MS = 5 * 60 * 1000;
 /** The log entry that says its person wrote to the session, and when. */
 export const PERSON_SPOKE = "park-person-spoke";
 
-/** What a {@link PERSON_SPOKE} entry holds: when, as an ISO time. */
+/** What a {@link PERSON_SPOKE} entry holds for a line: when, as an ISO time. */
 export function spokeEntry(at: number): { readonly at: string } {
 	return { at: new Date(at).toISOString() };
 }
 
 /**
+ * What a {@link PERSON_SPOKE} entry holds once a park has judged the
+ * lines before it, at `at`: they keep the session awake no longer.
+ */
+export function judgedEntry(at: number): { readonly ended: string } {
+	return { ended: new Date(at).toISOString() };
+}
+
+/**
  * When the session's log last says its person wrote to it: the latest
- * time among its entries of the last hour, none later than when its
- * entry was logged or than `now`; nothing when it says none.
+ * time among its entries of the last hour that no park has judged
+ * since, none later than when its entry was logged or than `now`;
+ * nothing when it says none. An entry whose own time can't be read
+ * says nothing, since nothing bounds how old it is.
  */
 export function spokeAtIn(
 	entries: readonly unknown[],
@@ -57,12 +70,16 @@ export function spokeAtIn(
 			typeof entry.timestamp === "string"
 				? Date.parse(entry.timestamp)
 				: Number.NaN;
+		if (Number.isNaN(logged)) continue;
 		if (now - logged >= PERSON_HOLDS_MS) break;
 		if (entry.type !== "custom" || entry.customType !== PERSON_SPOKE) continue;
-		if (!isRecord(entry.data) || typeof entry.data.at !== "string") continue;
+		if (!isRecord(entry.data)) continue;
+		// A park judged every line before this entry.
+		if (typeof entry.data.ended === "string") break;
+		if (typeof entry.data.at !== "string") continue;
 		const spoke = Date.parse(entry.data.at);
 		if (Number.isNaN(spoke)) continue;
-		const said = Math.min(spoke, Number.isNaN(logged) ? now : logged, now);
+		const said = Math.min(spoke, logged, now);
 		latest = Math.max(latest ?? said, said);
 	}
 	return latest;

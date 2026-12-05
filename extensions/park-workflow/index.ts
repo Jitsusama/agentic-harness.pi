@@ -19,7 +19,12 @@ import { learnRestartProgram } from "../../lib/internal/session/restart-program.
 import { agentsAt, nodeSocket } from "../../lib/mesh/node.ts";
 import { meansPresence } from "../../lib/ui/terminal-reports.ts";
 import { hideResumeHint } from "./restart.ts";
-import { PERSON_SPOKE, SPOKE_LOGGED_EVERY_MS, spokeEntry } from "./spoke.ts";
+import {
+	judgedEntry,
+	PERSON_SPOKE,
+	SPOKE_LOGGED_EVERY_MS,
+	spokeEntry,
+} from "./spoke.ts";
 import {
 	heedTurnEnds,
 	mayPark,
@@ -50,9 +55,15 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 	// Not every line is logged: one within five minutes of the last
 	// logged tells a watch started from the log nearly the same.
 	let loggedAt: number | undefined;
-	let unlistenTalk: (() => void) | undefined;
+	// A line said before its watch is made, as the words that woke it
+	// may be: kept for the watch its start makes.
+	let early: number | undefined;
+	let begun = false;
 	const spoke = (at: number) => {
-		if (!watching) return;
+		if (!watching) {
+			if (!begun) early = Math.max(early ?? at, at);
+			return;
+		}
 		watching.spoke(at);
 		if (loggedAt !== undefined && at - loggedAt < SPOKE_LOGGED_EVERY_MS) return;
 		loggedAt = at;
@@ -63,10 +74,26 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 		neverParks = undefined;
 	};
 
+	// Their words sent from the launcher arrive as the mesh's message,
+	// not typed input, so the mesh says them on the bus, with when they
+	// were written. Heard from the load on, as the others that hear them
+	// are, since the mesh may say the words that woke it before this
+	// extension's start has run. Taken off as the session ends, since a
+	// host's bus outlives a reload, and put on again by a start after.
+	const listenForTalk = () =>
+		pi.events.on(PERSON_TALKED, (said) => {
+			const at = talkedAt(said);
+			if (at) spoke(at.getTime());
+		});
+	let unlistenTalk: (() => void) | undefined = listenForTalk();
 	pi.on("session_start", async (_event, ctx) => {
 		watching?.stop();
 		unnote();
-		watching = mayPark(ctx) ? watch(ctx, pi.events) : undefined;
+		watching = mayPark(ctx)
+			? watch(ctx, pi.events, {
+					judged: (at) => pi.appendEntry(PERSON_SPOKE, judgedEntry(at)),
+				})
+			: undefined;
 		if (!watching && noteNeverParks(ctx)) {
 			neverParks = ctx.sessionManager.getSessionId();
 		}
@@ -77,16 +104,12 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 			if (meansPresence(data)) watching?.present();
 			return undefined;
 		});
-		// Their words sent from the launcher arrive as the mesh's message,
-		// not typed input, so the mesh says them on the bus, with when
-		// they were written. Taken off as the session ends, since a host's
-		// bus outlives a reload.
 		loggedAt = undefined;
-		unlistenTalk?.();
-		unlistenTalk = pi.events.on(PERSON_TALKED, (said) => {
-			const at = talkedAt(said);
-			if (at) spoke(at.getTime());
-		});
+		begun = true;
+		unlistenTalk ??= listenForTalk();
+		const before = early;
+		early = undefined;
+		if (before !== undefined && watching) spoke(before);
 	});
 	// Words given as a user's that no extension sent: typed in its
 	// window, or handed to its host as the launcher opens it. The
@@ -111,6 +134,8 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 		unlisten = undefined;
 		unlistenTalk?.();
 		unlistenTalk = undefined;
+		early = undefined;
+		begun = false;
 		// Its holder starts it again and says so; pi's hint would repeat it.
 		if (watching?.endedItsProcess()) hideResumeHint();
 		watching?.stop();

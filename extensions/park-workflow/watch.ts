@@ -374,6 +374,11 @@ export interface WatchOptions {
 	readonly restartWith?: (sessionFile: string, fallback: () => void) => void;
 	/** Set the code pi exits with, from within its exit. */
 	readonly setExitCode?: (code: number) => void;
+	/**
+	 * Told, as it parks, that this park judged the line its person wrote
+	 * within the hour, for its log to say (spoke.ts).
+	 */
+	readonly judged?: (at: number) => void;
 	/** Say a line in its window, from within its exit; stdout unless given. */
 	readonly say?: (line: string) => void;
 	/**
@@ -502,19 +507,10 @@ export function watch(
 	// session just woken counts from now, or a key that woke it, with
 	// nothing sent yet, would see it park again within a minute.
 	let last = woke ? now() : Math.min(now(), lastMessageAt(ctx) ?? now());
-	// Its person last wrote to it, as its log says, so a reload starts
-	// this watch knowing it. A park ends it: their own Park, an ask to
-	// ease or the idle rule has judged it since, and a machine's wake
-	// brings none of that back. Only a drain's or a roll's park, which
-	// moved it onto current code, leaves it standing.
-	const spokeBefore = spokeAtIn(ctx.sessionManager.getBranch?.() ?? [], now());
-	let spokeAt =
-		marker !== undefined &&
-		marker.moved !== true &&
-		spokeBefore !== undefined &&
-		!(spokeBefore > Date.parse(marker.parkedAt))
-			? undefined
-			: spokeBefore;
+	// Its person last wrote to it, as its log says, so a reload or a
+	// wake starts this watch knowing it. A park that judged it is in the
+	// log too, and ends it there (spoke.ts).
+	let spokeAt = spokeAtIn(ctx.sessionManager.getBranch?.() ?? [], now());
 	// Whether its person's line is all that keeps it past the five
 	// minutes a background conversation waits, for its note to say.
 	let lineKeeps = false;
@@ -700,23 +696,25 @@ export function watch(
 		if (afterMs !== undefined && now() - last >= afterMs) {
 			bus.emit(PARK_ASK, ask);
 		}
-		const why = whyNotPark({
+		const still = {
 			...holding(),
 			// Between turns, the run holds nothing the next start loses; a
 			// check is asked of a run about to be stopped.
 			...(goesOn || check ? { agentIdle: true } : {}),
-			idleMs: now() - last,
 			afterMs,
 			refusals: ask.refusals,
-		});
+		};
+		const why = whyNotPark({ ...still, idleMs: now() - last });
 		// Idle past a background conversation's five minutes and short of
-		// its usual limit, it is their line that keeps it.
+		// its usual limit, with nothing else holding it, it is their line
+		// that keeps it: a run, a job or a draft says itself instead.
 		if (
 			!asked &&
 			lineKeeps &&
 			afterMs !== undefined &&
 			now() - last < afterMs &&
-			now() - last >= BACKGROUND_PARK_AFTER_MS
+			now() - last >= BACKGROUND_PARK_AFTER_MS &&
+			whyNotPark({ ...still, idleMs: afterMs }) === undefined
 		) {
 			return KEPT_BY_LINE;
 		}
@@ -763,6 +761,7 @@ export function watch(
 			}
 		}
 		try {
+			judge(asked, afterMs);
 			mark(goesOn, afterMs, sessionFile, windows);
 			end();
 		} catch (error) {
@@ -785,6 +784,21 @@ export function watch(
 			// What it threw, so the clock's hold says any part left standing.
 			failed = { at: now(), error: thrown };
 			throw thrown;
+		}
+	};
+	// A park that judged it ends what its person's line gave it, said in
+	// its log so no later start reads the line back: their own Park, an
+	// ask to ease or the idle rule. One its host's drain or roll made,
+	// waiting no idle time at all, judged nothing and leaves it standing.
+	const judge = (asked: boolean, afterMs: number | undefined): void => {
+		const moved = !asked && afterMs === 0 && moving();
+		if (moved || !wroteLately(spokeAt, now())) return;
+		spokeAt = undefined;
+		try {
+			options.judged?.(now());
+		} catch {
+			// Unsaid, the line is read back at a later start and may keep it
+			// half an hour once more; the park itself still goes ahead.
 		}
 	};
 	// Say it parks, to the mesh and in its marker, before its holder ends it.
@@ -811,7 +825,6 @@ export function watch(
 			pid: process.pid,
 			wake,
 			...(goesOn ? { goesOn: true } : {}),
-			...(moving() ? { moved: true } : {}),
 		};
 		writeParked(marker, folder);
 		// Its holder outlives the window; whatever stays open stays parked,

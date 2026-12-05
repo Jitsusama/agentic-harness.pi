@@ -20,6 +20,7 @@ import { LOOK_EVERY_MS } from "../../../extensions/park-workflow/watch.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import {
 	BACKGROUND_PARK_AFTER_MS,
+	PARK_AFTER_MS,
 	PARK_SAID_ENV,
 	PARKED_ENV,
 	parkSwitch,
@@ -63,10 +64,10 @@ describe("park workflow as it loads", () => {
 	});
 
 	/** The workflow loaded and its session started, as one that may park. */
-	const started = async (wake = true) => {
+	const started = async (wake = true, loaded?: ReturnType<typeof fakePi>) => {
 		if (!wake) vi.stubEnv(WAKE_ENV, "");
-		const pi = fakePi();
-		parkWorkflow(pi);
+		const pi = loaded ?? fakePi();
+		if (!loaded) parkWorkflow(pi);
 		const ctx = {
 			hasUI: true,
 			cwd: folder,
@@ -97,10 +98,17 @@ describe("park workflow as it loads", () => {
 		const { pi, say } = await started();
 		try {
 			await say("input", { source: "extension", text: "a peer's message" });
-			await say("input", {
-				source: "interactive",
-				text: "[Automated message, no human input: a job is reporting.]",
-			});
+			for (const source of ["interactive", "rpc"]) {
+				await say("input", {
+					source,
+					text: "[Automated message, no human input: a job is reporting.]",
+				});
+				await say("input", {
+					source,
+					text: "[Kp0l6a is asking from outside this window: answer first.]\n\ncarry on",
+				});
+			}
+			await say("input", { source: "extension", text: "where are we at?" });
 			expect(spoken(pi), "nothing a machine sent").toEqual([]);
 
 			await say("input", { source: "interactive", text: "where are we at?" });
@@ -128,6 +136,9 @@ describe("park workflow as it loads", () => {
 
 	it("keeps a background conversation its person typed to past its five minutes, and parks one a machine wrote to", async () => {
 		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		// A background host parks nothing on its own on a Mac, so the
+		// runner's own system is not read.
+		vi.spyOn(process, "platform", "get").mockReturnValue("linux");
 		mkdirSync(dirname(parkSwitch()), { recursive: true });
 		writeFileSync(parkSwitch(), "on\n");
 		writeFileSync(join(folder, "session.jsonl"), "{}\n");
@@ -153,6 +164,66 @@ describe("park workflow as it loads", () => {
 			await told.say("session_shutdown");
 		} finally {
 			host.dispose();
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it("hears words said from the launcher before its session starts, as those that woke it may be", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const pi = fakePi();
+		parkWorkflow(pi);
+		pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:00.000Z" });
+		const { say } = await started(true, pi);
+		try {
+			expect(spoken(pi)).toEqual([{ at: "2026-12-05T04:52:00.000Z" }]);
+		} finally {
+			await say("session_shutdown");
+			vi.useRealTimers();
+		}
+	});
+
+	it("hears nothing said from the launcher once its session has ended, until it starts again", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		const { pi, say } = await started();
+		try {
+			await say("session_shutdown");
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:00.000Z" });
+			await say("session_start");
+			expect(spoken(pi), "said to nobody").toEqual([]);
+
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:52:30.000Z" });
+			expect(spoken(pi), "heard by the start after").toEqual([
+				{ at: "2026-12-05T04:52:30.000Z" },
+			]);
+		} finally {
+			await say("session_shutdown");
+			vi.useRealTimers();
+		}
+	});
+
+	it("says in its log that a park judged their line", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+		mkdirSync(dirname(parkSwitch()), { recursive: true });
+		writeFileSync(parkSwitch(), "on\n");
+		writeFileSync(join(folder, "session.jsonl"), "{}\n");
+		const host = installTestHost("one-background");
+		host.host.park = () => undefined;
+		host.host.viewed = () => false;
+		try {
+			const { pi, say } = await started();
+			await say("input", { source: "interactive", text: "where are we at?" });
+			vi.advanceTimersByTime(PARK_AFTER_MS + LOOK_EVERY_MS);
+
+			expect(spoken(pi)).toEqual([
+				{ at: "2026-12-05T04:53:00.000Z" },
+				{ ended: expect.stringMatching(/^2026-12-05T05:2[34]:/) },
+			]);
+			await say("session_shutdown");
+		} finally {
+			host.dispose();
+			vi.restoreAllMocks();
 			vi.useRealTimers();
 		}
 	});

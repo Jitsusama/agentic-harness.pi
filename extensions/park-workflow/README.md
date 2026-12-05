@@ -93,10 +93,13 @@ It is off until one of these turns it on:
   it at its two. The line's time is kept in the session's log
   (`park-person-spoke`, at most one entry each five minutes), so a
   reload starts its watch knowing it. A park ends it, since their own
-  Park, an ask to ease or the idle rule has then judged it, and a
-  machine's wake brings none of that back; only a park its host's
-  drain or roll made, marked `moved`, leaves it standing. While the
-  line is what keeps it, its awake note says so.
+  Park, an ask to ease or the idle rule has then judged it, and the
+  log says so in an entry of the same kind, so no wake, reload,
+  drain or roll after brings the line back; only a park its host's
+  drain or roll made, which judged nothing, leaves it standing.
+  While the line alone keeps it, its awake note says so; a run, a
+  job or a draft that holds it says itself. An answer picked in the
+  launcher to a question it asked is not yet counted as a line.
 - **`PI_PARK=on`,** read at start, as the line `on` does.
 - **An ask to ease,** `ease/<session>` beside the switch, which the
   node writes for an idle session of its machine while the machine

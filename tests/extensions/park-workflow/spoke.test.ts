@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	judgedEntry,
 	PERSON_HOLDS_MS,
 	PERSON_SPOKE,
 	spokeAtIn,
@@ -22,6 +23,12 @@ const spoke = (at: number, written = at) => ({
 	data: spokeEntry(at),
 });
 const message = (at: number) => ({ type: "message", timestamp: iso(at) });
+const judged = (at: number) => ({
+	type: "custom",
+	customType: PERSON_SPOKE,
+	timestamp: iso(at),
+	data: judgedEntry(at),
+});
 
 describe("when its person last wrote to a session", () => {
 	it("is the latest line its log says, past whatever came after", () => {
@@ -61,6 +68,35 @@ describe("when its person last wrote to a session", () => {
 				NOW,
 			),
 			"entries that say no time",
+		).toBeUndefined();
+	});
+
+	it("is none once a park has judged it, until a line written since", () => {
+		const parked = [
+			spoke(NOW - 20 * MINUTE),
+			judged(NOW - 10 * MINUTE),
+			message(NOW - MINUTE),
+		];
+
+		expect(spokeAtIn(parked, NOW), "judged").toBeUndefined();
+		expect(
+			spokeAtIn([...parked, spoke(NOW - MINUTE)], NOW),
+			"a line since",
+		).toBe(NOW - MINUTE);
+		expect(judgedEntry(NOW - 10 * MINUTE), "what the log holds").toEqual({
+			ended: iso(NOW - 10 * MINUTE),
+		});
+	});
+
+	it("is none where an entry's own time can't be read, since nothing says how old it is", () => {
+		expect(
+			spokeAtIn(
+				[
+					{ ...spoke(NOW - MINUTE), timestamp: undefined },
+					{ ...spoke(NOW - MINUTE), timestamp: "no time" },
+				],
+				NOW,
+			),
 		).toBeUndefined();
 	});
 
