@@ -29,6 +29,11 @@
  * Any peer sweeps, at most once an hour on the machine, off its own
  * turn: each removal is of a file only the sweep would take, so peers
  * sweeping at once only race to the same end.
+ *
+ * On a room the node tidies the messages' folder itself, and says which
+ * kinds of its files it does (worker-tidies.ts): a sweep leaves those
+ * to it, neither moving nor listing them, and lets go of the rest as
+ * anywhere.
  */
 
 import { readFileSync } from "node:fs";
@@ -40,6 +45,7 @@ import { forgetNeeds } from "./need-route.ts";
 import type { Presence, Presences } from "./presence.ts";
 import { forgetInboxes } from "./steer.ts";
 import type { Transport } from "./transport.ts";
+import type { TidyKind } from "./worker-tidies.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -71,6 +77,11 @@ export interface Kept {
 	readonly inboxes?: string;
 	/** The folder whose needs/ holds a day's needs each, when kept. */
 	readonly needs?: string;
+	/**
+	 * The kinds of file in the messages' folder the machine's node says
+	 * it tidies now, read at each sweep; none where no node does.
+	 */
+	readonly nodeTidies?: () => readonly TidyKind[];
 }
 
 /** Let go of everything past its time, as of now. */
@@ -80,8 +91,9 @@ export async function sweep(
 	// Which peers have ended: the machine's census, or a test's.
 	ended: (everyone: readonly Presence[]) => Promise<Census> = census,
 ): Promise<void> {
-	kept.transport.settle(now - RECENT_MS);
-	kept.transport.expire(now - KEEP_MS);
+	const nodes = new Set(kept.nodeTidies?.() ?? []);
+	if (!nodes.has("messages")) kept.transport.settle(now - RECENT_MS);
+	kept.transport.expire(now - KEEP_MS, nodes);
 	kept.board.expire(now);
 	kept.presences.expire(now - KEEP_MS);
 	if (kept.needs !== undefined) forgetNeeds(kept.needs, now - KEEP_MS);

@@ -43,6 +43,7 @@ import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
 import { type Draft, ENVELOPE, type Message, messageFrom } from "./message.ts";
 import { sentBy } from "./thread.ts";
+import type { TidyKind } from "./worker-tidies.ts";
 
 /** What the mesh needs of wherever messages travel. */
 export interface Transport {
@@ -107,11 +108,16 @@ export interface Transport {
 	 */
 	settle(before: number): void;
 	/**
-	 * Let go of what was stamped before this time: messages, and the read
-	 * markers of peers that have read nothing since.
+	 * Let go of what was stamped before this time: messages, the read
+	 * markers of peers that have read nothing since, and writes staged
+	 * and never renamed. Each kind in `left` is somebody else's to let
+	 * go of, the machine's node's on a room, and is not looked at.
 	 */
-	expire(before: number): void;
+	expire(before: number, left?: ReadonlySet<TidyKind>): void;
 }
+
+/** No kind left to anybody else: a sweep lets go of all of it. */
+const NONE_LEFT: ReadonlySet<TidyKind> = new Set();
 
 /** A fresh id, sorting after every one stamped before it. */
 export function stampId(draft: Pick<Draft, "from" | "pid">): string {
@@ -538,9 +544,11 @@ export function folderTransport(dir: string): Transport {
 			return () => watcher.close();
 		},
 		settle: (before) => settleFolder(dir, before),
-		expire: (before) => {
-			for (const day of daysIn(dir)) expireDay(join(dir, day), before);
-			expireFolder(dir, before);
+		expire: (before, left = NONE_LEFT) => {
+			if (!left.has("messages")) {
+				for (const day of daysIn(dir)) expireDay(join(dir, day), before);
+			}
+			expireFolder(dir, before, left);
 		},
 	};
 }
@@ -676,25 +684,34 @@ function expireDay(day: string, before: number): void {
  * Take out of a folder of messages what was stamped before this time:
  * message files, read markers whose last id is older, and files a
  * writer staged and never renamed into place. A file that names no
- * time is left alone.
+ * time is left alone, and so is each kind in `left`; with all three
+ * left the folder is not listed at all.
  */
-function expireFolder(dir: string, before: number): void {
+function expireFolder(
+	dir: string,
+	before: number,
+	left: ReadonlySet<TidyKind>,
+): void {
+	const messages = !left.has("messages");
+	const markers = !left.has("markers");
 	let files: string[] = [];
 	try {
-		files = readdirSync(dir);
+		files = messages || markers ? readdirSync(dir) : [];
 	} catch {
 		return;
 	}
 	for (const file of files) {
 		const path = join(dir, file);
 		const stamp = isMessageFile(file)
-			? stampedAt(idOf(file))
-			: file.startsWith(".read-")
+			? messages
+				? stampedAt(idOf(file))
+				: undefined
+			: markers && file.startsWith(".read-")
 				? stampedAt(readMarker(path) ?? "")
 				: undefined;
 		if (stamp !== undefined && stamp < before) removeQuietly(path);
 	}
-	removeStaged(dir, before);
+	if (!left.has("staged")) removeStaged(dir, before);
 }
 
 /**
