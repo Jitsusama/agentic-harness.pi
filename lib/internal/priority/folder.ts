@@ -25,6 +25,8 @@
  *   which goes with the job into the outcome file when it is given up.
  * - `<id>.late`: one line its waiting shell prints once, written once a
  *   keep finds the job still waiting past when it was due (late.ts).
+ * - `<id>.turned-away`: a run turned away for want of cores, which
+ *   queue.json lists for five minutes (turned-away.ts).
  * - `room`: the room left, as words ("2 VM tests and 8 builds more"),
  *   or nothing, written with queue.json, which a shell says when its
  *   work ends.
