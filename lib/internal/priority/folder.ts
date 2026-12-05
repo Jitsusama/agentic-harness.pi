@@ -13,7 +13,8 @@
  * - `queue.json`: the whole queue as one record, for the launcher and
  *   the mesh. Each write replaces it whole, so a watch on the folder
  *   hears every change, and it carries a heartbeat in epoch seconds, so
- *   a reader can tell a queue nobody keeps any more.
+ *   a reader can tell a queue nobody keeps any more. Part of it goes
+ *   where the machine asks too, for another account (record-copy.ts).
  * - `<id>.capped`: given beside a VM check, so the shell runs the work
  *   with the Nix settings it holds, first in `NIX_USER_CONF_FILES`: a
  *   quick job's {@link QUICK_NIX}, or else bounds.ts's `CAPPED_NIX`, which
@@ -27,12 +28,6 @@
  * - `room`: the room left, as words ("2 VM tests and 8 builds more"),
  *   or nothing, written with queue.json, which a shell says when its
  *   work ends.
- *
- * Where the machine names a file in `PI_QUEUE_RECORD_COPY`, each
- * queue.json written is written there too, whole: a machine whose node
- * runs as another account, as a room made in the cloud, reads the
- * record from a folder that account may read, which the runtime
- * directory isn't.
  *
  * Keeping the queue is done under a lock any session may take, so two
  * sessions never give one turn twice. A lock older than a few seconds
@@ -92,6 +87,7 @@ import {
 	type WaitReason,
 } from "./queue.ts";
 import { type QueueRecord, queueRecord, shapeOf } from "./queue-record.ts";
+import { type CopyFault, recordCopyAt } from "./record-copy.ts";
 import { type BuildSeen, isVmCommand, type Reading } from "./room.ts";
 
 export type { QueueRecord } from "./queue-record.ts";
@@ -111,14 +107,6 @@ const STALE_LOCK_MS = 10_000;
  * folder hears nothing made inside this one.
  */
 export const LOCK_FOLDER = "locks";
-
-/** The variable naming where a copy of queue.json is written, if anywhere. */
-export const RECORD_COPY_VARIABLE = "PI_QUEUE_RECORD_COPY";
-
-/** Where the machine says a copy of queue.json is written; none unless it names one. */
-function recordCopy(): string | undefined {
-	return process.env[RECORD_COPY_VARIABLE] || undefined;
-}
 
 /** How often queue.json is written when nothing in it changes. */
 export const HEARTBEAT_MS = 30_000;
@@ -296,6 +284,8 @@ export interface QueueFolder {
 	 * work not yet seen (outcome.ts's `ranSAfter`).
 	 */
 	ranFor(what: string): number | undefined;
+	/** Why the record's copy can't be written, while it can't (record-copy.ts). */
+	copyFault(): CopyFault | undefined;
 	/** Whether queue.json is older than its heartbeat allows. */
 	isDue(now: number): boolean;
 	/**
@@ -345,8 +335,7 @@ const LEFTOVER_MS = 60_000;
  * The machine's queue kept in `dir`: jobs asked, turns given and the
  * queue.json beside them, reading the processes through `processes`,
  * the rules from `rules`, and job outcomes from and into the file at
- * `outcomes`. Each queue.json written is written to `copy` too, where
- * the machine names one.
+ * `outcomes`, its record copied to `copy` where one is given.
  */
 export function queueFolder(
 	dir: string,
@@ -355,8 +344,9 @@ export function queueFolder(
 	outcomes?: string,
 	version: number = RULES_VERSION,
 	world: string = worldGit(),
-	copy: string | undefined = recordCopy(),
+	copy?: string,
 ): QueueFolder {
+	const copies = recordCopyAt(copy);
 	const path = (id: string, ending: string) => join(dir, `${id}.${ending}`);
 	const ensure = () => mkdirSync(dir, { recursive: true });
 
@@ -408,6 +398,7 @@ export function queueFolder(
 			}
 		}
 		clearWriting(dir, now - LEFTOVER_MS);
+		copies.sweep(now - LEFTOVER_MS);
 	};
 
 	const ended = (job: Job, now: number) => {
@@ -647,6 +638,8 @@ export function queueFolder(
 			return ranSAfter(what, recorded());
 		},
 
+		copyFault: () => copies.fault(),
+
 		isDue(now) {
 			try {
 				return now - statSync(join(dir, "queue.json")).mtimeMs >= HEARTBEAT_MS;
@@ -753,12 +746,17 @@ export function queueFolder(
 				const due =
 					typeof before?.heartbeat !== "number" ||
 					now - before.heartbeat * 1000 >= HEARTBEAT_MS;
-				if (due || shapeOf(record) !== shapeOf(before)) {
+				const changed = due || shapeOf(record) !== shapeOf(before);
+				if (changed) {
 					replace(join(dir, "room"), roomSaid(record.room));
-					const said = `${JSON.stringify(record)}\n`;
-					replace(join(dir, "queue.json"), said);
-					if (copy) copied(copy, said);
+					replace(join(dir, "queue.json"), `${JSON.stringify(record)}\n`);
 				}
+				// As queue.json holds it, so the two never say different things.
+				copies.keep(
+					changed ? record : (before ?? record),
+					changed,
+					join(dir, "queue.json"),
+				);
 				replace(
 					join(dir, LOCK_FOLDER, KEPT_FILE),
 					`${JSON.stringify({ at: now, seen: seenIn(dir) })}\n`,
@@ -774,20 +772,6 @@ export function queueFolder(
  */
 function replace(file: string, content: string): void {
 	writeWhole(file, content);
-}
-
-/**
- * Writes the record's copy whole. One that can't be written is left as
- * it was: its reader takes a record gone stale as nobody keeping the
- * queue, and the queue's own turns never wait on another account's
- * folder.
- */
-function copied(file: string, content: string): void {
-	try {
-		writeWhole(file, content);
-	} catch {
-		// Left as it was, which its reader reads as a queue nobody keeps.
-	}
 }
 
 function parsed<T>(file: string): T | undefined {

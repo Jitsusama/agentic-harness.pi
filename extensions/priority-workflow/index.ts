@@ -78,6 +78,10 @@ import {
 } from "../../lib/internal/priority/queue.ts";
 import { claimReading } from "../../lib/internal/priority/reading-claim.ts";
 import {
+	RECORD_COPY_VARIABLE,
+	recordCopy,
+} from "../../lib/internal/priority/record-copy.ts";
+import {
 	bootedAt,
 	cgroupOf,
 	commandsIn,
@@ -616,8 +620,33 @@ export function keepQueue(pi: ExtensionAPI, machine: Machine) {
 			machine.processes,
 			machine.rules,
 			join(stateDir("priority-workflow"), "outcomes.jsonl"),
+			undefined,
+			undefined,
+			recordCopy(),
 		);
 		return folder;
+	};
+
+	// A copy that can't be written is said once, until one lands: its
+	// reader says the machine takes no heavy work meanwhile, and nothing
+	// else here would say why.
+	let faultSaid = false;
+	const sayCopyFault = (ctx: {
+		readonly hasUI?: boolean;
+		readonly ui?: {
+			notify(said: string, level: "warning"): void;
+		};
+	}) => {
+		const fault = folder?.copyFault();
+		if (!fault) {
+			faultSaid = false;
+			return;
+		}
+		if (faultSaid) return;
+		faultSaid = true;
+		const said = `${RECORD_COPY_VARIABLE} names ${fault.file}, which can't be written (${fault.why}), so a node reading it says this machine takes no heavy work.`;
+		if (ctx.hasUI && ctx.ui) ctx.ui.notify(said, "warning");
+		else process.stderr.write(`${said}\n`);
 	};
 
 	// The room as last read, for a turn asked for between keeps.
@@ -688,6 +717,7 @@ export function keepQueue(pi: ExtensionAPI, machine: Machine) {
 			keeping = true;
 			void keepNow(folder).finally(() => {
 				keeping = false;
+				sayCopyFault(ctx);
 			});
 		}, KEEP_MS);
 		timer.unref();

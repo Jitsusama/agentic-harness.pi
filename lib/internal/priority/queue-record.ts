@@ -32,9 +32,13 @@ import {
 import type { Reading } from "./room.ts";
 
 /**
- * The heavy runs a machine has in hand: how many run now, by kind, and
- * how many wait for a turn. What it would start next says nothing of
- * what it already carries, which a reader packing machines counts.
+ * The heavy runs a machine has in hand: how many run on it now, by
+ * kind, and how many are asked and not yet started. What it would start
+ * next says nothing of what it already carries, which a reader packing
+ * machines counts. A run sent whole to a builder elsewhere and a fetch
+ * another's walk answers carry nothing here, so neither is running; one
+ * still planning has no turn to wait for yet, but it is asked, so it
+ * waits, as its job's `state` says.
  */
 export interface InHand {
 	readonly running: Readonly<Partial<Record<Kind, number>>>;
@@ -170,10 +174,27 @@ export function shapeOf(record: QueueRecord | undefined): string {
 /** {@link InHand} of `jobs`, of which `waiting` wait in order. */
 function inHand(jobs: readonly Job[], waiting: readonly Job[]): InHand {
 	const running: Partial<Record<Kind, number>> = {};
-	for (const { kind, started } of jobs) {
-		if (started !== undefined) running[kind] = (running[kind] ?? 0) + 1;
+	let planning = 0;
+	for (const job of jobs) {
+		if (job.started === undefined) {
+			if (job.planning) planning += 1;
+		} else if (!job.sent && !job.answered) {
+			running[job.kind] = (running[job.kind] ?? 0) + 1;
+		}
 	}
-	return { running, waiting: waiting.length };
+	return { running, waiting: waiting.length + planning };
+}
+
+/**
+ * The part of `record` a reader outside the harness takes, which is all
+ * a copy for another account holds: the jobs name commands, sessions
+ * and quests, and no reader outside takes them.
+ */
+export function outsidePart(
+	record: QueueRecord,
+): Pick<QueueRecord, "v" | "at" | "heartbeat" | "machine" | "room"> {
+	const { v, at, heartbeat, machine, room } = record;
+	return { v, at, heartbeat, machine, room };
 }
 
 /** The whole queue as queue.json holds it, counting a wasted minute. */

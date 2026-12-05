@@ -121,10 +121,10 @@ describe("the machine's queue folder", () => {
 		// A reader packing machines counts what a machine already carries,
 		// which what it would start next doesn't say.
 		folder().keep(ROOMY, NOW, () => undefined);
-		expect(record().room, "an idle machine has none in hand").toMatchObject({
-			running: {},
-			waiting: 0,
-		});
+		expect(
+			[record().room.running, record().room.waiting],
+			"an idle machine has none in hand",
+		).toEqual([{}, 0]);
 		const queue = folder();
 		const ran = new Date(NOW - 120_000).toISOString();
 		queue.ask(job("one", { started: ran }));
@@ -132,7 +132,14 @@ describe("the machine's queue folder", () => {
 		queue.ask(job("vm", { kind: "vm-test", started: ran }));
 		queue.ask(job("held"));
 		queue.ask(job("planned", { planning: true }));
-		for (const [at, id] of ["one", "two", "vm", "held"].entries()) {
+		// A run sent whole to a builder elsewhere and a fetch another's
+		// walk answers carry nothing on this machine.
+		queue.ask(job("away", { started: ran, sent: true }));
+		queue.ask(
+			job("fetched", { kind: "world-walk", started: ran, answered: true }),
+		);
+		const shells = ["one", "two", "vm", "held", "away", "fetched"];
+		for (const [at, id] of shells.entries()) {
 			shellSays(id, 600 + at);
 		}
 		queue.keep(TIGHT, NOW + 1_000, () => undefined);
@@ -140,8 +147,12 @@ describe("the machine's queue folder", () => {
 			vms: 0,
 			builds: 0,
 			running: { build: 2, "vm-test": 1 },
-			waiting: 1,
+			waiting: 2,
 		});
+		expect(
+			record().jobs.filter(({ state }) => state === "waiting").length,
+			"one still planning waits too, as its job says",
+		).toBe(2);
 	});
 
 	it("says how fast the uplink sends, leaving it to the heartbeat", () => {

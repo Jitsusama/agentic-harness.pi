@@ -1,13 +1,23 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
 import {
-	HEARTBEAT_MS,
-	queueFolder,
 	RECORD_COPY_VARIABLE,
-} from "../../../../lib/internal/priority/folder.ts";
+	recordCopy,
+} from "../../../../lib/internal/priority/record-copy.ts";
+import { WRITING } from "../../../../lib/internal/write-whole.ts";
 import {
 	dir,
+	folder,
 	freshFolderEachTest,
 	job,
 	NOW,
@@ -24,45 +34,143 @@ afterEach(() => vi.unstubAllEnvs());
 const copying = (copy?: string) =>
 	queueFolder(dir, processes, undefined, undefined, undefined, undefined, copy);
 
+/** A folder beside the queue's for another account to read, and the copy in it. */
+const shared = () => {
+	const beside = join(dir, "..", "shared");
+	rmSync(beside, { recursive: true, force: true });
+	mkdirSync(beside);
+	return join(beside, "queue.json");
+};
+
+const read = (file: string) => JSON.parse(readFileSync(file, "utf8"));
+
+/** The part of the queue's record a reader outside the harness takes. */
+const outside = () => {
+	const { v, at, heartbeat, machine, room } = record();
+	return { v, at, heartbeat, machine, room };
+};
+
 describe("the copy of the queue's record for another account", () => {
-	it("is written whole with each record, where the machine names one", () => {
+	it("holds what a reader outside takes, for any account to read", () => {
 		// A room's node runs as another account, which can't read the
 		// worker's runtime folder: on 5 December every room said it took
 		// no build while its queue would start 84.
-		const copy = join(dir, "..", "shared", "queue.json");
-		mkdirSync(join(dir, "..", "shared"));
-		vi.stubEnv(RECORD_COPY_VARIABLE, copy);
-		const queue = copying();
-		queue.keep(ROOMY, NOW, () => undefined);
-		expect(JSON.parse(readFileSync(copy, "utf8"))).toEqual(record());
-
+		const copy = shared();
+		const queue = copying(copy);
 		queue.ask(job("waiting"));
 		shellSays("waiting", 501);
-		queue.keep(ROOMY, NOW + HEARTBEAT_MS, () => undefined);
-		expect(
-			JSON.parse(readFileSync(copy, "utf8")),
-			"the copy follows the record",
-		).toEqual(record());
+		queue.keep(ROOMY, NOW, () => undefined);
+
 		expect(record().jobs.map(({ id }) => id)).toEqual(["waiting"]);
+		expect(
+			read(copy),
+			"the jobs name commands, sessions and quests, and stay behind",
+		).toEqual(outside());
+		expect(
+			statSync(copy).mode & 0o777,
+			"whatever the keeper's umask leaves its own files",
+		).toBe(0o644);
+		expect(queue.copyFault()).toBeUndefined();
 	});
 
-	it("is left out where the machine names none", () => {
+	it("follows the record at once, not at its heartbeat", () => {
+		const copy = shared();
+		const queue = copying(copy);
+		queue.keep(ROOMY, NOW, () => undefined);
+		expect(read(copy).room.waiting).toBe(0);
+
+		// A second later nothing is due, so only the change writes.
+		queue.ask(job("waiting", { planning: true }));
+		queue.keep(ROOMY, NOW + 1_000, () => undefined);
+		expect(read(copy).room.waiting).toBe(1);
+		expect(read(copy)).toEqual(outside());
+	});
+
+	it("is written again where it is behind the record or gone", () => {
+		// A session that copies nowhere, as one started before the machine
+		// named a file, writes the record and leaves the copy behind; one
+		// taken away is as far behind as it gets.
+		const copy = shared();
+		folder().keep(ROOMY, NOW, () => undefined);
+		expect(existsSync(copy), "no copy is written where none is named").toBe(
+			false,
+		);
+
+		const queue = copying(copy);
+		queue.keep(ROOMY, NOW + 1_000, () => undefined);
+		expect(read(copy), "nothing changed and nothing was due").toEqual(
+			outside(),
+		);
+
+		rmSync(copy);
+		queue.keep(ROOMY, NOW + 2_000, () => undefined);
+		expect(read(copy)).toEqual(outside());
+	});
+
+	it("is written nowhere unless a whole path is given", () => {
+		// The machine's own word is read where a session keeps its
+		// machine's queue, never by a queue made without one, as a test's.
+		const copy = shared();
+		vi.stubEnv(RECORD_COPY_VARIABLE, copy);
+		expect(recordCopy()).toBe(copy);
+		const untold = folder();
+		untold.keep(ROOMY, NOW, () => undefined);
+		expect(existsSync(copy), "a queue told of none copies nowhere").toBe(false);
+		expect(untold.copyFault()).toBeUndefined();
+
 		vi.stubEnv(RECORD_COPY_VARIABLE, "");
-		const copy = join(dir, "..", "shared", "queue.json");
-		mkdirSync(join(dir, "..", "shared"));
-		copying().keep(ROOMY, NOW, () => undefined);
-		expect(() => readFileSync(copy)).toThrow();
-		expect(record().v).toBe(1);
+		expect(recordCopy(), "an empty name is none").toBeUndefined();
+
+		// A name that is no whole path would land wherever each session
+		// stands, so it is refused and said rather than written.
+		const loose = `queue-record-copy-${process.pid}.json`;
+		const queue = copying(loose);
+		queue.keep(ROOMY, NOW + 1_000, () => undefined);
+		expect(existsSync(loose), "nothing lands where the session stands").toBe(
+			false,
+		);
+		expect(queue.copyFault()).toEqual({
+			file: loose,
+			why: "it is no whole path",
+		});
 	});
 
-	it("never stops the queue where it can't be written", () => {
+	it("never stops the queue where it can't be written, and says why", () => {
 		// A file where the copy's folder should be: nothing is written
-		// there, and the queue's own record still is.
+		// there, and the queue's own record and turns still are.
 		const blocked = join(dir, "..", "blocked");
+		rmSync(blocked, { recursive: true, force: true });
 		writeFileSync(blocked, "");
-		const queue = copying(join(blocked, "queue.json"));
+		const copy = join(blocked, "queue.json");
+		const queue = copying(copy);
 		queue.ask(job("waiting"));
+		shellSays("waiting", 501);
 		expect(() => queue.keep(ROOMY, NOW, () => undefined)).not.toThrow();
 		expect(record().jobs.map(({ id }) => id)).toEqual(["waiting"]);
+		expect(queue.hasTurn("waiting"), "its turn is still given").toBe(true);
+		expect(queue.copyFault()).toEqual({
+			file: copy,
+			why: expect.stringMatching(/\S/),
+		});
+
+		// Once its folder is there the next keep writes it, due or not,
+		// and there is no more to say.
+		rmSync(blocked);
+		mkdirSync(blocked);
+		queue.keep(ROOMY, NOW + 1_000, () => undefined);
+		expect(read(copy)).toEqual(outside());
+		expect(queue.copyFault()).toBeUndefined();
+	});
+
+	it("clears what a killed keeper left staged beside it", () => {
+		// A session killed between the write and the rename leaves its
+		// staged file in the other account's folder, where nothing else
+		// would ever look.
+		const copy = shared();
+		const staged = join(copy, "..", WRITING);
+		mkdirSync(staged);
+		writeFileSync(join(staged, "queue.json.1.left"), "{}");
+		copying(copy).keep(ROOMY, Date.now() + 10 * 60_000, () => undefined);
+		expect(readdirSync(staged)).toEqual([]);
 	});
 });

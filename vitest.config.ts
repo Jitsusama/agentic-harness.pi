@@ -249,6 +249,7 @@ export default defineConfig({
 						MYCELIUM_HELD: "planted-by-the-config",
 						PI_QUESTS_ROOT: "/planted-by-the-config/quests",
 						PI_QUEST_WORKSPACES: "/planted-by-the-config/workspaces",
+						PI_QUEUE_RECORD_COPY: "/planted-by-the-config/queue.json",
 					},
 					maxWorkers: MAX_WORKERS,
 				},

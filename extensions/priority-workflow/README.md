@@ -538,6 +538,23 @@ is a build, never a VM check.
   nobody keeps the queue, so no harness session runs there. `room` says
   whether heavy work would start now, not whether the machine can take
   another session; that is `machine.availableGib` and its `pressure`.
+  `room.running` counts the heavy runs on the machine now, by kind,
+  and `room.waiting` those asked and not yet started, one still
+  planning among them, so a reader packing machines counts what a
+  machine already carries. A run sent whole to a builder elsewhere and
+  a fetch another's walk answers carry nothing here and are in
+  neither. A record without them was kept by an older harness: it
+  says nothing of the runs in hand, which is not none.
+  Where the machine names a file by its whole path in
+  `PI_QUEUE_RECORD_COPY`, those five fields alone are written there
+  too, at each change, at the heartbeat and at any keep that finds the
+  copy behind, for any account to read (mode 0644): a machine whose
+  node runs as another account than its sessions can't read the
+  runtime directory. The keeper's account must be able to write that
+  file's folder, which should be on the machine's own disk or memory
+  and writable by nothing less trusted. A copy that can't be written
+  never stops a turn; the session says so once, in its window or, with
+  none, on its error output, and tries again at each keep.
   Past 10% memory pressure it is the one heavy lane: one build while
   the lane is open and nothing holds it, else none; during a call,
   none. `quiet` is `{ "call": true }` during a call, and else null.
