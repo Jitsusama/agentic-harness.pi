@@ -76,8 +76,9 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # here. A test helper outside tests/host that every lane shares, as
 # tests/support/until.ts, and what the spawn decider imports from the
 # library every extension does, as lib/internal/paths.ts, are left to
-# pnpm check: counting one would ask an hour's run of a change most
-# tests answer. lib/internal/record.ts is counted, though: the host
+# pnpm check by this pattern: it holds what decides how test:host runs,
+# and what the host's program itself loads is counted further down, by
+# the host's own walk. lib/internal/record.ts is counted, though: the host
 # suite's reporter reads the runtime's proof through host/service/proof.ts,
 # which imports it, so it shapes how test:host judges its own run. So
 # are the two modules that say which pid namespace a process is in, which
@@ -131,6 +132,70 @@ for path in ${changed[@]+"${changed[@]}"}; do
     touched+=("$path")
   fi
 done
+
+# The patterns above name folders, and a host's program reaches past
+# them: on 5 December it loaded 205 modules they don't match, among them
+# lib/internal/priority, so #2856 and #2859 merged with no run and every
+# host restarted onto code no host case had run. So where no pattern
+# matched, the gate asks what the host's program reaches, by the walk a
+# running host fingerprints to know it must restart (host-reach.ts
+# beside this gate, never the head's copy): a changed path among those
+# modules is the host's too.
+#
+# Main is walked, not the head and not the base the head was cut from.
+# Once merged, the host's program is main's wherever the head changed
+# nothing, so the first module on any chain of imports that the head
+# changed is one main's host already loads, and it counts. The base
+# would miss a module main's host came to load after the branch was
+# cut. Main's tree is written out by an index of the gate's own, from
+# the gate's store, with no attributes read, as merge-gate.sh writes
+# the files it judges: git archive would leave out what an
+# export-ignore names. A walk that fails, or that names no host
+# program, counts every change as the host's, since nothing then says
+# one isn't.
+unwalked=""
+if [[ ${#touched[@]} == 0 && ${#changed[@]} != 0 ]]; then
+  # What a gate killed outright left of its walk, three hours on.
+  find "$gate_home" -maxdepth 1 -name 'walked.*' -mmin +180 \
+    -exec rm -rf {} + 2> /dev/null || true
+  walked=$(mktemp -d "$gate_home/walked.XXXXXX")
+  trap 'gate_here_clear; rm -rf "$listed" "$walked"' EXIT
+  mkdir "$walked/tree"
+  : > "$walked/said"
+  walking() {
+    clean GIT_ATTR_SOURCE=4b825dc642cb6eb9a060e54bf8d69288fbee4904 GIT_ATTR_NOSYSTEM=1 \
+      GIT_INDEX_FILE="$walked/index" \
+      git --git-dir="$gate_store" --work-tree="$walked/tree" -c core.hooksPath=/dev/null \
+      -c core.attributesFile=/dev/null -c core.commitGraph=false -c core.symlinks=false "$@"
+  }
+  declare -A reached=()
+  if walking read-tree "$main_id" 2>> "$walked/said" &&
+    walking checkout-index -a --prefix="$walked/tree/" 2>> "$walked/said" &&
+    node "$(dirname "${BASH_SOURCE[0]}")/host-reach.ts" "$walked/tree" > "$walked/reached" 2>> "$walked/said"; then
+    mapfile -d '' -t modules < "$walked/reached"
+    for path in ${modules[@]+"${modules[@]}"}; do reached[$path]=1; done
+    # The walk names the host's program first of all, so one that names
+    # none didn't run: a node from before 24.2 loads the script and runs
+    # nothing of it.
+    if [[ -z ${reached[scripts/pi-host.ts]+x} ]]; then
+      unwalked="the walk named no host program; it needs node 24.2 or later"
+    fi
+  else
+    unwalked=$(shown < "$walked/said" | tail -n 3)
+    [[ -n $unwalked ]] || unwalked="the walk failed and said nothing"
+  fi
+  if [[ -n $unwalked ]]; then
+    touched=("${changed[@]}")
+  else
+    for path in "${changed[@]}"; do
+      if [[ -n ${reached[$path]+x} ]]; then touched+=("$path"); fi
+    done
+  fi
+fi
+if [[ -n $unwalked ]]; then
+  echo "host-gate: what a host's program reaches on main couldn't be walked, so every change counts as the host's: $unwalked" >&2
+  echo "The walk needs git and node 24.2 or later where the gate runs; once it runs, a change no host loads needs no run of test:host." >&2
+fi
 if [[ ${#touched[@]} == 0 ]]; then
   echo "host-gate: $sha touches nothing pi hosts run, so test:host isn't needed"
   exit 0

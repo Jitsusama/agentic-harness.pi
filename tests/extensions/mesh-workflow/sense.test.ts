@@ -10,7 +10,11 @@ import {
 	sense,
 	takeUpWait,
 } from "../../../extensions/mesh-workflow/tools/sense.ts";
-import { OUTSIDE_DATA, type TrayAnswer } from "../../../lib/mesh/sensed.ts";
+import {
+	OUTSIDE_DATA,
+	sensedFrom,
+	type TrayAnswer,
+} from "../../../lib/mesh/sensed.ts";
 import { until } from "../../support/until.ts";
 import {
 	cell,
@@ -143,6 +147,45 @@ describe("reading the tray", () => {
 		expect(said).toMatch(
 			/2 lines of the tray weren't readable by this harness/,
 		);
+	});
+
+	it("says and shows a Slack thread as it does a change: its unit, and the ts and count told of it", async () => {
+		const thread = "slack/acme/channels/C0123ABCD/1796425200.000200";
+		// As the node writes it, read by the tray's own reader.
+		const told = sensedFrom(
+			JSON.stringify({
+				cell: "7M6JKG",
+				want: FIRST,
+				said: `${thread} on=latest,replies`,
+				state: "taken",
+				seq: 7,
+				told: [
+					{
+						unit: thread,
+						at: "2026-12-04T23:50:00Z",
+						changed: ["latest", "replies"],
+						fields: { latest: "1796427000.000300", replies: "12" },
+					},
+				],
+			}),
+		);
+		const { peer, call } = cell({ read: holding(told ?? record()) });
+
+		const said = await call({
+			action: "want",
+			said: `${thread} on=latest,replies`,
+		});
+		const shown = await call({ action: "read" });
+
+		expect(said).not.toMatch(/^⊘/);
+		expect(peer.senses.map((one) => one.said)).toEqual([
+			`${thread} on=latest,replies`,
+		]);
+		expect(shown.split("\n")[0]).toBe(OUTSIDE_DATA);
+		expect(shown).toContain(
+			`${thread} at 2026-12-04T23:50:00Z, changed latest,replies: latest=1796427000.000300 replies=12`,
+		);
+		expect(shown).not.toMatch(/left out/);
 	});
 
 	it("shows the wants held and why the tray wasn't read, when it wasn't", async () => {
@@ -481,6 +524,7 @@ describe("a wait a move carries", () => {
 			until: Date.parse("2026-12-04T23:42:00.000Z"),
 			cell: peer.signature,
 			seen: { [FIRST]: "7/taken/0/0/" },
+			own: [FIRST],
 		});
 		expect(signals[0]?.aborted, "its mycelium is stopped here").toBe(true);
 		expect(sensing.state.waiting).toBeUndefined();

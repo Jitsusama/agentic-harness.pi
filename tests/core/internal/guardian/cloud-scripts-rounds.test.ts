@@ -196,10 +196,15 @@ describe("files that run each other, past the fourth file", () => {
 		]);
 	});
 
-	it("misses what a file's sixth run of itself would make of it", () => {
+	it("records as it stands a file whose sixth run of itself isn't followed", () => {
+		// The seventeenth round: what the fifth reading runs is let go, so
+		// the file is found as main found it, with none of its words.
 		const found = judged("./count6.sh a");
 
-		expect(found?.writes).toEqual(["kubectl --context acme-prod  ns x"]);
+		expect(found?.writes).toEqual([
+			"kubectl --context acme-prod  ns x",
+			"kubectl --context acme-prod $6 ns x",
+		]);
 		expect(found?.grave).toEqual([]);
 		expect(found?.unread).toEqual([]);
 	});
@@ -227,7 +232,10 @@ describe("a file read above and run again past the fourth file", () => {
 	});
 
 	it("reads a helper there 4,096 times with other words, and no more", () => {
-		expect(judged("bash many.sh")).toBeNull();
+		const many = judged("bash many.sh");
+
+		expect(many?.writes).toEqual([KC]);
+		expect(many?.unread).toEqual([]);
 		expect(judged("bash more.sh")?.unread).toEqual(["./kc.sh"]);
 	});
 
@@ -262,8 +270,13 @@ describe("a file read above and run again past the fourth file", () => {
 			"the words it was read with, handed on by the fourth file",
 			"bash top3.sh",
 		],
-	])("finds nothing in a helper run for %s", (_, command) => {
-		expect(judged(command)).toBeNull();
+	])("finds a helper as it stands, run for %s", (_, command) => {
+		// Main records the change, whatever the words make of the helper.
+		const found = judged(command);
+
+		expect(found?.writes).toEqual([KC]);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
 	});
 
 	it("records a helper run there with no words for the call it makes", () => {
@@ -280,6 +293,7 @@ describe("a file read above and run again past the fourth file", () => {
 		expect(found?.writes).toEqual([
 			"kubectl --context acme-prod apply -f note.yaml",
 			"kubectl --context acme-prod apply -f web.yaml",
+			"kubectl --context acme-prod apply -f $1.yaml",
 		]);
 		expect(found?.grave).toEqual([]);
 		expect(found?.unread).toEqual([]);
@@ -304,8 +318,11 @@ describe("a file read above and run again past the fourth file", () => {
 	it("names no file it runs that was looked for above and isn't there", () => {
 		const found = judged("bash f1.sh");
 
+		// What the reading past the fourth file runs is let go, so the
+		// file is found as it stands too.
 		expect(found?.writes).toEqual([
 			"exec kubectl --context acme-prod apply -f x.yaml",
+			"exec kubectl --context acme-prod $@",
 		]);
 		expect(found?.unread).toEqual([]);
 	});
@@ -322,7 +339,12 @@ describe("a file read above and run again past the fourth file", () => {
 
 		expect(short?.grave).toEqual([KC]);
 		expect(short?.unread).toEqual(["./kc.sh"]);
-		expect(judgeWithScripts("bash g1.sh", PROD, long, 33_000)).toBeNull();
+
+		const paid = judgeWithScripts("bash g1.sh", PROD, long, 33_000);
+
+		expect(paid?.writes).toEqual([KC]);
+		expect(paid?.grave).toEqual([]);
+		expect(paid?.unread).toEqual([]);
 	});
 
 	// The thirteenth round: the reading may run out on the filling
@@ -371,6 +393,7 @@ describe("a file read above and run again past the fourth file", () => {
 
 		expect(found?.writes).toEqual([
 			"kubectl --context acme-prod apply -f app.yaml",
+			"kubectl --context acme-prod apply -f $1",
 		]);
 		expect(found?.unread).toEqual([]);
 	});

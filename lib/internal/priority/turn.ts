@@ -41,11 +41,14 @@ import {
 	NEEDS_GIB,
 	needsGibOfCommand,
 	PUSH_GIB,
+	pushesRoomWorld,
 	pushesWorld,
+	type Where,
 	walkOf,
 	whatOf,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+import { SENT_VARIABLE } from "./sent-to.ts";
 import { inSharedSlice, SYSTEM_ENVIRONMENT } from "./shared-slice.ts";
 import {
 	asksToBeTurnedAway,
@@ -172,6 +175,33 @@ export function queueHeavyWork(queueing: Queueing): () => void {
 }
 
 /**
+ * A command the queue takes no job for, given the queue's push hooks
+ * where it pushes World from a cloud room's own layout of it, and as it
+ * was otherwise. The queue reads World as the home's `world`, which a
+ * room's is not, so its pushes kept an LFS scan that sat 5 to 11
+ * minutes fetching blobs a push holding no LFS file never needed
+ * (three seats on one room, 5 December). It waits for no turn: a push
+ * spared its scan walks no packs, and the queue's hold on walks was
+ * made for a person's machine. Without the hooks placed it runs them
+ * as it would.
+ *
+ * The line that sets the hooks goes before the command inside its
+ * wrap, unlike the home's, which goes outside it. A fenced command's
+ * runtime folder holds none of the queue's (fence.ts), and git told of
+ * a hooks folder that isn't there runs no hook at all, which for a push
+ * is worse than a slow one. The line looks for the folder before it
+ * sets it, so that look is made where git runs: a command that can't
+ * see the folder runs the repository's own hooks as they are.
+ */
+function behindRoomHooks(dir: string, command: string, where: Where): string {
+	const hooks =
+		pushesRoomWorld(command, where) && placePushHooks(dir)
+			? pushesLine(dir)
+			: undefined;
+	return hooks === undefined ? command : `${hooks}\n${command}`;
+}
+
+/**
  * `command`, run in `cwd`, waiting first for its turn when it is heavy
  * work and a queue is kept here. As it was when it is not, or the queue
  * can't take the job. Without `cwd`, a walk of World's objects is read
@@ -190,9 +220,14 @@ export function queuedCommand(
 	const queueing = sessionCell<Queueing>(QUEUEING).get();
 	const where = { ...(cwd ? { cwd } : {}), home: homedir() };
 	const read = queueing ? kindOf(command, where) : undefined;
-	if (!queueing || !read) return wrap(command);
+	if (!queueing) return wrap(command);
+	// A room's push runs behind its hooks whatever else the command is
+	// and whether or not the rest of it waits a turn; any other command
+	// is `own` as it was given.
+	const own = behindRoomHooks(queueing.folder.dir, command, where);
+	if (!read) return wrap(own);
 	const wait = waitsForTurn(queueing.folder.dir);
-	if (!wait) return wrap(command);
+	if (!wait) return wrap(own);
 	const now = queueing.now?.() ?? Date.now();
 	const what = whatOf(command);
 	const kind = queueing.folder.kindFor(read, what);
@@ -302,7 +337,7 @@ export function queuedCommand(
 		if (reading) queueing.folder.keep(reading, now, queueing.cgroupFor);
 	} catch {
 		// A queue that can't be written to holds nobody's work back.
-		return wrap(command);
+		return wrap(own);
 	}
 	const fetches = walk === "main-fetch" ? worldGit() : undefined;
 	const waits = wait(job.id, plan ? planLines(plan) : [], fetches);
@@ -317,12 +352,8 @@ export function queuedCommand(
 	// the queue couldn't take it, above.
 	const run =
 		kind === "world-walk"
-			? inSharedSlice(
-					wrap(command),
-					SYSTEM_ENVIRONMENT,
-					Buffer.byteLength(before),
-				)
-			: wrap(command);
+			? inSharedSlice(wrap(own), SYSTEM_ENVIRONMENT, Buffer.byteLength(before))
+			: wrap(own);
 	return `${before}${run}`;
 }
 
@@ -380,7 +411,9 @@ function turnedAway(
 /**
  * The lines a shell runs to wait for job `id`'s turn in the queue kept
  * at `dir`, or nothing for a folder that can't be quoted plainly. They
- * leave no variable behind and `$?` at 0. Given World's repository, the
+ * leave `$?` at 0 and no variable behind but the one they export, the
+ * file its sender says a machine in (sent-to.ts). Given World's
+ * repository, the
  * job fetches its main (fetched.ts): answered, the shell puts the
  * queue's `git` first on its PATH; otherwise it reads `origin/main` as
  * its run begins and as it ends, to say whether the fetch moved it.
@@ -427,6 +460,9 @@ export function waitsForTurn(
 			CAPPING,
 			"__since=$(( SECONDS - __since ))",
 			`[ "$__since" -ge ${saidAfterS} ] && printf 'Waited %ss for its turn in the machine queue.\\n' "$__since" >&2`,
+			// Where what hands its run to another machine says which
+			// (sent-to.ts), for the work and every program it starts.
+			`export ${SENT_VARIABLE}='${dir}/${id}.sent'`,
 			"__ran=$SECONDS",
 			`trap "__end=\\$?; ${ended}printf '%s\\\\n' \\"\\$__end\\" 2>/dev/null > '${dir}/${id}.end'; __room=\\$(cat '${dir}/room' 2>/dev/null); [ \\$(( SECONDS - $__ran )) -ge ${roomSaidAfterS} ] && [ -n \\"\\$__room\\" ] && printf '${ROOM_SAID}\\\\n' \\"\\$__room\\" >&2" EXIT`,
 			"unset __queue __job __since __into __ran __then __now __grace __told __late; :",

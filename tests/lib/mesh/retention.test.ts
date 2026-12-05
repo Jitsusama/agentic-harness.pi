@@ -25,6 +25,7 @@ import {
 	sweeper,
 } from "../../../lib/mesh/retention.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
+import type { TidyKind } from "../../../lib/mesh/worker-tidies.ts";
 import { addressOf } from "../../support/address.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -264,6 +265,72 @@ describe("a folder of messages", () => {
 	});
 });
 
+describe("a folder of messages a node tidies", () => {
+	/** One of each kind past its time, and what the folder then holds. */
+	const pastItsTime = () => {
+		const old = stamped(messages, KEEP_MS + 1000);
+		const day = join(messages, dayAgo(KEEP_MS + DAY));
+		mkdirSync(day);
+		const older = stamped(day, KEEP_MS + DAY);
+		writeFileSync(join(messages, ".read-GONE"), old);
+		aged(join(messages, ".staged.json.9.tmp"), "{", KEEP_MS + 1000);
+		return {
+			message: `${old}.json`,
+			day: dayAgo(KEEP_MS + DAY),
+			dayMessage: `${older}.json`,
+			marker: ".read-GONE",
+			staged: ".staged.json.9.tmp",
+		};
+	};
+	const left = (...kinds: TidyKind[]) => new Set(kinds);
+
+	it("leaves messages to it, at the top and in their days, and lets go of the rest", () => {
+		const old = pastItsTime();
+
+		folderTransport(messages).expire(now - KEEP_MS, left("messages"));
+
+		expect(readdirSync(messages).sort()).toEqual([old.day, old.message].sort());
+		expect(readdirSync(join(messages, old.day))).toEqual([old.dayMessage]);
+	});
+
+	it("leaves read markers to it, and lets go of the rest", () => {
+		const old = pastItsTime();
+
+		folderTransport(messages).expire(now - KEEP_MS, left("markers"));
+
+		expect(readdirSync(messages)).toEqual([old.marker]);
+	});
+
+	it("leaves staged writes to it, and lets go of the rest", () => {
+		const old = pastItsTime();
+
+		folderTransport(messages).expire(now - KEEP_MS, left("staged"));
+
+		expect(readdirSync(messages)).toEqual([old.staged]);
+	});
+
+	it("touches nothing of a folder whose every kind is the node's", () => {
+		const old = pastItsTime();
+
+		folderTransport(messages).expire(
+			now - KEEP_MS,
+			left("messages", "markers", "staged"),
+		);
+
+		expect(readdirSync(messages).sort()).toEqual(
+			[old.day, old.marker, old.message, old.staged].sort(),
+		);
+	});
+
+	it("lets go of all of it where nothing is left to a node", () => {
+		pastItsTime();
+
+		folderTransport(messages).expire(now - KEEP_MS, left());
+
+		expect(readdirSync(messages)).toEqual([]);
+	});
+});
+
 describe("the board", () => {
 	it("lets go of a peer's file once none of its leases stands", () => {
 		const board = createBoard(join(root, "leases"));
@@ -391,6 +458,52 @@ describe("the sweep", () => {
 		expect(at.presences.all().map((one) => one.session)).toEqual([
 			"stopped-lately",
 		]);
+	});
+
+	it("moves no message to its day where the node tidies messages, and sweeps the rest", async () => {
+		const at = { ...kept(), nodeTidies: (): TidyKind[] => ["messages"] };
+		const older = stamped(messages, RECENT_MS + 1000);
+		const old = stamped(messages, KEEP_MS + 1000, "WCJQSG-2-bbbb");
+		writeFileSync(join(messages, ".read-GONE"), old);
+		at.presences.publish(presence("ended-long", now - ENDED_MS - 1000));
+
+		await sweep(at, now, async (everyone) => ({
+			present: [],
+			gone: [...everyone],
+			resuming: [],
+		}));
+
+		expect(readdirSync(messages).sort(), "its messages stay put").toEqual(
+			[`${old}.json`, `${older}.json`].sort(),
+		);
+		expect(at.presences.all(), "the rest of the sweep goes on").toEqual([]);
+	});
+
+	it("still moves messages to their day where the node tidies only the rest", async () => {
+		const at = {
+			...kept(),
+			nodeTidies: (): TidyKind[] => ["markers", "staged"],
+		};
+		const older = stamped(messages, RECENT_MS + 1000);
+
+		await sweep(at, now, async () => ({ present: [], gone: [], resuming: [] }));
+
+		expect(readdirSync(messages)).toEqual([dayAgo(RECENT_MS + 1000)]);
+		expect(at.transport.ids()).toEqual([older]);
+	});
+
+	it("asks what the node tidies at each sweep, so a node that went is swept for", async () => {
+		let tidies: TidyKind[] = ["messages", "markers", "staged"];
+		const at = { ...kept(), nodeTidies: () => tidies };
+		const old = stamped(messages, KEEP_MS + 1000);
+		const none = async () => ({ present: [], gone: [], resuming: [] });
+
+		await sweep(at, now, none);
+		expect(at.transport.ids(), "the node's to let go of").toEqual([old]);
+
+		tidies = [];
+		await sweep(at, now, none);
+		expect(at.transport.ids()).toEqual([]);
 	});
 
 	it("runs at most once an hour in a process", async () => {

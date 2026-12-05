@@ -312,8 +312,8 @@ answers hours apart prove nothing, and a line typed within ten
 minutes of your saying you are leaving is a parting word and no part
 of one. The desk is known by the mark the desktop touches as a key or
 touch comes (`someone-at-the-machine` in the login's runtime folder,
-read there even by a pi told of no `XDG_RUNTIME_DIR`, or of a
-relative one): only a line
+read only by a pi told of that folder in `XDG_RUNTIME_DIR`, which the
+fence empties for what a session runs): only a line
 that finds it touched within ten minutes is part of a sitting, so a
 line typed over ssh with nobody at the desk proves nothing and
 starts none, nor does one beside a mark whose keeper stopped. The
@@ -322,8 +322,15 @@ the desk, or that the line couldn't be written down, so an absence
 that stands through a day of typing says why in each session as it
 comes back. A machine with a place for the mark that nothing keeps
 ends an absence only on your word, a Linux one with no login folder
-among them. One with no place for it, a Mac among them, asks instead
-that the sitting has lines in two sessions. A record says that its
+among them. So does a pi told of no runtime folder, or of a relative
+one, on a machine that makes its login one, as one started over ssh
+or from cron may be: the mark is then where its commands could touch
+it, so it reads no mark, says so in its notice, and typing into it
+at the desk brings you back in that session alone. What such a pi
+runs can still touch the mark the others read, until the fence
+covers it for that pi too. A machine with no place for the mark, a
+Mac among them, asks instead that the sitting has lines in two
+sessions. A record says that its
 lines were typed at the desk, and one that doesn't, as a session not
 yet reloaded writes, counts for nothing. A time in a record or on the mark
 that can't be read, or lies further ahead of the clock than its rule

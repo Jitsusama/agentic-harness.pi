@@ -129,6 +129,9 @@ export function heardAs(one: Message): Message {
 /** How far apart a link opened here says its leases. */
 export const LEASES_SPACED_MS = 40;
 
+/** How long after a list's first refusal a link opened here tries again. */
+export const LEASES_AGAIN_MS = 30;
+
 /** What a session using the link has been handed. */
 export interface Session {
 	readonly kept: Message[];
@@ -137,6 +140,8 @@ export interface Session {
 	readonly went: [id: string, took: boolean][];
 	/** Each telling of the groups the node doesn't count, as worded. */
 	readonly uncounted: (string | undefined)[];
+	/** Each telling of what the node tidies, where the link was to ask. */
+	readonly tidies: (readonly string[])[];
 	reachedAgain: number;
 }
 
@@ -147,12 +152,14 @@ export function linked(
 	mostLine?: number,
 	went?: (one: Message, took: boolean) => void,
 	leases?: () => readonly unknown[] | undefined,
+	asksTidies = false,
 ): Session {
 	const session: Session = {
 		kept: [],
 		refused: [],
 		went: [],
 		uncounted: [],
+		tidies: [],
 		reachedAgain: 0,
 	};
 	link = createWorkerLink({
@@ -173,7 +180,16 @@ export function linked(
 		},
 		retryMs: 10,
 		...(mostLine === undefined ? {} : { mostLine }),
-		...(leases ? { leases, leasesSpacedMs: LEASES_SPACED_MS } : {}),
+		...(leases
+			? {
+					leases,
+					leasesSpacedMs: LEASES_SPACED_MS,
+					leasesAgainMs: LEASES_AGAIN_MS,
+				}
+			: {}),
+		...(asksTidies
+			? { tidies: (kinds: readonly string[]) => session.tidies.push(kinds) }
+			: {}),
 	});
 	return session;
 }

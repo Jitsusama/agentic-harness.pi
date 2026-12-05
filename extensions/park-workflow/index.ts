@@ -15,10 +15,10 @@ import {
 	clearAwake,
 	takeBackRestartPark,
 } from "../../lib/internal/session/park.ts";
+import { hideResumeHint } from "../../lib/internal/session/parked-exit.ts";
 import { learnRestartProgram } from "../../lib/internal/session/restart-program.ts";
 import { agentsAt, nodeSocket } from "../../lib/mesh/node.ts";
 import { meansPresence } from "../../lib/ui/terminal-reports.ts";
-import { hideResumeHint } from "./restart.ts";
 import {
 	judgedEntry,
 	PERSON_SPOKE,

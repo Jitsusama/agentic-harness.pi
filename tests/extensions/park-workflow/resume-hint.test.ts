@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { hideResumeHint } from "../../../extensions/park-workflow/restart.ts";
+import { hideResumeHint } from "../../../lib/internal/session/parked-exit.ts";
 
 // KP0L6A, 11 November: a parked window ended with three lines saying the
 // same thing, pushing Joel's last screen up.

@@ -14,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	definitionMoves,
 	hostCodeOf,
-	hostModules,
 	installMovesFrom,
 	installMovesOrThrowsFrom,
 	installStepsBackFrom,
@@ -22,11 +21,11 @@ import {
 	ownLaunchdJob,
 	ownUnit,
 	processLaunchdFacts,
-	relativeImports,
 	rolledCodeFrom,
 	unitDefinition,
 	versionsMove,
 } from "../../../host/service/what-starts.ts";
+import { hostModules, relativeImports } from "../../../scripts/host-reach.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
 let root: string;

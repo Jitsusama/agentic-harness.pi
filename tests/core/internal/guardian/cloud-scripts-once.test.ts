@@ -29,6 +29,13 @@ const DELETES = `# acme-prod\n${Array.from({ length: 19_000 }, (_, at) => `bq rm
 
 const APPLY = "kubectl --context acme-prod apply -f x.yaml";
 
+/**
+ * How long, in milliseconds, the two longest readings here may take:
+ * each took near three seconds alone on a machine at rest, and what
+ * they hold off took a quarter of a minute and more.
+ */
+const LONGER = 8000;
+
 const APPLY_WORD = 'kubectl --context acme-prod apply -f "$1"\n';
 
 /** `count` lines, each made by its number. */
@@ -601,8 +608,6 @@ describe("what is placed once", () => {
 			stepsOf(body),
 			spellings.start,
 			spellings,
-			new Map(),
-			0,
 		);
 
 		// Main's reading saw the `cd`; the reading that didn't runs
@@ -655,8 +660,6 @@ describe("what is placed once", () => {
 			stepsOf(text),
 			spellings.start,
 			spellings,
-			new Map(),
-			0,
 		);
 
 		expect(found.map(({ run }) => [run.path, run.folder])).toEqual([
@@ -685,8 +688,6 @@ describe("what is placed once", () => {
 			stepsOf(text),
 			spellings.start,
 			spellings,
-			new Map(),
-			0,
 		);
 
 		expect(found).toHaveLength(2048);
@@ -710,7 +711,8 @@ describe("what is placed once", () => {
 
 		const found = judged("/srv/self.sh");
 
-		expect(performance.now() - from).toBeLessThan(4000);
+		// Half a second alone on a machine at rest; kept each time, eight.
+		expect(performance.now() - from).toBeLessThan(2500);
 		expect(found?.writes).toEqual(["bq a"]);
 	});
 
@@ -719,7 +721,8 @@ describe("what is placed once", () => {
 
 		const found = judged("/srv/thrice.sh x");
 
-		expect(performance.now() - from).toBeLessThan(4000);
+		// Half a second alone on a machine at rest; looked at each time, six.
+		expect(performance.now() - from).toBeLessThan(2500);
 		expect(found?.grave).toHaveLength(19_000);
 	});
 
@@ -749,7 +752,8 @@ describe("what is placed once", () => {
 
 	it("walks into a folder and back out by its names, however often", () => {
 		// Each step read the whole folder again, and sixteen such files
-		// took a quarter of a minute. A step reads its own name alone.
+		// took a quarter of a minute. A step reads its own name alone,
+		// which takes three seconds on a machine at rest.
 		const command = Array.from(
 			{ length: 16 },
 			(_, file) => `bash /srv/walk${file}.sh`,
@@ -758,8 +762,8 @@ describe("what is placed once", () => {
 
 		judged(command);
 
-		expect(performance.now() - from).toBeLessThan(4000);
-	});
+		expect(performance.now() - from).toBeLessThan(LONGER);
+	}, 30_000);
 
 	it("follows a file that runs itself by paths without end no further than is looked for", () => {
 		// Each path followed, it would be 2,000 readings of the file, then
@@ -772,6 +776,7 @@ describe("what is placed once", () => {
 	});
 
 	it("judges sixteen full files of `cd`s past the longest path in seconds", () => {
+		// Under three seconds on a machine at rest.
 		const command = Array.from(
 			{ length: 16 },
 			(_, file) => `bash far${file}.sh`,
@@ -780,6 +785,6 @@ describe("what is placed once", () => {
 
 		judged(command);
 
-		expect(performance.now() - from).toBeLessThan(4000);
-	});
+		expect(performance.now() - from).toBeLessThan(LONGER);
+	}, 30_000);
 });

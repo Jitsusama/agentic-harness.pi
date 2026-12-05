@@ -308,3 +308,24 @@ describe("materializing a change locally", () => {
 		expect(fetch?.args.join(" ")).toContain("/src/world");
 	});
 });
+
+describe("what a node's receptors name a change", () => {
+	it("is its host, owner, name and number, under changes", () => {
+		const { provider: gh, calls } = provider([]);
+
+		expect(gh.changes?.unit?.(ref)).toBe(
+			"changes/github.com/Shopify/world/123",
+		);
+		expect(calls, "said from the reference alone").toEqual([]);
+	});
+
+	it("is nothing for a reference that names no pull request by number, or no owner", () => {
+		const { provider: gh } = provider([]);
+
+		expect(gh.changes?.unit?.({ ...ref, id: "widget-flight" })).toBeUndefined();
+		expect(gh.changes?.unit?.({ ...ref, id: "12/3" })).toBeUndefined();
+		expect(
+			gh.changes?.unit?.({ ...ref, repo: { key: "git:/src/world" } }),
+		).toBeUndefined();
+	});
+});

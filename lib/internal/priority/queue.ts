@@ -150,6 +150,7 @@ export {
 } from "./next-turn.ts";
 export { stepsOf } from "./steps.ts";
 export {
+	pushesRoomWorld,
 	pushesWorld,
 	skipsWorldPushHooks,
 	type Where,

@@ -20,6 +20,7 @@ import { resolve, sep } from "node:path";
 import type { Exec, Turn } from "../../core/exec/index.ts";
 import { behindThrough } from "../../core/work/fetch-rules.ts";
 import type { Held } from "../sandbox/tree-git.ts";
+import { queuedJobOf } from "./clock.ts";
 import { queuedCommand } from "./turn.ts";
 import { WORLD_FOLDER } from "./world-git-walks.ts";
 
@@ -196,9 +197,19 @@ export function queuedExec(
 			looking === undefined
 				? shellLine(program, words)
 				: shellLine(...behind(through, "bash", looking));
-		const shell = queuedCommand(line, undefined, () => run);
-		return shell === run
-			? direct(program, words)
+		// What the queue puts before the command inside its wrap, as it
+		// does a room's push hooks, goes before what runs in its place.
+		const shell = queuedCommand(line, undefined, (inner) =>
+			inner.endsWith(line)
+				? `${inner.slice(0, inner.length - line.length)}${run}`
+				: run,
+		);
+		if (shell === run) return direct(program, words);
+		// A shell that waits for no turn, as a room's push behind its hooks
+		// is, keeps the clock of a run that waits for none: the queue's
+		// long clock is long for the wait.
+		return queuedJobOf(shell) === undefined
+			? direct("bash", ["-c", shell])
 			: queued("bash", ["-c", shell]);
 	};
 }

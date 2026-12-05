@@ -41,6 +41,12 @@ import {
 
 const SPENT = "/src/repo/.worktrees/spent";
 
+/**
+ * A sweep that left trees unjudged, in its journal's line. Its seconds
+ * are the real clock's here; sweep-line.test.ts pins how they are said.
+ */
+const PARTLY_LINE = /^pi-sweep: sweep partly in \d+ s: took 1 tree, kept 0\n$/;
+
 /** What the one sweep was given, and how the machine is steered. */
 const seen = vi.hoisted(() => ({
 	quests: "",
@@ -55,6 +61,7 @@ const seen = vi.hoisted(() => ({
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
+	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
 	claims: [] as SweepClaims[],
 	rests: [] as (number | undefined)[],
@@ -149,6 +156,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			...(seen.stopped
 				? { endedLeft: 4, othersLeft: 2, idlePast: true as const }
 				: {}),
+			...(seen.waitedMs === undefined ? {} : { waitedMs: seen.waitedMs }),
 		};
 	},
 }));
@@ -175,6 +183,7 @@ beforeEach(() => {
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
+	seen.waitedMs = undefined;
 	seen.fails = undefined;
 	seen.claims.length = 0;
 	seen.needsFolder.length = 0;
@@ -730,6 +739,7 @@ it("leaves no stamp after a sweep that left idle snapshots unjudged", async () =
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: the snapshots can't be listed\n",
+		expect.stringMatching(PARTLY_LINE),
 	]);
 });
 
@@ -747,6 +757,7 @@ it("leaves no stamp after a sweep whose other providers' share failed, and logs 
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left other providers' ended trees unjudged before the idle phase: the disk is full\n",
+		expect.stringMatching(PARTLY_LINE),
 	]);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({
@@ -770,6 +781,7 @@ it("leaves no stamp after a sweep whose lock went in the other providers' share,
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: another sweep took this one's lock\n",
+		expect.stringMatching(PARTLY_LINE),
 	]);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({ lockLost: true, othersFirstMs: 1200 }),
@@ -789,6 +801,42 @@ it("says in its journal why its sweep failed", async () => {
 		said.mock.calls.map(([line]) => String(line)),
 		"what it said",
 	).toEqual(["pi-sweep: sweep failed: the records can't be read\n"]);
+});
+
+it("says in its journal what a sweep that ran did, in one line", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep ran in \d+ s: took 1 tree, kept 0\n$/,
+		),
+	]);
+});
+
+// The runs of 5 December were each stopped at 80 minutes, and one that
+// waits for the lock is the outside runner alone.
+it("says in its journal that its moment stopped a run, and how long it waited its turn", async () => {
+	seen.stopped = true;
+	// Longer than the case runs, so its own time, the wait left out, is 0.
+	seen.waitedMs = 1_200_000;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	await sweepOutside({ env: {} });
+
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep ran in 0 s after waiting 1200 s: took 1 tree, kept 0, stopped judging at its moment, leaving 4 ended trees, 2 folders of other providers' trees, its idle phase\n$/,
+		),
+	]);
 });
 
 it("exits 0 only after a sweep that ran or met another's, with no trouble beside", () => {

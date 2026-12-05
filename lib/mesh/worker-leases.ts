@@ -18,10 +18,26 @@
  * refuses the next with how long to wait, so asks are spaced, and a
  * refusal that names a wait is waited out. A node from before the ask
  * answers that it is no ask of the worker socket: it is asked no more
- * on that connection, and nothing is told. Any other refusal is told
- * once, and that list is not said again. Either way the session's own
- * write of its file stands, which it makes as before
- * (`lease.ts`): the node's is one more, of the same list.
+ * on that connection, and nothing is told.
+ *
+ * Any other refusal is tried again before it is told. The node judges
+ * each ask by the session's presence as it finds it that moment, and a
+ * seat started again was refused once in its first seconds ("the
+ * presence of S here isn't this node's own") and then kept nothing at
+ * its node until a lease of its own changed (KP0L6A, 5 December). So
+ * after a refusal the sayer has the link say the session's presence
+ * again, {@link SAID_AGAIN_FIRST_MS} later and twice as long after each
+ * further refusal, and says the list again once the node has taken it:
+ * an idle session publishes nothing by itself, so waiting for its next
+ * presence would wait for its next run. A presence the node takes
+ * sooner says nothing again, so a busy session doesn't spend its tries
+ * in its first seconds. A list is said again {@link SAID_AGAIN_MOST}
+ * times at most; refused that often it is told to the session, once,
+ * and said no more until it changes. A list the node keeps on a later
+ * try is never told as refused. Nothing is read from a refusal's words
+ * but the two sentences above. Either way the session's own write of
+ * its file stands, which it makes as before (`lease.ts`): the node's is
+ * one more, of the same list.
  *
  * What is said is what the session holds in memory, never the file read
  * back: the node writes that file too, and takes it away as the
@@ -46,6 +62,20 @@ import {
 /** How far apart two asks are said, under the node's sixty a minute. */
 export const LEASES_SPACED_MS = 1100;
 
+/**
+ * How many times a list the node refused is said again, each once the
+ * node has taken the session's presence again: with the waits between
+ * them, fourteen seconds in all, and few enough that a list the node
+ * will never keep (a full disk) costs three asks.
+ */
+export const SAID_AGAIN_MOST = 3;
+
+/**
+ * How long after a refusal the presence is said again, for the list to
+ * follow it; twice as long after each further refusal of that list.
+ */
+export const SAID_AGAIN_FIRST_MS = 2_000;
+
 /** What the sayer needs of the link it speaks through. */
 export interface LeaseSayerOptions {
 	/** What the session holds now; nothing before it is known. */
@@ -55,16 +85,25 @@ export interface LeaseSayerOptions {
 	 * where none does now.
 	 */
 	readonly ask: (leases: readonly unknown[]) => boolean;
+	/**
+	 * Say the session's presence again on that connection, whose answer
+	 * comes back as {@link LeaseSayer.present}; nothing where none holds.
+	 */
+	readonly present: () => void;
 	/** Tell the session the node refused its leases, and why. */
 	readonly refused: (why: string) => void;
 	/** How far apart asks are said; tests shorten it. */
 	readonly spacedMs?: number;
+	/** The wait after a list's first refusal; tests shorten it. */
+	readonly againMs?: number;
 }
 
 /** Says a session's leases to its node as they change. */
 export interface LeaseSayer {
 	/** The node took the presence that opens a connection. */
 	opened(): void;
+	/** The node took the session's presence again on the open connection. */
+	present(): void;
 	/** What the session holds may have changed. */
 	changed(): void;
 	/** The node answered the ask in flight. */
@@ -102,6 +141,7 @@ function fromBefore(why: string): boolean {
 /** Starts saying a session's leases through `options.ask`. */
 export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 	const spaced = options.spacedMs ?? LEASES_SPACED_MS;
+	const firstAgain = options.againMs ?? SAID_AGAIN_FIRST_MS;
 	let open = false;
 	let closed = false;
 	// Whether this connection's node knows the ask at all.
@@ -111,6 +151,41 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 	let settled: string | undefined;
 	let askedAt = 0;
 	let again: ReturnType<typeof setTimeout> | undefined;
+	// The list the node last refused, how often it was said again, the
+	// wait until the presence is said for it, and whether that wait has
+	// ended. Its end is the timer's own word, never a time read off the
+	// clock beside it: a timer set late in a busy turn of the loop fires
+	// a millisecond before the clock reaches what it was set for, and a
+	// presence the node then takes within that millisecond would be read
+	// as too early, with no timer left to say it again, so the list would
+	// never be said and its refusal never told.
+	let refused: string | undefined;
+	let saidAgain = 0;
+	let waited = false;
+	let retry: ReturnType<typeof setTimeout> | undefined;
+
+	const dropRetry = () => {
+		clearTimeout(retry);
+		retry = undefined;
+		waited = false;
+	};
+
+	const forgetRefusal = () => {
+		refused = undefined;
+		saidAgain = 0;
+		dropRetry();
+	};
+
+	/** Has the presence said again, for the refused list to follow it. */
+	const presentLater = () => {
+		const ms = firstAgain * 2 ** saidAgain;
+		retry = setTimeout(() => {
+			retry = undefined;
+			waited = true;
+			options.present();
+		}, ms);
+		retry.unref?.();
+	};
 
 	const wait = (ms: number) => {
 		clearTimeout(again);
@@ -140,6 +215,15 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			open = true;
 			say();
 		},
+		present() {
+			// Only the list the node last answered for by refusing it: one
+			// already said again, or changed and answered since, is not.
+			if (refused === undefined || refused !== settled) return;
+			if (saidAgain >= SAID_AGAIN_MOST || !waited) return;
+			saidAgain++;
+			settled = undefined;
+			say();
+		},
 		changed: say,
 		answered(reply) {
 			const said = asking;
@@ -152,7 +236,17 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 				return;
 			}
 			settled = said;
-			if (!reply.ok) options.refused(reply.why);
+			if (reply.ok) {
+				forgetRefusal();
+			} else {
+				if (refused !== said) saidAgain = 0;
+				refused = said;
+				dropRetry();
+				// Told only once every try is spent, so a list the node
+				// keeps on a later one is never told as refused.
+				if (saidAgain >= SAID_AGAIN_MOST) options.refused(reply.why);
+				else presentLater();
+			}
 			say();
 		},
 		dropped() {
@@ -161,11 +255,13 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			knows = true;
 			asking = undefined;
 			settled = undefined;
+			forgetRefusal();
 			clearTimeout(again);
 			again = undefined;
 		},
 		close() {
 			closed = true;
+			dropRetry();
 			clearTimeout(again);
 			again = undefined;
 		},

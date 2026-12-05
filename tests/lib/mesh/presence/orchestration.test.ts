@@ -390,13 +390,19 @@ describe("this session's peer", () => {
 				addresses: ["P9R1KI", "WCJQSG"],
 			});
 			const own = presence({ session, addresses: ["WCJQSG"] });
+			// One a far node refused the address of: it signs as itself and
+			// still answers to it.
+			const unsigned = presence({
+				session: "00000000-0000-0000-0000-000000000005",
+				addresses: ["00000005", "WCJQSG"],
+			});
 
 			expect(
-				[[signing], [older], [own]].map(
+				[[signing], [older], [own], [unsigned]].map(
 					(live) => withLiveSteward(roles, live, session).stewardedBy,
 				),
-				"kept, then dropped twice",
-			).toEqual(["WCJQSG", undefined, undefined]);
+				"kept, dropped twice, then kept",
+			).toEqual(["WCJQSG", undefined, undefined, "WCJQSG"]);
 		});
 
 		// The steward's own session ends the person's path, though an
@@ -492,6 +498,28 @@ describe("this session's peer", () => {
 			]);
 			expect(at.presences.of(session)).toMatchObject({
 				orchestratedBy: "WCJQSG",
+				orchestrates: "SWARM1",
+			});
+		});
+
+		// A go, an answer and a ruling find an orchestrator by the address
+		// it says it orchestrates, which it still answers to.
+		it("still says it orchestrates, once it signs as itself for a far node's word and answers to its quest's address", () => {
+			write(
+				[
+					[MISSION, readme(MISSION, "null", true)],
+					[SWARM, readme(SWARM, MISSION, true)],
+				],
+				SWARM,
+			);
+			const at = surroundings();
+			const peer = localPeer(at);
+
+			expect(peer.signAsItself("SWARM1"), "it signs as itself").toBe(true);
+
+			expect(peer.signature).toBe("24B025FE");
+			expect(at.presences.of(session)).toMatchObject({
+				addresses: ["24B025FE", "SWARM1"],
 				orchestrates: "SWARM1",
 			});
 		});

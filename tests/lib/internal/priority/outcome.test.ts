@@ -357,6 +357,22 @@ describe("how heavy work ended", () => {
 		expect(gaveUp).not.toHaveProperty("exit");
 	});
 
+	it("says where its run was handed, as its sender said, beside what the queue believed", () => {
+		const started = new Date(NOW - 30_000).toISOString();
+		expect(
+			outcomeOf(job({ started }), NOW, 0),
+			"a run nothing said was handed anywhere, and none believed to be",
+		).toMatchObject({ v: 1, sent: null, believedSent: false });
+		expect(
+			outcomeOf(job({ started, sent: true }), NOW, 0),
+			"a run the queue believed sent whose sender said nothing",
+		).toMatchObject({ sent: null, believedSent: true });
+		expect(
+			outcomeOf(job({ started }), NOW, 0, false, "osprey"),
+			"a run its sender said it handed to a machine",
+		).toMatchObject({ sent: "osprey", believedSent: false });
+	});
+
 	it("says what a job waited on, each stretch closed where its reason changed", () => {
 		// Asked a minute ago: 20 s on a VM slot, then 5 s on memory, then
 		// back on a VM slot until its turn 30 s ago.

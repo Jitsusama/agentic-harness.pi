@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { runsScripts } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	ReadBudgetSpent,
 	shellCommands,
-	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
 import { nonePast } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
+import {
+	mainReadings,
+	shellReadings,
+} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up project: which projects are production is the person's
@@ -657,6 +661,14 @@ describe("the readings beside a script's own", () => {
 		expect(found?.writes).toContain(DELETE);
 	});
 
+	it("tell once whether a command they say again runs a script file", () => {
+		const script = sent(40_000);
+		const from = performance.now();
+		runsScripts(script);
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+	});
+
 	it.each([
 		["a substitution", "echo $(echo a)"],
 		["a substitution in double quotes", 'echo "$(echo a)"'],
@@ -692,6 +704,21 @@ describe("the readings beside a script's own", () => {
 		const many = body.repeat(50);
 
 		expect(spent(many) - many.length - spent(body)).toBeGreaterThan(40_000);
+	});
+
+	// Main read a text said again anew, and looked anew through each
+	// command passed up to a reader: what its one sum paid for each
+	// of these was measured on main, and a reading made as main is to
+	// be reckoned as main's sum was.
+	it.each([
+		["a text said again", `${"eval ".repeat(6)}${DELETE}\n`, 3_176, 1_428],
+		["a command passed up", "bash <<A\ngcloud x\ngcloud x\nA\n", 57, 53],
+	])("pay as main paid where read as main: %s", (_what, script, paid, now) => {
+		const budget = { left: 10_000 };
+		mainReadings(script, budget);
+
+		expect(10_000 - budget.left).toBe(paid);
+		expect(spent(script)).toBe(now);
 	});
 
 	// Each command comes to the first reader, which hands its script

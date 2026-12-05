@@ -6,7 +6,8 @@
  * looked again and again: on 4 December Joel called receptors "super
  * critical" for "anything that we are tempted to poll really that is
  * some sort of media from outside of the system". A sense names a unit
- * (one change, or every change of a repository) and the fields whose
+ * (one change, or every change of a repository; a Slack channel, a
+ * thread, or one person's mentions) and the fields whose
  * change the cell wants word of, and the node's receptor keeps what it
  * sensed for the cell to read (sensed.ts), so the cell asks once and
  * polls nothing.
@@ -21,7 +22,10 @@
  * 4 December),
  * checked here too so a cell is told at once what is wrong with a line
  * rather than reading a refusal later. Which fields a source has is the
- * node's to judge alone, since sources and fields are added there.
+ * node's to judge alone, since sources and fields are added there: the
+ * Slack source was shaped on 5 December (J181AW's v0), before any node
+ * had it, with no change to this grammar, and the cases here hold that
+ * its units and what it tells still fit.
  */
 
 /** The kind a sense is said as in a presence's `wanting` list. */
@@ -79,6 +83,13 @@ export interface Sense {
 	readonly since: string;
 	/** Its unit and terms, on one line with one space between each. */
 	readonly said: string;
+	/**
+	 * Said for a watch this harness runs (sense-watch.ts), not by the
+	 * conversation: the watcher lowers it with its watch, and one left
+	 * standing with no watcher, its process killed, is lowered as the
+	 * session next starts. A node reads a want's id, kind and said alone.
+	 */
+	readonly watch?: true;
 }
 
 /** A sense's line with one space between its unit and each term. */
@@ -187,7 +198,7 @@ function senseId(since: string): string {
 /** A sense read from outside, or nothing when it is not one. */
 export function senseFrom(value: unknown): Sense | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	const { id, kind, since, said } = value as Record<string, unknown>;
+	const { id, kind, since, said, watch } = value as Record<string, unknown>;
 	if (kind !== SENSE_KIND) return undefined;
 	if (typeof id !== "string" || typeof since !== "string") return undefined;
 	if (typeof said !== "string" || senseRefusal(said) !== undefined) {
@@ -201,6 +212,7 @@ export function senseFrom(value: unknown): Sense | undefined {
 		kind: SENSE_KIND,
 		since: new Date(at).toISOString(),
 		said: spaced(said),
+		...(watch === true ? { watch: true as const } : {}),
 	};
 }
 

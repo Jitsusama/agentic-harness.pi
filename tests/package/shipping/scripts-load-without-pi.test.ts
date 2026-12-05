@@ -53,6 +53,7 @@ const SCRIPT_MODULES: Record<string, () => Promise<unknown>> = {
 	"scripts/host-join.ts": () => import("../../../scripts/host-join.ts"),
 	"scripts/host-memory.ts": () => import("../../../scripts/host-memory.ts"),
 	"scripts/host-prove.ts": () => import("../../../scripts/host-prove.ts"),
+	"scripts/host-reach.ts": () => import("../../../scripts/host-reach.ts"),
 	"scripts/host-release.ts": () => import("../../../scripts/host-release.ts"),
 	"scripts/host-take-up.ts": () => import("../../../scripts/host-take-up.ts"),
 	"scripts/learning-sensor.ts": () =>

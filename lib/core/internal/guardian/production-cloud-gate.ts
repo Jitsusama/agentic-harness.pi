@@ -23,7 +23,6 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
-import { aside } from "./cloud-budget.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
 	isCurlRead,
@@ -32,16 +31,24 @@ import {
 	isWgetRead,
 } from "./cloud-http.ts";
 import {
-	callReadings,
+	isKubeGrave,
+	KUBE_BARE,
+	kubeHidden,
+	kubeResource,
+} from "./cloud-kubectl.ts";
+import { aside, readAsBash } from "./cloud-read-budget.ts";
+import {
 	lengthOf,
 	positionals,
 	programName,
 	type ReadBudget,
 	type ShellCommand,
+	type ShellReading,
 	type ShellWord,
 	spend,
 } from "./cloud-shell.ts";
 import { unsaid } from "./cloud-shell-beside.ts";
+import { callReadings, mainReadings } from "./cloud-shell-readings.ts";
 import { isGraveSql } from "./cloud-sql.ts";
 
 /** A production project, by the two names a command may call it. */
@@ -69,6 +76,11 @@ export interface CloudJudgement {
 	 * stranger's (`cloud-shell.ts`); a session's guard gives none.
 	 */
 	readonly budget?: ReadBudget;
+	/**
+	 * Read as main reads a command and no further ({@link mainReadings}),
+	 * with no variable followed: for a file whose fuller reading ran out.
+	 */
+	readonly asMain?: boolean;
 }
 
 /**
@@ -194,11 +206,7 @@ const BARE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
 	),
 	gsutil: new Set(["-m", "-q", "-D", "-DD", "-d"]),
 	bq: new Set(["-q", "--quiet", "--headless", "--sync", "--nosync"]),
-	kubectl: new Set(
-		"--insecure-skip-tls-verify --warnings-as-errors -A --all-namespaces -w --watch -i -t -it".split(
-			" ",
-		),
-	),
+	kubectl: KUBE_BARE,
 	helm: new Set(["--debug", "-A", "--all-namespaces"]),
 	docker: new Set(["-q", "--quiet", "-a", "--all", "--push", "--load"]),
 	podman: new Set(["-q", "--quiet", "-a", "--all"]),
@@ -286,7 +294,7 @@ export function judgeProductionCloud(
 	beside: readonly string[] = [],
 ): ProductionFindings | null {
 	if (judgement.projects.length === 0) return null;
-	const calls = cloudCalls(command, judgement.budget);
+	const calls = cloudCalls(command, judgement.budget, judgement.asMain);
 	if (calls.length === 0) return null;
 	const named = [
 		...new Set([...beside, ...namedProjects(command, judgement.projects)]),
@@ -379,6 +387,8 @@ interface CloudCall {
 	readonly starts: boolean;
 	readonly piped: boolean;
 	readonly text: string;
+	/** Whether only a reading as bash found it. */
+	readonly asBash?: true;
 }
 
 /**
@@ -399,16 +409,57 @@ interface CloudCall {
  * beside may set a variable no shell sets, which takes the place of
  * one the text did set.
  */
-function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
-	return callReadings(command, budget).flatMap(({ all, own, again }) => {
-		const idle = again ? new WeakSet<ShellCommand>() : undefined;
-		if (own === all) return callsIn(all, idle, budget);
-		// The text's own calls cost what they did; the whole's are paid
-		// for apart, and left out where that sum runs out.
-		const kept = callsIn(own, idle, budget);
-		const { found } = aside(budget, (sum) => callsIn(all, idle, sum));
-		return found ? found.concat(unsaid(kept, found, sameCall)) : kept;
-	});
+function cloudCalls(
+	command: string,
+	budget?: ReadBudget,
+	mains = false,
+): CloudCall[] {
+	const [own, ...ownAsBash] = mains ? mainReadings(command, budget) : [];
+	const { asEver, asMain, asBash } = own
+		? { asEver: [own], asMain: undefined, asBash: ownAsBash }
+		: callReadings(command, budget);
+	const ever = asMain === undefined ? asEver : [...asEver, asMain];
+	const calls = ever.flatMap((reading) => callsOf(reading, budget, !mains));
+	const more = readAsBash(budget, (sum) =>
+		asBash.map((reading) => callsOf(reading, sum, !mains)),
+	);
+	if (!more) return calls;
+	// Each as often as bash runs it in any one of them: one the
+	// readings as ever hold is said there, and only its further runs
+	// here.
+	const held = new Map<string, number>();
+	const hold = (key: string) => held.set(key, (held.get(key) ?? 0) + 1);
+	for (const call of calls) hold(JSON.stringify(call));
+	for (const reading of more) {
+		const left = new Map(held);
+		for (const call of reading) {
+			const key = JSON.stringify(call);
+			const still = left.get(key) ?? 0;
+			if (still > 0) left.set(key, still - 1);
+			else {
+				calls.push({ ...call, asBash: true });
+				hold(key);
+			}
+		}
+	}
+	return calls;
+}
+
+/**
+ * One reading's calls, paid from `budget`. The text's own cost what
+ * they did; the whole's are paid for apart, and left out where that
+ * sum runs out.
+ */
+function callsOf(
+	{ all, own, again }: ShellReading,
+	budget: ReadBudget | undefined,
+	holds: boolean,
+): CloudCall[] {
+	const idle = again ? new WeakSet<ShellCommand>() : undefined;
+	if (own === all) return callsIn(all, idle, budget, holds);
+	const kept = callsIn(own, idle, budget, holds);
+	const { found } = aside(budget, (sum) => callsIn(all, idle, sum, holds));
+	return found ? found.concat(unsaid(kept, found, sameCall)) : kept;
 }
 
 /**
@@ -423,26 +474,27 @@ const sameCall = (one: CloudCall, other: CloudCall) =>
 	one.words.every((word, at) => word === other.words[at]);
 
 /**
- * The calls in one reading's `commands`, in order. A text said again
- * is said by the same commands, so where one was, a command that
- * holds no call, uses no variable and sets none is kept in `idle`
- * and looked through once.
+ * The calls in one reading's `commands`, in order, paid from
+ * `budget`. What a variable holds is held for one reading of the
+ * command, where `holds` says one is followed: main followed none,
+ * and paid for none. A text said again is said by the same commands,
+ * so where one was, a command that holds no call, uses no variable
+ * and sets none is kept in `idle` and looked through once.
  */
 function callsIn(
 	commands: readonly ShellCommand[],
-	idle?: WeakSet<ShellCommand>,
-	budget?: ReadBudget,
+	idle: WeakSet<ShellCommand> | undefined,
+	budget: ReadBudget | undefined,
+	holds: boolean,
 ): CloudCall[] {
-	// What a variable holds is held for one reading of the command.
 	const held: HeldCalls = new Map();
+	const each = (words: readonly ShellWord[]) =>
+		holds ? withHeldPrograms(words, held, CLOUD_PROGRAMS, budget) : [words];
 	return commands.flatMap((found) => {
 		if (idle?.has(found)) return [];
-		const calls = withHeldPrograms(
-			found.words,
-			held,
-			CLOUD_PROGRAMS,
-			budget,
-		).flatMap((words) => callsAmong(words, found.piped, budget));
+		const calls = each(found.words).flatMap((words) =>
+			callsAmong(words, found.piped, budget),
+		);
 		const plain = !found.words.some((word) => /[$=]/.test(word.text));
 		if (plain && calls.length === 0) idle?.add(found);
 		return calls;
@@ -569,8 +621,16 @@ function isRead(call: CloudCall): boolean {
  * project or its keys. Where a tool can't say what a change holds, as
  * `terraform apply` or `pulumi up`, it counts, since either may delete
  * or grant; what a file or a login's own commands do isn't seen.
+ * One only a reading as bash found is read from those readings' sum,
+ * and counts where it runs out, since nobody read it.
  */
 function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
+	if (!call.asBash) return changesGravely(call, budget);
+	return readAsBash(budget, (sum) => changesGravely(call, sum)) ?? true;
+}
+
+/** Whether `call` is grave, read from `budget`. */
+function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
 	const verb = path[0] ?? "";
 	switch (call.program) {
@@ -633,113 +693,6 @@ function isGcloudGrave(
 		words.some((w) => /^--delete-unmatched-destination-objects\b/.test(w)) ||
 		words.some((w) => /^--allow-unauthenticated\b/.test(w)) ||
 		words.some((w) => /ssh-keys|block-project-ssh-keys|enable-oslogin/.test(w))
-	);
-}
-
-/**
- * A kubectl resource word as its types read: in lower case, since
- * kubectl takes `ClusterRoleBinding` for `clusterrolebindings`, and
- * with no API group after a dot, as in
- * `clusterrolebindings.rbac.authorization.k8s.io`. Each part's group
- * is found from its end, so a long word is read once.
- */
-function kubeResource(word: string): string {
-	const cut = (part: string) => {
-		let run = part.length;
-		while (run > 0 && /[a-z0-9.-]/.test(part[run - 1] ?? "")) run--;
-		const dot = part.indexOf(".", run);
-		return dot < 0 ? part : part.slice(0, dot);
-	};
-	return word
-		.toLowerCase()
-		.split(/(?=[,/])/)
-		.map(cut)
-		.join("");
-}
-
-/** kubectl's commonest flags that hold the next word, so it is no verb or kind. */
-const KUBE_HOLDS = new Set(
-	"-n --namespace --context --cluster --user --kubeconfig -s --server --as -l --selector -o --output -f --filename -k --kustomize --from-file --patch-file -c --container -p --patch --type --tail --since --replicas --timeout --for --image --field-selector --field-manager".split(
-		" ",
-	),
-);
-
-/**
- * The words a kubectl flag that may stand alone was read as holding,
- * before the verb as read and after it, up to `--`: any of them may
- * be the call's own word, which that reading hid. One pass.
- */
-function kubeHidden(words: readonly string[]): {
-	before: string[];
-	after: string[];
-} {
-	const bare = BARE_FLAGS.kubectl;
-	const hidden = { before: [] as string[], after: [] as string[] };
-	let side = hidden.before;
-	for (let i = 0; i < words.length && words[i] !== "--"; i++) {
-		const word = words[i] ?? "";
-		const flag = words[i - 1] ?? "";
-		if (word.startsWith("-")) continue;
-		if (!flag.startsWith("-") || flag.includes("=") || bare?.has(flag))
-			side = hidden.after;
-		else if (!KUBE_HOLDS.has(flag)) side.push(word);
-	}
-	return hidden;
-}
-
-/** A kubectl kind whose change is grave: a role, a binding, a service account or a secret. */
-const KUBE_GRAVE_KIND =
-	/(^|[,/])(cluster)?role(binding)?s?($|[,/])|(^|[,/])(serviceaccounts?|sa|secrets?)($|[,/])/;
-
-const isKubeGraveKind = (word: string) =>
-	KUBE_GRAVE_KIND.test(kubeResource(word));
-
-/** A kubectl verb that is grave with the word after it: `auth reconcile`, `create token`. */
-const KUBE_GRAVE_SECOND: Readonly<Record<string, string>> = {
-	auth: "reconcile",
-	create: "token",
-};
-
-/** Whether a kubectl verb, and the word after it, are grave by themselves. */
-function isKubeVerbGrave(verb: string, second: string | undefined): boolean {
-	if (/^(delete|drain)$/.test(verb)) return true;
-	if (verb === "certificate") return second !== "deny";
-	return second !== undefined && KUBE_GRAVE_SECOND[verb] === second;
-}
-
-/**
- * A grave kubectl call: a delete, a drain, a prune, an RBAC reconcile,
- * a certificate's approval, a service account's token, or a change to
- * roles, bindings, service accounts or secrets. A flag that stands
- * alone, read as holding a word, would hide the verb before it or the
- * kind after it, so each word such a flag may hold is tried as what it
- * could be: before the verb as read, the verb; after it, a kind or the
- * verb's second word.
- */
-function isKubeGrave(
-	path: readonly string[],
-	words: readonly string[],
-): boolean {
-	if (words.some((w) => /^--prune\b/.test(w))) return true;
-	const verb = path[0] ?? "";
-	if (isKubeVerbGrave(verb, path[1])) return true;
-	if (path.slice(1).some(isKubeGraveKind)) return true;
-	const hidden = kubeHidden(words);
-	// A held word may be the verb, and its second word the verb as read
-	// or any word held after it, a flag's own value standing between.
-	const later = new Set<string>();
-	for (const held of [...hidden.before].reverse()) {
-		if (isKubeVerbGrave(held, verb)) return true;
-		const second = KUBE_GRAVE_SECOND[held];
-		if (second !== undefined && later.has(second)) return true;
-		later.add(held);
-	}
-	// With a held word as the verb, the verb as read is a kind, and so
-	// is any word held after it.
-	if (hidden.before.length > 0 && isKubeGraveKind(verb)) return true;
-	if (hidden.before.slice(1).some(isKubeGraveKind)) return true;
-	return hidden.after.some(
-		(held) => isKubeGraveKind(held) || KUBE_GRAVE_SECOND[verb] === held,
 	);
 }
 

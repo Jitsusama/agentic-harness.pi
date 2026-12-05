@@ -51,6 +51,7 @@
  * to unstick.
  */
 
+import { sessionAddress } from "./address.ts";
 import { type Message, shortId } from "./message.ts";
 import { MOST_THREAD_DEPTH } from "./thread.ts";
 
@@ -87,6 +88,7 @@ export type Counts = "re" | "named";
  */
 export function aliasesIn(
 	presences: readonly {
+		readonly session?: string;
 		readonly addresses: readonly string[];
 		readonly ended?: string;
 	}[],
@@ -95,8 +97,13 @@ export function aliasesIn(
 		const all = new Set<string>([address]);
 		for (const one of presences) {
 			if (one.ended !== undefined) continue;
-			const signs = one.addresses[0];
-			const own = one.addresses.at(-1);
+			// One that signs as itself while it answers to its quest's
+			// address lists its own first and its quest's next (address.ts).
+			const first = one.addresses[0];
+			const itself =
+				one.session !== undefined && first === sessionAddress(one.session);
+			const signs = itself ? one.addresses[1] : first;
+			const own = itself ? first : one.addresses.at(-1);
 			if (signs === undefined || own === undefined) continue;
 			if (signs === address || own === address) {
 				all.add(signs);

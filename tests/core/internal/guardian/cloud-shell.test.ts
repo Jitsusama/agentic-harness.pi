@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-	callReadings,
 	ReadBudgetSpent,
+	type ShellReading,
+	shellCommands,
+} from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import {
+	callReadings,
 	readingAsMain,
 	shellAsMain,
-	shellCommands,
 	shellReadings,
-} from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 /** What reading `script` leaves of a budget of `left`. */
@@ -87,12 +90,18 @@ describe("a text as the gate first read it", () => {
 
 // ACZWX5's probe: main ended a `${` at its first `}` and asked about
 // a call it read past it, in 215 scripts of a million.
+/** The readings as ever a command's calls are judged from, main's last. */
+function judgedFrom(script: string): ShellReading[] {
+	const { asEver, asMain } = callReadings(script);
+	return asMain === undefined ? asEver : [...asEver, asMain];
+}
+
 describe("the readings a command's calls are judged from", () => {
 	const PAST = "${ `${x}`run one";
 
 	it("holds main's reading too where a `${` ends past its first `}`", () => {
 		expect(commands(PAST)).not.toContain("run one");
-		expect(callReadings(PAST)).toEqual([
+		expect(judgedFrom(PAST)).toEqual([
 			...shellReadings(PAST),
 			readingAsMain(PAST),
 		]);
@@ -102,24 +111,24 @@ describe("the readings a command's calls are judged from", () => {
 	it("holds main's reading after both where a quote tears a `${`", () => {
 		const script = "X=${X:-'}'}; run one";
 
-		expect(callReadings(script)).toEqual([
+		expect(judgedFrom(script)).toEqual([
 			...shellReadings(script),
 			readingAsMain(script),
 		]);
-		expect(callReadings(script)).toHaveLength(3);
+		expect(judgedFrom(script)).toHaveLength(3);
 	});
 
 	it("holds no more where each `${` ends at its first `}`", () => {
 		const script = "echo ${A:-b} ${C}; run one";
 
-		expect(callReadings(script)).toEqual(shellReadings(script));
+		expect(judgedFrom(script)).toEqual(shellReadings(script));
 	});
 
 	it.each([
 		["by another name of its length", "cat <<\\EOF\nrun one\nEOF\n"],
 		["by its name, at another length", "cat <<EOF''\nrun one\nEOF\n"],
 	])("holds main's reading too where a heredoc is named %s", (_how, script) => {
-		expect(callReadings(script)).toEqual([
+		expect(judgedFrom(script)).toEqual([
 			...shellReadings(script),
 			readingAsMain(script),
 		]);
@@ -128,7 +137,7 @@ describe("the readings a command's calls are judged from", () => {
 	it("holds no more where a heredoc is named as main named it", () => {
 		const script = "cat <<EOF\nrun one\nEOF\n";
 
-		expect(callReadings(script)).toEqual(shellReadings(script));
+		expect(judgedFrom(script)).toEqual(shellReadings(script));
 	});
 
 	it("pays for main's reading from a sum of its own, as large", () => {

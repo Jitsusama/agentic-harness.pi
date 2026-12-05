@@ -142,7 +142,21 @@ and can answer a question or a gate left open on screen.
   is not woken on every call), `waiting` when idle with a
   want standing, or `paused` when its person paused it, over
   all the rest but `parked`: ended idle to hold no memory
-  (park-workflow). A parked peer is taken as there while its
+  (park-workflow). Its `changed` is when it last went from
+  idle to a run or back, or when its peer was made, at a
+  process's start or a reload; nothing else stamps it, so a
+  node can tell a lane that moved between two looks from one
+  that only said a step. A host that rests a child parked
+  whose pi never ended its run stamps it for that end. Its
+  `strip` is the three lines above its session's input (what
+  landed, what it does now, what it waits on), each with when
+  it was said, as the standing widget says them over the bus
+  (`lib/mesh/presence-strip.ts`): a reader holds each to one
+  line of 200 characters, with the mark of a cut after a longer
+  one, and a time with its zone. A line's secrets are scrubbed
+  as it is said, and a strip said for another session is not
+  taken.
+  A parked peer is taken as there while its
   marker stands, so what is sent to it waits on disk, and a
   message that would give it a turn wakes it through its
   holder. Its presence names that holder's `wake` file, so
@@ -345,7 +359,15 @@ and can answer a question or a gate left open on screen.
   poll really that is some sort of media from outside of the
   system". `want` says a sense, a unit and its terms in mycelium's
   grammar, as one entry of kind `sense` in the presence's `wanting`
-  list, where the node's receptors read it; `drop` takes it out. A
+  list, where the node's receptors read it; `drop` takes it out.
+  Which sources and fields there are is the node's to judge; the
+  tool's own words name the two it was told of, a change
+  (`changes/HOST/OWNER/NAME/NUMBER`) and Slack (a channel, a
+  thread or one person's mentions, with the fields `latest`,
+  `replies` and `where`, which the node holds to pointers: it
+  tells no message's text, author or channel's name). The words
+  a session reads before it loads the tool name Slack too: the
+  description's first sentence, and `mesh_send`'s line. A
   sense waits on no person, so it is never the presence's `wants`,
   and it is kept across a start. `read` shows each sense with the
   node's record of it, read through `mycelium sensed`, which answers
@@ -361,6 +383,27 @@ and can answer a question or a gate left open on screen.
   Where a node keeps the tray and can't yet wait on it (a wait
   refused beside a read that answers), the wait reads again every
   quarter minute until there is word or its time passes.
+  A watch another extension runs, as of a change's checks, asks
+  through the session's sense watcher (`peer/sensing.ts`,
+  `lib/mesh/sense-watch.ts`), which says a sense of its own, marked
+  as a watch's, and holds one wait on the tray for every such watch.
+  The watcher ends with its load: as the session shuts down or
+  reloads it lowers what it said and each watch looks on its own
+  clock again, and a watch's sense a killed process left standing is
+  lowered as the session next starts.
+  The tool works on the senses the conversation said alone. A
+  watch's sense is told by its watch's own job, so the tool neither
+  lists it nor drops it, a record of it ends no wait, and `read`
+  says only how many such senses stand beside the conversation's. A
+  line a watch holds becomes the conversation's own when it says it
+  with `want`, under the id it has, and then stands after the watch
+  ends; the answer says how its record stands, since a wait under
+  way has asked past it. A sense the conversation drops while a
+  watch still goes by it, one it took or one the watch joined, is
+  given back to that watch rather than lowered, so the watch hears
+  on. An answer holding only watches' records spends none of a
+  wait's asks, and a want refused at the cell's cap says how many
+  senses are watches', which the tool doesn't drop.
   Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
@@ -464,7 +507,11 @@ and can answer a question or a gate left open on screen.
   his looks still standing, newest first, then what he said to
   sessions from outside their windows in the last day, from
   `mycelium said` (`lib/mesh/said-to.ts`), each answered, being
-  worked on, not taken up yet or put in its prompt, all cited through
+  worked on, not taken up yet, ended with no answer, taken by nothing
+  (an answer of his that nothing waited for any more), put in its
+  prompt, or sent with its answers not followed here (a word whose talk
+  didn't open on this machine, which nothing here will mark), all cited
+  through
   the result store ([`tools/person.ts`](tools/person.ts)). It only
   reads. A part it couldn't read (the node refused, its run was
   stopped, its listing held no line it reads, or the look list was
@@ -1174,8 +1221,11 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   its presence (`lib/mesh/worker-leases.ts`): once the presence is
   taken, an empty list too, and again as it changes, no closer
   together than the node keeps them. A node from before the ask
-  is asked no more until the next connection, and any other
-  refusal is told once. The session still writes its own file
+  is asked no more until the next connection. After any other
+  refusal the session's presence is said to the node again, 2,
+  4 and 8 seconds on, and the list once the node has taken it;
+  refused a fourth time it is told to the session, once, and
+  said no more until it changes. The session still writes its own file
   there, the same list, until the store is no longer its to write.
   What it says is what it holds in memory, never that file read
   back: the node writes the file too, and takes it away as the
@@ -1556,6 +1606,25 @@ turn (as it starts, and as a run ends), lets go of:
 - a peer's lease file once none of its leases stands;
 - files a writer staged and never renamed into place.
 
+On a machine whose node names a worker socket, the node keeps the
+messages' folder and tidies it itself, at its start and each hour.
+Every session there swept the same folder too, each listing all of
+it to find what the node had already taken. So a session asks its
+node what it tidies (`lib/mesh/worker-tidies.ts`): `{"Tidies": {}}`
+on the connection that holds its presence, once the presence is
+taken. Each kind the answer names (`messages`, `markers`,
+`staged`) is left to the node by that session's sweep, neither
+moved nor listed, while the connection holds. A node from before
+the ask names none, a dropped connection takes the answer with it,
+and either way the session sweeps all of it as anywhere. The
+answer is about the node's own store, so it is heeded only for a
+folder another account keeps, as that store is on a room: a pi
+given a state folder of its own keeps sweeping it, whatever its
+node says. A sweep at a session's start runs before the answer can
+have come, so it sweeps all of it when it is the machine's first
+of the hour. The rest of the sweep is unchanged there: presences,
+lease files, needs.
+
 `mesh_read` reads only the newest messages it shows.
 
 ## Who Is Still There
@@ -1632,6 +1701,34 @@ hear the quest's group; its address reaches only the holder.
 Who is still there is counted at start and once a minute, so a
 peer takes the address back within a minute of its holder
 ending, and a holder that ended never keeps it from anyone.
+
+A holder on a machine this one can't see is known only by a
+node's word. A room links to some machines, so a lane may sign
+with its quest's address while another machine's session holds
+it, and a node between them then takes its words no further and
+says so to the lane's session address. On that word the lane
+signs with its session address until it starts or reloads
+again, so what it says is taken, and goes on answering to its
+quest's address, so what is put there still arrives. It says
+so once in its log (`mesh-held-elsewhere`). It does not give
+the address up on such a word: on 5 December a room started
+with an old store told eight live seats their names were
+another's, each gave its name up whole, and lines put to those
+names reached nobody. Two lanes on machines that can't see each
+other may so both take what is put to their quest's address,
+which is said twice rather than to nobody. On one machine it
+still holds the address as before: its presence lists its own
+address first and the quest's next, which every rule for the
+one holder of an address reads as holding it, so a second
+session of the quest there leaves it the address, and it still
+says what it orchestrates. A line signed with the address
+after that is the other holder's, and is heard. The same goes
+for an older quest's address a session with no quest loaded
+signs with. The lane's own node
+refusing its presence is another matter: that node sees the
+other holder, so the lane answers to the address no longer and
+offers it again, after a minute and then on a doubling wait up
+to fifteen.
 
 A peer has a message once its read marker passes it, which is
 when it is handed to the peer's model, at whatever attention.

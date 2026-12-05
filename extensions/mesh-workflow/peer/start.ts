@@ -69,6 +69,7 @@ import {
 	MESH_ENV,
 	type MeshState,
 } from "./mesh.ts";
+import type { SensingLoad } from "./sensing.ts";
 import type { Steerer } from "./steerer.ts";
 import type { Waits } from "./waits.ts";
 import { sweepWaits } from "./waits-swept.ts";
@@ -128,7 +129,7 @@ function terminalOf(): { terminal?: TerminalSessionHandle } {
 /** Make this peer anew as each session starts. */
 export function onSessionStart(
 	m: MeshState,
-	f: Waits & Handing & Steerer & Hearing & HeavyWork,
+	f: Waits & Handing & Steerer & Hearing & HeavyWork & SensingLoad,
 ) {
 	m.pi.on("session_start", async (_event, started) => {
 		if (isEphemeral(started.sessionManager) || m.env[MESH_ENV] === "off") {
@@ -257,7 +258,11 @@ export function onSessionStart(
 					{ deliverAs: "steer" },
 				),
 		});
+		// Watches other extensions run may ask this load's watcher from
+		// here on (sensing.ts).
+		f.startSensing();
 		for (const want of m.wanting.values()) m.peer.want(want);
+		if (m.strip?.session === m.peer.session) m.peer.setStrip(m.strip.strip);
 		// A move asked before a reload goes on waiting for the session.
 		if (m.peer.moving) m.moving.look();
 		// Read from the log pi holds, so the cutover need read no log.
