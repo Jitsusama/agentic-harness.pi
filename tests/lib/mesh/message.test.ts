@@ -112,6 +112,43 @@ describe("who a message reaches", () => {
 		).toBe(true);
 	});
 
+	// The peer stopped signing with its quest's address when a node it
+	// can't see said another session answers to it; where that is so, the
+	// other session's lines must still reach it.
+	it("is a peer that answers to the sender's address and stopped signing with it, for a line sent since", () => {
+		const unsigned = {
+			addresses: ["24B025FE", "7M6JKG"],
+			groups: [],
+			unsigned: { "7M6JKG": "2026-10-21T22:00:00.000Z" },
+		};
+		const line = (at: string) =>
+			reaches(message({ from: "7M6JKG", to: ["@24B025FE"], at }), unsigned, 2);
+
+		expect(line("2026-10-21T22:00:00.001Z"), "sent since: another's").toBe(
+			true,
+		);
+		expect(
+			line("2026-10-21T22:00:00.000Z"),
+			"sent as it stopped: its own",
+		).toBe(false);
+		expect(line("2026-10-21T21:59:59.000Z"), "sent before: its own").toBe(
+			false,
+		);
+		expect(line("no time"), "a time that can't be read: its own").toBe(false);
+		expect(
+			reaches(
+				message({
+					from: "24B025FE",
+					to: ["@24B025FE"],
+					at: "2026-10-21T23:00:00.000Z",
+				}),
+				unsigned,
+				2,
+			),
+			"what it signs with now is its own whenever sent",
+		).toBe(false);
+	});
+
 	it("is a peer, through any of its home groups", () => {
 		expect(
 			reaches(message({ to: ["@24B025FE"] }), listener, 2),
