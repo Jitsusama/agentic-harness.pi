@@ -39,8 +39,8 @@ export interface Judging {
 	readonly trees: string;
 	/** Where what a shadow stop would have refused is written. */
 	readonly shadowLog: string;
-	/** The safe word's records, which no agent changes. */
-	readonly records: string;
+	/** The folders of the safe word's records, which no agent changes. */
+	readonly records: readonly string[];
 	readonly now: () => Date;
 }
 
