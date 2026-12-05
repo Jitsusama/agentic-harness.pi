@@ -254,6 +254,13 @@ export function githubChanges(exec: Exec): ChangesFacet {
 			return { ...proposal, ...(await standingOf(ref.repo, ref.id)) };
 		},
 
+		unit(ref) {
+			const owned = ownerRepoFromKey(ref.repo.key);
+			return owned && /^\d+$/.test(ref.id)
+				? `changes/github.com/${owned.owner}/${owned.repo}/${ref.id}`
+				: undefined;
+		},
+
 		async diff(ref) {
 			return run(
 				exec,

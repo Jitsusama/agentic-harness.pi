@@ -14,6 +14,15 @@
  * of failures in a row is, and says so, since a watch that can never
  * read anything should not sit there for two hours.
  *
+ * Where the machine's node senses the change (`lib/mesh/sense-watch.ts`)
+ * the watch asks it for word and looks at the forge when word comes,
+ * not on a clock: the node's receptor already reads the change once for
+ * every cell, and the half-minute looks were most of what the review
+ * tool read of a change's state (438 reads on optimus on 4 December).
+ * It still looks every ten minutes, as a fail-safe for word that never
+ * came, and goes back to the half minute where the node refuses the
+ * sense, keeps no tray or stops answering.
+ *
  * The waiting lives at the forge, not in this process, so a move to a
  * host carries it: the watch is written down as its target and how long
  * it has left, and the host binds the target again and watches on under
@@ -34,9 +43,20 @@ import {
 	type JobCarry,
 } from "../../lib/jobs/index.ts";
 import type { Taking } from "../../lib/jobs/take-up.ts";
+import {
+	findSenseWatcher,
+	type SenseWatcher,
+} from "../../lib/mesh/sense-watch.ts";
+import { changeSense, checksStillRun } from "../../lib/mesh/sensed-change.ts";
 
 /** How often to look. CI takes minutes; a tighter loop is cost with no reader. */
 export const CHECKS_POLL_MS = 30_000;
+
+/**
+ * How often to look while the node tells of the change: a fail-safe for
+ * word that never came, not the way the watch learns of anything.
+ */
+export const CHECKS_SENSED_MS = 10 * 60_000;
 
 /** How long to keep looking before saying the checks have not settled. */
 export const CHECKS_WATCH_MS = 2 * 60 * 60 * 1000;
@@ -56,6 +76,8 @@ export function unsettled(rollup: ChecksRollup): boolean {
 export interface ChecksReading {
 	readonly read: () => Promise<ChecksRollup | null>;
 	readonly render: (rollup: ChecksRollup) => string;
+	/** What a node's receptors name the change, where its backend says. */
+	readonly unit?: string;
 }
 
 /** What watching a change's checks needs. */
@@ -70,6 +92,8 @@ export interface ChecksWatch extends ChecksReading {
 	/** What is watched, written down when a move carries the watch. */
 	readonly target?: ReviewTarget;
 	readonly pollMs?: number;
+	/** How often to look while the node tells of the change. */
+	readonly sensedMs?: number;
 	readonly watchMs?: number;
 	readonly now?: () => number;
 }
@@ -139,23 +163,30 @@ export function watchChecks(watch: ChecksWatch): Job | WatchRefusal {
 		...(carry ? { carry } : {}),
 	});
 	watching.add(watch.key);
-	armed = arm(job, watch, started, watching);
+	armed = arm(job, watch, started, watching, findSenseWatcher(watch.bus));
 	return job;
 }
 
-/** Look at the checks on a schedule, under `job`, until they settle. */
+/**
+ * Look at the checks under `job` until they settle: when `senses` has
+ * word of the change, where it tells of it, and on a schedule.
+ */
 function arm(
 	job: Job,
 	watch: Omit<ChecksWatch, "bus">,
 	started: number,
 	watching: Set<string>,
+	senses: SenseWatcher | undefined,
 ): Watching {
 	const now = watch.now ?? Date.now;
 	let ended = false;
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let unsense: (() => void) | undefined;
 	const stop = () => {
 		ended = true;
 		clearInterval(timer);
+		unsense?.();
+		unsense = undefined;
 		watching.delete(watch.key);
 	};
 
@@ -163,12 +194,14 @@ function arm(
 	// every later look would be cancelled by a call long finished.
 	withCallSignal(undefined, () => {
 		let looking = false;
+		// Word came while a look was out: what that look read may be older.
+		let again = false;
 		let failed = 0;
 		const done = (summary: string, failure = false) => {
 			stop();
 			job.finish({ summary, ...(failure ? { failed: true } : {}) });
 		};
-		timer = setInterval(async () => {
+		const look = async (): Promise<void> => {
 			if (looking || ended) return;
 			looking = true;
 			try {
@@ -206,9 +239,38 @@ function arm(
 				}
 			} finally {
 				looking = false;
+				if (again && !ended) {
+					again = false;
+					void look();
+				}
 			}
-		}, watch.pollMs ?? CHECKS_POLL_MS);
-		timer.unref?.();
+		};
+		const every = (ms: number) => {
+			clearInterval(timer);
+			timer = setInterval(look, ms);
+			timer.unref?.();
+		};
+		const pollMs = watch.pollMs ?? CHECKS_POLL_MS;
+		const { unit } = watch;
+		const sensed =
+			unit === undefined
+				? undefined
+				: senses?.watch(changeSense(unit), {
+						word: (record) => {
+							if (checksStillRun(record, unit)) return;
+							if (looking) again = true;
+							else void look();
+						},
+						// Nothing tells of it here any more: look as before.
+						lost: () => {
+							unsense = undefined;
+							if (!ended) every(pollMs);
+						},
+					});
+		if (typeof sensed === "function") {
+			unsense = sensed;
+			every(watch.sensedMs ?? CHECKS_SENSED_MS);
+		} else every(pollMs);
 
 		job.signal.addEventListener("abort", stop, { once: true });
 	});
@@ -247,9 +309,12 @@ export interface TakingChecks {
 		target: ReviewTarget,
 	) => Promise<ChecksReading | undefined>;
 	readonly pollMs?: number;
+	readonly sensedMs?: number;
 	readonly now?: () => number;
 	/** The conversation taking it up, else the one the call runs in. */
 	readonly session?: SessionRef;
+	/** The bus the session's sense watcher is found on, where there is one. */
+	readonly bus?: Pick<EventBus, "emit">;
 }
 
 /**
@@ -269,6 +334,7 @@ export function takeUpChecks(
 		target: work.target,
 		watchMs: work.watchMs,
 		...(here.pollMs !== undefined ? { pollMs: here.pollMs } : {}),
+		...(here.sensedMs !== undefined ? { sensedMs: here.sensedMs } : {}),
 		...(here.now !== undefined ? { now: here.now } : {}),
 	};
 	let armed: Watching | undefined;
@@ -305,6 +371,7 @@ export function takeUpChecks(
 							{ ...watch, ...reading },
 							work.startedAt,
 							watching,
+							here.bus && findSenseWatcher(here.bus),
 						);
 				},
 				(error: unknown) => {

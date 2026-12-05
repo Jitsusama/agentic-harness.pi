@@ -8,12 +8,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rememberSession } from "../../../../extensions/review-integration/engine.ts";
 import {
 	noteQueued,
 	QUEUED_FOR_MS,
+	QUEUED_LOOK_MS,
+	QUEUED_SENSED_MS,
 	queuedHere,
+	queuedLooks,
 	type Seen,
 	seenOf,
 	settleQueued,
@@ -32,8 +36,14 @@ import {
 	SESSION_CLOSED_CHANGE,
 	SESSION_LANDED,
 } from "../../../../lib/internal/session/landings.ts";
+import {
+	announceSenseWatcher,
+	type Heard,
+} from "../../../../lib/mesh/sense-watch.ts";
+import type { Sensed } from "../../../../lib/mesh/sensed.ts";
 import { fakeExec } from "../../../support/fake-exec.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
+import { until } from "../../../support/until.ts";
 import {
 	activate,
 	HEADLESS,
@@ -322,5 +332,301 @@ describe("a look at a queued change", () => {
 		expect(seen?.state).toBe("merged");
 		expect(seen).not.toHaveProperty("files");
 		expect(asked).toEqual(["diff"]);
+	});
+});
+
+describe("the looks at queued changes where the node senses them", () => {
+	const unitOf = async (ref: ChangeRef) => `changes/delta/shop/world/${ref.id}`;
+
+	/** A tray record telling of change `id` with `fields`. */
+	function told(id: string, fields: Record<string, readonly string[]>): Sensed {
+		return {
+			want: "sense@2026-11-09T06:00:00.000Z",
+			state: "taken",
+			told: [
+				{
+					unit: `changes/delta/shop/world/${id}`,
+					at: "2026-11-09T06:01:00Z",
+					changed: Object.keys(fields),
+					fields,
+				},
+			],
+			unread: 0,
+		};
+	}
+
+	/**
+	 * A session's bus, what it was told landed, and, unless `senses` is
+	 * false, a sense watcher keeping each watch asked of it (or refusing
+	 * each with `refusal`).
+	 */
+	function session(senses: boolean | string = true) {
+		const events = createEventBus();
+		const landed: unknown[] = [];
+		events.on(SESSION_LANDED, (data) => landed.push(data));
+		const asked: { said: string; heard: Heard; stopped: boolean }[] = [];
+		// How often a watch was asked for, the refused among them.
+		const tries = { count: 0 };
+		if (senses !== false) {
+			announceSenseWatcher(events, () => ({
+				watch(said, heard) {
+					tries.count += 1;
+					if (typeof senses === "string") return senses;
+					const one = { said, heard, stopped: false };
+					asked.push(one);
+					return () => {
+						one.stopped = true;
+					};
+				},
+			}));
+		}
+		return { events, landed, asked, tries };
+	}
+
+	/** Looks over `states`, counting each read of a change, on a clock a case moves. */
+	function looking(
+		events: ReturnType<typeof createEventBus>,
+		states: Record<string, Seen>,
+		units: (ref: ChangeRef) => Promise<string | undefined> = unitOf,
+	) {
+		const reads: string[] = [];
+		const clock = { at: NOW };
+		const looks = queuedLooks({
+			read: async (ref) => {
+				reads.push(ref.id);
+				return states[ref.id] ?? null;
+			},
+			unitOf: units,
+			bus: events,
+			now: () => clock.at,
+		});
+		return { looks, reads, clock };
+	}
+
+	it("asks for word of a queued change, and reads it once as it is first looked at", async () => {
+		const { events, asked } = session();
+		const { looks, reads } = looking(events, { "1": open });
+		noteQueued(change("1"), undefined, NOW);
+
+		await looks.look();
+
+		expect(asked.map((one) => one.said)).toEqual([
+			"changes/delta/shop/world/1 on=checks,state,queue",
+		]);
+		expect(reads).toEqual(["1"]);
+	});
+
+	it("reads it again only on word that it is no longer open, not at each look", async () => {
+		const { events, asked, landed } = session();
+		const states: Record<string, Seen> = { "1": open };
+		const { looks, reads, clock } = looking(events, states);
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+		asked[0]?.heard.word(told("1", { state: ["open"], queue: ["running"] }));
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+		expect(reads).toEqual(["1"]);
+
+		states["1"] = { state: "merged", title: "Merged", url: "https://d/1" };
+		asked[0]?.heard.word(told("1", { state: ["merged"] }));
+		await until("the change to be said landed", () => landed.length === 1);
+
+		expect(reads).toEqual(["1", "1"]);
+		expect(queuedHere()).toEqual([]);
+		await looks.look();
+		expect(asked[0]?.stopped, "its sense is let go").toBe(true);
+	});
+
+	it.each([
+		["its state wasn't told", { queue: ["ejected"] }],
+		["its state holds two words", { state: ["open", "merged"] }],
+	])("reads it on word of it where %s", async (_, fields) => {
+		const { events, asked } = session();
+		const { looks, reads } = looking(events, { "1": open });
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		asked[0]?.heard.word(told("1", fields));
+
+		await until("the change to be read again", () => reads.length === 2);
+	});
+
+	it("reads it half an hour on though no word came, and not before", async () => {
+		const { events } = session();
+		const { looks, reads, clock } = looking(events, { "1": open });
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		clock.at += QUEUED_SENSED_MS - 1;
+		await looks.look();
+		expect(reads).toEqual(["1"]);
+		clock.at += 1;
+		await looks.look();
+		expect(reads).toEqual(["1", "1"]);
+		clock.at += QUEUED_SENSED_MS - 1;
+		await looks.look();
+		expect(reads).toEqual(["1", "1"]);
+	});
+
+	it("reads it at the next look where a read of it failed", async () => {
+		const { events } = session();
+		const reads: string[] = [];
+		const clock = { at: NOW };
+		const looks = queuedLooks({
+			read: async (ref) => {
+				reads.push(ref.id);
+				if (reads.length === 2) throw new Error("the host didn't answer");
+				return open;
+			},
+			unitOf,
+			bus: events,
+			now: () => clock.at,
+		});
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		clock.at += QUEUED_SENSED_MS;
+		await looks.look();
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+
+		expect(reads).toEqual(["1", "1", "1"]);
+	});
+
+	it("looks once more where word came while a look was out", async () => {
+		const { events, asked, landed } = session();
+		const answers: ((seen: Seen) => void)[] = [];
+		const looks = queuedLooks({
+			read: () =>
+				new Promise((answer) => {
+					answers.push(answer);
+				}),
+			unitOf,
+			bus: events,
+			now: () => NOW,
+		});
+		noteQueued(change("1"), undefined, NOW);
+
+		const first = looks.look();
+		await until("the first read to be out", () => answers.length === 1);
+		asked[0]?.heard.word(told("1", { state: ["merged"] }));
+		answers[0]?.(open);
+		await first;
+		await until("a second read to be out", () => answers.length === 2);
+		answers[1]?.({ state: "merged", title: "Merged", url: "https://d/1" });
+
+		await until("the change to be said landed", () => landed.length === 1);
+	});
+
+	it.each([
+		["no cell answers for a watcher", false, unitOf],
+		["its sense is refused", "a cell holds at most 16 senses", unitOf],
+		["its backend names no unit", true, async () => undefined],
+		[
+			"its unit can't be read",
+			true,
+			async () => {
+				throw new Error("no provider serves it");
+			},
+		],
+	] as const)(
+		"reads a change at every look where %s",
+		async (_, senses, units) => {
+			const { events, asked } = session(senses);
+			const { looks, reads, clock } = looking(events, { "1": open }, units);
+			noteQueued(change("1"), undefined, NOW);
+
+			await looks.look();
+			clock.at += QUEUED_LOOK_MS;
+			await looks.look();
+
+			expect(reads).toEqual(["1", "1"]);
+			expect(asked).toEqual([]);
+		},
+	);
+
+	it("reads a change at every look again once nothing tells of it", async () => {
+		const { events, asked } = session();
+		const { looks, reads, clock } = looking(events, { "1": open });
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		asked[0]?.heard.lost("no node answers here");
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+
+		expect(reads).toEqual(["1", "1", "1"]);
+		expect(asked).toHaveLength(1);
+	});
+
+	it("asks once for word of a change whose sense is refused, however often it looks", async () => {
+		const { events, tries } = session("a cell holds at most 16 senses");
+		const { looks, reads, clock } = looking(events, { "1": open });
+		noteQueued(change("1"), undefined, NOW);
+
+		await looks.look();
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+
+		expect(reads).toEqual(["1", "1"]);
+		expect(tries.count).toBe(1);
+	});
+
+	it("asks again for a change queued anew after it landed", async () => {
+		const { events, asked } = session();
+		const states: Record<string, Seen> = {
+			"1": { state: "merged", title: "Merged", url: "https://d/1" },
+		};
+		const { looks } = looking(events, states);
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+		expect(queuedHere()).toEqual([]);
+		await looks.look();
+		expect(asked[0]?.stopped, "its sense is let go").toBe(true);
+
+		states["1"] = open;
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		expect(asked).toHaveLength(2);
+	});
+
+	it("asks again for a change queued anew after nothing told of it", async () => {
+		const { events, asked } = session();
+		const states: Record<string, Seen> = { "1": open };
+		const { looks, clock } = looking(events, states);
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+		asked[0]?.heard.lost("no node answers here");
+		states["1"] = { state: "closed", title: "Closed", url: "https://d/1" };
+		clock.at += QUEUED_LOOK_MS;
+		await looks.look();
+		expect(queuedHere()).toEqual([]);
+		await looks.look();
+
+		states["1"] = open;
+		noteQueued(change("1"), undefined, NOW);
+		await looks.look();
+
+		expect(asked).toHaveLength(2);
+	});
+
+	it("lets every sense go when it stops", async () => {
+		const { events, asked } = session();
+		const { looks } = looking(events, { "1": open, "2": open });
+		noteQueued(change("1"), undefined, NOW);
+		noteQueued(change("2"), undefined, NOW);
+		await looks.look();
+
+		looks.stop();
+
+		expect(asked.map((one) => one.stopped)).toEqual([true, true]);
 	});
 });

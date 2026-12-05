@@ -172,6 +172,26 @@ its tools turn up is scrubbed before a finding could quote it
 onto the change. The setting is given to each run, wrap-up and
 resume as it starts, never read from a run saved before.
 
+## Word of a Change, Not a Look
+
+A `review_see checks` watch and the look at changes sent to a merge
+queue both wait on a change's forge, and each read it on a clock: the
+watch every half minute for up to two hours, the look every five
+minutes for up to a week. Where the machine's node senses changes,
+each asks it for word of its change instead, through the session's
+sense watcher (`lib/mesh/sense-watch.ts`, found on pi's bus), and
+reads the forge when the node has word: the watch once the change's
+checks no longer run or it is no longer open, the look once it is no
+longer open (`lib/mesh/sensed-change.ts`). Both still look on a slow
+clock, ten minutes and half an hour, as a fail-safe for word that
+never came.
+
+A change is named to the node by its provider, the changes facet's
+`unit`: `changes/github.com/OWNER/NAME/NUMBER` for GitHub. A
+provider that names none, a node that keeps no tray or refuses the
+sense, and one that stops answering each leave the watch looking as
+it did before.
+
 ## Waiting Through a Move
 
 A detached round and a `review_see checks` watch both wait on work
@@ -327,7 +347,8 @@ it in the session's presence and its landings record. A change sent
 to a queue lands later: a `review_offer merge` the backend answers
 as enqueued, or a `review_say` comment of `/merge`, which is how
 World's changes merge. Each is noted for the session that sent it,
-looked at every five minutes, and said landed once it shows merged,
+looked at every five minutes, or on the node's word where it senses
+the change (above), and said landed once it shows merged,
 or closed once it shows closed; one still queued after a week is
 let go. On 8 November the record held 320 landings and none of
 World's.

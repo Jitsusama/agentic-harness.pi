@@ -361,6 +361,10 @@ and can answer a question or a gate left open on screen.
   Where a node keeps the tray and can't yet wait on it (a wait
   refused beside a read that answers), the wait reads again every
   quarter minute until there is word or its time passes.
+  A watch another extension runs, as of a change's checks, asks
+  through the session's sense watcher (`peer/sensing.ts`,
+  `lib/mesh/sense-watch.ts`), which says a sense of its own and holds
+  one wait on the tray for every such watch.
   Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`

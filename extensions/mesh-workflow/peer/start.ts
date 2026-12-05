@@ -69,6 +69,7 @@ import {
 	MESH_ENV,
 	type MeshState,
 } from "./mesh.ts";
+import type { SensingPointed } from "./sensing.ts";
 import type { Steerer } from "./steerer.ts";
 import type { Waits } from "./waits.ts";
 import { sweepWaits } from "./waits-swept.ts";
@@ -128,7 +129,7 @@ function terminalOf(): { terminal?: TerminalSessionHandle } {
 /** Make this peer anew as each session starts. */
 export function onSessionStart(
 	m: MeshState,
-	f: Waits & Handing & Steerer & Hearing & HeavyWork,
+	f: Waits & Handing & Steerer & Hearing & HeavyWork & SensingPointed,
 ) {
 	m.pi.on("session_start", async (_event, started) => {
 		if (isEphemeral(started.sessionManager) || m.env[MESH_ENV] === "off") {
@@ -257,6 +258,9 @@ export function onSessionStart(
 					{ deliverAs: "steer" },
 				),
 		});
+		// A watch begun under an earlier load lets its sense go through
+		// this peer from here on (sensing.ts).
+		f.pointSensing(started);
 		for (const want of m.wanting.values()) m.peer.want(want);
 		// A move asked before a reload goes on waiting for the session.
 		if (m.peer.moving) m.moving.look();

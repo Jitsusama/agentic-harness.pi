@@ -67,6 +67,7 @@ import { watchHeavyWork } from "./peer/heavy.ts";
 import { registerLocal } from "./peer/local.ts";
 import { LOOK_AGAIN_MS, type MeshPaths, WAIT_CHECK_MS } from "./peer/mesh.ts";
 import { onRuns } from "./peer/runs.ts";
+import { announceSensing } from "./peer/sensing.ts";
 import { onSessionStart } from "./peer/start.ts";
 import { createState } from "./peer/state.ts";
 import { createSteerer } from "./peer/steerer.ts";
@@ -183,12 +184,14 @@ export function meshWorkflow(
 		const steerer = createSteerer(m);
 		registerCommands(m, handing);
 		const heavy = watchHeavyWork(m);
+		const sensing = announceSensing(m);
 		onSessionStart(m, {
 			...waits,
 			...handing,
 			...steerer,
 			...hearing,
 			...heavy,
+			...sensing,
 		});
 		onRuns(m, { ...handing, ...hearing, ...heavy });
 		onBus(m, handing);
