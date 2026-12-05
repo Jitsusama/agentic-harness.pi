@@ -135,7 +135,10 @@ describe("questions still unanswered", () => {
 		// A session keeps the address of every quest whose README lists
 		// it, between the one it signs with and its own.
 		const held = aliasesIn([
-			{ addresses: ["AAAAAA", "BBBBBB", "1160B060"] },
+			{
+				session: "019c0000-0000-7000-8000-00001160b060",
+				addresses: ["AAAAAA", "BBBBBB", "1160B060"],
+			},
 			{ addresses: ["BBBBBB", "22222222"] },
 		]);
 		const asked = message({ from: "5HJZ8Z", to: ["@BBBBBB"] });
@@ -145,6 +148,37 @@ describe("questions still unanswered", () => {
 		]);
 		expect(held("1160B060")).toEqual(["1160B060", "AAAAAA"]);
 		expect(held("22222222")).toEqual(["22222222", "BBBBBB"]);
+	});
+
+	it("counts an answer from a session that signs as itself while it answers to its quest", () => {
+		// 5 December: a stale node's word left eight seats signing as
+		// their sessions; such a one lists its own address first, then
+		// its quest's, then its older quests'.
+		const held = aliasesIn([
+			{
+				session: "019c0000-0000-7000-8000-0000fbece0e1",
+				addresses: ["FBECE0E1", "1RU80Y", "OLDER1"],
+			},
+		]);
+		const asked = message({ from: "5HJZ8Z", to: ["@1RU80Y"] });
+		const answer = message({ from: "FBECE0E1", intent: "fyi", re: asked.id });
+
+		expect(unanswered([asked, answer], held, now)).toEqual([]);
+		expect(held("FBECE0E1")).toEqual(["FBECE0E1", "1RU80Y"]);
+		expect(held("OLDER1"), "an older quest's is still left out").toEqual([
+			"OLDER1",
+		]);
+	});
+
+	it("reads a session that lists its own address alone as going by that one", () => {
+		const held = aliasesIn([
+			{
+				session: "019c0000-0000-7000-8000-0000fbece0e1",
+				addresses: ["FBECE0E1"],
+			},
+		]);
+
+		expect(held("FBECE0E1")).toEqual(["FBECE0E1"]);
 	});
 
 	it("takes no address from a session that has ended", () => {

@@ -18,6 +18,7 @@ import {
 import { hosted } from "../../lib/core/session/index.ts";
 import { carryHoldsReload } from "../../lib/internal/carry/under-way.ts";
 import {
+	heldStoreCopy,
 	inside,
 	installedPackages,
 	settingsHarness,
@@ -147,11 +148,43 @@ function expand(path: string, cwd: string, home: string): string {
 	return resolve(cwd, path);
 }
 
+/** Whether `root` lies in a Nix store copy this account can't change. */
+function inHeldStore(root: string): boolean {
+	return heldStoreCopy(root) !== undefined;
+}
+
+/**
+ * The tree a reload with nothing named loads again, or undefined to
+ * have pi load again what it loads by itself: whatever runs now, so a
+ * tree being edited is loaded again rather than dropped for the
+ * install.
+ *
+ * Where pi's settings name no install and what runs is a store copy
+ * nothing here can change, as on a room, whose pi is started with `-e`
+ * on a store path, there is no install to drop it for, nothing to swap
+ * and nothing to check: pi loads again what it was started with, which
+ * asks for no tree. On 5 December eight room seats asked to reload so
+ * were each refused for settings that name no package. A tree that can
+ * be changed is still asked for by name, with no install named too:
+ * settings that can't be read just now name none either, and a reload
+ * that dropped the tree then would run other code than the session
+ * asked for, unchecked.
+ */
+export function runningTree(
+	running: Loaded,
+	stored: (root: string) => boolean = inHeldStore,
+): string | undefined {
+	if (!isSwapped(running)) return undefined;
+	return running.install === undefined && stored(running.root)
+		? undefined
+		: running.root;
+}
+
 /**
  * The tree a reload is to load, or undefined for the install.
  *
- * Left out, it is whatever runs now, so a tree being edited is loaded
- * again rather than dropped for the install. A null is left out too,
+ * Left out, it is whatever runs now (`runningTree`). A null is left
+ * out too,
  * as is the `"null"` pi's schema coercion makes of one: seen live, a
  * model passing `onto: null` was refused for a checkout named null.
  */
@@ -160,10 +193,11 @@ export function treeToLoad(
 	running: Loaded,
 	cwd: string,
 	home: string,
+	stored: (root: string) => boolean = inHeldStore,
 ): string | undefined {
 	const given = onto?.trim();
 	if (given === undefined || given === "" || given === "null") {
-		return isSwapped(running) ? running.root : undefined;
+		return runningTree(running, stored);
 	}
 	if (given === INSTALLED) return undefined;
 	const tree = canonical(expand(given, cwd, home));
@@ -396,7 +430,7 @@ async function reloadOnce(
 	run: ReloadRun,
 ): Promise<void> {
 	const slot = reloadSlot();
-	const tree = isSwapped(running) ? running.root : undefined;
+	const tree = runningTree(running);
 	// Set before the wait, so the new runtime knows this one will say
 	// how it went and does not say it twice.
 	slot.request ??= {
