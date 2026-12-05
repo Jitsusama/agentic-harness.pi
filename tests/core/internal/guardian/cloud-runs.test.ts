@@ -116,6 +116,7 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 			"past a function's group in a later command",
 			`echo "\${ :; function f { :; }; ${DELETE}; }"`,
 		],
+		["in a substitution inside it", `echo \${ echo $(${DELETE}); }`],
 		["past a brace a test holds", `echo "\${ [[ -n } ]]; ${DELETE}; }"`],
 		[
 			"past a brace after a quoted test's end",
@@ -135,7 +136,6 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 			"what follows it past a quoted function's brace",
 			`echo "\${ 'function' f { }; :; }; ${DELETE}; }"`,
 		],
-		["a default that opens with no blank", `echo "\${X:-${DELETE}; }"`],
 		["a bracket where a blank must stand", `echo "\${(${DELETE}); }"`],
 	])("is not read as one: %s", (_what, script) => {
 		expect(commands(script)).not.toContain(DELETE);
@@ -163,7 +163,6 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 	it.each([
 		["past a brace a redirection names", `echo "\${ >}; ${DELETE}; }"`],
 		["past braces inside it, on a plain line", `echo \${ { :; }; ${DELETE}; }`],
-		["in a substitution inside it", `echo \${ echo $(${DELETE}); }`],
 		["after an echo of fi", `echo "\${ echo fi }; ${DELETE}; }"`],
 		["after an echo of ]]", `echo "\${ echo ]] }; ${DELETE}; }"`],
 		["inside another, in double quotes", `echo "\${ echo \${ ${DELETE}; }; }"`],
@@ -250,7 +249,7 @@ describe("a dollar a line above its bracket, which bash joins", () => {
 	});
 });
 
-describe("a backtick pair, read as bash hands its inside on", () => {
+describe("a backtick pair, read as it stands and as bash hands it on", () => {
 	it.each([
 		["a pair inside it", `echo \`echo \\\`${DELETE}\\\`\``],
 		["a pair inside it, in double quotes", `echo "\`echo \\\`${DELETE}\\\`\`"`],
@@ -290,40 +289,27 @@ describe("a backtick pair, read as bash hands its inside on", () => {
 			"a call past double quotes it frees, in a default's double quotes",
 			`echo \${X:-"\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`"}`,
 		],
+		[
+			"a call only the handing on outside double quotes shows",
+			`echo \`echo \\\\"; : \\"; ${DELETE}; : \\"; echo \\\\"\``,
+		],
+		[
+			"a call in a default's double quotes, past a quoted quote",
+			`echo \${X:-'"' "\`echo \\\\\\"; ${DELETE}; echo \\\\\\"\`"}`,
+		],
+		[
+			"a call in a default's double quotes in double quotes, as it stands",
+			`echo "\${X:-"\`echo \\\\\\'; ${DELETE}; echo \\\\\\'\`"}"`,
+		],
 	])("runs %s", (_what, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
-	it.each([
-		["a substitution a kept backslash keeps", `echo \`echo \\\\$(${DELETE})\``],
-		[
-			"a call between double quotes it leaves, on a plain line",
-			`echo \`echo \\"'\\"; ${DELETE}; echo \\"'\\"\``,
-		],
-		[
-			"a call between double quotes it leaves, past a default's quoted word",
-			`echo \${X:-"a" \`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`}`,
-		],
-		[
-			"a call between double quotes it leaves, in a body's double quotes",
-			`cat <<EOF\n"\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`"\nEOF`,
-		],
-		[
-			"a call between double quotes it leaves, in a default",
-			`echo \${X:-\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`}`,
-		],
-		[
-			"a call between double quotes it leaves, in a heredoc's body",
-			`cat <<EOF\n\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`\nEOF`,
-		],
-	])("runs no %s", (_what, script) => {
-		expect(commands(script)).not.toContain(DELETE);
-	});
-
-	// In double quotes it is read both as handed on there and
-	// outside them, and bash 5.3.20 ran this delete once.
-	it("counts once a call both ways of handing it on find", () => {
-		const script = `echo "\`echo \\"x\\"; ${DELETE}\`"`;
+	// Which way bash hands a pair on is a guess wherever a default
+	// stands about it, so each way is read and one bash runs none of
+	// may be found: where every way says the same, it is said once.
+	it("is read once where each way says the same", () => {
+		const script = `echo \`${DELETE} # a \\\\ b\``;
 
 		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
 	});
@@ -442,7 +428,8 @@ describe("what a substitution holds past a bracket that closes nothing", () => {
 // once took as many readings as lines, a hundred times over, and one
 // that mixes the readings took three to the power of the depth.
 describe("the readings beside a script's own", () => {
-	const lines: [string, string][] = [
+	const braces = `\${ "$(case x in x)"; }\n`;
+	const scripts: [string, (count: number) => string][] = [
 		["a comment's bracket in each quoted word", `"$(# )" #"\n`],
 		["a case in each quoted word", `"$(case x in x)"" #"\n`],
 		["an unclosed brace in each quoted word", `"\${ x" #"\n`],
@@ -452,27 +439,34 @@ describe("the readings beside a script's own", () => {
 		["a bracket and a brace on each line", `"$(# )" "\${ x" #"\n`],
 		["all three on each line", `$\\\n(x\n"$(# )" #"\n$\\\n{ x\n`],
 		["a joined dollar in joined braces", "$\\\n{ $\\\n(x; }\n"],
+	].map(([what, line]): [string, (count: number) => string] => [
+		what ?? "",
+		(count) => (line ?? "").repeat(count),
+	]);
+	scripts.push(
 		[
-			"braces that hold a case, line after line of a body",
-			`cat <<EOF\n\${ "$(case x in x)"; }\n\${ "$(case x in x)"; }\nEOF\n`,
+			"braces that hold a case, line after line of one body",
+			(count) => `cat <<EOF\n${braces.repeat(count)}EOF\n`,
 		],
-	];
+		[
+			"a case in each quoted word of one default",
+			(count) => `echo \${X:-${`"$(case x in x)" `.repeat(count)}}\n`,
+		],
+	);
 
-	it.each(lines)(
+	it.each(scripts)(
 		"cost twice as much for twice the script: %s",
-		(_what, line) => {
-			const one = spent(line.repeat(150));
+		(_what, script) => {
+			const one = spent(script(150));
 
-			expect(spent(line.repeat(300))).toBeLessThan(2.5 * one);
+			expect(spent(script(300))).toBeLessThan(2.5 * one);
 		},
 	);
 
-	it.each(lines)(
+	it.each(scripts)(
 		"cost the script forty times over at most: %s",
-		(_what, line) => {
-			const script = line.repeat(300);
-
-			expect(spent(script)).toBeLessThan(40 * script.length);
+		(_what, script) => {
+			expect(spent(script(300))).toBeLessThan(40 * script(300).length);
 		},
 	);
 
@@ -496,8 +490,39 @@ describe("the readings beside a script's own", () => {
 		},
 	);
 
+	// A text that is no part of the script, a heredoc's body or a
+	// backtick pair as bash hands it on, is known by its words: read
+	// anew by each reader that came to it, eight of them one inside
+	// the other cost five hundred times the script, and five
+	// thousand where each body was fed to a shell.
+	const bodies = (shell: string) => {
+		const opens = Array.from(
+			{ length: 8 },
+			(_, nth) => `${shell} <<E${nth}\n\${ $(# )\n`,
+		);
+		return `${opens.join("")}: ${"x".repeat(5000)}\n`;
+	};
+	const pairs = Array.from({ length: 8 }).reduce<string>(
+		(inside) => `"\`\\" \\" ${inside.replace(/[\\`$]/g, "\\$&")}\`"`,
+		"x ".repeat(2500),
+	);
+	const texts: [string, string, number][] = [
+		["a heredoc in each body", bodies("cat"), 60],
+		["a heredoc a shell is fed in each body", bodies("bash"), 400],
+		["a backtick pair in each pair", pairs, 80],
+	];
+
+	it.each(texts)(
+		"cost eight texts one inside the other a set number of times: %s",
+		(_what, script, times) => {
+			expect(spent(script)).toBeLessThan(times * script.length);
+		},
+	);
+
 	it("take no walk over a command's words at each brace", () => {
-		const script = `echo "\${ ${"{ ".repeat(200_000)}`;
+		const count = 100_000;
+		const closers = `${"{; ".repeat(count)}${"fi ".repeat(count)}`;
+		const script = `echo "\${ ${"{ ".repeat(count)}; ${closers}${"} ".repeat(count)}`;
 		const from = performance.now();
 		shellCommands(script);
 

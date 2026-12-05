@@ -8,8 +8,14 @@
 
 import type { ShellCommand } from "./cloud-shell.ts";
 
-/** The readings made beside a text's own. */
-type Kind = "braces" | "bracket" | "joined";
+/**
+ * The readings made beside a text's own, and the ways a backtick
+ * pair is read beside the way it stands.
+ */
+type Kind = "braces" | "bracket" | "joined" | "ways";
+
+/** How far each kind of reading has got in a text, by depth. */
+type Marks = Record<Kind, number[]>;
 
 /**
  * Where a text stands in the one it was cut from, and how far the
@@ -20,21 +26,35 @@ type Kind = "braces" | "bracket" | "joined";
  * every reader of a part of the same text, so no stretch is read
  * beside twice from one depth, whichever reader comes to it, and a
  * text costs its length a fixed number of times over. A reading
- * that ran on over a later one's place leaves that one unmade.
+ * that ran on over a later one's place leaves that one unmade. A
+ * text that is no part of another, as a heredoc's body with its
+ * lines joined, is known by its words in `texts`, which the whole
+ * script shares: one worded as a text read before is that text.
  */
 export interface Past {
 	readonly at: number;
-	readonly marks: Record<Kind, number[]>;
+	readonly marks: Marks;
+	readonly texts: Map<string, Marks>;
 }
 
-/** The record of a text cut from no other, with nothing read yet. */
+/** No reading made yet. */
+const none = (): Marks => ({ braces: [], bracket: [], joined: [], ways: [] });
+
+/** The record of a script cut from no other, with nothing read yet. */
 export function nonePast(): Past {
-	return { at: 0, marks: { braces: [], bracket: [], joined: [] } };
+	return { at: 0, marks: none(), texts: new Map() };
 }
 
 /** The record of the part of `past`'s text that starts at `from`. */
 export function within(past: Past, from: number): Past {
-	return { at: past.at + from, marks: past.marks };
+	return { ...past, at: past.at + from };
+}
+
+/** The record of `text`, made of `past`'s script and no part of it. */
+export function apart(past: Past, text: string): Past {
+	const marks = past.texts.get(text) ?? none();
+	past.texts.set(text, marks);
+	return { at: 0, marks, texts: past.texts };
 }
 
 /** Whether no reading of `kind` from `depth` has got to `at` yet. */
@@ -121,9 +141,29 @@ export class Group {
  * A command as what is judged of it: whether a pipe feeds it, and its
  * words, each marked where it is quoted.
  */
-export function said(command: ShellCommand): string {
+function said(command: ShellCommand): string {
 	const words = command.words.map((w) => [w.text, w.quoted]);
 	return JSON.stringify([command.piped, words]);
+}
+
+/**
+ * Whether `found` says each of `added`, in the same order: what a
+ * second reading of the same text adds to the first, which is then
+ * nothing. One command worded as another is not left out for that
+ * alone, since where it stands may be what it means: a variable used
+ * after it is set, a file run after a `cd`.
+ */
+export function saidIn(
+	added: readonly ShellCommand[],
+	found: readonly ShellCommand[],
+): boolean {
+	const all = found.map(said);
+	let at = 0;
+	for (const one of added) {
+		at = all.indexOf(said(one), at) + 1;
+		if (at === 0) return false;
+	}
+	return true;
 }
 
 /**

@@ -205,3 +205,30 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		);
 	});
 });
+
+// The guard reads `$K` as the call K was set to before it, so a
+// reading beside the text's own stands whole and after it, and is
+// never thinned by its wording: each row ran the delete under bash
+// 5.3.20, with gcloud's stand-in.
+describe("a variable set before the call that uses it", () => {
+	it.each([
+		[
+			"in a substitution past braces that hold the same words",
+			"echo ${ $K projects delete acme-prod # ${\n} $(K=gcloud; $K projects delete acme-prod) # }",
+		],
+		[
+			"in a backtick pair, past a use and a quote that hides the set",
+			`echo "\`$K projects delete acme-prod; : \\\\\\"; K=gcloud; $K projects delete acme-prod; : \\\\\\"\`"`,
+		],
+		[
+			"in what a heredoc's writer runs, the fed shell using before it sets",
+			"bash <<EOF\n$K projects delete acme-prod; K=gcloud\n# $(K=gcloud; $K projects delete acme-prod)\nEOF",
+		],
+		[
+			"in braces, used in a substitution inside them",
+			`echo "\${ K=gcloud; echo $($K projects delete acme-prod); }"`,
+		],
+	])("is read: %s", (_where, script) => {
+		expect(writes(script)).toContain(DELETE);
+	});
+});

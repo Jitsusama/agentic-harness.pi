@@ -457,26 +457,30 @@ gets past. It also misses:
   since the shell runs neither. The body ends where bash ends
   it, a line a lone backslash ends joined to the next first.
   What a substitution prints into a body a shell is fed is not
-  read, though that shell runs it. A call the writing shell
-  makes and one the fed shell makes, worded alike, are counted
-  once. An opener nothing closes, a lone backtick or a `$(`,
-  has the rest of the body read as commands, though bash runs
-  none of it. A backtick pair is read as bash hands its inside
-  on, so one pair holds another. Three readings stand beside
+  read, though that shell runs it. What the writing shell runs
+  is left out where the fed shell's reading says each call of
+  it in the same order, and else stands whole. An opener
+  nothing closes, a lone backtick or a `$(`, has the rest of
+  the body read as commands, though bash runs none of it. A
+  backtick pair is read as it stands, and beside that as bash
+  hands its inside on, outside double quotes and inside them,
+  so one pair holds another. Three more readings stand beside
   the rest, since where each ends is a guess: in double quotes,
   a default or a body, what a `$( )` holds past a bracket that
   closes nothing to bash, in a comment or after a `case`
   pattern; the commands of bash 5.3's `${ command; }`; and
   what a `$` runs that a backslash joins to the bracket or
   brace a line below. The text is read on from where it always
-  was, so a wrong guess reads a call no shell runs or counts
-  one twice, and hides nothing the text's own reading finds.
-  A stretch is read beside once from each depth, which keeps a
-  script's cost to its length a fixed number of times over, so
-  a guess that ran on over a later one's place leaves that
-  later one unread beside. A backtick pair that may stand in
-  double quotes is read both as bash hands it on there and
-  outside them. Inside a `$( )` a bracket in a
+  was and its own reading stands whole, so a wrong guess
+  reads a call no shell runs or counts one twice, and hides
+  nothing the text's own reading finds. A reading beside
+  is left out only where the first says each of its commands
+  in the same order. A stretch is read beside once from each
+  depth, and so is a body or a pair worded as one read before,
+  which keeps a script's cost to its length a fixed number of
+  times over: a guess that ran on over a later one's place,
+  or a text read twice, leaves the later one unread beside.
+  Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc
   named inside brackets that close on its own line, as
