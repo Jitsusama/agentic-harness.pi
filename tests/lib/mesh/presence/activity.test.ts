@@ -160,7 +160,28 @@ describe("this session's peer", () => {
 		peer.setPaused(false);
 		peer.setBusy(false);
 		const idle = seen()?.changed;
+		// Every other way a presence is said again while idle.
 		clock += 1000;
+		peer.join("#harness");
+		const joined = seen();
+		peer.want({
+			id: wantId("approval", "2026-12-05T19:01:01.000Z"),
+			kind: "approval",
+			since: "2026-12-05T19:01:01.000Z",
+			said: "git push origin main",
+		});
+		const wanting = seen();
+		peer.sense({
+			id: "sense@2026-12-05T19:01:01.000Z",
+			kind: "sense",
+			since: new Date(clock).toISOString(),
+			said: "changes/git.example/jsama/tern/12",
+		});
+		const sensing = seen();
+		peer.park("/run/wake");
+		const parked = seen();
+		peer.unpark();
+		const woken = seen();
 		peer.setBusy(true);
 		const began = seen()?.changed;
 		clock += STEP_MS;
@@ -174,20 +195,32 @@ describe("this session's peer", () => {
 		expect(first).toBe("2026-12-05T19:00:00.000Z");
 		expect(paused).toMatchObject({ state: "paused", changed: first });
 		expect(idle, "idle said again is no change").toBe(first);
+		expect(joined).toMatchObject({ groups: ["#harness"], changed: first });
+		expect(wanting?.wanting, "the want was said").toHaveLength(1);
+		expect(sensing?.wanting, "the sense was said").toHaveLength(2);
+		expect([wanting?.changed, sensing?.changed]).toEqual([first, first]);
+		expect(parked).toMatchObject({ state: "parked", changed: first });
+		expect(woken?.changed).toBe(first);
 		expect(began).toBe("2026-12-05T19:01:01.000Z");
 		expect(running).toMatchObject({ step: "bash", changed: began });
 		expect(ended).toBe("2026-12-05T19:01:32.000Z");
 	});
 
-	it("stamps its change anew when a process starts on a session that had a presence", () => {
+	it("stamps its change anew when a peer is made on a session that had a presence, as a start or a reload does", () => {
 		let clock = Date.parse("2026-12-05T19:00:00Z");
 		const at = { ...surroundings(), now: () => clock };
 		localPeer(at);
 
 		clock += 3_600_000;
-		localPeer(at);
+		const again = localPeer(at);
+		const made = at.presences.of(session)?.changed;
+		// A run the new peer never saw begin: it said idle since it was
+		// made, so the end it hears moves nothing it said.
+		clock += 60_000;
+		again.setBusy(false);
 
-		expect(at.presences.of(session)?.changed).toBe("2026-12-05T20:00:00.000Z");
+		expect(made).toBe("2026-12-05T20:00:00.000Z");
+		expect(at.presences.of(session)?.changed).toBe(made);
 	});
 
 	it("reads when a presence changed only where it says a time", () => {
@@ -199,17 +232,24 @@ describe("this session's peer", () => {
 				JSON.stringify({ ...presence({ session: "s-2" }), changed }),
 			);
 
-		said("2026-12-05T19:00:00.000Z");
-		const read = createPresences(dir).of("s-2")?.changed;
-		said("a while ago");
-		const unread = createPresences(dir).of("s-2");
-		// A number that would parse as a year, were it taken for words.
-		said(2026);
-		const number = createPresences(dir).of("s-2");
+		const read = (changed: unknown) => {
+			said(changed);
+			return createPresences(dir).of("s-2");
+		};
 
-		expect(read).toBe("2026-12-05T19:00:00.000Z");
-		expect(unread).not.toHaveProperty("changed");
-		expect(number).not.toHaveProperty("changed");
+		expect(read("2026-12-05T19:00:00.000Z")?.changed).toBe(
+			"2026-12-05T19:00:00.000Z",
+		);
+		// Written the one way, so two compare as text.
+		expect(read("2026-12-05T14:00:00-05:00")?.changed).toBe(
+			"2026-12-05T19:00:00.000Z",
+		);
+		expect(read("a while ago")).not.toHaveProperty("changed");
+		expect(read(2026)).not.toHaveProperty("changed");
+		// Each parses as a date, and two machines would place the last
+		// at different instants.
+		expect(read("2026")).not.toHaveProperty("changed");
+		expect(read("2026-12-05T19:00:00")).not.toHaveProperty("changed");
 	});
 
 	it("says a step begun inside the window once the window ends, unless the run ended first", () => {

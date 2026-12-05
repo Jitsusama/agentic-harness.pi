@@ -676,8 +676,8 @@ export function localPeer(at: Surroundings): Peer {
 	let busy = false;
 	// When the run in progress began, and the step it was last said on.
 	let since: string | undefined;
-	// When this process first wrote its presence, or its session last
-	// began or ended a run: nothing else stamps it (Presence.changed).
+	// When this peer was made, or its session last began or ended a
+	// run: nothing else stamps it (Presence.changed).
 	let changed: string | undefined;
 	let step: (Step & { at: number }) | undefined;
 	// The newest step said inside the window, said when the window ends,
@@ -1115,9 +1115,10 @@ export function localPeer(at: Surroundings): Peer {
 			return true;
 		},
 		setBusy(running) {
-			if (running && !busy) since = new Date(now()).toISOString();
+			const stamp = new Date(now()).toISOString();
+			if (running && !busy) since = stamp;
 			if (!running) since = undefined;
-			if (running !== busy) changed = new Date(now()).toISOString();
+			if (running !== busy) changed = stamp;
 			step = undefined;
 			dropPending();
 			busy = running;

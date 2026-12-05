@@ -181,12 +181,14 @@ export interface Presence {
 	readonly since?: string;
 	/**
 	 * When its session last went from idle to a run or from a run to
-	 * idle, or its process first wrote its presence, as an ISO time.
-	 * Nothing else stamps it, where `at` moves with every publish: a
-	 * node reads it to tell whether a lane moved between two looks, and
-	 * a step said or a group joined between them is no move (KP0L6A
-	 * d9bf5e11, 5 December). A process starting on a session that had a
-	 * presence stamps it anew: a start is a change.
+	 * idle, or its peer was made, at a process's start or a reload, as
+	 * an ISO time in UTC. Nothing else stamps it, where `at` moves with
+	 * every publish: a node reads it to tell whether a lane moved
+	 * between two looks, and a step said or a group joined between them
+	 * is no move (KP0L6A d9bf5e11, 5 December). A peer made on a session
+	 * that had a presence stamps it anew: a start is a change, and a
+	 * newer time only makes a node ask again. A host resting a child
+	 * whose pi never ended its run stamps it for that end (parked.ts).
 	 */
 	readonly changed?: string;
 	/**
@@ -1086,6 +1088,21 @@ function groupsShaped(groups: readonly string[]): string[] {
  * would otherwise win or lose every tie as text, counts as no time.
  */
 function signsSinceOf(value: unknown): { signsSince?: string } {
+	const signsSince = zonedTimeOf(value);
+	return signsSince === undefined ? {} : { signsSince };
+}
+
+/** When a presence says it last changed, where it says a time. */
+function changedOf(value: unknown): { changed?: string } {
+	const changed = zonedTimeOf(value);
+	return changed === undefined ? {} : { changed };
+}
+
+/**
+ * A time two machines put at the same instant, written the one way so
+ * two compare as text, or nothing where `value` says none.
+ */
+function zonedTimeOf(value: unknown): string | undefined {
 	// Only a date and time as an ISO string says, with its zone: Date.parse
 	// alone reads "0" as the year 2000, and a time with no zone as local,
 	// which two machines would put at different instants.
@@ -1093,13 +1110,13 @@ function signsSinceOf(value: unknown): { signsSince?: string } {
 		typeof value !== "string" ||
 		!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)
 	)
-		return {};
+		return undefined;
 	const at = Date.parse(value);
-	if (!Number.isFinite(at)) return {};
+	if (!Number.isFinite(at)) return undefined;
 	// A year past 9999, as "9999-12-31T23:00:00-05:00" gives, is written
 	// "+010000-01-01T...", which sorts first as text.
-	const since = new Date(at).toISOString();
-	return /^\d{4}-/.test(since) ? { signsSince: since } : {};
+	const time = new Date(at).toISOString();
+	return /^\d{4}-/.test(time) ? time : undefined;
 }
 
 /** Presence read from outside, or nothing when it is not one. */
@@ -1169,9 +1186,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
-		...(typeof one.changed === "string" && readsAsTime(one.changed)
-			? { changed: one.changed }
-			: {}),
+		...changedOf(one.changed),
 		...(step !== undefined ? { step } : {}),
 		...(wantFrom(one.wants) ? { wants: wantFrom(one.wants) } : {}),
 		...(eventsFrom(one.events).length > 0
