@@ -2,8 +2,9 @@
  * The worker link: the mesh, for a session on a machine that keeps no
  * mesh of its own, such as a cloud VM, through the node's worker socket.
  *
- * Such a machine's folder of messages is the session's alone, so what it
- * sends would reach nobody and nothing would reach it. Where the machine
+ * Such a machine's folder of messages reaches no other machine by
+ * itself, so what a session only wrote there would reach nobody past
+ * it, and nothing from elsewhere would reach the session. Where the machine
  * names a worker socket in `MYCELIUM_WORKER_SOCKET`, the session keeps
  * two connections to the node at that socket (Jitsusama/mycelium). One
  * holds its presence, which the node counts while the connection stays
@@ -16,15 +17,10 @@
  * connection that drops is opened again, a little later each time, and
  * the watch takes up from the last message it heard from someone else.
  *
- * The node's write is the only one of a message the session sends. On a
- * cloud room the folder the session reads is the node's own store, and
- * a file the session wrote there first lay in it whatever the node then
- * said of the send: a message the node refused as beyond a worker's
- * reach was still read by every session on the room (the security
- * desk's row R-room-lane-writes-node-store, 4 December). So a send is
- * held in memory (`worker-sends.ts`) until the node answers for
- * it, read from there by the session that sent it, and gone once the
- * node's file lies in the folder or the node refused it.
+ * The node's write is the only one of a message the session sends: the
+ * session holds its send in memory and never writes its file, since on
+ * a cloud room the folder it reads is the node's own store
+ * (`worker-sends.ts`).
  *
  * The node judges everything a worker says (who it may write to, as
  * whom, which intents), so nothing here decides what reaches it. What
@@ -113,9 +109,17 @@ export function isBareId(id: string): boolean {
 export interface Refused {
 	/**
 	 * The presence, a message sent, the watch, a message the link closed
-	 * before it went (`unsent`), or one heard that couldn't be kept.
+	 * before it went (`unsent`), one heard that couldn't be kept, or a
+	 * send the node answered for that the session couldn't note
+	 * (`unsettled`).
 	 */
-	readonly what: "presence" | "send" | "watch" | "unsent" | "unkept";
+	readonly what:
+		| "presence"
+		| "send"
+		| "watch"
+		| "unsent"
+		| "unkept"
+		| "unsettled";
 	/** The message, for a send, an unsent one or an unkept one. */
 	readonly id?: string;
 	readonly why: string;
@@ -309,7 +313,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 		try {
 			options.went?.(message, took);
 		} catch (error) {
-			refuse({ what: "unkept", id: message.id, why: String(error) });
+			refuse({ what: "unsettled", id: message.id, why: String(error) });
 		}
 	};
 
@@ -580,11 +584,13 @@ export const REACHED_AGAIN =
 export function refusalText(refusal: Refused): string {
 	switch (refusal.what) {
 		case "send":
-			return `The node refused message ${refusal.id ?? "(no id)"}, so peers past this machine may not have it: ${refusal.why}`;
+			return `The node refused message ${refusal.id ?? "(no id)"}, so nobody has it, on this machine or past it, and nothing keeps it: ${refusal.why}`;
 		case "unsent":
-			return `Message ${refusal.id ?? "(no id)"} never reached the node, so peers past this machine don't have it: ${refusal.why}`;
+			return `Message ${refusal.id ?? "(no id)"} never reached the node, so nobody has it, on this machine or past it, and nothing keeps it: ${refusal.why}`;
 		case "unkept":
 			return `A message from elsewhere (${refusal.id ?? "no id"}) couldn't be kept here, so this session can't read it: ${refusal.why}`;
+		case "unsettled":
+			return `Message ${refusal.id ?? "(no id)"} was answered for by the node, but this session couldn't note it, so its own reading of that send may be stale: ${refusal.why}`;
 		case "presence":
 			return `The node refused this session's presence, so peers elsewhere can't find it: ${refusal.why}`;
 		case "watch":

@@ -144,6 +144,7 @@ export function linked(
 	keep: (one: Message) => void = () => undefined,
 	lastRead?: () => string | undefined,
 	mostLine?: number,
+	went?: (one: Message, took: boolean) => void,
 ): Session {
 	const session: Session = {
 		kept: [],
@@ -161,7 +162,10 @@ export function linked(
 		held: () => held,
 		...(lastRead ? { lastRead } : {}),
 		refused: (one) => session.refused.push(one),
-		went: (one, took) => session.went.push([one.id, took]),
+		went: (one, took) => {
+			session.went.push([one.id, took]);
+			went?.(one, took);
+		},
 		uncounted: (said, groups) =>
 			session.uncounted.push(uncountedText(said, groups)),
 		reachedAgain: () => {
