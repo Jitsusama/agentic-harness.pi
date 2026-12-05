@@ -51,6 +51,7 @@ import {
 	lineWords,
 	saidBehind,
 } from "../../lib/internal/session/said-behind.ts";
+import { sayStrip } from "../../lib/internal/session/strip.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
@@ -220,6 +221,8 @@ export default function standingWidget(
 		const branch = ctx.sessionManager.getBranch();
 		leafNow = () => leafOf(ctx.sessionManager.getBranch());
 		standing = standingOf(branch) ?? {};
+		// Said for the session's presence, which keeps none across a start.
+		sayStrip(pi.events, standing);
 		// Counted from here: a log that rolled over keeps too few of the
 		// session's answers to count from (council 000030).
 		passed = standing.now ? countedFrom(Date.now()) : undefined;
@@ -380,6 +383,7 @@ export default function standingWidget(
 				toldPassed = false;
 			}
 			pi.appendEntry<Standing>(STANDING_ENTRY, standing);
+			sayStrip(pi.events, standing);
 			const shown = show(ctx);
 			return {
 				content: [{ type: "text", text: answerFor(standing, shown) }],

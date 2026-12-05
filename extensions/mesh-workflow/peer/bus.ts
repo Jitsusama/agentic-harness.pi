@@ -1,6 +1,7 @@
 /**
  * What other extensions say over pi's bus that the peer keeps: landings,
- * wants, ended quests, parking and restarts, and what will wake it.
+ * wants, its strip, ended quests, parking and restarts, and what will
+ * wake it.
  */
 
 import { carryUnderWay } from "../../../lib/internal/carry/under-way.ts";
@@ -26,6 +27,7 @@ import {
 	RESTART_ASK,
 	SESSION_WOKEN,
 } from "../../../lib/internal/session/park.ts";
+import { onStrip } from "../../../lib/internal/session/strip.ts";
 import {
 	isWakersAsk,
 	WAKERS_ASK,
@@ -170,6 +172,16 @@ export function onBus(m: MeshState, f: Handing) {
 			if (!want) return;
 			m.wanting.set(want.kind, want);
 			m.peer?.want(want);
+		});
+	}
+
+	// Its strip, as whoever keeps it says it, held in its presence so
+	// where it stands is read there; kept until the peer is made, as its
+	// wants are.
+	if (m.pi.events) {
+		onStrip(m.pi.events, (strip) => {
+			m.strip = strip;
+			m.peer?.setStrip(strip);
 		});
 	}
 

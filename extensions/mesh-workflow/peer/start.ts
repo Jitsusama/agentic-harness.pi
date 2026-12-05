@@ -262,6 +262,7 @@ export function onSessionStart(
 		// here on (sensing.ts).
 		f.startSensing();
 		for (const want of m.wanting.values()) m.peer.want(want);
+		if (m.strip !== undefined) m.peer.setStrip(m.strip);
 		// A move asked before a reload goes on waiting for the session.
 		if (m.peer.moving) m.moving.look();
 		// Read from the log pi holds, so the cutover need read no log.

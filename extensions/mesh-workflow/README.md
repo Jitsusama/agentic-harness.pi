@@ -147,7 +147,12 @@ and can answer a question or a gate left open on screen.
   process's start or a reload; nothing else stamps it, so a
   node can tell a lane that moved between two looks from one
   that only said a step. A host that rests a child parked
-  whose pi never ended its run stamps it for that end.
+  whose pi never ended its run stamps it for that end. Its
+  `strip` is the three lines above its session's input (what
+  landed, what it does now, what it waits on), each with when
+  it was said, as the standing widget says them over the bus
+  (`lib/mesh/presence-strip.ts`): a reader holds each to one
+  line of 200 characters and a time with its zone.
   A parked peer is taken as there while its
   marker stands, so what is sent to it waits on disk, and a
   message that would give it a turn wakes it through its
