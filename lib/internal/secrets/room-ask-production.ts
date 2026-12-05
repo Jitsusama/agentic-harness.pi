@@ -53,7 +53,7 @@ import {
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
 import { namedAbove } from "./room-ask-gcloud.ts";
-import { ABOVE, unescaped } from "./room-ask-held.ts";
+import { ABOVE } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
 	isReadPast,
@@ -63,6 +63,7 @@ import {
 	standsAlone,
 } from "./room-ask-plain.ts";
 import { fetched } from "./room-ask-programs.ts";
+import { asAServerReads, asReadEachWay } from "./room-ask-readings.ts";
 
 /** The most namings of a production project one command is tried for. */
 const MOST_NAMINGS = 32;
@@ -509,60 +510,6 @@ const PAST_CAPITALS =
 /** What a refusal says of a command the guard finds a change to production in. */
 const CHANGES = "its command would change a production project";
 
-/** A letter as JSON escapes it (`\u002d`), which a server reads in a body. */
-const BY_JSON = /\\u([0-9a-f]{4})/gi;
-
-/** A space as JSON escapes one (`\n`, `\t`), whose letter would join a name after it to a longer word. */
-const SPACE_BY_JSON = /\\[bfnrt]/g;
-
-/**
- * `word` as a server may read it, each a reading of its own: with
- * each `%XX` as its letter; that with each `\uXXXX` as its letter
- * besides, as a JSON body is read; and that with JSON's `\n` and
- * its like as a space (`DROP TABLE\nprod-project` names the project
- * to the server and `nprod-project` to a reader of the words; the
- * sixth round on #2820). Each stands beside the one before and not
- * in its place: a backslash a server keeps (`%5C`) before a name
- * that opens as an escape does is no escape, and read as one the
- * name loses its head (`a%5Ctest-prod`, `a%5Cua11ce-prod`; HBZALA's
- * probe of cf4ae3cd). A body in another dress (XML's `&#45;`,
- * YAML's `\x2d`, base64) is not read.
- */
-function asReadEachWay(word: string): readonly string[] {
-	const plain = unescaped(word);
-	const lettered = plain.replaceAll(BY_JSON, (_, hex: string) =>
-		String.fromCharCode(Number.parseInt(hex, 16)),
-	);
-	return [plain, lettered, lettered.replaceAll(SPACE_BY_JSON, " ")];
-}
-
-/**
- * The words of `argv`'s one call as a server may read them, each
- * reading that differs from the words as written and from the
- * readings before it (`asReadEachWay`), or none where they hold no
- * escape. The call's words and not the command's: a shell's line is
- * one word of the command, which the guard reads again as a script,
- * and a letter read from its number there would be the shell's (a
- * `#` after a space ends the line for the guard and not for sh,
- * which never reads a number so; the second round on #2820).
- */
-function asAServerReads(
-	argv: readonly string[],
-	given: string,
-): readonly (readonly string[])[] {
-	const words = oneCall(argv, given);
-	const each = words.map(asReadEachWay);
-	const seen = new Set([JSON.stringify(words)]);
-	return [0, 1, 2]
-		.map((way) => each.map((ways) => ways[way] ?? ""))
-		.filter((read) => {
-			const key = JSON.stringify(read);
-			if (seen.has(key)) return false;
-			seen.add(key);
-			return true;
-		});
-}
-
 /**
  * Whether the guard finds a change to production in `argv`: as it is
  * written, or as a server reads it. A project named right after a
@@ -654,8 +601,8 @@ export function saidAhead(
  * Why a command from another machine is refused unseen for what it may
  * do to a cloud's production, or nothing where it may be put to Joel.
  * The production-cloud guard judges the command as it would one run
- * here, and once more as a server reads it, each `%XX` as its
- * letter, and any change it finds to a production project refuses
+ * here, and again in each way a server may read it
+ * (room-ask-readings.ts), and any change it finds to a production project refuses
  * the ask, grave or not. What it would let by is refused as well, since
  * the guard is silent on what it can't read: a word holding more for
  * a shell to fill in than `given`, the secret's own variable, a
