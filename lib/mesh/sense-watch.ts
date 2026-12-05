@@ -47,6 +47,12 @@ export interface SensingCell {
 
 /** What one watch of a unit is told. */
 export interface Heard {
+	/**
+	 * The node took the want, told once: from here it tells of the unit.
+	 * A watch that promises word to anybody waits for this, since a
+	 * machine with no node, or a node that refuses, tells nothing.
+	 */
+	readonly taken?: () => void;
 	/** The node has word of it: its record as it now stands. */
 	readonly word: (record: Sensed) => void;
 	/** Nothing here will tell of it any more, and why: look for yourself. */
@@ -96,6 +102,8 @@ interface Held {
 	/** Whether the watcher said it, so the watcher lowers it. */
 	readonly own: boolean;
 	readonly heard: Set<Heard>;
+	/** The watches told the node took it. */
+	readonly took: WeakSet<Heard>;
 	/** How its record stood when its watches were last told. */
 	mark?: string;
 }
@@ -150,6 +158,13 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 		for (const record of records) {
 			const one = held.get(record.want);
 			if (one === undefined) continue;
+			if (record.state === "taken") {
+				for (const heard of [...one.heard]) {
+					if (one.took.has(heard)) continue;
+					one.took.add(heard);
+					heard.taken?.();
+				}
+			}
 			const mark = markOf(record);
 			if (mark !== one.mark) {
 				one.mark = mark;
@@ -290,7 +305,12 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 				if (typeof sense === "string") return sense;
 				const mine = standing ?? { ...sense, watch: true as const };
 				if (standing === undefined) cell.sense(mine);
-				one = { sense: mine, own: standing === undefined, heard: new Set() };
+				one = {
+					sense: mine,
+					own: standing === undefined,
+					heard: new Set(),
+					took: new WeakSet(),
+				};
 				held.set(mine.id, one);
 			}
 			const watched = one;

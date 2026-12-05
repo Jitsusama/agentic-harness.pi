@@ -288,6 +288,36 @@ describe("a watcher of what a cell senses", () => {
 		await until("the second is told", () => other.words.length === 1);
 	});
 
+	// A watch that promises word to anybody waits for this: a machine
+	// with no node, or a node that refuses, tells nothing.
+	it("tells a watch once that the node took its want, though it has told nothing of it", async () => {
+		const { watcher, tray, cell: mine } = watching();
+		let took = 0;
+		const { heard, words } = listener();
+
+		taken(watcher, { ...heard, taken: () => took++ });
+		const want = mine.senses[0]?.id ?? "";
+		tray.stands(record(want, 2, { told: [] }));
+		await until("the watch is told it is taken", () => took === 1);
+		tray.moves(record(want, 3));
+		await until("the watch is told", () => words.length === 1);
+
+		expect(took).toBe(1);
+	});
+
+	it("tells a watch that joins a sense the node took that it is taken", async () => {
+		const { watcher, tray, cell: mine } = watching();
+		const took: string[] = [];
+
+		taken(watcher, { ...listener().heard, taken: () => took.push("one") });
+		tray.stands(record(mine.senses[0]?.id ?? "", 3));
+		await until("the first is told", () => took.length === 1);
+		taken(watcher, { ...listener().heard, taken: () => took.push("other") });
+
+		await until("the second is told", () => took.length === 2);
+		expect(took).toEqual(["one", "other"]);
+	});
+
 	it("lowers its sense and ends its wait when the watch stops", async () => {
 		const { watcher, tray, cell: mine } = watching();
 		const { heard, words, lost } = listener();
@@ -411,8 +441,9 @@ describe("a watch no node will tell", () => {
 	it("is lost with the node's reason where the node refuses its sense", async () => {
 		const { watcher, tray, cell: mine } = watching();
 		const { heard, words, lost } = listener();
+		let took = 0;
 
-		taken(watcher, heard);
+		taken(watcher, { ...heard, taken: () => took++ });
 		tray.stands(
 			record(mine.senses[0]?.id ?? "", 2, {
 				state: "refused",
@@ -425,6 +456,7 @@ describe("a watch no node will tell", () => {
 		expect(lost[0]).toBe(
 			"the node refused it: no receptor reads changes of that host",
 		);
+		expect(took, "times it was told the node took it").toBe(0);
 		expect(words).toEqual([]);
 		expect(mine.senses).toEqual([]);
 		await until("no wait is held", () => tray.held.length === 0);
