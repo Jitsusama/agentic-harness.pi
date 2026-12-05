@@ -10,19 +10,27 @@
  *
  * The note of work past the Now line (passed.ts) is said inside a long
  * run, and most runs end short of it. So a run's end is held to the
- * strip. A run that did enough work, or merged a change, and ends with
- * a Now line said before it began, or with none, is sent back once to
- * set it, through the door away mode sends a run back by: a job whose
- * result starts the next turn. The run that starts is never sent back
- * itself, so a session that leaves its strip as it was costs one turn
- * a run and no more. Nor is a run the person stopped or one that
- * failed, which ended on their word or on a fault, not on its work.
+ * strip. A run that did enough work, or merged a change, and never
+ * said its Now line is sent back once to set it, through the door away
+ * mode sends a run back by: a job whose result starts the next turn.
+ * It is judged once it settles, as away mode judges one, since a run
+ * can end more than once before it does (a retry, a queued follow-up),
+ * and what it did is gathered until then.
+ *
+ * The run that reads the note is never sent back itself, so a session
+ * that leaves its strip as it was costs one turn a run and no more;
+ * and a Now line said again in the same words after a send-back makes
+ * the next one take twice the work, as the note of work past the line
+ * does (passed.ts), so a session long on one task is asked less and
+ * less. Nor is a run the person stopped or one that failed sent back,
+ * which ended on their word or on a fault, not on its work.
  */
 
 import { cutWhole } from "../../lib/mesh/one-line.ts";
 import { count } from "../../lib/ui/count.ts";
 import {
 	countedFrom,
+	MOST_DOUBLINGS,
 	type Passed,
 	turnEnded as passedTurnEnded,
 } from "./passed.ts";
@@ -49,19 +57,35 @@ const MOST_QUOTED = 120;
 
 /** A run's own work, as far as its end is judged by. */
 export interface RunWork {
-	/** When the run began. */
-	readonly began: number;
 	/** Its turns and how long they worked, counted as passed.ts counts. */
 	readonly work: Passed;
 	/** Whether a change merged in it. */
 	readonly merged: boolean;
-	/** Whether it is the run a send-back started. */
+	/** Whether its Now line was said in it, or cleared. */
+	readonly tended: boolean;
+	/** Whether it is the run that read a send-back's note. */
 	readonly sentBack: boolean;
+	/** Whether it last ended by itself, not stopped and not failed. */
+	readonly completed: boolean;
 }
 
-/** A run beginning at `now`, `sentBack` where a send-back started it. */
-export function runAt(now: number, sentBack = false): RunWork {
-	return { began: now, work: countedFrom(now), merged: false, sentBack };
+/** A run beginning at `now`. */
+export function runAt(now: number): RunWork {
+	return {
+		work: countedFrom(now),
+		merged: false,
+		tended: false,
+		sentBack: false,
+		completed: false,
+	};
+}
+
+/**
+ * `run` going on at `now` after it ended once: the wait between is no
+ * work of its own.
+ */
+export function wentOn(run: RunWork, now: number): RunWork {
+	return { ...run, work: { ...run.work, at: now } };
 }
 
 /** A turn of `run` ended at `now`. */
@@ -69,36 +93,73 @@ export function workedTurn(run: RunWork, now: number): RunWork {
 	return { ...run, work: passedTurnEnded(run.work, now) };
 }
 
+/** `run` ended, `completed` where neither the person nor a fault ended it. */
+export function endedAs(run: RunWork, completed: boolean): RunWork {
+	return { ...run, completed };
+}
+
 /** A change merged in `run`. */
 export function mergedIn(run: RunWork): RunWork {
 	return { ...run, merged: true };
 }
 
-/**
- * Whether `run` ended behind the strip `standing`: it worked enough or
- * merged a change, no send-back started it, and the Now line was said
- * before it began or not at all.
- */
-export function endedBehind(run: RunWork, standing: Standing): boolean {
-	if (run.sentBack) return false;
-	const worked =
-		run.work.turns >= ENDED_TURNS && run.work.workedMs >= ENDED_WORK_MS;
-	if (!worked && !run.merged) return false;
-	return standing.now === undefined || standing.now.at < run.began;
+/** The Now line was said in `run`, or cleared. */
+export function tendedIn(run: RunWork): RunWork {
+	return { ...run, tended: true };
 }
 
-/** What a run that ended behind its strip is sent back with. */
+/** `run` read a send-back's note. */
+export function sentBackIn(run: RunWork): RunWork {
+	return { ...run, sentBack: true };
+}
+
+/**
+ * Whether `run` settled behind its strip: it ended by itself, read no
+ * send-back's note, never said its Now line, and worked enough or
+ * merged a change. Enough doubles with each time the line was `kept`
+ * as it was after a telling, as the note of work past it does.
+ */
+export function endedBehind(run: RunWork, kept = 0): boolean {
+	if (!run.completed || run.sentBack || run.tended) return false;
+	const times = 2 ** Math.min(kept, MOST_DOUBLINGS);
+	const worked =
+		run.work.turns >= ENDED_TURNS * times &&
+		run.work.workedMs >= ENDED_WORK_MS * times;
+	return worked || run.merged;
+}
+
+/** How long `run` worked, in words. */
+function workedFor(run: RunWork): string {
+	const minutes = Math.round(run.work.workedMs / 60_000);
+	return minutes === 0 ? "under a minute" : count(minutes, "minute");
+}
+
+/**
+ * `text` as the note quotes it: cut, its double quotes single, and a
+ * job's tag (`[j3]`) bare, since the outbox reads one as its own.
+ */
+function quoted(text: string): string {
+	return cutWhole(
+		text.replaceAll('"', "'").replace(/\[(j\d+)\]/gi, "$1"),
+		MOST_QUOTED,
+	);
+}
+
+/**
+ * What a run that settled behind its strip is sent back with. It is
+ * read at the start of a run of its own, or inside one something else
+ * started, so it asks for the strip and leaves the rest of that run be.
+ */
 export function endedNote(
 	run: RunWork,
 	standing: Standing,
 	now: number,
 ): string {
-	const minutes = Math.round(run.work.workedMs / 60_000);
-	const did = `${count(run.work.turns, "turn")} of work over ${count(minutes, "minute")}${run.merged ? ", and merged a change" : ""}`;
+	const did = `${count(run.work.turns, "turn")} of work over ${workedFor(run)}${run.merged ? ", and merged a change" : ""}`;
 	const line = standing.now;
 	const stands =
 		line === undefined
-			? `The run that just ended did ${did}, and the strip has no Now line.`
-			: `The run that just ended did ${did}, and the strip's Now line is as it was said at ${timeOf(new Date(line.at), new Date(now))}, before the run began ("${cutWhole(line.text.replaceAll('"', "'"), MOST_QUOTED)}").`;
-	return `${stands} The person reads the strip in place of asking where things are. Call standing now with the lines that changed: what you are doing, what last landed, what you wait on. If a line still says what is so, say it again so its time is new. Then end the run with the same last line it ended on.`;
+			? `The run before this did ${did}, and the strip has no Now line.`
+			: `The run before this did ${did}, and the strip's Now line is as it was said at ${timeOf(new Date(line.at), new Date(now))}, before that run ("${quoted(line.text)}").`;
+	return `${stands} The person reads the strip in place of asking where things are. Call standing now with the lines that changed: what you are doing, what last landed, what you wait on. If a line still says what is so, say it again so its time is new. This asks nothing more: if this run has other work, carry on with it; if it has none, end it as that run ended, with where things stand in a few lines and the same last line.`;
 }

@@ -100,14 +100,24 @@ left Landed naming the change before.
   windows were each asked "where are we at?" with a strip 3 to 81
   minutes old, one with none, and each wrote a fresh one within 40 s
   of the ask: the strip was written once he had to ask. So a run that
-  worked five turns over five minutes, or merged a change, and ends
-  with a Now line said before it began, or with none, is sent back
-  once to set it: by a job whose result starts the next turn, as away
-  mode sends a run back, or beside the next run where no job host is
-  loaded. The run a send-back starts is never sent back itself, so a
-  strip left as it was costs one turn a run. A run the person stopped,
-  or one that failed, is not sent back, and a send-back still waiting
-  to go out is taken back once the Now line is said.
+  worked five turns over five minutes, or merged a change, and never
+  said its Now line is sent back once to set it: by a job whose result
+  starts the next turn, as away mode sends a run back, or beside the
+  next run where no job host is loaded. It is judged once it settles,
+  as away mode judges one, so a run that ends and goes on (a retry, a
+  queued follow-up) is one run, and only where somebody reads the
+  session. The run that reads the note is never sent back itself, so
+  a strip left as it was costs one turn a run; and a Now line said
+  again as it was after a send-back makes the next take twice the
+  work, up to eight times, as the note of work past it does. A run the
+  person stopped, or one that failed, is not sent back. A send-back
+  still waiting to go out is taken back once the Now line is said and
+  as the session shuts down, and no second waits beside it. The note
+  asks for the strip and leaves the rest of the run be, since a run
+  something else started may read it: away mode's own send-back, or a
+  line the person queued. Not yet held off: a move waiting for the
+  session, which a run holds up as away mode's send-backs no longer
+  do.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told none of
   the notes and is never sent back.

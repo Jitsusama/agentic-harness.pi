@@ -44,14 +44,18 @@ export const kept = (message: Line) => ({
 	message,
 });
 
-/** A job a stand-in host was handed, and what became of it. */
+/**
+ * A job a stand-in host was handed, and what became of it. The host
+ * tells a job's listeners as its result is read, and as it is taken
+ * back, each once, as job-workflow's does (jobs.ts).
+ */
 export interface HeldJob {
 	readonly spec: JobSpec;
 	/** What it finished with, once it has. */
 	summary?: string;
 	/** Whether it was taken back before it went out. */
 	withdrawn: boolean;
-	/** Its result goes into the session, as a host's delivery does. */
+	/** Its result is read by the session, as a host's delivery is. */
 	deliver(): void;
 }
 
@@ -83,7 +87,8 @@ export function loaded(
 	standingWidget(pi, env);
 	const widgets = new Map<string, { render(width: number): string[] }>();
 	const ctx = {
-		hasUI: true,
+		// Whether anybody reads the session; `unread` says nobody does.
+		hasUI: true as boolean,
 		mode,
 		isIdle: () => true,
 		sessionManager: {
@@ -205,6 +210,12 @@ export function loaded(
 			await answered(stopReason);
 			await fire("agent_end", { messages: [] });
 		},
+		/** The run that ended settles: nothing more of it is to come. */
+		settles: (aborted = false) => fire("agent_settled", { aborted }),
+		/** Nobody reads the session from here on, as one with no window. */
+		unread: () => {
+			ctx.hasUI = false;
+		},
 		/** The notes a run that ended behind its strip left beside the next. */
 		ended: () =>
 			pi.recorded.sentWith
@@ -219,13 +230,10 @@ export function loaded(
 			announceJobHost(pi.events, {
 				start(spec) {
 					const delivered: (() => void)[] = [];
-					const one: HeldJob = {
-						spec,
-						withdrawn: false,
-						deliver: () => {
-							for (const listener of delivered) listener();
-						},
+					const tell = () => {
+						for (const listener of delivered.splice(0)) listener();
 					};
+					const one: HeldJob = { spec, withdrawn: false, deliver: tell };
 					held.push(one);
 					const job: Job = {
 						id: `job-${held.length}`,
@@ -238,6 +246,7 @@ export function loaded(
 						},
 						withdraw: () => {
 							one.withdrawn = true;
+							tell();
 							return true;
 						},
 					};
