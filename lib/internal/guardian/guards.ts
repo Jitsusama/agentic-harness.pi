@@ -110,6 +110,17 @@ export const GUARDS = {
 		defaultMode: "block",
 		groups: ["shell"],
 	}),
+	elsewhereHere: declare({
+		name: "elsewhere-here",
+		class: "form",
+		description:
+			"Refuses an elsewhere run that would run on optimus (told --here, on no quest, or placed here), naming a cloud room",
+		// The machine is the person's, and a word that it checks nothing
+		// didn't hold on 5 December, so a repeat never goes ahead; the
+		// person can turn it off.
+		defaultMode: "block",
+		groups: ["shell"],
+	}),
 	stash: declare({
 		name: "stash",
 		class: "form",

@@ -38,7 +38,17 @@ elsewhere run harness-check -- pnpm typecheck   # or: pnpm exec vitest run <path
 ```
 
 It travels only from a session on a quest, through that quest's
-handover; with no quest it runs here. Since core.nix#7934, a run
+handover; with no quest elsewhere would run it here. On optimus the
+`elsewhere-here` guard refuses, before it starts, a run that would
+stay there: one told `--here`, one from a session on no quest, one
+mycelium places there now or elsewhere says nothing of, and one whose
+command names or changes what elsewhere reads, so where it goes can't
+be told. A machine a person
+works at checks, builds and tests nothing (Joel, 4 December), and on
+5 December a harness check sent this way ran on optimus for want of
+a machine to take it. The refusal names `bash scripts/lent-check.sh`,
+which has a cloud room judge a pushed commit, and `--there`, which
+elsewhere never makes here. Since core.nix#7934, a run
 placed on another machine that can't be sent there is refused rather
 than run here, saying "KIND couldn't be sent to MACHINE", why, and
 "try --here": exit 69 when mycelium didn't carry it, 75 when the far
@@ -58,24 +68,26 @@ too. Hidden files never travel, tracked or not: `.git`, `.pi/skills`
 and `.npmrc` stay here. The far side installs the packages from the
 lockfile with its own work toolchain's pnpm.
 
-So keep to here, with `--here`, anything that reads what stays behind:
+So keep to a cloud room anything that reads what stays behind:
 `tests/package` asks git for its files and reads `.pi/skills`, and
 `--changed` asks git what changed, so `pnpm test`, `pnpm test:unit`,
-`pnpm test:changed` and `pnpm check` all run here. Keep to here for
+`pnpm test:changed` and `pnpm check` all run there, or through
+`bash scripts/lent-check.sh` on a pushed commit. Keep to a room for
 Linux too: on the work Mac, every test that runs only on Linux, such
 as the fence's, the shell sandbox's and the host's, skips, so a pass
 there says nothing of them. The same goes for a test that skips where
 a tool it needs is missing, such as verify's npm runs.
 
 A run that fails far, its setup included, ends with that failure
-rather than running again here. Run it again with `--here`: a failure
-here too is the code's. One only far is a file left behind, the far
-machine, or code that fails only there, as on macOS or in a flaky
-test, so read the far failure before deciding which.
+rather than running again here. Run it again on a cloud room: a
+failure there too is the code's. One only far is a file left behind,
+the far machine, or code that fails only there, as on macOS or in a
+flaky test, so read the far failure before deciding which.
 
 An agent's run goes only to a machine that declares a fence for
 agents at least as tight as optimus's, and mycelium places it only
-among those: with none to take it, it runs on optimus and says why.
+among those: with none to take it, elsewhere would run it on optimus,
+which the guard refuses.
 The work Mac is the machine it is meant for, once it declares one.
 
 `pnpm check:there` stays the way to send the whole gate, for a pushed
