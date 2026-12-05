@@ -78,10 +78,8 @@ import {
 	type WorkerLink,
 } from "../../../lib/mesh/worker-link.ts";
 import {
-	createUnwritten,
-	relayedTransport,
-	settledIn,
-	type Unwritten,
+	createWorkerSends,
+	type WorkerSends,
 } from "../../../lib/mesh/worker-sends.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import type { Settling } from "../acts.ts";
@@ -125,15 +123,15 @@ export function createState(
 	// later, since the node's word doesn't say whose the address is. A
 	// peer gone with its load offers nothing.
 	const offering = offeringAgain((address) => m.peer?.answerAgain(address));
-	// What this session sent that the node hasn't answered for: the node's
+	// What this session sends where a node carries its mesh: the node's
 	// write is the only one of a message a worker sends.
-	const unwritten = createUnwritten();
+	const sends = createWorkerSends(local);
 	const workerLink = workerLinkFor(
 		pi,
 		env,
 		messages,
 		local,
-		unwritten,
+		sends,
 		(address) => {
 			if (!m.peer?.heldElsewhere(address)) return false;
 			// An offer again the node refused, said when it was first given up.
@@ -149,9 +147,7 @@ export function createState(
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
 	const { transport, asWritten, asWrittenOff, asWrittenOffNow } =
-		heedingNoReceptor(
-			workerLink ? relayedTransport(local, workerLink, unwritten) : local,
-		);
+		heedingNoReceptor(workerLink ? sends.over(workerLink) : local);
 	// A host writes presence and leases off its thread; one that can't
 	// land is said once in the session's log and the host's journal, and
 	// written again.
@@ -634,7 +630,7 @@ function workerLinkFor(
 	env: NodeJS.ProcessEnv,
 	messages: string,
 	local: Transport,
-	unwritten: Unwritten,
+	sends: WorkerSends,
 	// Gives the address up, true where the refusal was already told.
 	heldAway: (address: string) => boolean,
 ): WorkerLink | undefined {
@@ -644,9 +640,9 @@ function workerLinkFor(
 	return createWorkerLink({
 		socket,
 		keep,
-		went: settledIn(unwritten, keep),
-		// The session's own sends are kept here before the node has them,
-		// so the link takes up from what it heard from others, or read.
+		went: sends.went,
+		// The folder's own listing, never what the session holds unanswered:
+		// the link takes up from what the node has written or said.
 		held: () => local.recentIds(),
 		lastRead: (addresses) => local.lastRead(addresses),
 		refused: (refusal) => {

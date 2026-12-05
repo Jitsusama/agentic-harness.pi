@@ -141,6 +141,7 @@ export function linked(
 	keep: (one: Message) => void = () => undefined,
 	lastRead?: () => string | undefined,
 	mostLine?: number,
+	went?: (one: Message, took: boolean) => void,
 ): Session {
 	const session: Session = { kept: [], refused: [], went: [], reachedAgain: 0 };
 	link = createWorkerLink({
@@ -152,7 +153,10 @@ export function linked(
 		held: () => held,
 		...(lastRead ? { lastRead } : {}),
 		refused: (one) => session.refused.push(one),
-		went: (one, took) => session.went.push([one.id, took]),
+		went: (one, took) => {
+			session.went.push([one.id, took]);
+			went?.(one, took);
+		},
 		reachedAgain: () => {
 			session.reachedAgain += 1;
 		},

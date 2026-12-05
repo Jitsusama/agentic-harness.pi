@@ -1,7 +1,6 @@
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Message } from "../../../lib/mesh/message.ts";
 import { createPresences, type Presence } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
@@ -13,11 +12,6 @@ import {
 	refusalText,
 	replyFrom,
 } from "../../../lib/mesh/worker-link.ts";
-import {
-	createUnwritten,
-	relayedTransport,
-	settledIn,
-} from "../../../lib/mesh/worker-sends.ts";
 import { quietFor, until } from "../../support/until.ts";
 import {
 	agreed,
@@ -456,146 +450,52 @@ describe("a worker's link to its node", () => {
 				why: "the session's link to the node had closed",
 			},
 		]);
-	});
-});
-
-describe("sending through the link", () => {
-	const DRAFT = {
-		from: "W0RK3R",
-		to: ["KP0L6A"],
-		intent: "fyi",
-		text: "hello",
-		pid: 42,
-	} as const;
-
-	/** The message files the folder at `messages` holds. */
-	const filed = (messages: string) =>
-		existsSync(messages)
-			? readdirSync(messages).filter((name) => name.endsWith(".json"))
-			: [];
-
-	it("writes no file of what it sends: the node's write is the only one", () => {
-		const relayed: Message[] = [];
-		const messages = join(dir, "messages");
-		const transport = relayedTransport(folderTransport(messages), {
-			relay: (one) => relayed.push(one),
-		});
-
-		const sent = transport.send(DRAFT);
-
-		expect(relayed, "relayed as stamped").toEqual([sent]);
-		expect(filed(messages), "the folder holds nothing of it").toEqual([]);
+		expect(session.went, "and answered for as never gone").toEqual([
+			["6-W0RK3R-42-ff", false],
+		]);
 	});
 
-	it("reads its own send back, and lists it, until the node answers for it", async () => {
-		const messages = join(dir, "messages");
-		const local = folderTransport(messages);
-		const unwritten = createUnwritten();
-		const transport = relayedTransport(local, { relay: () => {} }, unwritten);
-		keptIn(messages)(heardAs(message(stamped(60_000))));
+	it("tells a send too long for the node's reply as unsent, and asks the node nothing", async () => {
+		const held = await node(agreed());
+		const session = linked([], undefined, undefined, 2048);
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
 
-		const sent = transport.send(DRAFT);
+		link?.relay(message("7-W0RK3R-42-aa", "x".repeat(2000)));
 
-		expect(transport.read(sent.id)).toEqual(sent);
-		expect(await transport.readOff(sent.id)).toEqual(sent);
-		expect(await transport.readOffNow(sent.id)).toEqual(sent);
-		for (const listed of [
-			transport.ids(),
-			transport.recentIds(),
-			transport.idsFromDayOf(sent.id),
-			await transport.listIds(),
-			await transport.listAllIds(),
-			(await transport.listFromDayOf(sent.id)).top,
-			(await transport.listFromDayOf(sent.id)).ids,
-		]) {
-			expect(listed.at(-1), "listed last, as the newest").toBe(sent.id);
-			expect(listed).toHaveLength(2);
-		}
-		expect(local.read(sent.id), "another reader of the folder").toBeUndefined();
-
-		unwritten.drop(sent.id);
-
-		expect(transport.read(sent.id), "once dropped").toBeUndefined();
-		expect(transport.recentIds()).toHaveLength(1);
-	});
-
-	it("reads the node's file of a send once it lies in the folder, and lists it once", () => {
-		const messages = join(dir, "messages");
-		const unwritten = createUnwritten();
-		const transport = relayedTransport(
-			folderTransport(messages),
-			{ relay: () => {} },
-			unwritten,
-		);
-		const sent = transport.send(DRAFT);
-		// The node writes what it rebuilt: its own pid for the sender's.
-		keptIn(messages)({ ...sent, pid: 4242 });
-
-		expect(transport.read(sent.id)?.pid).toBe(4242);
-		expect(transport.recentIds()).toEqual([sent.id]);
-	});
-
-	it("holds a taken send no longer, leaving the node's file as it is", () => {
-		const messages = join(dir, "messages");
-		const unwritten = createUnwritten();
-		const transport = relayedTransport(
-			folderTransport(messages),
-			{ relay: () => {} },
-			unwritten,
-		);
-		const settled = settledIn(unwritten, keptIn(messages));
-		const sent = transport.send(DRAFT);
-		keptIn(messages)({ ...sent, pid: 4242 });
-
-		settled(sent, true);
-
-		expect(unwritten.ids()).toEqual([]);
-		expect(transport.read(sent.id)?.pid, "the node's file stands").toBe(4242);
-	});
-
-	it("keeps a taken send itself where the folder is the session's alone", () => {
-		const messages = join(dir, "messages");
-		const unwritten = createUnwritten();
-		const transport = relayedTransport(
-			folderTransport(messages),
-			{ relay: () => {} },
-			unwritten,
-		);
-		const sent = transport.send(DRAFT);
-
-		settledIn(unwritten, keptIn(messages))(sent, true);
-
-		expect(filed(messages)).toEqual([`${sent.id}.json`]);
-		expect(unwritten.ids()).toEqual([]);
-	});
-
-	it("holds a refused send no longer, and writes nothing of it", () => {
-		const messages = join(dir, "messages");
-		const unwritten = createUnwritten();
-		const transport = relayedTransport(
-			folderTransport(messages),
-			{ relay: () => {} },
-			unwritten,
-		);
-		const sent = transport.send(DRAFT);
-
-		settledIn(unwritten, keptIn(messages))(sent, false);
-
+		expect(session.refused).toEqual([
+			{
+				what: "unsent",
+				id: "7-W0RK3R-42-aa",
+				why: "it runs past the 1024 characters the node's reply to it can carry",
+			},
+		]);
+		expect(session.went).toEqual([["7-W0RK3R-42-aa", false]]);
 		expect(
-			transport.read(sent.id),
-			"gone from the sender's reads",
-		).toBeUndefined();
-		expect(filed(messages)).toEqual([]);
+			held.connections[0]?.said.some(
+				(asked) =>
+					typeof asked === "object" && asked !== null && "Send" in asked,
+			),
+			"nothing was sent",
+		).toBe(false);
 	});
 
-	it("holds no more than 512 sends a node never answers for", () => {
-		const unwritten = createUnwritten();
-		for (let sent = 0; sent < 600; sent++) {
-			unwritten.hold(message(`${1_796_000_000_000 + sent}-W0RK3R-42-aa`));
-		}
+	it("tells the session, as of its own send, when noting the node's answer throws", async () => {
+		await node(agreed());
+		const session = linked([], undefined, undefined, undefined, () => {
+			throw new Error("no room");
+		});
+		link?.present(presence());
 
-		expect(unwritten.ids()).toHaveLength(512);
-		expect(unwritten.ids()[0]).toBe("1796000000088-W0RK3R-42-aa");
+		link?.relay(message("3-W0RK3R-42-cc"));
+		await until("it is told", () => session.refused.length === 1);
+
+		expect(session.refused).toEqual([
+			{ what: "unsettled", id: "3-W0RK3R-42-cc", why: "Error: no room" },
+		]);
+		expect(refusalText(session.refused[0] as never)).toMatch(
+			/^Message 3-W0RK3R-42-cc was answered for by the node, but this session couldn't note it/,
+		);
 	});
 });
 
@@ -659,7 +559,7 @@ describe("what the link keeps and says", () => {
 		expect(
 			refusalText({ what: "send", id: "7-W0RK3R-42-aa", why: "no hold" }),
 		).toBe(
-			"The node refused message 7-W0RK3R-42-aa, so peers past this machine may not have it: no hold",
+			"The node refused message 7-W0RK3R-42-aa, so nobody has it, on this machine or past it, and nothing keeps it: no hold",
 		);
 		expect(refusalText({ what: "presence", why: "no" })).toContain(
 			"peers elsewhere can't find it",
