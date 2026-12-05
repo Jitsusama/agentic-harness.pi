@@ -75,9 +75,14 @@ import {
 	presentedPresences,
 	REACHED_AGAIN,
 	refusalText,
-	relayedTransport,
 	type WorkerLink,
 } from "../../../lib/mesh/worker-link.ts";
+import {
+	createUnwritten,
+	relayedTransport,
+	settledIn,
+	type Unwritten,
+} from "../../../lib/mesh/worker-sends.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
@@ -120,21 +125,33 @@ export function createState(
 	// later, since the node's word doesn't say whose the address is. A
 	// peer gone with its load offers nothing.
 	const offering = offeringAgain((address) => m.peer?.answerAgain(address));
-	const workerLink = workerLinkFor(pi, env, messages, local, (address) => {
-		if (!m.peer?.heldElsewhere(address)) return false;
-		// An offer again the node refused, said when it was first given up.
-		if (!offering.givenUp(address)) return true;
-		pi.appendEntry(HELD_ELSEWHERE, {
-			address,
-			from: "the node's worker socket",
-			why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature}, offering it again after a minute and then less often`,
-		});
-		return false;
-	});
+	// What this session sent that the node hasn't answered for: the node's
+	// write is the only one of a message a worker sends.
+	const unwritten = createUnwritten();
+	const workerLink = workerLinkFor(
+		pi,
+		env,
+		messages,
+		local,
+		unwritten,
+		(address) => {
+			if (!m.peer?.heldElsewhere(address)) return false;
+			// An offer again the node refused, said when it was first given up.
+			if (!offering.givenUp(address)) return true;
+			pi.appendEntry(HELD_ELSEWHERE, {
+				address,
+				from: "the node's worker socket",
+				why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature}, offering it again after a minute and then less often`,
+			});
+			return false;
+		},
+	);
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
 	const { transport, asWritten, asWrittenOff, asWrittenOffNow } =
-		heedingNoReceptor(workerLink ? relayedTransport(local, workerLink) : local);
+		heedingNoReceptor(
+			workerLink ? relayedTransport(local, workerLink, unwritten) : local,
+		);
 	// A host writes presence and leases off its thread; one that can't
 	// land is said once in the session's log and the host's journal, and
 	// written again.
@@ -617,14 +634,17 @@ function workerLinkFor(
 	env: NodeJS.ProcessEnv,
 	messages: string,
 	local: Transport,
+	unwritten: Unwritten,
 	// Gives the address up, true where the refusal was already told.
 	heldAway: (address: string) => boolean,
 ): WorkerLink | undefined {
 	const socket = workerSocket(env);
 	if (socket === undefined) return undefined;
+	const keep = keptIn(messages);
 	return createWorkerLink({
 		socket,
-		keep: keptIn(messages),
+		keep,
+		went: settledIn(unwritten, keep),
 		// The session's own sends are kept here before the node has them,
 		// so the link takes up from what it heard from others, or read.
 		held: () => local.recentIds(),

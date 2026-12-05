@@ -10,11 +10,21 @@
  * open, and carries each message it sends. The other watches the messages
  * the node lets it hear, its own addresses' and its quest's, and writes
  * each into the local folder, where the session reads them as it reads
- * any. A send is stamped and kept here first, since a tool answers with
- * its id at once, and the node keeps that id; when the node refuses one,
- * or the link closes before it went, the session is told, naming it. A
+ * any. A send is stamped here, since a tool answers with its id at
+ * once, and the node keeps that id; when the node refuses one, or the
+ * link closes before it went, the session is told, naming it. A
  * connection that drops is opened again, a little later each time, and
  * the watch takes up from the last message it heard from someone else.
+ *
+ * The node's write is the only one of a message the session sends. On a
+ * cloud room the folder the session reads is the node's own store, and
+ * a file the session wrote there first lay in it whatever the node then
+ * said of the send: a message the node refused as beyond a worker's
+ * reach was still read by every session on the room (the security
+ * desk's row R-room-lane-writes-node-store, 4 December). So a send is
+ * held in memory (`worker-sends.ts`) until the node answers for
+ * it, read from there by the session that sent it, and gone once the
+ * node's file lies in the folder or the node refused it.
  *
  * The node judges everything a worker says (who it may write to, as
  * whom, which intents), so nothing here decides what reaches it. What
@@ -31,7 +41,6 @@ import {
 	folderTransport,
 	senderOf,
 	stampedAt,
-	type Transport,
 	writeAtomically,
 } from "./transport.ts";
 
@@ -118,6 +127,12 @@ export interface WorkerLinkOptions {
 	readonly lastRead?: (addresses: readonly string[]) => string | undefined;
 	/** Tell the session the node refused something. */
 	readonly refused: (refusal: Refused) => void;
+	/**
+	 * A message the session sent is answered for: `took` where the node
+	 * holds it, false where it refused it or the link closed before it
+	 * went.
+	 */
+	readonly went?: (message: Message, took: boolean) => void;
 	/**
 	 * Tell the session the node took its presence again, after it was told
 	 * the node couldn't be reached, so that word isn't left standing.
@@ -262,8 +277,19 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 		}
 		// A send the node already holds, as one said again after a drop that
 		// came after the node took it, is refused as said: it went.
-		if (reply.ok || saidAlready(reply.why, asked.message.id)) taken("send");
+		const took = reply.ok || saidAlready(reply.why, asked.message.id);
+		if (took) taken("send");
 		else refuse({ what: "send", id: asked.message.id, why: reply.why });
+		went(asked.message, took);
+	};
+
+	/** Say a send is answered for, which must never throw here. */
+	const went = (message: Message, took: boolean) => {
+		try {
+			options.went?.(message, took);
+		} catch (error) {
+			refuse({ what: "unkept", id: message.id, why: String(error) });
+		}
 	};
 
 	/**
@@ -343,6 +369,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 				id: message.id,
 				why: "the session's link to the node closed before it went",
 			});
+			went(message, false);
 		}
 	};
 
@@ -449,6 +476,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 					id: message.id,
 					why: "the session's link to the node had closed",
 				});
+				went(message, false);
 				return;
 			}
 			// The node's reply echoes what it took, so one too long to read
@@ -459,6 +487,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 					id: message.id,
 					why: `it runs past the ${mostLine - REPLY_ROOM} characters the node's reply to it can carry`,
 				});
+				went(message, false);
 				return;
 			}
 			if (held !== undefined && !held.connecting) sendOn(held, message);
@@ -482,24 +511,6 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 				held.end();
 				held.unref();
 			}
-		},
-	};
-}
-
-/**
- * The transport a worker's session sends through: the local folder's,
- * with each message it sends carried to the node once it is kept here.
- */
-export function relayedTransport(
-	local: Transport,
-	link: Pick<WorkerLink, "relay">,
-): Transport {
-	return {
-		...local,
-		send(draft) {
-			const message = local.send(draft);
-			link.relay(message);
-			return message;
 		},
 	};
 }
