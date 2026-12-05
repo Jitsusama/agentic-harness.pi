@@ -137,6 +137,19 @@ export interface TreeMemory {
 		trees: readonly HeldTree[],
 		facts?: ProcessFacts,
 	): Promise<ReadonlySet<string>>;
+	/**
+	 * The paths of those trees whose own records, in one reading of the
+	 * folder made now, stand, are marked by no removal, and already name
+	 * this session as a listing would write them: this holder among their
+	 * owners and each session it carries among theirs. A listing has
+	 * nothing to write for these and nothing to read again, so it reads
+	 * the folder once for them all, where holding each read it three
+	 * times.
+	 */
+	namingUs(
+		trees: readonly HeldTree[],
+		facts?: ProcessFacts,
+	): Promise<ReadonlySet<string>>;
 	/** Take this session off a tree's record, leaving the record. */
 	forgetUsAsHolder(path: string, facts?: ProcessFacts): Promise<void>;
 	/**
@@ -745,6 +758,33 @@ async function stampOff(dir: string): Promise<string | undefined> {
 	}
 }
 
+/**
+ * What changes about a record's file whenever what it holds does: which
+ * file it is, its size and its times, with when it last changed. The
+ * file is the one reading it would open, a link followed. A record is
+ * never written in place, only renamed over, so a new record is a new
+ * file; and a time put back by hand, as a write that isn't an ask puts
+ * back when the record was last asked for, still moves the change time,
+ * which nothing can set. Throws where the file can't be seen, as
+ * reading it would.
+ */
+function fileStamp(at: string): { stamp: string; changedMs: number } {
+	const seen = statSync(at, { bigint: true });
+	return {
+		stamp: `${seen.dev}:${seen.ino}:${seen.size}:${seen.mtimeNs}:${seen.ctimeNs}`,
+		changedMs: Number(seen.ctimeNs / 1_000_000n),
+	};
+}
+
+/**
+ * How long a record's file must have stood unchanged before what it
+ * holds is kept: past any disk's clock tick, which on some is seconds,
+ * so a record written twice within one tick is never kept between the
+ * two and read as the first. Git keeps its index's entries by the same
+ * rule.
+ */
+const KEPT_ONCE_STILL_MS = 3000;
+
 /** A directory's stamp from its stat. */
 function stampOf(seen: {
 	readonly ino: bigint;
@@ -1259,7 +1299,11 @@ export async function standingOff(
  */
 export function createTreeMemory(
 	dir: string,
-	known: { sessions?: () => readonly string[] } = {},
+	known: {
+		sessions?: () => readonly string[];
+		/** The time now, in milliseconds since the epoch; the clock's, by default. */
+		now?: () => number;
+	} = {},
 ): TreeMemory {
 	/** The record's sessions, with ours added or, `leaving`, taken out. */
 	function sessionsWith(
@@ -1517,23 +1561,67 @@ export function createTreeMemory(
 	/** The names of the records in the directory, listed on the thread. */
 	function namesNow(): string[] {
 		if (!existsSync(dir)) return [];
-		return readdirSync(dir).filter((name) => name.endsWith(".json"));
+		const names = readdirSync(dir).filter((name) => name.endsWith(".json"));
+		// What a record gone from the folder held is kept no longer.
+		if (texts.size > names.length) {
+			const listed = new Set(names);
+			for (const name of texts.keys())
+				if (!listed.has(name)) texts.delete(name);
+		}
+		return names;
+	}
+
+	/**
+	 * What each record's file held when last opened, by its name, with the
+	 * file's stamp then. Every call here reads the whole folder, several
+	 * times over: a release read it eleven times and a listing three times
+	 * for each tree listed, so at the 2,600 records one Mac held on 5
+	 * December, where opening a file costs about two milliseconds, one
+	 * release took 58 seconds and a listing half an hour. A file whose
+	 * stamp hasn't moved holds what it held, so it is asked for its stamp
+	 * and not opened again; its text is parsed afresh each reading, so no
+	 * two readings share a record a caller could change under the other.
+	 *
+	 * Every judgement reads through this, those made under a record's
+	 * lock among them, so a text kept wrongly would be judged from. Two
+	 * rules keep one from being kept. The stamp is read before the file,
+	 * so text read from a record written between the two is kept under
+	 * the older stamp and read again next time, never the other way. And
+	 * a text is kept only once its file has stood unchanged for
+	 * {@link KEPT_ONCE_STILL_MS}: a record written since is a file
+	 * changed since, whose stamp differs however coarse the disk's clock,
+	 * unless the machine's clock is set back across it.
+	 */
+	const texts = new Map<string, { stamp: string; text: string }>();
+	const clock = known.now ?? Date.now;
+
+	/** What the record file `name` holds, opened only when it changed. */
+	function textOf(name: string): string {
+		const at = join(dir, name);
+		const { stamp, changedMs } = fileStamp(at);
+		const kept = texts.get(name);
+		if (kept?.stamp === stamp) return kept.text;
+		const text = readFileSync(at, "utf8");
+		if (clock() - changedMs >= KEPT_ONCE_STILL_MS)
+			texts.set(name, { stamp, text });
+		else texts.delete(name);
+		return text;
 	}
 
 	/** Each of `names` that `read` lacks, read on the thread into it. */
 	function readNew(names: readonly string[], read: ReadSoFar): void {
 		for (const name of names) {
 			if (read.has(name)) continue;
-			const at = join(dir, name);
 			let text: string;
 			try {
-				text = readFileSync(at, "utf8");
+				text = textOf(name);
 			} catch (error) {
+				texts.delete(name);
 				// A passing fault fails the reading; anything else is no record.
 				unreadRecord(error);
 				continue;
 			}
-			const one = parsedRecord(at, text);
+			const one = parsedRecord(join(dir, name), text);
 			if (one) read.set(name, one);
 		}
 	}
@@ -1707,6 +1795,28 @@ export function createTreeMemory(
 				trees
 					.filter((tree) => named(tree).some((one) => sameOwner(one, us)))
 					.map((tree) => tree.path),
+			);
+		},
+
+		async namingUs(trees, facts = systemFacts) {
+			const us = await holderNow(facts);
+			if (us === undefined || trees.length === 0) return new Set();
+			const ours = known.sessions?.() ?? [];
+			const records = new Map(
+				this.recall().map((one) => [`${one.identity.key}\n${one.path}`, one]),
+			);
+			return new Set(
+				trees
+					.filter((held) => {
+						const own = records.get(`${held.identity.key}\n${held.path}`);
+						if (own === undefined || own.going !== undefined) return false;
+						const sessions = Array.isArray(own.sessions) ? own.sessions : [];
+						return (
+							named(own).some((one) => sameOwner(one, us)) &&
+							ours.every((one) => sessions.includes(one))
+						);
+					})
+					.map((held) => held.path),
 			);
 		},
 
