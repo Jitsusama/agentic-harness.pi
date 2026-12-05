@@ -19,7 +19,7 @@
  * change the stops, or run the resume, since only Joel resumes.
  *
  * A stop the reader marks shadow refuses, parks and holds nothing: what
- * it would have done is written beside its stops, to would-refuse.jsonl,
+ * it would have done is written among its records, to would-refuse.jsonl,
  * would-park.jsonl and would-hold.jsonl, for Joel to read before any
  * stop is enforced. With no stop standing, a call costs one look at an
  * empty folder, and the clock one more each tick.
@@ -47,6 +47,7 @@ import { asksRepos, type Parked } from "../../lib/internal/pineapple/park.ts";
 import {
 	describeReach,
 	guardedFolders,
+	readAgainWords,
 	recordsFolder,
 	type Standing,
 	type Stop,
@@ -97,9 +98,23 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 	const records = recordsFolder();
 	const standing = stopsReader(place);
 	const stops = (): Stop[] => [...standing().stops];
-	const unread = unreadSaid((folder) => {
-		pi.appendEntry(UNREAD_ENTRY, { folder });
-		if (ctx?.hasUI) ctx.ui.notify(unreadWords(folder), "warning");
+	const noted = (data: Record<string, unknown>) => {
+		try {
+			pi.appendEntry(UNREAD_ENTRY, data);
+		} catch {
+			// A runtime with no log to write to: the screen still says it,
+			// and the tick goes on to its parking and its holds.
+		}
+	};
+	const unread = unreadSaid({
+		unread: (folder) => {
+			noted({ folder });
+			if (ctx?.hasUI) ctx.ui.notify(unreadWords(folder), "warning");
+		},
+		readAgain: (folder) => {
+			noted({ folder, readAgain: true });
+			if (ctx?.hasUI) ctx.ui.notify(readAgainWords(folder), "info");
+		},
 	});
 	const quests = questsDir();
 	const whereabouts = createWhereabouts(treeRecordDir());

@@ -21,7 +21,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 /** The variable by which what starts pi names the stops' folder. */
 export const STOPS_FOLDER_VARIABLE = "PINEAPPLE_STOPS_DIR";
@@ -83,7 +83,10 @@ export function recordsFolder(
 
 /**
  * Where the stops are: the folder pi's own environment names, or the
- * one among the records under the state folder where it names none.
+ * one among the records under the state folder where it names none. A
+ * name that isn't whole is taken from the root, never from where pi
+ * runs, which a seat may write: it then names a folder that isn't
+ * there, which is said as unread.
  */
 export function stopsPlace(
 	env: NodeJS.ProcessEnv = process.env,
@@ -91,7 +94,7 @@ export function stopsPlace(
 ): StopsPlace {
 	const named = env[STOPS_FOLDER_VARIABLE]?.trim();
 	return named
-		? { folder: resolve(named), named: true }
+		? { folder: resolve(sep, named), named: true }
 		: { folder: join(recordsFolder(env, home), "stops"), named: false };
 }
 
@@ -198,7 +201,10 @@ export function guardedFolders(place: StopsPlace, records: string): string[] {
  * A reading of the stops in `place` that keeps the last stops it
  * could read while a named folder can't be read, so a stop standing
  * doesn't lapse because its folder went away for a moment. Where it
- * never read any, there are none to keep, and `unread` says so.
+ * never read any, there are none to keep, and `unread` says so. A
+ * named folder that lists while a record in it can't be read is unread
+ * in part: the stops last read stand beside those it reads now, since
+ * the record may be one of theirs.
  */
 export function stopsReader(
 	place: StopsPlace = stopsPlace(),
@@ -208,6 +214,11 @@ export function stopsReader(
 	return () => {
 		const now = read(place.folder, place.named);
 		if (now.unread !== undefined) return { ...now, stops: last };
+		if (place.named && now.unreadable.length > 0) {
+			const read = new Set(now.stops.map((stop) => stop.id));
+			last = [...now.stops, ...last.filter((stop) => !read.has(stop.id))];
+			return { ...now, stops: last, unread: place.folder };
+		}
 		last = now.stops;
 		return now;
 	};
@@ -215,23 +226,32 @@ export function stopsReader(
 
 /**
  * What to do with each reading of the stops so a folder that can't be
- * read is said: `say` is told the folder once each time it stops
- * being readable, and nothing while it stays so or reads.
+ * read is said: `unread` is told the folder once each time it stops
+ * being readable and `readAgain` once each time it reads after that,
+ * and neither while it stays as it was.
  */
-export function unreadSaid(
-	say: (folder: string) => void,
-): (standing: Standing) => void {
+export function unreadSaid(say: {
+	readonly unread: (folder: string) => void;
+	readonly readAgain: (folder: string) => void;
+}): (standing: Standing) => void {
 	let said: string | undefined;
 	return ({ unread }) => {
 		if (unread === said) return;
+		const was = said;
 		said = unread;
-		if (unread !== undefined) say(unread);
+		if (unread !== undefined) say.unread(unread);
+		else if (was !== undefined) say.readAgain(was);
 	};
 }
 
 /** What a session is told of a named stops folder it can't read. */
 export function unreadWords(folder: string): string {
-	return `Joel's safe-word stops can't be read: this pi was started to read them from ${folder}, which can't be listed. A stop made since it last could be is not known here; the stops last read stand until it reads again.`;
+	return `Joel's safe-word stops can't be read whole: this pi was started to read them from ${folder}, and that folder or a record in it can't be read. A stop made since it last could be is not known here; the stops last read stand until it reads again.`;
+}
+
+/** What a session is told once a named stops folder reads again. */
+export function readAgainWords(folder: string): string {
+	return `Joel's safe-word stops read again from ${folder}: the stops standing there are the ones held from now.`;
 }
 
 /** How a reach reads to a person, as the record wrote it. */

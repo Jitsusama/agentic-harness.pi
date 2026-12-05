@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	guardedFolders,
 	reachOf,
+	readAgainWords,
 	recordsFolder,
 	STOPS_FOLDER_VARIABLE,
 	type Standing,
@@ -166,9 +167,10 @@ describe("stopsPlace", () => {
 		});
 	});
 
-	it("takes a name that isn't whole from where pi runs", () => {
+	// Where pi runs is a tree its seat writes.
+	it("takes a name that isn't whole from the root, never from where pi runs", () => {
 		expect(stopsPlace({ [STOPS_FOLDER_VARIABLE]: "told" }, "/h")).toEqual({
-			folder: join(process.cwd(), "told"),
+			folder: "/told",
 			named: true,
 		});
 	});
@@ -239,6 +241,60 @@ describe("stopsReader", () => {
 		expect(read()).toEqual({ stops: [], unreadable: [] });
 	});
 
+	describe("where a named folder lists and a record in it can't be read", () => {
+		const one = { id: "one", shadow: false, reaches: [] };
+		const two = { id: "two", shadow: false, reaches: [] };
+
+		function staged(named: boolean, standings: Standing[]) {
+			return stopsReader({ folder: "/named", named }, () => {
+				const next = standings.shift();
+				if (next === undefined) throw new Error("read more often than staged");
+				return next;
+			});
+		}
+
+		it("keeps the stops last read beside those it reads, and says the folder is unread", () => {
+			const read = staged(true, [
+				{ stops: [one, two], unreadable: [] },
+				{ stops: [two], unreadable: ["one.json"] },
+			]);
+			read();
+
+			expect(read()).toEqual({
+				stops: [two, one],
+				unreadable: ["one.json"],
+				unread: "/named",
+			});
+		});
+
+		it("goes on keeping them through a folder that can't be listed, until it reads whole", () => {
+			const read = staged(true, [
+				{ stops: [one], unreadable: [] },
+				{ stops: [], unreadable: ["one.json"] },
+				{ stops: [], unreadable: [], unread: "/named" },
+				{ stops: [], unreadable: [] },
+			]);
+			read();
+			read();
+
+			expect(read().stops, "while it can't be listed").toEqual([one]);
+			expect(read(), "once it reads whole").toEqual({
+				stops: [],
+				unreadable: [],
+			});
+		});
+
+		it("reads a folder under the state folder as it always did", () => {
+			const read = staged(false, [
+				{ stops: [one, two], unreadable: [] },
+				{ stops: [two], unreadable: ["one.json"] },
+			]);
+			read();
+
+			expect(read()).toEqual({ stops: [two], unreadable: ["one.json"] });
+		});
+	});
+
 	it("reads a folder under the state folder as it always did, none where there is none", () => {
 		const folder = join(tmpdir(), "no-such-pineapple-folder");
 		const read = stopsReader({ folder, named: false });
@@ -260,20 +316,36 @@ describe("stopsReader", () => {
 });
 
 describe("unreadSaid", () => {
-	it("says a folder once each time it stops being readable", () => {
+	it("says a folder once each time it stops being readable, and once each time it reads again", () => {
 		const said: string[] = [];
-		const heard = unreadSaid((folder) => said.push(folder));
+		const heard = unreadSaid({
+			unread: (folder) => said.push(`unread ${folder}`),
+			readAgain: (folder) => said.push(`read again ${folder}`),
+		});
 		const reads: Standing = { stops: [], unreadable: [] };
 		const unread: Standing = { ...reads, unread: "/named" };
 
 		heard(reads);
-		expect(said).toEqual([]);
-		heard(unread);
-		heard(unread);
-		expect(said).toEqual(["/named"]);
 		heard(reads);
+		expect(said, "nothing of a folder that always read").toEqual([]);
 		heard(unread);
-		expect(said).toEqual(["/named", "/named"]);
+		heard(unread);
+		expect(said).toEqual(["unread /named"]);
+		heard(reads);
+		heard(reads);
+		expect(said).toEqual(["unread /named", "read again /named"]);
+		heard(unread);
+		expect(said).toEqual([
+			"unread /named",
+			"read again /named",
+			"unread /named",
+		]);
+	});
+
+	it("names the folder in what a session is told once it reads again", () => {
+		expect(readAgainWords("/var/lib/pineapple/stops")).toContain(
+			"from /var/lib/pineapple/stops:",
+		);
 	});
 
 	it("names the folder in what a session is told", () => {

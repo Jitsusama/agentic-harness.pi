@@ -99,6 +99,50 @@ describe("changesRecords", () => {
 			expect(said("bash", { command: `rm ${NAMED}/a.json` })).toBe("goes");
 		});
 
+		// A seat's command is handed the variable pi was, so this is how
+		// it would most easily name the folder.
+		it("refuses a command that names it by the variable pi was told it in", () => {
+			expect(
+				saidWithNamed("bash", {
+					command: 'rm "$PINEAPPLE_STOPS_DIR"/a.json',
+				}),
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", {
+					command: `rm -rf ${"$"}{PINEAPPLE_STOPS_DIR}/*`,
+				}),
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", {
+					command: 'cd "$PINEAPPLE_STOPS_DIR" && rm a.json',
+				}),
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", {
+					command: 'for f in "$PINEAPPLE_STOPS_DIR"/*; do rm "$f"; done',
+				}),
+				"a line the command model can't read",
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", {
+					command: "echo '{}' > $PINEAPPLE_STOPS_DIR/a.json",
+				}),
+			).toBe("refused");
+		});
+
+		it("lets it be read by the variable too", () => {
+			expect(
+				saidWithNamed("bash", { command: 'ls -la "$PINEAPPLE_STOPS_DIR"' }),
+			).toBe("goes");
+			expect(
+				saidWithNamed("bash", { command: 'echo "$PINEAPPLE_STOPS_DIR"' }),
+			).toBe("goes");
+			expect(
+				saidWithNamed("bash", { command: "PINEAPPLE_STOPS_DIR=/x true" }),
+				"the name alone, with nothing read from it",
+			).toBe("goes");
+		});
+
 		it("lets reading there go on", () => {
 			expect(saidWithNamed("bash", { command: `ls -la ${NAMED}` })).toBe(
 				"goes",

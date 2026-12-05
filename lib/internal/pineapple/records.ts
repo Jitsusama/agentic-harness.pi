@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { effectiveCwd, tokenize } from "../../command/index.ts";
 import { unquote } from "../../shell/index.ts";
+import { STOPS_FOLDER_VARIABLE } from "./stops.ts";
 import { words } from "./writes.ts";
 
 /** Programs that only read what they are pointed at. */
@@ -39,6 +40,8 @@ const READS = new Set([
 	"rg",
 	"bat",
 	"du",
+	"echo",
+	"printf",
 ]);
 
 /** What makes `find` more than a read. */
@@ -53,6 +56,13 @@ const OWN_READS = new Map<string, ReadonlySet<string>>([
 /** Where the folder lives, however a command spells it. */
 const SPELLED =
 	/(?:\.local\/state|\$\{?XDG_STATE_HOME\}?)\/pineapple(?:\/|$)|pineapple\/stops(?:\/|$)/;
+
+/**
+ * The variable that names the stops' folder to pi, as a command
+ * spells it: a seat's command is handed the same environment, so this
+ * is how it would most easily name the folder.
+ */
+const VARIABLE_SPELLED = new RegExp(`\\$\\{?${STOPS_FOLDER_VARIABLE}\\b`);
 
 /**
  * Why a tool call is refused for changing the safe word's records, or
@@ -89,7 +99,9 @@ function inBash(
 ): string | undefined {
 	const line = tokenize(command);
 	const spelled = (text: string) =>
-		folders.some((folder) => text.includes(folder)) || SPELLED.test(text);
+		folders.some((folder) => text.includes(folder)) ||
+		SPELLED.test(text) ||
+		VARIABLE_SPELLED.test(text);
 	if (!line.supported) {
 		// Unreadable to the command model: refuse what names a folder or
 		// a resume at all, since what it does there can't be told.

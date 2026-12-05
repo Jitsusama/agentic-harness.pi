@@ -129,24 +129,35 @@ and `pineapple-slack heard`.
 
 What starts pi may name the stops' folder in pi's own environment, as
 `PINEAPPLE_STOPS_DIR`. It then wins over the one under the state
-folder, and no agent changes it either. A cloud room's seats share one
-home that each may write, so a seat could put an empty folder where
-the stops are looked for; none can change the environment of the pi
-above it. With the variable unset the stops are read where they
-always were.
+folder, and no agent changes it either, whether a command spells it
+out or by the variable. A cloud room's seats share one home that each
+may write, so a seat could put an empty folder where the stops are
+looked for; none can change the environment of the pi above it. With
+the variable unset the stops are read where they always were.
+
+The environment is the pi process's own, read once as the extension
+loads: a host's own, for every conversation it runs. A name that
+isn't whole is taken from the root, never from where pi runs. A pi
+a seat starts itself reads whatever environment the seat gives it:
+that is for what starts seats, and the folder's own permissions, to
+close.
 
 A folder so named is there whether or not anything was ever stopped,
-so one that can't be listed is not taken for one that holds no stops.
-The stops last read stand until it lists again, and the session says
-once, in its log and on its screen, that it can't read them. A
-session that never read it has none to keep: it says so and its work
-goes on, since the safe word stops work only on Joel's word. What
-this package writes of a shadow stop stays under the state folder.
+so one that can't be listed, or that holds a record that can't be
+read, is not taken for one that holds no stops. The stops last read
+stand until it reads whole again, and the session says once, in its
+log and on its screen, that it can't read them, and once that it
+reads again. A session that never read it has none to keep: it says
+so and its work goes on, since the safe word stops work only on
+Joel's word. So does one that reloads or starts while the folder
+can't be read, since the stops kept are one load's alone. What this
+package writes of a shadow stop stays under the state folder.
 
 ## Shadow
 
 A stop the reader marks shadow refuses, parks and holds nothing. What
-it would have done is written beside the stops, so Joel can read two
+it would have done is written among the records under the state
+folder, so Joel can read two
 days of it before anything is enforced:
 
 - `would-refuse.jsonl`: each write, with the stop and the reason;
