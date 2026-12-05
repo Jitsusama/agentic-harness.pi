@@ -694,7 +694,10 @@ class Reader {
 		if (joined) this.reading.parted = true;
 		this.at = end;
 		const body = lines.join("\n");
-		const script = piped || feedsAShell(heredoc.owner);
+		// Under a name bash may read otherwise, a line may stand past
+		// the body's end, so each is read as a command too.
+		const shell = piped || feedsAShell(heredoc.owner);
+		const script = shell || heredoc.unsure === true;
 		const from = this.commands.length;
 		// As a script, both as written and as the fed shell gets it, a
 		// backslash taken off what it keeps.

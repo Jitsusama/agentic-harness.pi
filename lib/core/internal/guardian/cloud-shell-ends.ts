@@ -182,7 +182,20 @@ export interface HeredocNaming {
 	readonly stripTabs: boolean;
 	/** Whether any of the name is quoted, so its body stands as written. */
 	readonly asWritten: boolean;
+	/** Whether bash may name it otherwise ({@link NAMED_OTHERWISE}). */
+	readonly unsure?: boolean;
 }
+
+/**
+ * What bash reads into a heredoc's name otherwise than it is read
+ * here: a `${`, a `$[` or a backtick pair may hold a blank and
+ * quotes that stay, and a dollar before a quote goes with it. A
+ * `$(` ends the name read here, and bash 5.3 looks for it as it
+ * writes the command out again, not as it stands (measured:
+ * `cat <<$( a` over a line `)` wants a line `$(a)`). Where the body
+ * then ends isn't known.
+ */
+const NAMED_OTHERWISE = /\$[{['"]|`/;
 
 /**
  * Where main named a heredoc: its name whole in one pair of quotes
@@ -215,11 +228,14 @@ export function heredocNamed(
 	if (found === null) return undefined;
 	const word = found[2] ?? "";
 	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
+	const past = text[at + found[0].length];
+	const unsure = past === "(" || NAMED_OTHERWISE.test(word);
 	return {
 		length: found[0].length,
 		name,
 		stripTabs: found[1] === "-",
 		asWritten: name !== word,
+		unsure,
 	};
 }
 

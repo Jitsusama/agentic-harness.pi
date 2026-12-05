@@ -535,6 +535,11 @@ gets past. It also misses:
   `(cat <<EOF)`, has the lines below read as commands and not
   as its body, and one whose name a backslash breaks over two
   lines is read under the wrong name: both as they were.
+  Where a name holds a `$(`, `${` or `$[`, a backtick, or a
+  dollar before a quote, bash reads more into it than is read
+  here and ends the body at a line not known here, so each
+  line below, to the name as read here or the file's end, is
+  read as a command as well as for what its writer runs.
   A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
