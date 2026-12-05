@@ -98,8 +98,13 @@ export function mutateQuestFrontMatter(
 		// it is (tree-place.ts). Only a write already under way does it.
 		const trees = next.trees ? withHostsBackfilled(next.trees) : undefined;
 		const placed = trees ? { ...next, trees } : next;
+		// Only forward: a room's day is UTC's and home's its own, so for
+		// hours of every day two machines disagree on the date, and one
+		// that put it back would have each rewrite the README in turn.
+		const today = nowYmd();
+		const updated = placed.updated > today ? placed.updated : today;
 		const stamped: QuestFrontMatter =
-			opts.stampUpdated === false ? placed : { ...placed, updated: nowYmd() };
+			opts.stampUpdated === false ? placed : { ...placed, updated };
 		// Write-time validation: refuse a mutation that would produce a
 		// record the strict parser cannot read back, so an out-of-vocab
 		// value is blocked instead of written to invisible drift. Shared

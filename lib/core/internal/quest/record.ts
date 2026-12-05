@@ -58,6 +58,12 @@ export const JOURNEY_FILE_NAME = "JOURNEY.md";
 export const JOURNEY_FOLDER_NAME = "journey";
 
 /**
+ * The file, under the attachments, a quest's Journey lived in first. It
+ * is read as Journey for good, so it is one to the record's rules too.
+ */
+export const FORMER_JOURNEY_FILE_NAME = "journey.md";
+
+/**
  * One machine's Journey entries of one day, by its name in the Journey's
  * folder: `2026-12-04-from-optimus.md`. Each machine writes only its
  * own, so two machines writing one quest never write one file
@@ -137,6 +143,11 @@ function placeOf(segments: string[]): RecordPlace {
 	if (top === ATTACHMENTS_FOLDER) {
 		if (name === undefined) return "folder";
 		const [file, ...below] = deeper;
+		// The Journey's folder is the record's as the kind folders are, and
+		// its former file is Journey still.
+		if (file === undefined && name === JOURNEY_FOLDER_NAME) return "folder";
+		if (file === undefined && name === FORMER_JOURNEY_FILE_NAME)
+			return "journey";
 		const dayFile =
 			name === JOURNEY_FOLDER_NAME &&
 			file !== undefined &&

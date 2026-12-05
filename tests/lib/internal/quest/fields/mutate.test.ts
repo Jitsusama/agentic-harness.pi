@@ -109,6 +109,26 @@ describe("mutateQuestFrontMatter", () => {
 		expect(statSync(path).mtimeMs, "left as it was").toBe(long.getTime());
 	});
 
+	// A room's day is UTC's: for hours of every day it is a day ahead of
+	// home, and a stamp that went back had each rewrite the README in turn.
+	it("never puts updated back, so a machine a day behind writes nothing", () => {
+		const path = join(questDir, "README.md");
+		mutateQuestFrontMatter(questDir, (fm) => fm);
+		const ahead = readFileSync(path, "utf8").replace(
+			/^updated: .*$/m,
+			"updated: 2999-01-01",
+		);
+		writeFileSync(path, ahead);
+		const long = new Date("2020-01-01T00:00:00Z");
+		utimesSync(path, long, long);
+
+		const stamped = mutateQuestFrontMatter(questDir, (fm) => fm);
+
+		expect(stamped).toMatchObject({ ok: true });
+		expect(readFileSync(path, "utf8")).toBe(ahead);
+		expect(statSync(path).mtimeMs, "left as it was").toBe(long.getTime());
+	});
+
 	it("refuses a transform that would produce an unreadable record", () => {
 		const before = readFileSync(join(questDir, "README.md"), "utf8");
 		const result = mutateQuestFrontMatter(questDir, (fm) => ({

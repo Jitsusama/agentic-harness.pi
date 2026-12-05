@@ -63,9 +63,10 @@ describe("two Journey bodies read as one", () => {
 	// A machine still on code from before the stamp writes bare days, and
 	// its newest entry must not hide below a day's stamped ones.
 	it("reads a bare day as the end of its day, ahead of that day's stamped entries", () => {
-		const stamped = ["- **2026-12-04 05:00 +00:00**: Stamped that morning."];
+		// Noon, half a day clear of where any zone ends either bare day.
+		const stamped = ["- **2026-12-04 12:00 +00:00**: Stamped that morning."];
 		const bare = [
-			"- **2026-12-04**: Bare, that day.",
+			"- **2026-12-05**: Bare, that day.",
 			"- **2026-12-03**: Bare, the day before.",
 		];
 
@@ -73,6 +74,19 @@ describe("two Journey bodies read as one", () => {
 			"Bare, that day.",
 			"Stamped that morning.",
 			"Bare, the day before.",
+		]);
+	});
+
+	// Two machines each swept one README's entry into a file of its own.
+	it("says once an entry two bodies hold line for line", () => {
+		const swept = ["- **2026-12-03**: Created.", "  And why."];
+		const home = ["- **2026-12-04 18:06 -05:00**: Home.", ...swept];
+		const room = ["- **2026-12-05 00:05 +00:00**: Room.", ...swept];
+
+		expect(proseOf(mergeJourneyBodies(home, room))).toEqual([
+			"Room.",
+			"Home.",
+			"Created.\nAnd why.",
 		]);
 	});
 

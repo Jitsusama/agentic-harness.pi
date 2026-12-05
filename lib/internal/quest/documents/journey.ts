@@ -24,14 +24,15 @@
  * Both now keep `JOURNEY.md` as part of the record, so it moved up
  * beside the README. Until every session runs the new code, one still
  * on the old code writes the old place, so either file may hold the
- * newest entries: the two are read merged by date, and the next sweep
- * folds the old one in.
+ * newest entries: the two are read merged by when each entry was
+ * written, with every machine's files, and neither is written again.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	ATTACHMENTS_FOLDER,
+	FORMER_JOURNEY_FILE_NAME,
 	JOURNEY_DAY_FILE_NAME,
 	JOURNEY_FOLDER_NAME,
 } from "../../../core/internal/quest/record.ts";
@@ -44,17 +45,21 @@ export const JOURNEY_FILE = "JOURNEY.md";
 export const JOURNEY_FOLDER = `${ATTACHMENTS_FOLDER}/${JOURNEY_FOLDER_NAME}`;
 
 /** Where the Journey lived before it moved beside the README. */
-export const FORMER_JOURNEY_FILE = "attachments/journey.md";
+export const FORMER_JOURNEY_FILE = `${ATTACHMENTS_FOLDER}/${FORMER_JOURNEY_FILE_NAME}`;
 
 const pointerTo = (file: string) => `Kept in [${file}](${file}), newest first.`;
 
 /**
- * The one line a README's Journey section is given. A section that
- * already holds an earlier pointer keeps it: rewriting it would be a
- * write to the README from whichever machine journals first, which is
- * the clash the Journey's own files end. It names the folder and links
- * nothing: a quest nobody has journaled has no folder yet, and a link
- * to what is not there is a broken citation in its record.
+ * The one line a README's Journey section is given. It names the
+ * folder, which is what has the backup keep every file in it: the
+ * backup takes an attachment only when the README or a document
+ * mentions it, and a mention of a folder cites all it holds. So a
+ * section holding an earlier pointer is given this one, at the day's
+ * first entry, when the README is written for its date anyway
+ * (`journey-sweep.ts`); at any other time it keeps what it holds, since
+ * a write for the wording alone would be one more for two machines to
+ * clash on. It links nothing: a quest nobody has journaled has no
+ * folder yet, and a link to what is not there is a broken citation.
  */
 export const JOURNEY_POINTER = `Kept in \`${JOURNEY_FOLDER}/\`, a file for each day and machine, newest first.`;
 
@@ -228,7 +233,8 @@ export function mergeJourneyBodies(
 /**
  * Any number of Journey bodies as one, newest first, as
  * {@link mergeJourneyBodies} merges two: an earlier body's entry ahead
- * on a tie, and a lone body that holds anything left exactly as it was.
+ * on a tie, an entry that repeats one already merged, line for line,
+ * dropped, and a lone body that holds anything left exactly as it was.
  */
 export function mergeJourneys(
 	bodies: readonly (readonly string[])[],
@@ -238,6 +244,9 @@ export function mergeJourneys(
 	const parts = held.map(partsOf);
 	const merged: string[] = parts.flatMap((one) => trimBlank(one.lead));
 	const heads = parts.map(() => 0);
+	// An entry two machines each swept out of one README, or one a crash
+	// left in the README and its file both, is said once.
+	const said = new Set<string>();
 	for (;;) {
 		let newest = -1;
 		for (let body = 0; body < parts.length; body++) {
@@ -249,6 +258,9 @@ export function mergeJourneys(
 		const next = parts[newest]?.entries[heads[newest] ?? 0];
 		if (next === undefined) break;
 		heads[newest] = (heads[newest] ?? 0) + 1;
+		const text = trimBlank(next.lines).join("\n");
+		if (said.has(text)) continue;
+		said.add(text);
 		merged.push(...next.lines);
 	}
 	const labels = new Set<string>();

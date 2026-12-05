@@ -251,6 +251,9 @@ describe("questRecordPath", () => {
 				"journey",
 			],
 			["attachments/journey/notes.md", "attachment"],
+			["attachments/journey", "folder"],
+			["attachments/journey.md", "journey"],
+			["attachments/journey.md/x", "attachment"],
 			[
 				"attachments/journey/2026-12-04-from-optimus.md.from-room",
 				"attachment",

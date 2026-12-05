@@ -66,6 +66,12 @@ export interface SweepInput {
 	journey?: string;
 	/** New entries to put at the very head of the Journey. */
 	prepend?: readonly string[];
+	/**
+	 * Give a section holding an earlier pointer the one given now, where
+	 * it otherwise keeps what it holds: for a README about to be written
+	 * anyway.
+	 */
+	renewPointer?: boolean;
 }
 
 /**
@@ -118,9 +124,10 @@ export function planJourneySweep(
 
 	const tail = lines.slice(section.end);
 	// A pointer the section already holds is kept as written, so a README
-	// swept before is not written again for its wording.
+	// swept before is not written again for its wording alone.
+	const held = section.lines.find((l) => isJourneyPointer(l))?.trim();
 	const pointer =
-		section.lines.find((l) => isJourneyPointer(l))?.trim() ?? JOURNEY_POINTER;
+		held === undefined || input.renewPointer === true ? JOURNEY_POINTER : held;
 	const replaced = [
 		...lines.slice(0, section.start + 1),
 		"",
@@ -165,13 +172,21 @@ export function sweepJourneyUnlocked(
 		// No README, no quest: nothing to sweep, and the caller says so.
 		return undefined;
 	}
+	const today = nowYmd(into.now);
 	const filePath = journeyDayFilePath(
 		questDir,
 		into.machine ?? thisMachine(),
-		nowYmd(into.now),
+		today,
 	);
 	const current = textAt(filePath);
-	const plan = planJourneySweep(readme, { journey: current, prepend });
+	const plan = planJourneySweep(readme, {
+		journey: current,
+		prepend,
+		// The day's first entry has the README written for its date, so
+		// the pointer naming the folder, which the backup needs, goes in
+		// with it.
+		renewPointer: prepend.length > 0 && datedBefore(readme, today),
+	});
 	if (!plan) return 0;
 	// A README with nothing to move and nothing to add has no file made
 	// for it: the section gains its pointer, and the day's file waits for
@@ -185,6 +200,19 @@ export function sweepJourneyUnlocked(
 	}
 	if (plan.readme !== readme) atomicWriteFile(readmePath, plan.readme);
 	return plan.moved;
+}
+
+/**
+ * Whether a README's `updated` says a day before `day`, so an entry of
+ * `day` has it written. One with no such date is no quest's, and is
+ * written for nothing.
+ */
+function datedBefore(readme: string, day: string): boolean {
+	const front = /^---\n([\s\S]*?)\n---\n/.exec(readme)?.[1] ?? "";
+	const updated = /^updated:\s*["']?(\d{4}-\d{2}-\d{2})["']?\s*$/m.exec(
+		front,
+	)?.[1];
+	return updated !== undefined && updated < day;
 }
 
 function textAt(path: string): string | undefined {
