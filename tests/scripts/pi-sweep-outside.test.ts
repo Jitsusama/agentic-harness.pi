@@ -730,6 +730,7 @@ it("leaves no stamp after a sweep that left idle snapshots unjudged", async () =
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: the snapshots can't be listed\n",
+		"pi-sweep: sweep partly in 0 s: took 1 tree, kept 0\n",
 	]);
 });
 
@@ -747,6 +748,7 @@ it("leaves no stamp after a sweep whose other providers' share failed, and logs 
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left other providers' ended trees unjudged before the idle phase: the disk is full\n",
+		"pi-sweep: sweep partly in 0 s: took 1 tree, kept 0\n",
 	]);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({
@@ -770,6 +772,7 @@ it("leaves no stamp after a sweep whose lock went in the other providers' share,
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: another sweep took this one's lock\n",
+		"pi-sweep: sweep partly in 0 s: took 1 tree, kept 0\n",
 	]);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({ lockLost: true, othersFirstMs: 1200 }),
@@ -789,6 +792,18 @@ it("says in its journal why its sweep failed", async () => {
 		said.mock.calls.map(([line]) => String(line)),
 		"what it said",
 	).toEqual(["pi-sweep: sweep failed: the records can't be read\n"]);
+});
+
+it("says in its journal what a sweep that ran did, in one line", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual(["pi-sweep: sweep ran in 0 s: took 1 tree, kept 0\n"]);
 });
 
 it("exits 0 only after a sweep that ran or met another's, with no trouble beside", () => {

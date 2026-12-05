@@ -430,7 +430,11 @@ at once: on 25 November its 09:00 and 10:00 runs stood down in about
 it waited in `waitedMs`. Each
 sweep writes a JSON line to `sweep.log` in the work state folder,
 but for one that rested. One that found another running says so,
-as the sign of a sweep that holds the lock and never ends.
+as the sign of a sweep that holds the lock and never ends. The
+outside runner says each such sweep in its unit's journal too, in
+one line of counts, as `pi-sweep: sweep ran in 4812 s: took 85
+trees, kept 429 (211 because ...), left 120 idle unjudged`: on 5
+December its journal held nothing of runs 80 minutes long.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that
