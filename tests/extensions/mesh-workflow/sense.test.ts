@@ -2,177 +2,27 @@
  * mesh_sense: a cell saying what it wants word of from outside, dropping
  * it, reading what the node's receptors sensed, and waiting for word.
  */
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Local } from "../../../extensions/mesh-workflow/tools/local.ts";
 import {
 	carriedCell,
-	type SenseParams,
-	type SenseState,
 	type Sensing,
 	sense,
 	takeUpWait,
 } from "../../../extensions/mesh-workflow/tools/sense.ts";
-import type { Job, JobCarry, JobOutcome } from "../../../lib/jobs/index.ts";
-import { localPeer } from "../../../lib/mesh/peer.ts";
-import {
-	OUTSIDE_DATA,
-	type Sensed,
-	type Tray,
-	type TrayAnswer,
-} from "../../../lib/mesh/sensed.ts";
-import { surroundingsAt } from "../../lib/mesh/presence/support/presences.ts";
+import { OUTSIDE_DATA, type TrayAnswer } from "../../../lib/mesh/sensed.ts";
 import { until } from "../../support/until.ts";
+import {
+	cell,
+	FIRST,
+	holding,
+	record,
+	taken,
+	UNIT,
+	useCells,
+} from "./support/sense.ts";
 
-const UNIT = "changes/git.example/jsama/tern/12";
-
-/** The first want a cell says in these tests, by the clock they pin. */
-const FIRST = "sense@2026-12-04T23:40:00.000Z";
-
-let root: string;
-
-beforeEach(() => {
-	root = mkdtempSync(join(tmpdir(), "mesh-sense-"));
-});
-
-afterEach(() => {
-	rmSync(root, { recursive: true, force: true });
-});
-
-/** What a test's tray answers: each read and each wait the next in turn. */
-interface Answers {
-	/** What every read answers, past the last of `reads`. */
-	read?: TrayAnswer;
-	/** The first reads' answers, in turn. */
-	reads?: TrayAnswer[];
-	/** What a read past a record answers, where a test says. */
-	past?: TrayAnswer;
-	/** A wait past the last of these finds the time passed. */
-	waits?: (TrayAnswer | Promise<TrayAnswer>)[];
-}
-
-/** A tray that answers what a test gives it, keeping what it was asked. */
-function trayOf(answers: Answers) {
-	const asked: unknown[][] = [];
-	const signals: (AbortSignal | undefined)[] = [];
-	const waits = [...(answers.waits ?? [])];
-	const reads = [...(answers.reads ?? [])];
-	const tray: Tray = {
-		read: async (after) => {
-			asked.push(["read", after]);
-			if (after !== undefined && answers.past) return answers.past;
-			return reads.shift() ?? answers.read ?? { records: [] };
-		},
-		wait: async (seconds, after, signal) => {
-			asked.push(["wait", seconds, after]);
-			signals.push(signal);
-			return (await waits.shift()) ?? { records: [] };
-		},
-	};
-	return { tray, asked, signals };
-}
-
-/** A job host's jobs, each keeping what it finished with. */
-function jobsOf() {
-	const finished: JobOutcome[] = [];
-	const stops = new Map<string, AbortController>();
-	let next = 7;
-	const start = (): Job => {
-		const id = `j${next++}`;
-		const stop = new AbortController();
-		stops.set(id, stop);
-		return {
-			id,
-			signal: stop.signal,
-			finish: (outcome) => {
-				finished.push(outcome);
-			},
-			onDelivered: () => {},
-			withdraw: () => false,
-		};
-	};
-	return { start, finished, stop: (id: string) => stops.get(id)?.abort() };
-}
-
-/** A cell on the mesh, and its tool called with `params`. */
-function cell(answers: Answers = {}, state: SenseState = {}) {
-	const peer = localPeer(surroundingsAt(root));
-	const { tray, asked, signals } = trayOf(answers);
-	const jobs = jobsOf();
-	const labels: string[] = [];
-	const carries: JobCarry[] = [];
-	const paused: number[] = [];
-	let now = Date.parse("2026-12-04T23:40:00.000Z");
-	const sensing: Sensing = {
-		tray,
-		now: () => new Date(now),
-		pause: async (ms) => {
-			paused.push(ms);
-			now += ms;
-		},
-		state,
-		hold: (label, carry) => {
-			labels.push(label);
-			carries.push(carry);
-			return jobs.start();
-		},
-	};
-	const call = async (params: SenseParams) => {
-		const answered = await sense({ peer } as unknown as Local, params, sensing);
-		return answered.content[0]?.text ?? "";
-	};
-	/** The waits the tray was asked for, as seconds and the number asked past. */
-	const waited = () => asked.filter(([what]) => what === "wait");
-	/** Let `seconds` pass on the cell's clock. */
-	const pass = (seconds: number) => {
-		now += seconds * 1000;
-	};
-	return {
-		peer,
-		call,
-		asked,
-		waited,
-		signals,
-		labels,
-		carries,
-		paused,
-		pass,
-		sensing,
-		...jobs,
-	};
-}
-
-/** A record of the first want, told of its unit's checks. */
-const record = (over: Partial<Sensed> = {}): Sensed => ({
-	want: FIRST,
-	said: UNIT,
-	state: "taken",
-	seq: 7,
-	told: [
-		{
-			unit: UNIT,
-			at: "2026-12-04T23:50:00Z",
-			changed: ["checks"],
-			fields: { checks: ["passing"] },
-		},
-	],
-	unread: 0,
-	...over,
-});
-
-/** A record of the first want the node took and has told nothing yet. */
-const taken = (seq: number): Sensed => record({ seq, told: [] });
-
-/** What a tray holding nothing new answers. */
-const QUIET: TrayAnswer = { records: [] };
-
-/** What the tray answers with `records`, the highest number among them said. */
-const holding = (...records: Sensed[]): TrayAnswer => ({
-	records,
-	last: Math.max(...records.map((one) => one.seq ?? 0)),
-});
+useCells();
 
 /** A wait's answer a test gives when it chooses. */
 function later() {
@@ -562,87 +412,6 @@ describe("waiting on the tray", () => {
 		expect(gone.finished[0]?.summary).toMatch(/no word of it will come/);
 	});
 
-	// A node from mycelium ffbf1b37 up to 46f052e0 keeps the tray and
-	// refuses a wait, its command ending as where none is kept (J181AW).
-	describe("on a node that keeps the tray and can't wait on it", () => {
-		const cantWait: TrayAnswer = {
-			unanswered: "no node here keeps a tray yet",
-			noTray: true,
-		};
-
-		it("reads again every quarter minute, and says the word a read brings", async () => {
-			const one = cell({
-				// The want's read, the wait's first, the one beside the wait
-				// it refused, then one each quarter minute.
-				reads: [
-					QUIET,
-					QUIET,
-					holding(taken(2)),
-					QUIET,
-					holding(record({ seq: 3 })),
-				],
-				waits: [cantWait],
-			});
-			await one.call({ action: "want", said: UNIT });
-			await one.call({ action: "wait", seconds: 600 });
-			await until("the wait's word", () => one.finished.length > 0);
-
-			expect(one.finished[0]?.summary).toContain("checks=passing");
-			expect(one.finished[0]?.failed, "no failure").toBeUndefined();
-			expect(one.waited(), "asked to wait once").toHaveLength(1);
-			expect(one.paused, "two reads a quarter minute apart").toEqual([
-				15_000, 15_000,
-			]);
-			expect(one.asked.slice(-3), "each read past the last number").toEqual([
-				["read", 0],
-				["read", 2],
-				["read", 2],
-			]);
-		});
-
-		it("ends with its time when no read brings word", async () => {
-			const one = cell({ waits: [cantWait] });
-			await one.call({ action: "want", said: UNIT });
-			await one.call({ action: "wait", seconds: 40 });
-			await until("the wait's end", () => one.finished.length > 0);
-
-			expect(one.finished[0]?.summary).toMatch(
-				/^No word in 40 seconds of what this cell wants/,
-			);
-			expect(one.paused, "the last pause no longer than what is left").toEqual([
-				15_000, 15_000, 10_000,
-			]);
-		});
-
-		it("asks it once more in the session's next wait, in case it has been replaced", async () => {
-			const one = cell({ waits: [cantWait, cantWait] });
-			await one.call({ action: "want", said: UNIT });
-			await one.call({ action: "wait", seconds: 20 });
-			await until("the first wait's end", () => one.finished.length > 0);
-			await one.call({ action: "wait", seconds: 20 });
-			await until("the second wait's end", () => one.finished.length > 1);
-
-			expect(one.waited(), "one ask a wait").toHaveLength(2);
-			expect(one.paused, "and reads between").toEqual([
-				15_000, 5_000, 15_000, 5_000,
-			]);
-		});
-
-		it("says a read that stops answering as a node that went away", async () => {
-			const away: TrayAnswer = { unanswered: "no node answers" };
-			const one = cell({
-				reads: [QUIET, QUIET, QUIET, away],
-				waits: [cantWait],
-			});
-			await one.call({ action: "want", said: UNIT });
-			await one.call({ action: "wait", seconds: 600 });
-			await until("the wait's end", () => one.finished.length > 0);
-
-			expect(one.finished[0]).toMatchObject({ failed: true });
-			expect(one.finished[0]?.summary).toContain("no node answers");
-		});
-	});
-
 	it("says why a wait ended unread, and that none will come where no tray is kept", async () => {
 		const failed = cell({
 			waits: [{ unanswered: "mycelium didn't end its wait" }],
@@ -789,7 +558,7 @@ describe("a wait a move carries", () => {
 
 describe("what can't be waited on", () => {
 	it("waits on nothing where the cell wants nothing, past an hour, or with no job host", async () => {
-		const { call, sensing } = cell();
+		const { call, sensing, peer } = cell();
 
 		expect(await call({ action: "wait" })).toMatch(
 			/wants word of nothing.*didn't come with it/,
@@ -798,7 +567,6 @@ describe("what can't be waited on", () => {
 		expect(await call({ action: "wait", seconds: 4000 })).toMatch(/^⊘ .*3600/);
 		expect(await call({ action: "wait", seconds: 0 })).toMatch(/^⊘ .*3600/);
 		const bare: Sensing = { tray: sensing.tray, state: {} };
-		const peer = localPeer(surroundingsAt(root));
 		const answered = await sense(
 			{ peer } as unknown as Local,
 			{ action: "wait" },
