@@ -712,7 +712,7 @@ describe("sending", () => {
 		// peer writing to the asker in lines of its own, and the list of
 		// 172 hid the few whose peer had said nothing.
 		expect(text.split("\n")).toEqual([
-			`2 questions are waiting on an answer from a peer on the mesh, oldest first: One more waits on a peer that has written to the asker since, though not in answer (by re or by naming its id), the oldest [${shortId(talking)}] from WCJQSG, 0 min.`,
+			`2 questions are waiting on an answer from a peer on the mesh, oldest first: One more waits on a peer that has written to the asker in the last 30 minutes, though not in answer (by re or by naming its id), the oldest [${shortId(talking)}] from WCJQSG, 0 min.`,
 			expect.stringContaining(
 				`[${shortId(both)}] from WCJQSG, 0 min, waiting on 5FWIUS, Y2YBTS (wrote since, not in answer): is the guard back?`,
 			),
@@ -747,7 +747,7 @@ describe("sending", () => {
 				?.content[0]?.text ?? "";
 
 		expect(text).toBe(
-			`No question on the mesh is waiting on a peer still on the mesh that has written its asker nothing since. 2 more wait on a peer that has written to the asker since, though not in answer (by re or by naming its id), the oldest [${shortId(first)}] from WCJQSG, 0 min. One more waits only on peers gone from the mesh, the oldest [${shortId(gone)}] from WCJQSG, 0 min.`,
+			`No question on the mesh is waiting on a peer still on the mesh that has written its asker nothing since. 2 more wait on a peer that has written to the asker in the last 30 minutes, though not in answer (by re or by naming its id), the oldest [${shortId(first)}] from WCJQSG, 0 min. One more waits only on peers gone from the mesh, the oldest [${shortId(gone)}] from WCJQSG, 0 min.`,
 		);
 	});
 
@@ -759,9 +759,17 @@ describe("sending", () => {
 			to: ["@Y2YBTS"],
 			text: "which window?",
 		});
+		// A lane on a room hears the question as its relay's copy, and
+		// answers the copy.
+		const copy = fromElsewhere({
+			from: "5HJZ8Z",
+			to: ["@Y2YBTS"],
+			text: "WCJQSG asks: which window?",
+		});
 		fromElsewhere({
 			from: "Y2YBTS",
 			to: ["@5HJZ8Z"],
+			re: copy.id,
 			text: `on ${shortId(asked)}: the left one`,
 		});
 

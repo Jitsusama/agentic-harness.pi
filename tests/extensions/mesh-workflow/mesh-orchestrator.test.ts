@@ -14,6 +14,7 @@ import { PARK_ASK } from "../../../lib/internal/session/park.ts";
 import { WAKERS_ASK } from "../../../lib/internal/session/wakers.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
+import { SAID_BY_THE_MESH } from "../../../lib/mesh/unanswered.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -304,6 +305,8 @@ describe("an orchestrator", () => {
 		expect(told?.text).toContain(
 			"proxied/faux-1, which can't be set back: its provider has no auth configured.",
 		);
+		// By this the unanswered view knows the line for none of the peer's.
+		expect(told?.text).toContain(`${told?.from}${SAID_BY_THE_MESH}`);
 	});
 
 	it("tells nobody a session is on no model when no orchestrator is above its quest", async () => {

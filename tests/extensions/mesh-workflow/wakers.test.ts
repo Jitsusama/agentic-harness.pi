@@ -80,9 +80,9 @@ describe("what of a peer's own on the mesh will wake it", () => {
 		expect(meshWakers(own, NOW)).toEqual(["a question [1] awaiting B"]);
 	});
 
-	// Resting on it would wait for an answer already given: a lane on a
-	// room is answered through its relay, by the question's id.
-	it("names no question its peer answered by naming its id", () => {
+	// A named answer starts no turn for its asker, as one by re does, so
+	// what a session rests on goes by re alone, as its reminders do.
+	it("names a question its peer answered only by naming its id", () => {
 		const own = {
 			...NOBODY,
 			messages: [
@@ -90,14 +90,16 @@ describe("what of a peer's own on the mesh will wake it", () => {
 				message({
 					id: "2-B-1-0000abce",
 					from: "B",
-					to: ["@C"],
+					to: ["@A"],
 					intent: "fyi",
 					text: "on 0000abcd: yes",
 				}),
 			],
 		};
 
-		expect(meshWakers(own, NOW)).toEqual([]);
+		expect(meshWakers(own, NOW)).toEqual([
+			"a question [1-A-1-0000abcd] awaiting B",
+		]);
 	});
 
 	it("names a Needs You item it filed, not another session's", () => {

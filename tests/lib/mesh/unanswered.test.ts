@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
 	aliasesIn,
+	SAID_BY_THE_MESH,
 	UNANSWERED_WITHIN_MS,
 	unanswered,
+	WRITTEN_WITHIN_MS,
 	waitsInSilence,
 	withinOrchestration,
 } from "../../../lib/mesh/unanswered.ts";
@@ -217,9 +219,90 @@ describe("a question a later message names by its short id", () => {
 			text: `on ${short(asked)}: the guard says 81%`,
 		});
 
-		expect(unanswered([asked, copy, answer], aliases, now)).toEqual([
+		expect(unanswered([asked, copy, answer], aliases, now, "named")).toEqual([
 			{ message: asked, waitingOn: ["Y2YBTS"] },
 		]);
+	});
+
+	// What drives a session goes by re alone: a named answer starts no
+	// turn for its asker, so resting on it as answered would wait on nothing.
+	it("stays open for whoever doesn't ask for named ids to count", () => {
+		const asked = message({});
+		const answer = message({
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			text: `on ${short(asked)}: the guard says 81%`,
+		});
+
+		expect(
+			unanswered([asked, answer], aliases, now).map((one) => one.message),
+		).toEqual([asked]);
+	});
+
+	// A peer telling its own orchestrator that a question will have to
+	// wait has answered nobody, and the asker was sent nothing.
+	it("stays open when the peer asked names it to someone else, in answer to nothing", () => {
+		const asked = message({});
+		const aside = message({
+			from: "5FWIUS",
+			to: ["@K205V7"],
+			intent: "fyi",
+			text: `${short(asked)} from WCJQSG will have to wait for the build`,
+		});
+
+		expect(
+			unanswered([asked, aside], aliases, now, "named").map(
+				(one) => one.message,
+			),
+		).toEqual([asked]);
+	});
+
+	it("is answered by a line put to any address its asker goes by", () => {
+		const asked = message({});
+		const answer = message({
+			from: "5FWIUS",
+			to: ["@P9R1KI"],
+			intent: "fyi",
+			text: `on ${short(asked)}: the guard says 81%`,
+		});
+
+		expect(unanswered([asked, answer], aliases, now, "named")).toEqual([]);
+	});
+
+	it("stays open when its asker names it in a later question on another matter", () => {
+		const asked = message({});
+		const other = message({ from: "K205V7", to: ["@WCJQSG"], intent: "fyi" });
+		const next = message({
+			to: ["@K205V7"],
+			re: other.id,
+			text: `as I asked 5FWIUS in ${short(asked)}: and what does yours say?`,
+		});
+
+		expect(
+			unanswered([asked, other, next], aliases, now, "named").map(
+				(one) => one.message,
+			),
+		).toEqual([asked, next]);
+	});
+
+	it("stays open past a proposal that names it", () => {
+		const asked = message({});
+		const copy = message({ from: "5HJZ8Z", to: ["@5FWIUS"] });
+		const proposed = message({
+			from: "5FWIUS",
+			to: ["@5HJZ8Z"],
+			intent: "fyi",
+			re: copy.id,
+			proposes: true,
+			text: `on ${short(asked)}: say 81%?`,
+		});
+
+		expect(
+			unanswered([asked, copy, proposed], aliases, now, "named").map(
+				(one) => one.message,
+			),
+		).toEqual([asked, copy]);
 	});
 
 	it("stays open when only another peer names it, as a relay carrying it on does", () => {
@@ -231,7 +314,7 @@ describe("a question a later message names by its short id", () => {
 			text: `WCJQSG asks in ${short(asked)}: what does the disk guard say?`,
 		});
 
-		expect(unanswered([asked, carried], aliases, now)).toEqual([
+		expect(unanswered([asked, carried], aliases, now, "named")).toEqual([
 			{ message: asked, waitingOn: ["5FWIUS"] },
 		]);
 	});
@@ -253,7 +336,9 @@ describe("a question a later message names by its short id", () => {
 		});
 
 		expect(
-			unanswered([asked, list, noted], aliases, now).map((one) => one.message),
+			unanswered([asked, list, noted], aliases, now, "named").map(
+				(one) => one.message,
+			),
 		).toEqual([asked]);
 	});
 
@@ -267,7 +352,9 @@ describe("a question a later message names by its short id", () => {
 			text: `to ${short(more)}: 81%, by noon`,
 		});
 
-		expect(unanswered([asked, more, answer], aliases, now)).toEqual([]);
+		expect(unanswered([asked, more, answer], aliases, now, "named")).toEqual(
+			[],
+		);
 	});
 
 	it("is named by no short id two messages share", () => {
@@ -281,10 +368,31 @@ describe("a question a later message names by its short id", () => {
 		});
 
 		expect(
-			unanswered([other, asked, answer], aliases, now).map(
+			unanswered([other, asked, answer], aliases, now, "named").map(
 				(one) => one.message,
 			),
+			"the question read last",
 		).toEqual([asked]);
+		expect(
+			unanswered([asked, other, answer], aliases, now, "named").map(
+				(one) => one.message,
+			),
+			"the question read first",
+		).toEqual([asked]);
+	});
+
+	it("is named once by a message read twice", () => {
+		const asked = message({});
+		const answer = message({
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			text: `on ${short(asked)}: 81%`,
+		});
+
+		expect(unanswered([asked, asked, answer], aliases, now, "named")).toEqual(
+			[],
+		);
 	});
 
 	it("is not named by eight digits inside a longer word, as a commit's are", () => {
@@ -295,10 +403,13 @@ describe("a question a later message names by its short id", () => {
 			intent: "fyi",
 			text: "main is d6ad7b1de92b0e01ea6322d8c4dd0a1a0437f930",
 		});
+		const ends = message({ id: "1-WCJQSG-1-0437f930", to: ["@5FWIUS"] });
 
 		expect(
-			unanswered([asked, landed], aliases, now).map((one) => one.message),
-		).toEqual([asked]);
+			unanswered([asked, ends, landed], aliases, now, "named").map(
+				(one) => one.message,
+			),
+		).toEqual([asked, ends]);
 	});
 
 	it("is not withdrawn by its asker naming it in a later question", () => {
@@ -309,7 +420,9 @@ describe("a question a later message names by its short id", () => {
 		});
 
 		expect(
-			unanswered([asked, next], aliases, now).map((one) => one.message),
+			unanswered([asked, next], aliases, now, "named").map(
+				(one) => one.message,
+			),
 		).toEqual([asked, next]);
 	});
 });
@@ -371,7 +484,7 @@ describe("a peer that has written to the asker since, though not in answer", () 
 		const toGroup = message({
 			at: at(300_000),
 			from: "5FWIUS",
-			to: ["#quest/wcjqsg"],
+			to: ["#WCJQSG"],
 			intent: "fyi",
 		});
 		const toAnother = message({
@@ -384,6 +497,48 @@ describe("a peer that has written to the asker since, though not in answer", () 
 		expect(
 			unanswered([asked, before, toGroup, toAnother], aliases, now),
 		).toEqual([{ message: asked, waitingOn: ["5FWIUS"] }]);
+	});
+});
+
+describe("a line that is no word of the peer's to its asker", () => {
+	const at = (ago: number) => new Date(now - ago).toISOString();
+	const asked = message({ at: at(40 * 60_000) });
+	const line = (over: Partial<Message>) =>
+		message({ from: "5FWIUS", to: ["@WCJQSG"], intent: "fyi", ...over });
+
+	// A session that wrote one line and then hung would otherwise stay
+	// out of the list for the two hours its question is kept.
+	it("is one from over half an hour ago", () => {
+		const old = line({ at: at(WRITTEN_WITHIN_MS + 1) });
+		const late = line({ at: at(WRITTEN_WITHIN_MS) });
+
+		expect(unanswered([asked, old], aliases, now)).toEqual([
+			{ message: asked, waitingOn: ["5FWIUS"] },
+		]);
+		expect(unanswered([asked, old, late], aliases, now)[0]?.written).toEqual([
+			"5FWIUS",
+		]);
+	});
+
+	it("is a proposal, which the peer didn't write", () => {
+		const proposed = line({ at: at(60_000), re: asked.id, proposes: true });
+
+		expect(unanswered([asked, proposed], aliases, now)).toEqual([
+			{ message: asked, waitingOn: ["5FWIUS"] },
+		]);
+	});
+
+	// A session fallen onto no model has its harness say so in its name:
+	// the one peer that by its own word can answer nothing.
+	it("is one the mesh sent in the peer's name", () => {
+		const told = line({
+			at: at(60_000),
+			text: `5FWIUS${SAID_BY_THE_MESH}this session is on no model, so it answers nothing`,
+		});
+
+		expect(unanswered([asked, told], aliases, now)).toEqual([
+			{ message: asked, waitingOn: ["5FWIUS"] },
+		]);
 	});
 });
 

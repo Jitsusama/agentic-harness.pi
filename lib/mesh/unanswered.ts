@@ -13,17 +13,24 @@
  * answer to it, is closed. One that crossed from another realm waits on
  * nobody, since no answer reaches back there. A reply that only
  * proposes an answer (`proposes`) answers nothing, so an ask to the
- * person stays open until the person's own answer comes. A message
- * also answers each message its text names by its short id, as if it
- * were `re` it: a send answers one message, and a lane on a room that
- * hears a question only as a relay's copy answers the copy, naming the
- * question it was put. At 05:01Z on 5 December the view listed 172
- * open, and of 31 old waits naming four room seats at most two were
- * unanswered. Only what the answering message itself names counts,
- * never what a message above it names, so a peer that acknowledges a
- * list of open questions has answered none of them. Nor does another
- * peer's word answer for the one asked: a relay that names a question
- * as it carries it on would close it before its seat had read it.
+ * person stays open until the person's own answer comes.
+ *
+ * For the view (`counts` of "named"), a message also answers each
+ * message its text names by its short id, as if it were `re` it: a
+ * send answers one message, and a lane on a room that hears a question
+ * only as a relay's copy answers the copy, naming the question it was
+ * put. At 05:01Z on 5 December the view listed 172 open, and of 31 old
+ * waits naming four room seats at most two were unanswered. A naming
+ * message counts only where it is itself an answer to something, or is
+ * put to the asker: a peer that tells its own orchestrator a question
+ * will have to wait has answered nobody. Only what the answering
+ * message itself names counts, never what a message above it names, so
+ * a peer that acknowledges a list of open questions has answered none
+ * of them. Nor does another peer's word answer for the one asked: a
+ * relay that names a question as it carries it on would close it
+ * before its seat had read it. What drives a session, its reminders
+ * and what it rests on, goes by `re` alone, since a named answer
+ * starts no turn for its asker.
  *
  * On optimus at 09:45Z that day 219 questions read as open by `re`
  * alone and 135 with the ids named. A probe that went on to count a
@@ -33,7 +40,10 @@
  * anyone can tell from another matter's line, so the question stays
  * open, and each such peer is named (`written`) for a reader to set
  * those apart from the questions whose peer has said nothing: the
- * stuck ones.
+ * stuck ones. A peer is
+ * named only while its last such line is under half an hour old, so
+ * one that wrote a line and then hung is back among the silent, and
+ * neither a proposal nor a line the mesh sent in its name is one.
  *
  * An orchestrator sees only those of its own orchestration
  * ({@link withinOrchestration}), since the rest of the mesh is not its
@@ -45,6 +55,21 @@ import { MOST_THREAD_DEPTH } from "./thread.ts";
 
 /** How far back a question is still listed as open. */
 export const UNANSWERED_WITHIN_MS = 2 * 60 * 60 * 1000;
+
+/** How long after a peer's line to an asker it still counts as writing. */
+export const WRITTEN_WITHIN_MS = 30 * 60 * 1000;
+
+/**
+ * What follows a peer's signature in a line the mesh sends in its name,
+ * with no model's hand in it (extensions/mesh-workflow/tells.ts).
+ */
+export const SAID_BY_THE_MESH = ", said by the mesh: ";
+
+/**
+ * What answers a question: a message `re` it or its thread, or also
+ * one naming it by its short id.
+ */
+export type Counts = "re" | "named";
 
 /**
  * Every address a peer goes by, from any one of them, among these
@@ -105,8 +130,9 @@ export interface Open {
 	readonly message: Message;
 	readonly waitingOn: readonly string[];
 	/**
-	 * Those of them that have written to the asker by address since,
-	 * though not in answer; left out when none has.
+	 * Those of them that have written to the asker by address since, in
+	 * the last {@link WRITTEN_WITHIN_MS}, though not in answer; left out
+	 * when none has.
 	 */
 	readonly written?: readonly string[];
 }
@@ -147,18 +173,29 @@ export function unanswered(
 	messages: readonly Message[],
 	aliases: (address: string) => readonly string[],
 	now: number = Date.now(),
+	counts: Counts = "re",
 ): Open[] {
 	const recent = messages.filter(
 		(message) => now - Date.parse(message.at) <= UNANSWERED_WITHIN_MS,
 	);
 	const byId = new Map(messages.map((message) => [message.id, message]));
 	const byShort = new Map<string, string | undefined>();
-	for (const message of messages) {
+	for (const message of byId.values()) {
 		const short = shortId(message);
 		byShort.set(short, byShort.has(short) ? undefined : message.id);
 	}
 	const sameAs = (one: string, other: string) =>
 		one === other || aliases(one).includes(other);
+	// Every address each asker goes by, found once however many lines ask.
+	const goneBy = new Map<string, ReadonlySet<string>>();
+	const putTo = (message: Message, asker: string) => {
+		const names =
+			goneBy.get(asker) ?? new Set<string>([asker, ...aliases(asker)]);
+		goneBy.set(asker, names);
+		return message.to.some(
+			(group) => group.startsWith("@") && names.has(group.slice(1)),
+		);
+	};
 	const withdrawn = new Set(
 		recent.flatMap((message) =>
 			message.supersedes ? [message.supersedes] : [],
@@ -193,16 +230,25 @@ export function unanswered(
 			}
 		};
 		answers(message.re, true);
-		// What its text names it answers too, and the thread above each;
+		if (counts !== "named") continue;
+		// What its text names it answers too, and the thread above each,
+		// where it answers something or is put to the one who asked;
 		// naming its own earlier question in passing withdraws nothing.
 		for (const named of namedIn(message.text, byShort)) {
-			if (named !== message.id && named !== message.re) answers(named, false);
+			const asker = byId.get(named)?.from;
+			if (named === message.id || named === message.re) continue;
+			if (asker === undefined) continue;
+			if (message.re !== undefined || putTo(message, asker)) {
+				answers(named, false);
+			}
 		}
 	}
-	// Each peer's lines put to an address, for who has written to an asker.
+	// Each peer's own late lines, for who has written to an asker: no
+	// proposal, which is no word of the peer's, and none the mesh sent.
 	const putBy = new Map<string, Message[]>();
 	for (const message of recent) {
-		if (!message.to.some((group) => group.startsWith("@"))) continue;
+		if (now - Date.parse(message.at) > WRITTEN_WITHIN_MS) continue;
+		if (message.proposes || message.text.includes(SAID_BY_THE_MESH)) continue;
 		const put = putBy.get(message.from) ?? [];
 		put.push(message);
 		putBy.set(message.from, put);
@@ -212,10 +258,7 @@ export function unanswered(
 			(putBy.get(from) ?? []).some(
 				(line) =>
 					Date.parse(line.at) > Date.parse(question.at) &&
-					line.to.some(
-						(group) =>
-							group.startsWith("@") && sameAs(group.slice(1), question.from),
-					),
+					putTo(line, question.from),
 			),
 		);
 	const open: Open[] = [];
