@@ -45,6 +45,7 @@ import {
 	proposedKey,
 } from "../../lib/mesh/looks/own-changes.ts";
 import { INTENTS } from "../../lib/mesh/message.ts";
+import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
 import { commandTray, WAIT_MOST_SECONDS } from "../../lib/mesh/sensed.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { leasesText } from "./leases.ts";
@@ -680,6 +681,7 @@ export function registerTools(
 					state: sessionSlot<SenseState>(SENSE_SLOT, ctx, () => ({})),
 					hold: (label, carry) =>
 						findJobHost(pi.events)?.start({ kind: "sense", label, carry }),
+					watched: (id) => findSenseWatcher(pi.events)?.reads(id) ?? false,
 				},
 				signal,
 			);

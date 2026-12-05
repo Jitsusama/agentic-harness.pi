@@ -378,6 +378,7 @@ describe("the looks at queued changes where the node senses them", () => {
 						one.stopped = true;
 					};
 				},
+				reads: () => false,
 			}));
 		}
 		return { events, landed, asked, tries };
