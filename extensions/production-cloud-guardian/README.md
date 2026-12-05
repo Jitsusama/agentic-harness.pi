@@ -449,10 +449,18 @@ gets past. It also misses:
   makes and one the fed shell makes, worded alike, are counted
   once. An opener nothing closes, a lone backtick or a `$(`,
   has the rest of the body read as commands, though bash runs
-  none of it. A `$( )` ends where bash ends it, past a comment
-  and a `case` pattern's bracket; bash 5.3's `${ command; }`
-  is read as the command it runs, and a backtick pair as bash
-  hands its inside on, so one pair holds another. A `<<` whose name ends no later line is
+  none of it. A backtick pair is read as bash hands its inside
+  on, so one pair holds another. Two readings stand beside the
+  rest, since where each ends is a guess: in double quotes, a
+  default or a body, what a `$( )` holds past a bracket that
+  closes nothing to bash, in a comment or after a `case`
+  pattern; and the commands of bash 5.3's `${ command; }`.
+  The text is read on from where it always was, so a wrong
+  guess reads a call no shell runs or counts one twice, and
+  hides none. Inside a `$( )` a bracket in a heredoc's body, or
+  after an apostrophe in a comment or in `$'\''`, still ends
+  it sooner than bash does.
+  A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
   above may lead astray. A command is read with each quote

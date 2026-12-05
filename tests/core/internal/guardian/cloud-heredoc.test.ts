@@ -149,6 +149,24 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		expect(commands(script)).toEqual(["echo a", DELETE, "cat", "echo b"]);
 	});
 
+	it("is put before its own heredoc's command where a line names several", () => {
+		const two =
+			"cat <<A; tee <<B; cat <<C <<D\n$(echo a)\nA\n$(echo b)\nB\n$(echo c)\nC\n$(echo d)\nD";
+		const none = "<<A; tee <<B\n$(echo a)\nA\n$(echo b)\nB";
+
+		expect(commands(two)).toEqual([
+			"echo a",
+			"cat",
+			"echo b",
+			"tee",
+			"echo c",
+			"echo d",
+			"cat",
+		]);
+		// One that feeds no command stands after the line's.
+		expect(commands(none)).toEqual(["echo b", "tee", "echo a"]);
+	});
+
 	it("is counted beside the same words a pipe feeds, or that ran before", () => {
 		const post = "http https://api.example/acme-prod/x";
 		const piped = `bash <<EOF\n${post}\n# $(echo '{}' | ${post})\nEOF`;
@@ -160,6 +178,15 @@ describe("what the shell that writes a heredoc runs itself", () => {
 
 		expect(posts.map((one) => one.piped)).toEqual([true, false]);
 		expect(commands(before)).toEqual([DELETE, DELETE, "cat"]);
+	});
+
+	it("is counted beside the same words written with a quote", () => {
+		const quoted = `"gcloud" projects delete acme-prod`;
+		const script = `bash <<EOF\n${quoted}\n# $(${DELETE})\nEOF`;
+
+		const found = commands(script).filter((one) => one === DELETE);
+
+		expect(found).toHaveLength(2);
 	});
 
 	it("is paid for from the budget the rest spends", () => {

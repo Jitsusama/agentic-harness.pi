@@ -39,6 +39,18 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		["a line below its dollar", `echo "$\\\n{ ${DELETE}; }"`],
 		["a line below its brace", `echo "\${\\\n ${DELETE}; }"`],
 		["in a script it hands a shell", `echo "\${ bash -c '${DELETE}'; }"`],
+		[
+			"after one a fi ends, and an apostrophe",
+			`echo "\${ if :; then :; fi } it's \${ ${DELETE}; }"`,
+		],
+		[
+			"after one a brace is an argument of, and an apostrophe",
+			`echo "\${ echo {; } it's \${ ${DELETE}; }"`,
+		],
+		[
+			"after one a quoted brace starts, and an apostrophe",
+			`echo "\${ '{'; } it's \${ ${DELETE}; }"`,
+		],
 	])("is read: %s", (_where, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
@@ -55,10 +67,36 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		expect(commands(script)).not.toContain(DELETE);
 	});
 
-	it("has its end found past the deepest reading, for what follows it", () => {
-		const deep = `${"$(".repeat(8)}echo "\${ :; }"; ${DELETE}${")".repeat(8)}`;
+	// The braced reader's end is a guess, so its commands stand beside
+	// what the text was always read for and the text is read on as it
+	// was: each row ran the delete under bash 5.3.20.
+	it.each([
+		["past a fi", `echo "\${ if true; then echo a; fi }"; ${DELETE}`],
+		["past a brace that is an argument", `echo "\${ echo {; }"; ${DELETE}`],
+		["past a case", `echo "\${ case x in x) echo a;; esac }"; ${DELETE}`],
+		[
+			"past the deepest reading",
+			`echo ${"$(".repeat(8)}echo "\${ :; }"; ${DELETE}${")".repeat(8)}`,
+		],
+	])("leaves what follows it read: %s", (_where, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
 
-		expect(commands(`echo ${deep}`)).toContain(DELETE);
+	it.each([
+		["past a brace a redirection names", `echo "\${ >}; ${DELETE}; }"`],
+		["past braces inside it, on a plain line", `echo \${ { :; }; ${DELETE}; }`],
+		["in a substitution inside it", `echo \${ echo $(${DELETE}); }`],
+		["after an echo of fi", `echo "\${ echo fi }; ${DELETE}; }"`],
+	])("is counted once: %s", (_where, script) => {
+		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
+	});
+
+	it("is read no deeper than the rest is", () => {
+		const nested = (deep: number) =>
+			`echo ${"${ ".repeat(deep)}${DELETE}${"; }".repeat(deep)}`;
+
+		expect(commands(nested(8))).toContain(DELETE);
+		expect(commands(nested(9))).not.toContain(DELETE);
 	});
 
 	it("is paid for by what is read of it", () => {
@@ -135,7 +173,11 @@ describe("a backtick pair, read as bash hands its inside on", () => {
 	});
 });
 
-describe("a substitution's end, found as bash finds it", () => {
+// Bash reads the inside of a `$( )` as commands, so a bracket in a
+// comment or after a case's pattern closes nothing to it. Where that
+// is can only be guessed, so what lies past such a bracket is read
+// beside the rest, and the text is read on from where it always was.
+describe("what a substitution holds past a bracket that closes nothing", () => {
 	it.each([
 		[
 			"a case's pattern, in a heredoc's body",
@@ -157,9 +199,21 @@ describe("a substitution's end, found as bash finds it", () => {
 			"a case inside a case",
 			`echo "$(case x in x) case y in y) ${DELETE};; esac;; esac)"`,
 		],
+		[
+			"a case whose in is a line below",
+			`echo "$(case x\nin x) ${DELETE};; esac)"`,
+		],
+		[
+			"a case past an esac that is an argument",
+			`echo "$(case x in y) echo esac;; x) ${DELETE};; esac)"`,
+		],
+		[
+			"a case past a pattern that starts as esac does",
+			`echo "$(case esacs in y) :;; esacs) ${DELETE};; esac)"`,
+		],
 		["a comment's bracket", `cat <<EOF\n$(# )\n${DELETE}\n)\nEOF`],
 		["a comment's bracket, in double quotes", `echo "$(: # )\n${DELETE}\n)"`],
-	])("is past %s", (_what, script) => {
+	])("is read: %s", (_what, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
@@ -168,10 +222,36 @@ describe("a substitution's end, found as bash finds it", () => {
 		["a pattern in brackets", `echo "$(case x in (x) :;; esac) ${DELETE})"`],
 		["a # inside a word", `echo "$(echo a#b) ${DELETE}\n)"`],
 		[
+			"a word that only starts as case does",
+			`echo "$(echo cases x in y) ${DELETE})"`,
+		],
+		[
 			"a word that only ends as case does",
 			`echo "$(echo suitcase x in y) ${DELETE})"`,
 		],
-	])("is not past %s", (_what, script) => {
+	])("is not read past %s", (_what, script) => {
 		expect(commands(script)).not.toContain(DELETE);
+	});
+
+	it.each([
+		["a # in a default", `echo "$(echo \${x:- #a})"; ${DELETE}`],
+		["a # in a backtick pair", `echo "$(echo \`echo a #b\`)"; ${DELETE}`],
+		["a word case", `echo "$(echo case x in y)"; ${DELETE}`],
+		[
+			"a # in a heredoc inside it",
+			`echo "$(cat <<'EOF'\nfix (closes #12)\nEOF\n)" && ${DELETE}`,
+		],
+		[
+			"a word case, in a heredoc's body",
+			`cat <<EOF\n$(echo case x in y) it's $(${DELETE})\nEOF`,
+		],
+	])("leaves what follows it read, past %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	it("is read once past two comments' brackets, one inside the other", () => {
+		const script = `echo "$(: # x)\n$(: # y)\n${DELETE}\n)\n)"`;
+
+		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
 	});
 });

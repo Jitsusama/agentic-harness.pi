@@ -4,21 +4,40 @@
  * what bash joins or takes off before it reads on.
  */
 
-/** A `case WORD in` at a word's start: its patterns end in a `)` that closes nothing. */
-const CASE = /case[ \t]+[^\n;]*?[ \t]in(?=[ \t\n])/y;
+/**
+ * Where the `)` that closes the `(` at `open` is, past nested pairs and
+ * quotes; the script's end when none does.
+ */
+export function closing(s: string, open: number): number {
+	let deep = 0;
+	for (let i = open; i < s.length; i++) {
+		const c = s[i];
+		if (c === "\\") i += 1;
+		else if (c === "'") i = endOf(s, i, "'");
+		else if (c === '"') i = endOf(s, i, '"');
+		else if (c === "(") deep += 1;
+		else if (c === ")") {
+			deep -= 1;
+			if (deep === 0) return i;
+		}
+	}
+	return s.length;
+}
 
-/** The `esac` that ends one. */
+/** A `case` or an `esac` that stands as a word of its own. */
+const CASE = /case(?=[ \t\n])/y;
 const ESAC = /esac(?![\w-])/y;
 
 /**
- * Where the `)` that closes the `(` at `open` is, past nested pairs,
- * quotes, a comment to its line's end and the `)` after each pattern
- * of a `case`; the script's end when none does. Bash reads what is
- * inside as commands, so a `)` in a comment or after a pattern closes
- * nothing (measured on bash 5.3). Where a word only looks like a
- * `case`, the end found is later than bash's, never sooner.
+ * Where bash, which reads the inside of the `$(` at `open` as
+ * commands, may close it later than {@link closing} does: a `)` in a
+ * comment, or after a pattern of a `case`, closes nothing there
+ * (measured on bash 5.3). Only a guess at it: any word `case` is
+ * taken for one and any `#` after a blank for a comment's, so what
+ * lies between the two ends is read beside the rest and never in its
+ * place.
  */
-export function closing(s: string, open: number): number {
+export function commandsEnd(s: string, open: number): number {
 	let deep = 0;
 	const cases: number[] = [];
 	for (let i = open; i < s.length; i++) {
@@ -29,7 +48,7 @@ export function closing(s: string, open: number): number {
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "#" && starts) i = lineEnd(s, i);
 		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
-		else if (c === "e" && starts && at(ESAC, s, i)) cases.pop();
+		else if (c === "e" && at(ESAC, s, i) && commandStarts(s, i)) cases.pop();
 		else if (c === "(") deep += 1;
 		else if (c === ")" && cases.at(-1) !== deep) {
 			deep -= 1;
@@ -37,6 +56,13 @@ export function closing(s: string, open: number): number {
 		}
 	}
 	return s.length;
+}
+
+/** Whether a command could start at `i`, where a word after one is its argument. */
+function commandStarts(s: string, i: number): boolean {
+	let before = i - 1;
+	while (s[before] === " " || s[before] === "\t") before -= 1;
+	return ";&|\n(".includes(s[before] ?? ";");
 }
 
 /** Whether `pattern`, a sticky one, matches `s` at `i`. */
