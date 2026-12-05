@@ -34,11 +34,12 @@ export const GLANCE = "mesh-glance";
 export const UNVOUCHED = "mesh-unvouched";
 
 /**
- * The customType of the log entry for the node's word that a session on
- * another machine answers to an address this one answered to, after
- * which it answers to it no longer until it starts or reloads again:
- * written only when the word took the address away, so a lane that
- * stops answering to a quest says why in its own log.
+ * The customType of the log entry for a node's word that a session on
+ * another machine answers to an address this one signed with, after
+ * which it signs as itself until it starts or reloads again, and for
+ * its own node's refusal of a presence, after which it answers to the
+ * address no longer: written only when the word moved its signature,
+ * so a lane that stops signing as its quest says why in its own log.
  */
 export const HELD_ELSEWHERE = "mesh-held-elsewhere";
 

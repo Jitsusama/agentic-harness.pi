@@ -45,7 +45,7 @@ function machine(
 		here: () => ({ realm: "work", quests: [] }),
 		trees: "/trees",
 		shadowLog: log,
-		records: root,
+		records: [root],
 		now: () => new Date("2026-11-14T06:00:00Z"),
 	};
 }

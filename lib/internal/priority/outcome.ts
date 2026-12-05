@@ -40,6 +40,7 @@ import {
 	type WaitedOn,
 	type WaitReason,
 } from "./queue.ts";
+import { type Handed, handedOf } from "./sent-to.ts";
 
 /** What ran beside a job, the most at once while it ran. */
 export interface Beside {
@@ -55,8 +56,8 @@ export interface Beside {
 	readonly offloadBuilds?: number;
 }
 
-/** How one job ended. */
-export interface Outcome {
+/** How one job ended, and where its run went (sent-to.ts). */
+export interface Outcome extends Partial<Handed> {
 	readonly v: 1;
 	readonly id: string;
 	readonly kind: Job["kind"];
@@ -234,6 +235,7 @@ export function outcomeOf(
 	ended: number,
 	exit: number | undefined,
 	movedMain = false,
+	sent: string | null = null,
 ): Outcome {
 	const asked = Date.parse(job.since);
 	const started =
@@ -276,6 +278,7 @@ export function outcomeOf(
 		...(job.answered ? { answered: true as const } : {}),
 		...(movedMain ? { movedMain: true as const } : {}),
 		...(job.late !== undefined ? { late: job.late } : {}),
+		...handedOf(job, sent),
 	};
 }
 
