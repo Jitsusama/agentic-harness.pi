@@ -23,6 +23,11 @@ import {
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
 import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
 import {
+	AT_DESK_FOR_MS,
+	deskMark,
+	typedDir,
+} from "../../../lib/internal/away/evidence.ts";
+import {
 	machineAwayPath,
 	publishMachineWord,
 	readMachineWord,
@@ -279,6 +284,8 @@ beforeEach(async () => {
 	forgetWants();
 	// What an earlier case's session kept is not this one's.
 	rmSync(keptWantsDir(), { recursive: true, force: true });
+	rmSync(typedDir(), { recursive: true, force: true });
+	rmSync(deskMark() ?? "", { force: true });
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
 });
@@ -1870,5 +1877,99 @@ describe("a session opened on a log that held a send-back back", () => {
 		expect(next.said.filter((s) => s.customType === "away-sent-on")).toEqual(
 			[],
 		);
+	});
+});
+
+// The desktop keeps a mark while a key or touch came within two
+// minutes (core.nix's swayidle-away), so a line typed at the desk
+// finds it and one typed over ssh from bed doesn't.
+describe("a line at the desk while the machine says away", () => {
+	/** Mark someone at the desk, as the desktop does. */
+	const atTheDesk = () => {
+		const mark = deskMark() ?? "";
+		mkdirSync(join(mark, ".."), { recursive: true });
+		writeFileSync(mark, "");
+	};
+	/** Move the clock on from now. */
+	const later = (ms: number) => {
+		const now = Date.now();
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(now + ms);
+	};
+	const type = (pi: ReturnType<typeof activate>, text: string) =>
+		pi.fire("input", { text, source: "interactive" });
+
+	it("ends the absence on every session ten minutes after the first line", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		atTheDesk();
+		await type(pi, "one answer before bed");
+		expect(
+			readMachineWord()?.away,
+			"one line ends it here alone",
+		).toBeDefined();
+
+		later(AT_DESK_FOR_MS - 1_000);
+		await type(pi, "and one more");
+		expect(readMachineWord()?.away, "not yet ten minutes").toBeDefined();
+
+		later(1_000);
+		await type(pi, "morning");
+
+		expect(readMachineWord()?.away, "the machine's word").toBeUndefined();
+		expect(readMachineWord()?.by).toContain("typed at the desk");
+		expect(pi.notices.at(-1)).toContain("ended on every session");
+	});
+
+	it("ends it here alone with nobody at the desk, however long after", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		await type(pi, "an answer from bed");
+
+		later(9 * 60 * 60_000);
+		await type(pi, "and another");
+
+		expect(readMachineWord()?.away, "every other one stays away").toBeDefined();
+		expect(isAway(), "this one is back").toBe(false);
+	});
+
+	it("takes no line in the void as one, at the desk or not", async () => {
+		const theVoid = activate({
+			sessionId: "void",
+			cwd: join(homedir(), ".local/state/void"),
+		});
+		await theVoid.fire("session_start");
+		await theVoid.goAway("overnight work");
+		atTheDesk();
+		await type(theVoid, "how goes it");
+		const pi = activate();
+		await pi.fire("session_start");
+
+		later(AT_DESK_FOR_MS);
+		await type(theVoid, "and now");
+		expect(readMachineWord()?.away, "the void ends nothing").toBeDefined();
+
+		atTheDesk();
+		await type(pi, "one answer");
+		expect(
+			readMachineWord()?.away,
+			"nor counts as a second session",
+		).toBeDefined();
+	});
+
+	it("takes no line on a room as one, where a start types its brief", async () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const room = activate();
+		await room.fire("session_start");
+		atTheDesk();
+		await type(room, "take up the brief");
+
+		later(AT_DESK_FOR_MS);
+		await type(room, "and this");
+
+		expect(isAway(), "a room stays away").toBe(true);
+		expect(readMachineWord()?.away, "and so does its word").toBeDefined();
 	});
 });

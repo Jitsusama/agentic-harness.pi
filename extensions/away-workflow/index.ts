@@ -323,7 +323,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (text) sayWithTurn(ctx, RETURN_MESSAGE, text);
 	};
 
-	const { publishAway, backHere, backEverywhere, start, follow } =
+	const { publishAway, backHere, typedHere, backEverywhere, start, follow } =
 		machineVoice(endAway);
 
 	/**
@@ -671,7 +671,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (pendingJobWait?.withdraw()) Object.assign(jobWait, freshJobWait());
 		pendingJobWait = undefined;
 		sawTyping();
-		if (isAway()) backHere(ctx, "typed here");
+		typedHere(ctx);
 		if (readsLikeDeparture(event.text)) {
 			sayWithTurn(ctx, HINT_MESSAGE, DEPARTURE_HINT);
 		}

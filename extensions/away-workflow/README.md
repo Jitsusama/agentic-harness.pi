@@ -279,6 +279,22 @@ it has. The void, the session you talk to from the launcher, never
 goes away itself: leaving there sends every other session away, and
 lines typed there end nothing.
 
+Lines that prove more than one answer bring you back everywhere
+without your saying so (`lib/internal/away/evidence.ts`): a line
+typed in a second session since you left, or a line typed at the
+desk at least ten minutes after your first. The desk is known by the
+mark the desktop keeps while a key or touch came within two minutes
+(`$XDG_RUNTIME_DIR/someone-at-the-machine`), so a line typed over
+ssh never counts as one there, and a machine with no such mark, a
+Mac among them, has only the first rule. Each session writes its
+lines' times to `typed/<session>.json` beside the machine's word.
+Lines in the void, lines on a room and your words from the launcher
+are no such evidence. On 4 December the machine's word stood for 23
+hours while Joel typed into session after session, and every session
+he hadn't typed into held its asks for someone it took to be gone.
+The session says that it ended away mode everywhere and why, so say
+you are leaving again if you still are.
+
 You come back everywhere by running `/away off` (or `/away` while
 away), or by telling the agent you are back, which calls the `away`
 tool with `back`. The agent may only pass that on in a session you

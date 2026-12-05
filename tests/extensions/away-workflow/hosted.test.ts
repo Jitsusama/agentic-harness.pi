@@ -5,6 +5,7 @@ import { QUIET_MS } from "../../../extensions/away-workflow/carry-on.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
 import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
 import { sessionEnv, withSession } from "../../../lib/core/session/index.ts";
+import { typedDir } from "../../../lib/internal/away/evidence.ts";
 import {
 	type MachineWord,
 	machineAwayPath,
@@ -50,6 +51,7 @@ beforeEach(() => {
 	installed = installTestHost();
 	rmSync(machineAwayPath(), { force: true });
 	rmSync(keptWantsDir(), { recursive: true, force: true });
+	rmSync(typedDir(), { recursive: true, force: true });
 });
 afterEach(async () => {
 	vi.unstubAllEnvs();
@@ -439,5 +441,70 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 			"question",
 			null,
 		]);
+	});
+});
+
+// On 4 December the machine's word said Joel was away for 23 hours
+// while he typed into session after session: each line brought back
+// its own session and left the word standing.
+describe("lines typed in two conversations while the machine says away", () => {
+	it("end the absence on every session, the ones nobody typed in among them", async () => {
+		const a = activate("a");
+		const b = activate("b");
+		const c = activate("c");
+		for (const one of [a, b, c]) await one.fire("session_start");
+		publishMachineWord({ since: "2026-01-01T00:00:00.000Z" });
+		followMachine();
+
+		await a.fire("input", { source: "interactive", text: "one answer" });
+		await a.fire("input", { source: "interactive", text: "and another" });
+		expect(
+			readMachineWord()?.away,
+			"one conversation's lines end it there alone",
+		).toBeDefined();
+
+		await b.fire("input", { source: "interactive", text: "morning" });
+
+		expect(readMachineWord()?.away, "the machine's word").toBeUndefined();
+		expect(readMachineWord()?.by).toContain(
+			"typed in two sessions since leaving in session b",
+		);
+		expect(b.ctx.ui.notify).toHaveBeenLastCalledWith(
+			expect.stringContaining("ended on every session"),
+			"info",
+		);
+		followMachine();
+		expect(withSession("c", snapshot).since, "one nobody typed in").toBe(
+			undefined,
+		);
+	});
+
+	it("count no words from the launcher, which reach a session from anywhere", async () => {
+		const a = activate("a");
+		const b = activate("b");
+		for (const one of [a, b]) await one.fire("session_start");
+		publishMachineWord({ since: "2026-01-01T00:00:00.000Z" });
+		followMachine();
+
+		a.talk();
+		await b.fire("input", { source: "interactive", text: "one answer" });
+
+		expect(readMachineWord()?.away, "still away").toBeDefined();
+		expect(withSession("a", snapshot).since, "a, never typed in").toBeDefined();
+	});
+
+	it("count nothing typed in an absence before this one", async () => {
+		const a = activate("a");
+		const b = activate("b");
+		for (const one of [a, b]) await one.fire("session_start");
+		publishMachineWord({ since: "2026-01-01T00:00:00.000Z" });
+		followMachine();
+		await a.fire("input", { source: "interactive", text: "one answer" });
+		publishMachineWord({ since: "2026-01-02T00:00:00.000Z" });
+		followMachine();
+
+		await b.fire("input", { source: "interactive", text: "one answer" });
+
+		expect(readMachineWord()?.away, "the new absence stands").toBeDefined();
 	});
 });
