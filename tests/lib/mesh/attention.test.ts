@@ -145,14 +145,14 @@ describe("attention", () => {
 
 	// 5 December: lists two hubs sent to a seat by its address reached it
 	// as a line each under "other peers' own work", and it never read on.
-	it("reads whole the news a peer put to it by address, whatever else it is", () => {
+	it("reads whole the news a peer put to it by address, past its hour too", () => {
 		const put = message({ to: ["@5GV2AH", "@WCJQSG"] });
 		const sent = Date.parse(put.at);
 
 		expect(
-			attend(put, { ...standing, led: true, restates: true }),
-			"what its sender's presence says already",
-		).toEqual({ attention: "note", why: "sent to this peer", put: true });
+			attend(put, { ...standing, led: true, restates: true }).attention,
+			"a led session's status goes by address, and stays one line",
+		).toBe("glance");
 		expect(
 			attend(put, { ...standing, now: sent + FYI_MS + 1 }),
 			"past its hour",

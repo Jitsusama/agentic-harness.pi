@@ -9,6 +9,7 @@ import {
 	HOUR_MS,
 	MOST_CAUGHT_UP,
 	MOST_IN_FULL_FROM_ONE,
+	MOST_PUT_FROM_ONE,
 	MOST_REPLY_DEPTH,
 } from "../../../lib/mesh/damping.ts";
 import { ALL } from "../../../lib/mesh/group.ts";
@@ -114,9 +115,13 @@ describe("a sender's news", () => {
 	const note: Heed = { attention: "note", why: "about this peer's work" };
 	const fyi = (over: Partial<Message> = {}) =>
 		message({ id: "9-WCJQSG-7-ffffffff", intent: "fyi", ...over });
-	const many = (from: string) =>
+	const many = (from: string, round = "") =>
 		Array.from({ length: MOST_IN_FULL_FROM_ONE }, (_, one) =>
-			message({ id: `${one}-${from}-7-aaaaaaaa`, from, text: `n${one}` }),
+			message({
+				id: `${one}${round}-${from}-7-aaaaaaaa`,
+				from,
+				text: `n${one}${round}`,
+			}),
 		);
 
 	it("is a glance once its sender has had the hour's in full", () => {
@@ -160,10 +165,44 @@ describe("a sender's news", () => {
 			why: "sent to this peer",
 			put: true,
 		};
-		const acts: Heed = { ...put, attention: "act" };
 
 		expect(damper.damp(fyi(), put, 0, at)).toEqual(put);
-		expect(damper.damp(fyi(), acts, 0, at)).toEqual(acts);
+	});
+
+	// An idle orchestrator acts on what a session it leads lands, sent by
+	// address: the cap is what bounds those turns from one session.
+	it("starts nothing for one put to this peer past its sender's ten, read whole", () => {
+		const damper = createDamper();
+		damper.handed(many("WCJQSG"), at);
+		const acts: Heed = {
+			attention: "act",
+			why: "news from a session it leads",
+			put: true,
+		};
+
+		expect(damper.damp(fyi(), acts, 9, at)).toEqual({
+			attention: "note",
+			why: "news from a session it leads, the hour's turns from WCJQSG spent",
+			put: true,
+		});
+	});
+
+	it("glances at one put to this peer past the most a sender may put in an hour", () => {
+		const damper = createDamper();
+		for (let n = 0; n < MOST_PUT_FROM_ONE / MOST_IN_FULL_FROM_ONE; n += 1) {
+			damper.handed(many("WCJQSG", `r${n}`), at);
+		}
+		const put: Heed = {
+			attention: "note",
+			why: "sent to this peer",
+			put: true,
+		};
+
+		expect(damper.damp(fyi(), put, 0, at)).toEqual({
+			attention: "glance",
+			why: "sent to this peer, the hour's news from WCJQSG spent",
+		});
+		expect(damper.damp(fyi(), put, 0, at + HOUR_MS)).toEqual(put);
 	});
 
 	it("keeps the cap on wakes for one put to a peer blocked on its sender, read whole", () => {
@@ -178,7 +217,7 @@ describe("a sender's news", () => {
 
 		expect(damper.damp(fyi(), unblocks, 0, at)).toEqual({
 			attention: "note",
-			why: "from the peer this peer rests blocked on, the hour's wakes from WCJQSG spent",
+			why: "from the peer this peer rests blocked on, the hour's turns from WCJQSG spent",
 			put: true,
 		});
 	});

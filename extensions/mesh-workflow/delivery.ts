@@ -336,7 +336,7 @@ const OTHERS_WORK =
  * on (5 December).
  */
 const SENT_HERE =
-	"At a glance, sent to you by address (mesh_read has each in full):";
+	"At a glance, sent to you by address (nothing asked of you; mesh_read has each in full):";
 
 /**
  * Glances as one digest: a line each, up to the most spelled out, then

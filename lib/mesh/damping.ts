@@ -60,6 +60,14 @@ export const MOST_REPLY_DEPTH = 4;
 /** The most of one sender's messages handed over in full in an hour. */
 export const MOST_IN_FULL_FROM_ONE = 10;
 
+/**
+ * The most of one sender's messages handed over in full in an hour
+ * where it put them to this peer by address: past its ten such news
+ * is still read whole and starts nothing, and past this it is a glance
+ * like any other, so naming an address is no way round every bound.
+ */
+export const MOST_PUT_FROM_ONE = 30;
+
 /** The most of a catch-up handed over in full, newest first. */
 export const MOST_CAUGHT_UP = 20;
 
@@ -119,17 +127,19 @@ export function createDamper(): Damper {
 			) {
 				return { attention: "glance", why: `${heed.why}, said already` };
 			}
-			if (
-				message.intent === "fyi" &&
-				heed.attention !== "glance" &&
-				!heed.awaited &&
-				inFullFrom(message, said, earlier) >= MOST_IN_FULL_FROM_ONE
-			) {
-				if (heed.put) {
-					return heed.unblocks
+			const inFull =
+				message.intent === "fyi" && heed.attention !== "glance" && !heed.awaited
+					? inFullFrom(message, said, earlier)
+					: 0;
+			if (inFull >= MOST_IN_FULL_FROM_ONE) {
+				// Put to this peer by address it is still read whole, and
+				// starts nothing: the cap stays on the turns one sender's
+				// news can start, for a blocked peer and an orchestrator.
+				if (heed.put && inFull < MOST_PUT_FROM_ONE) {
+					return TURNS.includes(heed.attention)
 						? {
 								attention: "note",
-								why: `${heed.why}, the hour's wakes from ${message.from} spent`,
+								why: `${heed.why}, the hour's turns from ${message.from} spent`,
 								put: true,
 							}
 						: heed;

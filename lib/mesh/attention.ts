@@ -42,7 +42,7 @@
  * when it reaches the peer is a glance, and so is a hold older than the
  * longest a hold stands ({@link MOST_HOLD_MS}), which no longer holds
  * anything. News put to this peer by its address is the exception
- * ({@link Heed.put}): on 5 December lists sent to two hubs by address
+ * ({@link Heed.put}): on 5 December lists two hubs sent to seats by address
  * reached them as one line each under "other peers' own work", and sat
  * unread until they were sent again as questions. Fresh news a peer sends to an idle peer whose
  * last run ended blocked on it, by its address or in answer to it, takes
@@ -281,9 +281,10 @@ function judged(message: Message, at: Standing, put: boolean): Heed {
 		};
 	}
 	// Status an orchestrator reads from its sender's presence costs it
-	// nothing more as one line, while it is busy; an fyi that answers it,
-	// or that its sender put to it by address, is still heard.
-	if (message.intent === "fyi" && at.restates && !at.answers && !put) {
+	// nothing more as one line, while it is busy, by address or not: a
+	// led session's status is sent by address. An fyi that answers it is
+	// still heard.
+	if (message.intent === "fyi" && at.restates && !at.answers) {
 		return {
 			attention: "glance",
 			why: "status its sender's presence already carries",

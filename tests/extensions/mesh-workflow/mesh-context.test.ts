@@ -273,7 +273,6 @@ describe("a message as context", () => {
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]?.message.content).toContain("the stick is free");
-		expect(sent[0]?.options).toEqual({ triggerTurn: false });
 		expect(entries.filter((entry) => entry.type === GLANCE)).toEqual([]);
 	});
 

@@ -41,7 +41,7 @@ describe("glances in a digest", () => {
 	const OTHERS =
 		"At a glance, other peers' own work (nothing asked of you; mesh_read has it in full):";
 	const HERE =
-		"At a glance, sent to you by address (mesh_read has each in full):";
+		"At a glance, sent to you by address (nothing asked of you; mesh_read has each in full):";
 	const group = message({ to: ["#optimus"], text: "merging #330" });
 	const here = message({ to: ["@LUQ49E", "@P9R1KI"], text: "said before" });
 

@@ -196,7 +196,7 @@ describe("a lease", () => {
 			message.content.startsWith("The hold [");
 		await vi.waitFor(() => expect(sent.find(over)).toBeDefined());
 		expect(sent.find(over)?.message.content).toContain(
-			"At a glance, sent to you by address (mesh_read has each in full):",
+			"At a glance, sent to you by address (nothing asked of you; mesh_read has each in full):",
 		);
 	});
 

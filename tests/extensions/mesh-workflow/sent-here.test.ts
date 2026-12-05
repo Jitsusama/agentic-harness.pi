@@ -11,7 +11,7 @@ import { fromElsewhere, type Sent, startSession } from "./support/mesh.ts";
 
 describe("a glance at what was sent to this peer's address", () => {
 	const SENT_HERE =
-		"At a glance, sent to you by address (mesh_read has each in full):";
+		"At a glance, sent to you by address (nothing asked of you; mesh_read has each in full):";
 
 	/** A session with one glance waiting: words its sender said already. */
 	const withRepeat = async (idle: boolean) => {
@@ -35,7 +35,7 @@ describe("a glance at what was sent to this peer's address", () => {
 		expect(sent[1]?.message.content).toContain(SENT_HERE);
 	});
 
-	it("opens the next run under it, alone or beside what waited to act", async () => {
+	it("opens the next run under it, alone", async () => {
 		const alone = await withRepeat(true);
 		const opened = (await alone.fire("before_agent_start")) as
 			| { message?: Sent["message"] }
