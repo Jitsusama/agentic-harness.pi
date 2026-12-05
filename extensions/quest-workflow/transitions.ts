@@ -48,6 +48,7 @@ import {
 	section,
 	tick,
 } from "./verbs/document.ts";
+import { asksNode, loadFar, showFar } from "./verbs/far.ts";
 import {
 	create,
 	focus,
@@ -342,6 +343,22 @@ function idsNamed(id: string | undefined): string[] {
 		.filter((one) => one.length > 0);
 }
 
+/**
+ * What `here` came to, or, where it was refused for an id this
+ * machine's files hold nothing by and the machine has a node to ask,
+ * what the node's answer comes to (verbs/far.ts).
+ */
+async function orOfNode(
+	state: QuestState,
+	params: QuestToolParams,
+	here: QuestResult | Promise<QuestResult>,
+	far: () => Promise<QuestResult | undefined>,
+): Promise<QuestResult> {
+	const result = await here;
+	if (result.ok || !asksNode(state, params.id)) return result;
+	return (await far()) ?? result;
+}
+
 async function dispatch(
 	state: QuestState,
 	pi: ExtensionAPI,
@@ -359,17 +376,24 @@ async function dispatch(
 		case "create":
 			return create(state, pi, ctx, params, signal);
 		case "load":
-			return load(state, pi, ctx, params);
+			return orOfNode(state, params, load(state, pi, ctx, params), () =>
+				loadFar(state, params.id),
+			);
 		case "unload":
 			return unload(state);
 		case "show":
 		case "status":
 			// A document, a section or an item is read; a quest is projected.
-			return params.title?.trim() ||
-				params.query?.trim() ||
-				(params.id && subdirForDocumentId(params.id))
-				? read(state, params)
-				: show(state, params);
+			return orOfNode(
+				state,
+				params,
+				params.title?.trim() ||
+					params.query?.trim() ||
+					(params.id && subdirForDocumentId(params.id))
+					? read(state, params)
+					: show(state, params),
+				() => showFar(state, params),
+			);
 		case "config":
 			return config(state, params);
 		case "list":

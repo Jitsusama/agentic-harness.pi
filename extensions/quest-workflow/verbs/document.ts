@@ -139,8 +139,29 @@ export function read(state: QuestState, params: QuestToolParams): QuestResult {
 	} catch (err) {
 		return refuse(`Cannot read ${shown}: ${reasonOf(err)}`);
 	}
+	return readText(
+		{ name: target.documentId ?? target.questId, where: shown, text },
+		params,
+	);
+}
+
+/** A document's text in hand: what it goes by, and where it was read. */
+export interface DocumentText {
+	readonly name: string;
+	/** Where it is kept, as the outline says beside its size. */
+	readonly where: string;
+	readonly text: string;
+}
+
+/**
+ * What {@link read} says of a document's text, wherever it was read
+ * from: a file here, or a node's answer for a quest kept elsewhere.
+ */
+export function readText(
+	{ name, where: shown, text }: DocumentText,
+	params: QuestToolParams,
+): QuestResult {
 	const { head, body } = splitAtBody(text);
-	const name = target.documentId ?? target.questId;
 	const heading = params.title?.trim();
 	const item = params.query?.trim();
 	if (heading || item) {
