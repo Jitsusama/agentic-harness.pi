@@ -25,6 +25,52 @@ export function closing(s: string, open: number): number {
 	return s.length;
 }
 
+/**
+ * Where the `(` at `open` of a text closes for a reading, which is
+ * where {@link closing} has it, as it always was read, unless the
+ * reading has each as bash may: ended past a quote or a bracket in
+ * a comment, a `$'...'`, a backtick pair or a `${...}`, which
+ * closes and opens nothing to bash ({@link commandsEnd}). Says on
+ * another reading that it met one bash may end sooner. On a line
+ * of commands what is read past either end is a command still, so
+ * only a text needs it.
+ */
+export function closingAs(
+	reading: { sooner?: boolean; soon?: boolean },
+	s: string,
+	open: number,
+): number {
+	const end = closing(s, open);
+	const may = commandsEnd(s, open);
+	if (reading.sooner) return may;
+	reading.soon ||= may < end;
+	return end;
+}
+
+/** What a backslash and the character after it are in a `$'...'`. */
+const ANSI: Record<string, string | undefined> = {
+	n: "\n",
+	t: "\t",
+	"'": "'",
+	'"': '"',
+	"\\": "\\",
+};
+
+/**
+ * The `$'...'` whose first apostrophe is at `open` as bash has it:
+ * where it ends, past each apostrophe a backslash stands before,
+ * and its text, a backslash's other forms left as written.
+ */
+export function ansiQuoted(
+	s: string,
+	open: number,
+): { end: number; text: string } {
+	const end = endOf(s, open, "'", true);
+	const written = s.slice(open + 1, end);
+	const text = written.replace(/\\(.)/gs, (all, c) => ANSI[c] ?? all);
+	return { end, text };
+}
+
 /** A `case` or an `esac` that stands as a word of its own. */
 const CASE = /case(?=[ \t\n])/y;
 const ESAC = /esac(?![\w-])/y;
@@ -49,6 +95,7 @@ export function commandsEnd(s: string, open: number): number {
 		const c = s[i];
 		const starts = /[\s;&|(]/.test(s[i - 1] ?? "");
 		if (c === "\\") i += 1;
+		else if (c === "$" && s[i + 1] === "'") i = endOf(s, i + 1, "'", true);
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "`") i = backtickEnd(s, i);

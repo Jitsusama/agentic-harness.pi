@@ -528,9 +528,23 @@ gets past. It also misses:
   after `then`, `do` or `!`, and its `in` may stand past
   empty lines. A bracket's inside there is read as far as
   bash may hold it past a pattern of a `case`.
+  A `$'...'` is a `$` before a quote in a command's own
+  reading, and where one is met the command is read once
+  more with each as bash has it: ended past an apostrophe a
+  backslash stands before, and its text taken with `\n`,
+  `\t`, `\'`, `\"` and `\\` for what they stand for, any
+  other form left as written. That reading is made too
+  where a `$( )` in double quotes, a default or a body may
+  end elsewhere for bash, at a bracket that a comment, a
+  `$'...'`, a backtick pair or a `${ }` holds or keeps from
+  closing, and it ends each there. It only adds: it is paid
+  for from a sum of its own and left out where that runs
+  out, and a call it finds that another reading found is
+  counted twice. A production project named right after a
+  `\t` or `\n` there is not seen as one, and neither is a
+  program's name written with an octal or hex form.
   Inside a `$( )` a bracket in a
-  heredoc's body, or after an apostrophe in a comment or in
-  `$'\''`, still ends it sooner than bash does. A heredoc
+  heredoc's body still ends it sooner than bash does. A heredoc
   named inside brackets that close on its own line, as
   `(cat <<EOF)`, has the lines below read as commands and not
   as its body, and one whose name a backslash breaks over two
