@@ -668,10 +668,14 @@ while it waits its turn leaves without running.
   item with `title` or `query`, and a document of a quest
   shown this way by that document's id. Nothing is laid on the
   room's disk and no verb that edits takes such an id; `load`
-  says where the quest is kept and why it can't be loaded. A
-  refusal says the node's own words, on one line. A list or a
-  `find` is still the room's own files alone. On a machine
-  that names no worker socket nothing is asked.
+  keeps its own refusal and says where such a quest is read,
+  asking nothing. The ask is made after the tool's shared
+  turn, since a node may wait a minute and three quarters on
+  the machine it hangs from, and a stopped call ends it. A
+  refusal says the node's own words, on one line; a node from
+  before the ask leaves the room's own refusal as it was. A
+  list or a `find` is still the room's own files alone. On a
+  machine that names no worker socket nothing is asked.
 - The gates are guards under the guard policy:
   `quest-record`, `quest-owned-fields` and
   `quest-plan-stage` block. `quest-document-read` and

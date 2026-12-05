@@ -148,7 +148,7 @@ export async function handle(
 		async () => {
 			const unready = await ready(state, params, signal);
 			if (unready) return refuse(unready);
-			return turns.runExclusive(
+			const here = await turns.runExclusive(
 				async () => {
 					const actedOn = targetsOf(state, params);
 					const result = await dispatch(state, pi, ctx, params, signal);
@@ -158,6 +158,9 @@ export async function handle(
 				},
 				{ signal },
 			);
+			// After the shared turn: a node may take a minute and three
+			// quarters to answer, which must hold no other's quest calls.
+			return orOfNode(state, params, here, signal);
 		},
 		{ signal },
 	);
@@ -351,12 +354,19 @@ function idsNamed(id: string | undefined): string[] {
 async function orOfNode(
 	state: QuestState,
 	params: QuestToolParams,
-	here: QuestResult | Promise<QuestResult>,
-	far: () => Promise<QuestResult | undefined>,
+	here: QuestResult,
+	signal?: AbortSignal,
 ): Promise<QuestResult> {
-	const result = await here;
-	if (result.ok || !asksNode(state, params.id)) return result;
-	return (await far()) ?? result;
+	if (here.ok || !asksNode(state, params.id)) return here;
+	switch (params.action) {
+		case "load":
+			return loadFar(here, params.id);
+		case "show":
+		case "status":
+			return showFar(state, params, here, undefined, signal);
+		default:
+			return here;
+	}
 }
 
 async function dispatch(
@@ -376,24 +386,17 @@ async function dispatch(
 		case "create":
 			return create(state, pi, ctx, params, signal);
 		case "load":
-			return orOfNode(state, params, load(state, pi, ctx, params), () =>
-				loadFar(state, params.id),
-			);
+			return load(state, pi, ctx, params);
 		case "unload":
 			return unload(state);
 		case "show":
 		case "status":
 			// A document, a section or an item is read; a quest is projected.
-			return orOfNode(
-				state,
-				params,
-				params.title?.trim() ||
-					params.query?.trim() ||
-					(params.id && subdirForDocumentId(params.id))
-					? read(state, params)
-					: show(state, params),
-				() => showFar(state, params),
-			);
+			return params.title?.trim() ||
+				params.query?.trim() ||
+				(params.id && subdirForDocumentId(params.id))
+				? read(state, params)
+				: show(state, params);
 		case "config":
 			return config(state, params);
 		case "list":

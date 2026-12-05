@@ -184,9 +184,11 @@ export function readText(
 			const lines = held.map((one) => ({ ...one, line: one.line + above }));
 			return ok(foundLines(name, item, lines), { document: name, lines });
 		}
+		// One read and never written here says where it is kept.
+		const kept = readOnly ? `, ${shown}` : "";
 		const lines = heading
-			? [`${name}, section ${found.found}:`, ""]
-			: [`${name}, item:`, "", found.found];
+			? [`${name}, section ${found.found}${kept}:`, ""]
+			: [`${name}, item${kept}:`, "", found.found];
 		if (found.text) lines.push(found.text);
 		else if (heading) lines.push("(nothing under it)");
 		return ok(lines.join("\n"), {

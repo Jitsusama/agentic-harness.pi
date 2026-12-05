@@ -8,7 +8,12 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { askHypha, hyphaFrom, isQuestId } from "../../../lib/mesh/hyphae.ts";
+import {
+	askHypha,
+	hyphaFrom,
+	isQuestId,
+	SAID_MOST,
+} from "../../../lib/mesh/hyphae.ts";
 
 const QUEST = "QEST-20261122-1OGSE7";
 const PARENT = "QEST-20261007-WCJQSG";
@@ -141,8 +146,50 @@ describe("reading a node's answer for a quest", () => {
 					{ name: "README.md", size: 10 },
 					{ name: "plans/PLAN-1.md", size: 0 },
 				],
-				more: 12,
+				// Twelve the node didn't name, and seven it named that aren't taken.
+				more: 19,
 			},
+		});
+	});
+
+	it("reads a document longer than a node sends as too long to send", () => {
+		const read = hyphaFrom(
+			answered({
+				record: record(),
+				document: { Said: "x".repeat(SAID_MOST + 1) },
+			}),
+			QUEST,
+		);
+		const whole = hyphaFrom(
+			answered({ record: record(), document: { Said: "x".repeat(SAID_MOST) } }),
+			QUEST,
+		);
+
+		expect(read).toMatchObject({ document: { kept: "Long" } });
+		expect(whole).toMatchObject({ document: { said: "x".repeat(SAID_MOST) } });
+	});
+
+	it.each([
+		["the worker socket's word", "not an ask of the worker socket: Hyphae"],
+		[
+			"its parser's word",
+			"not a request: unknown variant `Hyphae`, expected one of `Presence`, `Leases`",
+		],
+	])(
+		"reads a node from before the ask by %s, as having nothing to say",
+		(_, why) => {
+			expect(hyphaFrom(JSON.stringify({ Err: why }), QUEST)).toEqual({
+				older: true,
+			});
+		},
+	);
+
+	it("takes a refusal that only speaks of asks as the refusal it is", () => {
+		const why =
+			"this node's index holds no quest that is not an ask of the worker socket";
+
+		expect(hyphaFrom(JSON.stringify({ Err: why }), QUEST)).toEqual({
+			refused: why,
 		});
 	});
 
@@ -271,6 +318,52 @@ describe("asking a room's node for a quest", () => {
 		expect(read).toEqual({
 			unanswered: "its node took the ask and said nothing in 0 seconds",
 		});
+	});
+
+	it("says its node hung up where one takes the ask and closes without a word", async () => {
+		const socket = join(root, "worker.sock");
+		const server = createServer((client) => {
+			client.on("data", () => client.destroy());
+		});
+		servers.push(server);
+		await new Promise<void>((listening) => server.listen(socket, listening));
+
+		const read = await askHypha(socket, QUEST);
+
+		expect(read).toEqual({
+			unanswered: "its node took the ask and hung up without answering",
+		});
+	});
+
+	it("ends its wait on a silent node as the stop it was given", async () => {
+		const stop = new AbortController();
+		const socket = await serving(() => {
+			stop.abort();
+			return undefined;
+		});
+
+		const asking = askHypha(socket, QUEST, undefined, undefined, stop.signal);
+
+		await expect(asking).rejects.toMatchObject({ name: "AbortError" });
+	});
+
+	it("asks nothing once it was stopped", async () => {
+		const asked: string[] = [];
+		const socket = await serving((line) => {
+			asked.push(line);
+			return answered({ record: record() });
+		});
+
+		const asking = askHypha(
+			socket,
+			QUEST,
+			undefined,
+			undefined,
+			AbortSignal.abort(),
+		);
+
+		await expect(asking).rejects.toMatchObject({ name: "AbortError" });
+		expect(asked).toEqual([]);
 	});
 
 	it("asks nothing where the machine names no worker socket", async () => {

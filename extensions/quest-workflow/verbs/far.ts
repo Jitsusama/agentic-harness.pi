@@ -11,7 +11,10 @@
  *
  * What comes back is read and never written: nothing is laid on the
  * room's disk, no verb that edits takes such an id, and `load` says
- * why not. A document is asked by its quest and its name, and a
+ * where to read it, asking nothing. The ask may wait a minute and
+ * three quarters on a slow link, so it is made after the quest tool's
+ * shared turn, where it holds no other conversation's calls, and a
+ * stopped call ends it. A document is asked by its quest and its name, and a
  * document's id alone names no quest, so the documents of each quest
  * shown this way are remembered for the session, and `show` of one of
  * their ids then finds it.
@@ -41,10 +44,19 @@ import {
 } from "./shared.ts";
 
 /** Asks a node for a quest's record, and one document's text beside it. */
-export type FarAsk = (quest: string, document?: string) => Promise<Hypha>;
+export type FarAsk = (
+	quest: string,
+	document?: string,
+	signal?: AbortSignal,
+) => Promise<Hypha>;
 
-const askNode: FarAsk = (quest, document) =>
-	askHypha(workerSocket(), quest, document);
+const askNode: FarAsk = (quest, document, signal) =>
+	askHypha(workerSocket(), quest, document, undefined, signal);
+
+/** `here`, the machine's own refusal, with `more` said after it. */
+function saidAfter(here: QuestResult, more: string): QuestResult {
+	return here.ok ? here : { ok: false, guidance: `${here.guidance} ${more}` };
+}
 
 /** The quest a document shown through the node belongs to, and its name. */
 interface Named {
@@ -115,6 +127,7 @@ function keptWhy(word: string): string {
 	}
 }
 
+/** What a node's no comes to; nothing for a node from before the ask. */
 function failed(id: string, heard: Hypha): QuestResult | undefined {
 	if ("unanswered" in heard) {
 		return refuse(
@@ -153,30 +166,33 @@ function recordLines(record: HyphaRecord): string[] {
 
 /**
  * Show the quest or document `params.id` names by asking this
- * machine's node, or answer nothing where the id is none a node is
- * asked for, so the caller's own refusal stands.
+ * machine's node, where `here` is the machine's own refusal of it. It
+ * answers `here` where the id is none a node is asked for or the node
+ * is one from before the ask.
  */
 export async function showFar(
 	state: QuestState,
 	params: QuestToolParams,
+	here: QuestResult,
 	ask: FarAsk = askNode,
-): Promise<QuestResult | undefined> {
+	signal?: AbortSignal,
+): Promise<QuestResult> {
 	const id = params.id?.trim();
-	if (!id) return undefined;
+	if (!id) return here;
 	const quest = isQuestId(id);
 	const named: Named | undefined = quest
 		? { quest: id, name: "README.md" }
 		: seen(state).get(id);
 	if (named === undefined) {
 		return isId(id) && subdirForDocumentId(id)
-			? refuse(
-					`This room's files hold no ${id}. If it is a document of a quest kept on another machine, show that quest by its id first: its record names its documents, and this then finds it.`,
+			? saidAfter(
+					here,
+					"If it is a document of a quest kept on another machine, show that quest by its id first: its record names its documents, and this then finds it.",
 				)
-			: undefined;
+			: here;
 	}
-	const heard = await ask(named.quest, named.name);
-	const refusal = failed(id, heard);
-	if (refusal || !("record" in heard)) return refusal;
+	const heard = await ask(named.quest, named.name, signal);
+	if (!("record" in heard)) return failed(id, heard) ?? here;
 	const { record, document } = heard;
 	remember(state, record);
 	const section = Boolean(params.title?.trim() || params.query?.trim());
@@ -216,22 +232,18 @@ export async function showFar(
 }
 
 /**
- * Why a quest this machine's files don't hold can't be loaded here,
- * where its node answers for it; nothing where the node doesn't, so
- * the caller's own refusal stands.
+ * `here`, the machine's own refusal to load `id`, saying too where a
+ * quest this room wasn't given is read. It asks the node nothing: the
+ * load is refused whatever the node would say.
  */
-export async function loadFar(
-	state: QuestState,
+export function loadFar(
+	here: QuestResult,
 	id: string | undefined,
-	ask: FarAsk = askNode,
-): Promise<QuestResult | undefined> {
+): QuestResult {
 	const named = id?.trim();
-	if (!named || !isQuestId(named)) return undefined;
-	const heard = await ask(named);
-	if (!("record" in heard)) return undefined;
-	remember(state, heard.record);
-	const title = heard.record.title ? ` (${heard.record.title})` : "";
-	return refuse(
-		`${named}${title} is ${KEPT_ELSEWHERE}, and this room wasn't given it, so it can't be loaded here. \`quest show\` reads it; working on it here takes a share of it given to this room.`,
+	if (!named || !isQuestId(named)) return here;
+	return saidAfter(
+		here,
+		"If another machine keeps it, `quest show` reads it through this room's node; working on it here takes a share of it given to this room.",
 	);
 }

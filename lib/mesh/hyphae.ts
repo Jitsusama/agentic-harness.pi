@@ -14,7 +14,8 @@
  * alone: a record is the quest that was asked for or it is no answer,
  * each field is the kind of word it should be or is left out, and a
  * refusal is said on one line of bounded length. A document's text is
- * handed on whole, for the caller to frame as what it is.
+ * handed on whole up to {@link SAID_MOST}, for the caller to frame as
+ * what it is.
  */
 
 import { isId, prefixOf } from "../internal/quest/creation/id.ts";
@@ -35,8 +36,18 @@ const REFUSAL_CHARS = 400;
 /** How much of a quest's title is said. */
 const TITLE_CHARS = 200;
 
-/** How many of a record's documents are taken; the rest are counted. */
+/**
+ * How many of a record's documents are read. Those past it, and those
+ * whose name is none to take, are counted with the ones the node didn't
+ * name.
+ */
 const DOCUMENTS_MOST = 2_048;
+
+/**
+ * The longest text taken of one document, in characters: the node sends
+ * a megabyte at most, and one that sent more is read as too long.
+ */
+export const SAID_MOST = 1_048_576;
 
 /** A document a quest's record names: its path from the quest's folder. */
 export interface HyphaDocument {
@@ -69,7 +80,9 @@ export type Hypha =
 	/** The node's own words for why not, on one line. */
 	| { readonly refused: string }
 	/** No node answered, or what answered can't be read. */
-	| { readonly unanswered: string };
+	| { readonly unanswered: string }
+	/** The node is one from before the ask, so it has nothing to say. */
+	| { readonly older: true };
 
 /** Whether `id` is shaped as a quest's id, which is all a node is asked. */
 export function isQuestId(id: string): boolean {
@@ -83,8 +96,12 @@ const DOCUMENT_NAME =
 /** A status or a priority: one lower-case word. */
 const WORD = /^[a-z][a-z-]{0,23}$/u;
 
-function documentsIn(value: unknown): HyphaDocument[] {
-	if (!Array.isArray(value)) return [];
+/** The documents `value` names that can be taken, and how many it has. */
+function documentsIn(value: unknown): {
+	readonly documents: HyphaDocument[];
+	readonly given: number;
+} {
+	if (!Array.isArray(value)) return { documents: [], given: 0 };
 	const documents: HyphaDocument[] = [];
 	for (const one of value.slice(0, DOCUMENTS_MOST)) {
 		if (!isRecord(one)) continue;
@@ -99,7 +116,7 @@ function documentsIn(value: unknown): HyphaDocument[] {
 					: 0,
 		});
 	}
-	return documents;
+	return { documents, given: value.length };
 }
 
 function recordIn(value: unknown, quest: string): HyphaRecord | undefined {
@@ -107,6 +124,11 @@ function recordIn(value: unknown, quest: string): HyphaRecord | undefined {
 	const { title, status, priority, parent, more } = value;
 	const said =
 		typeof title === "string" ? cutWhole(oneLine(title), TITLE_CHARS) : "";
+	const { documents, given } = documentsIn(value.documents);
+	const unnamed =
+		typeof more === "number" && Number.isSafeInteger(more) && more > 0
+			? more
+			: 0;
 	return {
 		id: quest,
 		...(said ? { title: said } : {}),
@@ -115,17 +137,18 @@ function recordIn(value: unknown, quest: string): HyphaRecord | undefined {
 			? { priority }
 			: {}),
 		...(typeof parent === "string" && isQuestId(parent) ? { parent } : {}),
-		documents: documentsIn(value.documents),
-		more:
-			typeof more === "number" && Number.isSafeInteger(more) && more > 0
-				? more
-				: 0,
+		documents,
+		more: unnamed + given - documents.length,
 	};
 }
 
 function textIn(value: unknown): HyphaText | undefined {
 	if (!isRecord(value)) return undefined;
-	if (typeof value.Said === "string") return { said: value.Said };
+	if (typeof value.Said === "string") {
+		return value.Said.length > SAID_MOST
+			? { kept: "Long" }
+			: { said: value.Said };
+	}
 	if ("Kept" in value) {
 		const why = value.Kept;
 		return {
@@ -135,6 +158,14 @@ function textIn(value: unknown): HyphaText | undefined {
 	}
 	return undefined;
 }
+
+/**
+ * How a node from before the ask refuses it: the worker socket's own
+ * sentence for an ask it doesn't know (as `worker-leases.ts` reads it
+ * for Leases), or a request its parser knows no variant for.
+ */
+const FROM_BEFORE =
+	/^(?:not an ask of the worker socket\b|not a request: unknown variant `Hyphae`)/u;
 
 /** What a node's answering `line` says of `quest`. */
 export function hyphaFrom(line: string, quest: string): Hypha {
@@ -148,6 +179,7 @@ export function hyphaFrom(line: string, quest: string): Hypha {
 		return { unanswered: "its node's answer wasn't one it could read" };
 	}
 	if (typeof answer.Err === "string") {
+		if (FROM_BEFORE.test(answer.Err)) return { older: true };
 		const why = cutWhole(oneLine(answer.Err), REFUSAL_CHARS);
 		return { refused: why || "its node refused, saying nothing of why" };
 	}
@@ -162,27 +194,34 @@ export function hyphaFrom(line: string, quest: string): Hypha {
 
 /**
  * Asks the node serving the worker socket `socket` for `quest`'s record,
- * and for the text of its `document` where one is named.
+ * and for the text of its `document` where one is named. A `signal`
+ * that stops ends the wait and rejects as the stop it is.
  */
 export async function askHypha(
 	socket: string | undefined,
 	quest: string,
 	document?: string,
 	patience: number = HYPHA_PATIENCE_MS,
+	signal?: AbortSignal,
 ): Promise<Hypha> {
 	if (socket === undefined) {
 		return { unanswered: "this machine names no node's worker socket" };
 	}
+	// A stop, before the ask or during it, ends the wait as no answer.
 	const heard = await hearAt(
 		socket,
 		{ Hyphae: { quest, ...(document === undefined ? {} : { document }) } },
 		patience,
+		signal,
 	);
+	signal?.throwIfAborted();
 	if (heard.kind === "answered") return hyphaFrom(heard.line, quest);
+	if (heard.kind === "unreached") {
+		return { unanswered: "no node answers at this machine's worker socket" };
+	}
 	return {
-		unanswered:
-			heard.kind === "unreached"
-				? "no node answers at this machine's worker socket"
-				: `its node took the ask and said nothing in ${Math.round(patience / 1000)} seconds`,
+		unanswered: heard.hungUp
+			? "its node took the ask and hung up without answering"
+			: `its node took the ask and said nothing in ${Math.round(patience / 1000)} seconds`,
 	};
 }

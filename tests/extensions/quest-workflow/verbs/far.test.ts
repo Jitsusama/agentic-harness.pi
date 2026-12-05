@@ -4,7 +4,7 @@
  * files hold the id or the machine names no node.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,9 +16,11 @@ import {
 	loadFar,
 	showFar,
 } from "../../../../extensions/quest-workflow/verbs/far.ts";
+import { refuse } from "../../../../lib/core/quest/verbs/shared.ts";
 import type { Hypha, HyphaRecord } from "../../../../lib/mesh/hyphae.ts";
 import { WORKER_SOCKET_VARIABLE } from "../../../../lib/mesh/worker-socket.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
+import { until } from "../../../support/until.ts";
 import { createEnvGuard, refused, succeeded } from "../_helpers.ts";
 
 const QUEST = "QEST-20261122-1OGSE7";
@@ -68,6 +70,9 @@ const record = (over: Partial<HyphaRecord> = {}): HyphaRecord => ({
 	...over,
 });
 
+/** The room's own refusal of an id its files hold nothing by. */
+const NONE = refuse(`No quest with id "${QUEST}".`);
+
 /** A node that answers each ask from `answers`, and what it was asked. */
 function node(answers: (quest: string, document?: string) => Hypha) {
 	const asked: (readonly [string, string | undefined])[] = [];
@@ -100,8 +105,7 @@ describe("showing a quest kept on another machine", () => {
 		const { ask, asked } = keeping();
 
 		const shown = succeeded(
-			(await showFar(here(), { action: "show", id: QUEST }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: QUEST }, NONE, ask),
 		);
 
 		expect(asked).toEqual([[QUEST, "README.md"]]);
@@ -128,24 +132,27 @@ describe("showing a quest kept on another machine", () => {
 		const { ask } = keeping();
 
 		const shown = succeeded(
-			(await showFar(
+			await showFar(
 				here(),
 				{ action: "show", id: QUEST, title: "Summary" },
+				NONE,
 				ask,
-			)) ?? refusedNothing(),
+			),
 		);
 
 		expect(shown.message).toContain("What the velocity cell holds.");
+		expect(shown.message, "it says where the section is kept").toContain(
+			", kept on another machine and read through this room's node:",
+		);
 		expect(shown.message).not.toContain("JOURNEY.md");
 	});
 
 	it("finds a document by its id once its quest was shown", async () => {
 		const { ask, asked } = keeping();
-		await showFar(here(), { action: "show", id: QUEST }, ask);
+		await showFar(here(), { action: "show", id: QUEST }, NONE, ask);
 
 		const shown = succeeded(
-			(await showFar(here(), { action: "show", id: PLAN }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: PLAN }, NONE, ask),
 		);
 
 		expect(asked.at(-1)).toEqual([QUEST, `plans/${PLAN}.md`]);
@@ -174,16 +181,15 @@ describe("showing a quest kept on another machine", () => {
 			}),
 			document: { said: PLAN_TEXT },
 		}));
-		for (const id of quests) await showFar(here(), { action: "show", id }, ask);
+		for (const id of quests)
+			await showFar(here(), { action: "show", id }, NONE, ask);
 		asked.length = 0;
 
 		const oldest = refused(
-			(await showFar(here(), { action: "show", id: plan(0, 0) }, ask)) ??
-				succeededNothing(),
+			await showFar(here(), { action: "show", id: plan(0, 0) }, NONE, ask),
 		);
 		succeeded(
-			(await showFar(here(), { action: "show", id: plan(1, 0) }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: plan(1, 0) }, NONE, ask),
 		);
 
 		expect(oldest.guidance).toContain("show that quest by its id first");
@@ -210,16 +216,14 @@ describe("showing a quest kept on another machine", () => {
 		}));
 		const [first = "", second = "", third = ""] = quests;
 		for (const id of [first, second, first, third]) {
-			await showFar(here(), { action: "show", id }, ask);
+			await showFar(here(), { action: "show", id }, NONE, ask);
 		}
 
 		succeeded(
-			(await showFar(here(), { action: "show", id: plan(0, 0) }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: plan(0, 0) }, NONE, ask),
 		);
 		const oldest = refused(
-			(await showFar(here(), { action: "show", id: plan(1, 0) }, ask)) ??
-				succeededNothing(),
+			await showFar(here(), { action: "show", id: plan(1, 0) }, NONE, ask),
 		);
 
 		expect(oldest.guidance).toContain("show that quest by its id first");
@@ -229,11 +233,12 @@ describe("showing a quest kept on another machine", () => {
 		const { ask, asked } = keeping();
 
 		const answer = refused(
-			(await showFar(
+			await showFar(
 				here(),
 				{ action: "show", id: "RSCH-20261201-ABCDEF" },
+				NONE,
 				ask,
-			)) ?? succeededNothing(),
+			),
 		);
 
 		expect(asked).toEqual([]);
@@ -251,14 +256,18 @@ describe("showing a quest kept on another machine", () => {
 		}));
 
 		const shown = succeeded(
-			(await showFar(here(), { action: "show", id: QUEST }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: QUEST }, NONE, ask),
 		);
-		const after = await showFar(here(), { action: "show", id: PLAN }, ask);
+		const after = await showFar(
+			here(),
+			{ action: "show", id: PLAN },
+			NONE,
+			ask,
+		);
 
 		expect(shown.message).toContain(`- research/${PLAN}.md (10)`);
 		expect(shown.message).not.toContain("show it with id");
-		expect(refused(after ?? succeededNothing()).guidance).toContain(
+		expect(refused(after).guidance).toContain(
 			"show that quest by its id first",
 		);
 	});
@@ -270,8 +279,7 @@ describe("showing a quest kept on another machine", () => {
 		}));
 
 		const shown = succeeded(
-			(await showFar(here(), { action: "show", id: QUEST }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: QUEST }, NONE, ask),
 		);
 
 		expect(shown.message).toContain("3 documents");
@@ -289,11 +297,10 @@ describe("showing a quest kept on another machine", () => {
 			record: record(),
 			document: document === "README.md" ? { said: README } : { kept },
 		}));
-		await showFar(here(), { action: "show", id: QUEST }, ask);
+		await showFar(here(), { action: "show", id: QUEST }, NONE, ask);
 
 		const answer = refused(
-			(await showFar(here(), { action: "show", id: PLAN }, ask)) ??
-				succeededNothing(),
+			await showFar(here(), { action: "show", id: PLAN }, NONE, ask),
 		);
 
 		expect(answer.guidance).toContain(
@@ -306,8 +313,7 @@ describe("showing a quest kept on another machine", () => {
 		const { ask } = node(() => ({ refused: why }));
 
 		const answer = refused(
-			(await showFar(here(), { action: "show", id: QUEST }, ask)) ??
-				succeededNothing(),
+			await showFar(here(), { action: "show", id: QUEST }, NONE, ask),
 		);
 
 		expect(answer.guidance).toBe(
@@ -321,8 +327,7 @@ describe("showing a quest kept on another machine", () => {
 		}));
 
 		const answer = refused(
-			(await showFar(here(), { action: "show", id: QUEST }, ask)) ??
-				succeededNothing(),
+			await showFar(here(), { action: "show", id: QUEST }, NONE, ask),
 		);
 
 		expect(answer.guidance).toBe(
@@ -334,11 +339,12 @@ describe("showing a quest kept on another machine", () => {
 		const { ask } = keeping();
 
 		const answer = refused(
-			(await showFar(
+			await showFar(
 				here(),
 				{ action: "show", id: QUEST, title: "Nowhere" },
+				NONE,
 				ask,
-			)) ?? succeededNothing(),
+			),
 		);
 
 		expect(answer.guidance).toContain("Nowhere");
@@ -355,8 +361,7 @@ describe("showing a quest kept on another machine", () => {
 		}));
 
 		const shown = succeeded(
-			(await showFar(here(), { action: "show", id: QUEST }, ask)) ??
-				refusedNothing(),
+			await showFar(here(), { action: "show", id: QUEST }, NONE, ask),
 		);
 
 		expect(shown.message).toContain("75 documents");
@@ -375,39 +380,57 @@ describe("showing a quest kept on another machine", () => {
 		const answer = await showFar(
 			here(),
 			{ action: "show", ...(id ? { id } : {}) },
+			NONE,
 			ask,
 		);
 
-		expect(answer).toBeUndefined();
+		expect(answer, "the room's own refusal, as it was").toBe(NONE);
 		expect(asked).toEqual([]);
+	});
+
+	it("leaves the room's own refusal where its node is from before the ask", async () => {
+		const { ask } = node(() => ({ older: true }));
+
+		const answer = await showFar(
+			here(),
+			{ action: "show", id: QUEST },
+			NONE,
+			ask,
+		);
+
+		expect(answer).toBe(NONE);
+	});
+
+	it("hands the call's stop to the ask", async () => {
+		const stops: (AbortSignal | undefined)[] = [];
+		const stop = new AbortController();
+
+		await showFar(
+			here(),
+			{ action: "show", id: QUEST },
+			NONE,
+			(_, __, signal) => {
+				stops.push(signal);
+				return Promise.resolve({ older: true });
+			},
+			stop.signal,
+		);
+
+		expect(stops).toEqual([stop.signal]);
 	});
 });
 
-describe("loading a quest kept on another machine", () => {
-	it("refuses, saying where it is kept and that show reads it", async () => {
-		const { ask, asked } = keeping();
+describe("loading a quest this room's files don't hold", () => {
+	it("keeps the room's refusal and says where such a quest is read", () => {
+		const answer = refused(loadFar(NONE, QUEST));
 
-		const answer = refused(
-			(await loadFar(here(), QUEST, ask)) ?? succeededNothing(),
-		);
-
-		expect(asked).toEqual([[QUEST, undefined]]);
 		expect(answer.guidance).toBe(
-			`⊘ ${QUEST} (Keep Every Cell Moving) is kept on another machine and read through this room's node, and this room wasn't given it, so it can't be loaded here. \`quest show\` reads it; working on it here takes a share of it given to this room.`,
+			`⊘ No quest with id "${QUEST}". If another machine keeps it, \`quest show\` reads it through this room's node; working on it here takes a share of it given to this room.`,
 		);
 	});
 
-	it("leaves the caller's own refusal where the node has no word of it", async () => {
-		const { ask } = node(() => ({ refused: "no such quest" }));
-
-		expect(await loadFar(here(), QUEST, ask)).toBeUndefined();
-	});
-
-	it("asks nothing for an id that is no quest's", async () => {
-		const { ask, asked } = keeping();
-
-		expect(await loadFar(here(), PLAN, ask)).toBeUndefined();
-		expect(asked).toEqual([]);
+	it("says nothing more for an id that is no quest's", () => {
+		expect(loadFar(NONE, PLAN)).toBe(NONE);
 	});
 });
 
@@ -441,8 +464,12 @@ describe("the quest tool on a machine with a node to ask", () => {
 		envGuard.leave();
 	});
 
-	/** A room: a node at a worker socket the machine names, and its asks. */
-	async function room() {
+	/**
+	 * A room: a node at a worker socket the machine names, and its asks.
+	 * It answers for the one quest, says nothing at all, or is a node
+	 * from before the ask.
+	 */
+	async function room(node: "answers" | "silent" | "older" = "answers") {
 		const asked: unknown[] = [];
 		const socket = join(root, "worker.sock");
 		const server = createServer((client) => {
@@ -452,19 +479,11 @@ describe("the quest tool on a machine with a node to ask", () => {
 					Hyphae: { quest: string; document?: string };
 				};
 				asked.push(ask);
+				if (node === "silent") return;
 				const said =
-					ask.Hyphae.quest === QUEST
-						? {
-								Ok: {
-									Hypha: {
-										record: { ...record(), kind: "hypha" },
-										...(ask.Hyphae.document === "README.md"
-											? { document: { Said: README } }
-											: {}),
-									},
-								},
-							}
-						: { Err: "this node's index holds no such quest" };
+					node === "older"
+						? { Err: "not an ask of the worker socket: Hyphae" }
+						: answerFor(ask.Hyphae);
 				client.write(`${JSON.stringify(said)}\n`);
 			});
 		});
@@ -475,6 +494,25 @@ describe("the quest tool on a machine with a node to ask", () => {
 		const run = (params: Parameters<typeof handle>[3]) =>
 			handle(state, fakePi(), fakeCtx(), params);
 		return { asked, run, state };
+	}
+
+	/** What the room's node says of a quest, and of a document of it. */
+	function answerFor(ask: { quest: string; document?: string }) {
+		const texts: Record<string, string> = {
+			"README.md": README,
+			[`plans/${PLAN}.md`]: PLAN_TEXT,
+		};
+		const text = ask.document ? texts[ask.document] : undefined;
+		return ask.quest === QUEST
+			? {
+					Ok: {
+						Hypha: {
+							record: { ...record(), kind: "hypha" },
+							...(text === undefined ? {} : { document: { Said: text } }),
+						},
+					},
+				}
+			: { Err: "this node's index holds no such quest" };
 	}
 
 	it("shows a quest its files don't hold by asking the node", async () => {
@@ -498,13 +536,73 @@ describe("the quest tool on a machine with a node to ask", () => {
 		expect(shown.message).toContain("What the velocity cell holds.");
 	});
 
-	it("refuses to load such a quest, and loads nothing", async () => {
-		const { run, state } = await room();
+	it("refuses to load such a quest in its own words, saying where it is read and asking nothing", async () => {
+		const { asked, run, state } = await room();
 
 		const answer = refused(await run({ action: "load", id: QUEST }));
 
-		expect(answer.guidance).toContain("so it can't be loaded here");
+		expect(answer.guidance).toMatch(/^⊘ No quest with id /u);
+		expect(answer.guidance).toContain(
+			"If another machine keeps it, `quest show` reads it through this room's node",
+		);
+		expect(asked).toEqual([]);
 		expect(state.questId).toBeNull();
+	});
+
+	it("shows a document by its id once its quest was shown", async () => {
+		const { asked, run } = await room();
+		succeeded(await run({ action: "show", id: QUEST }));
+
+		const shown = succeeded(await run({ action: "show", id: PLAN }));
+
+		expect(asked.at(-1)).toEqual({
+			Hyphae: { quest: QUEST, document: `plans/${PLAN}.md` },
+		});
+		expect(shown.message).toContain(`${PLAN}: The Order of Work`);
+	});
+
+	it("writes nothing to the room's files", async () => {
+		const { run } = await room();
+
+		succeeded(await run({ action: "show", id: QUEST }));
+		succeeded(await run({ action: "show", id: QUEST, title: "Summary" }));
+		refused(await run({ action: "load", id: QUEST }));
+
+		expect(readdirSync(root, { recursive: true })).toEqual(["worker.sock"]);
+	});
+
+	it("keeps its own words where its node is from before the ask", async () => {
+		const { asked, run } = await room("older");
+
+		const answer = refused(await run({ action: "show", id: QUEST }));
+
+		expect(asked).toHaveLength(1);
+		expect(answer.guidance).toContain(`No quest with id "${QUEST}"`);
+		expect(answer.guidance).not.toContain("node");
+	});
+
+	it("holds no other conversation's quest call while its node is silent, and ends when stopped", async () => {
+		const { asked, state } = await room("silent");
+		const stop = new AbortController();
+		const waiting = handle(
+			state,
+			fakePi(),
+			fakeCtx(),
+			{ action: "show", id: QUEST },
+			stop.signal,
+		);
+		const ended = waiting.then(
+			() => "answered",
+			(error: Error) => error.name,
+		);
+		await until("the node is asked", () => asked.length === 1);
+
+		const other = createQuestState({ questsRoot: join(root, "quests") });
+		const listed = await handle(other, fakePi(), fakeCtx(), { action: "list" });
+		stop.abort();
+
+		expect(typeof listed.ok).toBe("boolean");
+		expect(await ended).toBe("AbortError");
 	});
 
 	it("asks nothing for a quest its own files hold", async () => {
@@ -522,7 +620,7 @@ describe("the quest tool on a machine with a node to ask", () => {
 		expect(asked).toEqual([]);
 	});
 
-	it("keeps its own refusal where the node knows no such quest either", async () => {
+	it("says its node's words where the node knows no such quest either", async () => {
 		const { asked, run } = await room();
 		const other = "QEST-20261101-ZZZZZZ";
 
@@ -536,17 +634,6 @@ describe("the quest tool on a machine with a node to ask", () => {
 		);
 	});
 
-	it("keeps its own refusal to load where the node knows no such quest either", async () => {
-		const { asked, run } = await room();
-		const other = "QEST-20261101-ZZZZZZ";
-
-		const answer = refused(await run({ action: "load", id: other }));
-
-		expect(asked).toEqual([{ Hyphae: { quest: other } }]);
-		expect(answer.guidance).toContain(other);
-		expect(answer.guidance).not.toContain("node");
-	});
-
 	it("asks no node on a machine that names none", async () => {
 		const { asked, run } = await room();
 		vi.stubEnv(WORKER_SOCKET_VARIABLE, "");
@@ -557,17 +644,3 @@ describe("the quest tool on a machine with a node to ask", () => {
 		expect(answer.guidance).toContain(`No quest with id "${QUEST}"`);
 	});
 });
-
-/** A stand-in for an answer that should have been there. */
-function refusedNothing(): never {
-	throw new Error(
-		"expected an answer, and the id was none a node is asked for",
-	);
-}
-
-/** A stand-in for a refusal that should have been there. */
-function succeededNothing(): never {
-	throw new Error(
-		"expected a refusal, and the id was none a node is asked for",
-	);
-}
