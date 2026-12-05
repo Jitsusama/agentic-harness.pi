@@ -281,6 +281,26 @@ describe("a session's leases, said to its node", () => {
 		expect(session.refused).toHaveLength(1);
 	});
 
+	it("spend one try on presences the node takes before it answers the list said again", async () => {
+		const held = await node(answering([NOT_KEPT]));
+		linked(undefined, undefined, undefined, undefined, () => [lease("a.ts")]);
+		link?.present(presence());
+		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
+			await until(
+				`the ${nth - 1}. answer`,
+				() => lists(held).length === nth - 1,
+			);
+			await quietFor(LEASES_SPACED_MS, 1);
+			// Both are written before the node answers either.
+			link?.present(presence());
+			link?.present(presence());
+		}
+		await until("the last try", () => lists(held).length === 4);
+		await quietFor(LEASES_SPACED_MS, 2);
+
+		expect(lists(held)).toHaveLength(SAID_AGAIN_MOST + 1);
+	});
+
 	it("count afresh for a list that changed since the node refused one", async () => {
 		const held = await node(answering([NOT_KEPT]));
 		let holds = [lease("a.ts")];
@@ -331,7 +351,11 @@ describe("a session's leases, said to its node", () => {
 		link?.present(presence());
 		await until("and said again there", () => lists(held).length === 6);
 
-		expect(held.connections).toHaveLength(2);
+		// The node's other connections, the watch's among them, hear none.
+		const saidOnEach = held.connections
+			.map((on) => on.said.filter(isLeases).length)
+			.filter((said) => said > 0);
+		expect(saidOnEach).toEqual([SAID_AGAIN_MOST + 1, 2]);
 	});
 
 	it("are not said before the session knows what it holds", async () => {
