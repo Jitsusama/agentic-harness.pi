@@ -109,11 +109,32 @@ interface HeredocNaming {
 	readonly asWritten: boolean;
 }
 
-/** The heredoc `text` names at `at`, where it names one. */
+/**
+ * Where main named a heredoc: its name whole in one pair of quotes
+ * or in none, and no further.
+ */
+const HEREDOC_AS_MAIN = /<<(-?)[ \t]*(['"]?)([^\s'"<>;&|()]+)\2/y;
+
+/**
+ * The heredoc `text` names at `at`, where it names one; `asMain`, the
+ * one main took it to name, whose body it read once, as written.
+ */
 export function heredocNamed(
 	text: string,
 	at: number,
+	asMain = false,
 ): HeredocNaming | undefined {
+	if (asMain) {
+		HEREDOC_AS_MAIN.lastIndex = at;
+		const found = HEREDOC_AS_MAIN.exec(text);
+		if (found === null) return undefined;
+		return {
+			length: found[0].length,
+			name: found[3] ?? "",
+			stripTabs: found[1] === "-",
+			asWritten: true,
+		};
+	}
 	HEREDOC.lastIndex = at;
 	const found = HEREDOC.exec(text);
 	if (found === null) return undefined;
@@ -143,6 +164,8 @@ interface Reading {
 	readonly quotes: boolean;
 	/** Whether a quote alone kept one from ending sooner, however deep. */
 	torn: boolean;
+	/** Whether it reads as main did ({@link shellAsMain}). */
+	readonly asMain?: boolean;
 }
 
 /**
@@ -164,6 +187,22 @@ export function shellReadings(
 	if (!first.torn) return [found];
 	const second: Reading = { quotes: false, torn: false };
 	return [found, shellCommands(script, 0, budget, second)];
+}
+
+/**
+ * The simple commands of `script` as main read it, before the gate
+ * read a file with its words: a `${` ended at the first `}` and
+ * nothing inside it was run, a `trap`'s word was no script, a
+ * heredoc was named by one pair of quotes at most, and its body was
+ * read once. What the gate found then is found by this, so that no
+ * reading since takes its place.
+ */
+export function shellAsMain(
+	script: string,
+	budget?: ReadBudget,
+): ShellCommand[] {
+	const reading: Reading = { quotes: false, torn: false, asMain: true };
+	return shellCommands(script, 0, budget, reading);
 }
 
 /** Every simple command one `reading` of `script` finds, in order. */
@@ -240,7 +279,7 @@ function scriptsWithin(
 			);
 		}
 		// `trap 'script' EXIT` runs its first word when the signal comes.
-		if (name === "trap") {
+		if (name === "trap" && !reading.asMain) {
 			const code = words.slice(at + 1).find((w) => w.text !== "--");
 			if (code && !code.text.startsWith("-")) read(code.text);
 		}
@@ -434,6 +473,12 @@ class Reader {
 
 	private parameter(): void {
 		const reading = this.reading;
+		if (reading.asMain) {
+			const close = this.script.indexOf("}", this.at);
+			const stop = close < 0 ? this.script.length - 1 : close;
+			this.add(this.script.slice(this.at, stop + 1), stop + 1 - this.at);
+			return;
+		}
 		const end = parameterEnd(this.script, this.at, reading.quotes);
 		// What a default or a pattern runs is run: `${X:-$(...)}`.
 		this.substitutions(this.script.slice(this.at + 2, end));
@@ -496,7 +541,7 @@ class Reader {
 	/** `<<WORD`, `<<-WORD` or `<<'WORD'`: its body starts at the next line. */
 	private heredoc(): void {
 		this.endWord();
-		const named = heredocNamed(this.script, this.at);
+		const named = heredocNamed(this.script, this.at, this.reading.asMain);
 		if (!named) {
 			this.at += 2;
 			return;

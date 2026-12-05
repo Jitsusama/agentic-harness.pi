@@ -49,10 +49,16 @@ import {
 	SHELLS,
 	Spellings,
 	type Steps,
+	stepsAsMain,
 	stepsOf,
 } from "./cloud-script-steps.ts";
 import { handed } from "./cloud-script-words.ts";
-import { programName, spend, withinBudget } from "./cloud-shell.ts";
+import {
+	programName,
+	type ReadBudget,
+	spend,
+	withinBudget,
+} from "./cloud-shell.ts";
 import {
 	type CloudJudgement,
 	judgeProductionCloud,
@@ -420,6 +426,30 @@ function readsAsShell(run: ScriptRun, text: string): boolean {
 }
 
 /**
+ * What `reads` makes of a text, kept, and paid for from `sum` each
+ * time it is asked for as it was the first: main read a file again,
+ * and paid again, for each path it came to it by, so what is followed
+ * for nothing is no more than main paid to follow.
+ */
+function paidEach<Read>(
+	sum: ReadBudget,
+	reads: (text: string) => Read,
+): (text: string) => Read {
+	const known = new Map<string, { read: Read; cost: number }>();
+	return (text) => {
+		const held = known.get(text);
+		if (held !== undefined) {
+			spend(sum, held.cost);
+			return held.read;
+		}
+		const before = sum.left;
+		const read = reads(text);
+		known.set(text, { read, cost: before - sum.left });
+		return read;
+	};
+}
+
+/**
  * What a command does to production, the script files it runs
  * included: the gate's judgement of the command and of each shell
  * script it runs, every one a text of its own with the projects any
@@ -430,8 +460,12 @@ function readsAsShell(run: ScriptRun, text: string): boolean {
  * what the readings with words spend of the budget, `reading`
  * characters, takes nothing from it; what is found in a program's
  * file then stands, and one nothing was found in is judged again
- * beside the projects named since. Placing what a text runs in the
- * folders it is run from is paid for from a like sum of its own. A
+ * beside the projects named since. What a text runs as it stands
+ * is read as main read it from a sum as large again, and as the
+ * readings since have it from another, each spent again every time
+ * the text is followed ({@link paidEach}). Placing what a text runs
+ * in the folders it is run from is paid for from a like sum of its
+ * own. A
  * shell script is then judged as its words make it. As it
  * stands counts where a filled reading hides a grave call of it
  * ({@link hides}), or there is none; and where a run's words weren't
@@ -488,10 +522,33 @@ export function judgeWithScripts(
 	// with its words: what those readings spend takes nothing from it.
 	// The command's own steps are read as the command is, unpaid.
 	const typed = stepsOf(command);
+	// Main's reading of each text is paid for from a sum of its own,
+	// as much as main had: what the readings main didn't make spend,
+	// or are too spent to find, takes no file from what main found.
+	const asMain = { left: reading };
+	const mainSteps = paidEach(asMain, (text) => stepsAsMain(text, asMain));
+	// The other readings' steps are followed from a like sum.
+	const aside = { left: reading };
+	const besideSteps = paidEach(aside, (text) => {
+		const before = budget.left;
+		const known = steps(text);
+		spend(aside, before - budget.left);
+		return known;
+	});
 	const spellings = new Spellings();
-	const firstRuns = placedAtFirst(typed, spellings.start, spellings);
+	const firstRuns = placedAtFirst(
+		stepsAsMain(command),
+		typed,
+		spellings.start,
+		spellings,
+	);
 	const first = scriptsStanding(firstRuns, read, (text, from) =>
-		placedAtFirst(steps(text), from, spellings),
+		placedAtFirst(
+			mainSteps(text),
+			withinBudget(() => besideSteps(text)) ?? [],
+			from,
+			spellings,
+		),
 	);
 	const besideFirst = namedProjects(
 		[command, ...Array.from(first.shell.values(), ({ text }) => text)].join(
