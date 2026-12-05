@@ -2,8 +2,10 @@
  * A quest's record: what in a quest folder is kept, backed up and
  * protected, and what is not.
  *
- * The record is the README, the Journey beside it (`JOURNEY.md`), the
- * harness's bookkeeping beside that (`harness.log`), the documents (an
+ * The record is the README, the Journey (a file for each day and
+ * machine in `attachments/journey/`, with the `JOURNEY.md` beside the
+ * README that held it before), the harness's bookkeeping
+ * (`harness.log`), the documents (an
  * ID-named markdown file directly in a kind folder), and one shared
  * `attachments/` folder that any document may cite. Everything else a
  * quest makes (clones, raw data, labs, runs, builds) belongs in its
@@ -49,8 +51,26 @@ export const SHARED_NOTES_ATTACHMENT =
 export const SHARED_RUNS_ATTACHMENT =
 	/^attachments\/runs-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
 
-/** The file a quest's Journey lives in, beside its README. */
+/** The file a quest's Journey lived in whole, beside its README. */
 export const JOURNEY_FILE_NAME = "JOURNEY.md";
+
+/** The folder, under the attachments, a quest's Journey is written in. */
+export const JOURNEY_FOLDER_NAME = "journey";
+
+/**
+ * The file, under the attachments, a quest's Journey lived in first. It
+ * is read as Journey for good, so it is one to the record's rules too.
+ */
+export const FORMER_JOURNEY_FILE_NAME = "journey.md";
+
+/**
+ * One machine's Journey entries of one day, by its name in the Journey's
+ * folder: `2026-12-04-from-optimus.md`. Each machine writes only its
+ * own, so two machines writing one quest never write one file
+ * (`lib/internal/quest/documents/journey.ts`).
+ */
+export const JOURNEY_DAY_FILE_NAME =
+	/^(\d{4}-\d{2}-\d{2})-from-([A-Za-z0-9.][A-Za-z0-9.-]*)\.md$/;
 
 /** The harness's bookkeeping for a quest, beside its README. */
 export const HARNESS_LOG_FILE_NAME = "harness.log";
@@ -60,7 +80,8 @@ export const HARNESS_LOG_FILE_NAME = "harness.log";
  *
  * - `quest`: the quest folder itself.
  * - `readme`: its README.
- * - `journey`: its Journey, beside the README.
+ * - `journey`: its Journey: the file beside the README, or a machine's
+ *   file of one day in the Journey's folder under the attachments.
  * - `log`: its harness log, beside the README.
  * - `document`: an ID-named markdown file directly in a kind folder.
  * - `folder`: a kind folder or the attachments folder itself.
@@ -120,7 +141,19 @@ function placeOf(segments: string[]): RecordPlace {
 	const [top, name, ...deeper] = segments;
 	if (top === undefined) return "quest";
 	if (top === ATTACHMENTS_FOLDER) {
-		return name === undefined ? "folder" : "attachment";
+		if (name === undefined) return "folder";
+		const [file, ...below] = deeper;
+		// The Journey's folder is the record's as the kind folders are, and
+		// its former file is Journey still.
+		if (file === undefined && name === JOURNEY_FOLDER_NAME) return "folder";
+		if (file === undefined && name === FORMER_JOURNEY_FILE_NAME)
+			return "journey";
+		const dayFile =
+			name === JOURNEY_FOLDER_NAME &&
+			file !== undefined &&
+			below.length === 0 &&
+			JOURNEY_DAY_FILE_NAME.test(file);
+		return dayFile ? "journey" : "attachment";
 	}
 	if (top === "README.md" && name === undefined) return "readme";
 	if (top === JOURNEY_FILE_NAME && name === undefined) return "journey";

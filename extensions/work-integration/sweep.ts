@@ -790,6 +790,7 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		return { skipped: outcome.skipped, ...waited };
 	}
 	return {
+		// Each says why, from where it was taken (sweep-why.ts).
 		taken: outcome.taken,
 		refused: outcome.refused,
 		kept: outcome.kept.length,

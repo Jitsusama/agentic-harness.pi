@@ -8,7 +8,6 @@
  */
 
 import {
-	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -33,7 +32,7 @@ import {
 import { settle } from "../../../lib/internal/quest/support/discovery-tree.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
 import { installTestHost } from "../../../support/session-host.ts";
-import { createEnvGuard, fakeCtx } from "../_helpers.ts";
+import { createEnvGuard, fakeCtx, journeyOf } from "../_helpers.ts";
 
 // Reads on the thread are counted, to show the walk isn't one.
 vi.mock("node:fs", async (importOriginal) => {
@@ -378,12 +377,3 @@ it("runs one message's calls in the order they were made, though the first waits
 	);
 	expect(journeyOf(dirname(alpha.readme))).not.toContain("Landed.");
 });
-
-/** Everything a quest's folder says of its journey: README and JOURNEY.md. */
-function journeyOf(dir: string): string {
-	return ["README.md", "JOURNEY.md"]
-		.map((name) => join(dir, name))
-		.filter((file) => existsSync(file))
-		.map((file) => readFileSync(file, "utf8"))
-		.join("\n");
-}

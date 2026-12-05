@@ -1,12 +1,17 @@
 /**
  * Keeps a README's Journey section down to its pointer. Every Journey
- * entry is written through here (`append-journey.ts`), which first
- * moves anything still in the README's section to the head of the
- * file, so the new entry lands above it: a scaffold's first entry, or
- * one a session still running older code appended. A quest is swept
- * once more as it is created. The one-shot migration moved every
- * README's whole Journey through the same planner. A Journey file left
- * at its former place, `attachments/journey.md`, is folded in here too.
+ * entry is written through here (`append-journey.ts`), into this
+ * machine's file for the day (`journey.ts`), which first moves anything
+ * still in the README's section to the head of that file, so the new
+ * entry lands above it: a scaffold's first entry, or one a session
+ * still running older code appended. A quest is swept once more as it
+ * is created. The one-shot migration moved every README's whole Journey
+ * through the same planner.
+ *
+ * Only this machine's file is written. `JOURNEY.md` and a Journey left
+ * at its former place, `attachments/journey.md`, are read with it and
+ * never written: another machine may write them still, and a README
+ * whose section holds only its pointer is left as it is, byte for byte.
  *
  * The section once also carried a comment line naming the attachments
  * only the Journey cited, because the backup counted only what the
@@ -22,22 +27,16 @@
  * but the README defines elsewhere is copied into the file.
  */
 
-import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	rmdirSync,
-	rmSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { thisMachine } from "../../machine/machine.ts";
+import { nowYmd } from "../dates.ts";
 import { atomicWriteFile, withQuestLock } from "../io.ts";
 import {
-	formerJourneyFilePath,
 	isJourneyPointer,
 	JOURNEY_POINTER,
 	journeyBody,
-	journeyFilePath,
-	mergeJourneyBodies,
+	journeyDayFilePath,
 	readmeJourneySection,
 	renderJourneyFile,
 } from "./journey.ts";
@@ -67,6 +66,12 @@ export interface SweepInput {
 	journey?: string;
 	/** New entries to put at the very head of the Journey. */
 	prepend?: readonly string[];
+	/**
+	 * Give a section holding an earlier pointer the one given now, where
+	 * it otherwise keeps what it holds: for a README about to be written
+	 * anyway.
+	 */
+	renewPointer?: boolean;
 }
 
 /**
@@ -118,10 +123,15 @@ export function planJourneySweep(
 	const journey = renderJourneyFile(body);
 
 	const tail = lines.slice(section.end);
+	// A pointer the section already holds is kept as written, so a README
+	// swept before is not written again for its wording alone.
+	const held = section.lines.find((l) => isJourneyPointer(l))?.trim();
+	const pointer =
+		held === undefined || input.renewPointer === true ? JOURNEY_POINTER : held;
 	const replaced = [
 		...lines.slice(0, section.start + 1),
 		"",
-		JOURNEY_POINTER,
+		pointer,
 		...(kept.length > 0 ? ["", ...kept] : []),
 		...(tail.length > 0 ? ["", ...tail] : [""]),
 	];
@@ -136,16 +146,23 @@ export function planJourneySweep(
 	};
 }
 
+/** Whose file a sweep writes, and for which day. */
+export interface SweepInto {
+	/** This machine's name; the node's record of it, else its hostname. */
+	readonly machine?: string;
+	readonly now?: () => Date;
+}
+
 /**
- * Sweep a quest's README Journey into its file, putting `prepend` at
- * its head, the caller holding the quest's lock. A Journey file still
- * at its former place is merged in by date, and removed once the file
- * beside the README is written. Returns how
- * many README lines moved, or undefined when the quest has no README.
+ * Sweep a quest's README Journey into this machine's file for the day,
+ * putting `prepend` at its head, the caller holding the quest's lock.
+ * Returns how many README lines moved, or undefined when the quest has
+ * no README.
  */
 export function sweepJourneyUnlocked(
 	questDir: string,
 	prepend: readonly string[] = [],
+	into: SweepInto = {},
 ): number | undefined {
 	const readmePath = join(questDir, "README.md");
 	let readme: string;
@@ -155,50 +172,62 @@ export function sweepJourneyUnlocked(
 		// No README, no quest: nothing to sweep, and the caller says so.
 		return undefined;
 	}
-	const filePath = journeyFilePath(questDir);
-	const formerPath = formerJourneyFilePath(questDir);
+	const today = nowYmd(into.now);
+	const filePath = journeyDayFilePath(
+		questDir,
+		into.machine ?? thisMachine(),
+		today,
+	);
 	const current = textAt(filePath);
-	const former = textAt(formerPath);
-	// A session still on older code writes the former file, so either
-	// may hold the newest entries: the two are merged by date.
-	const journey =
-		former === undefined
-			? current
-			: renderJourneyFile(
-					mergeJourneyBodies(
-						current === undefined ? [] : journeyBody(current),
-						journeyBody(former),
-					),
-				);
-	const plan = planJourneySweep(readme, { journey, prepend });
-	const next = plan?.journey ?? journey;
-	// Written before anything is removed, so a crash between the two
+	const plan = planJourneySweep(readme, {
+		journey: current,
+		prepend,
+		// The day's first entry has the README written for its date, so
+		// the pointer naming the folder, which the backup needs, goes in
+		// with it.
+		renewPointer: prepend.length > 0 && datedBefore(readme, today),
+	});
+	if (!plan) return 0;
+	// A README with nothing to move and nothing to add has no file made
+	// for it: the section gains its pointer, and the day's file waits for
+	// an entry.
+	const writes = prepend.length > 0 || plan.moved > 0 || current !== undefined;
+	// The file is written before the README, so a crash between the two
 	// leaves entries twice rather than losing them.
-	if (next !== undefined && next !== current) {
+	if (writes && plan.journey !== current) {
 		mkdirSync(dirname(filePath), { recursive: true });
-		atomicWriteFile(filePath, next);
+		atomicWriteFile(filePath, plan.journey);
 	}
-	if (plan && plan.readme !== readme) atomicWriteFile(readmePath, plan.readme);
-	if (former !== undefined) {
-		rmSync(formerPath, { force: true });
-		try {
-			rmdirSync(dirname(formerPath));
-		} catch {
-			// attachments/ still holds other files, which is the common
-			// case: only an emptied folder goes with the old Journey.
-		}
-	}
-	return plan?.moved ?? 0;
+	if (plan.readme !== readme) atomicWriteFile(readmePath, plan.readme);
+	return plan.moved;
+}
+
+/**
+ * Whether a README's `updated` says a day before `day`, so an entry of
+ * `day` has it written. One with no such date is no quest's, and is
+ * written for nothing.
+ */
+function datedBefore(readme: string, day: string): boolean {
+	const front = /^---\n([\s\S]*?)\n---\n/.exec(readme)?.[1] ?? "";
+	const updated = /^updated:\s*["']?(\d{4}-\d{2}-\d{2})["']?\s*$/m.exec(
+		front,
+	)?.[1];
+	return updated !== undefined && updated < day;
 }
 
 function textAt(path: string): string | undefined {
 	return existsSync(path) ? readFileSync(path, "utf8") : undefined;
 }
 
-/** Sweep a quest's README Journey into its file, under its lock. */
-export function sweepJourney(questDir: string): number | undefined {
+/** Sweep a quest's README Journey into this machine's file, under its lock. */
+export function sweepJourney(
+	questDir: string,
+	into: SweepInto = {},
+): number | undefined {
 	if (!existsSync(join(questDir, "README.md"))) return undefined;
-	return withQuestLock(questDir, () => sweepJourneyUnlocked(questDir));
+	return withQuestLock(questDir, () =>
+		sweepJourneyUnlocked(questDir, [], into),
+	);
 }
 
 function labelOf(line: string): string {

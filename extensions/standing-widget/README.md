@@ -70,6 +70,26 @@ left Landed naming the change before.
   told once which change and when, read by its next request, or by
   its next run where the run ended there. A ticked plan item, which
   lands too, is never told.
+- A Now line the session's own work has passed says so on the strip,
+  before its words: "31 turns ago: ...". Work has passed it once
+  thirty turns have ended since it was said and those turns worked
+  twenty minutes between them: both, since a burst of quick turns on
+  one task leaves the line true, and so does time the session sat. A
+  turn's work runs from the later of the turn before it and the start
+  of its run, five minutes at most, so a wait between runs adds none.
+  The session is told once, in the run under way, or beside its next
+  run where the thirtieth turn ended one: if the line still holds, say
+  it again so its time moves, and if not, say what it does now. Saying
+  the Now line clears the count. Said again in the same words after a
+  telling, the next telling takes twice the work, up to eight times,
+  so a session long on one task is asked less and less. A session with
+  no Now line, or one that cleared it, is counted nothing: it claims
+  nothing for work to pass, and the note behind a person's line
+  already asks such a session for its standing. The count lives with
+  the running session and starts again when it does or when it moves
+  in its tree, since a log that rolled over keeps too few answers to
+  count from. The note goes to a session with no terminal too, as the
+  Landed note does: its standing is kept for whoever opens it next.
 - A fleet's subagent is never given the tool, since nobody watches its
   screen and its standing is its parent's to say; it is told neither
   note.
@@ -97,6 +117,17 @@ never used (a prompt, a follow-up, launcher words), and a revert once
 sessions hold `standing-owed` entries costs each of them one rewrite
 of its provider cache from its first noted line: to switch the note
 off, stop recording and leave the placing.
+
+Whether what a session does has changed is not read: the count says
+only that work went by, so a session thirty turns into the one task
+is told too, and says its line again. On 4 December the window Joel
+asked "where are we at?" for the twenty-eighth time had set its strip
+seventeen minutes before (85PKB2's read of its log), so a strip that
+is current still doesn't always answer him; what he was looking for
+there is not known. A turn that failed or was stopped counts as one of
+work, and a note queued at the thirtieth turn can be read just after
+the session said a new line, which is why it ends "nothing to do if
+you have said it since". No real session has drawn the mark yet.
 
 A run that ends on questions to the person when evidence at hand
 decides them (Joel, 4 December, 14:07: "i need for you to figure this

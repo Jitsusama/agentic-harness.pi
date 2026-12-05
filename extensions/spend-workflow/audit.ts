@@ -50,7 +50,7 @@ const within = (period: Period) =>
 	`timestamp >= '${period.from}' AND timestamp < '${period.to}'`;
 
 /** Which kind of quest file a read's path names. */
-const QUEST_FILE_KIND = `CASE WHEN path GLOB '*/plans/*' OR path GLOB '*/research/*' OR path GLOB '*/briefs/*' OR path GLOB '*/reports/*' THEN 'documents' WHEN path GLOB '*/README.md' THEN 'READMEs' WHEN path GLOB '*/JOURNEY.md' OR path GLOB '*/attachments/journey.md' THEN 'Journeys' WHEN path GLOB '*/attachments/*' THEN 'attachments' ELSE 'other quest files' END`;
+const QUEST_FILE_KIND = `CASE WHEN path GLOB '*/plans/*' OR path GLOB '*/research/*' OR path GLOB '*/briefs/*' OR path GLOB '*/reports/*' THEN 'documents' WHEN path GLOB '*/README.md' THEN 'READMEs' WHEN path GLOB '*/JOURNEY.md' OR path GLOB '*/attachments/journey.md' OR path GLOB '*/attachments/journey/*' THEN 'Journeys' WHEN path GLOB '*/attachments/*' THEN 'attachments' ELSE 'other quest files' END`;
 
 /** The queries the audit asks the ledger, each for one period. */
 export const AUDIT_QUERIES = {
