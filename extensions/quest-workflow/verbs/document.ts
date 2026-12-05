@@ -139,8 +139,35 @@ export function read(state: QuestState, params: QuestToolParams): QuestResult {
 	} catch (err) {
 		return refuse(`Cannot read ${shown}: ${reasonOf(err)}`);
 	}
+	return readText(
+		{ name: target.documentId ?? target.questId, where: shown, text },
+		params,
+	);
+}
+
+/** A document's text in hand: what it goes by, and where it was read. */
+export interface DocumentText {
+	readonly name: string;
+	/** Where it is kept, as the outline says beside its size. */
+	readonly where: string;
+	readonly text: string;
+	/** Read and never written here, so its outline names no verb that writes. */
+	readonly readOnly?: boolean;
+}
+
+/** How an outline says to read further into its document. */
+const READ_FURTHER =
+	"Read one section with `title`, or one item and its notes with `query` (its number or its first words); `query` with words no item reads lists the lines holding them.";
+
+/**
+ * What {@link read} says of a document's text, wherever it was read
+ * from: a file here, or a node's answer for a quest kept elsewhere.
+ */
+export function readText(
+	{ name, where: shown, text, readOnly }: DocumentText,
+	params: QuestToolParams,
+): QuestResult {
 	const { head, body } = splitAtBody(text);
-	const name = target.documentId ?? target.questId;
 	const heading = params.title?.trim();
 	const item = params.query?.trim();
 	if (heading || item) {
@@ -157,9 +184,11 @@ export function read(state: QuestState, params: QuestToolParams): QuestResult {
 			const lines = held.map((one) => ({ ...one, line: one.line + above }));
 			return ok(foundLines(name, item, lines), { document: name, lines });
 		}
+		// One read and never written here says where it is kept.
+		const kept = readOnly ? `, ${shown}` : "";
 		const lines = heading
-			? [`${name}, section ${found.found}:`, ""]
-			: [`${name}, item:`, "", found.found];
+			? [`${name}, section ${found.found}${kept}:`, ""]
+			: [`${name}, item${kept}:`, "", found.found];
 		if (found.text) lines.push(found.text);
 		else if (heading) lines.push("(nothing under it)");
 		return ok(lines.join("\n"), {
@@ -204,7 +233,9 @@ export function read(state: QuestState, params: QuestToolParams): QuestResult {
 	}
 	lines.push(
 		"",
-		"Read one section with `title`, or one item and its notes with `query` (its number or its first words); `query` with words no item reads lists the lines holding them. `tick` and `section` change them.",
+		readOnly
+			? READ_FURTHER
+			: `${READ_FURTHER} \`tick\` and \`section\` change them.`,
 	);
 	return ok(lines.join("\n"), {
 		document: name,
