@@ -622,6 +622,76 @@ describe("a peer's addresses", () => {
 		]);
 	});
 
+	it("put its own first and its quest's next, once it signs as itself and still answers to its quest", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["7M6JKG"]),
+			),
+		).toEqual(["24B025FE", "7M6JKG", "AF7P9P"]);
+	});
+
+	// With no quest loaded it signs with an older quest's address, and a
+	// node may refuse that one as it may any other.
+	it("put its own first and an older quest's next, once it no longer signs with that one for want of a loaded quest", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["AF7P9P"]),
+			),
+		).toEqual(["24B025FE", "AF7P9P"]);
+	});
+
+	it("sign with the loaded quest's address still, though an older one's is signed with no longer", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["AF7P9P"]),
+			),
+		).toEqual(["7M6JKG", "AF7P9P", "24B025FE"]);
+	});
+
+	it("leave the quest's address out when it was left to another peer, though it signed as itself", () => {
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(session, records(), [], new Set(), true, new Set(["7M6JKG"])),
+		).toEqual(["24B025FE"]);
+	});
+
+	it("are its own alone with no quest loaded, though it signed as itself", () => {
+		expect(
+			addressesOf(
+				session,
+				records(),
+				[],
+				new Set(),
+				false,
+				new Set(["7M6JKG"]),
+			),
+		).toEqual(["24B025FE"]);
+	});
+
 	it("hold its own address once, though its last presence already ends with it", () => {
 		quest("QEST-20261021-AF7P9P", `- ${session}`);
 
