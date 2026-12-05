@@ -671,12 +671,12 @@ function judgedThrough(
 	for (const [path, { text }] of first.shell) {
 		const paid = mainsAsBash.left;
 		const led = first.asBash.has(path);
-		// One only main's reading as bash led to, from that reading's sum.
+		// Main's one sum spent, main stopped before any reading as bash:
+		// none is made of such a text here, and one made of the text it
+		// ran out in is paid back. A led file pays that reading's sum.
+		if (!led && mainsLeft() < 0) mainsAsBash.left = -1;
 		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
 		if (mainsOwn) mainsFound.set(text, mainsOwn);
-		// Main's one sum spent in it, main stopped before any reading as
-		// bash: those pay nothing for it here, or a file only one of them
-		// led to would find their sum spent on readings main never made.
 		if (!led && mainsLeft() < 0) mainsAsBash.left = paid;
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
 		if (mainsLeft() < 0) spentIn.add(text);
