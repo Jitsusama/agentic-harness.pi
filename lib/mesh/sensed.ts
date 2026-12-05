@@ -5,9 +5,9 @@
  * node keeps one record a want: whether it took the want or refused it
  * and why, and the latest state of each unit it was told of. The cell
  * reads its records through mycelium's own command, `mycelium sensed`,
- * which answers only for the session that asks and goes through the
- * worker socket on a cloud room, so the wire between them stays the
- * node's to change (J181AW, 4 December).
+ * which answers only for a cell the asking process holds and goes
+ * through the worker socket on a cloud room, so the wire between them
+ * stays the node's to change (J181AW, 4 December).
  *
  * What a receptor reads came from outside the machine, and a check's
  * name is a stranger's text. So a record is read here to the grammar's
@@ -16,9 +16,17 @@
  * unit outside them is dropped rather than shown, and what is shown is
  * framed as outside data and never as an instruction (HBZALA's ruling
  * R6). A title, a body, an author or a comment never crosses: for those
- * a cell makes one read itself once it is told.
+ * a cell makes one read itself once it is told. The node's reason for a
+ * refusal and mycelium's own complaint are words, which may quote what
+ * was read, so each is kept to plain letters and one short line.
+ *
+ * What is shown is also kept to a size the cell names: a stranger who
+ * names many checks, or a sense of a whole repository, would otherwise
+ * set how much a turn reads. The newest units go first, and what is
+ * left out is said.
  */
 
+import { count } from "../ui/count.ts";
 import { cutWhole, oneLine } from "./one-line.ts";
 import {
 	isSenseId,
@@ -47,6 +55,18 @@ const WHY_CHARS = 200;
 /** The most characters of mycelium's own words a failed read says. */
 const SAID_CHARS = 300;
 
+/** The most characters a read shows of what the tray holds. */
+export const READ_CHARS = 12_000;
+
+/** The most characters a wait's word shows, within what a job's result keeps. */
+export const WAIT_CHARS = 3_000;
+
+/** The most characters one unit's line is shown to. */
+const LINE_CHARS = 600;
+
+/** The most of its answer that is read of mycelium, as node's execFile keeps. */
+const ANSWER_BYTES = 1024 * 1024;
+
 /** The longest a wait may be asked for, in seconds, as mycelium allows. */
 export const WAIT_MOST_SECONDS = 3600;
 
@@ -61,6 +81,15 @@ const NO_SUCH_WORD = 64;
 
 /** mycelium's exit where no node, or one older than the tray, answers. */
 const NO_TRAY = 69;
+
+/** mycelium's exit where the asking process holds no such cell. */
+const NOT_THE_ASKERS = 77;
+
+/** Words kept to plain letters, on one line: no markup, quotes or brackets. */
+function plainWords(text: string, most: number): string {
+	const plain = oneLine(text.replace(/[^A-Za-z0-9 .,:;'()/_=+@#-]/gu, " "));
+	return cutWhole(plain, most);
+}
 
 /** An RFC 3339 time in UTC, as the node stamps what it tells. */
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
@@ -146,8 +175,8 @@ export function sensedFrom(line: string): Sensed | undefined {
 		...(typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0
 			? { seq }
 			: {}),
-		...(typeof why === "string" && oneLine(why) !== ""
-			? { why: cutWhole(oneLine(why), WHY_CHARS) }
+		...(typeof why === "string" && plainWords(why, WHY_CHARS) !== ""
+			? { why: plainWords(why, WHY_CHARS) }
 			: {}),
 		told: (Array.isArray(told) ? told : [])
 			.slice(0, TOLD_MOST)
@@ -163,10 +192,29 @@ export function sensedIn(stdout: string): Sensed[] {
 	});
 }
 
-/** The highest `seq` among records, or nothing when none carries one. */
-export function lastSeq(records: readonly Sensed[]): number | undefined {
-	const seqs = records.flatMap((one) => one.seq ?? []);
-	return seqs.length > 0 ? Math.max(...seqs) : undefined;
+/**
+ * The highest record number any line of a command's output carries,
+ * readable here as a record or not: a line from a newer node, passed
+ * over, is still past once read, or a wait would return for it again
+ * and again.
+ */
+export function lastSeqIn(stdout: string): number | undefined {
+	let last: number | undefined;
+	for (const line of stdout.split("\n")) {
+		let value: unknown;
+		try {
+			value = JSON.parse(line);
+		} catch {
+			continue;
+		}
+		if (typeof value !== "object" || value === null) continue;
+		const { seq } = value as Record<string, unknown>;
+		if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) {
+			continue;
+		}
+		last = Math.max(last ?? 0, seq);
+	}
+	return last;
 }
 
 /** One unit's line: when it was read, what changed, and what it holds. */
@@ -176,7 +224,10 @@ function toldLine(told: Told): string {
 	const fields = Object.entries(told.fields)
 		.map(([name, values]) => `${name}=${values.join(",")}`)
 		.join(" ");
-	return `  ${told.unit} at ${told.at}, changed ${changed}${fields ? `: ${fields}` : ""}`;
+	return cutWhole(
+		`  ${told.unit} at ${told.at}, changed ${changed}${fields ? `: ${fields}` : ""}`,
+		LINE_CHARS,
+	);
 }
 
 /** How one want stands, by its record. */
@@ -191,28 +242,63 @@ function standing(record: Sensed | undefined): string {
 
 /**
  * What a cell is shown of its senses and the tray's records of them,
- * framed as outside data. A record of a want the cell no longer holds
- * is left out.
+ * framed as outside data, in about `most` characters: every sense and
+ * how it stands, then the units each was told of, the newest first,
+ * while they fit. A record of a want the cell no longer holds is left
+ * out.
  */
 export function sensedText(
 	senses: readonly Sense[],
 	records: readonly Sensed[],
+	most: number,
 ): string {
 	if (senses.length === 0) {
 		return "This cell wants word of nothing from outside. Say what it wants with action want.";
 	}
-	const lines = [OUTSIDE_DATA];
-	for (const sense of senses) {
+	const shown = senses.map((sense) => {
 		const record = records.find((one) => one.want === sense.id);
-		lines.push(`${sense.id}: ${sense.said}: ${standing(record)}`);
-		for (const told of record?.told ?? []) lines.push(toldLine(told));
+		return {
+			head: `${sense.id}: ${sense.said}: ${standing(record)}`,
+			told: [...(record?.told ?? [])]
+				.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+				.map(toldLine),
+		};
+	});
+	let room =
+		most -
+		OUTSIDE_DATA.length -
+		shown.reduce((sum, one) => sum + one.head.length + 1, 0);
+	let left = 0;
+	const lines = [OUTSIDE_DATA];
+	for (const one of shown) {
+		lines.push(one.head);
+		for (const line of one.told) {
+			if (line.length + 1 > room) {
+				left++;
+				continue;
+			}
+			room -= line.length + 1;
+			lines.push(line);
+		}
+	}
+	if (left > 0) {
+		lines.push(
+			`${count(left, "unit")} more, older, ${left === 1 ? "is" : "are"} left out to keep this short; a sense of one change rather than a repository holds fewer.`,
+		);
 	}
 	return lines.join("\n");
 }
 
 /** What reading the tray came to: its records, or why none was read. */
 export type TrayAnswer =
-	| { readonly records: readonly Sensed[] }
+	| {
+			readonly records: readonly Sensed[];
+			/**
+			 * The highest record number the answer carried, on a record
+			 * read here or a line passed over; nothing when it carried none.
+			 */
+			readonly last?: number;
+	  }
 	| {
 			readonly unanswered: string;
 			/**
@@ -228,24 +314,28 @@ export interface Tray {
 	/** Every record of this cell, or those past `after`. */
 	read(after?: number, signal?: AbortSignal): Promise<TrayAnswer>;
 	/**
-	 * The records that change within `seconds`, those past `after`
-	 * counting as changed already; none when the time passes with no
-	 * change.
+	 * The records past `after`, at once where any stands, else the first
+	 * to change within `seconds`; none when the time passes with no
+	 * change. Asked past 0, every record standing counts.
 	 */
 	wait(
 		seconds: number,
-		after?: number,
+		after: number,
 		signal?: AbortSignal,
 	): Promise<TrayAnswer>;
 }
 
+/** Where mycelium is run from: a folder that is there whatever the session's. */
+const RUN_IN = "/";
+
 /**
- * The tray as `mycelium sensed` reads it, run in `cwd`. The asker is the
- * calling process, which the node proves to be the session's pi or a
- * child of it, so no address is passed.
+ * The tray as `mycelium sensed` reads it for the cell at `cell`. A pi
+ * host runs many conversations in one process, so the cell is named,
+ * and the node answers only where the asking process or a forebear
+ * holds a live presence of that address (J181AW, 5 December).
  */
 export function commandTray(
-	cwd: () => string,
+	cell: () => string | undefined,
 	run: RunProgram = runProgram,
 ): Tray {
 	const ask = async (
@@ -254,8 +344,12 @@ export function commandTray(
 		waited: boolean,
 		signal: AbortSignal | undefined,
 	): Promise<TrayAnswer> => {
-		const ran = await run("mycelium", ["sensed", ...args], {
-			cwd: cwd(),
+		const address = cell();
+		if (address === undefined) {
+			return { unanswered: "this session has no address on the mesh yet" };
+		}
+		const ran = await run("mycelium", ["sensed", "--cell", address, ...args], {
+			cwd: RUN_IN,
 			timeoutMs,
 			...(signal ? { signal } : {}),
 		});
@@ -266,23 +360,28 @@ export function commandTray(
 				noTray: true,
 			};
 		}
-		if (ran.noFolder) {
-			return {
-				unanswered: `this session's folder, ${cwd()}, is gone, so mycelium can't run from it`,
-			};
-		}
 		if (ran.neverRan) {
 			return {
 				unanswered: `mycelium couldn't be started here (${ran.neverRan})`,
 			};
 		}
 		if (ran.stopped) return { unanswered: "the read was stopped" };
-		if (ran.timedOut) {
-			return waited
-				? { records: [] }
-				: { unanswered: "mycelium didn't answer in time" };
+		if (ran.stdout.length >= ANSWER_BYTES) {
+			return {
+				unanswered:
+					"the tray's answer passed the 1 MiB that is read of it, so none of it was taken",
+			};
 		}
-		const said = shownLines(ran.stderr, SAID_CHARS);
+		if (ran.timedOut) {
+			// mycelium ends its own wait when the time passes, so one that
+			// had to be stopped hung: said, never read as a quiet tray.
+			return {
+				unanswered: waited
+					? "mycelium didn't end its wait when its time passed, and was stopped"
+					: "mycelium didn't answer in time",
+			};
+		}
+		const said = plainWords(shownLines(ran.stderr, SAID_CHARS), SAID_CHARS);
 		if (ran.code === NO_SUCH_WORD) {
 			return {
 				unanswered: `this machine's mycelium senses nothing yet (${said})`,
@@ -295,8 +394,24 @@ export function commandTray(
 				noTray: true,
 			};
 		}
-		if (ran.code !== 0) return { unanswered: `mycelium said: ${said}` };
-		return { records: sensedIn(ran.stdout) };
+		if (ran.code === NOT_THE_ASKERS) {
+			return {
+				unanswered: `the node doesn't hold ${address} as a cell of this process (${said})`,
+			};
+		}
+		if (ran.code !== 0) {
+			return {
+				unanswered:
+					said === ""
+						? `mycelium ended ${ran.code ?? "unread"} and said nothing`
+						: `mycelium said: ${said}`,
+			};
+		}
+		const last = lastSeqIn(ran.stdout);
+		return {
+			records: sensedIn(ran.stdout),
+			...(last === undefined ? {} : { last }),
+		};
 	};
 	const past = (after: number | undefined) =>
 		after === undefined ? [] : ["--after", String(after)];

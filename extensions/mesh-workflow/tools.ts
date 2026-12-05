@@ -615,11 +615,15 @@ export function registerTools(
 		},
 	});
 
-	// A wait a move carried into this session waits on here, from the
-	// folder mycelium is run in wherever the session stands.
+	// The cell's senses and address as they stand whenever read: a reload
+	// replaces the peer, and a wait outlives the call that began it.
+	const senses = () => local()?.peer.senses ?? [];
+	const tray = commandTray(() => local()?.peer.signature);
+
+	// A wait a move carried into this session waits on here.
 	takesUpCarried(pi.events, SENSE_WAIT_WORK, (work) =>
-		takeUpWait(work, () => local()?.peer.senses ?? [], {
-			tray: commandTray(() => "/"),
+		takeUpWait(work, senses, {
+			tray,
 			state: sessionSlot<SenseState>(SENSE_SLOT, undefined, () => ({})),
 		}),
 	);
@@ -658,7 +662,8 @@ export function registerTools(
 				at,
 				params,
 				{
-					tray: commandTray(() => ctx?.cwd ?? "/"),
+					tray,
+					senses,
 					state: sessionSlot<SenseState>(SENSE_SLOT, ctx, () => ({})),
 					hold: (label, carry) =>
 						findJobHost(pi.events)?.start({ kind: "sense", label, carry }),
