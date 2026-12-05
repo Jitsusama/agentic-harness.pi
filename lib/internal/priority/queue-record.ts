@@ -57,6 +57,11 @@ export interface InHand {
 	 */
 	readonly runningCores: { readonly said: number; readonly unsaid: number };
 	/**
+	 * The same of the runs counted in `waiting`: cores asked for here and
+	 * not yet in use, which a run sent to this machine would wait behind.
+	 */
+	readonly waitingCores: { readonly said: number; readonly unsaid: number };
+	/**
 	 * The runs turned away of late for want of cores, and the cores they
 	 * asked, summed (turned-away.ts): what the machine was asked to carry
 	 * and did not, which no count of what it carries says. Left out while
@@ -210,25 +215,33 @@ function inHand(
 ): InHand {
 	const running: Partial<Record<Kind, number>> = {};
 	let planning = 0;
-	let said = 0;
-	let unsaid = 0;
+	const runs = { said: 0, unsaid: 0 };
+	const waits = { said: 0, unsaid: 0 };
+	const counts = (job: Job, among: { said: number; unsaid: number }) => {
+		const its = coresOf(job, cores);
+		among.said += its ?? 0;
+		among.unsaid += its === undefined ? 1 : 0;
+	};
 	// A run sent whole elsewhere waits its turn like any other, and
 	// carries nothing here once it has it, so it is in neither count.
 	const here = (job: Job) => !job.sent && !job.answered;
 	for (const job of jobs.filter(here)) {
 		if (job.started === undefined) {
-			if (job.planning) planning += 1;
+			if (job.planning) {
+				planning += 1;
+				counts(job, waits);
+			}
 		} else {
 			running[job.kind] = (running[job.kind] ?? 0) + 1;
-			const its = coresOf(job, cores);
-			said += its ?? 0;
-			unsaid += its === undefined ? 1 : 0;
+			counts(job, runs);
 		}
 	}
+	for (const job of waiting.filter(here)) counts(job, waits);
 	return {
 		running,
 		waiting: waiting.filter(here).length + planning,
-		runningCores: { said, unsaid },
+		runningCores: runs,
+		waitingCores: waits,
 		...(turnedAway.length > 0
 			? {
 					turnedAway: {

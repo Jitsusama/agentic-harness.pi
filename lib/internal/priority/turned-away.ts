@@ -10,14 +10,26 @@
  * the cores it says it will use (cores-said.ts).
  *
  * It is turned away by its own cores, said, with the cores in hand:
- * those the runs in hand said (queue-record.ts's `runningCores`) or
- * the machine's load over the last minute, whichever is more. The
- * greater, not the sum: a run that said its cores is in the load too,
- * and the load counts what said none and what the queue holds no job
- * for, which no sum of what was said sees. A run a moment old is in
- * no load yet, which is what saying is for. A command that says no
- * cores of its own waits as any run does, and so does every command
- * that doesn't ask.
+ * those the runs here said, running or still waiting their turn
+ * (queue-record.ts's `runningCores` and `waitingCores`), or the
+ * machine's load over the last minute, whichever is more. The greater,
+ * not the sum: a run that said its cores is in the load too, and the
+ * load counts what said none and what the queue holds no job for,
+ * which no sum of what was said sees. A run a moment old, or one still
+ * waiting, is in no load yet, which is what saying is for: without the
+ * waiting a burst of runs would each be weighed against none of the
+ * others. The load counts in whole cores, rounded down, so a run of
+ * every core still fits a machine whose load is under one, which any
+ * machine with a session on it has; one of more cores than the machine
+ * has is always turned away. A command that says no cores of its own waits as any run does,
+ * and so does every command that doesn't ask, and one that sends its
+ * whole run elsewhere, which uses no cores here.
+ *
+ * The load falls over a minute or so after a run ends, so a machine
+ * just emptied turns runs away a little longer than it need; a sender
+ * tries the next machine meanwhile. Two runs weighed in the same
+ * moment can each miss the other and both be let in, and then wait
+ * their turn as any two runs do.
  *
  * A run turned away is never started and holds no job. Its shell
  * writes one line opening with {@link TURNED_AWAY_MARK} and ends
@@ -29,6 +41,7 @@
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "../record.ts";
 import { writeWhole } from "../write-whole.ts";
 import { saidAtHeavySteps } from "./cores-said.ts";
 import type { Where } from "./world-walk.ts";
@@ -53,8 +66,26 @@ export const TURNED_AWAY_MARK = "Turned away by the machine queue:";
 /** How long the queue's record lists a run it turned away. */
 export const TURNED_AWAY_FOR_MS = 5 * 60_000;
 
-/** The ending of the file a run turned away leaves in the queue folder. */
-const ENDING = ".refused";
+/**
+ * How far ahead of the clock a run turned away may be dated and still
+ * be listed: clocks step, and one dated further never lapses.
+ */
+const AHEAD_AT_MOST_MS = 60_000;
+
+/**
+ * The most runs turned away the record lists, the newest: a sender
+ * that tries again leaves one each time, and the record is read whole
+ * by everything that reads it.
+ */
+export const TURNED_AWAY_AT_MOST = 32;
+
+/**
+ * The ending of the file a run turned away leaves in the queue folder,
+ * `<id>.turned-away`, which only a keeper on these rules clears: one
+ * left behind a move back to older rules is a few hundred bytes until
+ * the next keeper on these.
+ */
+const ENDING = ".turned-away";
 
 /** A run the machine turned away, as the queue's record lists it. */
 export interface TurnedAway {
@@ -64,9 +95,12 @@ export interface TurnedAway {
 	readonly what: string;
 	/** The cores it said it would use. */
 	readonly cores: number;
-	/** The cores the runs in hand had said, as it was turned away. */
+	/**
+	 * The cores the runs here had said, running or waiting, as it was
+	 * turned away.
+	 */
 	readonly inHand: number;
-	/** The machine's load over the minute before, rounded up. */
+	/** The machine's load over the minute before, in whole cores. */
 	readonly load: number;
 	/** The session that asked. */
 	readonly session: string;
@@ -77,7 +111,10 @@ export interface TurnedAway {
 /** The part of the queue's record a run is turned away by. */
 export interface CoresInHand {
 	readonly machine?: { readonly cores?: unknown };
-	readonly room?: { readonly runningCores?: { readonly said?: unknown } };
+	readonly room?: {
+		readonly runningCores?: { readonly said?: unknown };
+		readonly waitingCores?: { readonly said?: unknown };
+	};
 }
 
 /**
@@ -102,20 +139,21 @@ const wholeFrom = (least: number, value: unknown): value is number =>
 export interface Full {
 	/** The machine's cores. */
 	readonly machine: number;
-	/** The cores its runs in hand said. */
+	/** The cores its runs said, running or waiting. */
 	readonly inHand: number;
-	/** Its load over the last minute, rounded up. */
+	/** Its load over the last minute, in whole cores, rounded down. */
 	readonly load: number;
 }
 
 /**
  * The figures of a machine too full for a run of `cores`: the cores
- * its runs in hand said, as `record`, the queue's, says them, or
- * `load1`, its load over the last minute rounded up, whichever is
- * more, pass the machine's with this run's. Nothing where it fits,
- * where the record says neither the machine's cores nor its runs', as
- * one a keeper on older code wrote, or for more cores than the machine
- * has, which is no count a run uses here (job.ts's `coresOf`).
+ * its runs said, running or waiting, as `record`, the queue's, says
+ * them, or `load1`, its load over the last minute in whole cores,
+ * rounded down, whichever is more, pass the machine's with this run's. A run of more cores than the
+ * machine has is too much for it however idle. Nothing where it fits,
+ * or where the record says neither the machine's cores nor its runs',
+ * as one a keeper on older code wrote; one that says no `waitingCores`
+ * is read by those running alone.
  */
 export function fullFor(
 	cores: number,
@@ -123,12 +161,12 @@ export function fullFor(
 	load1: number,
 ): Full | undefined {
 	const machine = record?.machine?.cores;
-	const inHand = record?.room?.runningCores?.said;
-	if (!wholeFrom(1, machine) || !wholeFrom(1, cores) || cores > machine) {
-		return undefined;
-	}
-	if (!wholeFrom(0, inHand)) return undefined;
-	const load = Number.isFinite(load1) && load1 > 0 ? Math.ceil(load1) : 0;
+	const running = record?.room?.runningCores?.said;
+	const waiting = record?.room?.waitingCores?.said;
+	if (!wholeFrom(1, machine) || !wholeFrom(1, cores)) return undefined;
+	if (!wholeFrom(0, running)) return undefined;
+	const inHand = running + (wholeFrom(0, waiting) ? waiting : 0);
+	const load = Number.isFinite(load1) && load1 > 0 ? Math.floor(load1) : 0;
 	return Math.max(inHand, load) + cores > machine
 		? { machine, inHand, load }
 		: undefined;
@@ -165,11 +203,8 @@ export function keepTurnedAway(dir: string, turned: TurnedAway): void {
 function read(file: string): TurnedAway | undefined {
 	try {
 		const kept: unknown = JSON.parse(readFileSync(file, "utf8"));
-		if (typeof kept !== "object" || kept === null) return undefined;
-		const { id, what, cores, inHand, load, session, at } = kept as Record<
-			string,
-			unknown
-		>;
+		if (!isRecord(kept)) return undefined;
+		const { id, what, cores, inHand, load, session, at } = kept;
 		return typeof id === "string" &&
 			typeof what === "string" &&
 			wholeFrom(1, cores) &&
@@ -185,11 +220,23 @@ function read(file: string): TurnedAway | undefined {
 	}
 }
 
+/** Clears `file`, which a later keep clears where this one can't. */
+function clear(file: string): void {
+	try {
+		rmSync(file, { force: true });
+	} catch {
+		// A name that can't be removed stops no keep.
+	}
+}
+
 /**
  * The runs turned away in the queue folder at `dir` within
- * {@link TURNED_AWAY_FOR_MS} of `now`, oldest first. Clears what is
- * older, and what can't be read as one: each is written whole, so that
- * is no run's half-written file.
+ * {@link TURNED_AWAY_FOR_MS} of `now`, oldest first: of one session's
+ * tries at the same work the newest alone, so a sender trying again is
+ * one run and not many, and the newest {@link TURNED_AWAY_AT_MOST} of
+ * them. Clears the rest: what is older, what is dated past
+ * {@link AHEAD_AT_MOST_MS} ahead, and what can't be read as one, since
+ * each is written whole, so that is no run's half-written file.
  */
 export function turnedAwayIn(dir: string, now: number): TurnedAway[] {
 	let names: string[];
@@ -198,16 +245,28 @@ export function turnedAwayIn(dir: string, now: number): TurnedAway[] {
 	} catch {
 		return [];
 	}
-	const within: TurnedAway[] = [];
+	const newestFirst: { file: string; turned: TurnedAway }[] = [];
 	for (const name of names) {
 		if (!name.endsWith(ENDING) || name.startsWith(".")) continue;
 		const file = join(dir, name);
 		const turned = read(file);
-		const age = turned ? now - Date.parse(turned.at) : Number.POSITIVE_INFINITY;
-		if (turned && age < TURNED_AWAY_FOR_MS) within.push(turned);
-		else rmSync(file, { force: true });
+		const age = turned ? now - Date.parse(turned.at) : Number.NaN;
+		if (turned && age >= -AHEAD_AT_MOST_MS && age < TURNED_AWAY_FOR_MS) {
+			newestFirst.push({ file, turned });
+		} else clear(file);
 	}
-	return within.sort(
-		(a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id),
+	newestFirst.sort(
+		(a, b) =>
+			b.turned.at.localeCompare(a.turned.at) ||
+			b.turned.id.localeCompare(a.turned.id),
 	);
+	const tried = new Set<string>();
+	const within: TurnedAway[] = [];
+	for (const { file, turned } of newestFirst) {
+		const work = JSON.stringify([turned.session, turned.what]);
+		if (tried.has(work) || within.length >= TURNED_AWAY_AT_MOST) clear(file);
+		else within.push(turned);
+		tried.add(work);
+	}
+	return within.reverse();
 }

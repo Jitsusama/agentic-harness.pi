@@ -331,8 +331,10 @@ export function queuedCommand(
  * turned away and the machine's cores are taken (turned-away.ts): a
  * line saying so and the ending a sender reads as "try elsewhere",
  * with `job` never asked for. Nothing where it waits as any run does,
- * as when it didn't ask, said no cores, fits, or can't be kept as
- * turned away for the record to list.
+ * as when it didn't ask, said no cores, sends its whole run elsewhere,
+ * fits, or can't be kept as turned away for the record to list. The
+ * queue is kept first where the room is in hand, so it is weighed by
+ * the runs here now and not by one that ended since the last keep.
  */
 function turnedAway(
 	queueing: Queueing,
@@ -341,10 +343,18 @@ function turnedAway(
 	job: Job,
 	now: number,
 ): string | undefined {
-	if (job.cores === undefined || !asksToBeTurnedAway(command, where)) {
-		return undefined;
-	}
+	if (job.cores === undefined || job.sent) return undefined;
+	if (!asksToBeTurnedAway(command, where)) return undefined;
 	const { dir } = queueing.folder;
+	const kept = () => {
+		try {
+			const reading = queueing.room();
+			if (reading) queueing.folder.keep(reading, now, queueing.cgroupFor);
+		} catch {
+			// The next keep does.
+		}
+	};
+	kept();
 	const load1 = queueing.load1?.() ?? loadavg()[0] ?? 0;
 	const full = fullFor(job.cores, readQueue(dir, now), load1);
 	if (full === undefined) return undefined;
@@ -362,13 +372,8 @@ function turnedAway(
 	} catch {
 		return undefined;
 	}
-	try {
-		// Kept at once where the room is in hand, so the record says it now.
-		const reading = queueing.room();
-		if (reading) queueing.folder.keep(reading, now, queueing.cgroupFor);
-	} catch {
-		// The next keep lists it.
-	}
+	// Again, so the record lists it now.
+	kept();
 	return turnedAwayCommand(turnedAwayLine(turned, full.machine));
 }
 
