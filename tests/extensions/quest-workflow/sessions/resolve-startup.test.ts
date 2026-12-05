@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	loadQuest,
+	persist,
 	questsAStartKnows,
 	resolveStartup,
 } from "../../../../extensions/quest-workflow/lifecycle.ts";
@@ -92,6 +93,47 @@ function ctxWith(opts: {
 			getEntries: () => entries,
 		},
 	} as unknown as Parameters<typeof resolveStartup>[2];
+}
+
+/**
+ * A session standing in `cwd` whose log keeps what the workflow writes
+ * to it, as pi's does, with `said` to write the state down as each
+ * tool call's end does.
+ */
+function logging(cwd: string, sessionId = "sess-1") {
+	const entries: unknown[] = [];
+	const pi = fakePi({
+		appendEntry: (customType: string, data?: unknown) => {
+			entries.push({ type: "custom", customType, data });
+		},
+	});
+	const ctx = {
+		cwd,
+		sessionManager: {
+			getSessionId: () => sessionId,
+			isPersisted: () => true,
+			getEntries: () => entries,
+		},
+	} as unknown as Parameters<typeof resolveStartup>[2];
+	return {
+		pi,
+		ctx,
+		said: (state: ReturnType<typeof buildState>) => persist(state, pi, ctx),
+	};
+}
+
+/** A session in `cwd` that loaded `id` and then detached itself from it. */
+async function leftBy(cwd: string, id: string) {
+	const session = logging(cwd);
+	const state = buildState();
+	await handle(state, session.pi, session.ctx, { action: "load", id });
+	session.said(state);
+	const detach = await handle(state, session.pi, session.ctx, {
+		action: "session-detach",
+	});
+	if (!detach.ok) throw new Error(detach.guidance);
+	session.said(state);
+	return session;
 }
 
 function buildState(opts?: { autoloadFromCwd?: boolean }) {
@@ -436,6 +478,75 @@ describe("resolveStartup precedence", () => {
 		);
 		expect(resolution.source).toBe("cwd");
 		expect(resolution.questId).toBe(id);
+	});
+
+	// On 5 December a session detached itself twice from a quest whose
+	// work had moved on, and each install reload attached it again.
+	it("leaves down the quest a session detached itself from, start after start, though it stands in its folder", async () => {
+		const id = await createQuest("Left Behind");
+		const session = await leftBy(join(tmpRoot, "quests", id), id);
+
+		const first = buildState();
+		const once = resolveStartup(first, session.pi, session.ctx);
+		session.said(first);
+		const twice = resolveStartup(buildState(), session.pi, session.ctx);
+
+		expect(once).toEqual({ source: "none", questId: null });
+		expect(twice).toEqual({ source: "none", questId: null });
+	});
+
+	it("leaves it down in a tree the quest scaffolded, too", async () => {
+		const id = await createQuest("Left Behind");
+		const treePath = join(tmpRoot, "work", "scaffolded");
+		addTree(id, treePath, "scaffolded");
+		const session = await leftBy(treePath, id);
+
+		const resolution = resolveStartup(buildState(), session.pi, session.ctx);
+
+		expect(resolution).toEqual({ source: "none", questId: null });
+	});
+
+	it("still takes up another quest whose folder the session stands in", async () => {
+		const left = await createQuest("Left Behind");
+		const other = await createQuest("Stood In");
+		const session = await leftBy(join(tmpRoot, "quests", other), left);
+
+		const resolution = resolveStartup(buildState(), session.pi, session.ctx);
+
+		expect(resolution).toEqual({ source: "cwd", questId: other });
+	});
+
+	it("takes the quest up again when the session is spawned for it", async () => {
+		const id = await createQuest("Left Behind");
+		const session = await leftBy(join(tmpRoot, "quests", id), id);
+		process.env.QUEST_WORKFLOW_AUTOLOAD_ID = id;
+
+		const resolution = resolveStartup(buildState(), session.pi, session.ctx);
+
+		expect(resolution).toEqual({ source: "explicit", questId: id });
+	});
+
+	it("forgets the leaving once the session loads the quest again", async () => {
+		const id = await createQuest("Left Behind");
+		const session = await leftBy(join(tmpRoot, "quests", id), id);
+		const state = buildState();
+		resolveStartup(state, session.pi, session.ctx);
+		await handle(state, session.pi, session.ctx, { action: "load", id });
+		session.said(state);
+		// Put down, and taken off the quest's list by another session's
+		// tidy, neither of which is this session leaving the quest.
+		await handle(state, session.pi, session.ctx, { action: "unload" });
+		await handle(
+			buildState(),
+			fakePi(),
+			ctxWith({ cwd: tmpRoot, sessionId: "sess-tidy" }),
+			{ action: "session-detach", id, sessionId: "sess-1" },
+		);
+		session.said(state);
+
+		const resolution = resolveStartup(buildState(), session.pi, session.ctx);
+
+		expect(resolution).toEqual({ source: "cwd", questId: id });
 	});
 
 	it("never auto-loads from an adopted tree", async () => {
