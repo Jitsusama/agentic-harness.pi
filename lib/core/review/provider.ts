@@ -103,6 +103,16 @@ export interface ChangesFacet {
 	size?(
 		ref: ChangeRef,
 	): Promise<Pick<Change, "additions" | "deletions" | "changedFiles">>;
+	/**
+	 * What a node's receptors name the change: `changes`, its host,
+	 * then what the host knows it by, as `changes/github.com/OWNER/NAME/7`.
+	 *
+	 * For a watch that asks for word of the change rather than reading
+	 * it again and again. It is the provider's to say because a
+	 * reference's id is only its own to read. Absent, or nothing for a
+	 * change, where no receptor reads this backend.
+	 */
+	unit?(ref: ChangeRef): string | undefined;
 }
 
 /** A local ref, for providers that read stacks off disk. */
