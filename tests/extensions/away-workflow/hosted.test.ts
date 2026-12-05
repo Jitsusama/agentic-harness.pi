@@ -1,4 +1,10 @@
-/** Hosted away records and follow-up turns stay with their conversation. */
+/**
+ * Hosted away records and follow-up turns stay with their conversation.
+ *
+ * Long because every case here drives one stand-in host through the
+ * same `activate` helper, wants, jobs and keys together, and a split
+ * would copy that helper into each file it made.
+ */
 import { rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
