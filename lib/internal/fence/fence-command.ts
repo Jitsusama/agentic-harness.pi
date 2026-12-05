@@ -1,9 +1,10 @@
 /**
  * The shell text that runs a command in the agent fence (fence.ts):
  * bubblewrap around landrun, with every variable the shell exports but
- * those naming the desktop, and the doors each fenced command is handed
- * to Nix, SSH's agent and GitHub, and the fence's own `wl-copy` and
- * `wl-paste` ahead on its path.
+ * those naming the desktop and, but for an agent pi-fence starts, those
+ * holding the model gateway's key, and the doors each fenced command is
+ * handed to Nix, SSH's agent and GitHub, and the fence's own `wl-copy`
+ * and `wl-paste` ahead on its path.
  */
 
 import { quoted, SANDBOXED_COMMAND } from "../sandbox/sandbox-shell.ts";
@@ -57,6 +58,20 @@ const UNSET = [
 ] as const;
 
 /**
+ * The model gateway's key, by each name pi reads it from. pi's own
+ * requests send it from outside the fence, so no command pi runs needs
+ * it, and one there that read it could spend the person's budget or
+ * carry the key off. An agent pi-fence starts inside the fence, as the
+ * mycelium node starts a held pi of the fence's kind, sends its own
+ * requests from there, so it keeps the key (`keepsModelKey`).
+ */
+const MODEL_KEY = [
+	"SHOPIFY_PROXY_KEY",
+	"PI_PROXY_API_KEY",
+	"PI_PROXY_AUTH_HEADER",
+] as const;
+
+/**
  * The descriptor bubblewrap reads its arguments file on. bubblewrap
  * closes it once read, and the command inside closes it again before it
  * runs, so it never holds the file whatever bubblewrap does. pi-fence's
@@ -67,7 +82,8 @@ export const ARGS_FD = 3;
 /**
  * The shell text that runs `command` in the agent fence: bubblewrap
  * with `args`, around landrun with `rules`. Every variable the shell
- * exports goes in but those naming the desktop, Nix is reached
+ * exports goes in but those naming the desktop and, unless
+ * `keepsModelKey`, those holding the model gateway's key, Nix is reached
  * through `door`, its daemon's door for sandboxes, SSH's agent is
  * `agent`, the proxy, GitHub is reached through `github`, its door,
  * `shims`, the fence's `wl-copy` and `wl-paste`, go first on
@@ -98,12 +114,15 @@ export function fencedCommand(
 		readonly github?: GitHubDoor;
 		readonly shims?: string;
 		readonly display?: string;
+		/** Whether the command is an agent that sends its own model requests, which keeps the gateway's key. */
+		readonly keepsModelKey?: boolean;
 	},
 ): string {
 	const homes = fence.homes ?? [];
 	const passed = handedOn(fence.passed);
 	const unset = [
 		...UNSET,
+		...(fence.keepsModelKey ? [] : MODEL_KEY),
 		...homes.map(([name]) => name),
 		...passed.map(([name]) => name),
 		...(fence.shims ? ["PATH"] : []),

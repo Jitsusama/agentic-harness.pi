@@ -21,8 +21,8 @@ would miss what another binds over it.
   the private keys it empties, and where it keeps pi's own file tools
   from.
 - **`fence-command.ts`**: the shell text that runs a command in the
-  fence, with every variable exported but those naming the desktop,
-  its doors to Nix, SSH's agent and GitHub, and the fence's own
+  fence, with every variable exported but those naming the desktop
+  or holding the model gateway's key, its doors to Nix, SSH's agent and GitHub, and the fence's own
   `wl-copy` and `wl-paste` ahead on the path.
 - **`fence-args-file.ts`**: bubblewrap's arguments in a file it
   reads through `--args`, and the git folders the after-check guards

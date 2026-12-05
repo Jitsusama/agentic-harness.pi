@@ -888,11 +888,13 @@ export function makeFoldersFirst(home: string): void {
  * The wrap a sandbox puts around each command, for the place it runs in,
  * or nothing when the session runs commands as they are. A command it
  * refuses leaves a line in the system's log first (`fence-log.ts`),
- * naming the session but never the command.
+ * naming the session but never the command. Only a place that
+ * `keepsModelKey`, an agent pi-fence starts, hands the agent fence's
+ * command the model gateway's key (`fence-command.ts`).
  */
 export function wrapFor(
 	sandbox: Sandbox,
-	place: { cwd: string; env: NodeJS.ProcessEnv },
+	place: { cwd: string; env: NodeJS.ProcessEnv; keepsModelKey?: boolean },
 	home: string,
 ): ((command: string) => string) | undefined {
 	const refused = (reason: string) =>
@@ -1080,6 +1082,7 @@ export function wrapFor(
 				const cloud = {
 					...made,
 					passed: { ...passed, ...delta, ...workerSocketPassed(workerSocket) },
+					keepsModelKey: place.keepsModelKey === true,
 				};
 				const guarded = guardedIn(watched);
 				const planted = recordedInShell(

@@ -476,6 +476,27 @@ describe("refusing to run where the fence can't hold", () => {
 		);
 	});
 
+	// The mycelium node starts a held pi of the fence's kind through
+	// pi-fence, and that pi sends its own model requests (O90YM6, 29 Nov).
+	it("keeps the gateway's key for the agent it starts, which a session's own commands are refused", () => {
+		const made = fenceRunText(
+			{ kind: "fence", folder: join(base, "plain"), words: ["pi"] },
+			{ env: {}, home, platform: "linux", sandbox: LAID },
+		);
+		if (!("text" in made)) throw new Error(JSON.stringify(made));
+		const unset = /case \$__pi_name in ([^)]*)\)/.exec(made.text)?.[1];
+		expect(unset, "the fence names nothing it holds back").toContain(
+			"WAYLAND_DISPLAY",
+		);
+		for (const name of [
+			"SHOPIFY_PROXY_KEY",
+			"PI_PROXY_API_KEY",
+			"PI_PROXY_AUTH_HEADER",
+		]) {
+			expect(unset?.split("|"), `${name} is held back`).not.toContain(name);
+		}
+	});
+
 	it("refuses a folder that climbs out of the trees by name", () => {
 		const trees = join(home, ".local/state/pi/agentic-harness.pi/work/trees");
 		const made = fenceRunText(
