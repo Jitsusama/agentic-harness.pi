@@ -81,6 +81,9 @@ const MOST_TRIED = 1024;
 /** How many readings with words one command makes of the files it found. */
 const MOST_READ = 1024;
 
+/** How many times a file read as it stands is followed from another folder. */
+const MOST_ELSEWHERE = 16;
+
 /** How many more past {@link DEEPEST}, where a reading is followed no further. */
 const MOST_READ_AGAIN = 4096;
 
@@ -132,8 +135,10 @@ interface ScriptsStanding {
  * runs, the command's own first, as far as {@link DEEPEST} and
  * {@link MOST_SCRIPTS} files go: each file once, as it stands, with
  * no word it is run with filled in, found where `runsOf` places a
- * text's runs. A file that can't be fetched spends none of the files
- * read. Another program's file, and a shell's too long to read
+ * text's runs. A shell's file come to again from another folder is
+ * fetched once and followed from that one too, as far as
+ * {@link MOST_ELSEWHERE} times. A file that can't be fetched spends
+ * none of the files read. Another program's file, and a shell's too long to read
  * within the budget, is kept as a program's. What is past a limit is
  * left to {@link scriptsRead} to say.
  */
@@ -149,11 +154,30 @@ function scriptsStanding(
 		texts: new Map(),
 		names: new Map(),
 	};
+	// Each run by its folder and path, the shell files followed by
+	// their paths, and how many were followed from a folder again.
+	const from = new Set<string>();
+	const followed = new Map<string, { text: string; names: Set<string> }>();
+	let elsewhere = 0;
 	let level = runs;
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
 		for (const run of level) {
-			if (found.texts.has(run.path)) continue;
+			const key = `${run.folder}\0${run.path}`;
+			if (from.has(key)) continue;
+			from.add(key);
+			if (found.texts.has(run.path)) {
+				// Fetched before: what it runs is beside this folder now.
+				const known = followed.get(run.path);
+				if (known === undefined || elsewhere >= MOST_ELSEWHERE) continue;
+				elsewhere += 1;
+				const here = withinBudget(() => runsOf(known.text, run.folder));
+				for (const one of here ?? []) {
+					known.names.add(one.path);
+					next.push(one);
+				}
+				continue;
+			}
 			if (
 				depth > DEEPEST ||
 				found.paths.length >= MOST_SCRIPTS ||
@@ -172,7 +196,9 @@ function scriptsStanding(
 				continue;
 			}
 			found.shell.push({ run, text: held });
-			found.names.set(run.path, new Set(within.map((one) => one.path)));
+			const names = new Set(within.map((one) => one.path));
+			found.names.set(run.path, names);
+			followed.set(run.path, { text: held, names });
 			for (const one of within) next.push(one);
 		}
 		level = next;
@@ -460,8 +486,15 @@ export function judgeWithScripts(
 			run.path,
 			programFindings(run, text, besideFirst, judgement, budget),
 		);
-	const ownRuns = withinBudget(() => placed(typed, "", placing)) ?? firstRuns;
-	const scripts = scriptsRead(ownRuns, read, fills, runsOf, first);
+	const ownRuns = withinBudget(() => placed(typed, "", placing));
+	const scripts = scriptsRead(ownRuns ?? firstRuns, read, fills, runsOf, first);
+	// Past the sum the command's own runs aren't all placed, so no file
+	// is known by every word it is run with.
+	if (ownRuns === undefined)
+		for (const path of scripts.stands.keys()) {
+			scripts.unfilled.add(path);
+			leftUnread(scripts.unread, path);
+		}
 	// Each text once: many readings may make the same one.
 	const texts = new Set([
 		command,

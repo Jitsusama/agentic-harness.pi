@@ -336,15 +336,20 @@ gets past. It also misses:
   file sourced by the words handed on to it. As a file
   stands, what it runs is first placed for nothing, so that no
   reading with words takes its place: under the folder its
-  `cd`s have led to and where it started, each path once in
-  each folder and a path from the root once, 2,048 placings a
-  text at most, twice the paths a command looks for. No
+  `cd`s have led to and where it started, each path once for
+  each way its folder was come to and a path from the root
+  once, 2,048 placings a text at most, twice the paths a
+  command looks for. A file come to again from another folder
+  is fetched once and what it runs looked for beside that
+  folder too, sixteen times a command at most. No
   folder longer than 4,096 characters is followed then, until
   a `cd` from the root or the home folder: a file run after
   climbing back out of one is found only by the placing that
   is paid for. Past
   either sum on a run's words the file
-  is asked about as it stands and named unread: a script that
+  is asked about as it stands and named unread, as each file
+  is where the command's own runs are past the placing sum: a
+  script that
   runs four of its own verbs with its words makes 341
   readings, so one longer than about fifteen thousand
   characters is asked about for a plain apply, as is one of
