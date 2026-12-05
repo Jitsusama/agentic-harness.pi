@@ -389,9 +389,12 @@ function memoryWaitedMs(job: Job, now: number): number {
  * lines, MemAvailable under 12 GiB or the person's programs all
  * stalling past 1%, and a cgroup within 1% of its own memory.high is
  * set aside from the pressure every other job reads (bounds.ts,
- * room.ts).
+ * room.ts). 30: queue.json's `room` says the heavy runs in hand, and
+ * its outside part is copied where the machine names a file; a keeper
+ * on older rules would take the one away and leave the other behind at
+ * each of its turns (queue-record.ts, folder.ts).
  */
-export const RULES_VERSION = 29;
+export const RULES_VERSION = 30;
 
 /**
  * The job to start now, if any: the first waiting in order that its
