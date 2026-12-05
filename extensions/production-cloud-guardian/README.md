@@ -440,8 +440,19 @@ gets past. It also misses:
   writes a heredoc runs itself is read whatever the heredoc is
   fed to: each `$( )`, backtick pair and default in a body
   whose name is unquoted, in the body's quotes and after a `#`
-  in it too. A body under a quoted or backslashed name, and a
-  `\$( )`, are not, since the shell runs neither. A `<<` whose name ends no later line is
+  in it too, put before the command the heredoc feeds. A body
+  under a quoted or backslashed name, and a `\$( )`, are not,
+  since the shell runs neither. The body ends where bash ends
+  it, a line a lone backslash ends joined to the next first.
+  What a substitution prints into a body a shell is fed is not
+  read, though that shell runs it. A call the writing shell
+  makes and one the fed shell makes, worded alike, are counted
+  once. An opener nothing closes, a lone backtick or a `$(`,
+  has the rest of the body read as commands, though bash runs
+  none of it. A `$( )` ends where bash ends it, past a comment
+  and a `case` pattern's bracket; bash 5.3's `${ command; }`
+  is read as the command it runs, and a backtick pair as bash
+  hands its inside on, so one pair holds another. A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
   above may lead astray. A command is read with each quote
