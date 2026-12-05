@@ -26,6 +26,8 @@ another in a circle.
   shuts down.
 - `bus.ts`: what other extensions say over pi's bus that the peer
   keeps, and what will wake it.
+- `sensing.ts`: the session's sense watcher, announced on pi's bus
+  for the watches other extensions run, and ended with its load.
 - `commands.ts`: how the peer draws on screen, and its `/host` and
   `/mesh` commands.
 - `local.ts`: what the mesh tools see of the peer.
