@@ -180,6 +180,12 @@ describe("heavy work saying when it is due to start", () => {
 			"cargo test": undefined,
 			"cargo doc": undefined,
 		});
+		// A job never asked would read as one that said none.
+		expect(Object.keys(asked("cores")).sort()).toEqual([
+			"cargo build",
+			"cargo doc",
+			"cargo test",
+		]);
 	});
 
 	it("falls back to the environment pi runs with, when the shell offers none", () => {

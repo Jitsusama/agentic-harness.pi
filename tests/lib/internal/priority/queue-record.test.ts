@@ -181,15 +181,16 @@ describe("the machine's queue folder", () => {
 		// 1 is not said.
 		queue.ask(job("half", { started: ran, cores: 1.5 }));
 		queue.ask(job("none", { started: ran, cores: 0 }));
+		queue.ask(job("text", { started: ran, cores: "8" as unknown as number }));
 		// One waiting uses none yet, and one sent uses another machine's.
 		queue.ask(job("held", { cores: 8 }));
 		queue.ask(job("away", { started: ran, sent: true, cores: 8 }));
 		const shells = ["six", "four", "silent", "whole", "boast", "half", "none"];
-		for (const [at, id] of [...shells, "held", "away"].entries()) {
+		for (const [at, id] of [...shells, "text", "held", "away"].entries()) {
 			shellSays(id, 700 + at);
 		}
 		queue.keep(TIGHT, NOW + 1_000, () => undefined);
-		expect(record().room.runningCores).toEqual({ said: 26, unsaid: 4 });
+		expect(record().room.runningCores).toEqual({ said: 26, unsaid: 5 });
 		expect(
 			Object.fromEntries(record().jobs.map(({ id, cores }) => [id, cores])),
 			"each job says its own, running or waiting, where it reads as said",
