@@ -1,15 +1,20 @@
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
 	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { queueFolder } from "../../../../lib/internal/priority/folder.ts";
+import {
+	HEARTBEAT_MS,
+	queueFolder,
+} from "../../../../lib/internal/priority/folder.ts";
 import {
 	RECORD_COPY_VARIABLE,
 	recordCopy,
@@ -59,7 +64,13 @@ describe("the copy of the queue's record for another account", () => {
 		const queue = copying(copy);
 		queue.ask(job("waiting"));
 		shellSays("waiting", 501);
-		queue.keep(ROOMY, NOW, () => undefined);
+		// A keeper whose umask closes its files to every other account.
+		const umask = process.umask(0o077);
+		try {
+			queue.keep(ROOMY, NOW, () => undefined);
+		} finally {
+			process.umask(umask);
+		}
 
 		expect(record().jobs.map(({ id }) => id)).toEqual(["waiting"]);
 		expect(
@@ -105,6 +116,60 @@ describe("the copy of the queue's record for another account", () => {
 		rmSync(copy);
 		queue.keep(ROOMY, NOW + 2_000, () => undefined);
 		expect(read(copy)).toEqual(outside());
+	});
+
+	it("is due a keep of its own once another session's write leaves it behind", () => {
+		// On an idle machine a session keeps only what is due. One that
+		// copies nowhere winning each heartbeat left the copy over two
+		// minutes old, which its reader takes as nobody keeping the queue.
+		const copy = shared();
+		const queue = copying(copy);
+		queue.keep(ROOMY, NOW, () => undefined);
+		expect(queue.isDue(Date.now()), "kept, nothing is due").toBe(false);
+
+		folder().keep(ROOMY, NOW + HEARTBEAT_MS, () => undefined);
+		const before = new Date(Date.now() - 60_000);
+		utimesSync(copy, before, before);
+		expect(read(copy).heartbeat).not.toBe(record().heartbeat);
+		expect(
+			[folder().isDue(Date.now()), queue.isDue(Date.now())],
+			"due for the session that copies, though the record's heartbeat is fresh",
+		).toEqual([false, true]);
+
+		// Its keep writes the copy from the record as it stands.
+		queue.keep(ROOMY, NOW + HEARTBEAT_MS + 1_000, () => undefined);
+		expect(read(copy)).toEqual(outside());
+		expect(queue.isDue(Date.now()), "and no longer once it is").toBe(false);
+	});
+
+	it("is never written or cleared in a folder another account may write", () => {
+		// Whoever else writes there could put another file under the
+		// copy's name, or have the keeper clear files it points elsewhere.
+		const copy = shared();
+		const staged = join(copy, "..", WRITING);
+		mkdirSync(staged);
+		writeFileSync(join(staged, "queue.json.1.left"), "{}");
+		chmodSync(join(copy, ".."), 0o775);
+		const queue = copying(copy);
+		queue.keep(ROOMY, Date.now() + 10 * 60_000, () => undefined);
+		expect(existsSync(copy), "nothing is written there").toBe(false);
+		expect(readdirSync(staged), "and nothing cleared").toEqual([
+			"queue.json.1.left",
+		]);
+		expect(queue.copyFault()).toEqual({
+			file: copy,
+			why: "its folder can be written by its group or by anyone",
+		});
+		expect(
+			queue.isDue(Date.now()),
+			"one that can't be written is due no keep of its own",
+		).toBe(false);
+
+		// Closed to them, the next keep writes it.
+		chmodSync(join(copy, ".."), 0o755);
+		queue.keep(ROOMY, Date.now() + 11 * 60_000, () => undefined);
+		expect(read(copy)).toEqual(outside());
+		expect(queue.copyFault()).toBeUndefined();
 	});
 
 	it("is written nowhere unless a whole path is given", () => {

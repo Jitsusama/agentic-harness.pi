@@ -16,6 +16,7 @@
 
 import { randomBytes } from "node:crypto";
 import {
+	chmodSync,
 	closeSync,
 	fsyncSync,
 	lstatSync,
@@ -29,6 +30,7 @@ import {
 	writeSync,
 } from "node:fs";
 import {
+	chmod as chmodOff,
 	mkdir as mkdirOff,
 	open as openOff,
 	rename as renameOff,
@@ -52,6 +54,17 @@ export interface WriteWholeOptions {
 	readonly durable?: boolean;
 	/** The file's mode, for one only its owner may read. */
 	readonly mode?: number;
+	/**
+	 * Hold `mode` whatever the writer's umask, which otherwise cuts it:
+	 * for a file another account must read. The staged file is given the
+	 * mode before it is renamed into place, so no reader finds it closed.
+	 */
+	readonly pastUmask?: boolean;
+}
+
+/** The mode `options` holds past the umask, where they ask it. */
+function heldMode(options: WriteWholeOptions): number | undefined {
+	return options.pastUmask ? options.mode : undefined;
 }
 
 /** Where `file` is written before it is renamed into place. */
@@ -93,6 +106,8 @@ export function writeWhole(
 	try {
 		if (options.durable) writeDurably(staged, content, options.mode);
 		else writeFileSync(staged, content, { mode: options.mode });
+		const held = heldMode(options);
+		if (held !== undefined) chmodSync(staged, held);
 		renameSync(staged, file);
 	} catch (error) {
 		try {
@@ -137,6 +152,8 @@ export function writeWholeBy(
 		} finally {
 			closeSync(fd);
 		}
+		const held = heldMode(options);
+		if (held !== undefined) chmodSync(staged, held);
 		renameSync(staged, file);
 	} catch (error) {
 		try {
@@ -184,6 +201,8 @@ export async function writeWholeOff(
 	try {
 		if (options.durable) await writeDurablyOff(staged, content, options.mode);
 		else await writeFileOff(staged, content, { mode: options.mode });
+		const held = heldMode(options);
+		if (held !== undefined) await chmodOff(staged, held);
 		if (options.signal?.aborted) {
 			await rmOff(staged, { force: true });
 			return false;

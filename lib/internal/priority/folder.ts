@@ -286,7 +286,7 @@ export interface QueueFolder {
 	ranFor(what: string): number | undefined;
 	/** Why the record's copy can't be written, while it can't (record-copy.ts). */
 	copyFault(): CopyFault | undefined;
-	/** Whether queue.json is older than its heartbeat allows. */
+	/** Whether queue.json is older than its heartbeat allows, or its copy than it. */
 	isDue(now: number): boolean;
 	/**
 	 * Whether a keep within {@link KEPT_FOR_MS} saw the folder's files as
@@ -641,6 +641,7 @@ export function queueFolder(
 		copyFault: () => copies.fault(),
 
 		isDue(now) {
+			if (copies.behind(join(dir, "queue.json"))) return true;
 			try {
 				return now - statSync(join(dir, "queue.json")).mtimeMs >= HEARTBEAT_MS;
 			} catch {

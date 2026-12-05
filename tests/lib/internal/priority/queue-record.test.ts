@@ -138,7 +138,9 @@ describe("the machine's queue folder", () => {
 		queue.ask(
 			job("fetched", { kind: "world-walk", started: ran, answered: true }),
 		);
-		const shells = ["one", "two", "vm", "held", "away", "fetched"];
+		// One sent that still waits its turn will carry nothing either.
+		queue.ask(job("leaving", { sent: true }));
+		const shells = ["one", "two", "vm", "held", "away", "fetched", "leaving"];
 		for (const [at, id] of shells.entries()) {
 			shellSays(id, 600 + at);
 		}
@@ -150,9 +152,11 @@ describe("the machine's queue folder", () => {
 			waiting: 2,
 		});
 		expect(
-			record().jobs.filter(({ state }) => state === "waiting").length,
-			"one still planning waits too, as its job says",
-		).toBe(2);
+			record()
+				.jobs.filter(({ state }) => state === "waiting")
+				.map(({ id }) => id),
+			"one still planning waits too, as its job says, and so does one sent",
+		).toEqual(["held", "leaving", "planned"]);
 	});
 
 	it("says how fast the uplink sends, leaving it to the heartbeat", () => {

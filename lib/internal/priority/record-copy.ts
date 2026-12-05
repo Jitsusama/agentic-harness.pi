@@ -8,12 +8,14 @@
  * the cloud, reads the record there, which it can't in the runtime
  * directory. It is written through a `.writing` folder beside it, so
  * the keeper's account must be able to write the file's folder, and
- * nothing less trusted than the queue should be, since whatever writes
- * there decides what the node reads. The jobs stay behind: they name
+ * no other but root may, since whatever writes there decides what the
+ * node reads and what the keeper clears: a folder its group or anyone
+ * may write, or another account's, is refused and said. The jobs stay
+ * behind: they name
  * commands, sessions and quests, and no reader outside takes them.
  */
 
-import { chmodSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 
 import { clearWriting, writeWhole } from "../write-whole.ts";
@@ -54,6 +56,13 @@ export interface RecordCopy {
 	 */
 	keep(record: QueueRecord, written: boolean, queueFile: string): void;
 	/**
+	 * Whether a copy that could be written last time is older than the
+	 * queue.json at `queueFile` or gone, so a keep is due for it alone:
+	 * a session that copies nowhere wrote the record last. One that
+	 * can't be written is tried at each keep the queue makes anyway.
+	 */
+	behind(queueFile: string): boolean;
+	/**
 	 * Why the copy can't be written where the machine names, while it
 	 * can't; nothing once one lands or where none is named.
 	 */
@@ -77,9 +86,14 @@ export function recordCopyAt(copy: string | undefined): RecordCopy {
 			const why = copied(to, record);
 			fault = why === undefined ? undefined : { file: to, why };
 		},
+		behind: (queueFile) =>
+			to !== undefined && fault === undefined && behind(to, queueFile),
 		fault: () => fault,
 		sweep(before) {
-			if (to !== undefined) clearWriting(dirname(to), before);
+			// Nothing is cleared by name in a folder another account could
+			// point elsewhere meanwhile.
+			if (to === undefined || shared(dirname(to)) !== undefined) return;
+			clearWriting(dirname(to), before);
 		},
 	};
 }
@@ -94,16 +108,41 @@ export function recordCopyAt(copy: string | undefined): RecordCopy {
  * machine's own disk or memory, never a mount that can stall.
  */
 function copied(file: string, record: QueueRecord): string | undefined {
+	const open = shared(dirname(file));
+	if (open !== undefined) return open;
 	try {
+		// The mode is held before the rename, so the copy is never in
+		// place closed to its reader by the keeper's umask.
 		writeWhole(file, `${JSON.stringify(outsidePart(record))}\n`, {
 			mode: COPY_MODE,
+			pastUmask: true,
 		});
-		// The mode asked for is cut by the keeper's umask.
-		chmodSync(file, COPY_MODE);
 		return undefined;
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);
 	}
+}
+
+/**
+ * Why `folder` is no place for the copy, where an account other than
+ * the keeper's and root could write there: it could put another file
+ * under the copy's name, or have the keeper clear files elsewhere.
+ * Nothing where it isn't there yet, since the write then makes it the
+ * keeper's own.
+ */
+function shared(folder: string): string | undefined {
+	let at: ReturnType<typeof statSync>;
+	try {
+		at = statSync(folder);
+	} catch {
+		return undefined;
+	}
+	if (!at.isDirectory()) return undefined;
+	if ((at.mode & 0o022) !== 0)
+		return "its folder can be written by its group or by anyone";
+	if (at.uid !== 0 && at.uid !== process.getuid?.())
+		return "its folder is another account's";
+	return undefined;
 }
 
 /** Whether the copy is older than the record it is of, or gone. */

@@ -5,7 +5,7 @@
  * reads a machine that takes no heavy work.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -15,6 +15,7 @@ import {
 	keepQueue,
 	type Machine,
 } from "../../../extensions/priority-workflow/index.ts";
+import { HEARTBEAT_MS } from "../../../lib/internal/priority/folder.ts";
 import { RECORD_COPY_VARIABLE } from "../../../lib/internal/priority/record-copy.ts";
 import { ROOMY } from "../../lib/internal/priority/queue-folder.ts";
 
@@ -93,6 +94,51 @@ it("says once, in its window, that the record's copy can't be written", async ()
 			expect.stringContaining(`${RECORD_COPY_VARIABLE} names ${copy}`),
 			"warning",
 		],
+	]);
+});
+
+it("says it again once a copy that landed can't be written a second time", async () => {
+	const blocked = join(root, "blocked");
+	writeFileSync(blocked, "");
+	loaded(join(blocked, "queue.json"));
+	const notify = vi.fn();
+	await started({ hasUI: true, ui: { notify } });
+	await vi.advanceTimersByTimeAsync(KEEP_MS);
+	expect(notify).toHaveBeenCalledTimes(1);
+
+	// Its folder is there by the next heartbeat, so the copy lands.
+	rmSync(blocked);
+	mkdirSync(blocked);
+	await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + KEEP_MS);
+	expect(notify, "a copy that lands says nothing").toHaveBeenCalledTimes(1);
+
+	// Taken away again, it is behind, which the next keep finds.
+	rmSync(blocked, { recursive: true });
+	writeFileSync(blocked, "");
+	await vi.advanceTimersByTimeAsync(KEEP_MS * 3);
+	expect(
+		notify,
+		"a second outage is said as the first was",
+	).toHaveBeenCalledTimes(2);
+});
+
+it("says it on its error output where the session's window is gone", async () => {
+	// A keep may outlast its session: the context it was started with
+	// then throws, in a promise nothing watches.
+	const written = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+	const blocked = join(root, "blocked");
+	writeFileSync(blocked, "");
+	const copy = join(blocked, "queue.json");
+	loaded(copy);
+	const gone = () => {
+		throw new Error("This extension ctx is stale");
+	};
+	await started({ hasUI: true, ui: { notify: gone } });
+
+	await vi.advanceTimersByTimeAsync(KEEP_MS * 2);
+
+	expect(written.mock.calls.map(([said]) => String(said))).toEqual([
+		expect.stringContaining(`${RECORD_COPY_VARIABLE} names ${copy}`),
 	]);
 });
 

@@ -645,8 +645,16 @@ export function keepQueue(pi: ExtensionAPI, machine: Machine) {
 		if (faultSaid) return;
 		faultSaid = true;
 		const said = `${RECORD_COPY_VARIABLE} names ${fault.file}, which can't be written (${fault.why}), so a node reading it says this machine takes no heavy work.`;
-		if (ctx.hasUI && ctx.ui) ctx.ui.notify(said, "warning");
-		else process.stderr.write(`${said}\n`);
+		try {
+			if (ctx.hasUI && ctx.ui) {
+				ctx.ui.notify(said, "warning");
+				return;
+			}
+		} catch {
+			// A keep may outlast its session, whose window is then gone: the
+			// error output still says it, and nothing is thrown unwatched.
+		}
+		process.stderr.write(`${said}\n`);
 	};
 
 	// The room as last read, for a turn asked for between keeps.

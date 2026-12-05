@@ -36,9 +36,10 @@ import type { Reading } from "./room.ts";
  * kind, and how many are asked and not yet started. What it would start
  * next says nothing of what it already carries, which a reader packing
  * machines counts. A run sent whole to a builder elsewhere and a fetch
- * another's walk answers carry nothing here, so neither is running; one
- * still planning has no turn to wait for yet, but it is asked, so it
- * waits, as its job's `state` says.
+ * another's walk answers carry nothing here, so neither is running,
+ * and a sent run still waiting its turn is no wait counted; one still
+ * planning has no turn to wait for yet, but it is asked, so it waits,
+ * as its job's `state` says.
  */
 export interface InHand {
 	readonly running: Readonly<Partial<Record<Kind, number>>>;
@@ -175,14 +176,17 @@ export function shapeOf(record: QueueRecord | undefined): string {
 function inHand(jobs: readonly Job[], waiting: readonly Job[]): InHand {
 	const running: Partial<Record<Kind, number>> = {};
 	let planning = 0;
-	for (const job of jobs) {
+	// A run sent whole elsewhere waits its turn like any other, and
+	// carries nothing here once it has it, so it is in neither count.
+	const here = (job: Job) => !job.sent && !job.answered;
+	for (const job of jobs.filter(here)) {
 		if (job.started === undefined) {
 			if (job.planning) planning += 1;
-		} else if (!job.sent && !job.answered) {
+		} else {
 			running[job.kind] = (running[job.kind] ?? 0) + 1;
 		}
 	}
-	return { running, waiting: waiting.length + planning };
+	return { running, waiting: waiting.filter(here).length + planning };
 }
 
 /**
