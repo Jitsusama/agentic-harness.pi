@@ -39,11 +39,7 @@ import {
 	stampedAt,
 	writeAtomically,
 } from "./transport.ts";
-import {
-	type UncountedSaid,
-	uncountedIn,
-	uncountedKey,
-} from "./worker-uncounted.ts";
+import { uncountedIn, uncountedText } from "./worker-uncounted.ts";
 
 /** How long a dropped connection waits before it is first opened again. */
 export const FIRST_RETRY_MS = 1000;
@@ -137,11 +133,12 @@ export interface WorkerLinkOptions {
 	/** Tell the session the node refused something. */
 	readonly refused: (refusal: Refused) => void;
 	/**
-	 * Tell the session which groups its presence lists the node doesn't
-	 * count, when that differs from what it was last told: `groups` is
-	 * what that presence listed (worker-uncounted.ts).
+	 * Tell the session, in these words, which groups its presence lists
+	 * the node doesn't count, when they differ from what it was last
+	 * told; no words once a reply names none after one that named some
+	 * (worker-uncounted.ts).
 	 */
-	readonly uncounted?: (said: UncountedSaid, groups: readonly string[]) => void;
+	readonly uncounted?: (words: string | undefined) => void;
 	/**
 	 * A message the session sent is answered for: `took` where the node
 	 * holds it, false where it refused it or the link closed before it
@@ -166,6 +163,12 @@ export interface WorkerLink {
 	/** Carry a message this session sent, once it is stamped and kept. */
 	relay(message: Message): void;
 	/**
+	 * What the session was last told of groups the node doesn't count,
+	 * as its log says, so a reload tells it nothing it has been told:
+	 * the words, or none where it was told nothing or that none is named.
+	 */
+	uncountedTold(words: string | undefined): void;
+	/**
 	 * Hang up both connections, for good, once what was written to the
 	 * node has gone; each message never written is told as unsent.
 	 */
@@ -189,9 +192,9 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	// kind, so a node that refuses on each reconnect or each presence fills
 	// no conversation, and a presence taken doesn't bring back a watch's.
 	const told = new Map<string, Refused["what"]>();
-	// What the session was last told of groups the node doesn't count:
-	// at first, that every one counts.
-	let toldUncounted = uncountedKey({ uncounted: [], more: 0 }, []);
+	// What the session was last told of groups the node doesn't count,
+	// in the words it was told: at first, nothing.
+	let toldUncounted: string | undefined;
 	let presence: Presence | undefined;
 	// What waits for the presence connection: messages not yet written to
 	// it, and those written whose replies haven't come.
@@ -283,11 +286,10 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 					tell(options.reachedAgain);
 				}
 				// Said whole at every presence, so told only when it differs.
-				const said = uncountedIn(line);
-				const key = uncountedKey(said, asked.groups);
-				if (key !== toldUncounted) {
-					toldUncounted = key;
-					tell(() => options.uncounted?.(said, asked.groups));
+				const words = uncountedText(uncountedIn(line), asked.groups);
+				if (words !== toldUncounted) {
+					toldUncounted = words;
+					tell(() => options.uncounted?.(words));
 				}
 				if (!holding) {
 					holding = true;
@@ -493,6 +495,9 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			if (closed) return;
 			if (held !== undefined && !held.connecting) presentOn(held, said);
 			else if (held === undefined && again === undefined) openHold();
+		},
+		uncountedTold(words) {
+			toldUncounted = words;
 		},
 		relay(message) {
 			if (closed) {

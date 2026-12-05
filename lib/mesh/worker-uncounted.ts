@@ -11,7 +11,11 @@
  * the first 64 in the order listed and how many more; a node where
  * every group counts, or one older than #846, answers the bare word.
  * It is said whole at every presence, so the session is told only when
- * it differs from what it was last told.
+ * the words it would be told differ from the last it was told, which
+ * its log keeps through a reload. A reply that names none after one
+ * that named some is told as what was read, that the reply names none
+ * any more: an older node says the same bare word, so it is no proof
+ * that every group now counts.
  *
  * `at` is the group's place in the groups the presence listed, from
  * nought, and is how the group is found: the node's `group` is cut to
@@ -19,6 +23,7 @@
  * prose, so nothing is matched on either.
  */
 
+import { isRecord } from "../internal/record.ts";
 import { count } from "../ui/count.ts";
 import { cutWhole, oneLine } from "./one-line.ts";
 
@@ -48,11 +53,15 @@ const MOST_NAMED = 8;
 /** The most of a group's name or a why said to the session. */
 const MOST_SAID = 120;
 
-function fields(value: unknown): Record<string, unknown> | undefined {
-	return typeof value === "object" && value !== null && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: undefined;
-}
+/** The most entries read of one reply: as many as a node names. */
+const MOST_READ = 64;
+
+/**
+ * What the session is told once a reply names no group after one that
+ * named some: what was read, not that every group counts.
+ */
+export const UNCOUNTED_NO_MORE =
+	"The node's reply to this session's presence names no group it leaves the session out of any more, so what was said of such groups no longer stands.";
 
 /**
  * What the reply `line` to a presence says doesn't count: nothing for
@@ -66,12 +75,14 @@ export function uncountedIn(line: string): UncountedSaid {
 		// Not JSON: the link reads it as refused, and it names no group.
 		return ALL_COUNT;
 	}
-	const present = fields(fields(fields(read)?.Ok)?.Present);
-	if (present === undefined) return ALL_COUNT;
-	const listed = Array.isArray(present.uncounted) ? present.uncounted : [];
-	const uncounted = listed.flatMap((one): Uncounted[] => {
-		const said = fields(one);
-		if (said === undefined) return [];
+	const taken =
+		isRecord(read) && isRecord(read.Ok) ? read.Ok.Present : undefined;
+	if (!isRecord(taken)) return ALL_COUNT;
+	const listed = Array.isArray(taken.uncounted)
+		? taken.uncounted.slice(0, MOST_READ)
+		: [];
+	const uncounted = listed.flatMap((said): Uncounted[] => {
+		if (!isRecord(said)) return [];
 		const at =
 			typeof said.at === "number" && Number.isInteger(said.at) && said.at >= 0
 				? said.at
@@ -85,59 +96,38 @@ export function uncountedIn(line: string): UncountedSaid {
 		];
 	});
 	const more =
-		typeof present.more === "number" &&
-		Number.isInteger(present.more) &&
-		present.more > 0
-			? present.more
+		typeof taken.more === "number" &&
+		Number.isInteger(taken.more) &&
+		taken.more > 0
+			? taken.more
 			: 0;
 	return { uncounted, more };
 }
 
 /**
- * Each group `said` names, as the presence listed it where the node
- * says its place, else as the node shows it, with why: what a telling
- * is made of, and what two replies are compared by.
- */
-function named(
-	said: UncountedSaid,
-	groups: readonly string[],
-): { group: string; why: string }[] {
-	return said.uncounted.map((one) => ({
-		group:
-			(one.at === undefined ? undefined : groups[one.at]) ??
-			`"${cutWhole(oneLine(one.group), MOST_SAID)}"`,
-		why: cutWhole(oneLine(one.why), MOST_SAID),
-	}));
-}
-
-/**
- * What stands for `said` when two replies are compared: the groups and
- * their whys, in any order, and how many more.
- */
-export function uncountedKey(
-	said: UncountedSaid,
-	groups: readonly string[],
-): string {
-	const each = named(said, groups).map((one) => `${one.group}\0${one.why}`);
-	return JSON.stringify([each.sort(), said.more]);
-}
-
-/**
  * What the session is told of `said`, for a presence that listed
- * `groups`: which of them the node doesn't count and why, or that every
- * one counts again.
+ * `groups`: which of them the node doesn't count and why, each named
+ * as the presence listed it where the node says its place, else as the
+ * node shows it; nothing where it names none. The first eight are
+ * named and the rest counted, so two replies that differ only past the
+ * eighth are told alike.
  */
 export function uncountedText(
 	said: UncountedSaid,
 	groups: readonly string[],
-): string {
-	const all = named(said, groups);
-	const total = all.length + said.more;
-	if (total === 0) {
-		return "The node counts this session in every group its presence lists again, so what was said of groups it didn't count no longer stands.";
-	}
-	const shown = all.slice(0, MOST_NAMED);
+): string | undefined {
+	const total = said.uncounted.length + said.more;
+	if (total === 0) return undefined;
+	const shown = said.uncounted.slice(0, MOST_NAMED).map((one) => {
+		const group =
+			(one.at === undefined ? undefined : groups[one.at]) ??
+			`"${cutWhole(oneLine(one.group), MOST_SAID)}"`;
+		return `${group} (${cutWhole(oneLine(one.why), MOST_SAID)})`;
+	});
 	const rest = total - shown.length;
-	const list = shown.map((one) => `${one.group} (${one.why})`).join("; ");
-	return `The node holds this session's presence but doesn't count it in ${count(total, "group")} it lists, so nothing sent there reaches this session: ${list}${rest > 0 ? `; and ${rest} more` : ""}. A group beyond a worker's reach stays so until the session leaves it or the node's rule changes; peers still reach this session by its address.`;
+	const list =
+		shown.length === 0
+			? ", which it didn't name"
+			: `: ${shown.join("; ")}${rest > 0 ? `; and ${rest} more` : ""}`;
+	return `The node holds this session's presence but doesn't count it in ${count(total, "group")} it lists${list}. Nothing sent to a group it doesn't count reaches this session; peers still reach it by its address.`;
 }

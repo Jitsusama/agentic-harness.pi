@@ -55,6 +55,7 @@ import { type Entry, handedIn, leftToIn, saidIn } from "../glances.ts";
 import { hostedPresence } from "../in-place.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
 import { keepHub } from "../tools/above.ts";
+import { uncountedToldIn } from "../uncounted-told.ts";
 import { markOwnerRunning, settleFromVerdicts } from "../wait.ts";
 import { carryOwnChanges, keepOwnChanges } from "./bus.ts";
 import type { Handing } from "./handing.ts";
@@ -182,6 +183,8 @@ export function onSessionStart(
 		m.untellAwaited = tellAwaited(f.awaited);
 		// Said already before a reload is not said again.
 		m.leftTo = leftToIn(branch);
+		// Nor is what the node's reply said of groups it doesn't count.
+		m.workerLink?.uncountedTold(uncountedToldIn(branch));
 		m.quiet = quietIn(branch);
 		m.keptOff = keptOffIn(branch);
 		f.showQuiet();

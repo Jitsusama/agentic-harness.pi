@@ -15,7 +15,6 @@ import {
 	type Refused,
 	type WorkerLink,
 } from "../../lib/mesh/worker-link.ts";
-import { uncountedText } from "../../lib/mesh/worker-uncounted.ts";
 import { SOCKET_ROOT } from "../setup/temp-root.ts";
 
 /** The test's own folder, made afresh for each. */
@@ -134,7 +133,7 @@ export interface Session {
 	/** Each send answered for: its id, and whether the node took it. */
 	readonly went: [id: string, took: boolean][];
 	/** Each telling of the groups the node doesn't count, as worded. */
-	readonly uncounted: string[];
+	readonly uncounted: (string | undefined)[];
 	reachedAgain: number;
 }
 
@@ -166,8 +165,7 @@ export function linked(
 			session.went.push([one.id, took]);
 			went?.(one, took);
 		},
-		uncounted: (said, groups) =>
-			session.uncounted.push(uncountedText(said, groups)),
+		uncounted: (words) => session.uncounted.push(words),
 		reachedAgain: () => {
 			session.reachedAgain += 1;
 		},
