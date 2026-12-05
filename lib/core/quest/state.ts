@@ -141,6 +141,13 @@ export interface QuestState {
 
 	/** How many tries the pending quest has had, the start's among them. */
 	pendingTries?: number;
+
+	/**
+	 * The documents of quests this session was shown through its
+	 * machine's node, by id: the quest each belongs to and its name
+	 * there, which a document's id alone doesn't say.
+	 */
+	shownElsewhere?: Map<string, { quest: string; name: string }>;
 }
 
 /**
