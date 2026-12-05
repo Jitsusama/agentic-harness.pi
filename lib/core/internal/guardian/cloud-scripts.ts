@@ -20,12 +20,13 @@
  * leaves open swallows nothing of the next; a project named in any of
  * them holds for them all. A shell script is read with the words it was
  * run with in place of `"$@"` and `$1` to `$9`, so a wrapper that hands
- * its words to a cloud program is judged by the call it makes. What a
+ * its words to a cloud program is judged by the call it makes, and as
+ * it stands as well, as it was before its words were read. What a
  * file holds is fetched by the caller, so this stays pure. It is a
  * reader for a slip, not a boundary. It does not see: a path that holds
  * a variable or a substitution; a folder changed to by more than a
  * plain `cd DIR`; a script's words past a `shift` or inside a function,
- * which has its own, where each file is found as it stands as well;
+ * which has its own;
  * a program found by name on `PATH`, or run through
  * a runner of its language (`uv run`, `npx`); a script fed on standard
  * input or to a runner (`xargs bash FILE`, `ssh host bash FILE`); a
@@ -40,25 +41,18 @@
 import { MOST_CALL_CHARS, programFindings } from "./cloud-script-programs.ts";
 import {
 	type Fills,
-	hides,
 	leftUnread,
 	type RunsNone,
 	type RunsOf,
-	type Sure,
 	sourcedBy,
-	sureBy,
-	unnamed,
-	unsettles,
 } from "./cloud-script-runs.ts";
 import {
 	type FirstRun,
 	LONGEST_PATH,
-	moved,
 	type Place,
 	placed,
 	placedAtFirst,
 	runKey,
-	runMade,
 	type ScriptRun,
 	SHELLS,
 	Spellings,
@@ -66,7 +60,7 @@ import {
 	stepsAsMain,
 	stepsOf,
 } from "./cloud-script-steps.ts";
-import { handed, plainWords } from "./cloud-script-words.ts";
+import { handed } from "./cloud-script-words.ts";
 import {
 	programName,
 	type ReadBudget,
@@ -255,11 +249,6 @@ interface ScriptsRead {
 	readonly stands: Map<string, ScriptText>;
 	/** Shell files some run of which wasn't read with its words. */
 	readonly unfilled: Set<string>;
-	/**
-	 * Whether some reading's words aren't surely those its file is
-	 * handed: each file main's reading ran is then found as it stands.
-	 */
-	unsure: boolean;
 }
 
 /**
@@ -279,14 +268,7 @@ interface ScriptsRead {
  * once for the same words, and kept as it stands beside that; where a
  * run's words aren't filled in the file and each file it names is
  * kept as unfilled. The scripts a file names as it stands are read so
- * too, since a word filled in may hide one. A reading with words is
- * held to be what its file does only where those words are surely
- * what the file is handed: each is plain ({@link plainWords}), and
- * the text they make is `sure`. Where one isn't, where a file sourced
- * may change the words or the folder of the one that sources it
- * ({@link unsettles}), where a file can't be read that is sourced or
- * named by no one path ({@link unnamed}), and where a run is past a
- * limit or let go past the depth, the files read are `unsure`. Where
+ * too, since a word filled in may hide one. Where
  * the budget runs out on a run's words the file is kept as unfilled,
  * and where it runs out on a file not read as it stands, as a
  * program's.
@@ -297,7 +279,6 @@ function scriptsRead(
 	fills: Fills,
 	runsOf: RunsOf,
 	runsNone: RunsNone,
-	sure: Sure,
 	first: ScriptsStanding,
 ): ScriptsRead {
 	const found: ScriptsRead = {
@@ -307,7 +288,6 @@ function scriptsRead(
 		programs: [],
 		stands: new Map(first.shell),
 		unfilled: new Set(),
-		unsure: false,
 	};
 	const tried = new Set<string>();
 	const met = new Set<string>();
@@ -340,7 +320,6 @@ function scriptsRead(
 			const mere = `\0\0${how}`;
 			const key = `${run.folder}\0${what}`;
 			const gone = looked.has(run.path) && !texts.has(run.path);
-			if (gone && unnamed(run)) found.unsure = true;
 			const seen = tried.has(key) || alone.has(what) || alone.has(mere);
 			if (seen || gone) continue;
 			const full = deep ? again >= MOST_READ_AGAIN : tried.size >= MOST_READ;
@@ -351,17 +330,12 @@ function scriptsRead(
 						(found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED));
 			if (past) {
 				left(run.path);
-				// A run that isn't read may hand any file other words.
-				found.unsure = true;
 				if (known) found.unfilled.add(run.path);
 				continue;
 			}
 			looked.add(run.path);
 			const stands = texts.get(run.path) ?? read(run.path);
-			if (stands === undefined) {
-				if (unnamed(run)) found.unsure = true;
-				continue;
-			}
+			if (stands === undefined) continue;
 			texts.set(run.path, stands);
 			tried.add(key);
 			met.add(run.path);
@@ -370,7 +344,6 @@ function scriptsRead(
 			const shell = readsAsShell(run, stands);
 			const made =
 				shell && !plain ? withinBudget(() => fills(stands, run.args)) : stands;
-			if (unsettles(run, made ?? stands)) found.unsure = true;
 			if (!shell) {
 				found.programs.push({ run, text: stands });
 				alone.add(mere);
@@ -392,14 +365,7 @@ function scriptsRead(
 			if (filled === undefined) {
 				left(run.path);
 				found.unfilled.add(run.path);
-			} else if (!plain) {
-				found.shell.push({ run, text: made ?? stands });
-				// Unsure of a word a shell may read as more than itself, and
-				// of a text that may change its words or moves otherwise.
-				const held =
-					plainWords(run.args) && both && sure(made ?? stands, stands);
-				if (!whole && !held) found.unsure = true;
-			}
+			} else if (!plain) found.shell.push({ run, text: made ?? stands });
 			const named = whole ? filled : bare;
 			if (named !== undefined) {
 				const kept = namedBy(names, run.path);
@@ -419,10 +385,7 @@ function scriptsRead(
 			// not looked for yet is left unread, the rest are let go.
 			for (const one of within) {
 				if (!deep) next.push(one);
-				else {
-					found.unsure = true;
-					if (!looked.has(one.path)) left(one.path);
-				}
+				else if (!looked.has(one.path)) left(one.path);
 			}
 		}
 		level = next;
@@ -503,20 +466,13 @@ function paidEach<Read>(
  * since have it from another, each spent again every time the text is
  * followed ({@link paidEach}). Placing what a text runs in the
  * folders it is run from is paid for from a like sum of its own. A
- * shell script is then judged as its words make it. As it stands
- * counts where a filled reading hides a grave call of it ({@link
- * hides}), or there is none, or main's reading made a run of it that
- * no reading since made, from the same text read in the same folder,
- * in the folder main ran it in and with the same words ({@link
- * runMade}), or ran it from a file so lost, so that a run main found
- * and they lost is recorded as main recorded it, whatever other run
- * of the file they reached; or main's reading ran it at all, where
- * some reading's words aren't surely those its file is handed ({@link
- * ScriptsRead.unsure}) or the command moves to a folder that isn't
- * read ({@link moved}), so that nothing main recorded is left out for
- * a reading in doubt; and where a run's words weren't filled in, or
- * weren't judged within the budget, when every change it makes is
- * grave, since the words left out may make it so. A shell script too
+ * shell script is then judged as its words make it, which only adds
+ * to what it does as it stands: that counts whatever the words make
+ * of it, as main counted it, since no reading here knows the words
+ * a file is handed surely enough to leave out what main recorded.
+ * Where a run's words weren't filled in, or weren't judged within
+ * the budget, every change the file makes as it stands is grave,
+ * since the words left out may make it so. A shell script too
  * long to judge as it stands within the budget is judged as a
  * program's. Null as the gate's is.
  */
@@ -553,45 +509,14 @@ export function judgeWithScripts(
 	// is paid for apart: a reading with no words is placed when the
 	// words of others have spent the reading.
 	const placing = { left: reading };
-	// Each run main's reading made of a file, by the path as main
-	// wrote it; the files so written, by their paths; each run a
-	// reading since made, by the file's path. A run is told by the number of
-	// the text that made it and the folders (runMade), so that a run
-	// main made from one text read in one folder is found since only
-	// from that text read there.
-	const runners = new Map<string, number>();
-	const runner = (text: string): number => {
-		const known = runners.get(text) ?? runners.size;
-		runners.set(text, known);
-		return known;
-	};
-	const ran = new Map<number, Set<string>>();
-	const written = new Map<string, Set<number>>();
-	const since = new Map<string, Set<string>>();
 	const spellings = new Spellings();
-	const asMainRan = (runs: FirstRun[]): FirstRun[] => {
-		for (const { run, as } of runs) {
-			const known = written.get(run.path) ?? new Set<number>();
-			written.set(run.path, known.add(as));
-		}
-		return runs;
-	};
-	const ranSince = (run: ScriptRun, from: number, folder: number): void => {
-		const ran = spellings.folder(run.folder);
-		namedBy(since, run.path).add(runMade(from, folder, ran, run));
-	};
-	const runsOf: RunsOf = (text, folder, by) => {
-		// The text's number is found once, not for each run of it.
-		const from = runner(text);
-		const within = spellings.folder(folder);
-		return placed(steps(text), folder, placing).map((one) => {
-			ranSince(one, from, within);
+	const runsOf: RunsOf = (text, folder, by) =>
+		placed(steps(text), folder, placing).map((one) => {
 			const run = by === undefined ? one : sourcedBy(by, one);
 			// Words handed on to a sourced file are paid for as its own are.
 			if (run !== one) spend(placing, wordsLength(run.args));
 			return run;
 		});
-	};
 	const judge = (text: string, beside: readonly string[]) =>
 		withinBudget(() =>
 			judgeProductionCloud(text, { ...judgement, budget }, beside),
@@ -613,26 +538,18 @@ export function judgeWithScripts(
 		spend(aside, before - budget.left);
 		return known;
 	});
-	const firstRuns = asMainRan(
-		placedAtFirst(
-			stepsAsMain(command),
-			typed,
-			spellings.start,
-			spellings,
-			ran,
-			runner(command),
-		),
+	const firstRuns = placedAtFirst(
+		stepsAsMain(command),
+		typed,
+		spellings.start,
+		spellings,
 	);
 	const first = scriptsStanding(firstRuns, read, (text, from) =>
-		asMainRan(
-			placedAtFirst(
-				mainSteps(text),
-				withinBudget(() => besideSteps(text)) ?? [],
-				from,
-				spellings,
-				ran,
-				runner(text),
-			),
+		placedAtFirst(
+			mainSteps(text),
+			withinBudget(() => besideSteps(text)) ?? [],
+			from,
+			spellings,
 		),
 	);
 	const besideFirst = namedProjects(
@@ -655,8 +572,6 @@ export function judgeWithScripts(
 			programFindings(run, text, besideFirst, judgement, budget),
 		);
 	const ownRuns = withinBudget(() => placed(typed, "", placing));
-	for (const run of ownRuns ?? [])
-		ranSince(run, runner(command), spellings.folder(""));
 	// The steps asked about are those `runsOf` placed, read already.
 	const runsNone = (text: string): boolean =>
 		steps(text).every((reading) => reading.every((step) => !("run" in step)));
@@ -666,7 +581,6 @@ export function judgeWithScripts(
 		fills,
 		runsOf,
 		runsNone,
-		sureBy(steps),
 		first,
 	);
 	// Past the sum the command's own runs aren't all placed, so no file
@@ -708,8 +622,6 @@ export function judgeWithScripts(
 	};
 	const own = judgeProductionCloud(command, judgement, named);
 	if (own !== null) all.add(own);
-	// The grave calls each filling of a file found, each filling once.
-	const filled = new Map<string, Set<readonly string[]>>();
 	for (const { run, text } of scripts.shell) {
 		const made = judged(text);
 		if (made === undefined) {
@@ -718,54 +630,19 @@ export function judgeWithScripts(
 			leftUnread(scripts.unread, run.path);
 			continue;
 		}
-		const graves = filled.get(run.path) ?? new Set<readonly string[]>();
-		filled.set(run.path, graves.add(made?.grave ?? []));
 		if (made !== null) found(run, made);
 	}
-	// A file main's reading ran in a way no reading since ran it is
-	// lost: that run's words were read in it by none of them. So is
-	// each it ran where the words aren't surely those the files are
-	// handed, or the command moves to a folder that isn't read. What
-	// main's reading of a lost file ran is lost with it, as no
-	// reading since ran it from there either.
-	const unsure = scripts.unsure || moved(typed) === undefined;
-	const lost = new Set(
-		[...written]
-			.filter(
-				([path, spelled]) =>
-					unsure ||
-					[...spelled].some((as) =>
-						[...(ran.get(as) ?? [])].some(
-							(made) => since.get(path)?.has(made) !== true,
-						),
-					),
-			)
-			.map(([path]) => path),
-	);
-	// The set is walked as it grows, each path once.
-	for (const path of lost)
-		for (const named of first.names.get(path) ?? []) lost.add(named);
 	for (const [path, { run, text }] of scripts.stands) {
 		const now = judged(text);
 		// Past the budget it stands as it was first judged, where it was,
 		// without the projects only a file's words name.
 		const stands = now === undefined ? stood.get(text) : now;
-		const unfilled = scripts.unfilled.has(path);
-		const whole = scripts.shell.some(
-			(one) => one.run.path === path && one.text === text,
-		);
 		if (stands === undefined) programs.set(path, { run, text });
-		else if (stands === null || (!unfilled && whole)) continue;
-		else if (unfilled)
+		else if (stands === null) continue;
+		else if (scripts.unfilled.has(path))
 			found(run, { ...stands, grave: [...stands.grave, ...stands.writes] });
-		else if (
-			// A lost file is found as it stands, as main found it.
-			lost.has(path) ||
-			[...(filled.get(path) ?? [[]])].some((grave) =>
-				hides(grave, stands.grave),
-			)
-		)
-			found(run, stands);
+		// As it stands too, as main found it, whatever its words make it.
+		else found(run, stands);
 	}
 	// What a program's file was found to do at first stands; one
 	// nothing was found in is judged beside every project named since.

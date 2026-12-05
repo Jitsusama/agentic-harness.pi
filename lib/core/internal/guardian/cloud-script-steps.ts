@@ -162,22 +162,6 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
-/**
- * The folders `steps` move to before the last file each reading
- * runs, each reading's in order, as one text; or nothing where one
- * is moved to by a `cd` that isn't plain or a `popd`, which this
- * doesn't read: what is run after is placed where the text started,
- * as main placed it, and is run elsewhere.
- */
-export function moved(steps: Steps): string | undefined {
-	const to = steps.map((reading) =>
-		reading
-			.slice(0, reading.map((step) => "run" in step).lastIndexOf(true) + 1)
-			.flatMap((step) => ("to" in step ? [step.to] : [])),
-	);
-	return to.flat().includes(undefined) ? undefined : JSON.stringify(to);
-}
-
 /** The steps of `command`, which reading it is paid for from `budget`. */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
 	return shellReadings(command, budget).map(stepsIn);
@@ -267,19 +251,6 @@ export class Spellings {
 	private readonly slashed: boolean[] = [false];
 	/** Where a command starts: main wrote it as no folder. */
 	readonly start: Place = { as: this.of(""), bare: this.of(""), at: "" };
-	/** Each folder a run is told by ({@link runMade}), by its number. */
-	private readonly folders = new Map<string, number>();
-
-	/**
-	 * The number the folder `at` is told by, the same for the same
-	 * folder: a run is told by it, so no folder is written out for
-	 * each run made under it.
-	 */
-	folder(at: string): number {
-		const known = this.folders.get(at) ?? this.folders.size;
-		this.folders.set(at, known);
-		return known;
-	}
 
 	/** `path` as it is written, under the path `from` where one is given. */
 	private of(path: string, from = 0): number {
@@ -345,22 +316,18 @@ export interface FirstRun {
  * default runs, and loses a folder where main's kept it, is found
  * the same way after those and marked `beside`, so that it takes no
  * place of what main found. A path main wrote is found once, by the
- * first reading that runs it, and `ran` keeps every run main's
- * reading made of it ({@link runMade}), `runner` the number of the
- * text that ran it, by the path as main wrote it.
+ * first reading that runs it.
  */
 export function placedAtFirst(
 	asMain: Steps[number],
 	steps: Steps,
 	folder: Place,
 	spellings: Spellings,
-	ran: Map<number, Set<string>>,
-	runner: number,
 ): FirstRun[] {
 	const seen = new Set<number>();
-	const found = foundAsMain(asMain, folder, spellings, seen, ran, runner);
+	const found = foundAsMain(asMain, folder, spellings, seen, false);
 	for (const reading of steps)
-		for (const one of foundAsMain(reading, folder, spellings, seen))
+		for (const one of foundAsMain(reading, folder, spellings, seen, true))
 			found.push(one);
 	return found;
 }
@@ -376,16 +343,14 @@ export function placedAtFirst(
  * text is long: each name of a `cd` is one step from the folder
  * before it ({@link led}), no folder is kept to be looked up by its
  * name, and {@link MOST_PLACED} places are found, which is more than
- * are ever looked for. The reading is main's where `ran` is given,
- * and `beside` it where none is.
+ * are ever looked for. The reading is main's, or one `beside` it.
  */
 function foundAsMain(
 	reading: readonly Step[],
 	folder: Place,
 	spellings: Spellings,
 	seen: Set<number>,
-	ran?: Map<number, Set<string>>,
-	runner?: number,
+	beside: boolean,
 ): FirstRun[] {
 	const found: FirstRun[] = [];
 	let now: Place | undefined = folder;
@@ -400,23 +365,12 @@ function foundAsMain(
 		// Where it started is where the `cd`s led by the same path.
 		for (const place of now === undefined ? [folder] : [now, folder]) {
 			const as = spellings.under(place, step.run.path);
-			if (ran !== undefined && runner !== undefined) {
-				const words = ran.get(as) ?? new Set<string>();
-				const from = spellings.folder(folder.at);
-				const made = runMade(
-					runner,
-					from,
-					spellings.folder(place.at),
-					step.run,
-				);
-				ran.set(as, words.add(made));
-			}
 			if (seen.has(as)) continue;
 			seen.add(as);
 			if (found.length === MOST_PLACED) return found;
 			const path = under(place.at, step.run.path);
 			const run = { ...step.run, path, folder: place.at };
-			found.push({ run, as, from: place, beside: ran === undefined });
+			found.push({ run, as, from: place, beside });
 		}
 	}
 	return found;
@@ -492,25 +446,6 @@ function reached(
 /** What tells two runs apart: how each is read, its path and its words. */
 export function runKey(run: ScriptRun): string {
 	return [run.kind, run.by === "source", run.path, ...run.args].join("\0");
-}
-
-/**
- * What tells two runs of one file apart: the text that made each, by
- * its number `runner`, the folder `from` that text was read in and
- * the `folder` it ran the file in, each by its number
- * ({@link Spellings.folder}), how the file is read and the words it
- * is run with, each told from the next whatever it holds. It is no
- * longer than those words, however long the folders.
- */
-export function runMade(
-	runner: number,
-	from: number,
-	folder: number,
-	run: Pick<ScriptRun, "args" | "kind" | "by">,
-): string {
-	const sourced = run.by === "source";
-	const rest = JSON.stringify([folder, run.kind, sourced, ...run.args]);
-	return `${runner} ${from}${rest}`;
 }
 
 /**

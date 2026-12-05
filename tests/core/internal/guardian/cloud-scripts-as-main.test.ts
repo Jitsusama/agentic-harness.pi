@@ -322,9 +322,14 @@ describe("what a text runs as main read it, found first", () => {
 		"bash two.sh pods ns",
 		"bash pass-in.sh get pods; cd ops; bash ../pass-in.sh get pods",
 	])(
-		"finds nothing in a file each run of which was read with its words: `%s`",
+		"finds as it stands a file each run of which was read with its words: `%s`",
 		(command) => {
-			expect(judged(command)).toBeNull();
+			// Main records the change, whatever the words make of the file.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+			expect(found?.unread).toEqual([]);
 		},
 	);
 

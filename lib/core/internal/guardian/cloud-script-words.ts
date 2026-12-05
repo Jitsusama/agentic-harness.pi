@@ -21,9 +21,7 @@
  *
  * A number the script was handed no word for is nothing, or an empty
  * word where quotes hug it. `shift`, `${1:-x}`, arrays and a
- * function's own words aren't read; a text that may change its
- * words so is told ({@link rewords}), and words no shell reads as
- * more than themselves ({@link plainWords}).
+ * function's own words aren't read.
  */
 
 import {
@@ -109,53 +107,6 @@ export function handed(
 		if (error instanceof TooDeep) return undefined;
 		throw error;
 	}
-}
-
-/**
- * Whether each of `words` is one the shell reads the same bare as
- * quoted, so that it is the same word wherever a text is handed it:
- * split nowhere, and read again as nothing else. One that opens
- * with `~` isn't, which is the home folder written into a text and
- * itself where a parameter holds it.
- */
-export function plainWords(words: readonly string[]): boolean {
-	return words.every((word) => PLAIN.test(word) && !word.startsWith("~"));
-}
-
-/**
- * A word that may change the words a text reads as its own, or name
- * the text itself to be run again: a `shift`, an `eval`, a function's
- * opening, an `IFS`, by which a word is split otherwise, and `$0` or `BASH_SOURCE` where it isn't handed to
- * `dirname` or `basename`, which only name it.
- */
-const REWORDS =
-	/(?<![\w-])(?:shift|eval|function|IFS)(?![\w-])|(?<![\w-])[A-Za-z_][\w-]*[ \t]*\(\)|(?<!(?:dirname|basename) "?)\$\{?0|(?<!(?:dirname|basename) "?\$\{)BASH_SOURCE/;
-
-/** A `set`, with what follows it in its command. */
-const SET = /(?<![\w-])set(?![\w-])([^\n;&|)#]*)/g;
-
-/** A word of `set` that sets options and no words. */
-const OPTIONS = /^[-+][A-Za-z]+$/;
-
-/**
- * Whether `text` may change the words it is run with, so that a
- * parameter in it isn't surely the word it was handed: it holds one
- * of {@link REWORDS}, or a `set` with a word past its options, the
- * name an `-o` takes apart. Read from the letters alone, so such a
- * word in a comment or a string counts too, which only has the text
- * read as it stands as well.
- */
-export function rewords(text: string): boolean {
-	if (REWORDS.test(text)) return true;
-	for (const [, rest = ""] of text.matchAll(SET)) {
-		const words = rest.split(/[ \t]+/).filter((word) => word !== "");
-		for (let at = 0; at < words.length; at += 1) {
-			const word = words[at] ?? "";
-			if (!OPTIONS.test(word)) return true;
-			if (word.endsWith("o")) at += 1;
-		}
-	}
-	return false;
 }
 
 /** Where each line of `text` last starts, whole and past its tabs. */
