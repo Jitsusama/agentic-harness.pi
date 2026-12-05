@@ -11,6 +11,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -32,6 +33,7 @@ import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import {
 	checkout,
 	claim,
+	claimWhileWork,
 	cut,
 	cutWhereTheToolCuts,
 	scratchDir,
@@ -276,11 +278,17 @@ describe("reclaim", () => {
 		// lists the folder, and git lists the checkout. On 4 December a
 		// reclaim took three live quests' trees so, clean and pushed, and
 		// left their sessions standing in empty folders.
+		// The quest names it through a link, as a home that is one does,
+		// and on the list a live quest answers this survey on.
 		const folder = join(scratchDir(), "quest-tree");
 		const inside = join(folder, "src");
+		const beside = join(scratchDir(), "quest-tree-2", "src");
+		const linked = join(scratchDir(), "linked");
 		mkdirSync(folder);
+		symlinkSync(scratchDir(), linked);
 		await git(checkout(), "worktree", "add", "-q", "-b", "quest-tree", inside);
-		claim(folder);
+		await git(checkout(), "worktree", "add", "-q", "-b", "beside", beside);
+		claimWhileWork(join(linked, "quest-tree"));
 
 		const tidy = await work({ action: "tidy", tree: checkout() });
 		const reclaim = await work({ action: "reclaim", tree: checkout() });
@@ -288,21 +296,74 @@ describe("reclaim", () => {
 		expect(tidy.text).toContain(
 			`${displayPath(inside)}: something still holds it`,
 		);
+		expect(reclaim.details, "only the tree beside the folder goes").toEqual({
+			ok: true,
+			reclaimed: 1,
+			setAside: 0,
+		});
+		expect(existsSync(inside), "it stays where it was").toBe(true);
+		expect(existsSync(beside), "a folder named alike holds nothing").toBe(
+			false,
+		);
+	});
+
+	it("keeps it though something named .git stands in the claimed folder", async () => {
+		// A `git init` run in a World folder, the reflex answer to "not a
+		// git repository", leaves one. Git's list says what is a tree.
+		const folder = join(scratchDir(), "quest-tree");
+		const inside = join(folder, "src");
+		mkdirSync(join(folder, ".git"), { recursive: true });
+		await git(checkout(), "worktree", "add", "-q", "-b", "quest-tree", inside);
+		claimWhileWork(folder);
+
+		const reclaim = await work({ action: "reclaim", tree: checkout() });
+
 		expect(reclaim.details).toEqual({ ok: true, reclaimed: 0, setAside: 0 });
 		expect(existsSync(inside), "it stays where it was").toBe(true);
 	});
 
-	it("takes back a tree inside a claimed checkout, which is a tree of its own", async () => {
-		// A claim on a checkout holds that checkout, not every worktree
-		// somebody cut in a folder under it.
+	it("takes back a tree cut under a held tree, which is a tree of its own", async () => {
+		// A claim on a checkout holds that checkout, and a claim on a
+		// folder the checkout inside it: never every worktree somebody
+		// cut in a folder under either.
+		const folder = join(scratchDir(), "quest-tree");
+		const inside = join(folder, "src");
+		const under = join(inside, ".worktrees", "under");
 		const nested = join(checkout(), ".worktrees", "spare");
+		mkdirSync(folder);
+		await git(checkout(), "worktree", "add", "-q", "-b", "quest-tree", inside);
+		await git(checkout(), "worktree", "add", "-q", "-b", "under", under);
 		await git(checkout(), "worktree", "add", "-q", "-b", "spare", nested);
 		claim(checkout());
+		claimWhileWork(folder);
 
 		const reclaim = await work({ action: "reclaim", tree: checkout() });
 
-		expect(reclaim.details).toEqual({ ok: true, reclaimed: 1, setAside: 0 });
-		expect(existsSync(nested), "the tree is gone").toBe(false);
+		expect(reclaim.details).toEqual({ ok: true, reclaimed: 2, setAside: 0 });
+		expect(existsSync(nested), "under the claimed checkout, gone").toBe(false);
+		expect(existsSync(under), "under the folder's checkout, gone").toBe(false);
+		expect(existsSync(inside), "the folder's checkout stays").toBe(true);
+	});
+
+	it("leaves the checkout inside a folder whose record names nobody for a person to decide", async () => {
+		const folder = join(scratchDir(), "nobodys");
+		const inside = join(folder, "src");
+		mkdirSync(folder);
+		await git(checkout(), "worktree", "add", "-q", "-b", "nobodys", inside);
+		createTreeMemory(treeRecordDir()).remember({
+			identity: { key: "nobodys", shareable: false },
+			path: folder,
+			providerId: "elsewhere",
+		});
+
+		const tidy = await work({ action: "tidy", tree: checkout() });
+		const reclaim = await work({ action: "reclaim", tree: checkout() });
+
+		expect(tidy.text).toContain(
+			`${displayPath(inside)}: nothing recorded who cut it`,
+		);
+		expect(reclaim.details).toEqual({ ok: true, reclaimed: 0, setAside: 0 });
+		expect(existsSync(inside), "it stays where it was").toBe(true);
 	});
 
 	it("takes back a tree nothing holds and keeps its branch", async () => {

@@ -299,11 +299,19 @@ one removal path.
 A claim may name a folder that holds its checkout rather than the
 checkout: a World tree is cut as a folder with its checkout in
 `src/`, the quest lists the folder, and git lists the checkout. So
-`tidy` and `reclaim` keep every worktree inside a claimed or recorded
-folder that is no checkout itself. On 4 December they compared path
-for path, and a reclaim took three live quests' World trees, clean
-and pushed, leaving their sessions in empty folders. A claimed
-checkout holds only itself, never a worktree cut under it.
+`tidy` and `reclaim` keep the worktrees inside a claimed or recorded
+folder that git lists as no tree of the repository, down to the first:
+a tree cut under one of those, or under a claimed checkout, is a tree
+of its own. On 4 December they compared path for path, and a reclaim
+took three live quests' World trees, clean and pushed, leaving their
+sessions in empty folders. Git's list says which held paths are
+trees, never a `.git` on the disk, so a `git init` run in a held
+folder switches nothing off. A folder whose record names no owner
+puts the tree inside it to a person, as its own record would. The
+unattended sweep reads a claim wider, holding what lies inside or
+around it, since it takes with nobody watching; a person's reclaim
+that held as widely would keep every finished tree under a claimed
+main checkout for good.
 
 A tree standing where the broker cuts them that git won't read
 is stranded: one cut from a clone the fence doesn't guard, or

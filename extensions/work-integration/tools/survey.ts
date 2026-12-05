@@ -4,8 +4,6 @@
  * by the other with every branch kept.
  */
 
-import { existsSync } from "node:fs";
-import { join, sep } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -23,6 +21,7 @@ import {
 	type TreeClaims,
 	WORK_TREE_CLAIMS,
 } from "../../../lib/core/work/events.ts";
+import { heldWithin } from "../../../lib/core/work/held-within.ts";
 import {
 	createGitHistory,
 	type WorkHistory,
@@ -168,20 +167,24 @@ async function treesLeftBehind(
 		...claims.paths,
 		...(claims.untilSpent ?? []),
 	].map(resolved);
-	// A claim or a record may name a folder that holds its checkout
-	// rather than the checkout: a World tree is cut as a folder with its
-	// checkout in `src/`, a quest lists the folder, and git lists only
-	// the checkout. Compared path for path, three live quests' trees read
-	// as nobody's and a reclaim took them on 4 December.
-	const within = checkoutsWithin(remembered);
 	// The checkout and every held tree are kept whatever they hold, so
-	// git is asked nothing more of them than where they are.
+	// git is asked nothing more of them than where they are. A held
+	// folder that is no tree of this repository holds the trees inside
+	// it (held-within.ts), which only git's list can say.
 	const keeping = new Set([resolved(mainPath), ...remembered]);
-	const kept = (path: string): boolean => keeping.has(path) || within(path);
+	let listedAs: readonly string[] | undefined;
+	let within: (path: string) => boolean = () => false;
 
 	const worktrees = (
 		await history.worktrees(mainPath, trunk, {
-			kept: (path) => kept(resolved(path)),
+			kept: (path, listed) => {
+				if (listed !== listedAs) {
+					listedAs = listed;
+					within = heldWithin(remembered, listed.map(resolved));
+				}
+				const at = resolved(path);
+				return keeping.has(at) || within(at);
+			},
 			statusExec: spawnExec({
 				...(signal ? { signal } : {}),
 				timeoutMs: TIDY_STATUS_MS,
@@ -191,6 +194,8 @@ async function treesLeftBehind(
 		...tree,
 		path: resolved(tree.path),
 	}));
+	const paths = worktrees.map((tree) => tree.path);
+	const nobodys = [...unattributed].map(resolved);
 	const plan = orphanedTrees({
 		mainPath: resolved(mainPath),
 		worktrees,
@@ -206,11 +211,10 @@ async function treesLeftBehind(
 		// never runs, which is a whole feature that reads as implemented
 		// and does nothing. A claim is added back afterwards, since a
 		// quest saying it wants a tree outranks a record saying nothing.
-		remembered: [
-			...remembered,
-			...worktrees.map((tree) => tree.path).filter(within),
-		],
-		unattributed: [...unattributed].map(resolved),
+		remembered: [...remembered, ...paths.filter(within)],
+		// A record that names no owner holds nothing, but a tree inside
+		// the folder it names is still one nothing can say who cut.
+		unattributed: [...nobodys, ...paths.filter(heldWithin(nobodys, paths))],
 	});
 	return {
 		...plan,
@@ -235,20 +239,6 @@ async function treesLeftBehind(
 			),
 		)),
 	};
-}
-
-/**
- * Whether a path lies inside one of `held` that is a folder holding
- * checkouts rather than a checkout itself, so whoever holds the folder
- * holds the checkout git names inside it. A held checkout holds only
- * itself: a worktree somebody cut in a folder under it is a tree of its
- * own, which its own holder answers for.
- */
-function checkoutsWithin(held: readonly string[]): (path: string) => boolean {
-	const folders = held
-		.filter((path) => !existsSync(join(path, ".git")))
-		.map((path) => `${path}${sep}`);
-	return (path) => folders.some((folder) => path.startsWith(folder));
 }
 
 /** The trees left behind beside a checkout, and those nothing can use. */

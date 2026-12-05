@@ -73,10 +73,11 @@ export interface WorkHistory {
 interface WorktreeAsk {
 	/**
 	 * Whether the caller keeps this tree whatever it holds, given the
-	 * path as git names it. A kept tree is listed with its branch but
-	 * asked nothing more: no status, and no question about its commit.
+	 * path as git names it and every path git listed, its own among
+	 * them. A kept tree is listed with its branch but asked nothing
+	 * more: no status, and no question about its commit.
 	 */
-	readonly kept?: (path: string) => boolean;
+	readonly kept?: (path: string, listed: readonly string[]) => boolean;
 	/**
 	 * What each tree's status runs through, so a caller can give it a
 	 * clock of its own: one World tree took 733 s, and every other tree
@@ -434,7 +435,10 @@ export function createGitHistory(deps: { exec: Exec }): WorkHistory {
 
 			// A tree the caller keeps whatever it holds is asked nothing:
 			// its status and its commit could not change the answer.
-			const asking = found.filter((tree) => !options.kept?.(tree.path));
+			const listedPaths = found.map((tree) => tree.path);
+			const asking = found.filter(
+				(tree) => !options.kept?.(tree.path, listedPaths),
+			);
 			// Asked per tree, because a dirty tree is the one refusal here
 			// that cannot be recovered from and no listing reports it. Only
 			// whether it is clean, so an untracked folder is one line rather
