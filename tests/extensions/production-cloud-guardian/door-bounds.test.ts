@@ -147,6 +147,10 @@ describe("a call that acts on more than its words", () => {
 			"bq ".repeat(10_900),
 		],
 		["evals in a row, each reading the rest", "eval ".repeat(6000)],
+		[
+			"evals a `$'...'` hides from all but the reading as bash",
+			`echo $'\\''; ${"eval ".repeat(6000)}x #'`,
+		],
 	])("isn't run where its script is %s, and says so soon", (_, script) => {
 		const { answer, took } = timed([
 			"gcloud",

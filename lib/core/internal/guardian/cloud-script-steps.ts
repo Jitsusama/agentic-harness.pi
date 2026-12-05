@@ -5,12 +5,12 @@
  */
 
 import {
+	callReadings,
 	programName,
 	type ReadBudget,
 	type ShellCommand,
 	type ShellWord,
 	shellAsMain,
-	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
 
@@ -164,7 +164,23 @@ export type Steps = readonly (readonly Step[])[];
 
 /** The steps of `command`, which reading it is paid for from `budget`. */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
-	return shellReadings(command, budget).map(stepsIn);
+	const { asEver, asBash } = stepsApart(command, budget);
+	return [...asEver, ...asBash];
+}
+
+/**
+ * The steps of `command` in each reading made as ever, and apart
+ * from them in each made as bash has a dollar-quoted string: main's
+ * so read first, which is made wherever one is, since main follows
+ * what that runs before all else its own reading doesn't run
+ * ({@link callReadings}).
+ */
+export function stepsApart(
+	command: string,
+	budget?: ReadBudget,
+): { asEver: Steps; asBash: Steps } {
+	const { asEver, asBash } = callReadings(command, budget, true);
+	return { asEver: asEver.map(stepsIn), asBash: asBash.map(stepsIn) };
 }
 
 /**
