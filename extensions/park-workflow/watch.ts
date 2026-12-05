@@ -34,7 +34,6 @@ import {
 	isEased,
 	isParkNowAsk,
 	isRestartAsk,
-	namedToPark,
 	noteWake,
 	OLD_PARK_AFTER_MS,
 	OLD_PI_MS,
@@ -95,7 +94,7 @@ import {
 	restartWith,
 	shownIn,
 } from "./restart.ts";
-import { heldForPerson, spokeAtIn } from "./spoke.ts";
+import { spokeAtIn, wroteLately } from "./spoke.ts";
 import {
 	type FailedPark,
 	heldByFailure,
@@ -284,6 +283,10 @@ export function noteNeverParks(
 	}
 }
 
+/** Why a background conversation idle past its five minutes is awake, when its person's line is why. */
+export const KEPT_BY_LINE =
+	"its person wrote to it within the hour, so it waits as one a window views";
+
 /** A session watched for parking. */
 export interface Watch {
 	/** Something happened in the session: count idle from now. */
@@ -293,9 +296,9 @@ export interface Watch {
 	/** Its person pressed a key, clicked or scrolled in its window. */
 	present(): void;
 	/**
-	 * Its person wrote to it at `at`, typed in its window or sent from
-	 * the launcher: it parks no sooner than an hour past their line
-	 * (spoke.ts), and counts idle from now.
+	 * Its person wrote to it at `at`, typed to it or sent from the
+	 * launcher: for an hour a background conversation waits as one a
+	 * window views does (spoke.ts). It counts idle from now.
 	 */
 	spoke(at: number): void;
 	/** Look now whether it may park, and park it if so; answers why not. */
@@ -499,16 +502,22 @@ export function watch(
 	// session just woken counts from now, or a key that woke it, with
 	// nothing sent yet, would see it park again within a minute.
 	let last = woke ? now() : Math.min(now(), lastMessageAt(ctx) ?? now());
-	// Its person last wrote to it, as its log says: a reload or a wake
-	// starts this watch within the hour their line holds for.
-	let spokeAt = spokeAtIn(ctx.sessionManager.getBranch?.() ?? [], now());
-	// The limit its rule sets, or as long as takes it an hour past its
-	// person's line. One the switch names parks at its two minutes all
-	// the same, since it is named to prove parking.
-	const forPerson = (afterMs: number | undefined): number | undefined =>
-		afterMs === undefined || namedToPark(session, options.switchPath)
-			? afterMs
-			: heldForPerson(afterMs, last, spokeAt);
+	// Its person last wrote to it, as its log says, so a reload starts
+	// this watch knowing it. A park ends it: their own Park, an ask to
+	// ease or the idle rule has judged it since, and a machine's wake
+	// brings none of that back. Only a drain's or a roll's park, which
+	// moved it onto current code, leaves it standing.
+	const spokeBefore = spokeAtIn(ctx.sessionManager.getBranch?.() ?? [], now());
+	let spokeAt =
+		marker !== undefined &&
+		marker.moved !== true &&
+		spokeBefore !== undefined &&
+		!(spokeBefore > Date.parse(marker.parkedAt))
+			? undefined
+			: spokeBefore;
+	// Whether its person's line is all that keeps it past the five
+	// minutes a background conversation waits, for its note to say.
+	let lineKeeps = false;
 	let prompts = 0;
 	let parked = false;
 	// Ended pi's own process, as a host's conversation never does.
@@ -588,17 +597,18 @@ export function watch(
 	// since on 22 November 15 children ran host code 34 hours old, and its
 	// next wake starts it on current code. PI_PARK=off keeps it awake still.
 	const dueAfterMs = (): number | undefined => {
+		lineKeeps = false;
 		const usual = parkAfterMs(session, options.env, options.switchPath);
 		if (env[PARK_ENV] === "off") return usual;
 		if (parkingHost()) {
 			if (hosted()?.draining?.(session) === true) return 0;
 			if (hosted()?.rolling?.(session) === true && rollWaits() === undefined)
 				return 0;
-			if (!inBackgroundHost(options.platform)) return forPerson(usual);
+			if (!inBackgroundHost(options.platform)) return usual;
 			// One a window views may be read by the person, whose next key
 			// would wait out its wake, so it waits as an attended one does,
 			// asked to ease or not.
-			if (hosted()?.viewed?.(session) === true) return forPerson(usual);
+			if (hosted()?.viewed?.(session) === true) return usual;
 			// Asked to ease while its machine reads over, nobody watching, it
 			// parks two minutes idle, unless the switch says `off`: memory
 			// alone outranks a line its person wrote.
@@ -608,17 +618,17 @@ export function watch(
 			// Nobody watches a background conversation wake, and what it holds
 			// goes as it parks: its own process in a child, its share of the
 			// host's in the host. One its person wrote to within the hour
-			// they may come back to, as to one a window views.
-			return forPerson(Math.min(usual, BACKGROUND_PARK_AFTER_MS));
+			// they may come back to, so it waits as one a window views.
+			lineKeeps =
+				wroteLately(spokeAt, now()) && usual > BACKGROUND_PARK_AFTER_MS;
+			return lineKeeps ? usual : Math.min(usual, BACKGROUND_PARK_AFTER_MS);
 		}
 		if (usual === undefined) return usual;
 		// A plain pi parks sooner once its process is old, since its wake
 		// starts a fresh one.
-		return forPerson(
-			now() - startedAt >= OLD_PI_MS
-				? Math.min(usual, OLD_PARK_AFTER_MS)
-				: usual,
-		);
+		return now() - startedAt >= OLD_PI_MS
+			? Math.min(usual, OLD_PARK_AFTER_MS)
+			: usual;
 	};
 	const end = () => {
 		parked = true;
@@ -699,6 +709,17 @@ export function watch(
 			afterMs,
 			refusals: ask.refusals,
 		});
+		// Idle past a background conversation's five minutes and short of
+		// its usual limit, it is their line that keeps it.
+		if (
+			!asked &&
+			lineKeeps &&
+			afterMs !== undefined &&
+			now() - last < afterMs &&
+			now() - last >= BACKGROUND_PARK_AFTER_MS
+		) {
+			return KEPT_BY_LINE;
+		}
 		if (why !== undefined) return why;
 		// Its person asking is the moment, as for the windows below.
 		const busy = asked || !parkingHost() ? undefined : screenBusy();
@@ -790,6 +811,7 @@ export function watch(
 			pid: process.pid,
 			wake,
 			...(goesOn ? { goesOn: true } : {}),
+			...(moving() ? { moved: true } : {}),
 		};
 		writeParked(marker, folder);
 		// Its holder outlives the window; whatever stays open stays parked,
@@ -953,7 +975,8 @@ export function watch(
 			presentAt = now();
 		},
 		spoke(at) {
-			spokeAt = Math.max(spokeAt ?? at, Math.min(at, now()));
+			const said = Math.min(at, now());
+			spokeAt = Math.max(spokeAt ?? said, said);
 			last = now();
 		},
 		look,

@@ -5,11 +5,11 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	heldForPerson,
 	PERSON_HOLDS_MS,
 	PERSON_SPOKE,
 	spokeAtIn,
 	spokeEntry,
+	wroteLately,
 } from "../../../extensions/park-workflow/spoke.ts";
 
 const NOW = Date.parse("2026-12-05T05:00:00.000Z");
@@ -35,6 +35,17 @@ describe("when its person last wrote to a session", () => {
 		expect(spokeAtIn(log, NOW)).toBe(NOW - 7 * MINUTE);
 	});
 
+	it("is the latest time written, not the entry logged last", () => {
+		// Words sent from the launcher to a parked session are logged as
+		// it wakes, after a line typed since.
+		const log = [
+			spoke(NOW - 3 * MINUTE),
+			spoke(NOW - 40 * MINUTE, NOW - 2 * MINUTE),
+		];
+
+		expect(spokeAtIn(log, NOW)).toBe(NOW - 3 * MINUTE);
+	});
+
 	it("is none where the log says none within the hour a line holds for", () => {
 		expect(spokeAtIn([], NOW), "an empty log").toBeUndefined();
 		expect(
@@ -53,30 +64,23 @@ describe("when its person last wrote to a session", () => {
 		).toBeUndefined();
 	});
 
-	it("is never after now, whatever a clock ahead wrote", () => {
-		expect(spokeAtIn([spoke(NOW + MINUTE, NOW)], NOW)).toBe(NOW);
+	it("is never after its entry was logged, whatever a clock ahead wrote", () => {
+		expect(spokeAtIn([spoke(NOW + MINUTE, NOW)], NOW), "logged now").toBe(NOW);
+		expect(
+			spokeAtIn([spoke(NOW + 90 * MINUTE, NOW - 30 * MINUTE)], NOW),
+			"logged half an hour ago, it lapses half an hour from now",
+		).toBe(NOW - 30 * MINUTE);
 	});
 });
 
-describe("how long a line its person wrote keeps a session", () => {
-	it("is its rule's own limit where they wrote nothing", () => {
-		expect(heldForPerson(5 * MINUTE, NOW, undefined)).toBe(5 * MINUTE);
-	});
-
-	it("is as long as takes it an hour past their line, counted from when it last stirred", () => {
-		expect(heldForPerson(5 * MINUTE, NOW, NOW), "idle since their line").toBe(
-			PERSON_HOLDS_MS,
-		);
+describe("whether its person wrote to a session lately", () => {
+	it("is so for an hour past their line, and not where they wrote none", () => {
+		expect(wroteLately(undefined, NOW), "no line").toBe(false);
+		expect(wroteLately(NOW, NOW), "just now").toBe(true);
 		expect(
-			heldForPerson(5 * MINUTE, NOW + 10 * MINUTE, NOW),
-			"stirred ten minutes after it",
-		).toBe(50 * MINUTE);
-	});
-
-	it("is its rule's limit once that outlasts the hour", () => {
-		expect(heldForPerson(5 * MINUTE, NOW + 58 * MINUTE, NOW)).toBe(5 * MINUTE);
-		expect(heldForPerson(5 * MINUTE, NOW + 3 * PERSON_HOLDS_MS, NOW)).toBe(
-			5 * MINUTE,
-		);
+			wroteLately(NOW - PERSON_HOLDS_MS + 1, NOW),
+			"a moment short of the hour",
+		).toBe(true);
+		expect(wroteLately(NOW - PERSON_HOLDS_MS, NOW), "an hour ago").toBe(false);
 	});
 });

@@ -753,17 +753,6 @@ export function parkAfterMs(
 		: undefined;
 }
 
-/**
- * Whether the switch names this session, to prove parking on it alone:
- * its two minutes stand whoever wrote to it.
- */
-export function namedToPark(
-	session: string,
-	switchPath: string = parkSwitch(),
-): boolean {
-	return session !== "" && switchLines(switchPath).includes(session);
-}
-
 function switchLines(path: string): string[] {
 	try {
 		return readFileSync(path, "utf8")
@@ -810,6 +799,12 @@ export interface Parked {
 	readonly windows?: WindowsLeft;
 	/** It parked between turns of a run, woken as it parked, to go on in the next start. */
 	readonly goesOn?: boolean;
+	/**
+	 * Its host's drain or roll parked it, to start it again on current
+	 * code, rather than a rule or its person: what kept it awake before
+	 * stands when it wakes (park-workflow's spoke.ts).
+	 */
+	readonly moved?: boolean;
 }
 
 /** Whether a value reads as a marker. */

@@ -36,6 +36,7 @@ import {
 import {
 	HOST_PARKS,
 	heedTurnEnds,
+	KEPT_BY_LINE,
 	mayPark,
 	noteNeverParks,
 	type Parkable,
@@ -62,6 +63,7 @@ import {
 	PARK_SAID_ENV,
 	PARKED_EXIT,
 	PARKING,
+	type Parked,
 	parkSwitch,
 	RESTART_ASK,
 	type RestartAsk,
@@ -1838,112 +1840,218 @@ describe("why a session stays awake", () => {
 			MYCELIUM_WAKE: join(folder, "conversation.wake"),
 		});
 		const MINUTE = 60 * 1000;
+		const at = (ms: number) => new Date(ms).toISOString();
+		/** A session whose log says its person wrote to it at `spokeAt`, and a message a minute on. */
+		const logged = (spokeAt: number, messageAt = spokeAt + MINUTE): Parkable =>
+			session({
+				sessionManager: {
+					getSessionId: () => SESSION,
+					getSessionFile: () => logOf(),
+					getBranch: () => [
+						{
+							type: "custom",
+							customType: PERSON_SPOKE,
+							timestamp: at(spokeAt),
+							data: spokeEntry(spokeAt),
+						},
+						{ type: "message", timestamp: at(messageAt) },
+					],
+				} as unknown as Parkable["sessionManager"],
+			});
 		/**
-		 * When a background conversation no window views parks, looked at
-		 * each minute for two hours, after `before` has had its watch.
+		 * When a conversation parks, looked at each minute for two hours
+		 * from a clock at nought, after `before` has had its watch: one
+		 * in a background host no window views, unless told otherwise.
 		 */
 		const parksAt = (
 			before: (watched: ReturnType<typeof watching>) => void,
 			{
 				line = "on",
-				key = "one-background",
+				key = "one-background" as string | null,
 				ctx = session(),
-				stir = undefined as number | undefined,
+				stirs = [] as readonly number[],
+				viewed = false,
+				marker = undefined as Partial<Parked> | undefined,
 			} = {},
 		): { at: number | undefined; afterMs: number | undefined } => {
 			writeFileSync(parkSwitch(folder), `${line}\n`);
 			rmSync(join(folder, "parked"), { recursive: true, force: true });
-			const host = installTestHost(key);
+			if (marker) {
+				writeParked(
+					{
+						session: SESSION,
+						sessionFile: logOf(),
+						cwd: "/src",
+						addresses: [],
+						parkedAt: at(-5 * MINUTE),
+						pid: 1,
+						wake: join(folder, "conversation.wake"),
+						...marker,
+					},
+					folder,
+				);
+			}
+			const host = key === null ? undefined : installTestHost(key);
 			const asked: string[] = [];
-			host.host.park = (id) => asked.push(id);
-			host.host.viewed = () => false;
+			if (host) {
+				host.host.park = (id) => asked.push(id);
+				host.host.viewed = () => viewed;
+			}
 			try {
 				clock = 0;
-				const watched = watching(ctx, conversation());
+				const watched = watching(ctx, host ? conversation() : holder());
 				before(watched);
-				for (let at = MINUTE; at <= 120 * MINUTE; at += MINUTE) {
-					clock = at;
-					if (at === stir) watched.stirred();
-					if (watched.look() === undefined && asked.length > 0) {
-						return { at, afterMs: readParked(SESSION, folder)?.afterMs };
+				for (let now = MINUTE; now <= 120 * MINUTE; now += MINUTE) {
+					clock = now;
+					if (stirs.includes(now)) watched.stirred();
+					if (watched.look() !== undefined) continue;
+					if (host ? asked.length > 0 : exits.length > 0) {
+						return { at: now, afterMs: readParked(SESSION, folder)?.afterMs };
 					}
 				}
 				return { at: undefined, afterMs: undefined };
 			} finally {
-				host.dispose();
+				host?.dispose();
 			}
 		};
+		const wrote = (watched: ReturnType<typeof watching>) => watched.spoke(0);
 
-		it("keeps a background conversation from parking for an hour, where any other message leaves it five minutes", () => {
+		it("has a background conversation wait as one a window views does, where any other message leaves it five minutes", () => {
 			expect(
 				parksAt((watched) => watched.stirred()).at,
 				"a message nobody typed",
 			).toBe(BACKGROUND_PARK_AFTER_MS);
 			expect(
-				parksAt((watched) => watched.spoke(0)),
-				"a line its person wrote, its marker naming the hour",
-			).toEqual({ at: PERSON_HOLDS_MS, afterMs: PERSON_HOLDS_MS });
+				parksAt(wrote),
+				"a line its person wrote, its marker naming the usual limit",
+			).toEqual({ at: PARK_AFTER_MS, afterMs: PARK_AFTER_MS });
 		});
 
-		it("holds through a message that wakes it within the hour, and no longer than its rule past one after", () => {
+		it("counts for an hour, through a message that stirs it, and then its five minutes are back", () => {
 			expect(
-				parksAt((watched) => watched.spoke(0), { stir: 10 * MINUTE }).at,
-				"stirred ten minutes in, it still parks at the hour",
-			).toBe(PERSON_HOLDS_MS);
+				parksAt(wrote, { stirs: [28 * MINUTE] }).at,
+				"stirred at twenty-eight minutes, it waits its half hour from then",
+			).toBe(58 * MINUTE);
 			expect(
-				parksAt((watched) => watched.spoke(0), { stir: 58 * MINUTE }),
-				"stirred two minutes short of the hour, it waits its five from then",
-			).toEqual({
-				at: 58 * MINUTE + BACKGROUND_PARK_AFTER_MS,
-				afterMs: BACKGROUND_PARK_AFTER_MS,
-			});
+				parksAt(wrote, { stirs: [25 * MINUTE, 50 * MINUTE] }),
+				"stirred at twenty-five and at fifty, it parks as the hour ends, ten minutes idle",
+			).toEqual({ at: PERSON_HOLDS_MS, afterMs: BACKGROUND_PARK_AFTER_MS });
+			expect(
+				parksAt(wrote, { stirs: [25 * MINUTE, 50 * MINUTE, 58 * MINUTE] }).at,
+				"stirred again two minutes short of the hour, it waits its five from then",
+			).toBe(58 * MINUTE + BACKGROUND_PARK_AFTER_MS);
 		});
 
-		it("gives way to an ask to ease and to the switch naming it, and to nothing else", () => {
+		it("gives way to an ask to ease and to the switch naming it", () => {
 			askToEase();
-			expect(
-				parksAt((watched) => watched.spoke(0)).at,
-				"asked to ease, memory outranks the line",
-			).toBe(EASED_PARK_AFTER_MS);
+			expect(parksAt(wrote).at, "asked to ease, memory outranks the line").toBe(
+				EASED_PARK_AFTER_MS,
+			);
 			rmSync(easePath(SESSION, folder), { force: true });
 			expect(
-				parksAt((watched) => watched.spoke(0), { line: SESSION }).at,
+				parksAt(wrote, { line: SESSION }).at,
 				"named to prove parking, it keeps its two minutes",
 			).toBe(NAMED_PARK_AFTER_MS);
-			expect(
-				parksAt((watched) => watched.spoke(0), { key: "one-attended" }).at,
-				"in an attended host, an hour rather than its half",
-			).toBe(PERSON_HOLDS_MS);
 		});
 
-		it("is read from the session's log by the watch a reload starts, and counts from when it was written", () => {
-			const logged = (spokeAt: number): Parkable =>
-				session({
-					sessionManager: {
-						getSessionId: () => SESSION,
-						getSessionFile: () => logOf(),
-						getBranch: () => [
-							{
-								type: "custom",
-								customType: PERSON_SPOKE,
-								timestamp: new Date(spokeAt).toISOString(),
-								data: spokeEntry(spokeAt),
-							},
-							{
-								type: "message",
-								timestamp: new Date(spokeAt + MINUTE).toISOString(),
-							},
-						],
-					} as unknown as Parkable["sessionManager"],
-				});
+		it("makes no session wait longer than its usual limit", () => {
+			expect(
+				parksAt(wrote, { key: "one-attended" }).at,
+				"in an attended host",
+			).toBe(PARK_AFTER_MS);
+			expect(
+				parksAt(wrote, { viewed: true }).at,
+				"a background conversation a window views",
+			).toBe(PARK_AFTER_MS);
+			expect(parksAt(wrote, { key: null }).at, "a plain pi").toBe(
+				PARK_AFTER_MS,
+			);
+		});
+
+		it("says in its awake note that their line keeps it, once idle past its five minutes", () => {
+			writeFileSync(parkSwitch(folder), "on\n");
+			const host = installTestHost("one-background");
+			host.host.park = () => undefined;
+			host.host.viewed = () => false;
+			try {
+				clock = 0;
+				const watched = watching(session(), conversation());
+				watched.spoke(0);
+				clock = BACKGROUND_PARK_AFTER_MS - 1;
+				expect(watched.look(), "short of five minutes").toBe(
+					"not idle long enough",
+				);
+				clock = BACKGROUND_PARK_AFTER_MS;
+				expect(watched.look(), "past them").toBe(KEPT_BY_LINE);
+				expect(
+					JSON.parse(readFileSync(awakePath(SESSION, folder), "utf8")),
+				).toMatchObject({ why: KEPT_BY_LINE });
+			} finally {
+				host.dispose();
+			}
+		});
+
+		it("is read from the session's log by the watch a reload starts", () => {
 			expect(
 				parksAt(() => undefined, { ctx: logged(-20 * MINUTE) }).at,
-				"written twenty minutes before the reload, it holds forty more",
-			).toBe(40 * MINUTE);
+				"written twenty minutes before, idle since a minute after: half an hour from then",
+			).toBe(11 * MINUTE);
 			expect(
-				parksAt(() => undefined, { ctx: logged(-PERSON_HOLDS_MS) }).at,
-				"written an hour before, it holds nothing, so the first look parks it",
-			).toBe(MINUTE);
+				parksAt(() => undefined, {
+					ctx: logged(-61 * MINUTE, -2 * MINUTE),
+				}).at,
+				"written over an hour before, a message two minutes ago: five minutes from that",
+			).toBe(3 * MINUTE);
+		});
+
+		it("ends at a park, unless its host's drain or roll moved it", () => {
+			const before = logged(-20 * MINUTE);
+			expect(
+				parksAt(() => undefined, { ctx: before, marker: {} }).at,
+				"woken from a park a rule or its person made after their line",
+			).toBe(BACKGROUND_PARK_AFTER_MS);
+			expect(
+				parksAt(() => undefined, { ctx: before, marker: { moved: true } }).at,
+				"woken from a drain's park, it waits its half hour",
+			).toBe(PARK_AFTER_MS);
+			expect(
+				parksAt(() => undefined, {
+					ctx: logged(-2 * MINUTE),
+					marker: {},
+				}).at,
+				"a line written since it parked counts, as their words to a parked one do",
+			).toBe(PARK_AFTER_MS);
+		});
+
+		it("marks a drain's park as moved, and a rule's as not", () => {
+			writeFileSync(parkSwitch(folder), "on\n");
+			const host = installTestHost("one-background");
+			let draining = false;
+			host.host.park = () => undefined;
+			host.host.viewed = () => false;
+			host.host.draining = () => draining;
+			try {
+				clock = 0;
+				const ruled = watching(session(), conversation());
+				clock = BACKGROUND_PARK_AFTER_MS;
+				expect(ruled.look(), "the rule parks it").toBeUndefined();
+				expect(readParked(SESSION, folder)?.moved).toBeUndefined();
+				ruled.stop();
+
+				draining = true;
+				const drained = watching(session(), conversation());
+				expect(drained.look(), "the drain parks it").toBeUndefined();
+				expect(readParked(SESSION, folder)?.moved, "moved").toBe(true);
+			} finally {
+				host.dispose();
+			}
+		});
+
+		it("never counts a line as written after now", () => {
+			expect(
+				parksAt((watched) => watched.spoke(90 * MINUTE)).at,
+				"dated ninety minutes ahead, it counts from now",
+			).toBe(PARK_AFTER_MS);
 		});
 	});
 

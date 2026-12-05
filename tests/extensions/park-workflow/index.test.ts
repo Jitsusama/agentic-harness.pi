@@ -5,23 +5,30 @@
 
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import parkWorkflow from "../../../extensions/park-workflow/index.ts";
 import { PERSON_SPOKE } from "../../../extensions/park-workflow/spoke.ts";
+import { LOOK_EVERY_MS } from "../../../extensions/park-workflow/watch.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import {
+	BACKGROUND_PARK_AFTER_MS,
 	PARK_SAID_ENV,
 	PARKED_ENV,
+	parkSwitch,
 	WAKE_ENV,
 } from "../../../lib/internal/session/park.ts";
 import { fakePi } from "../../support/fake-pi.ts";
+import { installTestHost } from "../../support/session-host.ts";
+
+const SESSION = "01a1af3c-26bc-7b80-990f-37848859ff67";
 
 let folder: string;
 let parked: string;
@@ -68,7 +75,7 @@ describe("park workflow as it loads", () => {
 			shutdown: () => undefined,
 			ui: { getEditorText: () => "" },
 			sessionManager: {
-				getSessionId: () => "01a1af3c-26bc-7b80-990f-37848859ff67",
+				getSessionId: () => SESSION,
 				getSessionFile: () => join(folder, "session.jsonl"),
 			},
 		};
@@ -97,15 +104,55 @@ describe("park workflow as it loads", () => {
 			expect(spoken(pi), "nothing a machine sent").toEqual([]);
 
 			await say("input", { source: "interactive", text: "where are we at?" });
+			await say("input", { source: "rpc", text: "and the deploy?" });
 			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T04:40:00.000Z" });
 			pi.events.emit(PERSON_TALKED, { at: "no time at all" });
-
-			expect(spoken(pi)).toEqual([
+			expect(spoken(pi), "one entry for lines within five minutes").toEqual([
 				{ at: "2026-12-05T04:53:00.000Z" },
-				{ at: "2026-12-05T04:40:00.000Z" },
+			]);
+
+			vi.setSystemTime(Date.parse("2026-12-05T04:58:00.000Z"));
+			await say("input", { source: "rpc", text: "opened from the launcher" });
+			vi.setSystemTime(Date.parse("2026-12-05T05:04:00.000Z"));
+			pi.events.emit(PERSON_TALKED, { at: "2026-12-05T05:03:00.000Z" });
+			expect(spoken(pi), "and one for each five minutes on").toEqual([
+				{ at: "2026-12-05T04:53:00.000Z" },
+				{ at: "2026-12-05T04:58:00.000Z" },
+				{ at: "2026-12-05T05:03:00.000Z" },
 			]);
 		} finally {
 			await say("session_shutdown");
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps a background conversation its person typed to past its five minutes, and parks one a machine wrote to", async () => {
+		vi.useFakeTimers({ now: Date.parse("2026-12-05T04:53:00.000Z") });
+		mkdirSync(dirname(parkSwitch()), { recursive: true });
+		writeFileSync(parkSwitch(), "on\n");
+		writeFileSync(join(folder, "session.jsonl"), "{}\n");
+		const host = installTestHost("one-background");
+		const asked: string[] = [];
+		host.host.park = (id) => asked.push(id);
+		host.host.viewed = () => false;
+		const idleFor = BACKGROUND_PARK_AFTER_MS + LOOK_EVERY_MS;
+		try {
+			const typed = await started();
+			await typed.say("input", {
+				source: "interactive",
+				text: "where are we at?",
+			});
+			vi.advanceTimersByTime(idleFor);
+			expect(asked, "typed to, it stays").toEqual([]);
+			await typed.say("session_shutdown");
+
+			const told = await started();
+			await told.say("input", { source: "extension", text: "a peer's word" });
+			vi.advanceTimersByTime(idleFor);
+			expect(asked, "written to by a machine, it parks").toEqual([SESSION]);
+			await told.say("session_shutdown");
+		} finally {
+			host.dispose();
 			vi.useRealTimers();
 		}
 	});
