@@ -8,6 +8,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import standingWidget from "../../../extensions/standing-widget/index.ts";
+import { SESSION_STRIP } from "../../../lib/internal/session/strip.ts";
 import { plainTheme } from "../../lib/ui/fake-theme.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -43,7 +44,15 @@ function loaded(start: unknown[] = [], mode = "tui") {
 		  }
 		| undefined;
 	const widgets = new Map<string, Rendered>();
+	const said: unknown[] = [];
 	const pi = {
+		// pi's bus, keeping each strip said on it.
+		events: {
+			emit: (channel: string, data: unknown) => {
+				if (channel === SESSION_STRIP) said.push(data);
+			},
+			on: () => () => {},
+		},
 		on: (event: string, handler: Handler) => handlers.set(event, handler),
 		registerTool: (registered: typeof tool) => {
 			tool = registered;
@@ -55,7 +64,10 @@ function loaded(start: unknown[] = [], mode = "tui") {
 	const ctx = {
 		hasUI: true,
 		mode,
-		sessionManager: { getBranch: () => branch },
+		sessionManager: {
+			getBranch: () => branch,
+			getSessionId: () => "the-session",
+		},
 		ui: {
 			theme: plainTheme(),
 			setWidget: (key: string, factory: unknown) => {
@@ -70,6 +82,11 @@ function loaded(start: unknown[] = [], mode = "tui") {
 	};
 	return {
 		entries,
+		/** Each strip said over the bus, oldest first, with whose it is. */
+		said,
+		/** The lines of each strip said over the bus, oldest first. */
+		lines: () =>
+			said.map((one) => (one as { strip?: unknown } | undefined)?.strip),
 		start: () => handlers.get("session_start")?.({ reason: "startup" }, ctx),
 		/** Moves the session to `to` in its tree, as /tree does. */
 		move: (to: unknown[]) => {
@@ -214,5 +231,54 @@ describe("the standing strip", () => {
 
 		expect(session.strip()).toBeUndefined();
 		expect(said).toContain("no strip shows");
+	});
+
+	it("says the strip whole over the bus at each call, for the session's presence to hold", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const first = Date.UTC(2026, 11, 5, 17, 0);
+		vi.setSystemTime(first);
+		const session = loaded();
+		await session.start();
+		await session.call({ landed: "the fence fix", now: "the strip" });
+		vi.setSystemTime(first + 420_000);
+		await session.call({ now: "its tests" });
+		await session.call({ landed: "", now: "" });
+
+		expect(session.said[1], "said as its own session's").toEqual({
+			session: "the-session",
+			strip: {
+				landed: { text: "the fence fix", at: first },
+				now: { text: "the strip", at: first },
+			},
+		});
+		expect(session.lines()).toEqual([
+			// As it started, having said nothing yet.
+			{},
+			{
+				landed: { text: "the fence fix", at: first },
+				now: { text: "the strip", at: first },
+			},
+			{
+				landed: { text: "the fence fix", at: first },
+				now: { text: "its tests", at: first + 420_000 },
+			},
+			{},
+		]);
+	});
+
+	it("says the kept strip again as the session starts, and the branch's own after a move in its tree", async () => {
+		const before = loaded();
+		await before.start();
+		await before.call({ waitingOn: "a check run" });
+		const kept = asBranch(before.entries);
+
+		const again = loaded(kept);
+		await again.start();
+		await again.move([]);
+
+		expect(again.lines()).toEqual([
+			{ waitingOn: { text: "a check run", at: expect.any(Number) } },
+			{},
+		]);
 	});
 });

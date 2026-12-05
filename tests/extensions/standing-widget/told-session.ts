@@ -69,7 +69,10 @@ export function loaded(
 		hasUI: true,
 		mode,
 		isIdle: () => true,
-		sessionManager: { getBranch: () => branch },
+		sessionManager: {
+			getBranch: () => branch,
+			getSessionId: () => "the-session",
+		},
 		ui: {
 			theme: plainTheme(),
 			setWidget: (key: string, factory: unknown) => {
