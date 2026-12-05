@@ -42,7 +42,7 @@
 # this script.
 #
 # A room's gate takes minutes (about 7 for a small change on 4
-# December, 15 where test:host runs), so this machine's
+# December, 16 to 28 where test:host runs), so this machine's
 # `review.merge.gates` entry names its time, as a room's does:
 # `{ "command": "bash .../scripts/merge-gate.sh", "minutes": 90 }`.
 set -euo pipefail

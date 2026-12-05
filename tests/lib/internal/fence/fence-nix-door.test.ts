@@ -1,10 +1,13 @@
 /**
- * nix-offload's door for agents' builds: let through, and named as Nix's
- * store inside, only where a socket this account owns stands at its
- * path; the sandboxes' door serves everywhere else.
+ * The machine's own door to Nix, nix-offload's for agents' builds or a
+ * cloud room's for its worker: let through, and named as Nix's store
+ * inside, only where a socket this account owns stands at its path,
+ * and for a room's only under folders root alone may write; the
+ * sandboxes' door serves everywhere else.
  */
 
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -30,6 +33,14 @@ import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 
 const place = { home: "/home/someone", runtimeDir: "/run/user/1000" };
 
+/** A machine whose only door stands at `door`, its folders root's alone. */
+const doorAt = (door: string): NixDoorDisk => ({
+	ownSocket: (path) => path === door,
+	rootsAlone: () => true,
+});
+/** A machine with no door of its own. */
+const none: NixDoorDisk = { ownSocket: () => false, rootsAlone: () => true };
+
 /** The sockets a fence's rules let a command reach. */
 function sockets(rules: readonly string[]): string[] {
 	return rules.flatMap((rule, at) =>
@@ -37,23 +48,47 @@ function sockets(rules: readonly string[]): string[] {
 	);
 }
 
-describe("the agents' Nix door", () => {
-	it("is the door only where a socket this account owns stands at its path", () => {
-		expect(
-			agentsNixDoor({ ownSocket: (path) => path === AGENTS_NIX_DOOR }),
-		).toBe(AGENTS_NIX_DOOR);
-		expect(agentsNixDoor({ ownSocket: () => false })).toBeUndefined();
+describe("the machine's own Nix door", () => {
+	it("is the agents' door only where a socket this account owns stands at its path", () => {
+		expect(agentsNixDoor(doorAt(AGENTS_NIX_DOOR))).toBe(AGENTS_NIX_DOOR);
+		expect(agentsNixDoor(none)).toBeUndefined();
 	});
 
 	// 5 December: a command the node ran on a room reached no Nix, so the
 	// merge gate asked of one couldn't bring the hosts' runtime.
 	it("is a cloud room's own door where no agents' door stands", () => {
-		expect(agentsNixDoor({ ownSocket: (path) => path === ROOM_NIX_DOOR })).toBe(
-			ROOM_NIX_DOOR,
+		expect(agentsNixDoor(doorAt(ROOM_NIX_DOOR))).toBe(ROOM_NIX_DOOR);
+		expect(
+			agentsNixDoor({ ownSocket: () => true, rootsAlone: () => true }),
+			"the agents' door first, where a machine has both",
+		).toBe(AGENTS_NIX_DOOR);
+	});
+
+	// Council 000027: a room's door sits one folder below /run, and a
+	// fenced command writes wherever its account may, so a folder the
+	// account could write would let it stand a socket of its own there.
+	it("is no room's door where a folder above it is anybody's but root's to write", () => {
+		const asked: string[] = [];
+		const under = (open: string): NixDoorDisk => ({
+			ownSocket: (path) => path === ROOM_NIX_DOOR,
+			rootsAlone: (folder) => {
+				asked.push(folder);
+				return folder !== open;
+			},
+		});
+
+		expect(agentsNixDoor(under("/run/nix-untrusted"))).toBeUndefined();
+		expect(agentsNixDoor(under("/run"))).toBeUndefined();
+		expect(agentsNixDoor(under("/"))).toBeUndefined();
+		expect(new Set(asked), "every folder above it is read").toEqual(
+			new Set(["/run/nix-untrusted", "/run", "/"]),
 		);
 		expect(
-			agentsNixDoor({ ownSocket: () => true }),
-			"the agents' door first, where a machine has both",
+			agentsNixDoor({
+				ownSocket: (path) => path === AGENTS_NIX_DOOR,
+				rootsAlone: () => false,
+			}),
+			"the agents' door stands in /run itself and asks nothing more",
 		).toBe(AGENTS_NIX_DOOR);
 	});
 
@@ -73,7 +108,7 @@ describe("the agents' Nix door", () => {
 						bwrap: "/fenced/bwrap",
 						landrun: "/fenced/landrun",
 						grants: () => ({ read: [], write: [] }),
-						nixDoors: { ownSocket: (path) => path === ROOM_NIX_DOOR },
+						nixDoors: doorAt(ROOM_NIX_DOOR),
 					},
 				},
 			);
@@ -103,14 +138,11 @@ describe("the agents' Nix door", () => {
 	});
 
 	// Council 000019, A: a strict command, from a shell or from pi-fence,
-	// reaches the agents' door alone where it serves (council 000193, B).
+	// reaches the machine's own door alone where it serves (council
+	// 000193, B), a room's as the agents' (council 000027).
 	describe("a strict command", () => {
 		let home: string;
 		let cwd: string;
-		const agents: NixDoorDisk = {
-			ownSocket: (path) => path === AGENTS_NIX_DOOR,
-		};
-		const none: NixDoorDisk = { ownSocket: () => false };
 		const granting = () => ({ read: [], write: [] });
 
 		beforeAll(() => {
@@ -149,17 +181,24 @@ describe("the agents' Nix door", () => {
 			["a shell", shell],
 			["pi-fence", fenceRun],
 		] as const) {
-			it(`from ${by} names the agents' door to Nix where it serves, and only there`, () => {
-				expect(made(agents)).toContain(`NIX_REMOTE=unix://${AGENTS_NIX_DOOR}`);
-				// Landlock's rule, however deep its quoting; a bind may still lay it.
-				expect(made(agents)).not.toMatch(
-					/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
-				);
-				expect(made(none)).toMatch(
-					/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
-				);
-				expect(made(none)).not.toContain(AGENTS_NIX_DOOR);
-			});
+			for (const [whose, door] of [
+				["the agents'", AGENTS_NIX_DOOR],
+				["a room's", ROOM_NIX_DOOR],
+			] as const) {
+				it(`from ${by} names ${whose} door to Nix where it serves, and only there`, () => {
+					const through = made(doorAt(door));
+					expect(through).toContain(`NIX_REMOTE=unix://${door}`);
+					expect(through, "Landlock is told of it").toContain(door);
+					// Landlock's rule, however deep its quoting; a bind may still lay it.
+					expect(through).not.toMatch(
+						/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
+					);
+					expect(made(none)).toMatch(
+						/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
+					);
+					expect(made(none)).not.toContain(door);
+				});
+			}
 		}
 	});
 
@@ -184,7 +223,7 @@ describe("the agents' Nix door", () => {
 					kind: "fence",
 					bwrap: "/fenced/bwrap",
 					landrun: "/fenced/landrun",
-					nixDoors: { ownSocket: (path) => path === AGENTS_NIX_DOOR },
+					nixDoors: doorAt(AGENTS_NIX_DOOR),
 				},
 				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
 				home,
@@ -227,6 +266,31 @@ describe("the agents' Nix door", () => {
 			expect(NIX_DOOR_DISK.ownSocket(join(folder, "none")), "nothing").toBe(
 				false,
 			);
+		});
+
+		// Council 000027: judged with this account standing in for root,
+		// as a test can make no folder of root's.
+		it("takes a folder as root's alone only when root owns it, nobody else may write it, and it is no link", () => {
+			const uid = process.getuid?.() ?? 0;
+			const kept = join(folder, "kept");
+			mkdirSync(kept, { mode: 0o755 });
+			chmodSync(kept, 0o755);
+			const open = join(folder, "open");
+			mkdirSync(open);
+			chmodSync(open, 0o775);
+			const link = join(folder, "kept-link");
+			symlinkSync(kept, link);
+			const disk = nixDoorDisk(uid, uid);
+
+			expect(disk.rootsAlone(kept), "root's, 0755").toBe(true);
+			expect(disk.rootsAlone(open), "its group may write it").toBe(false);
+			expect(disk.rootsAlone(link), "a link to one").toBe(false);
+			expect(disk.rootsAlone(join(folder, "none")), "nothing").toBe(false);
+			expect(disk.rootsAlone(socket), "a socket").toBe(false);
+			expect(
+				nixDoorDisk(uid, uid + 1).rootsAlone(kept),
+				"another account's folder",
+			).toBe(false);
 		});
 
 		// Council 000193, D: the owner half, judged for another account.
