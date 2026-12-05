@@ -70,6 +70,7 @@ import {
 	type HeldWindow,
 	heldWindowsOf,
 } from "../../lib/internal/session/park-window.ts";
+import { exitWith } from "../../lib/internal/session/parked-exit.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
 import {
 	logWritten,
@@ -87,13 +88,7 @@ import { writeWhole } from "../../lib/internal/write-whole.ts";
 import { findJobHost, type JobHost } from "../../lib/jobs/host.ts";
 import { awakeNote } from "./awake.ts";
 import { answerParkNow } from "./park-now.ts";
-import {
-	exitWith,
-	niriFocused,
-	restartNamed,
-	restartWith,
-	shownIn,
-} from "./restart.ts";
+import { niriFocused, restartNamed, restartWith, shownIn } from "./restart.ts";
 import { spokeAtIn, wroteLately } from "./spoke.ts";
 import {
 	type FailedPark,
