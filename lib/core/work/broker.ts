@@ -121,11 +121,11 @@ export interface TreeProvider extends TreeProviderInfo {
 	 */
 	readonly releaseNeedsFolder?: boolean;
 	/**
-	 * Why a tree whose sessions have all ended must stay, or nothing
-	 * when releasing it loses nothing its repository can't give back:
-	 * no uncommitted change or new file, and its commit held by a branch
-	 * or a remote. Asked by the sweep of a provider whose trees aren't
-	 * plain git worktrees; one without it keeps every such tree.
+	 * Why a tree must stay, or nothing when releasing it loses nothing
+	 * its repository can't give back: no uncommitted change or new file,
+	 * and its commit held by a branch or a remote. It judges the tree,
+	 * never who holds it: the sweep asks it of one whose sessions ended
+	 * and of a snapshot left unasked. One without it keeps every tree.
 	 */
 	whyKept?(
 		held: HeldTree,

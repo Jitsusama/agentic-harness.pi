@@ -403,8 +403,8 @@ export function fenceRunText(
 	const worker = workerSocket ? { workerSocket } : {};
 	const inboxes = steerInboxes(env);
 	const steer = inboxes ? { steerInboxes: inboxes } : {};
-	// Nix by the agents' door, as a shell's strict command reaches it
-	// (council 000193, B).
+	// Nix by the agents' door, or a room's own, as a shell's strict
+	// command reaches it (council 000193, B).
 	const nixAgents = agentsNixDoor(sandbox.nixDoors);
 	// Read here, outside the fence, where root's file shows as root's;
 	// the same grants go to Landlock and to the root bubblewrap lays.

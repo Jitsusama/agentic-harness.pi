@@ -372,9 +372,9 @@ export interface FencePlace extends Worktrees {
 	 */
 	readonly steerInboxes?: string;
 	/**
-	 * nix-offload's door for agents' builds, when the machine has one,
-	 * which Nix is reached through in place of the sandboxes' door
-	 * (`fence-nix-door.ts`).
+	 * nix-offload's door for agents' builds, or a cloud room's own door,
+	 * when the machine has one, which Nix is reached through in place of
+	 * the sandboxes' door (`fence-nix-door.ts`).
 	 */
 	readonly nixAgents?: string;
 	/**
@@ -1197,8 +1197,8 @@ const WORKTREES = "worktrees";
 
 /**
  * landrun's arguments for the fence: every path, and only the listed
- * sockets. Where the agents' Nix door serves, it stands in for the
- * sandboxes' door rather than beside it, so a command naming the
+ * sockets. Where the agents' Nix door serves, or a room's own, it
+ * stands in for the sandboxes' door rather than beside it, so a command naming the
  * sandboxes' door builds nothing on this machine either (council
  * 000193, A); its socket is still laid, and Landlock refuses it.
  */
@@ -1335,8 +1335,8 @@ function frozenRuntimeArgs(roots: readonly string[], disk: Disk): string[] {
 
 /**
  * The fence's door to Nix, for `NIX_REMOTE` inside: nix-offload's door
- * for agents' builds where `nixAgents` names it, else the sandboxes'
- * door in the runtime folder.
+ * for agents' builds, or a room's own, where `nixAgents` names it, else
+ * the sandboxes' door in the runtime folder.
  */
 export function nixDoor(
 	runtimeDir: string | undefined,

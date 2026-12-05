@@ -527,11 +527,13 @@ describe("gate-there-run.sh", () => {
 		);
 	});
 
-	it("starts itself again among nixpkgs' tools where the room has none, from its text", async () => {
-		const on = await origin();
-		const sha = await pushed(on);
-		// No node or gcc of the machine's, and a nix that keeps its words
-		// and runs what follows them.
+	/**
+	 * A room's PATH with no node or gcc of the machine's, and a nix that
+	 * keeps its words and runs what follows them, on no input, as the
+	 * node gives a run none: on a socket, the bash it starts would read
+	 * the machine's bashrc and lose these stand-ins.
+	 */
+	async function bareKit(): Promise<string> {
 		const tools = await only([
 			"bash",
 			"git",
@@ -551,8 +553,40 @@ describe("gate-there-run.sh", () => {
 		program(
 			tools,
 			"nix",
-			'#!/bin/sh\nprintf \'%s\\n\' "$@" > "$FAKE_NIX"\nwhile [ "$1" != "-c" ]; do shift; done\nshift\nexec "$@"\n',
+			'#!/bin/sh\nprintf \'%s\\n\' "$@" > "$FAKE_NIX"\nwhile [ "$1" != "-c" ]; do shift; done\nshift\nexec "$@" < /dev/null\n',
 		);
+		return tools;
+	}
+
+	// Council 000027: the fence's door to Nix is what lets this restart
+	// run on a room at all, and it dropped the runtime it was given.
+	it("hands the runtime on where it starts itself again, and shows what Nix said of one it can't bring", async () => {
+		const on = await origin();
+		const sha = await pushed(on);
+		const runtime = `/nix/store/${"a".repeat(32)}-a-runtime-1.0`;
+		const tools = await bareKit();
+		program(
+			tools,
+			"nix-store",
+			'#!/bin/sh\necho "cannot connect to socket: Permission denied" >&2\nexit 1\n',
+		);
+
+		const answered = await judged(on, sha, { path: tools, more: [runtime] });
+
+		expect(answered.code, answered.err).toBe(0);
+		expect(answered.err).toContain(`this room couldn't bring ${runtime}`);
+		expect(answered.err, "what Nix said").toContain(
+			"cannot connect to socket: Permission denied",
+		);
+		expect(answered.out, "the gate is named no runtime").toContain(
+			"runtime: none",
+		);
+	});
+
+	it("starts itself again among nixpkgs' tools where the room has none, from its text", async () => {
+		const on = await origin();
+		const sha = await pushed(on);
+		const tools = await bareKit();
 
 		const answered = await judged(on, sha, { path: tools });
 
