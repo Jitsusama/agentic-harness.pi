@@ -74,8 +74,10 @@ would miss what another binds over it.
   both read it, and the grants may bind over none of them.
 - **`fence-nix-door.ts`**: which door a fenced or strict command
   reaches Nix through: nix-offload's door for agents' builds where
-  the machine lends builders, so they build on a lent builder, else
-  the Nix daemon's door for sandboxes in the runtime folder.
+  the machine lends builders, so they build on a lent builder; a
+  cloud room's own door for its worker, where every folder above it
+  is root's alone to write; else the Nix daemon's door for sandboxes
+  in the runtime folder.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only

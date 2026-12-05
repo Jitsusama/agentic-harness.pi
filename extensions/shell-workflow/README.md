@@ -289,7 +289,9 @@ with `PI_SANDBOX=strict` and each command runs under Landlock through
   which takes the caller as untrusted; `NIX_REMOTE` points there.
   Where the machine lends builders, nix-offload's door for agents'
   builds, `/run/nix-offload-agents.sock`, stands in its place, so a
-  build goes to a lent builder rather than onto your machine. No
+  build goes to a lent builder rather than onto your machine; on a
+  cloud room, which has neither, the room's own door for its worker,
+  `/run/nix-untrusted/worker.sock`, does. No
   session or system bus, no SSH or signing agent, no terminal remote
   control and no abstract socket. The daemon's own socket trusts your
   account, so passing it would hand over root.

@@ -51,7 +51,7 @@ if [[ -z ${GATE_THERE_INSIDE:-} ]] &&
     again=(bash -c "$BASH_EXECUTION_STRING" "$0")
   fi
   GATE_THERE_INSIDE=1 exec nix shell --option tarball-ttl 86400 \
-    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c "${again[@]}" "$url" "$sha"
+    nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c "${again[@]}" "$url" "$sha" ${runtime:+"$runtime"}
 fi
 
 echo "gate-there-run: judging $sha on $name"
@@ -91,7 +91,11 @@ if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ ]]; then
   if [[ -e $runtime ]] || nix-store -r "$runtime" > "$tree/runtime.log" 2>&1; then
     export PI_HOST_RUNTIME=$runtime
   else
-    echo "gate-there-run: this room couldn't bring $runtime, so a change pi hosts run can't be tested here." >&2
+    # What Nix said, so a room whose fence lets no door to Nix through
+    # (Landlock's "Permission denied", or no socket at all) reads apart
+    # from a path no cache it reads holds.
+    tail -n 5 "$tree/runtime.log" >&2
+    echo "gate-there-run: this room couldn't bring $runtime, so a change pi hosts run can't be tested here. Where Nix said it couldn't connect, the room's harness lays a fence with no door to Nix: ask again, and a room on a newer one may take it." >&2
   fi
 fi
 # The gate keeps its store and its checkouts under pi's state folder,

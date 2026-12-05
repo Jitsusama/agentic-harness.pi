@@ -42,7 +42,7 @@
 # this script.
 #
 # A room's gate takes minutes (about 7 for a small change on 4
-# December, 15 where test:host runs), so this machine's
+# December, 16 to 28 where test:host runs), so this machine's
 # `review.merge.gates` entry names its time, as a room's does:
 # `{ "command": "bash .../scripts/merge-gate.sh", "minutes": 90 }`.
 set -euo pipefail
@@ -100,7 +100,7 @@ program=$(< "$here/gate-there-run.sh")
 echo "gate-there: this machine is no cloud room, so one judges $sha from $url" >&2
 # Said first, as the gate's clock would otherwise stop it with advice
 # that leads through ten, twenty and forty minutes.
-echo "gate-there: that takes 7 to 16 minutes, so this machine's review.merge.gates entry for the harness needs \"minutes\": 90" >&2
+echo "gate-there: that takes 7 to 30 minutes, so this machine's review.merge.gates entry for the harness needs \"minutes\": 90" >&2
 said=$(mktemp)
 trap 'rm -f "$said"' EXIT
 # A line at a time, so what the room says shows as it says it and a run
