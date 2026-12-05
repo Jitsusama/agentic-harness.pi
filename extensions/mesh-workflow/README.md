@@ -1071,7 +1071,16 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
 - `presence/`: one file per peer, by session id, so its groups
   survive a reload and a restore. It is written when something
   in it changes (the quest, the groups, a run starting or
-  ending), never on a clock. Its `title` is the exact window
+  ending), never on a clock. On a room the node answers a
+  presence with the groups it counts the session out of and why
+  (`lib/mesh/worker-uncounted.ts`), and the session is shown
+  them without a turn when the words differ from what it was
+  last shown, which its log keeps through a reload
+  (`uncounted-told.ts`): a lane in a group beyond a worker's
+  reach, as its repository's is, heard nothing sent there and
+  was told nothing. A reply that names none after one that named
+  some is shown as that, not as every group counting, since an
+  older node answers the same bare word. Its `title` is the exact window
   title pi sets, so the desktop finds a peer's window by it
   rather than by parsing the title, which carries no address.
   Its `questInfo` is the loaded quest as the launcher draws it

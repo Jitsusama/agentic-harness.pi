@@ -98,6 +98,7 @@ import {
 import { createPausing, NOTHING_WAKES } from "../pausing.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
+import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
 import { createWaits } from "./waits.ts";
@@ -659,6 +660,10 @@ function workerLinkFor(
 				{ triggerTurn: false },
 			);
 		},
+		// Shown as a refusal is, without a turn: a group the node doesn't
+		// count is one this session hears nothing from.
+		uncounted: (words) =>
+			pi.sendMessage(uncountedTelling(words), { triggerTurn: false }),
 		reachedAgain: () =>
 			pi.sendMessage(
 				{
