@@ -40,9 +40,9 @@ export interface Job {
 	 */
 	readonly dueToStart?: number;
 	/**
-	 * The cores its command said its heavy step will use, through
-	 * `PI_HEAVY_CORES` (cores-said.ts); none for a command that said
-	 * none. It changes nothing about its turn: the record sums it for a
+	 * The cores its command said its heavy steps will use at a time,
+	 * through `PI_HEAVY_CORES` (cores-said.ts); none for a command that
+	 * said none. It changes nothing about its turn: the record sums it for a
 	 * reader packing machines ({@link coresOf}).
 	 */
 	readonly cores?: number;

@@ -8,11 +8,13 @@
  * packing machines sums what the runs in hand said (queue-record.ts),
  * each as the machine reads it (job.ts's `coresOf`).
  *
- * Saying it changes nothing about when a job gets its turn.
+ * Saying it changes nothing about when a job gets its turn: nothing
+ * that gives turns reads it, and it is read only where it is no part of
+ * the name the queue knows the work by.
  */
 
 import { homedir } from "node:os";
-import { heavyStepAt } from "./queue.ts";
+import { heavyStepsAt } from "./queue.ts";
 import { markedStepsOf, valuesAtSteps } from "./step-variable.ts";
 import type { Where } from "./world-walk.ts";
 
@@ -31,12 +33,25 @@ const CORES_VARIABLE = "PI_HEAVY_CORES";
 const WHOLE_FROM_ONE = /^[1-9]\d{0,3}$/;
 
 /**
+ * A step that says {@link CORES_VARIABLE} through `env`. That spelling
+ * stays in the work's name (queue.ts's `whatOf`), by which the queue
+ * knows work it has seen, so a number read from it would have changed
+ * the job's turn.
+ */
+const THROUGH_ENV = new RegExp(`\\benv\\s[^;|&]*\\b${CORES_VARIABLE}=`);
+
+/**
  * The cores `command` says its heavy work will use:
- * {@link CORES_VARIABLE} as the first step the queue reads as heavy
- * work sees it (queue.ts's `heavyStepAt`), set for that step or exported
+ * {@link CORES_VARIABLE} as each step the queue reads as heavy work
+ * sees it (queue.ts's `heavyStepsAt`), set for that step or exported
  * before it in the same command (step-variable.ts's `valuesAtSteps`).
- * Nothing where that step sees none, where no one step is heavy, or for
- * a value that is no plain whole number from 1.
+ * A command runs under one job, one step at a time, so of several heavy
+ * steps it is the most any one said, and nothing where one of them
+ * said none: the first step's number would otherwise stand for a later
+ * step that uses every core. Nothing either where no one step is
+ * heavy, as heavy work in a shell's quoted word, for a value that is no
+ * plain whole number from 1, or where it is said through `env`
+ * ({@link THROUGH_ENV}).
  *
  * Never what the shell was given: that is every command's alike, pi's
  * own included, so it would say the same of a build and of the search
@@ -47,10 +62,21 @@ export function coresSaidOf(
 	where: Where = { home: homedir() },
 ): number | undefined {
 	const steps = markedStepsOf(command);
-	const at = heavyStepAt(steps, command, where);
-	if (at === undefined) return undefined;
-	const said = valuesAtSteps(steps, CORES_VARIABLE, undefined, "harness")[at];
-	return said !== undefined && WHOLE_FROM_ONE.test(said)
-		? Number(said)
-		: undefined;
+	const heavy = heavyStepsAt(steps, command, where);
+	if (heavy.length === 0) return undefined;
+	const values = valuesAtSteps(steps, CORES_VARIABLE, undefined, "harness");
+	let most = 0;
+	for (const at of heavy) {
+		const said = values[at];
+		const step = steps[at]?.step ?? "";
+		if (
+			said === undefined ||
+			!WHOLE_FROM_ONE.test(said) ||
+			THROUGH_ENV.test(step)
+		) {
+			return undefined;
+		}
+		most = Math.max(most, Number(said));
+	}
+	return most;
 }

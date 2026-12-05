@@ -46,12 +46,15 @@ export interface InHand {
 	readonly waiting: number;
 	/**
 	 * The cores the runs counted in `running` said they use
-	 * (cores-said.ts), summed, and how many of them said none: a sum of
-	 * what some said is not the machine's whole use while others say
-	 * nothing, so a reader takes `said` as all of it only where `unsaid`
-	 * is 0.
+	 * (cores-said.ts), summed, and how many of them said none: cores in
+	 * use, not cores left, and never the machine's count
+	 * (`machine.cores`). A sum of what some said is not what those runs
+	 * use while others say nothing, so a reader takes `said` as all of
+	 * theirs only where `unsaid` is 0. It says nothing of work the queue
+	 * holds no job for, nor of a run sent elsewhere that came back to
+	 * build here, which `running` leaves out too.
 	 */
-	readonly cores: { readonly said: number; readonly unsaid: number };
+	readonly runningCores: { readonly said: number; readonly unsaid: number };
 }
 
 /**
@@ -211,7 +214,7 @@ function inHand(
 	return {
 		running,
 		waiting: waiting.filter(here).length + planning,
-		cores: { said, unsaid },
+		runningCores: { said, unsaid },
 	};
 }
 
