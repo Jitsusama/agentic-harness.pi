@@ -140,7 +140,9 @@ interface ScriptsStanding {
  * {@link MOST_ELSEWHERE} times, where it isn't written from the root
  * or the home folder: main read such a path once, so what it runs is
  * looked for beside its first folder alone (`once`), and no file main
- * never looked for takes a place from one it read. A path written
+ * never looked for takes a place from one it read; fetched before by
+ * paths main wrote otherwise alone (`respelt`), main read it anew,
+ * so it is followed from that folder as any other is. A path written
  * under a folder is another file in each, whatever folder that is. A file fetched for
  * another program that a shell runs after is followed as a shell's
  * too. A file that can't be fetched spends
@@ -151,7 +153,7 @@ interface ScriptsStanding {
 function scriptsStanding(
 	runs: ScriptRun[],
 	read: ReadScript,
-	runsOf: RunsOf,
+	runsOf: (text: string, from: ScriptRun) => ScriptRun[],
 ): ScriptsStanding {
 	const found: ScriptsStanding = {
 		paths: [],
@@ -166,6 +168,8 @@ function scriptsStanding(
 	const from = new Set<string>();
 	const followed = new Map<string, { text: string; names: Set<string> }>();
 	const mere = new Set<string>();
+	// The paths main knew as they are written here, by a run so far.
+	const asMain = new Set<string>();
 	let elsewhere = 0;
 	let level = runs;
 	for (let depth = 1; level.length > 0; depth += 1) {
@@ -173,7 +177,7 @@ function scriptsStanding(
 		// Follows `held` as a shell's from where `run` runs it, within
 		// the budget.
 		const follows = (run: ScriptRun, held: string): boolean => {
-			const within = withinBudget(() => runsOf(held, run.folder));
+			const within = withinBudget(() => runsOf(held, run));
 			if (within === undefined) return false;
 			found.shell.push({ run, text: held });
 			const names = new Set(within.map((one) => one.path));
@@ -192,6 +196,8 @@ function scriptsStanding(
 				mere.delete(run.path);
 			if (from.has(key) && !turned) continue;
 			from.add(key);
+			const again = run.once === true && asMain.has(run.path);
+			if (run.respelt === undefined) asMain.add(run.path);
 			if (turned) {
 				follows(run, fetched);
 				continue;
@@ -199,12 +205,12 @@ function scriptsStanding(
 			if (found.texts.has(run.path)) {
 				// Fetched before: what it runs is beside this folder now.
 				// Main read a path written from the root once, from its
-				// first folder.
+				// first folder, and anew after a path it wrote otherwise.
 				const known = followed.get(run.path);
-				if (known === undefined || run.once === true) continue;
+				if (known === undefined || again) continue;
 				if (elsewhere >= MOST_ELSEWHERE) continue;
 				elsewhere += 1;
-				const here = withinBudget(() => runsOf(known.text, run.folder));
+				const here = withinBudget(() => runsOf(known.text, run));
 				for (const one of here ?? []) {
 					known.names.add(one.path);
 					next.push(one);
@@ -492,8 +498,8 @@ export function judgeWithScripts(
 	// The command's own steps are read as the command is, unpaid.
 	const typed = stepsOf(command);
 	const firstRuns = placedAtFirst(typed, "");
-	const first = scriptsStanding(firstRuns, read, (text, folder) =>
-		placedAtFirst(steps(text), folder),
+	const first = scriptsStanding(firstRuns, read, (text, from) =>
+		placedAtFirst(steps(text), from.folder, from.respelt !== "folder"),
 	);
 	const besideFirst = namedProjects(
 		[command, ...first.shell.map(({ text }) => text)].join("\n"),

@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+	placedAtFirst,
+	stepsOf,
+} from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
@@ -110,6 +114,8 @@ const FILES: Record<string, string> = {
 	"/abs/a/gone2.sh": `${DELETE}\n`,
 	"/repo/wrap.sh": "./hook.sh\n",
 	"/repo/svc1/hook.sh": `${DELETE}\n`,
+	// One that runs it by a path under its folder, then from the root.
+	"/repo/outer.sh": "bash wrap.sh\ncd svc1\nbash /repo/wrap.sh\n",
 	// A file written from the root, run past a `cd` one reading sees.
 	"/srv/tools/all.sh": "bash there.sh\n",
 	"ops/there.sh": `${DELETE}\n`,
@@ -121,6 +127,11 @@ const FILES: Record<string, string> = {
 		Array.from({ length: 8 }, (_, at) => [`/opt/lib${at}.sh`, "echo hi\n"]),
 	),
 	"via.sh": "./hook.sh\n",
+	// The same, the eight sourced from the home folder.
+	"homelibs.sh": `${lines(8, (at) => `. ~/opt/lib${at}.sh`)}bash ../via.sh\n`,
+	...Object.fromEntries(
+		Array.from({ length: 8 }, (_, at) => [`~/opt/lib${at}.sh`, "echo hi\n"]),
+	),
 	"svc2/hook.sh": `${DELETE}\n`,
 	// 80,000 steps up from wherever it is run.
 	"/srv/ups.sh": `cd ${"../".repeat(40_000)}\ncd ${"../".repeat(40_000)}\nbash /srv/del.sh\n`,
@@ -324,6 +335,9 @@ describe("what a text runs as it stands, placed for nothing", () => {
 		expect(judged(wrapped)?.grave).toEqual([DELETE]);
 		expect(asItStands(wrapped)?.grave).toEqual([DELETE]);
 		expect(asItStands(services("bash ../libs.sh", 3))?.grave).toEqual([DELETE]);
+		expect(asItStands(services("bash ../homelibs.sh", 3))?.grave).toEqual([
+			DELETE,
+		]);
 	});
 
 	it("asks about each file as it stands where the command's own runs aren't all placed", () => {
@@ -386,12 +400,63 @@ describe("what is placed once", () => {
 		).toEqual([DELETE]);
 	});
 
+	it("follows a file found from the root anew after a path main wrote otherwise", () => {
+		// Main asks about each: it left a step up, a `.` and a slash
+		// twice as they were written, so the path from the root was
+		// another to it, read anew and followed from its own folder.
+		const thenWhole = (first: string) =>
+			asItStands(`${first}; cd /repo/svc1; bash /repo/wrap.sh`)?.grave;
+
+		expect(thenWhole("cd /repo/svc0; ../wrap.sh")).toEqual([DELETE]);
+		expect(thenWhole("cd /repo/svc0/..; bash wrap.sh")).toEqual([DELETE]);
+		expect(thenWhole("cd /repo/.; bash wrap.sh")).toEqual([DELETE]);
+		expect(thenWhole("cd //repo; bash wrap.sh")).toEqual([DELETE]);
+		expect(asItStands("cd /repo/svc0/..; bash outer.sh")?.grave).toEqual([
+			DELETE,
+		]);
+	});
+
+	it("follows it from its first folder alone after a path main wrote as it is", () => {
+		// Main asks about none: the path from the root was one it had
+		// read, and it never looked beside the second folder.
+		const thenWhole = (first: string) => {
+			const found = asItStands(`${first}; cd /repo/svc1; bash /repo/wrap.sh`);
+			return [found, asked.includes("/repo/svc1/hook.sh")];
+		};
+
+		expect(thenWhole("cd /repo; bash wrap.sh")).toEqual([null, false]);
+		expect(thenWhole("cd /repo/; bash wrap.sh")).toEqual([null, false]);
+		expect(thenWhole("cd /; bash repo/wrap.sh")).toEqual([null, false]);
+		expect(thenWhole("cd /repo/svc0/..; cd /repo; bash wrap.sh")).toEqual([
+			null,
+			false,
+		]);
+		expect(asItStands("cd /repo; bash svc0/../outer.sh")).toBeNull();
+		expect(asked).not.toContain("/repo/svc1/hook.sh");
+	});
+
 	it("follows a file found from the root from the folder each reading first runs it in", () => {
 		// Main asks: its one reading saw the `cd`, as the later one here.
 		const torn =
 			"bash <<EOF\n: ${A:?A isn't set}\ncd ops\n: ${B:?B isn't set}\nbash /srv/tools/all.sh\nEOF";
 
 		expect(asItStands(torn)?.grave).toEqual([DELETE]);
+	});
+
+	it("leaves a path from the root as main wrote it in each reading's folder", () => {
+		const body =
+			": ${A:?A isn't set}\ncd ops\n: ${B:?B isn't set}\nbash /srv/tools/all.sh\n";
+		const run = {
+			path: "/srv/tools/all.sh",
+			kind: "shell",
+			by: "bash",
+			args: [],
+		};
+
+		expect(placedAtFirst(stepsOf(body), "")).toEqual([
+			{ ...run, folder: "", once: true },
+			{ ...run, folder: "ops" },
+		]);
 	});
 
 	it("comes back to the root as the folder it is", () => {
