@@ -6,7 +6,8 @@
  * looked again and again: on 4 December Joel called receptors "super
  * critical" for "anything that we are tempted to poll really that is
  * some sort of media from outside of the system". A sense names a unit
- * (one change, or every change of a repository) and the fields whose
+ * (one change, or every change of a repository; a Slack channel, a
+ * thread, or one person's mentions) and the fields whose
  * change the cell wants word of, and the node's receptor keeps what it
  * sensed for the cell to read (sensed.ts), so the cell asks once and
  * polls nothing.
@@ -21,7 +22,9 @@
  * 4 December),
  * checked here too so a cell is told at once what is wrong with a line
  * rather than reading a refusal later. Which fields a source has is the
- * node's to judge alone, since sources and fields are added there.
+ * node's to judge alone, since sources and fields are added there: the
+ * Slack source came on 5 December with no change to this grammar, and
+ * the cases here hold that its units and what it tells still fit.
  */
 
 /** The kind a sense is said as in a presence's `wanting` list. */

@@ -172,6 +172,8 @@ export async function startSession(
 	const tools = new Map<
 		string,
 		{
+			/** What the tool says of itself, as a conversation reads it. */
+			description: string;
 			execute: (...args: unknown[]) => Promise<{ content: { text: string }[] }>;
 		}
 	>();

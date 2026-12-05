@@ -345,7 +345,13 @@ and can answer a question or a gate left open on screen.
   poll really that is some sort of media from outside of the
   system". `want` says a sense, a unit and its terms in mycelium's
   grammar, as one entry of kind `sense` in the presence's `wanting`
-  list, where the node's receptors read it; `drop` takes it out. A
+  list, where the node's receptors read it; `drop` takes it out.
+  Which sources and fields there are is the node's to judge; the
+  tool's own words name the two it was told of, a change
+  (`changes/HOST/OWNER/NAME/NUMBER`) and Slack (a channel, a
+  thread or one person's mentions, with the fields `latest`,
+  `replies` and `where`: pointers alone, never a message's text,
+  its author or a channel's name). A
   sense waits on no person, so it is never the presence's `wants`,
   and it is kept across a start. `read` shows each sense with the
   node's record of it, read through `mycelium sensed`, which answers

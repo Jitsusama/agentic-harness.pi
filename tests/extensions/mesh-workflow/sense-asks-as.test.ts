@@ -1,6 +1,7 @@
 /**
  * mesh_sense as registered: the command that reads the tray is told
- * which session asks, the one whose tool call it is.
+ * which session asks, the one whose tool call it is, and the tool's
+ * own words name each source a node has receptors for.
  */
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -46,4 +47,20 @@ it("asks the node as the session whose call it is, over what pi inherited", asyn
 	expect(readFileSync(asked, "utf8")).toMatch(
 		new RegExp(`^${session} sensed --cell [A-Z0-9]{6,8}$`),
 	);
+});
+
+// A session learns a source only from these words: one the node senses
+// and the tool doesn't name is one no session asks for.
+it("names a change's and Slack's units and fields in its own words", async () => {
+	const started = await startSession();
+
+	const words = started.tools.get("mesh_sense")?.description ?? "";
+
+	expect(words).toContain("`changes/HOST/OWNER/NAME/NUMBER`");
+	expect(words).toContain("`slack/WORKSPACE/channels/CHANNEL/THREAD`");
+	expect(words).toContain("`slack/WORKSPACE/mentions/USER`");
+	expect(words).toMatch(
+		/Slack's fields: latest \(.*\), replies \(.*\), where \(/,
+	);
+	expect(words).toMatch(/no title, body, author, comment or message text/);
 });

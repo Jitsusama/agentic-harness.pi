@@ -145,6 +145,38 @@ describe("reading the tray", () => {
 		);
 	});
 
+	it("says and shows a Slack thread as it does a change: its unit, and the ts and count told of it", async () => {
+		const thread = "slack/acme/channels/C0123ABCD/1796497200.000200";
+		const told = record({
+			said: `${thread} on=latest,replies`,
+			told: [
+				{
+					unit: thread,
+					at: "2026-12-04T23:50:00Z",
+					changed: ["latest", "replies"],
+					fields: { latest: ["1796497260.000300"], replies: ["12"] },
+				},
+			],
+		});
+		const { peer, call } = cell({ read: holding(told) });
+
+		const said = await call({
+			action: "want",
+			said: `${thread} on=latest,replies`,
+		});
+		const shown = await call({ action: "read" });
+
+		expect(said).not.toMatch(/^⊘/);
+		expect(peer.senses.map((one) => one.said)).toEqual([
+			`${thread} on=latest,replies`,
+		]);
+		expect(shown.split("\n")[0]).toBe(OUTSIDE_DATA);
+		expect(shown).toContain(
+			`${thread} at 2026-12-04T23:50:00Z, changed latest,replies: latest=1796497260.000300 replies=12`,
+		);
+		expect(shown).not.toMatch(/left out/);
+	});
+
 	it("shows the wants held and why the tray wasn't read, when it wasn't", async () => {
 		const { call } = cell({ read: { unanswered: "mycelium said: no" } });
 		await call({ action: "want", said: UNIT });
