@@ -41,7 +41,9 @@ import {
 	NEEDS_GIB,
 	needsGibOfCommand,
 	PUSH_GIB,
+	pushesRoomWorld,
 	pushesWorld,
+	type Where,
 	walkOf,
 	whatOf,
 } from "./queue.ts";
@@ -173,6 +175,33 @@ export function queueHeavyWork(queueing: Queueing): () => void {
 }
 
 /**
+ * A command the queue takes no job for, given the queue's push hooks
+ * where it pushes World from a cloud room's own layout of it, and as it
+ * was otherwise. The queue reads World as the home's `world`, which a
+ * room's is not, so its pushes kept an LFS scan that sat 5 to 11
+ * minutes fetching blobs a push holding no LFS file never needed
+ * (three seats on one room, 5 December). It waits for no turn: a push
+ * spared its scan walks no packs, and the queue's hold on walks was
+ * made for a person's machine. Without the hooks placed it runs them
+ * as it would.
+ *
+ * The line that sets the hooks goes before the command inside its
+ * wrap, unlike the home's, which goes outside it. A fenced command's
+ * runtime folder holds none of the queue's (fence.ts), and git told of
+ * a hooks folder that isn't there runs no hook at all, which for a push
+ * is worse than a slow one. The line looks for the folder before it
+ * sets it, so that look is made where git runs: a command that can't
+ * see the folder runs the repository's own hooks as they are.
+ */
+function behindRoomHooks(dir: string, command: string, where: Where): string {
+	const hooks =
+		pushesRoomWorld(command, where) && placePushHooks(dir)
+			? pushesLine(dir)
+			: undefined;
+	return hooks === undefined ? command : `${hooks}\n${command}`;
+}
+
+/**
  * `command`, run in `cwd`, waiting first for its turn when it is heavy
  * work and a queue is kept here. As it was when it is not, or the queue
  * can't take the job. Without `cwd`, a walk of World's objects is read
@@ -191,9 +220,14 @@ export function queuedCommand(
 	const queueing = sessionCell<Queueing>(QUEUEING).get();
 	const where = { ...(cwd ? { cwd } : {}), home: homedir() };
 	const read = queueing ? kindOf(command, where) : undefined;
-	if (!queueing || !read) return wrap(command);
+	if (!queueing) return wrap(command);
+	// A room's push runs behind its hooks whatever else the command is
+	// and whether or not the rest of it waits a turn; any other command
+	// is `own` as it was given.
+	const own = behindRoomHooks(queueing.folder.dir, command, where);
+	if (!read) return wrap(own);
 	const wait = waitsForTurn(queueing.folder.dir);
-	if (!wait) return wrap(command);
+	if (!wait) return wrap(own);
 	const now = queueing.now?.() ?? Date.now();
 	const what = whatOf(command);
 	const kind = queueing.folder.kindFor(read, what);
@@ -303,7 +337,7 @@ export function queuedCommand(
 		if (reading) queueing.folder.keep(reading, now, queueing.cgroupFor);
 	} catch {
 		// A queue that can't be written to holds nobody's work back.
-		return wrap(command);
+		return wrap(own);
 	}
 	const fetches = walk === "main-fetch" ? worldGit() : undefined;
 	const waits = wait(job.id, plan ? planLines(plan) : [], fetches);
@@ -318,12 +352,8 @@ export function queuedCommand(
 	// the queue couldn't take it, above.
 	const run =
 		kind === "world-walk"
-			? inSharedSlice(
-					wrap(command),
-					SYSTEM_ENVIRONMENT,
-					Buffer.byteLength(before),
-				)
-			: wrap(command);
+			? inSharedSlice(wrap(own), SYSTEM_ENVIRONMENT, Buffer.byteLength(before))
+			: wrap(own);
 	return `${before}${run}`;
 }
 

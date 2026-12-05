@@ -43,7 +43,7 @@ export const PASSED_WORK_MS = 20 * 60_000;
 export const MOST_TURN_MS = 5 * 60_000;
 
 /** The most doublings a line kept as it was adds to what a telling takes. */
-const MOST_DOUBLINGS = 3;
+export const MOST_DOUBLINGS = 3;
 
 /** The longest the Now line is quoted in the note, cut past it. */
 const MOST_QUOTED = 120;
