@@ -48,16 +48,17 @@ type Marks = Record<Kind, number[]>;
  * isn't said again is read anew, with nothing yet read beside it,
  * since a reading from another depth, or for what a heredoc's
  * writer runs, finds what the first didn't. A command seen to hand
- * no script on is kept in `plain`, since each reader a command is
- * passed up to looks through its words anew; the first reader, with
- * none above it, keeps none. Where it is read
+ * no script on is kept in `plain` with what looking cost, since
+ * each reader a command is passed up to looks through its words
+ * anew; the first reader, with none above it, keeps none. Where it
+ * is read
  * `alone`, nothing is read beside a text's own reading at all.
  */
 export interface Past {
 	readonly at: number;
 	readonly marks: Marks;
 	readonly texts: Map<string, Kept>;
-	readonly plain: WeakSet<ShellCommand>;
+	readonly plain: WeakMap<ShellCommand, number>;
 	readonly alone: boolean;
 	readonly kept?: Kept;
 }
@@ -66,12 +67,13 @@ export interface Past {
  * What a text that is no part of the script was read as, by the
  * depth it was read from: as a script of its own, with what is read
  * beside that and `alone`, and as what the shell that writes it
- * into a heredoc runs.
+ * into a heredoc runs; and what reading it `alone` was `paid`.
  */
 interface Kept {
 	readonly read: ShellCommand[][];
 	readonly alone: ShellCommand[][];
 	readonly wrote: ShellCommand[][];
+	readonly paid: number[];
 }
 
 /** No reading made yet. */
@@ -79,7 +81,7 @@ const none = (): Marks => ({ braces: [], bracket: [], joined: [] });
 
 /** The record of a script cut from no other, with nothing read yet. */
 export function nonePast(alone = false): Past {
-	const plain = new WeakSet<ShellCommand>();
+	const plain = new WeakMap<ShellCommand, number>();
 	return { at: 0, marks: none(), texts: new Map(), plain, alone };
 }
 
@@ -93,7 +95,12 @@ export function within(past: Past, from: number): Past {
  * read `alone` where the script is, or where that is asked.
  */
 export function apart(past: Past, text: string, alone = past.alone): Past {
-	const kept = past.texts.get(text) ?? { read: [], alone: [], wrote: [] };
+	const kept = past.texts.get(text) ?? {
+		read: [],
+		alone: [],
+		wrote: [],
+		paid: [],
+	};
 	past.texts.set(text, kept);
 	return { ...past, at: 0, marks: none(), alone, kept };
 }
@@ -103,9 +110,21 @@ export function keptAt(past: Past, depth: number): ShellCommand[] | undefined {
 	return past.kept?.[past.alone ? "alone" : "read"][depth];
 }
 
-/** Keeps what `past`'s text was read as from `depth`. */
-export function keep(past: Past, depth: number, found: ShellCommand[]): void {
-	if (past.kept) past.kept[past.alone ? "alone" : "read"][depth] = found;
+/** What reading `past`'s text from `depth` was paid, where it was kept. */
+export function paidAt(past: Past, depth: number): number {
+	return past.kept?.paid[depth] ?? 0;
+}
+
+/** Keeps what `past`'s text was read as from `depth`, and for how much. */
+export function keep(
+	past: Past,
+	depth: number,
+	found: ShellCommand[],
+	paid: number,
+): void {
+	if (!past.kept) return;
+	past.kept[past.alone ? "alone" : "read"][depth] = found;
+	past.kept.paid[depth] = paid;
 }
 
 /** Whether no reading of `kind` from `depth` has got to `at` yet. */

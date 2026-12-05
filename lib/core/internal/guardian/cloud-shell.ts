@@ -31,6 +31,7 @@ import {
 	mark,
 	nonePast,
 	type Past,
+	paidAt,
 	putBefore,
 	saidIn,
 	unread,
@@ -126,9 +127,14 @@ export function shellCommands(
 	past: Past = nonePast(),
 ): ShellCommand[] {
 	if (depth > DEEPEST) return [];
-	// A text read from this depth before is said as it was read then.
+	// A text read from this depth before is said as it was read then,
+	// and paid for by its commands. Main read it anew, so its reading
+	// pays what that cost the first time.
 	const before = keptAt(past, depth);
-	spend(budget, (before ?? script).length + 1);
+	const came = budget?.left ?? 0;
+	let cost = script.length + 1;
+	if (before) cost = reading.asMain ? paidAt(past, depth) : before.length + 1;
+	spend(budget, cost);
 	reading.again ||= before !== undefined;
 	if (before) return before;
 	const reader = new Reader(script, depth, budget, reading, past);
@@ -136,7 +142,11 @@ export function shellCommands(
 	const found: ShellCommand[] = [];
 	for (const command of reader.commands) {
 		found.push(command);
-		if (past.plain.has(command)) continue;
+		// Main looked through each anew, and paid for it as before.
+		const plain = past.plain.get(command);
+		if (reading.asMain) spend(budget, plain ?? 0);
+		if (plain !== undefined) continue;
+		const from = budget?.left ?? 0;
 		let hands = false;
 		// Each command a reader found comes to the first reader, which
 		// hands its script on to be read whole: one deeper reads it alone.
@@ -147,9 +157,10 @@ export function shellCommands(
 		};
 		const within = scriptsWithin(command, budget, handed, reading.asMain);
 		for (const one of within) found.push(one);
-		if (!hands && depth > 0) past.plain.add(command);
+		if (!hands && depth > 0)
+			past.plain.set(command, from - (budget?.left ?? 0));
 	}
-	keep(past, depth, found);
+	keep(past, depth, found, came - (budget?.left ?? 0));
 	return found;
 }
 
