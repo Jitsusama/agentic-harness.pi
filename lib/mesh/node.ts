@@ -390,12 +390,14 @@ export type Heard =
 /**
  * Asks the node serving `socket` one request, as {@link askAt} does,
  * telling a node that took the ask and said nothing within `patience`
- * from none there: what it was asked may still be done.
+ * from none there: what it was asked may still be done. A `signal`
+ * that stops ends the wait at once, as silence or as no node reached.
  */
 export function hearAt(
 	socket: string | undefined,
 	request: unknown,
 	patience: number,
+	signal?: AbortSignal,
 ): Promise<Heard> {
 	if (socket === undefined) return Promise.resolve({ kind: "unreached" });
 	return new Promise((resolve) => {
@@ -407,12 +409,16 @@ export function hearAt(
 			if (settled) return;
 			settled = true;
 			clearTimeout(waiting);
+			signal?.removeEventListener("abort", stopped);
 			asking.destroy();
 			resolve(heard);
 		};
 		const unanswered = (hungUp: boolean): Heard =>
 			sent ? { kind: "silent", hungUp } : { kind: "unreached" };
-		const waiting = setTimeout(() => settle(unanswered(false)), patience);
+		const stopped = () => settle(unanswered(false));
+		const waiting = setTimeout(stopped, patience);
+		if (signal?.aborted) stopped();
+		else signal?.addEventListener("abort", stopped, { once: true });
 		asking.setEncoding("utf8");
 		asking.on("connect", () => {
 			asking.write(`${JSON.stringify(request)}\n`);
