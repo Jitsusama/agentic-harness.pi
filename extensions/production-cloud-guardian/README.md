@@ -66,8 +66,9 @@ back ask first, and records the rest without stopping the work.
   names make is asked about. A
   variable set to a cloud program's call stands for each call it
   was set to, and what a `trap` runs is read, where `trap` is
-  its command's first word or stands behind `then`, `else`,
-  `do` or `{`. A project named in
+  its command's first word or only `then`, `else`, `do` or
+  `{` stand before it there, so not in a
+  `function arm { trap … EXIT; }` on one line. A project named in
   the command or in any file read holds for a bare call in them
   all.
   A file handed to python, node, deno, bun, ruby or perl, or whose
@@ -414,10 +415,10 @@ gets past. It also misses:
   of the command's having hidden it from the other, which is
   read with none of the words the file gives it, so a
   `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
-  file the first reading ran that no reading since reached,
-  its folder lost to them past the seven they keep, which is
-  found as it stands, its change recorded with none of its
-  words; a
+  file the first reading ran with words no reading since ran
+  it with, its folder lost to them past the seven they keep,
+  which is found as it stands, its change recorded with none
+  of those words; a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed

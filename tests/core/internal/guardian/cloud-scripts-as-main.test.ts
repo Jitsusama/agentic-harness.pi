@@ -61,6 +61,15 @@ const FILES: Record<string, string> = {
 	// `cd` is one more folder to them, and they keep seven.
 	"lost.sh": `cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh delete ns x\n`,
 	"ops/kc.sh": 'kubectl --context acme-prod "$@"\n',
+	// The same, its folder written another way than the command's.
+	"lost-dot.sh": `cd ./ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh delete ns x\n`,
+	// The same file run twice: with words that read before the folder
+	// is lost to the readings since, and with words that delete after.
+	"twice.sh": `cd ops\nbash kc.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh delete ns x\n`,
+	"pass.sh": 'bash ops/kc.sh "$@"\n',
+	// A file only a word names, too long to read with what is left.
+	"named.sh": 'bash "$1.sh" x\n',
+	"lengthy.sh": `${lines(200, () => ": pad")}echo "$1"\n${DELETE}\n`,
 	"more.sh": "echo hello\n",
 };
 
@@ -110,6 +119,39 @@ describe("what a text runs as main read it, found first", () => {
 
 		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
 		expect(found?.scripts).toEqual(["lost.sh", "ops/kc.sh"]);
+		// Recorded as main recorded it: neither asked about nor unread.
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it.each([
+		"bash ops/kc.sh get pods; bash lost.sh",
+		"bash lost.sh; bash ops/kc.sh get pods",
+		"bash ops/kc.sh get pods; bash lost-dot.sh",
+		"bash twice.sh",
+	])(
+		"finds it so where another run of the file was reached: `%s`",
+		(command) => {
+			// Main records the change. One run of the file was read with
+			// its words, which only read; the run that deletes was not.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+		},
+	);
+
+	it.each(["bash ops/kc.sh get pods", "bash pass.sh get pods"])(
+		"finds nothing in a file each run of which was read with its words: `%s`",
+		(command) => {
+			expect(judged(command)).toBeNull();
+		},
+	);
+
+	it("names a file unread where it is met past the budget, ahead of the file that ran it", () => {
+		const found = judged("bash named.sh lengthy", 3000);
+
+		expect(found?.unread).toEqual(["lengthy.sh", "named.sh"]);
 	});
 
 	it("keeps the folder main's reading was in, whatever a trap or a default does", () => {

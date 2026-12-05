@@ -107,6 +107,16 @@ describe("what a trap runs", () => {
 		},
 	);
 
+	it.each([
+		"function arm { trap 'bash t.sh' EXIT; }",
+		"{ echo trap 'bash t.sh'; }",
+	])(
+		"isn't read where a word that isn't the shell's own stands before it: `%s`",
+		(script) => {
+			expect(commands(script)).not.toContain("bash t.sh");
+		},
+	);
+
 	it.each(["trap - EXIT", "trap -p", "trap '' INT", "trap"])(
 		"is nothing where the trap sets none: `%s`",
 		(script) => {
