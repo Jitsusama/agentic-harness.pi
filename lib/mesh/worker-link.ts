@@ -288,7 +288,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 
 	/** Ask what the node tidies: never a connection's first ask, which it refuses. */
 	const askTidies = () => {
-		if (options.tidies === undefined) return;
+		if (options.tidies === undefined || closed) return;
 		if (held === undefined || held.connecting) return;
 		awaited.push({ kind: "tidies" });
 		write(held, { Tidies: {} });

@@ -3,8 +3,11 @@
  * reads, and when a worker's link asks it and tells the session.
  */
 
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { tidiesIn } from "../../../lib/mesh/worker-tidies.ts";
+import { keptByAnother, tidiesIn } from "../../../lib/mesh/worker-tidies.ts";
 import { quietFor, until } from "../../support/until.ts";
 import {
 	type Answer,
@@ -84,7 +87,101 @@ describe("a node's answer to what it tidies", () => {
 	});
 });
 
+describe("a folder another account keeps", () => {
+	it("is one whose owner isn't this process's account, and never one it made", () => {
+		const folder = mkdtempSync(join(tmpdir(), "tidies-"));
+		try {
+			const owner = statSync(folder).uid;
+
+			expect(keptByAnother(folder), "its own").toBe(false);
+			expect(
+				keptByAnother(folder, () => owner + 1),
+				"another's",
+			).toBe(true);
+			expect(
+				keptByAnother(folder, () => undefined),
+				"no account to tell by",
+			).toBe(false);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
+	it("is never a folder that isn't there", () => {
+		expect(
+			keptByAnother(join(tmpdir(), "tidies-none", "messages"), () => -1),
+			"nobody keeps what isn't there",
+		).toBe(false);
+	});
+});
+
 describe("a worker's link asking what its node tidies", () => {
+	it("doesn't ask while the node refuses its presence, and asks once it is taken", async () => {
+		const node = { refuses: true };
+		const { held, session } = await asking((asked, on) => {
+			if (!("Presence" in asked)) return tidying()(asked, on);
+			return node.refuses
+				? ['{"Err":"another session answers to KP0L6A"}']
+				: ['{"Ok":"Present"}'];
+		});
+		const asked = () =>
+			held.connections.map((on) => asks(on.said)).reduce((a, b) => a + b, 0);
+
+		link?.present(presence());
+		await until("the presence is refused", () => session.refused.length > 0);
+		await quietFor(10);
+		expect(asked(), "refused: no ask").toBe(0);
+
+		node.refuses = false;
+		link?.present({ ...presence(), groups: ["#harness"] });
+		await until("it is told", () => session.tidies.length === 1);
+		await quietFor(10);
+
+		expect(asked()).toBe(1);
+	});
+
+	it("asks nothing once it is closed, so a send said before the close is still answered for", async () => {
+		// The node answers the presence and the send only when the test says.
+		const waiting: (() => void)[] = [];
+		const { held, session } = await asking((asked, on) => {
+			if ("Tidies" in asked) return tidying()(asked, on);
+			const lines = agreed()(asked, on);
+			waiting.push(() => {
+				for (const line of lines) on.socket.write(`${line}\n`);
+			});
+			return [];
+		});
+		link?.present(presence());
+		link?.relay(message(stamped(0, "W0RK3R"), "said before the close"));
+		await until("both are said", () => waiting.length === 2);
+
+		link?.close();
+		for (const answer of waiting) answer();
+		await until("the send is answered for", () => session.went.length === 1);
+
+		expect(session.went[0]?.[1], "the node took it").toBe(true);
+		expect(held.connections.map((on) => asks(on.said))).toEqual([0]);
+		expect(session.tidies).toEqual([]);
+	});
+
+	it("reads each answer as its own ask's while the ask is still out beside a send", async () => {
+		// The node answers the ask only once the send has been said too.
+		const { session } = await asking((asked, on) => {
+			if ("Tidies" in asked) return [];
+			if ("Send" in asked) return [ALL_THREE, ...agreed()(asked, on)];
+			return agreed()(asked, on);
+		});
+		link?.present(presence());
+		await until("the watch opens", () => link !== undefined);
+		await quietFor(10);
+
+		link?.relay(message(stamped(0, "W0RK3R"), "while the ask is out"));
+		await until("the send is answered", () => session.went.length === 1);
+
+		expect(session.tidies).toEqual([["messages", "markers", "staged"]]);
+		expect(session.went[0]?.[1], "the send's own answer").toBe(true);
+	});
+
 	it("asks once its presence is taken, never as a connection's first ask", async () => {
 		const { held, session } = await asking(tidying());
 

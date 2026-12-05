@@ -83,7 +83,10 @@ import {
 	type WorkerSends,
 } from "../../../lib/mesh/worker-sends.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
-import type { TidyKind } from "../../../lib/mesh/worker-tidies.ts";
+import {
+	keptByAnother,
+	type TidyKind,
+} from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
 import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
@@ -203,8 +206,11 @@ export function createState(
 			board,
 			...(swept !== undefined ? { inboxes: swept } : {}),
 			needs: paths.mesh,
-			// On a room the node tidies the messages' folder (worker-tidies.ts).
-			nodeTidies: () => nodes.tidies,
+			// On a room the node tidies the messages' folder, its own store
+			// there; a folder this account keeps stays this session's to sweep
+			// (worker-tidies.ts).
+			nodeTidies: () =>
+				nodes.tidies.length > 0 && keptByAnother(messages) ? nodes.tidies : [],
 		},
 		SWEEP_EVERY_MS,
 		Date.now,

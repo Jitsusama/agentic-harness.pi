@@ -1553,8 +1553,14 @@ taken. Each kind the answer names (`messages`, `markers`,
 `staged`) is left to the node by that session's sweep, neither
 moved nor listed, while the connection holds. A node from before
 the ask names none, a dropped connection takes the answer with it,
-and either way the session sweeps all of it as anywhere. The rest
-of the sweep is unchanged there: presences, lease files, needs.
+and either way the session sweeps all of it as anywhere. The
+answer is about the node's own store, so it is heeded only for a
+folder another account keeps, as that store is on a room: a pi
+given a state folder of its own keeps sweeping it, whatever its
+node says. A sweep at a session's start runs before the answer can
+have come, so it sweeps all of it when it is the machine's first
+of the hour. The rest of the sweep is unchanged there: presences,
+lease files, needs.
 
 `mesh_read` reads only the newest messages it shows.
 
