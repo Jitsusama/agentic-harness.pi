@@ -411,6 +411,12 @@ it waited in `waitedMs`. Each
 sweep writes a JSON line to `sweep.log` in the work state folder,
 but for one that rested. One that found another running says so,
 as the sign of a sweep that holds the lock and never ends.
+Each tree in its `taken` says `why`: its own reason where it was taken
+from a live session, lost its clone or had a removal stopped part
+way, and otherwise that every session its record named had ended,
+with what was checked first. On 5 December a line named three
+worktrees by path alone, which read as a loss until the source was
+read.
 
 A sweep asks git's status only of the trees it could take, one at a
 time, never of the other worktrees beside them: on 25 November it

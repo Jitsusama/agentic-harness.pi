@@ -20,6 +20,7 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { answerTreeClaims } from "../../../extensions/quest-workflow/claims.ts";
 import {
+	ENDED_TAKE,
 	judgedProviders,
 	registerTreeSweeps,
 	seesEveryProcess,
@@ -80,6 +81,8 @@ const idle: {
 	takesNone?: boolean;
 	/** How many kept idle trees the run passed over unjudged. */
 	stood?: number;
+	/** Why the run also took a snapshot a live session held. */
+	tookIdle?: string;
 } = {};
 
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
@@ -127,6 +130,9 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 							branch: "merged",
 							branchGone: true,
 						},
+						...(idle.tookIdle === undefined
+							? []
+							: [{ path: "/t/idle", why: idle.tookIdle }]),
 					],
 			branches: [
 				{
@@ -168,6 +174,7 @@ beforeEach(() => {
 	delete idle.partly;
 	delete idle.takesNone;
 	delete idle.stood;
+	delete idle.tookIdle;
 	keeps.length = 0;
 	host = installTestHost();
 });
@@ -473,6 +480,34 @@ it("says how many kept idle trees it passed over unjudged", async () => {
 		idleStood?: number;
 	};
 	expect(line.idleStood, "the kept trees it passed over").toBe(828);
+});
+
+// On 5 December a sweep's line named three worktrees it took by path
+// alone, which read as a loss until the source was read.
+it("says why of every tree it took: its own reason, or that its sessions had ended", async () => {
+	idle.tookIdle = "unused for 5 h while its session stayed open";
+
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		taken: { path: string; branch?: string; why?: string }[];
+	};
+	expect(line.taken).toEqual([
+		{ path: "/src/repo/.worktrees/spent", branch: "spent", why: ENDED_TAKE },
+		{
+			path: "/src/repo/.worktrees/merged",
+			branch: "merged",
+			branchGone: true,
+			why: ENDED_TAKE,
+		},
+		{ path: "/t/idle", why: "unused for 5 h while its session stayed open" },
+	]);
+	expect(ENDED_TAKE).toMatch(
+		/^every session its record named had ended; it held no uncommitted change/,
+	);
 });
 
 it("names at most ten trees a lock kept, the first ten it met", async () => {

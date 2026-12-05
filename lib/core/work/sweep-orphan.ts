@@ -22,6 +22,10 @@ import { RecordsUnreadable } from "./memory.ts";
 import { readPlain } from "./plain-file.ts";
 import type { SweepDeps, SweepOutcome } from "./sweep.ts";
 
+/** Why a lost clone's tree went, as the sweep's log says it. */
+export const CLONE_GONE =
+	"the clone it was cut from went with work that had finished and every session its record named had ended, so its folder went as it stood, which git could no longer read";
+
 /**
  * The git folder a worktree's `.git` file points at, when that folder
  * is gone, or nothing for a tree whose repository still stands or that
@@ -102,7 +106,7 @@ export async function takeOrphan(
 	const dotGit = readPlain(join(aside, ".git"));
 	try {
 		removeTree(aside);
-		outcome.taken.push({ path: tree.path });
+		outcome.taken.push({ path: tree.path, why: CLONE_GONE });
 	} catch (error) {
 		// Read-only module caches refuse a plain removal. What is left goes
 		// back where it was, with its record and its `.git` file, for the

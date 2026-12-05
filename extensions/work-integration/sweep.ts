@@ -781,6 +781,17 @@ function bootedAt(): { bootedAt?: number } {
 	return at === undefined ? {} : { bootedAt: at };
 }
 
+/**
+ * Why a tree with no reason of its own was taken: the sweep's first
+ * rule, and what was checked before it went. A git worktree is clean
+ * and its commit is on trunk, a remote, a merged pull request or the
+ * branch it leaves in its checkout (its other fields say which);
+ * another provider's tree goes only once its provider found nothing in
+ * it that would be lost. Files git ignores aren't counted, and go.
+ */
+export const ENDED_TAKE =
+	"every session its record named had ended; it held no uncommitted change or new file, and its commits stay on its branch or under another ref";
+
 /** A sweep's outcome as its log line holds it. */
 function said(outcome: SweepOutcome): Record<string, unknown> {
 	// A wait is said apart, so a run's own time reads without it.
@@ -790,7 +801,12 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		return { skipped: outcome.skipped, ...waited };
 	}
 	return {
-		taken: outcome.taken,
+		// Every take says why in the log: one with no reason of its own went
+		// by the first rule, which a line naming only its path didn't say (on
+		// 5 December three named worktrees taken so read as a loss).
+		taken: outcome.taken.map((tree) =>
+			tree.why === undefined ? { ...tree, why: ENDED_TAKE } : tree,
+		),
 		refused: outcome.refused,
 		kept: outcome.kept.length,
 		keptFor: commonest(outcome.kept.map((one) => one.why)),

@@ -43,7 +43,10 @@ import {
 	PUSHED_SETTLE_MS,
 	sweepEndedTrees,
 } from "../../../../lib/core/work/sweep.ts";
-import { goneGitDir } from "../../../../lib/core/work/sweep-orphan.ts";
+import {
+	CLONE_GONE,
+	goneGitDir,
+} from "../../../../lib/core/work/sweep-orphan.ts";
 import { guardedExec } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -822,7 +825,9 @@ describe("trees whose repository is gone", () => {
 
 		const outcome = await sweep([], (gitDir) => gitDir.startsWith(clone));
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken, "saying why, as no ref can").toEqual([
+			{ path: tree, why: CLONE_GONE },
+		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
 	});

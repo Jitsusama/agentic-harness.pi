@@ -368,7 +368,12 @@ export interface SweptTree {
 	sessions?: string[];
 	/** The commit a snapshot taken from a live session was pinned at. */
 	commit?: string;
-	/** Why a tree a live session held was taken. */
+	/**
+	 * Why it was taken, where that isn't the sweep's first rule: a tree a
+	 * live session held, a lost clone's, or a removal that had stopped. One
+	 * with none went because every session its record named had ended,
+	 * which the sweep's log says of each (work-integration's sweep.ts).
+	 */
 	why?: string;
 }
 
