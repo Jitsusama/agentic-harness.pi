@@ -49,8 +49,12 @@ export interface IdleProvided {
 
 /** What choosing them needs beside what choosing git's snapshots does. */
 export interface ProvidedChoice extends IdleChoice {
-	/** The providers loaded here; a tree of one that isn't is kept. */
-	providers: readonly TreeProvider[];
+	/**
+	 * The providers loaded here; a tree of one that isn't is kept. Asked
+	 * only once a tree of another provider is found, so a run with none
+	 * loads none for this.
+	 */
+	providers: () => readonly TreeProvider[];
 }
 
 /**
@@ -73,10 +77,12 @@ export async function* eachIdleProvided(
 		{ tree: HeldTree; usedAt: number; path: string; provider: TreeProvider }
 	>();
 	const unsure = new Set<string>();
+	let loaded: readonly TreeProvider[] | undefined;
 	for (const tree of held) {
 		if (tree.providerId === GIT_WORKTREE) continue;
 		const path = resolved(tree.path);
-		const provider = choice.providers.find((one) => one.id === tree.providerId);
+		loaded ??= choice.providers();
+		const provider = loaded.find((one) => one.id === tree.providerId);
 		// A record no rule here can judge keeps its folder, whatever a twin
 		// filed beside it says: one being removed, one naming nobody, one
 		// whose provider isn't loaded or can't say whether it is spent.

@@ -815,7 +815,7 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				? []
 				: eachIdleProvided(live, {
 						...choice,
-						providers: deps.providers?.() ?? [],
+						providers: () => deps.providers?.() ?? [],
 						most: share,
 						left: (count: number) => {
 							outcome.idleProvidedLeft = count;
