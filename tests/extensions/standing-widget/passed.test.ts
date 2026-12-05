@@ -1,115 +1,119 @@
 /**
- * Work that has passed the Now line: how much it takes, what a branch
- * shows of it once a session starts again, and what the session and
- * the strip are told.
+ * Work that has passed the Now line: how much it takes, how a turn's
+ * work is counted, and what the session and the strip are told.
  */
 
 import { describe, expect, it } from "vitest";
 import {
+	countedFrom,
 	hasPassed,
-	PASSED_MESSAGE,
-	PASSED_MS,
+	MOST_TURN_MS,
 	PASSED_TURNS,
-	passedIn,
+	PASSED_WORK_MS,
+	type Passed,
 	passedNote,
 	passedSaid,
+	runBegan,
+	turnEnded,
 } from "../../../extensions/standing-widget/passed.ts";
 
 /** Half past two on a Friday afternoon, in the machine's own zone. */
 const START = new Date(2026, 11, 4, 14, 30).getTime();
 const MINUTE = 60_000;
 
-/** An answer of the model's, as a branch keeps it, `minutes` after START. */
-const answer = (minutes: number) => ({
-	type: "message",
-	timestamp: new Date(START + minutes * MINUTE).toISOString(),
-	message: {
-		role: "assistant",
-		content: [],
-		timestamp: START + minutes * MINUTE,
-	},
-});
-
-/** The note, as a branch keeps it, `minutes` after START. */
-const told = (minutes: number) => ({
-	type: "custom_message",
-	customType: PASSED_MESSAGE,
-	timestamp: new Date(START + minutes * MINUTE).toISOString(),
-});
+/** `turns` turns ending one after another, each `ms` after the last. */
+function worked(turns: number, ms: number, from = countedFrom(START)): Passed {
+	let passed = from;
+	for (let turn = 0; turn < turns; turn++) {
+		passed = turnEnded(passed, passed.at + ms);
+	}
+	return passed;
+}
 
 describe("work that has passed the Now line", () => {
-	it("takes both thirty turns and twenty minutes", () => {
-		const since = START;
-		const late = START + PASSED_MS;
+	it("takes thirty turns that worked twenty minutes between them, neither alone", () => {
+		const each = PASSED_WORK_MS / PASSED_TURNS;
 
+		expect(hasPassed(worked(PASSED_TURNS, each)), "both reached").toBe(true);
+		expect(hasPassed(worked(PASSED_TURNS - 1, MINUTE)), "a turn short").toBe(
+			false,
+		);
 		expect(
-			hasPassed({ since, turns: PASSED_TURNS }, late),
-			"thirty turns, twenty minutes on",
-		).toBe(true);
-		expect(
-			hasPassed({ since, turns: PASSED_TURNS - 1 }, late),
-			"a turn short",
-		).toBe(false);
-		expect(
-			hasPassed({ since, turns: 500 }, late - 1),
+			hasPassed(worked(3 * PASSED_TURNS, 1_000)),
 			"a burst of quick turns",
 		).toBe(false);
+	});
+
+	it("counts no work in the wait before a run, however long the session sat", () => {
+		const burst = worked(PASSED_TURNS, 1_000);
+
+		const next = turnEnded(
+			runBegan(burst, burst.at + 180 * MINUTE),
+			burst.at + 181 * MINUTE,
+		);
+
+		expect(next.workedMs).toBe(PASSED_TURNS * 1_000 + MINUTE);
+		expect(hasPassed(next), "a burst, three hours idle, then a turn").toBe(
+			false,
+		);
+	});
+
+	it("counts no more than five minutes for one turn, whatever the clock did", () => {
+		const slept = turnEnded(countedFrom(START), START + 600 * MINUTE);
+
+		expect(slept).toMatchObject({ turns: 1, workedMs: MOST_TURN_MS });
+		expect(turnEnded(countedFrom(START), START - MINUTE).workedMs).toBe(0);
+	});
+
+	it("takes twice the work for each time the line was kept as it was, to eight times", () => {
+		const each = PASSED_WORK_MS / PASSED_TURNS;
+		const kept = (times: number) => countedFrom(START, times);
+
 		expect(
-			hasPassed({ turns: 500 }, late),
-			"a session that has done no work yet",
+			hasPassed(worked(2 * PASSED_TURNS - 1, each, kept(1))),
+			"kept once, a turn short of sixty",
 		).toBe(false);
+		expect(hasPassed(worked(2 * PASSED_TURNS, each, kept(1))), "at sixty").toBe(
+			true,
+		);
+		expect(
+			hasPassed(worked(8 * PASSED_TURNS, each, kept(20))),
+			"never past eight times",
+		).toBe(true);
 	});
 
-	it("is counted from a branch's answers made since the line was said", () => {
-		const entries = [answer(1), answer(2), answer(6), answer(7), told(8)];
-
-		expect(
-			passedIn(entries, { now: { text: "x", at: START + 5 * MINUTE } }),
-		).toEqual({ passed: { since: START + 5 * MINUTE, turns: 2 }, told: true });
-		expect(
-			passedIn(entries, { now: { text: "x", at: START + 9 * MINUTE } }),
-			"a line said after the note has not been told of",
-		).toEqual({ passed: { since: START + 9 * MINUTE, turns: 0 }, told: false });
+	it("says on the strip how many turns ago the line was said", () => {
+		expect(passedSaid(worked(31, MINUTE))).toBe("31 turns ago");
 	});
 
-	it("is counted from the first answer where no Now line was ever said", () => {
-		expect(passedIn([answer(1), answer(2), answer(3)], {})).toEqual({
-			passed: { since: START + MINUTE, turns: 2 },
-			told: false,
-		});
-		expect(passedIn([], {}), "a session with nothing in it").toEqual({
-			passed: { turns: 0 },
-			told: false,
-		});
-		expect(
-			passedIn([null, "words", { type: "message" }], {}),
-			"entries that read as nothing",
-		).toEqual({ passed: { turns: 0 }, told: false });
-	});
-
-	it("tells the session when the line was said, its words, and how to bring it up to date", () => {
+	it("tells the session when the line was said, its words, and what to do", () => {
 		const note = passedNote(
-			{ now: { text: 'the "fence" fix', at: START } },
-			{ since: START, turns: 31 },
+			{ text: 'the "fence" fix', at: START },
+			worked(30, MINUTE),
 			START + 45 * MINUTE,
 		);
 
-		expect(note).toBe(
-			"The strip's Now line was said at 14:30 (\"the 'fence' fix\"), and 31 turns of your work have ended since, which the strip now says beside it. If the line still says what you are doing, say it again with standing so its time moves; if not, say what you do now, and Landed or Waiting on where those changed.",
+		expect(note).toContain(
+			"The strip's Now line was said at 14:30 (\"the 'fence' fix\"), and 30 turns of your work have ended since.",
 		);
+		expect(note).toContain("say it again with standing so its time moves");
+		expect(note).toContain("Nothing to do if you have said it since");
 	});
 
-	it("tells a session with no Now line to say one", () => {
+	it("cuts a long line it quotes, and says the weekday of one from another day", () => {
+		const note = passedNote(
+			{ text: "word ".repeat(60).trim(), at: START },
+			worked(30, MINUTE),
+			START + 24 * 60 * MINUTE,
+		);
+
+		expect(note).toContain("was said at Fri 14:30");
 		expect(
-			passedNote({}, { since: START, turns: 40 }, START + 45 * MINUTE),
-		).toContain(
-			"40 turns of your work have ended since 14:30 with no Now line",
-		);
-	});
-
-	it("says on the strip how many turns have gone by", () => {
-		expect(passedSaid({ since: START, turns: 31 })).toBe(
-			"31 turns of work since",
+			note.indexOf('")') - note.indexOf('("'),
+			"the quote's length",
+		).toBeLessThan(130);
+		expect(note, "the line is not said whole").not.toContain(
+			"word ".repeat(40),
 		);
 	});
 });

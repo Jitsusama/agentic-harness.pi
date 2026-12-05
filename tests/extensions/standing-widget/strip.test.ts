@@ -33,7 +33,7 @@ describe("the strip", () => {
 		]);
 	});
 
-	it("says how much work has passed the Now line, before its words", () => {
+	it("says how many turns ago the Now line was said, before its words", () => {
 		const rows = stripRows(
 			{
 				landed: { text: "the fence fix", at: TUESDAY.getTime() },
@@ -42,32 +42,56 @@ describe("the strip", () => {
 			120,
 			plainTheme(),
 			TUESDAY,
-			"31 turns of work since",
+			"31 turns ago",
 		);
 
 		expect(rows).toEqual([
 			"✓ Landed      22:41  the fence fix",
-			"▸ Now         22:41  31 turns of work since: the next change",
+			"▸ Now         22:41  31 turns ago: the next change",
 		]);
 	});
 
-	it("says a Now line is unsaid where work has gone by with none", () => {
+	it("keeps the turns said at a narrow width, in the warning colour, and cuts the words", () => {
+		const standing = {
+			now: {
+				text: "the next change, which is a long one",
+				at: TUESDAY.getTime(),
+			},
+		};
+
+		const [plain] = stripRows(
+			standing,
+			40,
+			plainTheme(),
+			TUESDAY,
+			"31 turns ago",
+		);
+		const [coloured] = stripRows(
+			standing,
+			// The stand-in theme's tags take width a terminal's colours don't.
+			200,
+			fakeTheme(),
+			TUESDAY,
+			"31 turns ago",
+		);
+
+		expect(plain).toMatch(/^▸ Now {9}22:41 {2}31 turns ago: th/);
+		expect(visibleWidth(plain ?? ""), "cut to the width").toBeLessThanOrEqual(
+			40,
+		);
+		expect(coloured).toContain(fakeTheme().fg("warning", "31 turns ago:"));
+	});
+
+	it("adds no row for a Now line nobody said, whatever work went by", () => {
 		expect(
 			stripRows(
 				{ landed: { text: "the fence fix", at: TUESDAY.getTime() } },
 				120,
 				plainTheme(),
 				TUESDAY,
-				"31 turns of work since",
+				"31 turns ago",
 			),
-		).toEqual([
-			"✓ Landed      22:41  the fence fix",
-			"▸ Now                31 turns of work since: unsaid",
-		]);
-		expect(
-			stripRows({}, 120, plainTheme(), TUESDAY, "31 turns of work since"),
-			"with no line said at all",
-		).toEqual(["▸ Now           31 turns of work since: unsaid"]);
+		).toEqual(["✓ Landed      22:41  the fence fix"]);
 	});
 
 	it("says the weekday of a time from another day, keeping the times aligned", () => {

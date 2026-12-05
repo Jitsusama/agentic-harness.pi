@@ -3,8 +3,8 @@
  * each led by its mark and name in its kind's colour, its time muted,
  * then its words, cut to the width rather than wrapped, so the strip
  * never grows past three rows. Where work has passed the Now line
- * (`passed.ts`), the row says how much before the line's words, and a
- * strip with no Now line gains a row saying it is unsaid.
+ * (`passed.ts`), the row says how many turns ago it was said, before
+ * the line's words and short enough to leave them room.
  */
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
@@ -30,9 +30,6 @@ const NAME_WIDTH = Math.max(
 	...Object.values(SHOWN).map((shown) => shown.name.length),
 );
 
-/** The words of a Now row nobody said, which work has gone by. */
-const UNSAID = "unsaid";
-
 /**
  * The strip's rows for `standing` at `width`, times read against
  * `today`: a time from another day says its weekday too. `passed` is
@@ -48,13 +45,7 @@ export function stripRows(
 ): string[] {
 	const said = STANDING_PARTS.flatMap((part) => {
 		const line = standing[part];
-		if (line) {
-			return [{ part, line, time: timeOf(new Date(line.at), today) }];
-		}
-		// A Now line never said, or cleared, with work gone by since.
-		return part === "now" && passed !== undefined
-			? [{ part, line: { text: UNSAID, at: 0 }, time: "" }]
-			: [];
+		return line ? [{ part, line, time: timeOf(new Date(line.at), today) }] : [];
 	});
 	// Times line up too, though one from another day is longer.
 	const timeWidth = Math.max(0, ...said.map((one) => one.time.length));

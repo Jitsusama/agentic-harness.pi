@@ -5,6 +5,7 @@
  * sent. Their clock is moved by hand, so each file sets it at START.
  */
 
+import type { TUI } from "@earendil-works/pi-tui";
 import { vi } from "vitest";
 import standingWidget from "../../../extensions/standing-widget/index.ts";
 import { PASSED_MESSAGE } from "../../../extensions/standing-widget/passed.ts";
@@ -42,21 +43,44 @@ export const ROOM = {
 	[WORKER_SOCKET_VARIABLE]: "/run/mycelium/work-worker.sock",
 };
 
+/** Enough of pi's TUI for a docked widget to be mounted and drawn. */
+const tui = {
+	children: [],
+	terminal: { rows: 40, columns: 100 },
+	requestRender() {},
+	setFocus() {},
+} as unknown as TUI;
+
 /**
  * A session with the extension loaded, on the entries of `began`, on
- * a machine of the environment `env`.
+ * a machine of the environment `env`. In `mode` "rpc" it has no
+ * terminal, so no strip is mounted: most cases are about notes.
  */
-export function loaded(began: unknown[] = [], env: NodeJS.ProcessEnv = {}) {
+export function loaded(
+	began: unknown[] = [],
+	env: NodeJS.ProcessEnv = {},
+	mode: "rpc" | "tui" = "rpc",
+) {
 	let branch = began;
 	const pi = fakePi();
 	standingWidget(pi, env);
-	// No terminal, so no strip is mounted: these cases are about notes.
+	const widgets = new Map<string, { render(width: number): string[] }>();
 	const ctx = {
 		hasUI: true,
-		mode: "rpc",
+		mode,
 		isIdle: () => true,
 		sessionManager: { getBranch: () => branch },
-		ui: { theme: plainTheme(), setWidget: () => undefined },
+		ui: {
+			theme: plainTheme(),
+			setWidget: (key: string, factory: unknown) => {
+				if (typeof factory !== "function") {
+					widgets.delete(key);
+					return;
+				}
+				widgets.set(key, factory(tui, plainTheme()));
+			},
+			onTerminalInput: () => () => {},
+		},
 	};
 	const fire = async (event: string, payload: unknown = {}) => {
 		let answer: unknown;
@@ -102,6 +126,8 @@ export function loaded(began: unknown[] = [], env: NodeJS.ProcessEnv = {}) {
 					content: one.message.content,
 					how: one.options?.deliverAs,
 				})),
+		/** The strip as drawn at `width`, where a terminal shows one. */
+		strip: (width = 100) => widgets.get("standing")?.render(width),
 		start: () => fire("session_start", { reason: "startup" }),
 		/** The session moves to another branch of its tree. */
 		movesTo: (entries: unknown[]) => {
