@@ -19,10 +19,12 @@ describe("heavy work given its turn", () => {
 			writeFileSync(join(dir, name), "");
 		}
 		const work = `echo "$PI_QUEUE_SENT"; bash -c 'echo osprey > "$PI_QUEUE_SENT"'`;
-		const ran = spawnSync("bash", [
-			"-c",
-			`${waitsForTurn(dir, 5, 60)?.("j4")}\n${work}`,
-		]);
+		const ran = spawnSync(
+			"bash",
+			["-c", `${waitsForTurn(dir, 5, 60)?.("j4")}\n${work}`],
+			{ timeout: 20_000 },
+		);
+		expect(ran.status, ran.stderr.toString()).toBe(0);
 		expect(ran.stdout.toString()).toBe(`${join(dir, "j4.sent")}\n`);
 		expect(
 			readFileSync(join(dir, "j4.sent"), "utf8"),
