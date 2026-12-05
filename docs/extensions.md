@@ -22,7 +22,8 @@ folder. All but `advisor`, `convention-context` and
 
 - **Interceptors** (`*-interceptor`): intercept a tool's call or
   its answer and modify or block it silently, without a review
-  gate. `attribution-interceptor`, `edit-escape-interceptor`,
+  gate. `attribution-interceptor`, `change-read-interceptor`,
+  `edit-escape-interceptor`,
   `git-cli-interceptor`, `github-cli-interceptor`,
   `read-after-write-interceptor`, `remote-check-interceptor`,
   `reply-cause-interceptor`, `sandbox-file-interceptor`,
