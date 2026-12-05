@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	type ReadBudget,
 	ReadBudgetSpent,
-	shellCommandsRead,
+	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+
+/** Every command each reading of `script` finds. */
+const shellCommandsRead = (script: string, budget?: ReadBudget) =>
+	shellReadings(script, budget).flat();
 
 /** What reading `script` leaves of a budget of `left`. */
 function spent(script: string, left = 1_000_000): number {

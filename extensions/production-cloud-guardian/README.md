@@ -313,15 +313,20 @@ gets past. It also misses:
   the project's metadata as it logs in. It is recorded as a login.
 - **A deploy's identity:** `--service-account` on a deploy or a
   create is recorded, not asked.
-- **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
-  may hide what follows it on that line. A `$'...'` is read as a
-  `$` before a quote, and a command holding one is read once more
-  with each as bash has it: ended past an apostrophe a backslash
-  stands before and taken for its text, with `\n`, `\t`, `\'`,
-  `\"` and `\\` for what they stand for and any other form left
-  as written. A production project named right after a `\t` or a
-  `\n` there is not seen as one, and neither is a program's name
-  written in octal or hex. An unquoted cloud program's
+- **Odd quoting:** a heredoc holding an apostrophe inside `$( )` may
+  hide what follows it on that line. A `$'...'` and a `$"..."` are
+  read as a `$` before a quote, and a command holding one is read
+  once more as bash has it: a `$'...'` ended past an apostrophe a
+  backslash stands before and taken for its text, every backslash's
+  form read as bash reads it; a `$"..."` without its `$`; a `$$`
+  whole; and a backslash inside double quotes kept where bash keeps
+  it. That reading only adds to the first. Where a stranger's words
+  make it cost more than may be read, a door stops the call and a
+  script file is judged by its words and listed as unread. A
+  production project written through a backslash's form, or right
+  after one, is not seen as named; a `$'...'` inside `${ }` is not
+  read so; and a cloud call that holds one among its own words
+  is listed both ways. An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
 a boundary: the sign-in it watches can still do all it could. A

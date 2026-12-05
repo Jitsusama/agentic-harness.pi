@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { scriptsRun } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
+	judgeWithScripts,
+	scriptsRun,
+} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import {
+	cutShort,
 	type ReadBudget,
+	ReadBudgetSpent,
 	shellReadings,
+	sumAsBash,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
@@ -20,12 +26,9 @@ const said = (script: string, budget?: ReadBudget) =>
 /** The commands `script` runs in any reading. */
 const commands = (script: string) => said(script).flat();
 
-/** What reading `script` takes from a budget. */
-const cost = (script: string) => {
-	const budget = { left: 1e9 };
-	shellReadings(script, budget);
-	return 1e9 - budget.left;
-};
+/** Fetches each of `held`'s files by its name. */
+const files = (held: Record<string, string>) => (path: string) =>
+	held[path.replace(/^\.\//, "")];
 
 // Bash takes a `$'...'` whole for its text and ends it past each
 // apostrophe a backslash stands before. Read as a `$` before a
@@ -40,6 +43,7 @@ describe("a `$'...'`, read once more as bash has it", () => {
 		["before a comment", String.raw`echo $'it\'s' && ${DELETE} # it's`],
 		["in a name's value", String.raw`x=$'\''; ${DELETE}`],
 		["before a `$( )`", String.raw`echo $'\'' $(${DELETE})`],
+		["after a `$$` and its quote", String.raw`echo $$'\' $'\''; ${DELETE} #'`],
 	])("ends past an apostrophe a backslash stands before, %s", (_w, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
@@ -60,14 +64,62 @@ describe("a `$'...'`, read once more as bash has it", () => {
 		],
 		["joined", String.raw`bash -c $'gcloud \\\nprojects delete acme-prod'`],
 		["in a script handed on", String.raw`bash -c "bash -c \$'${DELETE}'"`],
+		["past a `;` in hex", String.raw`bash -c $'echo hi\x3b${DELETE}'`],
+		["below a line's end in octal", String.raw`bash -c $'set -e\012${DELETE}'`],
+		[
+			"past spaces in hex",
+			String.raw`bash -c $'gcloud\x20projects\x20delete\x20acme-prod'`,
+		],
+		[
+			"below a line's end by its letter",
+			String.raw`bash -c $'true\cJ${DELETE}'`,
+		],
+		[
+			"below a line's end by its number",
+			String.raw`bash -c $'true\u000a${DELETE}'`,
+		],
+		[
+			"past a quote in hex and its end",
+			String.raw`bash -c $'echo \x22 "; ${DELETE} #"'`,
+		],
+		[
+			"past a backslash double quotes keep",
+			String.raw`bash -c "echo $'it\'s done'; ${DELETE}"`,
+		],
+		[
+			"joined inside double quotes",
+			`bash -c "echo $'a'; gcloud projects \\\ndelete acme-prod"`,
+		],
 	])("has the script it hands on read as bash has it, %s", (_w, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
 	// Bash ran the delete once.
-	it("is a command's name", () => {
-		expect(commands("$'gcloud' projects delete acme-prod")).toContain(DELETE);
+	it.each([
+		["a command's name", "$'gcloud' projects delete acme-prod"],
+		[
+			"a command's name in octal",
+			String.raw`$'\147cloud' projects delete acme-prod`,
+		],
+		[
+			"a call's word in hex",
+			String.raw`gcloud projects $'\x64elete' acme-prod`,
+		],
+	])("is asked about as the delete it is, as %s", (_what, script) => {
+		expect(judgeProductionCloud(script, PROD)?.grave).toEqual([DELETE]);
 	});
+
+	// Bash ran the delete once.
+	it.each([
+		["a command's name", `$"gcloud" projects delete acme-prod`],
+		["a script handed on", `bash -c $"${DELETE}"`],
+		["`eval`'s words", `eval $"${DELETE}"`],
+	])(
+		"is read without its `$` where its quotes are double, as %s",
+		(_w, script) => {
+			expect(commands(script)).toContain(DELETE);
+		},
+	);
 
 	// Bash ran the delete once, with the `flock` of util-linux 2.42.4.
 	it("is the quoted word a runner takes for a command", () => {
@@ -82,6 +134,10 @@ describe("a `$'...'`, read once more as bash has it", () => {
 		["a `( )`", String.raw`(echo $'\')'; ${DELETE})`],
 		["a quoted `$( )`", String.raw`echo "$(echo $'\')'; ${DELETE})"`],
 		["a quoted `$( )` it ends", String.raw`echo "$(echo $'\'')"; ${DELETE}`],
+		[
+			"a `$( )` past a `$$` and its quote",
+			String.raw`bash -c $'echo $(echo $$\'\\\' \')\';\tgcloud projects delete acme-prod)'`,
+		],
 	])("is a quote where the end of %s is sought", (_what, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
@@ -101,14 +157,25 @@ describe("a `$'...'`, read once more as bash has it", () => {
 	// Bash ran nothing.
 	it.each([
 		["a quote after it", String.raw`echo $'a' '; ${DELETE}; echo '`],
-		["its own text", String.raw`echo $'${DELETE}'`],
+		[
+			"double quotes a backslash doesn't open",
+			String.raw`bash -c "echo $'a' \"; ${DELETE}; echo \""`,
+		],
 	])("hides what bash only says, in %s", (_where, script) => {
 		expect(commands(script)).not.toContain(DELETE);
 	});
 
-	it("stands beside the reading it had, which is kept", () => {
-		expect(said("echo $'a b'")).toEqual([["echo $a b"], ["echo a b"]]);
+	// Bash ran nothing.
+	it("is not asked about for its own text", () => {
+		expect(judgeProductionCloud(`echo $'${DELETE}'`, PROD)).toBeNull();
 	});
+
+	it.each(["echo $'a b'", 'echo $"a b"'])(
+		"stands beside the reading it had, which is kept: %s",
+		(script) => {
+			expect(said(script)).toEqual([["echo $a b"], ["echo a b"]]);
+		},
+	);
 
 	it("is no quote to the reading it had, where a bracket's end is sought", () => {
 		const script = String.raw`echo $(echo $'\')'; ${DELETE})`;
@@ -116,10 +183,14 @@ describe("a `$'...'`, read once more as bash has it", () => {
 		expect(said(script)[0]).toEqual(["echo $\\", `echo $(\u2026); ${DELETE})`]);
 	});
 
-	it("leaves a backslash's other forms as written", () => {
-		expect(commands(String.raw`echo $'a\x41b'`)).toContain(
-			String.raw`echo a\x41b`,
-		);
+	// Bash refuses this, and the first reading finds what it found.
+	it("leaves a `$$` to the reading it had", () => {
+		expect(commands(`echo $$(${DELETE})`)).toContain(DELETE);
+	});
+
+	// Bash says `aAbA`.
+	it("has a backslash's every form read as bash reads it", () => {
+		expect(said(String.raw`echo $'a\x41b\101'`)[1]).toEqual(["echo aAbA"]);
 	});
 
 	// Bash says `$'a'` as written here.
@@ -128,27 +199,50 @@ describe("a `$'...'`, read once more as bash has it", () => {
 	});
 });
 
-describe("the reading more", () => {
-	it("is paid for from a sum of its own", () => {
-		const script = String.raw`echo $'it\'s'; ${DELETE}`;
+describe("the reading as bash", () => {
+	const script = String.raw`echo $'it\'s'; ${DELETE}`;
+	const each = script.length + 1;
 
-		expect(commands(script)).toContain(DELETE);
-		expect(cost(script)).toBeLessThan(1.5 * script.length);
+	it("is paid for from a sum of its own", () => {
+		const budget = { left: 1000 };
+
+		expect(said(script, budget)).toHaveLength(2);
+		expect(budget.left).toBe(1000 - each);
+		expect(cutShort(budget)).toBe(0);
+	});
+
+	it("is paid for from a sum as large as the budget came", () => {
+		expect(said(script, { left: Math.ceil(1.9 * each) })).toHaveLength(2);
+	});
+
+	it("is paid for from one sum, every one under a budget", () => {
+		const budget = { left: 1000 };
+		said(script, budget);
+		said(script, budget);
+
+		// Each spends the script's length, and the four words of the call
+		// it finds.
+		expect(sumAsBash(budget)?.left).toBe(1000 - 2 * (each + 4));
+	});
+
+	it("has what is read from its sum paid for from that sum", () => {
+		const sum = sumAsBash({ left: 1000 });
+
+		expect(sumAsBash(sum)).toBe(sum);
 	});
 
 	// As bash has it the long script is handed to a shell and read
 	// again, which the first reading holds for a quote's end.
-	it("is left out where its sum runs out, and the first stands", () => {
+	it("is left out and counted where its sum runs out, and the first stands", () => {
 		const long = "echo hi; ".repeat(40);
-		const script = String.raw`${DELETE}; echo $'\''; bash -c '${long}'`;
-		const left = 1.5 * script.length;
+		const dear = String.raw`${DELETE}; echo $'\''; bash -c '${long}'`;
+		const left = Math.ceil(1.5 * dear.length);
+		const budget = { left };
 
-		expect(cost(script)).toBeLessThan(left);
-		expect(said(script)).toHaveLength(2);
-		const found = () => said(script, { left });
-
-		expect(found).not.toThrow();
-		expect(found()).toEqual([said(script)[0]]);
+		expect(said(dear)).toHaveLength(2);
+		expect(() => said(dear, budget)).not.toThrow();
+		expect(cutShort(budget)).toBe(1);
+		expect(said(dear, { left })).toEqual([said(dear)[0]]);
 	});
 });
 
@@ -172,6 +266,45 @@ describe("a command holding a `$'...'`", () => {
 		expect(judgeProductionCloud(script, PROD)?.writes).toEqual(writes);
 	});
 
+	// Bash ran the delete twice.
+	it("is asked about as often as bash runs a call the first reading finds once", () => {
+		const script = String.raw`${DELETE}; echo $'it\'s'; ${DELETE}`;
+
+		expect(judgeProductionCloud(script, PROD)?.writes).toEqual([
+			DELETE,
+			DELETE,
+		]);
+	});
+
+	const CREATE = "gcloud compute instances create vm --project acme-prod";
+	const past = String.raw`echo $'it\'s'; ${CREATE}`;
+
+	it("has a call only the reading as bash finds paid for from that reading's sum", () => {
+		const budget = { left: 1000 };
+		const found = judgeProductionCloud(past, { ...PROD, budget });
+
+		expect(found?.writes).toEqual([CREATE]);
+		expect(found?.grave).toEqual([]);
+		expect(budget.left).toBe(1000 - past.length - 1);
+	});
+
+	it("has such a call count as grave where that sum runs out before it is read for it", () => {
+		// Enough to read the script and the call's words, and no more.
+		const budget = { left: past.length + CREATE.length + 30 };
+		const found = judgeProductionCloud(past, { ...PROD, budget });
+
+		expect(found?.grave).toEqual([CREATE]);
+		expect(cutShort(budget)).toBe(1);
+	});
+
+	it("stops as it did where the budget runs out on a call the first reading finds", () => {
+		const budget = { left: 2 * CREATE.length + 30 };
+
+		expect(() => judgeProductionCloud(CREATE, { ...PROD, budget })).toThrow(
+			ReadBudgetSpent,
+		);
+	});
+
 	it("has the script file it runs past one found", () => {
 		const command = String.raw`echo $'it\'s done'; ./teardown.sh`;
 
@@ -187,5 +320,68 @@ describe("a command holding a `$'...'`", () => {
 			"/repo/ops/teardown.sh",
 			"/repo/teardown.sh",
 		]);
+	});
+});
+
+describe("the script files a command holding a `$'...'` runs", () => {
+	// Sixteen files are read: the first reading finds `x.sh`, and
+	// that runs `y.sh`.
+	it("are read after every file the first reading finds, and what those run", () => {
+		const others = Array.from({ length: 15 }, (_, n) => `a${n}.sh`);
+		const command = String.raw`bash x.sh; echo $'it\'s'; ./${others.join("; ./")}`;
+		const held = {
+			"x.sh": "bash y.sh\n",
+			"y.sh": `${DELETE}\n`,
+			...Object.fromEntries(others.map((name) => [name, "echo hi\n"])),
+		};
+
+		expect(judgeWithScripts(command, PROD, files(held))?.grave).toEqual([
+			DELETE,
+		]);
+	});
+
+	it("are paid for, with what they run, from the sum for readings as bash", () => {
+		const own = `${DELETE}\n${"# kept\n".repeat(140)}`;
+		const held = {
+			"m.sh": own,
+			"e.sh": "bash big.sh\n",
+			"big.sh": "echo hi\n".repeat(75),
+		};
+		const command = String.raw`bash m.sh; echo $'it\'s'; ./e.sh`;
+		const reading = 2 * own.length + 100;
+		const found = judgeWithScripts(command, PROD, files(held), reading);
+
+		expect(found?.writes).toEqual([DELETE]);
+		expect(found?.scripts).toEqual(["m.sh", "./e.sh", "big.sh"]);
+	});
+
+	it("take nothing from what a program's script the first reading finds is read with", () => {
+		const held = {
+			"p.py": "run(['gcloud','run','deploy','web','--project','acme-prod'])\n",
+			"e.sh": "echo hi\n".repeat(125),
+		};
+		const command = String.raw`python3 p.py; echo $'it\'s'; ./e.sh`;
+		const found = judgeWithScripts(command, PROD, files(held), 1050);
+
+		expect(found?.writes).toHaveLength(1);
+		expect(found?.grave).toEqual([]);
+	});
+
+	// Bash ran the delete once. The first reading holds it in a quote,
+	// and the reading as bash reads the long script once more.
+	it("are judged by their words too where a reading as bash is cut short, and named unread", () => {
+		const long = "echo hi; ".repeat(60);
+		const text = String.raw`echo $'it\'s starting'; ${DELETE}; bash -c '${long}'`;
+		const reading = 2 * text.length + 60;
+		const found = judgeWithScripts(
+			"bash deploy.sh",
+			PROD,
+			files({ "deploy.sh": text }),
+			reading,
+		);
+
+		expect(found?.unread).toEqual(["deploy.sh"]);
+		expect(found?.grave).toHaveLength(1);
+		expect(found?.grave[0]).toContain("in deploy.sh");
 	});
 });

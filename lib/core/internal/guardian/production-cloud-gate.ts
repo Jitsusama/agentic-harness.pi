@@ -34,8 +34,10 @@ import {
 	positionals,
 	programName,
 	type ReadBudget,
+	readAsBash,
+	type ShellCommand,
 	type ShellWord,
-	shellCommandsRead,
+	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
 import { isGraveSql } from "./cloud-sql.ts";
@@ -375,6 +377,8 @@ interface CloudCall {
 	readonly starts: boolean;
 	readonly piped: boolean;
 	readonly text: string;
+	/** Whether only the reading as bash found it. */
+	readonly asBash?: true;
 }
 
 /**
@@ -388,8 +392,33 @@ interface CloudCall {
  * `"gcloud"`, `\gcloud` and `./bin/gcloud` run gcloud too.
  */
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
+	const [first = [], asBash] = shellReadings(command, budget);
+	const calls = callsIn(first, budget);
+	const more = asBash && readAsBash(budget, (sum) => callsIn(asBash, sum));
+	if (!more) return calls;
+	// Each as often as bash runs it: one the first reading holds is
+	// said there, and only its further runs here.
+	const held = new Map<string, number>();
+	for (const call of calls) {
+		const key = JSON.stringify(call);
+		held.set(key, (held.get(key) ?? 0) + 1);
+	}
+	for (const call of more) {
+		const key = JSON.stringify(call);
+		const still = held.get(key) ?? 0;
+		if (still > 0) held.set(key, still - 1);
+		else calls.push({ ...call, asBash: true });
+	}
+	return calls;
+}
+
+/** The cloud calls among one reading's commands, paid from `budget`. */
+function callsIn(
+	commands: readonly ShellCommand[],
+	budget: ReadBudget | undefined,
+): CloudCall[] {
 	const calls: CloudCall[] = [];
-	for (const found of shellCommandsRead(command, budget)) {
+	for (const found of commands) {
 		const words = found.words;
 		const first = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w.text));
 		let whole = true;
@@ -505,8 +534,16 @@ function isRead(call: CloudCall): boolean {
  * project or its keys. Where a tool can't say what a change holds, as
  * `terraform apply` or `pulumi up`, it counts, since either may delete
  * or grant; what a file or a login's own commands do isn't seen.
+ * One only the reading as bash found is read from that reading's sum,
+ * and counts where it runs out, since nobody read it.
  */
 function isGrave(call: CloudCall, budget?: ReadBudget): boolean {
+	if (!call.asBash) return changesGravely(call, budget);
+	return readAsBash(budget, (sum) => changesGravely(call, sum)) ?? true;
+}
+
+/** Whether `call` is grave, read from `budget`. */
+function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
 	const verb = path[0] ?? "";
 	switch (call.program) {
