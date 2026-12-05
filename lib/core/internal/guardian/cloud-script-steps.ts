@@ -433,9 +433,12 @@ function landed(from: string, to: string): string {
 	return at === to ? tidied(at) : at;
 }
 
-/** Whether `command` runs a script file at all, wherever from. */
+/**
+ * Whether `command` runs a script file at all, wherever from, in any
+ * reading or as main read it.
+ */
 export function runsScripts(command: string): boolean {
-	return stepsOf(command).some((reading) =>
+	return [stepsAsMain(command), ...stepsOf(command)].some((reading) =>
 		reading.some((step) => "run" in step),
 	);
 }

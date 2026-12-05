@@ -142,7 +142,12 @@ shipped and tested.
   on, as a straggler of an earlier run. A `session-attach` marks its
   record `deliberate`, so that one stays active beside the loaded
   quest through a reload or resume, and the audit doesn't count it;
-  any detach clears the mark.
+  any detach clears the mark. A session that detaches itself from
+  the quest it has loaded, or still waits to load, puts that quest
+  down too, since each start attaches a session to the quest it has
+  loaded. Its log then says which quest it left, so a later start
+  standing in that quest's folder or tree leaves it down; loading
+  any quest, or a spawn for that one, takes the word back.
 - **Working trees**: `tree-add`, `tree-adopt`, `tree-list`,
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`

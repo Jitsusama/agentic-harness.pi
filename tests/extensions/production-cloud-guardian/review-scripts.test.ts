@@ -82,6 +82,20 @@ describe("a command that runs a script file", () => {
 		expect(guardian.detect("cd ops"), "a folder, no script").toBe(false);
 	});
 
+	it("is detected for a run only the readings since find", () => {
+		// Main's reader ran nothing a default holds.
+		const command = ": ${OUT:=$(bash deploy.sh)}";
+
+		expect(guardian.detect(command), "a run in a default").toBe(true);
+	});
+
+	it("is detected for a run only the gate's first reading finds", () => {
+		// Main asked: it took this heredoc to end at `E`, and ran the rest.
+		const command = 'cat <<E"O"F\necho one\nE\nbash deploy.sh\nEOF';
+
+		expect(guardian.detect(command), "a run past main's `E`").toBe(true);
+	});
+
 	it("isn't detected where no production project is listed", () => {
 		const none = createProductionCloudGuardian(() => ({ projects: [] }));
 

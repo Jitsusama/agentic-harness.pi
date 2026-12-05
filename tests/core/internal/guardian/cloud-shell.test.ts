@@ -91,6 +91,22 @@ describe("what a trap runs", () => {
 		expect(commands(script)).toContain(ran);
 	});
 
+	it.each([
+		"if up; then trap 'bash t.sh' EXIT; fi",
+		"if up; then :; else trap 'bash t.sh' EXIT; fi",
+		"while up; do trap 'bash t.sh' INT; done",
+		"{ trap 'bash t.sh' EXIT; }",
+	])("is read behind a word of the shell's own: `%s`", (script) => {
+		expect(commands(script)).toContain("bash t.sh");
+	});
+
+	it.each(["grep -n trap ./deploy.sh", "git log -S trap -- scripts/deploy.sh"])(
+		"is nothing where `trap` is a word handed to a command: `%s`",
+		(script) => {
+			expect(commands(script)).toEqual([script]);
+		},
+	);
+
 	it.each(["trap - EXIT", "trap -p", "trap '' INT", "trap"])(
 		"is nothing where the trap sets none: `%s`",
 		(script) => {
