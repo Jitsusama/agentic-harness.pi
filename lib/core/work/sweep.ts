@@ -95,6 +95,7 @@ import {
 	idleVerdictsAt,
 	unanswered,
 } from "./sweep-idle-kept.ts";
+import { eachIdleProvided, type IdleProvided } from "./sweep-idle-provided.ts";
 import {
 	branchesKeptFor,
 	KEPT_BRANCHES,
@@ -411,6 +412,12 @@ export interface SweepOutcome {
 	 * stopped it with some left.
 	 */
 	idleWorktreesLeft?: number;
+	/**
+	 * How many snapshots another provider cut, unasked for a day by the
+	 * live sessions holding them, it left unjudged, when its share or
+	 * `idleWithinMs` stopped it with some left.
+	 */
+	idleProvidedLeft?: number;
 	/**
 	 * How many day-idle worktrees it passed over unjudged, an earlier
 	 * sweep having kept each at a stamp that still reads the same.
@@ -798,6 +805,28 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				// may leave a tree moved aside, ends the run unjudged, so the run
 				// says so and leaves no stamp.
 				await takeIdle(deps, facts, idle, now, outcome);
+			}
+			// The other providers' snapshots live sessions hold, a share of
+			// their own, so neither a backlog of them nor of git's starves
+			// the other. Each removal is its provider's and may take seconds,
+			// so they come last, and the run's moment holds between them.
+			if (past()) outcome.idlePast = true;
+			for await (const idle of outcome.idlePast
+				? []
+				: eachIdleProvided(live, {
+						...choice,
+						providers: deps.providers?.() ?? [],
+						most: share,
+						left: (count: number) => {
+							outcome.idleProvidedLeft = count;
+						},
+					})) {
+				if (past()) {
+					outcome.idlePast = true;
+					break;
+				}
+				if (!release.ours()) throw new Error(LOCK_LOST);
+				await takeIdleProvided(deps, facts, release.lock, idle, now, outcome);
 			}
 		} catch (error) {
 			// A census or a take failing leaves the other providers' trees
@@ -1226,6 +1255,77 @@ async function removeMarked(
 		});
 		return;
 	}
+	await releaseMarked(deps, lock, tree, provider, outcome, { path: tree.path });
+}
+
+/**
+ * Take a snapshot another provider cut that a live session holds and
+ * nothing has used since `idle.usedAt`, through its provider, unless a
+ * session asks for it meanwhile. Marked going first, under this run's
+ * `lock`, since its provider's removal outlasts what a record's lock may
+ * be held for: a session asking for it then waits and cuts it afresh.
+ * Logged with its sessions and commit, as {@link takeIdle} logs a git
+ * snapshot, so the session that asks again can be told why.
+ */
+async function takeIdleProvided(
+	deps: SweepDeps,
+	facts: ProcessFacts,
+	lock: RemovalLock,
+	idle: IdleProvided,
+	now: number,
+	outcome: SweepOutcome,
+): Promise<void> {
+	const { tree, commit, usedAt, provider } = idle;
+	// Who works in it is read again just before the mark, since the takes
+	// before it may have taken minutes. A reading that can't say keeps it.
+	const path = resolved(tree.path);
+	const busy = await deps.busyAmong?.([path]);
+	if (busy === undefined || busy.has(path)) {
+		outcome.kept.push({
+			path: tree.path,
+			why:
+				busy === undefined
+					? "the machine couldn't say whether a process works in it"
+					: "a process works in it",
+		});
+		return;
+	}
+	let before: HeldTree | undefined;
+	try {
+		before = await deps.memory.holdWhileUnasked(tree.path, lock, usedAt, facts);
+	} catch (error) {
+		if (!keptUnjudged(tree, error, outcome)) throw error;
+		return;
+	}
+	if (before === undefined) {
+		outcome.kept.push({
+			path: tree.path,
+			why: "a session asked for it, or began removing it, since the sweep looked",
+		});
+		return;
+	}
+	const hours = Math.floor((now - usedAt) / 3_600_000);
+	await releaseMarked(deps, lock, tree, provider, outcome, {
+		path: tree.path,
+		...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
+		commit,
+		why: `unasked for ${hours} h while its session stayed open`,
+	});
+}
+
+/**
+ * Remove through its `provider` a `tree` already marked going under
+ * `lock`, and end the mark however the removal went, saying `taken` of
+ * one that went.
+ */
+async function releaseMarked(
+	deps: SweepDeps,
+	lock: RemovalLock,
+	tree: HeldTree,
+	provider: TreeProvider,
+	outcome: SweepOutcome,
+	taken: SweptTree,
+): Promise<void> {
 	let failed: unknown;
 	try {
 		await provider.release(tree);
@@ -1251,7 +1351,7 @@ async function removeMarked(
 		unended = `; its record still says a sweep is removing it, since ending that failed: ${messageOf(error)}`;
 	}
 	if (failed === undefined) {
-		outcome.taken.push({ path: tree.path });
+		outcome.taken.push(taken);
 		return;
 	}
 	// Its folder gone, its record went as finished, and the log says why,
