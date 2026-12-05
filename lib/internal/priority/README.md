@@ -22,6 +22,7 @@ from the programs a step runs
 word (`shell-bodies.ts`),
 when a job is due to start (`due-to-start.ts`), what its waiter is
 told once it is late (`late.ts`), the folder and its
-record (`folder.ts`, `queue-record.ts`), and the shell's side of a
+record (`folder.ts`, `queue-record.ts`), the copy of it a machine asks
+for (`record-copy.ts`), and the shell's side of a
 turn (`turn.ts`, `clock.ts`, `queued-exec.ts`). The readings are the
 first to move to a folder of their own once one more joins them.
