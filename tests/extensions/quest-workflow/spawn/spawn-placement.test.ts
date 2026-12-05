@@ -135,7 +135,7 @@ describe("sharing a quest through mycelium", () => {
 		]);
 	});
 
-	it("gives it to write as well when asked, by mycelium's own word", async () => {
+	it("gives it as a seat's own when asked, by mycelium's own word", async () => {
 		const asked: string[][] = [];
 		const share = shareThrough(async (_program, args) => {
 			asked.push([...args]);
@@ -143,29 +143,22 @@ describe("sharing a quest through mycelium", () => {
 		});
 		expect(await share("QEST-1", "tern", true)).toEqual({ ok: true });
 		expect(asked).toEqual([
-			[
-				"share",
-				"QEST-1",
-				"--to",
-				"tern",
-				"--wait",
-				"--within",
-				"20",
-				"--write",
-			],
+			["share", "QEST-1", "--to", "tern", "--wait", "--within", "20", "--seat"],
 		]);
 	});
 
-	it("gives it to read alone where mycelium doesn't know --write, and says so", async () => {
+	// `--write` grants the same and sends the quest's whole scratch
+	// with it, so an older mycelium is asked for the bare share instead.
+	it("gives it to read alone where mycelium doesn't know --seat, never asking --write, and says so", async () => {
 		const asked: string[][] = [];
 		const share = shareThrough(async (_program, args) => {
 			asked.push([...args]);
-			return args.includes("--write")
+			return args.includes("--seat")
 				? {
 						code: 2,
 						stdout: "",
 						stderr:
-							"error: unexpected argument '--write' found\n\nUsage: mycelium share [OPTIONS] <QUEST>\n",
+							"error: unexpected argument '--seat' found\n\nUsage: mycelium share [OPTIONS] <QUEST>\n",
 					}
 				: { code: 0, stdout: "{}\n", stderr: "" };
 		});
@@ -173,13 +166,36 @@ describe("sharing a quest through mycelium", () => {
 			ok: true,
 			readOnly: true,
 		});
-		expect(asked.map((words) => words.includes("--write"))).toEqual([
-			true,
-			false,
-		]);
+		expect(asked.map((words) => words.slice(7))).toEqual([["--seat"], []]);
 	});
 
-	it("asks once where a share with --write fails for another reason", async () => {
+	it("takes no other failure for an older mycelium: one that exits well, names another word, or wasn't asked the word", async () => {
+		const answers = [
+			{ code: 0, stdout: "{}\n", stderr: "unexpected argument '--seat'" },
+			{
+				code: 2,
+				stdout: "",
+				stderr: "error: unexpected argument '--within' found\n",
+			},
+			{
+				code: 2,
+				stdout: "",
+				stderr: "error: unexpected argument '--seat' found\n",
+			},
+		];
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return answers[asked.length - 1] ?? { code: 0, stdout: "", stderr: "" };
+		});
+
+		expect(await share("QEST-1", "tern", true)).toEqual({ ok: true });
+		expect(await share("QEST-1", "tern", true)).toMatchObject({ ok: false });
+		expect(await share("QEST-1", "tern")).toMatchObject({ ok: false });
+		expect(asked).toHaveLength(3);
+	});
+
+	it("asks once where a share with --seat fails for another reason", async () => {
 		const asked: string[][] = [];
 		const share = shareThrough(async (_program, args) => {
 			asked.push([...args]);

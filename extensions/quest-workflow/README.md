@@ -461,9 +461,11 @@ shipped and tested.
   checkout the room may not hold. One that can't be made
   leaves the start in `/world/trees`, said in the answer, and
   the lane is told to make its own. Its quest is shared to the
-  room with `mycelium share --write`, so what the lane writes
-  of its record comes home; a mycelium that doesn't know the
-  word shares it to read alone, and the answer says so.
+  room with `mycelium share --seat`, so what the lane writes
+  of its record comes home and no more than a read share's
+  files go out; a mycelium that doesn't know the word shares
+  it to read alone, and the answer says so. It is never asked
+  for `--write`, which sends the quest's whole scratch.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what

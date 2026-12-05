@@ -292,23 +292,29 @@ const askToStart: PlaceOnNode = (needs, fence) =>
 /**
  * How a spawn shares its quest with the machines this one links with,
  * giving it to `machine`, the one it starts on: a worker room is served
- * only a quest it was given. With `written`, it is given to write as
- * well as read, as a room's lane writes its own record home (WCJQSG
- * [5e2254ac], 4 December): before, a room's journal reached home only
- * relayed by hand. `readOnly` says a mycelium from before `share
- * --write` gave it to read alone.
+ * only a quest it was given. With `seated`, it is given as a seat's
+ * own: to write as well as read, as a room's lane writes its own record
+ * home (WCJQSG [5e2254ac], 4 December), with the files a read share
+ * sends and no more. Before, a room's journal reached home only relayed
+ * by hand; and `share --write`, which this asked until 5 December,
+ * sends the quest's whole scratch handover with the grant, 133 MB over
+ * the home line for one seat that day (KP0L6A [c85a3cbc]). `readOnly`
+ * says a mycelium from before `share --seat` gave it to read alone.
  */
 export type ShareQuest = (
 	questId: string,
 	machine: string,
-	written?: boolean,
+	seated?: boolean,
 ) => Promise<
 	| { readonly ok: true; readonly readOnly?: true }
 	| { readonly ok: false; reason: string }
 >;
 
-/** What a mycelium from before `share --write` says of the word. */
-const WRITE_UNKNOWN = /unexpected argument '--write'/;
+/**
+ * What a mycelium from before `share --seat` says of the word. Read
+ * with its exit, never from a version: the word is what is asked for.
+ */
+const SEAT_UNKNOWN = /unexpected argument '--seat'/;
 
 /** The most characters quoted of why a quest couldn't be shared. */
 const MOST_SHARE_SAID = 200;
@@ -352,7 +358,7 @@ function stillLanding(stdout: string): boolean {
 
 /** Shares `questId` through mycelium, saying why when it couldn't. */
 export function shareThrough(exec: Exec): ShareQuest {
-	return async (questId, machine, written = false) => {
+	return async (questId, machine, seated = false) => {
 		const words = [
 			"share",
 			questId,
@@ -362,14 +368,12 @@ export function shareThrough(exec: Exec): ShareQuest {
 			"--within",
 			String(SHARE_LANDING_S),
 		];
-		let answer = await exec(
-			"mycelium",
-			written ? [...words, "--write"] : words,
-		);
+		let answer = await exec("mycelium", seated ? [...words, "--seat"] : words);
 		// A mycelium that doesn't know the word gives the quest to read, as
-		// every share did before it, rather than not at all.
+		// every share did before it, rather than not at all. It is not
+		// asked for `--write` in its place, which sends the whole scratch.
 		const readOnly =
-			written && answer.code !== 0 && WRITE_UNKNOWN.test(answer.stderr);
+			seated && answer.code !== 0 && SEAT_UNKNOWN.test(answer.stderr);
 		if (readOnly) answer = await exec("mycelium", words);
 		const { code, stdout, stderr } = answer;
 		if (code === 0 || stillLanding(stdout)) {
@@ -1044,7 +1048,7 @@ export async function spawnHeld(
 		: (begins ?? "its home");
 	const window = here;
 	// A room's lane writes its own quest's record, which comes home.
-	const writing = onRoom ? " --write" : "";
+	const writing = onRoom ? " --seat" : "";
 	if (asked.options.dryRun) {
 		const sharing = here
 			? ""
@@ -1088,7 +1092,7 @@ export async function spawnHeld(
 		: await share(asked.questId, asked.machine, onRoom);
 	const unshared = shared.ok
 		? shared.readOnly
-			? ` Its quest was shared there to read only, since this machine's mycelium has no share --write, so what the session writes of its record stays on ${asked.machine}.`
+			? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
 			: ""
 		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${writing} to give it one.`;
 	const words = (command: string, firstText = asked.firstText) =>

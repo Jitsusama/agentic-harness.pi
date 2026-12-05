@@ -582,7 +582,7 @@ describe("the folder a lane begins in on a cloud room", () => {
 });
 
 describe("the quest a room's lane is given", () => {
-	it("is given to write as well as read, so its record comes home", async () => {
+	it("is given as a seat's own, to write as well as read, so its record comes home", async () => {
 		const { start } = room();
 		const { shared, written, share } = sharing();
 		await spawnHeld(
@@ -609,7 +609,7 @@ describe("the quest a room's lane is given", () => {
 		expect(written).toEqual([false]);
 	});
 
-	it("says so when a mycelium from before share --write gave it to read alone", async () => {
+	it("says so when a mycelium from before share --seat gave it to read alone", async () => {
 		const { start } = room();
 		const outcome = await spawnHeld(
 			lane({ sandbox: "fence" }),
@@ -619,11 +619,11 @@ describe("the quest a room's lane is given", () => {
 			making().make,
 		);
 		expect(outcome.ok && outcome.message).toContain(
-			`Its quest was shared there to read only, since this machine's mycelium has no share --write, so what the session writes of its record stays on ${ROOM}.`,
+			`Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${ROOM}.`,
 		);
 	});
 
-	it("is named with --write by a plan, and by what a failed share says to run", async () => {
+	it("is named with --seat by a plan, and by what a failed share says to run", async () => {
 		const { start } = room();
 		const planned = await spawnHeld(
 			lane({ sandbox: "fence", dryRun: true }),
@@ -633,7 +633,7 @@ describe("the quest a room's lane is given", () => {
 			making().make,
 		);
 		expect(planned.ok && planned.message).toContain(
-			`run mycelium share ${QUEST} --to ${ROOM} --write, then `,
+			`run mycelium share ${QUEST} --to ${ROOM} --seat, then `,
 		);
 		const unshared = await spawnHeld(
 			lane({ sandbox: "fence" }),
@@ -643,7 +643,7 @@ describe("the quest a room's lane is given", () => {
 			making().make,
 		);
 		expect(unshared.ok && unshared.message).toContain(
-			`run mycelium share ${QUEST} --to ${ROOM} --wait --write to give it one.`,
+			`run mycelium share ${QUEST} --to ${ROOM} --wait --seat to give it one.`,
 		);
 	});
 });
