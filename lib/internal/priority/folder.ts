@@ -23,6 +23,7 @@
  *   wait, so its time limit can start there (clock.ts).
  * - `<id>.end`: its shell's exit status, written as the shell exits,
  *   which goes with the job into the outcome file when it is given up.
+ * - `<id>.sent`: the machine its run was handed to (sent-to.ts).
  * - `<id>.late`: one line its waiting shell prints once, written once a
  *   keep finds the job still waiting past when it was due (late.ts).
  * - `<id>.turned-away`: a run turned away for want of cores, which
@@ -330,6 +331,7 @@ const JOB_FILES: readonly string[] = [
 	"fetched",
 	"main-before",
 	"main-after",
+	"sent",
 ];
 
 /** How old a job's file without its .job must be to count as left over. */
