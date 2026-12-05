@@ -57,11 +57,12 @@
  * hours end a take that never settles, leaving the mark stopped too. Trees from
  * a provider loaded nowhere here are kept.
  *
- * It writes its sweep's line to the sweep's log, as a host's does, and a
- * line for any module it passed over, provider that failed, stamp it
- * couldn't write or reason it didn't sweep, both there and to its
- * unit's journal, and exits 1 after any of those or a sweep that failed
- * or left trees unjudged, so its unit shows it.
+ * It writes its sweep's line to the sweep's log, as a host's does, and
+ * says each sweep that had its turn in its unit's journal, in one line
+ * of counts. A line for any module it passed over, provider that
+ * failed, stamp it couldn't write or reason it didn't sweep goes both
+ * there and to the journal, and it exits 1 after any of those or a
+ * sweep that failed or left trees unjudged, so its unit shows it.
  *
  * Node runs it as it stands, stripping the types:
  *
@@ -441,7 +442,7 @@ function unjudgedOf(calls: ProviderCalls, id: string): boolean {
 	);
 }
 
-/** Say `line` in the unit's journal, where its failure is read. */
+/** Say `line` in the unit's journal, where its runs and failures are read. */
 function tell(line: string): void {
 	process.stderr.write(`pi-sweep: ${line}\n`);
 }
