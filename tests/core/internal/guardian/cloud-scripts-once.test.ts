@@ -602,6 +602,7 @@ describe("what is placed once", () => {
 			spellings.start,
 			spellings,
 			new Map(),
+			0,
 		);
 
 		// Main's reading saw the `cd`; the reading that didn't runs
@@ -655,6 +656,7 @@ describe("what is placed once", () => {
 			spellings.start,
 			spellings,
 			new Map(),
+			0,
 		);
 
 		expect(found.map(({ run }) => [run.path, run.folder])).toEqual([
@@ -684,6 +686,7 @@ describe("what is placed once", () => {
 			spellings.start,
 			spellings,
 			new Map(),
+			0,
 		);
 
 		expect(found).toHaveLength(2048);

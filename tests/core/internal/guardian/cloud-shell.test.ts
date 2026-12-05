@@ -210,6 +210,16 @@ describe("what a trap runs", () => {
 			expect(commands(script)).toHaveLength(1);
 		},
 	);
+
+	it("is looked for without reading the words before each again", () => {
+		// Read again for each `trap`, thirty thousand braces before as
+		// many held a command half a minute.
+		const from = performance.now();
+
+		shellReadings(`${"{ ".repeat(30_000)}${"trap ".repeat(30_000)}`);
+
+		expect(performance.now() - from).toBeLessThan(4000);
+	});
 });
 
 describe("a reader's budget", () => {
