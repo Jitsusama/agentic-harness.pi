@@ -350,6 +350,7 @@ describe("a session's watches together", () => {
 						lowered += 1;
 					};
 				},
+				reads: () => false,
 			}),
 		};
 		const read = () => {

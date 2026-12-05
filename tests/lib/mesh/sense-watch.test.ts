@@ -323,6 +323,50 @@ describe("a watcher of what a cell senses", () => {
 		expect(mine.senses).toEqual([own]);
 	});
 
+	it("lowers with its watch a watch's sense it found standing, as a killed process leaves one", async () => {
+		const left: Sense = {
+			id: "sense@2026-12-05T13:00:00.000Z",
+			kind: "sense",
+			since: "2026-12-05T13:00:00.000Z",
+			said: SAID,
+			watch: true,
+		};
+		const { watcher, cell: mine } = watching({ cell: cell([left]) });
+
+		const stop = taken(watcher, listener().heard);
+		expect(mine.senses).toEqual([left]);
+		stop();
+
+		expect(mine.senses).toEqual([]);
+	});
+
+	// mesh_sense takes a line a watch holds as the conversation's own.
+	it("leaves standing a sense it said that the conversation has since taken as its own", () => {
+		const stopped = watching();
+		const ended = watching();
+		const stop = taken(stopped.watcher, listener().heard);
+		taken(ended.watcher, listener().heard);
+		const own: Sense[] = [];
+		for (const { cell: mine } of [stopped, ended]) {
+			const [said] = mine.senses;
+			if (said === undefined) throw new Error("no sense was said");
+			const taken: Sense = {
+				id: said.id,
+				kind: said.kind,
+				since: said.since,
+				said: said.said,
+			};
+			mine.senses[0] = taken;
+			own.push(taken);
+		}
+
+		stop();
+		ended.watcher.end("its load ended");
+
+		expect(stopped.cell.senses).toEqual([own[0]]);
+		expect(ended.cell.senses).toEqual([own[1]]);
+	});
+
 	it("waits past each word it was told", async () => {
 		const { watcher, tray, cell: mine } = watching();
 		const { heard, words } = listener();

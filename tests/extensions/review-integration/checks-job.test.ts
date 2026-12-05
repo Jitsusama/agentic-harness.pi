@@ -218,6 +218,7 @@ function sensing(bus: ReturnType<typeof createEventBus>, refusal?: string) {
 					one.stopped = true;
 				};
 			},
+			reads: () => false,
 		})),
 	);
 	return asked;
