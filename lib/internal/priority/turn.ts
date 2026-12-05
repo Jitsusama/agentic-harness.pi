@@ -41,7 +41,9 @@ import {
 	NEEDS_GIB,
 	needsGibOfCommand,
 	PUSH_GIB,
+	pushesRoomWorld,
 	pushesWorld,
+	type Where,
 	walkOf,
 	whatOf,
 } from "./queue.ts";
@@ -173,6 +175,30 @@ export function queueHeavyWork(queueing: Queueing): () => void {
 }
 
 /**
+ * A command the queue takes no job for, given the queue's push hooks
+ * where it pushes World from a cloud room's own layout of it, and as it
+ * was otherwise. The queue reads World as the home's `world`, which a
+ * room's is not, so its pushes kept an LFS scan that sat 5 to 11
+ * minutes fetching blobs a push holding no LFS file never needed
+ * (three seats on one room, 5 December). It waits for no turn: a push
+ * spared its scan walks no packs, and the queue's hold on walks was
+ * made for a person's machine. Without the hooks placed it runs them
+ * as it would.
+ */
+function roomPush(
+	dir: string,
+	command: string,
+	where: Where,
+	wrap: (run: string) => string,
+): string {
+	const hooks =
+		pushesRoomWorld(command, where) && placePushHooks(dir)
+			? pushesLine(dir)
+			: undefined;
+	return hooks === undefined ? wrap(command) : `${hooks}\n${wrap(command)}`;
+}
+
+/**
  * `command`, run in `cwd`, waiting first for its turn when it is heavy
  * work and a queue is kept here. As it was when it is not, or the queue
  * can't take the job. Without `cwd`, a walk of World's objects is read
@@ -191,7 +217,8 @@ export function queuedCommand(
 	const queueing = sessionCell<Queueing>(QUEUEING).get();
 	const where = { ...(cwd ? { cwd } : {}), home: homedir() };
 	const read = queueing ? kindOf(command, where) : undefined;
-	if (!queueing || !read) return wrap(command);
+	if (!queueing) return wrap(command);
+	if (!read) return roomPush(queueing.folder.dir, command, where, wrap);
 	const wait = waitsForTurn(queueing.folder.dir);
 	if (!wait) return wrap(command);
 	const now = queueing.now?.() ?? Date.now();

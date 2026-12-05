@@ -178,6 +178,16 @@ the ref in its own shell as it starts and ends, since a fetch piped
 into `grep` can exit 1 having fetched. Its outcome carries
 `walk`, `movedMain` and `answered`.
 
+A cloud room keeps World in World's own layout at
+`/world/home/world`, which the home's `world` doesn't name, so the
+queue took a push from there for no push of World: three seats on one
+room found theirs sitting 5 to 11 minutes in the LFS hook on 5
+December. Such a push is given the push hooks below and nothing else
+of the queue's: it waits for no turn and holds no walk's place, since
+a push spared its scan walks no packs. A push with
+`GIT_LFS_SKIP_PUSH` set as git-lfs reads it has no scan to spare, so
+nothing is read to judge it and its hooks run as they are.
+
 A push of World runs with `core.hooksPath` set, through
 `GIT_CONFIG_COUNT` after any settings already there, to the queue's
 `pushes/<version>/` folder, where every hook name runs that harness
