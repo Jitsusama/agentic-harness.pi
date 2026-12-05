@@ -158,7 +158,7 @@ function judgeWrite(
 		rule: "stray",
 		reason:
 			`${rel} is not part of ${place.quest}'s record, which holds only its ` +
-			"README, its JOURNEY.md, its documents and attachments/. Put it in the quest's " +
+			"README, its Journey, its documents and attachments/. Put it in the quest's " +
 			`scratch folder instead: ${instead}` +
 			(citable
 				? `. If a document will cite it, ${ATTACHMENTS_FOLDER}/${basename(rel)} is its place.`

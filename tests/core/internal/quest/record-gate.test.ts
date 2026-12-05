@@ -51,10 +51,20 @@ describe("judgeRecordWrite", () => {
 	});
 
 	it("sends a hand write to the Journey through quest journal", () => {
-		for (const via of ["tool", "bash"] as const) {
-			const refusal = judge({ path: q("JOURNEY.md"), via, exists: true });
-			expect(refusal?.rule, via).toBe("journey-by-hand");
-			expect(refusal?.reason, via).toContain("`quest journal`");
+		const files = [
+			"JOURNEY.md",
+			// A machine's file for a day, another machine's included: a hand
+			// write to it comes home as that machine's own entry.
+			"attachments/journey/2026-12-04-from-optimus.md",
+		];
+		for (const rel of files) {
+			for (const via of ["tool", "bash"] as const) {
+				const refusal = judge({ path: q(rel), via, exists: true });
+				expect(refusal?.rule, `${rel} by ${via}`).toBe("journey-by-hand");
+				expect(refusal?.reason, `${rel} by ${via}`).toContain(
+					"`quest journal`",
+				);
+			}
 		}
 	});
 
@@ -89,7 +99,7 @@ describe("judgeRecordWrite", () => {
 		expect(refusal).toEqual({
 			rule: "stray",
 			reason: expect.stringContaining(
-				"README, its JOURNEY.md, its documents and attachments/",
+				"README, its Journey, its documents and attachments/",
 			),
 			instead: `/cache/ws/${quest}/lab/results.csv`,
 		});

@@ -619,9 +619,10 @@ while it waits its turn leaves without running.
   ancestor its tier map names.
 - Edits to a document's body: `journal` adds a dated
   Journey entry, to the quest `id` names or else the loaded
-  one, at the head of its `JOURNEY.md` (the
-  README's Journey section only points there, and every
-  Journey writer, core's verbs included, writes the file),
+  one, in this machine's file for the day under
+  `attachments/journey/` (the README's Journey section only
+  points there, and every Journey writer, core's verbs
+  included, writes that file alone),
   `tick` and `untick` set a checkbox item by
   its number, its text or a unique start of it, and `section` replaces
   one `##` section. Each reads and writes under the quest
