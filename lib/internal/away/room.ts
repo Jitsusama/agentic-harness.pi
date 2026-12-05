@@ -25,3 +25,7 @@ export function onRoom(env: NodeJS.ProcessEnv = process.env): boolean {
 /** What a session on a room does with a call it held. */
 export const ROOM_HELD =
 	"Nobody sits at this machine: tell your orchestrator in one line what is held and why (mesh_send to orchestrator), so it reaches the person; then carry on.";
+
+/** What a session on a room does once it took a held call back. */
+export const ROOM_TAKEN_BACK =
+	"If you told your orchestrator of it, tell it in one line that it waits on the person no longer.";

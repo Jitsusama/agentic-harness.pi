@@ -52,6 +52,12 @@ export interface AwaySnapshot {
 	/** What the person asked to have done while away, in their words. */
 	readonly goal?: string;
 	readonly held: readonly HeldCall[];
+	/**
+	 * The highest number a call was held under in this absence, one
+	 * taken back since among them, so no number is given twice. Absent
+	 * from a snapshot kept before calls could be taken back.
+	 */
+	readonly heldEver?: number;
 	readonly decided: readonly Decision[];
 	/**
 	 * When the machine's absence began that this conversation alone came
@@ -71,6 +77,12 @@ export interface Return {
 	readonly since: string;
 	readonly goal?: string;
 	readonly held: readonly HeldCall[];
+	/**
+	 * The highest number a call was held under in this absence, one
+	 * taken back since among them, so no number is given twice. Absent
+	 * from a snapshot kept before calls could be taken back.
+	 */
+	readonly heldEver?: number;
 	readonly decided: readonly Decision[];
 }
 
@@ -90,6 +102,8 @@ interface AwayState {
 	since?: string;
 	goal?: string;
 	held: HeldCall[];
+	/** The highest number a call was held under in this absence. */
+	heldEver?: number;
 	decided: Decision[];
 	listeners: Set<Listener>;
 	/**
@@ -261,6 +275,7 @@ export function goAway(goal?: string, now: Date = new Date()): boolean {
 	current.goal = goal;
 	current.hereFrom = undefined;
 	current.held = [];
+	current.heldEver = undefined;
 	current.decided = [];
 	changed();
 	return true;
@@ -287,6 +302,7 @@ export function comeBack(): Return | undefined {
 	current.since = undefined;
 	current.goal = undefined;
 	current.held = [];
+	current.heldEver = undefined;
 	current.decided = [];
 	current.backAt = new Date().toISOString();
 	changed();
@@ -316,8 +332,14 @@ export function hold(
 	const fingerprint = fingerprintOf(call.guard, call.title, call.body);
 	const existing = current.held.find((h) => h.fingerprint === fingerprint);
 	if (existing) return existing;
+	// One past the highest ever given in this absence: a number a call
+	// was taken back under is never another's, so a take-back said twice,
+	// or late, takes back nothing else.
+	const id =
+		Math.max(current.heldEver ?? 0, ...current.held.map((h) => h.id)) + 1;
+	current.heldEver = id;
 	const held: HeldCall = {
-		id: current.held.length + 1,
+		id,
 		guard: call.guard,
 		title: call.title,
 		...(call.body !== undefined ? { body: call.body } : {}),
@@ -327,6 +349,37 @@ export function hold(
 	current.held.push(held);
 	changed();
 	return held;
+}
+
+/**
+ * Take back a call held in this absence that its session no longer
+ * wants, so it stops waiting on the person: the call it names, or
+ * nothing when none goes by that number. A hold stood until the person
+ * came back, which on a cloud room nobody does: on 4 December a call a
+ * lane no longer needed sat on the person's list with no way off it
+ * (OA18TQ 8765ffc9).
+ */
+export function takeBackHeld(
+	id: number,
+	now: Date = new Date(),
+): HeldCall | undefined {
+	const current = state();
+	const at = current.held.findIndex((h) => h.id === id);
+	if (at < 0) return undefined;
+	const [taken] = current.held.splice(at, 1);
+	// Kept for the person's return among what was decided without them:
+	// a gate held the call for their eyes, and a session that tried one
+	// and took it back must not thereby take it out of what they are told.
+	if (taken) {
+		current.decided.push({
+			question: `Held call #${taken.id}, ${taken.title} (${taken.guard})`,
+			answer: "taken back as no longer wanted; it was not made",
+			by: "model",
+			at: now.toISOString(),
+		});
+	}
+	changed();
+	return taken;
 }
 
 /** Record a question answered without the person. */
@@ -371,6 +424,7 @@ export function snapshot(): AwaySnapshot {
 		...(current.since !== undefined ? { since: current.since } : {}),
 		...(current.goal !== undefined ? { goal: current.goal } : {}),
 		held: [...current.held],
+		...(current.heldEver !== undefined ? { heldEver: current.heldEver } : {}),
 		decided: [...current.decided],
 		...(current.hereFrom !== undefined ? { hereFrom: current.hereFrom } : {}),
 		...(current.typedAt !== undefined ? { typedAt: current.typedAt } : {}),
@@ -388,6 +442,7 @@ export function restore(saved: AwaySnapshot): void {
 	// back, says no line was typed.
 	current.typedAt = laterOf(notAhead(current.typedAt), notAhead(saved.typedAt));
 	current.held = [...saved.held];
+	current.heldEver = saved.heldEver;
 	current.decided = [...saved.decided];
 	changed();
 }
@@ -420,6 +475,7 @@ export function resetAway(): void {
 	current.since = undefined;
 	current.goal = undefined;
 	current.held = [];
+	current.heldEver = undefined;
 	current.decided = [];
 	current.progress = undefined;
 	current.stoppedFromOutside = false;
