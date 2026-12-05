@@ -188,8 +188,13 @@ describe("a command still running when the time comes", () => {
 		const text =
 			result.content[0]?.type === "text" ? result.content[0].text : "";
 
-		expect(specs).toEqual([{ kind: "shell", label: "pnpm test" }]);
+		expect(specs).toEqual([
+			{ kind: "shell", label: "pnpm test", shown: expect.any(Function) },
+		]);
 		expect(text).toContain("as background command j1");
+		expect(text).toContain(
+			"To see what it has shown since, call the jobs tool's read with j1.",
+		);
 		expect(text).toContain("do not run it again");
 		expect(text).toContain("ran 40 of 300");
 		// The way to stop it that takes its children with it, not a kill.

@@ -1,6 +1,15 @@
 /**
- * The `jobs` tool: the agent's way to list its session's background jobs
- * and stop one, as `/jobs` is the person's.
+ * The `jobs` tool: the agent's way to list its session's background jobs,
+ * read what a running one has shown so far and stop one, as `/jobs` is
+ * the person's.
+ *
+ * A job says its output only as it ends, so a seat with a long gate or
+ * build in the background could not tell a run going well from one
+ * stuck on its first step without having the command write a log and
+ * reading that. On 5 December the seats' orchestrator counted that
+ * among what sat behind its count of waits. A call handed to the
+ * background keeps what it last showed (`lib/jobs/hand-off.ts`), and
+ * `read` says it, scrubbed as the hand-off's own quote of it is.
  *
  * Without it an agent that wanted a job gone killed its shell by hand.
  * On 23 October one killed a job's shell and its direct children; the
@@ -22,6 +31,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
+import { spoken } from "../../lib/jobs/hand-off.ts";
 import { asText, renderToolCall } from "../../lib/ui/tool-call.ts";
 import type { AgentStop, JobEntry, Jobs } from "./jobs.ts";
 
@@ -59,6 +69,44 @@ function line(entry: JobEntry): string {
 	return `${entry.id} ${entry.spec.kind} (${state}): ${entry.spec.label}`;
 }
 
+/** The lines of a running job's output `read` says when not told how many. */
+export const READ_LINES = 40;
+
+/** The most lines `read` says, however many are asked for. */
+export const MOST_READ_LINES = 400;
+
+/** The most characters `read` says of them, kept from the end. */
+export const MOST_READ_CHARS = 8_000;
+
+/** The last `lines` lines of `output`, cut from the front to the bound. */
+function lastOf(output: string, lines: number): string {
+	const kept = output.replace(/\n+$/, "").split("\n").slice(-lines).join("\n");
+	if (kept.length <= MOST_READ_CHARS) return kept;
+	return `[cut to the last ${MOST_READ_CHARS} characters]\n${kept.slice(-MOST_READ_CHARS)}`;
+}
+
+/** What `read` says of one job: what it has shown so far, or why not. */
+function readOf(entry: JobEntry, lines: number): string {
+	if (entry.state === "finished") {
+		return `${entry.id} has finished, and its result is on its way as a message of its own.`;
+	}
+	// A registry carried from older code holds specs with no `shown`.
+	const shown =
+		typeof entry.spec.shown === "function" ? entry.spec.shown() : undefined;
+	if (shown === undefined) {
+		return `${line(entry)}\nWhat it shows isn't kept for reading here, as a fleet's, a review round's and a call's from before a reload or a move aren't; its result arrives as a message when it ends.`;
+	}
+	if (shown.withheld !== undefined) return `${line(entry)}\n${shown.withheld}`;
+	if (shown.output.trim() === "") {
+		return `${line(entry)}\nIt has shown nothing yet.`;
+	}
+	return [
+		line(entry),
+		`Last output, ${spoken(shown.silentForMs)} ago:`,
+		lastOf(shown.output, lines),
+	].join("\n");
+}
+
 /** Register `jobs`, reading the session's jobs at each call. */
 export function registerJobsTool(
 	pi: ExtensionAPI,
@@ -70,7 +118,8 @@ export function registerJobsTool(
 		exposure: "deferred",
 		label: "Background work",
 		description:
-			"List this session's background work, or stop one piece of it. A " +
+			"List this session's background work, read what a running piece " +
+			"of it has shown so far, or stop one piece of it. A " +
 			"background command (a command handed off to the background), a " +
 			"background fleet and a watched review round are each named by the " +
 			"id the hand-off gave (j1, j2 ...). Stop a background command here " +
@@ -81,15 +130,24 @@ export function registerJobsTool(
 		// What the index of tools that load on demand says of it, so a job
 		// that has to go is stopped here and not by killing its shell.
 		promptSnippet:
-			"List this session's background commands, fleets and review rounds, or stop one by id; stop a background command here, never by killing its shell.",
+			"List this session's background commands, fleets and review rounds, read what a running one has shown so far, or stop one by id; stop a background command here, never by killing its shell.",
 		parameters: Type.Object({
-			action: Type.Union([Type.Literal("list"), Type.Literal("stop")], {
-				description:
-					"list: everything held in the background. stop: stop the one named by id.",
-			}),
+			action: Type.Union(
+				[Type.Literal("list"), Type.Literal("read"), Type.Literal("stop")],
+				{
+					description:
+						"list: everything held in the background. read: the last lines the running one named by id has shown so far, changing nothing. stop: stop the one named by id.",
+				},
+			),
 			id: Type.Optional(
 				Type.String({
-					description: "For stop: its id, as the hand-off named it.",
+					description: "For read and stop: its id, as the hand-off named it.",
+				}),
+			),
+			lines: Type.Optional(
+				Type.Integer({
+					minimum: 1,
+					description: `For read: how many of its last lines to say (default ${READ_LINES}, at most ${MOST_READ_LINES}).`,
 				}),
 			),
 		}),
@@ -110,14 +168,28 @@ export function registerJobsTool(
 					return answer("No background work in this session.");
 				return answer(entries.map(line).join("\n"));
 			}
+			const did = params.action === "read" ? "read" : "stopped";
 			if (params.id === undefined || params.id.trim() === "") {
 				return answer(
-					"Nothing was stopped: stop needs an id. Call jobs list to see them.",
+					`Nothing was ${did}: ${params.action} needs an id. Call jobs list to see them.`,
 					true,
 				);
 			}
 			const id = params.id.trim();
 			const entry = jobs?.list().find((job) => job.id === id);
+			if (params.action === "read") {
+				if (!entry) {
+					return answer(
+						`Nothing was read: this session holds nothing in the background as ${id}. Call jobs list to see what it does hold; what has ended has said its result in a message of its own.`,
+						true,
+					);
+				}
+				const lines = Math.min(
+					MOST_READ_LINES,
+					Math.max(1, Math.floor(params.lines ?? READ_LINES)),
+				);
+				return answer(readOf(entry, lines));
+			}
 			const outcome = stopIn(jobs, id);
 			if (outcome === "unknown") {
 				return answer(

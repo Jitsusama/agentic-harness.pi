@@ -16,7 +16,12 @@ import {
 	type Jobs,
 } from "../../../extensions/job-workflow/jobs.ts";
 import type { JobResult } from "../../../extensions/job-workflow/outbox.ts";
-import { registerJobsTool } from "../../../extensions/job-workflow/tool.ts";
+import {
+	MOST_READ_CHARS,
+	MOST_READ_LINES,
+	READ_LINES,
+	registerJobsTool,
+} from "../../../extensions/job-workflow/tool.ts";
 import { jobStopOf } from "../../../lib/jobs/index.ts";
 
 interface Answer {
@@ -56,6 +61,186 @@ function toolOver(jobs: Omit<Jobs, "stopForAgent">) {
 		return { ...answer, text: answer.content[0]?.text ?? "" };
 	};
 }
+
+/** A registry as this version builds it. */
+function registry(): Jobs {
+	return createJobs(
+		() => {},
+		() => {},
+	);
+}
+
+/** `count` lines, numbered from one. */
+function numbered(count: number): string {
+	return Array.from({ length: count }, (_, at) => `line ${at + 1}`).join("\n");
+}
+
+describe("the jobs tool reading a running job", () => {
+	it("says what it has shown so far, how long ago, and stops nothing", async () => {
+		const jobs = registry();
+		const job = jobs.start({
+			kind: "shell",
+			label: "pnpm test",
+			shown: () => ({ output: "ran 40 of 300\n", silentForMs: 12_000 }),
+		});
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+
+		expect(answer).not.toMatchObject({ isError: true });
+		expect(answer.text).toBe(
+			`${job.id} shell (running): pnpm test\nLast output, 12 seconds ago:\nran 40 of 300`,
+		);
+		expect(job.signal.aborted, "a read leaves the work running").toBe(false);
+		expect(jobs.list()).toHaveLength(1);
+	});
+
+	it("reads its output anew at each call", async () => {
+		const jobs = registry();
+		let output = "step 1";
+		const job = jobs.start({
+			kind: "shell",
+			label: "make",
+			shown: () => ({ output, silentForMs: 0 }),
+		});
+		const call = toolOver(jobs);
+
+		const first = await call({ action: "read", id: job.id });
+		output = "step 1\nstep 2";
+		const second = await call({ action: "read", id: job.id });
+
+		expect(first.text).not.toContain("step 2");
+		expect(second.text).toContain("step 1\nstep 2");
+	});
+
+	it("says its last forty lines unless told how many, and never more than its bound", async () => {
+		const jobs = registry();
+		const job = jobs.start({
+			kind: "shell",
+			label: "make",
+			shown: () => ({ output: numbered(1_000), silentForMs: 0 }),
+		});
+		const call = toolOver(jobs);
+		const linesOf = (text: string) => text.split("\n").slice(2);
+
+		const plain = await call({ action: "read", id: job.id });
+		const three = await call({ action: "read", id: job.id, lines: 3 });
+		const most = await call({ action: "read", id: job.id, lines: 5_000 });
+		const none = await call({ action: "read", id: job.id, lines: 0 });
+
+		expect(READ_LINES).toBe(40);
+		expect(linesOf(plain.text)).toEqual(numbered(1_000).split("\n").slice(-40));
+		expect(linesOf(three.text)).toEqual(["line 998", "line 999", "line 1000"]);
+		expect(linesOf(most.text)).toHaveLength(MOST_READ_LINES);
+		expect(linesOf(none.text)).toEqual(["line 1000"]);
+	});
+
+	it("cuts lines too long to say whole from the front, and says so", async () => {
+		const jobs = registry();
+		const job = jobs.start({
+			kind: "shell",
+			label: "make",
+			shown: () => ({
+				output: `${"a".repeat(MOST_READ_CHARS)}\nthe end`,
+				silentForMs: 0,
+			}),
+		});
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+		const said = answer.text.split("\n").slice(2);
+
+		expect(said[0]).toBe(`[cut to the last ${MOST_READ_CHARS} characters]`);
+		expect(said.slice(1).join("\n")).toHaveLength(MOST_READ_CHARS);
+		expect(answer.text.endsWith("\nthe end"), "the end is what is kept").toBe(
+			true,
+		);
+	});
+
+	it("says so when it has shown nothing yet", async () => {
+		const jobs = registry();
+		const job = jobs.start({
+			kind: "shell",
+			label: "sleep 600",
+			shown: () => ({ output: " \n", silentForMs: 5_000 }),
+		});
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+
+		expect(answer.text).toBe(
+			`${job.id} shell (running): sleep 600\nIt has shown nothing yet.`,
+		);
+	});
+
+	it("says why instead of output that could not be scrubbed", async () => {
+		const jobs = registry();
+		const job = jobs.start({
+			kind: "shell",
+			label: "printenv",
+			shown: () => ({
+				output: "",
+				silentForMs: 0,
+				withheld: "What it has shown so far is withheld.",
+			}),
+		});
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+
+		expect(answer.text).toBe(
+			`${job.id} shell (running): printenv\nWhat it has shown so far is withheld.`,
+		);
+	});
+
+	it("says a job that keeps nothing to read keeps none, as a fleet's or older code's doesn't", async () => {
+		const jobs = olderRegistry([]);
+		const job = jobs.start({ kind: "subagent", label: "three lanes" });
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+
+		expect(answer).not.toMatchObject({ isError: true });
+		expect(answer.text).toContain(
+			`${job.id} subagent (running): three lanes\nWhat it shows isn't kept for reading here`,
+		);
+	});
+
+	it("says a finished job's result is on its way, reading nothing of it", async () => {
+		const jobs = registry();
+		const job = jobs.start({
+			kind: "shell",
+			label: "make",
+			shown: () => ({ output: "half done", silentForMs: 0 }),
+		});
+		job.finish({ summary: "done" });
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+
+		expect(answer).not.toMatchObject({ isError: true });
+		expect(answer.text).toBe(
+			`${job.id} has finished, and its result is on its way as a message of its own.`,
+		);
+	});
+
+	it("refuses with no id, or one this session doesn't hold", async () => {
+		const call = toolOver(registry());
+
+		const bare = await call({ action: "read" });
+		const unknown = await call({ action: "read", id: "j99" });
+
+		expect(bare).toMatchObject({ isError: true });
+		expect(bare.text).toBe(
+			"Nothing was read: read needs an id. Call jobs list to see them.",
+		);
+		expect(unknown).toMatchObject({ isError: true });
+		expect(unknown.text).toMatch(/holds nothing in the background as j99/);
+	});
+
+	it("still tells a stop with no id that stop needs one", async () => {
+		const bare = await toolOver(registry())({ action: "stop" });
+
+		expect(bare).toMatchObject({ isError: true });
+		expect(bare.text).toBe(
+			"Nothing was stopped: stop needs an id. Call jobs list to see them.",
+		);
+	});
+});
 
 describe("the jobs tool over a registry carried from older code", () => {
 	it("stops a running job, through the stop that registry has", async () => {

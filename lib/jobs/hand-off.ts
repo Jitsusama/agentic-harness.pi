@@ -264,6 +264,12 @@ export async function runOrHandOff<T>(
 		label: call.label,
 		...(call.toolCallId !== undefined ? { toolCallId: call.toolCallId } : {}),
 		...(carry ? { carry } : {}),
+		// Read as it is asked for, so what the jobs tool says is what the
+		// work has shown by then, scrubbed as the hand-off's own quote is.
+		shown: () => ({
+			...shownSoFar(latest, call.input),
+			silentForMs: now() - lastOutputAt,
+		}),
 	});
 	if (job.signal.aborted) owned.abort(job.signal.reason);
 	else {
@@ -435,6 +441,7 @@ function handOffText<T>(
 		`${opening} Its result will arrive as a message of its own when it ends.`,
 		"Carry on with work that does not depend on it. Until then, do not run it again, and do not run anything that needs its result or changes what it is working on.",
 		call.stopping(handed.jobId),
+		`To see what it has shown since, call the jobs tool's read with ${handed.jobId}.`,
 	];
 	if (handed.withheld !== undefined) {
 		lines.push(handed.withheld);
