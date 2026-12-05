@@ -193,7 +193,7 @@ describe("a command still running when the time comes", () => {
 		]);
 		expect(text).toContain("as background command j1");
 		expect(text).toContain(
-			"To see what it has shown since, call the jobs tool's read with j1.",
+			"To see what it has shown since, call the jobs tool's read with j1; never read it to wait, since its result arrives by itself.",
 		);
 		expect(text).toContain("do not run it again");
 		expect(text).toContain("ran 40 of 300");

@@ -33,10 +33,15 @@ export interface JobSpec {
 
 /** What a running job has shown so far, as it may be said. */
 export interface JobShown {
-	/** Its output so far, already scrubbed; empty when it has shown nothing. */
+	/**
+	 * Its output so far, already scrubbed, as whole lines; empty when it
+	 * has shown none.
+	 */
 	readonly output: string;
 	/** How long ago it last showed anything new, or started. */
 	readonly silentForMs: number;
+	/** What to say when it has shown nothing, if not the plain words. */
+	readonly quiet?: string;
 	/** Why its output is not said, when it could not be scrubbed. */
 	readonly withheld?: string;
 }

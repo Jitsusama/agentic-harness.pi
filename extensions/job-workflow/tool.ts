@@ -7,7 +7,7 @@
  * build in the background could not tell a run going well from one
  * stuck on its first step without having the command write a log and
  * reading that. On 5 December the seats' orchestrator counted that
- * among what sat behind its count of waits. A call handed to the
+ * among what sat behind its count of waits. A command handed to the
  * background keeps what it last showed (`lib/jobs/hand-off.ts`), and
  * `read` says it, scrubbed as the hand-off's own quote of it is.
  *
@@ -94,18 +94,29 @@ function readOf(entry: JobEntry, lines: number): string {
 	const shown =
 		typeof entry.spec.shown === "function" ? entry.spec.shown() : undefined;
 	if (shown === undefined) {
-		return `${line(entry)}\nWhat it shows isn't kept for reading here, as a fleet's, a review round's and a call's from before a reload or a move aren't; its result arrives as a message when it ends.`;
+		return `${line(entry)}\nWhat it shows isn't kept for reading here: only a background command's is, and not one from before a reload or a move. ${ARRIVES}`;
 	}
-	if (shown.withheld !== undefined) return `${line(entry)}\n${shown.withheld}`;
+	if (shown.withheld !== undefined) {
+		return `${line(entry)}\n${shown.withheld}\n${ARRIVES}`;
+	}
 	if (shown.output.trim() === "") {
-		return `${line(entry)}\nIt has shown nothing yet.`;
+		const quiet = shown.quiet ?? "It has shown no whole line yet.";
+		return `${line(entry)}\n${quiet} It has been quiet for ${spoken(shown.silentForMs)}.\n${ARRIVES}`;
 	}
 	return [
 		line(entry),
 		`Last output, ${spoken(shown.silentForMs)} ago:`,
 		lastOf(shown.output, lines),
+		ARRIVES,
 	].join("\n");
 }
+
+/**
+ * Said at the end of every read of a running job, since a read is the
+ * first way to wait that costs no sleep (round 000006 on #2855, F3).
+ */
+const ARRIVES =
+	"Its result arrives as a message of its own when it ends, so carry on with other work; never read it again just to wait.";
 
 /** Register `jobs`, reading the session's jobs at each call. */
 export function registerJobsTool(
@@ -118,8 +129,8 @@ export function registerJobsTool(
 		exposure: "deferred",
 		label: "Background work",
 		description:
-			"List this session's background work, read what a running piece " +
-			"of it has shown so far, or stop one piece of it. A " +
+			"List this session's background work, read what a running " +
+			"background command has shown so far, or stop one piece of it. A " +
 			"background command (a command handed off to the background), a " +
 			"background fleet and a watched review round are each named by the " +
 			"id the hand-off gave (j1, j2 ...). Stop a background command here " +
@@ -130,13 +141,13 @@ export function registerJobsTool(
 		// What the index of tools that load on demand says of it, so a job
 		// that has to go is stopped here and not by killing its shell.
 		promptSnippet:
-			"List this session's background commands, fleets and review rounds, read what a running one has shown so far, or stop one by id; stop a background command here, never by killing its shell.",
+			"List this session's background commands, fleets and review rounds, read what a running command has shown so far, or stop one by id; stop a background command here, never by killing its shell.",
 		parameters: Type.Object({
 			action: Type.Union(
 				[Type.Literal("list"), Type.Literal("read"), Type.Literal("stop")],
 				{
 					description:
-						"list: everything held in the background. read: the last lines the running one named by id has shown so far, changing nothing. stop: stop the one named by id.",
+						"list: everything held in the background. read: the last lines the running command named by id has shown so far, changing nothing; not a way to wait, since its result arrives by itself. stop: stop the one named by id.",
 				},
 			),
 			id: Type.Optional(
@@ -180,7 +191,7 @@ export function registerJobsTool(
 			if (params.action === "read") {
 				if (!entry) {
 					return answer(
-						`Nothing was read: this session holds nothing in the background as ${id}. Call jobs list to see what it does hold; what has ended has said its result in a message of its own.`,
+						`Nothing was read: this session holds nothing in the background as ${id}. Call jobs list to see what it does hold; what has ended has said its result in a message of its own, unless it was stopped here.`,
 						true,
 					);
 				}

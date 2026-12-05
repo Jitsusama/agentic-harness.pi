@@ -76,6 +76,10 @@ function numbered(count: number): string {
 }
 
 describe("the jobs tool reading a running job", () => {
+	/** What every read of a running job ends with, so it isn't read to wait. */
+	const ARRIVES =
+		"Its result arrives as a message of its own when it ends, so carry on with other work; never read it again just to wait.";
+
 	it("says what it has shown so far, how long ago, and stops nothing", async () => {
 		const jobs = registry();
 		const job = jobs.start({
@@ -88,7 +92,7 @@ describe("the jobs tool reading a running job", () => {
 
 		expect(answer).not.toMatchObject({ isError: true });
 		expect(answer.text).toBe(
-			`${job.id} shell (running): pnpm test\nLast output, 12 seconds ago:\nran 40 of 300`,
+			`${job.id} shell (running): pnpm test\nLast output, 12 seconds ago:\nran 40 of 300\n${ARRIVES}`,
 		);
 		expect(job.signal.aborted, "a read leaves the work running").toBe(false);
 		expect(jobs.list()).toHaveLength(1);
@@ -120,7 +124,7 @@ describe("the jobs tool reading a running job", () => {
 			shown: () => ({ output: numbered(1_000), silentForMs: 0 }),
 		});
 		const call = toolOver(jobs);
-		const linesOf = (text: string) => text.split("\n").slice(2);
+		const linesOf = (text: string) => text.split("\n").slice(2, -1);
 
 		const plain = await call({ action: "read", id: job.id });
 		const three = await call({ action: "read", id: job.id, lines: 3 });
@@ -146,16 +150,14 @@ describe("the jobs tool reading a running job", () => {
 		});
 
 		const answer = await toolOver(jobs)({ action: "read", id: job.id });
-		const said = answer.text.split("\n").slice(2);
+		const said = answer.text.split("\n").slice(2, -1);
 
 		expect(said[0]).toBe(`[cut to the last ${MOST_READ_CHARS} characters]`);
 		expect(said.slice(1).join("\n")).toHaveLength(MOST_READ_CHARS);
-		expect(answer.text.endsWith("\nthe end"), "the end is what is kept").toBe(
-			true,
-		);
+		expect(said.at(-1), "the end is what is kept").toBe("the end");
 	});
 
-	it("says so when it has shown nothing yet", async () => {
+	it("says so when it has shown nothing yet, and for how long", async () => {
 		const jobs = registry();
 		const job = jobs.start({
 			kind: "shell",
@@ -166,7 +168,23 @@ describe("the jobs tool reading a running job", () => {
 		const answer = await toolOver(jobs)({ action: "read", id: job.id });
 
 		expect(answer.text).toBe(
-			`${job.id} shell (running): sleep 600\nIt has shown nothing yet.`,
+			`${job.id} shell (running): sleep 600\nIt has shown no whole line yet. It has been quiet for 5 seconds.\n${ARRIVES}`,
+		);
+	});
+
+	it("says the call's own words of why it has shown nothing, where it has some", async () => {
+		const jobs = registry();
+		const quiet = "It has printed nothing. It pipes through tail.";
+		const job = jobs.start({
+			kind: "shell",
+			label: "make | tail",
+			shown: () => ({ output: "", silentForMs: 1_800_000, quiet }),
+		});
+
+		const answer = await toolOver(jobs)({ action: "read", id: job.id });
+
+		expect(answer.text).toBe(
+			`${job.id} shell (running): make | tail\n${quiet} It has been quiet for 30 minutes.\n${ARRIVES}`,
 		);
 	});
 
@@ -185,7 +203,7 @@ describe("the jobs tool reading a running job", () => {
 		const answer = await toolOver(jobs)({ action: "read", id: job.id });
 
 		expect(answer.text).toBe(
-			`${job.id} shell (running): printenv\nWhat it has shown so far is withheld.`,
+			`${job.id} shell (running): printenv\nWhat it has shown so far is withheld.\n${ARRIVES}`,
 		);
 	});
 
@@ -196,8 +214,8 @@ describe("the jobs tool reading a running job", () => {
 		const answer = await toolOver(jobs)({ action: "read", id: job.id });
 
 		expect(answer).not.toMatchObject({ isError: true });
-		expect(answer.text).toContain(
-			`${job.id} subagent (running): three lanes\nWhat it shows isn't kept for reading here`,
+		expect(answer.text).toBe(
+			`${job.id} subagent (running): three lanes\nWhat it shows isn't kept for reading here: only a background command's is, and not one from before a reload or a move. ${ARRIVES}`,
 		);
 	});
 
@@ -230,6 +248,9 @@ describe("the jobs tool reading a running job", () => {
 		);
 		expect(unknown).toMatchObject({ isError: true });
 		expect(unknown.text).toMatch(/holds nothing in the background as j99/);
+		expect(unknown.text, "a job stopped here said no result").toContain(
+			"unless it was stopped here",
+		);
 	});
 
 	it("still tells a stop with no id that stop needs one", async () => {

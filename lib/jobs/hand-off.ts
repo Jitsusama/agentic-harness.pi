@@ -96,6 +96,14 @@ export interface HandOff<T> {
 	readonly stopping: (jobId: string) => string;
 	/** What to say when it has shown nothing yet, if not the plain words. */
 	readonly quiet?: string;
+	/**
+	 * True when the work reports what it shows as it runs, as a command
+	 * does: handed off, its job keeps the latest for the jobs tool's read.
+	 * A fleet, a review round and an ask report nothing until they end,
+	 * and a read of one would say it had shown nothing for as long as it
+	 * ran (round 000006 on #2855, F1).
+	 */
+	readonly shows?: boolean;
 	/** The prefix its kept output's file is named with, e.g. `pi-bash`. */
 	readonly filePrefix: string;
 	/** The call being run, named on its job if it is handed off. */
@@ -266,10 +274,15 @@ export async function runOrHandOff<T>(
 		...(carry ? { carry } : {}),
 		// Read as it is asked for, so what the jobs tool says is what the
 		// work has shown by then, scrubbed as the hand-off's own quote is.
-		shown: () => ({
-			...shownSoFar(latest, call.input),
-			silentForMs: now() - lastOutputAt,
-		}),
+		...(call.shows === true
+			? {
+					shown: () => ({
+						...shownSoFar(wholeLines(latest), call.input),
+						silentForMs: now() - lastOutputAt,
+						...(call.quiet !== undefined ? { quiet: call.quiet } : {}),
+					}),
+				}
+			: {}),
 	});
 	if (job.signal.aborted) owned.abort(job.signal.reason);
 	else {
@@ -384,6 +397,22 @@ function scrubbed<T>(
  * end says the output as settled. When the scrub can't read it, nothing
  * of it is quoted, and the answer says why in its own words.
  */
+/**
+ * What of `output` a read may say: its whole lines, short of a private
+ * key whose end has yet to arrive. A stream's partial is replaced by the
+ * settled answer, which is scrubbed whole; a read's answer is kept as it
+ * was said, so a credential still arriving, which no shape yet matches,
+ * is never in it (round 000006 on #2855, F12).
+ */
+function wholeLines(output: string): string {
+	const end = Math.max(output.lastIndexOf("\n"), output.lastIndexOf("\r")) + 1;
+	return output.slice(0, end).replace(OPEN_PRIVATE_KEY, "");
+}
+
+/** A private key's opening line with no closing line after it, to the end. */
+const OPEN_PRIVATE_KEY =
+	/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z0-9 ]*PRIVATE KEY-----)[\s\S]*$/;
+
 function shownSoFar(
 	output: string,
 	input: unknown,
@@ -441,8 +470,12 @@ function handOffText<T>(
 		`${opening} Its result will arrive as a message of its own when it ends.`,
 		"Carry on with work that does not depend on it. Until then, do not run it again, and do not run anything that needs its result or changes what it is working on.",
 		call.stopping(handed.jobId),
-		`To see what it has shown since, call the jobs tool's read with ${handed.jobId}.`,
 	];
+	if (call.shows === true) {
+		lines.push(
+			`To see what it has shown since, call the jobs tool's read with ${handed.jobId}; never read it to wait, since its result arrives by itself.`,
+		);
+	}
 	if (handed.withheld !== undefined) {
 		lines.push(handed.withheld);
 	} else if (handed.output.trim() !== "") {

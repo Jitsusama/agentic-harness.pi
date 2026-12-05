@@ -126,12 +126,7 @@ describe("a council", () => {
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(textOf(await answer)).toContain("now runs as background round j1");
 		expect(specs).toEqual([
-			{
-				kind: "review",
-				label: "council on shop/app#7",
-				toolCallId: "call-1",
-				shown: expect.any(Function),
-			},
+			{ kind: "review", label: "council on shop/app#7", toolCallId: "call-1" },
 		]);
 		vi.useRealTimers();
 		round.end("3 findings");
