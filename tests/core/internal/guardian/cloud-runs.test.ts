@@ -600,10 +600,10 @@ describe("the readings beside a script's own", () => {
 		(inside) => `"\`\\" \\" ${inside.replace(/[\\`$]/g, "\\$&")}\`"`,
 		"x ".repeat(2500),
 	);
-	const sent = (words: number) =>
+	const sent = (words: number, last = "") =>
 		Array.from({ length: 8 }).reduce<string>(
 			(inside) => `eval "${inside.replace(/[\\"$`]/g, "\\$&")}" | sh`,
-			"x ".repeat(words),
+			`${"x ".repeat(words)}${last}`,
 		);
 	// Each way of handing a pair on halves the backslashes before a
 	// quote its own way, so no two of the 765 texts read here are
@@ -663,29 +663,37 @@ describe("the readings beside a script's own", () => {
 	it("look once through the words of a command that hands nothing on", () => {
 		const script = sent(40_000);
 		const from = performance.now();
-		shellCommands(script, 0, { left: 100 * script.length });
+		const found = shellCommands(script, 0, { left: 100 * script.length });
 
 		expect(performance.now() - from).toBeLessThan(2_000);
+		expect(found.some((one) => one.words.length === 40_000)).toBe(true);
 	});
 
 	// A text said again is said by the same commands, so the guard
 	// looks once through one that holds no call and works out once
 	// what one runs: without either, this took four to thirteen
-	// seconds.
+	// seconds. The innermost text ends in a delete, which bash 5.3.20
+	// runs, so a guard quick for having read nothing fails each row.
 	it("have a command they say again looked through once for a call", () => {
-		const script = sent(40_000);
+		const script = sent(40_000, `; ${DELETE}`);
 		const from = performance.now();
-		judgeProductionCloud(script, { projects: PROJECTS });
+		const found = judgeProductionCloud(script, { projects: PROJECTS });
 
 		expect(performance.now() - from).toBeLessThan(2_000);
+		expect(found?.writes).toContain(DELETE);
 	});
 
 	it("have what a command they say again runs worked out once", () => {
-		const script = sent(40_000);
+		const script = sent(40_000, `; ${DELETE}`);
 		const from = performance.now();
-		judgeWithScripts(script, { projects: PROJECTS }, () => undefined);
+		const found = judgeWithScripts(
+			script,
+			{ projects: PROJECTS },
+			() => undefined,
+		);
 
 		expect(performance.now() - from).toBeLessThan(2_000);
+		expect(found?.writes).toContain(DELETE);
 	});
 
 	it.each([
