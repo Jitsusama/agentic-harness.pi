@@ -61,14 +61,15 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/** Every job asked for, as it was written down, by what it runs. */
-const dueAsked = () =>
+/** `part` of every job asked for, as it was written down, by what it runs. */
+const asked = (part: "dueToStart" | "cores") =>
 	Object.fromEntries(
 		readdirSync(dir)
 			.filter((name) => name.endsWith(".job"))
 			.map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")))
-			.map((job) => [job.what, job.dueToStart]),
+			.map((job) => [job.what, job[part]]),
 	);
+const dueAsked = () => asked("dueToStart");
 
 /** Resolves once `file` exists, looked for every 50 ms. */
 async function appears(file: string): Promise<void> {
@@ -159,6 +160,25 @@ describe("heavy work saying when it is due to start", () => {
 			"cargo test": NOW + 60_000,
 			"cargo clippy": NOW + PASS_AFTER_MS,
 			"cargo doc": NOW + 3 * 60_000,
+		});
+	});
+
+	it("asks with the cores its command says, never those its shell was given", () => {
+		// What pi itself inherited is every command's alike, so it says
+		// nothing of this one.
+		vi.stubEnv("PI_HEAVY_CORES", "32");
+		queuedCommand("PI_HEAVY_CORES=12 cargo build", root);
+		queuedCommand("cargo test", root);
+		offerShellEnvironment("cores-under-test", () => ({ PI_HEAVY_CORES: "9" }));
+		try {
+			queuedCommand("cargo doc", root);
+		} finally {
+			offerShellEnvironment("cores-under-test", undefined);
+		}
+		expect(asked("cores")).toEqual({
+			"cargo build": 12,
+			"cargo test": undefined,
+			"cargo doc": undefined,
 		});
 	});
 

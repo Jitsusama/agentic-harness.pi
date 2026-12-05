@@ -150,6 +150,7 @@ describe("the machine's queue folder", () => {
 			builds: 0,
 			running: { build: 2, "vm-test": 1 },
 			waiting: 2,
+			cores: { said: 0, unsaid: 3 },
 		});
 		expect(
 			record()
@@ -157,6 +158,40 @@ describe("the machine's queue folder", () => {
 				.map(({ id }) => id),
 			"one still planning waits too, as its job says, and so does one sent",
 		).toEqual(["held", "leaving", "planned"]);
+	});
+
+	it("says the cores the runs in hand said they use, apart from those that said none", () => {
+		// A sum of what some said never passes for the machine's whole use
+		// while others say nothing, so how many said none stands beside it.
+		folder().keep(ROOMY, NOW, () => undefined);
+		expect(record().room.cores, "an idle machine").toEqual({
+			said: 0,
+			unsaid: 0,
+		});
+		const queue = folder();
+		const ran = new Date(NOW - 120_000).toISOString();
+		queue.ask(job("six", { started: ran, cores: 6 }));
+		queue.ask(job("four", { kind: "vm-test", started: ran, cores: 4 }));
+		queue.ask(job("silent", { started: ran }));
+		// More than the machine has is no number a run could use here.
+		queue.ask(job("boast", { started: ran, cores: 17 }));
+		// A job file is another's to write: what isn't a whole number from
+		// 1 is not said.
+		queue.ask(job("half", { started: ran, cores: 1.5 }));
+		queue.ask(job("none", { started: ran, cores: 0 }));
+		// One waiting uses none yet, and one sent uses another machine's.
+		queue.ask(job("held", { cores: 8 }));
+		queue.ask(job("away", { started: ran, sent: true, cores: 8 }));
+		const shells = ["six", "four", "silent", "boast", "half", "none", "held"];
+		for (const [at, id] of [...shells, "away"].entries()) {
+			shellSays(id, 700 + at);
+		}
+		queue.keep(TIGHT, NOW + 1_000, () => undefined);
+		expect(record().room.cores).toEqual({ said: 10, unsaid: 4 });
+		expect(
+			Object.fromEntries(record().jobs.map(({ id, cores }) => [id, cores])),
+			"each job says its own, running or waiting, where it reads as said",
+		).toEqual({ six: 6, four: 4, held: 8, away: 8 });
 	});
 
 	it("says how fast the uplink sends, leaving it to the heartbeat", () => {
