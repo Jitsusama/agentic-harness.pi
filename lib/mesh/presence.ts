@@ -180,6 +180,16 @@ export interface Presence {
 	/** When the run in progress began, as an ISO time, while busy. */
 	readonly since?: string;
 	/**
+	 * When its session last went from idle to a run or from a run to
+	 * idle, or its process first wrote its presence, as an ISO time.
+	 * Nothing else stamps it, where `at` moves with every publish: a
+	 * node reads it to tell whether a lane moved between two looks, and
+	 * a step said or a group joined between them is no move (KP0L6A
+	 * d9bf5e11, 5 December). A process starting on a session that had a
+	 * presence stamps it anew: a start is a change.
+	 */
+	readonly changed?: string;
+	/**
 	 * The step the run is on, such as the tool it runs, while busy. Said
 	 * at most every 30 seconds, so it can lag the run by that much.
 	 */
@@ -1159,6 +1169,9 @@ function presenceFrom(value: unknown): Presence | undefined {
 				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
+		...(typeof one.changed === "string" && readsAsTime(one.changed)
+			? { changed: one.changed }
+			: {}),
 		...(step !== undefined ? { step } : {}),
 		...(wantFrom(one.wants) ? { wants: wantFrom(one.wants) } : {}),
 		...(eventsFrom(one.events).length > 0

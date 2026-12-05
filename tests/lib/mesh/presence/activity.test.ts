@@ -145,6 +145,73 @@ describe("this session's peer", () => {
 		expect(seen()?.step).toBeUndefined();
 	});
 
+	it("says when it last changed: its first presence and each start and end of a run, and nothing else", () => {
+		// A node tells whether a lane moved between two looks by this, so a
+		// publish that is no start or end of a run must leave it (KP0L6A).
+		let clock = Date.parse("2026-12-05T19:00:00Z");
+		const at = { ...surroundings(), now: () => clock };
+		const peer = localPeer(at);
+		const seen = () => at.presences.of(session);
+		const first = seen()?.changed;
+
+		clock += 60_000;
+		peer.setPaused(true);
+		const paused = seen();
+		peer.setPaused(false);
+		peer.setBusy(false);
+		const idle = seen()?.changed;
+		clock += 1000;
+		peer.setBusy(true);
+		const began = seen()?.changed;
+		clock += STEP_MS;
+		peer.setBusy(true);
+		peer.setStep("bash");
+		const running = seen();
+		clock += 1000;
+		peer.setBusy(false);
+		const ended = seen()?.changed;
+
+		expect(first).toBe("2026-12-05T19:00:00.000Z");
+		expect(paused).toMatchObject({ state: "paused", changed: first });
+		expect(idle, "idle said again is no change").toBe(first);
+		expect(began).toBe("2026-12-05T19:01:01.000Z");
+		expect(running).toMatchObject({ step: "bash", changed: began });
+		expect(ended).toBe("2026-12-05T19:01:32.000Z");
+	});
+
+	it("stamps its change anew when a process starts on a session that had a presence", () => {
+		let clock = Date.parse("2026-12-05T19:00:00Z");
+		const at = { ...surroundings(), now: () => clock };
+		localPeer(at);
+
+		clock += 3_600_000;
+		localPeer(at);
+
+		expect(at.presences.of(session)?.changed).toBe("2026-12-05T20:00:00.000Z");
+	});
+
+	it("reads when a presence changed only where it says a time", () => {
+		const dir = join(root, "presence");
+		mkdirSync(dir, { recursive: true });
+		const said = (changed: unknown) =>
+			writeFileSync(
+				join(dir, presenceFileName("s-2")),
+				JSON.stringify({ ...presence({ session: "s-2" }), changed }),
+			);
+
+		said("2026-12-05T19:00:00.000Z");
+		const read = createPresences(dir).of("s-2")?.changed;
+		said("a while ago");
+		const unread = createPresences(dir).of("s-2");
+		// A number that would parse as a year, were it taken for words.
+		said(2026);
+		const number = createPresences(dir).of("s-2");
+
+		expect(read).toBe("2026-12-05T19:00:00.000Z");
+		expect(unread).not.toHaveProperty("changed");
+		expect(number).not.toHaveProperty("changed");
+	});
+
 	it("says a step begun inside the window once the window ends, unless the run ended first", () => {
 		// A long bash begun 5 s after a short read must not read as "read"
 		// for the whole of it.
