@@ -109,6 +109,7 @@ describe("attention", () => {
 		expect(attend(landed, { ...idle, restates: true })).toEqual({
 			attention: "act",
 			why: "news from a session it leads",
+			put: true,
 		});
 	});
 
@@ -119,6 +120,7 @@ describe("attention", () => {
 		expect(attend(done, idle)).toEqual({
 			attention: "note",
 			why: "answering this peer",
+			put: true,
 		});
 		expect(attend(done, { ...idle, restates: true }).attention).toBe("act");
 		expect(
@@ -136,9 +138,58 @@ describe("attention", () => {
 			attend(message({ intent: "finding" }), { ...led, idle: true }).attention,
 		).not.toBe("act");
 		expect(
-			attend(message({ to: ["@5GV2AH"] }), { ...led, restates: true })
-				.attention,
+			attend(message(), { ...led, restates: true }).attention,
+			"what its presence says, sent to a group",
 		).toBe("glance");
+	});
+
+	// 5 December: lists two hubs sent to a seat by its address reached it
+	// as a line each under "other peers' own work", and it never read on.
+	it("reads whole the news a peer put to it by address, past its hour too", () => {
+		const put = message({ to: ["@5GV2AH", "@WCJQSG"] });
+		const sent = Date.parse(put.at);
+
+		expect(
+			attend(put, { ...standing, led: true, restates: true }).attention,
+			"a led session's status goes by address, and stays one line",
+		).toBe("glance");
+		expect(
+			attend(put, { ...standing, now: sent + FYI_MS + 1 }),
+			"past its hour",
+		).toEqual({
+			attention: "note",
+			why: "sent to this peer, past its hour",
+			put: true,
+		});
+		expect(
+			attend(put, {
+				...standing,
+				idle: true,
+				led: true,
+				now: sent + FYI_MS + 1,
+			}).attention,
+			"and, past its hour, starts nothing",
+		).toBe("note");
+	});
+
+	it("takes as put to it only an fyi, from a peer, naming it among a few", () => {
+		const late = { ...standing, now: Date.parse(message().at) + FYI_MS + 1 };
+		const many = ["@5GV2AH", "@A", "@B", "@C", "@D", "@E"];
+
+		expect(attend(message({ to: many }), late).attention).toBe("glance");
+		expect(
+			attend(message({ to: many.slice(0, 5) }), late).attention,
+			"five addresses",
+		).toBe("note");
+		expect(
+			attend(message({ to: ["@5GV2AH"], from: "github@kestrel" }), late)
+				.attention,
+			"a receptor's signal",
+		).toBe("glance");
+		expect(
+			attend(message({ to: ["@5GV2AH"], intent: "finding" }), standing),
+			"a finding is held to no hour or cap to be kept from",
+		).toEqual({ attention: "note", why: "sent to this peer" });
 	});
 
 	it("glances at another peer's own business, never passing it by", () => {
@@ -308,11 +359,11 @@ describe("attention", () => {
 		});
 	});
 
-	it("glances at an fyi past its hour, wherever it went", () => {
+	it("glances at an fyi past its hour that no peer put to it", () => {
 		const sent = Date.parse("2026-10-22T04:00:00.000Z");
 		const told = message({
 			intent: "fyi",
-			to: ["@5GV2AH"],
+			to: ["#harness"],
 			at: "2026-10-22T04:00:00.000Z",
 		});
 		const held = message({ intent: "hold", at: "2026-10-22T04:00:00.000Z" });
@@ -383,20 +434,24 @@ describe("a peer resting blocked on the sender", () => {
 	};
 
 	it.each([
-		["news sent to it", message({ to: ["@5GV2AH"] }), {}],
+		["news sent to it", message({ to: ["@5GV2AH"] }), {}, { put: true }],
 		[
 			"news to a group answering it",
 			message({ re: "0-5GV2AH-1-bbbb" }),
 			{ answers: true },
+			{},
 		],
-	])("takes a turn for %s", (_, sentNow, over) => {
-		expect(attend(sentNow, { ...blocked, ...over })).toEqual(wakes);
+	])("takes a turn for %s", (_, sentNow, over, more) => {
+		expect(attend(sentNow, { ...blocked, ...over })).toEqual({
+			...wakes,
+			...more,
+		});
 	});
 
 	it("takes a turn for news sent to it, though its sender's presence says it", () => {
 		expect(
 			attend(message({ to: ["@5GV2AH"] }), { ...blocked, restates: true }),
-		).toEqual(wakes);
+		).toEqual({ ...wakes, put: true });
 	});
 
 	it("glances at news to a group that answers nothing, as another's", () => {
@@ -416,9 +471,17 @@ describe("a peer resting blocked on the sender", () => {
 		).toBe("note");
 	});
 
-	it("glances at news past its hour and a hold past its longest", () => {
+	it("is not woken by news past its hour, nor by a hold past its longest", () => {
 		const late = { ...blocked, now: sent + MOST_HOLD_MS + FYI_MS };
-		expect(attend(message({ to: ["@5GV2AH"] }), late).attention).toBe("glance");
+		expect(
+			attend(message({ to: ["@5GV2AH"] }), late).attention,
+			"put to it, so read whole with its next turn",
+		).toBe("note");
+		expect(
+			attend(message({ re: "0-5GV2AH-1-bbbb" }), { ...late, answers: true })
+				.attention,
+			"to a group",
+		).toBe("glance");
 		expect(
 			attend(message({ intent: "hold", to: ["@5GV2AH"] }), late).attention,
 		).toBe("glance");
