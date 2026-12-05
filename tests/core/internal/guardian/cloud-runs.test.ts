@@ -134,3 +134,44 @@ describe("a backtick pair, read as bash hands its inside on", () => {
 		expect(commands(script)).not.toContain(DELETE);
 	});
 });
+
+describe("a substitution's end, found as bash finds it", () => {
+	it.each([
+		[
+			"a case's pattern, in a heredoc's body",
+			`cat <<EOF\n$(case x in x) ${DELETE};; esac)\nEOF`,
+		],
+		[
+			"a case's pattern, in double quotes",
+			`echo "$(case x in x) ${DELETE};; esac)"`,
+		],
+		[
+			"a case's pattern, in a default",
+			`echo \${X:-$(case x in x) ${DELETE};; esac)}`,
+		],
+		[
+			"a case's second pattern",
+			`echo "$(case x in y) :;; x) ${DELETE};; esac)"`,
+		],
+		[
+			"a case inside a case",
+			`echo "$(case x in x) case y in y) ${DELETE};; esac;; esac)"`,
+		],
+		["a comment's bracket", `cat <<EOF\n$(# )\n${DELETE}\n)\nEOF`],
+		["a comment's bracket, in double quotes", `echo "$(: # )\n${DELETE}\n)"`],
+	])("is past %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	it.each([
+		["the case's own end", `echo "$(case x in x) :;; esac) ${DELETE}"`],
+		["a pattern in brackets", `echo "$(case x in (x) :;; esac) ${DELETE})"`],
+		["a # inside a word", `echo "$(echo a#b) ${DELETE}\n)"`],
+		[
+			"a word that only ends as case does",
+			`echo "$(echo suitcase x in y) ${DELETE})"`,
+		],
+	])("is not past %s", (_what, script) => {
+		expect(commands(script)).not.toContain(DELETE);
+	});
+});
