@@ -666,7 +666,7 @@ describe("the readings beside a script's own", () => {
 		const found = shellCommands(script, 0, { left: 100 * script.length });
 
 		expect(performance.now() - from).toBeLessThan(2_000);
-		expect(found.some((one) => one.words.length === 40_000)).toBe(true);
+		expect(found.map((one) => one.words.length)).toContain(40_000);
 	});
 
 	// A text said again is said by the same commands, so the guard

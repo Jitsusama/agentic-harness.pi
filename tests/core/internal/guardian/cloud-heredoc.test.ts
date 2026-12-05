@@ -372,7 +372,10 @@ describe("what the text's own reading finds, with others beside it", () => {
 
 			expect(more).toEqual([]);
 			expect(reading?.all).not.toBe(reading?.own);
-			expect(saidIn(reading?.own ?? [], reading?.all ?? [])).toBe(true);
+			expect(
+				saidIn(reading?.own ?? [], reading?.all ?? []),
+				"the own reading stands in the whole, in its order",
+			).toBe(true);
 		},
 	);
 
