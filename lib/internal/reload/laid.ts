@@ -15,8 +15,9 @@
  * hold reads its next command from. So the seat asks its node on the
  * worker socket (`AgainOwn`, mycelium's PROTOCOL.md) to start its hold
  * again on the command that resumes its conversation, and then quits
- * as parked. This file holds the two halves that touch the machine:
- * where the link leads, and the ask.
+ * as parked. A seat that asked and then stays asks the node to take
+ * the naming back (`UnnameOwn`). This file holds the halves that touch
+ * the machine: where the link leads, the two asks, and the command.
  */
 
 import { existsSync, realpathSync } from "node:fs";
@@ -112,6 +113,39 @@ export function askAgain(
 	command: readonly string[],
 	withinMs: number = ANSWERS_WITHIN_MS,
 ): Promise<AgainAnswer> {
+	return asked(
+		socket,
+		{ AgainOwn: { command, at_once: true } },
+		"Named",
+		withinMs,
+	);
+}
+
+/**
+ * Ask the node at `socket` to take back what this process's hold was
+ * named to start again with: the command, and the wake and parked word
+ * where the node's own naming wrote them. For a seat that asked and
+ * then stays, so that its hold starts nothing it no longer means. The
+ * node answers the hold's id whether or not anything was named, so a
+ * seat also asks it first, to know its node can take a naming back.
+ */
+export function takeBackAgain(
+	socket: string,
+	withinMs: number = ANSWERS_WITHIN_MS,
+): Promise<AgainAnswer> {
+	return asked(socket, { UnnameOwn: {} }, "Unnamed", withinMs);
+}
+
+/**
+ * One ask on a connection of its own, its only line, answered in one:
+ * the hold's id under `{"Ok": {<ok>: {"held": id}}}`, or why not.
+ */
+function asked(
+	socket: string,
+	ask: Record<string, unknown>,
+	ok: "Named" | "Unnamed",
+	withinMs: number,
+): Promise<AgainAnswer> {
 	return new Promise((resolve) => {
 		const connection = createConnection(socket);
 		let heard = "";
@@ -130,14 +164,12 @@ export function askAgain(
 		);
 		connection.setEncoding("utf8");
 		connection.on("connect", () => {
-			connection.write(
-				`${JSON.stringify({ AgainOwn: { command, at_once: true } })}\n`,
-			);
+			connection.write(`${JSON.stringify(ask)}\n`);
 		});
 		connection.on("data", (chunk: string) => {
 			heard += chunk;
 			const end = heard.indexOf("\n");
-			if (end >= 0) settle(answered(heard.slice(0, end)));
+			if (end >= 0) settle(answered(heard.slice(0, end), ok));
 			else if (heard.length > MOST_ANSWER) {
 				settle({ ok: false, why: "its node answered what doesn't read" });
 			}
@@ -155,14 +187,14 @@ export function askAgain(
 }
 
 /** One line of the node's, read as an answer to the ask. */
-function answered(line: string): AgainAnswer {
+function answered(line: string, ok: "Named" | "Unnamed"): AgainAnswer {
 	let said: unknown;
 	try {
 		said = JSON.parse(line);
 	} catch {
 		return { ok: false, why: "its node answered what doesn't read" };
 	}
-	const held = field(field(field(said, "Ok"), "Named"), "held");
+	const held = field(field(field(said, "Ok"), ok), "held");
 	if (typeof held === "string") return { ok: true, held };
 	const why = field(said, "Err");
 	return {
@@ -178,6 +210,43 @@ function field(value: unknown, name: string): unknown {
 	return typeof value === "object" && value !== null
 		? Reflect.get(value, name)
 		: undefined;
+}
+
+/** The flags a room's node lets a seat's start name, each with one value. */
+const NAMED_FLAGS = new Set([
+	"--model",
+	"--models",
+	"--provider",
+	"--thinking",
+]);
+
+/**
+ * The command a seat names to be started again with, as its node's
+ * screen takes it (KP0L6A, 5 December): `pi`, `--session`, the
+ * session's bare id, then each model flag at most once with its value
+ * as a word of its own. `carried` is those flags as this pi was started
+ * with them (`restartCommand`'s), where one may be said twice or as
+ * `--flag=value`: the last said wins, as pi reads them.
+ */
+export function againCommand(
+	session: string,
+	carried: readonly string[],
+): string[] {
+	const flags = new Map<string, string>();
+	for (let at = 0; at < carried.length; at += 1) {
+		const word = carried[at] ?? "";
+		const cut = word.indexOf("=");
+		const flag = cut < 0 ? word : word.slice(0, cut);
+		if (!NAMED_FLAGS.has(flag)) continue;
+		if (cut >= 0) flags.set(flag, word.slice(cut + 1));
+		else {
+			const value = carried[at + 1];
+			if (value === undefined) break;
+			flags.set(flag, value);
+			at += 1;
+		}
+	}
+	return ["pi", "--session", session, ...[...flags].flat()];
 }
 
 /** Whether a refusal is a node's from before it took the ask. */

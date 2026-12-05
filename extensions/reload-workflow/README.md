@@ -102,9 +102,10 @@ loads the install and the install is `main`.
   every 30 seconds and at every settle (`room.ts`). When it leads to
   another harness, one its launcher would start a session on, the seat
   asks its node on the worker socket to start its hold again on
-  `pi --session <its id>` with its model flags (mycelium's
-  `AgainOwn`), and quits with the code that says it parked, so its
-  hold starts that command at once, on the laid harness.
+  `pi --session <its id>` with its model flags, each named once
+  (mycelium's `AgainOwn`), and quits with the code that says it
+  parked, so its hold starts that command at once, on the laid
+  harness.
   - It asks only where its launcher set `PI_ROOM_KEEPS_SESSIONS=1`,
     which says the room keeps a seat's conversation across a start. A
     room that doesn't would start it on an empty conversation, so
@@ -116,15 +117,22 @@ loads the install and the install is `main`.
     way. An idle seat waits its place in the ten-minute spread; one
     whose run just ended goes at once. A run that began while the node
     was asked keeps the seat, which asks again as that run ends.
-  - A node from before the ask is asked no more by that pi. Any other
-    refusal is said once, in the node's words, and asked again ten
-    minutes later.
+  - What it named and didn't leave by, it asks its node to take back
+    (`UnnameOwn`), so its hold starts nothing the seat no longer
+    means: after a run that began while the node was asked, and after
+    a quit that didn't hold. It asks that first of all, before it
+    names anything, so a node that can't take a naming back is never
+    given one. A take-back that fails is asked again before the next
+    naming.
+  - A node from before either ask is asked no more by that pi. Any
+    other refusal is said once, in the node's words, and asked again
+    ten minutes later.
   - A `reload-restarting` entry names the harness it went for. A
     seat that finds itself started for the harness still laid, and
     not running it, stays as it is rather than start again each look.
     A seat whose quit didn't hold says so in a second entry, takes
-    its parked exit and its bus ask back, and follows again ten
-    minutes later.
+    its parked exit, its bus ask and its node's naming back, and
+    follows again ten minutes later.
   - It says the start on the bus (`session:restart-ask:v1`, already
     `restarting`) so the mesh keeps its talks for the start to carry
     on with, as for a restart in place. Its presence still says it

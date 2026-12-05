@@ -176,14 +176,22 @@ function seat(quits = true) {
 	};
 }
 
+const NAMED = '{"Ok":{"Named":{"held":"hold-7"}}}';
+const UNNAMED = '{"Ok":{"Unnamed":{"held":"hold-7"}}}';
+
+/** A node that takes each of a seat's asks: a naming, and its take-back. */
+const taking = (asked: Record<string, unknown>) => [
+	"UnnameOwn" in asked ? UNNAMED : NAMED,
+];
+
 describe("a room's seat, from its start to its quit", () => {
 	it(
 		"asks its node as its run ends, and leaves as parked with no hint to resume",
 		LANDS,
 		async () => {
 			const heard = await node((asked) =>
-				"AgainOwn" in asked
-					? ['{"Ok":{"Named":{"held":"hold-7"}}}']
+				"AgainOwn" in asked || "UnnameOwn" in asked
+					? taking(asked)
 					: ['{"Err":"not asked here"}'],
 			);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
@@ -196,6 +204,7 @@ describe("a room's seat, from its start to its quit", () => {
 			await room.fire("session_shutdown", { reason: "quit" });
 
 			expect(heard.connections.map((on) => on.said)).toEqual([
+				[{ UnnameOwn: {} }],
 				[
 					{
 						AgainOwn: {
@@ -247,7 +256,7 @@ describe("a room's seat, from its start to its quit", () => {
 	);
 
 	it("stops looking as its session ends", LANDS, async () => {
-		const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+		const heard = await node(taking);
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 		vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
 		const room = seat();
@@ -271,7 +280,7 @@ describe("a room's seat, from its start to its quit", () => {
 		"holds while a prompt is open for the person, and goes once it closes",
 		LANDS,
 		async () => {
-			const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+			const heard = await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
 			const room = seat();
@@ -294,12 +303,11 @@ describe("a room's seat, from its start to its quit", () => {
 		"holds through a run that began before its node answered",
 		LANDS,
 		async () => {
-			const named = '{"Ok":{"Named":{"held":"hold-7"}}}';
-			// The first ask is answered when the test says, the rest at once.
+			// The first naming is answered when the test says, the rest at once.
 			let answer: (() => void) | undefined;
-			const heard = await node((_asked, on) => {
-				if (answer !== undefined) return [named];
-				answer = () => on.socket.write(`${named}\n`);
+			const heard = await node((asked, on) => {
+				if ("UnnameOwn" in asked || answer !== undefined) return taking(asked);
+				answer = () => on.socket.write(`${NAMED}\n`);
 				return [];
 			});
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
@@ -307,20 +315,23 @@ describe("a room's seat, from its start to its quit", () => {
 			const room = seat();
 			await room.fire("session_start", { reason: "startup" });
 			await room.fire("agent_settled");
-			await until("its node to be asked", () => heard.connections.length > 0);
+			await until("its node to be asked to name", () => answer !== undefined);
 
 			await room.fire("agent_start");
 			answer?.();
-			// any time: long enough for the answer to be read and acted on.
-			await quietFor(20, 5);
+			await until(
+				"what it named to be taken back",
+				() => heard.connections.length === 3,
+			);
 			expect(room.exits, "the run goes on").toEqual([]);
 
 			await room.fire("agent_settled");
 
 			await until("the seat to quit", () => room.exits.length > 0);
-			expect(heard.connections, "asked again as that run ended").toHaveLength(
-				2,
-			);
+			expect(
+				heard.connections.map((on) => Object.keys(on.said[0] ?? {})[0]),
+				"asked again as that run ended",
+			).toEqual(["UnnameOwn", "AgainOwn", "UnnameOwn", "AgainOwn"]);
 		},
 	);
 
@@ -328,7 +339,7 @@ describe("a room's seat, from its start to its quit", () => {
 		"stays up, armed for nothing, when pi's quit doesn't hold",
 		LANDS,
 		async () => {
-			const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+			const heard = await node(taking);
 			vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(nodeDir, "worker.sock"));
 			vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
 			const room = seat(false);
@@ -341,9 +352,15 @@ describe("a room's seat, from its start to its quit", () => {
 					room.entries.filter((entry) => entry.type === RESTARTING_ENTRY)
 						.length === 2,
 			);
+			await until(
+				"what it named to be taken back",
+				() => heard.connections.length === 3,
+			);
 			await room.fire("session_shutdown", { reason: "quit" });
 
-			expect(heard.connections).toHaveLength(1);
+			expect(
+				heard.connections.map((on) => Object.keys(on.said[0] ?? {})[0]),
+			).toEqual(["UnnameOwn", "AgainOwn", "UnnameOwn"]);
 			expect(room.armed(), "no parked exit left armed").toBe(0);
 			expect(
 				quitAsker(),

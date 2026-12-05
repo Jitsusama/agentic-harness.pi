@@ -73,6 +73,8 @@ interface Seat {
 	env?: NodeJS.ProcessEnv;
 	/** How its node answers each ask, in turn; the last answers the rest. */
 	answers?: readonly AgainAnswer[];
+	/** How its node answers each ask to take a naming back, likewise. */
+	backs?: readonly AgainAnswer[];
 	spreadMs?: number;
 	/** How long a refusal holds off its next ask. */
 	heldMs?: number;
@@ -99,6 +101,7 @@ function seat({
 	args = ["--no-extensions", "-e", "/nix/store/was", "a brief"],
 	env = {},
 	answers = [{ ok: true, held: "hold-7" }],
+	backs = [{ ok: true, held: "hold-7" }],
 	spreadMs = 0,
 	heldMs = 60_000,
 	branch = () => [],
@@ -147,13 +150,16 @@ function seat({
 	const clock = { at };
 	const entries: { type: string; data: Record<string, unknown> }[] = [];
 	const asked: { socket: string; command: readonly string[] }[] = [];
+	// What it asked its node, in the order asked.
+	const order: ("take back" | "name")[] = [];
 	const restarts: RestartAsk[] = [];
 	// Each ask as the bus carried it, which whoever heard it reads later.
 	const said: RestartAsk[] = [];
 	const quits: number[] = [];
 	// What the node's answer waits on, for a seat that changes meanwhile.
 	let release: (() => void) | undefined;
-	const gate = { hold: false };
+	const gate = { hold: false, back: false };
+	let releaseBack: (() => void) | undefined;
 	const events = createEventBus();
 	events.on(RESTART_ASK, (data) => {
 		if (!isRestartAsk(data)) return;
@@ -202,7 +208,20 @@ function seat({
 			heldMs,
 			now: () => clock.at ?? Date.now(),
 			args,
+			takeBack: async () => {
+				order.push("take back");
+				const nth = order.filter((ask) => ask === "take back").length;
+				if (gate.back) {
+					await new Promise<void>((resolve) => {
+						releaseBack = resolve;
+					});
+				}
+				const answer = backs[Math.min(nth, backs.length) - 1];
+				if (answer === undefined) throw new Error("no answer to give");
+				return answer;
+			},
 			ask: async (socket, command) => {
+				order.push("name");
 				heard.push({ socket, command });
 				if (gate.hold) {
 					await new Promise<void>((resolve) => {
@@ -230,8 +249,10 @@ function seat({
 		state,
 		gate,
 		answer: () => release?.(),
+		answerBack: () => releaseBack?.(),
 		entries,
 		asked,
+		order,
 		restarts,
 		said,
 		quits,
@@ -431,7 +452,29 @@ describe("a room's seat that stays on the code it runs", () => {
 		]);
 	});
 
-	it("asks no more of a node from before the ask, and says so once", async () => {
+	it("names nothing to a node that can't take a naming back, and says so once", async () => {
+		const room = seat({
+			backs: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"UnnameOwn":{}}',
+				},
+			],
+		});
+
+		await until("the node to be asked", () => room.order.length > 0);
+		await quietFor(LOOK_MS);
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS, 1);
+
+		expect(room.order, "asked once, and never to start").toEqual(["take back"]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node is from before a seat could ask to be started again and take that back",
+		]);
+	});
+
+	it("asks no more of a node from before the ask to start again", async () => {
 		const room = seat({
 			answers: [
 				{
@@ -446,10 +489,56 @@ describe("a room's seat that stays on the code it runs", () => {
 		room.follower?.consider(true);
 		await quietFor(LOOK_MS, 1);
 
-		expect(room.asked).toHaveLength(1);
+		expect(room.order).toEqual(["take back", "name"]);
 		expect(room.quits).toEqual([]);
 		expect(room.whys()).toEqual([
-			"another harness is laid, and its node is from before a seat could ask to be started again",
+			"another harness is laid, and its node is from before a seat could ask to be started again and take that back",
+		]);
+	});
+
+	it("holds off when its node won't take a naming back, naming nothing", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			at: 1_000,
+			backs: [
+				{ ok: false, why: "its node didn't answer in 10 s" },
+				{ ok: true, held: "hold-7" },
+			],
+		});
+
+		await until("the node to be asked", () => room.order.length > 0);
+		room.clock.at = 1_000 + MINUTE - 1;
+		await quietFor(LOOK_MS);
+		expect(room.order, "held off").toEqual(["take back"]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node wouldn't start it again: its node didn't answer in 10 s",
+		]);
+
+		room.clock.at = 1_000 + MINUTE;
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.order).toEqual(["take back", "take back", "name"]);
+	});
+
+	it("names nothing when a run began while its node was asked what it can take back", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.back = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.order.length > 0);
+
+		room.state.underWay = true;
+		room.gate.back = false;
+		room.answerBack();
+		await quietFor(LOOK_MS);
+		expect(room.order, "the run goes on, nothing named").toEqual(["take back"]);
+
+		room.state.underWay = false;
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order, "known clear, so not asked twice").toEqual([
+			"take back",
+			"name",
 		]);
 	});
 
@@ -494,6 +583,11 @@ describe("a room's seat that stays on the code it runs", () => {
 
 		expect(room.asked).toHaveLength(2);
 		expect(room.asked[1]).toEqual(room.asked[0]);
+		expect(room.order, "a refused naming left nothing to take back").toEqual([
+			"take back",
+			"name",
+			"name",
+		]);
 		expect(room.whys()).toEqual([
 			"another harness is laid, and its node wouldn't start it again: four seats are starting, so ask again shortly",
 		]);
@@ -741,12 +835,47 @@ describe("a room's seat choosing its moment", () => {
 		expect(room.quits, "the run goes on").toEqual([]);
 		expect(room.entries).toEqual([]);
 		expect(room.restarts).toEqual([]);
+		expect(room.order, "what it named is taken back").toEqual([
+			"take back",
+			"name",
+			"take back",
+		]);
 
 		room.state.underWay = false;
 		room.follower?.consider(true);
 
 		await until("the seat to quit", () => room.quits.length > 0);
-		expect(room.asked).toHaveLength(2);
+		expect(room.order).toEqual(["take back", "name", "take back", "name"]);
+	});
+
+	it("asks again to take back a naming its node didn't take back the first time", async () => {
+		const room = seat({
+			spreadMs: MINUTE,
+			backs: [
+				{ ok: true, held: "hold-7" },
+				{ ok: false, why: "its node hung up without an answer" },
+				{ ok: true, held: "hold-7" },
+			],
+		});
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+		room.state.underWay = true;
+		room.gate.hold = false;
+		room.answer();
+		await until("the take-back that fails", () => room.order.length === 3);
+
+		room.state.underWay = false;
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order).toEqual([
+			"take back",
+			"name",
+			"take back",
+			"take back",
+			"name",
+		]);
 	});
 
 	it("asks one thing at a time", async () => {
@@ -783,12 +912,43 @@ describe("a room's seat choosing its moment", () => {
 			"its log says it started, then that it stayed",
 		).toEqual([undefined, true]);
 		expect(room.asked, "not asked again at once").toHaveLength(1);
+		expect(room.order, "what it named is taken back").toEqual([
+			"take back",
+			"name",
+			"take back",
+		]);
 
 		room.state.quitHolds = true;
 		room.clock.at = 1_000 + MINUTE;
 
 		await until("the seat to quit again", () => room.quits.length > 1);
+		expect(room.order.slice(3)).toEqual(["name"]);
 		expect(room.follower?.leaving(), "it is on its way out").toBe(true);
+	});
+
+	it("takes a naming for standing until its node says it took it back", async () => {
+		const room = seat({ spreadMs: MINUTE, heldMs: 0 });
+		room.state.quitHolds = false;
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+		// The take-back after the quit that doesn't hold is left unanswered.
+		room.gate.back = true;
+		room.gate.hold = false;
+		room.answer();
+
+		await until("the seat to try its quit", () => room.quits.length > 0);
+		room.follower?.consider(true);
+		await until("it to ask again", () => room.order.length > 3);
+		await quietFor(LOOK_MS, 2);
+
+		expect(room.order, "nothing named over one that may still stand").toEqual([
+			"take back",
+			"name",
+			"take back",
+			"take back",
+		]);
+		expect(room.quits).toHaveLength(1);
 	});
 
 	it("looks no more once its session has stopped following", async () => {

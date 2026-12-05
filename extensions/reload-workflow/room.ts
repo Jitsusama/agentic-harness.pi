@@ -36,11 +36,13 @@ import {
 } from "../../lib/internal/reload/follow.ts";
 import {
 	type AgainAnswer,
+	againCommand,
 	askAgain,
 	fromBeforeAgain,
 	KEEPS_SESSIONS_ENV,
 	LAID_HARNESS,
 	laidElsewhere,
+	takeBackAgain,
 } from "../../lib/internal/reload/laid.ts";
 import type { Loaded } from "../../lib/internal/reload/loaded.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
@@ -111,6 +113,8 @@ export interface RoomOptions {
 		socket: string,
 		command: readonly string[],
 	) => Promise<AgainAnswer>;
+	/** Ask the node to take back what the seat's hold was named to start. */
+	readonly takeBack?: (socket: string) => Promise<AgainAnswer>;
 	/**
 	 * End this pi as parked, for its hold to start the command named;
 	 * `stayed` is called where the quit doesn't hold and it stays up.
@@ -143,6 +147,7 @@ export function followLaid(
 		now = Date.now,
 		args = process.argv.slice(2),
 		ask = askAgain,
+		takeBack = takeBackAgain,
 		quit = quitAsParked,
 		underWay = () => false,
 		prompting = () => false,
@@ -174,6 +179,10 @@ export function followLaid(
 	// The node can't be asked at all, or this pi is on its way out.
 	let done = false;
 	let leaving = false;
+	// Whether nothing this seat named stands at its node, by the node's
+	// own word: not known before the first ask, and not so from a naming
+	// the seat didn't leave by until the node has taken it back.
+	let clear = false;
 
 	const said = new Set<string>();
 	const sayWhy = (reason: string, data: Record<string, unknown>) => {
@@ -214,31 +223,48 @@ export function followLaid(
 				sayWhy(`another harness is laid, and ${unwritten}`, { laid });
 				return;
 			}
-			// The conversation is named by its id and the start keeps only its
-			// model flags, not every word this pi was started with: a room's
-			// launcher adds the harness, the session folder and the fence
-			// itself, takes a session by a bare id alone and refuses any option
-			// it doesn't name (9R6RA6's reading of pi-in-session, 5 December).
-			const answer = await ask(socket, restartCommand(session, args, "pi"));
-			if (!answer.ok) {
-				if (fromBeforeAgain(answer.why)) {
+			const refused = (why: string) => {
+				if (fromBeforeAgain(why)) {
 					done = true;
 					sayWhy(
-						"another harness is laid, and its node is from before a seat could ask to be started again",
+						"another harness is laid, and its node is from before a seat could ask to be started again and take that back",
 						{ laid },
 					);
 					return;
 				}
 				retryAt = now() + heldMs;
 				sayWhy(
-					`another harness is laid, and its node wouldn't start it again: ${answer.why}`,
+					`another harness is laid, and its node wouldn't start it again: ${why}`,
 					{ laid },
 				);
+			};
+			// A naming can only be asked for where it can be taken back, so
+			// the take-back is asked first: it tells a node that knows none,
+			// and clears what an earlier ask of this seat's left standing.
+			if (!clear) {
+				const back = await takeBack(socket);
+				if (!back.ok) return refused(back.why);
+				clear = true;
+				if (held(settled) !== undefined) return;
+			}
+			// The conversation is named by its id and the start keeps only its
+			// model flags, not every word this pi was started with: a room's
+			// launcher adds the harness, the session folder and the fence
+			// itself, takes a session by a bare id alone and refuses any option
+			// it doesn't name (9R6RA6's reading of pi-in-session, 5 December).
+			const command = againCommand(
+				session,
+				restartCommand(session, args, "pi").slice(3),
+			);
+			const answer = await ask(socket, command);
+			if (!answer.ok) return refused(answer.why);
+			clear = false;
+			// What began while the node was asked goes on: the naming is taken
+			// back, and the next look or the run's end asks again.
+			if (held(settled) !== undefined) {
+				clear = (await takeBack(socket)).ok;
 				return;
 			}
-			// What began while the node was asked goes on, and the next look
-			// or its end asks again, naming the same command.
-			if (held(settled) !== undefined) return;
 			done = true;
 			pi.appendEntry(RESTARTING_ENTRY, {
 				laid,
@@ -260,6 +286,9 @@ export function followLaid(
 				leaving = false;
 				restart.restarting = false;
 				retryAt = now() + heldMs;
+				void takeBack(socket).then((back) => {
+					clear = back.ok;
+				});
 				try {
 					pi.appendEntry(RESTARTING_ENTRY, {
 						laid,

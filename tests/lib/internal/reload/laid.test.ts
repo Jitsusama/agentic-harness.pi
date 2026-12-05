@@ -14,9 +14,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	againCommand,
 	askAgain,
 	fromBeforeAgain,
 	laidElsewhere,
+	takeBackAgain,
 } from "../../../../lib/internal/reload/laid.ts";
 import { until } from "../../../support/until.ts";
 import { dir, node, useStandInNode } from "../../../support/worker-node.ts";
@@ -280,6 +282,57 @@ describe("asking a node to start a seat's hold again", () => {
 		});
 	});
 
+	it("asks a node to take back what the seat's hold was named, on a connection of its own", async () => {
+		const heard = await node(() => ['{"Ok":{"Unnamed":{"held":"hold-7"}}}']);
+
+		const answer = await takeBackAgain(socket());
+
+		expect(answer).toEqual({ ok: true, held: "hold-7" });
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ UnnameOwn: {} }],
+		]);
+	});
+
+	it("reads a naming's answer as no answer to a take-back, and the other way", async () => {
+		await node((asked) => [
+			"UnnameOwn" in asked
+				? '{"Ok":{"Named":{"held":"hold-7"}}}'
+				: '{"Ok":{"Unnamed":{"held":"hold-7"}}}',
+		]);
+
+		expect(await takeBackAgain(socket())).toEqual({
+			ok: false,
+			why: "its node answered what doesn't read",
+		});
+		expect(await askAgain(socket(), command)).toEqual({
+			ok: false,
+			why: "its node answered what doesn't read",
+		});
+	});
+
+	it("says a take-back's refusal in its node's words", async () => {
+		await node(() => ['{"Err":"not an ask of the worker socket: unknown"}']);
+
+		const answer = await takeBackAgain(socket());
+
+		expect(answer).toEqual({
+			ok: false,
+			why: "not an ask of the worker socket: unknown",
+		});
+	});
+
+	it("gives up on a take-back its node never answers", async () => {
+		await node(() => []);
+
+		// any time: long enough for the ask to arrive, short for the test.
+		const answer = await takeBackAgain(socket(), 150);
+
+		expect(answer).toEqual({
+			ok: false,
+			why: "its node didn't answer in 0 s",
+		});
+	});
+
 	it("tells a node from before the ask by its refusal", () => {
 		expect(
 			fromBeforeAgain('not an ask of the worker socket: {"AgainOwn":{}}'),
@@ -289,5 +342,79 @@ describe("asking a node to start a seat's hold again", () => {
 			fromBeforeAgain("the asker runs in no hold"),
 			"a refusal that may pass",
 		).toBe(false);
+	});
+});
+
+describe("the command a seat names to be started again with", () => {
+	it("is pi, the session's id and nothing else where no model flag was said", () => {
+		expect(againCommand("the-session", [])).toEqual([
+			"pi",
+			"--session",
+			"the-session",
+		]);
+	});
+
+	it("names each model flag once, a word and its value apart, the last said winning", () => {
+		expect(
+			againCommand("the-session", [
+				"--model",
+				"a/first",
+				"--thinking=low",
+				"--model=a/second",
+				"--provider",
+				"p",
+				"--thinking",
+				"high",
+				"--models",
+				"a/*,b/*",
+			]),
+		).toEqual([
+			"pi",
+			"--session",
+			"the-session",
+			"--model",
+			"a/second",
+			"--thinking",
+			"high",
+			"--provider",
+			"p",
+			"--models",
+			"a/*,b/*",
+		]);
+	});
+
+	it("takes the word after a flag as its value, whatever it reads as", () => {
+		expect(
+			againCommand("the-session", [
+				"--model",
+				"--provider",
+				"--thinking",
+				"high",
+			]),
+		).toEqual([
+			"pi",
+			"--session",
+			"the-session",
+			"--model",
+			"--provider",
+			"--thinking",
+			"high",
+		]);
+	});
+
+	it("keeps a value that holds an equals sign whole", () => {
+		expect(againCommand("the-session", ["--model=a/b=c"])).toEqual([
+			"pi",
+			"--session",
+			"the-session",
+			"--model",
+			"a/b=c",
+		]);
+	});
+
+	it("names no flag its node's screen doesn't take, nor one said with no value", () => {
+		expect(
+			againCommand("the-session", ["-e", "/a/path", "--name", "x", "--model"]),
+		).toEqual(["pi", "--session", "the-session"]);
 	});
 });
