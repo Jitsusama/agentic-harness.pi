@@ -5,6 +5,7 @@
 
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -146,6 +147,65 @@ describe("the sitting a typed line belongs to", () => {
 		expect(existsSync(join(dir, "notes.txt")), "no record of ours").toBe(true);
 	});
 
+	// A time this code didn't write may make no sense, from a clock set
+	// back or another hand, and one that doesn't proves nothing.
+	it("counts no record whose times make no sense", () => {
+		const record = (name: string, first: unknown, last: unknown) =>
+			writeFileSync(
+				join(dir, `${name}.json`),
+				JSON.stringify({ said: SAID, first, last }),
+			);
+		const before = later(-30 * MINUTE).toISOString();
+		record("no-first", "no time", AT.toISOString());
+		record("no-last", before, 3);
+		writeFileSync(
+			join(dir, "no-said.json"),
+			JSON.stringify({ said: 3, first: before, last: AT.toISOString() }),
+		);
+		record("ahead", before, later(ONE_SITTING_MS + 1).toISOString());
+		record("backwards", AT.toISOString(), before);
+		record(
+			"parting",
+			new Date(Date.parse(SAID) + PARTING_MS - 1).toISOString(),
+			AT.toISOString(),
+		);
+
+		expect(noteTyped("a", SAID, AT, dir)).toEqual({
+			began: AT.toISOString(),
+			sessions: 1,
+		});
+
+		record("sound", before, later(ONE_SITTING_MS).toISOString());
+		expect(
+			noteTyped("a", SAID, AT, dir),
+			"one an hour ahead at most, as another session's clock may read",
+		).toEqual({ began: before, sessions: 2 });
+	});
+
+	it("takes a line for none when the leave's time can't be read", () => {
+		expect(noteTyped("a", "no time", AT, dir)).toBeUndefined();
+		expect(existsSync(join(dir, "a.json")), "no record").toBe(false);
+	});
+
+	it("clears what a writer that died left staged a day ago", () => {
+		const writing = join(dir, ".writing");
+		mkdirSync(writing);
+		const staged = (name: string, ago: number) => {
+			writeFileSync(join(writing, name), "{}");
+			const then = (AT.getTime() - ago) / 1000;
+			utimesSync(join(writing, name), then, then);
+		};
+		staged("old", 24 * 60 * MINUTE + 1000);
+		staged("recent", 24 * 60 * MINUTE - 1000);
+
+		noteTyped("a", SAID, AT, dir);
+
+		expect(existsSync(join(writing, "old")), "the day-old one").toBe(false);
+		expect(existsSync(join(writing, "recent")), "one under a day old").toBe(
+			true,
+		);
+	});
+
 	it("names its file by the session's id alone, whatever the id holds", () => {
 		noteTyped("../../elsewhere", SAID, AT, dir);
 
@@ -196,10 +256,26 @@ describe("what a sitting proves", () => {
 
 describe("the desktop's mark", () => {
 	it("is in the login's runtime folder, and nowhere on a machine with none", () => {
-		expect(deskMark({ XDG_RUNTIME_DIR: "/run/user/1000" })).toBe(
+		expect(deskMark({ XDG_RUNTIME_DIR: "/run/user/1000" }, null)).toBe(
 			"/run/user/1000/someone-at-the-machine",
 		);
-		expect(deskMark({})).toBeUndefined();
+		expect(deskMark({}, null)).toBeUndefined();
+	});
+
+	// A pi started over ssh or from cron may have no XDG_RUNTIME_DIR, and
+	// the desktop's mark is no less there: read as a machine that keeps
+	// none, two lines from bed would end the absence.
+	it("is in the login's folder as the machine makes it, whatever the process was told", () => {
+		expect(deskMark({}, "/run/user/1000")).toBe(
+			"/run/user/1000/someone-at-the-machine",
+		);
+		expect(deskMark({ XDG_RUNTIME_DIR: "" }, "/run/user/1000")).toBe(
+			"/run/user/1000/someone-at-the-machine",
+		);
+		expect(
+			deskMark({ XDG_RUNTIME_DIR: "/tmp/sandbox" }, "/run/user/1000"),
+			"what the process was told comes first",
+		).toBe("/tmp/sandbox/someone-at-the-machine");
 	});
 
 	it("says someone is at the desk while it stands, touched within ten minutes", () => {
@@ -216,5 +292,13 @@ describe("the desktop's mark", () => {
 		expect(deskAt(AT, mark), "the mark").toBe("someone");
 		touched(MARK_FRESH_MS + 1000);
 		expect(deskAt(AT, mark), "one its keeper left standing").toBe("nobody");
+		touched(-MARK_FRESH_MS + 1000);
+		expect(deskAt(AT, mark), "one touched as this line was typed").toBe(
+			"someone",
+		);
+		touched(-MARK_FRESH_MS - 1000);
+		expect(deskAt(AT, mark), "one dated ahead, from a clock set back").toBe(
+			"nobody",
+		);
 	});
 });

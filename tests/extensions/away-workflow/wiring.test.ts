@@ -2104,9 +2104,12 @@ describe("lines typed at the desk while the machine says away", () => {
 	it("take a word typed within ten minutes of leaving as a parting one", async () => {
 		const pi = activate();
 		await pi.fire("session_start");
+		// The clock stands still from before the leave, so the margin below
+		// is the whole of what passes.
+		later(0);
 		await pi.goAway();
 		atTheDesk();
-		later(PARTING_MS - 1_000);
+		later(PARTING_MS - 1);
 		atTheDesk();
 		await type(pi, "one more thing before I go");
 		expect(isAway(), "which still ends it here").toBe(false);
@@ -2168,6 +2171,77 @@ describe("lines typed at the desk while the machine says away", () => {
 
 		expect(readMachineWord()?.away, "every other one stays away").toBeDefined();
 		expect(isAway(), "this one is back").toBe(false);
+		// A desktop whose mark nothing keeps would otherwise leave him
+		// typing all day with no word of why the absence stands.
+		expect(pi.notices.at(-1)).toBe(
+			"Away mode ended in this session: you typed here, and nothing marks you at the desk. The others stay away until /away off.",
+		);
+	});
+
+	// Someone who answered from bed, got up for one answer and went back
+	// has typed one line at the desk, whatever the first line's age.
+	it("count no line typed with nobody at the desk towards a sitting", async () => {
+		const pi = await left();
+		await type(pi, "an answer from bed");
+
+		later(AT_DESK_FOR_MS);
+		atTheDesk();
+		await type(pi, "one answer at the desk");
+		expect(
+			readMachineWord()?.away,
+			"one line at the desk is one answer",
+		).toBeDefined();
+
+		later(AT_DESK_FOR_MS - 1);
+		atTheDesk();
+		await type(pi, "and one more");
+		expect(readMachineWord()?.away, "not yet ten minutes").toBeDefined();
+
+		later(1);
+		atTheDesk();
+		await type(pi, "morning");
+		expect(readMachineWord()?.away, "ten minutes at the desk").toBeUndefined();
+	});
+
+	// A full disk, or a state folder nothing can write to: the line still
+	// ends the absence where it was typed, and says why no further.
+	it("end it here alone where the line can't be written down", async () => {
+		const pi = await left();
+		atTheDesk();
+		writeFileSync(typedDir(), "a file where the folder would be");
+
+		await type(pi, "one answer");
+
+		expect(isAway(), "this one is back").toBe(false);
+		expect(readMachineWord()?.away, "every other one stays away").toBeDefined();
+		expect(pi.notices.at(-1)).toBe(
+			"Away mode ended in this session: you typed here, which couldn't be written down. The others stay away until /away off.",
+		);
+	});
+
+	it("ask a machine with no place for a mark for lines in two sessions", async () => {
+		const pi = await left();
+		const other = activate({ sessionId: "other" });
+		await other.fire("session_start");
+		vi.stubEnv("XDG_RUNTIME_DIR", "");
+		const getuid = process.getuid;
+		Reflect.deleteProperty(process, "getuid");
+		try {
+			await type(pi, "one answer");
+			later(AT_DESK_FOR_MS);
+			await type(pi, "and another");
+			expect(
+				readMachineWord()?.away,
+				"one session's lines may be a relay's",
+			).toBeDefined();
+
+			await type(other, "morning");
+			expect(readMachineWord()?.by).toContain(
+				"typed in two sessions over ten minutes",
+			);
+		} finally {
+			if (getuid) process.getuid = getuid;
+		}
 	});
 
 	// A leave said through a session still away keeps the start it holds

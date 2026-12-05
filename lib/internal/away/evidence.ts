@@ -20,15 +20,24 @@
  *
  * The desk is known by the mark the desktop touches as a key or touch
  * comes and removes two minutes after the last
- * (`$XDG_RUNTIME_DIR/someone-at-the-machine`, core.nix's
- * swayidle-away). The line that ends the absence must find it touched
- * within ten minutes, so a line typed from elsewhere proves nothing,
- * nor one beside a mark whose keeper stopped and left it standing. A
- * machine with a place for the mark that nothing keeps so ends an
- * absence only on the person's word. One with no place for it, a Mac
- * among them, asks instead that the sitting has lines in two sessions.
- * One line, at night or not, still ends the absence where it was typed
- * and nowhere else.
+ * (`someone-at-the-machine` in the login's runtime folder, core.nix's
+ * swayidle-away). Only a line that finds it touched within ten minutes
+ * is part of a sitting, the line that ends the absence among them, so
+ * a line typed from elsewhere proves nothing, nor one beside a mark
+ * whose keeper stopped and left it standing: someone who answered from
+ * bed and then got up for one answer has typed one line at the desk.
+ * The folder is the one the machine makes for the login, whatever the
+ * process was told, since a pi started over ssh or from cron may be
+ * told of none. A machine with a place for the mark that nothing keeps
+ * so ends an absence only on the person's word. One with no place for
+ * it, a Mac among them, asks instead that the sitting has lines in two
+ * sessions. One line, at night or not, still ends the absence where it
+ * was typed and nowhere else.
+ *
+ * A time read from a file may be one no session wrote, or one from
+ * before the clock was set back. One that can't be read, or lies
+ * further ahead of the clock than its rule reaches behind it, proves
+ * nothing.
  *
  * An absence is told by when its word was last said, not by the start
  * the word names: a leave said through a session still away keeps that
@@ -40,9 +49,10 @@
 
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { loginRuntimeFolder } from "../fence/compile-cache-place.ts";
 import { stateDir } from "../paths.ts";
 import { isRecord } from "../record.ts";
-import { writeWhole } from "../write-whole.ts";
+import { clearWriting, writeWhole } from "../write-whole.ts";
 
 /** How long a sitting's lines must span to end the absence. */
 export const AT_DESK_FOR_MS = 10 * 60_000;
@@ -116,7 +126,8 @@ function typedIn(file: string): Typed | undefined {
  * absence whose word was last said at `said`, and say what sitting it
  * belongs to. A parting word is not written down and belongs to none.
  * Records of another absence or an earlier sitting count for nothing,
- * and one nothing wrote to in a day is removed.
+ * nor does one whose times make no sense, and one nothing wrote to in
+ * a day is removed.
  */
 export function noteTyped(
 	session: string,
@@ -124,16 +135,21 @@ export function noteTyped(
 	at: Date,
 	dir = typedDir(),
 ): Sitting | undefined {
-	if (at.getTime() - Date.parse(said) < PARTING_MS) return undefined;
+	const parted = Date.parse(said) + PARTING_MS;
+	// A leave whose time can't be read has no parting word to tell.
+	if (Number.isNaN(parted) || at.getTime() < parted) return undefined;
 	const sitsOn = (typed: Typed | undefined): typed is Typed =>
 		typed?.said === said &&
-		at.getTime() - Date.parse(typed.last) <= ONE_SITTING_MS;
+		Math.abs(at.getTime() - Date.parse(typed.last)) <= ONE_SITTING_MS &&
+		Date.parse(typed.first) <= Date.parse(typed.last) &&
+		Date.parse(typed.first) >= parted;
 	const mine = fileOf(dir, session);
 	const before = typedIn(mine);
 	const now = at.toISOString();
 	const first = sitsOn(before) ? before.first : now;
 	const own: Typed = { said, first, last: now };
 	writeWhole(mine, `${JSON.stringify(own)}\n`);
+	clearWriting(dir, at.getTime() - KEPT_FOR_MS);
 	let began = first;
 	let sessions = 1;
 	for (const name of readdirSync(dir)) {
@@ -154,25 +170,32 @@ export function noteTyped(
 	return { began, sessions };
 }
 
-/** Where the desktop keeps its mark that someone is at it, where it has one. */
+/**
+ * Where the desktop keeps its mark that someone is at it, where it has
+ * one: in the runtime folder the process was told of, or else the one
+ * the machine makes for its `login`, null where it makes none.
+ */
 export function deskMark(
 	env: NodeJS.ProcessEnv = process.env,
+	login: string | null = loginRuntimeFolder() ?? null,
 ): string | undefined {
-	return env.XDG_RUNTIME_DIR
-		? join(env.XDG_RUNTIME_DIR, "someone-at-the-machine")
-		: undefined;
+	const folder = env.XDG_RUNTIME_DIR || login;
+	return folder ? join(folder, "someone-at-the-machine") : undefined;
 }
 
 /**
  * What the desktop's `mark` says at `at`. It is touched as a key or touch
  * comes after a second without one, so a mark older than
- * `MARK_FRESH_MS` is one its keeper left behind.
+ * `MARK_FRESH_MS` is one its keeper left behind, and one dated further
+ * ahead is from before the clock was set back.
  */
 export function deskAt(at: Date, mark: string | undefined): Desk {
 	if (mark === undefined) return "unmarked";
 	try {
 		const touched = statSync(mark).mtimeMs;
-		return at.getTime() - touched <= MARK_FRESH_MS ? "someone" : "nobody";
+		return Math.abs(at.getTime() - touched) <= MARK_FRESH_MS
+			? "someone"
+			: "nobody";
 	} catch {
 		// No mark: no key or touch came in the desktop's two minutes.
 		return "nobody";
