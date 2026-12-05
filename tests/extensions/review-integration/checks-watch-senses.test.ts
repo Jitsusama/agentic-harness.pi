@@ -59,6 +59,7 @@ it("asks for word of the change by its provider's unit", async () => {
 			asked.push(said);
 			return () => {};
 		},
+		reads: () => false,
 	}));
 
 	await toolNamed(stub, "review_see").execute(

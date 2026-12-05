@@ -373,6 +373,19 @@ and can answer a question or a gate left open on screen.
   reloads it lowers what it said and each watch looks on its own
   clock again, and a watch's sense a killed process left standing is
   lowered as the session next starts.
+  The tool works on the senses the conversation said alone. A
+  watch's sense is told by its watch's own job, so the tool neither
+  lists it nor drops it, a record of it ends no wait, and `read`
+  says only how many such senses stand beside the conversation's. A
+  line a watch holds becomes the conversation's own when it says it
+  with `want`, under the id it has, and then stands after the watch
+  ends; the answer says how its record stands, since a wait under
+  way has asked past it. A sense the conversation drops while a
+  watch still goes by it, one it took or one the watch joined, is
+  given back to that watch rather than lowered, so the watch hears
+  on. An answer holding only watches' records spends none of a
+  wait's asks, and a want refused at the cell's cap says how many
+  senses are watches', which the tool doesn't drop.
   Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
