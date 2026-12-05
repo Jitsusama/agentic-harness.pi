@@ -4,8 +4,16 @@ import { changesRecords } from "../../../../lib/internal/pineapple/records.ts";
 const HOME = "/home/joel";
 const RECORDS = "/home/joel/.local/state/pineapple";
 
+/** Where a room's launcher has pi read the stops from. */
+const NAMED = "/var/lib/pine/halts";
+
 const said = (tool: string, input: unknown, cwd = "/work/shop") =>
-	changesRecords(tool, input, cwd, RECORDS, HOME) === undefined
+	changesRecords(tool, input, cwd, [RECORDS], HOME) === undefined
+		? "goes"
+		: "refused";
+
+const saidWithNamed = (tool: string, input: unknown, cwd = "/work/shop") =>
+	changesRecords(tool, input, cwd, [RECORDS, NAMED], HOME) === undefined
 		? "goes"
 		: "refused";
 
@@ -46,6 +54,59 @@ describe("changesRecords", () => {
 		expect(bash(`find ${RECORDS} -name '*.json'`)).toBe("goes");
 		expect(bash("pineapple-slack heard")).toBe("goes");
 		expect(bash("pineapple stops")).toBe("goes");
+	});
+
+	// The folder is spelled like nothing the guard knows by itself, so
+	// only its being named among the records holds these.
+	describe("with the stops in a folder pi was told", () => {
+		it("refuses an edit or a write there, and still under the state folder", () => {
+			expect(saidWithNamed("write", { path: `${NAMED}/a.json` })).toBe(
+				"refused",
+			);
+			expect(saidWithNamed("edit", { path: "a.json" }, NAMED)).toBe("refused");
+			expect(saidWithNamed("write", { path: `${RECORDS}/stops/a.json` })).toBe(
+				"refused",
+			);
+			expect(said("write", { path: `${NAMED}/a.json` })).toBe("goes");
+		});
+
+		it("refuses a command that changes what is there", () => {
+			expect(saidWithNamed("bash", { command: `rm ${NAMED}/a.json` })).toBe(
+				"refused",
+			);
+			expect(
+				saidWithNamed("bash", { command: "rm a.json" }, NAMED),
+				"run inside the folder",
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", { command: `cd ${NAMED} && rm a.json` }),
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", { command: `echo '{}' > ${NAMED}/a.json` }),
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", {
+					command: `for f in ${NAMED}/*; do rm "$f"; done`,
+				}),
+				"a line the command model can't read",
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", {
+					command: "rm /var/lib/pine/old/../halts/a.json",
+				}),
+				"a path that spells the folder another way",
+			).toBe("refused");
+			expect(said("bash", { command: `rm ${NAMED}/a.json` })).toBe("goes");
+		});
+
+		it("lets reading there go on", () => {
+			expect(saidWithNamed("bash", { command: `ls -la ${NAMED}` })).toBe(
+				"goes",
+			);
+			expect(saidWithNamed("bash", { command: `cat ${NAMED}/a.json` })).toBe(
+				"goes",
+			);
+		});
 	});
 
 	it("leaves everything else alone", () => {

@@ -8,11 +8,23 @@
  * only reads those back. A reach this package doesn't know is read as
  * everything, since a stop that reaches too much costs a pause Joel
  * lifts, and one that reaches too little costs someone else's work.
+ *
+ * What starts pi may name the folder itself, in pi's own environment
+ * (`PINEAPPLE_STOPS_DIR`), which then wins over the one under the
+ * state folder. On a cloud room every seat shares one home, which each
+ * of them may write, so a seat could put an empty folder where the
+ * stops are looked for and every seat started after would read none;
+ * no seat can change the environment of the pi above it (HBZALA, 5
+ * December). A folder so named that can't be read is said as unread
+ * and never taken for one that holds no stops.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+
+/** The variable by which what starts pi names the stops' folder. */
+export const STOPS_FOLDER_VARIABLE = "PINEAPPLE_STOPS_DIR";
 
 /** What one stop reaches, as its record names it. */
 export type Reach =
@@ -43,15 +55,44 @@ export interface Stop {
 export interface Standing {
 	readonly stops: readonly Stop[];
 	readonly unreadable: readonly string[];
+	/**
+	 * The folder itself, where it was named to this pi and couldn't be
+	 * read: the stops are then unknown, not none.
+	 */
+	readonly unread?: string;
 }
 
-/** Where the reader keeps its stops, by the XDG state folder. */
-export function stopsFolder(
+/** Where the stops are read from, and whether pi was told the folder. */
+export interface StopsPlace {
+	readonly folder: string;
+	/** Named in pi's own environment, not found under the state folder. */
+	readonly named: boolean;
+}
+
+/**
+ * Where the safe word's records are kept under the XDG state folder:
+ * the reader's own, and what this package writes beside them.
+ */
+export function recordsFolder(
 	env: NodeJS.ProcessEnv = process.env,
 	home: string = homedir(),
 ): string {
 	const state = env.XDG_STATE_HOME?.trim() || join(home, ".local", "state");
-	return join(state, "pineapple", "stops");
+	return join(state, "pineapple");
+}
+
+/**
+ * Where the stops are: the folder pi's own environment names, or the
+ * one among the records under the state folder where it names none.
+ */
+export function stopsPlace(
+	env: NodeJS.ProcessEnv = process.env,
+	home: string = homedir(),
+): StopsPlace {
+	const named = env[STOPS_FOLDER_VARIABLE]?.trim();
+	return named
+		? { folder: resolve(named), named: true }
+		: { folder: join(recordsFolder(env, home), "stops"), named: false };
 }
 
 /** One reach from the text a record gives it, such as `pr:owner/name#12`. */
@@ -115,14 +156,19 @@ export function stopOf(record: unknown, id: string): Stop | undefined {
 	};
 }
 
-/** Every stop standing in `folder`; none when the reader has made none. */
-export function standingStops(folder: string = stopsFolder()): Standing {
+/**
+ * Every stop standing in `folder`; none when the reader has made none.
+ * A folder `named` to pi is there whether or not anything was ever
+ * stopped, so one that can't be read is said as unread.
+ */
+export function standingStops(folder: string, named = false): Standing {
 	let names: string[];
 	try {
 		names = readdirSync(folder).filter((name) => name.endsWith(".json"));
 	} catch {
-		// No folder: the reader has never stopped anything.
-		return { stops: [], unreadable: [] };
+		// No folder under the state folder: the reader has never stopped
+		// anything.
+		return { stops: [], unreadable: [], ...(named ? { unread: folder } : {}) };
 	}
 	const stops: Stop[] = [];
 	const unreadable: string[] = [];
@@ -138,6 +184,54 @@ export function standingStops(folder: string = stopsFolder()): Standing {
 		}
 	}
 	return { stops, unreadable };
+}
+
+/**
+ * The folders no agent changes: the records under the state folder,
+ * and the stops' own where pi was told one, which is no part of them.
+ */
+export function guardedFolders(place: StopsPlace, records: string): string[] {
+	return place.named ? [records, place.folder] : [records];
+}
+
+/**
+ * A reading of the stops in `place` that keeps the last stops it
+ * could read while a named folder can't be read, so a stop standing
+ * doesn't lapse because its folder went away for a moment. Where it
+ * never read any, there are none to keep, and `unread` says so.
+ */
+export function stopsReader(
+	place: StopsPlace = stopsPlace(),
+	read: (folder: string, named: boolean) => Standing = standingStops,
+): () => Standing {
+	let last: readonly Stop[] = [];
+	return () => {
+		const now = read(place.folder, place.named);
+		if (now.unread !== undefined) return { ...now, stops: last };
+		last = now.stops;
+		return now;
+	};
+}
+
+/**
+ * What to do with each reading of the stops so a folder that can't be
+ * read is said: `say` is told the folder once each time it stops
+ * being readable, and nothing while it stays so or reads.
+ */
+export function unreadSaid(
+	say: (folder: string) => void,
+): (standing: Standing) => void {
+	let said: string | undefined;
+	return ({ unread }) => {
+		if (unread === said) return;
+		said = unread;
+		if (unread !== undefined) say(unread);
+	};
+}
+
+/** What a session is told of a named stops folder it can't read. */
+export function unreadWords(folder: string): string {
+	return `Joel's safe-word stops can't be read: this pi was started to read them from ${folder}, which can't be listed. A stop made since it last could be is not known here; the stops last read stand until it reads again.`;
 }
 
 /** How a reach reads to a person, as the record wrote it. */

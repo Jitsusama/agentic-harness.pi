@@ -125,6 +125,24 @@ refused, and so is any `pineapple resume`. Reading goes on: `cat`,
 `ls`, `jq`, `find` without `-delete` or `-exec`, `pineapple stops`
 and `pineapple-slack heard`.
 
+## A Folder Pi Is Told
+
+What starts pi may name the stops' folder in pi's own environment, as
+`PINEAPPLE_STOPS_DIR`. It then wins over the one under the state
+folder, and no agent changes it either. A cloud room's seats share one
+home that each may write, so a seat could put an empty folder where
+the stops are looked for; none can change the environment of the pi
+above it. With the variable unset the stops are read where they
+always were.
+
+A folder so named is there whether or not anything was ever stopped,
+so one that can't be listed is not taken for one that holds no stops.
+The stops last read stand until it lists again, and the session says
+once, in its log and on its screen, that it can't read them. A
+session that never read it has none to keep: it says so and its work
+goes on, since the safe word stops work only on Joel's word. What
+this package writes of a shadow stop stays under the state folder.
+
 ## Shadow
 
 A stop the reader marks shadow refuses, parks and holds nothing. What

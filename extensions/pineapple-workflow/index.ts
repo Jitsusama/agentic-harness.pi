@@ -23,10 +23,14 @@
  * would-park.jsonl and would-hold.jsonl, for Joel to read before any
  * stop is enforced. With no stop standing, a call costs one look at an
  * empty folder, and the clock one more each tick.
+ *
+ * The stops are read from the folder what started pi named, where it
+ * named one, and a session says once, in its log and on its screen,
+ * when that folder can't be read (see stops.ts).
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type {
 	ExtensionAPI,
 	ExtensionContext,
@@ -42,9 +46,15 @@ import { askedHead, keptHeads } from "../../lib/internal/pineapple/heads.ts";
 import { asksRepos, type Parked } from "../../lib/internal/pineapple/park.ts";
 import {
 	describeReach,
+	guardedFolders,
+	recordsFolder,
+	type Standing,
 	type Stop,
-	standingStops,
-	stopsFolder,
+	type StopsPlace,
+	stopsPlace,
+	stopsReader,
+	unreadSaid,
+	unreadWords,
 } from "../../lib/internal/pineapple/stops.ts";
 import {
 	type GitFacts,
@@ -76,12 +86,21 @@ const LOOKUPS = spawnExec({ timeoutMs: 10_000 });
  */
 const CLOCK_MS = 10_000;
 
+/** The session's own note that its stops' folder couldn't be read. */
+const UNREAD_ENTRY = "pineapple-stops-unread";
+
 export default function pineappleWorkflow(pi: ExtensionAPI) {
 	declareGuards(GUARDS.pineapple);
 	const heads = keptHeads(askedHead(quietly));
 	let ctx: ExtensionContext | undefined;
-	const folder = stopsFolder();
-	const stops = (): Stop[] => [...standingStops(folder).stops];
+	const place = stopsPlace();
+	const records = recordsFolder();
+	const standing = stopsReader(place);
+	const stops = (): Stop[] => [...standing().stops];
+	const unread = unreadSaid((folder) => {
+		pi.appendEntry(UNREAD_ENTRY, { folder });
+		if (ctx?.hasUI) ctx.ui.notify(unreadWords(folder), "warning");
+	});
 	const quests = questsDir();
 	const whereabouts = createWhereabouts(treeRecordDir());
 	const parking = createParking({
@@ -123,21 +142,22 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 			if (ctx?.hasUI) ctx.ui.notify(text, "warning");
 		},
 		wouldPark: (parked) =>
-			logBeside(folder, "would-park.jsonl", parkLine(parked, ctx)),
+			logAmong(records, "would-park.jsonl", parkLine(parked, ctx)),
 		parked: (parked) =>
-			logBeside(folder, "parked.jsonl", parkLine(parked, ctx)),
+			logAmong(records, "parked.jsonl", parkLine(parked, ctx)),
 	});
 	const mesh = stateDir("mesh-workflow");
 	const transport = folderTransport(join(mesh, "messages"));
 	function tick(): void {
 		void (async () => {
 			try {
+				unread(standing());
 				await parking.tick();
 				await tendHolds({
 					stops,
 					notes: join(mesh, "pineapple"),
 					send: (draft) => transport.send(draft),
-					shadowLog: join(dirname(folder), "would-hold.jsonl"),
+					shadowLog: join(records, "would-hold.jsonl"),
 					realm: sessionRealmName(),
 					chainOf: (quest) => questChain(quest, quests),
 					pid: senderIdentity().pid,
@@ -180,7 +200,7 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 		const session = ctx.sessionManager.getSessionId();
 		const verdict = await judge(
 			{ tool: event.toolName, input: event.input, cwd: ctx.cwd, session },
-			judging(session, heads),
+			judging(session, heads, standing, place, records),
 		);
 		return refusalUnder(
 			GUARDS.pineapple.name,
@@ -191,10 +211,15 @@ export default function pineappleWorkflow(pi: ExtensionAPI) {
 	});
 }
 
-function judging(session: string, heads: HeadOf): Judging {
-	const folder = stopsFolder();
+function judging(
+	session: string,
+	heads: HeadOf,
+	standing: () => Standing,
+	place: StopsPlace,
+	records: string,
+): Judging {
 	return {
-		standing: () => standingStops(folder),
+		standing,
 		git: gitFacts,
 		headOf: heads,
 		here: () => ({
@@ -206,8 +231,8 @@ function judging(session: string, heads: HeadOf): Judging {
 			),
 		}),
 		trees: cutTreeDir(),
-		shadowLog: join(dirname(folder), "would-refuse.jsonl"),
-		records: dirname(folder),
+		shadowLog: join(records, "would-refuse.jsonl"),
+		records: guardedFolders(place, records),
 		now: () => new Date(),
 	};
 }
@@ -226,14 +251,14 @@ function parkLine(
 	};
 }
 
-function logBeside(
-	stops: string,
+function logAmong(
+	records: string,
 	name: string,
 	line: Record<string, unknown>,
 ): void {
 	try {
-		mkdirSync(dirname(stops), { recursive: true });
-		writeFileSync(join(dirname(stops), name), `${JSON.stringify(line)}\n`, {
+		mkdirSync(records, { recursive: true });
+		writeFileSync(join(records, name), `${JSON.stringify(line)}\n`, {
 			flag: "a",
 		});
 	} catch {
