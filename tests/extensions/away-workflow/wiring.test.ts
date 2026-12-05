@@ -25,6 +25,7 @@ import {
 	keptWantsDir,
 	readKept,
 } from "../../../extensions/away-workflow/kept-wants.ts";
+import { automatedText } from "../../../lib/internal/automated.ts";
 import {
 	AT_DESK_FOR_MS,
 	deskMark,
@@ -2009,6 +2010,36 @@ describe("a line at the desk while the machine says away", () => {
 	};
 	const type = (pi: ReturnType<typeof activate>, text: string) =>
 		pi.fire("input", { text, source: "interactive" });
+
+	// A prompt given on pi's command line, and a sprout's or a spawn's
+	// brief, come as typed input too, and nobody at the machine typed them.
+	it("takes no line pi was handed as it started, nor an automated one, as typed", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+		await pi.goAway();
+		atTheDesk();
+		const argv = process.argv;
+		process.argv = [argv[0] ?? "node", "pi", "--", "Carry on"];
+		const uptime = vi.spyOn(process, "uptime").mockReturnValue(5);
+		delete (globalThis as Record<symbol, unknown>)[
+			Symbol.for("agentic-harness.pi/first-prompt")
+		];
+		try {
+			await type(pi, "Carry on");
+		} finally {
+			process.argv = argv;
+			uptime.mockRestore();
+		}
+		await type(pi, automatedText("a peer's brief", "do the thing"));
+
+		later(AT_DESK_FOR_MS + 1_000);
+		await type(pi, "morning");
+
+		expect(
+			readMachineWord()?.away,
+			"the first line anyone typed, so one line and no proof",
+		).toBeDefined();
+	});
 
 	it("ends the absence on every session ten minutes after the first line", async () => {
 		const pi = activate();

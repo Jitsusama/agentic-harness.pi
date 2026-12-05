@@ -39,6 +39,8 @@ import {
 	isAway,
 	snapshot,
 } from "../../lib/internal/away/state.ts";
+import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
+import { firstPromptPending } from "../../lib/internal/session/first-prompt.ts";
 import type { ReturnHow } from "./messages.ts";
 
 /** End this conversation's absence, saying how the person came back. */
@@ -56,9 +58,10 @@ export interface MachineVoice {
 	/**
 	 * A line was typed into this conversation: where the lines typed
 	 * since the person left prove them back, the absence ends on every
-	 * session, and otherwise in this one alone.
+	 * session, and otherwise in this one alone. `text` is the line: one
+	 * nobody at the machine typed is no proof.
 	 */
-	readonly typedHere: (ctx: ExtensionContext) => void;
+	readonly typedHere: (ctx: ExtensionContext, text: string) => void;
 	/**
 	 * The person said they are back: end the absence on every session.
 	 * False when this session couldn't tell the others: it has no window,
@@ -132,9 +135,15 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 	};
 
 	/** What the lines typed since the person left prove, this one among them. */
-	const proven = (ctx: ExtensionContext): string | undefined => {
+	const proven = (ctx: ExtensionContext, text: string): string | undefined => {
 		// The void is how they talk to the machine from away.
 		if (isTheVoid(ctx.cwd)) return undefined;
+		// A prompt handed in on pi's command line, a sprout's or a spawn's
+		// brief and a subagent's task come as typed input too, and nobody
+		// at this machine typed them: counted, one real line from bed
+		// would then end the absence everywhere.
+		if (!ctx.hasUI && !hosted()) return undefined;
+		if (firstPromptPending() || !isPersonsOwnText(text)) return undefined;
 		const since = readMachineWord()?.away?.since;
 		if (since === undefined) return undefined;
 		const now = new Date();
@@ -146,10 +155,10 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		}
 	};
 
-	const typedHere = (ctx: ExtensionContext) => {
+	const typedHere = (ctx: ExtensionContext, text: string) => {
 		// A room's brief is typed as the person's line (see backHere).
 		if (onRoom()) return;
-		const why = proven(ctx);
+		const why = proven(ctx, text);
 		if (why === undefined) {
 			if (isAway()) backHere(ctx, "typed here");
 			return;

@@ -695,7 +695,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (pendingJobWait?.withdraw()) Object.assign(jobWait, freshJobWait());
 		pendingJobWait = undefined;
 		sawTyping();
-		typedHere(ctx);
+		typedHere(ctx, event.text);
 		if (readsLikeDeparture(event.text)) {
 			sayWithTurn(ctx, HINT_MESSAGE, DEPARTURE_HINT);
 		}
