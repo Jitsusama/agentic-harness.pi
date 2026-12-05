@@ -32,10 +32,10 @@ left Landed naming the change before.
   the latest again. A session that never set it shows nothing.
 - Each change, and each start, also says the strip whole over pi's
   bus (`lib/internal/session/strip.ts`), and the mesh keeps it in the
-  session's presence. So the launcher, cadence and the map read every
-  window's three lines and their age without opening one: Joel had
-  asked "where are we at" of three windows 28 to 34 times each in the
-  fortnight to 5 December.
+  session's presence. So whoever reads presences can read every
+  window's three lines and their age without opening one, though
+  nothing reads them yet: Joel had asked "where are we at" of three
+  windows 28 to 34 times each in the fortnight to 5 December.
 - It sits in the dock (`lib/ui/dock.ts`), which shares the rows above
   the input with a fleet's or a round's progress, and takes no keys.
 - A line the person says after a stretch nobody attended has a note

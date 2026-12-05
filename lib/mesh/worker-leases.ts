@@ -152,15 +152,22 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 	let askedAt = 0;
 	let again: ReturnType<typeof setTimeout> | undefined;
 	// The list the node last refused, how often it was said again, the
-	// soonest it may be, and the wait until the presence is said for it.
+	// wait until the presence is said for it, and whether that wait has
+	// ended. Its end is the timer's own word, never a time read off the
+	// clock beside it: a timer set late in a busy turn of the loop fires
+	// a millisecond before the clock reaches what it was set for, and a
+	// presence the node then takes within that millisecond would be read
+	// as too early, with no timer left to say it again, so the list would
+	// never be said and its refusal never told.
 	let refused: string | undefined;
 	let saidAgain = 0;
-	let due = 0;
+	let waited = false;
 	let retry: ReturnType<typeof setTimeout> | undefined;
 
 	const dropRetry = () => {
 		clearTimeout(retry);
 		retry = undefined;
+		waited = false;
 	};
 
 	const forgetRefusal = () => {
@@ -172,9 +179,9 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 	/** Has the presence said again, for the refused list to follow it. */
 	const presentLater = () => {
 		const ms = firstAgain * 2 ** saidAgain;
-		due = Date.now() + ms;
 		retry = setTimeout(() => {
 			retry = undefined;
+			waited = true;
 			options.present();
 		}, ms);
 		retry.unref?.();
@@ -212,7 +219,7 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			// Only the list the node last answered for by refusing it: one
 			// already said again, or changed and answered since, is not.
 			if (refused === undefined || refused !== settled) return;
-			if (saidAgain >= SAID_AGAIN_MOST || Date.now() < due) return;
+			if (saidAgain >= SAID_AGAIN_MOST || !waited) return;
 			saidAgain++;
 			settled = undefined;
 			say();

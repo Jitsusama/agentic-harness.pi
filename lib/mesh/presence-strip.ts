@@ -6,10 +6,14 @@
  *
  * A line is a session's own words, so a reader holds each to one line
  * of bounded length and its time to one two machines place alike, and
- * leaves out what doesn't read so.
+ * leaves out what doesn't read so. A presence is read by every peer,
+ * crosses a link whole and is kept a day after its session ends, so a
+ * credential a line quoted is scrubbed as it is said, as a want's line
+ * and a job's label are (council 000015).
  */
 
 import { isRecord } from "../internal/record.ts";
+import { scrubSecrets } from "../internal/secrets/secrets.ts";
 import {
 	type SaidStrip,
 	STRIP_PARTS,
@@ -18,7 +22,7 @@ import {
 import { cutWhole, oneLine } from "./one-line.ts";
 import { zonedTimeOf } from "./zoned-time.ts";
 
-/** The most characters of a line a presence holds. */
+/** The most characters of a line a presence holds, before the mark of a cut. */
 export const STRIP_CHARS = 200;
 
 /** One line as a presence holds it. */
@@ -34,9 +38,9 @@ export type Strip = Readonly<Partial<Record<StripPart, StripLine>>>;
 /** The furthest time from 1970, either way, that is a date at all. */
 const TIME_MOST_MS = 8.64e15;
 
-/** A line's words on one line, cut to what a presence holds. */
+/** A line's words on one line, its secrets out of sight, cut to what a presence holds. */
 function held(text: string): string {
-	return cutWhole(oneLine(text), STRIP_CHARS);
+	return cutWhole(oneLine(scrubSecrets(text).text), STRIP_CHARS);
 }
 
 /** The strip a presence says for `said`, or nothing when no line stands. */

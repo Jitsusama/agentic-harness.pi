@@ -17,7 +17,7 @@ import type { SessionEvent } from "../../../lib/internal/session/events.ts";
 import type { Landing } from "../../../lib/internal/session/landings.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
 import type { RestartAsk } from "../../../lib/internal/session/park.ts";
-import type { SaidStrip } from "../../../lib/internal/session/strip.ts";
+import type { StripSaid } from "../../../lib/internal/session/strip.ts";
 import type { QuestRecords } from "../../../lib/mesh/address.ts";
 import { FYI_MS, type Heed } from "../../../lib/mesh/attention.ts";
 import type { Crossings } from "../../../lib/mesh/crossing.ts";
@@ -302,8 +302,11 @@ export interface MeshState {
 	readonly waiting: Waiting | undefined;
 	readonly settleWatch: ReturnType<typeof watchSettling> | undefined;
 	readonly wanting: Map<WantKind, Want>;
-	/** The strip as last said on the bus, held until the peer is made. */
-	strip?: SaidStrip;
+	/**
+	 * The strip as last said on the bus, and whose: held until the peer
+	 * is made, which takes it only where it is its own session's.
+	 */
+	strip?: StripSaid;
 	readonly unlanded: Landing[];
 	readonly undone: SessionEvent[];
 	/** What this session proposed before its peer was made, kept once it is. */
