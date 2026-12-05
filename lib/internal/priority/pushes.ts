@@ -8,7 +8,7 @@
  * hook whose scan of a whole World tree once held a push of 4 commits
  * for over 90 minutes (see push-hooks.mjs). A push of World from a
  * cloud room's own layout of it runs with the same folder set, waiting
- * no turn (turn.ts's `roomPush`).
+ * no turn (turn.ts's `behindRoomHooks`).
  */
 
 import { createHash } from "node:crypto";

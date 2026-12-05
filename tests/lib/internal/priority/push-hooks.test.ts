@@ -11,10 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	lfsTurnedOff,
-	withoutOurs,
-} from "../../../../lib/internal/priority/push-hooks.mjs";
+import { withoutOurs } from "../../../../lib/internal/priority/push-hooks.mjs";
 import {
 	placePushHooks,
 	pushesFolder,
@@ -174,43 +171,6 @@ describe("a push of one existing branch", () => {
 		expect(push.stderr).toContain(
 			"left out the LFS scan, since its 2 changed paths",
 		);
-	});
-
-	it("judges nothing where git-lfs's own pre-push is turned off, running its hooks as they are", () => {
-		// The scan is off already, so there is none to spare, and the
-		// reads that would judge the push are not made.
-		commit("notes.txt", "plain\n");
-		const off = pushing("git push -q origin main", {
-			GIT_LFS_SKIP_PUSH: "1",
-		});
-		commit("more.txt", "plain too\n");
-		const on = pushing("git push -q origin main", { GIT_LFS_SKIP_PUSH: "0" });
-
-		expect([off.status, on.status]).toEqual([0, 0]);
-		expect(off.stderr).not.toContain("left out the LFS scan");
-		expect(on.stderr).toContain("left out the LFS scan");
-		expect(ran()).toEqual([
-			"lfs",
-			"other unset refs/heads/main",
-			"other unset refs/heads/main",
-		]);
-	});
-
-	it("reads git-lfs's switch as git-lfs does", () => {
-		const off = (value?: string) =>
-			lfsTurnedOff(value === undefined ? {} : { GIT_LFS_SKIP_PUSH: value });
-
-		expect(["1", "true", "TRUE", "on", "yes", "t"].map(off)).toEqual([
-			true,
-			true,
-			true,
-			true,
-			true,
-			true,
-		]);
-		expect(
-			[undefined, "", "0", "false", "no", "off", "2", "truly"].map(off),
-		).toEqual([false, false, false, false, false, false, false, false]);
 	});
 
 	it("runs the LFS hook when a commit touches a path LFS filters", () => {
@@ -435,20 +395,6 @@ describe("a push replacing a branch on a remote main isn't fetched from", () => 
 			"other unset refs/heads/topic",
 		]);
 		expect(push.stderr).toContain("ran git-lfs's own pre-push");
-	});
-
-	it("runs the repository's own pre-push whole where git-lfs's is turned off", () => {
-		rebasedOntoMainElsewhere();
-		const push = pushing("git push -q --force delta topic", {
-			...lfsStandIn(0),
-			GIT_LFS_SKIP_PUSH: "true",
-		});
-		expect(push.status, push.stderr).toBe(0);
-		expect(ran(), "World's own LFS hook ran, which git-lfs then ends").toEqual([
-			"lfs",
-			"other unset refs/heads/topic",
-		]);
-		expect(push.stderr).not.toContain("ran git-lfs's own pre-push");
 	});
 
 	it("runs the repository's own pre-push whole without a git-lfs", () => {

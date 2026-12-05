@@ -41,9 +41,6 @@ export function hooksIn(folder: string): string[];
 /** Whether a hook hands the push to git-lfs. */
 export function runsLfs(hook: string): boolean;
 
-/** Whether the push's environment turns git-lfs's own pre-push off. */
-export function lfsTurnedOff(env: NodeJS.ProcessEnv): boolean;
-
 /**
  * The repository's own pre-push, sparing its LFS hooks where the push
  * allows and its stale-cutoff hook where the push asks.

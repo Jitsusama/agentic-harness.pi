@@ -4,6 +4,7 @@
  * of the queue's.
  */
 
+import { spawnSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -26,7 +27,6 @@ import {
 	queuedCommand,
 	queueHeavyWork,
 } from "../../../../lib/internal/priority/turn.ts";
-import { ROOM_WORLD } from "../../../../lib/internal/priority/world-git-walks.ts";
 
 /** A tree of World as a room's `dev tree add` cuts one. */
 const TREE = "/world/home/world/trees/aq/src";
@@ -76,10 +76,6 @@ const hooksSet = () =>
 	`"GIT_CONFIG_VALUE_$PI_PUSH_HOOKS_PRIOR=${pushesFolder(dir)}"`;
 
 describe("a push read as one of a room's World", () => {
-	it("keeps World where a room's tools do", () => {
-		expect(ROOM_WORLD).toBe("/world/home/world");
-	});
-
 	it("is one run in a room's tree of World, by its folder, a cd or a -C", () => {
 		const push = "git push origin HEAD:refs/heads/x";
 
@@ -107,15 +103,24 @@ describe("a push read as one of a room's World", () => {
 			// World on a person's machine, which the queue takes whole.
 			pushesRoomWorld(push, { home, cwd: join(home, "world/trees/a/src") }),
 			pushesRoomWorld(`cd ~/world/trees/a/src && ${push}`, { home }),
-		]).toEqual([false, false, false, false, false, false]);
+			// The work tool's look for a branch: dry, its hooks off, none to set.
+			pushesRoomWorld(
+				`git -C ${TREE} push --dry-run --porcelain --no-verify -- origin x`,
+				{ home },
+			),
+			// A machine whose home keeps World in that very folder: the
+			// queue takes its pushes whole, as it always did.
+			pushesRoomWorld(push, { home: "/world/home", cwd: TREE }),
+		]).toEqual([false, false, false, false, false, false, false, false]);
 		expect(
 			[
 				pushesWorld(push, { home, cwd: TREE }),
 				pushesWorld(push, { home, cwd: join(home, "world/trees/a/src") }),
 				pushesWorld(push, { home, cwd: join(home, "src/harness") }),
+				pushesWorld(push, { home: "/world/home", cwd: TREE }),
 			],
 			"the home's World is read as it was",
-		).toEqual([false, true, false]);
+		).toEqual([false, true, false, true]);
 	});
 });
 
@@ -128,13 +133,71 @@ describe("a room's push of World through the queue", () => {
 
 		const lines = shell.split("\n");
 		expect(lines).toHaveLength(2);
+		// The hooks are set inside the wrap, where git runs.
+		expect(lines[0]).toMatch(/^fenced if \[ -x /);
 		expect(lines[0]).toContain(hooksSet());
 		expect(lines[0]).toContain("core.hooksPath");
-		// The hooks are set outside the wrap, where the queue's folder is.
-		expect(lines[1]).toBe(`fenced ${push}`);
+		expect(lines[1]).toBe(push);
 		expect(shell).not.toContain("__queue=");
 		expect(jobs(), "no job waits or holds a walk's place").toEqual([]);
 		expect(readdirSync(pushesFolder(dir))).toContain("pre-push");
+	});
+
+	// A fence gives a command a runtime folder of its own, holding none
+	// of the queue's. git told of a hooks folder that isn't there runs no
+	// hook at all, so the folder is looked for where git runs.
+	it("sets no hooks for a push whose wrap hides the queue's folder, and sets them where it shows", () => {
+		keepQueue();
+		const said = 'echo "hooks=${GIT_CONFIG_COUNT:-none}"';
+		const hidden = join(root, "hidden");
+		const run = (wrap: (run: string) => string) =>
+			spawnSync(
+				"bash",
+				[
+					"-c",
+					queuedCommand(`git push origin x; ${said}`, TREE, wrap).replace(
+						"git push origin x; ",
+						"",
+					),
+				],
+				{ encoding: "utf8", env: { PATH: process.env.PATH ?? "" } },
+			).stdout.trim();
+
+		const shown = run((inner) => inner);
+		const fenced = run(
+			(inner) =>
+				`mv '${pushesFolder(dir)}' '${hidden}'\n${inner}\nmv '${hidden}' '${pushesFolder(dir)}'`,
+		);
+
+		expect([shown, fenced]).toEqual(["hooks=1", "hooks=none"]);
+	});
+
+	it("runs a push chained after heavy work behind the hooks too, once its turn comes", () => {
+		keepQueue();
+
+		const shell = queuedCommand(
+			"nix build .#checks.x86_64-linux.lint && git push origin x",
+			TREE,
+			(run) => `fenced ${run}`,
+		);
+
+		expect(shell).toContain("__queue=");
+		expect(jobs()).toHaveLength(1);
+		expect(shell).toContain(`fenced if [ -x '${pushesFolder(dir)}/pre-push' ]`);
+		expect(shell).toMatch(/&& git push origin x$/);
+	});
+
+	it("runs a push as it was where the queue's folder can't be named in a shell's quotes", () => {
+		const odd = join(root, "job's");
+		mkdirSync(odd);
+		writeFileSync(join(odd, "queue.json"), "{}\n");
+		dir = odd;
+		keepQueue();
+		const push = "git push origin HEAD:refs/heads/x";
+
+		expect(queuedCommand(push, TREE, (run) => `fenced ${run}`)).toBe(
+			`fenced ${push}`,
+		);
 	});
 
 	it("leaves every other command there, and a push with no queue kept, as it was", () => {
@@ -166,17 +229,37 @@ describe("a room's push of World through the queue", () => {
 		expect(jobs()).toHaveLength(1);
 	});
 
-	it("runs a tool's own push of it as a shell behind the hooks, and its other git as it was", async () => {
+	// The queue's clock is five hours, long for the wait of a turn. A
+	// room's push waits for none, so it keeps the clock it had.
+	it("runs a tool's own push of it as a shell behind the hooks on the tool's own clock, and its other git as it was", async () => {
 		keepQueue();
 		const asked: [string, string[]][] = [];
+		const queued: [string, string[]][] = [];
 		const direct: Exec = async (command, args) => {
 			asked.push([command, args]);
 			return { code: 0, stdout: "", stderr: "" };
 		};
-		const exec = queuedExec(direct);
+		const exec = queuedExec(direct, async (command, args) => {
+			queued.push([command, args]);
+			return { code: 0, stdout: "", stderr: "" };
+		});
 
 		await exec("git", ["-C", TREE, "push", "origin", "x:refs/heads/x"]);
 		await exec("git", ["-C", TREE, "rev-parse", "HEAD"]);
+		await exec("git", [
+			"-C",
+			TREE,
+			"push",
+			"--dry-run",
+			"--porcelain",
+			"--no-verify",
+			"--",
+			"origin",
+			"x",
+		]);
+
+		expect(queued, "nothing ran on the queue's clock").toEqual([]);
+		expect(asked[2]?.[0], "the look for a branch runs as it was").toBe("git");
 
 		expect(asked[0]?.[0]).toBe("bash");
 		expect(asked[0]?.[1][0]).toBe("-c");

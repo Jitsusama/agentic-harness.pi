@@ -184,9 +184,11 @@ queue took a push from there for no push of World: three seats on one
 room found theirs sitting 5 to 11 minutes in the LFS hook on 5
 December. Such a push is given the push hooks below and nothing else
 of the queue's: it waits for no turn and holds no walk's place, since
-a push spared its scan walks no packs. A push with
-`GIT_LFS_SKIP_PUSH` set as git-lfs reads it has no scan to spare, so
-nothing is read to judge it and its hooks run as they are.
+a push spared its scan walks no packs. The line that sets the hooks
+runs inside the command's sandbox, where git does: a fence hides the
+queue's folder, and git told of a hooks folder it can't see runs no
+hook, so a fenced push keeps the repository's hooks and its scan. A
+tool's own push of it keeps its ten-minute clock.
 
 A push of World runs with `core.hooksPath` set, through
 `GIT_CONFIG_COUNT` after any settings already there, to the queue's
