@@ -123,7 +123,7 @@ export interface OrphanAsk {
 	 * tree is kept unless a ref holds its commit: only the sweep, which
 	 * reads the broker's records, can say what a tree was cut at.
 	 */
-	stillPinned?: (path: string, commit: string | undefined) => boolean;
+	stillPinned?: (path: string, commit: string) => boolean;
 	/**
 	 * The pull request a forge merged with this commit as its head, given
 	 * the commit a clean tree on a branch sits at. Such a tree holds what

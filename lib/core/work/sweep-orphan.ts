@@ -22,9 +22,13 @@ import { RecordsUnreadable } from "./memory.ts";
 import { readPlain } from "./plain-file.ts";
 import type { SweepDeps, SweepOutcome } from "./sweep.ts";
 
-/** Why a lost clone's tree went, as the sweep's log says it. */
+/**
+ * Why a tree whose git folder is gone went, as the sweep's log says
+ * it: what was read is that the folder its `.git` names is missing and
+ * lay with work that has finished, not that the whole clone went.
+ */
 export const CLONE_GONE =
-	"the clone it was cut from went with work that had finished and every session its record named had ended, so its folder went as it stood, which git could no longer read";
+	"the git folder it was cut under is gone, which lay with work that had finished, and every session its record named had ended, so its folder went as it stood, unread by git";
 
 /**
  * The git folder a worktree's `.git` file points at, when that folder

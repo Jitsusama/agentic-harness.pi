@@ -54,6 +54,7 @@ import {
 	endedByProvider,
 	stoppedRemoval,
 } from "../../../../lib/core/work/sweep-why.ts";
+import { treeIdentity } from "../../../../lib/core/work/tree.ts";
 import { guardedExec } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -107,6 +108,30 @@ describe("sweeping the trees whose sessions have ended", () => {
 	it("takes a detached tree whose commit a ref holds", async () => {
 		const { cut, sweep } = await setUp();
 		const tree = await cut("snapshot", ["--detach", "@", "main"]);
+
+		expect((await sweep()).taken).toEqual([
+			{ path: tree, why: ENDED_AT_HELD_COMMIT },
+		]);
+	});
+
+	it("says a ref holds the commit of a snapshot still at its pin, as most are, and names no pin", async () => {
+		// The broker's own snapshot, pinned at a commit trunk holds: at its
+		// pin and at a held commit both, which the held one answers for.
+		const { main, state, memory, sweep } = await setUp();
+		const tree = join(state, "pinned-held");
+		const commit = (await git(main, "rev-parse", "main")).trim();
+		await git(main, "worktree", "add", "-q", "--detach", tree, commit);
+		memory.remember({
+			identity: treeIdentity({
+				intent: "snapshot",
+				repo: { key: "local:repo" },
+				purpose: "review",
+				commit,
+			}),
+			path: tree,
+			providerId: "git-worktree",
+			owners: [ENDED],
+		});
 
 		expect((await sweep()).taken).toEqual([
 			{ path: tree, why: ENDED_AT_HELD_COMMIT },
@@ -1946,10 +1971,9 @@ describe("trees another provider cut", () => {
 			2,
 		);
 		expect(releases, "how many times it was released once it ended").toBe(2);
-		expect(
-			ended.taken.map((one) => one.path),
-			"what the sweep took once it ended",
-		).toEqual([tree]);
+		expect(ended.taken, "what the sweep took once it ended, and why").toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 		expect(memory.recall(), "the records left").toEqual([]);
 	});
 

@@ -13,25 +13,33 @@
 /** What the first rule read of a tree before anything else. */
 const ENDED = "every session its record named had ended";
 
-/** What git said of a tree before it went. Files git ignores go with it. */
-const CLEAN = "it held no uncommitted change or new file";
+/**
+ * What git's status said of a tree before it went, and no more: status
+ * isn't asked of files git ignores, which the commit read chooses, so
+ * the sentence says they went rather than that there were none.
+ */
+const CLEAN =
+	"git's status showed no uncommitted change or untracked file, and files git ignores went with it";
 
 /**
  * A git worktree on a branch. The branch stays in its checkout to recut
  * it at, unless origin's trunk holds all of it, when the branch goes
  * too and the entry says so; its other fields say what else holds it.
+ * Said of the commit it stood at, which is what every such rule read:
+ * a commit its HEAD once stood at and left is in its reflog, which
+ * goes, and only the rule for a branch no remote holds reads that.
  */
-export const ENDED_ON_BRANCH = `${ENDED}; ${CLEAN}, and its commits stay on its branch, or on origin's trunk where the branch went too`;
+export const ENDED_ON_BRANCH = `${ENDED}; ${CLEAN}; the commit it stood at stays on its branch in its checkout, or on origin's trunk where the branch went too`;
 
 /** A git worktree on no branch, as a snapshot is cut, at a commit a ref holds. */
-export const ENDED_AT_HELD_COMMIT = `${ENDED}; ${CLEAN}, and trunk, a branch or a tag holds the commit it stood at`;
+export const ENDED_AT_HELD_COMMIT = `${ENDED}; ${CLEAN}; trunk, a branch or a tag holds the commit it stood at`;
 
 /**
  * A snapshot still at the commit it was cut at, which no branch or tag
  * holds: most are a pull request's head from before a rebase. The
- * entry names the commit, which only a reflog may still hold.
+ * entry names the commit, so whoever wants it knows what to look for.
  */
-export const ENDED_AT_PIN = `${ENDED}; ${CLEAN} and stood at the commit it was cut at, which no branch or tag holds, so only a reflog may`;
+export const ENDED_AT_PIN = `${ENDED}; ${CLEAN}; it stood at the commit it was cut at, which no branch or tag holds`;
 
 /**
  * Another provider's tree, which the sweep read only as still for a

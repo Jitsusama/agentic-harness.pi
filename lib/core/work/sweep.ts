@@ -1642,8 +1642,7 @@ async function sweepRepository(
 			// the first run meets a backlog of hundreds, which a host's sweep
 			// would take back to back on its own thread.
 			...(deps.betweenIdleTakes === undefined ? {} : { unpushedToo: true }),
-			stillPinned: (path, commit) =>
-				commit !== undefined && pins.get(path) === commit,
+			stillPinned: (path, commit) => pins.get(path) === commit,
 			...(merged ? { landed: (commit: string) => merged.get(commit) } : {}),
 		});
 	} catch (error) {
