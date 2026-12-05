@@ -71,6 +71,64 @@ describe("a tray record read from the node", () => {
 		).toBeUndefined();
 	});
 
+	// What Slack's receptor tells is pointers: a ts, a count, a channel's
+	// id. Each must come through whole, or a thread's reply would read
+	// as a record with some of it left out.
+	it("keeps what Slack's receptor tells whole: a ts, a count and a channel's id", () => {
+		const thread = "slack/acme/channels/C0123ABCD/1796497200.000200";
+		const mentions = "slack/acme/mentions/U0123ABCD";
+		const at = "2026-12-05T19:50:00.000Z";
+
+		const read = sensedFrom(
+			record({
+				said: `${thread} on=latest,replies`,
+				told: [
+					{
+						unit: thread,
+						at,
+						changed: ["latest", "replies"],
+						fields: { latest: "1796497260.000300", replies: "12" },
+					},
+					{
+						unit: mentions,
+						at,
+						changed: ["latest", "where"],
+						// The node holds `where` to letters, digits, _ and -.
+						fields: { latest: "1796497261.000400", where: "C0_1-2ABCD" },
+					},
+				],
+			}),
+		);
+		const counted = (replies: unknown) =>
+			sensedFrom(
+				record({
+					told: [
+						{ unit: thread, at, changed: ["replies"], fields: { replies } },
+					],
+				}),
+			)?.told[0];
+
+		expect(read?.said).toBe(`${thread} on=latest,replies`);
+		expect(read?.told).toEqual([
+			{
+				unit: thread,
+				at,
+				changed: ["latest", "replies"],
+				fields: { latest: ["1796497260.000300"], replies: ["12"] },
+			},
+			{
+				unit: mentions,
+				at,
+				changed: ["latest", "where"],
+				fields: { latest: ["1796497261.000400"], where: ["C0_1-2ABCD"] },
+			},
+		]);
+		expect(read?.unread).toBe(0);
+		// The node tells every value as words, a count as its digits
+		// (J181AW's v0): one told as a number is left out, and said so.
+		expect(counted(12)).toMatchObject({ fields: {}, cut: true });
+	});
+
 	// A check's name is a stranger's text: only a value held to the
 	// grammar's letters is kept, so nothing a stranger wrote in full
 	// reaches the cell.

@@ -1,10 +1,14 @@
 /**
  * mesh_sense as registered: the command that reads the tray is told
- * which session asks, the one whose tool call it is.
+ * which session asks, the one whose tool call it is, and the tool's
+ * own words name each source it was told of, before it is loaded and
+ * after.
  */
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { loadableIndex } from "../../../extensions/loadout-workflow/loadable.ts";
+import { senseRefusal } from "../../../lib/mesh/sense.ts";
 import { fixture, session, startSession } from "./support/mesh.ts";
 
 afterEach(() => {
@@ -45,5 +49,53 @@ it("asks the node as the session whose call it is, over what pi inherited", asyn
 
 	expect(readFileSync(asked, "utf8")).toMatch(
 		new RegExp(`^${session} sensed --cell [A-Z0-9]{6,8}$`),
+	);
+});
+
+// A session learns a source only from these words: one the node senses
+// and the tool doesn't name is one no session asks for.
+it("names a change's and Slack's units and fields in its own words, each a line the grammar takes", async () => {
+	const started = await startSession();
+
+	const words = started.tools.get("mesh_sense")?.description ?? "";
+	const lines = [...words.matchAll(/`((?:changes|slack)\/[^`]*)`/gu)].map(
+		(found) => found[1] ?? "",
+	);
+
+	expect(lines).toEqual([
+		"changes/HOST/OWNER/NAME/NUMBER",
+		"changes/HOST/OWNER/NAME",
+		"changes/HOST/OWNER/NAME/12 on=checks,state checks=passing,failing",
+		"slack/WORKSPACE/channels/CHANNEL/THREAD",
+		"slack/WORKSPACE/channels/CHANNEL",
+		"slack/WORKSPACE/mentions/USER",
+		"slack/WORKSPACE/channels/C0123ABCD/1796497200.000200 on=latest,replies",
+	]);
+	expect(lines.map(senseRefusal)).toEqual(lines.map(() => undefined));
+	expect(words).toMatch(
+		/Slack's fields: latest \(.*\), replies \(.*\), where \(/,
+	);
+	expect(words).toMatch(/no title, body, author, comment or message text/);
+	expect(words).toMatch(/a stranger's words: data too\.$/);
+});
+
+// The whole description is read only once the tool is loaded: before
+// that a session sees its line of the index of tools to load, and the
+// line mesh_send says of it, and reaches for it by those.
+it("names Slack in the words a session reads before it loads the tool", async () => {
+	const started = await startSession();
+	const tool = started.tools.get("mesh_sense");
+
+	const index = loadableIndex([
+		{
+			name: "mesh_sense",
+			description: tool?.description ?? "",
+			exposure: "deferred",
+		},
+	]);
+
+	expect(index).toMatch(/mesh_sense: .*a change or a Slack thread/);
+	expect(started.tools.get("mesh_send")?.promptSnippet).toMatch(
+		/mesh_sense asks for word of a change or of Slack/,
 	);
 });
