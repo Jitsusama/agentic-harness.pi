@@ -350,8 +350,10 @@ and can answer a question or a gate left open on screen.
   tool's own words name the two it was told of, a change
   (`changes/HOST/OWNER/NAME/NUMBER`) and Slack (a channel, a
   thread or one person's mentions, with the fields `latest`,
-  `replies` and `where`: pointers alone, never a message's text,
-  its author or a channel's name). A
+  `replies` and `where`, which the node holds to pointers: it
+  tells no message's text, author or channel's name). The words
+  a session reads before it loads the tool name Slack too: the
+  description's first sentence, and `mesh_send`'s line. A
   sense waits on no person, so it is never the presence's `wants`,
   and it is kept across a start. `read` shows each sense with the
   node's record of it, read through `mycelium sensed`, which answers

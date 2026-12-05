@@ -23,8 +23,9 @@
  * checked here too so a cell is told at once what is wrong with a line
  * rather than reading a refusal later. Which fields a source has is the
  * node's to judge alone, since sources and fields are added there: the
- * Slack source came on 5 December with no change to this grammar, and
- * the cases here hold that its units and what it tells still fit.
+ * Slack source was shaped on 5 December (J181AW's v0), before any node
+ * had it, with no change to this grammar, and the cases here hold that
+ * its units and what it tells still fit.
  */
 
 /** The kind a sense is said as in a presence's `wanting` list. */

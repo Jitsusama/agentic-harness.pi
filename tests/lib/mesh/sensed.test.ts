@@ -93,11 +93,20 @@ describe("a tray record read from the node", () => {
 						unit: mentions,
 						at,
 						changed: ["latest", "where"],
+						// The node holds `where` to letters, digits, _ and -.
 						fields: { latest: "1796497261.000400", where: "C0_1-2ABCD" },
 					},
 				],
 			}),
 		);
+		const counted = (replies: unknown) =>
+			sensedFrom(
+				record({
+					told: [
+						{ unit: thread, at, changed: ["replies"], fields: { replies } },
+					],
+				}),
+			)?.told[0];
 
 		expect(read?.said).toBe(`${thread} on=latest,replies`);
 		expect(read?.told).toEqual([
@@ -115,6 +124,9 @@ describe("a tray record read from the node", () => {
 			},
 		]);
 		expect(read?.unread).toBe(0);
+		// The node tells every value as words, a count as its digits
+		// (J181AW's v0): one told as a number is left out, and said so.
+		expect(counted(12)).toMatchObject({ fields: {}, cut: true });
 	});
 
 	// A check's name is a stranger's text: only a value held to the
