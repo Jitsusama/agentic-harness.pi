@@ -66,6 +66,9 @@ export function asReadEachWay(word: string): readonly string[] {
 	];
 }
 
+/** Each way a word is read, by its place in `asReadEachWay`'s answer, so a reading added there is judged here. */
+const WAYS = asReadEachWay("").map((_, way) => way);
+
 /**
  * The words of `argv`'s one call as a server may read them, each
  * reading that differs from the words as written and from the
@@ -83,12 +86,12 @@ export function asAServerReads(
 	const words = oneCall(argv, given);
 	const each = words.map(asReadEachWay);
 	const seen = new Set([JSON.stringify(words)]);
-	return [0, 1, 2, 3, 4]
-		.map((way) => each.map((ways) => ways[way] ?? ""))
-		.filter((read) => {
+	return WAYS.map((way) => each.map((ways) => ways[way] ?? "")).filter(
+		(read) => {
 			const key = JSON.stringify(read);
 			if (seen.has(key)) return false;
 			seen.add(key);
 			return true;
-		});
+		},
+	);
 }

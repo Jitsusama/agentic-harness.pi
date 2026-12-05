@@ -179,6 +179,16 @@ describe("what a fetching program sends to a production project", () => {
 		[["curl", "--json", "x", "--data-urlencode", "@./empty", ...HALVES, LOGS]],
 		[["curl", "-d", "", ...HALVES, LOGS]],
 		[["curl", "--json", '{"n":"%12345678901\\u0032"}', LOGS]],
+		[
+			[
+				"xh",
+				"POST",
+				LOGS,
+				"--raw",
+				'{"n":"%12345678901\\u0032"}',
+				"--ignore-netrc",
+			],
+		],
 		[["curl", "-dprod-project", LOGS]],
 		[["curl", "-sdprod-project", LOGS]],
 		[["curl", "-X", "PUT", "-dprod-project", LOGS]],
@@ -224,6 +234,9 @@ describe("what a fetching program sends to a production project", () => {
 		[["curl", "--json", '{"q":"DROP TABLE\\ntest-prod.ds.t"}', LOGS]],
 		[["curl", "--json", '{"q":"DROP TABLE\\tnote-prod.ds.t"}', LOGS]],
 		[["curl", "--json", '{"q":"a\\\\ua11ce\\u002dprod"}', LOGS]],
+		[["http", "POST", LOGS, 'q:="a\\\\ua11ce\\u002dprod"', "--ignore-netrc"]],
+		[["curl", "-d", "q=a%5C%5Cua11ce%5Cu002dprod", LOGS]],
+		[["curl", "--json", '{"q":"DROP TABLE\\ntest-prod%41"}', LOGS]],
 		[["curl", "-4XDELETE", `${BUCKETS}/x%5Ctest-prod/o/y`]],
 		[["sh", "-c", `curl -d q=a%5Ctest-prod ${LOGS}`]],
 	])("says %j would change a project named as an escape opens", (call) => {
