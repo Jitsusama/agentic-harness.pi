@@ -6,7 +6,7 @@
 
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
@@ -422,10 +422,18 @@ describe("showing a quest kept on another machine", () => {
 
 describe("loading a quest this room's files don't hold", () => {
 	it("keeps the room's refusal and says where such a quest is read", () => {
-		const answer = refused(loadFar(NONE, QUEST));
+		const answer = refused(loadFar(NONE, QUEST, "room-7"));
 
 		expect(answer.guidance).toBe(
-			`⊘ No quest with id "${QUEST}". If another machine keeps it, \`quest show\` reads it through this room's node; working on it here takes a share of it given to this room.`,
+			`⊘ No quest with id "${QUEST}". If another machine keeps it, \`quest show\` reads it through this room's node. Working on it here takes a share of it given to this room for its seat: a session on the machine that keeps it gives one with \`quest spawn\`, or by hand with \`mycelium share ${QUEST} --to room-7 --seat\`. Shared without \`--seat\`, the quest is here to read only.`,
+		);
+	});
+
+	it("names this machine in the share it says to ask for", () => {
+		const answer = refused(loadFar(NONE, ` ${QUEST} `));
+
+		expect(answer.guidance).toContain(
+			`\`mycelium share ${QUEST} --to ${hostname()} --seat\``,
 		);
 	});
 
