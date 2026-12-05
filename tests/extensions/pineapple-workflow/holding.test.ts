@@ -127,6 +127,19 @@ describe("tending holds", () => {
 		).toBe("gone");
 	});
 
+	// The log is among the records under the state folder, which nothing
+	// has made where the stops are read from a folder pi was told.
+	it("writes the would-be hold where the log's folder isn't there yet", async () => {
+		const root = mkdtempSync(join(tmpdir(), "pineapple-holds-"));
+		const shadowLog = join(root, "state", "pineapple", "would-hold.jsonl");
+		const { state, tend } = mesh({ shadowLog });
+		state.stops = [stop("q", ["everything"], true)];
+
+		await tend();
+
+		expect(readFileSync(shadowLog, "utf8")).toContain('"stop":"q"');
+	});
+
 	it("sends nothing for a shadow stop, writing the would-be hold once a renewal", async () => {
 		const { root, clock, state, sent, tend } = mesh();
 		state.stops = [stop("q", ["everything"], true)];
