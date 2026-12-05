@@ -24,6 +24,7 @@ import { aside, type ReadBudget, spend } from "./cloud-budget.ts";
 import {
 	apart,
 	Group,
+	handedOn,
 	keep,
 	keptAt,
 	mark,
@@ -213,11 +214,9 @@ export function shellCommands(
 		found.push(command);
 		if (past.plain.has(command)) continue;
 		let hands = false;
-		// Each command a reader found comes to the first reader, which
-		// hands its script on to be read whole: one deeper reads it alone.
 		const handed = (text: string) => {
 			hands = true;
-			const whole = apart(past, text, past.alone || depth > 0);
+			const whole = handedOn(past, text, depth);
 			return shellCommands(text, depth + 1, budget, reading, whole);
 		};
 		const within = scriptsWithin(command, budget, handed, reading.asMain);

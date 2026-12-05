@@ -51,6 +51,8 @@ type Marks = Record<Kind, number[]>;
  * no script on is kept in `plain`, since each reader a command is
  * passed up to looks through its words anew. Where it is read
  * `alone`, nothing is read beside a text's own reading at all.
+ * `first` is the depth of the reader each command of the script
+ * comes to: nought, or one past where a command handed it on.
  */
 export interface Past {
 	readonly at: number;
@@ -58,6 +60,7 @@ export interface Past {
 	readonly texts: Map<string, Kept>;
 	readonly plain: WeakSet<ShellCommand>;
 	readonly alone: boolean;
+	readonly first: number;
 	readonly kept?: Kept;
 }
 
@@ -79,7 +82,7 @@ const none = (): Marks => ({ braces: [], bracket: [], joined: [] });
 /** The record of a script cut from no other, with nothing read yet. */
 export function nonePast(alone = false): Past {
 	const plain = new WeakSet<ShellCommand>();
-	return { at: 0, marks: none(), texts: new Map(), plain, alone };
+	return { at: 0, marks: none(), texts: new Map(), plain, alone, first: 0 };
 }
 
 /** The record of the part of `past`'s text that starts at `from`. */
@@ -95,6 +98,18 @@ export function apart(past: Past, text: string, alone = past.alone): Past {
 	const kept = past.texts.get(text) ?? { read: [], alone: [], wrote: [] };
 	past.texts.set(text, kept);
 	return { ...past, at: 0, marks: none(), alone, kept };
+}
+
+/**
+ * The record of the script `text` that a command read from `depth`
+ * hands on. Each command comes to the first reader of its script,
+ * which hands on to be read whole: one deeper reads it alone, so
+ * what is read beside it is found once, not once a reader. A
+ * script handed on is first read one deeper than its command.
+ */
+export function handedOn(past: Past, text: string, depth: number): Past {
+	const whole = apart(past, text, past.alone || depth > past.first);
+	return { ...whole, first: depth + 1 };
 }
 
 /** What `past`'s text was read as from `depth`, the way it is read. */

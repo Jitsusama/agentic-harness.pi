@@ -516,11 +516,12 @@ gets past. It also misses:
   reader, is said again as that one was read: met from
   another depth, or by a body's writer where a fed shell read
   it, it is read anew. A script a command hands on is read
-  with its readings beside by the first reader alone, which
-  each command a reader finds comes to; one that a handed
-  script hands on in turn, as the inner of
-  `bash -c 'bash -c "..."'`, is read as it always was, with
-  nothing beside. In a `${ command; }` no brace inside a
+  with its readings beside by the first reader of the
+  command's script alone, which each command a reader finds
+  in it comes to; one that a handed script hands on in turn,
+  as the inner of `bash -c 'bash -c "..."'`, is first read
+  one deeper, and so on to the depth scripts are read to.
+  In a `${ command; }` no brace inside a
   `case` is taken for a group's, since one may be a pattern
   there: a `case` is one wherever a command could start, as
   after `then`, `do` or `!`, and its `in` may stand past
