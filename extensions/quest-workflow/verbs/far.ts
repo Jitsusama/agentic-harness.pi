@@ -183,7 +183,12 @@ export async function showFar(
 	const text =
 		document && "said" in document
 			? readText(
-					{ name: id, where: KEPT_ELSEWHERE, text: document.said },
+					{
+						name: id,
+						where: KEPT_ELSEWHERE,
+						text: document.said,
+						readOnly: true,
+					},
 					params,
 				)
 			: undefined;

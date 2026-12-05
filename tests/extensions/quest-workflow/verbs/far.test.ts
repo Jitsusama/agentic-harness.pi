@@ -117,6 +117,10 @@ describe("showing a quest kept on another machine", () => {
 		expect(shown.message).toContain("- Summary (");
 		expect(shown.message).toContain("Its README:");
 		expect(shown.message).toContain("Next: 2. Second thing");
+		expect(shown.message).toContain("lists the lines holding them.");
+		expect(shown.message, "it names no verb that writes").not.toContain(
+			"change them",
+		);
 		expect(shown.details).toMatchObject({ far: QUEST, readOnly: true });
 	});
 
