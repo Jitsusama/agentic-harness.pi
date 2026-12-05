@@ -127,7 +127,8 @@ export function shellReadings(
 		const alone: Reading = { ...UNREAD, quotes };
 		const own = shellCommands(script, 0, budget, alone, nonePast(true));
 		const again = reading.again || alone.again;
-		return { all: found ?? own, own, again, torn: alone.torn };
+		const torn = reading.torn || alone.torn;
+		return { all: found ?? own, own, again, torn };
 	};
 	const first = read(true);
 	return first.torn ? [first, read(false)] : [first];

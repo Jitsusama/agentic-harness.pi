@@ -556,4 +556,10 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 
 		expect(shellReadings(script, { left: 356 })).toHaveLength(2);
 	});
+
+	it("reads a text twice for a quote in what a writer runs", () => {
+		const script = 'cat <<EOF\n$(echo ${X:-"}"})\nEOF';
+
+		expect(shellReadings(script)).toHaveLength(2);
+	});
 });
