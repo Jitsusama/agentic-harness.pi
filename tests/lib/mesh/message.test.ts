@@ -9,9 +9,11 @@ import {
 	asksEach,
 	clock,
 	isHomeTo,
+	isPutTo,
 	type Message,
 	messageFrom,
 	ownPid,
+	PUT_TO_MOST,
 	reaches,
 	senderIdentity,
 } from "../../../lib/mesh/message.ts";
@@ -123,6 +125,20 @@ describe("who a message reaches", () => {
 			isHomeTo(message({ to: ["@7M6JKG"] }), listener.addresses),
 			"@7M6JKG is the peer's home group",
 		).toBe(true);
+	});
+
+	it("is put to a peer it names among a few addresses, groups beside or not", () => {
+		const others = ["@A", "@B", "@C", "@D", "@E"];
+		const put = (to: string[]) => isPutTo(message({ to }), listener.addresses);
+
+		expect(put(["@7M6JKG"]), "alone").toBe(true);
+		expect(
+			put(["@7M6JKG", ...others.slice(0, PUT_TO_MOST - 1), "#harness", ALL]),
+			"among five addresses, whatever groups it went to too",
+		).toBe(true);
+		expect(put(["@7M6JKG", ...others]), "among six").toBe(false);
+		expect(put(["@OVAE1I"]), "another peer's address").toBe(false);
+		expect(put(["#harness"]), "a group it is in").toBe(false);
 	});
 
 	it("is the members of a group it went to", () => {
