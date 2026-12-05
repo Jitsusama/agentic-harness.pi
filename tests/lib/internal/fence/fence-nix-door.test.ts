@@ -23,6 +23,7 @@ import {
 	NIX_DOOR_DISK,
 	type NixDoorDisk,
 	nixDoorDisk,
+	ROOM_NIX_DOOR,
 } from "../../../../lib/internal/fence/fence-nix-door.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
@@ -42,6 +43,47 @@ describe("the agents' Nix door", () => {
 			agentsNixDoor({ ownSocket: (path) => path === AGENTS_NIX_DOOR }),
 		).toBe(AGENTS_NIX_DOOR);
 		expect(agentsNixDoor({ ownSocket: () => false })).toBeUndefined();
+	});
+
+	// 5 December: a command the node ran on a room reached no Nix, so the
+	// merge gate asked of one couldn't bring the hosts' runtime.
+	it("is a cloud room's own door where no agents' door stands", () => {
+		expect(agentsNixDoor({ ownSocket: (path) => path === ROOM_NIX_DOOR })).toBe(
+			ROOM_NIX_DOOR,
+		);
+		expect(
+			agentsNixDoor({ ownSocket: () => true }),
+			"the agents' door first, where a machine has both",
+		).toBe(AGENTS_NIX_DOOR);
+	});
+
+	it("has pi-fence hand a room's door to Landlock and name it as Nix's", () => {
+		const home = realpathSync(mkdtempSync(join(tmpdir(), "nix-door-room-")));
+		try {
+			const folder = join(home, "project");
+			mkdirSync(folder);
+			const made = fenceRunText(
+				{ kind: "fence", folder, words: ["nix-store", "-r", "/x"] },
+				{
+					env: { XDG_RUNTIME_DIR: join(home, "run") },
+					home,
+					platform: "linux",
+					sandbox: {
+						kind: "fence",
+						bwrap: "/fenced/bwrap",
+						landrun: "/fenced/landrun",
+						grants: () => ({ read: [], write: [] }),
+						nixDoors: { ownSocket: (path) => path === ROOM_NIX_DOOR },
+					},
+				},
+			);
+			const text = "text" in made ? made.text : JSON.stringify(made);
+
+			expect(text).toContain(`NIX_REMOTE=unix://${ROOM_NIX_DOOR}`);
+			expect(text).toMatch(/--unix[\s'\\]+\/run\/nix-untrusted\/worker\.sock/);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 
 	it("points Nix inside at it where there is one, else at the sandboxes' door", () => {

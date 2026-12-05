@@ -100,7 +100,7 @@ program=$(< "$here/gate-there-run.sh")
 echo "gate-there: this machine is no cloud room, so one judges $sha from $url" >&2
 # Said first, as the gate's clock would otherwise stop it with advice
 # that leads through ten, twenty and forty minutes.
-echo "gate-there: that takes 7 to 16 minutes, so this machine's review.merge.gates entry for the harness needs \"minutes\": 90" >&2
+echo "gate-there: that takes 7 to 30 minutes, so this machine's review.merge.gates entry for the harness needs \"minutes\": 90" >&2
 said=$(mktemp)
 trap 'rm -f "$said"' EXIT
 # A line at a time, so what the room says shows as it says it and a run

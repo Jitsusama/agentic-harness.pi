@@ -8,6 +8,15 @@
  * build nothing there (63b34885). Elsewhere the Nix daemon's door for
  * sandboxes in the runtime folder stays the one, as before.
  *
+ * A cloud room has neither: its image opens the worker's door to Nix at
+ * `/run/nix-untrusted/worker.sock`, which takes its caller as untrusted
+ * too, and no door in the runtime folder. So a fenced command there
+ * reached no Nix at all, and nothing the node ran on a room could bring
+ * a store path: on 5 December the first merge gate asked of a room from
+ * optimus couldn't bring the runtime a change pi hosts run is tested
+ * on. A room's door is let through as the agents' door is, where no
+ * agents' door stands, since a room is where builds are meant to run.
+ *
  * Let through only as what it is: a socket at that very path, not a
  * link, owned by this process's own account, as nix-offload's root-run
  * door makes it (0600, the person's). `/run` is root's alone to write,
@@ -27,6 +36,9 @@ import { lstatSync } from "node:fs";
 
 /** Where nix-offload opens its door for agents' builds. */
 export const AGENTS_NIX_DOOR = "/run/nix-offload-agents.sock";
+
+/** Where a cloud room's image opens its worker's door to Nix. */
+export const ROOM_NIX_DOOR = "/run/nix-untrusted/worker.sock";
 
 /** What the door's check reads of the disk; a test hands in its own. */
 export interface NixDoorDisk {
@@ -55,11 +67,12 @@ export function nixDoorDisk(
 export const NIX_DOOR_DISK: NixDoorDisk = nixDoorDisk();
 
 /**
- * The agents' door a fenced or strict command may reach, or none where
- * the machine has no such door, or something else stands at its path.
+ * The door a fenced or strict command reaches Nix through in place of
+ * the sandboxes': the agents' door, else a room's, or none where the
+ * machine has neither, or something else stands at its path.
  */
 export function agentsNixDoor(
 	disk: NixDoorDisk = NIX_DOOR_DISK,
 ): string | undefined {
-	return disk.ownSocket(AGENTS_NIX_DOOR) ? AGENTS_NIX_DOOR : undefined;
+	return [AGENTS_NIX_DOOR, ROOM_NIX_DOOR].find((door) => disk.ownSocket(door));
 }

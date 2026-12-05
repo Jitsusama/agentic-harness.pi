@@ -202,10 +202,12 @@ judges Biome and the counts itself; the check and `test:host` it then
 runs are the head's own files, run as the room's account, so the run
 holds what a room's own gate holds, below, and no more. A change pi
 hosts run is tested on the runtime the asking machine's hosts are
-proven on, which the room brings. `bash scripts/lent-check.sh` asks
-the same of the commit checked out, before a merge is. On the room, it
-first runs Biome's check over every file the
-head changes, read from that commit, with the Biome the head pins, so a
+proven on, which the room brings through its own door to Nix; a room
+whose harness is from before 5 December lays a fence with no such
+door, brings nothing, and refuses such a change, saying so.
+`bash scripts/lent-check.sh` asks the same of the commit checked out,
+before a merge is. On the room, it first runs Biome's check over every
+file the head changes, read from that commit, with the Biome the head pins, so a
 change written where Biome can't run (the work Mac's security software
 stops it while its wrapper exits 0) can't merge unformatted or unlinted;
 a fault already on main refuses nothing new. Next it holds the counts
