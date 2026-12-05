@@ -30,6 +30,7 @@ import {
 	waitsWithRoom,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+import type { TurnedAway } from "./turned-away.ts";
 
 /**
  * The heavy runs a machine has in hand: how many run on it now, by
@@ -55,6 +56,18 @@ export interface InHand {
 	 * build here, which `running` leaves out too.
 	 */
 	readonly runningCores: { readonly said: number; readonly unsaid: number };
+	/**
+	 * The same of the runs counted in `waiting`: cores asked for here and
+	 * not yet in use, which a run sent to this machine would wait behind.
+	 */
+	readonly waitingCores: { readonly said: number; readonly unsaid: number };
+	/**
+	 * The runs turned away of late for want of cores, and the cores they
+	 * asked, summed (turned-away.ts): what the machine was asked to carry
+	 * and did not, which no count of what it carries says. Left out while
+	 * there is none.
+	 */
+	readonly turnedAway?: { readonly runs: number; readonly cores: number };
 }
 
 /**
@@ -100,6 +113,11 @@ export interface QueueRecord {
 	 * here, when only light work starts; null otherwise.
 	 */
 	readonly quiet: { readonly call: true } | null;
+	/**
+	 * The runs turned away of late, oldest first, none of them ever
+	 * started (turned-away.ts); left out while there is none.
+	 */
+	readonly turnedAway?: readonly TurnedAway[];
 	readonly jobs: readonly {
 		readonly id: string;
 		readonly class: Class;
@@ -187,34 +205,51 @@ export function shapeOf(record: QueueRecord | undefined): string {
 
 /**
  * {@link InHand} of `jobs`, of which `waiting` wait in order, on a
- * machine of `cores`.
+ * machine of `cores` that turned `turnedAway` away of late.
  */
 function inHand(
 	jobs: readonly Job[],
 	waiting: readonly Job[],
 	cores: number,
+	turnedAway: readonly TurnedAway[],
 ): InHand {
 	const running: Partial<Record<Kind, number>> = {};
 	let planning = 0;
-	let said = 0;
-	let unsaid = 0;
+	const runs = { said: 0, unsaid: 0 };
+	const waits = { said: 0, unsaid: 0 };
+	const counts = (job: Job, among: { said: number; unsaid: number }) => {
+		const its = coresOf(job, cores);
+		among.said += its ?? 0;
+		among.unsaid += its === undefined ? 1 : 0;
+	};
 	// A run sent whole elsewhere waits its turn like any other, and
 	// carries nothing here once it has it, so it is in neither count.
 	const here = (job: Job) => !job.sent && !job.answered;
 	for (const job of jobs.filter(here)) {
 		if (job.started === undefined) {
-			if (job.planning) planning += 1;
+			if (job.planning) {
+				planning += 1;
+				counts(job, waits);
+			}
 		} else {
 			running[job.kind] = (running[job.kind] ?? 0) + 1;
-			const its = coresOf(job, cores);
-			said += its ?? 0;
-			unsaid += its === undefined ? 1 : 0;
+			counts(job, runs);
 		}
 	}
+	for (const job of waiting.filter(here)) counts(job, waits);
 	return {
 		running,
 		waiting: waiting.filter(here).length + planning,
-		runningCores: { said, unsaid },
+		runningCores: runs,
+		waitingCores: waits,
+		...(turnedAway.length > 0
+			? {
+					turnedAway: {
+						runs: turnedAway.length,
+						cores: turnedAway.reduce((sum, run) => sum + run.cores, 0),
+					},
+				}
+			: {}),
 	};
 }
 
@@ -242,6 +277,7 @@ export function queueRecord(
 	awaited: ReadonlySet<string> = NOBODY,
 	first: ReadonlySet<string> = NOBODY,
 	outcomes: readonly Outcome[] = [],
+	turnedAway: readonly TurnedAway[] = [],
 ): QueueRecord {
 	const at = new Date(now).toISOString();
 	const day = at.slice(0, 10);
@@ -269,9 +305,10 @@ export function queueRecord(
 		},
 		room: {
 			...roomLeft(jobs, reading, now, rules),
-			...inHand(jobs, waiting, reading.cores),
+			...inHand(jobs, waiting, reading.cores, turnedAway),
 		},
 		quiet: reading.onCall === true ? { call: true } : null,
+		...(turnedAway.length > 0 ? { turnedAway } : {}),
 		...(reading.walksOutside !== undefined && reading.walksOutside > 0
 			? { walksOutside: reading.walksOutside }
 			: {}),

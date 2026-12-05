@@ -151,6 +151,7 @@ describe("the machine's queue folder", () => {
 			running: { build: 2, "vm-test": 1 },
 			waiting: 2,
 			runningCores: { said: 0, unsaid: 3 },
+			waitingCores: { said: 0, unsaid: 2 },
 		});
 		expect(
 			record()
