@@ -20,7 +20,8 @@ word (`wrapped-program.ts`) and bwrap by its mounts (`bwrap-folder.ts`),
 from the programs a step runs
 (`programs-run.ts`) and the commands a shell is given as one quoted
 word (`shell-bodies.ts`),
-when a job is due to start (`due-to-start.ts`), what its waiter is
+when a job is due to start (`due-to-start.ts`), the cores its heavy
+step says it will use (`cores-said.ts`), what its waiter is
 told once it is late (`late.ts`), the folder and its
 record (`folder.ts`, `queue-record.ts`), the copy of it a machine asks
 for (`record-copy.ts`), and the shell's side of a

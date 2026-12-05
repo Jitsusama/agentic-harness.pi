@@ -26,6 +26,7 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { hosted, sessionCell } from "../../core/session/index.ts";
 import { offeredShellEnvironment } from "../shell/environment.ts";
+import { coresSaidOf } from "./cores-said.ts";
 import { DUE_TO_START_VARIABLE, dueToStartOf } from "./due-to-start.ts";
 import { FETCHED_FOLDER, readsMain, worldGit } from "./fetched.ts";
 import { type QueueFolder, UNKEPT_MS } from "./folder.ts";
@@ -243,6 +244,9 @@ export function queuedCommand(
 		lightPush ||
 		(needsGib <= NEEDS_GIB[kind] && queueing.folder.quickFor(kind, what));
 	const lastRanS = queueing.folder.ranFor(what);
+	// The cores it says it will use, from the command alone: what its
+	// shell was given is every command's alike.
+	const cores = coresSaidOf(command, where);
 	// A build of checks is asked what it will build before its turn, since
 	// its text can't say whether a VM runs (plan.ts); quick work is cached.
 	const plan =
@@ -258,6 +262,7 @@ export function queuedCommand(
 		...(quick ? { quick: true as const } : {}),
 		...(walk ? { walk } : {}),
 		...(pushClass !== undefined ? { pushClass } : {}),
+		...(cores !== undefined ? { cores } : {}),
 		...(sent ? { sent: true as const } : {}),
 		...(quest ? { quest } : {}),
 		...(plan ? { planning: true as const } : {}),

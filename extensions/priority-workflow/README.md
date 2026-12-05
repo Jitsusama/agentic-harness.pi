@@ -545,6 +545,16 @@ is a build, never a VM check.
   waiting its turn or with it, and a fetch another's walk answers
   carry nothing here and are in neither. A record without them was kept by an older harness: it
   says nothing of the runs in hand, which is not none.
+  `room.runningCores` says the cores those running said they use:
+  `said`, the sum, and `unsaid`, how many of them said none, so `said`
+  is all of theirs only where `unsaid` is 0, and a record without it
+  says nothing of them. It is cores in use, not cores left, and says
+  nothing of work the queue holds no job for. A command says its own
+  by setting `PI_HEAVY_CORES` for its heavy step, or exporting it
+  before, to a whole number from 1 to the machine's cores
+  (`PI_HEAVY_CORES=24 cargo test`); of several heavy steps it is the
+  most any one said, and none where one said none. Saying it changes
+  no job's turn, and through `env` it isn't read.
   Where the machine names a file by its whole path in
   `PI_QUEUE_RECORD_COPY`, those five fields alone are written there
   too, at each change, at the heartbeat and once it is behind
