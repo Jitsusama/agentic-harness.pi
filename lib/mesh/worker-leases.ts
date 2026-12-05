@@ -22,9 +22,26 @@
  * once, and that list is not said again. Either way the session's own
  * write of its file stands, which it makes as before
  * (`lease.ts`): the node's is one more, of the same list.
+ *
+ * What is said is what the session holds in memory, never the file read
+ * back: the node writes that file too, and takes it away as the
+ * connection closes wherever it still holds the list the node last kept
+ * (mycelium's `let_go_own_leases`), the session's own write of the same
+ * list included. Read back, a dropped connection had the session say it
+ * held nothing. For the same reason a session leaves what it still
+ * holds in its log as its runtime ends ({@link LEASES_KEPT}), and its
+ * next start, a reload's or a start-again's, holds that again where the
+ * file is gone. Not kept so: a log rolling over into a fresh one, and a
+ * process that dies without ending its session.
  */
 
-import type { Board } from "./lease.ts";
+import {
+	type Board,
+	holdingFrom,
+	type Lease,
+	type OwnLeases,
+	ownLeases,
+} from "./lease.ts";
 
 /** How far apart two asks are said, under the node's sixty a minute. */
 export const LEASES_SPACED_MS = 1100;
@@ -58,10 +75,23 @@ export interface LeaseSayer {
 	close(): void;
 }
 
-/** A refusal's wait, as the node names it, in milliseconds. */
+/** The longest a refusal's wait is taken at its word: the node's minute. */
+const LONGEST_WAIT_MS = 60_000;
+
+/**
+ * A refusal's wait in milliseconds, where it is the node's own sentence
+ * of its pace: a reason that only quotes such words, as one naming what
+ * a lease says might, is no wait, and none is longer than the minute
+ * the node counts by.
+ */
 function waitIn(why: string): number | undefined {
-	const named = /say them again in (\d+) s\b/.exec(why)?.[1];
-	return named === undefined ? undefined : Number(named) * 1000;
+	const named =
+		/^a connection's leases are kept at most \d+ times a minute, so say them again in (\d+) s$/.exec(
+			why,
+		)?.[1];
+	return named === undefined
+		? undefined
+		: Math.min(Number(named) * 1000, LONGEST_WAIT_MS);
 }
 
 /** Whether the node is one from before the ask. */
@@ -160,17 +190,63 @@ export function saidAsHeld(
 	};
 }
 
+/** The log entry a session leaves of what it still holds as its runtime ends. */
+export const LEASES_KEPT = "mesh-leases-kept";
+
 /**
- * What `session` holds on `board` as its node is told it: nothing
- * before the session is known, nor for a hand, whose leases the node
- * takes no word of.
+ * The leases the newest {@link LEASES_KEPT} entry among `entries` says
+ * `session` held, those that read; none where no entry says.
  */
-export function leasesToSay(
+export function keptIn(
+	entries: readonly unknown[],
+	session: string,
+): readonly Lease[] | undefined {
+	for (let at = entries.length - 1; at >= 0; at--) {
+		const entry = entries.at(at);
+		if (!isKept(entry)) continue;
+		return holdingFrom({ session, leases: leasesOf(entry.data) })?.leases;
+	}
+	return undefined;
+}
+
+function isKept(entry: unknown): entry is { data?: unknown } {
+	return (
+		typeof entry === "object" &&
+		entry !== null &&
+		"type" in entry &&
+		entry.type === "custom" &&
+		"customType" in entry &&
+		entry.customType === LEASES_KEPT
+	);
+}
+
+function leasesOf(data: unknown): unknown {
+	return typeof data === "object" && data !== null && "leases" in data
+		? data.leases
+		: undefined;
+}
+
+/**
+ * The leases of `session` as it starts again where a node keeps its
+ * file: what `board` holds for it, or, where that holds nothing since
+ * the node took the file away with the session's last connection, what
+ * its log says it `kept`. Held from its log alone, they are written
+ * again, which says them to its node.
+ */
+export function heldAgain(
 	board: Board,
-	session: string | undefined,
-): readonly unknown[] | undefined {
-	if (session === undefined) return undefined;
-	const holding = board.of(session);
-	if (holding?.handOf !== undefined) return undefined;
-	return holding?.leases ?? [];
+	session: string,
+	kept: readonly Lease[] | undefined,
+): OwnLeases {
+	const before: Board = {
+		...board,
+		of: (asked) =>
+			board.of(asked) ??
+			(asked === session && kept ? { session, leases: [...kept] } : undefined),
+	};
+	const own = ownLeases(before, session);
+	if (own.leases.length > 0 && !board.of(session)) {
+		board.hold({ session, leases: own.leases });
+	}
+	return own;
 }

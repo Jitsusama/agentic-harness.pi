@@ -69,7 +69,7 @@ import {
 	heldAwayIn,
 	offeringAgain,
 } from "../../../lib/mesh/worker-given-up.ts";
-import { leasesToSay, saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
+import { saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
 import {
 	createWorkerLink,
 	keptIn,
@@ -128,16 +128,17 @@ export function createState(
 	// What this session sends where a node carries its mesh: the node's
 	// write is the only one of a message a worker sends.
 	const sends = createWorkerSends(local);
-	// What this session holds, for the link to say to its node: read from
-	// the board, which is made below once the link is.
-	const holds: { now?: () => readonly unknown[] | undefined } = {};
+	// What this session holds, for the link to say to its node: what it
+	// holds in memory, which it has once it starts, and never its file
+	// read back, which the node writes and takes away too.
+	const holds = { now: (): readonly unknown[] | undefined => m.own?.leases };
 	const workerLink = workerLinkFor(
 		pi,
 		env,
 		messages,
 		local,
 		sends,
-		() => holds.now?.(),
+		() => holds.now(),
 		(address) => {
 			if (!m.peer?.heldElsewhere(address)) return false;
 			// An offer again the node refused, said when it was first given up.
@@ -165,10 +166,8 @@ export function createState(
 	// Where a node carries the mesh it keeps the session's lease file
 	// too, told the leases as they change (lib/mesh/worker-leases.ts).
 	const written = createBoard(join(paths.mesh, "leases"), { failed });
-	const session = () => m.peer?.session;
-	holds.now = () => leasesToSay(written, session());
 	const board = workerLink
-		? saidAsHeld(written, session, workerLink.leasesChanged)
+		? saidAsHeld(written, () => m.peer?.session, workerLink.leasesChanged)
 		: written;
 	const crossings: Crossings = {
 		others: () =>

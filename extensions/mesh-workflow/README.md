@@ -1164,6 +1164,14 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   is asked no more until the next connection, and any other
   refusal is told once. The session still writes its own file
   there, the same list, until the store is no longer its to write.
+  What it says is what it holds in memory, never that file read
+  back: the node writes the file too, and takes it away as the
+  connection closes wherever it holds the list the node last
+  kept. So a session there also leaves what it still holds in its
+  log as its runtime ends (`mesh-leases-kept`), and its next
+  start holds that again, and writes it again, where the file is
+  gone. A log rolling over and a process that dies without
+  ending its session keep nothing so.
 - `runs/`: one file per fleet or review round, written by the
   session that started it (through subagent-workflow and
   review-integration, not this extension), so the launcher

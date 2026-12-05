@@ -5,9 +5,15 @@
  */
 
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBoard, type Lease } from "../../../lib/mesh/lease.ts";
-import { leasesToSay, saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
+import {
+	createLeaseSayer,
+	heldAgain,
+	keptIn,
+	LEASES_KEPT,
+	saidAsHeld,
+} from "../../../lib/mesh/worker-leases.ts";
 import { refusalText } from "../../../lib/mesh/worker-link.ts";
 import { quietFor, until } from "../../support/until.ts";
 import {
@@ -318,19 +324,135 @@ describe("the board of a session whose node keeps its leases", () => {
 			lease("a.ts"),
 		]);
 	});
+});
 
-	it("says what the session holds, and nothing for a hand or an unknown session", () => {
-		const board = createBoard(join(dir, "leases"));
-		board.hold({ session: "sess-1", leases: [lease("a.ts")] });
-		board.hold({
-			session: "hand-1",
-			leases: [lease("b.ts")],
-			handOf: "W0RK3R",
+describe("the sayer of a session's leases", () => {
+	afterEach(() => vi.useRealTimers());
+
+	/** A sayer whose asks are kept, holding what `holds` says. */
+	function saying(holds: () => readonly unknown[]) {
+		const asked: (readonly unknown[])[] = [];
+		const refused: string[] = [];
+		const sayer = createLeaseSayer({
+			leases: holds,
+			ask: (leases) => {
+				asked.push(leases);
+				return true;
+			},
+			refused: (why) => refused.push(why),
+			spacedMs: 0,
 		});
+		return { sayer, asked, refused };
+	}
 
-		expect(leasesToSay(board, "sess-1")).toEqual([lease("a.ts")]);
-		expect(leasesToSay(board, "sess-3"), "one that holds nothing").toEqual([]);
-		expect(leasesToSay(board, "hand-1")).toBeUndefined();
-		expect(leasesToSay(board, undefined)).toBeUndefined();
+	it("says nothing more once it is closed, though its connection stands", () => {
+		let holds = [lease("a.ts")];
+		const { sayer, asked } = saying(() => holds);
+		sayer.opened();
+		sayer.answered({ ok: true });
+
+		sayer.close();
+		holds = [];
+		sayer.changed();
+
+		expect(asked).toEqual([[lease("a.ts")]]);
+	});
+
+	it("takes no wait from a refusal that only quotes the node's words of one", () => {
+		const { sayer, asked, refused } = saying(() => [lease("a.ts")]);
+		const why =
+			"the leases of sess-1 aren't kept: one says: say them again in 5 s";
+		sayer.opened();
+
+		sayer.answered({ ok: false, why });
+
+		expect(refused, "told as the refusal it is").toEqual([why]);
+		expect(asked, "and that list said no more").toHaveLength(1);
+	});
+
+	it("waits a minute at most, whatever wait a refusal names", () => {
+		vi.useFakeTimers();
+		const { sayer, asked } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+
+		sayer.answered({
+			ok: false,
+			why: "a connection's leases are kept at most 60 times a minute, so say them again in 86400 s",
+		});
+		vi.advanceTimersByTime(59_999);
+		const before = asked.length;
+		vi.advanceTimersByTime(1);
+
+		expect(before, "not before the minute").toBe(1);
+		expect(asked, "said again once it is up").toHaveLength(2);
+	});
+});
+
+describe("what a session's log says it held as its runtime ended", () => {
+	const kept = (leases: unknown) => ({
+		type: "custom",
+		customType: LEASES_KEPT,
+		data: { leases },
+	});
+
+	it("is its newest entry's leases, those that read", () => {
+		const entries = [
+			kept([lease("old.ts")]),
+			{ type: "custom", customType: "mesh-quiet", data: { on: true } },
+			kept([lease("a.ts"), { kind: "wait" }, "nonsense"]),
+			{ type: "message" },
+		];
+
+		const held = keptIn(entries, "sess-1");
+
+		expect(held).toEqual([lease("a.ts")]);
+	});
+
+	it("is nothing where no entry says, or its newest doesn't read", () => {
+		expect(keptIn([{ type: "message" }], "sess-1")).toBeUndefined();
+		expect(
+			keptIn([kept([lease("a.ts")]), kept("nonsense")], "sess-1"),
+			"an older entry is not what it last held",
+		).toBeUndefined();
+	});
+
+	/** A wait, which a start keeps where a run's change is let go. */
+	const wait = (subject: string): Lease => ({
+		kind: "wait",
+		subject,
+		since: new Date(Date.now() - 1_000).toISOString(),
+		until: new Date(Date.now() + 600_000).toISOString(),
+	});
+
+	it("is held again by a session whose file the node took away, and written again", () => {
+		const board = createBoard(join(dir, "leases"));
+
+		const own = heldAgain(board, "sess-1", [wait("the person")]);
+
+		expect(own.leases.map((one) => one.subject)).toEqual(["the person"]);
+		expect(
+			board.of("sess-1")?.leases.map((one) => one.subject),
+			"the file the node took away",
+		).toEqual(["the person"]);
+	});
+
+	it("gives way to the file where it still stands", () => {
+		const board = createBoard(join(dir, "leases"));
+		board.hold({ session: "sess-1", leases: [wait("a build")] });
+
+		const own = heldAgain(board, "sess-1", [wait("the person")]);
+
+		expect(own.leases.map((one) => one.subject)).toEqual(["a build"]);
+	});
+
+	it("is nothing where its log says nothing, and no file is written", () => {
+		const board = createBoard(join(dir, "leases"));
+		board.hold({ session: "sess-2", leases: [wait("a build")] });
+
+		const own = heldAgain(board, "sess-1", undefined);
+
+		expect(own.leases).toEqual([]);
+		expect(board.of("sess-1"), "no file for nothing").toBeUndefined();
+		expect(board.of("sess-2")?.leases, "another's stands").toHaveLength(1);
 	});
 });
