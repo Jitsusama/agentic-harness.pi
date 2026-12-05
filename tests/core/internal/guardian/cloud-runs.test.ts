@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runsScripts } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	ReadBudgetSpent,
@@ -690,6 +691,14 @@ describe("the readings beside a script's own", () => {
 		const script = sent(40_000);
 		const from = performance.now();
 		judgeWithScripts(script, { projects: PROJECTS }, () => undefined);
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+	});
+
+	it("tell once whether a command they say again runs a script file", () => {
+		const script = sent(40_000);
+		const from = performance.now();
+		runsScripts(script);
 
 		expect(performance.now() - from).toBeLessThan(2_000);
 	});
