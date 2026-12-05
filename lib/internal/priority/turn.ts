@@ -381,7 +381,9 @@ function turnedAway(
 /**
  * The lines a shell runs to wait for job `id`'s turn in the queue kept
  * at `dir`, or nothing for a folder that can't be quoted plainly. They
- * leave no variable behind and `$?` at 0. Given World's repository, the
+ * leave `$?` at 0 and no variable behind but the one they export, the
+ * file its sender says a machine in (sent-to.ts). Given World's
+ * repository, the
  * job fetches its main (fetched.ts): answered, the shell puts the
  * queue's `git` first on its PATH; otherwise it reads `origin/main` as
  * its run begins and as it ends, to say whether the fetch moved it.

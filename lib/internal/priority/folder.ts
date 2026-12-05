@@ -325,13 +325,13 @@ const JOB_FILES: readonly string[] = [
 	"began",
 	"capped",
 	"end",
-	"sent",
 	"late",
 	"plan",
 	"plan.planning",
 	"fetched",
 	"main-before",
 	"main-after",
+	"sent",
 ];
 
 /** How old a job's file without its .job must be to count as left over. */
