@@ -358,8 +358,10 @@ export function discoverySignature(questsRoot: string, pass: Pass): string {
 		if (questEntries) parts.push(`${entry.name}:${layout(questEntries)}`);
 		stampContent(join(questDir, "README.md"));
 		// A room's sessions lie beside the README and are read with it.
-		if (machine !== undefined)
-			stampContent(seatSessionsPath(questDir, machine));
+		if (machine !== undefined) {
+			const seat = seatStamp(seatSessionsPath(questDir, machine));
+			if (seat !== undefined) parts.push(seat);
+		}
 		for (const subdir of CANONICAL_DOCUMENT_DIRS) {
 			const scanDir = join(questDir, subdir);
 			const docEntries = kindEntries(questDir, subdir, pass);
@@ -386,7 +388,6 @@ export function vouchQuestFiles(questDir: string, pass: Pass): void {
 		}
 	};
 	vouch(join(questDir, "README.md"));
-	if (seatKeepsSessions()) vouch(seatSessionsPath(questDir));
 	for (const subdir of CANONICAL_DOCUMENT_DIRS) {
 		for (const doc of kindEntries(questDir, subdir, pass) ?? []) {
 			if (doc.isFile()) vouch(join(questDir, subdir, doc.name));
@@ -409,6 +410,23 @@ function contentHash(path: string, pass: Pass): string {
 		return vouched;
 	}
 	return hashRead(path, st, readFileSync(path), pass);
+}
+
+/**
+ * What a signature holds of a room's sessions file at `path`: its stat
+ * alone, taken without following a link or opening anything, since a
+ * fenced command can write a quest's attachments and a pipe planted
+ * under the name would hold every signing that read it. Nothing where
+ * there is none; what is there and is no regular file signs as that.
+ */
+function seatStamp(path: string): string | undefined {
+	try {
+		const st = lstatSync(path, { bigint: true });
+		return `${path}:${st.isFile() ? statKey(st) : "no file"}`;
+	} catch {
+		// None kept: its absence is itself a change from a signature that had it.
+		return undefined;
+	}
 }
 
 /** A file's stat as a stamp keeps it. */

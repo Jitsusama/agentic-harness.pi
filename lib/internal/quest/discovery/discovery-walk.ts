@@ -25,9 +25,9 @@ import {
 } from "../documents/frontmatter.ts";
 import { extractTitle, parseQuestDoc } from "../documents/quest-doc.ts";
 import {
-	readSeatSessions,
 	type SeatSessions,
 	seatKeepsSessions,
+	seatSessionsIfRead,
 	withSeatSessions,
 } from "../sessions/seat-sessions.ts";
 import type {
@@ -393,7 +393,7 @@ function walkEntries(
 		const doc =
 			machine === undefined
 				? reading.doc
-				: withSeat(reading.doc, readSeatSessions(full, machine));
+				: withSeat(reading.doc, seatSessionsIfRead(full, machine));
 		if (doc.frontMatter.id !== name) {
 			errors.push({
 				path: readmePath,

@@ -4,9 +4,18 @@
  * every reader of the quest still finds them.
  */
 
-import { readFileSync } from "node:fs";
-import { hostname } from "node:os";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+} from "node:fs";
+import { hostname, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	attachSessionInQuestDir,
@@ -18,7 +27,11 @@ import {
 	discoverQuests,
 } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { mutateQuestFrontMatter } from "../../../lib/internal/quest/fields/mutate.ts";
-import { readSeatSessions } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
+import {
+	keepSeatSessions,
+	readSeatSessions,
+	seatSessionsPath,
+} from "../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { prunePhantomSessions } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import type { QuestSession } from "../../../lib/quest/index.ts";
 import {
@@ -79,6 +92,28 @@ describe("on a room", () => {
 
 		detachSessionInQuestDir(dir, "seat");
 		expect(indexed(dir)).toEqual([HOME, { ...SEAT, status: "detached" }]);
+	});
+
+	it("shows the index what another pi of the room kept since its last walk", () => {
+		const dir = seedQuest(state(), "A");
+		keepSeatSessions(dir, { sessions: [SEAT], gone: [] });
+		expect(indexed(dir)).toEqual([SEAT]);
+
+		const second = { ...SEAT, id: "seat-2" };
+		keepSeatSessions(dir, { sessions: [SEAT, second], gone: [] });
+
+		expect(indexed(dir)).toEqual([SEAT, second]);
+	});
+
+	// The round on #2882: a fenced command can write a quest's
+	// attachments, and a pipe read by its name held every walk.
+	it("walks past a pipe planted under its file's name, reading the README's list", () => {
+		const dir = seedQuest(state(), "A", { sessions: [HOME] });
+		const path = seatSessionsPath(dir);
+		mkdirSync(dirname(path), { recursive: true });
+		execFileSync("mkfifo", [path]);
+
+		expect(indexed(dir)).toEqual([HOME]);
 	});
 
 	it("keeps the body of a quest whose sessions are laid over, read from its file", () => {
@@ -154,6 +189,74 @@ describe("on a room", () => {
 		const dir = seedQuest(state(), "A");
 		attachSessionInQuestDir(dir, SEAT);
 		expect(questOnDisk(dir).updated).toBe(LONG_AGO);
+	});
+
+	// The round on #2882: a touch hands back what it was handed to have
+	// the day stamped, and read as "sessions alone" it stamped none.
+	it("stamps the day for a transform that changes nothing, as a touch means to", () => {
+		const dir = seedQuest(state(), "A", { sessions: [HOME] });
+		attachSessionInQuestDir(dir, SEAT);
+
+		const result = mutateQuestFrontMatter(dir, (fm) => fm);
+
+		const written = questOnDisk(dir);
+		expect(written.updated).not.toBe(LONG_AGO);
+		expect(written.sessions).toEqual([HOME]);
+		expect(result.ok && result.fm.sessions).toEqual([HOME, SEAT]);
+	});
+
+	// Root opens whatever a file's mode says, so the refusal can't be had
+	// as root; the builders and the gate run as a user.
+	it.skipIf(process.getuid?.() === 0)(
+		"refuses a write where its file can't be read, leaving both as they lie",
+		() => {
+			const dir = seedQuest(state(), "A", { sessions: [HOME] });
+			attachSessionInQuestDir(dir, SEAT);
+			const path = seatSessionsPath(dir);
+			const kept = readFileSync(path, "utf8");
+			const before = readme(dir);
+			chmodSync(path, 0o000);
+			let result: ReturnType<typeof mutateQuestFrontMatter>;
+			try {
+				result = mutateQuestFrontMatter(dir, (fm) => ({
+					...fm,
+					priority: "driving",
+					sessions: [...fm.sessions, { ...SEAT, id: "seat-2" }],
+				}));
+			} finally {
+				chmodSync(path, 0o644);
+			}
+
+			expect(result.ok, "the write was taken").toBe(false);
+			expect(!result.ok && result.guidance).toContain(
+				"it can't be read (EACCES)",
+			);
+			expect(readme(dir)).toBe(before);
+			expect(readFileSync(path, "utf8")).toBe(kept);
+		},
+	);
+
+	it("writes nothing, the README neither, through an attachments folder that is a link", () => {
+		const dir = seedQuest(state(), "A");
+		const elsewhere = mkdtempSync(join(tmpdir(), "seat-elsewhere-"));
+		symlinkSync(elsewhere, join(dir, "attachments"));
+		const before = readme(dir);
+
+		const result = mutateQuestFrontMatter(dir, (fm) => ({
+			...fm,
+			priority: "driving",
+			sessions: [...fm.sessions, SEAT],
+		}));
+
+		expect(result.ok, "the write was taken").toBe(false);
+		expect(!result.ok && result.guidance).toContain("is a link or no folder");
+		expect(
+			attachSessionInQuestDir(dir, SEAT).ok,
+			"an attach alone was taken",
+		).toBe(false);
+		expect(readdirSync(elsewhere)).toEqual([]);
+		expect(readme(dir)).toBe(before);
+		rmSync(elsewhere, { recursive: true, force: true });
 	});
 
 	it("writes the README for what else changed, with the sessions it held", () => {

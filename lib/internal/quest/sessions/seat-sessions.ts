@@ -17,18 +17,24 @@
  * now has it, and the id of each the README holds that this machine
  * took out. Every reader on the room lays that over the README's own
  * list, so a quest reads there as it would have with the README
- * written. The README's list is read as it stands and never rewritten.
+ * written: the index, the tree verbs, `pi-carry` (carry/quest-here.ts)
+ * and the mesh's search for a session's older quests (mesh/address.ts).
+ * The README's list is read as it stands and never rewritten.
  *
  * A machine a person sits at keeps writing the README, as the programs
  * that read its `sessions:` there expect (cadence reads it for which
  * sessions to revive and which to leave idle).
  */
 
-import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ATTACHMENTS_FOLDER } from "../../../core/internal/quest/record.ts";
 import type { QuestSession } from "../../../quest/types.ts";
 import { onRoom } from "../../away/room.ts";
+import {
+	LeftUnread,
+	textNow,
+	writeIfUnchanged,
+} from "../../carry/beside-record.ts";
 import { thisMachine } from "../../machine/machine.ts";
 import { isRecord } from "../../record.ts";
 import {
@@ -36,10 +42,6 @@ import {
 	sessionsToPlain,
 	writtenAlike,
 } from "../documents/frontmatter.ts";
-import { atomicWriteFile } from "../io.ts";
-
-/** The most of a seat's file that is read: past it, it reads as none. */
-const READ_MOST_BYTES = 1024 * 1024;
 
 /** What a machine keeps of a quest's sessions beside its README. */
 export interface SeatSessions {
@@ -66,23 +68,52 @@ export function seatSessionsPath(
 
 /**
  * What this machine keeps beside the README at `questDir`, or nothing
- * where it keeps none, or what lies there can't be read as one: a file
- * cut short or written by something else is a seat with no sessions of
- * its own, which the next write replaces.
+ * where it keeps none or what lies there is no file of its sessions: a
+ * link, a pipe, one past what an attachment may be, or text cut short
+ * or written by something else, each a seat with no sessions of its
+ * own, which the next write replaces. It is opened as any machine's
+ * file beside a record is (carry/beside-record.ts), so nothing planted
+ * under its name is read through or waited on. A file that is there
+ * and can't be opened or read is thrown as `LeftUnread`: it may hold
+ * every session the room attached, and read as none it would be
+ * written over.
  */
 export function readSeatSessions(
 	questDir: string,
 	machine: string = thisMachine(),
 ): SeatSessions | undefined {
-	const path = seatSessionsPath(questDir, machine);
-	let text: string;
+	return seatIn(textNow(seatSessionsPath(questDir, machine), "left"));
+}
+
+/**
+ * The same read for one that only looks: a file that can't be opened
+ * reads as none kept, as a README that can't be read lists nobody.
+ */
+export function seatSessionsIfRead(
+	questDir: string,
+	machine: string = thisMachine(),
+): SeatSessions | undefined {
 	try {
-		if (statSync(path).size > READ_MOST_BYTES) return undefined;
-		text = readFileSync(path, "utf8");
-	} catch {
-		// None kept, or one that can't be read: the README's list stands.
-		return undefined;
+		return readSeatSessions(questDir, machine);
+	} catch (error) {
+		if (error instanceof LeftUnread) return undefined;
+		throw error;
 	}
+}
+
+/** Whether the file `machine` keeps beside the README at `questDir` names `session`. */
+export function seatNames(
+	questDir: string,
+	machine: string,
+	session: string,
+): boolean {
+	const text = textNow(seatSessionsPath(questDir, machine), "over");
+	return text?.includes(session) === true;
+}
+
+/** A seat's sessions as its file's `text` holds them; nothing for none, or for text that is no such record. */
+function seatIn(text: string | undefined): SeatSessions | undefined {
+	if (text === undefined) return undefined;
 	let value: unknown;
 	try {
 		value = JSON.parse(text);
@@ -155,17 +186,21 @@ function textOf(seat: SeatSessions): string {
  * Keep `seat` beside the README at `questDir`, under the quest's lock
  * its caller holds. Nothing is written where the file already says it,
  * nor where there is nothing to keep and no file yet, so a quest a seat
- * only read gains no file. Answers whether it wrote.
+ * only read gains no file; nor through an `attachments` that is a link,
+ * nor over a file that can't be read, each of which throws. Answers
+ * whether it wrote.
  */
 export function keepSeatSessions(
 	questDir: string,
 	seat: SeatSessions,
 	machine: string = thisMachine(),
 ): boolean {
-	const before = readSeatSessions(questDir, machine);
+	const path = seatSessionsPath(questDir, machine);
+	const there = textNow(path, "left");
+	const before = seatIn(there);
 	if (before ? keptAlike(before, seat) : nothingKept(seat)) return false;
-	atomicWriteFile(seatSessionsPath(questDir, machine), textOf(seat));
-	return true;
+	// Never through a linked folder, nor over what changed since the look.
+	return writeIfUnchanged(path, there, textOf(seat), "left");
 }
 
 /** Whether a seat keeps nothing: no session of its own and none taken out. */
@@ -183,5 +218,5 @@ export function sessionsRead(
 	env: NodeJS.ProcessEnv = process.env,
 ): QuestSession[] {
 	if (!seatKeepsSessions(env)) return [...readme];
-	return withSeatSessions(readme, readSeatSessions(questDir));
+	return withSeatSessions(readme, seatSessionsIfRead(questDir));
 }

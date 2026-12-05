@@ -807,5 +807,13 @@ it already held. The file holds the room's `sessions`, in the
 README's own shape, and `gone`, the ids the README names that the
 room took out. Every read lays it over the README's list: the
 index, which feeds the record the node reads for which quest a
-session is on, and the tree verbs' own read. A machine that is no
-room writes the README as before.
+session is on, the tree verbs' own read, `pi-carry`'s read of what
+a quest has here, and the mesh's search for the quests a session
+answered to before. The file is opened as any machine's file beside
+a record is (`lib/internal/carry/beside-record.ts`): a link or a
+pipe under its name reads as none kept, and nothing is written
+through an `attachments` that is a link. One that is there and
+can't be opened refuses the write, README and all, since writing
+would replace the sessions it holds. A transform that changes
+nothing still stamps the README's `updated`, as it does at home. A
+machine that is no room writes the README as before.
