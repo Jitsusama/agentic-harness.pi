@@ -336,20 +336,18 @@ gets past. It also misses:
   file sourced by the words handed on to it. As a file
   stands, what it runs is first placed for nothing, so that no
   reading with words takes its place: under the folder its
-  `cd`s have led to and where it started, each path once in
-  each folder and a path written from the root
-  once a reading, 2,048 placings a text at most, twice the paths a
-  command looks for. A file come to again from another folder
-  is fetched once and what it runs looked for beside that
-  folder too, sixteen times a command at most; one written from
-  the root or the home folder is so followed from the folder
-  a text first runs it in alone, the first by each reading
-  where its quotes have it read two ways, and from the others
-  only by the placing that is paid for. Fetched before by a
-  path under a folder with no `..`, `.` or empty step in it or
-  in the `cd`s that led there, past a `./` either opens with,
-  it is the file already read, and is followed from no folder
-  more. No
+  `cd`s have led to and where it started, each path once as
+  it is written there, 2,048 runs a text at most, twice the
+  paths a command looks for; any `cd` but a plain one leaves
+  the text where it started from then on. A path is looked for
+  once as it is so written. A file come to again by a path
+  written otherwise, from another folder or through a `..`, a
+  `.` or a slash twice, is fetched once and what it runs is
+  followed from that folder too, sixteen times a command at
+  most. Where a quote has a text read two ways, what the
+  reading that ends `${` at the first `}` runs is followed
+  through first, and what only the other runs after it, among
+  the paths and followings left. No
   folder longer than 4,096 characters is followed then, until
   a `cd` from the root or the home folder: a file run after
   climbing back out of one is found only by the placing that

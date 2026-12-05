@@ -27,26 +27,6 @@ export interface ScriptRun {
 	readonly folder: string;
 	/** The words it is run with, after its path, their quotes gone. */
 	readonly args: readonly string[];
-	/**
-	 * Set where the path is written from the root or the home folder,
-	 * so one file wherever it is run from, and `folder` is where a
-	 * text first ran it as it stands ({@link placedAtFirst}): what it
-	 * runs is looked for beside that folder alone.
-	 */
-	readonly once?: true;
-	/**
-	 * Set where main, which left each step as it was written, wrote
-	 * the `folder` it runs in as it stands otherwise than this tidy
-	 * one, and so each path its file runs under it
-	 * ({@link placedAtFirst}).
-	 */
-	readonly bent?: true;
-	/**
-	 * Set where main knew the file as it stands by another path than
-	 * this one: one under a `bent` folder, or with a step of its own
-	 * that is tidied away.
-	 */
-	readonly respelt?: true;
 }
 
 export const SHELLS = new Set([
@@ -158,7 +138,7 @@ const MOST_PLACED = 2048;
  * How long a path a file is opened by may be, as Linux counts: one
  * longer is looked for nowhere, since no file is fetched by it.
  */
-const LONGEST_PATH = 4096;
+export const LONGEST_PATH = 4096;
 
 /**
  * A folder too far to follow, which stands for every folder longer
@@ -248,117 +228,153 @@ interface Stood {
 	readonly at: string;
 	/** Where a `cd` of one name leads from it, by that name. */
 	readonly below: Map<string, Stood>;
-	/** The paths placed under it, each as it is {@link written}, with its placing. */
-	readonly placed: Map<string, Placing | undefined>;
 }
 
-/** The folder `at`, with nothing led to from it or placed under it yet. */
+/** The folder `at`, with nothing led to from it yet. */
 function stood(at: string): Stood {
-	return { at, below: new Map(), placed: new Map() };
+	return { at, below: new Map() };
 }
 
 /**
- * A run as it is placed at first, and whether main wrote its folder,
- * and its path, otherwise than they are here. A path main read by
- * two spellings, one of them this, is one it knew by this.
+ * Each path main wrote, known by a number. Main kept a path as its
+ * steps were written, under a folder kept so too, and took two for
+ * one file only where they were written alike. A path is known here
+ * by its steps, one after another, so two are one where every step
+ * is, and none is written out to be told from another, however long
+ * the folders above it.
  */
-interface Placing {
-	run: ScriptRun;
-	bent: boolean;
-	respelt: boolean;
+export class Spellings {
+	/** Each path by the one a step above it and its last step. */
+	private readonly known = new Map<string, number>();
+	/** The path each is a step under; nothing is under none. */
+	private readonly above: number[] = [0];
+	/** Whether each ends in a slash, its last step empty. */
+	private readonly slashed: boolean[] = [false];
+	/** Where a command starts: main wrote it as no folder. */
+	readonly start: Place = { as: this.of(""), bare: this.of(""), at: "" };
+
+	/** `path` as it is written, under the path `from` where one is given. */
+	private of(path: string, from = 0): number {
+		let at = from;
+		for (const step of path.split("/")) {
+			const key = `${at}/${step}`;
+			const next = this.known.get(key) ?? this.above.length;
+			if (next === this.above.length) {
+				this.known.set(key, next);
+				this.above.push(at);
+				this.slashed.push(step === "");
+			}
+			at = next;
+		}
+		return at;
+	}
+
+	/**
+	 * `path` as main found it from `folder`: as it is written where
+	 * it is found from the root or the home folder, or the command
+	 * started in no folder; else under the folder past its slashes,
+	 * without its own leading `$PWD` and `./`.
+	 */
+	under(folder: Place, path: string): number {
+		if (folder.as === this.start.as || ROOTED.test(path)) return this.of(path);
+		return this.of(written(path), folder.bare);
+	}
+
+	/** The folder main wrote as `as` and this tidies to `at`. */
+	place(as: number, at: string): Place {
+		let bare = as;
+		while (this.slashed[bare] && this.above[bare] !== 0)
+			bare = this.above[bare] ?? 0;
+		return { as, bare, at };
+	}
+}
+
+/** A folder a text is in: as main wrote it, that past its slashes, and tidy. */
+export interface Place {
+	readonly as: number;
+	readonly bare: number;
+	readonly at: string;
+}
+
+/**
+ * A run as main found it: its path as main wrote it, and its folder.
+ * It is `beside` main's where the reading that found it, or the one
+ * that found the file whose text it is in, is one main didn't make.
+ */
+export interface FirstRun {
+	readonly run: ScriptRun;
+	readonly as: number;
+	readonly from: Place;
+	readonly beside: boolean;
 }
 
 /**
  * The script files `steps` run from `folder` as the gate found them
- * before it read a file with its words, each path once in each
- * folder it is run from: under the folder each `cd` so far led to
- * ({@link led}), and where the text started. What this finds is read first, so no reading with words
- * takes its place or its share of the budget. It is paid for by
- * nothing, so it does no more than the text is long: a `cd` by names
- * followed before is followed by those names alone, a path is placed
- * under a folder once as it is written, one written from the root
- * once in each reading wherever it is run from, and
- * {@link MOST_PLACED} placings are made, which is more than are ever
- * looked for. Such a path is marked `once` in the folder it is first
- * placed in: main read it there alone, and by one reading, which
- * may be the later one here, so another reading's folder for it is
- * left unmarked and followed too. A run is marked `bent` where
- * main wrote its folder otherwise, and a path under a folder
- * `respelt` where main wrote the path so: `folder` is as main
- * wrote it where `asMain`, and each `cd` and path after it is where
- * no step of it is tidied away ({@link straight}). A path placed
- * under one folder by two spellings of either keeps the marks
- * both have.
+ * before it read a file with its words, which is how main found
+ * them ({@link foundAsMain}). Main read a text one way, a quote
+ * inside `${...}` a character, which is the last reading here; where
+ * a quote has the text read two ways, what the first reading runs is
+ * found the same way after it and marked `beside`, so that it takes
+ * no place of what main found.
  */
 export function placedAtFirst(
 	steps: Steps,
-	folder: string,
-	asMain = true,
-): ScriptRun[] {
-	const found = new Map<string, Placing>();
+	folder: Place,
+	spellings: Spellings,
+): FirstRun[] {
+	const found = foundAsMain(steps.at(-1) ?? [], folder, spellings, false);
+	if (steps.length < 2) return found;
+	return found.concat(foundAsMain(steps[0] ?? [], folder, spellings, true));
+}
+
+/**
+ * The script files one `reading` runs from `folder`, as main found
+ * them: each path once as main wrote it ({@link Spellings}), under
+ * the folder the `cd`s so far led to and where the text started. Any
+ * `cd` but a plain one leaves the text where it started for good.
+ * What this finds is read first, so no reading with words takes its
+ * place or its share of the budget. It is paid for by nothing, so it
+ * does no more than the text is long: a `cd` by names followed before
+ * is followed by those names alone ({@link led}), no path is written
+ * out but the tidy one a file is fetched by, and {@link MOST_PLACED}
+ * runs are found, which is more than are ever looked for.
+ */
+function foundAsMain(
+	reading: readonly Step[],
+	folder: Place,
+	spellings: Spellings,
+	beside: boolean,
+): FirstRun[] {
+	const found: FirstRun[] = [];
+	const seen = new Set<number>();
 	const known = new Map<string, Stood>();
-	const start = standing(folder, known);
-	// The folder each path written from the root was first placed in.
-	const firsts = new Map<string, string>();
-	let left = MOST_PLACED;
-	for (const reading of steps) {
-		let now: Stood | undefined = start;
-		// Whether main wrote the folder the `cd`s so far led to as it is.
-		let plain = asMain;
-		const wholes = new Map<string, Placing | undefined>();
-		for (const step of reading) {
-			if (!("run" in step)) {
-				const to = step.to ?? "";
-				plain = (plain || ROOTED.test(to)) && straight(named(to));
-				now = led(now, step.to, known);
-				continue;
-			}
-			const run = step.run;
-			// A path found from the root is one, wherever it is run from.
-			const whole = ROOTED.test(run.path);
-			for (const place of now === undefined ? [start] : [now, start]) {
-				if (left === 0) break;
-				const seen = whole ? wholes : place.placed;
-				const as = place.at === "" ? run.path : written(run.path);
-				const here = (place === start && asMain) || (place === now && plain);
-				if (seen.has(as)) {
-					// Main read a path under a folder by each spelling of
-					// the folder, and one from the root by its first alone.
-					const before = seen.get(as);
-					if (before !== undefined && here) {
-						before.bent = false;
-						before.respelt &&= !straight(as);
-					}
-					continue;
-				}
-				seen.set(as, undefined);
-				left -= 1;
-				const path = under(place.at, run.path);
-				// What a file runs is beside the folder it is run from, and
-				// a shell's reading of it is another than a program's.
-				const key = `${place.at}\0${path}\0${run.kind}`;
-				if (path.length > LONGEST_PATH) continue;
-				const first = whole ? (firsts.get(as) ?? place.at) : undefined;
-				if (first !== undefined) firsts.set(as, first);
-				const placed = { ...run, path, folder: place.at };
-				const placing: Placing = found.get(key) ?? {
-					run: placed,
-					bent: true,
-					respelt: !whole,
-				};
-				placing.run = first === place.at ? { ...placed, once: true } : placed;
-				placing.bent &&= !here;
-				placing.respelt &&= !(here && straight(as));
-				found.set(key, placing);
-				if (!whole) seen.set(as, placing);
-			}
+	const start = { place: folder, stood: standing(folder.at, known) };
+	let now: typeof start | undefined = start;
+	for (const step of reading) {
+		if (!("run" in step)) {
+			const to = step.to;
+			const stood = led(now?.stood, to, known);
+			now =
+				now === undefined || to === undefined || stood === undefined
+					? undefined
+					: {
+							place: spellings.place(spellings.under(now.place, to), stood.at),
+							stood,
+						};
+			continue;
+		}
+		// Where it started is where the `cd`s led by the same path.
+		for (const { place } of now === undefined ? [start] : [now, start]) {
+			const as = spellings.under(place, step.run.path);
+			if (seen.has(as)) continue;
+			seen.add(as);
+			if (found.length === MOST_PLACED) return found;
+			const path = under(place.at, step.run.path);
+			const run = { ...step.run, path, folder: place.at };
+			found.push({ run, as, from: place, beside });
 		}
 	}
-	return [...found.values()].map(({ run, bent, respelt }) => ({
-		...run,
-		...(bent && { bent }),
-		...(respelt && { respelt }),
-	}));
+	return found;
 }
 
 /**
@@ -467,31 +483,6 @@ function under(folder: string, path: string): string {
 
 /** A path found from the root or the home folder, wherever it is named. */
 const ROOTED = /^([/~]|\$HOME\b|\$\{HOME\})/;
-
-/**
- * Whether no step of `steps` is tidied away: none empty, a `.` or a
- * `..`, which main wrote as they stood. No steps at all are so.
- */
-function straight(steps: string): boolean {
-	return steps === "" || !/(^|\/)\.{0,2}(\/|$)/.test(steps);
-}
-
-/**
- * The steps of a `cd to` that name something, as main wrote them:
- * not the root's slash at its start, nor the slashes at its end,
- * which main let go as it placed a path under the folder, nor a
- * `./` at the start of one taken under a folder. Main kept that
- * where a text started alone, under which no path is one found from
- * the root.
- */
-function named(to: string): string {
-	const steps = ROOTED.test(to)
-		? to.slice(to.startsWith("/") ? 1 : 0)
-		: written(to);
-	let end = steps.length;
-	while (end > 0 && steps[end - 1] === "/") end -= 1;
-	return steps.slice(0, end);
-}
 
 /** `path` as it is written under a folder: past a leading `$PWD` and `./`. */
 function written(path: string): string {

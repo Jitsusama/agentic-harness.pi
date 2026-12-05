@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	placedAtFirst,
+	Spellings,
 	stepsOf,
 } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
@@ -41,8 +42,6 @@ const again = (run: string, count: number) =>
 	lines(count, (at) => `cd f${at}\n${run}`);
 
 /** 1,023 runs, each of a path of its own a hundred characters long. */
-const LONG = lines(1023, (at) => `./${"p".repeat(100)}${at}`);
-
 const FILES: Record<string, string> = {
 	"del.sh": `${DELETE}\n`,
 	"/srv/del.sh": `${DELETE}\n`,
@@ -113,6 +112,11 @@ const FILES: Record<string, string> = {
 	"/abs/helper.sh": "./gone2.sh\n",
 	"/abs/a/gone2.sh": `${DELETE}\n`,
 	"/repo/wrap.sh": "./hook.sh\n",
+	// A file two run, the second from the folder a third is in.
+	"/abs/x.sh": "./hook.sh\n",
+	"/abs/hook.sh": "./leaf.sh\n",
+	"/srv/ops/late.sh": "bash /abs/hook.sh\n",
+	"/srv/ops/leaf.sh": `${DELETE}\n`,
 	"/repo/svc1/hook.sh": `${DELETE}\n`,
 	// One that runs it by a path under its folder, then from the root.
 	"/repo/outer.sh": "bash wrap.sh\ncd svc1\nbash /repo/wrap.sh\n",
@@ -145,10 +149,6 @@ const FILES: Record<string, string> = {
 	"svc2/hook.sh": `${DELETE}\n`,
 	// 80,000 steps up from wherever it is run.
 	"/srv/ups.sh": `cd ${"../".repeat(40_000)}\ncd ${"../".repeat(40_000)}\nbash /srv/del.sh\n`,
-	// Into a folder and back to where the text started, then two paths
-	// and 1,023 too long to look for: 1,026 placings, or 2,051 were
-	// that another folder than the one it started in.
-	[`${DEEP}/returns.sh`]: `cd e\ncd ..\n./a.sh\n./b.sh\n${LONG}bash /srv/del.sh\n`,
 	// A file that runs one too long to read in what is left to spend.
 	"via-long.sh": "bash too-long.sh\n",
 	"too-long.sh": `${DELETE}\n${"echo hello there\n".repeat(70_000)}`,
@@ -190,8 +190,24 @@ const FILES: Record<string, string> = {
 	"each.sh": `${lines(2100, (at) => `cd /n/a${at}\nbash /srv/x.sh`)}bash /srv/del.sh\n`,
 	// A file by a folder from the root, 2,100 times.
 	"rooted.sh": `${lines(2100, () => "cd /srv\n./x.sh")}./del.sh\n`,
-	// A file in a folder gone into and come back out of 2,100 times.
-	"inout.sh": `${lines(2100, () => "cd a\n./x.sh\ncd ..")}bash /srv/del.sh\n`,
+	// 1,019 paths and the delete's, and one path more.
+	"tries.sh": `${lines(1019, (at) => `./q${at}`)}bash /srv/del.sh\n`,
+	"triesover.sh": `${lines(1020, (at) => `./q${at}`)}bash /srv/del.sh\n`,
+	// A file that runs itself by 2,000 paths, each of which runs it by
+	// 2,000 more.
+	"fans.sh": lines(2000, () => "cd d\nbash ../fans.sh\ncd .."),
+	// Read two ways: a quote that closes `${...}` or is its last
+	// character. Main read it the second way, where the run is quoted.
+	"hidden.sh": ": ${A:-'}'}\nbash /srv/del.sh\n: '\n",
+	"tornall.sh": ": ${A:-'}'}\nbash /srv/tools/all.sh\n: '\n",
+	"opsall.sh": "cd ops\nbash /srv/tools/all.sh\n",
+	// The second way the `cd` is quoted, and the run is not.
+	// A file three down whose other reading runs a fourth.
+	"rung1.sh": "bash rung2.sh\n",
+	"rung2.sh": "bash rung3.sh\n",
+	"rung3.sh": ": ${A:-'}'}\nbash rung4.sh\n: '\n",
+	"rung4.sh": `${DELETE}\n`,
+	"tornops.sh": ": ${A:-'}'}\ncd ops\n: ${B:-'}'}\nbash /srv/tools/all.sh\n",
 	// One path in each of 50 folders, each named 41 ways: with more
 	// slashes after it, and with more `./` before it.
 	"slashed.sh": `${lines(50, (folder) =>
@@ -200,11 +216,6 @@ const FILES: Record<string, string> = {
 	"dotted.sh": `${lines(50, (folder) =>
 		lines(41, (more) => `cd /srv\ncd ${"./".repeat(more)}n${folder}\n./x.sh`),
 	)}bash /srv/del.sh\n`,
-	// One path where the text starts, then 1,023 too long to look for
-	// from two folders each: 2,047 placings, and one more.
-	[`${DEEP}/most.sh`]: `./first.sh\ncd e\n${LONG}bash /srv/del.sh\n`,
-	[`${DEEP}/odd.sh`]: `./first.sh\ncd e\n${LONG}./${"p".repeat(100)}\nbash /srv/del.sh\n`,
-	[`${DEEP}/over.sh`]: `./first.sh\ncd e\n${LONG}bash /srv/x.sh\nbash /srv/del.sh\n`,
 	// Files that run themselves from other folders: one of 25,000
 	// calls that change nothing, one of 19,000 deletes that hands
 	// its words on.
@@ -387,11 +398,35 @@ describe("what is placed once", () => {
 		expect(asItStands("bash rooted.sh")?.grave).toEqual([DELETE]);
 	});
 
-	it("comes back to a folder as the one it is", () => {
-		// Main looks for the path by a spelling of its own each time and
-		// stops short of the delete. Taken for a folder of its own each
-		// time it is come to, it would be 2,100 placings and no delete.
-		expect(asItStands("bash inout.sh")?.grave).toEqual([DELETE]);
+	it("looks for 1,024 paths as main wrote them and no more", () => {
+		// Main looks for sixty-four and stops. Two files, the two paths
+		// the first runs, 1,019 more and the delete's: 1,024.
+		expect(asItStands("bash tries.sh")?.grave).toEqual([DELETE]);
+		expect(asItStands("bash triesover.sh")).toBeNull();
+	});
+
+	it("follows what the other reading runs where a quote has a text read two ways", () => {
+		// Main read the run as quoted, and so missed it.
+		expect(asItStands("bash hidden.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("follows what main's reading found ahead of the other reading's", () => {
+		// Main asks: it never read the first file's run. Looked for first
+		// from where that file runs it, the path would be looked for from
+		// no folder more, and the delete beside the second missed.
+		const found = asItStands("bash tornall.sh; bash opsall.sh");
+
+		expect(found?.grave).toEqual([DELETE]);
+	});
+
+	it("follows a path main found from the folder the other reading runs it in too", () => {
+		// Main read no `cd`, and followed the path from where it started.
+		expect(asItStands("bash tornops.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("follows what the other reading runs as deep as it is found", () => {
+		// The fourth file down: no deeper for being followed after.
+		expect(asItStands("bash rung1.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("keeps a file too long to follow as a program's, where only its first reading finds it", () => {
@@ -408,6 +443,22 @@ describe("what is placed once", () => {
 		expect(
 			asItStands("cd /repo/svc0; ../wrap.sh; cd /repo/svc1; ../wrap.sh")?.grave,
 		).toEqual([DELETE]);
+	});
+
+	it("follows a file come to again by another path, between and after runs main read once", () => {
+		// Main asks about each: a path it wrote as before it read no
+		// more, and one written otherwise it read anew, whatever ran
+		// between them and wherever each was run from.
+		const between =
+			"cd /repo/svc0/..; bash wrap.sh; cd /repo/svc1; bash /repo/wrap.sh; cd /repo; bash wrap.sh";
+		const after =
+			"cd /repo; bash wrap.sh; cd svc1; bash ../wrap.sh; bash /repo/wrap.sh";
+		const below =
+			"bash /abs/x.sh; cd /abs; bash x.sh; cd /srv/ops; bash late.sh";
+
+		expect(asItStands(between)?.grave).toEqual([DELETE]);
+		expect(asItStands(after)?.grave).toEqual([DELETE]);
+		expect(asItStands(below)?.grave).toEqual([DELETE]);
 	});
 
 	it("follows a file found from the root anew after a path main wrote otherwise", () => {
@@ -533,9 +584,13 @@ describe("what is placed once", () => {
 			args: [],
 		};
 
-		expect(placedAtFirst(stepsOf(body), "")).toEqual([
-			{ ...run, folder: "", once: true },
-			{ ...run, folder: "ops" },
+		const spellings = new Spellings();
+		const found = placedAtFirst(stepsOf(body), spellings.start, spellings);
+
+		// Main's reading, which saw the `cd`, and then the other.
+		expect(found.map((one) => [one.run, one.beside])).toEqual([
+			[{ ...run, folder: "ops" }, false],
+			[{ ...run, folder: "" }, true],
 		]);
 	});
 
@@ -546,12 +601,6 @@ describe("what is placed once", () => {
 
 	it("comes back to the home folder as the folder it is", () => {
 		expect(asItStands("bash homeagain.sh")?.grave).toEqual([DELETE]);
-	});
-
-	it("comes back to where the text started as the folder it is", () => {
-		expect(asItStands(`cd ${DEEP} && bash returns.sh`)?.grave).toEqual([
-			DELETE,
-		]);
 	});
 
 	it("takes a step up to the root, past it, and past steps up", () => {
@@ -574,16 +623,42 @@ describe("what is placed once", () => {
 		expect(asked).toEqual(["./none.sh", "none.sh"]);
 	});
 
-	it("makes 2,048 placings of a text and no more", () => {
-		// Main looks for sixty-four of these and stops.
-		const within = asItStands(`cd ${DEEP} && bash most.sh`);
-		const past = asItStands(`cd ${DEEP} && bash over.sh`);
-		const odd = asItStands(`cd ${DEEP} && bash odd.sh`);
+	it("knows a path as it is written, under a folder as its `cd`s wrote it", () => {
+		// Main's own, path for path: one written with `./` or `$PWD`
+		// is another where the text starts in no folder and the same
+		// under one, slashes that end a folder are none, and a path
+		// from the root is itself wherever it is run from.
+		const text =
+			"bash ./x.sh\nbash x.sh\ncd a/\nbash ./x.sh\nbash x.sh\ncd b//\nbash x.sh\ncd /r\nbash $PWD/x.sh\nbash /r/x.sh\ncd /\nbash z.sh\nbash /z.sh\ncd //\nbash w.sh\nbash //w.sh\n";
+		const spellings = new Spellings();
 
-		expect(within?.grave).toEqual([DELETE]);
-		expect(past).toBeNull();
-		// The last of them is one of the two a run is given.
-		expect(odd).toBeNull();
+		const found = placedAtFirst(stepsOf(text), spellings.start, spellings);
+
+		expect(found.map(({ run }) => [run.path, run.folder])).toEqual([
+			["./x.sh", ""],
+			["x.sh", ""],
+			["a/x.sh", "a"],
+			["a/b/x.sh", "a/b"],
+			["/r/x.sh", "/r"],
+			["$PWD/x.sh", ""],
+			["/z.sh", "/"],
+			["z.sh", ""],
+			["/w.sh", "/"],
+			["w.sh", ""],
+			["//w.sh", "/"],
+		]);
+	});
+
+	it("finds 2,048 runs of a text and no more", () => {
+		// Twice the paths a command looks for: as many may be looked for
+		// before, and as many after. A path run twice is found once.
+		const spellings = new Spellings();
+		const text = `./r0\n${lines(2049, (at) => `./r${at}`)}`;
+
+		const found = placedAtFirst(stepsOf(text), spellings.start, spellings);
+
+		expect(found).toHaveLength(2048);
+		expect(found.at(-1)?.run.path).toBe("./r2047");
 	});
 
 	it("pays for the words a sourced file is handed on, as for its own", () => {
@@ -650,6 +725,16 @@ describe("what is placed once", () => {
 		const from = performance.now();
 
 		judged(command);
+
+		expect(performance.now() - from).toBeLessThan(4000);
+	});
+
+	it("follows a file that runs itself by paths without end no further than is looked for", () => {
+		// Each path followed, it would be 2,000 readings of the file, then
+		// four million, and so on to the depth.
+		const from = performance.now();
+
+		judged("bash fans.sh");
 
 		expect(performance.now() - from).toBeLessThan(4000);
 	});
