@@ -23,7 +23,7 @@
  * files are every quest it has.
  */
 
-import { hostname } from "node:os";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { isId } from "../../../lib/internal/quest/creation/id.ts";
 import {
 	askHypha,
@@ -243,7 +243,7 @@ export async function showFar(
 export function loadFar(
 	here: QuestResult,
 	id: string | undefined,
-	machine: string = hostname(),
+	machine: string = thisMachine(),
 ): QuestResult {
 	const named = id?.trim();
 	if (!named || !isQuestId(named)) return here;

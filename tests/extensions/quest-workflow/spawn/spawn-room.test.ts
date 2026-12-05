@@ -93,17 +93,17 @@ function room() {
 
 /**
  * Sharing that answers `answer`, keeping each quest it shared and whether
- * it was given to write.
+ * it was given as a seat's own.
  */
 function sharing(answer: Awaited<ReturnType<ShareQuest>> = { ok: true }) {
 	const shared: string[] = [];
-	const written: (boolean | undefined)[] = [];
-	const share: ShareQuest = async (questId, _machine, write) => {
+	const seated: (boolean | undefined)[] = [];
+	const share: ShareQuest = async (questId, _machine, seat) => {
 		shared.push(questId);
-		written.push(write);
+		seated.push(seat);
 		return answer;
 	};
-	return { shared, written, share };
+	return { shared, seated, share };
 }
 
 /** Folder-making that answers `answer`, keeping what it was asked to make. */
@@ -584,7 +584,7 @@ describe("the folder a lane begins in on a cloud room", () => {
 describe("the quest a room's lane is given", () => {
 	it("is given as a seat's own, to write as well as read, so its record comes home", async () => {
 		const { start } = room();
-		const { shared, written, share } = sharing();
+		const { shared, seated, share } = sharing();
 		await spawnHeld(
 			lane({ sandbox: "fence" }),
 			start,
@@ -593,12 +593,12 @@ describe("the quest a room's lane is given", () => {
 			making().make,
 		);
 		expect(shared).toEqual([QUEST]);
-		expect(written).toEqual([true]);
+		expect(seated).toEqual([true]);
 	});
 
 	it("is given to read alone on a machine that is no room", async () => {
 		const { start } = room();
-		const { written, share } = sharing();
+		const { seated, share } = sharing();
 		await spawnHeld(
 			lane({ machine: "equilibrius", needs: [] }),
 			start,
@@ -606,7 +606,7 @@ describe("the quest a room's lane is given", () => {
 			named(),
 			making().make,
 		);
-		expect(written).toEqual([false]);
+		expect(seated).toEqual([false]);
 	});
 
 	it("says so when a mycelium from before share --seat gave it to read alone", async () => {
@@ -620,6 +620,65 @@ describe("the quest a room's lane is given", () => {
 		);
 		expect(outcome.ok && outcome.message).toContain(
 			`Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${ROOM}.`,
+		);
+	});
+
+	// The answer goes to whoever spawned it. The session reads none of
+	// it, and its ticks and journal lines would stay on the room unsaid.
+	it("tells the session too, after its first words, where it was given to read alone", async () => {
+		const { asked, start } = room();
+		await spawnHeld(
+			lane({ sandbox: "fence", firstText: "Say hello." }),
+			start,
+			sharing({ ok: true, readOnly: true }).share,
+			named(),
+			making().make,
+		);
+		expect(asked[0]?.command).toContain(
+			`${FIRST_TEXT_VARIABLE}=Say hello.\n\nYour quest is shared with this room to read only, since the machine that started you has a mycelium from before share --seat. What you write of its record here, a tick or a journal line, stays on this room and reaches no other machine.`,
+		);
+	});
+
+	it("tells a session nothing of it that was given as a seat's own, or given no first words", async () => {
+		const seat = room();
+		await spawnHeld(
+			lane({ sandbox: "fence", firstText: "Say hello." }),
+			seat.start,
+			sharing().share,
+			named(),
+			making().make,
+		);
+		const wordless = room();
+		await spawnHeld(
+			lane({ sandbox: "fence" }),
+			wordless.start,
+			sharing({ ok: true, readOnly: true }).share,
+			named(),
+			making().make,
+		);
+
+		expect(seat.asked[0]?.command).toContain(
+			`${FIRST_TEXT_VARIABLE}=Say hello.`,
+		);
+		expect(
+			wordless.asked[0]?.command.filter((word) =>
+				word.startsWith(`${FIRST_TEXT_VARIABLE}=`),
+			),
+		).toEqual([]);
+	});
+
+	it("names the bare share to run where a mycelium without --seat couldn't share it at all", async () => {
+		const { start } = room();
+		const unshared = await spawnHeld(
+			lane({ sandbox: "fence" }),
+			start,
+			sharing({ ok: false, reason: "no link reaches it", readOnly: true })
+				.share,
+			named(),
+			making().make,
+		);
+		expect(unshared.ok && unshared.message).toContain(
+			`run mycelium share ${QUEST} --to ${ROOM} --wait to give it one.`,
 		);
 	});
 

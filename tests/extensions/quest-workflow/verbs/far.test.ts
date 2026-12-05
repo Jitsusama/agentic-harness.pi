@@ -4,9 +4,15 @@
  * files hold the id or the machine names no node.
  */
 
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:net";
-import { hostname, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
@@ -429,12 +435,23 @@ describe("loading a quest this room's files don't hold", () => {
 		);
 	});
 
-	it("names this machine in the share it says to ask for", () => {
-		const answer = refused(loadFar(NONE, ` ${QUEST} `));
+	// The name its node goes by is the one another machine's share takes,
+	// which a hostname need not be.
+	it("names this machine as its node does in the share it says to ask for", () => {
+		const state = mkdtempSync(join(tmpdir(), "far-named-"));
+		mkdirSync(join(state, "mycelium"));
+		writeFileSync(join(state, "mycelium", "machine"), "room-9\n");
+		vi.stubEnv("XDG_STATE_HOME", state);
+		try {
+			const answer = refused(loadFar(NONE, ` ${QUEST} `));
 
-		expect(answer.guidance).toContain(
-			`\`mycelium share ${QUEST} --to ${hostname()} --seat\``,
-		);
+			expect(answer.guidance).toContain(
+				`\`mycelium share ${QUEST} --to room-9 --seat\``,
+			);
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(state, { recursive: true, force: true });
+		}
 	});
 
 	it("says nothing more for an id that is no quest's", () => {
