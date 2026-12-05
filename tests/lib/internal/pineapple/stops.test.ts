@@ -253,6 +253,34 @@ describe("stopsReader", () => {
 			});
 		}
 
+		// HBZALA's run (177687d1): a stop Joel resumed stayed held for as
+		// long as any one record couldn't be read.
+		it("lets go a stop resumed while another record can't be read", () => {
+			const read = staged(true, [
+				{ stops: [one, two], unreadable: [] },
+				{ stops: [two], unreadable: ["junk.json"] },
+				{ stops: [two], unreadable: ["junk.json"] },
+			]);
+			read();
+			read();
+
+			expect(read()).toEqual({
+				stops: [two],
+				unreadable: ["junk.json"],
+				unread: "/named",
+			});
+		});
+
+		it("holds a stop once where one record gives it and its namesake can't be read", () => {
+			const read = staged(true, [
+				{ stops: [one], unreadable: [] },
+				{ stops: [one], unreadable: ["one.json"] },
+			]);
+			read();
+
+			expect(read().stops).toEqual([one]);
+		});
+
 		it("keeps the stops last read beside those it reads, and says the folder is unread", () => {
 			const read = staged(true, [
 				{ stops: [one, two], unreadable: [] },

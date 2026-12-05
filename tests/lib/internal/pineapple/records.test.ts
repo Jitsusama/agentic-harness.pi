@@ -130,12 +130,32 @@ describe("changesRecords", () => {
 			).toBe("refused");
 		});
 
+		// echo is how a command is most often built (HBZALA 177687d1), so
+		// one that names the records is no read, here or under the state
+		// folder.
+		it("refuses an echo or a printf that names the records, since it may build a command", () => {
+			expect(
+				saidWithNamed("bash", { command: 'echo "$PINEAPPLE_STOPS_DIR"' }),
+			).toBe("refused");
+			expect(
+				saidWithNamed("bash", { command: `echo rm ${NAMED}/a.json | sh` }),
+			).toBe("refused");
+			expect(bash(`echo rm ${RECORDS}/stops/a.json | sh`)).toBe("refused");
+			expect(bash(`echo ${RECORDS}/stops/a.json | xargs rm`)).toBe("refused");
+			expect(bash(`printf 'rm %s' ${RECORDS}/stops/a.json | sh`)).toBe(
+				"refused",
+			);
+			expect(
+				bash(`echo "rm -rf ${RECORDS}/stops" > /tmp/go.sh; sh /tmp/go.sh`),
+			).toBe("refused");
+		});
+
 		it("lets it be read by the variable too", () => {
 			expect(
 				saidWithNamed("bash", { command: 'ls -la "$PINEAPPLE_STOPS_DIR"' }),
 			).toBe("goes");
 			expect(
-				saidWithNamed("bash", { command: 'echo "$PINEAPPLE_STOPS_DIR"' }),
+				saidWithNamed("bash", { command: "printenv PINEAPPLE_STOPS_DIR" }),
 			).toBe("goes");
 			expect(
 				saidWithNamed("bash", { command: "PINEAPPLE_STOPS_DIR=/x true" }),

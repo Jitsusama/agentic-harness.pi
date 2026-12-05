@@ -145,7 +145,8 @@ close.
 A folder so named is there whether or not anything was ever stopped,
 so one that can't be listed, or that holds a record that can't be
 read, is not taken for one that holds no stops. The stops last read
-stand until it reads whole again, and the session says once, in its
+stand until it reads again, each one whose own record can't be read
+until that record does, and the session says once, in its
 log and on its screen, that it can't read them, and once that it
 reads again. A session that never read it has none to keep: it says
 so and its work goes on, since the safe word stops work only on

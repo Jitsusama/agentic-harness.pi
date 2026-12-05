@@ -40,8 +40,6 @@ const READS = new Set([
 	"rg",
 	"bat",
 	"du",
-	"echo",
-	"printf",
 ]);
 
 /** What makes `find` more than a read. */

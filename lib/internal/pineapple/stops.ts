@@ -203,8 +203,10 @@ export function guardedFolders(place: StopsPlace, records: string): string[] {
  * doesn't lapse because its folder went away for a moment. Where it
  * never read any, there are none to keep, and `unread` says so. A
  * named folder that lists while a record in it can't be read is unread
- * in part: the stops last read stand beside those it reads now, since
- * the record may be one of theirs.
+ * in part: a stop last read whose own record is the one that can't be
+ * read stands beside those it reads now. Any other stop last read and
+ * not read now was resumed, and is let go. A stop is told for a record
+ * by its id, the record's name unless the record says another.
  */
 export function stopsReader(
 	place: StopsPlace = stopsPlace(),
@@ -216,7 +218,13 @@ export function stopsReader(
 		if (now.unread !== undefined) return { ...now, stops: last };
 		if (place.named && now.unreadable.length > 0) {
 			const read = new Set(now.stops.map((stop) => stop.id));
-			last = [...now.stops, ...last.filter((stop) => !read.has(stop.id))];
+			const hidden = new Set(now.unreadable);
+			last = [
+				...now.stops,
+				...last.filter(
+					(stop) => !read.has(stop.id) && hidden.has(`${stop.id}.json`),
+				),
+			];
 			return { ...now, stops: last, unread: place.folder };
 		}
 		last = now.stops;
