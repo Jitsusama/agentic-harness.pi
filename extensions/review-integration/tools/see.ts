@@ -85,8 +85,19 @@ export async function checksReading(
 	target: ReviewTarget,
 ): Promise<ChecksReading | undefined> {
 	const bound = await boundForTarget(pi, target);
-	return bound
-		? { read: () => bound.checks(), render: checksLines }
+	if (!bound) return undefined;
+	const unit = unitOf(bound);
+	return {
+		read: () => bound.checks(),
+		render: checksLines,
+		...(unit !== undefined ? { unit } : {}),
+	};
+}
+
+/** What a node's receptors name the change bound, where its backend says. */
+function unitOf(bound: BoundTarget): string | undefined {
+	return bound.target.kind === "change"
+		? bound.provider.changes?.unit?.(bound.target.change)
 		: undefined;
 }
 
@@ -252,6 +263,7 @@ async function watchFor(
 		bound.target.kind === "change"
 			? bound.target.change.label
 			: `${bound.target.kind} in ${bound.repo.key}`;
+	const unit = unitOf(bound);
 	const watched = watchChecks({
 		bus: pi.events,
 		session: ctx,
@@ -260,13 +272,14 @@ async function watchFor(
 		target: bound.target,
 		read: () => bound.checks(),
 		render: checksLines,
+		...(unit !== undefined ? { unit } : {}),
 	});
 	const after =
 		watched === "no-host"
 			? "Nothing can watch them here, since no job host is loaded; read checks again later."
 			: watched === "already-watching"
 				? "They are already being watched; the settled result will arrive as its own message."
-				: `Watching: they are looked at every ${CHECKS_POLL_MS / 1000} seconds, for two hours at most, and the settled result will arrive as its own message. Carry on with other work; do not poll or sleep for them.`;
+				: `Watching, for two hours at most: where this machine's node senses the change they are looked at when it has word, and otherwise every ${CHECKS_POLL_MS / 1000} seconds. The settled result will arrive as its own message. Carry on with other work; do not poll or sleep for them.`;
 	return say(`${now}\n${after}`, {
 		ok: true,
 		state: checks.state,

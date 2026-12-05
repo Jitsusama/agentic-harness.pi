@@ -29,13 +29,17 @@ import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
 import type { HeavyWork } from "./heavy.ts";
 import { delivered, type MeshState } from "./mesh.ts";
+import type { SensingLoad } from "./sensing.ts";
 import { CARRY_NAME } from "./start.ts";
 
 /** What begins a run a host carries on, which pi's runForHost names it. */
 const CARRIED_ON = "continue";
 
 /** Follow this peer's session through its runs and its end. */
-export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
+export function onRuns(
+	m: MeshState,
+	f: Handing & Hearing & HeavyWork & SensingLoad,
+) {
 	// A glance reaches the model with its next turn: at the end of this
 	// step while a run goes on, where pi appends it after the step's
 	// tool results, or with the start of the next run while idle. A
@@ -200,6 +204,8 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 		// a host's process outlives the conversation and may open it again.
 		// A reload keeps the conversation, so its close is still to come.
 		if (m.peer && !reloading(event)) closeLanded(m.peer.session);
+		// First, while the peer stands: its watcher lowers what it said.
+		f.endSensing();
 		m.moving.stop();
 		m.unhearKeys?.();
 		m.unhearKeys = undefined;
