@@ -346,8 +346,8 @@ export interface FirstRun {
  * the same way after those and marked `beside`, so that it takes no
  * place of what main found. A path main wrote is found once, by the
  * first reading that runs it, and `ran` keeps the words of every run
- * main's reading made of it ({@link runWords}), by the path as main
- * wrote it.
+ * main's reading made of it ({@link runWords}), each after `runner`,
+ * the number of the text that ran it, by the path as main wrote it.
  */
 export function placedAtFirst(
 	asMain: Steps[number],
@@ -355,9 +355,10 @@ export function placedAtFirst(
 	folder: Place,
 	spellings: Spellings,
 	ran: Map<number, Set<string>>,
+	runner: number,
 ): FirstRun[] {
 	const seen = new Set<number>();
-	const found = foundAsMain(asMain, folder, spellings, seen, ran);
+	const found = foundAsMain(asMain, folder, spellings, seen, ran, runner);
 	for (const reading of steps)
 		for (const one of foundAsMain(reading, folder, spellings, seen))
 			found.push(one);
@@ -384,6 +385,7 @@ function foundAsMain(
 	spellings: Spellings,
 	seen: Set<number>,
 	ran?: Map<number, Set<string>>,
+	runner?: number,
 ): FirstRun[] {
 	const found: FirstRun[] = [];
 	let now: Place | undefined = folder;
@@ -400,7 +402,7 @@ function foundAsMain(
 			const as = spellings.under(place, step.run.path);
 			if (ran !== undefined) {
 				const words = ran.get(as) ?? new Set<string>();
-				ran.set(as, words.add(runWords(step.run)));
+				ran.set(as, words.add(`${runner}:${runWords(step.run)}`));
 			}
 			if (seen.has(as)) continue;
 			seen.add(as);

@@ -423,9 +423,10 @@ gets past. It also misses:
   read with none of the words the file gives it, so a
   `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
   file the first reading ran with words no reading since ran
-  it with, its folder lost to them past the seven they keep,
-  which is found as it stands, its change recorded with none
-  of those words; a
+  it with from the same text, its folder lost to them past
+  the seven they keep, which is found as it stands, as each
+  file it runs is, its change recorded with none of those
+  words; a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed

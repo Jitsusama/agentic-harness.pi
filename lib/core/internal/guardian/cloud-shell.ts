@@ -221,7 +221,7 @@ export function shellCommands(
 		};
 		const within = scriptsWithin(command, budget, handed, reading.asMain);
 		for (const one of within) found.push(one);
-		if (!hands) past.plain.add(command);
+		if (!hands && depth > 0) past.plain.add(command);
 	}
 	keep(past, depth, found);
 	return found;

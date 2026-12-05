@@ -555,6 +555,37 @@ is a build, never a VM check.
   (`PI_HEAVY_CORES=24 cargo test`); of several heavy steps it is the
   most any one said, and none where one said none. Saying it changes
   no job's turn, and through `env` it isn't read.
+  `room.waitingCores` says the same of the runs counted in
+  `room.waiting`: cores asked for here and not yet in use.
+  A command that also sets `PI_HEAVY_TURN_AWAY=1` for each heavy step
+  is turned away rather than held where the machine's cores are
+  taken: its own with the cores in hand pass `machine.cores`, the
+  cores in hand being those said by the runs here, running and
+  waiting, or the machine's load over the last minute in whole cores,
+  rounded down, whichever is more. The greater, not the sum: a
+  run that said its cores is in the load too, and the load counts
+  what said none and what the queue holds no job for. A run of
+  more cores than the machine has is always turned away; one of
+  every core fits a machine whose load is under one. The load
+  falls over a minute or so after a run ends, and a machine just
+  emptied turns runs away that long. Its shell runs
+  nothing, writes one line to its error output opening `Turned away
+  by the machine queue:` with the cores it asked, those said in hand,
+  the load and the machine's cores, and ends 75, which a sender reads
+  with the line as "try another machine": the ending alone could be
+  the command's own, and so could the line, so a reader that must be
+  sure finds the line's job id in the record. No job is asked for it.
+  For five minutes the record lists it in `turnedAway` (`id`, `what`,
+  `cores`, `inHand`, `load`, `session`, `at`), oldest first, and
+  `room.turnedAway` counts them (`runs`, and `cores`, the sum they
+  asked), both left out while there is none: of one session's tries
+  at the same work the newest alone, and the newest 32 of them. Each
+  is a file `<id>.turned-away` in the queue folder until then. Where
+  the record is one nobody keeps, or the command says no cores of its
+  own or sends its whole run to another machine, it waits as any run
+  does, and so it does once it fits by cores, for memory or its
+  place in line as any run. The ask is read from the command alone,
+  never from what its shell was given.
   Where the machine names a file by its whole path in
   `PI_QUEUE_RECORD_COPY`, those five fields alone are written there
   too, at each change, at the heartbeat and once it is behind

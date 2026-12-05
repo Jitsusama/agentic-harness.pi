@@ -470,7 +470,8 @@ function paidEach<Read>(
  * shell script is then judged as its words make it. As it
  * stands counts where a filled reading hides a grave call of it
  * ({@link hides}), or there is none, or main's reading ran it with
- * words no reading since ran it with ({@link runWords}), so that a
+ * words no reading since ran it with from the same text
+ * ({@link runWords}), or ran it from a file so lost, so that a
  * run main found and they lost is recorded as main recorded it,
  * whatever other run of the file they reached; and where a run's words weren't
  * filled in, or weren't judged within the budget, when every change
@@ -513,7 +514,15 @@ export function judgeWithScripts(
 	const placing = { left: reading };
 	// The words of each run main's reading made of a file, by the path
 	// as main wrote it; the files so written, by their paths; and the
-	// words of each run a reading since made, by the file's path.
+	// words of each run a reading since made, by the file's path. Each
+	// run's words follow the number of the text that ran it, so that a
+	// run main made from one text is found since only from that text.
+	const runners = new Map<string, number>();
+	const runner = (text: string): number => {
+		const known = runners.get(text) ?? runners.size;
+		runners.set(text, known);
+		return known;
+	};
 	const ran = new Map<number, Set<string>>();
 	const written = new Map<string, Set<number>>();
 	const since = new Map<string, Set<string>>();
@@ -524,17 +533,20 @@ export function judgeWithScripts(
 		}
 		return runs;
 	};
-	const ranSince = (run: ScriptRun): void => {
-		namedBy(since, run.path).add(runWords(run));
+	const ranSince = (run: ScriptRun, from: number): void => {
+		namedBy(since, run.path).add(`${from}:${runWords(run)}`);
 	};
-	const runsOf: RunsOf = (text, folder, by) =>
-		placed(steps(text), folder, placing).map((one) => {
-			ranSince(one);
+	const runsOf: RunsOf = (text, folder, by) => {
+		// The text's number is found once, not for each run of it.
+		const from = runner(text);
+		return placed(steps(text), folder, placing).map((one) => {
+			ranSince(one, from);
 			const run = by === undefined ? one : sourcedBy(by, one);
 			// Words handed on to a sourced file are paid for as its own are.
 			if (run !== one) spend(placing, wordsLength(run.args));
 			return run;
 		});
+	};
 	const judge = (text: string, beside: readonly string[]) =>
 		withinBudget(() =>
 			judgeProductionCloud(text, { ...judgement, budget }, beside),
@@ -558,7 +570,14 @@ export function judgeWithScripts(
 	});
 	const spellings = new Spellings();
 	const firstRuns = asMainRan(
-		placedAtFirst(stepsAsMain(command), typed, spellings.start, spellings, ran),
+		placedAtFirst(
+			stepsAsMain(command),
+			typed,
+			spellings.start,
+			spellings,
+			ran,
+			runner(command),
+		),
 	);
 	const first = scriptsStanding(firstRuns, read, (text, from) =>
 		asMainRan(
@@ -568,6 +587,7 @@ export function judgeWithScripts(
 				from,
 				spellings,
 				ran,
+				runner(text),
 			),
 		),
 	);
@@ -591,7 +611,7 @@ export function judgeWithScripts(
 			programFindings(run, text, besideFirst, judgement, budget),
 		);
 	const ownRuns = withinBudget(() => placed(typed, "", placing));
-	for (const run of ownRuns ?? []) ranSince(run);
+	for (const run of ownRuns ?? []) ranSince(run, runner(command));
 	const scripts = scriptsRead(
 		ownRuns ?? firstRuns.map(({ run }) => run),
 		read,
@@ -652,6 +672,24 @@ export function judgeWithScripts(
 		filled.set(run.path, graves.add(made?.grave ?? []));
 		if (made !== null) found(run, made);
 	}
+	// A file main's reading ran with words the text that ran it ran it
+	// with in no reading since is lost: that run's words were read in
+	// it by none of them. What main's reading of a lost file ran is
+	// lost with it, as no reading since ran it from there either.
+	const lost = new Set(
+		[...written]
+			.filter(([path, spelled]) =>
+				[...spelled].some((as) =>
+					[...(ran.get(as) ?? [])].some(
+						(words) => since.get(path)?.has(words) !== true,
+					),
+				),
+			)
+			.map(([path]) => path),
+	);
+	// The set is walked as it grows, each path once.
+	for (const path of lost)
+		for (const named of first.names.get(path) ?? []) lost.add(named);
 	for (const [path, { run, text }] of scripts.stands) {
 		const now = judged(text);
 		// Past the budget it stands as it was first judged, where it was,
@@ -666,14 +704,8 @@ export function judgeWithScripts(
 		else if (unfilled)
 			found(run, { ...stands, grave: [...stands.grave, ...stands.writes] });
 		else if (
-			// A file main's reading ran with words no reading since ran it
-			// with is found as it stands, as main found it: that run's
-			// words were read in it by none of them.
-			[...(written.get(path) ?? [])].some((as) =>
-				[...(ran.get(as) ?? [])].some(
-					(words) => since.get(path)?.has(words) !== true,
-				),
-			) ||
+			// A lost file is found as it stands, as main found it.
+			lost.has(path) ||
 			[...(filled.get(path) ?? [[]])].some((grave) =>
 				hides(grave, stands.grave),
 			)

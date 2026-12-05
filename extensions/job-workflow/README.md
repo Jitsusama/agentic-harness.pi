@@ -156,6 +156,22 @@ and direct children were killed, writing into a log a later job had
 reused and holding a VM the machine queue counted free. The tool lists
 and stops only its own session's jobs.
 
+`read` with an id says what a running background command has shown
+so far: its last forty lines unless `lines` asks for another count, at
+most 400 and 8,000 characters, with how long ago it last showed
+anything new. It stops nothing and changes nothing, and every answer
+ends by saying the result arrives by itself, so a read is not a way to
+wait. A command handed to the background keeps what it last showed for
+this (`shown` on its job's spec, `lib/jobs/hand-off.ts`), which a call
+asks for by saying it `shows`. What is read is whole lines only,
+scrubbed at each read as a stream's partial is, and stops short of a
+private key whose end has yet to arrive: a stream's partial is replaced
+by its settled answer, and a read's answer is kept. A script, a fleet,
+a review round, an ask, and a job from before a reload or a move keep
+none, and `read` says so. Before it a session could tell a long gate
+going well from one stuck on its first step only by having the command
+write a log.
+
 A producer can tell why its job's signal fired: `jobStopOf(signal)`
 from `agentic-harness.pi/jobs` answers `person` for a stop from
 `/jobs`, `agent` for a stop from the `jobs` tool and `session` for

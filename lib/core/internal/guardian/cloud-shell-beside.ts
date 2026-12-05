@@ -49,7 +49,8 @@ type Marks = Record<Kind, number[]>;
  * since a reading from another depth, or for what a heredoc's
  * writer runs, finds what the first didn't. A command seen to hand
  * no script on is kept in `plain`, since each reader a command is
- * passed up to looks through its words anew. Where it is read
+ * passed up to looks through its words anew; the first reader, with
+ * none above it, keeps none. Where it is read
  * `alone`, nothing is read beside a text's own reading at all.
  * `first` is the depth of the reader each command of the script
  * comes to: nought, or one past where a command handed it on.
