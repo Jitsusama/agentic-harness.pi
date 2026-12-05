@@ -250,6 +250,8 @@ interface ScriptsRead {
 	readonly stands: Map<string, ScriptText>;
 	/** Shell files some run of which wasn't read with its words. */
 	readonly unfilled: Set<string>;
+	/** The files a run followed here reached, by their paths. */
+	readonly met: Set<string>;
 }
 
 /**
@@ -288,9 +290,10 @@ function scriptsRead(
 		programs: [],
 		stands: new Map(first.shell),
 		unfilled: new Set(),
+		met: new Set(),
 	};
 	const tried = new Set<string>();
-	const met = new Set<string>();
+	const met = found.met;
 	// Paths looked for and the text each held: one fetch serves all.
 	const looked = new Set(first.texts.keys());
 	const texts = new Map<string, string>();
@@ -644,6 +647,9 @@ export function judgeWithScripts(
 		else if (unfilled)
 			found(run, { ...stands, grave: [...stands.grave, ...stands.writes] });
 		else if (
+			// A file main's reading ran that no run followed here reached
+			// is found as it stands, as main found it.
+			!scripts.met.has(path) ||
 			[...(filled.get(path) ?? [[]])].some((grave) =>
 				hides(grave, stands.grave),
 			)

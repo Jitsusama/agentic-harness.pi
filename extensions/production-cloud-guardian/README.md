@@ -65,7 +65,9 @@ back ask first, and records the rest without stopping the work.
   command is given, every change the file and the files it
   names make is asked about. A
   variable set to a cloud program's call stands for each call it
-  was set to, and what a `trap` runs is read. A project named in
+  was set to, and what a `trap` runs is read, where `trap` is
+  its command's first word or stands behind `then`, `else`,
+  `do` or `{`. A project named in
   the command or in any file read holds for a bare call in them
   all.
   A file handed to python, node, deno, bun, ruby or perl, or whose
@@ -318,7 +320,10 @@ gets past. It also misses:
   twenty-fifth path
   looked for, which passes unsaid where nothing else in the
   command is found: sixteen harmless files run first leave the
-  seventeenth unread; a file that only another's words name
+  seventeenth unread, as do sixteen named in text no shell
+  runs that the first reading took for commands, a
+  here-document's lines under a name quoted in part; a file
+  that only another's words name
   takes a place those leave. A command's files are given
   sixteen million characters of reading between them. Each
   file spends twice its length to be read and judged as it
@@ -409,6 +414,10 @@ gets past. It also misses:
   of the command's having hidden it from the other, which is
   read with none of the words the file gives it, so a
   `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
+  file the first reading ran that no reading since reached,
+  its folder lost to them past the seven they keep, which is
+  found as it stands, its change recorded with none of its
+  words; a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed

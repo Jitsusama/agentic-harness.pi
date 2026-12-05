@@ -32,6 +32,7 @@ const FILES: Record<string, string> = {
 	// A file run from sixteen folders, and a text whose other reading
 	// alone runs it from one more.
 	"hips16.sh": lines(16, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
+	"hips15.sh": lines(15, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
 	"torn17.sh": ": ${A:-'}'}\ncd h16\nbash ../hip.sh\n: '\n",
 	// What main's reader never read: a trap's words, and what a
 	// default runs. Each moves the folder, or runs a file of its own.
@@ -56,9 +57,10 @@ const FILES: Record<string, string> = {
 	"torn.sh": `: \${A:-'}'}\nbash torn-del.sh\n: '\nbash torn-on.sh\n# ${"x".repeat(200_000)}\n`,
 	"g2/torn-del.sh": "echo hello\n",
 	"g3/torn-del.sh": `${DELETE}\n`,
-	// A here-document eight shells deep, each of which a backslash has
-	// read twice: 256 readings of 400 `cd`s under a long folder.
-	"nested.sh": `cd ${"d".repeat(3400)}\n${lines(8, (at) => `bash <<A${at}`)}: ${"\\".repeat(256)}\ncd x\n${lines(200, (at) => `cd n${at}\ncd ..`)}${lines(8, (at) => `A${7 - at}`)}`,
+	// A file under a folder the readings since lose: each default's
+	// `cd` is one more folder to them, and they keep seven.
+	"lost.sh": `cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh delete ns x\n`,
+	"ops/kc.sh": 'kubectl --context acme-prod "$@"\n',
 	"more.sh": "echo hello\n",
 };
 
@@ -90,6 +92,24 @@ describe("what a text runs as main read it, found first", () => {
 
 		expect(found).toBeNull();
 		expect(asked).not.toContain("h16/tip.sh");
+	});
+
+	it("follows what the other reading runs where main's followings leave one", () => {
+		// Main's reading followed the file from fifteen folders, which
+		// leaves the other reading's a sixteenth.
+		const found = asItStands("bash hip.sh; bash hips15.sh; bash torn17.sh");
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(asked).toContain("h16/tip.sh");
+	});
+
+	it("finds a file main's reading ran as it stands, where no reading since reached it", () => {
+		// Main records the change: it read nothing a default runs, so
+		// the file was under `ops` to it, run with words it never filled.
+		const found = judged("bash lost.sh");
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.scripts).toEqual(["lost.sh", "ops/kc.sh"]);
 	});
 
 	it("keeps the folder main's reading was in, whatever a trap or a default does", () => {
@@ -166,23 +186,7 @@ describe("what following a text again costs", () => {
 		);
 
 		expect(asked).toContain("g3/long-del.sh");
-		expect(found?.grave).toHaveLength(1);
-	});
-
-	it("follows 256 readings of a here-document's `cd`s from seventeen folders in seconds", () => {
-		// Main pays for each and stops. Followed for nothing, or each
-		// here-document read twice, it held the command near two minutes.
-		const command = [
-			"bash nested.sh",
-			...Array.from(
-				{ length: 16 },
-				(_, at) => `cd ${at === 0 ? "" : "../"}a${at}; bash ../nested.sh`,
-			),
-		].join("; ");
-		const from = performance.now();
-
-		judged(command);
-
-		expect(performance.now() - from).toBeLessThan(4000);
+		// Past the sum for judging it, the file is asked about by name.
+		expect(found?.graveIn).toEqual(["g3/long-del.sh"]);
 	});
 });

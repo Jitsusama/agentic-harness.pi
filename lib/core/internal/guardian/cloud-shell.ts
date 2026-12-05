@@ -279,7 +279,7 @@ function scriptsWithin(
 			);
 		}
 		// `trap 'script' EXIT` runs its first word when the signal comes.
-		if (name === "trap" && !reading.asMain) {
+		if (name === "trap" && !reading.asMain && leads(words.slice(0, at))) {
 			const code = words.slice(at + 1).find((w) => w.text !== "--");
 			if (code && !code.text.startsWith("-")) read(code.text);
 		}
@@ -287,6 +287,14 @@ function scriptsWithin(
 		if (RUNNERS.has(name)) runner = true;
 	}
 	return found;
+}
+
+/**
+ * Whether nothing but the shell's own words stands among `before`, so
+ * the word after them is the command's own.
+ */
+function leads(before: readonly ShellWord[]): boolean {
+	return before.every((word) => /^(then|else|do|\{)$/.test(word.text));
 }
 
 /** Reads one script's commands, character by character. */
