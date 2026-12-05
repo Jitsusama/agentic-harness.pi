@@ -14,7 +14,9 @@ no caller reads by.
   by every session on it and read by the gates without importing
   `away-workflow`, and reaching the person there through a desktop
   notification (`notify.ts`), which decides how while the mesh
-  decides when; `PI_NOTIFY=off` silences it.
+  decides when; `PI_NOTIFY=off` silences it; and what the lines
+  typed during an absence prove of the person being back
+  (`evidence.ts`).
 - **`cache/`**: the model's prompt cache: the prices a compaction is
   weighed at, and keeping an idle session's hour-long entry warm, with
   its record while no pi runs the session and whether a call is on

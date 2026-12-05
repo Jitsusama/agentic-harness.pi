@@ -1,0 +1,220 @@
+/**
+ * Evidence that the person is back, read from the lines they type
+ * while the machine's word says they are away.
+ */
+
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	AT_DESK_FOR_MS,
+	backOn,
+	deskAt,
+	deskMark,
+	MARK_FRESH_MS,
+	noteTyped,
+	ONE_SITTING_MS,
+	PARTING_MS,
+	type Sitting,
+} from "../../../../lib/internal/away/evidence.ts";
+
+/** When the leave was last said. */
+const SAID = "2026-12-04T06:27:46.000Z";
+const AT = new Date("2026-12-04T14:00:00.000Z");
+const later = (ms: number) => new Date(AT.getTime() + ms);
+const MINUTE = 60_000;
+
+let dir: string;
+beforeEach(() => {
+	dir = mkdtempSync(join(tmpdir(), "away-typed-"));
+});
+afterEach(() => {
+	rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the sitting a typed line belongs to", () => {
+	it("begins with a session's first line and keeps its latest", () => {
+		const first = noteTyped("a", SAID, AT, dir);
+		const again = noteTyped("a", SAID, later(MINUTE), dir);
+
+		expect(first).toEqual({ began: AT.toISOString(), sessions: 1 });
+		expect(again).toEqual({ began: AT.toISOString(), sessions: 1 });
+		expect(JSON.parse(readFileSync(join(dir, "a.json"), "utf8"))).toEqual({
+			said: SAID,
+			first: AT.toISOString(),
+			last: later(MINUTE).toISOString(),
+		});
+	});
+
+	it("takes in every session with a line in it, from the earliest of them", () => {
+		noteTyped("a", SAID, AT, dir);
+		noteTyped("b", SAID, later(1000), dir);
+
+		expect(noteTyped("c", SAID, later(2000), dir)).toEqual({
+			began: AT.toISOString(),
+			sessions: 3,
+		});
+		expect(noteTyped("a", SAID, later(3000), dir)?.sessions).toBe(3);
+	});
+
+	it("goes on with a line within the hour of the one before, and no later", () => {
+		noteTyped("a", SAID, AT, dir);
+		noteTyped("b", SAID, later(30 * MINUTE), dir);
+
+		const on = noteTyped("a", SAID, later(ONE_SITTING_MS), dir);
+		expect(on, "an hour after a's, half an hour after b's").toEqual({
+			began: AT.toISOString(),
+			sessions: 2,
+		});
+
+		const next = later(2 * ONE_SITTING_MS + 1);
+		expect(noteTyped("a", SAID, next, dir), "a sitting of its own").toEqual({
+			began: next.toISOString(),
+			sessions: 1,
+		});
+	});
+
+	it("leaves out another session whose latest line is over an hour old", () => {
+		noteTyped("b", SAID, AT, dir);
+
+		const within = noteTyped("a", SAID, later(ONE_SITTING_MS), dir);
+		const past = noteTyped("c", SAID, later(ONE_SITTING_MS + 1), dir);
+
+		expect(within?.sessions, "b's, an hour old").toBe(2);
+		expect(past, "b's, past the hour: a's alone").toEqual({
+			began: later(ONE_SITTING_MS).toISOString(),
+			sessions: 2,
+		});
+	});
+
+	it("counts nothing typed before the leave was last said, the session's own among it", () => {
+		const again = "2026-12-04T14:20:00.000Z";
+		noteTyped("a", SAID, AT, dir);
+		noteTyped("b", SAID, AT, dir);
+
+		const at = later(30 * MINUTE);
+		expect(noteTyped("a", again, at, dir)).toEqual({
+			began: at.toISOString(),
+			sessions: 1,
+		});
+	});
+
+	it("takes a line within ten minutes of the leave as a parting word, and writes none down", () => {
+		const said = new Date(SAID).getTime();
+
+		expect(
+			noteTyped("a", SAID, new Date(said + PARTING_MS - 1), dir),
+		).toBeUndefined();
+		expect(existsSync(join(dir, "a.json")), "no record").toBe(false);
+		expect(
+			noteTyped("a", SAID, new Date(said + PARTING_MS), dir),
+			"ten minutes on",
+		).toEqual({
+			began: new Date(said + PARTING_MS).toISOString(),
+			sessions: 1,
+		});
+	});
+
+	it("reads past a file that is no record, and removes one nothing wrote to in a day", () => {
+		writeFileSync(join(dir, "cut.json"), '{"said":"2026-12-0');
+		writeFileSync(
+			join(dir, "odd.json"),
+			JSON.stringify({ said: SAID, first: "no time", last: 3 }),
+		);
+		const stamp = (name: string, ago: number) => {
+			noteTyped(name, "2026-12-01T00:00:00.000Z", AT, dir);
+			const then = (AT.getTime() - ago) / 1000;
+			utimesSync(join(dir, `${name}.json`), then, then);
+		};
+		stamp("old", 24 * 60 * MINUTE);
+		stamp("recent", 24 * 60 * MINUTE - 1000);
+		writeFileSync(join(dir, "notes.txt"), "kept");
+
+		expect(noteTyped("a", SAID, AT, dir)?.sessions).toBe(1);
+		expect(existsSync(join(dir, "old.json")), "the day-old record").toBe(false);
+		expect(existsSync(join(dir, "recent.json")), "one under a day old").toBe(
+			true,
+		);
+		expect(existsSync(join(dir, "notes.txt")), "no record of ours").toBe(true);
+	});
+
+	it("names its file by the session's id alone, whatever the id holds", () => {
+		noteTyped("../../elsewhere", SAID, AT, dir);
+
+		expect(existsSync(join(dir, ".._.._elsewhere.json")), "in the folder").toBe(
+			true,
+		);
+	});
+});
+
+describe("what a sitting proves", () => {
+	const sitting = (sessions = 1): Sitting => ({
+		began: AT.toISOString(),
+		sessions,
+	});
+
+	it("is nothing short of ten minutes, at the desk and in however many sessions", () => {
+		expect(backOn(sitting(), AT, "someone")).toBeUndefined();
+		expect(
+			backOn(sitting(3), later(AT_DESK_FOR_MS - 1), "someone"),
+		).toBeUndefined();
+		expect(
+			backOn(sitting(3), later(AT_DESK_FOR_MS - 1), "unmarked"),
+		).toBeUndefined();
+	});
+
+	it("is the person back at ten minutes with someone at the desk", () => {
+		expect(backOn(sitting(), later(AT_DESK_FOR_MS), "someone")).toBe(
+			"typed at the desk over ten minutes",
+		);
+	});
+
+	it("is nothing with nobody at the desk, however long and in however many sessions", () => {
+		expect(
+			backOn(sitting(3), later(9 * 60 * MINUTE), "nobody"),
+		).toBeUndefined();
+	});
+
+	it("is the person back on a machine that keeps no mark once two sessions have a line", () => {
+		expect(
+			backOn(sitting(), later(AT_DESK_FOR_MS), "unmarked"),
+			"one session's lines",
+		).toBeUndefined();
+		expect(backOn(sitting(2), later(AT_DESK_FOR_MS), "unmarked")).toBe(
+			"typed in two sessions over ten minutes",
+		);
+	});
+});
+
+describe("the desktop's mark", () => {
+	it("is in the login's runtime folder, and nowhere on a machine with none", () => {
+		expect(deskMark({ XDG_RUNTIME_DIR: "/run/user/1000" })).toBe(
+			"/run/user/1000/someone-at-the-machine",
+		);
+		expect(deskMark({})).toBeUndefined();
+	});
+
+	it("says someone is at the desk while it stands, touched within ten minutes", () => {
+		const mark = join(dir, "someone-at-the-machine");
+		const touched = (ago: number) => {
+			const then = (AT.getTime() - ago) / 1000;
+			utimesSync(mark, then, then);
+		};
+
+		expect(deskAt(AT, mark), "no mark").toBe("nobody");
+		expect(deskAt(AT, undefined), "no folder for one").toBe("unmarked");
+		writeFileSync(mark, "");
+		touched(MARK_FRESH_MS - 1000);
+		expect(deskAt(AT, mark), "the mark").toBe("someone");
+		touched(MARK_FRESH_MS + 1000);
+		expect(deskAt(AT, mark), "one its keeper left standing").toBe("nobody");
+	});
+});
