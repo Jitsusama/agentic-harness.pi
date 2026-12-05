@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { hostModules, relativeImports } from "../../../host/service/reach.ts";
 import {
 	definitionMoves,
 	hostCodeOf,
@@ -26,6 +25,7 @@ import {
 	unitDefinition,
 	versionsMove,
 } from "../../../host/service/what-starts.ts";
+import { hostModules, relativeImports } from "../../../scripts/host-reach.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 
 let root: string;

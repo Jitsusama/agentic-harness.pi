@@ -27,9 +27,8 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
-import { hostModules } from "../../host/service/reach.ts";
 import { isRecord } from "../../lib/internal/record.ts";
-import { reachedIn } from "../../scripts/host-reach.ts";
+import { hostModules, reachedIn } from "../../scripts/host-reach.ts";
 import config from "../../vitest.config.ts";
 import {
 	bareOrigin,
@@ -196,14 +195,25 @@ async function change(on: Harness, ...files: string[]): Promise<string> {
  * lib/apart.ts: what the base of every change after it reaches.
  */
 async function hostOnMain(on: Harness): Promise<void> {
-	const files: Record<string, string> = {
+	await land(on, "a host program", {
 		"scripts/pi-host.ts": 'import { run } from "../host/run.ts";\nrun();\n',
-		"host/run.ts":
-			'import { loaded } from "../lib/loaded.ts";\nimport type { Typed } from "../lib/typed.ts";\nexport const run = (): Typed => loaded;\n',
+		"host/run.ts": `${RUN}export const run = (): Typed => loaded;\n`,
 		"lib/loaded.ts": "export const loaded = 1;\n",
 		"lib/typed.ts": "export type Typed = number;\n",
 		"lib/apart.ts": "export const apart = 1;\n",
-	};
+	});
+}
+
+/** What the stand-in host's program imports, one of them a file main lacks. */
+const RUN =
+	'import { loaded } from "../lib/loaded.ts";\nimport "../lib/later.ts";\nimport type { Typed } from "../lib/typed.ts";\n';
+
+/** Lands `files`, each with its text, on origin's main as one commit. */
+async function land(
+	on: Harness,
+	subject: string,
+	files: Record<string, string>,
+): Promise<void> {
 	await git(on.checkout, "checkout", "-q", "-B", "main", "origin/main");
 	for (const [file, text] of Object.entries(files)) {
 		const path = join(on.checkout, file);
@@ -211,7 +221,7 @@ async function hostOnMain(on: Harness): Promise<void> {
 		writeFileSync(path, text);
 	}
 	await git(on.checkout, "add", ...Object.keys(files));
-	await git(on.checkout, "commit", "-q", "-m", "a host program");
+	await git(on.checkout, "commit", "-q", "-m", subject);
 	await git(on.checkout, "push", "-q", "origin", "main");
 	await git(on.checkout, "fetch", "-q", "origin");
 }
@@ -929,26 +939,74 @@ describe("host-gate.sh", () => {
 		},
 	);
 
-	// The gate's walk is the host's own, so the two can't count apart.
-	it("walks this package as a running host fingerprints it", async () => {
-		const walked = await reachedIn(ROOT);
+	it("refuses a change that adds a module the host's program names and main lacks", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/later.ts");
 
-		expect(walked).toEqual(
-			(await hostModules(ROOT)).map((file) => relative(ROOT, file)),
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain("such as lib/later.ts");
+	});
+
+	// Main's host, not the host of the commit the branch was cut from:
+	// merged, the head's module is loaded by main's program.
+	it("refuses a change to a module main's host came to load after the branch was cut", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/apart.ts");
+		await land(on, "the host loads one more", {
+			"host/run.ts": `import "../lib/apart.ts";\n${RUN}export const run = (): Typed => loaded;\n`,
+		});
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+		expect(answered.said).toContain("such as lib/apart.ts");
+	});
+
+	// git archive would leave the first three out of the tree walked, and
+	// a checkout that read the last would write files no walk can read:
+	// either way the host would read as loading nothing.
+	it("walks main's files as they are stored, whatever its attributes say of them", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		await land(on, "attributes", {
+			".gitattributes":
+				"scripts/pi-host.ts export-ignore\nhost/** export-ignore\nlib/** export-ignore\nhost/** working-tree-encoding=UTF-16LE\n",
+		});
+		const sha = await change(on, "lib/loaded.ts");
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).not.toContain("couldn't be walked");
+		expect(answered.said).toContain("such as lib/loaded.ts");
+	});
+
+	// The gate's walk is the host's own, so the two can't count apart.
+	it("prints, for the gate, the modules a running host fingerprints", async () => {
+		const fingerprinted = (await hostModules(ROOT)).map((file) =>
+			relative(ROOT, file),
 		);
-		expect(walked).toEqual(
-			expect.arrayContaining([
-				"scripts/pi-host.ts",
-				"host/service/reach.ts",
-				"lib/internal/priority/attended.ts",
-			]),
-		);
+
 		const { stdout } = await run("node", [
 			join(SCRIPTS, "host-reach.ts"),
 			ROOT,
 		]);
-		expect(stdout.split("\0").filter(Boolean), "as the gate reads it").toEqual(
-			walked,
+
+		const printed = stdout.split("\0").filter(Boolean);
+		expect(printed).toEqual(fingerprinted);
+		expect(await reachedIn(ROOT)).toEqual(printed);
+		expect(printed).toEqual(
+			expect.arrayContaining([
+				"scripts/pi-host.ts",
+				"scripts/host-reach.ts",
+				"host/service/what-starts.ts",
+				"lib/internal/priority/attended.ts",
+			]),
 		);
 	});
 
@@ -967,19 +1025,85 @@ describe("host-gate.sh", () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain("couldn't be walked");
 		expect(answered.said).toContain("no node here");
+		expect(answered.said).toContain("needs git and node 24.2 or later");
 		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+		expect(
+			readdirSync(join(on.state, "pi", "agentic-harness.pi", "merge-gate")),
+			"nothing of the walk left behind",
+		).toEqual(["objects.git"]);
 	});
 
-	it("leaves nothing of the walk in the gate's folder", async () => {
+	it("says so where the walk fails and says nothing", async () => {
 		const on = await harness();
 		await hostOnMain(on);
 		const sha = await change(on, "lib/apart.ts");
+		writeFileSync(join(on.bin, "node"), "#!/bin/sh\nexit 1\n");
+		chmodSync(join(on.bin, "node"), 0o755);
 
-		await gate(on, sha);
+		const answered = await gate(on, sha);
 
-		expect(
-			readdirSync(join(on.state, "pi", "agentic-harness.pi", "merge-gate")),
-		).toEqual(["objects.git"]);
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain(
+			"every change counts as the host's: the walk failed and said nothing",
+		);
+	});
+
+	// A node from before 24.2 loads the script and runs nothing of it.
+	it("counts every change as the host's where the walk names no host program", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/apart.ts");
+		writeFileSync(join(on.bin, "node"), "#!/bin/sh\nexit 0\n");
+		chmodSync(join(on.bin, "node"), 0o755);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain("couldn't be walked");
+		expect(answered.said).toContain("the walk named no host program");
+		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+	});
+
+	it("counts every change as the host's where main's tree can't be written out", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/apart.ts");
+		// git as it is, but for the step that writes the tree out.
+		writeFileSync(
+			join(on.bin, "git"),
+			'#!/bin/sh\nfor word; do\n  if [ "$word" = checkout-index ]; then\n    echo no room to write the tree >&2\n    exit 1\n  fi\ndone\nPATH=$(echo "$PATH" | cut -d: -f2-) exec git "$@"\n',
+		);
+		chmodSync(join(on.bin, "git"), 0o755);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain("couldn't be walked");
+		expect(answered.said).toContain("no room to write the tree");
+		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+	});
+
+	it("leaves nothing of the walk in the gate's folder, nor of one a killed gate left", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/apart.ts");
+		const home = join(on.state, "pi", "agentic-harness.pi", "merge-gate");
+		const left = join(home, "walked.killed");
+		mkdirSync(join(left, "tree"), { recursive: true });
+		const then = new Date(Date.now() - 4 * HOUR);
+		utimesSync(left, then, then);
+		const fresh = join(home, "walked.running");
+		mkdirSync(fresh);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.said, "it walked").toContain(
+			"touches nothing pi hosts run",
+		);
+		expect(readdirSync(home).sort(), "another gate's walk is left").toEqual([
+			"objects.git",
+			"walked.running",
+		]);
 	});
 
 	it("lets a change hosts don't run through on a machine with no runtime link", async () => {

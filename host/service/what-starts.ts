@@ -21,7 +21,7 @@ import type { RolledCode } from "../../lib/core/session/host.ts";
 import { dependenciesReady } from "../../lib/internal/reload/follow.ts";
 import { headFromFiles } from "../../lib/internal/reload/head.ts";
 import { installOfVersion } from "../../lib/internal/reload/loaded.ts";
-import { hostModules } from "./reach.ts";
+import { hostModules } from "../../scripts/host-reach.ts";
 
 /**
  * What a host loads beside its own modules: the third-party packages it
