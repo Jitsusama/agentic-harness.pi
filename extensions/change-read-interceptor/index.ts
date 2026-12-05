@@ -2,12 +2,12 @@
  * Change Read Interceptor Extension
  *
  * A session that reads one change's state twice within ten minutes is
- * waiting on it by looking. Where the machine's node senses changes,
- * the second read's result is followed by a note that the node now
- * watches the change for the session, and the session is told once,
- * as a background job's result, when the change comes to rest. So it
- * reads the change once more for the details instead of every half
- * minute until then (`reads.ts` says which reads are told, `word.ts`
+ * waiting on it by looking. Where the machine's node tells of the
+ * change running, the read's result is followed by a note that the
+ * node now watches the change for the session, and the session is
+ * told once, as a background job's result, when the change comes to
+ * rest. So it reads the change once more for the details instead of
+ * every half minute until then (`reads.ts` says which reads are told, `word.ts`
  * what is watched and said, `watching.ts` how reads are counted).
  *
  * Nothing is refused or changed: the read runs as it was asked. Where
@@ -63,7 +63,10 @@ export default function changeReadInterceptor(pi: ExtensionAPI) {
 	);
 
 	pi.on("tool_result", async (event) => {
-		if (event.isError) return undefined;
+		// A command that reads a change's checks ends in an error while
+		// they run or fail, and is a read all the same; a tool that
+		// failed read nothing.
+		if (event.isError && event.toolName !== "bash") return undefined;
 		const reads = changeReads(event.toolName, event.input);
 		if (reads.length === 0) return undefined;
 		const state = readsHere();

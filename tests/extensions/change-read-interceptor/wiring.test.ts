@@ -3,8 +3,9 @@
  * tool result, finds the session's watcher and job host over pi's bus,
  * and says beside the second read that word of the change will come.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import changeReadInterceptor from "../../../extensions/change-read-interceptor/index.ts";
+import { APART_MS } from "../../../extensions/change-read-interceptor/watching.ts";
 import { WORD_WORK } from "../../../extensions/change-read-interceptor/word.ts";
 import { withSession } from "../../../lib/core/session/index.ts";
 import { announceJobHost } from "../../../lib/jobs/index.ts";
@@ -12,7 +13,7 @@ import { offerCarried } from "../../../lib/jobs/take-up.ts";
 import { announceSenseWatcher } from "../../../lib/mesh/sense-watch.ts";
 import { type FakePi, fakePi } from "../../support/fake-pi.ts";
 import { installTestHost } from "../../support/session-host.ts";
-import { passes, standInJobs, standInWatcher, UNIT } from "./stand-ins.ts";
+import { moves, standInJobs, standInWatcher, UNIT } from "./stand-ins.ts";
 
 let host: ReturnType<typeof installTestHost>;
 let pi: FakePi;
@@ -22,6 +23,8 @@ let jobs: ReturnType<typeof standInJobs>;
 let sensing: boolean;
 
 beforeEach(() => {
+	// The date alone, so each read can be a look of its own.
+	vi.useFakeTimers({ toFake: ["Date"] });
 	host = installTestHost();
 	pi = fakePi();
 	senses = standInWatcher();
@@ -35,6 +38,7 @@ beforeEach(() => {
 afterEach(() => {
 	jobs.stop();
 	host.dispose();
+	vi.useRealTimers();
 });
 
 /** A tool's result as pi hands one to its hooks. */
@@ -50,10 +54,14 @@ function result(toolName: string, input: unknown, isError = false) {
 	};
 }
 
-/** Hand a result to the extension in `session`, answering what it returns. */
+/**
+ * Hand a result to the extension in `session`, as a look of its own
+ * twenty seconds after the last, answering what it returns.
+ */
 function handed(event: unknown, session = "a"): Promise<unknown> {
 	const [hook] = pi.recorded.handlers.get("tool_result") ?? [];
 	if (hook === undefined) throw new Error("no tool_result hook");
+	vi.setSystemTime(Date.now() + APART_MS);
 	return withSession(session, () => Promise.resolve(hook(event, {})));
 }
 
@@ -66,7 +74,7 @@ describe("the change read interceptor", () => {
 		const second = handed(STATUS);
 		const [watched] = senses.watches;
 		if (watched === undefined) throw new Error("no sense was said");
-		await passes(watched, { checks: "pending" });
+		moves(watched, { checks: "pending" });
 
 		expect(watched.said).toBe(`${UNIT} on=checks,state,queue`);
 		expect(await second).toEqual({
@@ -108,7 +116,8 @@ describe("the change read interceptor", () => {
 			"changes/delta/shop/world/13 on=checks,state,queue",
 		]);
 		for (const watched of senses.watches) {
-			await passes(watched, { checks: "pending" });
+			const [unit] = watched.said.split(" ");
+			moves(watched, { checks: "pending", unit });
 		}
 
 		expect(await second).toMatchObject({
@@ -123,8 +132,23 @@ describe("the change read interceptor", () => {
 		});
 	});
 
-	it("counts neither a read that failed nor a call that reads no change", async () => {
+	// `gh pr checks` ends in an error while checks run or fail.
+	it("counts a command's read that ended in an error", async () => {
 		await handed(result("bash", { command: "devx ci status --pr 12" }, true));
+
+		void handed(STATUS);
+
+		expect(senses.watches).toHaveLength(1);
+	});
+
+	it("counts neither a tool's read that failed nor a call that reads no change", async () => {
+		await handed(
+			result(
+				"merge_garden_get_pull_request",
+				{ owner: "Shopify", repo: "world", pr_number: 12 },
+				true,
+			),
+		);
 		await handed(result("bash", { command: "devx ci run --pr=12 -n" }));
 		await handed(result("read", { path: "notes.md" }));
 
@@ -152,7 +176,7 @@ describe("the change read interceptor", () => {
 		const second = handed(STATUS);
 		const [watched] = senses.watches;
 		if (watched === undefined) throw new Error("no sense was said");
-		await passes(watched, { checks: "pending" });
+		moves(watched, { checks: "pending" });
 		await second;
 		const [start] = pi.recorded.handlers.get("session_start") ?? [];
 
@@ -167,14 +191,13 @@ describe("the change read interceptor", () => {
 			offerCarried(pi.events, {
 				kind: WORD_WORK,
 				unit: UNIT,
-				label: "shop/world#12",
 				startedAt: Date.now(),
 			}),
 		);
 		taking?.start(jobs.adopt("j4"));
 		const [watched] = senses.watches;
 		if (watched === undefined) throw new Error("no sense was said");
-		await passes(watched, { checks: "pending" });
+		moves(watched, { checks: "pending" });
 
 		expect(await handed(STATUS)).toMatchObject({
 			content: [{}, { text: expect.stringContaining("(job j4)") }],

@@ -14,13 +14,19 @@
  * anything else is said as unknown, so nothing a stranger wrote
  * crosses.
  *
- * Nothing is promised where nothing tells. A job is started, and the
- * session told to expect word, only once the node took the want; a
- * machine with no node, or a node that refuses, is found out in
- * silence. Nor is word promised of a change the node has at rest: what
- * a node keeps of a change nobody sensed for a while may be old, so
- * such a watch waits a few minutes, in silence, for the node to read
- * the change running. It promises word if so, and lets go if not.
+ * Nothing is promised until the node tells of the change running. A
+ * machine with no node, a node that refuses the want or one that never
+ * reads the change tells nothing, and a session told to expect word
+ * there would wait on silence. So the job is started, and the session
+ * told to expect word, only at the node's own word that checks run or
+ * a merge queue holds the change; a watch that hears no such word in
+ * three minutes lets go in silence.
+ *
+ * What a node keeps of a change nobody sensed for a while may be old.
+ * So word that a change rests is told at once only where the node read
+ * it since this watch's want; a change the node merely still had at
+ * rest is told after three minutes in which the node read nothing
+ * else of it.
  *
  * A watch ends with its one telling, after two hours with none, or
  * with its job. It is carried to another process and watched on
@@ -28,18 +34,18 @@
  * (`rearm`).
  */
 
-import type {
-	CarriedWork,
-	Job,
-	JobCarry,
-	JobHost,
+import {
+	type CarriedWork,
+	type Job,
+	type JobCarry,
+	type JobHost,
+	jobStopOf,
 } from "../../lib/jobs/index.ts";
 import type { Taking } from "../../lib/jobs/take-up.ts";
-import { cutWhole, oneLine } from "../../lib/mesh/one-line.ts";
 import type { Heard, SenseWatcher } from "../../lib/mesh/sense-watch.ts";
 import type { Sensed } from "../../lib/mesh/sensed.ts";
 import { changeSense } from "../../lib/mesh/sensed-change.ts";
-import type { ChangeRead } from "./reads.ts";
+import { type ChangeRead, readOf } from "./reads.ts";
 
 /** The kind a carried watch for word of a change is written down as. */
 export const WORD_WORK = "change-word";
@@ -48,8 +54,8 @@ export const WORD_WORK = "change-word";
 export const WORD_WATCH_MS = 2 * 60 * 60 * 1000;
 
 /**
- * How long a watch whose watcher went is left for another to take it
- * up, as a reload's new load does, before it says nothing tells of it.
+ * How long a watch whose watcher went is left for another to tell of
+ * its change, as a reload's new load does, before it says nothing does.
  */
 export const REARM_MS = 60_000;
 
@@ -57,23 +63,12 @@ export const REARM_MS = 60_000;
 export const REARM_EVERY_MS = 5_000;
 
 /**
- * How long a want is left for the node to take before the watch is
- * given up in silence. A node takes one within a second of the
- * session's presence saying it (J181AW, ea11cf64); this is the
- * fail-safe for a presence that never reaches its node, which would
- * otherwise leave the sense said for good with nobody waiting on it.
- */
-export const TAKEN_WAIT_MS = 2 * 60_000;
-
-/**
- * How long a change the node has at rest is left for the node to read
- * it running, before the watch lets go. A receptor reads a change a
- * cell newly senses within a minute or two (J181AW, ea11cf64).
+ * How long a watch waits for the node to read its change running
+ * before it lets go, and how long a change the node still had at rest
+ * is left before that is told. A receptor reads a change a cell newly
+ * senses within a minute or two (J181AW, ea11cf64).
  */
 export const SETTLE_MS = 3 * 60_000;
-
-/** The most of a reason that is said, on one line. */
-const WHY_MOST = 160;
 
 /** The words a change's checks, state and place in a merge queue are said in. */
 const WORDS = {
@@ -102,24 +97,38 @@ function word(
 		: "unknown";
 }
 
-/** How `record` says the change at `unit` stands, where it tells of it. */
-function standIn(record: Sensed, unit: string): Stand | undefined {
+/**
+ * How `record` says the change at `unit` stands, and whether the node
+ * read that since the want: a want newly taken is told how a unit the
+ * node already keeps stands with nothing named as changed (J181AW,
+ * ea11cf64).
+ */
+function standIn(
+	record: Sensed,
+	unit: string,
+): { stand: Stand; since: boolean } | undefined {
 	const told = record.told.find((one) => one.unit === unit);
 	if (told === undefined) return undefined;
 	return {
-		checks: word(told.fields, "checks"),
-		state: word(told.fields, "state"),
-		queue: word(told.fields, "queue"),
-		at: told.at,
+		stand: {
+			checks: word(told.fields, "checks"),
+			state: word(told.fields, "state"),
+			queue: word(told.fields, "queue"),
+			at: told.at,
+		},
+		since: told.changed.length > 0,
 	};
 }
 
 /**
- * Whether a change that stands so has nothing running on it: it is no
- * longer open, or its checks have settled and no merge queue holds it.
+ * Whether a change that stands so has nothing running on it: it is
+ * merged or closed, or its checks have settled and no merge queue holds
+ * it. A field in no word known here counts as nothing running: there
+ * is nothing this could wait on, so no word is promised of it, and a
+ * session waiting is told to read the change itself.
  */
 export function atRest(stand: Stand): boolean {
-	if (stand.state !== "open") return true;
+	if (stand.state === "merged" || stand.state === "closed") return true;
 	if (stand.checks === "pending") return false;
 	return stand.queue !== "queued" && stand.queue !== "running";
 }
@@ -131,11 +140,13 @@ function said(stand: Stand): string {
 
 /** Why a watch ended, for whoever counts the session's reads. */
 export type WordEnd =
-	/** The session was told, or its job was stopped. */
+	/** The session was told, or the watch went with its session. */
 	| "told"
-	/** The change stood at rest and stayed so: nothing to wait for. */
+	/** Its job was stopped, by the person or the session. */
+	| "stopped"
+	/** The node told of the change, and never that it runs. */
 	| "rest"
-	/** Nothing here tells of it, found before anything was promised. */
+	/** The node told nothing of it. */
 	| "untold";
 
 /** What a watch runs by. */
@@ -152,7 +163,6 @@ export interface WordDeps {
 interface CarriedWord extends CarriedWork {
 	readonly kind: typeof WORD_WORK;
 	readonly unit: string;
-	readonly label: string;
 	readonly startedAt: number;
 }
 
@@ -161,13 +171,15 @@ export interface Word {
 	readonly unit: string;
 	/**
 	 * Settles once it is known whether the session can be told to expect
-	 * word: true when the node took the want and has the change running,
-	 * false when the watch ended first.
+	 * word, at the node's first word of the change: true when it runs
+	 * and a job holds the wait, false when it rests or the watch ended.
 	 */
 	readonly promised: Promise<boolean>;
 	/** What a read of the change is told beside its result, while word is promised. */
 	note(): string | undefined;
 	ended(): boolean;
+	/** Whether the node told anything of the change. */
+	heard(): boolean;
 	/** How it moves on to another process, as its job's carry says. */
 	readonly carry: JobCarry;
 	/** Watch on through `watcher`, a new load's, in place of the one that went. */
@@ -191,23 +203,22 @@ export function watchWord(
 	begun: Begun = {},
 ): Word | string {
 	const { unit, label } = read;
-	const startedAt = begun.startedAt ?? deps.now();
+	const startedAt = Math.min(begun.startedAt ?? deps.now(), deps.now());
 	let job = begun.job;
 	let stands: Stand | undefined;
+	let heard = false;
 	let over = false;
 	let find = deps.watcher;
 	let unsense: (() => void) | undefined;
 	let armed = 0;
-	/** Whether the node took the want. */
-	let took = false;
-	/** Whether the node had the change at rest when nothing was promised yet. */
-	let rested = false;
-	/** Calls off the look for a watcher, while one stands. */
+	/** When the watch lost its watcher, until one tells of the change again. */
+	let lostAt: number | undefined;
+	/** Calls off the look for a watcher. */
 	let unlook: (() => void) | undefined;
 	const calls: (() => void)[] = [];
-	let promise: (promised: boolean) => void = () => {};
+	let known: (promised: boolean) => void = () => {};
 	const promised = new Promise<boolean>((settle) => {
-		promise = settle;
+		known = settle;
 	});
 
 	const end = (why: WordEnd): void => {
@@ -217,7 +228,7 @@ export function watchWord(
 		unsense = undefined;
 		unlook?.();
 		for (const off of calls.splice(0)) off();
-		promise(false);
+		known(false);
 		ended(why);
 	};
 	const finish = (summary: string): void => {
@@ -225,6 +236,8 @@ export function watchWord(
 		end("told");
 		mine?.finish({ summary });
 	};
+	const rests = (stand: Stand): string =>
+		`Word of ${label} from the machine's node (${stand.at}): ${said(stand)}. Nothing watches it for this session now: read it once for the rest.`;
 	const lastStood = (): string =>
 		stands === undefined
 			? "The node told nothing of it."
@@ -234,13 +247,22 @@ export function watchWord(
 		what: () =>
 			over
 				? undefined
-				: ({ kind: WORD_WORK, unit, label, startedAt } satisfies CarriedWord),
+				: ({ kind: WORD_WORK, unit, startedAt } satisfies CarriedWord),
 		handed: () => end("told"),
 	};
 	/** Hold the watch as a job, from when word can be promised. */
 	const held = (mine: Job): void => {
 		job = mine;
-		mine.signal.addEventListener("abort", () => end("told"), { once: true });
+		mine.signal.addEventListener(
+			"abort",
+			() => {
+				// Stopped on purpose, it is not started again; gone with
+				// its session, there is nothing to remember.
+				const by = jobStopOf(mine.signal);
+				end(by === "person" || by === "agent" ? "stopped" : "told");
+			},
+			{ once: true },
+		);
 		calls.push(
 			deps.later(Math.max(0, startedAt + WORD_WATCH_MS - deps.now()), () =>
 				finish(
@@ -261,22 +283,13 @@ export function watchWord(
 			}
 			held(host.start({ kind: "sense", label: `word of ${label}`, carry }));
 		}
-		promise(true);
+		known(true);
 	};
 
 	/** Whether the watch still goes by the sense it said `mine`th. */
 	const fresh = (mine: number): boolean => !over && mine === armed;
 
 	const heardBy = (mine: number): Heard => ({
-		taken: () => {
-			// Once this pass of the tray is read: what it tells of the
-			// change follows in the same pass, and says whether it rests.
-			queueMicrotask(() => {
-				if (!fresh(mine)) return;
-				took = true;
-				if (!rested) promiseWord();
-			});
-		},
 		word: (record) => {
 			if (!fresh(mine)) return;
 			const told = standIn(record, unit);
@@ -287,50 +300,56 @@ export function watchWord(
 					`The machine's node has word of ${label} that can't be read here. Read it yourself; nothing watches it for this session now.`,
 				);
 			}
-			stands = told;
-			if (!atRest(told)) {
-				// It runs: word of its rest can be promised now, where the
-				// node had it at rest before.
-				if (rested) promiseWord();
+			heard = true;
+			stands = told.stand;
+			// A watcher tells of it, so nothing looks for another.
+			lostAt = undefined;
+			if (!atRest(told.stand)) return promiseWord();
+			if (job === undefined) {
+				// Nothing promised of a change at rest: let go in a while,
+				// unless the node reads it running first.
+				known(false);
 				return;
 			}
-			if (job !== undefined) {
-				return finish(
-					`Word of ${label} from the machine's node (${told.at}): ${said(told)}. Nothing watches it for this session now: read it once for the rest.`,
-				);
-			}
-			// At rest as the node had it, which may be old: left a while
-			// for the node to read it running, then let go.
-			rested = true;
+			if (told.since) return finish(rests(told.stand));
+			// At rest as the node still had it, which may be old: told if
+			// it rests yet once the node has had time to read it again.
 			calls.push(
 				deps.later(SETTLE_MS, () => {
-					if (job === undefined) end("rest");
+					if (stands !== undefined && atRest(stands)) finish(rests(stands));
 				}),
 			);
 		},
-		lost: (why) => {
+		lost: () => {
 			if (!fresh(mine)) return;
 			unsense = undefined;
 			// Nothing was promised yet: no node here tells, or it refused,
 			// or the watcher went while the change rested.
-			if (job === undefined) return end(took ? "rest" : "untold");
-			leftAlone(why);
+			if (job === undefined) return end(heard ? "rest" : "untold");
+			leftAlone();
 		},
 	});
 
-	/** With no watcher: look for one for a while, then say nothing tells. */
-	function leftAlone(why: string): void {
-		const until = deps.now() + REARM_MS;
-		const look = (): void => {
-			if (arm() === undefined) return;
-			if (deps.now() >= until) {
-				finish(
-					`Nothing on this machine tells of ${label} any more (${cutWhole(oneLine(why), WHY_MOST)}). ${lastStood()} Read it yourself when it matters.`,
-				);
-				return;
-			}
-			unlook = deps.later(REARM_EVERY_MS, look);
-		};
+	/**
+	 * With no watcher telling of the change: look for one a while, then
+	 * say nothing tells. A watcher that takes the sense and tells nothing
+	 * is none, so only word of the change ends the look.
+	 */
+	function look(): void {
+		if (lostAt === undefined) return;
+		if (deps.now() >= lostAt + REARM_MS) {
+			finish(
+				`Nothing on this machine tells of ${label} any more. ${lastStood()} Read it yourself when it matters.`,
+			);
+			return;
+		}
+		if (unsense === undefined) arm();
+		unlook = deps.later(REARM_EVERY_MS, look);
+	}
+	function leftAlone(): void {
+		if (lostAt !== undefined) return;
+		lostAt = deps.now();
+		unlook?.();
 		unlook = deps.later(REARM_EVERY_MS, look);
 	}
 
@@ -341,7 +360,9 @@ export function watchWord(
 		armed += 1;
 		const stop = watcher.watch(changeSense(unit), heardBy(armed));
 		if (typeof stop === "string") return stop;
-		unsense = stop;
+		// Over already, where the watcher said so as it was asked.
+		if (over) stop();
+		else unsense = stop;
 		return undefined;
 	}
 
@@ -349,12 +370,12 @@ export function watchWord(
 	if (refused !== undefined) {
 		if (job === undefined) return refused;
 		// Carried here with word promised: left a while, then said.
-		leftAlone(refused);
+		leftAlone();
 	}
-	if (job === undefined) {
+	if (job === undefined && !over) {
 		calls.push(
-			deps.later(TAKEN_WAIT_MS, () => {
-				if (!took) end("untold");
+			deps.later(SETTLE_MS, () => {
+				if (job === undefined) end(heard ? "rest" : "untold");
 			}),
 		);
 	}
@@ -364,19 +385,17 @@ export function watchWord(
 		promised,
 		carry,
 		note: () =>
-			job === undefined || unsense === undefined
+			job === undefined || unsense === undefined || lostAt !== undefined
 				? undefined
 				: `[harness] This session has read the state of ${label} more than once in ten minutes. The machine's node now watches it for this session (job ${job.id}): word comes as a message, as a background command's result does, once it comes to rest, with its checks settled or the change merged, closed or out of the merge queue. ${stands === undefined ? "The node reads it within a minute or two." : `As the node last read it (${stands.at}): ${said(stands)}.`} There is no need to read it again to wait: carry on with other work, or end the turn.`,
 		ended: () => over,
+		heard: () => heard,
 		rearm: (watcher) => {
 			if (over) return;
 			find = watcher;
 			unsense?.();
 			unsense = undefined;
-			unlook?.();
-			if (arm() !== undefined && job !== undefined) {
-				leftAlone("this session's watcher went");
-			}
+			if (arm() !== undefined && job !== undefined) leftAlone();
 		},
 	};
 }
@@ -386,7 +405,6 @@ function isCarriedWord(work: CarriedWork): work is CarriedWord {
 	return (
 		work.kind === WORD_WORK &&
 		typeof work.unit === "string" &&
-		typeof work.label === "string" &&
 		typeof work.startedAt === "number"
 	);
 }
@@ -394,8 +412,9 @@ function isCarriedWord(work: CarriedWork): work is CarriedWord {
 /**
  * Watch on, here, for the word a move carried in, under the job it had
  * and to the two hours it started with; nothing when the work is not a
- * watch this version can read. `held` is given the watch once it runs,
- * and `ended` why once it is over.
+ * watch this version can read, or names no change a read here would.
+ * `held` is given the watch once it runs, and `ended` why once it is
+ * over.
  */
 export function takeUpWord(
 	work: CarriedWork,
@@ -404,6 +423,10 @@ export function takeUpWord(
 	ended: (unit: string, why: WordEnd) => void,
 ): Taking | undefined {
 	if (!isCarriedWord(work)) return undefined;
+	// Named afresh from its unit, so what a record said it was called
+	// is never said to the session.
+	const read = readOf(work.unit);
+	if (read === undefined) return undefined;
 	let word: Word | undefined;
 	let handedOn = false;
 	return {
@@ -420,12 +443,10 @@ export function takeUpWord(
 		},
 		start: (job) => {
 			if (handedOn) return;
-			const watching = watchWord(
-				{ unit: work.unit, label: work.label },
-				deps,
-				(why) => ended(work.unit, why),
-				{ job, startedAt: work.startedAt },
-			);
+			const watching = watchWord(read, deps, (why) => ended(read.unit, why), {
+				job,
+				startedAt: work.startedAt,
+			});
 			// With a job in hand a watch is never refused: it says so itself.
 			if (typeof watching === "string") return;
 			word = watching;

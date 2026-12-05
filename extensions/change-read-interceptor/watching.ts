@@ -2,15 +2,19 @@
  * A session's reads of each change's state, and the watch a second
  * read within ten minutes starts.
  *
- * One read is a look. A second within ten minutes is a session waiting
- * by looking, which is what `word.ts` takes over: the read still runs,
- * and where word can be promised its result is followed by a note that
- * says so, so the session stops reading to wait. Every read while the
- * watch stands is told the same.
+ * One read is a look, and so are two in one breath, as a `view` and
+ * a `checks` in one turn are. A second look within ten minutes is a
+ * session waiting by looking, which is what `word.ts` takes over: the
+ * read still runs, and where word can be promised its result is
+ * followed by a note that says so, so the session stops reading to
+ * wait. Every read while word is promised is told the same.
  *
  * A machine where nothing tells is found out by trying, and then left
  * alone for ten minutes rather than tried at every read; so is a
- * change that stayed at rest, which a session reads for something else.
+ * change that stayed at rest, which a session reads for something
+ * else. Once the node has told this session of any change, a change
+ * it tells nothing of is left alone by itself. A watch the person or
+ * the session stopped is not started again for that change.
  */
 
 import type { CarriedWork } from "../../lib/jobs/index.ts";
@@ -25,13 +29,17 @@ import {
 	watchWord,
 } from "./word.ts";
 
-/** How close two reads of a change are for the second to be a wait. */
+/** How close two looks at a change are for the second to be a wait. */
 export const WITHIN_MS = 10 * 60_000;
 
+/** How close two reads of a change are to be one look. */
+export const APART_MS = 20_000;
+
 /**
- * How long a read's result waits to learn whether word can be
+ * The longest a read's result waits to learn whether word can be
  * promised: a node takes a want within a second of its presence saying
- * it (J181AW, ea11cf64), and a read is not held longer for it.
+ * it (J181AW, ea11cf64), and a read is not held longer for it. The
+ * node's first word of the change ends the wait sooner.
  */
 export const PROMISE_WAIT_MS = 3_000;
 
@@ -47,9 +55,12 @@ export const WATCHES_MOST = 6;
 
 /** One change's reads by a session, and its watch while one stands. */
 interface Reading {
+	/** When each look within the last ten minutes was. */
 	times: number[];
 	word?: Word;
 	quietUntil?: number;
+	/** Whether its watch was stopped on purpose, so none is started again. */
+	stopped?: boolean;
 }
 
 /** What a session's reads of changes are kept in. */
@@ -57,6 +68,8 @@ export interface ReadWatching {
 	readonly units: Map<string, Reading>;
 	/** Until when no watch is tried, nothing here having told. */
 	untoldUntil?: number;
+	/** Whether the node told this session of a change whose watch is over. */
+	nodeTells?: boolean;
 }
 
 /** A session that has read no change yet. */
@@ -80,6 +93,18 @@ function readingOf(state: ReadWatching, unit: string): Reading {
 	return reading;
 }
 
+/**
+ * Leave alone a while what told nothing: the one change where the
+ * node has told this session of another, and every change where it
+ * never has, since no node may tell here at all.
+ */
+function quiet(state: ReadWatching, reading: Reading, now: number): void {
+	let tells = state.nodeTells === true;
+	for (const one of state.units.values()) tells ||= one.word?.heard() === true;
+	if (tells) reading.quietUntil = now + QUIET_MS;
+	else state.untoldUntil = now + QUIET_MS;
+}
+
 /** Forget a watch that is over, and leave what it found alone a while. */
 function over(
 	state: ReadWatching,
@@ -88,10 +113,12 @@ function over(
 	now: number,
 ): void {
 	const reading = readingOf(state, unit);
+	if (reading.word?.heard()) state.nodeTells = true;
 	delete reading.word;
 	reading.times = [];
+	if (why === "stopped") reading.stopped = true;
 	if (why === "rest") reading.quietUntil = now + QUIET_MS;
-	if (why === "untold") state.untoldUntil = now + QUIET_MS;
+	if (why === "untold") quiet(state, reading, now);
 }
 
 /**
@@ -106,8 +133,11 @@ export async function countRead(
 ): Promise<string | undefined> {
 	const now = deps.now();
 	const reading = readingOf(state, read.unit);
-	reading.times = [...reading.times.filter((at) => now - at < WITHIN_MS), now];
 	if (reading.word !== undefined) return reading.word.note();
+	if (reading.stopped) return undefined;
+	const last = reading.times[reading.times.length - 1];
+	if (last !== undefined && now - last < APART_MS) return undefined;
+	reading.times = [...reading.times.filter((at) => now - at < WITHIN_MS), now];
 	if (reading.times.length < 2) return undefined;
 	if ((state.untoldUntil ?? 0) > now || (reading.quietUntil ?? 0) > now) {
 		return undefined;
@@ -121,7 +151,7 @@ export async function countRead(
 		over(state, read.unit, why, deps.now()),
 	);
 	if (typeof word === "string") {
-		state.untoldUntil = now + QUIET_MS;
+		quiet(state, reading, now);
 		return undefined;
 	}
 	// Over already, where what the watcher said at once ended it.

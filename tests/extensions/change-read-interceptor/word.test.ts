@@ -1,7 +1,8 @@
 /**
  * A watch for word of a change says a sense for it, promises word only
- * once the node took the want, and tells the session once when the
- * change comes to rest.
+ * once the node tells of the change running, and tells the session
+ * once when the change comes to rest. What a reload and a move do with
+ * a watch is in `word-moves.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -9,49 +10,21 @@ import {
 	REARM_EVERY_MS,
 	REARM_MS,
 	SETTLE_MS,
-	TAKEN_WAIT_MS,
-	takeUpWord,
 	WORD_WATCH_MS,
-	WORD_WORK,
 	type Word,
-	type WordEnd,
 	watchWord,
 } from "../../../extensions/change-read-interceptor/word.ts";
 import {
+	begun,
+	latest,
 	moves,
 	passes,
+	promised,
 	READ,
 	record,
-	standInClock,
-	standInJobs,
-	standInWatcher,
 	UNIT,
+	watching,
 } from "./stand-ins.ts";
-
-/** A watch over stand-ins, keeping why it ended. */
-function watching(over: { jobs?: boolean } = {}) {
-	const senses = standInWatcher();
-	const jobs = standInJobs();
-	const clock = standInClock();
-	const ends: WordEnd[] = [];
-	const deps = {
-		watcher: () => senses.watcher,
-		jobs: () => (over.jobs === false ? undefined : jobs.host),
-		now: clock.now,
-		later: clock.later,
-	};
-	const begin = () => watchWord(READ, deps, (why) => ends.push(why));
-	return { senses, jobs, clock, ends, deps, begin };
-}
-
-/** A watch that must begin, and the one watch it asked for. */
-function begun(stage: ReturnType<typeof watching>) {
-	const word = stage.begin();
-	if (typeof word === "string") throw new Error(`not watched: ${word}`);
-	const [watched] = stage.senses.watches;
-	if (watched === undefined) throw new Error("no sense was said");
-	return { word, watched };
-}
 
 const settled = async (word: Word) =>
 	Promise.race([word.promised, Promise.resolve("unsettled")]);
@@ -67,27 +40,38 @@ describe("a watch for word of a change", () => {
 		]);
 	});
 
-	it("starts no job and promises nothing until the node takes the want", async () => {
+	it("starts no job and promises nothing until the node tells of the change running", async () => {
 		const stage = watching();
 		const { word, watched } = begun(stage);
 
 		expect(await settled(word)).toBe("unsettled");
 		expect(stage.jobs.started).toEqual([]);
 		expect(word.note()).toBeUndefined();
+		expect(word.heard(), "whether the node told of it").toBe(false);
 
-		await passes(watched, { checks: "pending" });
+		moves(watched, { checks: "pending" });
 
 		expect(await word.promised, "whether word is promised").toBe(true);
+		expect(word.heard(), "whether the node told of it").toBe(true);
 		expect(
 			stage.jobs.started.map(({ kind, label }) => ({ kind, label })),
 		).toEqual([{ kind: "sense", label: "word of shop/world#12" }]);
 		expect(stage.jobs.outcomes).toEqual([]);
 	});
 
-	it("tells the session once, in the node's words, when the change comes to rest", async () => {
+	it("promises word of a change the node already had running", async () => {
 		const stage = watching();
 		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+
+		await passes(watched, { checks: "passing", queue: "queued" });
+
+		expect(await word.promised, "whether word is promised").toBe(true);
+		expect(stage.jobs.started).toHaveLength(1);
+	});
+
+	it("tells the session once, in the node's words, when the change comes to rest", async () => {
+		const stage = watching();
+		const { word, watched } = await promised(stage);
 
 		moves(watched, { checks: "failing", at: 42 });
 
@@ -100,6 +84,7 @@ describe("a watch for word of a change", () => {
 		expect(stage.senses.live(), "the senses still said").toEqual([]);
 		expect(stage.ends).toEqual(["told"]);
 		expect(word.ended(), "whether the watch is over").toBe(true);
+		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
 		moves(watched, { checks: "passing" });
 		word.carry.handed();
 		stage.jobs.stop();
@@ -110,7 +95,7 @@ describe("a watch for word of a change", () => {
 	it("says nothing while the change moves without coming to rest", async () => {
 		const stage = watching();
 		const { watched } = begun(stage);
-		await passes(watched, { checks: "passing", queue: "queued" });
+		moves(watched, { checks: "passing", queue: "queued" });
 
 		moves(watched, { checks: "passing", queue: "running" });
 		moves(watched, { checks: "pending", queue: "running" });
@@ -124,8 +109,7 @@ describe("a watch for word of a change", () => {
 
 	it("says nothing of word that the change stands as it did", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		const { watched } = await promised(stage);
 
 		moves(watched, { checks: "pending", at: 30 });
 
@@ -136,20 +120,20 @@ describe("a watch for word of a change", () => {
 	// A session reads such a change for something else: there is nothing
 	// to wait for, and a job would say so two hours on. What the node
 	// keeps may be old, so it is left three minutes to read it running.
-	it("promises nothing of a change the node has at rest, and lets go of it in three minutes", async () => {
+	it("promises nothing of a change the node tells of at rest, and lets go of it in three minutes", async () => {
 		const stage = watching();
 		const { word, watched } = begun(stage);
 
 		await passes(watched, { checks: "passing" });
+
+		expect(await word.promised, "whether word is promised").toBe(false);
 		moves(watched, { checks: "failing" });
-		expect(await settled(word)).toBe("unsettled");
 		expect(word.note()).toBeUndefined();
 		stage.clock.advance(SETTLE_MS - 1);
 		expect(stage.ends).toEqual([]);
 		expect(stage.senses.live()).toHaveLength(1);
 		stage.clock.advance(1);
 
-		expect(await word.promised, "whether word is promised").toBe(false);
 		expect(stage.jobs.started).toEqual([]);
 		expect(stage.senses.live()).toEqual([]);
 		expect(stage.ends).toEqual(["rest"]);
@@ -157,14 +141,13 @@ describe("a watch for word of a change", () => {
 	});
 
 	// The session pushed, and the node still had the last run's end.
-	it("promises word of a change the node had at rest once the node reads it running", async () => {
+	it("holds the wait for a change it had at rest once the node reads it running", async () => {
 		const stage = watching();
 		const { word, watched } = begun(stage);
 		await passes(watched, { checks: "passing" });
 
 		moves(watched, { checks: "pending", at: 40 });
 
-		expect(await word.promised, "whether word is promised").toBe(true);
 		expect(stage.jobs.started).toHaveLength(1);
 		expect(word.note()).toContain("(2026-12-05T17:00:40Z): checks pending");
 		stage.clock.advance(SETTLE_MS);
@@ -181,40 +164,13 @@ describe("a watch for word of a change", () => {
 		watched.heard.lost("this session's load ended");
 
 		expect(stage.ends).toEqual(["rest"]);
-	});
-
-	// The node reads a change nobody sensed within a minute or two, after
-	// the session's own read: what it finds may have moved since.
-	it("tells of a change at rest when the node first reads it since the want", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched);
-		expect(await word.promised, "whether word is promised").toBe(true);
-
-		moves(watched, { checks: "passing", at: 50 });
-
-		expect(stage.jobs.outcomes[0]?.summary).toContain(
-			"(2026-12-05T17:00:50Z): checks passing, state open, merge queue none",
-		);
-	});
-
-	it("waits on a change still running when the node first reads it", async () => {
-		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched);
-
-		moves(watched, { checks: "pending" });
-		expect(stage.jobs.outcomes).toEqual([]);
-		moves(watched, { checks: "passing" });
-
-		expect(stage.jobs.outcomes).toHaveLength(1);
+		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
 	});
 
 	// What a receptor reads came from outside the machine.
 	it("says a field that holds anything but its own words as unknown", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		const { watched } = await promised(stage);
 
 		watched.heard.word({
 			...record(),
@@ -236,10 +192,29 @@ describe("a watch for word of a change", () => {
 		);
 	});
 
+	it("promises nothing of a change whose fields it can't read", async () => {
+		const stage = watching();
+		const { word, watched } = begun(stage);
+
+		watched.heard.word({
+			...record(),
+			told: [
+				{
+					unit: UNIT,
+					at: "2026-12-05T17:01:00Z",
+					changed: ["checks"],
+					fields: { checks: ["queued-somewhere"] },
+				},
+			],
+		});
+
+		expect(await word.promised, "whether word is promised").toBe(false);
+		expect(stage.jobs.started).toEqual([]);
+	});
+
 	it("says so where the node has word it can't read here", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		const { watched } = await promised(stage);
 
 		watched.heard.word({ ...record(), told: [], unread: 1 });
 
@@ -250,24 +225,23 @@ describe("a watch for word of a change", () => {
 
 	it("ends in silence where the node's first word can't be read here", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
+		const { word, watched } = begun(stage);
 
-		watched.heard.taken?.();
 		watched.heard.word({ ...record(), told: [], unread: 1 });
-		await Promise.resolve();
 
+		expect(await word.promised, "whether word is promised").toBe(false);
 		expect(stage.ends).toEqual(["untold"]);
 		expect(stage.jobs.started).toEqual([]);
 	});
 
 	it("goes on past a record that tells of another unit alone", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		const { word, watched } = begun(stage);
 
 		watched.heard.word({ ...record(), told: [] });
 
-		expect(stage.jobs.outcomes).toEqual([]);
+		expect(await settled(word)).toBe("unsettled");
+		expect(word.heard(), "whether the node told of it").toBe(false);
 		expect(stage.senses.live()).toHaveLength(1);
 	});
 });
@@ -282,10 +256,11 @@ describe("a watch where nothing tells", () => {
 			watchWord(READ, { ...stage.deps, watcher: () => undefined }, () => {}),
 		).toBe("this session has no sense watcher");
 		expect(stage.ends).toEqual([]);
+		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
 	});
 
 	// A room's node keeps no tray yet: a session there is told nothing.
-	it("ends in silence where the watch is lost before the node took it", async () => {
+	it("ends in silence where the watch is lost before the node told of the change", async () => {
 		const stage = watching();
 		const { word, watched } = begun(stage);
 
@@ -297,12 +272,13 @@ describe("a watch where nothing tells", () => {
 		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
 	});
 
-	// A presence that never reaches its node leaves the want untaken.
-	it("gives up in silence a want the node hasn't taken in two minutes", async () => {
+	// A node may take a want and never read its change: a session told
+	// to expect word then would wait on silence.
+	it("gives up in silence a change the node told nothing of in three minutes", async () => {
 		const stage = watching();
 		const { word } = begun(stage);
 
-		stage.clock.advance(TAKEN_WAIT_MS - 1);
+		stage.clock.advance(SETTLE_MS - 1);
 		expect(stage.ends).toEqual([]);
 		stage.clock.advance(1);
 
@@ -312,12 +288,11 @@ describe("a watch where nothing tells", () => {
 		expect(stage.jobs.started).toEqual([]);
 	});
 
-	it("keeps a want the node took within those two minutes", async () => {
+	it("keeps past those three minutes a watch whose word is promised", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		await promised(stage);
 
-		stage.clock.advance(TAKEN_WAIT_MS);
+		stage.clock.advance(SETTLE_MS);
 
 		expect(stage.ends).toEqual([]);
 		expect(stage.senses.live()).toHaveLength(1);
@@ -327,7 +302,7 @@ describe("a watch where nothing tells", () => {
 		const stage = watching({ jobs: false });
 		const { word, watched } = begun(stage);
 
-		await passes(watched, { checks: "pending" });
+		moves(watched, { checks: "pending" });
 
 		expect(await word.promised, "whether word is promised").toBe(false);
 		expect(stage.ends).toEqual(["untold"]);
@@ -336,30 +311,100 @@ describe("a watch where nothing tells", () => {
 
 	it("says nothing tells of it any more once its watcher is a minute gone", async () => {
 		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending", at: 7 });
+		const { word, watched } = await promised(stage, 7);
 		stage.senses.refuses("this session's load ended");
 
-		watched.heard.lost("the node tells no more of it");
+		watched.heard.lost("the node tells\nno more of it");
 		expect(word.note(), "what a read is told meanwhile").toBeUndefined();
 		stage.clock.advance(REARM_MS - 1);
 		expect(stage.jobs.outcomes).toEqual([]);
-		stage.clock.advance(REARM_EVERY_MS);
-		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
+		stage.clock.advance(1);
 
 		expect(stage.jobs.outcomes).toEqual([
 			{
 				summary:
-					"Nothing on this machine tells of shop/world#12 any more (the node tells no more of it). It last stood at checks pending, state open, merge queue none (2026-12-05T17:00:07Z). Read it yourself when it matters.",
+					"Nothing on this machine tells of shop/world#12 any more. It last stood at checks pending, state open, merge queue none (2026-12-05T17:00:07Z). Read it yourself when it matters.",
 			},
 		]);
 		expect(stage.ends).toEqual(["told"]);
+		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
+	});
+
+	// A watcher whose tray is gone takes each sense and loses it a moment
+	// later: the minute runs from the first loss, not the last.
+	it("says so a minute on where each watcher it finds takes its sense and loses it", async () => {
+		const stage = watching();
+		const { watched } = await promised(stage);
+
+		watched.heard.lost("the tray answered nothing");
+		for (let looks = 0; looks < REARM_MS / REARM_EVERY_MS - 1; looks += 1) {
+			stage.clock.advance(REARM_EVERY_MS);
+			latest(stage.senses).heard.lost("the tray answered nothing");
+		}
+		expect(stage.jobs.outcomes).toEqual([]);
+		stage.clock.advance(REARM_EVERY_MS);
+
+		expect(stage.jobs.outcomes[0]?.summary).toContain(
+			"Nothing on this machine tells of shop/world#12 any more.",
+		);
+		expect(stage.senses.watches).toHaveLength(REARM_MS / REARM_EVERY_MS);
+		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
+	});
+
+	it("says so a minute on where a watcher takes its sense and tells nothing", async () => {
+		const stage = watching();
+		const { word, watched } = await promised(stage);
+
+		watched.heard.lost("the tray answered nothing");
+		stage.clock.advance(REARM_EVERY_MS);
+		expect(stage.senses.watches).toHaveLength(2);
+		expect(word.note(), "what a read is told meanwhile").toBeUndefined();
+		stage.clock.advance(REARM_MS);
+
+		expect(stage.jobs.outcomes).toHaveLength(1);
+		expect(stage.senses.watches).toHaveLength(2);
+		expect(
+			latest(stage.senses).stopped,
+			"whether the silent sense was lowered",
+		).toBe(true);
+	});
+
+	it("watches on through a watcher that tells of the change within that minute", async () => {
+		const stage = watching();
+		const { word, watched } = await promised(stage);
+
+		watched.heard.lost("the tray answered nothing");
+		stage.clock.advance(REARM_EVERY_MS);
+		await passes(latest(stage.senses), { checks: "pending" });
+
+		expect(stage.senses.watches).toHaveLength(2);
+		expect(word.note()).toContain("(job j1)");
+		stage.clock.advance(REARM_MS * 2);
+		expect(stage.jobs.outcomes).toEqual([]);
+		expect(stage.senses.watches).toHaveLength(2);
+		moves(latest(stage.senses), { checks: "passing" });
+		expect(stage.jobs.outcomes[0]?.summary).toContain("checks passing");
+	});
+
+	it("gives a watch that loses its watcher again a minute of its own", async () => {
+		const stage = watching();
+		const { watched } = await promised(stage);
+		watched.heard.lost("the tray answered nothing");
+		stage.clock.advance(REARM_MS - REARM_EVERY_MS);
+		await passes(latest(stage.senses), { checks: "pending" });
+
+		latest(stage.senses).heard.lost("the tray answered nothing");
+		stage.senses.refuses("this session's load ended");
+		stage.clock.advance(REARM_MS - 1);
+		expect(stage.jobs.outcomes).toEqual([]);
+		stage.clock.advance(1);
+
+		expect(stage.jobs.outcomes).toHaveLength(1);
 	});
 
 	it("stops looking for a watcher once its job is stopped", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		const { watched } = await promised(stage);
 		watched.heard.lost("the tray answered nothing");
 
 		stage.jobs.stop();
@@ -369,27 +414,9 @@ describe("a watch where nothing tells", () => {
 		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
 	});
 
-	it("watches on through a watcher that takes it within that minute", async () => {
-		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-
-		watched.heard.lost("the tray answered nothing");
-		stage.clock.advance(REARM_EVERY_MS);
-
-		expect(stage.senses.watches).toHaveLength(2);
-		stage.clock.advance(REARM_MS * 2);
-		expect(stage.jobs.outcomes).toEqual([]);
-		const [, again] = stage.senses.watches;
-		if (again === undefined) throw new Error("not watched again");
-		await passes(again, { checks: "passing" });
-		expect(stage.jobs.outcomes[0]?.summary).toContain("checks passing");
-	});
-
 	it("says after two hours that the change never came to rest", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending", at: 3 });
+		await promised(stage, 3);
 
 		stage.clock.advance(WORD_WATCH_MS - 1);
 		expect(stage.jobs.outcomes).toEqual([]);
@@ -404,29 +431,28 @@ describe("a watch where nothing tells", () => {
 		expect(stage.senses.live()).toEqual([]);
 	});
 
-	it("says the node told nothing, where it never read the change in those two hours", async () => {
-		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched);
+	it("ends as stopped with a job the person or the session stopped, saying nothing", async () => {
+		for (const by of ["person", "agent"] as const) {
+			const stage = watching();
+			const { watched } = await promised(stage);
 
-		stage.clock.advance(WORD_WATCH_MS);
+			stage.jobs.stop(by);
 
-		expect(stage.jobs.outcomes[0]?.summary).toBe(
-			"No word that shop/world#12 came to rest in two hours of watching. The node told nothing of it. Nothing watches it for this session now.",
-		);
+			expect(stage.ends, by).toEqual(["stopped"]);
+			expect(stage.senses.live(), by).toEqual([]);
+			expect(stage.clock.waiting(), `timers left waiting, ${by}`).toBe(0);
+			moves(watched, { checks: "passing" });
+			expect(stage.jobs.outcomes, by).toEqual([]);
+		}
 	});
 
-	it("ends with its job, saying nothing", async () => {
+	it("ends as any other watch with a job that went with its session", async () => {
 		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
+		await promised(stage);
 
-		stage.jobs.stop();
+		stage.jobs.stop("session");
 
-		expect(stage.senses.live()).toEqual([]);
-		expect(stage.jobs.outcomes).toEqual([]);
-		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
-		moves(watched, { checks: "passing" });
+		expect(stage.ends).toEqual(["told"]);
 		expect(stage.jobs.outcomes).toEqual([]);
 	});
 });
@@ -435,262 +461,20 @@ describe("what a read is told while word is promised", () => {
 	it("says the job, how the change stands and that it needn't be read to wait", async () => {
 		const stage = watching();
 		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending", queue: "queued", at: 9 });
+		moves(watched, { checks: "pending", queue: "queued", at: 9 });
 
 		expect(word.note()).toBe(
 			"[harness] This session has read the state of shop/world#12 more than once in ten minutes. The machine's node now watches it for this session (job j1): word comes as a message, as a background command's result does, once it comes to rest, with its checks settled or the change merged, closed or out of the merge queue. As the node last read it (2026-12-05T17:00:09Z): checks pending, state open, merge queue queued. There is no need to read it again to wait: carry on with other work, or end the turn.",
 		);
 	});
 
-	it("says the node reads it soon, where it has read nothing yet, and nothing once the watch is over", async () => {
+	it("says nothing once the watch is over", async () => {
 		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched);
+		const { word, watched } = await promised(stage);
 
-		expect(word.note()).toContain(
-			"(job j1): word comes as a message, as a background command's result does, once it comes to rest, with its checks settled or the change merged, closed or out of the merge queue. The node reads it within a minute or two. There is no need",
-		);
 		moves(watched, { checks: "passing" });
+
 		expect(word.note()).toBeUndefined();
-	});
-});
-
-describe("a watch a reload's new load takes up", () => {
-	it("watches on through the new watcher, lowering the old sense, with what it last heard", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-		const next = standInWatcher();
-
-		word.rearm(() => next.watcher);
-
-		expect(watched.stopped, "whether the old sense was lowered").toBe(true);
-		const [again] = next.watches;
-		if (again === undefined) throw new Error("not watched again");
-		// What the old watcher still says is another load's.
-		moves(watched, { checks: "passing" });
-		watched.heard.lost("its load ended");
-		stage.clock.advance(REARM_MS * 2);
-		expect(stage.jobs.outcomes).toEqual([]);
-		expect(next.watches).toHaveLength(1);
-		await passes(again, { checks: "pending" });
-		expect(stage.jobs.started).toHaveLength(1);
-		expect(stage.jobs.outcomes).toEqual([]);
-		await passes(again, { checks: "passing", at: 20 });
-		expect(stage.jobs.outcomes[0]?.summary).toContain("checks passing");
-	});
-
-	it("is left a minute for a watcher where the new load has none yet", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-		let next: ReturnType<typeof standInWatcher> | undefined;
-
-		word.rearm(() => next?.watcher);
-		stage.clock.advance(REARM_EVERY_MS);
-		next = standInWatcher();
-		stage.clock.advance(REARM_EVERY_MS);
-
-		expect(next.watches).toHaveLength(1);
-		stage.clock.advance(REARM_MS * 2);
-		expect(stage.jobs.outcomes).toEqual([]);
-	});
-
-	it("stops looking for a watcher once a new load's takes it", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-		stage.senses.refuses("this session's load ended");
-		watched.heard.lost("this session's load ended");
-		const next = standInWatcher();
-
-		word.rearm(() => next.watcher);
-		stage.clock.advance(REARM_MS * 2);
-
-		expect(next.watches).toHaveLength(1);
-		expect(stage.jobs.outcomes).toEqual([]);
-	});
-
-	it("says a long reason cut, on one line", async () => {
-		const stage = watching();
-		const { watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-		stage.senses.refuses("this session's load ended");
-
-		watched.heard.lost(`the tray\nfailed ${"x".repeat(200)}`);
-		stage.clock.advance(REARM_MS + REARM_EVERY_MS);
-
-		expect(stage.jobs.outcomes[0]?.summary).toMatch(
-			/any more \(the tray failed x{140,150}\.\.\.\)\. It last stood/,
-		);
-	});
-
-	it("says the later reason alone, where it lost its watcher twice", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-		stage.senses.refuses("this session's load ended");
-
-		watched.heard.lost("the first reason");
-		word.rearm(() => stage.senses.watcher);
-		stage.clock.advance(REARM_MS + REARM_EVERY_MS);
-
-		expect(stage.jobs.outcomes).toHaveLength(1);
-		expect(stage.jobs.outcomes[0]?.summary).toContain(
-			"any more (this session's watcher went). It last stood",
-		);
-		expect(stage.clock.waiting(), "timers left waiting").toBe(0);
-	});
-
-	it("does nothing for a watch that is over", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-		moves(watched, { checks: "passing" });
-		const next = standInWatcher();
-
-		word.rearm(() => next.watcher);
-
-		expect(next.watches).toEqual([]);
-	});
-});
-
-describe("a watch a move carries", () => {
-	it("is written down as its change and when it began", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "passing", queue: "queued" });
-		moves(watched, { checks: "passing", queue: "running" });
-
-		expect(word.carry.what()).toEqual({
-			kind: WORD_WORK,
-			unit: UNIT,
-			label: "shop/world#12",
-			startedAt: Date.parse("2026-12-05T17:00:00Z"),
-		});
-		expect(stage.jobs.started[0]?.carry?.what()).toEqual(word.carry.what());
-	});
-
-	it("stops in silence once handed on, with nothing left to carry", async () => {
-		const stage = watching();
-		const { word, watched } = begun(stage);
-		await passes(watched, { checks: "pending" });
-
-		word.carry.handed();
-
-		expect(stage.senses.live()).toEqual([]);
-		expect(stage.jobs.outcomes).toEqual([]);
-		expect(word.carry.what()).toBeUndefined();
-	});
-
-	/** Take up `work` over fresh stand-ins, under a job of its own. */
-	function takenUp(work: Record<string, unknown>, watcher = true) {
-		const stage = watching();
-		const held: Word[] = [];
-		const ends: [string, WordEnd][] = [];
-		const taking = takeUpWord(
-			{ kind: WORD_WORK, ...work },
-			{
-				...stage.deps,
-				watcher: () => (watcher ? stage.senses.watcher : undefined),
-			},
-			(word) => held.push(word),
-			(unit, why) => ends.push([unit, why]),
-		);
-		return { stage, held, ends, taking };
-	}
-
-	const CARRIED = {
-		unit: UNIT,
-		label: "shop/world#12",
-		startedAt: Date.parse("2026-12-05T16:00:00Z"),
-	};
-
-	it("is watched on under the job it had, told from what it last heard", async () => {
-		const { stage, held, ends, taking } = takenUp(CARRIED);
-		taking?.start(stage.jobs.adopt("j7"));
-		const [watched] = stage.senses.watches;
-		if (watched === undefined) throw new Error("no sense was said");
-
-		await passes(watched, { checks: "pending" });
-		expect(stage.jobs.started, "jobs started beside the one it had").toEqual(
-			[],
-		);
-		expect(held.map((word) => word.unit)).toEqual([UNIT]);
-		expect(held[0]?.note()).toContain("(job j7)");
-		await passes(watched, { checks: "passing" });
-
-		expect(stage.jobs.outcomes[0]?.summary).toContain("checks passing");
-		expect(ends).toEqual([[UNIT, "told"]]);
-	});
-
-	it("is told at once of a change that came to rest while the session moved", async () => {
-		const { stage, taking } = takenUp(CARRIED);
-		taking?.start(stage.jobs.adopt("j7"));
-		const [watched] = stage.senses.watches;
-		if (watched === undefined) throw new Error("no sense was said");
-
-		await passes(watched, { checks: "failing" });
-
-		expect(stage.jobs.outcomes[0]?.summary).toContain("checks failing");
-	});
-
-	it("keeps to the two hours it began with", async () => {
-		const { stage, taking } = takenUp(CARRIED);
-		taking?.start(stage.jobs.adopt("j7"));
-
-		stage.clock.advance(WORD_WATCH_MS - 60 * 60_000);
-
-		expect(stage.jobs.outcomes[0]?.summary).toContain("in two hours");
-	});
-
-	it("says nothing tells of it where the machine it moved to has no watcher", () => {
-		const { stage, taking } = takenUp(CARRIED, false);
-		taking?.start(stage.jobs.adopt("j7"));
-
-		stage.clock.advance(REARM_MS + REARM_EVERY_MS);
-
-		expect(stage.jobs.outcomes[0]?.summary).toBe(
-			"Nothing on this machine tells of shop/world#12 any more (this session has no sense watcher). The node told nothing of it. Read it yourself when it matters.",
-		);
-	});
-
-	it("is handed on as it was carried until it runs, and as it stands once it does", async () => {
-		const { stage, taking } = takenUp(CARRIED);
-		expect(taking?.carry?.what()).toEqual({ kind: WORD_WORK, ...CARRIED });
-		taking?.start(stage.jobs.adopt("j7"));
-		const [watched] = stage.senses.watches;
-		if (watched === undefined) throw new Error("no sense was said");
-		await passes(watched, { checks: "pending", queue: "queued" });
-
-		expect(taking?.carry?.what()).toEqual({ kind: WORD_WORK, ...CARRIED });
-		taking?.carry?.handed();
-		expect(stage.senses.live()).toEqual([]);
-		expect(taking?.carry?.what()).toBeUndefined();
-	});
-
-	it("never watches once handed on before it ran", () => {
-		const { stage, taking } = takenUp(CARRIED);
-		taking?.carry?.handed();
-
-		taking?.start(stage.jobs.adopt("j7"));
-
-		expect(stage.senses.watches).toEqual([]);
-		expect(taking?.carry?.what()).toBeUndefined();
-	});
-
-	it("takes up nothing it can't read as a watch", () => {
-		expect(takenUp({ ...CARRIED, unit: 12 }).taking).toBeUndefined();
-		expect(takenUp({ ...CARRIED, label: 3 }).taking).toBeUndefined();
-		expect(takenUp({ ...CARRIED, startedAt: "then" }).taking).toBeUndefined();
-		expect(
-			takeUpWord(
-				{ ...CARRIED, kind: "review-checks" },
-				watching().deps,
-				() => {},
-				() => {},
-			),
-		).toBeUndefined();
 	});
 });
 
@@ -713,6 +497,11 @@ describe("atRest", () => {
 			["passing", "open", "ejected", true],
 			["pending", "merged", "none", true],
 			["pending", "closed", "running", true],
+			["pending", "unknown", "none", false],
+			["passing", "unknown", "queued", false],
+			["unknown", "open", "none", true],
+			["unknown", "open", "running", false],
+			["passing", "open", "unknown", true],
 			["unknown", "unknown", "unknown", true],
 		] as const) {
 			expect(

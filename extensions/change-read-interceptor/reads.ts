@@ -8,8 +8,14 @@
  * forms are told here by the command or the tool's own words, so the
  * change is known without running anything: `devx ci status` and
  * `drill why`, `dt pr view` and `checks`, `gh pr view` and `checks`
- * with the repository named, `devx binks` reading a review, and Merge
+ * with the repository named, `devx binks check view`, and Merge
  * Garden's read of one pull request.
+ *
+ * Only a read of what a watch tells counts: a change's checks, its
+ * state and its place in a merge queue. A `view` asked for its
+ * comments, for the browser or for fields that hold none of those is
+ * a session reading something else, and so is a read of a review's
+ * progress, which no watch here tells of.
  *
  * A read is named as the node's receptors name its change:
  * `changes/delta/shop/world/N` for World, whose number devx, dt and
@@ -48,6 +54,29 @@ function world(number: string): ChangeRead {
 	};
 }
 
+/** A unit of World's, its group the change's number. */
+const WORLD_UNIT = /^changes\/delta\/shop\/world\/([1-9]\d*)$/;
+
+/** A unit of GitHub's: its groups the owner, the name and the number. */
+const GITHUB_UNIT = new RegExp(
+	String.raw`^changes/github\.com/(${PART})/(${PART})/([1-9]\d*)$`,
+);
+
+/**
+ * The read that names the change at `unit`, where `unit` is one a
+ * read here would say: nothing for any other, so a unit from outside
+ * this file, as one a move carried, is never said to a session as it
+ * came.
+ */
+export function readOf(unit: string): ChangeRead | undefined {
+	const [, number] = WORLD_UNIT.exec(unit) ?? [];
+	if (number !== undefined) return world(number);
+	const [, owner, name, pull] = GITHUB_UNIT.exec(unit) ?? [];
+	return owner !== undefined && name !== undefined && pull !== undefined
+		? github(owner, name, pull)
+		: undefined;
+}
+
 /** GitHub's pull request `number` in `owner`'s `name`. */
 function github(owner: string, name: string, number: string): ChangeRead {
 	return {
@@ -63,17 +92,12 @@ const WORLD_READS: readonly RegExp[] = [
 		"g",
 	),
 	/\bdevx\s+ci\s+drill\s+why\s+(?:--pr[=\s]\s*)?(\d+)\b/g,
-	/\bdevx\s+binks\s+(?:--json\s+)?review\s+status\s+(\d+)\b/g,
 	/\bdevx\s+binks\s+(?:--json\s+)?check\s+view\s+shop\/world#(\d+)\b/g,
-	new RegExp(
-		String.raw`\bdevx\s+binks\s+(?:--json\s+)?review\s+list\b${REST}?--pr[=\s]\s*shop/world#(\d+)\b`,
-		"g",
-	),
 ];
 
 /** `dt pr view N` or `checks N`, and the rest of its command. */
 const DT_READ = new RegExp(
-	String.raw`\bdt\s+pr\s+(?:view|checks)\s+(\d+)\b(${REST})`,
+	String.raw`\bdt\s+pr\s+(view|checks)\s+(\d+)\b(${REST})`,
 	"g",
 );
 
@@ -82,7 +106,7 @@ const DT_REPO = /--repo[=\s]\s*(\S+)/;
 
 /** `gh pr view N` or `checks N`, and the rest of its command. */
 const GH_READ = new RegExp(
-	String.raw`\bgh\s+pr\s+(?:view|checks)\s+(\d+)\b(${REST})`,
+	String.raw`\bgh\s+pr\s+(view|checks)\s+(\d+)\b(${REST})`,
 	"g",
 );
 
@@ -93,9 +117,41 @@ const GH_REPO = new RegExp(
 
 /** `gh pr view` or `checks` of a pull request by its address. */
 const GH_ADDRESS = new RegExp(
-	String.raw`\bgh\s+pr\s+(?:view|checks)\s+https://github\.com/(${PART})/(${PART})/pull/(\d+)\b`,
+	String.raw`\bgh\s+pr\s+(view|checks)\s+https://github\.com/(${PART})/(${PART})/pull/(\d+)\b(${REST})`,
 	"g",
 );
+
+/** A `view` asked for a change's comments, or to open it in a browser. */
+const VIEWS_ELSE = /(?:^|\s)(?:--comments|-c|--web|-w)(?=\s|$)/;
+
+/** The fields a `view` is asked for as JSON, where it names them bare. */
+const JSON_FIELDS = /(?:^|\s)--json(?:[=\s]\s*([A-Za-z][A-Za-z,]*))?(?=\s|$)/;
+
+/** The JSON fields of a change that say what a watch tells. */
+const STATE_FIELDS: ReadonlySet<string> = new Set([
+	"state",
+	"statusCheckRollup",
+	"mergeStateStatus",
+	"mergeable",
+	"mergedAt",
+	"merged",
+	"closed",
+	"closedAt",
+]);
+
+/**
+ * Whether `verb` with the `rest` of its command reads what a watch
+ * tells. `checks` always does. A `view` does unless it asks for
+ * comments, a browser, or JSON fields that name none of a change's
+ * state; fields this can't read, quoted ones among them, count.
+ */
+function readsState(verb: string, rest: string): boolean {
+	if (verb === "checks") return true;
+	if (VIEWS_ELSE.test(rest)) return false;
+	const fields = JSON_FIELDS.exec(rest)?.[1];
+	if (fields === undefined) return true;
+	return fields.split(",").some((field) => STATE_FIELDS.has(field));
+}
 
 /** The changes a bash command reads, by its own words. */
 function inBash(command: string): ChangeRead[] {
@@ -105,20 +161,27 @@ function inBash(command: string): ChangeRead[] {
 		for (const [, number = ""] of text.matchAll(form))
 			reads.push(world(number));
 	}
-	for (const [, number = "", rest = ""] of text.matchAll(DT_READ)) {
+	for (const [, verb = "", number = "", rest = ""] of text.matchAll(DT_READ)) {
+		if (!readsState(verb, rest)) continue;
 		const repo = DT_REPO.exec(rest)?.[1];
 		if (repo === undefined || repo === "shop/world") reads.push(world(number));
 	}
-	for (const [, number = "", rest = ""] of text.matchAll(GH_READ)) {
+	for (const [, verb = "", number = "", rest = ""] of text.matchAll(GH_READ)) {
+		if (!readsState(verb, rest)) continue;
 		const [, owner, name] = GH_REPO.exec(rest) ?? [];
 		if (owner !== undefined && name !== undefined) {
 			reads.push(github(owner, name, number));
 		}
 	}
-	for (const [, owner = "", name = "", number = ""] of text.matchAll(
-		GH_ADDRESS,
-	)) {
-		reads.push(github(owner, name, number));
+	for (const [
+		,
+		verb = "",
+		owner = "",
+		name = "",
+		number = "",
+		rest = "",
+	] of text.matchAll(GH_ADDRESS)) {
+		if (readsState(verb, rest)) reads.push(github(owner, name, number));
 	}
 	return reads;
 }
@@ -165,6 +228,11 @@ export function changeReads(tool: string, input: unknown): ChangeRead[] {
 	) {
 		found = inMergeGarden(input.arguments);
 	}
-	const units = new Map(found.map((read) => [read.unit, read]));
+	// A number no node would take, as one with a leading zero, is no read.
+	const units = new Map(
+		found
+			.filter((read) => readOf(read.unit) !== undefined)
+			.map((read) => [read.unit, read]),
+	);
 	return units.size > READS_MOST ? [] : [...units.values()];
 }

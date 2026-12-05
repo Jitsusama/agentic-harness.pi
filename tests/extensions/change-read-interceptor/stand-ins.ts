@@ -1,15 +1,20 @@
 /**
  * Stand-ins for the tests of a watch for word of a change: a watcher a
  * case tells by hand, a job host that keeps what was started and said,
- * and a clock whose timers a case runs.
+ * a clock whose timers a case runs, and a watch begun over the three.
  */
+
+import {
+	type WordEnd,
+	watchWord,
+} from "../../../extensions/change-read-interceptor/word.ts";
 import type {
 	Job,
 	JobHost,
 	JobOutcome,
 	JobSpec,
 } from "../../../lib/jobs/index.ts";
-import { jobStopReason } from "../../../lib/jobs/index.ts";
+import { type JobStop, jobStopReason } from "../../../lib/jobs/index.ts";
 import type { Heard, SenseWatcher } from "../../../lib/mesh/sense-watch.ts";
 import type { Sensed } from "../../../lib/mesh/sensed.ts";
 
@@ -61,9 +66,11 @@ export interface Stood {
 	readonly at?: number;
 	/** Read since the want, so every field is named as changed. */
 	readonly since?: boolean;
+	/** The change told of, where it is another than `UNIT`. */
+	readonly unit?: string;
 }
 
-/** A record telling how the change at `UNIT` stands. */
+/** A record telling how a change stands: the one at `UNIT`, unless said. */
 export function record(stood: Stood = {}): Sensed {
 	const fields = {
 		checks: [stood.checks ?? "pending"],
@@ -76,7 +83,7 @@ export function record(stood: Stood = {}): Sensed {
 		seq: 1,
 		told: [
 			{
-				unit: UNIT,
+				unit: stood.unit ?? UNIT,
 				at: `2026-12-05T17:00:${String(stood.at ?? 0).padStart(2, "0")}Z`,
 				changed: stood.since ? Object.keys(fields) : [],
 				fields,
@@ -87,17 +94,16 @@ export function record(stood: Stood = {}): Sensed {
 }
 
 /**
- * Tell `watched` what one pass over the tray would: that the node took
- * its want and, with `stood`, how the change stands. Answers once what
- * follows a pass has run.
+ * Tell `watched` how the node already had the change, as a want newly
+ * taken is told: nothing named as changed. Answers once what follows
+ * has run.
  */
-export async function passes(watched: Watched, stood?: Stood): Promise<void> {
-	watched.heard.taken?.();
-	if (stood !== undefined) watched.heard.word(record(stood));
+export async function passes(watched: Watched, stood: Stood): Promise<void> {
+	watched.heard.word(record(stood));
 	await Promise.resolve();
 }
 
-/** Tell `watched` of a move, as a later pass over the tray would. */
+/** Tell `watched` what the node read of the change since its want. */
 export function moves(watched: Watched, stood: Stood): void {
 	watched.heard.word(record({ since: true, ...stood }));
 }
@@ -130,10 +136,10 @@ export function standInJobs() {
 		outcomes,
 		/** A job as a host gives one to carried work, under the id it had. */
 		adopt,
-		/** Stop every job, as the person does. */
-		stop: () => {
+		/** Stop every job, as the person does unless `by` says who. */
+		stop: (by: JobStop = "person") => {
 			for (const controller of controllers) {
-				controller.abort(jobStopReason("person"));
+				controller.abort(jobStopReason(by));
 			}
 		},
 	};
@@ -169,4 +175,44 @@ export function standInClock(from = Date.parse("2026-12-05T17:00:00Z")) {
 		/** How many timers wait. */
 		waiting: () => timers.length,
 	};
+}
+
+/** A watch over stand-ins, keeping why it ended. */
+export function watching(over: { jobs?: boolean } = {}) {
+	const senses = standInWatcher();
+	const jobs = standInJobs();
+	const clock = standInClock();
+	const ends: WordEnd[] = [];
+	const deps = {
+		watcher: () => senses.watcher,
+		jobs: () => (over.jobs === false ? undefined : jobs.host),
+		now: clock.now,
+		later: clock.later,
+	};
+	const begin = () => watchWord(READ, deps, (why) => ends.push(why));
+	return { senses, jobs, clock, ends, deps, begin };
+}
+
+/** A watch that must begin, and the one watch it asked for. */
+export function begun(stage: ReturnType<typeof watching>) {
+	const word = stage.begin();
+	if (typeof word === "string") throw new Error(`not watched: ${word}`);
+	const [watched] = stage.senses.watches;
+	if (watched === undefined) throw new Error("no sense was said");
+	return { word, watched };
+}
+
+/** A watch the node told of with its checks running, so word is promised. */
+export async function promised(stage: ReturnType<typeof watching>, at = 0) {
+	const { word, watched } = begun(stage);
+	moves(watched, { checks: "pending", at });
+	if (!(await word.promised)) throw new Error("no word was promised");
+	return { word, watched };
+}
+
+/** The watch asked for last. */
+export function latest(senses: ReturnType<typeof standInWatcher>): Watched {
+	const watched = senses.watches.at(-1);
+	if (watched === undefined) throw new Error("no sense was said");
+	return watched;
 }
