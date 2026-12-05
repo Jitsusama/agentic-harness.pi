@@ -118,6 +118,72 @@ describe("session verbs", () => {
 		expect(text).toMatch(/status: detached/);
 	});
 
+	// On 5 December a session detached itself twice from a quest whose
+	// work had moved on, and each reload attached it again, since it
+	// still had the quest loaded; cadence then woke it as idle there.
+	it("puts the quest down in the session that detaches itself from the one it has loaded", async () => {
+		const state = buildState();
+		const a = await createQuest(state, "Alpha");
+		const own = fakeCtx(fixture.root, "sess-99");
+		await handle(state, fakePi(), own, { action: "load", id: a.id });
+		expect(state.questId).toBe(a.id);
+
+		const detach = await handle(state, fakePi(), own, {
+			action: "session-detach",
+		});
+
+		expect(detach).toMatchObject({ ok: true });
+		expect(JSON.stringify(detach)).toContain(
+			`Detached session sess-99 from ${a.id} and put the quest down here, since a session attaches again to the quest it has loaded at its next start.`,
+		);
+		expect(
+			state.questId,
+			"nothing is loaded, so no start attaches it",
+		).toBeNull();
+		expect(readFileSync(a.path, "utf8")).toMatch(/status: detached/);
+	});
+
+	it("leaves the quest loaded when the session detaches itself from another", async () => {
+		const state = buildState();
+		const loaded = await createQuest(state, "Loaded");
+		const other = await createQuest(state, "Other");
+		const own = fakeCtx(fixture.root, "sess-99");
+		await handle(state, fakePi(), own, { action: "load", id: loaded.id });
+		await handle(state, fakePi(), own, {
+			action: "session-attach",
+			id: other.id,
+		});
+
+		const detach = await handle(state, fakePi(), own, {
+			action: "session-detach",
+			id: other.id,
+		});
+
+		expect(detach).toMatchObject({ ok: true });
+		expect(state.questId).toBe(loaded.id);
+		expect(readFileSync(other.path, "utf8")).toMatch(/status: detached/);
+	});
+
+	it("leaves the quest loaded when it detaches another session from it", async () => {
+		const state = buildState();
+		const a = await createQuest(state, "Alpha");
+		const own = fakeCtx(fixture.root, "sess-99");
+		await handle(state, fakePi(), own, { action: "load", id: a.id });
+		await handle(state, fakePi(), own, {
+			action: "session-attach",
+			sessionId: "sess-other",
+		});
+
+		const detach = await handle(state, fakePi(), own, {
+			action: "session-detach",
+			sessionId: "sess-other",
+		});
+
+		expect(detach).toMatchObject({ ok: true });
+		expect(JSON.stringify(detach)).not.toContain("put the quest down");
+		expect(state.questId).toBe(a.id);
+	});
+
 	it("acts on the quest `id` names, not the one loaded", async () => {
 		// 29 October: a detach naming another quest found nothing on the
 		// loaded one, and the moved session stayed active where it was.
@@ -148,6 +214,7 @@ describe("session verbs", () => {
 			...named,
 		});
 		expect(detach).toMatchObject({ ok: true });
+		expect(state.questId, "the loaded one stays loaded").toBe(loaded.id);
 		const text = readFileSync(other.path, "utf8");
 		expect(text).toContain("name: moved");
 		expect(text).toMatch(/status: detached/);
