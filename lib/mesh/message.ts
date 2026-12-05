@@ -131,6 +131,12 @@ export interface Listener {
 		| boolean
 		| { readonly host: string; readonly conversation: string };
 	readonly addresses: readonly string[];
+	/**
+	 * Those of its addresses it answers to and stopped signing with, each
+	 * with when, as an ISO time (`signAsItself`, peer.ts): a line from
+	 * one, sent since, is another session's and not its own.
+	 */
+	readonly unsigned?: Readonly<Record<string, string>>;
 	/** The groups it joined, beside its home groups and the machine's. */
 	readonly groups: readonly string[];
 	/**
@@ -253,11 +259,25 @@ export function reaches(
 	const elsewhere = listener.machine !== undefined;
 	return (
 		!fromOwnProcess(message, { pid, hosted: Boolean(listener.hosted) }) &&
-		!listener.addresses.includes(message.from) &&
+		!fromOwnAddress(message, listener) &&
 		message.to.some(
 			(group) => !(elsewhere && group === ALL) && hears(groups, group),
 		)
 	);
+}
+
+/**
+ * Whether a message is signed with an address the listener sends as.
+ * One it answers to and stopped signing with is its own only for what
+ * it sent before it stopped: a node told it a session on a machine it
+ * can't see answers to that address, and where that is so, that
+ * session's lines must still reach it. A time that can't be read
+ * counts as before, so a misshapen line is never taken for another's.
+ */
+function fromOwnAddress(message: Message, listener: Listener): boolean {
+	if (!listener.addresses.includes(message.from)) return false;
+	const since = listener.unsigned?.[message.from];
+	return since === undefined || !(Date.parse(message.at) > Date.parse(since));
 }
 
 /** Whether a message went to the home group of one of these addresses. */
