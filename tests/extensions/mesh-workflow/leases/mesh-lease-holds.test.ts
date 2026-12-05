@@ -167,6 +167,39 @@ describe("a lease", () => {
 		expect(ownBoard()).toEqual([]);
 	});
 
+	it("carries, with a hold's end, a glance at what was sent to it as sent to it", async () => {
+		peer("session-w", ["WCJQSG"], []);
+		const { sent, entries, tools } = await startSession(
+			{},
+			{ isIdle: () => true },
+		);
+		const hold = fromElsewhere({ intent: "hold", text: "hold qemu" });
+		await tools.get("mesh_send")?.execute("call-2", {
+			to: "WCJQSG",
+			intent: "fyi",
+			text: "my vm test waits on this",
+			re: hold.id,
+		});
+		fromElsewhere({ to: ["@7M6JKG"], from: "P9R1KI", text: "at 01:00" });
+		await vi.waitFor(() =>
+			expect(sent.map((one) => one.message.content).join("\n")).toContain(
+				"at 01:00",
+			),
+		);
+		const before = entries.length;
+		fromElsewhere({ to: ["@7M6JKG"], from: "P9R1KI", text: "At 01:00" });
+		await vi.waitFor(() => expect(entries.length).toBeGreaterThan(before));
+
+		fromElsewhere({ to: ["#optimus"], re: hold.id, text: "qemu is free" });
+
+		const over = ({ message }: Sent) =>
+			message.content.startsWith("The hold [");
+		await vi.waitFor(() => expect(sent.find(over)).toBeDefined());
+		expect(sent.find(over)?.message.content).toContain(
+			"At a glance, sent to you by address (mesh_read has each in full):",
+		);
+	});
+
 	it("keeps waiting when a receptor's name is planted saying another's hold is over", async () => {
 		peer("session-w", ["WCJQSG"], []);
 		const { sent, tools } = await startSession(noNode(), {

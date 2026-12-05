@@ -676,7 +676,21 @@ An fyi other than an awaited answer, more than an hour old when it
 reaches a peer, as after a reload, is a glance wherever it
 went, since what it told has moved on (Skynet's register gives
 an fyi an hour). So is a hold more than two hours old, the
-longest a hold stands, since it no longer holds anything. A
+longest a hold stands, since it no longer holds anything.
+
+An fyi a peer put to this one is never cut to a glance for
+being news. It is put to a peer when its `to` names that
+peer's address, alone or among at most five addresses,
+whatever groups it went to as well. Past its hour, past its
+sender's ten in the hour, or restating what its sender's
+presence shows an orchestrator, it is still handed over in
+full; past its hour it starts no turn. On 5 December lists two
+hubs sent to a seat by address reached it as a line each under
+"other peers' own work", and sat unread until they were sent
+again as questions. Words the peer was handed already, a sender
+it stopped, a receptor's signal and one of a longer list of
+addresses are still a glance, and the digest sets those apart
+under "sent to you by address". A
 message from before today says the date it was sent beside
 the time. A withdrawal is noted by every peer that
 heard what it withdraws, and a glance of that not yet handed
@@ -738,6 +752,9 @@ afford, so no sender and no conversation wears it out:
 - **News:** once a sender has had 10 of its messages handed
   over in full within the hour, its next fyi is a glance,
   since a note read mid-run costs as much reading as a turn.
+  An fyi its sender put to this peer by address is handed
+  over in full all the same, and only stops waking a peer
+  blocked on its sender.
 - **Catch-up:** a peer starting with more than 20 messages to
   take in is handed in full only the newest 20, with whatever
   is addressed to it, answers it or holds; the rest are
@@ -1664,8 +1681,8 @@ session's own presence at start, and from the one it rolled over
 from, so they outlast a reload and a rollover. An fyi to the
 session heading an orchestration that names one of its sender's
 landings, by `#number`, `PR number` or the document's id, reaches
-it as a glance unless it answers that session: the orchestrator
-can read it in presence instead.
+it as a glance unless it answers that session or was put to
+its address: the orchestrator can read it in presence instead.
 
 A change merged is also told, once, by the mesh itself, to its
 repository's network: `agentic-harness.pi#920` goes to

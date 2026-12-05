@@ -185,12 +185,12 @@ describe("a message as context", () => {
 	it("glances at a sender's fyi once it has had the hour's in full", async () => {
 		const { sent, entries } = await startSession({}, { isIdle: () => false });
 		for (let n = 0; n < MOST_IN_FULL_FROM_ONE; n += 1) {
-			fromElsewhere({ to: ["@7M6JKG"], text: `news ${n}` });
+			fromElsewhere({ text: `news ${n}` });
 			await vi.waitFor(() => expect(sent).toHaveLength(n + 1));
 		}
 
-		fromElsewhere({ to: ["@7M6JKG"], text: "one more" });
-		fromElsewhere({ to: ["@7M6JKG"], from: "P9R1KI", text: "from another" });
+		fromElsewhere({ text: "one more" });
+		fromElsewhere({ from: "P9R1KI", text: "from another" });
 
 		await vi.waitFor(() =>
 			expect(sent.at(-1)?.message.content).toContain("from another"),
@@ -201,9 +201,26 @@ describe("a message as context", () => {
 		});
 	});
 
+	// 5 December: what a hub sent a seat by its address, its hour's news
+	// long spent, reached the seat as a line it never read on.
+	it("hands over whole an fyi its sender put to it, the sender's hour spent or not", async () => {
+		const { sent, entries } = await startSession({}, { isIdle: () => false });
+		for (let n = 0; n < MOST_IN_FULL_FROM_ONE; n += 1) {
+			fromElsewhere({ text: `news ${n}` });
+			await vi.waitFor(() => expect(sent).toHaveLength(n + 1));
+		}
+
+		fromElsewhere({ to: ["@7M6JKG", "@OVAE1I"], text: "the list you need" });
+
+		await vi.waitFor(() =>
+			expect(sent.at(-1)?.message.content).toContain("the list you need"),
+		);
+		expect(entries.filter((entry) => entry.type === GLANCE)).toEqual([]);
+	});
+
 	it("counts a sender's news within what it catches up on at once", async () => {
 		for (let n = 0; n <= MOST_IN_FULL_FROM_ONE; n += 1) {
-			fromElsewhere({ to: ["@7M6JKG"], text: `news ${n}` });
+			fromElsewhere({ text: `news ${n}` });
 		}
 
 		const { sent, entries } = await startSession();
@@ -214,7 +231,8 @@ describe("a message as context", () => {
 		expect(entries.filter((entry) => entry.type === GLANCE)).toHaveLength(1);
 	});
 
-	it("glances at an fyi it catches up on past its hour", async () => {
+	/** An fyi from two hours ago, unread, for a session yet to start. */
+	const twoHoursOld = (to: string[]) => {
 		const hour = 60 * 60 * 1000;
 		const dir = join(fixture.paths.mesh, "messages");
 		const sent = Date.now() - 2 * hour;
@@ -227,13 +245,17 @@ describe("a message as context", () => {
 				id,
 				at: new Date(sent).toISOString(),
 				from: "WCJQSG",
-				to: ["@7M6JKG"],
+				to,
 				intent: "fyi",
 				text: "the stick is free",
 				pid: 7,
 			}),
 		);
 		writeFileSync(join(dir, ".read-7M6JKG"), `${sent - hour}-X-1-bbbbbbbb`);
+	};
+
+	it("glances at an fyi it catches up on past its hour", async () => {
+		twoHoursOld([ALL]);
 
 		const { entries } = await startSession();
 
@@ -242,6 +264,17 @@ describe("a message as context", () => {
 			type: GLANCE,
 			data: { why: "an fyi past its hour" },
 		});
+	});
+
+	it("reads whole an fyi put to it that it catches up on past its hour", async () => {
+		twoHoursOld(["@7M6JKG"]);
+
+		const { sent, entries } = await startSession();
+
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		expect(sent[0]?.message.content).toContain("the stick is free");
+		expect(sent[0]?.options).toEqual({ triggerTurn: false });
+		expect(entries.filter((entry) => entry.type === GLANCE)).toEqual([]);
 	});
 
 	it("hands over nothing meant for another group, and none of its own", async () => {

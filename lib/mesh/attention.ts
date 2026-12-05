@@ -41,7 +41,10 @@
  * something else started a turn. An fyi more than {@link FYI_MS} old
  * when it reaches the peer is a glance, and so is a hold older than the
  * longest a hold stands ({@link MOST_HOLD_MS}), which no longer holds
- * anything. Fresh news a peer sends to an idle peer whose
+ * anything. News put to this peer by its address is the exception
+ * ({@link Heed.put}): on 5 December lists sent to two hubs by address
+ * reached them as one line each under "other peers' own work", and sat
+ * unread until they were sent again as questions. Fresh news a peer sends to an idle peer whose
  * last run ended blocked on it, by its address or in answer to it, takes
  * a turn too: on 23 Nov J6OCG0 ended "Blocked: ... waits on 2AF2DH",
  * 2AF2DH's promised sha came as an fyi with no thread, and J6OCG0 sat
@@ -69,8 +72,9 @@
 
 import type { ClassifierContext } from "@earendil-works/pi-ai";
 import { MOST_HOLD_MS } from "./lease.ts";
-import { isHomeTo, type Message } from "./message.ts";
+import { isHomeTo, isPutTo, type Message } from "./message.ts";
 import type { Presence } from "./presence.ts";
+import { readsAsReceptor } from "./receptor.ts";
 
 /** How much of a peer a message gets. */
 export type Attention = "glance" | "note" | "act" | "turn";
@@ -156,6 +160,15 @@ export interface Heed {
 	 * it doesn't end their exchange.
 	 */
 	readonly unblocks?: boolean;
+	/**
+	 * News a peer put to this one by its address, alone or among a few
+	 * (see `isPutTo` in message.ts): its sender meant it for this peer,
+	 * so it is never cut to a glance for being news, whether old, already
+	 * in its sender's presence or past its sender's hour (damping.ts).
+	 * Words said already, a stopped sender and a receptor's signal are
+	 * still a glance.
+	 */
+	readonly put?: boolean;
 }
 
 /**
@@ -174,6 +187,16 @@ export const FYI_MS = 60 * 60 * 1000;
 
 /** The attention one message gets from a peer standing like this. */
 export function attend(message: Message, at: Standing): Heed {
+	const put =
+		message.intent === "fyi" &&
+		isPutTo(message, at.receiver.addresses) &&
+		!readsAsReceptor(message.from);
+	const heed = judged(message, at, put);
+	return put && heed.attention !== "glance" ? { ...heed, put } : heed;
+}
+
+/** What {@link attend} makes of a message, put to this peer or not. */
+function judged(message: Message, at: Standing, put: boolean): Heed {
 	if (at.asked) {
 		return {
 			attention: "turn",
@@ -186,7 +209,11 @@ export function attend(message: Message, at: Standing): Heed {
 		at.now !== undefined &&
 		at.now - Date.parse(message.at) > FYI_MS
 	) {
-		return { attention: "glance", why: "an fyi past its hour" };
+		// Put to this peer, it is read whole all the same, and starts
+		// nothing: what it told may have moved on.
+		return put
+			? { attention: "note", why: "sent to this peer, past its hour" }
+			: { attention: "glance", why: "an fyi past its hour" };
 	}
 	if (
 		message.intent === "hold" &&
@@ -254,9 +281,9 @@ export function attend(message: Message, at: Standing): Heed {
 		};
 	}
 	// Status an orchestrator reads from its sender's presence costs it
-	// nothing more as one line, while it is busy; an fyi that answers it is
-	// still heard.
-	if (message.intent === "fyi" && at.restates && !at.answers) {
+	// nothing more as one line, while it is busy; an fyi that answers it,
+	// or that its sender put to it by address, is still heard.
+	if (message.intent === "fyi" && at.restates && !at.answers && !put) {
 		return {
 			attention: "glance",
 			why: "status its sender's presence already carries",

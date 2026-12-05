@@ -4,6 +4,9 @@ import {
 	ADVISORY,
 	ASKS,
 	advisory,
+	digest,
+	holdsOver,
+	MOST_GLANCES,
 	noted,
 } from "../../../extensions/mesh-workflow/delivery.ts";
 import { meshLines } from "../../../extensions/mesh-workflow/render.ts";
@@ -32,6 +35,50 @@ const message = (over: Partial<Message> = {}): Message => ({
 	text: "WCJQSG: on #657's cap drop: much of my VM work is break copies.\n\nMore detail here.",
 	pid: 1,
 	...over,
+});
+
+describe("glances in a digest", () => {
+	const OTHERS =
+		"At a glance, other peers' own work (nothing asked of you; mesh_read has it in full):";
+	const HERE =
+		"At a glance, sent to you by address (mesh_read has each in full):";
+	const group = message({ to: ["#optimus"], text: "merging #330" });
+	const here = message({ to: ["@LUQ49E", "@P9R1KI"], text: "said before" });
+
+	it("stand under other peers' work, unless sent to this peer's address", () => {
+		expect(digest([group, here], ["LUQ49E"]).split("\n")).toEqual([
+			HERE,
+			expect.stringContaining("said before"),
+			"",
+			OTHERS,
+			expect.stringContaining("merging #330"),
+		]);
+		expect(digest([group], ["LUQ49E"]).split("\n")[0]).toBe(OTHERS);
+		expect(digest([here], ["LUQ49E"]).split("\n")[0]).toBe(HERE);
+		expect(digest([here], ["OVAE1I"]).split("\n")[0]).toBe(OTHERS);
+	});
+
+	it("count past the most spelled out, under each heading", () => {
+		const many = Array.from({ length: MOST_GLANCES + 2 }, () => group);
+
+		expect(digest([here, ...many], ["LUQ49E"]).split("\n")).toEqual([
+			HERE,
+			expect.stringContaining("said before"),
+			"",
+			OTHERS,
+			...Array.from({ length: MOST_GLANCES }, () =>
+				expect.stringContaining("merging #330"),
+			),
+			"- and 2 more",
+		]);
+	});
+
+	it("ride a note and a hold's end under the same headings", () => {
+		expect(noted([message()], [here], ["LUQ49E"])).toContain(HERE);
+		expect(noted([message()], [here])).toContain(OTHERS);
+		const over = holdsOver([], [here], ["LUQ49E"]);
+		expect(over).toContain(HERE);
+	});
 });
 
 describe("the mesh on screen", () => {

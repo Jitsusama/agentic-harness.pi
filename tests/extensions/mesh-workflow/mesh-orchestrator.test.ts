@@ -119,8 +119,9 @@ describe("an orchestrator", () => {
 		});
 		const { sent, entries } = await startSession();
 
-		fromElsewhere({ to: ["@7M6JKG"], from: "85PKB2", text: "#920 is merged." });
-		fromElsewhere({ to: ["@7M6JKG"], from: "85PKB2", text: "#921 is merged." });
+		const group = ["#orchestration/7m6jkg"];
+		fromElsewhere({ to: group, from: "85PKB2", text: "#920 is merged." });
+		fromElsewhere({ to: group, from: "85PKB2", text: "#921 is merged." });
 
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(JSON.stringify(sent[0]?.message.content)).toContain("#921");
@@ -130,6 +131,18 @@ describe("an orchestrator", () => {
 				why: "status its sender's presence already carries",
 			},
 		});
+
+		fromElsewhere({
+			to: ["@7M6JKG"],
+			from: "85PKB2",
+			text: "#920 is merged, and here is what it leaves for you.",
+		});
+
+		await vi.waitFor(() => expect(sent).toHaveLength(2));
+		expect(
+			JSON.stringify(sent[1]?.message.content),
+			"put to its address, it is read whole",
+		).toContain("what it leaves for you");
 	});
 
 	it("takes one turn, as an idle orchestrator, for a burst of what its sessions find and land", async () => {

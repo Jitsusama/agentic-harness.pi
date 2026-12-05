@@ -70,7 +70,7 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 		return {
 			message: {
 				customType: NOTED,
-				content: noted(messages, carried),
+				content: noted(messages, carried, m.peer?.addresses),
 				display: true,
 				details: delivered(messages, carried, {
 					why: waiting.map(({ heed }) => heed.why),

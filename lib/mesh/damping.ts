@@ -28,7 +28,12 @@
  * - News: once one sender has had {@link MOST_IN_FULL_FROM_ONE} of its
  *   messages handed over in full within the hour, its next fyi is a
  *   glance. A note mid-run starts no turn, but it costs the peer its
- *   reading, and Skynet's six messages in ten seconds were each read. An answer the peer waits on is never held back this way.
+ *   reading, and Skynet's six messages in ten seconds were each read.
+ *   An answer the peer waits on is never held back this way. Nor is an
+ *   fyi its sender put to this peer by address: a hub or a relay spends
+ *   its hour in minutes, and on 5 December what two of them sent to a
+ *   seat by name reached it as a line it never read on. Such an fyi is
+ *   still handed over in full, and only stops starting a turn.
  * - Catch-up: a peer starting with more than {@link MOST_CAUGHT_UP}
  *   messages to take in is handed in full only the newest of them,
  *   what is addressed to it, what answers it and what holds; the rest
@@ -120,6 +125,15 @@ export function createDamper(): Damper {
 				!heed.awaited &&
 				inFullFrom(message, said, earlier) >= MOST_IN_FULL_FROM_ONE
 			) {
+				if (heed.put) {
+					return heed.unblocks
+						? {
+								attention: "note",
+								why: `${heed.why}, the hour's wakes from ${message.from} spent`,
+								put: true,
+							}
+						: heed;
+				}
 				return {
 					attention: "glance",
 					why: `${heed.why}, the hour's news from ${message.from} spent`,

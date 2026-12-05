@@ -152,6 +152,37 @@ describe("a sender's news", () => {
 		expect(damper.damp(fyi(), unblocks, 0, at + HOUR_MS)).toEqual(unblocks);
 	});
 
+	it("still hands over whole an fyi its sender put to this peer", () => {
+		const damper = createDamper();
+		damper.handed(many("WCJQSG"), at);
+		const put: Heed = {
+			attention: "note",
+			why: "sent to this peer",
+			put: true,
+		};
+		const acts: Heed = { ...put, attention: "act" };
+
+		expect(damper.damp(fyi(), put, 0, at)).toEqual(put);
+		expect(damper.damp(fyi(), acts, 0, at)).toEqual(acts);
+	});
+
+	it("keeps the cap on wakes for one put to a peer blocked on its sender, read whole", () => {
+		const damper = createDamper();
+		damper.handed(many("WCJQSG"), at);
+		const unblocks: Heed = {
+			attention: "turn",
+			why: "from the peer this peer rests blocked on",
+			unblocks: true,
+			put: true,
+		};
+
+		expect(damper.damp(fyi(), unblocks, 0, at)).toEqual({
+			attention: "note",
+			why: "from the peer this peer rests blocked on, the hour's wakes from WCJQSG spent",
+			put: true,
+		});
+	});
+
 	it("counts what came before it in the same arrival, and each message once", () => {
 		const damper = createDamper();
 		const once = many("WCJQSG")[0] as Message;
