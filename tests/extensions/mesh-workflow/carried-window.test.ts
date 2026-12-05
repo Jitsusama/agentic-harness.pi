@@ -138,7 +138,9 @@ describe("a carried host's conversation", () => {
 		over.tell();
 		over.untell();
 
-		expect(existsSync(carriedNotePath("01a1", env))).toBe(false);
+		expect(existsSync(carriedNotePath("01a1", env)), "the note is gone").toBe(
+			false,
+		);
 	});
 
 	it("says why, leaving no note, where none can be written", () => {

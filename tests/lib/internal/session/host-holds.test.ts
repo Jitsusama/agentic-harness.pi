@@ -441,9 +441,9 @@ describe("viewing a hosted conversation in a window", () => {
 	it("joins the carried session by the carried join, through the install's link", () => {
 		const { note, join: words } = carriedViewingOf(open);
 
-		expect(note.endsWith(`pi-carried/${open}.json`)).toBe(true);
+		expect(note).toMatch(new RegExp(`/pi-carried/${open}\\.json$`));
 		expect(words.slice(-4)).toEqual(["--session", open, "--noted", note]);
-		expect(words[2]?.endsWith("scripts/carried-join.ts")).toBe(true);
+		expect(words[2]).toMatch(/\/scripts\/carried-join\.ts$/);
 	});
 
 	it("keeps the session's id beside --session, as the node finds it", () => {

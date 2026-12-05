@@ -13,6 +13,7 @@
  */
 
 import type { NodeSession } from "../../mesh/node.ts";
+import { count } from "../../ui/count.ts";
 
 /** How long a carried session may take to arrive before the window gives up. */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
@@ -67,7 +68,7 @@ export async function arrivalOf(
 		if (looking.now() - began >= waitMs) {
 			const minutes = Math.max(1, Math.round(waitMs / 60_000));
 			return {
-				gaveUp: `It hadn't arrived on ${to} after ${minutes} minute${minutes === 1 ? "" : "s"}, so this window can't join it; \`mycelium sessions\` says where it is.`,
+				gaveUp: `It hadn't arrived on ${to} after ${count(minutes, "minute")}, so this window can't join it; \`mycelium sessions\` says where it is.`,
 			};
 		}
 		if (!said) {

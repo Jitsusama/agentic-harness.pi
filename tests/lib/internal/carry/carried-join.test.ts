@@ -109,8 +109,10 @@ describe("a carried session's arrival", () => {
 		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
 			attach: ATTACH,
 		});
-		expect(sameMachine("kestrel", "KESTREL")).toBe(true);
-		expect(sameMachine("kestrel", "kestrel2")).toBe(false);
-		expect(sameMachine("", ".local")).toBe(false);
+		expect(sameMachine("kestrel", "KESTREL"), "any case").toBe(true);
+		expect(sameMachine("kestrel", "kestrel2"), "another name it begins").toBe(
+			false,
+		);
+		expect(sameMachine("", ".local"), "no name before the dot").toBe(false);
 	});
 });

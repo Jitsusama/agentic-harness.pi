@@ -81,7 +81,7 @@ describe("a carried note", () => {
 		noteCarried(path, "kestrel");
 		unnoteCarried(path);
 
-		expect(existsSync(path)).toBe(false);
+		expect(existsSync(path), "the note is gone").toBe(false);
 		expect(carriedNoteTo(path)).toBeUndefined();
 	});
 
@@ -108,6 +108,9 @@ describe("a carried note", () => {
 		expect(() => noteCarried(path, "kestrel")).toThrow(
 			/isn't a folder of this account's own/,
 		);
-		expect(existsSync(join(elsewhere, "01a1.json"))).toBe(false);
+		expect(
+			existsSync(join(elsewhere, "01a1.json")),
+			"nothing written where the link points",
+		).toBe(false);
 	});
 });
