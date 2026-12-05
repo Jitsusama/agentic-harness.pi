@@ -60,6 +60,11 @@ export interface SenseWatcher {
 	 * wanting it, or why it can't be wanted here.
 	 */
 	watch(said: string, heard: Heard): (() => void) | string;
+	/**
+	 * Whether a watch still goes by the sense with this id, so whatever
+	 * else holds that sense gives it back rather than lowering it.
+	 */
+	reads(id: string): boolean;
 }
 
 /** A watcher as the cell that made it holds it. */
@@ -277,6 +282,7 @@ export function createSenseWatcher(options: SenseWatching): OwnSenseWatcher {
 	};
 
 	return {
+		reads: (id) => held.has(id),
 		end(why) {
 			ended = why;
 			loseAll(why);

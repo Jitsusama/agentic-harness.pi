@@ -182,6 +182,7 @@ describe("a checks watch through a move", () => {
 				asked.push({ said, heard });
 				return () => {};
 			},
+			reads: () => false,
 		}));
 		let looks = 0;
 		const taking = takeUpChecks(work, {
@@ -226,6 +227,7 @@ describe("a checks watch through a move", () => {
 		const bus = createEventBus();
 		const gone = announceSenseWatcher(bus, () => ({
 			watch: () => () => {},
+			reads: () => false,
 		}));
 		let looks = 0;
 		const taking = takeUpChecks(work, {

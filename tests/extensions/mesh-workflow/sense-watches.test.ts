@@ -9,8 +9,12 @@ import {
 	sense,
 	takeUpWait,
 } from "../../../extensions/mesh-workflow/tools/sense.ts";
-import type { Sense } from "../../../lib/mesh/sense.ts";
-import type { Sensed, TrayAnswer } from "../../../lib/mesh/sensed.ts";
+import { SENSES_MOST, type Sense } from "../../../lib/mesh/sense.ts";
+import {
+	createSenseWatcher,
+	type Heard,
+} from "../../../lib/mesh/sense-watch.ts";
+import type { Sensed, Tray, TrayAnswer } from "../../../lib/mesh/sensed.ts";
 import { until } from "../../support/until.ts";
 import {
 	cell,
@@ -60,6 +64,39 @@ function later() {
 		change = resolve;
 	});
 	return { wait, change };
+}
+
+/**
+ * The session's own watcher over `peer`, its tray holding nothing and
+ * its wait never answering, and the tool called with that watcher to ask.
+ */
+function watched(
+	{ peer, sensing }: ReturnType<typeof cell>,
+	records: Sensed[] = [],
+) {
+	const tray: Tray = {
+		read: async () => (records.length > 0 ? holding(...records) : { records }),
+		wait: (_seconds, _after, signal) =>
+			new Promise<TrayAnswer>((resolve) => {
+				signal?.addEventListener("abort", () => resolve({ records: [] }));
+			}),
+	};
+	const watcher = createSenseWatcher({ cell: () => peer, tray });
+	const lost: string[] = [];
+	const heard: Heard = {
+		word: () => {},
+		lost: (why) => {
+			lost.push(why);
+		},
+	};
+	const call = async (params: Parameters<typeof sense>[1]) => {
+		const answered = await sense({ peer } as unknown as Local, params, {
+			...sensing,
+			watched: (id) => watcher.reads(id),
+		});
+		return answered.content[0]?.text ?? "";
+	};
+	return { watcher, heard, lost, call };
 }
 
 /** Let what is already settled run on, as a wait's own callbacks. */
@@ -258,7 +295,7 @@ describe("mesh_sense beside a watch's senses", () => {
 		expect(byId).toMatch(
 			/^⊘ sense@2026-12-04T23:30:00\.000Z .* is held by a watch this harness runs for the session/,
 		);
-		expect(byLine).toMatch(/^⊘ .*stop that watch's job/);
+		expect(byLine).toMatch(/^⊘ .*goes as that watch ends/);
 		expect(peer.senses).toEqual([WATCH]);
 	});
 
@@ -322,7 +359,7 @@ describe("mesh_sense beside a watch's senses", () => {
 	});
 
 	// A wait a version before this carried in names no senses as its own.
-	it("tells every record to a carried wait that says none are its own, and reads a bad list as none", async () => {
+	it("tells every record to a carried wait that says none are its own, and takes from a list only the ids it can read", async () => {
 		const older = cell({ read: holding(watchRecord(9)) });
 		const bad = cell({
 			read: holding(watchRecord(9)),
@@ -345,5 +382,238 @@ describe("mesh_sense beside a watch's senses", () => {
 		expect(older.finished[0]?.summary).toContain(WATCHED);
 		expect(bad.finished[0]?.summary).not.toContain(WATCHED);
 		expect(bad.finished[0]?.summary).toContain(UNIT);
+	});
+
+	// A wait is begun only on a sense of its conversation's own.
+	it.each([
+		["nothing it can read", [12, "not a want", null]],
+		["nothing", []],
+	])(
+		"tells every record to a carried wait whose list names %s",
+		async (_, own) => {
+			const spoiled = cell({ read: holding(watchRecord(9)) });
+
+			takeUpWait(
+				{
+					kind: "mesh-sense-wait",
+					until: Date.parse("2026-12-04T23:41:30.000Z"),
+					cell: "7M6JKG",
+					seen: {},
+					own,
+				},
+				spoiled.sensing,
+			)?.start(spoiled.start());
+			await until("the wait's word", () => spoiled.finished.length > 0);
+
+			expect(spoiled.finished[0]?.summary).toContain(WATCHED);
+		},
+	);
+});
+
+describe("mesh_sense and a watch on one line", () => {
+	it("gives a sense it took from a watch back to that watch on a drop, which hears on", async () => {
+		const one = cell();
+		const { watcher, heard, lost, call } = watched(one);
+		const stop = watcher.watch(WATCH.said, heard);
+		if (typeof stop === "string") throw new Error(stop);
+		const [said] = one.peer.senses;
+		if (said === undefined) throw new Error("the watch said no sense");
+
+		const wanted = await call({ action: "want", said: WATCH.said });
+		const mine = one.peer.senses.map((sense) => sense.watch);
+		const dropped = await call({ action: "drop", id: said.id });
+
+		expect(wanted).toContain(`Wanted as ${said.id}`);
+		expect(mine).toEqual([undefined]);
+		expect(dropped).toContain(
+			"A watch of this harness still goes by it, so it stands as that watch's until the watch ends.",
+		);
+		expect(dropped).toContain("This cell wants word of nothing.");
+		expect(one.peer.senses).toEqual([{ ...said, watch: true }]);
+		expect(lost).toEqual([]);
+		stop();
+		expect(one.peer.senses).toEqual([]);
+	});
+
+	it("gives a sense a watch joined to that watch when the conversation drops it", async () => {
+		const one = cell();
+		const { watcher, heard, lost, call } = watched(one);
+		await call({ action: "want", said: UNIT });
+		const stop = watcher.watch(UNIT, heard);
+		if (typeof stop === "string") throw new Error(stop);
+
+		await call({ action: "drop", id: FIRST });
+
+		expect(one.peer.senses).toMatchObject([{ id: FIRST, watch: true }]);
+		expect(lost).toEqual([]);
+		stop();
+		expect(one.peer.senses).toEqual([]);
+	});
+
+	it("lowers a sense of the conversation's no watch goes by, with a watcher there to ask", async () => {
+		const one = cell();
+		const { call } = watched(one);
+		await call({ action: "want", said: UNIT });
+
+		const dropped = await call({ action: "drop", id: FIRST });
+
+		expect(dropped).not.toContain("still goes by it");
+		expect(one.peer.senses).toEqual([]);
+	});
+
+	it("leaves a sense the conversation took standing when its watch ends", async () => {
+		const one = cell();
+		const { watcher, heard, call } = watched(one);
+		const stop = watcher.watch(WATCH.said, heard);
+		if (typeof stop === "string") throw new Error(stop);
+		await call({ action: "want", said: WATCH.said });
+
+		stop();
+
+		expect(one.peer.senses).toMatchObject([{ said: WATCH.said }]);
+		expect(one.peer.senses[0]?.watch).toBeUndefined();
+	});
+
+	// A wait under way has asked past the record its watch was told.
+	it("says how a line it takes from a watch stands, and counts that as read", async () => {
+		const { wait } = later();
+		const { peer, call, finished, waited } = cell({
+			read: holding(watchRecord(5)),
+			waits: [wait],
+		});
+		peer.sense(WATCH);
+
+		const wanted = await call({ action: "want", said: WATCH.said });
+		await call({ action: "wait", seconds: 60 });
+		await until("the node is asked to wait", () => waited().length === 1);
+
+		expect(wanted).toContain("A watch of this harness already held it");
+		expect(wanted).toContain("As it stands:");
+		expect(wanted).toContain("checks=pending");
+		expect(finished, "what the want said is no fresh word").toEqual([]);
+	});
+});
+
+describe("mesh_sense taking a line beside a want of its own", () => {
+	it("counts as read only the record of the line it takes", async () => {
+		const { peer, call, finished } = cell({
+			reads: [holding(taken(7))],
+			read: holding(record({ seq: 9 }), watchRecord(5)),
+		});
+		peer.sense(WATCH);
+		await call({ action: "want", said: UNIT });
+
+		await call({ action: "want", said: WATCH.said });
+		await call({ action: "wait", seconds: 60 });
+		await until("the wait's word", () => finished.length > 0);
+
+		expect(finished[0]?.summary).toContain(`${FIRST}: ${UNIT}: taken`);
+		expect(finished[0]?.summary).toContain("checks=passing");
+	});
+});
+
+describe("mesh_sense where watches' senses crowd the cell", () => {
+	it("says at the cap how many senses are watches', which it doesn't drop", async () => {
+		const { peer, call } = cell();
+		for (let at = 0; at < SENSES_MOST; at++) {
+			const since = new Date(Date.UTC(2026, 11, 4, 22, at)).toISOString();
+			peer.sense({
+				id: `sense@${since}`,
+				kind: "sense",
+				since,
+				said: `changes/git.example/jsama/tern/${100 + at} on=checks`,
+				...(at < 6 ? { watch: true as const } : {}),
+			});
+		}
+
+		const wanted = await call({ action: "want", said: UNIT });
+
+		expect(wanted).toMatch(/^⊘ Not wanted: a cell holds at most 16 senses/);
+		expect(wanted).toContain(
+			"This harness holds 6 more senses for watches of its own, which this tool doesn't drop: each goes as its watch ends.",
+		);
+	});
+
+	it("says nothing of watches where a want is refused for another reason", async () => {
+		const { peer, call } = cell();
+		peer.sense(WATCH);
+		await call({ action: "want", said: UNIT });
+
+		const again = await call({ action: "want", said: UNIT });
+
+		expect(again).not.toContain("watches of its own");
+	});
+
+	// A queued change's place can move more often than a wait may ask.
+	it("spends none of a wait's asks on answers holding only watches' records", async () => {
+		const moves = Array.from({ length: 70 }, (_, at) =>
+			holding(watchRecord(10 + at)),
+		);
+		const { peer, call, finished, waited } = cell({
+			read: holding(taken(7)),
+			waits: [...moves, holding(record({ seq: 90 }))],
+		});
+		peer.sense(WATCH);
+		await call({ action: "want", said: UNIT });
+
+		await call({ action: "wait", seconds: 3600 });
+		await until("the wait's word", () => finished.length > 0);
+
+		expect(waited()).toHaveLength(71);
+		expect(finished[0]?.failed).not.toBe(true);
+		expect(finished[0]?.summary).toContain(`${FIRST}: ${UNIT}: taken`);
+	});
+
+	it("still ends a wait answered sixty-four times with its own records that say nothing", async () => {
+		const quiet = Array.from({ length: 70 }, (_, at) =>
+			holding(taken(10 + at), watchRecord(200 + at)),
+		);
+		const { peer, call, finished, waited } = cell({
+			read: holding(taken(7)),
+			waits: quiet,
+		});
+		peer.sense(WATCH);
+		await call({ action: "want", said: UNIT });
+
+		await call({ action: "wait", seconds: 3600 });
+		await until("the wait's word", () => finished.length > 0);
+
+		expect(waited()).toHaveLength(64);
+		expect(finished[0]).toMatchObject({ failed: true });
+	});
+
+	it("ends a wait at once where its own wants can change no more, whatever a watch's record says", async () => {
+		const { peer, call, finished } = cell({
+			read: holding(
+				record({ state: "refused", told: [], why: "no such unit" }),
+				watchRecord(5),
+			),
+		});
+		peer.sense(WATCH);
+		await call({ action: "want", said: UNIT });
+		await call({ action: "read" });
+
+		await call({ action: "wait", seconds: 600 });
+		await until("the wait's word", () => finished.length > 0);
+
+		expect(finished[0]?.summary).toContain(
+			"Nothing this cell wants word of can change any more",
+		);
+		expect(finished[0]?.summary).not.toContain(WATCHED);
+	});
+
+	it("waits on where only a watch's want can change no more", async () => {
+		const { wait } = later();
+		const { peer, call, finished, waited } = cell({
+			read: holding({ ...watchRecord(5), state: "ended", told: [] }),
+			waits: [wait],
+		});
+		peer.sense(WATCH);
+		await call({ action: "want", said: UNIT });
+
+		await call({ action: "wait", seconds: 600 });
+		await until("the node is asked to wait", () => waited().length === 1);
+
+		expect(finished).toEqual([]);
 	});
 });
