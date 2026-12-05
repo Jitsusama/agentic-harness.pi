@@ -9,6 +9,8 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { isAutomatedText } from "../../lib/internal/automated.ts";
+import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
 import {
 	clearAwake,
 	takeBackRestartPark,
@@ -17,6 +19,7 @@ import { learnRestartProgram } from "../../lib/internal/session/restart-program.
 import { agentsAt, nodeSocket } from "../../lib/mesh/node.ts";
 import { meansPresence } from "../../lib/ui/terminal-reports.ts";
 import { hideResumeHint } from "./restart.ts";
+import { PERSON_SPOKE, spokeEntry } from "./spoke.ts";
 import {
 	heedTurnEnds,
 	mayPark,
@@ -42,6 +45,20 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 	let neverParks: string | undefined;
 	let unlisten: (() => void) | undefined;
 	const stirred = () => watching?.stirred();
+	// Its person wrote to it: said to the watch, and kept in its log for
+	// the watch a reload or a wake starts.
+	const spoke = (at: number) => {
+		if (!watching) return;
+		watching.spoke(at);
+		pi.appendEntry(PERSON_SPOKE, spokeEntry(at));
+	};
+	// Their words sent from the launcher arrive as the mesh's message,
+	// not typed input, so the mesh says them on the bus, with when they
+	// were written.
+	pi.events.on(PERSON_TALKED, (said) => {
+		const at = talkedAt(said);
+		if (at) spoke(at.getTime());
+	});
 	const unnote = () => {
 		if (neverParks) clearAwake(neverParks);
 		neverParks = undefined;
@@ -62,8 +79,11 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 			return undefined;
 		});
 	});
-	pi.on("input", async () => {
+	pi.on("input", async (event) => {
 		stirred();
+		if (event.source === "interactive" && !isAutomatedText(event.text)) {
+			spoke(Date.now());
+		}
 		return undefined;
 	});
 	// Between turns, a run its draining or stale host holds may step off.

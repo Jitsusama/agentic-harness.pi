@@ -80,6 +80,18 @@ It is off until one of these turns it on:
   usual time, since the person may be reading it and would wait out
   its wake at their next key. On macOS every conversation keeps the
   usual limit until a Mac's host survives a park.
+- **A line its person wrote,** typed in its window or sent from the
+  launcher, keeps a session from parking for an hour, whichever of
+  those rules it parks by, and no longer than its rule past the hour.
+  On 4 December Joel typed to a background conversation at 23:53 and
+  found it parked by 23:58, three times in half an hour: his line
+  counted as any message does, and no window viewed it once he
+  looked away. The line is kept in the session's log
+  (`park-person-spoke`), so a reload or a wake starts its watch
+  knowing it. Only an ask to ease parks it sooner, since that is the
+  machine short of memory, and the switch naming it, which proves
+  parking on one session. A host's drain and roll move it as before:
+  those carry it on, on current code.
 - **`PI_PARK=on`,** read at start, as the line `on` does.
 - **An ask to ease,** `ease/<session>` beside the switch, which the
   node writes for an idle session of its machine while the machine

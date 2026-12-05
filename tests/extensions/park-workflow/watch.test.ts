@@ -29,6 +29,11 @@ import {
 	restartEnvironment,
 } from "../../../extensions/park-workflow/restart.ts";
 import {
+	PERSON_HOLDS_MS,
+	PERSON_SPOKE,
+	spokeEntry,
+} from "../../../extensions/park-workflow/spoke.ts";
+import {
 	HOST_PARKS,
 	heedTurnEnds,
 	mayPark,
@@ -1823,6 +1828,123 @@ describe("why a session stays awake", () => {
 		} finally {
 			Object.defineProperty(process, "platform", { value: runner });
 		}
+	});
+
+	// 4 December: Joel typed to a background conversation at 23:53 and
+	// found it parked by 23:58, three times in half an hour, and asked
+	// "why do you keep getting put to sleep?" (WCJQSG [2d69c5bb]).
+	describe("a line its person wrote", () => {
+		const conversation = () => ({
+			MYCELIUM_WAKE: join(folder, "conversation.wake"),
+		});
+		const MINUTE = 60 * 1000;
+		/**
+		 * When a background conversation no window views parks, looked at
+		 * each minute for two hours, after `before` has had its watch.
+		 */
+		const parksAt = (
+			before: (watched: ReturnType<typeof watching>) => void,
+			{
+				line = "on",
+				key = "one-background",
+				ctx = session(),
+				stir = undefined as number | undefined,
+			} = {},
+		): { at: number | undefined; afterMs: number | undefined } => {
+			writeFileSync(parkSwitch(folder), `${line}\n`);
+			rmSync(join(folder, "parked"), { recursive: true, force: true });
+			const host = installTestHost(key);
+			const asked: string[] = [];
+			host.host.park = (id) => asked.push(id);
+			host.host.viewed = () => false;
+			try {
+				clock = 0;
+				const watched = watching(ctx, conversation());
+				before(watched);
+				for (let at = MINUTE; at <= 120 * MINUTE; at += MINUTE) {
+					clock = at;
+					if (at === stir) watched.stirred();
+					if (watched.look() === undefined && asked.length > 0) {
+						return { at, afterMs: readParked(SESSION, folder)?.afterMs };
+					}
+				}
+				return { at: undefined, afterMs: undefined };
+			} finally {
+				host.dispose();
+			}
+		};
+
+		it("keeps a background conversation from parking for an hour, where any other message leaves it five minutes", () => {
+			expect(
+				parksAt((watched) => watched.stirred()).at,
+				"a message nobody typed",
+			).toBe(BACKGROUND_PARK_AFTER_MS);
+			expect(
+				parksAt((watched) => watched.spoke(0)),
+				"a line its person wrote, its marker naming the hour",
+			).toEqual({ at: PERSON_HOLDS_MS, afterMs: PERSON_HOLDS_MS });
+		});
+
+		it("holds through a message that wakes it within the hour, and no longer than its rule past one after", () => {
+			expect(
+				parksAt((watched) => watched.spoke(0), { stir: 10 * MINUTE }).at,
+				"stirred ten minutes in, it still parks at the hour",
+			).toBe(PERSON_HOLDS_MS);
+			expect(
+				parksAt((watched) => watched.spoke(0), { stir: 58 * MINUTE }),
+				"stirred two minutes short of the hour, it waits its five from then",
+			).toEqual({
+				at: 58 * MINUTE + BACKGROUND_PARK_AFTER_MS,
+				afterMs: BACKGROUND_PARK_AFTER_MS,
+			});
+		});
+
+		it("gives way to an ask to ease and to the switch naming it, and to nothing else", () => {
+			askToEase();
+			expect(
+				parksAt((watched) => watched.spoke(0)).at,
+				"asked to ease, memory outranks the line",
+			).toBe(EASED_PARK_AFTER_MS);
+			rmSync(easePath(SESSION, folder), { force: true });
+			expect(
+				parksAt((watched) => watched.spoke(0), { line: SESSION }).at,
+				"named to prove parking, it keeps its two minutes",
+			).toBe(NAMED_PARK_AFTER_MS);
+			expect(
+				parksAt((watched) => watched.spoke(0), { key: "one-attended" }).at,
+				"in an attended host, an hour rather than its half",
+			).toBe(PERSON_HOLDS_MS);
+		});
+
+		it("is read from the session's log by the watch a reload starts, and counts from when it was written", () => {
+			const logged = (spokeAt: number): Parkable =>
+				session({
+					sessionManager: {
+						getSessionId: () => SESSION,
+						getSessionFile: () => logOf(),
+						getBranch: () => [
+							{
+								type: "custom",
+								customType: PERSON_SPOKE,
+								timestamp: new Date(spokeAt).toISOString(),
+								data: spokeEntry(spokeAt),
+							},
+							{
+								type: "message",
+								timestamp: new Date(spokeAt + MINUTE).toISOString(),
+							},
+						],
+					} as unknown as Parkable["sessionManager"],
+				});
+			expect(
+				parksAt(() => undefined, { ctx: logged(-20 * MINUTE) }).at,
+				"written twenty minutes before the reload, it holds forty more",
+			).toBe(40 * MINUTE);
+			expect(
+				parksAt(() => undefined, { ctx: logged(-PERSON_HOLDS_MS) }).at,
+				"written an hour before, it holds nothing, so the first look parks it",
+			).toBe(MINUTE);
+		});
 	});
 
 	/**

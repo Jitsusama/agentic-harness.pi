@@ -753,6 +753,17 @@ export function parkAfterMs(
 		: undefined;
 }
 
+/**
+ * Whether the switch names this session, to prove parking on it alone:
+ * its two minutes stand whoever wrote to it.
+ */
+export function namedToPark(
+	session: string,
+	switchPath: string = parkSwitch(),
+): boolean {
+	return session !== "" && switchLines(switchPath).includes(session);
+}
+
 function switchLines(path: string): string[] {
 	try {
 		return readFileSync(path, "utf8")
