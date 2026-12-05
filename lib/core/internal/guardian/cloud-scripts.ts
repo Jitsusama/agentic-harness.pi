@@ -656,10 +656,9 @@ function judgedThrough(
 			),
 		);
 	// Main's one sum paid for reading the files and then for judging
-	// each. What it had left is what reading them as main and judging
-	// them so leave: no more than main had, so a file main's sum ran
-	// out on is named unread and judged by its words too, as main
-	// named it, whatever another sum finds in it.
+	// each. What reading and judging them as main leave of it is no
+	// more than main had, so a file it ran out on is named unread and
+	// judged by its words too, whatever another sum finds in it.
 	const mainsLeft = () => asMain.left - (reading - mains.left);
 	// Its readings as bash had one sum likewise: what those of the
 	// files' steps left, less what those of the judging spend. A
@@ -667,17 +666,18 @@ function judgedThrough(
 	const mainsLeftAsBash = () =>
 		asMainAsBash.left - (reading - mainsAsBash.left);
 	const stood = new Map<string, ProductionFindings | null>();
-	// What main found in each as it stands, which stands whatever a
-	// sum spent on more than main read finds there.
+	// What main found in each as it stands, whatever a later sum finds.
 	const mainsFound = new Map<string, ProductionFindings>();
 	for (const [path, { text }] of first.shell) {
 		const paid = mainsAsBash.left;
+		const led = first.asBash.has(path);
 		// One only main's reading as bash led to, from that reading's sum.
-		const mainsOwn = asMainJudged(
-			text,
-			first.asBash.has(path) ? mainsAsBash : mains,
-		);
+		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
 		if (mainsOwn) mainsFound.set(text, mainsOwn);
+		// Main's one sum spent in it, main stopped before any reading as
+		// bash: those pay nothing for it here, or a file only one of them
+		// led to would find their sum spent on readings main never made.
+		if (!led && mainsLeft() < 0) mainsAsBash.left = paid;
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
 		if (mainsLeft() < 0) spentIn.add(text);
 		if (spentIn.has(text) || cut) cutIn.add(text);
