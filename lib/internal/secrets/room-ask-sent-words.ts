@@ -143,6 +143,19 @@ export function joined(data: readonly Given[]): string {
 }
 
 /**
+ * `data` as curl joins it where each piece read from a file holds
+ * nothing: an empty file's `--json` piece adds nothing between the
+ * two beside it, so a name is written over them all the same
+ * (`--json @/dev/null`; the sixth round on #2820). What a file does
+ * hold is not read.
+ */
+export function joinedBare(data: readonly Given[]): string {
+	return joined(
+		data.map((given) => (fromAFile(given) ? { ...given, value: "" } : given)),
+	);
+}
+
+/**
  * What of an option's value curl sends as written: all of it, but
  * of `--data-urlencode`'s only the name before its first `=`, or
  * where it holds none before its first `@`, since curl encodes

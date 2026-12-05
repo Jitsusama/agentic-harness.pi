@@ -262,7 +262,9 @@ curl's upload is a PUT; and a body under curl's or wget's written
 GET is more than a read. httpie and xh send a POST where anything
 is sent, so a call of theirs to production writes its method. A
 project is read too as curl joins its data, in a body or in the
-address, and as a JSON body's `\u002d` is read. kubectl's
+address, an empty file's piece between two or not, and as a JSON
+body's `\u002d` and `\n` are read; a body in another dress (XML's
+`&#45;`, base64) is not read. kubectl's
 `-f`, helm's chart and `--repo`, and `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm

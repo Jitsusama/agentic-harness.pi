@@ -84,7 +84,7 @@ import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
 import { namesOutside } from "./room-ask-outside.ts";
 import { addressesOf, reaches } from "./room-ask-reaches.ts";
 import { methodSent } from "./room-ask-sends.ts";
-import { dataOf, joined } from "./room-ask-sent-words.ts";
+import { dataOf, joined, joinedBare } from "./room-ask-sent-words.ts";
 
 /**
  * An image tool: what it does with a registry and nothing more, since
@@ -433,8 +433,11 @@ export interface Fetched {
 	/** Its method, or nothing where httpie or xh is written none. */
 	readonly method: string | undefined;
 	readonly addresses: readonly string[];
-	/** curl's data as it joins it, a body or what `--get` puts in the address. */
-	readonly data: string;
+	/**
+	 * curl's data as it joins it, a body or what `--get` puts in the
+	 * address: as written, and with a piece read from a file as nothing.
+	 */
+	readonly data: readonly string[];
 	/** Whether it is httpie or xh, which take one address. */
 	readonly one: boolean;
 }
@@ -457,7 +460,10 @@ export function fetched(call: readonly string[]): Fetched | undefined {
 		program,
 		method: methodSent(program, listed.fetches === "one", read),
 		addresses: addressesOf(listed, read),
-		data: program === "curl" ? joined(dataOf(read)) : "",
+		data:
+			program === "curl"
+				? [joined(dataOf(read)), joinedBare(dataOf(read))]
+				: [],
 		one: listed.fetches === "one",
 	};
 }

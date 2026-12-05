@@ -512,11 +512,23 @@ const CHANGES = "its command would change a production project";
 /** A letter as JSON escapes it (`\u002d`), which a server reads in a body. */
 const BY_JSON = /\\u([0-9a-f]{4})/gi;
 
-/** `word` as a server reads it: each `%XX` and each `\uXXXX` as its letter. */
+/** A space as JSON escapes one (`\n`, `\t`), whose letter would join a name after it to a longer word. */
+const SPACE_BY_JSON = /\\[bfnrt]/g;
+
+/**
+ * `word` as a server reads it: each `%XX` and each `\uXXXX` as its
+ * letter, and JSON's `\n` and its like as a space (`DROP
+ * TABLE\nprod-project` names the project to the server and
+ * `nprod-project` to a reader of the words; the sixth round on
+ * #2820). A body in another dress (XML's `&#45;`, base64) is not
+ * read.
+ */
 function asRead(word: string): string {
-	return unescaped(word).replaceAll(BY_JSON, (_, hex: string) =>
-		String.fromCharCode(Number.parseInt(hex, 16)),
-	);
+	return unescaped(word)
+		.replaceAll(BY_JSON, (_, hex: string) =>
+			String.fromCharCode(Number.parseInt(hex, 16)),
+		)
+		.replaceAll(SPACE_BY_JSON, " ");
 }
 
 /**
@@ -571,8 +583,8 @@ function changesProduction(
  * as written, as a server reads it, and as curl joins its data, in
  * a body or where `--get` puts it in the address (`-d
  * projectId=prod- --json project` names one in no word; the fourth
- * and fifth rounds on #2820), where a name past a capital is held
- * as one in a word is. So a read by a POST
+ * and fifth rounds on #2820), an empty file's piece between them or
+ * not, where a name past a capital is held as one in a word is. So a read by a POST
  * is still a read, by the guard's own list of them, and httpie's or
  * xh's OPTIONS one by its reading of those two, as on main. httpie
  * and xh written no method send a POST where anything is sent, a
@@ -588,7 +600,7 @@ function sentToProduction(
 	const sent = fetched(oneCall(argv, given));
 	if (sent === undefined) return undefined;
 	const { program, method, addresses, data, one } = sent;
-	const joinedUp = [data, asRead(data)];
+	const joinedUp = data.flatMap((each) => [each, asRead(each)]);
 	if (projectNamings(joinedUp, judged.projects).some((each) => !each.plain)) {
 		return PAST_CAPITALS;
 	}

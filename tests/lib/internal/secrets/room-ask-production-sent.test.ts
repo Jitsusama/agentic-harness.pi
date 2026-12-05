@@ -100,23 +100,53 @@ describe("what a fetching program sends to a production project", () => {
 	});
 
 	// A project named in no word of the command: over two pieces curl
-	// joins, in the address or in a body, and by a JSON escape in a
-	// body, which httpie and xh send as written only in a `:=` word.
+	// joins, in the address or in a body, an empty file's piece or an
+	// escape cut in two between them; by a JSON escape in a body,
+	// which httpie and xh send as written in a `:=` word and by
+	// `--raw`; and glued to curl's short option.
 	it.each([
 		[["curl", "-G", "-X", "DELETE", ...SPLIT, TRANSFER]],
 		[["curl", "-G", "-X", "DELETE", ...SPLIT_NUMBER, TRANSFER]],
 		[["curl", "-G", "-X", "DELETE", ...SPLIT_PAST, TRANSFER]],
 		[["curl", ...SPLIT_BODY, LOGS]],
-		[["curl", "-d", '{"logName":"projects/prod-', "--json", 'project"}', LOGS]],
-		[["sh", "-c", `curl --json '{"p":"prod-' --json 'project"}' ${LOGS}`]],
+		[["curl", "-d", '{"p":"prod-', "--json", 'project"}', LOGS]],
 		[
 			[
 				"curl",
-				"-X",
-				"POST",
-				"-d",
-				'{"logName":"projects/prod\\u002dproject"}',
+				"--json",
+				'{"p":"prod-',
+				"--json",
+				"@/dev/null",
+				"--json",
+				'project"}',
 				LOGS,
+			],
+		],
+		[
+			[
+				"curl",
+				"-d",
+				"p=prod-",
+				"--json",
+				"@./empty",
+				"--json",
+				"project",
+				LOGS,
+			],
+		],
+		[["curl", "-d", "p=prod%2", "--json", "Dproject", LOGS]],
+		[["curl", "--json", '{"p":"prod\\u00', "--json", '2dproject"}', LOGS]],
+		[["sh", "-c", `curl --json '{"p":"prod-' --json 'project"}' ${LOGS}`]],
+		[["curl", "-X", "POST", "-d", '{"p":"projects/prod\\u002dproject"}', LOGS]],
+		[["curl", "--json", '{"query":"DROP TABLE\\nprod-project.ds.t"}', LOGS]],
+		[["curl", "--json", '{"query":"DROP TABLE\\tprod-project.ds.t"}', LOGS]],
+		[
+			[
+				"http",
+				"POST",
+				LOGS,
+				'p:="projects/prod\\u002Dproject"',
+				"--ignore-netrc",
 			],
 		],
 		[
@@ -124,19 +154,45 @@ describe("what a fetching program sends to a production project", () => {
 				"http",
 				"POST",
 				LOGS,
-				'logName:="projects/prod\\u002Dproject"',
+				'q:="DROP TABLE\\rprod-project.ds.t"',
 				"--ignore-netrc",
 			],
 		],
+		[
+			[
+				"xh",
+				"POST",
+				LOGS,
+				"--raw",
+				'{"p":"prod\\u002dproject"}',
+				"--ignore-netrc",
+			],
+		],
+		[["curl", "-dprod-project", LOGS]],
+		[["curl", "-sdprod-project", LOGS]],
+		[["curl", "-X", "PUT", "-dprod-project", LOGS]],
 	])("says %j would change production, which names it in no word", (call) => {
 		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(CHANGES);
 	});
 
-	it("holds a capital over two pieces as one in a word", () => {
-		const call = ["curl", "-G", "-d", "p=Prod-", "--json", "project", TRANSFER];
+	it.each([
+		[["curl", "-G", "-d", "p=Prod-", "--json", "project", TRANSFER]],
+		[["curl", "-d", "p=Prod-", "--json", "project", TRANSFER]],
+		[["curl", "-d", "p=PROD%2", "--json", "Dproject", TRANSFER]],
+	])("holds a capital over two pieces of %j as one in a word", (call) => {
 		expect(refusedUnseen(call, JUDGED, "SECRET")?.why).toBe(
 			`its command names a production project past quotes or capitals, ${NOTHING}`,
 		);
+	});
+
+	// A read whose only naming is the joined one, and pieces curl
+	// joins with an `&` between, which name nothing.
+	it.each([
+		[["curl", "-G", ...SPLIT, TRANSFER]],
+		[["curl", "--json", '{"p":"prod-', "-d", 'project"}', LOGS]],
+		[["curl", "-d", "p=prod-", "-d", "project", LOGS]],
+	])("lets %j by", (call) => {
+		expect(refusedUnseen(call, JUDGED, "SECRET")).toBeUndefined();
 	});
 
 	// The guard refuses a body of wget's wherever it is sent, so the
