@@ -91,3 +91,46 @@ describe("a dollar a line above its bracket, which bash joins", () => {
 		expect(commands(`echo '$\\\n(${DELETE})'`)).not.toContain(DELETE);
 	});
 });
+
+describe("a backtick pair, read as bash hands its inside on", () => {
+	it.each([
+		["a pair inside it", `echo \`echo \\\`${DELETE}\\\`\``],
+		["a pair inside it, in double quotes", `echo "\`echo \\\`${DELETE}\\\`\`"`],
+		[
+			"a pair inside the pair inside it",
+			`echo \`echo \\\`echo \\\\\\\`${DELETE}\\\\\\\`\\\`\``,
+		],
+		[
+			"a pair inside it, in a heredoc's body",
+			`cat <<EOF\n\`echo \\\`${DELETE}\\\`\`\nEOF`,
+		],
+		[
+			"a pair inside it, in a default",
+			`echo \${X:-\`echo \\\`${DELETE}\\\`\`}`,
+		],
+		[
+			"a substitution past a backslash it takes off",
+			`echo \`echo \\$(${DELETE})\``,
+		],
+		[
+			"a call past double quotes it frees, in double quotes",
+			`echo "\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`"`,
+		],
+	])("runs %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	it.each([
+		["a substitution a kept backslash keeps", `echo \`echo \\\\$(${DELETE})\``],
+		[
+			"a call between double quotes it leaves, on a plain line",
+			`echo \`echo \\"'\\"; ${DELETE}; echo \\"'\\"\``,
+		],
+		[
+			"a call between double quotes it leaves, in a heredoc's body",
+			`cat <<EOF\n\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`\nEOF`,
+		],
+	])("runs no %s", (_what, script) => {
+		expect(commands(script)).not.toContain(DELETE);
+	});
+});

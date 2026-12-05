@@ -446,7 +446,7 @@ class Reader {
 				i = ran + 1;
 			} else if (s[i] === "`") {
 				const end = backtickEnd(s, i);
-				this.inner(s.slice(i + 1, end));
+				this.inner(ticked(s.slice(i + 1, end), true));
 				i = end + 1;
 			} else {
 				this.text += s[i];
@@ -521,7 +521,7 @@ class Reader {
 			else if (text[i] === "$") i = this.ran(text, i) ?? i;
 			else if (text[i] === "`") {
 				const end = backtickEnd(text, i);
-				this.inner(text.slice(i + 1, end));
+				this.inner(ticked(text.slice(i + 1, end)));
 				i = end;
 			}
 		}
@@ -529,7 +529,7 @@ class Reader {
 
 	private backticks(): void {
 		const end = backtickEnd(this.script, this.at);
-		this.inner(this.script.slice(this.at + 1, end));
+		this.inner(ticked(this.script.slice(this.at + 1, end)));
 		this.add("$(…)", end + 1 - this.at);
 	}
 
@@ -718,6 +718,16 @@ function pastJoins(s: string, at: number): number {
 	let i = at;
 	while (s[i] === "\\" && s[i + 1] === "\n") i += 2;
 	return i;
+}
+
+/**
+ * What a backtick pair runs of its `inside`: bash takes a backslash
+ * off a backslash, a `$` and a backtick there, and off a double quote
+ * too where the pair stands in double quotes, so one pair holds
+ * another.
+ */
+function ticked(inside: string, quoted = false): string {
+	return inside.replace(quoted ? /\\([\\$`"])/g : /\\([\\$`])/g, "$1");
 }
 
 /** Where the backtick that closes the one at `open` is. */
