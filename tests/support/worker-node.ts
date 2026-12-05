@@ -129,6 +129,9 @@ export function heardAs(one: Message): Message {
 /** How far apart a link opened here says its leases. */
 export const LEASES_SPACED_MS = 40;
 
+/** How long after a list's first refusal a link opened here tries again. */
+export const LEASES_AGAIN_MS = 30;
+
 /** What a session using the link has been handed. */
 export interface Session {
 	readonly kept: Message[];
@@ -177,7 +180,13 @@ export function linked(
 		},
 		retryMs: 10,
 		...(mostLine === undefined ? {} : { mostLine }),
-		...(leases ? { leases, leasesSpacedMs: LEASES_SPACED_MS } : {}),
+		...(leases
+			? {
+					leases,
+					leasesSpacedMs: LEASES_SPACED_MS,
+					leasesAgainMs: LEASES_AGAIN_MS,
+				}
+			: {}),
 		...(asksTidies
 			? { tidies: (kinds: readonly string[]) => session.tidies.push(kinds) }
 			: {}),

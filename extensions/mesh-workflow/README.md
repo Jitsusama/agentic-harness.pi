@@ -1199,8 +1199,11 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   its presence (`lib/mesh/worker-leases.ts`): once the presence is
   taken, an empty list too, and again as it changes, no closer
   together than the node keeps them. A node from before the ask
-  is asked no more until the next connection, and any other
-  refusal is told once. The session still writes its own file
+  is asked no more until the next connection. After any other
+  refusal the session's presence is said to the node again, 2,
+  4 and 8 seconds on, and the list once the node has taken it;
+  refused a fourth time it is told to the session, once, and
+  said no more until it changes. The session still writes its own file
   there, the same list, until the store is no longer its to write.
   What it says is what it holds in memory, never that file read
   back: the node writes the file too, and takes it away as the
