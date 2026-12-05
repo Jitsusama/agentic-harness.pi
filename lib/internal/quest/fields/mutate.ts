@@ -116,7 +116,11 @@ export function mutateQuestFrontMatter(
 			parsed.frontMatter,
 			stamped,
 		);
-		atomicWriteFile(path, outText);
+		// Written only when it differs: a README crosses to every machine
+		// the quest is shared with, whole, and a write that changes nothing,
+		// as a second Journey entry's stamp of the same day is, would still
+		// be one more version for another machine's write to clash with.
+		if (outText !== text) atomicWriteFile(path, outText);
 		if (opts.op && changes.length > 0) {
 			recordStructuralOp(
 				opts.questsRoot ?? dirname(questDir),

@@ -3,6 +3,8 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
@@ -87,6 +89,24 @@ describe("mutateQuestFrontMatter", () => {
 		expect(readFileSync(join(questDir, "README.md"), "utf8")).toContain(
 			"priority: driving",
 		);
+	});
+
+	// A README crosses whole to every machine its quest is shared with,
+	// so each needless write is one more version for another machine's
+	// write to clash with: a day's second stamp changes nothing.
+	it("writes the README only when its text changes", () => {
+		const path = join(questDir, "README.md");
+		mutateQuestFrontMatter(questDir, (fm) => fm);
+		const stamped = readFileSync(path, "utf8");
+		const long = new Date("2020-01-01T00:00:00Z");
+		utimesSync(path, long, long);
+
+		const again = mutateQuestFrontMatter(questDir, (fm) => fm);
+
+		expect(again).toMatchObject({ ok: true, changes: [] });
+		expect(stamped).not.toContain("updated: 2026-01-01");
+		expect(readFileSync(path, "utf8")).toBe(stamped);
+		expect(statSync(path).mtimeMs, "left as it was").toBe(long.getTime());
 	});
 
 	it("refuses a transform that would produce an unreadable record", () => {
