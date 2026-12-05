@@ -54,15 +54,21 @@ back ask first, and records the rest without stopping the work.
   again there, a helper used at both ends of a chain or a file
   that runs itself or runs a file that runs it, is read once
   more with the words it is run with there, and what that
-  reading runs is not followed, each file it runs being found
-  as it stands. Every file is read as it stands
+  reading runs is not followed. Every file is read as it stands
   first, each once, found as it was before words were read, and
   judged so, a program's file too, before any is read with its
   words, so the words' readings take no file's place among the
   sixteen and none of its reading; and again from each of those
-  folders. As it stands a file asks where the filled reading
-  hides a grave call, and where a run's words weren't filled
-  in, past a limit, a million characters or the reading the
+  folders. Where those readings have spent the sum a file is
+  judged from, it is judged by the gate's first reading alone,
+  no variable followed, from a sum of its own, as it was before
+  words were read; and a program's file is counted grave where
+  reading and judging the shell files so would have left
+  nothing of one sum to look at it with. What a file does as it stands is kept whatever its
+  words make of it (see what a script is handed, below), so a
+  plain `./kc.sh get pods` is recorded as the change the file
+  makes with none of its words; and where a run's words weren't
+  filled in, past a limit, a million characters or the reading the
   command is given, every change the file and the files it
   names make is asked about. A
   variable set to a cloud program's call stands for each call it
@@ -403,9 +409,9 @@ gets past. It also misses:
   them: the next run of a file that runs itself, or of two
   that run each other, with one more word each time, which is
   the sixth from the command, and a helper one file further
-  on. Each is found as it stands, as it was first found, its
-  change recorded with none of those words, so a delete only
-  those words make of it is missed. A file
+  on. A delete only the words of such a run make of the file
+  is recorded as the change the file makes as it stands, and
+  not asked about. A file
   first met past the fourth, one that runs itself there by
   another path among them, is left unread and named so. The
   reading is bounded in characters, not in time: of the files
@@ -416,28 +422,35 @@ gets past. It also misses:
   longer.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
-  else. These still run a delete unasked: a word copied into a
-  variable of its own, `ACTION=$1` then `kubectl "$ACTION"`,
-  since only a variable holding a cloud program is followed; a
-  function called with words, `k() { kubectl "$@"; }` then
-  `k delete ns x`; a `shift` or a `set --`, which are read
-  past; a run that only the reading as it stands finds, a word
-  of the command's having hidden it from the other, which is
-  read with none of the words the file gives it, so a
+  else, and what that reading finds is asked about: the delete
+  a wrapper's words make. It only adds. Every file is found as
+  it stands as well, as it was before any word was read, so
+  nothing recorded without the words is left out: a plain
+  `./kc.sh get pods` is recorded as a change, the wrapper's
+  call with `$@` in it, and a delete the words are part of is
+  shown twice, as they make it and as the file holds it. No
+  reading knows the words a file is handed surely enough to
+  leave that out, since a word a shell reads again, a `shift`,
+  a `set --`, a function, a `cd` to a folder that isn't read
+  or a pipe into `xargs` each hand it others. These still run a
+  delete unasked: a word copied
+  into a variable of its own, `ACTION=$1` then
+  `kubectl "$ACTION"`, since only a variable holding a cloud
+  program is followed; a variable beside the words that holds
+  more than one word, `kubectl -n $NS "$@"` run with
+  `NS='x delete ns y'`, which a call typed at the prompt hides
+  as well; a text that changes its words in a way not seen, by
+  a command a variable names or a file it sources through one;
+  a function called with words, `k() { kubectl "$@"; }` then
+  `k delete ns x`, a `shift` or a `set --`, where the file is
+  recorded as it stands, a change and not the delete; a run
+  that only the reading as it stands finds, which is read with
+  none of the words the file gives it, so a
   `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
-  file the first reading ran as no reading since ran it, from
-  the same text read in the same folder, in the same folder
-  and with the same words, its folder lost to them past the
-  seven they keep, or ran from a file whose words do more to
-  what it runs than fill each run's words, in the order it
-  runs them, as the shell would with no quotes round them:
-  another file, folder or way of running it, a run more or
-  fewer, or other words, a word in quotes that is empty or
-  holds a space among them, since it isn't told from one the
-  shell splits; or ran from a file whose reading as it stands
-  is past the placing sum, or from one read past the fourth
-  file, which is found as it stands, as each file it runs
-  is, its change recorded with none of those words; a
+  run the readings with words lose, its folder past the seven
+  they keep or its file read past the fourth, which is found
+  as it stands, its change recorded with none of those words;
+  a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed
@@ -555,6 +568,21 @@ gets past. It also misses:
   A call written out in a default, as in
   `${RUN:-kubectl delete ns x}`, is a word of its command and
   no call, past a `${ }` inside the default too.
+  A `$'...'` and a `$"..."` are read as a `$` before a quote,
+  and a command holding one is read once more as bash has it:
+  a `$'...'` ended past an apostrophe a backslash stands before
+  and taken for its text, every backslash's form read as bash
+  reads it; a `$"..."` without its `$`; a `$$` whole; and a
+  backslash inside double quotes kept where bash keeps it. That
+  reading only adds to the others. Where a stranger's words
+  make it cost more than may be read, a door stops the call and
+  a script file is judged by its words too and listed as unread.
+  A script file only that reading runs is found by judging the
+  command and its files a second time, apart, so it takes no
+  place among the files read from one the first judging finds.
+  A production project written through a backslash's form, or
+  right after one, is not seen as named, and a cloud call that
+  holds a `$'...'` among its own words is listed both ways.
   An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not

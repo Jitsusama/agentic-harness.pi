@@ -103,8 +103,6 @@ const FILES: Record<string, string> = {
 		'cd ops\n"$1" "$2" "$3" "$4"\ntrap "cd $5" EXIT\ntrap "cd $6" INT\ntrap "cd $7" TERM\nbash kc.sh delete ns x\n',
 	"swap.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n"$2" "$3"\n',
 	"kind.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n"$2" ops/kc.sh\n',
-	"counts.sh":
-		'bash ops/kc.sh "$1" pods\nbash ops/kc.sh "$2" pods\nbash more.sh a\n"$3" "$4" b\n',
 	// Files whose words move nothing: each hands them on.
 	"on.sh": 'bash pass.sh "$@"\n',
 	"hand-reads.sh": "cd ops\nbash hand.sh get pods\n",
@@ -296,10 +294,6 @@ describe("what a text runs as main read it, found first", () => {
 		],
 		["move a run of a rooted file to other folders", "bash deep.sh d"],
 		["put a run of another file in its place", "bash swap.sh '#' bash more.sh"],
-		[
-			"put a second run of another file in its place",
-			"bash counts.sh get get bash more.sh",
-		],
 	])(
 		"finds what a file runs as it stands where its words %s",
 		(_what, command) => {
@@ -328,9 +322,14 @@ describe("what a text runs as main read it, found first", () => {
 		"bash two.sh pods ns",
 		"bash pass-in.sh get pods; cd ops; bash ../pass-in.sh get pods",
 	])(
-		"finds nothing in a file each run of which was read with its words: `%s`",
+		"finds as it stands a file each run of which was read with its words: `%s`",
 		(command) => {
-			expect(judged(command)).toBeNull();
+			// Main records the change, whatever the words make of the file.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+			expect(found?.unread).toEqual([]);
 		},
 	);
 
@@ -375,6 +374,127 @@ describe("what a text runs as main read it, found first", () => {
 
 		expect(found?.grave).toEqual([DELETE]);
 		expect(found?.unread).toEqual(["there.sh", "more.sh"]);
+	});
+});
+
+describe("a path main's reading left unread, past a limit", () => {
+	// The nineteenth round's council. Main named a file past the
+	// sixteen or the depth under the two places it looked for it; the
+	// readings since place a run in each folder it may be run from,
+	// and their eight names of one run left no room for main's.
+	const unreadOf = (command: string, files: Record<string, string>) =>
+		judgeWithScripts(command, PROD, (path) => files[path])?.unread;
+
+	it("is named as main named it where the other readings lost its folder", () => {
+		const files: Record<string, string> = {
+			"lost17.sh": `${lines(15, (at) => `bash s${at}.sh`)}cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash x.sh\n`,
+			"s0.sh": "kubectl --context acme-prod apply -f app.yaml\n",
+		};
+		for (let at = 1; at < 15; at += 1) files[`s${at}.sh`] = "echo hello\n";
+
+		expect(unreadOf("bash lost17.sh", files)?.slice(0, 2)).toEqual([
+			"ops/x.sh",
+			"x.sh",
+		]);
+	});
+
+	it("is named ahead of each place the other readings put the one before it, past the depth", () => {
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "cd a\ncd b\ncd c\nbash x.sh\nbash y.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([
+			"a/b/c/x.sh",
+			"x.sh",
+			"a/b/c/y.sh",
+			"y.sh",
+			"c/x.sh",
+			"b/c/x.sh",
+			"a/c/x.sh",
+			"a/b/x.sh",
+		]);
+	});
+
+	it("is named past the sixteen files a command runs itself", () => {
+		const files: Record<string, string> = {
+			"a/b/c/f1.sh": "kubectl --context acme-prod apply -f a.yaml\n",
+		};
+		for (let at = 2; at <= 18; at += 1) files[`a/b/c/f${at}.sh`] = "echo\n";
+		const command = `cd a; cd b; cd c; ${Array.from({ length: 18 }, (_, at) => `bash f${at + 1}.sh`).join("; ")}`;
+
+		expect(unreadOf(command, files)?.slice(0, 5)).toEqual([
+			"f16.sh",
+			"a/b/c/f17.sh",
+			"f17.sh",
+			"a/b/c/f18.sh",
+			"f18.sh",
+		]);
+	});
+
+	it("is named past the 1,024 paths a command looks for", () => {
+		const files: Record<string, string> = {
+			"many.sh": `${lines(1023, (at) => `bash n${at}.sh`)}cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash x.sh\n`,
+		};
+
+		expect(unreadOf(`${DELETE}; bash many.sh`, files)?.slice(0, 2)).toEqual([
+			"ops/x.sh",
+			"x.sh",
+		]);
+	});
+
+	it("is named ahead of what only the other readings of a file before it run", () => {
+		// A trap's eight files, which main never read, and then the
+		// one file main's reading of the next text runs past the depth.
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\nbash t4.sh\n",
+			"s4.sh": `trap '${lines(8, (at) => `bash z${at}.sh`)
+				.trim()
+				.replaceAll("\n", "; ")}' EXIT\n`,
+			"t4.sh": "bash y.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)?.[0]).toBe("y.sh");
+	});
+
+	it("names no file fetched before that is come to by one more path than it is followed by", () => {
+		const files: Record<string, string> = {
+			"hips18.sh": lines(18, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
+			"hip.sh": "./tip.sh\n",
+			"h17/tip.sh": `${DELETE}\n`,
+		};
+
+		expect(unreadOf("bash hips18.sh", files)).toEqual([]);
+	});
+
+	it("names no path past the depth that was looked for above and wasn't there", () => {
+		const files: Record<string, string> = {
+			"s1.sh": "bash gone.sh\nbash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "bash gone.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([]);
+	});
+
+	it("names no file read above that is run again past the depth by another path", () => {
+		// Main named `d/../s1.sh`, which is `s1.sh`, read first of all.
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "cd d\nbash ../s1.sh\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([
+			"../s1.sh",
+			"d/s2.sh",
+		]);
 	});
 });
 

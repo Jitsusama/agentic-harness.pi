@@ -1184,6 +1184,30 @@ describe("starting again on a fresh log", () => {
 		expect(other).not.toHaveProperty("restarting");
 		expect(shutdowns).toBe(0);
 	});
+
+	// A room's seat has its node start it again and says so on the bus for
+	// its presence (reload-workflow's room.ts): answered here too, it would
+	// be replaced in place on the harness it already runs.
+	it("leaves alone a start already arranged, said only for others to hear", () => {
+		restarting();
+		const arranged: RestartAsk = {
+			session: SESSION,
+			sessionFile: fresh(),
+			restarting: true,
+		};
+		events.emit(RESTART_ASK, arranged);
+		expect(arranged).toEqual({
+			session: SESSION,
+			sessionFile: fresh(),
+			restarting: true,
+		});
+		expect(restarts).toEqual([]);
+		expect(shutdowns).toBe(0);
+		expect(readdirSync(folder)).not.toContain("held.again");
+		expect(asked(), "one it is asked still starts").toMatchObject({
+			restarting: true,
+		});
+	});
 });
 
 describe("replacing the process in place", () => {

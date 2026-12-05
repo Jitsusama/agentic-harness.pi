@@ -4,7 +4,7 @@
  * scripts a command's words hand to another shell.
  */
 
-import { type ReadBudget, spend } from "./cloud-budget.ts";
+import { type ReadBudget, spend } from "./cloud-read-budget.ts";
 import type { ShellCommand, ShellWord } from "./cloud-shell.ts";
 import { RUNNERS } from "./cloud-shell-ends.ts";
 

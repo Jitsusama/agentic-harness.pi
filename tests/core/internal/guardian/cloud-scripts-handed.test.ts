@@ -322,21 +322,34 @@ describe("a shell script handed words", () => {
 		},
 	);
 
+	it("is found as it stands too, given a word whose quote would end it before a second command", () => {
+		// The word is one word to the script, and the file is found as
+		// it stands whatever a reading with its words makes of it.
+		const found = judged(
+			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
+		);
+
+		expect(found?.writes).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+	});
+
 	it.each([
 		["words that only read", "./kc.sh get ns"],
 		["words that only read, handed on", "bash pass.sh get ns"],
 		["words that only read, to a script it sources", "bash wrap.sh get ns"],
 		["words a script it sources has others than", "bash own.sh delete ns x"],
-		[
-			"a word whose quote would end it before a second command",
-			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
-		],
-		[
-			"a program's script, whose $1 is no word of its own",
-			"python3 quiet.py gcloud",
-		],
-	])("finds nothing given %s", (_what, command) => {
-		expect(judged(command)).toBeNull();
+	])("is found as it stands, as main found it, given %s", (_what, command) => {
+		// No reading knows the words a file is handed surely enough to
+		// leave out what main recorded of it.
+		const found = judged(command);
+
+		expect(found?.writes).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("finds nothing given a program's script, whose $1 is no word of its own", () => {
+		expect(judged("python3 quiet.py gcloud")).toBeNull();
 	});
 
 	it.each([
@@ -363,13 +376,15 @@ describe("a shell script handed words", () => {
 			"bash hashkc.sh '#'; bash keeps.sh",
 			"exec kubectl --context acme-prod $@",
 		],
-		[
-			"fewer than it names, the missing one an empty word",
-			"bash second.sh a",
-			"kubectl --context acme-prod  ns a",
-		],
 	])("is recorded for the call it makes, handed %s", (_what, command, call) => {
 		expect(judged(command)?.writes).toEqual([call]);
+	});
+
+	it("is recorded for the call it makes, handed fewer than it names, the missing one an empty word", () => {
+		expect(judged("bash second.sh a")?.writes).toEqual([
+			"kubectl --context acme-prod  ns a",
+			"kubectl --context acme-prod $2 ns $1",
+		]);
 	});
 
 	// The round on #2783: a word pasted where the script already quotes
@@ -415,9 +430,10 @@ describe("a shell script handed words", () => {
 		expect(found?.graveIn).toEqual(["trap.sh"]);
 	});
 
-	it("is asked about a delete it holds as it stands once, whatever it is handed", () => {
+	it("is asked about a delete it holds as its words make it, and as it stands", () => {
 		expect(judged("bash dry.sh --now")?.grave).toEqual([
 			"kubectl --context acme-prod delete ns x --now",
+			"kubectl --context acme-prod delete ns x $@",
 		]);
 	});
 
@@ -710,7 +726,10 @@ describe("a folder a command changes to", () => {
 			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
 		);
 
-		expect(judged(`cd a; cd b; cd c; ${runs.join("; ")}`)).toBeNull();
+		const found = judged(`cd a; cd b; cd c; ${runs.join("; ")}`);
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([]);
 	});
 });
 
@@ -722,9 +741,12 @@ describe("how far the files of one command are read", () => {
 		);
 		const reads = "bash /srv/tools/kc.sh get pods";
 
-		expect(
-			judged(`cd a; cd b; cd c; ${reads}; ${runs.join("; ")}; ${reads} -A`),
-		).toBeNull();
+		const found = judged(
+			`cd a; cd b; cd c; ${reads}; ${runs.join("; ")}; ${reads} -A`,
+		);
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([]);
 	});
 
 	it.each([
@@ -734,7 +756,10 @@ describe("how far the files of one command are read", () => {
 		const runs = Array.from({ length: 1025 }, (_, at) => `${program} day${at}`);
 		const reads = "bash /srv/tools/kc.sh get pods";
 
-		expect(judged(`${reads}; ${runs.join("; ")}; ${reads} -A`)).toBeNull();
+		const found = judged(`${reads}; ${runs.join("; ")}; ${reads} -A`);
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([]);
 	});
 
 	it.each([

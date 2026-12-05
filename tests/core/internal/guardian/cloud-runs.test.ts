@@ -3,9 +3,9 @@ import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-s
 import {
 	ReadBudgetSpent,
 	shellCommands,
-	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
 import { nonePast } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
+import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up project: which projects are production is the person's

@@ -1,19 +1,26 @@
 /**
  * Where a part of a shell script ends, for the reader in
- * `cloud-shell.ts`: a bracket's, a brace's and a backtick's close, and
- * what bash joins or takes off before it reads on, and where a
- * heredoc's naming and its body end.
+ * `cloud-shell.ts`: a bracket's, a brace's, a backtick's and a
+ * quote's close, what bash joins or takes off before it reads on,
+ * where a heredoc's naming and its body end, and what a `$'...'` is
+ * for bash.
  */
+
+import { ansiDecoded } from "../../../internal/pineapple/ansi-escapes.ts";
 
 /**
  * Where the `)` that closes the `(` at `open` is, past nested pairs and
- * quotes; the script's end when none does.
+ * quotes; the script's end when none does. With `asBash`, a `$'...'`
+ * is a quote that ends where bash ends it; a `$$` starts none.
  */
-export function closing(s: string, open: number): number {
+export function closing(s: string, open: number, asBash = false): number {
 	let deep = 0;
 	for (let i = open; i < s.length; i++) {
 		const c = s[i];
 		if (c === "\\") i += 1;
+		else if (c === "$" && s[i + 1] === "$") i += 1;
+		else if (asBash && c === "$" && s[i + 1] === "'")
+			i = endOf(s, i + 1, "'", true);
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "(") deep += 1;
@@ -261,4 +268,17 @@ export function bodyLines(
 		lines.push(bare);
 	}
 	return { lines, end, joined };
+}
+
+/**
+ * The `$'...'` whose first apostrophe is at `open` as bash has it:
+ * where it ends, past each apostrophe a backslash stands before,
+ * and its text, each backslash's form read as bash reads it.
+ */
+export function dollarQuote(
+	s: string,
+	open: number,
+): { end: number; text: string } {
+	const end = endOf(s, open, "'", true);
+	return { end, text: ansiDecoded(s.slice(open + 1, end)) };
 }

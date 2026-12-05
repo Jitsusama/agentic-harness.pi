@@ -1,7 +1,7 @@
 /**
- * How much of a stranger's words a reader may read before it stops,
- * and how that is paid for: the budget the readers in `cloud-shell.ts`
- * and the script files' in `cloud-scripts.ts` spend from.
+ * How much reading a caller allows the production cloud gate, where
+ * the words read are a stranger's, and the sum of its own that the
+ * readings made as bash has a dollar-quoted string are paid from.
  */
 
 import type { ShellWord } from "./cloud-shell.ts";
@@ -17,6 +17,13 @@ import type { ShellWord } from "./cloud-shell.ts";
  */
 export interface ReadBudget {
 	left: number;
+	/** What its readings as bash are paid from ({@link sumAsBash}). */
+	asBash?: AsBashBudget;
+}
+
+/** What readings as bash are paid from, and how many it cut short. */
+interface AsBashBudget extends ReadBudget {
+	cut: number;
 }
 
 /** A reader's budget ran out before its script was read whole. */
@@ -57,4 +64,43 @@ export function spend(budget: ReadBudget | undefined, cost: number): void {
 	if (budget === undefined) return;
 	budget.left -= cost;
 	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
+}
+
+function paysAsBash(budget: ReadBudget): budget is AsBashBudget {
+	return "cut" in budget;
+}
+
+/**
+ * The sum every reading as bash under `budget` is paid from, so that
+ * none costs the readings made as ever their own and all of them cost
+ * no more than those may: as large as `budget` stands when first
+ * asked for, and itself for what is read from it.
+ */
+export function sumAsBash(
+	budget: ReadBudget | undefined,
+): ReadBudget | undefined {
+	if (budget === undefined || paysAsBash(budget)) return budget;
+	budget.asBash ??= { left: budget.left, cut: 0 };
+	return budget.asBash;
+}
+
+/**
+ * What `reads` finds, paid from the sum for readings as bash, or
+ * nothing where that ran out, which `cutShort` then counts: a caller
+ * that hears of it judges what was read as nobody's reading.
+ */
+export function readAsBash<Found>(
+	budget: ReadBudget | undefined,
+	reads: (sum: ReadBudget | undefined) => Found,
+): Found | undefined {
+	const sum = sumAsBash(budget);
+	const found = withinBudget(() => reads(sum));
+	if (found === undefined && sum !== undefined && paysAsBash(sum)) sum.cut += 1;
+	return found;
+}
+
+/** How many readings as bash under `budget` ran out and were left out. */
+export function cutShort(budget: ReadBudget | undefined): number {
+	const sum = sumAsBash(budget);
+	return sum !== undefined && paysAsBash(sum) ? sum.cut : 0;
 }

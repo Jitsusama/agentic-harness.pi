@@ -3,7 +3,7 @@ import {
 	judgeCloudArgv,
 	shellTextOf,
 } from "../../../../lib/core/internal/guardian/cloud-argv.ts";
-import { shellCommands } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // Made-up projects: which projects are production is the person's to
@@ -12,7 +12,9 @@ const JUDGEMENT = { projects: [{ id: "acme-prod", number: "111122223333" }] };
 
 /** The words the gate's shell reader finds in `argv` written as text. */
 const readBack = (argv: readonly string[]) =>
-	shellCommands(shellTextOf(argv))[0]?.words.map((word) => word.text);
+	shellReadings(shellTextOf(argv))
+		.flatMap((reading) => reading.all)[0]
+		?.words.map((word) => word.text);
 
 describe("arguments written as shell text", () => {
 	it("leaves plain words as they are", () => {
@@ -50,7 +52,7 @@ describe("arguments written as shell text", () => {
 		];
 		expect(readBack(argv)).toEqual(argv);
 		// One command and no more: nothing in a word runs.
-		expect(shellCommands(shellTextOf(argv))).toHaveLength(1);
+		expect(shellReadings(shellTextOf(argv))[0]?.all).toHaveLength(1);
 	});
 
 	it("runs nothing a word names inside a substitution or after a semicolon", () => {

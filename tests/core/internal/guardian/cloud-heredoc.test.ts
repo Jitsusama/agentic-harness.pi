@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { cutShort } from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
-	callReadings,
 	ReadBudgetSpent,
 	shellCommands,
-	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import {
+	callReadings,
+	shellReadings,
+} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up project: which projects are production is the person's
@@ -25,6 +28,12 @@ function spent(script: string): number {
 	const budget = { left: 1_000_000 };
 	shellCommands(script, 0, budget);
 	return 1_000_000 - budget.left;
+}
+
+/** The readings as ever a command's calls are judged from, main's last. */
+function judgedFrom(script: string, budget?: { left: number }) {
+	const { asEver, asMain } = callReadings(script, budget);
+	return asMain === undefined ? asEver : [...asEver, asMain];
 }
 
 /** The changes the guard finds in `script`. */
@@ -484,13 +493,13 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 			"one substitution in a body",
 			"bash t.sh",
 			{ "t.sh": `cat <<EOF\n$(true)\nEOF\n${SEND}\n` },
-			289,
+			185,
 		],
 		[
 			"a nest of them dearer than the file",
 			"bash t.sh",
 			{ "t.sh": `${dear}${SEND}\n` },
-			409,
+			245,
 		],
 		[
 			"a nest, and a quote that has the file read twice",
@@ -502,13 +511,13 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 			"a nest, and a call past a quote bash reads on from",
 			"bash t.sh",
 			{ "t.sh": `${dear}echo "\${X:-'}"; ${SEND}; echo "'}"\n` },
-			463,
+			272,
 		],
 		[
 			"a nest in one file and the call in the next",
 			"bash t.sh; bash u.sh",
 			{ "t.sh": `${dear}echo hi\n`, "u.sh": `${SEND}\n` },
-			427,
+			254,
 		],
 	];
 
@@ -542,6 +551,22 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 		expect(found("bash t.sh; bash u.sh", kept, 1493)).toEqual([SEND]);
 	});
 
+	// Thirty names in one command are thirty calls, each read from its
+	// own name on: far dearer than the text, and paid for from a sum
+	// of their own, as large as what the text's own calls left.
+	it("pays for a writer's calls apart from the text's own", () => {
+		const names = Array.from({ length: 30 }, () => "gcloud").join(" ");
+		const script = `cat <<EOF\n$(${names})\nEOF\n${DELETE}\n`;
+		const judged = () =>
+			judgeProductionCloud(script, {
+				projects: PROJECTS,
+				budget: { left: 4000 },
+			});
+
+		expect(judged).not.toThrow();
+		expect(judged()?.writes).toHaveLength(31);
+	});
+
 	// The sum here reads the text's own commands and not the nest
 	// beside them, which runs out before it comes to what follows.
 	it("tells a text said again where the sum beside ran out before it", () => {
@@ -572,7 +597,7 @@ describe("main's reading, where a reading of the text parted from it", () => {
 		const script = "cat <<EOF\n$(echo ${X:-${Y}})\nEOF\n";
 
 		expect(shellReadings(script)).toHaveLength(1);
-		expect(callReadings(script)).toHaveLength(2);
+		expect(judgedFrom(script)).toHaveLength(2);
 	});
 
 	it("is made where the sum beside ran out before one was met", () => {
@@ -582,7 +607,7 @@ describe("main's reading, where a reading of the text parted from it", () => {
 		const left = 1_000_000 - budget.left;
 
 		expect(spent(script)).toBeGreaterThan(left);
-		expect(callReadings(script, { left })).toHaveLength(2);
+		expect(judgedFrom(script, { left })).toHaveLength(2);
 	});
 });
 
@@ -608,9 +633,71 @@ describe("a heredoc's body with a line joined, as main read it too", () => {
 	it("is read once more only where a line was joined", () => {
 		const script = `cat <<EOF\nx\nEOF\n${DELETE}\n`;
 
-		expect(callReadings(script)).toHaveLength(1);
-		expect(callReadings(script.replace("x\n", "x \\\n"))).toHaveLength(2);
+		expect(judgedFrom(script)).toHaveLength(1);
+		expect(judgedFrom(script.replace("x\n", "x \\\n"))).toHaveLength(2);
+		// And not as bash, which main read it as only where it met cause.
+		expect(callReadings(script.replace("x\n", "x \\\n")).asBash).toEqual([]);
 		// The name's own line too, which main then read on past.
-		expect(callReadings("cat <<EOF\nEO\\\nF\n")).toHaveLength(2);
+		expect(judgedFrom("cat <<EOF\nEO\\\nF\n")).toHaveLength(2);
+	});
+});
+
+// Bash takes a `$'...'` whole for its text, past an apostrophe a
+// backslash stands before, and what a heredoc's writer runs is read
+// once more so too. Bash 5.3.20 ran the call in each, with a
+// stand-in for gcloud.
+describe("a `$'...'` in a text read beside its own reading", () => {
+	const past = (runs: string) =>
+		String.raw`echo $'it\'s' && ${runs}; echo it\'s`;
+	const nest = (deep: number): string =>
+		deep === 0 ? "true" : `echo "$(${nest(deep - 1)})"`;
+
+	it("is read as bash has it where only a writer's command holds one", () => {
+		const script = `cat <<EOF\n$(${past(DELETE)})\nEOF\n`;
+
+		expect(commands(script)).toContain(DELETE);
+		expect(writes(script)).toEqual([DELETE]);
+	});
+
+	it("is read as bash has it where the sum beside ran out before one", () => {
+		const script = `cat <<EOF\n$(${nest(6)})\nEOF\n${past(DELETE)}\n`;
+		const budget = { left: spent(script) - 1 };
+		const judged = judgeProductionCloud(script, { projects: PROJECTS, budget });
+
+		expect(judged?.writes).toEqual([DELETE]);
+	});
+
+	// The reading as ever spends the budget first: the one as bash is
+	// read whole from the sum such readings have, as large as the
+	// budget came, and not from what is left of it.
+	it("is read whole from a sum as large as the budget came", () => {
+		const script = `cat <<EOF\n$(${past(DELETE)})\nEOF\n`;
+		const budget = { left: 180 };
+		const judged = judgeProductionCloud(script, { projects: PROJECTS, budget });
+
+		expect(judged?.writes).toEqual([DELETE]);
+	});
+
+	// Thirty names in one command are thirty calls, far dearer than
+	// the text: the sum beside can't pay for them, and the text's own
+	// call is found still, with nothing cut short.
+	it("has the text's own call found where the whole's can't be paid for", () => {
+		const names = Array.from({ length: 30 }, () => "gcloud").join(" ");
+		const script = `cat <<EOF\n$(${names})\nEOF\n${past(DELETE)}\n`;
+		const budget = { left: 2000 };
+		const judged = judgeProductionCloud(script, { projects: PROJECTS, budget });
+
+		expect(judged?.writes).toEqual([DELETE]);
+		expect(cutShort(budget)).toBe(0);
+	});
+
+	it("has a file a writer's command runs read, named past one", () => {
+		const script = `cat <<EOF\n$(${past("bash deploy.sh")})\nEOF\n`;
+		const read = (path: string) =>
+			path === "deploy.sh" ? `${DELETE}\n` : undefined;
+		const judged = judgeWithScripts(script, { projects: PROJECTS }, read);
+
+		expect(judged?.scripts).toEqual(["deploy.sh"]);
+		expect(judged?.grave).toHaveLength(1);
 	});
 });

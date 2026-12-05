@@ -7,12 +7,12 @@
 import {
 	programName,
 	type ReadBudget,
-	readingAsMain,
 	type ShellCommand,
+	type ShellReading,
 	type ShellWord,
-	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
+import { callReadings, readingAsMain } from "./cloud-shell-readings.ts";
 
 /** A script file a command runs, and how its text can be read. */
 export interface ScriptRun {
@@ -171,15 +171,36 @@ export type Steps = readonly (readonly Step[])[];
  * the text's own reading runs.
  */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
-	const readings = shellReadings(command, budget);
-	const own = readings.map((one) => one.own);
-	const whole = readings.filter((one) => one.all !== one.own);
-	const all = [...own, ...whole.map((one) => one.all)];
+	const { asEver, asBash } = stepsApart(command, budget);
+	return [...asEver, ...asBash];
+}
+
+/**
+ * The steps of `command` in each reading made as ever, and apart
+ * from them in each made as bash has a dollar-quoted string: main's
+ * so read first, which is made wherever one is, since main follows
+ * what that runs before all else its own reading doesn't run
+ * ({@link callReadings}). In each kind the text's own readings
+ * stand first and the wholes after them.
+ */
+export function stepsApart(
+	command: string,
+	budget?: ReadBudget,
+): { asEver: Steps; asBash: Steps } {
+	const { asEver, asBash } = callReadings(command, budget, true);
 	// A text said again is said by the same commands, so the steps
 	// of each are worked out once.
-	const again = readings.some((one) => one.again);
+	const again = [...asEver, ...asBash].some((one) => one.again);
 	const known = again ? new WeakMap<ShellCommand, Step[]>() : undefined;
-	return all.map((reading) => stepsIn(reading, known));
+	const steps = (readings: readonly ShellReading[]) => {
+		const whole = readings.filter((one) => one.all !== one.own);
+		const all = [
+			...readings.map((one) => one.own),
+			...whole.map((one) => one.all),
+		];
+		return all.map((reading) => stepsIn(reading, known));
+	};
+	return { asEver: steps(asEver), asBash: steps(asBash) };
 }
 
 /**
@@ -280,19 +301,6 @@ export class Spellings {
 	private readonly slashed: boolean[] = [false];
 	/** Where a command starts: main wrote it as no folder. */
 	readonly start: Place = { as: this.of(""), bare: this.of(""), at: "" };
-	/** Each folder a run is told by ({@link runMade}), by its number. */
-	private readonly folders = new Map<string, number>();
-
-	/**
-	 * The number the folder `at` is told by, the same for the same
-	 * folder: a run is told by it, so no folder is written out for
-	 * each run made under it.
-	 */
-	folder(at: string): number {
-		const known = this.folders.get(at) ?? this.folders.size;
-		this.folders.set(at, known);
-		return known;
-	}
 
 	/** `path` as it is written, under the path `from` where one is given. */
 	private of(path: string, from = 0): number {
@@ -358,22 +366,18 @@ export interface FirstRun {
  * default runs, and loses a folder where main's kept it, is found
  * the same way after those and marked `beside`, so that it takes no
  * place of what main found. A path main wrote is found once, by the
- * first reading that runs it, and `ran` keeps every run main's
- * reading made of it ({@link runMade}), `runner` the number of the
- * text that ran it, by the path as main wrote it.
+ * first reading that runs it.
  */
 export function placedAtFirst(
 	asMain: Steps[number],
 	steps: Steps,
 	folder: Place,
 	spellings: Spellings,
-	ran: Map<number, Set<string>>,
-	runner: number,
 ): FirstRun[] {
 	const seen = new Set<number>();
-	const found = foundAsMain(asMain, folder, spellings, seen, ran, runner);
+	const found = foundAsMain(asMain, folder, spellings, seen, false);
 	for (const reading of steps)
-		for (const one of foundAsMain(reading, folder, spellings, seen))
+		for (const one of foundAsMain(reading, folder, spellings, seen, true))
 			found.push(one);
 	return found;
 }
@@ -389,16 +393,14 @@ export function placedAtFirst(
  * text is long: each name of a `cd` is one step from the folder
  * before it ({@link led}), no folder is kept to be looked up by its
  * name, and {@link MOST_PLACED} places are found, which is more than
- * are ever looked for. The reading is main's where `ran` is given,
- * and `beside` it where none is.
+ * are ever looked for. The reading is main's, or one `beside` it.
  */
 function foundAsMain(
 	reading: readonly Step[],
 	folder: Place,
 	spellings: Spellings,
 	seen: Set<number>,
-	ran?: Map<number, Set<string>>,
-	runner?: number,
+	beside: boolean,
 ): FirstRun[] {
 	const found: FirstRun[] = [];
 	let now: Place | undefined = folder;
@@ -413,23 +415,12 @@ function foundAsMain(
 		// Where it started is where the `cd`s led by the same path.
 		for (const place of now === undefined ? [folder] : [now, folder]) {
 			const as = spellings.under(place, step.run.path);
-			if (ran !== undefined && runner !== undefined) {
-				const words = ran.get(as) ?? new Set<string>();
-				const from = spellings.folder(folder.at);
-				const made = runMade(
-					runner,
-					from,
-					spellings.folder(place.at),
-					step.run,
-				);
-				ran.set(as, words.add(made));
-			}
 			if (seen.has(as)) continue;
 			seen.add(as);
 			if (found.length === MOST_PLACED) return found;
 			const path = under(place.at, step.run.path);
 			const run = { ...step.run, path, folder: place.at };
-			found.push({ run, as, from: place, beside: ran === undefined });
+			found.push({ run, as, from: place, beside });
 		}
 	}
 	return found;
@@ -505,39 +496,6 @@ function reached(
 /** What tells two runs apart: how each is read, its path and its words. */
 export function runKey(run: ScriptRun): string {
 	return [run.kind, run.by === "source", run.path, ...run.args].join("\0");
-}
-
-/**
- * What tells two runs of one file apart: the text that made each, by
- * its number `runner`, the folder `from` that text was read in and
- * the `folder` it ran the file in, each by its number
- * ({@link Spellings.folder}), how the file is read and the words it
- * is run with, each told from the next whatever it holds. It opens
- * with the reading that made it ({@link readIn}), and is no longer
- * than those words, however long the folders.
- */
-export function runMade(
-	runner: number,
-	from: number,
-	folder: number,
-	run: Pick<ScriptRun, "args" | "kind" | "by">,
-): string {
-	const sourced = run.by === "source";
-	const rest = JSON.stringify([folder, run.kind, sourced, ...run.args]);
-	return `${readIn(runner, from)}${rest}`;
-}
-
-/**
- * What tells one reading from every other: the text read, by its
- * number `runner`, and the folder `from` it was read in, by its.
- */
-export function readIn(runner: number, from: number): string {
-	return `${runner} ${from}`;
-}
-
-/** The reading ({@link readIn}) that made the run `made` tells of. */
-export function madeIn(made: string): string {
-	return made.slice(0, made.indexOf("["));
 }
 
 /**

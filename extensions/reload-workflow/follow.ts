@@ -149,7 +149,7 @@ export interface Follower {
 }
 
 /** Whether this process is a subagent rather than a session. */
-function isSubagent(env: NodeJS.ProcessEnv): boolean {
+export function isSubagent(env: NodeJS.ProcessEnv): boolean {
 	return env.SUBAGENT_SUPERVISOR === "1" || Boolean(env.SUBAGENT_RUN_ID);
 }
 

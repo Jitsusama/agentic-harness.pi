@@ -1,12 +1,30 @@
 /**
  * What is kept of the script files a command runs as they are read
  * into the production cloud gate's judgement: the words a sourced
- * file has, the paths shown as left unread, and what tells a reading
- * with a run's words from the reading as it stands.
+ * file has, the paths shown as left unread, how a text is read
+ * into the runs it names and filled with words.
  */
 
-import { runKey, type ScriptRun } from "./cloud-script-steps.ts";
-import { handsOn, splitWords } from "./cloud-script-words.ts";
+import type { ScriptRun } from "./cloud-script-steps.ts";
+
+/**
+ * The runs a text names from a folder, the text read once for all;
+ * as `by` runs them where it is given, a sourced one with its words.
+ */
+export type RunsOf = (
+	text: string,
+	folder: string,
+	by?: ScriptRun,
+) => ScriptRun[];
+
+/** Whether a text runs no file, whatever folder it is read in. */
+export type RunsNone = (text: string) => boolean;
+
+/** A text as words make it, filled once for the same words. */
+export type Fills = (
+	text: string,
+	words: readonly string[],
+) => string | undefined;
 
 /** How many unread paths are kept to show. */
 const MOST_UNREAD = 8;
@@ -27,47 +45,4 @@ export function sourcedBy<Run extends { by?: string; args: readonly string[] }>(
 	return run.by === "source" && run.args.length === 0
 		? { ...run, args: by.args }
 		: run;
-}
-
-/**
- * Whether the runs a file makes read with `words`, `filled`, are the
- * runs it makes as it stands, `bare`, with those words filled in and
- * nothing more: one for one in the order found, each the same file
- * read the same way from the same folder, with the words the shell
- * hands it ({@link handsOn}), a sourced file handed none having the
- * file's own. The words then hid no run, added none, moved none and
- * put none in another's place.
- */
-export function alike(
-	filled: readonly ScriptRun[],
-	bare: readonly ScriptRun[],
-	words: readonly string[],
-): boolean {
-	if (filled.length !== bare.length) return false;
-	const where = (run: ScriptRun) =>
-		`${run.folder}\0${runKey({ ...run, args: [] })}`;
-	const split = splitWords(words);
-	return bare.every((run, at) => {
-		const made = filled[at];
-		if (made === undefined || where(made) !== where(run)) return false;
-		const handed = run.by === "source" && run.args.length === 0;
-		return handed
-			? made.args.length === words.length &&
-					made.args.every((word, index) => word === words[index])
-			: handsOn(run.args, split, made.args);
-	});
-}
-
-/**
- * Whether a script read with its words, which found the `filled`
- * grave calls, hides one of those it holds as it `stands`: it found
- * fewer, or lacks one that holds no parameter, which no word changes.
- */
-export function hides(
-	filled: readonly string[],
-	stands: readonly string[],
-): boolean {
-	if (stands.length > filled.length) return true;
-	const found = new Set(filled);
-	return stands.some((call) => !call.includes("$") && !found.has(call));
 }
