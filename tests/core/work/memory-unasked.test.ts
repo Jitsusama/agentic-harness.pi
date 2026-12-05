@@ -68,6 +68,9 @@ it("marks one its session still holds, and answers it as it was", async () => {
 	const memory = createTreeMemory(cut);
 	const tree = held("snapshot");
 	memory.remember(tree);
+	// Asked first, while nothing is marked: the open session alone
+	// refuses a hold that waits for every session to end.
+	const whileHeld = await memory.holdWhileUnheld(tree.path, lock, facts);
 
 	const before = await memory.holdWhileUnasked(
 		tree.path,
@@ -81,8 +84,8 @@ it("marks one its session still holds, and answers it as it was", async () => {
 		expect.objectContaining({ lock }),
 	);
 	expect(
-		await memory.holdWhileUnheld(tree.path, lock, facts),
-		"which a hold of an ended session's tree refuses",
+		whileHeld,
+		"which a hold of an ended session's tree refused",
 	).toBeUndefined();
 });
 

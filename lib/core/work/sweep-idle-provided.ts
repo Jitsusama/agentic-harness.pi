@@ -16,6 +16,12 @@
  * snapshot is kept by, a claim, a process working in it, a use within
  * the day, and by whatever its provider keeps it for. A provider that
  * can't say keeps all of its trees.
+ *
+ * One its provider keeps stays oldest, so it is remembered as kept at
+ * the use it was judged at and passed over while that reads the same,
+ * for a week at most, as a kept worktree is (`sweep-idle-kept.ts`):
+ * asked again every run, the kept ones would spend each run's time
+ * ahead of the ones that could go.
  */
 
 import type { HeldTree, TreeProvider } from "./broker.ts";
@@ -34,6 +40,12 @@ import { pinnedCommit } from "./tree.ts";
  * where git's costs seconds.
  */
 export const IDLE_PROVIDED_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The file beside the sweep's lock that keeps which of them their
+ * provider kept, each at the use it was judged at.
+ */
+export const PROVIDED_KEPT = "provided-kept.json";
 
 /** The provider whose trees the idle rules of `sweep-idle.ts` take. */
 const GIT_WORKTREE = "git-worktree";
@@ -55,6 +67,8 @@ export interface ProvidedChoice extends IdleChoice {
 	 * loads none for this.
 	 */
 	providers: () => readonly TreeProvider[];
+	/** Hears of each snapshot its provider kept or couldn't judge, and why. */
+	kept?: (tree: HeldTree, why: string) => void;
 }
 
 /**
@@ -64,8 +78,11 @@ export interface ProvidedChoice extends IdleChoice {
  * going, at most `choice.most` of them, least recently used first. Each
  * folder is given once, however many records name it, dated by the
  * latest use any of them shows, and judged only once the one before it
- * has been dealt with. Throws when there are some to judge and the
- * machine can't say which processes hold them.
+ * has been dealt with: give it every record of each such folder, a
+ * twin whose own sessions have ended among them, or a folder is dated
+ * by one record alone. One `choice.verdicts` says its provider kept at
+ * the same use is passed over unasked. Throws when there are some to
+ * judge and the machine can't say which processes hold them.
  */
 export async function* eachIdleProvided(
 	held: readonly HeldTree[],
@@ -140,14 +157,25 @@ export async function* eachIdleProvided(
 		if (busy.has(path) || choice.heldBack?.(tree) === true) continue;
 		const commit = pinnedCommit(tree.identity);
 		if (commit === undefined) continue;
+		// Kept at this use before: nothing but the tree moving, which its
+		// use shows, makes its provider answer otherwise.
+		const stamp = `unasked since ${usedAt}`;
+		if (choice.verdicts?.stands(path, stamp) === true) continue;
 		let why: string | undefined;
 		try {
 			why = await provider.whyKept?.(tree);
-		} catch {
-			// A provider that couldn't judge it keeps it, as for an ended tree.
+		} catch (error) {
+			// A provider that couldn't judge it keeps it, as for an ended
+			// tree, and is asked again next run.
+			const said = error instanceof Error ? error.message : String(error);
+			choice.kept?.(tree, `its provider couldn't judge it: ${said}`);
 			continue;
 		}
-		if (why !== undefined) continue;
+		if (why !== undefined) {
+			choice.verdicts?.kept(path, stamp);
+			choice.kept?.(tree, why);
+			continue;
+		}
 		given += 1;
 		yield { tree, commit, usedAt, provider };
 	}
