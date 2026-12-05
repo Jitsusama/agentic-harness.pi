@@ -28,9 +28,10 @@
  * a peer that acknowledges a list of open questions has answered none
  * of them. Nor does another peer's word answer for the one asked: a
  * relay that names a question as it carries it on would close it
- * before its seat had read it. What drives a session, its reminders
- * and what it rests on, goes by `re` alone, since a named answer
- * starts no turn for its asker.
+ * before its seat had read it. What drives a session takes a
+ * narrower half of this (named-answer.ts): its turn and its reminders
+ * count a line put to the asker by a peer the question named, and what
+ * it rests on goes by `re` alone.
  *
  * On optimus at 09:45Z that day 219 questions read as open by `re`
  * alone and 135 with the ids named. A probe that went on to count a
