@@ -20,8 +20,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionKeyOf } from "../../lib/core/session/index.ts";
 import {
 	backOn,
-	deskAt,
-	deskMark,
+	deskFor,
 	noteTyped,
 } from "../../lib/internal/away/evidence.ts";
 import {
@@ -165,9 +164,16 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		// answer from bed and one at the desk would read as ten minutes
 		// there. Said, since a desktop whose mark nothing keeps would
 		// otherwise leave the absence standing with no word of why.
-		const desk = deskAt(now, deskMark());
+		const desk = deskFor(now);
 		if (desk === "nobody") {
 			return { lacked: ", and nothing marks you at the desk" };
+		}
+		// Its own cause, since a fresh mark may stand where it can't read.
+		if (desk === "untold") {
+			return {
+				lacked:
+					", and this pi was told of no runtime folder to read the desk's mark in",
+			};
 		}
 		try {
 			// By when the word was said, not the start it names: a leave said
