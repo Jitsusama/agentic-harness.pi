@@ -11,87 +11,125 @@
  * five of the six ended "say so, and I'll start it", a numbered
  * list's last item, or "Say go and I'll start."
  *
- * So a reply asks when its last line is marked `Needs you:`, which the
- * model is taught to end on and is read for certain, or when a line of
- * its last paragraph ends in a question mark, or its last line holds a
- * sentence that does ("Do you want A or B? I'd pick A."). A question
- * answered on its own line further up ("Is it? Yes.") is none. No
- * phrase is matched and no model is asked: a reply that asks in plain
- * statements is reached by the mark, and by what its session knows
- * without reading it (`answered.ts`). A `Done:` or `Waiting:` line
- * still says nothing is left for the person, whatever came before it.
+ * So a reply asks when it is marked `Needs you:`, which the model is
+ * taught to end on and is read for certain: on a line of its last two
+ * paragraphs, so a closing remark under it hides nothing, with what
+ * it needs on that line or on the lines under it. Unmarked, it asks
+ * when it ends on a question: its last line, or the line its closing
+ * list of choices stands under ("Which do you want?", then the two).
+ * A question with anything else after it is taken as answered or
+ * rhetorical ("Is it live? Yes."), and so are a quoted line and a
+ * heading over a list. That misses "Do you want A or B? I'd pick A.",
+ * and a reply that asks in plain statements: no phrase is matched and
+ * no model is asked, since either would guess, and a list of what
+ * needs someone that cries wolf is read by nobody. Such a reply is
+ * reached by the mark, and by what its session knows without reading
+ * it (`answered.ts`). A `Done:` or `Waiting:` line still says nothing
+ * is left for the person, whatever came before it.
  */
 
-import { endingOf, lastLineOf } from "../../lib/internal/session/ending.ts";
+import { endingOf } from "../../lib/internal/session/ending.ts";
 
-/** Markdown a model dresses a line in: a bullet, a quote, bold. */
-const DRESSING = /^(?:[-*>]\s+)*(?:\*\*|__)?/;
+/** Markdown a model dresses a line's start in: a bullet, a number, a quote, a heading, emphasis. */
+const DRESSING = /^(?:(?:[-*+>]|#{1,6}|\d+[.)])\s+)*[*_]*/;
 
-/** The mark a reply's last line opens with when it needs its person. */
-const NEEDS_YOU = /^needs you(?:\*\*|__)?:(?:\*\*|__)?\s*/i;
+/** The mark a line opens with when its reply needs its person. */
+const NEEDS_YOU = /^needs you[*_]*:[*_]*\s*/i;
 
 /** A fenced block of code, whose question marks ask nothing. */
 const FENCED = /^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm;
 
-/** A span of code within a line. */
-const CODE_SPAN = /`[^`\n]*`/g;
-
 /** A question mark that ends a line, with only closing marks after it. */
 const ENDS_ASKING = /\?["')\]*_]*$/;
 
-/**
- * A question mark that ends a sentence within a line: before a space,
- * with only closing marks between. One inside a URL or a path is
- * followed by neither.
- */
-const ASKS_WITHIN = /\?["')\]*_]*\s/;
+/** A line that is one item of a list. */
+const LIST_ITEM = /^(?:[-*+]|\d+[.)])\s+/;
 
-/**
- * What a reply's last line says it needs its person for, where it is
- * marked `Needs you:`, without the mark and its dressing; nothing
- * where it isn't, or says nothing after the mark.
- */
-export function needsYouLine(text: string): string | undefined {
-	const bare = lastLineOf(text).replace(DRESSING, "");
-	if (!NEEDS_YOU.test(bare)) return undefined;
-	const said = bare
-		.replace(NEEDS_YOU, "")
-		.replace(/(?:\*\*|__)$/, "")
-		.trim();
-	return said === "" ? undefined : said;
-}
+/** A line quoted from elsewhere. */
+const QUOTED = /^>/;
 
-/** The lines of a reply's last paragraph, its fenced code set aside. */
-function lastParagraph(text: string): string[] {
-	const blocks = text
+/** A line set as a heading: by its marks, or wholly in bold. */
+const HEADING = /^(?:#{1,6}\s|\*\*[^*]+\*\*$|__[^_]+__$)/;
+
+/** How many of a reply's last paragraphs its mark is looked for in. */
+const MARKED_WITHIN = 2;
+
+/** A reply's paragraphs as their lines, its fenced code set aside. */
+function paragraphs(text: string): string[][] {
+	return text
 		.replace(FENCED, "")
 		.split(/\n\s*\n/)
-		.map((block) => block.trim())
-		.filter((block) => block !== "");
-	return (blocks.at(-1) ?? "").split("\n").map((line) => line.trim());
+		.map((block) =>
+			block
+				.split("\n")
+				.map((line) => line.trim())
+				.filter((line) => line !== ""),
+		)
+		.filter((lines) => lines.length > 0);
+}
+
+/** A line without the markdown it opens and closes with. */
+function undressed(line: string): string {
+	return line
+		.replace(DRESSING, "")
+		.replace(/[*_]+$/, "")
+		.trim();
+}
+
+/**
+ * What a reply says it needs its person for, where a line of its last
+ * two paragraphs is marked `Needs you:`: what follows the mark, or the
+ * lines under it where the mark stands alone. Nothing where no line is
+ * marked, or the mark says nothing.
+ */
+export function needsYouLine(text: string): string | undefined {
+	for (const lines of paragraphs(text).slice(-MARKED_WITHIN).reverse()) {
+		for (let at = lines.length - 1; at >= 0; at--) {
+			const bare = undressed(lines[at] ?? "");
+			if (!NEEDS_YOU.test(bare)) continue;
+			const said = undressed(bare.replace(NEEDS_YOU, ""));
+			if (said !== "") return said;
+			const under = lines
+				.slice(at + 1)
+				.map(undressed)
+				.filter((line) => line !== "");
+			return under.length > 0 ? under.join("; ") : undefined;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The question a reply ends on: its last line, or the line its closing
+ * list of choices stands under, where that ends in a question mark.
+ */
+function endsOn(text: string): string | undefined {
+	const lines = paragraphs(text).flat();
+	let at = lines.length - 1;
+	// Its choices, when it closes on a list: the question is over them.
+	while (
+		at > 0 &&
+		LIST_ITEM.test(lines[at] ?? "") &&
+		!ENDS_ASKING.test(lines[at] ?? "")
+	) {
+		at--;
+	}
+	const line = lines[at];
+	if (line === undefined || QUOTED.test(line)) return undefined;
+	if (!ENDS_ASKING.test(line)) return undefined;
+	// A heading over a list is what the list is about, not an ask.
+	if (at < lines.length - 1 && HEADING.test(line)) return undefined;
+	return line;
 }
 
 /**
  * The line of a reply that asks its person something: what its
- * `Needs you:` line says, else the last line of its last paragraph
- * that ends in a question mark, or its very last line where a sentence
- * in it does. Nothing where it
- * asks nothing, or ends `Done:` or `Waiting:`, which say nothing is
+ * `Needs you:` mark says, else the question it ends on. Nothing where
+ * it asks nothing, or ends `Done:` or `Waiting:`, which say nothing is
  * left for them. A `Blocked:` line is no ask here: it says its own
  * want.
  */
 export function askIn(text: string): string | undefined {
 	if (endingOf(text) !== undefined) return undefined;
-	const marked = needsYouLine(text);
-	if (marked !== undefined) return marked;
-	const lines = lastParagraph(text);
-	return lines
-		.filter((line, at) => {
-			const read = line.replace(CODE_SPAN, "");
-			return (
-				ENDS_ASKING.test(read) ||
-				(at === lines.length - 1 && ASKS_WITHIN.test(read))
-			);
-		})
-		.at(-1);
+	return needsYouLine(text) ?? endsOn(text);
 }

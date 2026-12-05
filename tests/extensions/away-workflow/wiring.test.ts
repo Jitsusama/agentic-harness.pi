@@ -21,7 +21,10 @@ import {
 	HELD_LOOK_MS,
 } from "../../../extensions/away-workflow/held-back.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
-import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
+import {
+	keptWantsDir,
+	readKept,
+} from "../../../extensions/away-workflow/kept-wants.ts";
 import {
 	machineAwayPath,
 	publishMachineWord,
@@ -686,6 +689,61 @@ describe("saying what it wants of the person", () => {
 		expect(saidOf(pi.wants).at(-1)).toEqual(["blocked", null]);
 	});
 
+	it("takes a Blocked run's want back when a later run, sent back or woken, ends otherwise", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("A peer lent one.\n\nDone: published.");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", null],
+		]);
+	});
+
+	// Back at the machine, they have still not given it what it needs.
+	it("keeps a Blocked run's want when they come back in another window", async () => {
+		const pi = activate();
+		pi.wakeable("a Needs You item, npm-otp, not yet settled");
+		await pi.fire("session_start");
+		await pi.goAway();
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+
+		publishMachineWord(undefined, new Date(Date.now() + 1_000));
+		await vi.waitFor(() => expect(isAway(), "back").toBe(false));
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+		]);
+	});
+
+	it("says a Blocked run's want with the person here, until a later run ends otherwise", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.runEnds("Blocked: needs your npm one-time password.");
+		await pi.runEnds("A peer lent one.\n\nDone: published.");
+
+		expect(saidOf(pi.wants)).toEqual([
+			["blocked", "needs your npm one-time password."],
+			["blocked", null],
+		]);
+	});
+
+	// A plain pi has its own window: a reply there is read where it is.
+	it("lists no answer to a typed line as unseen", async () => {
+		const pi = activate();
+		await pi.fire("session_start");
+
+		await pi.fire("input", { text: "where are we at?", source: "interactive" });
+		await pi.runEnds("Step 3 of 5, tests green.");
+
+		expect(pi.wants).toEqual([]);
+	});
+
 	// On 30 November cells waiting only on a peer wrote "Blocked: nothing
 	// needs Joel", and showed as asks for him.
 	it("reaches nobody for a run that rests waiting, and takes back a Blocked before it", async () => {
@@ -789,6 +847,7 @@ describe("saying what it wants of the person", () => {
 		await pi.runEnds("Blocked: needs you.");
 
 		expect(pi.wants).toEqual([]);
+		expect(readKept("live"), "and keeps none of it on disk").toBeUndefined();
 	});
 });
 

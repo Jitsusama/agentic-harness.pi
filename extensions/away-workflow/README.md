@@ -129,33 +129,48 @@ window on would otherwise hold it for good.
 
 What counts as asking you, away or not (`here.ts`):
 
-- **A last line marked `Needs you:`,** which the model is taught to
-  end on when a reply needs your go, choice or answer. It is read for
-  certain, whatever the reply's prose (`asking.ts`).
-- **A question mark** ending a line of the reply's last paragraph, or
-  a sentence of its last line. Before, only the last line's end was
-  read: on 4 December five of six replies that put a deploy's go to
-  you ended "say so, and I'll start it" or on a list's last item, and
-  you found out by asking where things were.
+- **A line marked `Needs you:`,** which the model is taught to end
+  on when a reply needs your go, choice or answer. It is read for
+  certain, whatever the reply's prose (`asking.ts`): in its last two
+  paragraphs, so a closing remark under it hides nothing, with what
+  it needs on that line or on the lines under it.
+- **A question the reply ends on:** its last line, or the line its
+  closing list of choices stands under. A question with anything else
+  after it is taken as answered or rhetorical, and so are a quoted
+  line and a heading over a list, since a list that cries wolf is
+  read by nobody. That misses an ask made in plain statements: on
+  4 December five of six replies that put a deploy's go to you ended
+  "say so, and I'll start it" or "Say go and I'll start.", and you
+  found out by asking where things were. The mark and the last bullet
+  here are what reach those.
 - **A run that ends `Blocked:`,** which was listed only while you
   were away, though the machine's word of an absence stood wrong for
-  23 hours that week.
+  23 hours that week. It stands until you write to the session or a
+  later run ends otherwise, past the end of the absence it was said
+  in: back at the machine, you have still not given it what it needs.
 - **A reply to a line you wrote, in a conversation no window shows**
-  (`answered.ts`). Nothing in it is read: you wrote, it answered
-  within the hour, and you were not looking, so it is listed as
-  "Answered you: ..." with the reply whole. A key or a click in its
-  window takes it back, since reading it is all it asked. A plain pi
-  and a conversation a window views are left alone.
+  (`answered.ts`). Nothing in it is read: you wrote, the next run to
+  end answered, and you were not looking, so it is listed as
+  "Answered you: ..." with the reply whole. A later reply nobody sees
+  is listed in its place. A key or a click in its window takes it
+  back, since reading it is all it asked, and so does a reply a window
+  shows or one that says nothing is left. A plain pi and a
+  conversation a window views are left alone. Read in the launcher
+  alone, it stays listed until you write to it or open it.
 
-Your words from the launcher take these back as a typed line does.
+Your words from the launcher take these back as a typed line does,
+unless they were written before the want first stood.
 The question and the `Blocked:` are written to a file of the
 session's own as they are said and as they end (`kept-wants.ts`,
 `wants/<session>.json` beside the machine's word), and a session
 starting says again what stands there, dated from when it first did:
 a background conversation parks five minutes idle, and the process
 that woke it knew of none. A file, not the session's log, since a
-host shows its extensions the log plain pi would. One nothing wrote
-to in thirty days is removed.
+host shows its extensions the log plain pi would. It is scrubbed as
+a presence is, only its owner may read it, and one nothing wrote to
+in thirty days is removed. A session that rolls onto a fresh log
+hands what stands to the roll's record, and the session that starts
+on that log takes it up under its own name.
 
 ## When You Just Stop Answering
 

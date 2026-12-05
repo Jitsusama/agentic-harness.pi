@@ -89,6 +89,7 @@ import {
 	typedSince,
 } from "../../lib/internal/away/state.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
+import { isRecord } from "../../lib/internal/record.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import {
 	blockedLine,
@@ -96,6 +97,7 @@ import {
 	restingLine,
 } from "../../lib/internal/session/ending.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
+import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
 import {
 	UNWOKEN_ENTRY,
 	type Unwoken,
@@ -116,7 +118,6 @@ import {
 	freshCarryOn,
 	lastLine,
 	QUIET_MS,
-	questionStands,
 	shouldWait,
 	takeBackOnNothingLeft,
 } from "./carry-on.ts";
@@ -138,7 +139,13 @@ import {
 	settledAborted,
 	summarize,
 } from "./keep-going.ts";
-import { keptWants, readKept, writeKept } from "./kept-wants.ts";
+import {
+	carriedKept,
+	keptWants,
+	readKept,
+	WANTS_CARRY,
+	writeKept,
+} from "./kept-wants.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { machineVoice } from "./machine-word.ts";
 import {
@@ -210,10 +217,22 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// a session rests on one of these, and its question and `Blocked:`
 	// kept on disk for the start after a park (kept-wants.ts).
 	const wanting = keptWants(ownWants("away-workflow"), {
-		load: () => (latest ? readKept(latest.sessionManager.getSessionId()) : []),
-		save: (wants) => {
-			if (latest) writeKept(latest.sessionManager.getSessionId(), wants);
-		},
+		// Only a session someone can read says a want at all.
+		session: () =>
+			latest && (latest.hasUI || hosted())
+				? latest.sessionManager.getSessionId()
+				: undefined,
+		load: (session) =>
+			readKept(session) ??
+			(latest ? carriedKept(latest.sessionManager.getBranch()) : []),
+		save: writeKept,
+	});
+	// A roll's fresh log has another name, so what stands goes in its
+	// record for the session that starts on it (kept-wants.ts).
+	const unlistenCarry = pi.events.on(ROLLOVER_CARRY, (data) => {
+		if (!isRecord(data) || !isRecord(data.carried)) return;
+		const standing = wanting.all();
+		if (standing.length > 0) data.carried[WANTS_CARRY] = standing;
 	});
 	const here = hereWants(wanting);
 	let unlistenKeys: (() => void) | undefined;
@@ -265,8 +284,10 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	/** Say what the absence holds for the person, or that it is over. */
 	const sayHeld = (now: ReturnType<typeof snapshot>) => {
 		if (now.since === undefined) {
+			// A `Blocked:` stands past the absence it was said in: the
+			// session is blocked on them still, until they write to it or a
+			// later reply ends otherwise (here.ts).
 			wanting.settle("approval");
-			wanting.settle("blocked");
 			// Over with the absence: what it held and how it ended.
 			void withdrawNotices(["held", "blocked", "resting"]);
 			return;
@@ -380,8 +401,10 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		// ask before it is taken back however the run goes on: sent back,
 		// resting or past the nudging. Its notice may then come again.
 		takeBackOnNothingLeft(finished.lastText, wanting, carrying);
+		// The absence's end no longer takes a `Blocked:` back, so a run
+		// that ends otherwise does, here as with the person not away.
+		if (ending !== "blocked") wanting.settle("blocked");
 		if (ending === "waiting") {
-			wanting.settle("blocked");
 			void withdrawNotices(["blocked"]);
 			reached.blockedSaid.clear();
 		}
@@ -525,7 +548,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		job.onDelivered(() => {
 			if (pendingCarry === job) pendingCarry = undefined;
 		});
-		job.finish({ summary: carryOnText(progress, asked || questionStands()) });
+		job.finish({ summary: carryOnText(progress, asked || here.asksStill()) });
 	};
 
 	/**
@@ -598,7 +621,6 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			// Only a session opened on the log takes it up, as a move's jobs
 			// are (job-workflow); a reload's copy keeps the session's own look.
 			if (OPENINGS.has(event.reason)) sendOnHeldBack(ctx);
-			// After the absence is agreed, whose end takes a `Blocked:` back.
 			here.restore();
 			unlistenKeys?.();
 			stopWatching();
@@ -637,6 +659,7 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		stopWatching = () => {};
 		disposeListener();
 		unlistenTalk();
+		unlistenCarry();
 		pendingNudge?.withdraw();
 		pendingNudge = undefined;
 		pendingCarry?.withdraw();
@@ -719,7 +742,10 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 		if (settledAborted(event) || ran.aborted)
 			Object.assign(jobWait, freshJobWait());
 		if (!isAway()) {
-			if (settledAborted(event)) return;
+			if (settledAborted(event)) {
+				here.passed();
+				return;
+			}
 			const finished = answerJobWait(ctx, ran);
 			if (!finished) return;
 			takeBackOnNothingLeft(finished.lastText, wanting, carrying);
@@ -727,6 +753,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			waitForAnswer(ctx, finished);
 			return;
 		}
+		// Their absence judges this run, which answers any line of theirs.
+		here.passed();
 		if (settledAborted(event) || ran.aborted) {
 			// A steer stopped it, not the person: they are still away, and
 			// the run stays stopped, as the steer asked.

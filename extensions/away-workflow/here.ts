@@ -11,22 +11,31 @@
  *
  * A line the person writes settles them, typed here or sent from the
  * launcher: before this their words from the launcher answered a
- * question and left it listed.
+ * question and left it listed. Words written before a want first
+ * stood answer nothing it asks. A later reply ends a `Blocked:`
+ * unless it ends so too. While an answer is listed as unseen, a later
+ * reply nobody sees is listed in its place, and one a window shows,
+ * or one with nothing left for them, ends it.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { hosted } from "../../lib/core/session/index.ts";
-import { blockedLine, endingOf } from "../../lib/internal/session/ending.ts";
+import {
+	blockedLine,
+	endingOf,
+	lastLineOf,
+} from "../../lib/internal/session/ending.ts";
 import { sessionWants } from "../../lib/internal/session/wants.ts";
 import {
 	type Answering,
 	answeredLine,
 	answersLine,
+	forget,
 	freshAnswering,
 	heard,
 } from "./answered.ts";
 import { askIn } from "./asking.ts";
-import { type KeptWants, sweepKept } from "./kept-wants.ts";
+import { type KeptKind, type KeptWants, sweepKept } from "./kept-wants.ts";
 
 /** What the session's events tell of its person being here. */
 export interface HereWants {
@@ -34,6 +43,17 @@ export interface HereWants {
 	wrote(at: number): void;
 	/** A run settled on `text` with them not away, in a session they can read. */
 	settled(ctx: ExtensionContext, text: string, now?: number): void;
+	/**
+	 * A run ended that isn't judged here: one stopped, or one their
+	 * absence judges. Their line before it is answered by it all the same.
+	 */
+	passed(): void;
+	/**
+	 * Whether a question to them still stands, however long ago it was
+	 * asked: each carry-on while it does is told how to keep it standing.
+	 * An answer listed as unseen is none, since the session asked nothing.
+	 */
+	asksStill(): boolean;
 	/** A key, a click or focus came in its window. */
 	present(): void;
 	/** Take up what the session's file says still stands. */
@@ -54,15 +74,30 @@ export function hereWants(wanting: KeptWants): HereWants {
 	const answering: Answering = freshAnswering();
 	return {
 		wrote(at) {
-			wanting.settle("question");
-			wanting.settle("blocked");
+			// Words written before it first stood answer nothing it asks.
+			const answers = (kind: KeptKind) => {
+				const since = wanting.standing(kind)?.since;
+				return since === undefined || Date.parse(since) <= at;
+			};
+			if (answers("question")) wanting.settle("question");
+			if (answers("blocked")) wanting.settle("blocked");
 			heard(answering, at);
 		},
 		settled(ctx, text, now = Date.now()) {
 			const answers = answersLine(answering, now);
 			const ending = endingOf(text);
+			// An answer nobody has seen yet: a reply after it is one more.
+			const unread = wanting.standing("question")?.answered === true;
+			// A block the reply before it said is over, unless it is blocked still.
+			if (ending !== "blocked") wanting.settle("blocked");
 			if (ending === "blocked") {
-				wanting.say("blocked", blockedLine(text) ?? "Blocked", undefined, text);
+				if (unread) wanting.settle("question");
+				wanting.say(
+					"blocked",
+					blockedLine(text) || "Blocked, and it didn't say on what",
+					undefined,
+					text,
+				);
 				return;
 			}
 			const asked = askIn(text);
@@ -71,16 +106,34 @@ export function hereWants(wanting: KeptWants): HereWants {
 				wanting.say("question", asked, undefined, text);
 				return;
 			}
-			if (ending === undefined && answers && unseen(ctx)) {
+			if (
+				ending === undefined &&
+				(answers || unread) &&
+				unseen(ctx) &&
+				lastLineOf(text) !== ""
+			) {
 				wanting.sayAnswered(answeredLine(text), text);
+				return;
 			}
+			// Shown in a window now, or with nothing left for them.
+			if (unread) wanting.settle("question");
+		},
+		passed() {
+			forget(answering);
+		},
+		asksStill() {
+			return (
+				(sessionWants().stands?.("question") ?? false) &&
+				wanting.standing("question")?.answered !== true
+			);
 		},
 		present() {
 			if (wanting.standing("question")?.answered) wanting.settle("question");
 		},
 		restore() {
-			sweepKept(Date.now());
 			wanting.restore((kind) => sessionWants().stands?.(kind) ?? false);
+			// After its own file is read and written again, which keeps it.
+			sweepKept(Date.now());
 		},
 	};
 }

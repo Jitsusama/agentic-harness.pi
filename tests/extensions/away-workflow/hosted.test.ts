@@ -1,10 +1,18 @@
 /** Hosted away records and follow-up turns stay with their conversation. */
-import { rmSync } from "node:fs";
+import { rmSync, utimesSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUIET_MS } from "../../../extensions/away-workflow/carry-on.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
-import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
+import {
+	KEPT_FOR_MS,
+	keptWantsDir,
+	readKept,
+	WANTS_CARRY,
+	writeKept,
+} from "../../../extensions/away-workflow/kept-wants.ts";
 import { sessionEnv, withSession } from "../../../lib/core/session/index.ts";
+import { automatedText } from "../../../lib/internal/automated.ts";
 import {
 	type MachineWord,
 	machineAwayPath,
@@ -23,11 +31,17 @@ import {
 } from "../../../lib/internal/away/state.ts";
 import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import {
+	type Carry,
+	ROLLOVER_CARRY,
+	ROLLOVER_RECORD,
+} from "../../../lib/internal/session/rollover.ts";
+import {
 	forgetWants,
 	onWants,
 	type WantEvent,
 } from "../../../lib/internal/session/wants.ts";
 import { announceJobHost, type Job } from "../../../lib/jobs/index.ts";
+import { FOCUS_OUT } from "../../../lib/ui/terminal-reports.ts";
 import { fakePi } from "../../support/fake-pi.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
@@ -60,7 +74,7 @@ afterEach(async () => {
 	rmSync(machineAwayPath(), { force: true });
 });
 
-function activate(id: string) {
+function activate(id: string, log: readonly unknown[] = []) {
 	const pi = fakePi();
 	const keys: ((data: string) => unknown)[] = [];
 	const ctx = {
@@ -69,8 +83,10 @@ function activate(id: string) {
 		isIdle: () => true,
 		sessionManager: {
 			getSessionId: () => id,
-			getBranch: () =>
-				pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
+			getBranch: () => [
+				...log,
+				...pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
+			],
 		},
 		ui: {
 			notify: vi.fn(),
@@ -119,12 +135,15 @@ function activate(id: string) {
 		wants,
 		jobs,
 		fire,
+		/** How many listeners its window has for keys. */
+		hearing: () => keys.length,
 		/** A key pressed in its window, heard outside any conversation. */
-		key: () => {
-			for (const handler of [...keys]) handler("x");
+		key: (data = "x") => {
+			for (const handler of [...keys]) handler(data);
 		},
-		/** Their words from the launcher, written now. */
-		talk: () => pi.events.emit(PERSON_TALKED, { at: new Date().toISOString() }),
+		/** Their words from the launcher, written now or at `at`. */
+		talk: (at = new Date()) =>
+			pi.events.emit(PERSON_TALKED, { at: at.toISOString() }),
 		async away(goal?: string) {
 			const tool = pi.recorded.tools.find((tool) => tool.name === "away");
 			if (!tool) throw new Error("away tool not registered");
@@ -377,7 +396,14 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 			],
 		]);
 		await a.runEnds("And the checks pass.");
-		expect(a.wants, "one reply answers a line").toHaveLength(1);
+		expect(said(a.wants).at(-1), "a later one stands in its place").toEqual([
+			"question",
+			"Answered you: And the checks pass.",
+		]);
+		expect(
+			(a.wants.at(-1) as { since: string }).since,
+			"listed since the first",
+		).toBe((a.wants[0] as { since: string }).since);
 
 		a.key();
 		expect(said(a.wants).at(-1), "read in its window").toEqual([
@@ -410,6 +436,237 @@ describe("what a hosted reply needs its person for, when they aren't away", () =
 		a.key();
 
 		expect(said(a.wants)).toEqual([["question", "Deploy tonight?"]]);
+	});
+
+	it("takes an answer as read by a key or focus arriving, not by focus leaving, and by none once it shut", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+		a.talk();
+		await a.runEnds("The build is green.");
+
+		a.key(FOCUS_OUT);
+		expect(a.wants, "focus leaving its window").toHaveLength(1);
+		await a.fire("session_shutdown");
+		expect(a.hearing(), "no key is heard once it shut").toBe(0);
+		expect(readKept("a"), "and it stands in its file").toMatchObject([
+			{ kind: "question", answered: true },
+		]);
+	});
+
+	it("ends an answer nobody saw once a window shows a later reply, or one says nothing is left", async () => {
+		const seen = { a: false };
+		installed.host.viewed = (id) => id === "a" && seen.a;
+		const a = activate("a");
+		const b = activate("b");
+		await a.fire("session_start");
+		await b.fire("session_start");
+		a.talk();
+		await a.runEnds("The build is green.");
+		b.talk();
+		await b.runEnds("The build is green.");
+
+		seen.a = true;
+		await a.runEnds("And the checks pass.");
+		await b.runEnds("Done: all of it is merged.");
+
+		expect(said(a.wants).at(-1), "shown in a window").toEqual([
+			"question",
+			null,
+		]);
+		expect(said(b.wants).at(-1), "nothing left").toEqual(["question", null]);
+	});
+
+	it("lists nothing for a reply with no words, and says what a bare Blocked: can", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+
+		a.talk();
+		await a.runEnds("");
+		await a.runEnds("Blocked:");
+
+		expect(said(a.wants)).toEqual([
+			["blocked", "Blocked, and it didn't say on what"],
+		]);
+	});
+
+	// A host hands the words its launcher opened it with as rpc input.
+	it("counts the words a host was opened with as their line, and no words a program wrote", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		const b = activate("b");
+		await a.fire("session_start");
+		await b.fire("session_start");
+
+		await a.fire("input", { source: "rpc", text: "where are we at?" });
+		await a.runEnds("Step 3 of 5, tests green.");
+		await b.fire("input", {
+			source: "rpc",
+			text: automatedText("a quest spawned this session", "take the brief"),
+		});
+		await b.runEnds("Taken.");
+
+		expect(said(a.wants)).toEqual([
+			["question", "Answered you: Step 3 of 5, tests green."],
+		]);
+		expect(b.wants, "a program's words").toEqual([]);
+	});
+
+	it("takes a Blocked: back when a later reply ends otherwise, and keeps it when it is blocked still", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+
+		await a.runEnds("Blocked: the token has to be yours");
+		await a.runEnds("Blocked: the token has to be yours, still");
+		expect(said(a.wants), "never ended between the two").toEqual([
+			["blocked", "the token has to be yours"],
+			["blocked", "the token has to be yours, still"],
+		]);
+		await a.runEnds("Done: deployed, with the token a peer lent.");
+
+		expect(said(a.wants).at(-1)).toEqual(["blocked", null]);
+		expect(readKept("a"), "and in its file").toEqual([]);
+	});
+
+	it("takes a run they stopped as the answer to their line", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+
+		a.talk();
+		await a.fire("agent_settled", { aborted: true });
+		await a.runEnds("The build is green.");
+
+		expect(a.wants, "a later reply answers no line of theirs").toEqual([]);
+	});
+
+	it("removes, as a session starts, the file of one that last wrote thirty days ago", async () => {
+		writeKept("long-gone", [
+			{ kind: "question", said: "Deploy?", since: "2026-10-01T00:00:00.000Z" },
+		]);
+		const then = (Date.now() - KEPT_FOR_MS) / 1000;
+		utimesSync(join(keptWantsDir(), "long-gone.json"), then, then);
+		const a = activate("a");
+
+		await a.fire("session_start");
+
+		expect(readKept("long-gone")).toBeUndefined();
+	});
+
+	it("leaves standing what their words were written before", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		const before = new Date(Date.now() - 60_000);
+		await a.runEnds("Deploy tonight?");
+
+		a.talk(before);
+		expect(a.wants, "words from before it asked").toHaveLength(1);
+
+		a.talk(new Date(Date.now() + 1_000));
+		expect(said(a.wants).at(-1)).toEqual(["question", null]);
+	});
+
+	it("takes a run their absence judges as the answer to their line", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+		a.talk();
+		await a.away("overnight");
+		await a.runEnds("Waiting: the build, about ten minutes.");
+		publishMachineWord(undefined, new Date(Date.now() + 1_000));
+		followMachine();
+		expect(withSession("a", snapshot).since, "back").toBeUndefined();
+		const heard = a.wants.length;
+
+		await a.runEnds("The build is green.");
+
+		expect(
+			a.wants.slice(heard),
+			"a later reply answers no line of theirs",
+		).toEqual([]);
+	});
+
+	it("keeps a Blocked: through a reload", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		await a.runEnds("Blocked: the token has to be yours");
+
+		await a.fire("session_start", { reason: "reload" });
+		expect(
+			said(a.wants).every(([, line]) => line !== null),
+			"a reload never ends it",
+		).toBe(true);
+		expect(
+			new Set(a.wants.map((want) => (want as { since?: string }).since)).size,
+			"nor dates it anew",
+		).toBe(1);
+	});
+
+	it("says again, in the process a wake starts, a Blocked: it rested on", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		await a.runEnds("Blocked: the token has to be yours");
+		await a.fire("session_shutdown");
+		withSession("a", () => forgetWants());
+
+		const woken = activate("a");
+		await woken.fire("session_start");
+
+		expect(said(woken.wants)).toEqual([
+			["blocked", "the token has to be yours"],
+		]);
+	});
+
+	it("hands a roll what stands, and says it again in the session that starts on the fresh log", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		await a.runEnds("Deploy tonight?");
+		const carry: Carry = { carried: {} };
+		a.pi.events.emit(ROLLOVER_CARRY, carry);
+		expect(carry.carried[WANTS_CARRY]).toMatchObject([
+			{ kind: "question", said: "Deploy tonight?" },
+		]);
+
+		const fresh = activate("fresh", [
+			{
+				type: "custom",
+				customType: ROLLOVER_RECORD,
+				data: {
+					parentSession: "/no/such/log.jsonl",
+					parentLeaf: "leaf",
+					dropped: 0,
+					carried: carry.carried,
+				},
+			},
+		]);
+		await fresh.fire("session_start");
+
+		expect(said(fresh.wants)).toEqual([["question", "Deploy tonight?"]]);
+		expect(readKept("fresh"), "kept under its new name").toMatchObject([
+			{ kind: "question" },
+		]);
+	});
+
+	it("tells a carry-on of no question when all that stands is an answer nobody saw", async () => {
+		vi.useFakeTimers();
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+		withSession("a", () =>
+			setProgressSource(() => ({ document: "a", done: 0, total: 2 })),
+		);
+		a.talk();
+
+		await a.runEnds("Took item 3; two are left.");
+		await vi.advanceTimersByTimeAsync(QUIET_MS);
+
+		expect(said(a.wants)).toEqual([
+			["question", "Answered you: Took item 3; two are left."],
+		]);
+		expect(a.jobs[0]?.summary, "the plain carry-on").not.toContain(
+			"Your question stands",
+		);
 	});
 
 	it("says again, in the process a wake starts, what it asked before it parked", async () => {
