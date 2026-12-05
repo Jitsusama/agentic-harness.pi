@@ -416,6 +416,56 @@ describe("the fence's arguments", () => {
 		).toBe(false);
 	});
 
+	it("leaves a fenced writer the quest lock folder in a login's runtime folder it keeps unwritten", () => {
+		const login = "/run/user/1000";
+		const roots = [`${login}/pi-compile`];
+		const folder = `${login}/agentic-harness.pi/quest-locks`;
+		const holding = (ours: boolean): Disk => ({
+			kind: () => "folder",
+			entries: () => [],
+			questLocks: (run) => (run === login ? { folder, ours } : undefined),
+		});
+		for (const runtimeDir of [undefined, "/srv/run"]) {
+			const given = fenceArgs(
+				{ home: place.home, runtimeDir, compileRoots: roots },
+				holding(true),
+			);
+			const text = given.join(" ");
+			expect(
+				text,
+				`bound again straight after the login's own mount, told of ${runtimeDir ?? "no folder"}`,
+			).toContain(`--bind ${login} ${login} --bind ${folder} ${folder}`);
+			expect(
+				given.slice(-2),
+				"and the folder around it is still made read-only last of all",
+			).toEqual(["--remount-ro", login]);
+			expect(
+				fenceRefusesWrite(
+					`${folder}/planted`,
+					{ home: place.home, runtimeDir, compileRoots: roots },
+					holding(true),
+				),
+				"while pi's own file tools still refuse a write there",
+			).toBe(true);
+		}
+		const refused = fenceArgs(
+			{ home: place.home, runtimeDir: undefined, compileRoots: roots },
+			holding(false),
+		);
+		expect(
+			refused.filter((arg) => arg === folder),
+			"nothing laid over one that is a link, a file or another's, which is seen as it stands",
+		).toEqual([]);
+		const emptied = fenceArgs(
+			{ home: place.home, runtimeDir: login, compileRoots: roots },
+			holding(true),
+		);
+		expect(
+			emptied.filter((arg, at) => arg === folder && emptied[at - 1] === folder),
+			"once where the fence empties the login's folder, as before",
+		).toEqual([folder]);
+	});
+
 	it("binds back only the Nix daemon's door for sandboxes, the SSH agent's proxy, its folder, the jobs broker, the clipboard door's folder and the sandboxed display's in the runtime folder, each read-only", () => {
 		expect(
 			pairs("--bind").filter((path) => path?.startsWith(place.runtimeDir)),

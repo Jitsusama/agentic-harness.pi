@@ -111,7 +111,7 @@ import { COVERED_AFTER_GRANTS, LET_THROUGH } from "./fence-let-through.ts";
 import { NPMRC } from "./fence-npmrc.ts";
 import { inOthersFolder, type OwnFolders, ownArgs } from "./fence-own.ts";
 import { mountsOf, pinnedAbove } from "./fence-pins.ts";
-import { questLockArgs } from "./fence-quest-locks.ts";
+import { keptQuestLockArgs, questLockArgs } from "./fence-quest-locks.ts";
 import { pastQuestTempLink, questTempArgs } from "./fence-quest-temp.ts";
 import { namedHomeHolds, remakeNamedHomes } from "./fence-repository-homes.ts";
 import { tempCacheArgs, tempCodeCaches } from "./fence-temp-caches.ts";
@@ -550,8 +550,14 @@ export function fenceArgs(place: FencePlace, disk: Disk = DISK): string[] {
 		// First, so the fence's own mounts inside go over it, writable.
 		...frozen,
 		// A mount of its own, which the last argument of all makes
-		// read-only once the fence has laid what it lays inside.
-		...logins.flatMap((login) => ["--bind", login, login]),
+		// read-only once the fence has laid what it lays inside: the
+		// quest lock folder first, which a fenced writer still writes.
+		...logins.flatMap((login) => [
+			"--bind",
+			login,
+			login,
+			...keptQuestLockArgs(login, disk),
+		]),
 		...workerFolderArgs(place.workerSocket, exists),
 		...steerFolderArgs(place.steerInboxes, disk),
 	];

@@ -1,6 +1,7 @@
 /**
  * The quest lock folder, bound back writable into the fence's empty
- * runtime folder, so a fenced writer and one outside take one lock.
+ * runtime folder, or over a login's that the fence keeps unwritten, so
+ * a fenced writer and one outside take one lock.
  */
 
 import type { Disk } from "./fence-disk.ts";
@@ -22,4 +23,21 @@ export function questLockArgs(runtimeDir: string, disk: Disk): string[] {
 	return locks.ours
 		? ["--bind", locks.folder, locks.folder]
 		: ["--ro-bind", "/dev/null", locks.folder];
+}
+
+/**
+ * bubblewrap's arguments for the quest lock folder in `login`, a
+ * login's runtime folder the fence leaves filled and keeps unwritten:
+ * the folder bound once more, a mount of its own, which making the
+ * folder around it read-only doesn't reach. A writer finds the lock
+ * folder there whatever runtime folder its pi was told of
+ * (`../quest/io.ts`), so one fenced under a pi told of none, or of
+ * another, would otherwise write no quest and note none in the journal
+ * kept there. Nothing where it is anything but a folder of this user's
+ * alone: that is seen inside as it stands, and refused there as every
+ * writer outside refuses it.
+ */
+export function keptQuestLockArgs(login: string, disk: Disk): string[] {
+	const locks = disk.questLocks?.(login);
+	return locks?.ours ? ["--bind", locks.folder, locks.folder] : [];
 }
