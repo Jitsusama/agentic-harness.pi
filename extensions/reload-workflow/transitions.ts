@@ -151,7 +151,12 @@ function expand(path: string, cwd: string, home: string): string {
  * The tree a reload is to load, or undefined for the install.
  *
  * Left out, it is whatever runs now, so a tree being edited is loaded
- * again rather than dropped for the install. A null is left out too,
+ * again rather than dropped for the install. Where pi's settings name
+ * no install, as on a room, whose pi is started with `-e` on a store
+ * path, there is no install to drop it for and nothing to swap: pi
+ * loads again what it was started with, which asks for no tree. On
+ * 5 December eight room seats asked to reload so were each refused for
+ * settings that name no package. A null is left out too,
  * as is the `"null"` pi's schema coercion makes of one: seen live, a
  * model passing `onto: null` was refused for a checkout named null.
  */
@@ -163,7 +168,9 @@ export function treeToLoad(
 ): string | undefined {
 	const given = onto?.trim();
 	if (given === undefined || given === "" || given === "null") {
-		return isSwapped(running) ? running.root : undefined;
+		return running.install !== undefined && isSwapped(running)
+			? running.root
+			: undefined;
 	}
 	if (given === INSTALLED) return undefined;
 	const tree = canonical(expand(given, cwd, home));

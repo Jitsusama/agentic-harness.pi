@@ -17,7 +17,9 @@ loads the install and the install is `main`.
 - **The `reload` tool.** The agent asks for a reload with a reason
   and, optionally, what to load: a checkout of this package, or
   `installed`. Left out, the session reloads whatever it runs now, so
-  a tree being edited stays a tree.
+  a tree being edited stays a tree; where pi's settings name no
+  install, as on a room, whose pi is started with `-e` on a store
+  path, it loads again what it was started with.
   - A tree is loaded first in a pi of its own (see
     [Load Check](#load-check)), and a tree that does not load is
     refused with what failed, before anything is touched.
