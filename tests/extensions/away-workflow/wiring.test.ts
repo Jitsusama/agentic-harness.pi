@@ -21,6 +21,7 @@ import {
 	HELD_LOOK_MS,
 } from "../../../extensions/away-workflow/held-back.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
+import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
 import {
 	machineAwayPath,
 	publishMachineWord,
@@ -276,6 +277,8 @@ beforeEach(async () => {
 	move.waits = false;
 	move.movedOn = false;
 	forgetWants();
+	// What an earlier case's session kept is not this one's.
+	rmSync(keptWantsDir(), { recursive: true, force: true });
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
 });

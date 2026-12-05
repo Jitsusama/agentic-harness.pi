@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QUIET_MS } from "../../../extensions/away-workflow/carry-on.ts";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
+import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
 import { sessionEnv, withSession } from "../../../lib/core/session/index.ts";
 import {
 	type MachineWord,
@@ -20,7 +21,9 @@ import {
 	stoppingFromOutside,
 	takeStoppedFromOutside,
 } from "../../../lib/internal/away/state.ts";
+import { PERSON_TALKED } from "../../../lib/internal/priority/typed.ts";
 import {
+	forgetWants,
 	onWants,
 	type WantEvent,
 } from "../../../lib/internal/session/wants.ts";
@@ -46,6 +49,7 @@ beforeEach(() => {
 	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	installed = installTestHost();
 	rmSync(machineAwayPath(), { force: true });
+	rmSync(keptWantsDir(), { recursive: true, force: true });
 });
 afterEach(async () => {
 	vi.unstubAllEnvs();
@@ -58,6 +62,7 @@ afterEach(async () => {
 
 function activate(id: string) {
 	const pi = fakePi();
+	const keys: ((data: string) => unknown)[] = [];
 	const ctx = {
 		cwd: `/${id}`,
 		hasUI: false,
@@ -67,7 +72,13 @@ function activate(id: string) {
 			getBranch: () =>
 				pi.recorded.entries.map((entry) => ({ type: "custom", ...entry })),
 		},
-		ui: { notify: vi.fn() },
+		ui: {
+			notify: vi.fn(),
+			onTerminalInput: (handler: (data: string) => unknown) => {
+				keys.push(handler);
+				return () => keys.splice(keys.indexOf(handler), 1);
+			},
+		},
 	};
 	const wants: WantEvent[] = [];
 	cleanup.push(onWants(pi.events, (want) => wants.push(want)));
@@ -108,6 +119,12 @@ function activate(id: string) {
 		wants,
 		jobs,
 		fire,
+		/** A key pressed in its window, heard outside any conversation. */
+		key: () => {
+			for (const handler of [...keys]) handler("x");
+		},
+		/** Their words from the launcher, written now. */
+		talk: () => pi.events.emit(PERSON_TALKED, { at: new Date().toISOString() }),
 		async away(goal?: string) {
 			const tool = pi.recorded.tools.find((tool) => tool.name === "away");
 			if (!tool) throw new Error("away tool not registered");
@@ -306,5 +323,121 @@ describe("hosted away lifecycle", () => {
 		expect(withSession("b", planProgress)?.document).toBe("B plan");
 		withSession("b", () => hold({ guard: "g", title: "B hold" }));
 		expect(heardB).toHaveBeenCalledOnce();
+	});
+});
+
+describe("what a hosted reply needs its person for, when they aren't away", () => {
+	const said = (wants: readonly WantEvent[]) =>
+		wants.map((want) => [want.kind, want.said]);
+
+	it("lists a reply marked as needing them and one that ends Blocked:", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+
+		await a.runEnds("The plan is ready.\n\nNeeds you: say go to deploy.");
+		await a.runEnds("Blocked: the token has to be yours");
+
+		expect(said(a.wants)).toEqual([
+			["question", "say go to deploy."],
+			["blocked", "the token has to be yours"],
+		]);
+		expect(a.wants[0], "with the whole reply").toMatchObject({
+			asked: "The plan is ready.\n\nNeeds you: say go to deploy.",
+		});
+	});
+
+	it("takes both back at their words from the launcher", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		await a.runEnds("Deploy tonight?");
+		await a.runEnds("Blocked: the token has to be yours");
+
+		a.talk();
+
+		expect(said(a.wants).slice(2)).toEqual([
+			["question", null],
+			["blocked", null],
+		]);
+	});
+
+	it("lists a reply that answered their line while no window showed it, until they look", async () => {
+		installed.host.viewed = () => false;
+		const a = activate("a");
+		await a.fire("session_start");
+
+		await a.runEnds("The build is green.");
+		expect(a.wants, "no line of theirs, so nothing to answer").toEqual([]);
+
+		a.talk();
+		await a.runEnds("Looked.\n\nThe build is green and the branch is pushed.");
+		expect(said(a.wants)).toEqual([
+			[
+				"question",
+				"Answered you: The build is green and the branch is pushed.",
+			],
+		]);
+		await a.runEnds("And the checks pass.");
+		expect(a.wants, "one reply answers a line").toHaveLength(1);
+
+		a.key();
+		expect(said(a.wants).at(-1), "read in its window").toEqual([
+			"question",
+			null,
+		]);
+	});
+
+	it("lists nothing for an answer a window showed, or one that says nothing is left", async () => {
+		installed.host.viewed = (id) => id === "a";
+		const a = activate("a");
+		const b = activate("b");
+		await a.fire("session_start");
+		await b.fire("session_start");
+
+		a.talk();
+		await a.runEnds("The build is green.");
+		b.talk();
+		await b.runEnds("Done: the build is green.");
+
+		expect(a.wants, "viewed").toEqual([]);
+		expect(b.wants, "nothing left for them").toEqual([]);
+	});
+
+	it("leaves a real question standing when a key comes in its window", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		await a.runEnds("Deploy tonight?");
+
+		a.key();
+
+		expect(said(a.wants)).toEqual([["question", "Deploy tonight?"]]);
+	});
+
+	it("says again, in the process a wake starts, what it asked before it parked", async () => {
+		const a = activate("a");
+		await a.fire("session_start");
+		await a.runEnds("Or should I save each as a draft for you to send?");
+		expect(
+			a.pi.recorded.entries,
+			"nothing of it in the log, which a host shows as plain pi would",
+		).toEqual([]);
+		await a.fire("session_shutdown");
+		// A fresh process holds none of the session's wants.
+		withSession("a", () => forgetWants());
+
+		const woken = activate("a");
+		await woken.fire("session_start");
+
+		expect(woken.wants).toEqual([
+			expect.objectContaining({
+				kind: "question",
+				said: "Or should I save each as a draft for you to send?",
+				since: (a.wants[0] as { since: string }).since,
+			}),
+		]);
+		woken.talk();
+		expect(said(woken.wants).at(-1), "answered since").toEqual([
+			"question",
+			null,
+		]);
 	});
 });

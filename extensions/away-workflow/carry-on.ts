@@ -28,6 +28,7 @@ import {
 	type OwnWants,
 	sessionWants,
 } from "../../lib/internal/session/wants.ts";
+import { askIn } from "./asking.ts";
 import { MAX_NUDGES, type RunSummary } from "./keep-going.ts";
 import { withdrawNotices } from "./notices.ts";
 
@@ -62,14 +63,14 @@ export function lastLine(text: string): string | undefined {
 }
 
 /**
- * Whether a reply ends by asking the person something: its last line
- * ends in a question mark and isn't a `Done:` or `Waiting:` line, which
- * say nothing is left for the person. On 2 December a room session's
+ * Whether a reply ends by asking the person something (asking.ts): not
+ * one ending on a `Done:` or `Waiting:` line, which say nothing is
+ * left for the person. On 2 December a room session's
  * "Waiting: Thu 09:00 ... or wait behind A, B and C?" sat on Joel's Needs
  * You as a question to him, from a session he had no window on.
  */
 export function endsAsking(text: string): boolean {
-	return !saysNothingLeft(text) && (lastLine(text)?.endsWith("?") ?? false);
+	return askIn(text) !== undefined;
 }
 
 /**
@@ -150,7 +151,7 @@ export function askedNotice(
 ): Notice | undefined {
 	if (memory.askedSaid) return undefined;
 	memory.askedSaid = true;
-	const question = lastLine(lastText);
+	const question = askIn(lastText) ?? lastLine(lastText);
 	return {
 		title: `${where} asked you something`,
 		body: `${(question ?? "").slice(0, 240)} It carries on with the rest meanwhile.`,

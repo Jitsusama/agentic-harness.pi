@@ -43,15 +43,16 @@
  * (`carry-on.ts`): when a run ends with a plan in build still open and
  * nobody answers for a quiet stretch, the session takes the next item,
  * and a question it asked reaches the desktop. `PI_CARRY_ON=off` turns
- * that off.
+ * that off. What a reply needs them for is listed whether they are
+ * away or not (`here.ts`).
  *
  * Whether or not the person is away, a run that ends only naming a
  * background job still running, such as "waiting on j27", is sent back
  * once to say where things stand (`job-wait.ts`). It speaks for that
  * run alone; keep-going and carrying on judge the run that answers.
  *
- * Its events, the `/away` command and the `away` tool are one closure
- * sharing the session's context, its run so far and the nudge it holds
+ * Long because its events, the `/away` command and the `away` tool are
+ * one closure sharing the session's context, its run so far and the nudge it holds
  * back; the work each does lives in the modules beside it.
  */
 
@@ -88,6 +89,7 @@ import {
 	typedSince,
 } from "../../lib/internal/away/state.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
+import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import {
 	blockedLine,
 	endingOf,
@@ -104,6 +106,7 @@ import {
 	wantsShown,
 } from "../../lib/internal/session/wants.ts";
 import { findJobHost, type Job } from "../../lib/jobs/index.ts";
+import { meansPresence } from "../../lib/ui/terminal-reports.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
 import {
@@ -125,6 +128,7 @@ import {
 	movedOn,
 	moveWaits,
 } from "./held-back.ts";
+import { hereWants } from "./here.ts";
 import { afterJobWait, freshJobWait } from "./job-wait.ts";
 import {
 	afterRun,
@@ -134,6 +138,7 @@ import {
 	settledAborted,
 	summarize,
 } from "./keep-going.ts";
+import { keptWants, readKept, writeKept } from "./kept-wants.ts";
 import { restoreAway, STATUS_KEY, saveAway, statusText } from "./lifecycle.ts";
 import { machineVoice } from "./machine-word.ts";
 import {
@@ -202,8 +207,16 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// What this session waits on the person for, said on the bus for the
 	// mesh to show in its presence: calls held, a run ended blocked, a run
 	// ended asking. The same ones across a reload, which comes just when
-	// a session rests on one of these.
-	const wanting = ownWants("away-workflow");
+	// a session rests on one of these, and its question and `Blocked:`
+	// kept on disk for the start after a park (kept-wants.ts).
+	const wanting = keptWants(ownWants("away-workflow"), {
+		load: () => (latest ? readKept(latest.sessionManager.getSessionId()) : []),
+		save: (wants) => {
+			if (latest) writeKept(latest.sessionManager.getSessionId(), wants);
+		},
+	});
+	const here = hereWants(wanting);
+	let unlistenKeys: (() => void) | undefined;
 	let quiet: ReturnType<typeof setTimeout> | undefined;
 	let pendingCarry: Job | undefined;
 	const jobWait = freshJobWait();
@@ -585,8 +598,15 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			// Only a session opened on the log takes it up, as a move's jobs
 			// are (job-workflow); a reload's copy keeps the session's own look.
 			if (OPENINGS.has(event.reason)) sendOnHeldBack(ctx);
+			// After the absence is agreed, whose end takes a `Blocked:` back.
+			here.restore();
+			unlistenKeys?.();
 			stopWatching();
 			const session = sessionKeyOf(ctx);
+			unlistenKeys = ctx.ui.onTerminalInput?.((data) => {
+				if (meansPresence(data)) here.present();
+				return undefined;
+			});
 			stopWatching = watchMachineWord((word) =>
 				withSession(session, () => {
 					if (!latest) return;
@@ -609,6 +629,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			await withdrawNotices(EVERY_NOTICE, {}, SHUTDOWN_WITHDRAW_MS);
 		}
 		sessionWants().unbind(pi.events);
+		unlistenKeys?.();
+		unlistenKeys = undefined;
 		stopWaiting();
 		stopHeldLook();
 		stopWatching();
@@ -629,12 +651,16 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// which is why `/away` handles its own ending.
 	pi.on("input", async (event, ctx) => {
 		latest = ctx;
+		// Words handed to its host as the launcher opens it are theirs,
+		// though they end no absence: a room's brief comes the same way.
+		if (event.source === "rpc" && isPersonsOwnText(event.text)) {
+			here.wrote(Date.now());
+		}
 		if (event.source !== "interactive") return;
 		// The person answered: nothing carries on in their place, and
 		// nothing waits on them any more.
 		stopWaiting();
-		wanting.settle("question");
-		wanting.settle("blocked");
+		here.wrote(Date.now());
 		void withdrawNotices(EVERY_NOTICE);
 		pendingCarry?.withdraw();
 		pendingCarry = undefined;
@@ -658,10 +684,16 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 	// was refused as untyped, though his leaving said the same way took.
 	// Like a typed line in the void, they end no absence by themselves.
 	// They count from when they were written, not taken: a session parked
-	// or restarting takes words written before the person left.
+	// or restarting takes words written before the person left. They
+	// answer what the session asked, as a typed line does.
 	const unlistenTalk = pi.events.on(PERSON_TALKED, (said) => {
 		const at = talkedAt(said);
-		if (latest && at) withSession(sessionKeyOf(latest), () => sawTyping(at));
+		if (!(latest && at)) return;
+		withSession(sessionKeyOf(latest), () => {
+			sawTyping(at);
+			here.wrote(at.getTime());
+			void withdrawNotices(["asked", "blocked"]);
+		});
 	});
 
 	// A run can end more than once before it settles (a retry, a queued
@@ -690,12 +722,8 @@ export default function awayWorkflow(pi: ExtensionAPI) {
 			if (settledAborted(event)) return;
 			const finished = answerJobWait(ctx, ran);
 			if (!finished) return;
-			const asked = lastLine(finished.lastText);
 			takeBackOnNothingLeft(finished.lastText, wanting, carrying);
-			if ((ctx.hasUI || hosted()) && asked && endsAsking(asked)) {
-				// Its line is the last of the reply; the launcher shows the whole.
-				wanting.say("question", asked, undefined, finished.lastText);
-			}
+			if (ctx.hasUI || hosted()) here.settled(ctx, finished.lastText);
 			waitForAnswer(ctx, finished);
 			return;
 		}

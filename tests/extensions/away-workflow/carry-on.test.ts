@@ -115,14 +115,14 @@ describe("what the session is told", () => {
 });
 
 describe("a question left unanswered", () => {
-	it("is read from the reply's last line", () => {
+	it("is read from the reply's last paragraph", () => {
 		expect(
 			endsAsking("Built it.\n\nShall I merge it?\n"),
 			"a last line ending in a question mark",
 		).toBe(true);
 		expect(
 			endsAsking("Is it? Yes.\nMerged."),
-			"a question mark on an earlier line",
+			"a question answered on its own line, further up",
 		).toBe(false);
 		expect(endsAsking(""), "an empty reply").toBe(false);
 	});
@@ -137,8 +137,8 @@ describe("a question left unanswered", () => {
 		);
 		expect(
 			endsAsking("Blocked: may I push to your branch?"),
-			"a Blocked: line still asks",
-		).toBe(true);
+			"a Blocked: line, which says its own want",
+		).toBe(false);
 	});
 
 	it("reaches the person once a stretch", () => {

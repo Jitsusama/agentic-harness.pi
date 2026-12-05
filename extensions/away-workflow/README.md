@@ -127,6 +127,36 @@ you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no
 window on would otherwise hold it for good.
 
+What counts as asking you, away or not (`here.ts`):
+
+- **A last line marked `Needs you:`,** which the model is taught to
+  end on when a reply needs your go, choice or answer. It is read for
+  certain, whatever the reply's prose (`asking.ts`).
+- **A question mark** ending a line of the reply's last paragraph, or
+  a sentence of its last line. Before, only the last line's end was
+  read: on 4 December five of six replies that put a deploy's go to
+  you ended "say so, and I'll start it" or on a list's last item, and
+  you found out by asking where things were.
+- **A run that ends `Blocked:`,** which was listed only while you
+  were away, though the machine's word of an absence stood wrong for
+  23 hours that week.
+- **A reply to a line you wrote, in a conversation no window shows**
+  (`answered.ts`). Nothing in it is read: you wrote, it answered
+  within the hour, and you were not looking, so it is listed as
+  "Answered you: ..." with the reply whole. A key or a click in its
+  window takes it back, since reading it is all it asked. A plain pi
+  and a conversation a window views are left alone.
+
+Your words from the launcher take these back as a typed line does.
+The question and the `Blocked:` are written to a file of the
+session's own as they are said and as they end (`kept-wants.ts`,
+`wants/<session>.json` beside the machine's word), and a session
+starting says again what stands there, dated from when it first did:
+a background conversation parks five minutes idle, and the process
+that woke it knew of none. A file, not the session's log, since a
+host shows its extensions the log plain pi would. One nothing wrote
+to in thirty days is removed.
+
 ## When You Just Stop Answering
 
 You don't have to say you are leaving for work to carry on. When a
