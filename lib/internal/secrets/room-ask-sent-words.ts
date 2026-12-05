@@ -144,14 +144,18 @@ export function joined(data: readonly Given[]): string {
 
 /**
  * `data` as curl joins it where each piece read from a file holds
- * nothing: an empty file's `--json` piece adds nothing between the
- * two beside it, so a name is written over them all the same
- * (`--json @/dev/null`; the sixth round on #2820). What a file does
+ * nothing: an empty file's piece adds nothing, `--data-urlencode`'s
+ * with its name among it, so the pieces beside it meet and a name
+ * is written over them all the same (`--json @/dev/null` between
+ * two, `--data-urlencode p@/dev/null` before them; the sixth and
+ * seventh rounds on #2820, measured on curl 8.23). What a file does
  * hold is not read.
  */
 export function joinedBare(data: readonly Given[]): string {
 	return joined(
-		data.map((given) => (fromAFile(given) ? { ...given, value: "" } : given)),
+		data.map((given) =>
+			fromAFile(given) || encodesAFile(given) ? { ...given, value: "" } : given,
+		),
 	);
 }
 

@@ -37,6 +37,7 @@ const BUCKETS = "https://storage.googleapis.com/storage/v1/b";
 const OPENS_AS_AN_ESCAPE = {
 	projects: [{ id: "test-prod" }, { id: "note-prod" }, { id: "ua11ce-prod" }],
 };
+const HALVES = ["--json", "prod-", "--json", "project"];
 const SPLIT = ["-d", "projectId=prod-", "--json", "project"];
 const SPLIT_NUMBER = ["-d", "projectId=123456", "--json", "789012"];
 const SPLIT_PAST = ["-d", "parent=projects%2Fprod-", "--json", "project"];
@@ -173,6 +174,10 @@ describe("what a fetching program sends to a production project", () => {
 				"--ignore-netrc",
 			],
 		],
+		[["curl", "--data-urlencode", "@/dev/null", ...HALVES, LOGS]],
+		[["curl", "--data-urlencode", "p@/dev/null", ...HALVES, LOGS]],
+		[["curl", "--json", "x", "--data-urlencode", "@./empty", ...HALVES, LOGS]],
+		[["curl", "-d", "", ...HALVES, LOGS]],
 		[["curl", "-dprod-project", LOGS]],
 		[["curl", "-sdprod-project", LOGS]],
 		[["curl", "-X", "PUT", "-dprod-project", LOGS]],
