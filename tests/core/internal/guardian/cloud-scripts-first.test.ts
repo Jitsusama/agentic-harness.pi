@@ -128,6 +128,12 @@ const FILES: Record<string, string> = {
 	"again2.sh": `echo $'a\\'b'; ./wide2.sh; cd d; ../wide2.sh #'\ntrap '${EVALS}true' EXIT\n`,
 	"wide2.sh": `./under.sh\necho $'x'\n${padding(3_000)}`,
 	"d/under.sh": `${DELETE}\n`,
+	// The twenty-ninth round: a text both readings follow twice, which
+	// the sum can't pay for a second time, beside one only main's
+	// reading as bash runs.
+	"apart.sh": `echo $'a\\'b'; ./led.sh #'\n./long3.sh; cd d; ../long3.sh\ntrap '${EVALS}true' EXIT\n`,
+	"long3.sh": `echo $'x'\n${padding(5_000)}`,
+	"led.sh": "./del.sh\n",
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -485,5 +491,14 @@ describe("what main's reading as bash found, where the other readings spent thei
 			"script by path naming kubectl in d/under.sh (a program's script, whose calls can't be read)",
 		]);
 		expect(found?.unread).toContain("d/under.sh");
+	});
+
+	it("charges nothing for a reading as bash of a text whose own reading the sum can't pay for again", () => {
+		// `long3.sh` costs each sum some 5,000 the first time. The second
+		// time main's own reading stopped, so its reading as bash was
+		// never made: that sum still read `led.sh`, and what it runs.
+		const found = judged("bash apart.sh", 9_000);
+
+		expect(found?.grave).toContain(DELETE);
 	});
 });
