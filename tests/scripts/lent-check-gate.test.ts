@@ -1,7 +1,6 @@
 /**
- * lent-check-gate.sh as merge-gate.sh hands it a commit, and lent-check.sh
- * as a session runs it: bash running each script as it stands, in a clone
- * of a bare origin. Each case commits a change on a branch and has a
+ * lent-check-gate.sh as merge-gate.sh hands it a commit: bash running the
+ * script as it stands, in a clone of a bare origin. Each case commits a change on a branch and has a
  * stand-in nix-offload say what its keeper kept as passed at that commit,
  * the way `nix-offload passed ran` does, or say it runs no keeper. The
  * bash the words name comes from a profile of the test's own.
@@ -28,7 +27,6 @@ import {
 import { git } from "../support/git-fixture.ts";
 // Imported only to be named, so `--changed` runs this file when a script
 // it runs changes alone; it runs them from their paths below.
-import "../../scripts/lent-check.sh";
 import "../../scripts/lent-check-gate.sh";
 import "../../scripts/lent-check-run.sh";
 import "../../scripts/lent-check-words.sh";
@@ -37,11 +35,8 @@ const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "..", "..");
 const SCRIPTS = join(ROOT, "scripts");
 const GATE = join(SCRIPTS, "lent-check-gate.sh");
-const RUNNER = join(SCRIPTS, "lent-check.sh");
 /** What nix-offload exits with where the machine runs no keeper. */
 const NO_KEEPER = 69;
-/** What lent-check.sh exits with when nothing ran. */
-const NOTHING_RAN = 75;
 
 const made: string[] = [];
 afterEach(() => {
@@ -199,7 +194,9 @@ describe("lent-check-gate.sh", () => {
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain(`nothing checked it at ${sha}`);
 		expect(answered.said).toContain("changes 2 path(s), such as docs/notes.md");
-		expect(answered.said).toContain(`bash ${RUNNER}`);
+		expect(answered.said).toContain(
+			`has a cloud room judge it: bash ${join(SCRIPTS, "merge-gate.sh")} ${sha}`,
+		);
 		expect(answered.said).not.toContain("host-gate:");
 	});
 
@@ -273,37 +270,5 @@ describe("lent-check-gate.sh", () => {
 		expect(answered.said, "names who mends an outage").toContain(
 			"holds every harness merge until 80ECO2 mends it",
 		);
-	});
-});
-
-describe("lent-check.sh", () => {
-	it("prints the call the gate takes inside the fence, against the change's base", async () => {
-		const on = await harness();
-		const base = await main(on);
-		const sha = await change(on, "lib/tidy.ts");
-		await git(on.checkout, "push", "-q", "origin", "HEAD:main");
-		await git(on.checkout, "reset", "-q", "--hard", base);
-		await git(on.checkout, "commit", "-q", "--allow-empty", "-m", "beside");
-		const beside = await git(on.checkout, "rev-parse", "HEAD");
-
-		const answered = await answer(on, RUNNER, []);
-
-		expect(answered.code, answered.said).toBe(NOTHING_RAN);
-		expect(answered.out.trim()).toBe(
-			`cd ${realpathSync(on.checkout)} && nix-offload there --never-ask --run --copy ${on.bash} --longest 3600 -- ${checked(on, base).join(" ")}`,
-		);
-		expect(answered.out).not.toContain(sha);
-		expect(answered.out).not.toContain(beside);
-	});
-
-	it("refuses a checkout with changes not committed", async () => {
-		const on = await harness();
-		await change(on, "lib/tidy.ts");
-		writeFileSync(join(on.checkout, "lib/tidy.ts"), "changed\n");
-
-		const answered = await answer(on, RUNNER, []);
-
-		expect(answered.code).toBe(2);
-		expect(answered.said).toContain("commit them first");
 	});
 });

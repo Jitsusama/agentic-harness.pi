@@ -12,11 +12,18 @@
 # merged with them unrun at its head: #2310 on 27 November named tsc,
 # knip and tests/package at an earlier head (CGFUHT, 3 December).
 #
-# A change merges only once scripts/lent-check.sh has run
-# scripts/lent-check-run.sh at that very commit, against the commit the
-# change was cut from, and it passed. The gate only reads what
-# nix-offload's keeper kept of that run (`nix-offload passed ran SHA`), as
-# host-gate.sh does, since review_offer gives a gate five minutes. Only
+# merge-gate.sh reaches this gate only on a cloud room, since on any
+# other machine it has a room judge the commit (gate-there.sh), and a
+# room runs the check itself, below. What follows of a keeper is how
+# this script still answers run alone on a machine that has one, from
+# when a lent builder ran the check: nothing makes such a run now, so
+# there it refuses, saying to ask through merge-gate.sh.
+#
+# A change merged only once scripts/lent-check-run.sh had run at that
+# very commit on a lent builder, against the commit the change was cut
+# from, and passed. The gate only reads what nix-offload's keeper kept
+# of that run (`nix-offload passed ran SHA`), as host-gate.sh does,
+# since review_offer gives a gate five minutes. Only
 # the keeper writes that record, so a fenced session can't forge one, and
 # only a kept run whose words are exactly the ones lent-check-words.sh
 # makes here counts: the base among them, so a run against an older base,
@@ -49,8 +56,9 @@ fi
 
 sha=${1:?Name the commit to merge: lent-check-gate.sh SHA}
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# The runner beside this gate, the install's when the install runs it.
-runner="$here/lent-check.sh"
+# The gate beside this one, which has a cloud room judge a commit where
+# this machine is none.
+whole="$here/merge-gate.sh"
 # What nix-offload says when this machine runs no keeper.
 NO_KEEPER=69
 
@@ -84,7 +92,7 @@ lent_check_words "$base"
 wanted=$(lent_check_ran)
 
 why=""
-clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
+clear="No lent builder runs that check any more. Ask from a harness checkout through the whole gate, which has a cloud room judge it: bash $whole $sha"
 # Who mends nix-offload's keeper and lenders when they are out.
 mends="An outage of nix-offload's keeper or its lenders holds every harness merge until 80ECO2 mends it"
 set +e

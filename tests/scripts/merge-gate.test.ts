@@ -388,6 +388,14 @@ function everyCheckKept(): { keeper: string; profile: string } {
 	const keeper = folder(made, "keeper");
 	copyFileSync(KEEPS_EVERY_CHECK, join(keeper, "nix-offload"));
 	chmodSync(join(keeper, "nix-offload"), 0o755);
+	// A cloud room, where the gate judges a commit itself, whatever
+	// machine runs this: on any other it has a room judge it
+	// (gate-there.test.ts).
+	writeFileSync(
+		join(keeper, "hostname"),
+		"#!/bin/sh\necho v2s-gcp-provider-pur3w9-1796380160\n",
+	);
+	chmodSync(join(keeper, "hostname"), 0o755);
 	const shell = join(folder(made, "store"), "0000-bash", "bin");
 	mkdirSync(shell, { recursive: true });
 	writeFileSync(join(shell, "bash"), "");

@@ -407,7 +407,11 @@ describe("scriptsAsText", () => {
 			["lent-check-gate.sh", "gate-here.sh"],
 			["host-gate.sh", "gate-here.sh"],
 			["lent-check-gate.sh", "lent-check-words.sh"],
-			["lent-check.sh", "lent-check-words.sh"],
+			["lent-check.sh", "merge-gate.sh"],
+			["merge-gate.sh", "gate-room.sh"],
+			["merge-gate.sh", "gate-there.sh"],
+			["gate-there.sh", "gate-there-run.sh"],
+			["gate-here.sh", "gate-room.sh"],
 			["lent-check-words.sh", "lent-check-run.sh"],
 		] as const) {
 			expect(

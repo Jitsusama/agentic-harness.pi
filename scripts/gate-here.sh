@@ -26,23 +26,18 @@
 # apart. A check run here is as strong as the room's own bar, which is
 # the room's to keep, not this gate's: once rooms are fenced as optimus
 # is, the run needs a fence of its own and a scratch no session writes
-# (council 000006 on #2811, F17 and F18). Any other machine with no
-# keeper is refused as before, a Mac among them, since a check is
-# minutes of every core, which a person's own machine doesn't give.
+# (council 000006 on #2811, F17 and F18). Any other machine runs no
+# check: merge-gate.sh has a room judge the commit for it
+# (gate-there.sh), since a check is minutes of every core, which a
+# person's own machine doesn't give. Either gate run alone on such a
+# machine still refuses, as before.
 
-# How the gcp-provider names each cloud room it seats, as spawn-held.ts's
-# ROOM_MACHINE_PREFIX has it.
-GATE_ROOM_PREFIX=v2s-gcp-provider-
+# Which machine is a room, as gate-there.sh reads it too.
+# shellcheck source=gate-room.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gate-room.sh"
 
 # Where a run here keeps what it said, a file for each commit and check.
 gate_said=$gate_home/here
-
-# Whether this machine is a cloud room, by the name it goes by.
-gate_on_room() {
-  local name
-  name=$(hostname 2> /dev/null) || return 1
-  [[ $name == "$GATE_ROOM_PREFIX"* ]]
-}
 
 # Fills the array `gate_tools` with the words a run here goes after, so
 # it finds node, pnpm and gcc: none where the room has all three, as a
