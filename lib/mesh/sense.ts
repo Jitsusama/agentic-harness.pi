@@ -17,7 +17,8 @@
  * person. Lowering it is taking the entry out, and it ends with the
  * session.
  *
- * The grammar is mycelium's (its `src/sense.rs`, J181AW, 4 December),
+ * The grammar is mycelium's (its `src/sense.rs` at b1224fc5, J181AW,
+ * 4 December),
  * checked here too so a cell is told at once what is wrong with a line
  * rather than reading a refusal later. Which fields a source has is the
  * node's to judge alone, since sources and fields are added there.
@@ -39,11 +40,16 @@ const ID_BYTES = 64;
 const MOST = 8;
 
 const SOURCE = /^[a-z]{1,16}$/;
-const PART = /^[A-Za-z0-9._-]{1,100}$/;
+const PART = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
 const ONLY_DOTS = /^\.+$/;
 const KEY = /^[a-z]{1,16}$/;
-const VALUE = /^[A-Za-z0-9._\-:/()]{1,100}$/;
-const VISIBLE = /^[\x21-\x7e]+$/;
+const VALUE = /^[A-Za-z0-9._:/()][A-Za-z0-9._\-:/()]{0,99}$/;
+
+/** The term whose values name fields rather than what a field holds. */
+const ON = "on";
+
+/** What follows `sense@` in an id: letters, digits and `._:+-`. */
+const ID_STAMP = /^[A-Za-z0-9._:+-]+$/;
 
 /** Whether `key` may name a term, or a field a receptor reads. */
 export function isSenseKey(key: string): boolean {
@@ -59,9 +65,8 @@ export function isSenseValue(value: string): boolean {
 export function isSenseId(id: string): boolean {
 	return (
 		id.startsWith(`${SENSE_KIND}@`) &&
-		id.length > SENSE_KIND.length + 1 &&
 		id.length <= ID_BYTES &&
-		VISIBLE.test(id)
+		ID_STAMP.test(id.slice(SENSE_KIND.length + 1))
 	);
 }
 
@@ -92,7 +97,7 @@ export function unitRefusal(unit: string): string | undefined {
 	}
 	const bad = parts.find((part) => !PART.test(part) || ONLY_DOTS.test(part));
 	if (bad !== undefined) {
-		return `each part of its unit is 1 to 100 letters, digits, dots, underscores and dashes, and not dots alone, and "${bad}" is not`;
+		return `each part of its unit is 1 to 100 letters, digits, dots, underscores and dashes, opening with no dash and not dots alone, and "${bad}" is not`;
 	}
 	return undefined;
 }
@@ -115,7 +120,12 @@ function termRefusal(term: string, named: Set<string>): string | undefined {
 	}
 	const bad = values.find((value) => !VALUE.test(value));
 	if (bad !== undefined) {
-		return `a value is 1 to 100 letters, digits and ._-:/(), and ${key}'s "${bad}" is not`;
+		return `a value is 1 to 100 letters, digits and ._-:/(), opening with no dash, and ${key}'s "${bad}" is not`;
+	}
+	const field =
+		key === ON ? values.find((value) => !KEY.test(value)) : undefined;
+	if (field !== undefined) {
+		return `on names fields, each 1 to 16 lowercase letters, and "${field}" is not one`;
 	}
 	return undefined;
 }
@@ -187,14 +197,21 @@ export function senseFrom(value: unknown): Sense | undefined {
 	return { id, kind: SENSE_KIND, since, said: spaced(said) };
 }
 
-/** The senses a presence's `wanting` list holds, any other entry passed over. */
+/**
+ * The senses a presence's `wanting` list holds, any other entry passed
+ * over, and no more than a cell may hold: the node reads only the first
+ * 32 entries of the kind whatever becomes of each, so a list is never
+ * left with one it would refuse ahead of one it would take.
+ */
 export function sensesIn(wanting: unknown): Sense[] {
 	if (!Array.isArray(wanting)) return [];
 	const seen = new Set<string>();
-	return wanting.flatMap((one) => {
-		const sense = senseFrom(one);
-		if (!sense || seen.has(sense.id)) return [];
-		seen.add(sense.id);
-		return [sense];
-	});
+	return wanting
+		.flatMap((one) => {
+			const sense = senseFrom(one);
+			if (!sense || seen.has(sense.id)) return [];
+			seen.add(sense.id);
+			return [sense];
+		})
+		.slice(0, SENSES_MOST);
 }

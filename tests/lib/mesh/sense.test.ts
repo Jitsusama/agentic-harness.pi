@@ -43,6 +43,18 @@ describe("what a sense may say", () => {
 		);
 	});
 
+	// Tightened after mycelium's own review (b1224fc5): a dash can't open
+	// a part or a value, where a program reading one would take an option.
+	it("refuses a part or a value that opens with a dash, and an `on` that names no field", () => {
+		expect(senseRefusal("changes/h/-o/n")).toMatch(/no dash/);
+		expect(senseRefusal(`${ONE_CHANGE} state=-open`)).toMatch(/no dash/);
+		expect(senseRefusal(`${ONE_CHANGE} on=Checks`)).toMatch(/on names fields/);
+		expect(senseRefusal(`${ONE_CHANGE} on=checks/all`)).toMatch(
+			/on names fields/,
+		);
+		expect(senseRefusal("changes/h/o-1/n_2.x")).toBeUndefined();
+	});
+
 	it("refuses a value outside its letters, and a line past its bytes", () => {
 		expect(senseRefusal(`${ONE_CHANGE} state=open;rm`)).toMatch(/value/);
 		expect(senseRefusal(`${ONE_CHANGE} state=`)).toMatch(/value/);
@@ -96,6 +108,8 @@ describe("a sense as its presence says it", () => {
 			sense,
 			{ ...(sense as object), said: "not a unit" },
 			{ ...(sense as object), id: "sense@two\u0007" },
+			{ ...(sense as object), id: "sense@two(2)" },
+			{ ...(sense as object), id: "sense@" },
 			null,
 		]);
 
