@@ -15,6 +15,7 @@ import { keepHolding } from "../../../lib/mesh/kept-holding.ts";
 import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
 import { localDay, noUsage, withCall } from "../../../lib/mesh/usage.ts";
+import { LEASES_KEPT } from "../../../lib/mesh/worker-leases.ts";
 import { NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
 import {
@@ -245,6 +246,16 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 			// Any other end stops the session's jobs, and its heavy work with them.
 			m.own?.releaseAll(new Set([...RUN_KINDS, "heavy" as const]));
 			m.unowned.length = 0;
+		}
+		// The node takes a session's lease file away as its connection
+		// closes, so what it still holds is left in its log for its next
+		// start (lib/mesh/worker-leases.ts).
+		if (m.workerLink && m.own) {
+			try {
+				m.pi.appendEntry(LEASES_KEPT, { leases: m.own.leases });
+			} catch {
+				// A runtime with no log to write to starts again holding nothing.
+			}
 		}
 		m.takenUnowned.length = 0;
 		f.heavyCalls.clear();
