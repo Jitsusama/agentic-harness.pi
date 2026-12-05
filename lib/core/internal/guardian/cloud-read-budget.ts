@@ -99,6 +99,47 @@ export function readAsBash<Found>(
 	return found;
 }
 
+/**
+ * The sum readings as bash under `budget` are paid from, which pays
+ * for every reading of a file only such a reading led to.
+ */
+export function paidAsBash(budget: ReadBudget): ReadBudget {
+	return sumAsBash(budget) ?? budget;
+}
+
+/**
+ * What `reads` makes of a text, kept, and paid for from `sum`, and
+ * from the sum its readings as bash have ({@link paidAsBash}), each
+ * time it is asked for as it was the first: main read a file again,
+ * and paid again, for each path it came to it by, so what is followed
+ * for nothing is no more than main paid to follow.
+ */
+export function paidEach<Read>(
+	sum: ReadBudget,
+	reads: (text: string) => Read,
+): (text: string) => Read {
+	const known = new Map<string, { read: Read; cost: number; asBash: number }>();
+	const bash = paidAsBash(sum);
+	return (text) => {
+		const held = known.get(text);
+		if (held !== undefined) {
+			// A reading as bash is left out past its sum, never stopped.
+			bash.left -= held.asBash;
+			spend(sum, held.cost);
+			return held.read;
+		}
+		const before = sum.left;
+		const asBash = bash.left;
+		const read = reads(text);
+		known.set(text, {
+			read,
+			cost: before - sum.left,
+			asBash: asBash - bash.left,
+		});
+		return read;
+	};
+}
+
 /** How many readings as bash under `budget` ran out and were left out. */
 export function cutShort(budget: ReadBudget | undefined): number {
 	const sum = sumAsBash(budget);

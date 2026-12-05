@@ -108,6 +108,8 @@ const FILES: Record<string, string> = {
 		Array.from({ length: 16 }, (_, at) => [`b/n${at}.sh`, "echo hello\n"]),
 	),
 	"del.sh": `${DELETE}\n`,
+	// A wrapper that hands every word it is run with to its program.
+	"all.sh": 'kubectl --context acme-prod "$@"\n',
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -210,6 +212,18 @@ describe("what a file was found to do as it stands", () => {
 			"script by bash naming kubectl in del.sh (a program's script, whose calls can't be read)",
 		]);
 		expect(found?.unread).toEqual(["del.sh"]);
+	});
+
+	it("reads such a file with the words the command runs it with", () => {
+		// Four hundred characters place no folder of three hundred, and
+		// read the file: its call with every word is asked about.
+		const found = judged(
+			`cd ${"d".repeat(300)} && bash all.sh delete ns x`,
+			400,
+		);
+
+		expect(found?.grave).toContain(DELETE);
+		expect(found?.unread).toEqual(["all.sh"]);
 	});
 });
 

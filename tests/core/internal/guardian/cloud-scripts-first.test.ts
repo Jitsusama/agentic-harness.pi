@@ -30,6 +30,13 @@ const padding = (length: number) => `#${"-".repeat(length)}\n`;
 /** A variable that holds a long call, used two hundred times for a read. */
 const HELD = `K="kubectl --context acme-prod -n ${"n".repeat(180)}"\n${"$K get pods\n".repeat(200)}`;
 
+/** Words that cost a reading that runs them far more than their length. */
+const EVALS = "eval ".repeat(40);
+
+/** What a file judged by its words, as a program's is, is asked about as. */
+const byWords = (path: string) =>
+	`script by bash naming kubectl in ${path} (a program's script, whose calls can't be read)`;
+
 const VERBS = ["build", "push", "migrate", "roll", "tidy"];
 
 /** A script of many verbs whose `up` runs `count` of its own with its words. */
@@ -92,6 +99,27 @@ const FILES: Record<string, string> = {
 	"twin-b.sh": `echo hi\n${padding(4_500)}`,
 	"look.py":
 		"import subprocess\nsubprocess.run(['kubectl', '--context', 'acme-prod', 'get', 'pods'])\n",
+	"pad.sh": padding(300),
+	"harmless.sh": "kubectl --context acme-prod get pods\n",
+	// The twenty-third round: what only main's reading as bash finds,
+	// beside words that cost the other readings their sum.
+	"burnt.sh": `echo $'a\\'b'; ./del.sh #'\ntrap '${EVALS}true' EXIT\n`,
+	"burner.sh": `trap '${EVALS}true' EXIT\n`,
+	"asbash.sh": "echo $'a\\'b'; ./del.sh #'\n",
+	"hexed.sh": `kubectl --context acme-prod $'\\x64elete' ns x\n${padding(7_000)}`,
+	"evals.sh": `echo $'a\\'b'; ${"eval ".repeat(6)}${DELETE} #'\ntrap '${EVALS}true' EXIT\n`,
+	// A file only main's reading as bash runs, and what that runs.
+	"quoted-run.sh": "echo $'a\\'b'; ./runs-kc.sh #'\n",
+	"runs-kc.sh": "bash ./kc.sh get pods\n",
+	"outer.sh": "bash ./quoted-run.sh\n",
+	// One beside fifteen that only a `trap`'s words run.
+	"traps.sh": `trap '${Array.from({ length: 15 }, (_, at) => `./n${at + 1}.sh`).join("; ")}' EXIT\necho $'a\\'b'; ./del.sh #'\n`,
+	...Object.fromEntries(
+		Array.from({ length: 15 }, (_, at) => [
+			`n${at + 1}.sh`,
+			"kubectl --context acme-prod get pods\n",
+		]),
+	),
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -261,7 +289,6 @@ describe("a file's first judging, where the other readings spent their sum", () 
 	// from one sum. Each of these it records, and the round before
 	// answered nothing, or named a file where main named the call.
 	it.each([
-		["a file only its trap runs is long", "bash trapped.sh", 16_000],
 		["a quote tears it, so it is read twice", "bash torn.sh", 16_000],
 		["a variable in it stands for many words", "bash held.sh", 6_000],
 	])("is made as main made it where %s", (_, command, reading) => {
@@ -271,8 +298,18 @@ describe("a file's first judging, where the other readings spent their sum", () 
 		expect(found?.unread).toEqual([]);
 	});
 
+	it("is made as main made it, and named unread, where a file only its trap runs is long", () => {
+		// Main never read the trap's file. Its reading is counted against
+		// main's sum here all the same, which is then too spent to judge
+		// the first: so that one is named unread besides.
+		const found = judged("bash trapped.sh", 16_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+		expect(found?.unread).toEqual(["trapped.sh", "./tail.sh"]);
+	});
+
 	it("finds what only main's reading as bash finds", () => {
-		expect(judged("bash quoted.sh", 16_000)?.grave).toEqual([DELETE]);
+		expect(judged("bash quoted.sh", 16_000)?.grave).toContain(DELETE);
 	});
 
 	it("follows no variable in that reading as bash, as main followed none", () => {
@@ -292,5 +329,110 @@ describe("a file's first judging, where the other readings spent their sum", () 
 			"script by python naming kubectl in look.py (a program's script, whose calls can't be read)",
 		]);
 		expect(judged("bash twin-a.sh; python look.py", 16_000)?.grave).toEqual([]);
+	});
+
+	it("names a file unread, as main named it, where main's sum ran out on it", () => {
+		// Main paid 340 to read the two and 300 to judge the first: its
+		// sum ended on the second, which it named unread and counted
+		// grave for the program it names. Another sum judges it here and
+		// finds a `get`; it is named as main named it all the same.
+		const found = judged("bash pad.sh; bash harmless.sh", 700);
+
+		expect(found?.grave).toEqual([
+			"script by bash naming kubectl in harmless.sh (a program's script, whose calls can't be read)",
+		]);
+		expect(found?.unread).toEqual(["harmless.sh"]);
+	});
+
+	it("names none where main's sum ran out on a later file that names no program", () => {
+		expect(judged("bash harmless.sh; bash pad.sh", 700)).toBeNull();
+	});
+});
+
+describe("what main's reading as bash found, where the other readings spent their sum", () => {
+	// Main reads no `trap`'s words. Read here, forty `eval`s spend the
+	// sum the steps are read from, and with it went the file main's
+	// reading as bash runs: the delete passed unasked.
+	it.each([
+		["in the file itself", "bash burnt.sh", ["burnt.sh", "./del.sh"]],
+		[
+			"in a file before it",
+			"bash burner.sh; bash asbash.sh",
+			["burner.sh", "asbash.sh", "./del.sh"],
+		],
+	])("follows the file it runs, the sum spent %s", (_, command, scripts) => {
+		const found = judged(command, 16_000);
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.scripts).toEqual(scripts);
+	});
+
+	it("keeps the call it found where the sum for such readings is spent sooner than main's", () => {
+		// The steps are read as bash twice here and once on main, so the
+		// judging's reading is cut short here alone: by its words the
+		// file names a `$'\x64elete'`, which nobody counts grave.
+		const found = judged("bash hexed.sh", 16_000);
+
+		expect(found?.grave).toEqual([DELETE]);
+	});
+
+	it("names a file unread where main's sum for such readings ran out on it", () => {
+		// Main read it as bash for its steps and again to judge it, from
+		// one sum the second ended. Each is paid from a sum of its own
+		// here, and the two are reckoned together.
+		const found = judged("bash evals.sh", 9_000);
+
+		expect(found?.grave).toContain(DELETE);
+		expect(found?.grave).toContain(byWords("evals.sh"));
+		expect(found?.unread).toEqual(["evals.sh"]);
+		expect(judged("bash evals.sh", 6_000)?.grave).toEqual([
+			byWords("evals.sh"),
+		]);
+	});
+
+	it("names no file so that was never read as bash", () => {
+		const found = judged("bash evals.sh; bash harmless.sh", 9_000);
+
+		expect(found?.grave).toContain(byWords("evals.sh"));
+		expect(found?.grave).not.toContain(byWords("harmless.sh"));
+	});
+
+	it("reckons a file followed once more as read as bash once more", () => {
+		const twice = judged("bash evals.sh; cd g1; bash ../evals.sh", 12_000);
+
+		expect(twice?.grave).toContain(byWords("evals.sh"));
+		expect(judged("bash evals.sh", 12_000)?.grave).not.toContain(
+			byWords("evals.sh"),
+		);
+	});
+
+	// Main read a file only that reading led to, and all it runs,
+	// after the rest and from that reading's sum, which the readings
+	// as bash before it had spent from: read from the other, the
+	// helper was read whole and its call with every word went unasked.
+	it("reads a file only that reading led to from that reading's sum", () => {
+		const found = judged("bash outer.sh", 80);
+
+		expect(found?.grave).toEqual([byWords("./kc.sh")]);
+		expect(found?.unread).toEqual([
+			"./kc.sh",
+			"./runs-kc.sh",
+			"./quoted-run.sh",
+		]);
+	});
+
+	it("judges such a file from that sum too", () => {
+		const found = judged("bash quoted-run.sh", 100);
+
+		expect(found?.grave).toEqual([byWords("./kc.sh")]);
+		expect(found?.unread).toEqual(["./kc.sh", "quoted-run.sh", "./runs-kc.sh"]);
+	});
+
+	it("reads such a file before any that main never read", () => {
+		// Sixteen files are read: the fifteen of the `trap` would fill them.
+		const found = judged("bash traps.sh", 16_000);
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.scripts.slice(0, 2)).toEqual(["traps.sh", "./del.sh"]);
 	});
 });

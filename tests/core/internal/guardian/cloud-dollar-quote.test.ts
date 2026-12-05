@@ -460,8 +460,9 @@ describe("the script files a command holding a `$'...'` runs", () => {
 	});
 
 	// The files only a reading as bash finds are long enough to spend
-	// the sum: judged with them alone, `m.sh` is a program's.
-	it("are judged apart, so what the readings as ever find is judged as it was", () => {
+	// the sum, and are read from that reading's, as main read them:
+	// `m.sh` is judged as it was, and none is left unread.
+	it("are read apart, so what the readings as ever find is judged as it was", () => {
 		const own = `${DELETE}\n${"# kept\n".repeat(140)}`;
 		const held = {
 			"m.sh": own,
@@ -474,7 +475,7 @@ describe("the script files a command holding a `$'...'` runs", () => {
 
 		expect(found?.grave).toContain(DELETE);
 		expect(found?.scripts).toEqual(["m.sh", "./e.sh", "big.sh"]);
-		expect(found?.unread).toEqual(["m.sh", "./e.sh", "big.sh"]);
+		expect(found?.unread).toEqual([]);
 	});
 
 	it("are judged where the readings as ever find nothing", () => {
@@ -572,7 +573,8 @@ describe("the script files a command holding a `$'...'` runs", () => {
 	});
 
 	// Bash ran the delete once. The first reading holds it in a quote,
-	// and the reading as bash reads the long script once more.
+	// and the reading as bash reads the long script once more. The
+	// file's judging from a sum of its own finds the delete besides.
 	it("are judged by their words too where a reading as bash is cut short, and named unread", () => {
 		const long = "echo hi; ".repeat(60);
 		const text = String.raw`echo $'it\'s starting'; ${DELETE}; bash -c '${long}'`;
@@ -585,7 +587,8 @@ describe("the script files a command holding a `$'...'` runs", () => {
 		);
 
 		expect(found?.unread).toEqual(["deploy.sh"]);
-		expect(found?.grave).toHaveLength(1);
-		expect(found?.grave[0]).toContain("in deploy.sh");
+		expect(found?.grave).toHaveLength(2);
+		expect(found?.grave[0]).toBe(DELETE);
+		expect(found?.grave[1]).toContain("in deploy.sh");
 	});
 });
