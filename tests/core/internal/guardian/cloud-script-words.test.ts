@@ -155,6 +155,38 @@ describe("a script's text, filled with the words it was run with", () => {
 		);
 	});
 
+	// Bash joins a line a lone backslash ends to the next before it
+	// looks for the name, as the reader of the body does.
+	it.each([
+		[
+			"below a name a backslash joins to the line above",
+			"cat <<EOF\nx \\\nEOF\necho '$1'\nEOF\necho '$1' \"$1\"\n",
+			"cat <<EOF\nx \\\nEOF\necho 'w'\nEOF\necho '$1' w\n",
+		],
+		[
+			"no further than a name a backslash breaks over two lines",
+			"cat <<EOF\n$1\nEO\\\nF\necho '$1' \"$1\"\n",
+			"cat <<EOF\nw\nEO\\\nF\necho '$1' w\n",
+		],
+		[
+			"below such a name past the tabs a dash strips",
+			"cat <<-EOF\n\tx \\\n\tEOF\n\t'$1'\n\tEOF\necho '$1'\n",
+			"cat <<-EOF\n\tx \\\n\tEOF\n\t'w'\n\tEOF\necho '$1'\n",
+		],
+		[
+			"no further than a quoted name a backslash stands above",
+			"cat <<'EOF'\nx \\\nEOF\necho '$1' \"$1\"\n",
+			"cat <<'EOF'\nx \\\nEOF\necho '$1' w\n",
+		],
+		[
+			"no further than a name a kept backslash stands above",
+			"cat <<EOF\nx \\\\\nEOF\necho '$1' \"$1\"\n",
+			"cat <<EOF\nx \\\\\nEOF\necho '$1' w\n",
+		],
+	])("pastes its words in a heredoc's body %s", (_where, text, made) => {
+		expect(handed(text, ["w"])).toBe(made);
+	});
+
 	it("reads a heredoc's name past its tabs where a dash says so", () => {
 		const text = 'cat <<-EOF\n\t$1\n\tEOF\necho "$1"\n';
 

@@ -7,9 +7,9 @@
 import {
 	programName,
 	type ReadBudget,
+	readingAsMain,
 	type ShellCommand,
 	type ShellWord,
-	shellAsMain,
 	shellReadings,
 	spend,
 } from "./cloud-shell.ts";
@@ -162,34 +162,63 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
-/** The steps of `command`, which reading it is paid for from `budget`. */
+/**
+ * The steps of `command`, which reading it is paid for from `budget`.
+ * The text's own readings stand first, as they did. Where one holds
+ * commands read beside the text's own, as what a heredoc's writer
+ * runs, the whole is one more reading, after them: a `cd` or a run
+ * read beside is one no shell may make, and takes no place of what
+ * the text's own reading runs.
+ */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
-	return shellReadings(command, budget).map(stepsIn);
+	const readings = shellReadings(command, budget);
+	const own = readings.map((one) => one.own);
+	const whole = readings.filter((one) => one.all !== one.own);
+	const all = [...own, ...whole.map((one) => one.all)];
+	// A text said again is said by the same commands, so the steps
+	// of each are worked out once.
+	const again = readings.some((one) => one.again);
+	const known = again ? new WeakMap<ShellCommand, Step[]>() : undefined;
+	return all.map((reading) => stepsIn(reading, known));
 }
 
 /**
- * The steps of `command` as main read it ({@link shellAsMain}), paid
+ * The steps of `command` as main read it ({@link readingAsMain}), paid
  * for from `budget`.
  */
 export function stepsAsMain(
 	command: string,
 	budget?: ReadBudget,
 ): Steps[number] {
-	return stepsIn(shellAsMain(command, budget));
+	const { all, again } = readingAsMain(command, budget);
+	return stepsIn(all, again ? new WeakMap() : undefined);
 }
 
-/** The steps among the commands one reading found. */
-function stepsIn(reading: readonly ShellCommand[]): Step[] {
+/**
+ * The steps among the commands one reading found, each command's
+ * kept in `known` where there is one.
+ */
+function stepsIn(
+	reading: readonly ShellCommand[],
+	known?: WeakMap<ShellCommand, Step[]>,
+): Step[] {
 	return reading.flatMap((one): Step[] => {
-		const at = startsAt(one.words);
-		const first = one.words[at]?.text ?? "";
-		if (first === "popd") return [{ to: undefined }];
-		if (first !== "cd" && first !== "pushd")
-			return scriptOf(one.words).map((run) => ({ run }));
-		const to = one.words[at + 1]?.text;
-		const plain = to !== undefined && !/[$`*?]|^-/.test(to);
-		return [{ to: plain ? to : undefined }];
+		const made = known?.get(one) ?? stepsFor(one.words);
+		known?.set(one, made);
+		return made;
 	});
+}
+
+/** The steps of one command, by its `words`. */
+function stepsFor(words: readonly ShellWord[]): Step[] {
+	const at = startsAt(words);
+	const first = words[at]?.text ?? "";
+	if (first === "popd") return [{ to: undefined }];
+	if (first !== "cd" && first !== "pushd")
+		return scriptOf(words).map((run) => ({ run }));
+	const to = words[at + 1]?.text;
+	const plain = to !== undefined && !/[$`*?]|^-/.test(to);
+	return [{ to: plain ? to : undefined }];
 }
 
 /**

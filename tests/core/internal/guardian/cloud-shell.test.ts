@@ -16,7 +16,7 @@ function spent(script: string, left = 1_000_000): number {
 /** Each reading of `script`: the commands it runs, each as its words. */
 const readings = (script: string) =>
 	shellReadings(script).map((reading) =>
-		reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 	);
 
 /** The commands `script` runs in any reading, each as its words. */
