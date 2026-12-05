@@ -576,29 +576,50 @@ class Reader {
 	 * projects delete x)` runs the delete before cat reads a word).
 	 */
 	private heredocBody(heredoc: Heredoc, piped: boolean): void {
-		const s = this.script;
-		const lines: string[] = [];
-		while (this.at < s.length) {
-			const end = s.indexOf("\n", this.at);
-			const stop = end < 0 ? s.length : end;
-			const line = s.slice(this.at, stop);
-			this.at = stop + 1;
-			const bare = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
-			if (bare === heredoc.delimiter) break;
-			lines.push(bare);
-		}
-		const body = lines.join("\n");
+		const body = this.bodyLines(heredoc).join("\n");
 		const script = piped || feedsAShell(heredoc.owner);
 		const from = this.commands.length;
 		// As written, for what the shell that feeds it runs itself, and
 		// as the fed shell gets it, a backslash taken off what it keeps.
 		if (script) this.inner(body);
 		if (heredoc.asWritten) return;
-		const fed = body.replace(/\\([\\$`\n])/g, (_, kept: string) =>
-			kept === "\n" ? "" : kept,
-		);
+		const fed = body.replace(/\\([\\$`])/g, "$1");
 		if (script && fed !== body) this.inner(fed);
 		this.written(body, from);
+	}
+
+	/**
+	 * The lines of a heredoc's body, to the one that is its name. Under
+	 * an unquoted name bash first joins a line a lone backslash ends to
+	 * the next, and looks for the name, and for the tabs a dash
+	 * strips, in the line so joined (measured on bash 5.3: `x \` above
+	 * the name's line ends no body, and `EO\` above `F` ends one).
+	 */
+	private bodyLines(heredoc: Heredoc): string[] {
+		const lines: string[] = [];
+		while (this.more()) {
+			let line = this.line();
+			while (!heredoc.asWritten && JOINED.test(line) && this.more())
+				line = line.slice(0, -1) + this.line();
+			const bare = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
+			if (bare === heredoc.delimiter) break;
+			lines.push(bare);
+		}
+		return lines;
+	}
+
+	/** Whether any of the script is left. */
+	private more(): boolean {
+		return this.at < this.script.length;
+	}
+
+	/** Takes the line at hand, and steps past its end. */
+	private line(): string {
+		const end = this.script.indexOf("\n", this.at);
+		const stop = end < 0 ? this.script.length : end;
+		const line = this.script.slice(this.at, stop);
+		this.at = stop + 1;
+		return line;
 	}
 
 	/**
@@ -607,18 +628,13 @@ class Reader {
 	 * what a `${...}` default runs, inside the body's quotes and after
 	 * a `#` in it too, since neither is a quote or a comment to that
 	 * shell (measured on bash 5: `bash <<EOF` with `echo '$(id)'` or
-	 * `# $(id)` runs id). That shell first joins a line a backslash
-	 * ends to the next, so a `$` and its bracket may stand a line
-	 * apart. A command the body's own reading found since `from` is
-	 * the same call, and is counted once.
+	 * `# $(id)` runs id). A command the body's own reading found since
+	 * `from` is the same call, and is counted once.
 	 */
 	private written(body: string, from: number): void {
 		const found = new Set(this.commands.slice(from).map(said));
 		const start = this.commands.length;
-		const joined = body.replace(/\\([\\\n])/g, (pair, kept: string) =>
-			kept === "\n" ? "" : pair,
-		);
-		this.substitutions(joined);
+		this.substitutions(body);
 		const ran = this.commands.splice(start);
 		// One at a time, as `inner` adds them.
 		for (const one of ran) if (!found.has(said(one))) this.commands.push(one);
@@ -646,6 +662,9 @@ class Reader {
 		while (";|&".includes(this.script[this.at] ?? "x")) this.at += 1;
 	}
 }
+
+/** A line a lone backslash ends, which bash joins to the next. */
+const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;
 
 /** A command as its words, each marked where it is quoted, to tell one from another. */
 function said(command: ShellCommand): string {

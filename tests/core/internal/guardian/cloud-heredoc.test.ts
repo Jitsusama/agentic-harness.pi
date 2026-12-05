@@ -38,7 +38,6 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		["a substitution", `cat <<EOF\n$(${DELETE})\nEOF`],
 		["backticks", `cat <<EOF\n\`${DELETE}\`\nEOF`],
 		["a default", `cat <<EOF\n\${X:-$(${DELETE})}\nEOF`],
-		["one past the tabs a dash strips", `cat <<-EOF\n\t$(${DELETE})\n\tEOF`],
 		["one in single quotes", `cat <<EOF\necho '$(${DELETE})'\nEOF`],
 		["one in double quotes", `cat <<EOF\necho "$(${DELETE})"\nEOF`],
 		["one after a #", `cat <<EOF\n# $(${DELETE})\nEOF`],
@@ -47,16 +46,28 @@ describe("what the shell that writes a heredoc runs itself", () => {
 			`cat <<EOF\n\\\\$(${DELETE})\nEOF`,
 		],
 		[
-			"one over two lines",
-			"cat <<EOF\n$(gcloud projects \\\ndelete acme-prod)\nEOF",
-		],
-		[
 			"one whose bracket a backslash joins to its dollar",
 			`cat <<EOF\n$\\\n(${DELETE})\nEOF`,
 		],
 		[
 			"one below a line a kept backslash ends",
 			`cat <<EOF\n\\\\\n$(${DELETE})\nEOF`,
+		],
+		[
+			"one after a # below a name a backslash joins to the line above",
+			`cat <<EOF\nx \\\nEOF\n# $(${DELETE})\nEOF`,
+		],
+		[
+			"one in single quotes below such a name",
+			`cat <<EOF\nx \\\nEOF\necho '$(${DELETE})'\nEOF`,
+		],
+		[
+			"one below such a name past the tabs a dash strips",
+			`cat <<-EOF\n\tx \\\n\tEOF\n\t# $(${DELETE})\nEOF`,
+		],
+		[
+			"one below a quoted name a backslash stands above",
+			`cat <<'EOF'\nx \\\nEOF\n$(${DELETE})\nEOF`,
 		],
 		["one inside another", `cat <<EOF\n$(echo $(${DELETE}))\nEOF`],
 		["one in the second of two bodies", `cat <<A <<B\nx\nA\n$(${DELETE})\nB`],
@@ -90,10 +101,24 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		["a name quoted in part", `cat <<E"O"F\n$(${DELETE})\nEOF`],
 		["a dollar a backslash keeps", `cat <<EOF\n\\$(${DELETE})\nEOF`],
 		["backticks a backslash keeps", `cat <<EOF\n\\\`${DELETE}\\\`\nEOF`],
+		[
+			"one in single quotes below a name a kept backslash stands above",
+			`cat <<EOF\nx \\\\\nEOF\necho '$(${DELETE})'`,
+		],
+		[
+			"a dollar joined to a bracket past a tab, under a dash",
+			`cat <<-EOF\n\t$\\\n\t(${DELETE})\n\tEOF`,
+		],
 		["a body that only names the call", `cat <<EOF\n${DELETE} \\$HOME\nEOF`],
 	])("is not read where the shell runs none: %s", (_what, script) => {
 		expect(commands(script)).not.toContain(DELETE);
 		expect(writes(script)).toBeUndefined();
+	});
+
+	it("ends the body at a name a backslash joins from two lines", () => {
+		const script = `cat <<EOF\nhello\nEO\\\nF\n${DELETE}`;
+
+		expect(commands(script)).toEqual(["cat", DELETE]);
 	});
 
 	it("finds no change where what it runs only reads", () => {
