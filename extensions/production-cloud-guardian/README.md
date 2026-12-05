@@ -496,7 +496,10 @@ gets past. It also misses:
   reading is judged alone as well, so a variable, a folder or
   a file a guess made up takes the place of none the text
   set, and the scripts its own reading runs are followed
-  before any a guess runs. In one reading of a text a stretch
+  before any a guess runs. What is read beside is paid for
+  from a sum of its own, as large as what was left to read
+  with, and is left out where that runs out, so the text's
+  own reading costs what it did. In one reading of a text a stretch
   is read beside once from each depth, so a guess that ran on
   over a later one's place leaves the later one unread beside.
   A body, a pair's inside or a script a command hands on,
@@ -505,9 +508,14 @@ gets past. It also misses:
   another depth, or by a body's writer where a fed shell read
   it, it is read anew. A script a command hands on is read
   with its readings beside by the first reader alone, which
-  every command comes to, and deeper as it always was. In a
-  `${ command; }` no brace inside a `case` is taken for a
-  group's, since one may be a pattern there.
+  each command a reader finds comes to; one that a handed
+  script hands on in turn, as the inner of
+  `bash -c 'bash -c "..."'`, is read as it always was, with
+  nothing beside. In a `${ command; }` no brace inside a
+  `case` that starts its command is taken for a group's,
+  since one may be a pattern there; inside a `case` that
+  follows `then`, `do`, `else`, `{` or `!`, or whose `in`
+  stands past an empty line, one still is.
   Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc

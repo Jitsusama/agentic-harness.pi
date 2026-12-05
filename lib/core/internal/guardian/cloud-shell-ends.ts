@@ -145,6 +145,24 @@ function endOf(
 }
 
 /**
+ * Runners that take a command as one quoted word and run it: `watch
+ * 'gcloud ...'`, `parallel`, `su -c`, `flock`, `script -c`, `entr`,
+ * `nix-shell --run`, and `ssh host '...'`, which runs it on another of
+ * the person's machines.
+ */
+export const RUNNERS = new Set([
+	"ssh",
+	"watch",
+	"parallel",
+	"su",
+	"runuser",
+	"flock",
+	"script",
+	"entr",
+	"nix-shell",
+]);
+
+/**
  * Where a heredoc is named: a dash that strips tabs, then its name,
  * which quotes and backslashes may hold in any mixture.
  */

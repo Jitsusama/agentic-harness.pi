@@ -20,7 +20,7 @@
  * shouldn't only asks.
  */
 
-import { type ReadBudget, spend } from "./cloud-budget.ts";
+import { aside, type ReadBudget, spend } from "./cloud-budget.ts";
 import {
 	apart,
 	Group,
@@ -44,6 +44,7 @@ import {
 	heredocNamed,
 	parameterEnd,
 	pastJoins,
+	RUNNERS,
 	ticked,
 } from "./cloud-shell-ends.ts";
 
@@ -71,24 +72,6 @@ export interface ShellCommand {
 
 /** Shells whose `-c` string, heredoc or here-string is a script. */
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
-
-/**
- * Runners that take a command as one quoted word and run it: `watch
- * 'gcloud ...'`, `parallel`, `su -c`, `flock`, `script -c`, `entr`,
- * `nix-shell --run`, and `ssh host '...'`, which runs it on another of
- * the person's machines.
- */
-const RUNNERS = new Set([
-	"ssh",
-	"watch",
-	"parallel",
-	"su",
-	"runuser",
-	"flock",
-	"script",
-	"entr",
-	"nix-shell",
-]);
 
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
@@ -124,7 +107,10 @@ const UNREAD = { quotes: true, torn: false, guessed: false, again: false };
  * time with every such quote a character. Each reading stands
  * alone: a folder changed to or a variable set counts for the
  * commands after it in that reading and in no other. A call found
- * and not run only asks.
+ * and not run only asks. Where anything is read beside the text's
+ * own reading, the whole is paid for from a sum of its own
+ * ({@link aside}) and the text's own from `budget`, which it costs
+ * what it did; a whole that sum can't pay for is left out.
  */
 export function shellReadings(
 	script: string,
@@ -132,12 +118,16 @@ export function shellReadings(
 ): ShellReading[] {
 	const read = (quotes: boolean) => {
 		const reading: Reading = { ...UNREAD, quotes };
-		const all = shellCommands(script, 0, budget, reading);
+		const whole = (sum?: ReadBudget) => shellCommands(script, 0, sum, reading);
+		const { found, cost } = aside(budget, whole);
+		if (found !== undefined && !reading.guessed) {
+			spend(budget, cost);
+			return { all: found, own: found, ...reading };
+		}
 		const alone: Reading = { ...UNREAD, quotes };
-		const own = reading.guessed
-			? shellCommands(script, 0, budget, alone, nonePast(true))
-			: all;
-		return { all, own, again: reading.again, torn: reading.torn };
+		const own = shellCommands(script, 0, budget, alone, nonePast(true));
+		const again = reading.again || alone.again;
+		return { all: found ?? own, own, again, torn: alone.torn };
 	};
 	const first = read(true);
 	return first.torn ? [first, read(false)] : [first];
@@ -189,8 +179,8 @@ export function shellCommands(
 		found.push(command);
 		if (past.plain.has(command)) continue;
 		let hands = false;
-		// Each command comes to the first reader, which hands its
-		// script on to be read whole: one deeper reads it alone.
+		// Each command a reader found comes to the first reader, which
+		// hands its script on to be read whole: one deeper reads it alone.
 		const handed = (text: string) => {
 			hands = true;
 			const whole = apart(past, text, past.alone || depth > 0);

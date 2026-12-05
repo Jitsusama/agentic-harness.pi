@@ -32,6 +32,21 @@ export function withinBudget<Found>(reads: () => Found): Found | undefined {
 	}
 }
 
+/**
+ * What `reads` finds paid for from a sum of its own, as large as what
+ * is left of `budget`, and what it cost; nothing where that sum ran
+ * out. What is read beside a text's own reading is paid for so: the
+ * text's own then costs `budget` what it did, and no more.
+ */
+export function aside<Found>(
+	budget: ReadBudget | undefined,
+	reads: (sum?: ReadBudget) => Found,
+): { found: Found | undefined; cost: number } {
+	const sum = budget && { left: budget.left };
+	const found = withinBudget(() => reads(sum));
+	return { found, cost: (budget?.left ?? 0) - (sum?.left ?? 0) };
+}
+
 /** How many characters `words` hold, with a space after each. */
 export function lengthOf(words: readonly ShellWord[]): number {
 	return words.reduce((sum, word) => sum + word.text.length + 1, 0);

@@ -457,3 +457,103 @@ describe("what the text's own reading finds, with others beside it", () => {
 		expect(runs(script, { "w.sh": DELETE })).toContain(DELETE);
 	});
 });
+
+describe("what is read beside a file's own reading, paid for apart", () => {
+	const SEND =
+		"curl -X DELETE https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod";
+	const nest = (deep: number): string =>
+		deep === 0 ? "true" : `echo "$(${nest(deep - 1)})"`;
+	const dear = `cat <<EOF\n$(${nest(6)})\nEOF\n`;
+	const found = (command: string, kept: Record<string, string>, sum: number) =>
+		judgeWithScripts(
+			command,
+			{ projects: PROJECTS },
+			(path) => kept[path.replace(/^\.\//, "")],
+			sum,
+		)?.writes;
+
+	// Each sum is the least the files were judged from with nothing
+	// read beside their own reading, on the branch this sits on: what
+	// a heredoc's writer runs is paid for from a sum of its own, and
+	// left out where that runs out. Bash runs the call in each but the
+	// fourth, where bash takes the quote in `${...}` for one that
+	// opens and the reading doesn't.
+	const paid: [string, string, Record<string, string>, number][] = [
+		[
+			"one substitution in a body",
+			"bash t.sh",
+			{ "t.sh": `cat <<EOF\n$(true)\nEOF\n${SEND}\n` },
+			289,
+		],
+		[
+			"a nest of them dearer than the file",
+			"bash t.sh",
+			{ "t.sh": `${dear}${SEND}\n` },
+			409,
+		],
+		[
+			"a nest, and a quote that has the file read twice",
+			"bash t.sh",
+			{ "t.sh": `${dear}echo \${X:-"}"}\n${SEND}\n` },
+			797,
+		],
+		[
+			"a nest, and a call past a quote bash reads on from",
+			"bash t.sh",
+			{ "t.sh": `${dear}echo "\${X:-'}"; ${SEND}; echo "'}"\n` },
+			463,
+		],
+		[
+			"a nest in one file and the call in the next",
+			"bash t.sh; bash u.sh",
+			{ "t.sh": `${dear}echo hi\n`, "u.sh": `${SEND}\n` },
+			427,
+		],
+	];
+
+	it.each(paid)(
+		"takes nothing from the sum the files were judged from: %s",
+		(_, command, kept, sum) => {
+			expect(found(command, kept, sum)).toEqual([SEND]);
+		},
+	);
+
+	it.each(paid)(
+		"is judged from no less than they were: %s",
+		(_, command, kept, sum) => {
+			expect(found(command, kept, sum - 1)).toBeUndefined();
+		},
+	);
+
+	// Twelve calls a writer makes cost more to judge than the file
+	// that holds them: they leave the sum the next file is read from
+	// as it was.
+	it("leaves the sum whole for the file after, whatever a writer calls", () => {
+		const calls = Array.from(
+			{ length: 12 },
+			(_, at) => `gcloud a${at} list --project acme-prod`,
+		).join("; ");
+		const kept = {
+			"t.sh": `cat <<EOF\n$(${calls})\nEOF\necho hi\n`,
+			"u.sh": `${SEND}\n`,
+		};
+
+		expect(found("bash t.sh; bash u.sh", kept, 1493)).toEqual([SEND]);
+	});
+
+	// The sum here reads the text's own commands and not the nest
+	// beside them, which runs out before it comes to what follows.
+	it("tells a text said again where the sum beside ran out before it", () => {
+		const script = `${dear}bash -c 'echo a'; bash -c 'echo a'`;
+
+		const [reading] = shellReadings(script, { left: 132 });
+
+		expect(reading).toMatchObject({ again: true, all: reading?.own });
+	});
+
+	it("reads a text twice for a quote the sum beside ran out before", () => {
+		const script = `${dear}echo \${X:-"}"}\n${SEND}`;
+
+		expect(shellReadings(script, { left: 356 })).toHaveLength(2);
+	});
+});

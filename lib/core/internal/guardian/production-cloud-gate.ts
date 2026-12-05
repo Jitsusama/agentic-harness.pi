@@ -23,6 +23,7 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
+import { aside } from "./cloud-budget.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
 	isCurlRead,
@@ -401,9 +402,12 @@ interface CloudCall {
 function cloudCalls(command: string, budget?: ReadBudget): CloudCall[] {
 	return shellReadings(command, budget).flatMap(({ all, own, again }) => {
 		const idle = again ? new WeakSet<ShellCommand>() : undefined;
-		const found = callsIn(all, idle, budget);
-		if (own === all) return found;
-		return found.concat(unsaid(callsIn(own, idle, budget), found, sameCall));
+		if (own === all) return callsIn(all, idle, budget);
+		// The text's own calls cost what they did; the whole's are paid
+		// for apart, and left out where that sum runs out.
+		const kept = callsIn(own, idle, budget);
+		const { found } = aside(budget, (sum) => callsIn(all, idle, sum));
+		return found ? found.concat(unsaid(kept, found, sameCall)) : kept;
 	});
 }
 
