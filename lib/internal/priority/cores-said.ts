@@ -33,50 +33,57 @@ const CORES_VARIABLE = "PI_HEAVY_CORES";
 const WHOLE_FROM_ONE = /^[1-9]\d{0,3}$/;
 
 /**
- * A step that says {@link CORES_VARIABLE} through `env`. That spelling
- * stays in the work's name (queue.ts's `whatOf`), by which the queue
- * knows work it has seen, so a number read from it would have changed
- * the job's turn.
- */
-const THROUGH_ENV = new RegExp(`\\benv\\s[^;|&]*\\b${CORES_VARIABLE}=`);
-
-/**
- * The cores `command` says its heavy work will use:
- * {@link CORES_VARIABLE} as each step the queue reads as heavy work
- * sees it (queue.ts's `heavyStepsAt`), set for that step or exported
- * before it in the same command (step-variable.ts's `valuesAtSteps`).
- * A command runs under one job, one step at a time, so of several heavy
- * steps it is the most any one said, and nothing where one of them
- * said none: the first step's number would otherwise stand for a later
- * step that uses every core. Nothing either where no one step is
- * heavy, as heavy work in a shell's quoted word, for a value that is no
- * plain whole number from 1, or where it is said through `env`
- * ({@link THROUGH_ENV}).
+ * What each step of `command` the queue reads as heavy work
+ * (queue.ts's `heavyStepsAt`) sees `variable` as, set for that step or
+ * exported before it in the same command (step-variable.ts's
+ * `valuesAtSteps`), in the steps' order. Nothing where no one step is
+ * heavy, as heavy work in a shell's quoted word, where one of them
+ * sees none, or where one says it through `env`: that spelling stays
+ * in the work's name (queue.ts's `whatOf`), by which the queue knows
+ * work it has seen, so a word read from it would have changed the
+ * job's turn.
  *
  * Never what the shell was given: that is every command's alike, pi's
  * own included, so it would say the same of a build and of the search
  * run after it.
  */
+export function saidAtHeavySteps(
+	command: string,
+	variable: string,
+	where: Where = { home: homedir() },
+): readonly string[] | undefined {
+	const steps = markedStepsOf(command);
+	const heavy = heavyStepsAt(steps, command, where);
+	if (heavy.length === 0) return undefined;
+	const values = valuesAtSteps(steps, variable, undefined, "harness");
+	const throughEnv = new RegExp(`\\benv\\s[^;|&]*\\b${variable}=`);
+	const said: string[] = [];
+	for (const at of heavy) {
+		const value = values[at];
+		if (value === undefined || throughEnv.test(steps[at]?.step ?? "")) {
+			return undefined;
+		}
+		said.push(value);
+	}
+	return said;
+}
+
+/**
+ * The cores `command` says its heavy work will use:
+ * {@link CORES_VARIABLE} as each of its heavy steps sees it
+ * ({@link saidAtHeavySteps}). A command runs under one job, one step at
+ * a time, so of several heavy steps it is the most any one said, and
+ * nothing where one of them said none: the first step's number would
+ * otherwise stand for a later step that uses every core. Nothing
+ * either for a value that is no plain whole number from 1.
+ */
 export function coresSaidOf(
 	command: string,
 	where: Where = { home: homedir() },
 ): number | undefined {
-	const steps = markedStepsOf(command);
-	const heavy = heavyStepsAt(steps, command, where);
-	if (heavy.length === 0) return undefined;
-	const values = valuesAtSteps(steps, CORES_VARIABLE, undefined, "harness");
-	let most = 0;
-	for (const at of heavy) {
-		const said = values[at];
-		const step = steps[at]?.step ?? "";
-		if (
-			said === undefined ||
-			!WHOLE_FROM_ONE.test(said) ||
-			THROUGH_ENV.test(step)
-		) {
-			return undefined;
-		}
-		most = Math.max(most, Number(said));
+	const said = saidAtHeavySteps(command, CORES_VARIABLE, where);
+	if (said === undefined || !said.every((one) => WHOLE_FROM_ONE.test(one))) {
+		return undefined;
 	}
-	return most;
+	return Math.max(...said.map(Number));
 }
