@@ -460,6 +460,26 @@ async function readOffEither(
 	return isUnread(top) ? top : settled;
 }
 
+/**
+ * A draft as the message it is sent as: stamped with a fresh id and the
+ * time that id carries, to the millisecond, as a mycelium node holds a
+ * message sent through it to (mycelium#421). A proposal is only ever
+ * beside the ask it is for, as it is read.
+ */
+export function stamped(draft: Draft): Message {
+	const id = stampId(draft);
+	const { proposes, ...rest } = draft;
+	return {
+		v: ENVELOPE,
+		id,
+		at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
+		...rest,
+		...(proposes === true && rest.re !== undefined
+			? { proposes: true as const }
+			: {}),
+	};
+}
+
 /** Messages as files in this folder, made on first send. */
 export function folderTransport(dir: string): Transport {
 	const marker = (address: string) => join(dir, `.read-${address}`);
@@ -471,20 +491,7 @@ export function folderTransport(dir: string): Transport {
 			.pop();
 	return {
 		send(draft) {
-			const id = stampId(draft);
-			// The time its id carries, to the millisecond, as a mycelium node
-			// holds a message sent through it to (mycelium#421).
-			// A proposal is only ever beside the ask it is for, as it is read.
-			const { proposes, ...rest } = draft;
-			const message: Message = {
-				v: ENVELOPE,
-				id,
-				at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
-				...rest,
-				...(proposes === true && rest.re !== undefined
-					? { proposes: true as const }
-					: {}),
-			};
+			const message = stamped(draft);
 			writeAtomically(dir, `${message.id}.json`, JSON.stringify(message));
 			return message;
 		},

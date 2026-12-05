@@ -1056,7 +1056,18 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   before it catches up, so what lands between the two is not
   missed, and looks in the folder again once a minute and as
   each run ends for anything its watcher never reported, since
-  the kernel drops watch events when its queue fills.
+  the kernel drops watch events when its queue fills. On a
+  machine whose node names a worker socket, as a cloud room's
+  does, a session writes no file of a message it sends: it
+  stamps the message, holds it in memory for its own reads and
+  hands it to the node, whose write is the only one
+  (`lib/mesh/worker-sends.ts`). There the folder is the node's
+  own store, and a file the session wrote first lay in it for
+  every session on the room whatever the node then said of the
+  send. A send the node refuses, or that never reaches it, is
+  held no longer and told to the session, naming it and saying
+  that nobody has it; one still unanswered when the session
+  reloads or ends is in no folder.
 - `presence/`: one file per peer, by session id, so its groups
   survive a reload and a restore. It is written when something
   in it changes (the quest, the groups, a run starting or
@@ -1742,6 +1753,17 @@ saying why.
 
 ## Not Yet
 
+- On a cloud room a session still writes the node's store beside
+  its messages: its read markers, its leases, the runs, landings
+  and led areas it keeps, and its presence before the node writes
+  that again. A subagent's hand and the pineapple's holds send
+  through the folder too, with no word to the node, and a machine
+  hold is mirrored into each other realm's folder the same way.
+  Each wants a place of the session's own, or a word on the worker
+  socket, before the store can be closed to a worker's writes.
+- A node that holds a worker's connection and never answers a
+  send leaves it undelivered and untold for as long as it does:
+  the link has no clock on a reply.
 - A change lease covers files, not a pull request in progress.
 - A stop is set with `mesh_stop`, not yet read from plain
   words such as "please stop".
