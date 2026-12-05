@@ -367,7 +367,7 @@ describe("a command in the fence, through stand-ins", () => {
 			landrun,
 			offload: { program: offload, env },
 			// Whatever doors this machine opens, the sandboxes' door serves.
-			nixDoors: { ownSocket: () => false },
+			nixDoors: { ownSocket: () => false, rootsAlone: () => true },
 		};
 	});
 
@@ -481,7 +481,10 @@ describe("a command in the fence, through stand-ins", () => {
 			{ NIX_REMOTE: "daemon" },
 			{
 				...sandbox,
-				nixDoors: { ownSocket: (path) => path === AGENTS_NIX_DOOR },
+				nixDoors: {
+					ownSocket: (path) => path === AGENTS_NIX_DOOR,
+					rootsAlone: () => true,
+				},
 			},
 		);
 		expect(lent.stdout, "where builders are lent").toContain(

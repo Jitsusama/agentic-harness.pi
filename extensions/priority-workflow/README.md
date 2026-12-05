@@ -254,6 +254,24 @@ The command is read as the queue reads it, past prefixes, `find
 words and reads such as `tec query` and `nix eval` go ahead, as does
 any build on another machine.
 
+On optimus an `elsewhere run` that would run there is refused by the
+`elsewhere-here` guard, in block mode: one told `--here`, one from a
+session on no quest, one elsewhere places there or says nothing of
+when asked, and one whose placing can't be told. That last is a run
+whose kind or options the shell works out first, a command that names
+`PI_QUEST` or `PATH` or changes `HOME` or what `elsewhere` names, and
+a run under what may not hand it its quest, such as `env -i`, `sudo`
+and `systemd-run`. Elsewhere is asked (`elsewhere where KIND`) for
+each call, and only for a run its answer decides; an ask begun within
+five seconds, as the queue's is for the same call, is shared. A word
+that a machine a person works at checks nothing didn't hold: on 5
+December a harness check sent through elsewhere ran on optimus. One
+that leaves goes ahead, as does one told `--there` and a run with no
+`--`, which elsewhere itself refuses. The refusal names
+`bash scripts/lent-check.sh` for the harness and a cloud room for
+anything else. A placing that moves between the ask and the run still
+runs there: only elsewhere can close that.
+
 Watchers such as `cargo watch` and `bacon` are left out, since they
 would hold a turn for as long as they watch.
 

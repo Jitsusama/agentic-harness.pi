@@ -240,9 +240,9 @@ function stood(at: string): Stood {
 
 /**
  * The script files `steps` run from `folder` as the gate found them
- * before it read a file with its words, each path once: under the
- * folder each `cd` so far led to ({@link led}), and where the text
- * started. What this finds is read first, so no reading with words
+ * before it read a file with its words, each path once in each
+ * folder it is run from: under the folder each `cd` so far led to
+ * ({@link led}), and where the text started. What this finds is read first, so no reading with words
  * takes its place or its share of the budget. It is paid for by
  * nothing, so it does no more than the text is long: a `cd` by names
  * followed before is followed by those names alone, a path is placed
@@ -274,8 +274,10 @@ export function placedAtFirst(steps: Steps, folder: string): ScriptRun[] {
 				seen.add(as);
 				left -= 1;
 				const path = under(place.at, run.path);
-				if (path.length <= LONGEST_PATH && !found.has(path))
-					found.set(path, { ...run, path, folder: place.at });
+				// What a file runs is beside the folder it is run from.
+				const key = `${place.at}\0${path}`;
+				if (path.length <= LONGEST_PATH && !found.has(key))
+					found.set(key, { ...run, path, folder: place.at });
 			}
 		}
 	}
@@ -314,7 +316,6 @@ function led(
 
 /** The folder one `name` leads to from the folder `from`, tidy, or {@link FAR}. */
 function below(from: string, name: string): string {
-	if (from === FAR) return FAR;
 	// Under it whatever it begins with: a `~` past the first name is a name.
 	const at = landed(from, `./${name}`);
 	return at.length > LONGEST_PATH ? FAR : at;
@@ -391,9 +392,8 @@ function written(path: string): string {
  * that a long folder isn't read again for each thing placed in it.
  */
 function stepped(folder: string, rest: string): string | undefined {
-	// The root ends in a slash, and a step up past `~` was left be.
-	const climbed = folder.startsWith("~") && folder.includes("/..");
-	if (folder.endsWith("/") || climbed) return undefined;
+	// The root ends in a slash.
+	if (folder.endsWith("/")) return undefined;
 	let at = folder;
 	for (const step of rest.split("/")) {
 		if (step === "" || step === ".") continue;
@@ -403,7 +403,8 @@ function stepped(folder: string, rest: string): string | undefined {
 			continue;
 		}
 		const cut = step === ".." ? at.lastIndexOf("/") : at.length;
-		if (cut <= 0) return undefined;
+		// A step up to where the folder began is tidied whole.
+		if (cut <= 0 || (cut === 1 && at.startsWith("."))) return undefined;
 		at = step === ".." ? at.slice(0, cut) : `${at}/${step}`;
 	}
 	return at;
@@ -411,11 +412,27 @@ function stepped(folder: string, rest: string): string | undefined {
 
 /** `path` with its `.` and `..` steps taken, as `cd` takes them. */
 function tidied(path: string): string {
-	const tidy = posix.normalize(path).replace(/(?<=.)\/+$/, "");
-	// `~` is no folder's name: steps that climb past it are left be.
 	const home = /^~[^/]*/.exec(path)?.[0];
-	if (home !== undefined && !tidy.startsWith(home)) return path;
+	if (home !== undefined) return above(home, path.slice(home.length));
+	const tidy = posix.normalize(path).replace(/(?<=.)\/+$/, "");
+	// A folder named `~` under where a text stands isn't the home folder.
+	if (tidy.startsWith("~")) return `./${tidy}`;
 	return tidy === "." ? "" : tidy;
+}
+
+/**
+ * `rest` under the home folder `home`, tidy. `~` is no folder's
+ * name, so a step up past it is kept as it is written, and what
+ * follows it is tidied after it: a walk in and back out is one folder.
+ */
+function above(home: string, rest: string): string {
+	const kept: string[] = [];
+	for (const step of rest.split("/")) {
+		if (step === "" || step === ".") continue;
+		if (step === ".." && kept.length > 0 && kept.at(-1) !== "..") kept.pop();
+		else kept.push(step);
+	}
+	return [home, ...kept].join("/");
 }
 
 /** The script one simple command runs, where it runs one. */

@@ -21,6 +21,8 @@ const DELETE = "kubectl --context acme-prod delete ns x";
 /** 19,000 deletes, in a file that says the word it is handed. */
 const DELETES = `# acme-prod\n${Array.from({ length: 19_000 }, (_, at) => `bq rm a${at}\n`).join("")}echo "$1"\n`;
 
+const APPLY = "kubectl --context acme-prod apply -f x.yaml";
+
 const APPLY_WORD = 'kubectl --context acme-prod apply -f "$1"\n';
 
 /** `count` lines, each made by its number. */
@@ -49,9 +51,9 @@ const FILES: Record<string, string> = {
 	"other/gone.sh": `${DELETE}\n`,
 	[`${DEEP}/del.sh`]: `${DELETE}\n`,
 	"/srv/x.sh": "echo hello\n",
-	// A file whose steps cost three million characters to place with
+	// A file whose steps cost four million characters to place with
 	// their words, so that no file after it is placed so.
-	"spent.sh": `cd ${DEEP}\n${"./y\n".repeat(300)}`,
+	"spent.sh": `cd ${DEEP}\n${"./y\n".repeat(1000)}`,
 	// 2,500 folders down, then a file by its whole path.
 	"down.sh": `${"cd aaaaaaaaa\n".repeat(2500)}bash /srv/del.sh\n`,
 	// Past the longest path, then back from the root and from home.
@@ -59,19 +61,46 @@ const FILES: Record<string, string> = {
 	"home.sh": `cd ${PAST}\ncd ~/bin\n./mine.sh\n`,
 	// Past the longest path, then up and aside.
 	"aside.sh": `cd ${PAST}\ncd ../other\n./gone.sh\n`,
+	// A folder of 4,096 characters, then up and aside.
+	"near.sh": `cd ${"m".repeat(4096)}\ncd ../other\n./gone.sh\n`,
 	// A folder whose second name begins as a home folder does.
 	"named.sh": "cd sub/~x\n./tilde.sh\n",
+	// A folder named `~` where the text starts, and a file in it.
+	"tilde.sh": "cd ./~\nbash in.sh\n",
+	"./~/in.sh": `${DELETE}\n`,
+	// Above the home folder, then 820 times into a folder and back.
+	"walk.sh": `cd ~/../../tmp/w\n${"cd a\ncd ..\n".repeat(820)}./walked.sh\n`,
+	"~/../../tmp/w/walked.sh": `${DELETE}\n`,
 	// A file run where the text starts and again from a folder, by a
 	// path that comes to the same; it runs a file beside it.
 	"twice.sh": "bash again2.sh\ncd a\nbash ../again2.sh\n",
 	"again2.sh": "./first-del.sh\n",
+	// The same, the file beside it held by the second folder alone.
+	"twice2.sh": "bash again3.sh\ncd a\nbash ../again3.sh\n",
+	"again3.sh": "./second.sh\n",
+	"a/second.sh": `${APPLY}\n`,
+	// A shell's file a shell and then another program are handed.
+	"a/both.sh": "./both-del.sh\n",
+	"a/both-del.sh": `${DELETE}\n`,
+	// A file run from sixteen folders, the last holding what it runs,
+	// and one that runs it where the text starts.
+	"hops.sh": lines(16, (at) => `cd h${at}\nbash ../hop.sh\ncd ..`),
+	"hop.sh": "./leaf.sh\n",
+	"pre.sh": "bash hop.sh\n",
+	"h15/leaf.sh": `${DELETE}\n`,
+	// Another run from seventeen.
+	"hips.sh": lines(17, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
+	"hip.sh": "./tip.sh\n",
+	"h16/tip.sh": `${DELETE}\n`,
+	// A file that runs kubectl with the words it is handed.
+	[`${DEEP}/e/f/k`]: 'kubectl --context acme-prod "$@"\n',
 	// A text read two ways by its quotes: with only its `cd`, and
 	// with a run before it.
 	"quotes.sh": "echo ${X:?isn't}; ./quoted.sh; echo ${Y:?isn't}; cd sub\n",
 	// A hundred files sourced, by a script handed a thousand letters.
 	"sources.sh": `${lines(100, (at) => `. ./s${at}.sh`)}${APPLY_WORD}`,
 	// A long folder, then 2,000 names moved to under it and back.
-	"names.sh": `cd ${DEEP}\n${lines(2000, (at) => `cd n${at}\ncd ..`)}`,
+	"names.sh": `cd ${DEEP}\n${lines(2000, (at) => `cd n${at}\ncd ..`)}./del.sh\n`,
 	// One path run 4,100 times in a long folder.
 	"again.sh": `cd ${DEEP}\n${"./a\n".repeat(4100)}./del.sh\n`,
 	// One path written 52 ways in each of 40 folders.
@@ -117,7 +146,8 @@ const asked: string[] = [];
 
 const read = (path: string) => {
 	asked.push(path);
-	return FILES[path.replace(/^\.\//, "")];
+	// `./~` is a folder's name, where `~` alone is the home folder.
+	return FILES[path.replace(/^\.\/(?!~)/, "")];
 };
 
 const judged = (command: string, reading?: number) => {
@@ -133,6 +163,13 @@ const asItStands = (command: string) =>
 	judged(`bash spent.sh; ${command}`, 1_000_000);
 
 describe("what a text runs as it stands, placed for nothing", () => {
+	it("is all that is found of a file once the placing sum is spent", () => {
+		// Every case that judges `asItStands` leans on this.
+		const found = asItStands("bash back.sh");
+
+		expect(found?.unread).toEqual(["spent.sh", "back.sh"]);
+	});
+
 	it("asks about a file run by its whole path 2,500 folders down", () => {
 		// Main asks, so nothing its `cd`s spend may keep this from it.
 		const found = judged("bash down.sh");
@@ -152,6 +189,21 @@ describe("what a text runs as it stands, placed for nothing", () => {
 
 		expect(found).toBeNull();
 		expect(asked.filter((path) => path.length > 4096)).toEqual([]);
+		// One of 4,096 is followed.
+		expect(asItStands("bash near.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("takes a folder named `~` where the text starts for that folder", () => {
+		// Main asks: tidied to `~` alone it was read as the home folder.
+		expect(asItStands("bash tilde.sh")?.grave).toEqual([DELETE]);
+		expect(judged("cd ./~ && bash in.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("comes back to a folder above home by a step in and a step out", () => {
+		// Main asks. Each step kept as written, the folder grew past the
+		// longest path and the file under it was looked for nowhere.
+		expect(asItStands("bash walk.sh")?.grave).toEqual([DELETE]);
+		expect(judged("bash walk.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("takes a name that begins as a home folder does for a name, past the first", () => {
@@ -163,9 +215,39 @@ describe("what a text runs as it stands, placed for nothing", () => {
 		expect(asItStands("bash quotes.sh")).toBeNull();
 	});
 
-	it("keeps a file found twice as it was first found, in its first folder", () => {
-		// What it runs is beside it there, and not under the second.
+	it("keeps a file found twice in one folder as it was first found", () => {
+		// By two paths that come to one: the shell's reading is followed.
+		const found = asItStands("cd a && bash b/../both.sh; python3 both.sh");
+
+		expect(found?.grave).toEqual([DELETE]);
+	});
+
+	it("follows a file found twice from each folder it is run from", () => {
+		// Main asks about both: what it runs is beside the first folder
+		// and beside the second. Unfilled, an apply there is asked about.
 		expect(asItStands("bash twice.sh")?.grave).toEqual([DELETE]);
+		expect(asItStands("bash twice2.sh")?.grave).toEqual([APPLY]);
+		expect(asked.filter((path) => path === "again3.sh")).toHaveLength(1);
+	});
+
+	it("follows a file from sixteen folders more and no further", () => {
+		// Main reads sixteen files in all and stops. A run from the
+		// folder a file was followed from before is none of the sixteen.
+		const within = asItStands("bash hop.sh; bash pre.sh; bash hops.sh");
+		const past = asItStands("bash hip.sh; bash hips.sh");
+
+		expect(within?.grave).toEqual([DELETE]);
+		expect(past).toBeNull();
+	});
+
+	it("asks about each file as it stands where the command's own runs aren't all placed", () => {
+		// A thousand runs under a long folder spend the placing sum, so
+		// the last run's words are never met. Main records the call.
+		const runs = lines(1000, (at) => `./k get a${at}`);
+		const found = judged(`cd ${DEEP}; cd e; cd f\n${runs}./k delete ns x`);
+
+		expect(found?.grave).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([`${DEEP}/e/f/k`]);
 	});
 });
 
@@ -239,9 +321,10 @@ describe("what is placed once", () => {
 	it("keeps what a text was found to do once, however many readings find it", () => {
 		const from = performance.now();
 
-		judged("/srv/self.sh");
+		const found = judged("/srv/self.sh");
 
 		expect(performance.now() - from).toBeLessThan(4000);
+		expect(found?.writes).toEqual(["bq a"]);
 	});
 
 	it("looks once at each filling a file's runs of itself make alike", () => {
@@ -267,7 +350,7 @@ describe("what is placed once", () => {
 		// million characters; by its steps, for the names alone.
 		const tidied = vi.spyOn(posix, "normalize");
 
-		judged("bash names.sh");
+		const found = judged("bash names.sh");
 
 		const read = tidied.mock.calls.reduce(
 			(sum, [path]) => sum + path.length,
@@ -275,6 +358,8 @@ describe("what is placed once", () => {
 		);
 		tidied.mockRestore();
 		expect(read).toBeLessThan(1_000_000);
+		// And the folder its steps come back to is the one it left.
+		expect(found?.grave).toEqual([DELETE]);
 	});
 
 	it("judges sixteen full files of `cd`s past the longest path in seconds", () => {
