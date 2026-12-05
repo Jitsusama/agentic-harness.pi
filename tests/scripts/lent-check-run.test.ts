@@ -225,6 +225,27 @@ describe("lent-check-run.sh", () => {
 		expect(answered.said).toContain("raises none of them");
 	});
 
+	// 5 December: a shell that set PI_HOST_WORKERS had vitest refuse to
+	// run its two lanes together, at the head and the base alike, and five
+	// gate runs read that as errors the base shares.
+	it("fails a vitest that failed before it ran any test, whatever the base does", async () => {
+		const answered = await judged({
+			"head.none": "",
+			"head.errors": "1\n",
+			"head-errors.none": "",
+			"head-errors.errors": "1\n",
+			"base-errors.errors": "1\n",
+		});
+
+		expect(answered.code, answered.said).toBe(1);
+		expect(answered.ran, "judged at once, never beside the base").toEqual([
+			"head",
+		]);
+		expect(answered.said).toContain(
+			"vitest failed before it ran any test, so nothing was checked",
+		);
+	});
+
 	it("lets errors outside any test that the base raises as well count against neither", async () => {
 		const answered = await judged({
 			"head.errors": "1\n",

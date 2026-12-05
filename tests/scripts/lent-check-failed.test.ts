@@ -112,6 +112,24 @@ describe("lent-check-failed.ts", () => {
 		]);
 	});
 
+	it("says a run counted no test only of a report that says so", () => {
+		const folder = mkdtempSync(join(tmpdir(), "lent-check-failed-"));
+		made.push(folder);
+		const none = join(folder, "none.json");
+		const some = join(folder, "some.json");
+		const uncounted = join(folder, "uncounted.json");
+		writeFileSync(none, '{"numTotalTests": 0, "testResults": []}');
+		writeFileSync(some, '{"numTotalTests": 3, "testResults": []}');
+		writeFileSync(uncounted, '{"testResults": []}');
+
+		expect(run(folder, ["none", none]).code, "none ran").toBe(0);
+		expect(run(folder, ["none", some]).code, "some ran").toBe(1);
+		expect(run(folder, ["none", uncounted]).code, "no count").toBe(1);
+		expect(run(folder, ["none", join(folder, "gone")]).code, "no report").toBe(
+			1,
+		);
+	});
+
 	it("reads no failures from a report that isn't vitest's, or isn't there", () => {
 		const folder = mkdtempSync(join(tmpdir(), "lent-check-failed-"));
 		made.push(folder);
