@@ -351,21 +351,26 @@ export function createHearing(m: MeshState, f: Handing) {
 		}
 		if (drops.length > 0) f.handedOver(drops.map(([message]) => message));
 		if (messages.length === 0 || !m.ctx) return;
-		// The node's word that another machine's session holds an address
-		// this peer signed with: it signs as itself before it says more, and
-		// says so in its log when it stopped answering to it, since nothing
-		// else would show why it no longer answers to that address. The
-		// word is known by its sender's name alone (NODE_SPEAKS), so the
-		// entry names who signed it rather than saying the node spoke.
+		// A node's word that another machine's session holds an address
+		// this peer signed with: it signs as itself before it says more, so
+		// its words are taken, and goes on answering to the address. The
+		// word is one node's, of a session this machine can't see, and a
+		// stale one cost eight live seats their names on 5 December; a
+		// session this machine does see holding the address takes it by
+		// the rules that need no word (address.ts, and a node's refusal of
+		// a presence, state.ts). It says so in its log, since nothing else
+		// would show why it no longer signs with that address. The word is
+		// known by its sender's name alone (NODE_SPEAKS), so the entry
+		// names who signed it rather than saying the node spoke.
 		const own = sessionAddress(m.peer.session);
 		for (const message of messages) {
 			const held = heldElsewhereIn(message, own);
-			if (held === undefined || !m.peer.heldElsewhere(held)) continue;
+			if (held === undefined || !m.peer.signAsItself(held)) continue;
 			m.pi.appendEntry(HELD_ELSEWHERE, {
 				address: held,
 				id: message.id,
 				from: message.from,
-				why: `a word signed ${message.from} says a session on another machine answers to ${held}, so this session no longer answers to it and signs as ${m.peer.signature} until it starts or reloads again`,
+				why: `a word signed ${message.from} says a session on another machine answers to ${held}, so this session signs as ${m.peer.signature} until it starts or reloads again; it still answers to ${held}, which nothing this machine shows holds but this session`,
 			});
 		}
 		m.peer.refresh();

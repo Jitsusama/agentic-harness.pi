@@ -22,7 +22,8 @@ from the programs a step runs
 word (`shell-bodies.ts`),
 when a job is due to start (`due-to-start.ts`), the cores its heavy
 step says it will use (`cores-said.ts`), the run a full machine
-turns away (`turned-away.ts`), what its waiter is
+turns away (`turned-away.ts`), the machine a sender says it
+handed a run to (`sent-to.ts`), what its waiter is
 told once it is late (`late.ts`), the folder and its
 record (`folder.ts`, `queue-record.ts`), the copy of it a machine asks
 for (`record-copy.ts`), and the shell's side of a

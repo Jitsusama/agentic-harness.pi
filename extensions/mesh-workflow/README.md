@@ -361,6 +361,27 @@ and can answer a question or a gate left open on screen.
   Where a node keeps the tray and can't yet wait on it (a wait
   refused beside a read that answers), the wait reads again every
   quarter minute until there is word or its time passes.
+  A watch another extension runs, as of a change's checks, asks
+  through the session's sense watcher (`peer/sensing.ts`,
+  `lib/mesh/sense-watch.ts`), which says a sense of its own, marked
+  as a watch's, and holds one wait on the tray for every such watch.
+  The watcher ends with its load: as the session shuts down or
+  reloads it lowers what it said and each watch looks on its own
+  clock again, and a watch's sense a killed process left standing is
+  lowered as the session next starts.
+  The tool works on the senses the conversation said alone. A
+  watch's sense is told by its watch's own job, so the tool neither
+  lists it nor drops it, a record of it ends no wait, and `read`
+  says only how many such senses stand beside the conversation's. A
+  line a watch holds becomes the conversation's own when it says it
+  with `want`, under the id it has, and then stands after the watch
+  ends; the answer says how its record stands, since a wait under
+  way has asked past it. A sense the conversation drops while a
+  watch still goes by it, one it took or one the watch joined, is
+  given back to that watch rather than lowered, so the watch hears
+  on. An answer holding only watches' records spends none of a
+  wait's asks, and a want refused at the cell's cap says how many
+  senses are watches', which the tool doesn't drop.
   Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
@@ -1655,6 +1676,34 @@ hear the quest's group; its address reaches only the holder.
 Who is still there is counted at start and once a minute, so a
 peer takes the address back within a minute of its holder
 ending, and a holder that ended never keeps it from anyone.
+
+A holder on a machine this one can't see is known only by a
+node's word. A room links to some machines, so a lane may sign
+with its quest's address while another machine's session holds
+it, and a node between them then takes its words no further and
+says so to the lane's session address. On that word the lane
+signs with its session address until it starts or reloads
+again, so what it says is taken, and goes on answering to its
+quest's address, so what is put there still arrives. It says
+so once in its log (`mesh-held-elsewhere`). It does not give
+the address up on such a word: on 5 December a room started
+with an old store told eight live seats their names were
+another's, each gave its name up whole, and lines put to those
+names reached nobody. Two lanes on machines that can't see each
+other may so both take what is put to their quest's address,
+which is said twice rather than to nobody. On one machine it
+still holds the address as before: its presence lists its own
+address first and the quest's next, which every rule for the
+one holder of an address reads as holding it, so a second
+session of the quest there leaves it the address, and it still
+says what it orchestrates. A line signed with the address
+after that is the other holder's, and is heard. The same goes
+for an older quest's address a session with no quest loaded
+signs with. The lane's own node
+refusing its presence is another matter: that node sees the
+other holder, so the lane answers to the address no longer and
+offers it again, after a minute and then on a doubling wait up
+to fifteen.
 
 A peer has a message once its read marker passes it, which is
 when it is handed to the peer's model, at whatever attention.

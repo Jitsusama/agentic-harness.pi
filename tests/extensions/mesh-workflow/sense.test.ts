@@ -481,6 +481,7 @@ describe("a wait a move carries", () => {
 			until: Date.parse("2026-12-04T23:42:00.000Z"),
 			cell: peer.signature,
 			seen: { [FIRST]: "7/taken/0/0/" },
+			own: [FIRST],
 		});
 		expect(signals[0]?.aborted, "its mycelium is stopped here").toBe(true);
 		expect(sensing.state.waiting).toBeUndefined();

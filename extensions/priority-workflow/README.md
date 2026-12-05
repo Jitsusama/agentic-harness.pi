@@ -642,7 +642,22 @@ is a build, never a VM check.
   keeper's look, two seconds, from the truth. A VM job says how long
   it ran before a VM of its own was seen (`vmAfterS`): a build with
   deadlines it asked Nix for, or a qemu in its own cgroup. That is the
-  time it held a VM slot while it only built. The shell writes its exit status as it exits; a
+  time it held a VM slot while it only built. It says where its run
+  went as `sent`: the machine's name, as what handed the run over
+  wrote it in the file the job's work is told of in `PI_QUEUE_SENT`, or
+  null where nothing wrote one. A sender replaces the file with the one
+  name; the file is the job's, so the name says a step of it went
+  there, the last to say where two did. Beside it `believedSent` says
+  whether the queue believed ahead, from the command's words and where
+  its kind was placed then, that the whole run would go elsewhere: a
+  belief, so true beside a null `sent` is a run whose sender doesn't
+  say, and false beside null is a run nobody said went anywhere and the
+  queue believed would run here. No sender in the agent fence, the
+  strict sandbox or the fence's exemption for `nix-offload there` can
+  say yet (`sent-to.ts`), so their runs read null. A line an older
+  harness wrote has neither, and the queue's rules are at 33 so that a
+  keeper on an older one, which would give a job up with its sender's
+  word unread, stands aside. The shell writes its exit status as it exits; a
   shell killed outright, or work that sets its own EXIT trap, leaves
   none. The file keeps its newer half past 2 MiB, about a month of
   work. A VM that failed (exit 1 to 125) beside a capped build in the
