@@ -41,6 +41,7 @@ import {
 	withLanding,
 	withoutLanding,
 } from "../internal/session/landings.ts";
+import type { SaidStrip } from "../internal/session/strip.ts";
 import type { JobWait } from "../jobs/waits.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
@@ -78,6 +79,7 @@ import {
 	workOf,
 } from "./presence.ts";
 import type { Share } from "./presence-shares.ts";
+import { type Strip, stripToSay } from "./presence-strip.ts";
 import { heldTreesOf } from "./scope.ts";
 import { type Sense, sensesIn } from "./sense.ts";
 import { DETAIL_CHARS, type StepDetail, stepName } from "./step.ts";
@@ -269,6 +271,11 @@ export interface Peer {
 	 * once; none says it waits on nothing (see Presence's `waits`).
 	 */
 	setWaits(waits: readonly JobWait[]): void;
+	/**
+	 * Say its strip as it stands, at once; one with no line says none
+	 * (see Presence's `strip`).
+	 */
+	setStrip(strip: SaidStrip): void;
 	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
@@ -733,6 +740,9 @@ export function localPeer(at: Surroundings): Peer {
 	// Never carried from its last presence: its job host says them again
 	// at each start, and a start asks it (lib/jobs/waits.ts).
 	let waits: readonly JobWait[] = [];
+	// Never carried either: whoever keeps the strip says it again as the
+	// session starts (lib/internal/session/strip.ts).
+	let strip: Strip | undefined;
 	// The joined groups in force: its scopes go first, as its work puts
 	// it there, and those past the room are set aside, still its choice.
 	const inForce = () => joinedWithin(scopes, joined);
@@ -780,6 +790,7 @@ export function localPeer(at: Surroundings): Peer {
 			...(usage ? { usage } : {}),
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
+			...(strip ? { strip } : {}),
 			...(landings.length > 0 ? { landings } : {}),
 			...(events.length > 0 ? { events } : {}),
 			...held(),
@@ -1042,6 +1053,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setWaits(next) {
 			waits = waitsToSay(next);
+			publish();
+		},
+		setStrip(next) {
+			strip = stripToSay(next);
 			publish();
 		},
 		get yieldedTo() {

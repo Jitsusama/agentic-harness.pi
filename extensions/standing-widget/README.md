@@ -30,6 +30,12 @@ left Landed naming the change before.
 - Each change is kept as a `standing` entry on the session, so a park,
   a rejoin or a reload, each of which starts the session again, shows
   the latest again. A session that never set it shows nothing.
+- Each change, and each start, also says the strip whole over pi's
+  bus (`lib/internal/session/strip.ts`), and the mesh keeps it in the
+  session's presence. So whoever reads presences can read every
+  window's three lines and their age without opening one, though
+  nothing reads them yet: Joel had asked "where are we at" of three
+  windows 28 to 34 times each in the fortnight to 5 December.
 - It sits in the dock (`lib/ui/dock.ts`), which shares the rows above
   the input with a fleet's or a round's progress, and takes no keys.
 - A line the person says after a stretch nobody attended has a note
@@ -90,9 +96,31 @@ left Landed naming the change before.
   in its tree, since a log that rolled over keeps too few answers to
   count from. The note goes to a session with no terminal too, as the
   Landed note does: its standing is kept for whoever opens it next.
+- A run's end is held to the strip (`ended.ts`). On 5 December three
+  windows were each asked "where are we at?" with a strip 3 to 81
+  minutes old, one with none, and each wrote a fresh one within 40 s
+  of the ask: the strip was written once he had to ask. So a run that
+  worked five turns over five minutes, or merged a change, and never
+  said its Now line is sent back once to set it: by a job whose result
+  starts the next turn, as away mode sends a run back, or beside the
+  next run where no job host is loaded. It is judged once it settles,
+  as away mode judges one, so a run that ends and goes on (a retry, a
+  queued follow-up) is one run, and only where somebody reads the
+  session. The run that reads the note is never sent back itself, so
+  a strip left as it was costs one turn a run; and a Now line said
+  again as it was after a send-back makes the next take twice the
+  work, up to eight times, as the note of work past it does. A run the
+  person stopped, or one that failed, is not sent back. A send-back
+  still waiting to go out is taken back once the Now line is said and
+  as the session shuts down, and no second waits beside it. The note
+  asks for the strip and leaves the rest of the run be, since a run
+  something else started may read it: away mode's own send-back, or a
+  line the person queued. Not yet held off: a move waiting for the
+  session, which a run holds up as away mode's send-backs no longer
+  do.
 - A fleet's subagent is never given the tool, since nobody watches its
-  screen and its standing is its parent's to say; it is told neither
-  note.
+  screen and its standing is its parent's to say; it is told none of
+  the notes and is never sent back.
 
 ## Not Yet
 

@@ -87,6 +87,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
+import { type Strip, stripSaid } from "./presence-strip.ts";
 import {
 	checkoutOf,
 	type HeldTree,
@@ -101,6 +102,7 @@ import { declaredSubjects, subjectsOf } from "./subjects.ts";
 import { removeQuietly, removeStaged, touchedAt } from "./transport.ts";
 import { isUsage, type SessionUsage } from "./usage.ts";
 import { type Want, wantFrom } from "./want.ts";
+import { zonedTimeOf } from "./zoned-time.ts";
 
 /** Every state a presence may say. */
 export const PEER_STATES = [
@@ -337,6 +339,13 @@ export interface Presence {
 	 * none runs, never empty.
 	 */
 	readonly waits?: readonly JobWait[];
+	/**
+	 * Its strip: what last landed, what it does now and what it waits
+	 * on, as it says them above its input, each with when it was said, so
+	 * where a session stands is read here rather than asked of it
+	 * (presence-strip.ts). Missing while it says no line.
+	 */
+	readonly strip?: Strip;
 	/**
 	 * While a move its person asked waits for it to be free: where to,
 	 * since when, and what holds it now (lib/internal/session/move.ts).
@@ -1098,27 +1107,6 @@ function changedOf(value: unknown): { changed?: string } {
 	return changed === undefined ? {} : { changed };
 }
 
-/**
- * A time two machines put at the same instant, written the one way so
- * two compare as text, or nothing where `value` says none.
- */
-function zonedTimeOf(value: unknown): string | undefined {
-	// Only a date and time as an ISO string says, with its zone: Date.parse
-	// alone reads "0" as the year 2000, and a time with no zone as local,
-	// which two machines would put at different instants.
-	if (
-		typeof value !== "string" ||
-		!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-	)
-		return undefined;
-	const at = Date.parse(value);
-	if (!Number.isFinite(at)) return undefined;
-	// A year past 9999, as "9999-12-31T23:00:00-05:00" gives, is written
-	// "+010000-01-01T...", which sorts first as text.
-	const time = new Date(at).toISOString();
-	return /^\d{4}-/.test(time) ? time : undefined;
-}
-
 /** Presence read from outside, or nothing when it is not one. */
 function presenceFrom(value: unknown): Presence | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
@@ -1237,6 +1225,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(isStepDetail(one.stepDetail) ? { stepDetail: one.stepDetail } : {}),
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
 		...waitsSaid(one.waits),
+		...stripSaid(one.strip),
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),

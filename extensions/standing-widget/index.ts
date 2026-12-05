@@ -38,6 +38,7 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { hosted } from "../../lib/core/session/index.ts";
 import { onRoom } from "../../lib/internal/away/room.ts";
 import { isAway, onAwayChange } from "../../lib/internal/away/state.ts";
 import { PERSON_TALKED, talkedAt } from "../../lib/internal/priority/typed.ts";
@@ -51,11 +52,28 @@ import {
 	lineWords,
 	saidBehind,
 } from "../../lib/internal/session/said-behind.ts";
+import { sayStrip } from "../../lib/internal/session/strip.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
+import { findJobHost, type Job } from "../../lib/jobs/host.ts";
 import { isSubagent } from "../../lib/mesh/hand.ts";
 import { type Docked, dock } from "../../lib/ui/dock.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
+import {
+	ENDED_JOB,
+	ENDED_LABEL,
+	ENDED_MESSAGE,
+	endedAs,
+	endedBehind,
+	endedNote,
+	mergedIn,
+	type RunWork,
+	runAt,
+	sentBackIn,
+	tendedIn,
+	wentOn,
+	workedTurn,
+} from "./ended.ts";
 import {
 	countedFrom,
 	hasPassed,
@@ -149,6 +167,58 @@ export default function standingWidget(
 	let passed: Passed | undefined;
 	/** Whether the session was told that work has passed its Now line. */
 	let toldPassed = false;
+	/**
+	 * The run under way, as far as its end is held to the strip: kept
+	 * from its start until it settles, through each time it ends.
+	 */
+	let work: RunWork | undefined;
+	/** The send-back not yet gone out, to take back once the strip is set. */
+	let back: Job | undefined;
+	/** Whether the next run to begin is the one that reads a send-back. */
+	let startsBack = false;
+
+	/** The send-back's note is read: by the run under way, or the next. */
+	const noteRead = () => {
+		if (work === undefined) startsBack = true;
+		else work = sentBackIn(work);
+	};
+
+	/**
+	 * Send the run that just settled back to set its strip, with `note`:
+	 * through a job, whose result starts the next turn, and where no job
+	 * host is loaded beside the next run instead, which starts none. One
+	 * still waiting to go out is enough.
+	 */
+	const sendBack = (note: string) => {
+		if (back !== undefined) return;
+		const host = pi.events ? findJobHost(pi.events) : undefined;
+		if (!host) {
+			pi.sendMessage(
+				{ customType: ENDED_MESSAGE, content: note, display: true },
+				{ deliverAs: "nextTurn" },
+			);
+			startsBack = true;
+			return;
+		}
+		const job = host.start({ kind: ENDED_JOB, label: ENDED_LABEL });
+		back = job;
+		// A host tells these as the result is read, which is after the run
+		// it starts has begun, and as a job is taken back, which no run
+		// reads (council 000016).
+		job.onDelivered(() => {
+			if (back !== job) return;
+			back = undefined;
+			noteRead();
+		});
+		job.finish({ summary: note });
+	};
+
+	/** Take back a send-back still waiting to go out: nothing reads it. */
+	const takeBack = () => {
+		const job = back;
+		back = undefined;
+		job?.withdraw();
+	};
 	/** What the strip says of work past the Now line, once enough is. */
 	const behindNow = () =>
 		passed !== undefined && standing.now !== undefined && hasPassed(passed)
@@ -220,6 +290,8 @@ export default function standingWidget(
 		const branch = ctx.sessionManager.getBranch();
 		leafNow = () => leafOf(ctx.sessionManager.getBranch());
 		standing = standingOf(branch) ?? {};
+		// Said for the session's presence, which keeps none across a start.
+		sayStrip(pi.events, ctx.sessionManager.getSessionId(), standing);
 		// Counted from here: a log that rolled over keeps too few of the
 		// session's answers to count from (council 000030).
 		passed = standing.now ? countedFrom(Date.now()) : undefined;
@@ -290,6 +362,11 @@ export default function standingWidget(
 	pi.on("agent_start", async () => {
 		run = { awayAtStart: isAway(), theirs: false, left: false };
 		worked = false;
+		// A run that ended and goes on, a retry or a queued follow-up, is
+		// the same run until it settles.
+		work = work === undefined ? runAt(Date.now()) : wentOn(work, Date.now());
+		if (startsBack) work = sentBackIn(work);
+		startsBack = false;
 		// The wait before a run is no work of the session's.
 		if (passed !== undefined) passed = runBegan(passed, Date.now());
 		// A session begun with no entries, as a spawn's is, began now.
@@ -311,7 +388,9 @@ export default function standingWidget(
 	// Landed line is for a merge, not for each item.
 	const unlistenLanded = pi.events
 		? onLanded(pi.events, (landing) => {
-				if (isMerge(landing)) behind = { landing, turns: 0 };
+				if (!isMerge(landing)) return;
+				behind = { landing, turns: 0 };
+				if (work !== undefined) work = mergedIn(work);
 			})
 		: undefined;
 	// Heard for each turn that ended, the merge's own first, as the next
@@ -320,6 +399,14 @@ export default function standingWidget(
 	// is read a turn after the count is reached; one said as a run ends
 	// would wait unread, so there it is kept for the next run.
 	onTurnEnd(pi, (turn, ctx) => {
+		if (work !== undefined) {
+			work = workedTurn(work, Date.now());
+			// A run the person stopped, or one that failed, ended on their
+			// word or a fault, not on its work.
+			if (turn.endsRun === true) {
+				work = endedAs(work, turn.outcome === "completed");
+			}
+		}
 		const now = standing.now;
 		if (passed !== undefined && now !== undefined) {
 			passed = turnEnded(passed, Date.now());
@@ -355,7 +442,20 @@ export default function standingWidget(
 			{ deliverAs: turn.endsRun === true ? "nextTurn" : "steer" },
 		);
 	});
+	// A run is judged once it settles, as away mode judges one: it can
+	// end more than once before it does. Only where somebody reads the
+	// session, since a send-back starts a run.
+	pi.on("agent_settled", async (event, ctx) => {
+		const settled = work;
+		work = undefined;
+		if (settled === undefined || event.aborted === true) return;
+		if (!ctx.hasUI && !hosted()) return;
+		if (!endedBehind(settled, passed?.kept)) return;
+		sendBack(endedNote(settled, standing, Date.now()));
+	});
 	pi.on("session_shutdown", async () => {
+		// A send-back left waiting would start a turn at the next open.
+		takeBack();
 		unlistenTalk?.();
 		unlistenCarry?.();
 		unlistenAway();
@@ -374,12 +474,19 @@ export default function standingWidget(
 			// and one cleared claims nothing. Words kept as they were after a
 			// telling make the next one take twice the work.
 			if (params.now !== undefined) {
+				// A send-back still waiting to go out asks for what was just done.
+				takeBack();
 				const same = standing.now?.text === before;
-				const kept = same ? (passed?.kept ?? 0) + (toldPassed ? 1 : 0) : 0;
+				// Kept as it was after either telling: the note of work past
+				// it, or a send-back's, read by this run.
+				const told = toldPassed || work?.sentBack === true;
+				const kept = same ? (passed?.kept ?? 0) + (told ? 1 : 0) : 0;
+				if (work !== undefined) work = tendedIn(work);
 				passed = standing.now ? countedFrom(said, kept) : undefined;
 				toldPassed = false;
 			}
 			pi.appendEntry<Standing>(STANDING_ENTRY, standing);
+			sayStrip(pi.events, ctx.sessionManager.getSessionId(), standing);
 			const shown = show(ctx);
 			return {
 				content: [{ type: "text", text: answerFor(standing, shown) }],
