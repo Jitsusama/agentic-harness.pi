@@ -1,0 +1,440 @@
+/**
+ * A room's seat follows the harness its node lays: when the node's
+ * harness link leads to another harness than the one this pi runs, the
+ * seat asks its node to start it again on its own conversation, between
+ * runs, and quits as parked (see lib/internal/reload/laid.ts for why a
+ * reload can't do it, and for the ask).
+ *
+ * It asks only where the room's launcher says it keeps a seat's
+ * conversation across a start, since one started again anywhere else
+ * opens an empty conversation; and only once nothing would be lost: no
+ * run under way, no prompt open, no background job out, no reload
+ * waiting, no work being carried. Only the seat itself follows: a pi
+ * started from a seat's command is not its hold's program, and one run
+ * from a tree runs no harness its node laid. An idle
+ * seat waits its place in the spread the install's follower keeps, so a
+ * room's seats start again one after another. A seat its node can't
+ * start again keeps the code it runs and says why once, in its log.
+ *
+ * A start that came back on another harness than the one laid is not
+ * asked for again: the entry it left names what was laid, and a seat
+ * that finds the same still laid and still not running stays as it is,
+ * or it would start again every look.
+ */
+
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { hosted, sessionCell } from "../../lib/core/session/index.ts";
+import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
+import {
+	FOLLOW_ENV,
+	SPREAD_MS,
+	spreadOf,
+	type Unwatch,
+} from "../../lib/internal/reload/follow.ts";
+import {
+	type AgainAnswer,
+	againCommand,
+	askAgain,
+	fromBeforeAgain,
+	KEEPS_SESSIONS_ENV,
+	LAID_HARNESS,
+	laidElsewhere,
+	takeBackAgain,
+} from "../../lib/internal/reload/laid.ts";
+import type { Loaded } from "../../lib/internal/reload/loaded.ts";
+import { reloadSlot } from "../../lib/internal/reload/slot.ts";
+import { whatHolds } from "../../lib/internal/session/free.ts";
+import { moveWaiting } from "../../lib/internal/session/move-waiting.ts";
+import {
+	PARKED_EXIT,
+	RESTART_ASK,
+	type RestartAsk,
+	restartCommand,
+} from "../../lib/internal/session/park.ts";
+import {
+	exitWith,
+	takeBackExit,
+} from "../../lib/internal/session/parked-exit.ts";
+import {
+	askQuit,
+	takeBackQuit,
+} from "../../lib/internal/session/quit-asker.ts";
+import { logWritten } from "../../lib/internal/session/restart-checks.ts";
+import { CALL_VARIABLE } from "../../lib/internal/shell/reap.ts";
+import { findJobHost } from "../../lib/jobs/host.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
+import {
+	type Follower,
+	HELD_MS,
+	isSubagent,
+	RESTARTING_ENTRY,
+	WAITING_ENTRY,
+} from "./follow.ts";
+
+/** How often the seat reads its node's harness link. */
+const LOOK_EVERY_MS = 30_000;
+
+/** Who asks pi to quit as the seat starts again. */
+const QUIT_BY = "reload-workflow, starting again on the harness its node laid";
+
+/** The seat's one follower of its node's link, so a reload replaces it. */
+const ROOM_CELL = "agentic-harness.reload.room-follower";
+
+/** Stop this session's follower of its node's harness link. */
+export function stopFollowingLaid(ctx: ExtensionContext): void {
+	const cell = sessionCell<Unwatch>(ROOM_CELL, ctx);
+	cell.get()?.();
+	cell.clear();
+}
+
+/** A room's seat following its node's link. */
+export interface RoomFollower extends Follower {
+	/** Whether it has ended this pi for its hold to start it again. */
+	leaving(): boolean;
+}
+
+/** What the follower takes from its room, each replaceable by a test. */
+export interface RoomOptions {
+	readonly env?: NodeJS.ProcessEnv;
+	/** The node's harness link. */
+	readonly link?: string;
+	readonly spreadMs?: number;
+	readonly lookMs?: number;
+	/** How long a refusal that may pass holds off the next ask. */
+	readonly heldMs?: number;
+	readonly now?: () => number;
+	/** The words this pi was started with, whose model flags a start keeps. */
+	readonly args?: readonly string[];
+	/** Ask the node to start the seat's hold again on a command. */
+	readonly ask?: (
+		socket: string,
+		command: readonly string[],
+	) => Promise<AgainAnswer>;
+	/** Ask the node to take back what the seat's hold was named to start. */
+	readonly takeBack?: (socket: string) => Promise<AgainAnswer>;
+	/**
+	 * Say that this pi exits as parked whatever ends it, while its node
+	 * is asked; answers how to take that back.
+	 */
+	readonly arm?: () => () => void;
+	/**
+	 * End this pi as parked, for its hold to start the command named;
+	 * `stayed` is called where the quit doesn't hold and it stays up.
+	 */
+	readonly quit?: (ctx: ExtensionContext, stayed: () => void) => void;
+	/**
+	 * Whether a run has started since the last one settled, by the run's
+	 * own events: pi's idle flag turns only after a settle is said.
+	 */
+	readonly underWay?: () => boolean;
+	/** Whether a prompt is open for the person. */
+	readonly prompting?: () => boolean;
+}
+
+/**
+ * Follow the harness this room's node lays. Returns nothing where this
+ * pi is no room's seat: off a room, in a host, in a subagent, started
+ * from another pi's command, with no screen, or told not to follow.
+ */
+export function followLaid(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	running: () => Loaded,
+	{
+		env = process.env,
+		link = LAID_HARNESS,
+		spreadMs = SPREAD_MS,
+		lookMs = LOOK_EVERY_MS,
+		heldMs = HELD_MS,
+		now = Date.now,
+		args = process.argv.slice(2),
+		ask = askAgain,
+		takeBack = takeBackAgain,
+		arm = () => exitWith(PARKED_EXIT),
+		quit = quitAsParked,
+		underWay = () => false,
+		prompting = () => false,
+	}: RoomOptions = {},
+): RoomFollower | undefined {
+	stopFollowingLaid(ctx);
+	const socket = workerSocket(env);
+	if (
+		socket === undefined ||
+		hosted() !== undefined ||
+		!ctx.hasUI ||
+		isSubagent(env) ||
+		// A pi a seat's command started is not the program its hold runs:
+		// its exit would reach the shell, and its ask would name the seat's
+		// hold a conversation that isn't the seat's.
+		env[CALL_VARIABLE] !== undefined ||
+		env[FOLLOW_ENV]?.trim() === "off"
+	) {
+		return undefined;
+	}
+	const session = ctx.sessionManager.getSessionId();
+	const place = spreadOf(session, spreadMs);
+	// When this runtime first saw another harness laid, the start of an
+	// idle seat's place in the spread.
+	let heardAt: number | undefined;
+	// Not asked again before this, after a refusal that may pass.
+	let retryAt = 0;
+	let asking = false;
+	// The node can't be asked at all, or this pi is on its way out.
+	let done = false;
+	let leaving = false;
+	// Whether nothing this seat named stands at its node, by the node's
+	// own word: not known before the first ask, and not so from a naming
+	// the seat didn't leave by until the node has taken it back.
+	let clear = false;
+
+	const said = new Set<string>();
+	const sayWhy = (reason: string, data: Record<string, unknown>) => {
+		if (said.has(reason)) return;
+		said.add(reason);
+		try {
+			pi.appendEntry(WAITING_ENTRY, {
+				reason,
+				...data,
+				at: new Date().toISOString(),
+			});
+		} catch {
+			// A stale runtime has no log to write to.
+		}
+	};
+
+	// What starting again now would lose, if anything: a run, a message
+	// not yet read, a job out, a prompt open, words typed, a reload
+	// waiting, work carried or moving. A settle is said before pi counts
+	// itself idle, so a run begun since is read from the run's own events.
+	const held = (settled: boolean): string | undefined =>
+		whatHolds({
+			agentIdle: !underWay() && (settled || ctx.isIdle()),
+			pendingMessages: ctx.hasPendingMessages(),
+			jobs: findJobHost(pi.events)?.pending?.() ?? 0,
+			prompting: prompting(),
+			typed: ctx.ui.getEditorText().trim() !== "",
+		}) ??
+		heldHere() ??
+		heldElsewhere(session);
+
+	const startAgain = async (laid: string, settled: boolean) => {
+		asking = true;
+		try {
+			const sessionFile = ctx.sessionManager.getSessionFile();
+			const unwritten = logWritten(sessionFile ?? "");
+			if (sessionFile === undefined || unwritten !== undefined) {
+				sayWhy(`another harness is laid, and ${unwritten}`, { laid });
+				return;
+			}
+			const refused = (why: string) => {
+				if (fromBeforeAgain(why)) {
+					done = true;
+					sayWhy(
+						"another harness is laid, and its node is from before a seat could ask to be started again and take that back",
+						{ laid },
+					);
+					return;
+				}
+				retryAt = now() + heldMs;
+				sayWhy(
+					`another harness is laid, and its node wouldn't start it again: ${why}`,
+					{ laid },
+				);
+			};
+			// A naming can only be asked for where it can be taken back, so
+			// the take-back is asked first: it tells a node that knows none,
+			// and clears what an earlier ask of this seat's left standing.
+			if (!clear) {
+				const back = await takeBack(socket);
+				if (!back.ok) return refused(back.why);
+				clear = true;
+				if (held(settled) !== undefined) return;
+			}
+			// The conversation is named by its id and the start keeps only its
+			// model flags, not every word this pi was started with: a room's
+			// launcher adds the harness, the session folder and the fence
+			// itself, takes a session by a bare id alone and refuses any option
+			// it doesn't name (9R6RA6's reading of pi-in-session, 5 December).
+			const command = againCommand(
+				session,
+				restartCommand(session, args, "pi").slice(3),
+			);
+			// Armed before the node is asked, not once it says Ok: pi catches
+			// a TERM or a HUP and exits 0 by its own hand, which under a naming
+			// would end the hold and its window, where the parked code starts
+			// the command named (VTE40Q, 5 December).
+			const disarm = arm();
+			let answer: AgainAnswer & { ok: true };
+			let goes = false;
+			try {
+				const answered = await ask(socket, command);
+				if (!answered.ok) return refused(answered.why);
+				answer = answered;
+				clear = false;
+				// What began while the node was asked goes on: the naming is
+				// taken back, and the next look or the run's end asks again.
+				if (held(settled) !== undefined) {
+					clear = (await takeBack(socket)).ok;
+					return;
+				}
+				goes = true;
+			} finally {
+				// It stays up: a later quit is a quit, not a park.
+				if (!goes) disarm();
+			}
+			done = true;
+			pi.appendEntry(RESTARTING_ENTRY, {
+				laid,
+				from: running().root,
+				held: answer.held,
+				at: new Date().toISOString(),
+			});
+			// Said for the mesh, which then keeps the seat's talks for the
+			// start to carry on with, as for a restart in place; its presence
+			// still says it ended, until the start says it again. Nothing
+			// else answers it.
+			const restart: RestartAsk = { session, sessionFile, restarting: true };
+			pi.events.emit(RESTART_ASK, restart);
+			leaving = true;
+			quit(ctx, () => {
+				// The quit didn't hold: it is up after all, follows again later,
+				// and a quit after this is a quit.
+				done = false;
+				leaving = false;
+				restart.restarting = false;
+				retryAt = now() + heldMs;
+				void takeBack(socket).then((back) => {
+					clear = back.ok;
+				});
+				try {
+					pi.appendEntry(RESTARTING_ENTRY, {
+						laid,
+						stayed: true,
+						at: new Date().toISOString(),
+					});
+				} catch {
+					// A stale runtime has no log to write to.
+				}
+			});
+		} catch {
+			// A stale context belongs to a runtime that has gone.
+		} finally {
+			asking = false;
+		}
+	};
+
+	const consider = (settled = false) => {
+		if (asking || done) return;
+		const laid = laidElsewhere(running().root, link);
+		if (laid === undefined) {
+			heardAt = undefined;
+			return;
+		}
+		heardAt ??= now();
+		if (env[KEEPS_SESSIONS_ENV] !== "1") {
+			sayWhy(
+				"another harness is laid, and its room keeps no conversation across a start, so it keeps the code it runs",
+				{ laid },
+			);
+			return;
+		}
+		let holds: string | undefined;
+		try {
+			if (startedFor(ctx.sessionManager.getBranch(), laid)) {
+				sayWhy(
+					"it started again for the harness laid and still runs another, so it keeps the code it runs",
+					{ laid, runs: running().root },
+				);
+				return;
+			}
+			holds = held(settled);
+		} catch {
+			// A stale context belongs to a runtime that has gone.
+			stop();
+			return;
+		}
+		// Looked at again at the next look, or as the run ends.
+		if (holds !== undefined || now() < retryAt) return;
+		// An idle seat waits its place in the spread; one whose run has
+		// just ended goes now, since runs end at their own times.
+		if (!settled && heardAt + place > now()) return;
+		void startAgain(laid, settled);
+	};
+
+	const look = setInterval(() => consider(), lookMs);
+	look.unref?.();
+	const stop = () => clearInterval(look);
+	sessionCell<Unwatch>(ROOM_CELL, ctx).set(stop);
+	consider();
+	return { consider, leaving: () => leaving };
+}
+
+/** What this process is in the middle of that a new one wouldn't carry. */
+function heldHere(): string | undefined {
+	const slot = reloadSlot();
+	if (slot.request !== undefined) return "a reload waits";
+	return slot.rolling ? "its log is rolling over" : undefined;
+}
+
+/** What holds a session's work outside this process, if anything does. */
+function heldElsewhere(session: string): string | undefined {
+	const carrying = carryUnderWay(session);
+	if (carrying !== undefined) return `its work is being carried to ${carrying}`;
+	const moving = moveWaiting(session);
+	return moving === undefined ? undefined : `a move to ${moving} waits`;
+}
+
+/**
+ * Whether the newest entry a start-again left in `branch` was for the
+ * harness at `laid`: this process is then the one that start made, and
+ * it runs another all the same. One that says the seat stayed, its quit
+ * not having held, was left by this process and is no start.
+ */
+function startedFor(branch: readonly unknown[], laid: string): boolean {
+	for (let at = branch.length - 1; at >= 0; at--) {
+		const entry = branch.at(at);
+		if (
+			typeof entry !== "object" ||
+			entry === null ||
+			!("type" in entry) ||
+			entry.type !== "custom" ||
+			!("customType" in entry) ||
+			entry.customType !== RESTARTING_ENTRY
+		) {
+			continue;
+		}
+		const data = "data" in entry ? entry.data : undefined;
+		return (
+			typeof data === "object" &&
+			data !== null &&
+			"laid" in data &&
+			data.laid === laid &&
+			!("stayed" in data && data.stayed === true)
+		);
+	}
+	return false;
+}
+
+/**
+ * End this pi with the code that says it parked: its node wrote the
+ * hold's wake with the command it named, so that exit starts the
+ * command at once, and any other exit would end the hold and its window.
+ */
+function quitAsParked(ctx: ExtensionContext, stayed: () => void): void {
+	// It stays up after all: a later quit is a quit, not a park.
+	const takeBack = () => {
+		takeBackExit();
+		takeBackQuit(QUIT_BY);
+		stayed();
+	};
+	exitWith(PARKED_EXIT);
+	askQuit(QUIT_BY);
+	try {
+		void Promise.resolve(ctx.shutdown()).catch(takeBack);
+	} catch {
+		takeBack();
+	}
+}

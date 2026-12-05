@@ -15,10 +15,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { answerParkNow } from "../../../extensions/park-workflow/park-now.ts";
 import {
-	exitWith,
-	takeBackExit,
-} from "../../../extensions/park-workflow/restart.ts";
-import {
 	FAILED_PARK_HOLDS_MS,
 	type HalfPark,
 	heldByFailure,
@@ -33,6 +29,10 @@ import {
 	readParked,
 	writeParked,
 } from "../../../lib/internal/session/park.ts";
+import {
+	exitWith,
+	takeBackExit,
+} from "../../../lib/internal/session/parked-exit.ts";
 
 const SESSION = "01a1af3c-26bc-7b80-990f-37848859ff67";
 const HELD_PID = 4242;
