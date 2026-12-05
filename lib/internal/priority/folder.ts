@@ -28,6 +28,12 @@
  *   or nothing, written with queue.json, which a shell says when its
  *   work ends.
  *
+ * Where the machine names a file in `PI_QUEUE_RECORD_COPY`, each
+ * queue.json written is written there too, whole: a machine whose node
+ * runs as another account, as a room made in the cloud, reads the
+ * record from a folder that account may read, which the runtime
+ * directory isn't.
+ *
  * Keeping the queue is done under a lock any session may take, so two
  * sessions never give one turn twice. A lock older than a few seconds
  * belongs to a session that died holding it, and is taken over.
@@ -105,6 +111,14 @@ const STALE_LOCK_MS = 10_000;
  * folder hears nothing made inside this one.
  */
 export const LOCK_FOLDER = "locks";
+
+/** The variable naming where a copy of queue.json is written, if anywhere. */
+export const RECORD_COPY_VARIABLE = "PI_QUEUE_RECORD_COPY";
+
+/** Where the machine says a copy of queue.json is written; none unless it names one. */
+function recordCopy(): string | undefined {
+	return process.env[RECORD_COPY_VARIABLE] || undefined;
+}
 
 /** How often queue.json is written when nothing in it changes. */
 export const HEARTBEAT_MS = 30_000;
@@ -331,7 +345,8 @@ const LEFTOVER_MS = 60_000;
  * The machine's queue kept in `dir`: jobs asked, turns given and the
  * queue.json beside them, reading the processes through `processes`,
  * the rules from `rules`, and job outcomes from and into the file at
- * `outcomes`.
+ * `outcomes`. Each queue.json written is written to `copy` too, where
+ * the machine names one.
  */
 export function queueFolder(
 	dir: string,
@@ -340,6 +355,7 @@ export function queueFolder(
 	outcomes?: string,
 	version: number = RULES_VERSION,
 	world: string = worldGit(),
+	copy: string | undefined = recordCopy(),
 ): QueueFolder {
 	const path = (id: string, ending: string) => join(dir, `${id}.${ending}`);
 	const ensure = () => mkdirSync(dir, { recursive: true });
@@ -739,7 +755,9 @@ export function queueFolder(
 					now - before.heartbeat * 1000 >= HEARTBEAT_MS;
 				if (due || shapeOf(record) !== shapeOf(before)) {
 					replace(join(dir, "room"), roomSaid(record.room));
-					replace(join(dir, "queue.json"), `${JSON.stringify(record)}\n`);
+					const said = `${JSON.stringify(record)}\n`;
+					replace(join(dir, "queue.json"), said);
+					if (copy) copied(copy, said);
 				}
 				replace(
 					join(dir, LOCK_FOLDER, KEPT_FILE),
@@ -756,6 +774,20 @@ export function queueFolder(
  */
 function replace(file: string, content: string): void {
 	writeWhole(file, content);
+}
+
+/**
+ * Writes the record's copy whole. One that can't be written is left as
+ * it was: its reader takes a record gone stale as nobody keeping the
+ * queue, and the queue's own turns never wait on another account's
+ * folder.
+ */
+function copied(file: string, content: string): void {
+	try {
+		writeWhole(file, content);
+	} catch {
+		// Left as it was, which its reader reads as a queue nobody keeps.
+	}
 }
 
 function parsed<T>(file: string): T | undefined {
