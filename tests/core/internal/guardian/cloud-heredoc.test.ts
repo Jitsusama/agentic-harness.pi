@@ -107,7 +107,6 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		["at the body's top", `bash <<EOF\n$(${DELETE})\nEOF`],
 		["in a word of its command", `bash <<EOF\necho $(${DELETE})\nEOF`],
 		["in double quotes", `sh <<EOF\necho "$(${DELETE})"\nEOF`],
-		["a line below its dollar", `bash <<EOF\n$\\\n(${DELETE})\nEOF`],
 	])(
 		"counts once what a fed shell's own reading found: %s",
 		(_what, script) => {

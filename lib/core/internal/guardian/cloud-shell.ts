@@ -283,17 +283,23 @@ class Reader {
 	private readonly depth: number;
 	private readonly budget: ReadBudget | undefined;
 	private readonly reading: Reading;
+	/** Whether this reads the inside of a `${ command; }`, to its `}`. */
+	private readonly braced: boolean;
+	/** How many `{ ...; }` stand open in it. */
+	private open = 0;
 
 	constructor(
 		script: string,
 		depth: number,
 		budget: ReadBudget | undefined,
 		reading: Reading,
+		braced = false,
 	) {
 		this.script = script;
 		this.depth = depth;
 		this.budget = budget;
 		this.reading = reading;
+		this.braced = braced;
 	}
 
 	read(): void {
@@ -301,11 +307,13 @@ class Reader {
 		while (this.at < s.length) {
 			const c = s[this.at] ?? "";
 			const next = s[this.at + 1] ?? "";
-			if (c === "\\") this.escaped(next);
+			const closes = c === "}" && this.closes();
+			if (closes && this.open === 0) break;
+			if (closes) this.stepOut();
+			else if (c === "\\") this.escaped(next);
 			else if (c === "'") this.singleQuoted();
 			else if (c === '"') this.doubleQuoted();
-			else if (c === "$" && next === "(") this.substitution(this.at + 1);
-			else if (c === "$" && next === "{") this.parameter();
+			else if (c === "$") this.dollar(next);
 			else if (c === "`") this.backticks();
 			else if (c === "(" && !this.inWord) this.subshell();
 			else if (c === "#" && !this.inWord) this.comment();
@@ -351,7 +359,24 @@ class Reader {
 		this.at += length;
 	}
 
+	/**
+	 * Whether a `}` here closes something in the `${ command; }` being
+	 * read: bash takes one for a closing brace where a command could
+	 * start, and ends the whole at the first that closes no
+	 * `{ ...; }` inside it.
+	 */
+	private closes(): boolean {
+		return this.braced && !this.inWord && this.words.length === 0;
+	}
+
+	/** Steps over the `}` of a `{ ...; }` inside a `${ command; }`. */
+	private stepOut(): void {
+		this.open -= 1;
+		this.at += 1;
+	}
+
 	private endWord(): void {
+		if (this.braced && !this.quoted && this.text === "{") this.open += 1;
 		if (this.inWord && this.target === undefined)
 			this.words.push({ text: this.text, quoted: this.quoted });
 		else if (this.inWord && this.target === "string") {
@@ -412,14 +437,13 @@ class Reader {
 		const s = this.script;
 		let i = this.at + 1;
 		while (i < s.length && s[i] !== '"') {
+			const ran = s[i] === "$" ? this.ran(s, i) : undefined;
 			if (s[i] === "\\" && i + 1 < s.length) {
 				this.text += s[i + 1];
 				i += 2;
-			} else if (s[i] === "$" && s[i + 1] === "(") {
-				const end = closing(s, i + 1);
-				this.inner(s.slice(i + 2, end));
+			} else if (ran !== undefined) {
 				this.text += "$(…)";
-				i = end + 1;
+				i = ran + 1;
 			} else if (s[i] === "`") {
 				const end = backtickEnd(s, i);
 				this.inner(s.slice(i + 1, end));
@@ -434,10 +458,48 @@ class Reader {
 		this.at = i + 1;
 	}
 
-	private substitution(open: number): void {
-		const end = closing(this.script, open);
-		this.inner(this.script.slice(open + 1, end));
-		this.add("$(…)", end + 1 - this.at);
+	/** A `$`: what it runs where it runs something, or what it names. */
+	private dollar(next: string): void {
+		const ran = this.ran(this.script, this.at);
+		if (ran !== undefined) this.add("$(…)", ran + 1 - this.at);
+		else if (next === "{") this.parameter();
+		else this.add("$", 1);
+	}
+
+	/**
+	 * Reads what the `$` at `at` of `text` runs, and says where that
+	 * ends: a `$(...)`, or the `${ command; }` and `${| command; }` of
+	 * bash 5.3, past each line a backslash ends between the `$` and
+	 * its bracket, which bash joins first. Nothing where it runs none.
+	 */
+	private ran(text: string, at: number): number | undefined {
+		const open = pastJoins(text, at + 1);
+		if (text[open] === "(") {
+			const end = closing(text, open);
+			this.inner(text.slice(open + 1, end));
+			return end;
+		}
+		const first = pastJoins(text, open + 1);
+		if (text[open] !== "{" || !/^[ \t\n|]/.test(text.slice(first))) return;
+		return this.inBraces(text, first + 1);
+	}
+
+	/**
+	 * Reads the commands of a `${ command; }` whose inside starts at
+	 * `from` of `text`, and says where its `}` is. Paid for by what
+	 * it read; past the deepest reading only its end is looked for.
+	 */
+	private inBraces(text: string, from: number): number {
+		if (this.depth >= DEEPEST)
+			return from - 2 + parameterEnd(`\${${text.slice(from)}`, 0);
+		const { depth, budget, reading } = this;
+		const inside = text.slice(from);
+		const reader = new Reader(inside, depth + 1, budget, reading, true);
+		reader.read();
+		spend(budget, reader.at + 1);
+		// One at a time, as `inner` adds them.
+		for (const found of reader.commands) this.commands.push(found);
+		return from + reader.at;
 	}
 
 	private parameter(): void {
@@ -456,11 +518,8 @@ class Reader {
 	private substitutions(text: string): void {
 		for (let i = 0; i < text.length; i++) {
 			if (text[i] === "\\") i += 1;
-			else if (text[i] === "$" && text[i + 1] === "(") {
-				const end = closing(text, i + 1);
-				this.inner(text.slice(i + 2, end));
-				i = end;
-			} else if (text[i] === "`") {
+			else if (text[i] === "$") i = this.ran(text, i) ?? i;
+			else if (text[i] === "`") {
 				const end = backtickEnd(text, i);
 				this.inner(text.slice(i + 1, end));
 				i = end;
@@ -649,6 +708,16 @@ export function parameterEnd(s: string, open: number, quotes = true): number {
 		}
 	}
 	return s.length;
+}
+
+/**
+ * Where `s` goes on from `at`, past each line a backslash ends there:
+ * bash joins such a line to the next before it reads either.
+ */
+function pastJoins(s: string, at: number): number {
+	let i = at;
+	while (s[i] === "\\" && s[i + 1] === "\n") i += 2;
+	return i;
 }
 
 /** Where the backtick that closes the one at `open` is. */
