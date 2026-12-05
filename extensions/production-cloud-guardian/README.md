@@ -466,7 +466,13 @@ gets past. It also misses:
   what a `$` runs that a backslash joins to the bracket or
   brace a line below. The text is read on from where it always
   was, so a wrong guess reads a call no shell runs or counts
-  one twice, and hides none. Inside a `$( )` a bracket in a
+  one twice, and hides nothing the text's own reading finds.
+  A stretch is read beside once from each depth, which keeps a
+  script's cost to its length a fixed number of times over, so
+  a guess that ran on over a later one's place leaves that
+  later one unread beside. A backtick pair that may stand in
+  double quotes is read both as bash hands it on there and
+  outside them. Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc
   named inside brackets that close on its own line, as

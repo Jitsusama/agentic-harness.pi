@@ -1,7 +1,8 @@
 /**
  * Where a part of a shell script ends, for the reader in
  * `cloud-shell.ts`: a bracket's, a brace's and a backtick's close, and
- * what bash joins or takes off before it reads on.
+ * what bash joins or takes off before it reads on, and where a
+ * heredoc's naming ends.
  */
 
 /**
@@ -33,9 +34,9 @@ const ESAC = /esac(?![\w-])/y;
  * commands, may close it later than {@link closing} does: a `)` in a
  * comment, or after a pattern of a `case`, closes nothing there
  * (measured on bash 5.3). Only a guess at it: any word `case` is
- * taken for one and any `#` after a blank for a comment's, so what
- * lies between the two ends is read beside the rest and never in its
- * place.
+ * taken for one and any `#` after a blank for a comment's, outside a
+ * backtick pair and a `${...}`, so what lies between the two ends is
+ * read beside the rest and never in its place.
  */
 export function commandsEnd(s: string, open: number): number {
 	let deep = 0;
@@ -46,6 +47,8 @@ export function commandsEnd(s: string, open: number): number {
 		if (c === "\\") i += 1;
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
+		else if (c === "`") i = backtickEnd(s, i);
+		else if (c === "$" && s[i + 1] === "{") i = parameterEnd(s, i);
 		else if (c === "#" && starts) i = lineEnd(s, i);
 		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
 		else if (c === "e" && at(ESAC, s, i) && commandStarts(s, i)) cases.pop();
@@ -139,4 +142,39 @@ function endOf(
 		else if (s[i] === quote) return i;
 	}
 	return s.length;
+}
+
+/**
+ * Where a heredoc is named: a dash that strips tabs, then its name,
+ * which quotes and backslashes may hold in any mixture.
+ */
+const HEREDOC =
+	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
+
+/** How a heredoc is named, and how much of the text names it. */
+interface HeredocNaming {
+	readonly length: number;
+	/** The line that ends its body: the name without its quoting. */
+	readonly name: string;
+	readonly stripTabs: boolean;
+	/** Whether any of the name is quoted, so its body stands as written. */
+	readonly asWritten: boolean;
+}
+
+/** The heredoc `text` names at `at`, where it names one. */
+export function heredocNamed(
+	text: string,
+	at: number,
+): HeredocNaming | undefined {
+	HEREDOC.lastIndex = at;
+	const found = HEREDOC.exec(text);
+	if (found === null) return undefined;
+	const word = found[2] ?? "";
+	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
+	return {
+		length: found[0].length,
+		name,
+		stripTabs: found[1] === "-",
+		asWritten: name !== word,
+	};
 }

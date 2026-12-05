@@ -21,17 +21,20 @@
  */
 
 import {
-	closesAfter,
+	Group,
+	mark,
 	nonePast,
-	opensGroup,
 	type Past,
 	putBefore,
 	said,
+	unread,
+	within,
 } from "./cloud-shell-beside.ts";
 import {
 	backtickEnd,
 	closing,
 	commandsEnd,
+	heredocNamed,
 	parameterEnd,
 	pastJoins,
 	ticked,
@@ -111,41 +114,6 @@ export function spend(budget: ReadBudget | undefined, cost: number): void {
 	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
 }
 
-/**
- * Where a heredoc is named: a dash that strips tabs, then its name,
- * which quotes and backslashes may hold in any mixture.
- */
-const HEREDOC =
-	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
-
-/** How a heredoc is named, and how much of the text names it. */
-interface HeredocNaming {
-	readonly length: number;
-	/** The line that ends its body: the name without its quoting. */
-	readonly name: string;
-	readonly stripTabs: boolean;
-	/** Whether any of the name is quoted, so its body stands as written. */
-	readonly asWritten: boolean;
-}
-
-/** The heredoc `text` names at `at`, where it names one. */
-export function heredocNamed(
-	text: string,
-	at: number,
-): HeredocNaming | undefined {
-	HEREDOC.lastIndex = at;
-	const found = HEREDOC.exec(text);
-	if (found === null) return undefined;
-	const word = found[2] ?? "";
-	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
-	return {
-		length: found[0].length,
-		name,
-		stripTabs: found[1] === "-",
-		asWritten: name !== word,
-	};
-}
-
 /** A heredoc waiting for its body, which starts at the next line. */
 interface Heredoc {
 	readonly delimiter: string;
@@ -191,10 +159,11 @@ export function shellCommands(
 	depth = 0,
 	budget?: ReadBudget,
 	reading: Reading = { quotes: true, torn: false },
+	past: Past = nonePast(),
 ): ShellCommand[] {
 	if (depth > DEEPEST) return [];
 	spend(budget, script.length + 1);
-	const reader = new Reader(script, depth, budget, reading);
+	const reader = new Reader(script, depth, budget, reading, past);
 	reader.read();
 	return reader.commands.flatMap((command) => [
 		command,
@@ -298,20 +267,24 @@ class Reader {
 	private readonly braced: boolean;
 	/** How many `{ ...; }` stand open in it. */
 	private open = 0;
-	/** How far the readings beside this script's own have got. */
-	private readonly past = nonePast();
+	/** What the command's words so far say of a brace in it. */
+	private readonly group = new Group();
+	/** Where the script stands, and how far the readings beside got. */
+	private readonly past: Past;
 
 	constructor(
 		script: string,
 		depth: number,
 		budget: ReadBudget | undefined,
 		reading: Reading,
+		past: Past,
 		braced = false,
 	) {
 		this.script = script;
 		this.depth = depth;
 		this.budget = budget;
 		this.reading = reading;
+		this.past = past;
 		this.braced = braced;
 	}
 
@@ -379,7 +352,7 @@ class Reader {
 	 */
 	private closes(): boolean {
 		if (!this.braced || this.inWord || this.target !== undefined) return false;
-		return closesAfter(this.words);
+		return this.group.closes;
 	}
 
 	/** Steps over the `}` of a `{ ...; }` inside a `${ command; }`. */
@@ -389,12 +362,13 @@ class Reader {
 	}
 
 	private endWord(): void {
-		const brace = !this.quoted && this.text === "{";
-		if (this.braced && brace && this.target === undefined)
-			this.open += opensGroup(this.words) ? 1 : 0;
-		if (this.inWord && this.target === undefined)
+		const kept = this.inWord && this.target === undefined;
+		const brace = this.braced && !this.quoted && this.text === "{";
+		if (kept && brace && this.group.opens) this.open += 1;
+		if (kept) {
 			this.words.push({ text: this.text, quoted: this.quoted });
-		else if (this.inWord && this.target === "string") {
+			this.group.word(this.text, this.quoted);
+		} else if (this.inWord && this.target === "string") {
 			if (feedsAShell(this.words)) this.inner(this.text);
 			else this.lineStrings.push(this.text);
 		}
@@ -413,21 +387,32 @@ class Reader {
 		// A heredoc keeps the array of the command it feeds, which is
 		// whole by now, so the next command starts a fresh one.
 		this.words = [];
+		this.group.clear();
 		this.piped = pipedNext;
 	}
 
-	/** Commands found in a part of the script read as a script of its own. */
-	private inner(code: string): void {
+	/** A part read as a script of its own; `past` where it is cut whole. */
+	private inner(code: string, past?: Past): void {
+		const { depth, budget, reading } = this;
 		// One at a time: a script may hold more commands than a call
 		// takes as arguments.
-		for (const found of shellCommands(
-			code,
-			this.depth + 1,
-			this.budget,
-			this.reading,
-		)) {
+		for (const found of shellCommands(code, depth + 1, budget, reading, past))
 			this.commands.push(found);
-		}
+	}
+
+	/**
+	 * Reads a backtick pair's inside as bash hands it on, and where
+	 * the pair may stand in double quotes also as handed on there, a
+	 * backslash off a double quote: whether it does is a guess.
+	 */
+	private ticks(inside: string, quoted: boolean): void {
+		const plain = ticked(inside);
+		const from = this.commands.length;
+		this.inner(plain);
+		const freed = quoted ? ticked(inside, true) : plain;
+		if (freed === plain) return;
+		const more = this.beside(from, () => this.inner(freed));
+		for (const one of more) this.commands.push(one);
 	}
 
 	private escaped(next: string): void {
@@ -461,7 +446,7 @@ class Reader {
 				i = ran + 1;
 			} else if (s[i] === "`") {
 				const end = backtickEnd(s, i);
-				this.inner(ticked(s.slice(i + 1, end), true));
+				this.ticks(s.slice(i + 1, end), true);
 				i = end + 1;
 			} else {
 				this.text += s[i];
@@ -477,10 +462,9 @@ class Reader {
 	private dollar(next: string): void {
 		const s = this.script;
 		if (next === "(") {
-			// The line goes on as commands past the end found, so what
-			// a later end would hold is read there.
+			// The line goes on as commands, so a later end's hold is read.
 			const end = closing(s, this.at + 1);
-			this.inner(s.slice(this.at + 2, end));
+			this.inner(s.slice(this.at + 2, end), within(this.past, this.at + 2));
 			this.add("$(…)", end + 1 - this.at);
 		} else if (next === "{") this.parameter();
 		else {
@@ -492,52 +476,64 @@ class Reader {
 	}
 
 	/**
-	 * Reads what the `$` at `at` of `text` runs, where `text` is no
-	 * line of commands but a double-quoted word, a default or a
-	 * heredoc's body, and says where a `$(...)` ends, so the text is
-	 * read on from where it always was. What bash would still hold
-	 * inside it, past a comment's or a `case` pattern's bracket, and
-	 * the commands of a `${ command; }`, are read beside that, each
-	 * stretch of `text` once: `past` holds how far each has got. A
-	 * `$` a backslash joins to its bracket was never taken for one,
-	 * so all it runs is read beside and no end is said.
+	 * Reads what the `$` at `at` of `text` runs, and says where a
+	 * `$(...)` ends, so the text is read on from where it always
+	 * was. What bash would still hold inside it, past a comment's or
+	 * a `case` pattern's bracket, and the commands of a
+	 * `${ command; }` past `skip`, are read beside that, each stretch
+	 * once: `past` holds where `text` stands and how far each has
+	 * got. A `$` a backslash joins to its bracket was never taken
+	 * for one, so all it runs is read beside and no end is said.
 	 */
-	private ran(text: string, at: number, past: Past): number | undefined {
+	private ran(
+		text: string,
+		at: number,
+		past: Past,
+		skip = 0,
+	): number | undefined {
 		// Past each line a backslash ends, which bash joins first.
 		const open = pastJoins(text, at + 1);
+		const fresh = (kind: "braces" | "bracket" | "joined") =>
+			unread(past, kind, this.depth, at);
 		if (text[open] !== "(") {
-			if (at >= past.braces) past.braces = this.braces(text, at);
-			return;
+			if (at >= skip && fresh("braces"))
+				mark(past, "braces", this.depth, this.braces(text, at, past));
+			return undefined;
 		}
 		const joined = open > at + 1;
-		if (joined && at < past.joined) return;
+		if (joined && !fresh("joined")) return undefined;
 		const end = closing(text, open);
-		this.inner(text.slice(open + 1, end));
-		const far = at >= past.bracket ? commandsEnd(text, open) : end;
+		this.inner(text.slice(open + 1, end), within(past, open + 1));
+		const far = fresh("bracket") ? commandsEnd(text, open) : end;
 		if (far > end) {
-			this.inner(text.slice(end + 1, far));
-			past.bracket = far;
+			this.inner(text.slice(end + 1, far), within(past, end + 1));
+			mark(past, "bracket", this.depth, far);
 		}
-		if (joined) past.joined = end;
+		if (joined) mark(past, "joined", this.depth, end);
 		return joined ? undefined : end;
 	}
 
 	/**
 	 * Reads the commands of the `${ command; }` or `${| command; }`
-	 * at `at` of `text`, which bash 5.3 runs, where it is one, as far
-	 * as `until`, and says how far that got: `at` where it is none.
-	 * Paid for by what it read. Where it ends is the braced reader's
-	 * guess, so it is read beside what `text` is read for, never in
-	 * its place.
+	 * at `at` of `text`, which bash 5.3 runs, as far as `until`, and
+	 * says how far that got: `at` where it is none. Paid for by what
+	 * it read. Its end is the braced reader's guess, so it is read
+	 * beside what `text` is read for, never in its place.
 	 */
-	private braces(text: string, at: number, until = text.length): number {
+	private braces(
+		text: string,
+		at: number,
+		past: Past,
+		until = text.length,
+	): number {
 		const open = pastJoins(text, at + 1);
 		const first = pastJoins(text, open + 1);
 		if (text[open] !== "{" || !" \t\n|".includes(text[first] ?? "x")) return at;
 		if (this.depth >= DEEPEST) return at;
 		const { depth, budget, reading } = this;
 		const inside = text.slice(first + 1, until);
-		const reader = new Reader(inside, depth + 1, budget, reading, true);
+		const from = within(past, first + 1);
+		const reader = new Reader(inside, depth + 1, budget, reading, from, true);
 		reader.read();
 		spend(budget, reader.at + 1);
 		// One at a time, as `inner` adds them.
@@ -550,11 +546,12 @@ class Reader {
 		const end = parameterEnd(this.script, this.at, reading.quotes);
 		const from = this.commands.length;
 		// No farther than its end: the line is read on as commands.
-		const braces = this.braces(this.script, this.at, end) - this.at - 2;
+		const braces = this.braces(this.script, this.at, this.past, end);
 		// What a default or a pattern runs is run: `${X:-$(...)}`.
 		const inside = this.script.slice(this.at + 2, end);
+		const past = within(this.past, this.at + 2);
 		const ran = this.beside(from, () =>
-			this.substitutions(inside, braces, true),
+			this.substitutions(inside, past, braces - this.at - 2, true),
 		);
 		for (const one of ran) this.commands.push(one);
 		// Looked for no farther than its own end, so each is read once.
@@ -567,8 +564,7 @@ class Reader {
 	/**
 	 * What `read` adds, taken off again, without each command worded
 	 * as one found since `from`: a second reading of the same text
-	 * finds the same call, which is counted once. Two runs worded
-	 * alike are counted as one by it.
+	 * finds the same call, counted once, as are two runs worded alike.
 	 */
 	private beside(from: number, read: () => void): ShellCommand[] {
 		const found = new Set(this.commands.slice(from).map(said));
@@ -580,20 +576,24 @@ class Reader {
 
 	/**
 	 * Reads each `$(...)` and backtick pair of `text` no backslash
-	 * keeps, and each `${ command; }` past the first `braces` of it,
-	 * which were read for theirs. Where `quotes`, a double quote in
-	 * it is one, and a pair inside two is read as it is there.
+	 * keeps, and each `${ command; }` past `skip`, read for theirs
+	 * before it. Where `quotes`, a double quote in it may be one, and
+	 * a pair past an odd count of them is read both ways.
 	 */
-	private substitutions(text: string, braces = 0, quotes = false): void {
-		const past = nonePast(braces);
+	private substitutions(
+		text: string,
+		past: Past,
+		skip = 0,
+		quotes = false,
+	): void {
 		let quoted = false;
 		for (let i = 0; i < text.length; i++) {
 			if (text[i] === "\\") i += 1;
 			else if (text[i] === '"') quoted = quotes && !quoted;
-			else if (text[i] === "$") i = this.ran(text, i, past) ?? i;
+			else if (text[i] === "$") i = this.ran(text, i, past, skip) ?? i;
 			else if (text[i] === "`") {
 				const end = backtickEnd(text, i);
-				this.inner(ticked(text.slice(i + 1, end), quoted));
+				this.ticks(text.slice(i + 1, end), quoted);
 				i = end;
 			}
 		}
@@ -601,14 +601,15 @@ class Reader {
 
 	private backticks(): void {
 		const end = backtickEnd(this.script, this.at);
-		this.inner(ticked(this.script.slice(this.at + 1, end)));
+		this.ticks(this.script.slice(this.at + 1, end), false);
 		this.add("$(…)", end + 1 - this.at);
 	}
 
 	private subshell(): void {
 		const end = closing(this.script, this.at);
 		this.endCommand(false);
-		this.inner(this.script.slice(this.at + 1, end));
+		const past = within(this.past, this.at + 1);
+		this.inner(this.script.slice(this.at + 1, end), past);
 		this.at = end + 1;
 	}
 
@@ -636,9 +637,8 @@ class Reader {
 	 * Reads the body of each heredoc the line named, and puts what
 	 * the shell that writes a body runs itself before the command
 	 * the heredoc feeds: it runs them before that command, so a
-	 * variable the body sets isn't theirs. The commands are stepped
-	 * through once for all the line's heredocs, which name theirs in
-	 * the order they stand in.
+	 * variable the body sets isn't theirs. One pass over the line's
+	 * commands, as its heredocs name theirs in the order they stand.
 	 */
 	private heredocBodies(piped: boolean): void {
 		const end = this.commands.length;
@@ -683,10 +683,10 @@ class Reader {
 	 * `$(gcloud projects delete x)` runs the delete before cat reads a
 	 * word): each `$(...)` and backtick pair no backslash keeps, and
 	 * what a `${...}` default runs, inside the body's quotes and after
-	 * a `#` in it too, since neither is a quote or a comment to that
-	 * shell (measured on bash 5: `bash <<EOF` with `echo '$(id)'` or
-	 * `# $(id)` runs id). One worded as a command the body's reading
-	 * as a script found is taken for the same call and left out.
+	 * a `#` in it too, neither being a quote or a comment to that
+	 * shell (measured on bash 5: `bash <<EOF` with `# $(id)` runs id).
+	 * One worded as a command the body's reading as a script found is
+	 * taken for the same call and left out.
 	 */
 	private heredocBody(heredoc: Heredoc, piped: boolean): ShellCommand[] {
 		const body = this.bodyLines(heredoc).join("\n");
@@ -698,7 +698,7 @@ class Reader {
 		if (heredoc.asWritten) return [];
 		const fed = body.replace(/\\([\\$`])/g, "$1");
 		if (script && fed !== body) this.inner(fed);
-		return this.beside(from, () => this.substitutions(body));
+		return this.beside(from, () => this.substitutions(body, nonePast()));
 	}
 
 	/**

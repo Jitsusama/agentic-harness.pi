@@ -50,6 +50,42 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		["past a group in a group", `echo "\${ { { :; }; }; ${DELETE}; }"`],
 		["past a function's group", `echo "\${ function f { :; }; ${DELETE}; }"`],
 		["past a brace after a quoted fi", `echo "\${ 'fi' }; ${DELETE}; }"`],
+		[
+			"past a group after else",
+			`echo "\${ if false; then :; else { :; }; fi; ${DELETE}; }"`,
+		],
+		[
+			"past a group after elif",
+			`echo "\${ if false; then :; elif { :; }; then :; fi; ${DELETE}; }"`,
+		],
+		["past a group after if", `echo "\${ if { :; }; then :; fi; ${DELETE}; }"`],
+		[
+			"past a group after while",
+			`echo "\${ while { false; }; do :; done; ${DELETE}; }"`,
+		],
+		[
+			"past a group after until",
+			`echo "\${ until { :; }; do :; done; ${DELETE}; }"`,
+		],
+		["past a group after time", `echo "\${ time { :; }; ${DELETE}; }"`],
+		["past a group after coproc", `echo "\${ coproc { :; }; ${DELETE}; }"`],
+		["past a named coproc's group", `echo "\${ coproc c { :; }; ${DELETE}; }"`],
+		[
+			"after one a done ends, and an apostrophe",
+			`echo "\${ for i in 1; do :; done } it's \${ ${DELETE}; }"`,
+		],
+		[
+			"after one an esac ends, and an apostrophe",
+			`echo "\${ case x in x) :;; esac } it's \${ ${DELETE}; }"`,
+		],
+		[
+			"after one two closing words end, and an apostrophe",
+			`cat <<EOF\n\${ if :; then if :; then :; fi fi } it's \${ ${DELETE}; }\nEOF`,
+		],
+		[
+			"after one a test ends, and an apostrophe",
+			`echo "\${ [[ -n x ]] } it's \${ ${DELETE}; }"`,
+		],
 		["a line below its brace", `echo "\${\\\n ${DELETE}; }"`],
 		["in a script it hands a shell", `echo "\${ bash -c '${DELETE}'; }"`],
 		[
@@ -76,6 +112,15 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 			"after one a quoted brace starts, and an apostrophe",
 			`echo "\${ '{'; } it's \${ ${DELETE}; }"`,
 		],
+		[
+			"past a function's group in a later command",
+			`echo "\${ :; function f { :; }; ${DELETE}; }"`,
+		],
+		["past a brace a test holds", `echo "\${ [[ -n } ]]; ${DELETE}; }"`],
+		[
+			"past a brace after a quoted test's end",
+			`echo "\${ '[[' -n x ]] }; ${DELETE}; }"`,
+		],
 	])("is read: %s", (_where, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
@@ -85,6 +130,10 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		[
 			"what follows it past an opening brace in quotes",
 			`echo "\${ echo '{'; } ${DELETE}; }"`,
+		],
+		[
+			"what follows it past a quoted function's brace",
+			`echo "\${ 'function' f { }; :; }; ${DELETE}; }"`,
 		],
 		["a default that opens with no blank", `echo "\${X:-${DELETE}; }"`],
 		["a bracket where a blank must stand", `echo "\${(${DELETE}); }"`],
@@ -100,6 +149,10 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		["past a brace that is an argument", `echo "\${ echo {; }"; ${DELETE}`],
 		["past a case", `echo "\${ case x in x) echo a;; esac }"; ${DELETE}`],
 		[
+			"past an apostrophe a backslash keeps, which the reader runs on from",
+			`echo "\${ echo $'it\\'s'; }"; ${DELETE}`,
+		],
+		[
 			"past the deepest reading",
 			`echo ${"$(".repeat(8)}echo "\${ :; }"; ${DELETE}${")".repeat(8)}`,
 		],
@@ -112,6 +165,7 @@ describe("a command in braces after a dollar, which bash 5.3 runs", () => {
 		["past braces inside it, on a plain line", `echo \${ { :; }; ${DELETE}; }`],
 		["in a substitution inside it", `echo \${ echo $(${DELETE}); }`],
 		["after an echo of fi", `echo "\${ echo fi }; ${DELETE}; }"`],
+		["after an echo of ]]", `echo "\${ echo ]] }; ${DELETE}; }"`],
 		["inside another, in double quotes", `echo "\${ echo \${ ${DELETE}; }; }"`],
 		[
 			"inside another, in a body",
@@ -221,6 +275,18 @@ describe("a backtick pair, read as bash hands its inside on", () => {
 			`echo "\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`"`,
 		],
 		[
+			"a call between double quotes it leaves, past a default's quoted quote",
+			`echo \${X:-'"'\`echo \\"; ${DELETE}; echo \\"\`}`,
+		],
+		[
+			"a call between double quotes it leaves, in a default in double quotes",
+			`echo "\${X:-\`echo \\"; ${DELETE}; echo \\"\`}"`,
+		],
+		[
+			"a call between double quotes it leaves, in a default in a default's",
+			`echo \${X:-"\${Y:-\`echo \\"; ${DELETE}; echo \\"\`}"}`,
+		],
+		[
 			"a call past double quotes it frees, in a default's double quotes",
 			`echo \${X:-"\`echo \\"'\\"; ${DELETE}; echo \\"'\\"\`"}`,
 		],
@@ -252,6 +318,14 @@ describe("a backtick pair, read as bash hands its inside on", () => {
 		],
 	])("runs no %s", (_what, script) => {
 		expect(commands(script)).not.toContain(DELETE);
+	});
+
+	// In double quotes it is read both as handed on there and
+	// outside them, and bash 5.3.20 ran this delete once.
+	it("counts once a call both ways of handing it on find", () => {
+		const script = `echo "\`echo \\"x\\"; ${DELETE}\`"`;
+
+		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
 	});
 });
 
@@ -292,6 +366,30 @@ describe("what a substitution holds past a bracket that closes nothing", () => {
 		[
 			"a case past a pattern that starts as esac does",
 			`echo "$(case esacs in y) :;; esacs) ${DELETE};; esac)"`,
+		],
+		[
+			"a case's pattern past a case inside it",
+			`echo "$(case z in x) case y in y) :;; esac;; z) ${DELETE};; esac)"`,
+		],
+		[
+			"a case's pattern past lines that end in no semicolon",
+			`echo "$(case x in y) :\n;;\nx) ${DELETE}\nesac)"`,
+		],
+		[
+			"a case's pattern in a word after one whose default holds a #",
+			`echo "$(echo \${x:- #a})" "b #" "$(case x in x) ${DELETE};; esac)"`,
+		],
+		[
+			"a case's pattern in a word after one whose backtick pair holds a #",
+			`echo "$(echo \`echo a #b\`)" "b #" "$(case x in x) ${DELETE};; esac)"`,
+		],
+		[
+			"a comment's bracket after a default's # in the same word",
+			`echo "$(echo \${x:- #a}) it's $(: # )\n${DELETE}\n)"`,
+		],
+		[
+			"a case's pattern in a part past one that held a comment's bracket",
+			`echo $(: $(echo "$(# )\n)" a)) $(: $(echo "$(case x in x) ${DELETE};; esac)"))`,
 		],
 		["a comment's bracket", `cat <<EOF\n$(# )\n${DELETE}\n)\nEOF`],
 		["a comment's bracket, in double quotes", `echo "$(: # )\n${DELETE}\n)"`],
@@ -338,20 +436,71 @@ describe("what a substitution holds past a bracket that closes nothing", () => {
 	});
 });
 
-// A reading beside a quoted word may run past the word's end, so the
-// reader keeps how far each has got for its whole script: the next
-// word doesn't start it again, which once took a line a hundred times
-// over as many readings as lines.
+// A reading beside may run past the end of what it stands in, so how
+// far each has got is kept for the whole script by the depth it was
+// read from, whichever reader comes to a stretch: a line repeated
+// once took as many readings as lines, a hundred times over, and one
+// that mixes the readings took three to the power of the depth.
 describe("the readings beside a script's own", () => {
-	it.each([
+	const lines: [string, string][] = [
 		["a comment's bracket in each quoted word", `"$(# )" #"\n`],
 		["a case in each quoted word", `"$(case x in x)"" #"\n`],
 		["an unclosed brace in each quoted word", `"\${ x" #"\n`],
 		["a joined dollar on each line", "$\\\n(x\n"],
 		["a joined dollar in each quoted word", `"$\\\n(x" #"\n`],
-	])("cost twice as much for twice the script: %s", (_what, line) => {
-		const one = spent(line.repeat(150));
+		["braces that hold a case, word after word", `"\${ "$(case x in x)"; }" `],
+		["a bracket and a brace on each line", `"$(# )" "\${ x" #"\n`],
+		["all three on each line", `$\\\n(x\n"$(# )" #"\n$\\\n{ x\n`],
+		["a joined dollar in joined braces", "$\\\n{ $\\\n(x; }\n"],
+		[
+			"braces that hold a case, line after line of a body",
+			`cat <<EOF\n\${ "$(case x in x)"; }\n\${ "$(case x in x)"; }\nEOF\n`,
+		],
+	];
 
-		expect(spent(line.repeat(300))).toBeLessThan(2.5 * one);
+	it.each(lines)(
+		"cost twice as much for twice the script: %s",
+		(_what, line) => {
+			const one = spent(line.repeat(150));
+
+			expect(spent(line.repeat(300))).toBeLessThan(2.5 * one);
+		},
+	);
+
+	it.each(lines)(
+		"cost the script forty times over at most: %s",
+		(_what, line) => {
+			const script = line.repeat(300);
+
+			expect(spent(script)).toBeLessThan(40 * script.length);
+		},
+	);
+
+	// A part stands where it was cut from, and the record is the
+	// whole script's: kept by a part's own places, or anew for each
+	// part, a script cost thousands of times its length.
+	const three = `$\\\n(x\n"$(# )" #"\n$\\\n{ x\n`;
+	const parts: [string, string][] = [
+		[
+			"in brackets below a long line",
+			`: ${"x".repeat(3000)}\n(${three.repeat(100)})`,
+		],
+		["past a substitution opened on each line", `$(${three}`.repeat(100)],
+		["past brackets opened on each line", `(${three}`.repeat(100)],
+	];
+
+	it.each(parts)(
+		"cost the script two hundred times over at most: %s",
+		(_where, script) => {
+			expect(spent(script)).toBeLessThan(200 * script.length);
+		},
+	);
+
+	it("take no walk over a command's words at each brace", () => {
+		const script = `echo "\${ ${"{ ".repeat(200_000)}`;
+		const from = performance.now();
+		shellCommands(script);
+
+		expect(performance.now() - from).toBeLessThan(2_000);
 	});
 });

@@ -6,27 +6,51 @@
  * a group inside a `${ command; }`.
  */
 
-import type { ShellCommand, ShellWord } from "./cloud-shell.ts";
+import type { ShellCommand } from "./cloud-shell.ts";
+
+/** The readings made beside a text's own. */
+type Kind = "braces" | "bracket" | "joined";
 
 /**
- * How far into a text the readings beside it have got: the commands
- * of a `${ command; }`, what a `$( )` holds past a bracket that
- * closes nothing to bash, and what a `$` a backslash joins to its
- * bracket runs. None is started again before there, so no stretch is
- * read over and over. A reader keeps one for its whole script, so a
- * reading that ran past a quoted word's end isn't made again by the
- * next word; a default or a heredoc's body, which ends it, has its
- * own.
+ * Where a text stands in the one it was cut from, and how far the
+ * readings beside that one have got: the commands of a
+ * `${ command; }`, what a `$( )` holds past a bracket that closes
+ * nothing to bash, and what a `$` a backslash joins to its bracket
+ * runs. Each is kept by the depth it was read from and shared by
+ * every reader of a part of the same text, so no stretch is read
+ * beside twice from one depth, whichever reader comes to it, and a
+ * text costs its length a fixed number of times over. A reading
+ * that ran on over a later one's place leaves that one unmade.
  */
 export interface Past {
-	braces: number;
-	bracket: number;
-	joined: number;
+	readonly at: number;
+	readonly marks: Record<Kind, number[]>;
 }
 
-/** A record of nothing read yet, but braces as far as `braces`. */
-export function nonePast(braces = 0): Past {
-	return { braces, bracket: 0, joined: 0 };
+/** The record of a text cut from no other, with nothing read yet. */
+export function nonePast(): Past {
+	return { at: 0, marks: { braces: [], bracket: [], joined: [] } };
+}
+
+/** The record of the part of `past`'s text that starts at `from`. */
+export function within(past: Past, from: number): Past {
+	return { at: past.at + from, marks: past.marks };
+}
+
+/** Whether no reading of `kind` from `depth` has got to `at` yet. */
+export function unread(
+	past: Past,
+	kind: Kind,
+	depth: number,
+	at: number,
+): boolean {
+	return past.at + at >= (past.marks[kind][depth] ?? 0);
+}
+
+/** Keeps that a reading of `kind` from `depth` got to `to`. */
+export function mark(past: Past, kind: Kind, depth: number, to: number): void {
+	const list = past.marks[kind];
+	list[depth] = Math.max(list[depth] ?? 0, past.at + to);
 }
 
 /** The words that end a compound command, after which one could start. */
@@ -37,28 +61,60 @@ const LEADS = new Set([
 	..."if then else elif while until do ! time { coproc".split(" "),
 ]);
 
-/**
- * Whether a `}` after these words of a command closes something in a
- * `${ command; }`: bash takes one for a closing brace where a command
- * could start, which is also right after the unquoted word that ends
- * a compound one.
- */
-export function closesAfter(words: readonly ShellWord[]): boolean {
-	const [only, more] = words;
-	if (more !== undefined) return false;
-	return !only || (!only.quoted && CLOSERS.has(only.text));
-}
+/** The words a name follows that a group may follow in turn. */
+const NAMERS = new Set(["function", "coproc"]);
 
 /**
- * Whether a `{` after these words of a command opens a group: where a
- * command could start, which is also after a word that leads one, as
- * `then {`, and after a function's name.
+ * What the words of the command at hand say of a brace inside a
+ * `${ command; }`, kept as each word ends, so a brace costs no walk
+ * over them. Bash takes a brace for a group's where a command could
+ * start, which is also after a word that leads one or ends a
+ * compound one.
  */
-export function opensGroup(words: readonly ShellWord[]): boolean {
-	const [first, ...rest] = words;
-	if (first && !first.quoted && first.text === "function")
-		return rest.length === 1;
-	return words.every((w) => !w.quoted && LEADS.has(w.text));
+export class Group {
+	private count = 0;
+	private leads = true;
+	private ends = true;
+	private named = false;
+	private test = false;
+	private last = "";
+
+	/** Takes the command's next word. */
+	word(text: string, quoted: boolean): void {
+		if (this.count === 0) {
+			this.named = !quoted && NAMERS.has(text);
+			this.test = !quoted && text === "[[";
+			this.ends = !quoted && CLOSERS.has(text);
+		}
+		this.count += 1;
+		this.leads &&= !quoted && LEADS.has(text);
+		this.last = text;
+	}
+
+	/** Starts the next command. */
+	clear(): void {
+		this.count = 0;
+		this.leads = true;
+		this.ends = true;
+	}
+
+	/**
+	 * Whether a `{` here opens a group: after no word or words that
+	 * lead a command, as `then {`, and after a function's name.
+	 */
+	get opens(): boolean {
+		return this.leads || (this.named && this.count === 2);
+	}
+
+	/**
+	 * Whether a `}` here closes something: after no word, after a
+	 * word that ends a compound command, which only its like may
+	 * follow, as `fi fi`, and after the `]]` of a `[[`.
+	 */
+	get closes(): boolean {
+		if (this.ends) return true;
+		return this.test && this.last === "]]";
+	}
 }
 
 /**
