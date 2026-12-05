@@ -490,11 +490,13 @@ describe("the readings beside a script's own", () => {
 		},
 	);
 
-	// A text that is no part of the script, a heredoc's body or a
-	// backtick pair as bash hands it on, is known by its words: read
-	// anew by each reader that came to it, eight of them one inside
-	// the other cost five hundred times the script, and five
-	// thousand where each body was fed to a shell.
+	// A text that is no part of the script, a heredoc's body, a
+	// backtick pair as bash hands it on or a script a command hands
+	// on, is known by its words, and what it was read as from one
+	// depth is said again where it is met: read anew by each reader
+	// that came to it, eight of them one inside the other cost five
+	// hundred times the script, and five thousand where each body
+	// was fed to a shell or each script was sent down a pipe too.
 	const bodies = (shell: string) => {
 		const opens = Array.from(
 			{ length: 8 },
@@ -506,10 +508,16 @@ describe("the readings beside a script's own", () => {
 		(inside) => `"\`\\" \\" ${inside.replace(/[\\`$]/g, "\\$&")}\`"`,
 		"x ".repeat(2500),
 	);
+	const sent = (words: number) =>
+		Array.from({ length: 8 }).reduce<string>(
+			(inside) => `eval "${inside.replace(/[\\"$`]/g, "\\$&")}" | sh`,
+			"x ".repeat(words),
+		);
 	const texts: [string, string, number][] = [
 		["a heredoc in each body", bodies("cat"), 60],
-		["a heredoc a shell is fed in each body", bodies("bash"), 400],
-		["a backtick pair in each pair", pairs, 80],
+		["a heredoc a shell is fed in each body", bodies("bash"), 200],
+		["a backtick pair in each pair", pairs, 60],
+		["a script handed on and sent down a pipe in each", sent(1000), 100],
 	];
 
 	it.each(texts)(
@@ -518,6 +526,59 @@ describe("the readings beside a script's own", () => {
 			expect(spent(script)).toBeLessThan(times * script.length);
 		},
 	);
+
+	// What is kept is kept by the depth it was read from: nine deep
+	// the last script is left unread, and the same words two deep
+	// are read whatever was kept of them there.
+	it("say a text again only as it was read from the same depth", () => {
+		const handed = (script: string) =>
+			`eval "${script.replace(/[\\"$`]/g, "\\$&")}"`;
+		const deep = Array.from({ length: 9 }).reduce<string>(handed, DELETE);
+
+		expect(commands(deep)).not.toContain(DELETE);
+		expect(commands(`${deep}\n${handed(handed(DELETE))}`)).toContain(DELETE);
+	});
+
+	// A command is passed up to each reader above the one that found
+	// it, and each looks through its words for a script it hands on:
+	// one that hands none on is looked through once. One that does
+	// is read from each, as it always was: nine deep where it was
+	// found, its script is left, and from the reader above it is not.
+	it("read what a command hands on from each reader it is passed to", () => {
+		const within = (inside: string) => `$(${inside})`;
+		const deep = Array.from({ length: 8 }).reduce<string>(
+			within,
+			`eval "${DELETE}"`,
+		);
+
+		expect(commands(deep)).toContain(DELETE);
+	});
+
+	it("look once through the words of a command that hands nothing on", () => {
+		const script = sent(40_000);
+		const from = performance.now();
+		shellCommands(script, 0, { left: 100 * script.length });
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+	});
+
+	it("pay for each command of a text said again", () => {
+		const line = `eval "${"a;".repeat(1000)}"\n`;
+		const many = line.repeat(50);
+
+		expect(spent(many) - many.length - spent(line)).toBeGreaterThan(40_000);
+	});
+
+	// Three readers come to the call: the joined bracket's, the
+	// joined braces' and the substitution's own. Its inside stands
+	// where it was cut from, so the joined bracket in it, read from
+	// that depth before, is not read from it again.
+	it("read a stretch once from one depth, in a substitution too", () => {
+		const script = `$\\\n($\\\n{ $($\\\n(${DELETE}`;
+		const found = commands(script).filter((one) => one === DELETE);
+
+		expect(found).toHaveLength(3);
+	});
 
 	it("take no walk over a command's words at each brace", () => {
 		const count = 100_000;

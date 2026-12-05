@@ -476,10 +476,10 @@ gets past. It also misses:
   nothing the text's own reading finds. A reading beside
   is left out only where the first says each of its commands
   in the same order. A stretch is read beside once from each
-  depth, and so is a body or a pair worded as one read before,
-  which keeps a script's cost to its length a fixed number of
-  times over: a guess that ran on over a later one's place,
-  or a text read twice, leaves the later one unread beside.
+  depth, so a guess that ran on over a later one's place
+  leaves the later one unread beside. A body, a pair's inside
+  or a script a command hands on, worded as one read before
+  from the same depth, is said again as that one was read.
   Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc

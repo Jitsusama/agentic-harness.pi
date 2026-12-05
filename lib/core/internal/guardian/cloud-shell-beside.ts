@@ -8,11 +8,8 @@
 
 import type { ShellCommand } from "./cloud-shell.ts";
 
-/**
- * The readings made beside a text's own, and the ways a backtick
- * pair is read beside the way it stands.
- */
-type Kind = "braces" | "bracket" | "joined" | "ways";
+/** The readings made beside a text's own, where each ends a guess. */
+type Kind = "braces" | "bracket" | "joined";
 
 /** How far each kind of reading has got in a text, by depth. */
 type Marks = Record<Kind, number[]>;
@@ -24,37 +21,57 @@ type Marks = Record<Kind, number[]>;
  * nothing to bash, and what a `$` a backslash joins to its bracket
  * runs. Each is kept by the depth it was read from and shared by
  * every reader of a part of the same text, so no stretch is read
- * beside twice from one depth, whichever reader comes to it, and a
- * text costs its length a fixed number of times over. A reading
- * that ran on over a later one's place leaves that one unmade. A
- * text that is no part of another, as a heredoc's body with its
- * lines joined, is known by its words in `texts`, which the whole
- * script shares: one worded as a text read before is that text.
+ * beside twice from one depth, whichever reader comes to it. A
+ * reading that ran on over a later one's place leaves that one
+ * unmade. A text that is no part of another, as a heredoc's body
+ * with its lines joined, a backtick pair's inside or a script a
+ * command hands on, is known by its words in `texts`, which the
+ * whole script shares: one worded as a text read before is that
+ * text, and `kept` holds what it was read as from each depth, which
+ * is said again wherever it is met. A command seen to hand no
+ * script on is kept in `plain`, since each reader a command is
+ * passed up to looks through its words anew.
  */
 export interface Past {
 	readonly at: number;
 	readonly marks: Marks;
-	readonly texts: Map<string, Marks>;
+	readonly texts: Map<string, Known>;
+	readonly plain: WeakSet<ShellCommand>;
+	readonly kept?: Kept;
 }
 
+/**
+ * What a text that is no part of the script was read as, by the
+ * depth it was read from: as a script of its own, and as what the
+ * shell that writes it into a heredoc runs.
+ */
+interface Kept {
+	readonly read: ShellCommand[][];
+	readonly wrote: ShellCommand[][];
+}
+
+/** What is known of a text that is no part of the script. */
+type Known = { marks: Marks; kept: Kept };
+
 /** No reading made yet. */
-const none = (): Marks => ({ braces: [], bracket: [], joined: [], ways: [] });
+const none = (): Marks => ({ braces: [], bracket: [], joined: [] });
 
 /** The record of a script cut from no other, with nothing read yet. */
 export function nonePast(): Past {
-	return { at: 0, marks: none(), texts: new Map() };
+	return { at: 0, marks: none(), texts: new Map(), plain: new WeakSet() };
 }
 
 /** The record of the part of `past`'s text that starts at `from`. */
 export function within(past: Past, from: number): Past {
-	return { ...past, at: past.at + from };
+	return { ...past, at: past.at + from, kept: undefined };
 }
 
 /** The record of `text`, made of `past`'s script and no part of it. */
 export function apart(past: Past, text: string): Past {
-	const marks = past.texts.get(text) ?? none();
-	past.texts.set(text, marks);
-	return { at: 0, marks, texts: past.texts };
+	const fresh = { marks: none(), kept: { read: [], wrote: [] } };
+	const known = past.texts.get(text) ?? fresh;
+	past.texts.set(text, known);
+	return { ...past, at: 0, ...known };
 }
 
 /** Whether no reading of `kind` from `depth` has got to `at` yet. */
@@ -138,12 +155,16 @@ export class Group {
 }
 
 /**
- * A command as what is judged of it: whether a pipe feeds it, and its
- * words, each marked where it is quoted.
+ * Whether two commands are judged alike: a pipe feeds both or
+ * neither, and their words are the same, each quoted alike.
  */
-function said(command: ShellCommand): string {
-	const words = command.words.map((w) => [w.text, w.quoted]);
-	return JSON.stringify([command.piped, words]);
+function alike(one: ShellCommand, other: ShellCommand): boolean {
+	if (one.piped !== other.piped) return false;
+	if (one.words.length !== other.words.length) return false;
+	return one.words.every((word, nth) => {
+		const twin = other.words[nth];
+		return word.text === twin?.text && word.quoted === twin.quoted;
+	});
 }
 
 /**
@@ -157,11 +178,11 @@ export function saidIn(
 	added: readonly ShellCommand[],
 	found: readonly ShellCommand[],
 ): boolean {
-	const all = found.map(said);
 	let at = 0;
 	for (const one of added) {
-		at = all.indexOf(said(one), at) + 1;
-		if (at === 0) return false;
+		while (at < found.length && !alike(one, found[at] ?? one)) at += 1;
+		if (at === found.length) return false;
+		at += 1;
 	}
 	return true;
 }

@@ -147,6 +147,28 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		},
 	);
 
+	// Left out only where the fed shell's reading says the same
+	// command: the same words, quoted alike, a pipe feeding both or
+	// neither.
+	it.each([
+		["one a pipe feeds", `echo | ${DELETE} # $(${DELETE})`, 2],
+		["one with a word more", `${DELETE} --quiet # $(${DELETE})`, 1],
+		["one of as many words", `echo a b c # $(${DELETE})`, 1],
+	])("is told from a fed shell's command: %s", (_what, line, times) => {
+		const found = commands(`bash <<EOF\n${line}\nEOF`).filter(
+			(one) => one === DELETE,
+		);
+
+		expect(found).toHaveLength(times);
+	});
+
+	it("is said in its place again for a body worded as one before", () => {
+		const body = `cat <<EOF\n$(${DELETE})\nEOF\n`;
+		const twice = [DELETE, "cat", "echo a", DELETE, "cat"];
+
+		expect(commands(`${body}echo a\n${body}`)).toEqual(twice);
+	});
+
 	it("is put before the command the heredoc feeds, as it runs before it", () => {
 		const script = `echo a; cat <<EOF; echo b\n$(${DELETE})\nEOF`;
 
@@ -223,6 +245,18 @@ describe("a variable set before the call that uses it", () => {
 		[
 			"in what a heredoc's writer runs, the fed shell using before it sets",
 			"bash <<EOF\n$K projects delete acme-prod; K=gcloud\n# $(K=gcloud; $K projects delete acme-prod)\nEOF",
+		],
+		[
+			"between two bodies worded alike, each fed to a shell",
+			`bash <<EOF\necho "\${ $K projects delete acme-prod; }"\nEOF\nK=gcloud\nbash <<EOF\necho "\${ $K projects delete acme-prod; }"\nEOF`,
+		],
+		[
+			"between two bodies worded alike, each fed to cat",
+			"cat <<EOF\n${ $K projects delete acme-prod; }\nEOF\nK=gcloud\ncat <<EOF\n${ $K projects delete acme-prod; }\nEOF",
+		],
+		[
+			"between two backtick pairs worded alike",
+			'echo `echo \\\\"; : \\"; $K projects delete acme-prod; : \\"; echo \\\\"`\nK=gcloud\necho `echo \\\\"; : \\"; $K projects delete acme-prod; : \\"; echo \\\\"`',
 		],
 		[
 			"in braces, used in a substitution inside them",
