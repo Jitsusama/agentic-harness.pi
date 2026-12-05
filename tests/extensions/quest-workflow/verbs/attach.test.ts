@@ -134,13 +134,69 @@ describe("session verbs", () => {
 
 		expect(detach).toMatchObject({ ok: true });
 		expect(JSON.stringify(detach)).toContain(
-			`Detached session sess-99 from ${a.id} and put the quest down here, since a session attaches again to the quest it has loaded at its next start.`,
+			`Detached session sess-99 from ${a.id} and put the quest down here; this session's later starts leave it down`,
 		);
 		expect(
 			state.questId,
 			"nothing is loaded, so no start attaches it",
 		).toBeNull();
 		expect(readFileSync(a.path, "utf8")).toMatch(/status: detached/);
+	});
+
+	it("puts the quest down though another session detached this one first", async () => {
+		const state = buildState();
+		const a = await createQuest(state, "Alpha");
+		const own = fakeCtx(fixture.root, "sess-99");
+		await handle(state, fakePi(), own, { action: "load", id: a.id });
+		await handle(buildState(), fakePi(), fakeCtx(fixture.root, "sess-tidy"), {
+			action: "session-detach",
+			id: a.id,
+			sessionId: "sess-99",
+		});
+
+		const detach = await handle(state, fakePi(), own, {
+			action: "session-detach",
+		});
+
+		expect(detach).toMatchObject({ ok: true });
+		expect(JSON.stringify(detach)).toContain(
+			"(or was detached already), so only the quest is put down here",
+		);
+		expect(state.questId).toBeNull();
+	});
+
+	it("lets go of a quest the session still waits to load, when it detaches itself from it", async () => {
+		const state = buildState();
+		const a = await createQuest(state, "Alpha");
+		const own = fakeCtx(fixture.root, "sess-99");
+		await handle(state, fakePi(), own, { action: "load", id: a.id });
+		await handle(state, fakePi(), own, { action: "unload" });
+		state.pendingQuest = { questId: a.id };
+
+		const detach = await handle(state, fakePi(), own, {
+			action: "session-detach",
+			id: a.id,
+		});
+
+		expect(detach).toMatchObject({ ok: true });
+		expect(state.pendingQuest, "nothing loads it behind the detach").toBe(
+			undefined,
+		);
+	});
+
+	it("refuses to detach another session that isn't attached, and leaves the quest loaded", async () => {
+		const state = buildState();
+		const a = await createQuest(state, "Alpha");
+		const own = fakeCtx(fixture.root, "sess-99");
+		await handle(state, fakePi(), own, { action: "load", id: a.id });
+
+		const detach = await handle(state, fakePi(), own, {
+			action: "session-detach",
+			sessionId: "sess-stranger",
+		});
+
+		expect(detach).toMatchObject({ ok: false });
+		expect(state.questId).toBe(a.id);
 	});
 
 	it("leaves the quest loaded when the session detaches itself from another", async () => {

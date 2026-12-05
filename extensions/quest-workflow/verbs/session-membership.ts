@@ -13,6 +13,7 @@ import {
 	detachSessionInQuestDir,
 	reconcileSessionMembership,
 	renameSessionInQuestDir,
+	setLeftOnPurpose,
 	unloadQuest,
 } from "../lifecycle.ts";
 import {
@@ -191,23 +192,34 @@ export function sessionDetach(
 			"Could not determine session id to detach. Pass it explicitly in `sessionId`.",
 		);
 	}
+	// A session settles on the quest it has loaded at every start and is
+	// attached there again, so one that leaves the quest it has loaded, or
+	// still waits to load, puts it down too, and its later starts pass the
+	// quest over though it stands in its tree. Another's record, or another
+	// quest's, changes nothing here.
+	const own =
+		id === currentSessionId(ctx, undefined) &&
+		quest.questId === (state.questId ?? state.pendingQuest?.questId);
 	const result = detachSessionInQuestDir(quest.questDir, id);
 	if (!result.ok) return refuse(result.guidance);
-	if (!result.detached) {
-		return refuse(
-			`Session ${id} is not attached (or already detached) on ${quest.questId}.`,
-		);
+	if (!own) {
+		if (!result.detached) {
+			return refuse(
+				`Session ${id} is not attached (or already detached) on ${quest.questId}.`,
+			);
+		}
+		return ok(`Detached session ${id} from ${quest.questId}.`, {
+			sessionId: id,
+		});
 	}
-	// A session settles on the quest it has loaded at every start and is
-	// attached there again, so one that leaves the quest it has loaded
-	// puts it down too; another's, or another quest's, changes nothing here.
-	const own =
-		id === currentSessionId(ctx, undefined) && quest.questId === state.questId;
-	if (own) unloadQuest(state);
+	unloadQuest(state);
+	setLeftOnPurpose(state, quest.questId);
+	const down =
+		"this session's later starts leave it down until it loads the quest again or is spawned for it";
 	return ok(
-		own
-			? `Detached session ${id} from ${quest.questId} and put the quest down here, since a session attaches again to the quest it has loaded at its next start.`
-			: `Detached session ${id} from ${quest.questId}.`,
+		result.detached
+			? `Detached session ${id} from ${quest.questId} and put the quest down here; ${down}.`
+			: `Session ${id} wasn't attached on ${quest.questId} (or was detached already), so only the quest is put down here; ${down}.`,
 		{ sessionId: id },
 	);
 }
