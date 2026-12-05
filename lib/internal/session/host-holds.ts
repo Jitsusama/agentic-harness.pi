@@ -29,6 +29,7 @@ import {
 } from "../../core/session/roster.ts";
 import { lastingPath } from "../reload/loaded.ts";
 import { writeWhole } from "../write-whole.ts";
+import { CARRIED_JOIN_SCRIPT, carriedNotePath } from "./carried-note.ts";
 import { hostRunning, type Looking, liveHolder } from "./one-writer.ts";
 import { readParked } from "./park.ts";
 
@@ -272,27 +273,63 @@ export const ATTACH_FAILED_ENV = "PI_HOST_ATTACH_FAILED";
  * release, with {@link ATTACH_FAILED_ENV} unset, and after a failure,
  * as when the host refused the attach, with it set to attach's exit code,
  * so the window stays rather than closing (QCXZEB's move in place, 11
- * November). Attach ending 0, as its person quitting does, ends them.
- * Each word stays a word of its own, so `--session` and the id still sit
- * side by side, which is how mycelium's node knows the window is the
+ * November). Attach ending 0, as its person quitting does, ends them,
+ * but for a host that closed the conversation for a carry, which left
+ * its carried note (carried-note.ts): then the window runs the carried
+ * join (`carrying`), which joins the session where it went. Each word
+ * stays a word of its own, so `--session` and the id still sit side by
+ * side, which is how mycelium's node knows the window is the
  * conversation's.
  */
 export function viewingWords(
 	hold: HostHold,
 	sessionId: string,
 	after: readonly string[],
+	carrying: CarriedViewing = carriedViewingOf(sessionId),
 ): string[] {
 	const attach = attachWords(hold, sessionId);
-	const run = attach.map((_, at) => `"\${${at + 1}}"`).join(" ");
+	const { note, join: carried } = carrying;
+	const words = (count: number) =>
+		Array.from({ length: count }, (_, at) => `"\${${at + 1}}"`).join(" ");
 	const script = [
-		`${run}; s=$?`,
-		`[ "$s" -eq 0 ] && exit 0`,
+		`${words(attach.length)}; s=$?`,
 		`shift ${attach.length}`,
+		`if [ "$s" -eq 0 ] && [ -e "$1" ]; then shift 1; exec ${words(carried.length)}; fi`,
+		`shift ${1 + carried.length}`,
+		`[ "$s" -eq 0 ] && exit 0`,
 		`[ "$#" -gt 0 ] || exit "$s"`,
 		`if [ "$s" -eq ${RELEASED_EXIT} ]; then unset ${ATTACH_FAILED_ENV}; else export ${ATTACH_FAILED_ENV}="$s"; fi`,
 		`exec "$@"`,
 	].join("; ");
-	return ["sh", "-c", script, "sh", ...attach, ...after];
+	return ["sh", "-c", script, "sh", ...attach, note, ...carried, ...after];
+}
+
+/** Where a view finds its conversation's carried note, and what joins it there. */
+export interface CarriedViewing {
+	/** The carried note, which its host's conversation leaves at a carry. */
+	readonly note: string;
+	/** The words that join the carried session, run once the note is there. */
+	readonly join: readonly string[];
+}
+
+/**
+ * The carried note of `sessionId` and the carried join that reads it,
+ * named through the install's link, since the words may run hours on.
+ */
+export function carriedViewingOf(sessionId: string): CarriedViewing {
+	const note = carriedNotePath(sessionId);
+	return {
+		note,
+		join: [
+			process.execPath,
+			JOIN_QUIET,
+			lastingPath(CARRIED_JOIN_SCRIPT),
+			"--session",
+			sessionId,
+			"--noted",
+			note,
+		],
+	};
 }
 
 /** Writes a parked conversation's wake file, naming what asked; throws where it can't. */

@@ -200,6 +200,25 @@ describe("asking the node who is on which machine", () => {
 		]);
 	});
 
+	it("hears the words that join a held session, only as a list of words", () => {
+		const attach = ["gcp-provider", "run", "room", "--", "mycelium", "attach"];
+		const heard = nodeSessionsFrom(
+			sessions(
+				{ id: "carried", machine: "room", state: "idle", attach },
+				{ id: "said", machine: "room", state: "idle", attach: "ssh room" },
+				{ id: "mixed", machine: "room", state: "idle", attach: ["ssh", 4] },
+				{ id: "empty", machine: "room", state: "idle", attach: [] },
+			),
+		);
+
+		expect(heard?.map((one) => [one.id, one.attach])).toEqual([
+			["carried", attach],
+			["said", undefined],
+			["mixed", undefined],
+			["empty", undefined],
+		]);
+	});
+
 	it("hears nothing where no node serves or none answers in time", async () => {
 		const socket = await serving(() => undefined);
 

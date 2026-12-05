@@ -416,4 +416,50 @@ describe("going quiet", () => {
 			process.exitCode = code;
 		}
 	});
+
+	it("draws and reads again once undone, for a close that failed after it", () => {
+		const code = process.exitCode;
+		const out = process.stdout.write;
+		const err = process.stderr.write;
+		const raw = process.stdin.setRawMode;
+		const tty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+		const before = process.listeners("exit");
+		const drawn = vi.fn(() => true);
+		const cooked = vi.fn(() => process.stdin);
+		vi.spyOn(process.stdin, "pause").mockReturnValue(process.stdin);
+		const resume = vi
+			.spyOn(process.stdin, "resume")
+			.mockReturnValue(process.stdin);
+		process.stdout.write = drawn;
+		process.stderr.write = drawn;
+		Object.defineProperty(process.stdin, "isTTY", {
+			value: true,
+			configurable: true,
+		});
+		process.stdin.setRawMode = cooked;
+		try {
+			goQuiet()();
+			process.stdout.write("a frame");
+			process.stderr.write("a notice");
+			process.stdin.setRawMode(false);
+
+			expect(drawn, "both reach the terminal").toHaveBeenCalledTimes(2);
+			expect(cooked, "the terminal is pi's to set again").toHaveBeenCalled();
+			expect(resume, "keys are read again").toHaveBeenCalledOnce();
+			expect(
+				process.listeners("exit").filter((one) => !before.includes(one)),
+				"it no longer ends as a park",
+			).toEqual([]);
+		} finally {
+			vi.restoreAllMocks();
+			for (const one of process.listeners("exit"))
+				if (!before.includes(one)) process.off("exit", one);
+			process.stdout.write = out;
+			process.stderr.write = err;
+			process.stdin.setRawMode = raw;
+			if (tty === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+			else Object.defineProperty(process.stdin, "isTTY", tty);
+			process.exitCode = code;
+		}
+	});
 });
