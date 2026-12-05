@@ -445,6 +445,22 @@ describe("what a substitution holds past a bracket that closes nothing", () => {
 			"a case's pattern in a part past one that held a comment's bracket",
 			`echo $(: $(echo "$(# )\n)" a)) $(: $(echo "$(case x in x) ${DELETE};; esac)"))`,
 		],
+		[
+			"a case's pattern in a braced command, past its brace",
+			`echo "$(echo \${ case x in x}) :;; esac; ${DELETE}; })"`,
+		],
+		[
+			"a case's pattern in a braced command a bar opens",
+			`echo "$(echo \${| case x in x}) :;; esac; ${DELETE}; })"`,
+		],
+		[
+			"a case's pattern in a braced command a tab opens",
+			`echo "$(echo \${\tcase x in x}) :;; esac; ${DELETE}; })"`,
+		],
+		[
+			"a case's pattern in a braced command a newline opens",
+			`cat <<EOF\n$(echo \${\ncase x in x}) :;; esac; ${DELETE}; })\nEOF`,
+		],
 		["a comment's bracket", `cat <<EOF\n$(# )\n${DELETE}\n)\nEOF`],
 		["a comment's bracket, in double quotes", `echo "$(: # )\n${DELETE}\n)"`],
 	])("is read: %s", (_what, script) => {
@@ -455,6 +471,14 @@ describe("what a substitution holds past a bracket that closes nothing", () => {
 		["the case's own end", `echo "$(case x in x) :;; esac) ${DELETE}"`],
 		["a pattern in brackets", `echo "$(case x in (x) :;; esac) ${DELETE})"`],
 		["a # inside a word", `echo "$(echo a#b) ${DELETE}\n)"`],
+		[
+			"a word case in a default",
+			`echo "$(echo \${x:- case y in z}) ${DELETE})"`,
+		],
+		[
+			"a braced command whose case has ended",
+			`echo "$(echo \${ case x in x}) :;; esac; }) ${DELETE}"`,
+		],
 		[
 			"a word that only starts as case does",
 			`echo "$(echo cases x in y) ${DELETE})"`,

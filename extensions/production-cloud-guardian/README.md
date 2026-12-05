@@ -493,7 +493,8 @@ gets past. It also misses:
   the rest, since where each ends is a guess: in double quotes,
   a default or a body, what a `$( )` holds past a bracket that
   closes nothing to bash, in a comment or after a `case`
-  pattern; the commands of bash 5.3's `${ command; }`; and
+  pattern, inside a `${ command; }` there as well; the
+  commands of bash 5.3's `${ command; }`; and
   what a `$` runs that a backslash joins to the bracket or
   brace a line below. The text is read on from where it always
   was and its own reading stands whole, so a wrong guess

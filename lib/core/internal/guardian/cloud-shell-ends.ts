@@ -29,14 +29,18 @@ export function closing(s: string, open: number): number {
 const CASE = /case(?=[ \t\n])/y;
 const ESAC = /esac(?![\w-])/y;
 
+/** The `${` of bash 5.3's `${ command; }` or `${| command; }`. */
+const BRACED = /\$\{[ \t\n|]/y;
+
 /**
  * Where bash, which reads the inside of the `$(` at `open` as
  * commands, may close it later than {@link closing} does: a `)` in a
  * comment, or after a pattern of a `case`, closes nothing there
  * (measured on bash 5.3). Only a guess at it: any word `case` is
  * taken for one and any `#` after a blank for a comment's, outside a
- * backtick pair and a `${...}`, so what lies between the two ends is
- * read beside the rest and never in its place.
+ * backtick pair and a `${...}` that is no `${ command; }`, whose
+ * inside bash reads as commands too, so what lies between the two
+ * ends is read beside the rest and never in its place.
  */
 export function commandsEnd(s: string, open: number): number {
 	let deep = 0;
@@ -48,7 +52,8 @@ export function commandsEnd(s: string, open: number): number {
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "`") i = backtickEnd(s, i);
-		else if (c === "$" && s[i + 1] === "{") i = parameterEnd(s, i);
+		else if (c === "$" && s[i + 1] === "{" && !at(BRACED, s, i))
+			i = parameterEnd(s, i);
 		else if (c === "#" && starts) i = lineEnd(s, i);
 		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
 		else if (c === "e" && at(ESAC, s, i) && commandStarts(s, i)) cases.pop();
