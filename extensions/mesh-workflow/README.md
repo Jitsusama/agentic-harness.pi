@@ -351,8 +351,9 @@ and can answer a question or a gate left open on screen.
   node's record of it, read through `mycelium sensed`, which answers
   only for the asking session and goes through the worker socket on a
   room. The command is a child of pi itself, whose sessions share
-  one process on a host, so its `PI_SESSION_ID` names the session
-  asking and the node answers for that one. `wait` runs `mycelium sensed --wait` as a background job and
+  one process on a host, so the tool sets its `PI_SESSION_ID` to
+  the session asking, and the node answers for that one; where no
+  session can be named the command is handed none. `wait` runs `mycelium sensed --wait` as a background job and
   says the record that changed as the job's result, since a
   receptor's word starts no turn unasked. What is shown is held to
   the grammar's letters and framed as outside data. Where no node

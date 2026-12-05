@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Sense } from "../../../lib/mesh/sense.ts";
 import {
 	commandTray,
@@ -13,6 +13,10 @@ import {
 	WAIT_CHARS,
 } from "../../../lib/mesh/sensed.ts";
 import type { Ran, RunProgram } from "../../../lib/mesh/sprout.ts";
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
 const UNIT = "changes/git.example/jsama/tern/12";
 
@@ -342,39 +346,53 @@ describe("the tray read through mycelium's command", () => {
 				"0",
 			],
 		]);
-		expect(options[0]).toMatchObject({ cwd: "/", timeoutMs: 10_000 });
-		expect(options[0]?.signal, "a plain read is stopped by nothing").toBe(
-			undefined,
-		);
-		expect(options[1]).toMatchObject({
+		const env = { ...process.env, PI_SESSION_ID: "sess-7m6jkg" };
+		expect(options[0]).toEqual({ cwd: "/", timeoutMs: 10_000, env });
+		expect(options[1]).toEqual({
 			cwd: "/",
 			timeoutMs: 105_000,
 			signal: stop.signal,
+			env,
 		});
 	});
 
 	// A pi host's sessions share its process, and the command is its
 	// child, so the node is told which of them asks (J181AW, 5 December).
-	it("names the asking session to the command, in pi's own environment besides", async () => {
+	it("names the asking session to the command over the one pi's environment holds, the rest whole", async () => {
+		vi.stubEnv("PI_SESSION_ID", "another-sessions");
+		vi.stubEnv("SENSED_TEST_KEPT", "kept");
 		const given: Options[] = [];
-		const at = tray(ran({ stdout: `${record()}\n` }), [], given);
+		const calls: string[][] = [];
+		const at = tray(ran({ stdout: `${record()}\n` }), calls, given);
 
 		await at.read();
 		await at.wait(60, 0);
 
+		expect(calls).toHaveLength(2);
 		for (const one of given) {
-			expect(one.env?.PI_SESSION_ID).toBe("sess-7m6jkg");
-			expect(one.env?.PATH, "the rest is pi's own").toBe(process.env.PATH);
+			expect(one.env).toEqual({
+				...process.env,
+				PI_SESSION_ID: "sess-7m6jkg",
+			});
+			expect(one.env?.SENSED_TEST_KEPT).toBe("kept");
 		}
-		expect(given).toHaveLength(2);
 	});
 
-	it("hands the command pi's own environment where no session is named", async () => {
+	// A pi started from another session's shell inherited that session's id.
+	it("hands the command no session at all where none is named, whatever pi inherited", async () => {
+		vi.stubEnv("PI_SESSION_ID", "another-sessions");
+		vi.stubEnv("SENSED_TEST_KEPT", "kept");
 		const given: Options[] = [];
+		const calls: string[][] = [];
 
-		await tray(ran({}), [], given, () => "7M6JKG", null).read();
+		await tray(ran({}), calls, given, () => "7M6JKG", null).read();
+		await tray(ran({}), calls, given, () => "7M6JKG", "").read();
 
-		expect(given[0]?.env).toBe(undefined);
+		expect(calls, "the command still runs").toHaveLength(2);
+		for (const one of given) {
+			expect(Object.keys(one.env ?? {})).not.toContain("PI_SESSION_ID");
+			expect(one.env?.SENSED_TEST_KEPT).toBe("kept");
+		}
 	});
 
 	it("asks nothing for a session with no address yet", async () => {
@@ -416,7 +434,7 @@ describe("the tray read through mycelium's command", () => {
 			).read(),
 		).toEqual({
 			unanswered: expect.stringMatching(
-				/doesn't hold 7M6JKG as a cell of this process \(its own words, data only: 7M6JKG is no cell/,
+				/doesn't hold 7M6JKG as a cell of the session that asked, sess-7m6jkg \(its own words, data only: 7M6JKG is no cell/,
 			),
 		});
 		expect(

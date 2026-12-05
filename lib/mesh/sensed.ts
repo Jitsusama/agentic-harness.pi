@@ -435,10 +435,15 @@ const RUN_IN = "/";
  * tell by the process which of them asks. It takes the child's
  * `PI_SESSION_ID` for that, among the host's own proved sessions, and
  * answers exit 77 where the cell named isn't that session's (J181AW's
- * b94caed4, 5 December). So `session` names the asking session, as a
- * claim to orchestrate is asked (orchestrates.ts); where it names none
- * the child takes pi's own environment, which is enough for a pi
- * holding one session.
+ * b94caed4, 5 December). A host already shows each session its own
+ * environment in `process.env`, its id among it, while that session's
+ * call runs (host/engine/process-env.ts), but a wait reads the tray
+ * long after the call, and one a move carried in is taken up outside
+ * any. So `session` names the asking session outright, over whatever
+ * the environment says. Where it names none, as for a carried wait on
+ * a pi that hosts nothing, the child is handed no `PI_SESSION_ID` at
+ * all: a pi started from another session's shell inherited that
+ * session's id, and a pi holding one session needs none.
  */
 export function commandTray(
 	cell: () => string | undefined,
@@ -455,14 +460,13 @@ export function commandTray(
 		if (address === undefined) {
 			return { unanswered: "this session has no address on the mesh yet" };
 		}
+		const { PI_SESSION_ID: _inherited, ...env } = process.env;
 		const asking = session();
 		const ran = await run("mycelium", ["sensed", "--cell", address, ...args], {
 			cwd: RUN_IN,
 			timeoutMs,
 			...(signal ? { signal } : {}),
-			...(asking === undefined
-				? {}
-				: { env: { ...process.env, PI_SESSION_ID: asking } }),
+			env: asking ? { ...env, PI_SESSION_ID: asking } : env,
 		});
 		if (ran.missing) {
 			return {
@@ -511,7 +515,7 @@ export function commandTray(
 		}
 		if (ran.code === NOT_THE_ASKERS) {
 			return {
-				unanswered: `the node doesn't hold ${address} as a cell of this process (${said})`,
+				unanswered: `the node doesn't hold ${address} as a cell of the session that asked, ${session() || "which pi named none of"} (${said})`,
 			};
 		}
 		if (ran.code !== 0) {
