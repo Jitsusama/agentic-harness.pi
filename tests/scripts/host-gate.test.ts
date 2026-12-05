@@ -16,6 +16,7 @@ import { execFile } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	statSync,
@@ -26,7 +27,9 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { hostModules } from "../../host/service/reach.ts";
 import { isRecord } from "../../lib/internal/record.ts";
+import { reachedIn } from "../../scripts/host-reach.ts";
 import config from "../../vitest.config.ts";
 import {
 	bareOrigin,
@@ -185,6 +188,32 @@ async function change(on: Harness, ...files: string[]): Promise<string> {
 	await git(on.checkout, "add", ...files);
 	await git(on.checkout, "commit", "-q", "-m", `change ${files.join(" ")}`);
 	return git(on.checkout, "rev-parse", "HEAD");
+}
+
+/**
+ * Lands on origin's main a host program that loads lib/loaded.ts through
+ * host/run.ts, names lib/typed.ts only as a type, and never names
+ * lib/apart.ts: what the base of every change after it reaches.
+ */
+async function hostOnMain(on: Harness): Promise<void> {
+	const files: Record<string, string> = {
+		"scripts/pi-host.ts": 'import { run } from "../host/run.ts";\nrun();\n',
+		"host/run.ts":
+			'import { loaded } from "../lib/loaded.ts";\nimport type { Typed } from "../lib/typed.ts";\nexport const run = (): Typed => loaded;\n',
+		"lib/loaded.ts": "export const loaded = 1;\n",
+		"lib/typed.ts": "export type Typed = number;\n",
+		"lib/apart.ts": "export const apart = 1;\n",
+	};
+	await git(on.checkout, "checkout", "-q", "-B", "main", "origin/main");
+	for (const [file, text] of Object.entries(files)) {
+		const path = join(on.checkout, file);
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, text);
+	}
+	await git(on.checkout, "add", ...Object.keys(files));
+	await git(on.checkout, "commit", "-q", "-m", "a host program");
+	await git(on.checkout, "push", "-q", "origin", "main");
+	await git(on.checkout, "fetch", "-q", "origin");
 }
 
 /** The words test:host runs as on this harness's machine, after `--`. */
@@ -850,6 +879,107 @@ describe("host-gate.sh", () => {
 
 		expect(answered.code).toBe(1);
 		expect(answered.said).toContain(`runtime link ${dangling} names nothing`);
+	});
+
+	// The patterns name folders; the host's program reaches past them, and
+	// a host restarts for a change to any module it loads (what-starts.ts).
+	it("refuses a change to a module the host's program loads, though no pattern names it", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/loaded.ts");
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+		expect(answered.said).toContain("such as lib/loaded.ts");
+	});
+
+	it("takes a kept run of test:host for a module the host's program loads", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/loaded.ts");
+		kept(on, sha, testHost(on));
+
+		const answered = await gate(on, sha);
+
+		expect(answered).toMatchObject({
+			code: 0,
+			said: expect.stringContaining(`test:host passed at ${sha}`),
+		});
+	});
+
+	it.each([
+		["the host's program names only as a type", "lib/typed.ts"],
+		["nothing the host's program loads names", "lib/apart.ts"],
+		["is new beside what it loads", "lib/new.ts"],
+	])(
+		"lets a change to a module that %s merge without a run",
+		async (_, file) => {
+			const on = await harness();
+			await hostOnMain(on);
+			const sha = await change(on, file);
+
+			const answered = await gate(on, sha);
+
+			expect(answered).toMatchObject({
+				code: 0,
+				said: expect.stringContaining("touches nothing pi hosts run"),
+			});
+		},
+	);
+
+	// The gate's walk is the host's own, so the two can't count apart.
+	it("walks this package as a running host fingerprints it", async () => {
+		const walked = await reachedIn(ROOT);
+
+		expect(walked).toEqual(
+			(await hostModules(ROOT)).map((file) => relative(ROOT, file)),
+		);
+		expect(walked).toEqual(
+			expect.arrayContaining([
+				"scripts/pi-host.ts",
+				"host/service/reach.ts",
+				"lib/internal/priority/attended.ts",
+			]),
+		);
+		const { stdout } = await run("node", [
+			join(SCRIPTS, "host-reach.ts"),
+			ROOT,
+		]);
+		expect(stdout.split("\0").filter(Boolean), "as the gate reads it").toEqual(
+			walked,
+		);
+	});
+
+	it("counts every change as the host's where the walk can't run", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/apart.ts");
+		writeFileSync(
+			join(on.bin, "node"),
+			"#!/bin/sh\necho no node here >&2\nexit 127\n",
+		);
+		chmodSync(join(on.bin, "node"), 0o755);
+
+		const answered = await gate(on, sha);
+
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain("couldn't be walked");
+		expect(answered.said).toContain("no node here");
+		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+	});
+
+	it("leaves nothing of the walk in the gate's folder", async () => {
+		const on = await harness();
+		await hostOnMain(on);
+		const sha = await change(on, "lib/apart.ts");
+
+		await gate(on, sha);
+
+		expect(
+			readdirSync(join(on.state, "pi", "agentic-harness.pi", "merge-gate")),
+		).toEqual(["objects.git"]);
 	});
 
 	it("lets a change hosts don't run through on a machine with no runtime link", async () => {

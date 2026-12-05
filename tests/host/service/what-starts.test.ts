@@ -11,10 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { hostModules, relativeImports } from "../../../host/service/reach.ts";
 import {
 	definitionMoves,
 	hostCodeOf,
-	hostModules,
 	installMovesFrom,
 	installMovesOrThrowsFrom,
 	installStepsBackFrom,
@@ -22,7 +22,6 @@ import {
 	ownLaunchdJob,
 	ownUnit,
 	processLaunchdFacts,
-	relativeImports,
 	rolledCodeFrom,
 	unitDefinition,
 	versionsMove,

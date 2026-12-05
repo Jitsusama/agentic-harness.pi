@@ -76,8 +76,9 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # here. A test helper outside tests/host that every lane shares, as
 # tests/support/until.ts, and what the spawn decider imports from the
 # library every extension does, as lib/internal/paths.ts, are left to
-# pnpm check: counting one would ask an hour's run of a change most
-# tests answer. lib/internal/record.ts is counted, though: the host
+# pnpm check by this pattern: it holds what decides how test:host runs,
+# and what the host's program itself loads is counted further down, by
+# the host's own walk. lib/internal/record.ts is counted, though: the host
 # suite's reporter reads the runtime's proof through host/service/proof.ts,
 # which imports it, so it shapes how test:host judges its own run. So
 # are the two modules that say which pid namespace a process is in, which
@@ -131,6 +132,42 @@ for path in ${changed[@]+"${changed[@]}"}; do
     touched+=("$path")
   fi
 done
+
+# The patterns above name folders, and a host's program reaches past
+# them: on 5 December it loaded 205 modules they don't match, among them
+# lib/internal/priority, so #2856 and #2859 merged with no run and every
+# host restarted onto code no host case had run. So where no pattern
+# matched, the gate asks what the host's program reaches, by the walk a
+# running host fingerprints to know it must restart (host/service/reach.ts,
+# run by host-reach.ts beside this gate, never the head's copy): a
+# changed path among those modules is the host's too. The base is walked,
+# from the gate's own store: a head can only widen what the host reaches
+# by changing a module the base's host already loads, which is counted
+# as that module. A walk that fails counts the change as the host's,
+# since nothing then says it isn't.
+unwalked=""
+if [[ ${#touched[@]} == 0 && ${#changed[@]} != 0 ]]; then
+  walked=$(mktemp -d "$gate_home/walked.XXXXXX")
+  trap 'gate_here_clear; rm -rf "$listed" "$walked"' EXIT
+  mkdir "$walked/tree"
+  if stored -c core.commitGraph=false archive --format=tar "$base" | tar -x -C "$walked/tree" &&
+    node "$(dirname "${BASH_SOURCE[0]}")/host-reach.ts" "$walked/tree" > "$walked/reached" 2> "$walked/said"; then
+    declare -A reached=()
+    mapfile -d '' -t modules < "$walked/reached"
+    for path in ${modules[@]+"${modules[@]}"}; do reached[$path]=1; done
+    for path in "${changed[@]}"; do
+      if [[ -n ${reached[$path]+x} ]]; then touched+=("$path"); fi
+    done
+  else
+    unwalked=$(shown < "$walked/said" | tail -n 3)
+    touched=("${changed[@]}")
+  fi
+  # Gone before a run of test:host, which may take minutes here.
+  rm -rf "$walked"
+fi
+if [[ -n $unwalked ]]; then
+  echo "host-gate: what a host's program reaches at $base couldn't be walked, so every change counts as the host's: $unwalked" >&2
+fi
 if [[ ${#touched[@]} == 0 ]]; then
   echo "host-gate: $sha touches nothing pi hosts run, so test:host isn't needed"
   exit 0

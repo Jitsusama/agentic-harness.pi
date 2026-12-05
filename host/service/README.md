@@ -188,6 +188,12 @@ input pipeline or screen. No unit or running host is installed yet.
   turns off the engine's quiet collection (engine/quiet-collection.ts),
   which is on by default. A section or file it can't read is said in
   the journal and leaves the defaults, rather than refusing the start.
+- reach.ts: every module the host's program reaches through runtime
+  imports, from the entries a unit starts. what-starts.ts fingerprints
+  them, and the merge gate walks the same list (scripts/host-reach.ts,
+  for scripts/host-gate.sh), so a change the gate counts as the host's
+  is exactly one a host restarts for. It imports nothing of the
+  package.
 - restart.ts and what-starts.ts: the host restarting itself. A host
   systemd runs as its unit's main process looks every minute, from
   five minutes after it starts, whether it would start differently:
