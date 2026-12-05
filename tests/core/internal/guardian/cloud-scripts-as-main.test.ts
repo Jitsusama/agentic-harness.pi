@@ -103,8 +103,6 @@ const FILES: Record<string, string> = {
 		'cd ops\n"$1" "$2" "$3" "$4"\ntrap "cd $5" EXIT\ntrap "cd $6" INT\ntrap "cd $7" TERM\nbash kc.sh delete ns x\n',
 	"swap.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n"$2" "$3"\n',
 	"kind.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n"$2" ops/kc.sh\n',
-	"counts.sh":
-		'bash ops/kc.sh "$1" pods\nbash ops/kc.sh "$2" pods\nbash more.sh a\n"$3" "$4" b\n',
 	// Files whose words move nothing: each hands them on.
 	"on.sh": 'bash pass.sh "$@"\n',
 	"hand-reads.sh": "cd ops\nbash hand.sh get pods\n",
@@ -296,10 +294,6 @@ describe("what a text runs as main read it, found first", () => {
 		],
 		["move a run of a rooted file to other folders", "bash deep.sh d"],
 		["put a run of another file in its place", "bash swap.sh '#' bash more.sh"],
-		[
-			"put a second run of another file in its place",
-			"bash counts.sh get get bash more.sh",
-		],
 	])(
 		"finds what a file runs as it stands where its words %s",
 		(_what, command) => {

@@ -309,8 +309,11 @@ describe("a file read above and run again past the fourth file", () => {
 	it("names no file it runs that was looked for above and isn't there", () => {
 		const found = judged("bash f1.sh");
 
+		// What the reading past the fourth file runs is let go, so the
+		// file is found as it stands too.
 		expect(found?.writes).toEqual([
 			"exec kubectl --context acme-prod apply -f x.yaml",
+			"exec kubectl --context acme-prod $@",
 		]);
 		expect(found?.unread).toEqual([]);
 	});

@@ -1,18 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { hides } from "../../../../lib/core/internal/guardian/cloud-script-runs.ts";
 import {
-	alike,
-	hides,
-} from "../../../../lib/core/internal/guardian/cloud-script-runs.ts";
-import {
-	madeIn,
-	readIn,
+	moved,
 	runMade,
-	type ScriptRun,
 	Spellings,
+	stepsOf,
 } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
 import {
-	handsOn,
-	splitWords,
+	plainWords,
+	rewords,
 } from "../../../../lib/core/internal/guardian/cloud-script-words.ts";
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
@@ -24,6 +20,14 @@ import type { CloudJudgement } from "../../../../lib/core/internal/guardian/prod
 // found, unsaid. The two are now alike only where the words fill the
 // words of each run and do nothing more, and a reading that isn't
 // followed leaves each file main found from it as main found it.
+//
+// The eighteenth. That held only where the words were what the file
+// was handed, and a word a shell reads again, a file that sets its
+// own words and a folder nothing reads each made them other words,
+// unsaid: a delete ran where main recorded a change and this found
+// none. A reading with words is now held to only where each word is
+// plain and neither text may change its words or its folder; where
+// one isn't, each file main's reading ran is found as main found it.
 
 // A made-up production project, as the person's settings would name one.
 const PROD: CloudJudgement = {
@@ -80,6 +84,61 @@ const FILES: Record<string, string> = {
 	"source-own.sh": '. ops/kc.sh get "$1"\n',
 	"two.sh": "bash ops/kc.sh $1 pods\nbash ops/kc.sh $2 pods\n",
 	"empty.sh": "bash ops/kc.sh $1 pods -l ''\n",
+	"strict.sh": 'set -euo pipefail\nset +o posix\nbash ops/kc.sh "$@"\n',
+	"runs-gone.sh": 'bash gone.sh\nbash ops/kc.sh "$@"\n',
+	"here.sh":
+		'cd "$(dirname "$0")"\necho "$(basename ${BASH_SOURCE[0]})"\nkubectl --context acme-prod "$@"\n',
+	"moves-after.sh": 'bash ops/kc.sh "$@"\ncd "$OLDPWD"\n',
+	"runs-unnamed.sh": 'bash "$DIR/kc.sh" delete ns x\nbash ops/kc.sh "$@"\n',
+	"runs-named.sh": '$1 "$DIR/kc.sh" delete ns x\n',
+	"runs-told.sh": 'bash `echo ops/kc.sh` delete ns x\nbash ops/kc.sh "$@"\n',
+	"runs-any.sh": 'bash ops/*.sh delete ns x\nbash ops/kc.sh "$@"\n',
+	"runs-one.sh": 'bash ops/k?.sh delete ns x\nbash ops/kc.sh "$@"\n',
+	"runs-some.sh": 'bash ops/k[c].sh delete ns x\nbash ops/kc.sh "$@"\n',
+	"runs-each.sh": 'bash ops/{kc,kd}.sh delete ns x\nbash ops/kc.sh "$@"\n',
+	// Files whose words aren't surely what a run of theirs is handed.
+	"w.sh": "bash ops/kc.sh --namespace=$1 $2\n",
+	"reset.sh": 'set -- delete ns x\nbash ops/kc.sh "$@"\n',
+	"reset-past.sh": 'set -e -- delete ns x\nbash ops/kc.sh "$@"\n',
+	"shifted.sh": 'shift\nbash ops/kc.sh "$@"\n',
+	"fn.sh": 'run() { bash ops/kc.sh "$@"; }\nrun delete ns x\n',
+	"named.sh": 'function run { bash ops/kc.sh "$@"; }\nrun delete ns x\n',
+	"evals.sh": 'eval "$SETS"\nbash ops/kc.sh "$@"\n',
+	"self.sh": 'bash ops/kc.sh "$@"\n[ "$1" = get ] && bash "$0" delete ns x\n',
+	"self-source.sh":
+		'bash ops/kc.sh "$@"\n[ "$1" = get ] && bash "${BASH_SOURCE[0]}" delete ns x\n',
+	"splits.sh": "IFS=,\n$1\n",
+	"made.sh": "$1 -- delete ns x\nbash ops/kc.sh $2 $3\n",
+	"moves.sh": 'cd "$DIR"\nbash ops/kc.sh "$@"\n',
+	"moves-by-word.sh": 'cd $1\nbash ops/kc.sh "$2" "$3"\n',
+	"moves-by-words.sh":
+		'cd ops\n"$1" "$2"\n"$1" "$3"\n"$1" "$4"\nbash kc.sh delete ns x\n',
+	"sources-sets.sh": '. ./sets.sh\nbash ops/kc.sh "$@"\n',
+	"sources-cds.sh": '. ./cds.sh\nbash ops/kc.sh "$@"\n',
+	"sources-pushes.sh": '. ./pushes.sh\nbash ops/kc.sh "$@"\n',
+	"sources-pops.sh": '. ./pops.sh\nbash ops/kc.sh "$@"\n',
+	"sources-says.sh": '. ./says.sh\nbash ops/kc.sh "$@"\n',
+	"sets.sh": "set -- delete ns x\n",
+	"cds.sh": "cd /elsewhere\n",
+	"pushes.sh": "pushd /elsewhere\n",
+	"pops.sh": "popd\n",
+	"says.sh": "export KUBECONFIG=/x\n",
+	"does.sh": '"$@"\n',
+	"sources-told.sh": '. ./does.sh cd /elsewhere\nbash ops/kc.sh "$@"\n',
+	"runs-cds.sh": 'bash cds.sh\nbash ops/kc.sh "$@"\n',
+	"runs-sets.sh": 'bash sets.sh\nbash ops/kc.sh "$@"\n',
+	"sources-gone.sh": '. ./gone.sh\nbash ops/kc.sh "$@"\n',
+	// Four files down to a run of a file never read, and to one of a
+	// file that runs its words.
+	"p1.sh": "bash p2.sh\n",
+	"p2.sh": "bash p3.sh\n",
+	"p3.sh": "bash p4.sh\n",
+	"p4.sh": "bash never.sh delete ns x\n",
+	"never.sh": 'bash ops/kc.sh "$@"\n',
+	"q1.sh": "bash q2.sh\n",
+	"q2.sh": "bash q3.sh\n",
+	"q3.sh": "bash q4.sh\n",
+	"q4.sh": "bash /w/run.sh bash ops/kc.sh delete ns x\n",
 	// Words in quotes, which aren't told where they would part.
 	"quoted-star.sh": 'bash ops/kc.sh "$*"\n',
 	"quoted-unset.sh": 'bash ops/kc.sh $1 pods "$2"\n',
@@ -175,7 +234,6 @@ describe("a file run with words that only fill the words of what it runs", () =>
 	it.each([
 		["each a word of its own", "bash pass.sh get pods"],
 		["one within a word", "bash ns.sh web"],
-		["one split at its space", "bash split.sh 'get pods'"],
 		["one that isn't there", "bash unset.sh get"],
 		["each in braces", "bash braces.sh get pods"],
 		["all in braces", "bash all.sh get pods"],
@@ -184,13 +242,25 @@ describe("a file run with words that only fill the words of what it runs", () =>
 		["the file's own, past a word it names", "bash source-said.sh get pods"],
 		["one to a file it sources with words", "bash source-own.sh pods"],
 		["one each to two runs", "bash two.sh get describe"],
-		["one beside an empty word of the file's", "bash empty.sh get"],
+		["options a file sets for itself", "bash strict.sh get pods"],
+		["a file it runs that isn't there", "bash runs-gone.sh get pods"],
+		["a file that moves to its own folder first", "bash here.sh get pods"],
+		["a file that moves once it has run", "bash moves-after.sh get pods"],
+		["a file it sources that says a name", "bash sources-says.sh get pods"],
+		["a file it runs that moves", "bash runs-cds.sh get pods"],
+		["a file it runs that sets its words", "bash runs-sets.sh get pods"],
+		[
+			"a word a file with none of its own is handed",
+			"bash ops/kc.sh get pods; bash echo.sh 'a b'",
+		],
 	])("reads what it runs with them: %s", (_, command) => {
 		expect(judged(command)).toBeNull();
 	});
 
 	it.each([
 		["a word that holds a space", "bash pass.sh get 'my pods'", []],
+		["a word split at its space", "bash split.sh 'get pods'", []],
+		["an empty word of the file's", "bash empty.sh get", []],
 		[
 			"the star of two words",
 			"bash quoted-star.sh get pods",
@@ -262,89 +332,189 @@ describe("a reading with words that isn't followed", () => {
 	});
 });
 
-describe("a file sourced with no words of its own", () => {
-	const sourced = (...args: string[]): ScriptRun[] => [
-		{ path: "kc.sh", kind: "shell", by: "source", folder: "", args },
-	];
-
+describe("a file run with words that aren't surely what it is handed", () => {
 	it.each([
-		["the file's own", ["get", "pods"], true],
-		["fewer", ["get"], false],
-		["more", ["get", "pods", "x"], false],
-		["others", ["get", "nodes"], false],
-	])("is read with the file's words where it has %s", (_, has, told) => {
-		expect(alike(sourced(...has), sourced(), ["get", "pods"]), `${has}`).toBe(
-			told,
-		);
-	});
-});
-
-describe("a file run with no words", () => {
-	it("is run with none, whatever words the file that runs it has", () => {
-		const run: ScriptRun[] = [
-			{ path: "kc.sh", kind: "shell", by: "bash", folder: "", args: [] },
-		];
-
-		expect(alike(run, run, ["get", "pods"]), "none handed on").toBe(true);
-	});
-});
-
-describe("the words a file's text hands a run", () => {
-	const hands = (args: string[], words: string[], made: string[]) =>
-		handsOn(args, splitWords(words), made);
-
-	it.each([
-		["every word, each its own", ["$@"], ["get", "pods"], ["get", "pods"]],
-		["a word by its number", ["$2", "$1"], ["a", "b"], ["b", "a"]],
-		["a word within another", ["-n", "x$1y"], ["a"], ["-n", "xay"]],
-		["two in one word", ["$1$2"], ["a", "b"], ["ab"]],
-		["a word split at its spaces", ["$1"], [" a  b "], ["a", "b"]],
 		[
-			"a word split at a tab and a line's end",
-			["$1"],
-			["a\tb\nc"],
-			["a", "b", "c"],
+			"a word holds what a shell reads again",
+			"bash more.sh '--v=1${IFS}delete${IFS}ns${IFS}x get'",
 		],
-		["all, joined at their ends", ["x$@y"], ["a", "b c"], ["xa", "b", "cy"]],
-		["a word in braces", ["${1}", "${@}"], ["a", "b"], ["a", "a", "b"]],
-		["no word for one that isn't there", ["a", "$3", "z"], ["x"], ["a", "z"]],
-		["an empty word of its own", ["", "$1"], ["a"], ["", "a"]],
+		["a word opens with a space", "bash w.sh ' run' 'diff --image=nginx'"],
 		[
-			"a word that names none",
-			["$x", "$0", "${0}", "${10}"],
-			["a"],
-			["$x", "$0", "${0}", "${10}"],
+			"a word sets the words of a file sourced after",
+			"bash sourced.sh '--v=1; set -- delete ns x' get",
 		],
-		["the first and a nought", ["$10"], ["a"], ["a0"]],
-	])("are %s", (_, args, words, made) => {
-		expect(hands(args, words, made), `${args} handed ${words}`).toBe(true);
+		["the file sets its own words", "bash reset.sh get pods"],
+		["the file sets them past an option", "bash reset-past.sh get pods"],
+		["the file shifts its words", "bash shifted.sh get delete ns x"],
+		["a function of the file has its own", "bash fn.sh get pods"],
+		["a function it names so has its own", "bash named.sh get pods"],
+		[
+			"the file has a text of its own read as a command",
+			"bash evals.sh get pods",
+		],
+		["the file runs itself with others", "bash self.sh get pods"],
+		["the file runs itself by its source", "bash self-source.sh get pods"],
+		["a word of the file's sets the others", "bash made.sh set get pods"],
+		[
+			"the file splits its words otherwise",
+			"bash ops/kc.sh get pods; bash splits.sh bash,ops/kc.sh,delete,ns,x",
+		],
+		["the file moves to a folder that isn't read", "bash moves.sh get pods"],
+		[
+			"a word names the home folder, and is itself to the file",
+			"bash moves-by-word.sh ~ get pods",
+		],
+		["a word moves it back", "bash moves-by-word.sh - get pods"],
+		[
+			"a word moves it to a folder it names",
+			"bash moves-by-word.sh ops get pods",
+		],
+		[
+			"its words move it more often than is followed",
+			"bash moves-by-words.sh cd d0 d1 d2",
+		],
+		[
+			"the command moves to a folder that isn't read",
+			"cd /tm?/x; bash ops/kc.sh get pods",
+		],
+		["a file it sources can't be read", "bash sources-gone.sh get pods"],
+		["a file it sources sets its words", "bash sources-sets.sh get pods"],
+		["a file it sources moves it", "bash sources-cds.sh get pods"],
+		["a file it sources moves it, kept", "bash sources-pushes.sh get pods"],
+		["a file it sources moves it back", "bash sources-pops.sh get pods"],
+		[
+			"a file it sources moves it by its words",
+			"bash sources-told.sh get pods",
+		],
+		[
+			"the command sources one that moves it",
+			". ./cds.sh; bash ops/kc.sh get pods",
+		],
+		[
+			"a file it runs has a path that names none",
+			"bash runs-unnamed.sh get pods",
+		],
+		[
+			"a file its words name so isn't looked for till then",
+			"bash ops/kc.sh get pods; bash runs-named.sh bash",
+		],
+		[
+			"a file it runs is named by what a command says",
+			"bash runs-told.sh get pods",
+		],
+		["a file it runs is any of a folder's", "bash runs-any.sh get pods"],
+		["a file it runs is any of a name's", "bash runs-one.sh get pods"],
+		["a file it runs is any of a letter's", "bash runs-some.sh get pods"],
+		["a file it runs is each of a list", "bash runs-each.sh get pods"],
+		[
+			"a run past the fourth file isn't read",
+			"bash ops/kc.sh get pods; bash p1.sh",
+		],
+		[
+			"a file past the fourth runs its words",
+			"bash /w/run.sh true; bash ops/kc.sh get pods; bash q1.sh",
+		],
+	])("records what main does where %s", (_, command) => {
+		const found = judged(command);
+
+		expect(found?.writes).toEqual([STANDS]);
+		expect(found?.grave).toEqual([]);
 	});
 
 	it.each([
-		["one fewer", ["$@"], ["get", "pods"], ["get"]],
-		["one more", ["$@"], ["get", "pods"], ["get", "pods", "x"]],
-		["another", ["$1"], ["get"], ["delete"]],
-		["one where the shell makes two", ["$1"], ["a b"], ["a b"]],
-		["an empty one where the shell makes none", ["$2"], ["a"], [""]],
-		["the last of all left out", ["$@", "z"], ["a", "b"], ["a", "z"]],
-		["a longer one", ["x$1"], ["a"], ["xab"]],
-	])("aren't %s", (_, args, words, made) => {
-		expect(hands(args, words, made), `${args} handed ${words}`).toBe(false);
+		["", "a b", "$X", "a;b", "#", "'", '"', "a*", "a?", "{a,b}", "a\tb"],
+		["`x`", "a|b", "a&b", "(a)", "a<b", "!x", "a\\b", "a\nb", "[a]"],
+	])("tells a word a shell may read as more than itself: %#", (...words) => {
+		for (const word of words)
+			expect(plainWords(["get", word]), JSON.stringify(word)).toBe(false);
 	});
 
-	it("are told no further than the first that differs", () => {
-		// 20,000 runs that each name every word, of 20,000 words: each
-		// word of each run told, it would be four hundred million.
-		const split = splitWords(
-			Array.from({ length: 20_000 }, (_, at) => `w${at}`),
-		);
+	it("tells words a shell reads as themselves", () => {
+		const told = [[], ["get", "-n", "a.b/c:d=e@f%g+h,i~j_k"], ["get", "~/x"]];
+
+		expect(told.map(plainWords)).toEqual([true, true, false]);
+	});
+
+	it.each([
+		"shift",
+		"x; shift 2",
+		"eval x",
+		"IFS=,",
+		"function f { :; }",
+		"f() { :; }",
+		"f ()\n{ :; }",
+		"echo $0",
+		"echo ${0}",
+		"x=${BASH_SOURCE[0]}",
+		'exec "$0" x',
+		"bash $BASH_SOURCE x",
+		"set --",
+		"set -- a",
+		"set a",
+		"set -e x",
+		"set -e -- a",
+		"set -o pipefail a",
+		'"set" "--" "a"',
+	])("holds that a text may change its words: %s", (text) => {
+		expect({ text, rewords: rewords(text) }).toEqual({ text, rewords: true });
+	});
+
+	it.each([
+		'kubectl --context acme-prod "$@"',
+		"set -e",
+		"set -euo pipefail",
+		"set -o pipefail; x",
+		"x; set +o posix\ny",
+		"set -e # a b",
+		"set -e\nkubectl x",
+		"set -e\t-u",
+		"set -e && x",
+		"set -e | x",
+		"(set -e) x",
+		"helm upgrade --set a=b",
+		"kubectl config set-context x",
+		"unset X; preset; setup; reshift; evaluate; functions",
+		"mongosh --eval x; git diff --function-context; x --shift; eval-x; shift-x",
+		"echo $(date) $10 $((1+2))",
+		'cd "$(dirname "$0")"; x=$(basename $0)',
+		'cd "$(dirname "${0}")"; x=$(basename ${0})',
+		'cd "$(dirname "${BASH_SOURCE[0]}")"; x=$(basename ${BASH_SOURCE[0]})',
+		"$(basename x)()",
+	])("holds that a text keeps its words: %s", (text) => {
+		expect({ text, rewords: rewords(text) }).toEqual({ text, rewords: false });
+	});
+
+	it("looks a text of 40,000 names through once each", () => {
 		const from = performance.now();
 
-		for (let run = 0; run < 20_000; run += 1)
-			expect(handsOn(["$@$@"], split, ["$@$@"]), "its own text").toBe(false);
+		const long = ["a-".repeat(40_000), `a${" ".repeat(400_000)}b`];
 
-		expect(performance.now() - from).toBeLessThan(2000);
+		expect(long.map(rewords)).toEqual([false, false]);
+
+		expect(performance.now() - from).toBeLessThan(1000);
 	});
+
+	it.each(["cd $D", "cd `x`", "cd a*", "cd a?", "cd -", "cd", "popd"])(
+		"holds that a text moves to a folder that isn't read: %s",
+		(text) => {
+			expect(moved(stepsOf(`${text}; bash x.sh`))).toBeUndefined();
+		},
+	);
+
+	it.each([
+		["cd ops; cd d", '[["ops","d"]]'],
+		["pushd ops", '[["ops"]]'],
+		["true", "[[]]"],
+	])("tells where a text moves by plain steps: %s", (text, to) => {
+		expect(moved(stepsOf(`${text}; bash x.sh; cd /`))).toBe(to);
+	});
+
+	it.each(["bash y.sh; cd $D; true", "cd $D; cd $E; true"])(
+		"tells of no step past the last file a text runs: %s",
+		(text) => {
+			expect(moved(stepsOf(text))).toBe("[[]]");
+		},
+	);
 });
 
 describe("a grave call a filled reading hides", () => {
@@ -377,13 +547,6 @@ describe("what tells one run of a file from another", () => {
 		],
 	])("is %s", (_, other) => {
 		expect(other).not.toBe(runMade(0, 0, 0, run));
-	});
-
-	it("opens with the reading that made it, whatever its words hold", () => {
-		const made = runMade(12, 3, 4, { ...run, args: ["[", "12 3 "] });
-
-		expect(madeIn(made)).toBe(readIn(12, 3));
-		expect(madeIn(made)).not.toBe(readIn(1, 23));
 	});
 
 	it("is told by no more than its words, however long the folders it is made in", () => {

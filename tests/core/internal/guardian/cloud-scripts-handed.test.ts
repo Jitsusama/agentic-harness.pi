@@ -322,15 +322,22 @@ describe("a shell script handed words", () => {
 		},
 	);
 
+	it("is found as it stands too, given a word whose quote would end it before a second command", () => {
+		// The word is one word to the script, and no reading of it with
+		// a word that isn't plain is held to.
+		const found = judged(
+			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
+		);
+
+		expect(found?.writes).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+	});
+
 	it.each([
 		["words that only read", "./kc.sh get ns"],
 		["words that only read, handed on", "bash pass.sh get ns"],
 		["words that only read, to a script it sources", "bash wrap.sh get ns"],
 		["words a script it sources has others than", "bash own.sh delete ns x"],
-		[
-			"a word whose quote would end it before a second command",
-			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
-		],
 		[
 			"a program's script, whose $1 is no word of its own",
 			"python3 quiet.py gcloud",

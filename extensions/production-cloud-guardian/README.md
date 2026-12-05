@@ -54,14 +54,17 @@ back ask first, and records the rest without stopping the work.
   again there, a helper used at both ends of a chain or a file
   that runs itself or runs a file that runs it, is read once
   more with the words it is run with there, and what that
-  reading runs is not followed, each file it runs being found
-  as it stands. Every file is read as it stands
+  reading runs is not followed, every file then being found
+  as it stands as well. Every file is read as it stands
   first, each once, found as it was before words were read, and
   judged so, a program's file too, before any is read with its
   words, so the words' readings take no file's place among the
   sixteen and none of its reading; and again from each of those
   folders. As it stands a file asks where the filled reading
-  hides a grave call, and where a run's words weren't filled
+  hides a grave call, where the words aren't surely what the
+  file is handed (see what a script is handed, below), which
+  has each file asked about as it was found before any word was
+  read, and where a run's words weren't filled
   in, past a limit, a million characters or the reading the
   command is given, every change the file and the files it
   names make is asked about. A
@@ -402,9 +405,10 @@ gets past. It also misses:
   them: the next run of a file that runs itself, or of two
   that run each other, with one more word each time, which is
   the sixth from the command, and a helper one file further
-  on. Each is found as it stands, as it was first found, its
-  change recorded with none of those words, so a delete only
-  those words make of it is missed. A file
+  on. Every file is then found as it stands as well, as it was
+  first found, its change recorded with none of those words,
+  so a delete only those words make of it is recorded as a
+  change and not asked about. A file
   first met past the fourth, one that runs itself there by
   another path among them, is left unread and named so. The
   reading is bounded in characters, not in time: of the files
@@ -415,28 +419,49 @@ gets past. It also misses:
   longer.
 - **What a script is handed:** the words are put where the
   script's text says `"$@"`, `$*` or `$1` to `$9`, and nowhere
-  else. These still run a delete unasked: a word copied into a
-  variable of its own, `ACTION=$1` then `kubectl "$ACTION"`,
-  since only a variable holding a cloud program is followed; a
-  function called with words, `k() { kubectl "$@"; }` then
-  `k delete ns x`; a `shift` or a `set --`, which are read
-  past; a run that only the reading as it stands finds, a word
-  of the command's having hidden it from the other, which is
-  read with none of the words the file gives it, so a
+  else. That reading is held to only where the words are surely
+  what the file is handed. Each word is plain: letters, digits
+  and `. / : = @ % + , ~ -`, not opening with `~`, so that no
+  shell reads it as more than itself. The text they make holds
+  no `shift`, `eval`, `IFS` or function, no `set` of anything but
+  options, and no `$0` or `BASH_SOURCE` but one handed to
+  `dirname` or `basename`. And before the last file it runs
+  it moves only by plain `cd DIR`s, the same the file makes as
+  it stands. Where one of these fails; where a file it sources,
+  or one whose path holds a variable, a substitution, a pattern
+  or a list in braces, can't be read; where a file it sources
+  holds what the text may not, or a `cd`, `pushd` or `popd`,
+  each of which changes the words or the folder for what is
+  run after it; where
+  a run is past a limit or the fourth file; and where the command itself moves by a `cd`
+  that isn't plain before a file it runs: every file is found
+  as it stands as well, as it was before any word was read, so
+  nothing recorded without the words is left out, and what the
+  reading with the words finds is still asked about. So a word
+  in quotes that holds a space, a `cd "$(dirname "$0")"` before
+  a file is run, and a `gcloud config set project x` anywhere in
+  the text each have the files recorded as they stand, a change
+  with none of the words, where a plain `./kc.sh get pods`
+  passes unsaid. These still run a delete unasked: a word copied
+  into a variable of its own, `ACTION=$1` then
+  `kubectl "$ACTION"`, since only a variable holding a cloud
+  program is followed; a variable beside the words that holds
+  more than one word, `kubectl -n $NS "$@"` run with
+  `NS='x delete ns y'`, which a call typed at the prompt hides
+  as well; a text that changes its words in a way not seen, by
+  a command a variable names or a file it sources through one;
+  a function called with words, `k() { kubectl "$@"; }` then
+  `k delete ns x`, a `shift` or a `set --`, where the file is
+  recorded as it stands, a change and not the delete; a run
+  that only the reading as it stands finds, which is read with
+  none of the words the file gives it, so a
   `./kc.sh delete ns old` there is read as `./kc.sh` alone; a
   file the first reading ran as no reading since ran it, from
   the same text read in the same folder, in the same folder
   and with the same words, its folder lost to them past the
-  seven they keep, or ran from a file whose words do more to
-  what it runs than fill each run's words, in the order it
-  runs them, as the shell would with no quotes round them:
-  another file, folder or way of running it, a run more or
-  fewer, or other words, a word in quotes that is empty or
-  holds a space among them, since it isn't told from one the
-  shell splits; or ran from a file whose reading as it stands
-  is past the placing sum, or from one read past the fourth
-  file, which is found as it stands, as each file it runs
-  is, its change recorded with none of those words; a
+  seven they keep, or from one read past the fourth file, which
+  is found as it stands, its change recorded with none of those
+  words; a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
   the ninth, or an array built from them; an inner shell handed

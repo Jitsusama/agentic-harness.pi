@@ -162,6 +162,22 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
+/**
+ * The folders `steps` move to before the last file each reading
+ * runs, each reading's in order, as one text; or nothing where one
+ * is moved to by a `cd` that isn't plain or a `popd`, which this
+ * doesn't read: what is run after is placed where the text started,
+ * as main placed it, and is run elsewhere.
+ */
+export function moved(steps: Steps): string | undefined {
+	const to = steps.map((reading) =>
+		reading
+			.slice(0, reading.map((step) => "run" in step).lastIndexOf(true) + 1)
+			.flatMap((step) => ("to" in step ? [step.to] : [])),
+	);
+	return to.flat().includes(undefined) ? undefined : JSON.stringify(to);
+}
+
 /** The steps of `command`, which reading it is paid for from `budget`. */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
 	return shellReadings(command, budget).map(stepsIn);
@@ -483,9 +499,8 @@ export function runKey(run: ScriptRun): string {
  * its number `runner`, the folder `from` that text was read in and
  * the `folder` it ran the file in, each by its number
  * ({@link Spellings.folder}), how the file is read and the words it
- * is run with, each told from the next whatever it holds. It opens
- * with the reading that made it ({@link readIn}), and is no longer
- * than those words, however long the folders.
+ * is run with, each told from the next whatever it holds. It is no
+ * longer than those words, however long the folders.
  */
 export function runMade(
 	runner: number,
@@ -495,20 +510,7 @@ export function runMade(
 ): string {
 	const sourced = run.by === "source";
 	const rest = JSON.stringify([folder, run.kind, sourced, ...run.args]);
-	return `${readIn(runner, from)}${rest}`;
-}
-
-/**
- * What tells one reading from every other: the text read, by its
- * number `runner`, and the folder `from` it was read in, by its.
- */
-export function readIn(runner: number, from: number): string {
-	return `${runner} ${from}`;
-}
-
-/** The reading ({@link readIn}) that made the run `made` tells of. */
-export function madeIn(made: string): string {
-	return made.slice(0, made.indexOf("["));
+	return `${runner} ${from}${rest}`;
 }
 
 /**

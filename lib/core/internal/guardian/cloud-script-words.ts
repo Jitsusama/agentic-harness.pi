@@ -21,7 +21,9 @@
  *
  * A number the script was handed no word for is nothing, or an empty
  * word where quotes hug it. `shift`, `${1:-x}`, arrays and a
- * function's own words aren't read.
+ * function's own words aren't read; a text that may change its
+ * words so is told ({@link rewords}), and words no shell reads as
+ * more than themselves ({@link plainWords}).
  */
 
 import {
@@ -109,72 +111,51 @@ export function handed(
 	}
 }
 
-/** A positional parameter, wherever a word holds one. */
-const PARAMETERS = /\$(?:([@*1-9])|\{([@*1-9])\})/g;
-
-/** A run's words as the shell splits them where no quotes hold them. */
-export interface SplitWords {
-	/** What each word is split into, in the words' order. */
-	readonly each: readonly (readonly string[])[];
-	/** All they are split into, one after another. */
-	readonly all: readonly string[];
-}
-
-/** `words`, each split at its spaces ({@link SplitWords}). */
-export function splitWords(words: readonly string[]): SplitWords {
-	const each = words.map((word) =>
-		word.split(/\s+/).filter((one) => one !== ""),
-	);
-	return { each, all: each.flat() };
+/**
+ * Whether each of `words` is one the shell reads the same bare as
+ * quoted, so that it is the same word wherever a text is handed it:
+ * split nowhere, and read again as nothing else. One that opens
+ * with `~` isn't, which is the home folder written into a text and
+ * itself where a parameter holds it.
+ */
+export function plainWords(words: readonly string[]): boolean {
+	return words.every((word) => PLAIN.test(word) && !word.startsWith("~"));
 }
 
 /**
- * Whether `made` are the words a file's text hands a run as `args`
- * where the file is run with the words `split`: each parameter
- * filled and split at its spaces, as the shell does one no quotes
- * hold. Quotes aren't told here, so a word they hold that is empty
- * or holds a space is told as other words than the shell hands on,
- * and `made`, read from the text as filled, are then not these. It
- * reads no further than the first word that differs, so it does no
- * more than `args` and `made` are long.
+ * A word that may change the words a text reads as its own, or name
+ * the text itself to be run again: a `shift`, an `eval`, a function's
+ * opening, an `IFS`, by which a word is split otherwise, and `$0` or `BASH_SOURCE` where it isn't handed to
+ * `dirname` or `basename`, which only name it.
  */
-export function handsOn(
-	args: readonly string[],
-	split: SplitWords,
-	made: readonly string[],
-): boolean {
-	let at = 0;
-	let word = "";
-	const ends = (): boolean => {
-		if (made[at] !== word) return false;
-		at += 1;
-		word = "";
-		return true;
-	};
-	for (const arg of args) {
-		let from = 0;
-		for (const found of arg.matchAll(PARAMETERS)) {
-			word += arg.slice(from, found.index);
-			from = found.index + found[0].length;
-			const which = found[1] ?? found[2] ?? "";
-			const named =
-				which === "@" || which === "*"
-					? split.all
-					: (split.each[Number(which) - 1] ?? []);
-			// The first joins the word before it; each other starts one.
-			let first = true;
-			for (const one of named) {
-				if (!first && !ends()) return false;
-				word += one;
-				first = false;
-			}
+const REWORDS =
+	/(?<![\w-])(?:shift|eval|function|IFS)(?![\w-])|(?<![\w-])[A-Za-z_][\w-]*[ \t]*\(\)|(?<!(?:dirname|basename) "?)\$\{?0|(?<!(?:dirname|basename) "?\$\{)BASH_SOURCE/;
+
+/** A `set`, with what follows it in its command. */
+const SET = /(?<![\w-])set(?![\w-])([^\n;&|)#]*)/g;
+
+/** A word of `set` that sets options and no words. */
+const OPTIONS = /^[-+][A-Za-z]+$/;
+
+/**
+ * Whether `text` may change the words it is run with, so that a
+ * parameter in it isn't surely the word it was handed: it holds one
+ * of {@link REWORDS}, or a `set` with a word past its options, the
+ * name an `-o` takes apart. Read from the letters alone, so such a
+ * word in a comment or a string counts too, which only has the text
+ * read as it stands as well.
+ */
+export function rewords(text: string): boolean {
+	if (REWORDS.test(text)) return true;
+	for (const [, rest = ""] of text.matchAll(SET)) {
+		const words = rest.split(/[ \t]+/).filter((word) => word !== "");
+		for (let at = 0; at < words.length; at += 1) {
+			const word = words[at] ?? "";
+			if (!OPTIONS.test(word)) return true;
+			if (word.endsWith("o")) at += 1;
 		}
-		word += arg.slice(from);
-		// A word its parameters leave nothing of is no word at all.
-		if (from > 0 && word === "") continue;
-		if (!ends()) return false;
 	}
-	return at === made.length;
+	return false;
 }
 
 /** Where each line of `text` last starts, whole and past its tabs. */
