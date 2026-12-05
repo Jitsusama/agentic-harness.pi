@@ -15,6 +15,7 @@ import {
 	CLASS_OF,
 	type Class,
 	type Job,
+	type Kind,
 	needsGibOf,
 	type Offload,
 	type Pressed,
@@ -29,6 +30,16 @@ import {
 	waitsWithRoom,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+
+/**
+ * The heavy runs a machine has in hand: how many run now, by kind, and
+ * how many wait for a turn. What it would start next says nothing of
+ * what it already carries, which a reader packing machines counts.
+ */
+export interface InHand {
+	readonly running: Readonly<Partial<Record<Kind, number>>>;
+	readonly waiting: number;
+}
 
 /**
  * The whole queue, as queue.json holds it. mycelium's node reads `v`,
@@ -57,8 +68,11 @@ export interface QueueRecord {
 		 */
 		readonly uplink?: Reading["uplink"];
 	};
-	/** How many more VMs and builds would get their turns now. */
-	readonly room: RoomLeft;
+	/**
+	 * How many more VMs and builds would get their turns now, and the
+	 * heavy runs in hand.
+	 */
+	readonly room: RoomLeft & InHand;
 	/**
 	 * World's push gate's turns held by a walk no running job started, as
 	 * a terminal's own git, each counted among the walks running; left out
@@ -153,6 +167,15 @@ export function shapeOf(record: QueueRecord | undefined): string {
 	return JSON.stringify({ ...record, at: "", heartbeat: 0, machine });
 }
 
+/** {@link InHand} of `jobs`, of which `waiting` wait in order. */
+function inHand(jobs: readonly Job[], waiting: readonly Job[]): InHand {
+	const running: Partial<Record<Kind, number>> = {};
+	for (const { kind, started } of jobs) {
+		if (started !== undefined) running[kind] = (running[kind] ?? 0) + 1;
+	}
+	return { running, waiting: waiting.length };
+}
+
 /** The whole queue as queue.json holds it, counting a wasted minute. */
 export function queueRecord(
 	jobs: readonly Job[],
@@ -190,7 +213,7 @@ export function queueRecord(
 			...(reading.offload ? { offload: reading.offload } : {}),
 			...(reading.uplink ? { uplink: reading.uplink } : {}),
 		},
-		room: roomLeft(jobs, reading, now, rules),
+		room: { ...roomLeft(jobs, reading, now, rules), ...inHand(jobs, waiting) },
 		quiet: reading.onCall === true ? { call: true } : null,
 		...(reading.walksOutside !== undefined && reading.walksOutside > 0
 			? { walksOutside: reading.walksOutside }

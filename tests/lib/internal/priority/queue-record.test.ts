@@ -92,7 +92,7 @@ describe("the machine's queue folder", () => {
 		shellSays("waiting", 501);
 		queue.keep({ ...ROOMY, onCall: true }, NOW, () => undefined);
 		expect(record().quiet).toEqual({ call: true });
-		expect(record().room).toEqual({ vms: 0, builds: 0 });
+		expect(record().room).toMatchObject({ vms: 0, builds: 0 });
 		expect(record().jobs[0]?.waitingOn).toBe("call");
 		queue.keep(ROOMY, NOW + 1_000, () => undefined);
 		expect(
@@ -105,7 +105,7 @@ describe("the machine's queue folder", () => {
 	it("writes a call's start and end at once, though nothing else changed", () => {
 		// TIGHT gives no room either way, so only quiet tells the two apart.
 		folder().keep(TIGHT, NOW, () => undefined);
-		expect(record().room, "no room off the call either").toEqual({
+		expect(record().room, "no room off the call either").toMatchObject({
 			vms: 0,
 			builds: 0,
 		});
@@ -115,6 +115,33 @@ describe("the machine's queue folder", () => {
 		});
 		folder().keep(TIGHT, NOW + 2_000, () => undefined);
 		expect(record().quiet, "the call's end, before the heartbeat").toBeNull();
+	});
+
+	it("says the heavy runs in hand: those running by kind, and how many wait", () => {
+		// A reader packing machines counts what a machine already carries,
+		// which what it would start next doesn't say.
+		folder().keep(ROOMY, NOW, () => undefined);
+		expect(record().room, "an idle machine has none in hand").toMatchObject({
+			running: {},
+			waiting: 0,
+		});
+		const queue = folder();
+		const ran = new Date(NOW - 120_000).toISOString();
+		queue.ask(job("one", { started: ran }));
+		queue.ask(job("two", { started: ran }));
+		queue.ask(job("vm", { kind: "vm-test", started: ran }));
+		queue.ask(job("held"));
+		queue.ask(job("planned", { planning: true }));
+		for (const [at, id] of ["one", "two", "vm", "held"].entries()) {
+			shellSays(id, 600 + at);
+		}
+		queue.keep(TIGHT, NOW + 1_000, () => undefined);
+		expect(record().room).toEqual({
+			vms: 0,
+			builds: 0,
+			running: { build: 2, "vm-test": 1 },
+			waiting: 1,
+		});
 	});
 
 	it("says how fast the uplink sends, leaving it to the heartbeat", () => {
