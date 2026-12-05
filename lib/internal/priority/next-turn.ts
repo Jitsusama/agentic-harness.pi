@@ -392,9 +392,11 @@ function memoryWaitedMs(job: Job, now: number): number {
  * room.ts). 30: queue.json's `room` says the heavy runs in hand, and
  * its outside part is copied where the machine names a file; a keeper
  * on older rules would take the one away and leave the other behind at
- * each of its turns (queue-record.ts, folder.ts).
+ * each of its turns (queue-record.ts, folder.ts). 31: `room` says the
+ * cores its runs in hand said they use, which a keeper on older rules
+ * would take away at each of its turns (cores-said.ts).
  */
-export const RULES_VERSION = 30;
+export const RULES_VERSION = 31;
 
 /**
  * The job to start now, if any: the first waiting in order that its
