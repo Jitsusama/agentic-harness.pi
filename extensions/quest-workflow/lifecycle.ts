@@ -158,7 +158,30 @@ export function loadQuest(
 		shortNameOf(entry.doc.frontMatter),
 	);
 	if (sessionName) pi.setSessionName?.(sessionName);
+	// Whatever loads a quest, the session is on one again by somebody's word.
+	leftOnPurpose.delete(state);
 	return { ok: true };
+}
+
+/**
+ * The quest each session left on purpose, by detaching itself from it.
+ * A start whose log names no quest walks up from its folder for one,
+ * and a session mostly stands in its quest's own tree, so without this
+ * the walk took it straight back onto the quest it had left.
+ */
+const leftOnPurpose = new WeakMap<QuestState, string>();
+
+/**
+ * Record the quest a session left on purpose, which the folder walk of
+ * its later starts passes over. Set by a session detaching itself;
+ * cleared by loading any quest.
+ */
+export function setLeftOnPurpose(
+	state: QuestState,
+	questId: string | undefined,
+): void {
+	if (questId) leftOnPurpose.set(state, questId);
+	else leftOnPurpose.delete(state);
 }
 
 /**
@@ -200,9 +223,15 @@ interface PersistedState {
 	 * so a reload does not focus it again behind their back.
 	 */
 	unfocused?: true;
+	/**
+	 * The quest the session detached itself from, said only while it has
+	 * none loaded, so a start standing in that quest's tree leaves it down.
+	 */
+	left?: string;
 }
 
 function snapshot(state: QuestState, cwd: string | null): PersistedState {
+	const left = leftOnPurpose.get(state);
 	return {
 		questId: state.questId,
 		documentPath: state.documentPath,
@@ -211,6 +240,7 @@ function snapshot(state: QuestState, cwd: string | null): PersistedState {
 		...(!state.documentPath && unfocusedOnPurpose.has(state)
 			? { unfocused: true as const }
 			: {}),
+		...(!state.questId && left !== undefined ? { left } : {}),
 	};
 }
 
@@ -335,7 +365,7 @@ export function persist(
 }
 
 function snapshotKey(s: PersistedState): string {
-	return `${s.questId ?? ""}|${s.documentPath ?? ""}|${s.cwd ?? ""}|${s.verify ?? ""}|${s.unfocused ? "u" : ""}`;
+	return `${s.questId ?? ""}|${s.documentPath ?? ""}|${s.cwd ?? ""}|${s.verify ?? ""}|${s.unfocused ? "u" : ""}|${s.left ?? ""}`;
 }
 
 /**
@@ -531,6 +561,15 @@ export function resolveStartup(
 		if (orchestrating) orchestrate(state, { action: "orchestrate" }, true);
 		return { source: "explicit", questId: state.questId };
 	}
+	// A log whose last word is that the session left a quest keeps
+	// saying so: an earlier conversation's leaving is not this one's.
+	const logged = getLastEntry<PersistedState>(ctx, SESSION_KEY);
+	setLeftOnPurpose(
+		state,
+		!logged?.questId && typeof logged?.left === "string"
+			? logged.left
+			: undefined,
+	);
 	if (restore(state, pi, ctx, behind)) {
 		return { source: "persisted", questId: state.questId };
 	}
@@ -695,7 +734,11 @@ export function restoreFromCwd(
 	if (!rawCwd) return;
 	const { index } = discoverQuests(state.questsRoot);
 	const questId = questIdForCwd(index, rawCwd);
-	if (questId) loadQuest(state, pi, questId);
+	// The quest the session detached itself from is not taken up again
+	// for standing in its tree; a spawn for it, or a load, still is.
+	if (questId && questId !== leftOnPurpose.get(state)) {
+		loadQuest(state, pi, questId);
+	}
 }
 
 /**
