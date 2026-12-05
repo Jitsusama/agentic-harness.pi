@@ -104,6 +104,22 @@ vi.mock(
 	}),
 );
 
+/** The login's runtime folder as a case names it, else the machine's own. */
+const login = vi.hoisted(() => ({ folder: undefined as string | undefined }));
+vi.mock(
+	"../../../lib/internal/fence/compile-cache-place.ts",
+	async (importOriginal) => {
+		const real =
+			await importOriginal<
+				typeof import("../../../lib/internal/fence/compile-cache-place.ts")
+			>();
+		return {
+			...real,
+			loginRuntimeFolder: () => login.folder ?? real.loginRuntimeFolder(),
+		};
+	},
+);
+
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
 interface Tool {
@@ -2248,29 +2264,39 @@ describe("lines typed at the desk while the machine says away", () => {
 	});
 
 	// A pi started over ssh or from cron is told of no runtime folder,
-	// and the login's own is one its commands may write: no mark is read
-	// there, and it isn't taken for a machine that keeps none.
-	it.runIf(process.platform === "linux")(
-		"take a pi told of no runtime folder as one with nobody at the desk",
-		async () => {
-			const pi = await left();
-			const other = activate({ sessionId: "other" });
-			await other.fire("session_start");
-			vi.stubEnv("XDG_RUNTIME_DIR", "");
-
-			await type(pi, "an answer from bed");
+	// and the login's own is one its commands may write: a mark there,
+	// fresh as a command's touch leaves it, is not read, and such a pi
+	// isn't taken for a machine that keeps none.
+	it("take a pi told of no runtime folder as one that can read no mark", async () => {
+		const pi = await left();
+		const folder = join(deskMark() ?? "", "..", "the-logins-own");
+		const forge = () => {
+			const mark = join(folder, "someone-at-the-machine");
+			mkdirSync(folder, { recursive: true });
+			writeFileSync(mark, "");
+			utimesSync(mark, Date.now() / 1000, Date.now() / 1000);
+		};
+		login.folder = folder;
+		vi.stubEnv("XDG_RUNTIME_DIR", "");
+		try {
+			forge();
+			await type(pi, "one answer");
 			later(AT_DESK_FOR_MS);
-			await type(other, "and one in another session");
+			forge();
+			await type(pi, "and another");
 
 			expect(
 				readMachineWord()?.away,
-				"lines in two sessions end nothing",
+				"a mark it can't trust makes no sitting",
 			).toBeDefined();
 			expect(pi.notices.at(-1)).toBe(
-				"Away mode ended in this session: you typed here, and nothing marks you at the desk. The others stay away until /away off.",
+				"Away mode ended in this session: you typed here, and this pi was told of no runtime folder to read the desk's mark in. The others stay away until /away off.",
 			);
-		},
-	);
+		} finally {
+			login.folder = undefined;
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
 
 	// A leave said through a session still away keeps the start it holds
 	// (machine-word.ts), so the start alone can't date the lines.

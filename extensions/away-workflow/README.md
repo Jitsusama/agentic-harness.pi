@@ -325,10 +325,12 @@ ends an absence only on your word, a Linux one with no login folder
 among them. So does a pi told of no runtime folder, or of a relative
 one, on a machine that makes its login one, as one started over ssh
 or from cron may be: the mark is then where its commands could touch
-it, so it reads nobody at the desk, and typing into it at the desk
-brings you back in that session alone. A machine with no place for
-the mark, a Mac among them, asks instead that the sitting has lines
-in two sessions. A record says that its
+it, so it reads no mark, says so in its notice, and typing into it
+at the desk brings you back in that session alone. What such a pi
+runs can still touch the mark the others read, until the fence
+covers it for that pi too. A machine with no place for the mark, a
+Mac among them, asks instead that the sitting has lines in two
+sessions. A record says that its
 lines were typed at the desk, and one that doesn't, as a session not
 yet reloaded writes, counts for nothing. A time in a record or on the mark
 that can't be read, or lies further ahead of the clock than its rule

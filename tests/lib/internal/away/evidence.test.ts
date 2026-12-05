@@ -335,25 +335,27 @@ describe("the desktop's mark", () => {
 	// A pi started over ssh or from cron may have no XDG_RUNTIME_DIR, and
 	// the desktop's mark is no less there: read as a machine that keeps
 	// none, two lines from bed would end the absence.
-	it("says nobody to a pi told of no folder, where the machine makes its login one", () => {
+	it("reads no mark for a pi told of no folder, where the machine makes its login one", () => {
 		const login = "/run/user/1000";
-		expect(deskFor(AT, {}, login)).toBe("nobody");
-		expect(deskFor(AT, { XDG_RUNTIME_DIR: "" }, login)).toBe("nobody");
+		expect(deskFor(AT, {}, login)).toBe("untold");
+		expect(deskFor(AT, { XDG_RUNTIME_DIR: "" }, login)).toBe("untold");
 		expect(
 			deskFor(AT, { XDG_RUNTIME_DIR: "run" }, login),
 			"a relative one names no folder",
-		).toBe("nobody");
+		).toBe("untold");
 	});
 
 	// The fence empties only a runtime folder the process names, so what
 	// a pi told of none runs can touch a mark in the login's own folder.
 	// Read there, a forged one said someone was at the desk (00985e0c).
-	it("says nobody to such a pi though a fresh mark stands in the login's folder", () => {
+	it("reads none for such a pi though a fresh mark stands in the login's folder", () => {
 		const forged = join(dir, "someone-at-the-machine");
 		writeFileSync(forged, "");
 		utimesSync(forged, AT.getTime() / 1000, AT.getTime() / 1000);
 
-		expect(deskFor(AT, {}, dir)).toBe("nobody");
+		expect(deskFor(AT, {}, dir)).toBe("untold");
+		expect(deskFor(AT, { XDG_RUNTIME_DIR: "" }, dir)).toBe("untold");
+		expect(deskFor(AT, { XDG_RUNTIME_DIR: "run" }, dir)).toBe("untold");
 		expect(
 			deskFor(AT, { XDG_RUNTIME_DIR: dir }, dir),
 			"told of the folder, the mark there is the desktop's",
@@ -369,10 +371,10 @@ describe("the desktop's mark", () => {
 	});
 
 	// The whole of what keeps a pi over ssh from being taken for a Mac.
-	it("says nobody to a pi told nothing on a machine that makes a login folder", () => {
+	it("reads none for a pi told nothing on a machine that makes a login folder", () => {
 		const uid = process.getuid?.();
 		expect(deskFor(AT, {})).toBe(
-			process.platform === "linux" && uid !== undefined ? "nobody" : "unmarked",
+			process.platform === "linux" && uid !== undefined ? "untold" : "unmarked",
 		);
 	});
 

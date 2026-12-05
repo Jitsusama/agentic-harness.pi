@@ -168,6 +168,13 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		if (desk === "nobody") {
 			return { lacked: ", and nothing marks you at the desk" };
 		}
+		// Its own cause, since a fresh mark may stand where it can't read.
+		if (desk === "untold") {
+			return {
+				lacked:
+					", and this pi was told of no runtime folder to read the desk's mark in",
+			};
+		}
 		try {
 			// By when the word was said, not the start it names: a leave said
 			// through a session still away keeps that session's start.
