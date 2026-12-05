@@ -67,6 +67,19 @@ const FILES: Record<string, string> = {
 	// is lost to the readings since, and with words that delete after.
 	"twice.sh": `cd ops\nbash kc.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh delete ns x\n`,
 	"pass.sh": 'bash ops/kc.sh "$@"\n',
+	// Files that run it with the words another file runs it with, from
+	// under the folder the readings since lose.
+	"lost-pass.sh": `cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash kc.sh "$@"\n`,
+	"source.sh": ". ops/kc.sh\n",
+	"lost-source.sh": `cd ops\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}. ./kc.sh\n`,
+	// A file that runs it as the lost one does, where its own word
+	// makes a comment of the run.
+	"hide.sh": 'bash -c "true $1; bash ops/kc.sh delete ns x"\n',
+	// A file between: run twice, the run that deletes lost.
+	"ops/hand.sh": 'bash kc.sh "$@"\n',
+	"twice-hand.sh": `cd ops\nbash hand.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash hand.sh delete ns x\n`,
+	"ops/hand-on.sh": ". ./kc.sh\n",
+	"twice-hand-on.sh": `cd ops\nbash hand-on.sh get pods\n${lines(3, (at) => `: \${D${at}:=$(cd d${at} && pwd)}`)}bash hand-on.sh delete ns x\n`,
 	// A file only a word names, too long to read with what is left.
 	"named.sh": 'bash "$1.sh" x\n',
 	"lengthy.sh": `${lines(200, () => ": pad")}echo "$1"\n${DELETE}\n`,
@@ -134,6 +147,35 @@ describe("what a text runs as main read it, found first", () => {
 		(command) => {
 			// Main records the change. One run of the file was read with
 			// its words, which only read; the run that deletes was not.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+		},
+	);
+
+	it.each([
+		"bash pass.sh get pods; bash lost-pass.sh delete ns x",
+		"bash source.sh get pods; bash lost-source.sh delete ns x",
+		"bash hide.sh '#'; bash lost.sh",
+	])(
+		"finds it so where another text ran the file with the same words: `%s`",
+		(command) => {
+			// Main records the change. The words are the lost run's too,
+			// and the text that ran the file with them is another.
+			const found = judged(command);
+
+			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+			expect(found?.grave).toEqual([]);
+		},
+	);
+
+	it.each(["bash twice-hand.sh", "bash twice-hand-on.sh"])(
+		"finds what a file runs as it stands where a run of that file was lost: `%s`",
+		(command) => {
+			// Main records the change. The file between was read with the
+			// words that read, and what it runs with those that delete
+			// was read by none.
 			const found = judged(command);
 
 			expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
