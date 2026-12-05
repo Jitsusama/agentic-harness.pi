@@ -23,6 +23,18 @@
  * wait: it goes on under the same job until there is word or its time
  * passes.
  *
+ * A node can keep the tray and not yet be able to wait on it: its
+ * command then ends as where no tray is kept, though a plain read
+ * beside it answers (J181AW, 5 December). Such a wait goes on by
+ * reading every record again each quarter minute, as its first read
+ * does and with nothing asked of the node that a plain read doesn't,
+ * until one has changed and has word or its time passes, and says
+ * that it read in the node's place. A read that fails among them is
+ * a node busy or restarting, and ends the wait only after five
+ * running. The next wait asks the node once more, since a node is
+ * replaced under a session that lives on, and a node that was only
+ * restarting as it was asked would otherwise be read for good.
+ *
  * A wait reads the tray's records and nothing of the session that
  * began it, and names its cell by the address it had then, so it
  * outlives a reload that replaces the session's peer. A move carries
@@ -44,6 +56,7 @@ import {
 	saysSomething,
 	sensedText,
 	type Tray,
+	type TrayAnswer,
 	WAIT_CHARS,
 	WAIT_MOST_SECONDS,
 	wantOf,
@@ -121,6 +134,17 @@ const AWAY_MS = 60_000;
 
 /** The most times one wait asks again of a node that stopped answering. */
 const AWAY_MOST = 5;
+
+/** How long a wait leaves a node that can't wait before it reads again. */
+const READ_AGAIN_MS = 15_000;
+
+/** The most reads one wait makes in a node's place: an hour's, and the failed ones. */
+const READS_MOST =
+	Math.ceil((WAIT_MOST_SECONDS * 1000) / READ_AGAIN_MS) + AWAY_MOST + 1;
+
+/** What a wait that read in its node's place says beside what it came to. */
+const READ_INSTEAD =
+	" This machine's node keeps the tray and can't wait on it yet, so the tray was read every quarter minute in its place.";
 
 /** The most wants a carried wait's record of what was read may name. */
 const SEEN_MOST = 64;
@@ -306,6 +330,58 @@ function noWord(seconds: number, passed: number): Outcome {
 	};
 }
 
+/** What a wait under way runs by: its clock, its pause and its stop. */
+interface Running {
+	/** The seconds left of it. */
+	readonly left: () => number;
+	/** The seconds it was asked for. */
+	readonly seconds: number;
+	readonly pause: (ms: number, signal: AbortSignal) => Promise<void>;
+	readonly signal: AbortSignal;
+}
+
+/**
+ * Wait by reading, from a read `first` that answered beside a wait
+ * the node refused: every record standing, a quarter minute apart,
+ * saying the first the cell has not read as it now stands, until the
+ * time passes. A read that fails is read again a minute on.
+ */
+async function wordByReading(
+	waiting: Waiting,
+	first: TrayAnswer,
+	by: Running,
+): Promise<Outcome | undefined> {
+	const { tray, state } = waiting;
+	const told = (outcome: Outcome): Outcome => ({
+		...outcome,
+		summary: `${outcome.summary}${READ_INSTEAD}`,
+	});
+	let read = first;
+	let failed = 0;
+	let passed = 0;
+	for (let reads = 0; reads < READS_MOST; reads++) {
+		if ("unanswered" in read) {
+			failed++;
+			if (failed > AWAY_MOST || by.left() < 1) return unread(read);
+		} else {
+			failed = 0;
+			passed = read.passed ?? 0;
+			const fresh = unseen(state, read.records).filter(saysSomething);
+			see(state, read.records, true);
+			if (fresh.length > 0) return told(wordOf(fresh, passed));
+			if (by.left() < 1) break;
+		}
+		await by.pause(
+			Math.min(failed > 0 ? AWAY_MS : READ_AGAIN_MS, by.left() * 1000),
+			by.signal,
+		);
+		if (by.signal.aborted) return undefined;
+		read = await tray.read(undefined, by.signal);
+		if (by.signal.aborted) return undefined;
+	}
+	return told(noWord(by.seconds, passed));
+}
+
 /**
  * Wait until `until` for word of what the cell wants, as the tray's
  * records say it, asking again past each record that said nothing;
@@ -350,6 +426,15 @@ async function wordBy(
 			signal,
 		);
 		if (signal.aborted) return undefined;
+		if ("unanswered" in changed && changed.noTray) {
+			// A wait refused beside a read that answers is a node that keeps
+			// the tray and can't wait on it yet, not one that keeps none.
+			const read = await tray.read(undefined, signal);
+			if (signal.aborted) return undefined;
+			if (!("unanswered" in read)) {
+				return wordByReading(waiting, read, { left, seconds, pause, signal });
+			}
+		}
 		if ("unanswered" in changed) {
 			// A node restarting answers nothing for a moment; that is no
 			// reason to tell a cell its machine keeps no tray.
