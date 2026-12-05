@@ -116,6 +116,11 @@ export interface RoomOptions {
 	/** Ask the node to take back what the seat's hold was named to start. */
 	readonly takeBack?: (socket: string) => Promise<AgainAnswer>;
 	/**
+	 * Say that this pi exits as parked whatever ends it, while its node
+	 * is asked; answers how to take that back.
+	 */
+	readonly arm?: () => () => void;
+	/**
 	 * End this pi as parked, for its hold to start the command named;
 	 * `stayed` is called where the quit doesn't hold and it stays up.
 	 */
@@ -148,6 +153,7 @@ export function followLaid(
 		args = process.argv.slice(2),
 		ask = askAgain,
 		takeBack = takeBackAgain,
+		arm = () => exitWith(PARKED_EXIT),
 		quit = quitAsParked,
 		underWay = () => false,
 		prompting = () => false,
@@ -256,14 +262,28 @@ export function followLaid(
 				session,
 				restartCommand(session, args, "pi").slice(3),
 			);
-			const answer = await ask(socket, command);
-			if (!answer.ok) return refused(answer.why);
-			clear = false;
-			// What began while the node was asked goes on: the naming is taken
-			// back, and the next look or the run's end asks again.
-			if (held(settled) !== undefined) {
-				clear = (await takeBack(socket)).ok;
-				return;
+			// Armed before the node is asked, not once it says Ok: pi catches
+			// a TERM or a HUP and exits 0 by its own hand, which under a naming
+			// would end the hold and its window, where the parked code starts
+			// the command named (VTE40Q, 5 December).
+			const disarm = arm();
+			let answer: AgainAnswer & { ok: true };
+			let goes = false;
+			try {
+				const answered = await ask(socket, command);
+				if (!answered.ok) return refused(answered.why);
+				answer = answered;
+				clear = false;
+				// What began while the node was asked goes on: the naming is
+				// taken back, and the next look or the run's end asks again.
+				if (held(settled) !== undefined) {
+					clear = (await takeBack(socket)).ok;
+					return;
+				}
+				goes = true;
+			} finally {
+				// It stays up: a later quit is a quit, not a park.
+				if (!goes) disarm();
 			}
 			done = true;
 			pi.appendEntry(RESTARTING_ENTRY, {

@@ -152,6 +152,9 @@ function seat({
 	const asked: { socket: string; command: readonly string[] }[] = [];
 	// What it asked its node, in the order asked.
 	const order: ("take back" | "name")[] = [];
+	// Those asks among each arming of its exit as parked, and each
+	// taking of that back.
+	const steps: ("take back" | "name" | "arm" | "disarm")[] = [];
 	const restarts: RestartAsk[] = [];
 	// Each ask as the bus carried it, which whoever heard it reads later.
 	const said: RestartAsk[] = [];
@@ -208,8 +211,15 @@ function seat({
 			heldMs,
 			now: () => clock.at ?? Date.now(),
 			args,
+			arm: () => {
+				steps.push("arm");
+				return () => {
+					steps.push("disarm");
+				};
+			},
 			takeBack: async () => {
 				order.push("take back");
+				steps.push("take back");
 				const nth = order.filter((ask) => ask === "take back").length;
 				if (gate.back) {
 					await new Promise<void>((resolve) => {
@@ -222,6 +232,7 @@ function seat({
 			},
 			ask: async (socket, command) => {
 				order.push("name");
+				steps.push("name");
 				heard.push({ socket, command });
 				if (gate.hold) {
 					await new Promise<void>((resolve) => {
@@ -253,6 +264,7 @@ function seat({
 		entries,
 		asked,
 		order,
+		steps,
 		restarts,
 		said,
 		quits,
@@ -949,6 +961,70 @@ describe("a room's seat choosing its moment", () => {
 			"take back",
 		]);
 		expect(room.quits).toHaveLength(1);
+	});
+
+	it("arms its exit as parked before it names the command, and quits with it armed", async () => {
+		const room = seat();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.steps).toEqual(["take back", "arm", "name"]);
+	});
+
+	it("takes its exit back where its node refuses the naming", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			answers: [{ ok: false, why: "a strict hold is never started again" }],
+		});
+
+		await until("the naming to be refused", () => room.whys().length > 0);
+
+		expect(room.steps).toEqual(["take back", "arm", "name", "disarm"]);
+		expect(room.quits).toEqual([]);
+	});
+
+	it("takes its exit back where the ask of its node fails outright", async () => {
+		const room = seat({ answers: [] });
+
+		await until("its exit to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+
+		expect(room.steps).toEqual(["take back", "arm", "name", "disarm"]);
+		expect(room.quits).toEqual([]);
+	});
+
+	it("keeps its exit armed until the naming is taken back, where a run began while its node was asked", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+
+		room.state.underWay = true;
+		room.gate.hold = false;
+		room.answer();
+		await until("its exit to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+	});
+
+	it("arms nothing where its node won't take a naming back", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			backs: [{ ok: false, why: "its node didn't answer in 10 s" }],
+		});
+
+		await until("the take-back to be refused", () => room.whys().length > 0);
+
+		expect(room.steps).toEqual(["take back"]);
 	});
 
 	it("looks no more once its session has stopped following", async () => {

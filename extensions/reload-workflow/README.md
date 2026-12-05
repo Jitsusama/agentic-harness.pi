@@ -124,6 +124,13 @@ loads the install and the install is `main`.
     names anything, so a node that can't take a naming back is never
     given one. A take-back that fails is asked again before the next
     naming.
+  - Its exit is armed as parked before the node is asked to name the
+    command, not once the node says yes, and is taken back where the
+    node refuses, the ask fails or a run began meanwhile. pi catches a
+    TERM or a HUP and exits 0 by its own hand, and under a naming an
+    exit of 0 would end the hold and its window, where the parked
+    code starts the command named. Taking it back leaves standing an
+    exit a park armed before or since (`parked-exit.ts`).
   - A node from before either ask is asked no more by that pi. Any
     other refusal is said once, in the node's words, and asked again
     ten minutes later.
