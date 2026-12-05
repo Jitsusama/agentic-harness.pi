@@ -271,9 +271,10 @@ function movedTo(here: string, to: string | undefined, home: string): string {
  * f5de2af0, e6d4cd5d). Nothing here is exempt: the integration cell's
  * capped evaluation is of the machine's own system, and its builds run
  * inside scripts a unit starts, which this never reads (16V6F4, 4
- * December).
+ * December). An `elsewhere run` that would stay is refused on the same
+ * machines (`elsewhere-here.ts`).
  */
-const BUILDS_SENT_FROM: ReadonlySet<string> = new Set(["optimus"]);
+export const BUILDS_SENT_FROM: ReadonlySet<string> = new Set(["optimus"]);
 
 /** The longest a refused build is quoted, cut past it. */
 const MOST_QUOTED = 120;

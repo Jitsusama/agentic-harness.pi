@@ -89,6 +89,7 @@ const FILES: Record<string, string> = {
 	"/srv/tools/hashtrap.sh": 'bash -c "echo $1; bash trap.sh"\n',
 	"/srv/tools/hashthere.sh": 'bash -c "echo $1; bash there.sh"\n',
 	"goes.sh": 'cd ops\nbash /srv/tools/hashthere.sh "it\'s"\n',
+	"goesto.sh": 'cd "$1"\nbash /srv/tools/hashthere.sh "it\'s"\n',
 	"/srv/tools/kc.sh": 'kubectl --context acme-prod "$@"\n',
 	"api.sh": `${API}\n`,
 	"both.sh": ". ./kc.sh\nbash ./kc.sh\n",
@@ -266,6 +267,11 @@ describe("a shell script handed words", () => {
 		[
 			"a script a rooted file names in a folder no earlier run of it stood in",
 			'bash /srv/tools/hashthere.sh ok; bash /srv/tools/hashthere.sh "it\'s"; bash goes.sh',
+			DELETE,
+		],
+		[
+			"a script a rooted file names in a folder a word alone leads to",
+			'bash /srv/tools/hashthere.sh ok; bash /srv/tools/hashthere.sh "it\'s"; bash goesto.sh ops',
 			DELETE,
 		],
 		[
@@ -651,7 +657,12 @@ describe("a folder a command changes to", () => {
 			"cd ../..; bash ../x.sh",
 			"../../../x.sh",
 		],
-		["above a folder above home", "cd ~/../a; bash ../x.sh", "~/../a/../x.sh"],
+		["above a folder above home", "cd ~/../a; bash ../x.sh", "~/../x.sh"],
+		["two above home", "cd ~/../..; bash x.sh", "~/../../x.sh"],
+		["beside home, named as a home is", "cd ~; bash ../~x.sh", "~/../~x.sh"],
+		["under home by its names", "cd ~//a/./b/; bash x.sh", "~/a/b/x.sh"],
+		["in a folder named as home is", "cd ./~; bash x.sh", "./~/x.sh"],
+		["back out of one named so", "cd ./~; cd ..; bash x.sh", "x.sh"],
 	])("is where a path is found by its own steps, %s", (_how, command, path) => {
 		expect(scriptsRun(command)[0]?.path).toBe(path);
 	});

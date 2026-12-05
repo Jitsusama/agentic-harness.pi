@@ -452,6 +452,27 @@ refuse some of them, and every run that reaches them gives in `idleMs`
 how long they took, its census of processes, its pauses and the dating
 of every live snapshot included.
 
+A snapshot another provider cut, as World's are, goes from a session
+still open too, once nobody has asked for it for a day: a session that
+stays open for weeks otherwise keeps every one it ever asked for (one
+held 2,100 of a Mac's 2,601 on 5 December, the disk 96% full). Only a
+snapshot pinned to a commit, unclaimed, with no process working in it,
+whose provider is loaded and says it loses nothing by going, as it
+says of an ended session's. Its use is read as a git snapshot's is,
+the latest any record of its folder shows. Its records
+are marked going before its provider removes it, since that removal
+outlasts what a record's lock may be held for, so a session asking
+meanwhile waits and cuts afresh; one asked for since the sweep looked
+is left unmarked. A removal that fails leaves its record saying a
+removal stopped, as an ended tree's does, so whoever asks for it next
+finishes the removal and cuts it afresh, and the run takes no more of
+them. One its provider keeps is logged with why and remembered in
+`provided-kept.json`, beside the lock, at the use it was judged at; a
+later run passes it over unasked while that reads the same, for a week
+at most, and `idleProvidedStood` says how many. They go last, oldest
+first, with a share of their own as large as the others' together,
+and `idleProvidedLeft` says how many a run left.
+
 A worktree a session still open holds goes too, once nothing has used
 it for a day, by the same signs of use and the same reading of
 processes, and only with nothing found only there: on a branch, its

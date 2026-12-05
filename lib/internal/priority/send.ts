@@ -190,10 +190,15 @@ interface Placed {
 	answered?: { readonly at: number; readonly far: boolean };
 	/** The ask made at {@link Placed.asked}, settled once it answers. */
 	asking?: Promise<void>;
+	/** What that ask said: far, here, or nothing where it gave no answer. */
+	said?: boolean;
 }
 
 /** How elsewhere is asked where a quest's run of a kind of job goes. */
 type Ask = (kind: string, quest: string) => Promise<boolean>;
+
+/** The same ask, saying nothing where elsewhere gave no answer. */
+type AskSaid = (kind: string, quest: string) => Promise<boolean | undefined>;
 
 /**
  * What elsewhere has said of a kind for a quest, asking again when the
@@ -212,6 +217,7 @@ function placing(kind: string, quest: string, now: number, ask: Ask): Placed {
 	};
 	store.placed.set(key, placed);
 	placed.asking = ask(kind, quest).then((far) => {
+		placed.said = far;
 		placed.answered = { at: Date.now(), far };
 	});
 	return placed;
@@ -290,11 +296,62 @@ export async function placesNow(
 }
 
 /**
+ * How old an ask of elsewhere may be and still answer a guard: long
+ * enough that one shell call's handlers share an ask, and no longer.
+ */
+const SAME_CALL_MS = 5_000;
+
+/**
+ * Whether elsewhere places a quest's run of `kind` on another machine,
+ * or nothing when it gave no answer: for a guard, which can wait and
+ * must not judge on what was said a minute ago. It is asked for each
+ * call, and only an ask begun within {@link SAME_CALL_MS}, as the
+ * queue's is for the same call, is waited on and taken instead.
+ */
+export async function placedFarNow(
+	kind: string,
+	quest: string,
+	ask: AskSaid = placedFarSaid,
+	now = Date.now(),
+): Promise<boolean | undefined> {
+	const store = kept();
+	store.placed ??= new Map();
+	const key = `${quest}\0${kind}`;
+	const known = store.placed.get(key);
+	if (known?.asking !== undefined && now - known.asked < SAME_CALL_MS) {
+		await known.asking;
+		return known.said;
+	}
+	const placed: Placed = {
+		asked: now,
+		...(known?.answered ? { answered: known.answered } : {}),
+	};
+	store.placed.set(key, placed);
+	// The queue reads the same record, for which no answer is here.
+	placed.asking = ask(kind, quest).then((far) => {
+		placed.said = far;
+		placed.answered = { at: Date.now(), far: far === true };
+	});
+	await placed.asking;
+	return placed.said;
+}
+
+/**
  * Whether `elsewhere where KIND` says a quest's job would run on another
  * machine, asked with the variables a command of the session is given
  * and the quest's id, as the run itself asks.
  */
 async function placedFar(kind: string, quest: string): Promise<boolean> {
+	// Not installed, a kind it doesn't know, or no answer in time: a run
+	// of it is believed to stay here, which holds it as before.
+	return (await placedFarSaid(kind, quest)) === true;
+}
+
+/** {@link placedFar}, with nothing where elsewhere gave no answer. */
+async function placedFarSaid(
+	kind: string,
+	quest: string,
+): Promise<boolean | undefined> {
 	try {
 		const { stdout } = await promisify(execFile)(
 			"elsewhere",
@@ -310,9 +367,8 @@ async function placedFar(kind: string, quest: string): Promise<boolean> {
 		);
 		return placesFar(stdout);
 	} catch {
-		// Not installed, a kind it doesn't know, or no answer in time: a run
-		// of it is believed to stay here, which holds it as before.
-		return false;
+		// Not installed, a kind it doesn't know, or no answer in time.
+		return undefined;
 	}
 }
 
