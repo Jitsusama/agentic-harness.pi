@@ -283,13 +283,14 @@ describe("the tray read through mycelium's command", () => {
 		calls: string[][] = [],
 		options: Options[] = [],
 		cell: () => string | undefined = () => "7M6JKG",
+		session: string | null = "sess-7m6jkg",
 	) => {
 		const run: RunProgram = async (program, args, given) => {
 			calls.push([program, ...args]);
 			options.push(given);
 			return answer;
 		};
-		return commandTray(cell, run);
+		return commandTray(cell, () => session ?? undefined, run);
 	};
 
 	// A pi host runs many conversations in one process, so the cell is
@@ -341,12 +342,39 @@ describe("the tray read through mycelium's command", () => {
 				"0",
 			],
 		]);
-		expect(options[0]).toEqual({ cwd: "/", timeoutMs: 10_000 });
-		expect(options[1]).toEqual({
+		expect(options[0]).toMatchObject({ cwd: "/", timeoutMs: 10_000 });
+		expect(options[0]?.signal, "a plain read is stopped by nothing").toBe(
+			undefined,
+		);
+		expect(options[1]).toMatchObject({
 			cwd: "/",
 			timeoutMs: 105_000,
 			signal: stop.signal,
 		});
+	});
+
+	// A pi host's sessions share its process, and the command is its
+	// child, so the node is told which of them asks (J181AW, 5 December).
+	it("names the asking session to the command, in pi's own environment besides", async () => {
+		const given: Options[] = [];
+		const at = tray(ran({ stdout: `${record()}\n` }), [], given);
+
+		await at.read();
+		await at.wait(60, 0);
+
+		for (const one of given) {
+			expect(one.env?.PI_SESSION_ID).toBe("sess-7m6jkg");
+			expect(one.env?.PATH, "the rest is pi's own").toBe(process.env.PATH);
+		}
+		expect(given).toHaveLength(2);
+	});
+
+	it("hands the command pi's own environment where no session is named", async () => {
+		const given: Options[] = [];
+
+		await tray(ran({}), [], given, () => "7M6JKG", null).read();
+
+		expect(given[0]?.env).toBe(undefined);
 	});
 
 	it("asks nothing for a session with no address yet", async () => {

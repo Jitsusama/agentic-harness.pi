@@ -429,9 +429,20 @@ const RUN_IN = "/";
  * host runs many conversations in one process, so the cell is named,
  * and the node answers only where the asking process or a forebear
  * holds a live presence of that address (J181AW, 5 December).
+ *
+ * The command is a child of pi's own process, with no spawner of a
+ * session above it, so on a host of several sessions the node can't
+ * tell by the process which of them asks. It takes the child's
+ * `PI_SESSION_ID` for that, among the host's own proved sessions, and
+ * answers exit 77 where the cell named isn't that session's (J181AW's
+ * b94caed4, 5 December). So `session` names the asking session, as a
+ * claim to orchestrate is asked (orchestrates.ts); where it names none
+ * the child takes pi's own environment, which is enough for a pi
+ * holding one session.
  */
 export function commandTray(
 	cell: () => string | undefined,
+	session: () => string | undefined,
 	run: RunProgram = runProgram,
 ): Tray {
 	const ask = async (
@@ -444,10 +455,14 @@ export function commandTray(
 		if (address === undefined) {
 			return { unanswered: "this session has no address on the mesh yet" };
 		}
+		const asking = session();
 		const ran = await run("mycelium", ["sensed", "--cell", address, ...args], {
 			cwd: RUN_IN,
 			timeoutMs,
 			...(signal ? { signal } : {}),
+			...(asking === undefined
+				? {}
+				: { env: { ...process.env, PI_SESSION_ID: asking } }),
 		});
 		if (ran.missing) {
 			return {
