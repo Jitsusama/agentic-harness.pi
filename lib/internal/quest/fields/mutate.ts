@@ -10,6 +10,13 @@
  * It reports the per-field diff and, when an operation name is
  * given, appends that diff to the structural journal so the change
  * is reversible.
+ *
+ * A room writes no session into a README (sessions/seat-sessions.ts):
+ * there a transform is handed the README's sessions with the room's
+ * own laid over, and the sessions it answers are kept beside the
+ * README, which is written only for what else changed, with the
+ * sessions it held. A change of sessions alone writes no README at
+ * all, so it stamps no `updated` either.
  */
 
 import { readFileSync } from "node:fs";
@@ -21,6 +28,13 @@ import {
 	serializeReadable,
 } from "../documents/frontmatter.ts";
 import { atomicWriteFile, withQuestLock } from "../io.ts";
+import {
+	keepSeatSessions,
+	readSeatSessions,
+	seatKeepsSessions,
+	seatSessionsFor,
+	withSeatSessions,
+} from "../sessions/seat-sessions.ts";
 import { withHostsBackfilled } from "../workspace/tree-place.ts";
 import { lensForField, reversibleFields } from "./fields.ts";
 import {
@@ -89,10 +103,30 @@ export function mutateQuestFrontMatter(
 			};
 		}
 
-		const next = transform(parsed.frontMatter);
-		if (!next) {
-			return { ok: true as const, fm: parsed.frontMatter, changes: [] };
+		// A room's own sessions lie beside the README: the transform reads
+		// them laid over its list, and what it answers is kept there.
+		const held = parsed.frontMatter.sessions;
+		const beside = seatKeepsSessions();
+		const handed: QuestFrontMatter = beside
+			? {
+					...parsed.frontMatter,
+					sessions: withSeatSessions(held, readSeatSessions(questDir)),
+				}
+			: parsed.frontMatter;
+		const answered = transform(handed);
+		if (!answered) {
+			return { ok: true as const, fm: handed, changes: [] };
 		}
+		const sessions = answered.sessions;
+		const seat = beside ? seatSessionsFor(held, sessions) : undefined;
+		// Sessions alone changed: the README stands, unstamped.
+		if (seat && sameButSessions(handed, answered)) {
+			keepSeatSessions(questDir, seat);
+			return { ok: true as const, fm: answered, changes: [] };
+		}
+		const next: QuestFrontMatter = seat
+			? { ...answered, sessions: held }
+			: answered;
 		// A tree from before trees named their machine is named this one's
 		// while its folder is here, so a quest shared later can tell whose
 		// it is (tree-place.ts). Only a write already under way does it.
@@ -133,6 +167,22 @@ export function mutateQuestFrontMatter(
 				changes,
 			);
 		}
-		return { ok: true as const, fm: stamped, changes };
+		if (seat) keepSeatSessions(questDir, seat);
+		return {
+			ok: true as const,
+			fm: seat ? { ...stamped, sessions } : stamped,
+			changes,
+		};
 	});
+}
+
+/** Whether two front matters differ in nothing but their sessions. */
+function sameButSessions(
+	one: QuestFrontMatter,
+	other: QuestFrontMatter,
+): boolean {
+	return (
+		JSON.stringify({ ...one, sessions: [] }) ===
+		JSON.stringify({ ...other, sessions: [] })
+	);
 }

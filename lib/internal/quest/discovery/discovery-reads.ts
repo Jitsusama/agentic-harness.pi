@@ -21,8 +21,13 @@ import {
 import { join } from "node:path";
 import type { QuestDoc, QuestDocumentDoc } from "../../../quest/types.ts";
 import { errnoOf } from "../../files/errno.ts";
+import { thisMachine } from "../../machine/machine.ts";
 import { isId, prefixOf } from "../creation/id.ts";
 import { splitFrontMatter } from "../documents/frontmatter.ts";
+import {
+	seatKeepsSessions,
+	seatSessionsPath,
+} from "../sessions/seat-sessions.ts";
 import type { JournalMark } from "../write-journal.ts";
 import type { DiscoveryResult } from "./discovery.ts";
 
@@ -343,6 +348,8 @@ export function discoverySignature(questsRoot: string, pass: Pass): string {
 	// other is walked again rather than answered from the first.
 	if (!rootEntries) return `absent:${unlistedRoot(questsRoot)}`;
 	parts.push(`root:${layout(rootEntries)}`);
+	// Named once: its node's record is read from disk at each asking.
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
 	for (const entry of rootEntries) {
 		if (!entry.isDirectory()) continue;
 		if (!isId(entry.name) || prefixOf(entry.name) !== "QEST") continue;
@@ -350,6 +357,9 @@ export function discoverySignature(questsRoot: string, pass: Pass): string {
 		const questEntries = readEntries(questDir, pass);
 		if (questEntries) parts.push(`${entry.name}:${layout(questEntries)}`);
 		stampContent(join(questDir, "README.md"));
+		// A room's sessions lie beside the README and are read with it.
+		if (machine !== undefined)
+			stampContent(seatSessionsPath(questDir, machine));
 		for (const subdir of CANONICAL_DOCUMENT_DIRS) {
 			const scanDir = join(questDir, subdir);
 			const docEntries = kindEntries(questDir, subdir, pass);
@@ -376,6 +386,7 @@ export function vouchQuestFiles(questDir: string, pass: Pass): void {
 		}
 	};
 	vouch(join(questDir, "README.md"));
+	if (seatKeepsSessions()) vouch(seatSessionsPath(questDir));
 	for (const subdir of CANONICAL_DOCUMENT_DIRS) {
 		for (const doc of kindEntries(questDir, subdir, pass) ?? []) {
 			if (doc.isFile()) vouch(join(questDir, subdir, doc.name));

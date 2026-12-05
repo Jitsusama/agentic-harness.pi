@@ -788,3 +788,24 @@ a line in the journal saying why.
 ```json
 { "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "worldtree" } } }
 ```
+
+### A Room's Sessions Lie Beside the README
+
+On a room (a machine whose environment names mycelium's worker
+socket) a quest is a copy shared from the machine that holds it,
+and a file changed on both ends is kept aside rather than taken
+(mycelium's PROTOCOL.md). A seat that attached itself in the
+README's `sessions:` changed its copy in its first minute, while
+home's moves on all day, so the node kept the room's copy aside
+and the ticks and sections a seat wrote never showed at home
+(seen on 5 December). So on a room
+the sessions a seat attaches, renames or detaches are written to
+`attachments/sessions-from-<machine>.json` in the quest's folder
+(`lib/internal/quest/sessions/seat-sessions.ts`), and the README is
+written only when something else in it changes, with the sessions
+it already held. The file holds the room's `sessions`, in the
+README's own shape, and `gone`, the ids the README names that the
+room took out. Every read lays it over the README's list: the
+index, which feeds the record the node reads for which quest a
+session is on, and the tree verbs' own read. A machine that is no
+room writes the README as before.
