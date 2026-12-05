@@ -218,6 +218,46 @@ describe("the machine's queue folder", () => {
 		);
 	});
 
+	it("keeps the machine a job's sender said its run was handed to", async () => {
+		const file = join(dir, "..", "state", "outcomes.jsonl");
+		const queue = queueFolder(
+			dir,
+			{ isRunning: (pid) => running.has(pid), cgroupOf: () => undefined },
+			undefined,
+			file,
+		);
+		const ran = new Date(NOW - 120_000).toISOString();
+		const said: Record<string, string | undefined> = {
+			handed: "osprey\n",
+			unsaid: undefined,
+			garbled: "osprey and tern\n",
+		};
+		for (const [at, [id, words]] of Object.entries(said).entries()) {
+			queue.ask(job(id, { started: ran, sent: true }));
+			shellSays(id, 701 + at);
+			if (words !== undefined) writeFileSync(join(dir, `${id}.sent`), words);
+			writeFileSync(join(dir, `${id}.end`), "0\n");
+		}
+		queue.keep(ROOMY, NOW, () => undefined);
+		for (const ended of [701, 702, 703]) running.delete(ended);
+		queue.keep(ROOMY, NOW + 5_000, () => undefined);
+		await queue.outcomesKept();
+		const kept = readFileSync(file, "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+		const where = Object.fromEntries(
+			kept.map(({ id, sent, believedSent }) => [id, { sent, believedSent }]),
+		);
+		expect(where).toEqual({
+			handed: { sent: "osprey", believedSent: true },
+			unsaid: { sent: null, believedSent: true },
+			garbled: { sent: null, believedSent: true },
+		});
+		const left = join(dir, "handed.sent");
+		expect(existsSync(left), `${left} is cleared once kept`).toBe(false);
+	});
+
 	it("keeps what each job waited on, writing its file only as the reason changes", async () => {
 		const file = join(dir, "..", "state", "outcomes.jsonl");
 		const queue = queueFolder(
