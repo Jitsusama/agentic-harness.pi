@@ -15,7 +15,12 @@ import {
 	node,
 	useStandInNode,
 } from "../../support/worker-node.ts";
-import { fixture, noNode, startSession } from "./support/mesh.ts";
+import {
+	fixture,
+	fromElsewhere,
+	noNode,
+	startSession,
+} from "./support/mesh.ts";
 
 useStandInNode();
 
@@ -44,12 +49,15 @@ function onAWorker(): NodeJS.ProcessEnv {
 }
 
 describe("a worker's watch", () => {
-	it("takes up from the last message its session read", async () => {
+	// KP0L6A, 5 December: the folder's newest line is another peer's,
+	// newer than anything this session read, and the watch took up there.
+	it("takes up from the last message its session read, not a newer line in its folder", async () => {
 		const held = await node(agreeing);
 		const messages = join(fixture.paths.mesh, "messages");
 		const read = `${Date.now() - 60_000}-WCJQSG-7-aaaaaaaa`;
 		mkdirSync(messages, { recursive: true });
 		writeFileSync(join(messages, ".read-7M6JKG"), read);
+		fromElsewhere({ to: ["@OVAE1I"], text: "another peer's line" });
 
 		await startSession(onAWorker(), { isIdle: () => true });
 

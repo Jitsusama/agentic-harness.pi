@@ -642,7 +642,7 @@ function workerLinkFor(
 		socket,
 		keep,
 		went: sends.went,
-		lastRead: (addresses) => local.lastRead(addresses),
+		lastRead: (address) => local.lastRead([address]),
 		refused: (refusal) => {
 			// Told once a give-up, not again at each offer the node refuses
 			// (1OGSE7's round 000015 on #2740, D).

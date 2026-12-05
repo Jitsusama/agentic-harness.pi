@@ -412,10 +412,39 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toEqual([]);
 	});
 
-	it("takes up from what the link heard over what the session last read", async () => {
+	// The session's own reads of its folder move its marker, past lines
+	// another session's link put there: only what it held at the start
+	// says where the node was last heard.
+	it("reads the session's marker once, as it starts, under the address it signs with", async () => {
+		const first = stamped(60_000);
+		const later = [first, stamped(1000)];
+		const asked: string[] = [];
+		const held = await node(agreed());
+		linked(undefined, (address) => {
+			asked.push(address);
+			return later.shift();
+		});
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
+
+		// Said again, as at each change of what the session is doing.
+		link?.present(presence());
+		held.connections[1]?.socket.destroy();
+		await until(
+			"the watch asks again",
+			() => (held.connections[2]?.said.length ?? 0) === 1,
+		);
+
+		expect(asked).toEqual(["W0RK3R"]);
+		expect(held.connections[2]?.said).toEqual([
+			{ Watch: { session: "sess-1", groups: null, since: first } },
+		]);
+	});
+
+	it("takes up from what the link heard over what the session last read, though that is newer", async () => {
 		const heardId = stamped(1000, "KP0L6A", "dd");
 		const held = await node(agreed());
-		const session = linked(undefined, () => stamped(60_000));
+		const session = linked(undefined, () => stamped(500));
 		link?.present(presence());
 		await until("the watch opens", () => held.connections.length === 2);
 		held.connections[1]?.socket.write(
