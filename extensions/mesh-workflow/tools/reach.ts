@@ -113,14 +113,21 @@ export function reach(
 	// Waited on as though it were free to answer, it would hold its asker up.
 	const waiting = everyone.flatMap((one) => {
 		const address = told(one);
-		return one.session !== peer.session &&
-			one.wants &&
-			address !== undefined &&
-			one.addresses.some((each) => addressed.includes(homeOf(each)))
-			? [
-					`${address} (${wantingOf(one.wants)} since ${clock({ at: one.wants.since })})`,
-				]
-			: [];
+		if (
+			one.session === peer.session ||
+			address === undefined ||
+			!one.addresses.some((each) => addressed.includes(homeOf(each)))
+		) {
+			return [];
+		}
+		if (one.wants) {
+			return [
+				`${address} (${wantingOf(one.wants)} since ${clock({ at: one.wants.since })})`,
+			];
+		}
+		// A stub of a session past another link says no want, only that it
+		// waits, so it is named with nothing of what it waits for.
+		return stubWaits(one) ? [address] : [];
 	});
 	const idle = idleAddressed(message, everyone, peer, addressed, read);
 	const refused = refusedNotes(
@@ -188,11 +195,7 @@ function idleAddressed(
 			one.session === peer.session ||
 			one.busy ||
 			one.wants ||
-			// A stub of a session past another link says no want, only a
-			// state: one waiting or paused isn't idle.
-			(one.relayedFrom !== undefined &&
-				one.state !== undefined &&
-				one.state !== "listening") ||
+			stubWaits(one) ||
 			(asker !== undefined && one.addresses.includes(asker)) ||
 			!one.addresses.some((each) => addressed.includes(homeOf(each)))
 		) {
@@ -207,6 +210,17 @@ function idleAddressed(
 			peer.addresses.includes(one.orchestratedBy);
 		return [{ address, led }];
 	});
+}
+
+/**
+ * Whether `one` is a stub of a session past another machine's link that
+ * says it waits on its person. A stub says no want, only a state, and
+ * the waiting note names it; one paused, parked or in a state this
+ * harness doesn't know takes up an fyi no sooner than an idle one, so it
+ * is named with those.
+ */
+function stubWaits(one: Presence): boolean {
+	return one.relayedFrom !== undefined && one.state === "waiting";
 }
 
 /** Why an fyi or finding to idle peers waits, and what would wake them. */

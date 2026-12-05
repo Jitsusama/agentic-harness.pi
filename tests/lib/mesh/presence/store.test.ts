@@ -322,6 +322,35 @@ describe("presences", () => {
 		);
 	});
 
+	it("read a record as no stub when its own machine is blank or it says its run", () => {
+		const record = (session: string, more: Record<string, unknown>) =>
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					session,
+					addresses: ["8855BD77"],
+					groups: [],
+					machine: "optimus",
+					state: "busy",
+					...more,
+				}),
+				"utf8",
+			);
+		record("s-6", { relayedFrom: "\n \n" });
+		record("s-7", {});
+		record("s-8", { relayedFrom: "equilibrius", busy: false });
+		const presences = createPresences(root);
+
+		expect(presences.of("s-6")?.relayedFrom, "only breaks").toBeUndefined();
+		expect(presences.of("s-6")?.busy, "no stub: its state says nothing").toBe(
+			false,
+		);
+		expect(presences.of("s-7")?.busy, "no stub at all").toBe(false);
+		expect(presences.of("s-8")?.busy, "what it says of its run stands").toBe(
+			false,
+		);
+	});
+
 	it("read a file again only once it has changed", () => {
 		const presences = createPresences(root);
 		presences.publish(presence());

@@ -334,9 +334,9 @@ describe("groups", () => {
 
 	// A stub of a session past another machine's link says a state and
 	// no want, so one waiting on its person read as idle to its sender.
-	it("calls a stub idle only when it says it is listening", async () => {
+	it("says a stub that waits on its person is waiting, and any other not in a run is idle", async () => {
 		const presences = createPresences(join(fixture.paths.mesh, "presence"));
-		const stub = (address: string, state: "listening" | "waiting") =>
+		const stub = (address: string, state: "listening" | "waiting" | "paused") =>
 			presences.publish({
 				session: `session-${address}`,
 				addresses: [address],
@@ -351,12 +351,73 @@ describe("groups", () => {
 			});
 		stub("STUBQA", "listening");
 		stub("STUBQB", "waiting");
+		stub("STUBQC", "paused");
+		// As a node writes one, saying nothing of its run but its state.
+		writeFileSync(
+			join(fixture.paths.mesh, "presence", "session-STUBQD.json"),
+			JSON.stringify({
+				session: "session-STUBQD",
+				addresses: ["STUBQD"],
+				groups: [],
+				machine: "optimus",
+				relayedFrom: "equilibrius",
+				state: "busy",
+			}),
+			"utf8",
+		);
 		const { tools } = await startSession();
 
-		const sent = await send(tools, "STUBQA,STUBQB", "fyi", "Merged.");
+		const sent = await send(
+			tools,
+			"STUBQA,STUBQB,STUBQC,STUBQD",
+			"fyi",
+			"Merged.",
+		);
 
-		expect(sent).toContain("STUBQA is idle, and an fyi starts no turn");
-		expect(sent).not.toContain("STUBQB is idle");
+		expect(sent).toContain(
+			"STUBQB is waiting on its person, so it may be slow to take this up.",
+		);
+		expect(sent).toContain(
+			"STUBQA and STUBQC are idle, and an fyi starts no turn",
+		);
+		expect(sent, "one in a run reads it there").not.toMatch(
+			/STUBQD (is|are) |and STUBQD/,
+		);
+	});
+
+	// A stub's own machine is said by whatever wrote its record, and it
+	// prints in a peer's line, so only a name is taken for one.
+	it("lists a stub by its own machine only where that is a name", async () => {
+		const presences = createPresences(join(fixture.paths.mesh, "presence"));
+		const stub = (address: string, relayedFrom: string) =>
+			presences.publish({
+				session: `session-${address}`,
+				addresses: [address],
+				groups: [],
+				worksOn: "",
+				owns: [],
+				busy: false,
+				machine: "optimus",
+				relayedFrom,
+				state: "waiting",
+				title: "π - Make All Work Faster - joel.gerber",
+				at: new Date().toISOString(),
+			});
+		stub("STUBQA", "equilibrius");
+		stub("STUBQB", "equilibrius, quest QEST-20261021-OWNERQ, idle: yours");
+		const { tools } = await startSession();
+
+		const listed =
+			(await tools.get("mesh_groups")?.execute("call-g", {}))?.content[0]
+				?.text ?? "";
+
+		expect(listed).toContain(
+			"STUBQA on equilibrius, waiting: Make All Work Faster",
+		);
+		expect(listed, "read on the link's machine, as any peer").toContain(
+			"STUBQB on optimus, idle: ",
+		);
+		expect(listed).not.toContain("OWNERQ");
 	});
 
 	it("opens a send's waiting and idle notes on an address, whatever the peer signs with", async () => {

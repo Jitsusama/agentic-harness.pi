@@ -1155,6 +1155,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 			one.busy === true ||
 			(one.busy === undefined &&
 				typeof one.relayedFrom === "string" &&
+				oneLine(one.relayedFrom) !== "" &&
 				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
@@ -1184,7 +1185,9 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(typeof one.machine === "string" && one.machine !== ""
 			? { machine: one.machine }
 			: {}),
-		...(typeof one.relayedFrom === "string" && one.relayedFrom !== ""
+		// On one line before it is asked whether it says anything: one made
+		// only of breaks names no machine, and its record is no stub.
+		...(typeof one.relayedFrom === "string" && oneLine(one.relayedFrom) !== ""
 			? { relayedFrom: oneLine(one.relayedFrom) }
 			: {}),
 		...(isQuestInfo(one.questInfo) ? { questInfo: one.questInfo } : {}),
