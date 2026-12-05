@@ -345,9 +345,9 @@ export interface FirstRun {
  * default runs, and loses a folder where main's kept it, is found
  * the same way after those and marked `beside`, so that it takes no
  * place of what main found. A path main wrote is found once, by the
- * first reading that runs it, and `ran` keeps the words of every run
- * main's reading made of it ({@link runWords}), each after `runner`,
- * the number of the text that ran it, by the path as main wrote it.
+ * first reading that runs it, and `ran` keeps every run main's
+ * reading made of it ({@link runMade}), `runner` the number of the
+ * text that ran it, by the path as main wrote it.
  */
 export function placedAtFirst(
 	asMain: Steps[number],
@@ -400,9 +400,10 @@ function foundAsMain(
 		// Where it started is where the `cd`s led by the same path.
 		for (const place of now === undefined ? [folder] : [now, folder]) {
 			const as = spellings.under(place, step.run.path);
-			if (ran !== undefined) {
+			if (ran !== undefined && runner !== undefined) {
 				const words = ran.get(as) ?? new Set<string>();
-				ran.set(as, words.add(`${runner}:${runWords(step.run)}`));
+				const made = { args: step.run.args, folder: place.at };
+				ran.set(as, words.add(runMade(runner, folder.at, made)));
 			}
 			if (seen.has(as)) continue;
 			seen.add(as);
@@ -487,9 +488,18 @@ export function runKey(run: ScriptRun): string {
 	return [run.kind, run.by === "source", run.path, ...run.args].join("\0");
 }
 
-/** What tells two runs of one file apart: the words each is run with. */
-export function runWords(run: Pick<ScriptRun, "args">): string {
-	return run.args.join("\0");
+/**
+ * What tells two runs of one file apart: the text that made each, by
+ * its number `runner`, the folder `from` that text was read in, the
+ * folder it ran the file in and the words it ran it with, each
+ * told from the next whatever it holds.
+ */
+export function runMade(
+	runner: number,
+	from: string,
+	run: Pick<ScriptRun, "args" | "folder">,
+): string {
+	return JSON.stringify([runner, from, run.folder, ...run.args]);
 }
 
 /**

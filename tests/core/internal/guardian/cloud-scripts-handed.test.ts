@@ -328,10 +328,6 @@ describe("a shell script handed words", () => {
 		["words that only read, to a script it sources", "bash wrap.sh get ns"],
 		["words a script it sources has others than", "bash own.sh delete ns x"],
 		[
-			"a word that hides the run of a script that only changes",
-			"bash hashkc.sh '#'",
-		],
-		[
 			"a word whose quote would end it before a second command",
 			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
 		],
@@ -357,6 +353,11 @@ describe("a shell script handed words", () => {
 
 	it.each([
 		["no words", "./kc.sh", "exec kubectl --context acme-prod $@"],
+		[
+			"no words, by a run a word of the command's hides",
+			"bash hashkc.sh '#'",
+			"exec kubectl --context acme-prod $@",
+		],
 		[
 			"no words, after a file that names it was read as it stands",
 			"bash hashkc.sh '#'; bash keeps.sh",
