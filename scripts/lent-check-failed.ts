@@ -9,6 +9,7 @@
  *
  *   node scripts/lent-check-failed.ts files REPORT [ASKED]
  *   node scripts/lent-check-failed.ts new HEAD_REPORT BASE_REPORT BASE_ROOT [ASKED]
+ *   node scripts/lent-check-failed.ts none REPORT
  *
  * `files` prints each test file that failed, from the root, one a line.
  * `new` prints each failure HEAD_REPORT holds that BASE_REPORT, run in
@@ -18,6 +19,13 @@
  * say passed or failed, as a run cut short leaves it, counts as failed.
  * Any other exit than 0, or 3 from `new`, is the script's own failure,
  * node's 1 for a crash included, which the run script reads as a fail.
+ * `none` exits 0 where REPORT says the run counted no test and started
+ * no file, and 1 for any other report or none: a vitest that fails
+ * before it runs a test, as one whose projects it won't run together
+ * does, writes such a report, and the base then fails the same way,
+ * which would excuse it. A run whose every file failed to load counted
+ * no test either, but it names those files, and is judged as any
+ * failure is.
  *
  * A failure is the base's too where it has the same file and name, but
  * a rule under tests/package reads every file in one case, so one main
@@ -104,6 +112,28 @@ export function failuresOf(
 }
 
 /**
+ * Whether the vitest report at `report` says its run counted no test and
+ * started no file. Only a report that says so: one that can't be read,
+ * or holds no count, says nothing either way, and one naming a file,
+ * as a file that failed to load is named, ran that far.
+ */
+export function ranNone(report: string): boolean {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(readFileSync(report, "utf8"));
+	} catch {
+		// No report, or half of one, counts nothing, which isn't a count of none.
+		return false;
+	}
+	return (
+		isRecord(parsed) &&
+		parsed.numTotalTests === 0 &&
+		Array.isArray(parsed.testResults) &&
+		parsed.testResults.length === 0
+	);
+}
+
+/**
  * What a case's first error said, without its stack, each mention of
  * `root` read as `.`, so a checkout at the base says it alike.
  */
@@ -187,6 +217,9 @@ export function main(
 			said.out(file);
 		return 0;
 	}
+	if (command === "none" && head && rest.length === 0) {
+		return ranNone(head) ? 0 : 1;
+	}
 	const [base, baseRoot, asked] = rest;
 	if (command === "new" && head && base && baseRoot && rest.length <= 3) {
 		const failures = failuresOf(head, root, askedIn(asked));
@@ -199,7 +232,7 @@ export function main(
 		return fresh.length > 0 ? FRESH : 0;
 	}
 	said.err(
-		"lent-check-failed: files REPORT [ASKED], or new HEAD_REPORT BASE_REPORT BASE_ROOT [ASKED]",
+		"lent-check-failed: files REPORT [ASKED], new HEAD_REPORT BASE_REPORT BASE_ROOT [ASKED], or none REPORT",
 	);
 	return 2;
 }

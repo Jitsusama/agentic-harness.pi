@@ -10,7 +10,10 @@
 # $SCEN/<stage>.errors, or 0, goes there, as that reporter writes it,
 # and $SCEN/<stage>.from, where there is one, beside it as the files
 # they came from. Each run's stage is logged to $SCEN/log, and the words
-# after `vitest run` to $SCEN/asked-<stage>.
+# after `vitest run` to $SCEN/asked-<stage>. Where $SCEN/<stage>.none is
+# there, the run fails having counted no test, as vitest does when it
+# won't start: a report of none, and nothing more. What PI_HOST_WORKERS
+# the run was given goes to $SCEN/workers-<stage>, or `unset`.
 [[ "$1 $2 $3" == "exec vitest run" ]] || exit 0
 out=""
 files=()
@@ -26,6 +29,11 @@ if [[ $stage == base && " $* " == *" --no-file-parallelism "* ]]; then
 fi
 echo "$stage" >> "$SCEN/log"
 echo "${*:4}" > "$SCEN/asked-$stage"
+echo "${PI_HOST_WORKERS-unset}" > "$SCEN/workers-$stage"
+if [[ -e $SCEN/$stage.none ]]; then
+  echo '{"numTotalTests":0,"success":true,"testResults":[]}' > "$out"
+  exit 1
+fi
 errors=0
 if [[ -s $SCEN/$stage.errors ]]; then errors=$(< "$SCEN/$stage.errors"); fi
 if [[ -n ${LENT_CHECK_ERRORS:-} && " $* " == *"lent-check-errors.ts "* ]]; then

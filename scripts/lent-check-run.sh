@@ -66,10 +66,14 @@ reports=$(mktemp -d)
 trap 'rm -rf "$reports"' EXIT
 
 # Runs vitest's unit and process lanes on WORDS, its report to REPORT.
+# Without PI_HOST_WORKERS, which is test:host's to set for the process
+# lane alone: set here, vitest refuses to run the two lanes together and
+# runs no test, as it did for every gate run from a shell that had it
+# set on 5 December.
 tests() {
   local report=$1
   shift
-  pnpm exec vitest run --project unit --project process --passWithNoTests \
+  env -u PI_HOST_WORKERS pnpm exec vitest run --project unit --project process --passWithNoTests \
     --reporter=default --reporter=json --outputFile.json="$report" "$@"
 }
 
@@ -179,6 +183,13 @@ judge() {
   local name=$1 errors
   shift
   everything "$reports/$name.json" "$reports/$name.errors" "$@" && return
+  # A vitest that failed having started no test file checked nothing. It
+  # is never judged beside the base, which fails the same way and would
+  # excuse it: on 5 December five such runs read as passed.
+  if node scripts/lent-check-failed.ts none "$reports/$name.json"; then
+    echo "lent-check-run: vitest failed before it ran any test, so nothing was checked; what it said is above" >&2
+    exit 1
+  fi
   errors=$(unhandled "$reports/$name.errors")
   failed_in "$reports/$name.json"
   if ((${#failed[@]} == 0 && errors == 0)); then
