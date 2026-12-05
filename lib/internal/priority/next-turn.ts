@@ -394,9 +394,11 @@ function memoryWaitedMs(job: Job, now: number): number {
  * on older rules would take the one away and leave the other behind at
  * each of its turns (queue-record.ts, folder.ts). 31: `room` says the
  * cores its runs in hand said they use, which a keeper on older rules
- * would take away at each of its turns (cores-said.ts).
+ * would take away at each of its turns (cores-said.ts). 32: the record
+ * lists the runs turned away for want of cores, which a keeper on older
+ * rules would take away the same (turned-away.ts).
  */
-export const RULES_VERSION = 31;
+export const RULES_VERSION = 32;
 
 /**
  * The job to start now, if any: the first waiting in order that its
