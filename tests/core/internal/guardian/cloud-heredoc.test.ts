@@ -441,9 +441,14 @@ describe("what the text's own reading finds, with others beside it", () => {
 		expect(runs(script, { ...kept, "del.sh": DELETE })).toContain(DELETE);
 	});
 
-	it("is run through a file from its folder, whatever a guess moves to", () => {
-		const script = `${bracket("cd d")}\nbash del.sh`;
-		const kept = { "del.sh": DELETE, "d/del.sh": "echo hi\n" };
+	// Eight folders are kept, the newest first, so one guessed `cd`
+	// ahead of seven of the text's own leaves the folder they lead to
+	// out of the whole reading. A quote has main read none of them.
+	it("is run through a file from the folder its own `cd`s lead to, whatever a guess moves to", () => {
+		const folders = Array.from({ length: 7 }, (_, at) => `d${at}`);
+		const moves = folders.map((folder) => `cd ${folder}`).join("; ");
+		const script = `${bracket("cd g")}\necho \${X:-"}"}; ${moves}; bash del.sh`;
+		const kept = { [`${folders.join("/")}/del.sh`]: DELETE };
 
 		expect(runs(script, kept)).toContain(DELETE);
 	});
