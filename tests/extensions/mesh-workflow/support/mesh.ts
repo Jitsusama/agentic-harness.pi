@@ -172,6 +172,10 @@ export async function startSession(
 	const tools = new Map<
 		string,
 		{
+			/** What the tool says of itself, as a conversation reads it. */
+			description: string;
+			/** Its line in a conversation's opening words, where it has one. */
+			promptSnippet?: string;
 			execute: (...args: unknown[]) => Promise<{ content: { text: string }[] }>;
 		}
 	>();
