@@ -270,6 +270,14 @@ export interface Presence {
 	 */
 	readonly machine?: string;
 	/**
+	 * The machine it runs on, where `machine` is only the one its
+	 * presence came through: a node passes on the sessions living past
+	 * its other links as stubs (mycelium #810), each naming the link it
+	 * landed through as its machine and its own here. A stub says its
+	 * addresses, state and title and nothing of its work or groups.
+	 */
+	readonly relayedFrom?: string;
+	/**
 	 * The quest it has loaded, as the launcher shows it, so the desktop
 	 * draws a session's quest without reading its README (see QuestInfo).
 	 * `quest` stays the id alone, as every peer reads it.
@@ -477,6 +485,18 @@ export function windowTitle(
 	return sessionName
 		? `${PI_TITLE} - ${sessionName} - ${folder}`
 		: `${PI_TITLE} - ${folder}`;
+}
+
+/**
+ * What a window title says of a session's work, with pi's mark and the
+ * folder it runs in taken off: its name where it has one, else the
+ * folder. For a peer whose presence says a title and no work, as a
+ * stub of a session past another machine's link does.
+ */
+export function titleWork(title: string): string {
+	const parts = title.split(" - ");
+	if (parts[0] !== PI_TITLE) return title;
+	return parts.length > 2 ? parts.slice(1, -1).join(" - ") : (parts[1] ?? "");
 }
 
 /** What a peer's work is, as presence says it. */
@@ -1129,7 +1149,14 @@ function presenceFrom(value: unknown): Presence | undefined {
 		owns: strings(one.owns) ? one.owns : [],
 		...(quest !== undefined ? { quest } : {}),
 		...signsSinceOf(one.signsSince),
-		busy: one.busy === true,
+		// A stub says its state and never whether a run is under way, which
+		// its state says for it.
+		busy:
+			one.busy === true ||
+			(one.busy === undefined &&
+				typeof one.relayedFrom === "string" &&
+				oneLine(one.relayedFrom) !== "" &&
+				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
 		...(step !== undefined ? { step } : {}),
@@ -1157,6 +1184,11 @@ function presenceFrom(value: unknown): Presence | undefined {
 			: {}),
 		...(typeof one.machine === "string" && one.machine !== ""
 			? { machine: one.machine }
+			: {}),
+		// On one line before it is asked whether it says anything: one made
+		// only of breaks names no machine, and its record is no stub.
+		...(typeof one.relayedFrom === "string" && oneLine(one.relayedFrom) !== ""
+			? { relayedFrom: oneLine(one.relayedFrom) }
 			: {}),
 		...(isQuestInfo(one.questInfo) ? { questInfo: one.questInfo } : {}),
 		...(isDoing(one.doing) ? { doing: one.doing } : {}),

@@ -26,7 +26,7 @@ import {
 	writeRefusedWake,
 } from "../../../../lib/internal/session/refused-wake.ts";
 import type { Wanted } from "../../../../lib/internal/write-whole.ts";
-import { createPresences } from "../../../../lib/mesh/presence.ts";
+import { createPresences, titleWork } from "../../../../lib/mesh/presence.ts";
 import { presence, session } from "./support/presences.ts";
 
 let root: string;
@@ -269,6 +269,86 @@ describe("presences", () => {
 		expect(read?.owner).toBeUndefined();
 		const here = createPresences(root).of("s-1");
 		expect(here?.machine).toBeUndefined();
+	});
+
+	// As a node writes a session living past another of home's links
+	// (mycelium #810): the link it came through, and its own machine.
+	it("say which machine a stub's session runs on, apart from the one it came through", () => {
+		writeFileSync(
+			join(root, "s-4.json"),
+			JSON.stringify({
+				session: "s-4",
+				addresses: ["8855BD77"],
+				groups: [],
+				fence: "none",
+				machine: "optimus",
+				relayedFrom: "equilibrius\nOWNERQ on optimus",
+				state: "listening",
+				title: "π - Make All Work Faster - joel.gerber",
+			}),
+			"utf8",
+		);
+
+		const read = createPresences(root).of("s-4");
+
+		expect(read?.machine).toBe("optimus");
+		expect(read?.busy, "listening, it is in no run").toBe(false);
+		expect(read?.relayedFrom, "on one line").toBe(
+			"equilibrius OWNERQ on optimus",
+		);
+		expect(titleWork(read?.title ?? "")).toBe("Make All Work Faster");
+		expect(titleWork("π - joel.gerber"), "no name: its folder").toBe(
+			"joel.gerber",
+		);
+		expect(titleWork("vim notes"), "no title of pi's").toBe("vim notes");
+	});
+
+	it("read a stub that says it is busy as in a run", () => {
+		writeFileSync(
+			join(root, "s-5.json"),
+			JSON.stringify({
+				session: "s-5",
+				addresses: ["8855BD77"],
+				groups: [],
+				machine: "optimus",
+				relayedFrom: "equilibrius",
+				state: "busy",
+			}),
+			"utf8",
+		);
+
+		expect(createPresences(root).of("s-5")?.busy, "its state says so").toBe(
+			true,
+		);
+	});
+
+	it("read a record as no stub when its own machine is blank or it says its run", () => {
+		const record = (session: string, more: Record<string, unknown>) =>
+			writeFileSync(
+				join(root, `${session}.json`),
+				JSON.stringify({
+					session,
+					addresses: ["8855BD77"],
+					groups: [],
+					machine: "optimus",
+					state: "busy",
+					...more,
+				}),
+				"utf8",
+			);
+		record("s-6", { relayedFrom: "\n \n" });
+		record("s-7", {});
+		record("s-8", { relayedFrom: "equilibrius", busy: false });
+		const presences = createPresences(root);
+
+		expect(presences.of("s-6")?.relayedFrom, "only breaks").toBeUndefined();
+		expect(presences.of("s-6")?.busy, "no stub: its state says nothing").toBe(
+			false,
+		);
+		expect(presences.of("s-7")?.busy, "no stub at all").toBe(false);
+		expect(presences.of("s-8")?.busy, "what it says of its run stands").toBe(
+			false,
+		);
 	});
 
 	it("read a file again only once it has changed", () => {
