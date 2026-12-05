@@ -19,6 +19,7 @@ import {
 	AT_DESK_FOR_MS,
 	backOn,
 	deskAt,
+	deskFor,
 	deskMark,
 	MARK_FRESH_MS,
 	noteTyped,
@@ -317,43 +318,61 @@ describe("what a sitting proves", () => {
 });
 
 describe("the desktop's mark", () => {
-	it("is in the login's runtime folder, and nowhere on a machine with none", () => {
-		expect(deskMark({ XDG_RUNTIME_DIR: "/run/user/1000" }, null)).toBe(
+	it("is in the runtime folder the process was told of, and nowhere where it was told of none", () => {
+		expect(deskMark({ XDG_RUNTIME_DIR: "/run/user/1000" })).toBe(
 			"/run/user/1000/someone-at-the-machine",
 		);
-		expect(deskMark({}, null)).toBeUndefined();
+		expect(deskMark({})).toBeUndefined();
+		expect(deskMark({ XDG_RUNTIME_DIR: "" })).toBeUndefined();
+		// The fence reads a relative one as unset and empties nothing, so
+		// the mark would be a file in the tree the model writes.
+		expect(
+			deskMark({ XDG_RUNTIME_DIR: "run" }),
+			"a relative one names no folder",
+		).toBeUndefined();
 	});
 
 	// A pi started over ssh or from cron may have no XDG_RUNTIME_DIR, and
 	// the desktop's mark is no less there: read as a machine that keeps
 	// none, two lines from bed would end the absence.
-	it("is in the login's folder as the machine makes it, where the process was told of none", () => {
-		expect(deskMark({}, "/run/user/1000")).toBe(
-			"/run/user/1000/someone-at-the-machine",
-		);
-		expect(deskMark({ XDG_RUNTIME_DIR: "" }, "/run/user/1000")).toBe(
-			"/run/user/1000/someone-at-the-machine",
-		);
+	it("says nobody to a pi told of no folder, where the machine makes its login one", () => {
+		const login = "/run/user/1000";
+		expect(deskFor(AT, {}, login)).toBe("nobody");
+		expect(deskFor(AT, { XDG_RUNTIME_DIR: "" }, login)).toBe("nobody");
 		expect(
-			deskMark({ XDG_RUNTIME_DIR: "/tmp/sandbox" }, "/run/user/1000"),
-			"what the process was told comes first",
-		).toBe("/tmp/sandbox/someone-at-the-machine");
-		// The fence reads a relative one as unset and empties nothing, so
-		// the mark would be a file in the tree the model writes.
-		expect(
-			deskMark({ XDG_RUNTIME_DIR: "run" }, "/run/user/1000"),
+			deskFor(AT, { XDG_RUNTIME_DIR: "run" }, login),
 			"a relative one names no folder",
-		).toBe("/run/user/1000/someone-at-the-machine");
-		expect(deskMark({ XDG_RUNTIME_DIR: "run" }, null)).toBeUndefined();
+		).toBe("nobody");
+	});
+
+	// The fence empties only a runtime folder the process names, so what
+	// a pi told of none runs can touch a mark in the login's own folder.
+	// Read there, a forged one said someone was at the desk (00985e0c).
+	it("says nobody to such a pi though a fresh mark stands in the login's folder", () => {
+		const forged = join(dir, "someone-at-the-machine");
+		writeFileSync(forged, "");
+		utimesSync(forged, AT.getTime() / 1000, AT.getTime() / 1000);
+
+		expect(deskFor(AT, {}, dir)).toBe("nobody");
+		expect(
+			deskFor(AT, { XDG_RUNTIME_DIR: dir }, dir),
+			"told of the folder, the mark there is the desktop's",
+		).toBe("someone");
+	});
+
+	it("is kept by no machine that makes no login folder, a Mac among them", () => {
+		expect(deskFor(AT, {}, null)).toBe("unmarked");
+		expect(
+			deskFor(AT, { XDG_RUNTIME_DIR: dir }, null),
+			"told of a folder, it is looked for there",
+		).toBe("nobody");
 	});
 
 	// The whole of what keeps a pi over ssh from being taken for a Mac.
-	it("is looked for in the login's folder by a pi told nothing", () => {
+	it("says nobody to a pi told nothing on a machine that makes a login folder", () => {
 		const uid = process.getuid?.();
-		expect(deskMark({})).toBe(
-			process.platform === "linux" && uid !== undefined
-				? `/run/user/${uid}/someone-at-the-machine`
-				: undefined,
+		expect(deskFor(AT, {})).toBe(
+			process.platform === "linux" && uid !== undefined ? "nobody" : "unmarked",
 		);
 	});
 

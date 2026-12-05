@@ -185,18 +185,39 @@ export function noteTyped(
 }
 
 /**
- * Where the desktop keeps its mark that someone is at it, where it has
- * one: in the runtime folder the process was told of, or else the one
- * the machine makes for its `login`, null where it makes none. A
- * relative one names no folder, as the fence reads it, so a mark is
- * never looked for in the tree the model writes.
+ * Where the desktop keeps its mark that someone is at it, as far as
+ * this process may read it: in the runtime folder it was told of,
+ * which the fence empties for what the model runs. Told of none, it
+ * has no such place: the fence leaves the login's own folder as it
+ * is, so a mark read there is one a fenced command can touch or take
+ * away. A relative one names no folder, as the fence reads it, so a
+ * mark is never looked for in the tree the model writes.
  */
 export function deskMark(
 	env: NodeJS.ProcessEnv = process.env,
-	login: string | null = loginRuntimeFolder() ?? null,
 ): string | undefined {
-	const folder = plainRuntimeDir(env.XDG_RUNTIME_DIR) ?? login;
+	const folder = plainRuntimeDir(env.XDG_RUNTIME_DIR);
 	return folder ? join(folder, "someone-at-the-machine") : undefined;
+}
+
+/**
+ * What the desk says at `at` to a process with `env`, on a machine
+ * that makes `login` its login's runtime folder, null where it makes
+ * none. A process told of no runtime folder on a machine that makes
+ * one (a pi started over ssh or from cron) is told nobody is there:
+ * the desktop keeps its mark where this process can't trust it
+ * (`deskMark`), and read as a machine that keeps none, two lines from
+ * bed would end the absence. Only a machine that makes no such
+ * folder, a Mac among them, is one that keeps no mark.
+ */
+export function deskFor(
+	at: Date,
+	env: NodeJS.ProcessEnv = process.env,
+	login: string | null = loginRuntimeFolder() ?? null,
+): Desk {
+	const mark = deskMark(env);
+	if (mark === undefined && login !== null) return "nobody";
+	return deskAt(at, mark);
 }
 
 /**

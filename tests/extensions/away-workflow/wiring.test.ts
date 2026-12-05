@@ -2247,6 +2247,31 @@ describe("lines typed at the desk while the machine says away", () => {
 		}
 	});
 
+	// A pi started over ssh or from cron is told of no runtime folder,
+	// and the login's own is one its commands may write: no mark is read
+	// there, and it isn't taken for a machine that keeps none.
+	it.runIf(process.platform === "linux")(
+		"take a pi told of no runtime folder as one with nobody at the desk",
+		async () => {
+			const pi = await left();
+			const other = activate({ sessionId: "other" });
+			await other.fire("session_start");
+			vi.stubEnv("XDG_RUNTIME_DIR", "");
+
+			await type(pi, "an answer from bed");
+			later(AT_DESK_FOR_MS);
+			await type(other, "and one in another session");
+
+			expect(
+				readMachineWord()?.away,
+				"lines in two sessions end nothing",
+			).toBeDefined();
+			expect(pi.notices.at(-1)).toBe(
+				"Away mode ended in this session: you typed here, and nothing marks you at the desk. The others stay away until /away off.",
+			);
+		},
+	);
+
 	// A leave said through a session still away keeps the start it holds
 	// (machine-word.ts), so the start alone can't date the lines.
 	it("count from when the leave was last said, whatever start it names", async () => {
