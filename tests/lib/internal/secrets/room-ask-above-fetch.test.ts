@@ -366,6 +366,14 @@ describe("what a room may have a fetching program send above the project", () =>
 		[`${RESOURCES}/projects/.?parent=organizations/1`],
 		[`${RESOURCES}/projects/%2e?parent=folders/1`],
 		[`${RESOURCES}/projects/./?parent=organizations/1`],
+		// In the path that is a project's own under `admin/` too:
+		// each program sends `admin/v2/projects/`, every project's.
+		["https://identitytoolkit.googleapis.com/admin/v2/projects/."],
+		["https://identitytoolkit.googleapis.com/admin/v2/projects/./"],
+		// A dot before a project's name is taken out and the path is
+		// that project's; what follows such a path is read whole and
+		// refused, the safe side of a spelling nobody needs.
+		[`${RESOURCES}/projects/./dev-x?parent=folders/1`],
 		// Read as the server reads it: a letter by its number, any case.
 		[`${RESOURCES}/%6frganizations/1:setIamPolicy`],
 		[`${RESOURCES}/ORGANIZATIONS/1:setIamPolicy`],
@@ -655,6 +663,14 @@ describe("what a room may have a fetching program send above the project", () =>
 				"-X",
 				"PATCH",
 				"https://identitytoolkit.googleapis.com/admin/v2/projects/dev-x/config",
+			],
+		],
+		[
+			[
+				"curl",
+				"-X",
+				"PATCH",
+				"https://identitytoolkit.googleapis.com/admin/v2/projects/./dev-x/config",
 			],
 		],
 		[

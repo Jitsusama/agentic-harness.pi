@@ -46,13 +46,14 @@ import {
 	cloudCallReads,
 	cloudCallsFound,
 	judgeProductionCloud,
+	namedProjects,
 	type ProductionProject,
 	takesNoValue,
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
 import { namedAbove } from "./room-ask-gcloud.ts";
-import { ABOVE } from "./room-ask-held.ts";
+import { ABOVE, unescaped } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
 	isReadPast,
@@ -61,6 +62,7 @@ import {
 	shellUnread,
 	standsAlone,
 } from "./room-ask-plain.ts";
+import { fetched } from "./room-ask-programs.ts";
 
 /** The most namings of a production project one command is tried for. */
 const MOST_NAMINGS = 32;
@@ -500,8 +502,129 @@ function builtNaming(
 	return undefined;
 }
 
+/** What a refusal says of a production project named and not written out plainly. */
+const PAST_CAPITALS =
+	"its command names a production project past quotes or capitals";
+
 /** What a refusal says of a command the guard finds a change to production in. */
 const CHANGES = "its command would change a production project";
+
+/** A letter as JSON escapes it (`\u002d`), which a server reads in a body. */
+const BY_JSON = /\\u([0-9a-f]{4})/gi;
+
+/** A space as JSON escapes one (`\n`, `\t`), whose letter would join a name after it to a longer word. */
+const SPACE_BY_JSON = /\\[bfnrt]/g;
+
+/**
+ * `word` as a server may read it, each a reading of its own: with
+ * each `%XX` as its letter; that with each `\uXXXX` as its letter
+ * besides, as a JSON body is read; and that with JSON's `\n` and
+ * its like as a space (`DROP TABLE\nprod-project` names the project
+ * to the server and `nprod-project` to a reader of the words; the
+ * sixth round on #2820). Each stands beside the one before and not
+ * in its place: a backslash a server keeps (`%5C`) before a name
+ * that opens as an escape does is no escape, and read as one the
+ * name loses its head (`a%5Ctest-prod`, `a%5Cua11ce-prod`; HBZALA's
+ * probe of cf4ae3cd). A body in another dress (XML's `&#45;`,
+ * YAML's `\x2d`, base64) is not read.
+ */
+function asReadEachWay(word: string): readonly string[] {
+	const plain = unescaped(word);
+	const lettered = plain.replaceAll(BY_JSON, (_, hex: string) =>
+		String.fromCharCode(Number.parseInt(hex, 16)),
+	);
+	return [plain, lettered, lettered.replaceAll(SPACE_BY_JSON, " ")];
+}
+
+/**
+ * The words of `argv`'s one call as a server may read them, each
+ * reading that differs from the words as written and from the
+ * readings before it (`asReadEachWay`), or none where they hold no
+ * escape. The call's words and not the command's: a shell's line is
+ * one word of the command, which the guard reads again as a script,
+ * and a letter read from its number there would be the shell's (a
+ * `#` after a space ends the line for the guard and not for sh,
+ * which never reads a number so; the second round on #2820).
+ */
+function asAServerReads(
+	argv: readonly string[],
+	given: string,
+): readonly (readonly string[])[] {
+	const words = oneCall(argv, given);
+	const each = words.map(asReadEachWay);
+	const seen = new Set([JSON.stringify(words)]);
+	return [0, 1, 2]
+		.map((way) => each.map((ways) => ways[way] ?? ""))
+		.filter((read) => {
+			const key = JSON.stringify(read);
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
+}
+
+/**
+ * Whether the guard finds a change to production in `argv`: as it is
+ * written, or as a server reads it. A project named right after a
+ * letter written by its number (`deploy%40prod-project`,
+ * `projects%2Fprod-project`) is joined by that number's last digit
+ * to a longer word, which names no project to the guard, and an
+ * address needs those two escaped, so they are not refused where
+ * it is written (room-ask-sends.ts; the first round on #2820).
+ */
+function changesProduction(
+	argv: readonly string[],
+	judged: CloudJudgement,
+	given: string,
+): boolean {
+	return [argv, ...asAServerReads(argv, given)].some(
+		(read) => judgeProductionCloud(commandOf(read), judged) !== null,
+	);
+}
+
+/**
+ * Why a fetching program's call that names a production project is
+ * more than a read of it, or nothing. The guard reads a method from
+ * the words by rules of its own, which differ from the program's
+ * (`methodSent`, room-ask-sends.ts, says where), so it is asked of
+ * the call as this list reads it: the method, a body where one is
+ * implied, and the addresses, with the projects the command names
+ * as written, as a server reads it, and as curl joins its data, in
+ * a body or where `--get` puts it in the address (`-d
+ * projectId=prod- --json project` names one in no word; the fourth
+ * and fifth rounds on #2820), an empty file's piece between them or
+ * not, where a name past a capital is held as one in a word is. So a read by a POST
+ * is still a read, by the guard's own list of them, and httpie's or
+ * xh's OPTIONS one by its reading of those two, as on main. httpie
+ * and xh written no method send a POST where anything is sent, a
+ * piped input among it, so a call of theirs to production writes
+ * its method.
+ */
+function sentToProduction(
+	argv: readonly string[],
+	readings: readonly (readonly string[])[],
+	judged: CloudJudgement,
+	given: string,
+): string | undefined {
+	const sent = fetched(oneCall(argv, given));
+	if (sent === undefined) return undefined;
+	const { program, method, addresses, data, one } = sent;
+	const joinedUp = data.flatMap((each) => [each, ...asReadEachWay(each)]);
+	if (projectNamings(joinedUp, judged.projects).some((each) => !each.plain)) {
+		return PAST_CAPITALS;
+	}
+	const named = [...[argv, ...readings].map(commandOf), ...joinedUp].flatMap(
+		(text) => namedProjects(text, judged.projects),
+	);
+	if (named.length === 0) return undefined;
+	if (method === undefined) {
+		return `its command has ${program} name a production project and writes no method before its address, where ${program} sends a POST if anything is sent; a read is written with GET or HEAD before its address`;
+	}
+	if (one && method === "OPTIONS") return undefined;
+	const body = method === "POST" ? ["-d", "x"] : [];
+	const asSent = commandOf(["curl", "-X", method, ...body, ...addresses]);
+	return judgeProductionCloud(asSent, judged, named) ? CHANGES : undefined;
+}
 
 /**
  * What is said ahead of the list's own words (room-ask-programs.ts)
@@ -520,7 +643,7 @@ export function saidAhead(
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
-	if (judgeProductionCloud(commandOf(argv), judged)) return CHANGES;
+	if (changesProduction(argv, judged, given)) return CHANGES;
 	const line = lineUnread(argv, given);
 	return line === undefined
 		? undefined
@@ -531,8 +654,9 @@ export function saidAhead(
  * Why a command from another machine is refused unseen for what it may
  * do to a cloud's production, or nothing where it may be put to Joel.
  * The production-cloud guard judges the command as it would one run
- * here, and any change it finds to a production project refuses the
- * ask, grave or not. What it would let by is refused as well, since
+ * here, and once more as a server reads it, each `%XX` as its
+ * letter, and any change it finds to a production project refuses
+ * the ask, grave or not. What it would let by is refused as well, since
  * the guard is silent on what it can't read: a word holding more for
  * a shell to fill in than `given`, the secret's own variable, a
  * cloud program's call that writes an option that may take the word
@@ -564,11 +688,25 @@ export function reachesProduction(
 	const built = builtNaming(argv, judged.projects);
 	if (built) return `${built}, so what it would do can't be read`;
 	const namings = projectNamings(argv, judged.projects);
-	if (namings.some((naming) => !naming.plain)) {
-		return "its command names a production project past quotes or capitals";
+	// As a server reads it too: a name past an escape is held to
+	// all a name written out is, here and below.
+	const readings = asAServerReads(argv, given).map((read) => ({
+		read,
+		past: projectNamings(read, judged.projects),
+	}));
+	const past = readings.flatMap((each) => each.past);
+	if ([...namings, ...past].some((naming) => !naming.plain)) {
+		return PAST_CAPITALS;
 	}
 	// A change the guard finds is said as one, whatever else is unread.
-	if (judgeProductionCloud(command, judged)) return CHANGES;
+	if (changesProduction(argv, judged, given)) return CHANGES;
+	const sent = sentToProduction(
+		argv,
+		readings.map((each) => each.read),
+		judged,
+		given,
+	);
+	if (sent !== undefined) return sent;
 	// So is one to what stands over every project, which names none
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account
@@ -596,7 +734,12 @@ export function reachesProduction(
 	}
 	const unread = fetchUnread(argv);
 	if (unread) return `${unread}, so what it would do can't be read`;
-	if (namings.length > MOST_NAMINGS || projectUnread(argv, namings)) {
+	if (
+		namings.length > MOST_NAMINGS ||
+		readings.some((each) => each.past.length > MOST_NAMINGS) ||
+		projectUnread(argv, namings) ||
+		readings.some((each) => projectUnread(each.read, each.past))
+	) {
 		return "its command names a production project outside any call that can be read";
 	}
 	return undefined;

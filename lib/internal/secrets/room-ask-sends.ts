@@ -12,7 +12,13 @@
  * `//` as one, a front's host as the service it fronts, and by the
  * web's rules as well as curl's. It is read as written: curl is
  * given no list or range to make addresses of, no file's name to
- * add to one, and no program a tab to take out of one.
+ * add to one, and no program a tab to take out of one. And no
+ * letter, digit or `-._~` of one is written by its number, so the
+ * letters of each name in it are the ones every other reading of
+ * the command finds. A name that stands right after an escape an
+ * address does need (`%2F`, `%40`) is found by the production
+ * check, which reads the command as a server does as well
+ * (room-ask-production.ts).
  *
  * What a program puts in an address is part of it, and is read so:
  * curl's `--get` data, and a `name==value` word of httpie's or xh's.
@@ -21,79 +27,41 @@
  * the file is not the command's to show.
  *
  * What this doesn't see, said plainly: what a body names, a batch's
- * parts among it; what a file sent as a body holds; and Google's
+ * parts among it, which is why a write to one of Google's calls by
+ * its RPC name, all of it in the body, is refused; what a file sent as a body holds; and Google's
  * hosts for licences, resellers and Chrome, whose writes are an
  * organization's too.
  */
 
 import {
-	asSent,
+	byRpcName,
 	mayNameAboveBy,
 	namesAbove,
 	namesAboveWith,
 } from "./room-ask-above-sent.ts";
 import { ABOVE, unescaped } from "./room-ask-held.ts";
-import { type Call, said } from "./room-ask-options.ts";
+import { asksAnother } from "./room-ask-method.ts";
+import { type Call, type Given, said } from "./room-ask-options.ts";
+import {
+	DATA,
+	encodesAFile,
+	headersGiven,
+	headerWords,
+	inAddress,
+	itemsOf,
+	joined,
+	PUT_AS_A_WORD,
+	putInAddress,
+	sentAsWritten,
+	taken,
+	unmarked,
+} from "./room-ask-sent-words.ts";
 
 /** A method that reads. */
 const READS = /^(?:get|head)$/i;
 
 /** The options by which curl and wget name a call's method. */
 const METHOD_BY: readonly string[] = ["--request", "-X", "--method"];
-
-/** The options by which curl and wget give a header. */
-const HEADER_BY: readonly string[] = ["--header", "-H"];
-
-/**
- * A header's name, as curl and wget are given it: what stands before
- * the first `:`, or before a `;` that gives it no value.
- */
-const NAMED = /^\s*([^:;\s]+)\s*[:;]/;
-
-/**
- * A word of httpie's or xh's that gives a header: a name, then `:`
- * with no `=` after it, or a `;` that ends the word. A word that
- * holds `=` or `@` first, or `:=`, is a field of the body
- * (`host:=1` is one named host; the second round on #2808).
- */
-const HEADER_WORD = /^([^=:@;\\]+)(?::(?!=)|;$)/;
-
-/** A header by which Google's calls take another method than the one sent. */
-const OVERRIDES = /^x-(?:http-)?method(?:-override)?$/i;
-
-/**
- * The names by which Google's calls take another method from the
- * address, or a header that asks for one (`$httpHeaders`). Those it
- * doesn't go by are refused as well, which costs a room nothing.
- */
-const ASKS = String.raw`(?:\$?http(?:Method|Headers)|x-http-method(?:-override)?|_method)`;
-
-/**
- * The same method asked for in what `--get` puts in the address: at
- * the start of the data or past an `&`, before the `=` or the `@`
- * that reads its value from a file.
- */
-const OVERRIDES_IN_DATA = new RegExp(`(?:^|[&?;])${ASKS}[=@]`, "i");
-
-/** The same asked for in the address, past a `;` too, which some servers take for an `&`. */
-const OVERRIDES_IN_ADDRESS = new RegExp(`[?&;]${ASKS}=`, "i");
-
-/** The same as a word of httpie's or xh's, which puts `name==value` in the address. */
-const OVERRIDES_AS_A_WORD = new RegExp(`^${ASKS}==`, "i");
-
-/**
- * A word of httpie's or xh's that it puts in the address: a name,
- * `==` and a value, the name holding none of the marks either reads
- * a word by before it, but after a backslash, which keeps a mark in
- * the name. A value that starts with `@` is read from the file it
- * names (measured on httpie 3.2.4 and xh 0.26.3, which sent
- * `?parent=organizations%2F1` for `parent==organizations/1` and for
- * `parent==@f.txt`). The name may be none: both sent
- * `?=organizations%2F1` for `==organizations/1`. And it may hold a
- * `;`, which xh keeps in the name (`?a%3Bb=…`) where httpie ends
- * with nothing sent (the second round on #2817).
- */
-const PUT_AS_A_WORD = /^((?:\\.|[^=:@\\])*)==(.*)$/s;
 
 /**
  * The options whose value curl or wget sends as a header of its
@@ -124,29 +92,20 @@ const SENT_AS_A_LINE: readonly string[] = [
 	"--http-user",
 ];
 
-/** The options by which curl sends what `--get` puts in the address instead. */
-const DATA: readonly string[] = [
-	"--data",
-	"-d",
-	"--data-raw",
-	"--data-binary",
-	"--data-urlencode",
-	"--data-ascii",
-];
-
 /**
- * Those of them, and `--json`, that read a file named after an
- * `@` and send what it holds as it stands. `--data-raw` takes
- * the `@` for a letter. `--data-urlencode` reads a file too, but
- * encodes what it holds, so that asks for nothing (HBZALA's
- * measure on #2808).
+ * The options of httpie's and xh's whose value goes into a header as
+ * written: the name it signs in with where a server asks for a
+ * digest, a bearer's token, and a form's boundary. httpie 3.2.4 sent
+ * a line's end followed by a space as written, a second line of the
+ * header, and ended with nothing sent where no space followed; xh
+ * 0.26.3 sent nothing for either (measured; the third round on
+ * #2817).
  */
-const READS_A_FILE: readonly string[] = [
-	"--data",
-	"-d",
-	"--data-binary",
-	"--data-ascii",
-	"--json",
+const SIGNS_AS_A_LINE: readonly string[] = [
+	"--auth",
+	"-a",
+	"--bearer",
+	"--boundary",
 ];
 
 /** The options by which curl sends more than a read, however else the call is written. */
@@ -170,35 +129,41 @@ const WGET_SENDS: readonly string[] = [
 	"--body-file",
 ];
 
-/** What a line's end is, wherever it stands in a word. */
-const LINE_END = /[\r\n]/;
-
-/** An option of a call's, as its words were read. */
-type Given = Call["given"][number];
+/**
+ * A letter, a digit or one of `-._~` written by its number. The
+ * server reads it as the letter, and httpie and wget send the
+ * letter itself (measured on curl 8.23, wget 1.25.0, httpie 3.2.4
+ * and xh 0.26.3: `projects/prod%2Dproject` reached the server as
+ * written from curl and xh, and as `projects/prod-project` from the
+ * other two). So a name written with one is a name that no reading
+ * of the command's words finds, a production project's among them,
+ * and Joel is shown a name he may not know (the second round on
+ * #2817).
+ *
+ * Almost no address needs one escaped, and what is given up is
+ * this: a part of a path that is a dot alone, which every program
+ * here takes out unless it is written `%2E`; a server that tells a
+ * dot written `%2E` from one written out, as one that reads `.rb`
+ * at a path's end for a format may; and an address a server made
+ * and signed with `%7E` in it, which no longer matches written
+ * `~`. A room that needs one of them has no way to ask for it.
+ */
+const BY_NUMBER = /%(?:2[de]|3\d|4[1-9a-f]|5[\daf]|6[1-9a-f]|7[\dae])/i;
 
 /**
- * What curl or wget takes for an option's value: all of it, an `=`
- * after a short option among it (`-X=PUT` names the method `=PUT`).
+ * A percent sign by its number before two more such digits: an
+ * escape of an escape. wget reads an address's escapes once before
+ * it sends where its locale is no UTF-8, the percent sign's among
+ * them, so the server is sent the escape and reads the letter
+ * (measured on wget 1.25.0 under LC_ALL=C, as a daemon's unit may
+ * run: `a%252Db` was sent as `a%2Db`, and as written under a UTF-8
+ * locale; curl, httpie and xh sent it as written; the second round
+ * on #2820).
  */
-function taken(given: Given): string {
-	return given.value ?? "";
-}
+const TWICE_BY_NUMBER = /%25[0-9a-f]{2}/i;
 
-/** Whether curl is told to put its data in the address. */
-function inAddress(call: Call): boolean {
-	return call.given.some(
-		(given) => given.name === "--get" || given.name === "-G",
-	);
-}
-
-/** The options whose value `--get` puts in the address: curl's data, and `--json`'s (HBZALA's measure on #2808). */
-function putInAddress(call: Call): readonly Given[] {
-	return inAddress(call)
-		? call.given.filter(
-				(given) => DATA.includes(given.name) || given.name === "--json",
-			)
-		: [];
-}
+/** What a line's end is, wherever it stands in a word. */
+const LINE_END = /[\r\n]/;
 
 /**
  * A piece of what a program puts in its address beside the address
@@ -231,103 +196,14 @@ function putByWords(call: Call, addresses: readonly string[]): readonly Put[] {
 		const before = put.at(-1)?.through;
 		put.push({
 			word,
-			through: `${before === undefined ? "" : `${before}&`}${name}=${value}`,
+			// As the program sends it; a backslash left in is read as
+			// a slash as well (`asSent`), so this is for truth to what
+			// is sent and changes no answer a test could show.
+			through: `${before === undefined ? "" : `${before}&`}${unmarked(name)}=${unmarked(value)}`,
 			filed: value.startsWith("@"),
 		});
 	}
 	return put;
-}
-
-/** Whether `given`'s value is read from a file. */
-function fromAFile(given: Given): boolean {
-	return READS_A_FILE.includes(given.name) && taken(given).startsWith("@");
-}
-
-/**
- * Whether `given` is a `--data-urlencode` that reads a file: its
- * value holds an `@` and no `=`, which curl looks for first. What
- * the file holds is sent encoded, so it asks for no method, and may
- * still name a thing, since a server reads each `%XX` as its letter.
- */
-function encodesAFile(given: Given): boolean {
-	const value = taken(given);
-	return (
-		given.name === "--data-urlencode" &&
-		value.includes("@") &&
-		!value.includes("=")
-	);
-}
-
-/**
- * The data `--get` puts in the address, as curl joins it: an `&`
- * before each piece but `--json`'s, which it adds with nothing
- * between, so a name may be written over two of them (the third
- * round on #2808; HBZALA's measure on curl 8.23).
- */
-function joined(data: readonly Given[]): string {
-	return data.reduce(
-		(whole, given) =>
-			whole +
-			(whole === "" || given.name === "--json" ? "" : "&") +
-			taken(given),
-		"",
-	);
-}
-
-/**
- * The data from each piece on through the `--json` pieces that
- * directly follow it, read as if that piece opened the query: what
- * curl makes of the pieces before it may be nothing
- * (`--data-urlencode =`, or an empty file's), and then it does
- * (HBZALA's measure on #2808). No rule here knows what each option
- * makes of its value, so none is trusted to stand before another,
- * and a name read this way alone is said to ask only where that is
- * so (`-d x --json _method=1` sends `x_method=1`, which asks for
- * nothing; the fifth round on #2808).
- */
-function runs(data: readonly Given[]): Given[][] {
-	return data.map((given, at) => {
-		const rest = data.slice(at + 1);
-		const ends = rest.findIndex((next) => next.name !== "--json");
-		return [given, ...(ends < 0 ? rest : rest.slice(0, ends))];
-	});
-}
-
-/** Whether `data`, as curl joins it, asks for another method. */
-function asksInData(data: readonly Given[]): boolean {
-	return OVERRIDES_IN_DATA.test(unescaped(joined(data)));
-}
-
-/**
- * The piece of `data` that completes the name that asks, with the
- * `=` or `@` after it, or nothing where the data asks for no other
- * method: a word of the command's own, where the join's first
- * letters may hold none (the fifth round on #2808).
- */
-function asksBy(data: readonly Given[]): Given | undefined {
-	return asksInData(data)
-		? data.find((_, at) => asksInData(data.slice(0, at + 1)))
-		: undefined;
-}
-
-/**
- * What of an option's value curl sends as written: all of it, but
- * of `--data-urlencode`'s only the name before its first `=`, or
- * where it holds none before its first `@`, since curl encodes
- * the rest, a line's end among it.
- */
-function sentAsWritten(given: Given): string {
-	const value = taken(given);
-	if (given.name !== "--data-urlencode") return value;
-	const named = value.includes("=") ? value.indexOf("=") : value.indexOf("@");
-	return named < 0 ? "" : value.slice(0, named);
-}
-
-/** Whether `address` asks for another method, however a program sends it. */
-function asksInAddress(address: string): boolean {
-	return asSent(address).some((read) =>
-		OVERRIDES_IN_ADDRESS.test(unescaped(read)),
-	);
 }
 
 /** What stands in an address for a list or a range, to curl. */
@@ -384,106 +260,6 @@ function namedByAFile(
 }
 
 /**
- * The words of httpie's or xh's call that follow its address: what
- * it sends, each a header, a field or a name for the address. They
- * are told from the address by their place. Until 5 December a word
- * was skipped where it read as the address does, so one written
- * twice was read once: the program named https takes
- * `Host:a@host.example` for an address, a name and a password before
- * its host, and sends the same word after it as a Host header
- * (measured on httpie 3.2.4). The address is found again by how it
- * reads, which is its place: a word before it is a method, which
- * holds no dot and so is no address a room may reach
- * (room-ask-reaches.ts).
- */
-function itemsOf(call: Call, addresses: readonly string[]): readonly string[] {
-	const [address] = addresses;
-	const at = address === undefined ? -1 : call.words.indexOf(address);
-	return call.words.slice(at + 1);
-}
-
-/** The headers httpie or xh is given by a word, each by its name in small letters. */
-function headerWords(
-	call: Call,
-	addresses: readonly string[],
-): { name: string; word: string }[] {
-	return itemsOf(call, addresses).flatMap((word) => {
-		const name = HEADER_WORD.exec(word)?.[1];
-		return name === undefined
-			? []
-			: [{ name: name.trim().toLowerCase(), word }];
-	});
-}
-
-/** The headers curl or wget is given by an option, each by its name in small letters. */
-function headersGiven(call: Call): { name: string; word: string }[] {
-	return call.given
-		.filter((given) => HEADER_BY.includes(given.name))
-		.map((given) => ({
-			name: (NAMED.exec(taken(given))?.[1] ?? "").toLowerCase(),
-			word: taken(given),
-		}));
-}
-
-/**
- * What in a fetching program's call asks the server for another
- * method than the one it sends, or nothing. Google's calls go by a
- * header or a name in the address on a GET (HBZALA's measure on
- * #2808), so a call that reads to every other rule here, and to the
- * production check, would write: a project's own things as well as
- * what stands above (the round on #2808, F17). It is refused whatever
- * the address and whatever the method sent.
- */
-function asksAnother(
-	one: boolean,
-	call: Call,
-	addresses: readonly string[],
-): string | undefined {
-	const address = addresses.find(asksInAddress);
-	if (address !== undefined) return asked("an address", address);
-	const headers = one ? headerWords(call, addresses) : headersGiven(call);
-	const header = headers.find((each) => OVERRIDES.test(each.name));
-	if (header !== undefined) return asked("a header", header.word);
-	if (one) {
-		const word = itemsOf(call, addresses).find((each) =>
-			OVERRIDES_AS_A_WORD.test(unescaped(each)),
-		);
-		return word === undefined ? undefined : asked("a word", word);
-	}
-	const data = putInAddress(call);
-	const filed = data.find(fromAFile);
-	if (filed !== undefined) {
-		return `data for its address read from a file (${said(taken(filed))}), which may ask for another method than the one sent`;
-	}
-	const ends = asksBy(data);
-	if (ends !== undefined) return asked("data for its address", taken(ends));
-	const led = runs(data).find(asksInData);
-	const [first] = led ?? [];
-	const last = asksBy(led ?? []);
-	if (first !== undefined && last !== undefined) {
-		const before = first === last ? "it" : said(taken(first));
-		return `data for its address that asks for another method (${said(taken(last))}) where curl makes nothing of the data before ${before}, which a server may go by whatever method is sent`;
-	}
-	// What `--data-urlencode` takes is sent encoded, and maybe with a
-	// first `=` dropped or as a file's content, so a `--json` piece
-	// added right after it finishes a name no reading here can make
-	// (`--data-urlencode =_method --json =delete`; the fourth round
-	// on #2808). A later `--json` piece is refused with that one.
-	const after = data.find(
-		(given, at) =>
-			given.name === "--json" && data[at - 1]?.name === "--data-urlencode",
-	);
-	return after === undefined
-		? undefined
-		: `data for its address that --json adds right after what --data-urlencode encodes (${said(taken(after))}), so the name the two make can't be read and may ask for another method`;
-}
-
-/** What is said of `what` that asks for another method. */
-function asked(what: string, written: string): string {
-	return `${what} that asks for another method (${said(written)}), which a server may go by whatever method is sent`;
-}
-
-/**
  * Why the head of what a fetching program sends leaves unsaid which
  * server is asked, or for what, or nothing: Google's front goes by a
  * Host header whatever host the address names (HBZALA's probe of
@@ -505,7 +281,14 @@ function headerUnread(
 			return `a line's end in a header (${said(split.word)}), which may be sent as a header the command doesn't name`;
 		}
 		const named = headers.find((each) => each.name === "host");
-		return named === undefined ? undefined : hostNamed(named.word);
+		if (named !== undefined) return hostNamed(named.word);
+		const signed = call.given.find(
+			(given) =>
+				SIGNS_AS_A_LINE.includes(given.name) && LINE_END.test(taken(given)),
+		);
+		return signed === undefined
+			? undefined
+			: `a line's end in what ${signed.name} takes (${said(taken(signed))}), and what follows it may be sent as a header the command doesn't name`;
 	}
 	const method = call.given
 		.filter((given) => METHOD_BY.includes(given.name))
@@ -582,6 +365,53 @@ function writes(program: string, one: boolean, call: Call): boolean {
 }
 
 /**
+ * The method a fetching program's call is judged to send, by this
+ * list's own reading of its options, or nothing where httpie or xh
+ * is written none and chooses by what it is sent. Where curl or
+ * wget is written a method that is no read, that one wherever it
+ * stands, and of two the one that is no POST: a program goes by its
+ * last, which this doesn't work out, so `-X DELETE -X GET` is judged
+ * a DELETE though a GET is sent; and a POST is the one write the
+ * production guard may still call a read (to `:getIamPolicy`), so
+ * it is answered only where nothing else is written. With none
+ * such, a call the list reads as no more than a read is a GET, a
+ * body under curl's or wget's written GET being more (`writes`);
+ * curl's upload is a PUT, whatever POST is written beside it; and
+ * anything else a POST. The production check asks the guard of
+ * this for a fetching program, beside the guard's own reading of
+ * the words, which reads `-4XDELETE` as no option, wget's first of
+ * two methods, a form beside `--get` as a GET, and a word of
+ * httpie's with a space in its name as no body (the third and
+ * fourth rounds on #2820).
+ */
+export function methodSent(
+	program: string,
+	one: boolean,
+	call: Call,
+): string | undefined {
+	if (one) {
+		const [first = "", second] = call.words;
+		return second !== undefined && /^[a-z]+$/i.test(first)
+			? first.toUpperCase()
+			: undefined;
+	}
+	const more = call.given
+		.filter((given) => METHOD_BY.includes(given.name))
+		.map((given) => taken(given).toUpperCase())
+		.filter((method) => !READS.test(method));
+	const other = more.find((method) => method !== "POST");
+	if (other !== undefined) return other;
+	if (!writes(program, one, call)) return "GET";
+	// wget's `-T` is how long it waits, and it uploads nothing.
+	return program === "curl" &&
+		call.given.some(
+			(given) => given.name === "-T" || given.name === "--upload-file",
+		)
+		? "PUT"
+		: "POST";
+}
+
+/**
  * Why what `program` sends is more than its command says, or
  * nothing: for curl and wget, and where `one` word is the address,
  * for httpie and xh.
@@ -626,11 +456,78 @@ export function sendsUnread(
 	if (asks !== undefined) {
 		return `its command gives ${program} ${asks}; a room's ask names its method where ${program} takes one, and asks for no other`;
 	}
-	// A write to Google's own call for an organization, a folder or a
-	// billing account holds every project and names none: the grant
-	// gcloud is refused, made by its address. What a body names is
-	// not read: a call that makes a project under an organization
-	// names it there.
+	return (
+		writesAbove(program, one, call, addresses) ??
+		byNumber(program, one, call, addresses)
+	);
+}
+
+/**
+ * What of the data curl's `--get` puts in the address is sent as
+ * written, as curl joins it (room-ask-sent-words.ts): each piece
+ * but what `--data-urlencode` encodes, in whose place an `=` stands
+ * here, which ends a letter's number as what curl writes there does.
+ */
+function writtenWhole(data: readonly Given[]): string {
+	return data.reduce(
+		(whole, given) =>
+			whole +
+			(whole === "" || given.name === "--json" ? "" : "&") +
+			(given.name === "--data-urlencode"
+				? `${sentAsWritten(given)}=`
+				: taken(given)),
+		"",
+	);
+}
+
+/**
+ * Why `program` is given a letter by its number, or nothing: in an
+ * address, or in data curl's `--get` puts there as written. The
+ * data is read as curl joins it, since a number may be written over
+ * two pieces (`-d p=prod%2 --json Dproject` is sent as
+ * `?p=prod%2Dproject`; the first round on #2820), and the piece
+ * shown is the one the number ends in.
+ */
+function byNumber(
+	program: string,
+	one: boolean,
+	call: Call,
+	addresses: readonly string[],
+): string | undefined {
+	const twice =
+		program === "wget"
+			? addresses.find((written) => TWICE_BY_NUMBER.test(written))
+			: undefined;
+	if (twice !== undefined) {
+		return `its command gives wget an escape written by its own numbers (${TWICE_BY_NUMBER.exec(twice)?.[0]}) in an address (${said(twice)}), which wget may read once before it sends, so the server reads a letter the command doesn't show; a room's ask has wget send no escape of an escape`;
+	}
+	const address = addresses.find((written) => BY_NUMBER.test(written));
+	const data = address === undefined && !one ? putInAddress(call) : [];
+	const ends = data.find((_, at) =>
+		BY_NUMBER.test(writtenWhole(data.slice(0, at + 1))),
+	);
+	const held = address ?? (ends === undefined ? undefined : taken(ends));
+	if (held === undefined) return undefined;
+	const where = address === undefined ? "data for its address" : "an address";
+	const [number] = BY_NUMBER.exec(address ?? writtenWhole(data)) ?? [];
+	return `its command gives ${program} a letter written by its number (${number}) in ${where} (${said(held)}), which a server reads as the letter, so a name there is not the one the command shows; a room's ask writes the letters and digits of an address as they are, and its - . _ and ~`;
+}
+
+/**
+ * Why a write of `program`'s is one to what stands over every
+ * project, or nothing. A write to Google's own call for an
+ * organization, a folder or a billing account holds every project
+ * and names none: the grant gcloud is refused, made by its address.
+ * What a body names is not read: a call that makes a project under
+ * an organization names it there. So a call by its RPC name, which
+ * names all it changes in its body, is refused as one that may.
+ */
+function writesAbove(
+	program: string,
+	one: boolean,
+	call: Call,
+	addresses: readonly string[],
+): string | undefined {
 	if (!writes(program, one, call)) return undefined;
 	// Under curl's `--get` the data is no body, so what makes the
 	// call a write is its method, a form or an upload, and the way
@@ -644,6 +541,10 @@ export function sendsUnread(
 	const above = addresses.find(namesAbove);
 	if (above !== undefined) {
 		return `its command has ${program} send more than a read to ${said(above)}, and a write there ${ABOVE}; ${read}`;
+	}
+	const rpc = addresses.find(byRpcName);
+	if (rpc !== undefined) {
+		return `its command has ${program} send more than a read to one of Google's calls by its RPC name (${said(rpc)}), which names what it changes only in a body nothing here reads, what stands over every project perhaps; a room's ask writes to Google's calls by their REST paths`;
 	}
 	// What a program puts in an address is part of it: the same
 	// call with it written after the `?` is refused. A file's
