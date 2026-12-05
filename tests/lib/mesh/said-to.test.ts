@@ -28,7 +28,12 @@ describe("what the person said to sessions", () => {
 				text: "two",
 				taken_up: "x",
 			}),
-			line({ address: "C", at: "2026-11-24T12:00:00Z", text: "three" }),
+			line({
+				address: "C",
+				at: "2026-11-24T12:00:00Z",
+				text: "three",
+				talk: "said-3",
+			}),
 			line({
 				address: "D",
 				at: "2026-11-24T13:00:00Z",
@@ -44,6 +49,78 @@ describe("what the person said to sessions", () => {
 			["C", "not taken up"],
 			["B", "working"],
 			["A", "answered"],
+		]);
+	});
+
+	it("says a word whose talk didn't open here as sent, not as ignored", () => {
+		const listing = [
+			line({ address: "A", at: "2026-11-24T10:00:00Z", text: "one" }),
+			line({
+				address: "B",
+				at: "2026-11-24T11:00:00Z",
+				text: "two",
+				talk: "said-2",
+			}),
+			line({
+				address: "C",
+				at: "2026-11-24T12:00:00Z",
+				text: "three",
+				taken_up: "x",
+			}),
+			line({ address: "D", at: "2026-11-24T13:00:00Z", act: "pause" }),
+			line({
+				address: "E",
+				at: "2026-11-24T14:00:00Z",
+				text: "",
+				act: "pause",
+			}),
+		].join("\n");
+
+		expect(
+			saidFrom(listing, SINCE, 10).map((one) => [one.address, one.standing]),
+		).toEqual([
+			["E", "not taken up"],
+			["D", "not taken up"],
+			["C", "working"],
+			["B", "not taken up"],
+			["A", "sent, its answers not followed here"],
+		]);
+	});
+
+	it("says a word its session ended its turn on, unanswered, as ended", () => {
+		const failed = { at: "2026-11-24T10:05:00Z", why: "the turn was stopped" };
+		const listing = [
+			line({
+				address: "A",
+				at: "2026-11-24T10:00:00Z",
+				text: "one",
+				talk: "said-1",
+				taken_up: "x",
+				failed,
+			}),
+			line({
+				address: "B",
+				at: "2026-11-24T11:00:00Z",
+				text: "two",
+				talk: "said-2",
+				taken_up: "x",
+				answered: "y",
+				failed,
+			}),
+			line({
+				address: "C",
+				at: "2026-11-24T12:00:00Z",
+				text: "three",
+				failed: "not as the node writes it",
+			}),
+		].join("\n");
+
+		expect(
+			saidFrom(listing, SINCE, 10).map((one) => [one.address, one.standing]),
+		).toEqual([
+			["C", "sent, its answers not followed here"],
+			["B", "answered"],
+			["A", "ended with no answer"],
 		]);
 	});
 

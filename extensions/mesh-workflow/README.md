@@ -464,7 +464,9 @@ and can answer a question or a gate left open on screen.
   his looks still standing, newest first, then what he said to
   sessions from outside their windows in the last day, from
   `mycelium said` (`lib/mesh/said-to.ts`), each answered, being
-  worked on, not taken up yet or put in its prompt, all cited through
+  worked on, not taken up yet, ended with no answer, put in its prompt,
+  or sent with its answers not followed here (a word whose talk didn't
+  open on this machine, which nothing here will mark), all cited through
   the result store ([`tools/person.ts`](tools/person.ts)). It only
   reads. A part it couldn't read (the node refused, its run was
   stopped, its listing held no line it reads, or the look list was

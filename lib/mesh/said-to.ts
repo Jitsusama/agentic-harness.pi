@@ -5,6 +5,14 @@
  * session reads it so the window he is in shows whether what he said
  * was taken up, is being worked on or was answered, as the launcher's
  * talk does.
+ *
+ * The node marks a word by its talk's file, which it names as `talk`
+ * (mycelium#981). A word with text and no `talk` was sent and told, but
+ * its talk didn't open on this machine, or its file doesn't stand, so
+ * nothing here will ever mark it: it is said as sent, never as "not
+ * taken up", which read to the person as ignored (KP0L6A, 5 December).
+ * A node from before then names no talk, so there an unmarked word
+ * reads as sent until it is taken up.
  */
 
 import { isRecord } from "../internal/record.ts";
@@ -19,6 +27,8 @@ export type SaidStanding =
 	| "answered"
 	| "working"
 	| "not taken up"
+	| "ended with no answer"
+	| "sent, its answers not followed here"
 	| "put in its prompt";
 
 /** One thing the person said to a session. */
@@ -91,6 +101,13 @@ function saidOf(line: string): SaidTo | undefined {
 function standingOf(said: Record<string, unknown>): SaidStanding {
 	if (said.act === "fill") return "put in its prompt";
 	if (typeof said.answered === "string") return "answered";
+	// The session ended its turn on the word without answering it.
+	if (isRecord(said.failed)) return "ended with no answer";
 	if (typeof said.taken_up === "string") return "working";
+	const words = typeof said.text === "string" && said.text !== "";
+	if (words && typeof said.talk !== "string") {
+		return "sent, its answers not followed here";
+	}
+	// An act alone, as a pause, opens no talk and stays as it was.
 	return "not taken up";
 }
