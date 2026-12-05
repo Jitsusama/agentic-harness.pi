@@ -642,9 +642,6 @@ function workerLinkFor(
 		socket,
 		keep,
 		went: sends.went,
-		// The folder's own listing, never what the session holds unanswered:
-		// the link takes up from what the node has written or said.
-		held: () => local.recentIds(),
 		lastRead: (addresses) => local.lastRead(addresses),
 		refused: (refusal) => {
 			// Told once a give-up, not again at each offer the node refuses

@@ -139,7 +139,6 @@ export interface Session {
 
 /** Opens a link to the stand-in node, as a worker's session would. */
 export function linked(
-	held: readonly string[] = [],
 	keep: (one: Message) => void = () => undefined,
 	lastRead?: () => string | undefined,
 	mostLine?: number,
@@ -158,7 +157,6 @@ export function linked(
 			keep(one);
 			session.kept.push(one);
 		},
-		held: () => held,
 		...(lastRead ? { lastRead } : {}),
 		refused: (one) => session.refused.push(one),
 		went: (one, took) => {

@@ -248,7 +248,7 @@ describe("a worker's link to its node", () => {
 		const held = await node(
 			agreed([message("1-KP0L6A-7-aa"), message("2-KP0L6A-7-bb")]),
 		);
-		const session = linked([], (one) => {
+		const session = linked((one) => {
 			if (one.id === "1-KP0L6A-7-aa") throw new Error("disk full");
 		});
 
@@ -262,12 +262,9 @@ describe("a worker's link to its node", () => {
 		]);
 	});
 
-	it("never takes up from its own sends, a stamp far ahead or one too short", async () => {
+	it("asks for the latest when the last read is one of its own sends", async () => {
 		const held = await node(agreed());
-		const elsewhere = stamped(60_000);
-		const own = stamped(1000, "W0RK3R", "zz");
-		const ahead = stamped(-60 * 60 * 1000, "KP0L6A", "bb");
-		linked([elsewhere, own, ahead, "9-KP0L6A-7-cc"]);
+		linked(undefined, () => stamped(1000, "W0RK3R", "zz"));
 
 		link?.present(presence());
 		await until(
@@ -276,7 +273,7 @@ describe("a worker's link to its node", () => {
 		);
 
 		expect(held.connections[1]?.said).toEqual([
-			{ Watch: { session: "sess-1", groups: null, since: elsewhere } },
+			{ Watch: { session: "sess-1", groups: null, recent: FIRST_RECENT } },
 		]);
 	});
 
@@ -317,10 +314,14 @@ describe("a worker's link to its node", () => {
 		]);
 	});
 
-	it("takes up from the last read when it holds nothing from elsewhere, within bounds", async () => {
+	// On a cloud room the folder a session reads is the node's whole
+	// store, so its newest line is anyone's: taken up from, it sat past
+	// lines put to this session while it wasn't watching (KP0L6A,
+	// 5 December). The session's own marker is what it last read.
+	it("takes up from the last the session read, with nothing heard on the link yet", async () => {
 		const read = stamped(60_000);
 		const held = await node(agreed());
-		linked([stamped(1000, "W0RK3R", "zz")], undefined, () => read);
+		linked(undefined, () => read);
 		link?.present(presence());
 		await until(
 			"the watch asks",
@@ -334,7 +335,7 @@ describe("a worker's link to its node", () => {
 
 	it("asks for the latest when the last read is far ahead", async () => {
 		const held = await node(agreed());
-		linked([], undefined, () => stamped(-60 * 60 * 1000));
+		linked(undefined, () => stamped(-60 * 60 * 1000));
 		link?.present(presence());
 		await until(
 			"the watch asks",
@@ -351,14 +352,13 @@ describe("a worker's link to its node", () => {
 	// nothing; one padded to now's digits with a zero sorts before every
 	// real one, and the node would replay all it holds on each reopen.
 	it.each([
-		["held", ["9-KP0L6A-7-cc"], undefined],
-		["last read", [], "9-KP0L6A-7-cc"],
-		["held padded", [`0${Date.now() - 1000}-KP0L6A-7-cc`], undefined],
+		["too short", "9-KP0L6A-7-cc"],
+		["padded", `0${Date.now() - 1000}-KP0L6A-7-cc`],
 	] as const)(
-		"asks for the latest when the only %s stamp is out of shape",
-		async (_, kept, read) => {
+		"asks for the latest when the last read's stamp is %s",
+		async (_, read) => {
 			const held = await node(agreed());
-			linked([...kept], undefined, () => read);
+			linked(undefined, () => read);
 			link?.present(presence());
 			await until(
 				"the watch asks",
@@ -412,20 +412,25 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toEqual([]);
 	});
 
-	it("takes up from the newest message the session holds", async () => {
+	it("takes up from what the link heard over what the session last read", async () => {
+		const heardId = stamped(1000, "KP0L6A", "dd");
 		const held = await node(agreed());
-		const newest = stamped(1000, "KP0L6A", "zz");
-		// Newest in the middle, so taking the first or the last would miss it.
-		linked([stamped(60_000), newest, stamped(30_000)]);
-
+		const session = linked(undefined, () => stamped(60_000));
 		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
+		held.connections[1]?.socket.write(
+			`${JSON.stringify({ Message: { message: message(heardId) } })}\n`,
+		);
+		await until("a message is kept", () => session.kept.length === 1);
+
+		held.connections[1]?.socket.destroy();
 		await until(
-			"the watch asks",
-			() => (held.connections[1]?.said.length ?? 0) === 1,
+			"the watch asks again",
+			() => (held.connections[2]?.said.length ?? 0) === 1,
 		);
 
-		expect(held.connections[1]?.said).toEqual([
-			{ Watch: { session: "sess-1", groups: null, since: newest } },
+		expect(held.connections[2]?.said).toEqual([
+			{ Watch: { session: "sess-1", groups: null, since: heardId } },
 		]);
 	});
 
@@ -457,7 +462,7 @@ describe("a worker's link to its node", () => {
 
 	it("tells a send too long for the node's reply as unsent, and asks the node nothing", async () => {
 		const held = await node(agreed());
-		const session = linked([], undefined, undefined, 2048);
+		const session = linked(undefined, undefined, 2048);
 		link?.present(presence());
 		await until("the watch opens", () => held.connections.length === 2);
 
@@ -482,7 +487,7 @@ describe("a worker's link to its node", () => {
 
 	it("tells the session, as of its own send, when noting the node's answer throws", async () => {
 		await node(agreed());
-		const session = linked([], undefined, undefined, undefined, () => {
+		const session = linked(undefined, undefined, undefined, () => {
 			throw new Error("no room");
 		});
 		link?.present(presence());

@@ -206,7 +206,7 @@ describe("sending through the link", () => {
 			if (sent) keptIn(messages)({ ...sent, pid: 4242 });
 			return agreed()(asked, on);
 		});
-		const session = linked([], undefined, undefined, undefined, sends.went);
+		const session = linked(undefined, undefined, undefined, sends.went);
 		if (link === undefined) throw new Error("no link was opened");
 		const transport = sends.over(link);
 		link.present(presence());
