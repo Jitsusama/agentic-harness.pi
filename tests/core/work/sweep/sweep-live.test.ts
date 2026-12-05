@@ -43,7 +43,18 @@ import {
 	PUSHED_SETTLE_MS,
 	sweepEndedTrees,
 } from "../../../../lib/core/work/sweep.ts";
-import { goneGitDir } from "../../../../lib/core/work/sweep-orphan.ts";
+import {
+	CLONE_GONE,
+	goneGitDir,
+} from "../../../../lib/core/work/sweep-orphan.ts";
+import {
+	ENDED_AT_HELD_COMMIT,
+	ENDED_AT_PIN,
+	ENDED_ON_BRANCH,
+	endedByProvider,
+	stoppedRemoval,
+} from "../../../../lib/core/work/sweep-why.ts";
+import { treeIdentity } from "../../../../lib/core/work/tree.ts";
 import { guardedExec } from "../../../../lib/internal/sandbox/tree-git.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -81,7 +92,7 @@ describe("sweeping the trees whose sessions have ended", () => {
 		const outcome = await sweep();
 
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "done", branchGone: true },
+			{ path: tree, branch: "done", branchGone: true, why: ENDED_ON_BRANCH },
 		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
@@ -98,20 +109,48 @@ describe("sweeping the trees whose sessions have ended", () => {
 		const { cut, sweep } = await setUp();
 		const tree = await cut("snapshot", ["--detach", "@", "main"]);
 
-		expect((await sweep()).taken).toEqual([{ path: tree }]);
+		expect((await sweep()).taken).toEqual([
+			{ path: tree, why: ENDED_AT_HELD_COMMIT },
+		]);
+	});
+
+	it("says a ref holds the commit of a snapshot still at its pin, as most are, and names no pin", async () => {
+		// The broker's own snapshot, pinned at a commit trunk holds: at its
+		// pin and at a held commit both, which the held one answers for.
+		const { main, state, memory, sweep } = await setUp();
+		const tree = join(state, "pinned-held");
+		const commit = (await git(main, "rev-parse", "main")).trim();
+		await git(main, "worktree", "add", "-q", "--detach", tree, commit);
+		memory.remember({
+			identity: treeIdentity({
+				intent: "snapshot",
+				repo: { key: "local:repo" },
+				purpose: "review",
+				commit,
+			}),
+			path: tree,
+			providerId: "git-worktree",
+			owners: [ENDED],
+		});
+
+		expect((await sweep()).taken).toEqual([
+			{ path: tree, why: ENDED_AT_HELD_COMMIT },
+		]);
 	});
 
 	it("takes a clean snapshot at its pin, though no ref holds the commit", async () => {
 		const { main, state, memory, sweep } = await setUp();
 		const tree = join(state, "pinned");
-		await pinnedWhereNoRefHolds(main, memory, tree);
+		const pin = await pinnedWhereNoRefHolds(main, memory, tree);
 		// A build the snapshot made, which git ignores and the removal takes.
 		mkdirSync(join(tree, "target"));
 		writeFileSync(join(tree, "target", "out"), "built");
 
 		const outcome = await sweep();
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, commit: pin, why: ENDED_AT_PIN },
+		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 	});
 
@@ -203,7 +242,12 @@ describe("sweeping the trees whose sessions have ended", () => {
 		const outcome = await sweep();
 
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "landed", remote: "origin/landed" },
+			{
+				path: tree,
+				branch: "landed",
+				remote: "origin/landed",
+				why: ENDED_ON_BRANCH,
+			},
 		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(await git(main, "branch", "--list", "landed")).toContain("landed");
@@ -218,7 +262,9 @@ describe("sweeping the trees whose sessions have ended", () => {
 
 		const outcome = await sweep();
 
-		expect(outcome.taken).toEqual([{ path: tree, branch: "named" }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, branch: "named", why: ENDED_ON_BRANCH },
+		]);
 	});
 
 	it("keeps a pushed tree whose HEAD moved within the day", async () => {
@@ -267,8 +313,13 @@ describe("sweeping the trees whose sessions have ended", () => {
 			[...outcome.taken].sort((a, b) => a.path.localeCompare(b.path)),
 		).toEqual(
 			[
-				{ path: tree, branch: "squashed", landed: 42 },
-				{ path: other, branch: "squashed-too", landed: 43 },
+				{ path: tree, branch: "squashed", landed: 42, why: ENDED_ON_BRANCH },
+				{
+					path: other,
+					branch: "squashed-too",
+					landed: 43,
+					why: ENDED_ON_BRANCH,
+				},
 			].sort((a, b) => a.path.localeCompare(b.path)),
 		);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
@@ -399,7 +450,7 @@ describe("sweeping the trees whose sessions have ended", () => {
 		const outcome = await sweep([], undefined, paced);
 
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "unpushed", unpushed: true },
+			{ path: tree, branch: "unpushed", unpushed: true, why: ENDED_ON_BRANCH },
 		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(
@@ -532,7 +583,12 @@ describe("sweeping the trees whose sessions have ended", () => {
 		const outcome = await sweep([], undefined, paced);
 
 		expect(outcome.taken, "the old copy's change is on its branch").toEqual([
-			{ path: tree, branch: "unpushed-amended", unpushed: true },
+			{
+				path: tree,
+				branch: "unpushed-amended",
+				unpushed: true,
+				why: ENDED_ON_BRANCH,
+			},
 		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 	});
@@ -822,7 +878,9 @@ describe("trees whose repository is gone", () => {
 
 		const outcome = await sweep([], (gitDir) => gitDir.startsWith(clone));
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken, "saying why, as no ref can").toEqual([
+			{ path: tree, why: CLONE_GONE },
+		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
 	});
@@ -1028,7 +1086,13 @@ describe("trees a session still uses, whatever their owners say", () => {
 
 		// The record's sessions are named, so one reopened can recut it.
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "done", branchGone: true, sessions: ["ended"] },
+			{
+				path: tree,
+				branch: "done",
+				branchGone: true,
+				sessions: ["ended"],
+				why: ENDED_ON_BRANCH,
+			},
 		]);
 	});
 
@@ -1065,7 +1129,7 @@ describe("trees a session still uses, whatever their owners say", () => {
 		const outcome = await sweepKnowing({ bootedAt: Date.now() + 60_000 });
 
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "done", branchGone: true },
+			{ path: tree, branch: "done", branchGone: true, why: ENDED_ON_BRANCH },
 		]);
 	});
 });
@@ -1084,7 +1148,9 @@ describe("trees another provider cut", () => {
 		const outcome = await sweepWith(provider);
 
 		expect(holders).toEqual([{ pid: process.pid, startedAt: US_STARTED }]);
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 		expect(existsSync(tree), `${tree} is taken`).toBe(false);
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
 	});
@@ -1136,7 +1202,9 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(elsewhere(undefined));
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 	});
 
 	it("keeps a spent one with no git that changed within the day", async () => {
@@ -1210,7 +1278,9 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(provider);
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 		expect(going, "its record's mark as the provider removed it").toEqual([
 			expect.objectContaining({
 				at: expect.any(Number),
@@ -1375,7 +1445,9 @@ describe("trees another provider cut", () => {
 		const kept = refused ?? tree;
 		const taken = kept === tree ? next : tree;
 
-		expect(outcome.taken, "what the sweep took").toEqual([{ path: taken }]);
+		expect(outcome.taken, "what the sweep took").toEqual([
+			{ path: taken, why: endedByProvider("elsewhere") },
+		]);
 		expect(outcome.kept, "what it kept, and why").toContainEqual({
 			path: kept,
 			why: "a session took it up again, asked for it, or finished a removal of it, and its records couldn't be read to say which: EIO: the records' folder couldn't be read",
@@ -1406,7 +1478,9 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(provider);
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 		expect(
 			outcome.kept.filter((one) => one.path === tree),
 			"what it says it kept there",
@@ -1442,7 +1516,9 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(provider);
 
-		expect(outcome.taken, "what the sweep took").toEqual([{ path: tree }]);
+		expect(outcome.taken, "what the sweep took").toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 	});
 
 	it("counts a shareable one taken when ending its mark fails after it went", async () => {
@@ -1462,7 +1538,9 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(provider);
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 		expect(outcome.refused, "what it refused").toEqual([]);
 		expect(ends, "each end, whether its removal failed").toEqual([false]);
 	});
@@ -1584,7 +1662,9 @@ describe("trees another provider cut", () => {
 			}),
 		);
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: stoppedRemoval("elsewhere") },
+		]);
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
 	});
 
@@ -1632,7 +1712,9 @@ describe("trees another provider cut", () => {
 
 		const outcome = await sweepWith(provider);
 
-		expect(outcome.taken).toEqual([{ path: tree }]);
+		expect(outcome.taken).toEqual([
+			{ path: tree, why: stoppedRemoval("elsewhere") },
+		]);
 		expect(asked, "the provider was asked whether to keep it").toBe(false);
 		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
 	});
@@ -1889,10 +1971,9 @@ describe("trees another provider cut", () => {
 			2,
 		);
 		expect(releases, "how many times it was released once it ended").toBe(2);
-		expect(
-			ended.taken.map((one) => one.path),
-			"what the sweep took once it ended",
-		).toEqual([tree]);
+		expect(ended.taken, "what the sweep took once it ended, and why").toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
 		expect(memory.recall(), "the records left").toEqual([]);
 	});
 

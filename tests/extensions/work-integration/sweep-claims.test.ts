@@ -121,11 +121,16 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			taken: idle.takesNone
 				? []
 				: [
-						{ path: "/src/repo/.worktrees/spent", branch: "spent" },
+						{
+							path: "/src/repo/.worktrees/spent",
+							branch: "spent",
+							why: "its sessions ended",
+						},
 						{
 							path: "/src/repo/.worktrees/merged",
 							branch: "merged",
 							branchGone: true,
+							why: "its sessions ended",
 						},
 					],
 			branches: [
@@ -473,6 +478,30 @@ it("says how many kept idle trees it passed over unjudged", async () => {
 		idleStood?: number;
 	};
 	expect(line.idleStood, "the kept trees it passed over").toBe(828);
+});
+
+it("writes each take's reason into its line, as the sweep gave it", async () => {
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		taken: unknown[];
+	};
+	expect(line.taken).toEqual([
+		{
+			path: "/src/repo/.worktrees/spent",
+			branch: "spent",
+			why: "its sessions ended",
+		},
+		{
+			path: "/src/repo/.worktrees/merged",
+			branch: "merged",
+			branchGone: true,
+			why: "its sessions ended",
+		},
+	]);
 });
 
 it("names at most ten trees a lock kept, the first ten it met", async () => {
