@@ -193,7 +193,9 @@ input pipeline or screen. No unit or running host is installed yet.
   five minutes after it starts, whether it would start differently:
   the install's current version changes the code the host process
   loads itself (every module `scripts/pi-host.mjs` reaches through
-  runtime imports, with package.json and pnpm-lock.yaml), or systemd
+  runtime imports, with package.json and pnpm-lock.yaml; the walk is
+  `scripts/host-reach.ts`, which the merge gate asks too, so a change
+  the gate counts as the host's is one a host restarts for), or systemd
   has read a new unit file, as a switch naming a new pi writes, or
   its heap holds more than half of what V8 allows, so a stop still
   parks quickly rather than running into the limit. Code
