@@ -25,6 +25,7 @@ import { afterEach, beforeEach, expect } from "vitest";
 import { type HostKind, hostKey } from "../../../host/service/address.ts";
 import type { SessionIdentity } from "../../../host/service/protocol.ts";
 import { sessionRealm } from "../../../lib/internal/machine/realm.ts";
+import { readJourneyFile } from "../../../lib/internal/quest/documents/journey.ts";
 import { restoreFilePath } from "../../../lib/internal/quest/reopening/restore-file.ts";
 import { type HostProcess, startHost } from "./support/host-process.ts";
 import {
@@ -247,17 +248,17 @@ onLinux(
 					address: addresses[at]?.[0],
 					released: { from: hostKey(sealed.realm, kind) },
 				});
+			// The Journey as it is read: this machine's file of the day, under
+			// the quest's attachments, where an entry is written.
 			expect(
-				await readFile(
+				readJourneyFile(
 					join(
 						harnessUnder(sealed, "XDG_DATA_HOME"),
 						"quest-workflow",
 						"quests",
 						QUEST,
-						"JOURNEY.md",
 					),
-					"utf8",
-				),
+				).join("\n"),
 				"the quest's journal says what only the host held",
 			).toContain(
 				`was released from the ${hostKey(sealed.realm, "attended")} host back to plain pi`,

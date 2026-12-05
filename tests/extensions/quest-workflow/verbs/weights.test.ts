@@ -28,7 +28,7 @@ import {
 	clearRefTypes,
 	registerBuiltinRefTypes,
 } from "../../../../lib/refs/index.ts";
-import { createEnvGuard } from "../_helpers.ts";
+import { createEnvGuard, journeyOf } from "../_helpers.ts";
 
 let tmpRoot: string;
 let questsRoot: string;
@@ -92,9 +92,9 @@ describe("a quest put first in the queue", () => {
 
 		const readme = readFileSync(join(dirname(lab.path), "README.md"), "utf8");
 		expect(readme).toMatch(/^queue: first$/m);
-		expect(
-			readFileSync(join(dirname(lab.path), "JOURNEY.md"), "utf8"),
-		).toContain("Put first in the machine's queue");
+		expect(journeyOf(dirname(lab.path))).toContain(
+			"Put first in the machine's queue",
+		);
 		expect(first()).toEqual([lab.id]);
 		expect(s.questId).toBe(other.id);
 

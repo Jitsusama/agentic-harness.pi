@@ -4,7 +4,7 @@
  * Journey line a verb leaves behind.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -17,6 +17,7 @@ import {
 	unfocusDocument,
 	unloadQuest,
 } from "../../../lib/core/quest/lifecycle.ts";
+import { readJourneyFile } from "../../../lib/internal/quest/documents/journey.ts";
 import {
 	LONG_AGO,
 	loadIntoState,
@@ -180,9 +181,7 @@ describe("appendJourneyEntry", () => {
 			appendJourneyEntry(s, "Did a thing."),
 			"the entry was not appended",
 		).toBe(true);
-		expect(readFileSync(join(dir, "JOURNEY.md"), "utf8")).toContain(
-			"Did a thing.",
-		);
+		expect(readJourneyFile(dir).join("\n")).toContain("Did a thing.");
 		expect(questOnDisk(dir).updated).not.toBe(LONG_AGO);
 	});
 });
