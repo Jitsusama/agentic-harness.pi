@@ -1,0 +1,83 @@
+/**
+ * How much reading a caller allows the production cloud gate, where
+ * the words read are a stranger's, and the sum of its own that the
+ * readings made as bash has a dollar-quoted string are paid from.
+ */
+
+/**
+ * How much reading a caller allows, where the words read are a
+ * stranger's. A script within a script is read again a level deeper,
+ * so words chosen to nest cost far more than their length: each script
+ * read spends its length here, and each command that hands a script on
+ * its words. A reader given a budget stops with `ReadBudgetSpent`
+ * once it is spent; one given none reads on, as a session's guard does.
+ */
+export interface ReadBudget {
+	left: number;
+	/** What its readings as bash are paid from ({@link sumAsBash}). */
+	asBash?: AsBashBudget;
+}
+
+/** What readings as bash are paid from, and how many it cut short. */
+interface AsBashBudget extends ReadBudget {
+	cut: number;
+}
+
+/** A reader's budget ran out before its script was read whole. */
+export class ReadBudgetSpent extends Error {}
+
+/** What `reads` finds, or nothing where its budget ran out first. */
+export function withinBudget<Found>(reads: () => Found): Found | undefined {
+	try {
+		return reads();
+	} catch (error) {
+		if (error instanceof ReadBudgetSpent) return undefined;
+		throw error;
+	}
+}
+
+/** Takes `cost` from a budget, where there is one, and stops past it. */
+export function spend(budget: ReadBudget | undefined, cost: number): void {
+	if (budget === undefined) return;
+	budget.left -= cost;
+	if (budget.left < 0) throw new ReadBudgetSpent("more than may be read");
+}
+
+function paysAsBash(budget: ReadBudget): budget is AsBashBudget {
+	return "cut" in budget;
+}
+
+/**
+ * The sum every reading as bash under `budget` is paid from, so that
+ * none costs the readings made as ever their own and all of them cost
+ * no more than those may: as large as `budget` stands when first
+ * asked for, and itself for what is read from it.
+ */
+export function sumAsBash(
+	budget: ReadBudget | undefined,
+): ReadBudget | undefined {
+	if (budget === undefined || paysAsBash(budget)) return budget;
+	budget.asBash ??= { left: budget.left, cut: 0 };
+	return budget.asBash;
+}
+
+/**
+ * What `reads` finds, paid from the sum for readings as bash, or
+ * nothing where that ran out, which `cutShort` then counts: a caller
+ * that hears of it judges what was read as nobody's reading.
+ */
+export function readAsBash<Found>(
+	budget: ReadBudget | undefined,
+	reads: (sum: ReadBudget | undefined) => Found,
+): Found | undefined {
+	const sum = sumAsBash(budget);
+	const found = withinBudget(() => reads(sum));
+	if (found === undefined && sum !== undefined && paysAsBash(sum)) sum.cut += 1;
+	return found;
+}
+
+/** How many readings as bash under `budget` ran out and were left out. */
+export function cutShort(budget: ReadBudget | undefined): number {
+	const sum = sumAsBash(budget);
+	return sum !== undefined && paysAsBash(sum) ? sum.cut : 0;
+}

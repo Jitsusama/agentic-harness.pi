@@ -506,6 +506,21 @@ gets past. It also misses:
   A call written out in a default, as in
   `${RUN:-kubectl delete ns x}`, is a word of its command and
   no call, past a `${ }` inside the default too.
+  A `$'...'` and a `$"..."` are read as a `$` before a quote,
+  and a command holding one is read once more as bash has it:
+  a `$'...'` ended past an apostrophe a backslash stands before
+  and taken for its text, every backslash's form read as bash
+  reads it; a `$"..."` without its `$`; a `$$` whole; and a
+  backslash inside double quotes kept where bash keeps it. That
+  reading only adds to the others. Where a stranger's words
+  make it cost more than may be read, a door stops the call and
+  a script file is judged by its words too and listed as unread.
+  A script file only that reading runs is found by judging the
+  command and its files a second time, apart, so it takes no
+  place among the files read from one the first judging finds.
+  A production project written through a backslash's form, or
+  right after one, is not seen as named, and a cloud call that
+  holds a `$'...'` among its own words is listed both ways.
   An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not

@@ -38,6 +38,7 @@
  * library rather than a cloud program.
  */
 
+import { cutShort } from "./cloud-read-budget.ts";
 import { MOST_CALL_CHARS, programFindings } from "./cloud-script-programs.ts";
 import {
 	type Fills,
@@ -57,8 +58,8 @@ import {
 	SHELLS,
 	Spellings,
 	type Steps,
+	stepsApart,
 	stepsAsMain,
-	stepsOf,
 } from "./cloud-script-steps.ts";
 import { handed } from "./cloud-script-words.ts";
 import {
@@ -474,7 +475,15 @@ function paidEach<Read>(
  * the budget, every change the file makes as it stands is grave,
  * since the words left out may make it so. A shell script too
  * long to judge as it stands within the budget is judged as a
- * program's. Null as the gate's is.
+ * program's, and so too is one a reading as bash of which was cut
+ * short. Null as the gate's is.
+ *
+ * All of that is judged with the files found by the readings made
+ * as ever alone, so that no file a reading as bash finds takes a
+ * place, a sum or a turn from them. Where such a reading runs a
+ * file by steps none of those takes, all of it is judged once more
+ * from sums of its own with those readings' steps too, and what
+ * that finds is added.
  */
 export function judgeWithScripts(
 	command: string,
@@ -483,12 +492,67 @@ export function judgeWithScripts(
 	reading = MOST_READING,
 ): ScriptedFindings | null {
 	if (judgement.projects.length === 0) return null;
+	const asEver = judgedThrough(command, judgement, read, reading, false);
+	if (!asEver.more) return asEver.found;
+	const asBash = judgedThrough(command, judgement, read, reading, true);
+	return joined(asEver.found, asBash.found);
+}
+
+/** What either judgement found: the first's, and what the second adds. */
+function joined(
+	first: ScriptedFindings | null,
+	second: ScriptedFindings | null,
+): ScriptedFindings | null {
+	if (first === null || second === null) return first ?? second;
+	const both = (pick: (one: ScriptedFindings) => readonly string[]) => [
+		...new Set([...pick(first), ...pick(second)]),
+	];
+	return {
+		command: first.command,
+		projects: both((one) => one.projects),
+		pointed: both((one) => one.pointed),
+		writes: both((one) => one.writes),
+		grave: both((one) => one.grave),
+		scripts: both((one) => one.scripts),
+		unread: both((one) => one.unread),
+		graveIn: both((one) => one.graveIn),
+	};
+}
+
+/**
+ * {@link judgeWithScripts}'s judgement with the files one kind of
+ * reading finds: those made as ever, or with `asBash` those made as
+ * bash has a dollar-quoted string too, which stand first among the
+ * readings beside main's, main's so made before the rest, as main
+ * follows what that runs before all else its own reading doesn't
+ * run ({@link stepsApart}). `more` says whether a reading
+ * as bash left out ran a file by steps none of the others takes.
+ */
+function judgedThrough(
+	command: string,
+	judgement: CloudJudgement,
+	read: ReadScript,
+	reading: number,
+	asBash: boolean,
+): { found: ScriptedFindings | null; more: boolean } {
 	const budget = { left: reading };
+	let more = false;
+	const stepsFor = (text: string, sum?: ReadBudget): Steps => {
+		const apart = stepsApart(text, sum);
+		if (asBash) return [...apart.asBash, ...apart.asEver];
+		// One that runs a file, by steps no reading as ever takes.
+		const taken = new Set(apart.asEver.map((one) => JSON.stringify(one)));
+		more ||= apart.asBash.some(
+			(one) =>
+				one.some((step) => "run" in step) && !taken.has(JSON.stringify(one)),
+		);
+		return apart.asEver;
+	};
 	// A text is read once for its steps, and filled once for the same
 	// words: what is read is paid for, and what is kept is not again.
 	const read1 = new Map<string, Steps>();
 	const steps = (text: string): Steps => {
-		const known = read1.get(text) ?? stepsOf(text, budget);
+		const known = read1.get(text) ?? stepsFor(text, budget);
 		read1.set(text, known);
 		return known;
 	};
@@ -517,14 +581,20 @@ export function judgeWithScripts(
 			if (run !== one) spend(placing, wordsLength(run.args));
 			return run;
 		});
-	const judge = (text: string, beside: readonly string[]) =>
-		withinBudget(() =>
+	// Texts a reading as bash of which was cut short while judged.
+	const cutIn = new Set<string>();
+	const judge = (text: string, beside: readonly string[]) => {
+		const cut = cutShort(budget);
+		const judged = withinBudget(() =>
 			judgeProductionCloud(text, { ...judgement, budget }, beside),
 		);
+		if (cutShort(budget) > cut) cutIn.add(text);
+		return judged;
+	};
 	// Each file once as it stands, read and judged before any is read
 	// with its words: what those readings spend takes nothing from it.
 	// The command's own steps are read as the command is, unpaid.
-	const typed = stepsOf(command);
+	const typed = stepsFor(command);
 	// Main's reading of each text is paid for from a sum of its own,
 	// as much as main had: what the readings main didn't make spend,
 	// or are too spent to find, takes no file from what main found.
@@ -644,6 +714,12 @@ export function judgeWithScripts(
 		// As it stands too, as main found it, whatever its words make it.
 		else found(run, stands);
 	}
+	// Cut short, nobody read it whole: it is judged by its words too.
+	for (const { run, text } of [...scripts.shell, ...scripts.stands.values()])
+		if (cutIn.has(text)) {
+			programs.set(run.path, { run, text });
+			leftUnread(scripts.unread, run.path);
+		}
 	// What a program's file was found to do at first stands; one
 	// nothing was found in is judged beside every project named since.
 	for (const { run, text } of programs.values()) {
@@ -651,11 +727,11 @@ export function judgeWithScripts(
 		const now = () => programFindings(run, text, named, judgement, budget);
 		found(run, ...(known.length > 0 ? known : now()));
 	}
-	if (all.size === 0) return null;
+	if (all.size === 0) return { found: null, more };
 	const each = (pick: (one: ProductionFindings) => readonly string[]) => [
 		...new Set([...all].flatMap(pick)),
 	];
-	return {
+	const whole = {
 		command,
 		projects: each((one) => one.projects),
 		pointed: each((one) => one.pointed),
@@ -665,4 +741,5 @@ export function judgeWithScripts(
 		unread: scripts.unread,
 		graveIn: [...graveIn],
 	};
+	return { found: whole, more };
 }
