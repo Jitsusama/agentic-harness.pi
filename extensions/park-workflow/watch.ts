@@ -70,6 +70,7 @@ import {
 	type HeldWindow,
 	heldWindowsOf,
 } from "../../lib/internal/session/park-window.ts";
+import { exitWith } from "../../lib/internal/session/parked-exit.ts";
 import { askQuit } from "../../lib/internal/session/quit-asker.ts";
 import {
 	logWritten,
@@ -87,13 +88,7 @@ import { writeWhole } from "../../lib/internal/write-whole.ts";
 import { findJobHost, type JobHost } from "../../lib/jobs/host.ts";
 import { awakeNote } from "./awake.ts";
 import { answerParkNow } from "./park-now.ts";
-import {
-	exitWith,
-	niriFocused,
-	restartNamed,
-	restartWith,
-	shownIn,
-} from "./restart.ts";
+import { niriFocused, restartNamed, restartWith, shownIn } from "./restart.ts";
 import { spokeAtIn, wroteLately } from "./spoke.ts";
 import {
 	type FailedPark,
@@ -947,6 +942,9 @@ export function watch(
 	});
 	const unasked = bus.on(RESTART_ASK, (data) => {
 		if (!isRestartAsk(data) || data.session !== session) return;
+		// Arranged already: a room's seat asked its node to start it again
+		// and says so for the mesh to hear (reload-workflow's room.ts).
+		if (data.restarting === true) return;
 		const why = restartInto(data.sessionFile, data.asked === true);
 		if (why === undefined) data.restarting = true;
 		else data.why = why;
