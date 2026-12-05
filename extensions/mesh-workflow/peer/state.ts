@@ -69,6 +69,7 @@ import {
 	heldAwayIn,
 	offeringAgain,
 } from "../../../lib/mesh/worker-given-up.ts";
+import { leasesToSay, saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
 import {
 	createWorkerLink,
 	keptIn,
@@ -127,12 +128,16 @@ export function createState(
 	// What this session sends where a node carries its mesh: the node's
 	// write is the only one of a message a worker sends.
 	const sends = createWorkerSends(local);
+	// What this session holds, for the link to say to its node: read from
+	// the board, which is made below once the link is.
+	const holds: { now?: () => readonly unknown[] | undefined } = {};
 	const workerLink = workerLinkFor(
 		pi,
 		env,
 		messages,
 		local,
 		sends,
+		() => holds.now?.(),
 		(address) => {
 			if (!m.peer?.heldElsewhere(address)) return false;
 			// An offer again the node refused, said when it was first given up.
@@ -157,7 +162,14 @@ export function createState(
 	const presences = workerLink ? presentedPresences(kept, workerLink) : kept;
 	const glances = createGlances();
 	const damper = createDamper();
-	const board = createBoard(join(paths.mesh, "leases"), { failed });
+	// Where a node carries the mesh it keeps the session's lease file
+	// too, told the leases as they change (lib/mesh/worker-leases.ts).
+	const written = createBoard(join(paths.mesh, "leases"), { failed });
+	const session = () => m.peer?.session;
+	holds.now = () => leasesToSay(written, session());
+	const board = workerLink
+		? saidAsHeld(written, session, workerLink.leasesChanged)
+		: written;
 	const crossings: Crossings = {
 		others: () =>
 			everyRealmsDir("state", "mesh-workflow")
@@ -632,6 +644,7 @@ function workerLinkFor(
 	messages: string,
 	local: Transport,
 	sends: WorkerSends,
+	leases: () => readonly unknown[] | undefined,
 	// Gives the address up, true where the refusal was already told.
 	heldAway: (address: string) => boolean,
 ): WorkerLink | undefined {
@@ -642,6 +655,7 @@ function workerLinkFor(
 		socket,
 		keep,
 		went: sends.went,
+		leases,
 		lastRead: (address) => local.lastRead([address]),
 		refused: (refusal) => {
 			// Told once a give-up, not again at each offer the node refuses

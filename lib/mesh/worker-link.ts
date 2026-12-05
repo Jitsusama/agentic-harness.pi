@@ -40,6 +40,7 @@ import {
 	stampedAt,
 	writeAtomically,
 } from "./transport.ts";
+import { createLeaseSayer, type LeaseSayerOptions } from "./worker-leases.ts";
 import { eventFrom, isBareId, replyFrom, saidAlready } from "./worker-said.ts";
 import { uncountedIn, uncountedText } from "./worker-uncounted.ts";
 
@@ -99,6 +100,7 @@ export interface Refused {
 		| "presence"
 		| "send"
 		| "watch"
+		| "leases"
 		| "unsent"
 		| "unkept"
 		| "unsettled";
@@ -137,6 +139,10 @@ export interface WorkerLinkOptions {
 	 * the node couldn't be reached, so that word isn't left standing.
 	 */
 	readonly reachedAgain?: () => void;
+	/** What the session holds now, said to the node (worker-leases.ts). */
+	readonly leases?: LeaseSayerOptions["leases"];
+	/** How far apart its leases are said; tests shorten it. */
+	readonly leasesSpacedMs?: number;
 	/** How long a dropped connection first waits; tests shorten it. */
 	readonly retryMs?: number;
 	/** The longest line either connection reads; tests shorten it. */
@@ -149,6 +155,8 @@ export interface WorkerLink {
 	present(presence: Presence): void;
 	/** Carry a message this session sent, once it is stamped and kept. */
 	relay(message: Message): void;
+	/** Say the session's leases to the node, where they have changed. */
+	leasesChanged(): void;
 	/**
 	 * What the session was last told of groups the node doesn't count,
 	 * as its log says, so a reload tells it nothing it has been told:
@@ -165,6 +173,7 @@ export interface WorkerLink {
 /** A reply the presence connection waits on, in the order asked. */
 type Awaited =
 	| { readonly kind: "presence"; readonly groups: readonly string[] }
+	| { readonly kind: "leases" }
 	| { readonly kind: "send"; readonly message: Message };
 
 /** Opens a session's link to its node's worker socket. */
@@ -246,6 +255,20 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	const write = (socket: Socket, request: unknown) =>
 		socket.write(`${JSON.stringify(request)}\n`);
 
+	const leases = createLeaseSayer({
+		leases: () => options.leases?.(),
+		ask(said) {
+			if (held === undefined || held.connecting) return false;
+			awaited.push({ kind: "leases" });
+			write(held, { Leases: { leases: said } });
+			return true;
+		},
+		refused: (why) => refuse({ what: "leases", why }),
+		...(options.leasesSpacedMs === undefined
+			? {}
+			: { spacedMs: options.leasesSpacedMs }),
+	});
+
 	const sendOn = (socket: Socket, message: Message) => {
 		awaited.push({ kind: "send", message });
 		write(socket, { Send: { message } });
@@ -269,6 +292,10 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 		const asked = awaited.shift();
 		const reply = replyFrom(line);
 		if (asked === undefined) return;
+		if (asked.kind === "leases") {
+			if (reply.ok) taken("leases");
+			return leases.answered(reply);
+		}
 		if (asked.kind === "presence") {
 			if (reply.ok) {
 				retries.hold = firstRetry;
@@ -287,6 +314,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 				if (!holding) {
 					holding = true;
 					openWatch();
+					leases.opened();
 				}
 			} else {
 				refused = true;
@@ -367,6 +395,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			if (held !== socket) return;
 			held = undefined;
 			holding = false;
+			leases.dropped();
 			watching?.destroy();
 			const unanswered = awaited
 				.splice(0)
@@ -497,6 +526,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 		uncountedTold(words) {
 			toldUncounted = words;
 		},
+		leasesChanged: leases.changed,
 		relay(message) {
 			if (closed) {
 				refuse({
@@ -527,6 +557,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 		close() {
 			if (closed) return;
 			closed = true;
+			leases.close();
 			clearTimeout(again);
 			clearTimeout(watchAgain);
 			watching?.destroy();
@@ -598,6 +629,8 @@ export function refusalText(refusal: Refused): string {
 			return `The node refused this session's presence, so peers elsewhere can't find it: ${refusal.why}`;
 		case "watch":
 			return `The node refused this session's watch, so messages from elsewhere don't reach it: ${refusal.why}`;
+		case "leases":
+			return `The node refused to keep this session's leases, so only this session's own file says what it holds: ${refusal.why}`;
 		default:
 			return `The node refused something: ${refusal.why}`;
 	}

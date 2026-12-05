@@ -1145,6 +1145,14 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   current leases, so each peer writes only its own. It is
   rewritten when a lease is taken, given up, or renewed by a
   minute or more, and taken away when the peer holds none.
+  On a machine whose node names a worker socket, a session also
+  says the whole list to its node on the connection that holds
+  its presence (`lib/mesh/worker-leases.ts`): once the presence is
+  taken, an empty list too, and again as it changes, no closer
+  together than the node keeps them. A node from before the ask
+  is asked no more until the next connection, and any other
+  refusal is told once. The session still writes its own file
+  there, the same list, until the store is no longer its to write.
 - `runs/`: one file per fleet or review round, written by the
   session that started it (through subagent-workflow and
   review-integration, not this extension), so the launcher
