@@ -1,0 +1,53 @@
+/**
+ * Why the sweep took a tree by its first rule, said of every take.
+ *
+ * A take from a live session, a lost clone's and a stopped removal
+ * each said why, and one whose every session had ended said nothing:
+ * its line named a path. On 5 December three named worktrees taken so
+ * read as a loss until the source was read. So every take carries its
+ * reason from where it is made, each saying only what that rule read,
+ * and none is filled in where the log is written: a reason given there
+ * would vouch for whatever rule forgot its own.
+ */
+
+/** What the first rule read of a tree before anything else. */
+const ENDED = "every session its record named had ended";
+
+/** What git said of a tree before it went. Files git ignores go with it. */
+const CLEAN = "it held no uncommitted change or new file";
+
+/**
+ * A git worktree on a branch. The branch stays in its checkout to recut
+ * it at, unless origin's trunk holds all of it, when the branch goes
+ * too and the entry says so; its other fields say what else holds it.
+ */
+export const ENDED_ON_BRANCH = `${ENDED}; ${CLEAN}, and its commits stay on its branch, or on origin's trunk where the branch went too`;
+
+/** A git worktree on no branch, as a snapshot is cut, at a commit a ref holds. */
+export const ENDED_AT_HELD_COMMIT = `${ENDED}; ${CLEAN}, and trunk, a branch or a tag holds the commit it stood at`;
+
+/**
+ * A snapshot still at the commit it was cut at, which no branch or tag
+ * holds: most are a pull request's head from before a rebase. The
+ * entry names the commit, which only a reflog may still hold.
+ */
+export const ENDED_AT_PIN = `${ENDED}; ${CLEAN} and stood at the commit it was cut at, which no branch or tag holds, so only a reflog may`;
+
+/**
+ * Another provider's tree, which the sweep read only as still for a
+ * day: what it holds is judged by the provider that cut it, named so
+ * a wrong take says whose judgement it was.
+ */
+export function endedByProvider(provider: string): string {
+	return `${ENDED}; it stood still for a day, and ${provider}, which cut it, found nothing in it that would be lost`;
+}
+
+/**
+ * Another provider's tree whose removal an earlier run began and
+ * didn't finish. Nothing was judged this run, and its sessions need
+ * not have ended: the removal that stopped may have been a take from a
+ * session still open.
+ */
+export function stoppedRemoval(provider: string): string {
+	return `a removal of it through ${provider} had stopped part way and no session took it up since, so it was finished without being judged again`;
+}

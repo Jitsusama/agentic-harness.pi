@@ -146,6 +146,11 @@ export interface Reclaimable {
 	landed?: number;
 	/** The commit it sat at when it was found merged there. */
 	commit?: string;
+	/**
+	 * The commit a snapshot still sits at, the one it was cut at, where
+	 * no branch or tag holds it: what goes with the tree, knowingly.
+	 */
+	atPin?: string;
 }
 
 /** A tree being left alone, and the reason. */
@@ -274,8 +279,13 @@ export function orphanedTrees(ask: OrphanAsk): OrphanPlan {
 				keep(
 					"its quest claims it, and its history holds a commit no remote holds",
 				);
-			} else if (tree.commitKept || ask.stillPinned?.(tree.path, tree.commit)) {
+			} else if (tree.commitKept) {
 				reclaimable.push({ path: tree.path });
+			} else if (
+				tree.commit !== undefined &&
+				ask.stillPinned?.(tree.path, tree.commit)
+			) {
+				reclaimable.push({ path: tree.path, atPin: tree.commit });
 			} else {
 				keep(
 					"nothing holds it, but no branch or tag holds the commit it sits at, so the tree may be all that keeps that commit",

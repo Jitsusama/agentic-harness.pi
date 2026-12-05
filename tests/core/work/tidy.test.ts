@@ -251,7 +251,7 @@ describe("trees left behind", () => {
 			stillPinned: (path, commit) => path === tree.path && commit === "c0ffee",
 		});
 
-		expect(plan.reclaimable).toEqual([{ path: tree.path }]);
+		expect(plan.reclaimable).toEqual([{ path: tree.path, atPin: "c0ffee" }]);
 	});
 
 	it("keeps a snapshot at its pin that is held, claimed, dirty or unread", () => {

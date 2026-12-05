@@ -126,6 +126,13 @@ import {
 	removeAside,
 	whyGitKeeps,
 } from "./sweep-take.ts";
+import {
+	ENDED_AT_HELD_COMMIT,
+	ENDED_AT_PIN,
+	ENDED_ON_BRANCH,
+	endedByProvider,
+	stoppedRemoval,
+} from "./sweep-why.ts";
 import { orphanedTrees } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
 
@@ -366,15 +373,16 @@ export interface SweptTree {
 	landed?: number;
 	/** The sessions its record named, so one reopened can recut it. */
 	sessions?: string[];
-	/** The commit a snapshot taken from a live session was pinned at. */
+	/**
+	 * The commit a snapshot was pinned at, where it was taken from a live
+	 * session or stood at a commit no branch or tag holds.
+	 */
 	commit?: string;
 	/**
-	 * Why it was taken, where that isn't the sweep's first rule: a tree a
-	 * live session held, a lost clone's, or a removal that had stopped. One
-	 * with none went because every session its record named had ended,
-	 * which the sweep's log says of each (work-integration's sweep.ts).
+	 * Why it was taken, said where the take is made and of every one, so
+	 * a line of the log never names a path alone (sweep-why.ts).
 	 */
-	why?: string;
+	why: string;
 }
 
 /** A tree the sweep left, and why. */
@@ -1221,7 +1229,15 @@ async function releaseThroughProvider(
 			return;
 		}
 		if (reopened === "unworked") {
-			await removeMarked(deps, facts, lock, tree, provider, outcome);
+			await removeMarked(
+				deps,
+				facts,
+				lock,
+				tree,
+				provider,
+				outcome,
+				stoppedRemoval(tree.providerId),
+			);
 			return;
 		}
 		const { going: _, ...unmarked } = tree;
@@ -1270,6 +1286,7 @@ async function releaseThroughProvider(
 		tree,
 		provider,
 		outcome,
+		endedByProvider(tree.providerId),
 		tree.identity.shareable ? since : undefined,
 	);
 }
@@ -1278,6 +1295,7 @@ async function releaseThroughProvider(
  * Mark `tree` as going under this run's `lock` and remove it through its
  * provider, unless a session took it up again, or, given `unaskedSince`,
  * asked for it after that, ending the mark however the removal went.
+ * One that went is said to have gone for `why`.
  */
 async function removeMarked(
 	deps: SweepDeps,
@@ -1286,6 +1304,7 @@ async function removeMarked(
 	tree: HeldTree,
 	provider: TreeProvider,
 	outcome: SweepOutcome,
+	why: string,
 	unaskedSince?: number,
 ): Promise<void> {
 	let before: HeldTree | undefined;
@@ -1310,7 +1329,10 @@ async function removeMarked(
 		});
 		return;
 	}
-	await releaseMarked(deps, lock, tree, provider, outcome, { path: tree.path });
+	await releaseMarked(deps, lock, tree, provider, outcome, {
+		path: tree.path,
+		why,
+	});
 }
 
 /**
@@ -1735,6 +1757,13 @@ async function sweepRepository(
 				...(offer.unpushed ? { unpushed: true } : {}),
 				...(offer.landed === undefined ? {} : { landed: offer.landed }),
 				...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
+				...(offer.atPin === undefined ? {} : { commit: offer.atPin }),
+				why:
+					offer.branch !== undefined
+						? ENDED_ON_BRANCH
+						: offer.atPin === undefined
+							? ENDED_AT_HELD_COMMIT
+							: ENDED_AT_PIN,
 			},
 			outcome,
 			// A claimed tree is one a session comes back to, as a landed one

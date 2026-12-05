@@ -8,6 +8,10 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
+import {
+	ENDED_AT_HELD_COMMIT,
+	ENDED_ON_BRANCH,
+} from "../../../../lib/core/work/sweep-why.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
@@ -35,7 +39,7 @@ describe("trees a live quest claims until spent", () => {
 
 		// Its branch is at origin's trunk, so it goes with the tree.
 		expect(outcome.taken, "what the sweep took").toEqual([
-			{ path: spent, branch: "spent", branchGone: true },
+			{ path: spent, branch: "spent", branchGone: true, why: ENDED_ON_BRANCH },
 		]);
 		expect(existsSync(spent), `${spent}, spent, is taken`).toBe(false);
 		expect(existsSync(kept), `${kept}, held for good, is kept`).toBe(true);
@@ -178,7 +182,9 @@ describe("trees a live quest claims until spent", () => {
 
 		const outcome = await sweep(untilSpent(local, pushed));
 
-		expect(outcome.taken, "what the sweep took").toEqual([{ path: pushed }]);
+		expect(outcome.taken, "what the sweep took").toEqual([
+			{ path: pushed, why: ENDED_AT_HELD_COMMIT },
+		]);
 		const why = outcome.kept.find((one) => one.path === local)?.why;
 		expect(why, "why the snapshot was kept").toMatch(
 			/no remote holds the commit it sits at/,
