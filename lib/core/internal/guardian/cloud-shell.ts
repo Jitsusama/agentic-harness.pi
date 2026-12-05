@@ -9,9 +9,11 @@
  * `bash -c`, `eval`, `trap` or a shell's heredoc, a quoted command handed to a
  * runner such as `watch` or to `gcloud compute ssh --command`, and every
  * quoted word, heredoc and here-string on a line that pipes into a shell,
- * as `cat <<EOF | bash` does. A quoted word or a heredoc fed to anything
- * else is data: a commit message or a file that mentions `gcloud` runs
- * nothing.
+ * as `cat <<EOF | bash` does. So does what the shell that writes a
+ * heredoc runs in its body, whatever the heredoc is fed to: each `$( )`,
+ * backtick pair and default under an unquoted name. Past those, a quoted
+ * word or a heredoc fed to anything else is data: a commit message or a
+ * file that mentions `gcloud` runs nothing.
  *
  * It is a reader for one judgement, not a shell: where it can't tell,
  * it finds more commands rather than fewer, since a command it finds and
@@ -587,13 +589,13 @@ class Reader {
 		const body = this.bodyLines(heredoc).join("\n");
 		const script = piped || feedsAShell(heredoc.owner);
 		const from = this.commands.length;
-		// As written, for what the shell that feeds it runs itself, and
-		// as the fed shell gets it, a backslash taken off what it keeps.
+		// As a script, both as written and as the fed shell gets it, a
+		// backslash taken off what it keeps.
 		if (script) this.inner(body);
 		if (heredoc.asWritten) return;
 		const fed = body.replace(/\\([\\$`])/g, "$1");
 		if (script && fed !== body) this.inner(fed);
-		this.written(body, from);
+		this.written(heredoc, body, from);
 	}
 
 	/**
@@ -631,21 +633,29 @@ class Reader {
 	}
 
 	/**
-	 * What the shell that writes an unquoted heredoc's `body` runs
+	 * What the shell that writes an unquoted `heredoc`'s `body` runs
 	 * itself: each `$(...)` and backtick pair no backslash keeps, and
 	 * what a `${...}` default runs, inside the body's quotes and after
 	 * a `#` in it too, since neither is a quote or a comment to that
 	 * shell (measured on bash 5: `bash <<EOF` with `echo '$(id)'` or
-	 * `# $(id)` runs id). A command the body's own reading found since
-	 * `from` is the same call, and is counted once.
+	 * `# $(id)` runs id). It runs them before the command the heredoc
+	 * feeds, so that is where they are put: a variable the body sets
+	 * isn't theirs. A command worded as one the body's reading as a
+	 * script found since `from` is taken for the same call and counted
+	 * once, which counts two runs worded alike as one.
 	 */
-	private written(body: string, from: number): void {
+	private written(heredoc: Heredoc, body: string, from: number): void {
 		const found = new Set(this.commands.slice(from).map(said));
 		const start = this.commands.length;
 		this.substitutions(body);
 		const ran = this.commands.splice(start);
+		let owner = this.lineStart;
+		while (owner < from && this.commands[owner]?.words !== heredoc.owner)
+			owner += 1;
+		const after = this.commands.splice(owner);
 		// One at a time, as `inner` adds them.
 		for (const one of ran) if (!found.has(said(one))) this.commands.push(one);
+		for (const one of after) this.commands.push(one);
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
@@ -674,9 +684,13 @@ class Reader {
 /** A line a lone backslash ends, which bash joins to the next. */
 const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;
 
-/** A command as its words, each marked where it is quoted, to tell one from another. */
+/**
+ * A command as what is judged of it: whether a pipe feeds it, and its
+ * words, each marked where it is quoted.
+ */
 function said(command: ShellCommand): string {
-	return JSON.stringify(command.words.map((w) => [w.text, w.quoted]));
+	const words = command.words.map((w) => [w.text, w.quoted]);
+	return JSON.stringify([command.piped, words]);
 }
 
 /** Whether a heredoc's command is a shell, which runs its body. */

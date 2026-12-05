@@ -143,6 +143,25 @@ describe("what the shell that writes a heredoc runs itself", () => {
 		},
 	);
 
+	it("is put before the command the heredoc feeds, as it runs before it", () => {
+		const script = `echo a; cat <<EOF; echo b\n$(${DELETE})\nEOF`;
+
+		expect(commands(script)).toEqual(["echo a", DELETE, "cat", "echo b"]);
+	});
+
+	it("is counted beside the same words a pipe feeds, or that ran before", () => {
+		const post = "http https://api.example/acme-prod/x";
+		const piped = `bash <<EOF\n${post}\n# $(echo '{}' | ${post})\nEOF`;
+		const before = `${DELETE}\ncat <<EOF\n$(${DELETE})\nEOF`;
+
+		const posts = shellCommands(piped).filter(
+			(one) => one.words[0]?.text === "http",
+		);
+
+		expect(posts.map((one) => one.piped)).toEqual([true, false]);
+		expect(commands(before)).toEqual([DELETE, DELETE, "cat"]);
+	});
+
 	it("is paid for from the budget the rest spends", () => {
 		const script = "cat <<EOF\n$(date -u)\nEOF";
 		const unread = "cat <<'EOF'\n$(date -u)\nEOF";
