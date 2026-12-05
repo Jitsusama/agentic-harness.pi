@@ -19,6 +19,22 @@ describe("what a sense may say", () => {
 		expect(senseRefusal("changes/git.example/jsama/tern")).toBeUndefined();
 	});
 
+	// Slack's ids are upper case and a thread goes by its parent's ts,
+	// digits around a dot: the grammar made for changes must take both.
+	it("takes Slack's units: a channel, a thread by its parent's ts, and one person's mentions", () => {
+		expect(
+			senseRefusal("slack/acme/channels/C0123ABCD on=latest"),
+		).toBeUndefined();
+		expect(
+			senseRefusal(
+				"slack/acme/channels/C0123ABCD/1796497200.000200 on=latest,replies",
+			),
+		).toBeUndefined();
+		expect(
+			senseRefusal("slack/acme/mentions/U0123ABCD on=latest,where"),
+		).toBeUndefined();
+	});
+
 	it("refuses a unit with no part, a source that isn't lowercase letters, and a part of dots", () => {
 		expect(senseRefusal("changes")).toMatch(/1 to 8 parts/);
 		expect(senseRefusal("Changes/a/b")).toMatch(/source/);

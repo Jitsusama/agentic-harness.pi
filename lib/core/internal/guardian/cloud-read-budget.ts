@@ -129,9 +129,10 @@ export function paidEach<Read>(
 			// read it: stopped past its own reading alone, its reading as
 			// bash left out and counted.
 			if (one && sum.left < held.cost) return reads(text);
-			// A reading as bash is left out past its sum, never stopped.
-			if (!one) bash.left -= held.asBash;
 			spend(sum, held.cost);
+			// A reading as bash is left out past its sum, never stopped, and
+			// is made only past its own, as main made it.
+			if (!one) bash.left -= held.asBash;
 			return held.read;
 		}
 		const before = sum.left;
