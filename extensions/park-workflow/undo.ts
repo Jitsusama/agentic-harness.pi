@@ -12,7 +12,7 @@ import {
 	type ParkUndone,
 	unsayParked,
 } from "../../lib/internal/session/park.ts";
-import { takeBackExit } from "./restart.ts";
+import { takeBackExit } from "../../lib/internal/session/parked-exit.ts";
 
 /** What a park had said by the time it failed, to be taken back. */
 export interface HalfPark {
