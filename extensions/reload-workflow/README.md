@@ -93,6 +93,62 @@ loads the install and the install is `main`.
     couldn't read, as when thirty sessions start at once, is read
     again rather than taken for a tree: on 30 October three idle
     sessions stayed six hours on the code the restore loaded.
+- **A room's seat follows the harness its node lays.** On a room, a
+  worker machine, pi's settings name no package: the launcher reads
+  the node's harness link once, as a session starts, and hands pi that
+  folder. So nothing above ever moved a sitting seat, and on
+  5 December one seat of 94 ran the harness its node had laid; the
+  rest ran the one they had started on. A seat now reads that link
+  every 30 seconds and at every settle (`room.ts`). When it leads to
+  another harness, one its launcher would start a session on, the seat
+  asks its node on the worker socket to start its hold again on
+  `pi --session <its id>` with its model flags, each named once
+  (mycelium's `AgainOwn`), and quits with the code that says it
+  parked, so its hold starts that command at once, on the laid
+  harness.
+  - It asks only where its launcher set `PI_ROOM_KEEPS_SESSIONS=1`,
+    which says the room keeps a seat's conversation across a start. A
+    room that doesn't would start it on an empty conversation, so
+    there the seat keeps the code it runs and says why once, in a
+    `reload-waiting` entry.
+  - It goes at a moment that loses nothing: with no run under way, no
+    message waiting, no background job out, no prompt open, nothing
+    typed, no reload waiting and no carry or move of its work under
+    way. An idle seat waits its place in the ten-minute spread; one
+    whose run just ended goes at once. A run that began while the node
+    was asked keeps the seat, which asks again as that run ends.
+  - What it named and didn't leave by, it asks its node to take back
+    (`UnnameOwn`), so its hold starts nothing the seat no longer
+    means: after a run that began while the node was asked, and after
+    a quit that didn't hold. It asks that first of all, before it
+    names anything, so a node that can't take a naming back is never
+    given one. A take-back that fails is asked again before the next
+    naming.
+  - Its exit is armed as parked before the node is asked to name the
+    command, not once the node says yes, and is taken back where the
+    node refuses, the ask fails or a run began meanwhile. pi catches a
+    TERM or a HUP and exits 0 by its own hand, and under a naming an
+    exit of 0 would end the hold and its window, where the parked
+    code starts the command named. Taking it back leaves standing an
+    exit a park armed before or since (`parked-exit.ts`).
+  - A node from before either ask is asked no more by that pi. Any
+    other refusal is said once, in the node's words, and asked again
+    ten minutes later.
+  - A `reload-restarting` entry names the harness it went for. A
+    seat that finds itself started for the harness still laid, and
+    not running it, stays as it is rather than start again each look.
+    A seat whose quit didn't hold says so in a second entry, takes
+    its parked exit, its bus ask and its node's naming back, and
+    follows again ten minutes later.
+  - It says the start on the bus (`session:restart-ask:v1`, already
+    `restarting`) so the mesh keeps its talks for the start to carry
+    on with, as for a restart in place. Its presence still says it
+    ended until the start says it again. The park watch leaves such
+    an ask alone.
+  - Only the seat itself, running a harness its node laid: not a
+    hosted conversation, a subagent, a pi with no screen, a pi started
+    from another pi's command, or one run from a tree, and
+    `PI_FOLLOW_INSTALL=off` turns it off too.
 - **MCP servers kept across a reload.** pi drops what an extension
   registered as it loaded, so on 30 October every reloaded session
   lost the tool gateway. The servers pi lists as a reload begins are
