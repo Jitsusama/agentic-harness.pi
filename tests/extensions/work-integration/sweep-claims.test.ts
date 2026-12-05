@@ -462,24 +462,23 @@ it("tells a runner what each sweep did in one line of counts", async () => {
 	]);
 });
 
-it("leaves out of the line what there was none of", async () => {
-	idle.takesNone = true;
-
-	expect(await toldOf()).toEqual(["ran in 0 s: took 0 trees, kept 0"]);
-});
-
-it("says how long the sweep took, in whole seconds", async () => {
-	const told: string[] = [];
+it("says how long the sweep took, and still tells holders where its runner takes no line", async () => {
+	const forgotten: string[][] = [];
 	await sweepAndLog({
 		claimed: () => {
-			vi.advanceTimersByTime(90_400);
+			vi.advanceTimersByTime(90_600);
 			return { held: [], untilSpent: [] };
 		},
-		swept() {},
-		told: (why) => told.push(why),
+		swept: (taken) => void forgotten.push([...taken]),
+		told(why) {
+			throw new Error(`no journal for: ${why}`);
+		},
 	});
 
-	expect(told).toEqual(["ran in 90 s: took 2 trees, kept 0"]);
+	expect(forgotten).toHaveLength(1);
+	expect(JSON.parse(readFileSync(sweepLog(), "utf8").trim())).toMatchObject({
+		ms: 90_600,
+	});
 });
 
 it("tells a runner of a sweep that found another running, and nothing of one that rested", async () => {

@@ -434,7 +434,10 @@ as the sign of a sweep that holds the lock and never ends. The
 outside runner says each such sweep in its unit's journal too, in
 one line of counts, as `pi-sweep: sweep ran in 4812 s: took 85
 trees, kept 429 (211 because ...), left 120 idle unjudged`: on 5
-December its journal held nothing of runs 80 minutes long.
+December its journal held nothing of runs 80 minutes long. The line
+says how long it waited its turn, where it did, and that its moment
+stopped it with what that left, so a run cut short doesn't read as
+one that finished.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that

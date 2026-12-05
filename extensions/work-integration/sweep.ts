@@ -41,6 +41,7 @@ import {
 	type SweepOutcome,
 	sweepEndedTrees,
 } from "../../lib/core/work/sweep.ts";
+import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
@@ -56,7 +57,6 @@ import { rosterFolders } from "../../lib/internal/session/host-holds.ts";
 import { cutTreeDir, treeRecordDir } from "../../lib/internal/work-records.ts";
 import { census } from "../../lib/mesh/liveness.ts";
 import { createPresences, type Presence } from "../../lib/mesh/presence.ts";
-import { count } from "../../lib/ui/count.ts";
 import { listedOpenFiles } from "./open-files.ts";
 import { rememberStatuses } from "./status-memory.ts";
 
@@ -313,7 +313,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	let taken: string[] = [];
 	let branchesGone: string[] = [];
 	let end: SweepEnd = "failed";
-	let did: string | undefined;
+	let swept: SweepOutcome | undefined;
 	try {
 		// A quest holds trees the broker knows nothing of, and says so
 		// when asked, as it does for reclaim. A live quest's trees are held
@@ -378,7 +378,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		// the only sign of a sweep that holds the lock and never ends.
 		if (outcome.rested !== undefined) return "rested";
 		line = said(outcome);
-		did = inOneLine(outcome);
+		swept = outcome;
 		taken = outcome.taken.map((tree) => tree.path);
 		branchesGone = [
 			...outcome.taken.flatMap((tree) =>
@@ -411,8 +411,22 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	const waited = typeof line.waitedMs === "number" ? line.waitedMs : 0;
 	const ms = Math.max(0, Date.now() - started - waited);
 	logSweep({ ms, ...line }, started + waited);
-	if (did !== undefined) {
-		asks.told?.(`${end} in ${Math.round(ms / 1000)} s: ${did}`);
+	if (swept !== undefined) {
+		const [keptMostFor] = Object.entries(
+			commonest(swept.kept.map((one) => one.why)),
+		);
+		try {
+			asks.told?.(
+				sweepLine(swept, {
+					end,
+					ms,
+					...(keptMostFor === undefined ? {} : { keptMostFor }),
+				}),
+			);
+		} catch {
+			// A journal that takes no line: the log holds it, and the holders
+			// are still told what was taken.
+		}
 	}
 	// A branch deleted with no tree taken is said too: a holder still
 	// keeping its alias from an earlier take lets it go.
@@ -786,27 +800,6 @@ async function readProcesses(
 function bootedAt(): { bootedAt?: number } {
 	const at = machineBooted();
 	return at === undefined ? {} : { bootedAt: at };
-}
-
-/**
- * What a sweep did in one line, for a journal: counts, and the
- * commonest reason trees were kept, since the log names each tree.
- */
-function inOneLine(outcome: SweepOutcome): string {
-	if (outcome.skipped !== undefined) return outcome.skipped;
-	const left =
-		(outcome.idleLeft ?? 0) +
-		(outcome.idleWorktreesLeft ?? 0) +
-		(outcome.idleProvidedLeft ?? 0);
-	const [most] = Object.entries(commonest(outcome.kept.map((one) => one.why)));
-	return [
-		`took ${count(outcome.taken.length, "tree")}`,
-		`kept ${outcome.kept.length}${most === undefined ? "" : ` (${most[1]} because ${most[0]})`}`,
-		...(outcome.refused.length === 0
-			? []
-			: [`was refused ${outcome.refused.length}`]),
-		...(left === 0 ? [] : [`left ${left} idle unjudged`]),
-	].join(", ");
 }
 
 /** A sweep's outcome as its log line holds it. */
