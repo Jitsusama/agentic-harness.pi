@@ -178,6 +178,17 @@ describe("what a fetching program sends to a production project", () => {
 		[["curl", "--data-urlencode", "p@/dev/null", ...HALVES, LOGS]],
 		[["curl", "--json", "x", "--data-urlencode", "@./empty", ...HALVES, LOGS]],
 		[["curl", "-d", "", ...HALVES, LOGS]],
+		[["curl", "--json", '{"n":"%12345678901\\u0032"}', LOGS]],
+		[
+			[
+				"xh",
+				"POST",
+				LOGS,
+				"--raw",
+				'{"n":"%12345678901\\u0032"}',
+				"--ignore-netrc",
+			],
+		],
 		[["curl", "-dprod-project", LOGS]],
 		[["curl", "-sdprod-project", LOGS]],
 		[["curl", "-X", "PUT", "-dprod-project", LOGS]],
@@ -209,6 +220,9 @@ describe("what a fetching program sends to a production project", () => {
 	// server keeps before a name that opens as an escape does (`\\t`,
 	// `\\n`, `\\uXXXX`) is no escape, and read as one alone the name
 	// loses its head (HBZALA's probe of cf4ae3cd).
+	// A JSON reader takes a pair of
+	// backslashes as one, which opens no escape with the letter after
+	// it (the eighth round on #2820).
 	it.each([
 		[["curl", "-d", "q=a%5Ctest-prod", LOGS]],
 		[["curl", "-d", "path=C%3A%5Cnote-prod%5Cx", LOGS]],
@@ -219,10 +233,22 @@ describe("what a fetching program sends to a production project", () => {
 		[["curl", "--json", '{"q":"a\\\\t\\u0065st-prod"}', LOGS]],
 		[["curl", "--json", '{"q":"DROP TABLE\\ntest-prod.ds.t"}', LOGS]],
 		[["curl", "--json", '{"q":"DROP TABLE\\tnote-prod.ds.t"}', LOGS]],
+		[["curl", "--json", '{"q":"a\\\\ua11ce\\u002dprod"}', LOGS]],
+		[["http", "POST", LOGS, 'q:="a\\\\ua11ce\\u002dprod"', "--ignore-netrc"]],
+		[["curl", "-d", "q=a%5C%5Cua11ce%5Cu002dprod", LOGS]],
+		[["curl", "--json", '{"q":"DROP TABLE\\ntest-prod%41"}', LOGS]],
+		[["curl", "-4XDELETE", `${BUCKETS}/x%5Ctest-prod/o/y`]],
 		[["sh", "-c", `curl -d q=a%5Ctest-prod ${LOGS}`]],
 	])("says %j would change a project named as an escape opens", (call) => {
 		expect(refusedUnseen(call, OPENS_AS_AN_ESCAPE, "SECRET")?.why).toBe(
 			CHANGES,
+		);
+	});
+
+	it("holds xh to a written method where one reading alone names the project", () => {
+		const call = ["xh", LOGS, 'a b:="x\\u005ctest-prod"', "--ignore-netrc"];
+		expect(refusedUnseen(call, OPENS_AS_AN_ESCAPE, "SECRET")?.why).toBe(
+			unsaid("xh"),
 		);
 	});
 

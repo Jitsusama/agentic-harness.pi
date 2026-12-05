@@ -59,6 +59,9 @@ scrubber, the stored results and the secret-run tool.
   registry that are none of home's (for docker, a registry listed),
   only a listed host where a program follows redirects and hands
   the answer back, and no folder or file of home's.
+- **`room-ask-readings.ts`**: the ways a server may read a call's
+  words, each beside the others: a letter written by its number,
+  and a JSON body's escapes, a pair of backslashes taken as one.
 - **`room-ask-sends.ts`**: what a fetching program's call sends
   beyond what its command says: a `Host` header or a header from a
   file, a line's end in a header or an address, a tab in an address
