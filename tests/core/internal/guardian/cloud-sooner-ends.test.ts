@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import {
+	cutShort,
+	type ReadBudget,
+	withinBudget,
+} from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
+import type { ShellReading } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
+import {
+	callReadings,
+	shellReadings,
+} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+
+const DELETE = "gcloud projects delete acme-prod";
+
+/** What one reading's commands say, each as its words. */
+const saidBy = (reading: ShellReading) =>
+	reading.all.map((one) => one.words.map((w) => w.text).join(" "));
+
+/** Each reading's commands, each as its words. */
+const said = (script: string, budget?: ReadBudget) =>
+	shellReadings(script, budget).map(saidBy);
+
+/** The commands `script` runs in any reading. */
+const commands = (script: string) => said(script).flat();
+
+/** A quoted `$( )` a comment's `(` kept open to the script's end. */
+const HELD = `echo "$(echo a # (\n)"; ${DELETE}`;
+
+/** The same past a `$'...'`, which only a reading as bash ends. */
+const HELD_AS_BASH = `${String.raw`echo "$(echo $'\'' # (`}\n)"; ${DELETE}`;
+
+// Bash ends a `$( )` at the first `)` that no quote, comment or name
+// holds. Read as a text, a `(` or a quote that bash takes for a
+// character kept each of these open to the script's end, and the
+// delete after it was read as said. Each row was run under bash
+// 5.3.20 with a stand-in for gcloud, which ran the delete once.
+describe("a bracket bash may end sooner", () => {
+	it.each([
+		["a comment's `(`", HELD],
+		["a comment's quote", `echo "$(echo a # it's\n)"; ${DELETE}`],
+		["a name's `(`", `echo "$(echo \${x#(})"; ${DELETE}`],
+		["a comment's `(` past a `$'...'`", HELD_AS_BASH],
+		[
+			"a comment's `(` past a `$$` before a quote",
+			`${String.raw`echo "$(echo $$'\' # (`}\n)"; ${DELETE}`,
+		],
+	])("is read once more ended there, past %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	it.each([
+		["a `$( )`", `echo $(date); ${DELETE}`],
+		["a quoted `$( )`", `echo "$(date)"; ${DELETE}`],
+		[
+			"one bash holds past a comment's `)`",
+			`echo "$(echo a # )\n)"; ${DELETE}`,
+		],
+		["a `( )`", `(cd /tmp && ls); ${DELETE}`],
+		["a `( )` holding a quote", `(echo 'a)' "b)"); ${DELETE}`],
+	])("is read once where it ends no sooner, %s", (_what, script) => {
+		expect(shellReadings(script)).toHaveLength(1);
+	});
+
+	// A quote is a character in a heredoc's body, and bash ran the
+	// delete once as it wrote this one.
+	it("is read once more ended there in what a heredoc's writer runs", () => {
+		const body = `$(echo a # (\n)' $(${DELETE})`;
+
+		expect(commands(`cat <<EOF\n${body}\nEOF\n`)).toContain(DELETE);
+	});
+
+	it("stands beside the reading it had, which is kept", () => {
+		const [first, more] = said(HELD);
+
+		expect(first).not.toContain(DELETE);
+		expect(more).toContain(DELETE);
+	});
+});
+
+describe("the reading that ends a bracket sooner", () => {
+	it("is paid for from a sum of its own", () => {
+		const budget: ReadBudget = { left: 1e9 };
+		const found = shellReadings(HELD, budget);
+
+		expect(found).toHaveLength(2);
+		expect(1e9 - budget.left).toBeLessThan(2 * HELD.length);
+		expect(budget.asBash?.left).toBe(1e9);
+	});
+
+	it("is left out where its sum runs out, and counted nowhere", () => {
+		const budget: ReadBudget = { left: 2 * HELD.length };
+
+		const found = withinBudget(() => said(HELD, budget));
+
+		expect(found).toHaveLength(1);
+		expect(cutShort(budget)).toBe(0);
+	});
+
+	it("has one sum for every text read under a budget", () => {
+		const budget: ReadBudget = { left: 1e9 };
+		shellReadings(HELD, budget);
+		const stood = budget.sooner?.left ?? 0;
+		const paid = budget.left - stood;
+
+		shellReadings(HELD, budget);
+
+		expect(paid).toBeGreaterThan(0);
+		expect(stood - (budget.sooner?.left ?? 0)).toBe(paid);
+	});
+
+	// What a heredoc's writer runs is read beside the text, eight deep
+	// here, and the sum for it runs out before the line below is met.
+	it("is made where the sum beside ran out before the bracket was met", () => {
+		const nest = (deep: number): string =>
+			deep === 0 ? "true" : `echo "$(${nest(deep - 1)})"`;
+		const script = `cat <<EOF\n$(${nest(8)})\nEOF\n${HELD}`;
+
+		const found = said(script, { left: 3 * script.length });
+
+		expect(found.flat()).toContain(DELETE);
+	});
+
+	it("brings no reading of main's with it", () => {
+		const { asMain, asBash } = callReadings(HELD, { left: 1e9 }, true);
+
+		expect(asMain).toBeUndefined();
+		expect(asBash.map(saidBy)).toEqual([["echo a", "echo $(…)", DELETE]]);
+	});
+
+	it("is the last of the readings as bash", () => {
+		const { asBash } = callReadings(HELD_AS_BASH, { left: 1e9 }, true);
+
+		const finds = asBash.map((one) => saidBy(one).includes(DELETE));
+
+		expect(finds).toEqual([false, false, true]);
+	});
+});

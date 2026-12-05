@@ -47,15 +47,19 @@ const BRACED = /\$\{[ \t\n|]/y;
  * taken for one and any `#` after a blank for a comment's, outside a
  * backtick pair and a `${...}` that is no `${ command; }`, whose
  * inside bash reads as commands too, so what lies between the two
- * ends is read beside the rest and never in its place.
+ * ends is read beside the rest and never in its place. With
+ * `asBash`, a `$'...'` and a `$$` are as {@link closing} has them.
  */
-export function commandsEnd(s: string, open: number): number {
+export function commandsEnd(s: string, open: number, asBash = false): number {
 	let deep = 0;
 	const cases: number[] = [];
 	for (let i = open; i < s.length; i++) {
 		const c = s[i];
 		const starts = /[\s;&|(]/.test(s[i - 1] ?? "");
 		if (c === "\\") i += 1;
+		else if (asBash && c === "$" && s[i + 1] === "$") i += 1;
+		else if (asBash && c === "$" && s[i + 1] === "'")
+			i = endOf(s, i + 1, "'", true);
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "`") i = backtickEnd(s, i);

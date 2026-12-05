@@ -19,6 +19,8 @@ export interface ReadBudget {
 	left: number;
 	/** What its readings as bash are paid from ({@link sumAsBash}). */
 	asBash?: AsBashBudget;
+	/** What its readings more are paid from ({@link readSooner}). */
+	sooner?: ReadBudget;
 }
 
 /** What readings as bash are paid from, and how many it cut short. */
@@ -97,6 +99,21 @@ export function readAsBash<Found>(
 	const found = withinBudget(() => reads(sum));
 	if (found === undefined && sum !== undefined && paysAsBash(sum)) sum.cut += 1;
 	return found;
+}
+
+/**
+ * What `reads` finds, paid from a sum kept under `budget` for every
+ * reading that ends a bracket where bash may: as large as `budget`
+ * stands when it is first asked for, and nothing where it ran out.
+ * Main made no such reading, so it costs no other reading its sum,
+ * and one left out is counted nowhere.
+ */
+export function readSooner<Found>(
+	budget: ReadBudget | undefined,
+	reads: (sum: ReadBudget | undefined) => Found,
+): Found | undefined {
+	if (budget !== undefined) budget.sooner ??= { left: budget.left };
+	return withinBudget(() => reads(budget?.sooner));
 }
 
 /**

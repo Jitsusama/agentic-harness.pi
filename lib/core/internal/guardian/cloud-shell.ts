@@ -109,6 +109,10 @@ export interface Reading {
 	readonly asBash?: boolean;
 	/** Whether it met one of them, however deep. */
 	met?: boolean;
+	/** Whether a `$( )` in a text ends where bash may end it sooner. */
+	readonly sooner?: boolean;
+	/** Whether it met one bash may end sooner than it was read to. */
+	soon?: boolean;
 	/** How much it read below a name bash may read otherwise. */
 	below?: number;
 }
@@ -470,12 +474,16 @@ class Reader {
 		}
 		const joined = open > at + 1;
 		if (joined && !fresh("joined")) return undefined;
-		const end = closing(text, open, this.reading.asBash);
+		const shut = closing(text, open, this.reading.asBash);
+		// Where bash may end it, which a reading more ends it at.
+		const may = commandsEnd(text, open, this.reading.asBash);
+		if (may < shut) this.reading.soon = true;
+		const end = this.reading.sooner ? may : shut;
 		const before = this.commands.length;
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
-		const far = fresh("bracket") ? commandsEnd(text, open) : end;
+		const far = fresh("bracket") ? may : end;
 		if (far > end) {
 			this.inner(text.slice(end + 1, far), within(past, end + 1));
 			mark(past, "bracket", this.depth, far);

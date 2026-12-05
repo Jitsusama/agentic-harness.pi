@@ -8,6 +8,7 @@ import {
 	aside,
 	type ReadBudget,
 	readAsBash,
+	readSooner,
 	spend,
 	sumAsBash,
 } from "./cloud-read-budget.ts";
@@ -38,14 +39,17 @@ const AS_MAIN = { ...UNREAD, quotes: false, asMain: true };
  * Bash takes a `$'...'` whole for its text and a `$"..."` without
  * its `$`, and these read each as a `$` before a quote. So where one
  * is met the whole is read once more as bash has it
- * ({@link asBashToo}).
+ * ({@link asBashToo}). And where bash may end a `$( )` in a text
+ * sooner than it was read to, at a `(` or a quote a comment or a
+ * `\${...}` holds, the whole is read once more as bash has it with
+ * each ended there ({@link readSooner}).
  */
 export function shellReadings(
 	script: string,
 	budget?: ReadBudget,
 ): ShellReading[] {
-	const { found, asBash } = readingsOf(script, budget);
-	return [...found, ...asBash];
+	const { found, asBash, sooner } = readingsOf(script, budget);
+	return [...found, ...asBash, ...sooner];
 }
 
 /** The readings a command's calls are judged from ({@link callReadings}). */
@@ -69,7 +73,8 @@ export interface CallReadings {
  * command that holds a dollar-quoted string once more as bash has
  * it, and so is its reading here: where a reading parted from it,
  * or with `always` wherever one was read as bash, and before the
- * others so read.
+ * others so read. The reading that ends a bracket sooner is the
+ * last of them, and brings no reading of main's with it.
  */
 export function callReadings(
 	script: string,
@@ -77,15 +82,18 @@ export function callReadings(
 	always = false,
 ): CallReadings {
 	const came = budget && { left: budget.left };
-	const { found, asBash, parted, partedAsBash } = readingsOf(script, budget);
+	const { found, asBash, sooner, parted, partedAsBash } = readingsOf(
+		script,
+		budget,
+	);
 	const asMainToo = parted || partedAsBash || (always && asBash.length > 0);
-	if (!asMainToo) return { asEver: found, asBash };
+	if (!asMainToo) return { asEver: found, asBash: [...asBash, ...sooner] };
 	// Where only the reading as bash parted, main's is the first, which
 	// met what that was made for.
 	const main: Reading = { ...AS_MAIN };
 	const asMain = parted ? readAsMain(script, came, main) : undefined;
 	const more = mainAsBash(script, budget, parted ? main.met : true);
-	return { asEver: found, asMain, asBash: [...more, ...asBash] };
+	return { asEver: found, asMain, asBash: [...more, ...asBash, ...sooner] };
 }
 
 /**
@@ -99,6 +107,7 @@ function readingsOf(
 ): {
 	found: ShellReading[];
 	asBash: ShellReading[];
+	sooner: ShellReading[];
 	parted: boolean;
 	partedAsBash: boolean;
 } {
@@ -120,17 +129,26 @@ function readingsOf(
 		const again = reading.again || alone.again;
 		const torn = reading.torn || alone.torn;
 		const met = reading.met || alone.met;
-		return { all: found ?? own, own, again, torn, parted: how.parted, met };
+		const soon = reading.soon || alone.soon;
+		const parted = how.parted;
+		return { all: found ?? own, own, again, torn, parted, met, soon };
 	};
 	const first = read({ ...UNREAD });
 	const more: Reading = { ...UNREAD, asBash: true };
 	const asBash = asBashToo(budget, first.met, (sum) => read(more, sum));
+	// As bash has a quote, one may end sooner that didn't before.
+	const soon = first.soon || asBash.some((one) => one.soon);
+	const ended = soon
+		? readSooner(budget, (sum) => read({ ...more, sooner: true }, sum))
+		: undefined;
+	const sooner = ended ? [ended] : [];
 	const partedAsBash = more.parted === true;
 	const parted = first.parted === true;
-	if (!first.torn) return { found: [first], asBash, parted, partedAsBash };
+	const both = { asBash, sooner, partedAsBash };
+	if (!first.torn) return { found: [first], ...both, parted };
 	// A quote kept one from ending at its first `}`.
 	const second = read({ ...UNREAD, quotes: false });
-	return { found: [first, second], asBash, parted: true, partedAsBash };
+	return { found: [first, second], ...both, parted: true };
 }
 
 /**
@@ -144,11 +162,11 @@ function readingsOf(
  * under `budget` is ({@link sumAsBash}), and left out and counted
  * where that runs out ({@link readAsBash}).
  */
-function asBashToo(
+function asBashToo<Found extends ShellReading>(
 	budget: ReadBudget | undefined,
 	met: boolean | undefined,
-	reads: (sum: ReadBudget | undefined) => ShellReading,
-): ShellReading[] {
+	reads: (sum: ReadBudget | undefined) => Found,
+): Found[] {
 	if (!met) return [];
 	const found = readAsBash(budget, reads);
 	return found ? [found] : [];

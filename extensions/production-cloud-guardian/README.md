@@ -602,6 +602,13 @@ gets past. It also misses:
   A production project written through a backslash's form, or
   right after one, is not seen as named, and a cloud call that
   holds a `$'...'` among its own words is listed both ways.
+  In double quotes, a default or a body, a `$( )` that a `(`
+  or a quote in a comment, or a `(` a `${...}` holds, kept
+  open past where bash ends it has the whole read once more
+  as bash has it, with each such bracket ended where bash may
+  end it. That reading only adds as well: it is paid for from
+  a sum of its own, which takes nothing from the others, and
+  is left out where that runs out.
   An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not
