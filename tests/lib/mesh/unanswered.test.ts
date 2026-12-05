@@ -8,6 +8,7 @@ import {
 	aliasesIn,
 	UNANSWERED_WITHIN_MS,
 	unanswered,
+	waitsInSilence,
 	withinOrchestration,
 } from "../../../lib/mesh/unanswered.ts";
 
@@ -196,5 +197,236 @@ describe("an orchestration's own unanswered questions", () => {
 		const mine = withinOrchestration(open, new Set(["QCXZEB", "85PKB2"]));
 
 		expect(mine.map((one) => one.message)).toEqual([fromInside, toInside]);
+	});
+});
+
+// At 05:01Z on 5 December the view listed 172 questions, and of 31 old
+// waits naming four room seats at most two were unanswered: each seat
+// had heard the question as a relay's copy and answered the copy.
+describe("a question a later message names by its short id", () => {
+	const short = (one: Message) => one.id.slice(one.id.lastIndexOf("-") + 1);
+
+	it("is answered for the peer whose message names it", () => {
+		const asked = message({ to: ["@5FWIUS", "@Y2YBTS"] });
+		const copy = message({ from: "5HJZ8Z", to: ["@5FWIUS"] });
+		const answer = message({
+			from: "5FWIUS",
+			to: ["@5HJZ8Z"],
+			intent: "fyi",
+			re: copy.id,
+			text: `on ${short(asked)}: the guard says 81%`,
+		});
+
+		expect(unanswered([asked, copy, answer], aliases, now)).toEqual([
+			{ message: asked, waitingOn: ["Y2YBTS"] },
+		]);
+	});
+
+	it("stays open when only another peer names it, as a relay carrying it on does", () => {
+		const asked = message({});
+		const carried = message({
+			from: "5HJZ8Z",
+			to: ["@5FWIUS"],
+			intent: "fyi",
+			text: `WCJQSG asks in ${short(asked)}: what does the disk guard say?`,
+		});
+
+		expect(unanswered([asked, carried], aliases, now)).toEqual([
+			{ message: asked, waitingOn: ["5FWIUS"] },
+		]);
+	});
+
+	it("is not answered by a reply to a message that names it", () => {
+		const asked = message({});
+		const list = message({
+			from: "K205V7",
+			to: ["@5FWIUS"],
+			intent: "fyi",
+			text: `still open: ${short(asked)}`,
+		});
+		const noted = message({
+			from: "5FWIUS",
+			to: ["@K205V7"],
+			intent: "fyi",
+			re: list.id,
+			text: "noted",
+		});
+
+		expect(
+			unanswered([asked, list, noted], aliases, now).map((one) => one.message),
+		).toEqual([asked]);
+	});
+
+	it("answers the thread above what it names too", () => {
+		const asked = message({});
+		const more = message({ intent: "fyi", re: asked.id, text: "and by when?" });
+		const answer = message({
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			text: `to ${short(more)}: 81%, by noon`,
+		});
+
+		expect(unanswered([asked, more, answer], aliases, now)).toEqual([]);
+	});
+
+	it("is named by no short id two messages share", () => {
+		const asked = message({ id: "1-WCJQSG-1-0000abcd" });
+		const other = message({ id: "2-Y2YBTS-1-0000abcd", intent: "fyi" });
+		const answer = message({
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			text: "on 0000abcd: 81%",
+		});
+
+		expect(
+			unanswered([other, asked, answer], aliases, now).map(
+				(one) => one.message,
+			),
+		).toEqual([asked]);
+	});
+
+	it("is not named by eight digits inside a longer word, as a commit's are", () => {
+		const asked = message({ id: "1-WCJQSG-1-d6ad7b1d" });
+		const landed = message({
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			text: "main is d6ad7b1de92b0e01ea6322d8c4dd0a1a0437f930",
+		});
+
+		expect(
+			unanswered([asked, landed], aliases, now).map((one) => one.message),
+		).toEqual([asked]);
+	});
+
+	it("is not withdrawn by its asker naming it in a later question", () => {
+		const asked = message({});
+		const next = message({
+			to: ["@Y2YBTS"],
+			text: `as in ${short(asked)}, what does yours say?`,
+		});
+
+		expect(
+			unanswered([asked, next], aliases, now).map((one) => one.message),
+		).toEqual([asked, next]);
+	});
+});
+
+// On optimus at 09:45Z on 5 December about half the questions still
+// open had the peer asked writing to the asker since, in a line of its
+// own: no answer a rule can tell, and no stuck session either.
+describe("a peer that has written to the asker since, though not in answer", () => {
+	const at = (ago: number) => new Date(now - ago).toISOString();
+
+	it("is named beside the question, which stays open", () => {
+		const asked = message({ at: at(600_000), to: ["@5FWIUS", "@Y2YBTS"] });
+		const line = message({
+			at: at(300_000),
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+			text: "the guard says 81%",
+		});
+
+		expect(unanswered([asked, line], aliases, now)).toEqual([
+			{ message: asked, waitingOn: ["5FWIUS", "Y2YBTS"], written: ["5FWIUS"] },
+		]);
+	});
+
+	it("is one under any address it goes by, writing to any the asker goes by", () => {
+		const asked = message({ at: at(600_000), from: "5FWIUS", to: ["@P9R1KI"] });
+		const line = message({
+			at: at(300_000),
+			from: "WCJQSG",
+			to: ["@85PKB2", "@5FWIUS"],
+			intent: "fyi",
+		});
+
+		expect(unanswered([asked, line], aliases, now)[0]?.written).toEqual([
+			"P9R1KI",
+		]);
+
+		const other = message({ at: at(600_000), from: "P9R1KI" });
+		const back = message({
+			at: at(300_000),
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+		});
+		expect(unanswered([other, back], aliases, now)[0]?.written).toEqual([
+			"5FWIUS",
+		]);
+	});
+
+	it("is none for a line from before the question, to a group or to another peer", () => {
+		const asked = message({ at: at(600_000) });
+		const before = message({
+			at: at(600_000),
+			from: "5FWIUS",
+			to: ["@WCJQSG"],
+			intent: "fyi",
+		});
+		const toGroup = message({
+			at: at(300_000),
+			from: "5FWIUS",
+			to: ["#quest/wcjqsg"],
+			intent: "fyi",
+		});
+		const toAnother = message({
+			at: at(300_000),
+			from: "5FWIUS",
+			to: ["@Y2YBTS"],
+			intent: "fyi",
+		});
+
+		expect(
+			unanswered([asked, before, toGroup, toAnother], aliases, now),
+		).toEqual([{ message: asked, waitingOn: ["5FWIUS"] }]);
+	});
+});
+
+describe("a question that waits in silence", () => {
+	const asked = message({ to: ["@5FWIUS", "@Y2YBTS"] });
+	const everyone = new Set(["5FWIUS", "Y2YBTS"]);
+
+	it("waits on a peer still on the mesh that has written its asker nothing", () => {
+		expect(
+			waitsInSilence(
+				{ message: asked, waitingOn: ["5FWIUS", "Y2YBTS"] },
+				everyone,
+			),
+			"neither has written",
+		).toBe(true);
+		expect(
+			waitsInSilence(
+				{
+					message: asked,
+					waitingOn: ["5FWIUS", "Y2YBTS"],
+					written: ["5FWIUS"],
+				},
+				everyone,
+			),
+			"one of the two has",
+		).toBe(true);
+	});
+
+	it("does not once each such peer has written, or has gone", () => {
+		expect(
+			waitsInSilence(
+				{
+					message: asked,
+					waitingOn: ["5FWIUS", "Y2YBTS"],
+					written: ["5FWIUS"],
+				},
+				new Set(["5FWIUS"]),
+			),
+			"the silent one has gone",
+		).toBe(false);
+		expect(
+			waitsInSilence({ message: asked, waitingOn: ["5FWIUS"] }, new Set()),
+			"nobody is left",
+		).toBe(false);
 	});
 });

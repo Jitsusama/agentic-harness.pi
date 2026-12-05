@@ -623,7 +623,13 @@ from any peer, still waiting on a peer it named in the last two
 hours, oldest first with its age, and says which of those peers
 have gone. A question waiting only on peers gone from the mesh is
 counted in one line naming the oldest rather than listed, so a night
-of moves leaves the oldest waits on live peers in view. An answer anywhere in a question's thread counts, and an
+of moves leaves the oldest waits on live peers in view. A question
+whose every peer still there has written to its asker since, though
+not in answer, is counted the same way, and such a peer is marked in
+a listed line, so the list is the questions whose peer has said
+nothing. An answer anywhere in a question's thread counts, a message
+answers each message its text names by its short id as if it were
+`re` it, and an
 asker's own follow-up question closes the one it answers. An answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 

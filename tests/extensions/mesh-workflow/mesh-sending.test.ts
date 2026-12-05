@@ -679,6 +679,99 @@ describe("sending", () => {
 		);
 	});
 
+	it("counts apart a question whose peer has written to its asker since, though not in answer", async () => {
+		const { tools } = await startSession();
+		peer("session-y", ["Y2YBTS"], []);
+		peer("session-f", ["5FWIUS"], []);
+		const talking = fromElsewhere({
+			intent: "question",
+			to: ["@Y2YBTS"],
+			text: "which window?",
+		});
+		const both = fromElsewhere({
+			intent: "question",
+			to: ["@5FWIUS", "@Y2YBTS"],
+			text: "is the guard back?",
+		});
+		fromElsewhere({
+			from: "Y2YBTS",
+			to: ["@WCJQSG"],
+			text: "the build is green",
+		});
+		const silent = fromElsewhere({
+			intent: "question",
+			to: ["@5FWIUS"],
+			text: "ready?",
+		});
+
+		const text =
+			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
+				?.content[0]?.text ?? "";
+
+		// On 5 December about half the open questions on optimus had a
+		// peer writing to the asker in lines of its own, and the list of
+		// 172 hid the few whose peer had said nothing.
+		expect(text.split("\n")).toEqual([
+			`2 questions are waiting on an answer from a peer on the mesh, oldest first: One more waits on a peer that has written to the asker since, though not in answer (by re or by naming its id), the oldest [${shortId(talking)}] from WCJQSG, 0 min.`,
+			expect.stringContaining(
+				`[${shortId(both)}] from WCJQSG, 0 min, waiting on 5FWIUS, Y2YBTS (wrote since, not in answer): is the guard back?`,
+			),
+			expect.stringContaining(
+				`[${shortId(silent)}] from WCJQSG, 0 min, waiting on 5FWIUS: ready?`,
+			),
+		]);
+	});
+
+	it("says when each question left waits on a peer that has written to its asker since", async () => {
+		const { tools } = await startSession();
+		peer("session-y", ["Y2YBTS"], []);
+		const first = fromElsewhere({
+			intent: "question",
+			to: ["@Y2YBTS"],
+			text: "which window?",
+		});
+		fromElsewhere({ intent: "question", to: ["@Y2YBTS"], text: "ready?" });
+		fromElsewhere({
+			from: "Y2YBTS",
+			to: ["@WCJQSG"],
+			text: "the build is green",
+		});
+		const gone = fromElsewhere({
+			intent: "question",
+			to: ["@5FWIUS"],
+			text: "is the guard back?",
+		});
+
+		const text =
+			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
+				?.content[0]?.text ?? "";
+
+		expect(text).toBe(
+			`No question on the mesh is waiting on a peer still on the mesh that has written its asker nothing since. 2 more wait on a peer that has written to the asker since, though not in answer (by re or by naming its id), the oldest [${shortId(first)}] from WCJQSG, 0 min. One more waits only on peers gone from the mesh, the oldest [${shortId(gone)}] from WCJQSG, 0 min.`,
+		);
+	});
+
+	it("takes a message naming a question's id as that peer's answer to it", async () => {
+		const { tools } = await startSession();
+		peer("session-y", ["Y2YBTS"], []);
+		const asked = fromElsewhere({
+			intent: "question",
+			to: ["@Y2YBTS"],
+			text: "which window?",
+		});
+		fromElsewhere({
+			from: "Y2YBTS",
+			to: ["@5HJZ8Z"],
+			text: `on ${shortId(asked)}: the left one`,
+		});
+
+		const text =
+			(await tools.get("mesh_read")?.execute("call-1", { unanswered: true }))
+				?.content[0]?.text ?? "";
+
+		expect(text).toBe("No question on the mesh is waiting on an answer.");
+	});
+
 	it("lists the oldest waits on live peers first when there are more than it shows", async () => {
 		const { tools } = await startSession();
 		peer("session-y", ["Y2YBTS"], []);

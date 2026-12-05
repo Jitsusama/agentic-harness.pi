@@ -30,6 +30,7 @@ import {
 	aliasesIn,
 	UNANSWERED_WITHIN_MS,
 	unanswered,
+	waitsInSilence,
 	withinOrchestration,
 } from "../../../lib/mesh/unanswered.ts";
 import { count } from "../../../lib/ui/count.ts";
@@ -238,19 +239,30 @@ async function openText(at: Local, now = Date.now()): Promise<string> {
 	// What waits only on peers gone from the mesh is counted, not listed:
 	// after a night of moves it filled the list and pushed out the oldest
 	// waits on live peers, the ones a watch looks for (76BFA599, 3 Dec).
-	const live = open.filter(({ waitingOn }) =>
+	const reached = open.filter(({ waitingOn }) =>
 		waitingOn.some((address) => present.has(address)),
 	);
-	const goneOnly = open.filter((one) => !live.includes(one));
-	const gone = goneSaid(goneOnly, now);
+	const goneOnly = open.filter((one) => !reached.includes(one));
+	// Nor is what waits on a peer that has written to its asker since:
+	// peers answer in lines of their own, which no rule can tell from a
+	// line on another matter, and on 5 December they hid the stuck ones.
+	const live = reached.filter((one) => waitsInSilence(one, present));
+	const gone = `${writtenSaid(
+		reached.filter((one) => !live.includes(one)),
+		now,
+	)}${goneSaid(goneOnly, now)}`;
 	if (live.length === 0) {
-		return `No question ${members ? "in this orchestration" : "on the mesh"} is waiting on a peer still on the mesh.${gone}${elsewhere}`;
+		return `No question ${members ? "in this orchestration" : "on the mesh"} is waiting on a peer still on the mesh${reached.length > 0 ? " that has written its asker nothing since" : ""}.${gone}${elsewhere}`;
 	}
-	const lines = live.slice(0, MOST_READ).map(({ message, waitingOn }) => {
+	const lines = live.slice(0, MOST_READ).map((waits) => {
+		const { message, waitingOn } = waits;
 		const minutes = Math.round((now - Date.parse(message.at)) / 60_000);
 		const who = waitingOn
 			.map((address) => {
 				if (!present.has(address)) return `${address} (gone)`;
+				if (waits.written?.includes(address)) {
+					return `${address} (wrote since, not in answer)`;
+				}
 				const one = everyone.find((each) => each.addresses.includes(address));
 				return `${address}${refusedMark(one && at.presences.refusal(one))}`;
 			})
@@ -265,6 +277,23 @@ async function openText(at: Local, now = Date.now()): Promise<string> {
 			? ` (the oldest ${MOST_READ} of ${live.length} shown)`
 			: "";
 	return `${live.length} ${live.length === 1 ? "question is" : "questions are"}${where} waiting on an answer from a peer on the mesh, oldest first${more}:${gone}${elsewhere}\n${lines.join("\n")}`;
+}
+
+/**
+ * The line counting questions whose every peer still on the mesh has
+ * written to the asker since, though not in answer, naming the oldest,
+ * or nothing when there are none.
+ */
+function writtenSaid(
+	written: readonly { readonly message: Message }[],
+	now: number,
+): string {
+	const oldest = written[0]?.message;
+	if (oldest === undefined) return "";
+	const minutes = Math.round((now - Date.parse(oldest.at)) / 60_000);
+	const them =
+		written.length === 1 ? "One more waits" : `${written.length} more wait`;
+	return ` ${them} on a peer that has written to the asker since, though not in answer (by re or by naming its id), the oldest [${shortId(oldest)}] from ${oldest.from}, ${minutes} min.`;
 }
 
 /**
