@@ -123,6 +123,8 @@ const FILES: Record<string, string> = {
 	"too-long.sh": `${DELETE}\n${"echo hello there\n".repeat(70_000)}`,
 	// To the root 2,100 times, and a path there each time: one placing.
 	"rootagain.sh": `${"cd /\n./x.sh\n".repeat(2100)}cd /srv\n./only.sh\n`,
+	// Home likewise, which no name follows as one follows the root.
+	"homeagain.sh": `${"cd ~\n./x.sh\n".repeat(2100)}cd /srv\n./only.sh\n`,
 	// Up to the root from a folder under it, and two steps up twice.
 	"upto.sh": "cd /srv\ncd ..\nbash srv/del.sh\n",
 	"uproot.sh": "cd /../srv\n./only.sh\n",
@@ -372,6 +374,10 @@ describe("what is placed once", () => {
 	it("comes back to the root as the folder it is", () => {
 		// Placed for nothing, 2,048 placings would end before the last.
 		expect(asItStands("bash rootagain.sh")?.grave).toEqual([DELETE]);
+	});
+
+	it("comes back to the home folder as the folder it is", () => {
+		expect(asItStands("bash homeagain.sh")?.grave).toEqual([DELETE]);
 	});
 
 	it("comes back to where the text started as the folder it is", () => {
