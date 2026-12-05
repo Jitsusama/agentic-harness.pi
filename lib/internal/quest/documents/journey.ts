@@ -48,7 +48,14 @@ export const JOURNEY_HEADING =
 	/^##\s+(?:[\u{1F300}-\u{1FFFF}]\s+)?Journey\s*$/u;
 
 const ANY_H2 = /^##\s+/;
-const ENTRY = /^-\s+\*\*(\d{4}-\d{2}-\d{2})\*\*\s*:\s*(.*)$/;
+/**
+ * An entry's opening line: its day, then, on entries written since
+ * 4 December, the minute and the offset from UTC it was written at,
+ * as `- **2026-12-04 18:12 -05:00**: prose`. A bare day is still read:
+ * every earlier entry has one, and a machine on older code writes one.
+ */
+const ENTRY =
+	/^-\s+\*\*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2})\s+([+-]\d{2}:\d{2}))?\*\*\s*:\s*(.*)$/;
 const DEFINITION = /^ {0,3}\[([^\]]+)\]:\s/;
 const CONTINUATION = /^\s+/;
 
@@ -74,12 +81,42 @@ export function readJourneyFile(questDir: string): string[] {
 	);
 }
 
+/**
+ * What a new entry is stamped with: the day, the minute and the offset
+ * from UTC, all as this machine's clock has them. Two machines write
+ * one quest's Journey, each to files of its own, and a day alone can't
+ * order what they wrote; a cloud room's clock runs in UTC besides, so
+ * the offset is what makes its minute comparable with home's.
+ */
+export function entryStamp(now: Date): string {
+	const two = (value: number) => String(Math.abs(value)).padStart(2, "0");
+	const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+	const ahead = -now.getTimezoneOffset();
+	const offset = `${ahead < 0 ? "-" : "+"}${two(Math.trunc(ahead / 60))}:${two(ahead % 60)}`;
+	return `${day} ${two(now.getHours())}:${two(now.getMinutes())} ${offset}`;
+}
+
+/**
+ * When an entry was written, for ordering it among others: its stamp's
+ * instant, or for a bare day the end of that day by this machine's
+ * clock. A machine on older code still writes bare days, and its newest
+ * entry must not sort below the stamped ones of its day.
+ */
+function writtenAt(entry: RegExpExecArray): number {
+	const [, day = "", minute, offset] = entry;
+	const at =
+		minute !== undefined && offset !== undefined
+			? Date.parse(`${day}T${minute}:00${offset}`)
+			: new Date(`${day}T23:59:59.999`).getTime();
+	return Number.isFinite(at) ? at : 0;
+}
+
 /** A Journey body cut into its parts, for merging two of them. */
 interface JourneyParts {
 	/** Lines before the first entry. */
 	lead: string[];
-	/** Each dated entry with the lines that follow it. */
-	entries: { date: string; lines: string[] }[];
+	/** Each dated entry with the lines that follow it, and when it was written. */
+	entries: { at: number; lines: string[] }[];
 	/** Reference-style link definitions, which sit at the end. */
 	definitions: string[];
 }
@@ -89,7 +126,7 @@ function partsOf(body: readonly string[]): JourneyParts {
 	for (const line of body) {
 		const entry = ENTRY.exec(line);
 		const current = parts.entries.at(-1);
-		if (entry) parts.entries.push({ date: entry[1] ?? "", lines: [line] });
+		if (entry) parts.entries.push({ at: writtenAt(entry), lines: [line] });
 		else if (DEFINITION.test(line)) parts.definitions.push(line);
 		else if (current) current.lines.push(line);
 		else parts.lead.push(line);
@@ -101,10 +138,10 @@ function partsOf(body: readonly string[]): JourneyParts {
 }
 
 /**
- * Two Journey bodies as one, newest first: entries merged by date,
- * each body keeping its own order, and `first`'s entry ahead on a
- * tie; link definitions from both, one per label. A body that is
- * empty leaves the other exactly as it was.
+ * Two Journey bodies as one, newest first: entries merged by when
+ * each was written, each body keeping its own order, and `first`'s
+ * entry ahead on a tie; link definitions from both, one per label. A
+ * body that is empty leaves the other exactly as it was.
  */
 export function mergeJourneyBodies(
 	first: readonly string[],
@@ -121,7 +158,7 @@ export function mergeJourneyBodies(
 		const left = a.entries[i];
 		const right = b.entries[j];
 		const takeFirst =
-			right === undefined || (left !== undefined && left.date >= right.date);
+			right === undefined || (left !== undefined && left.at >= right.at);
 		const next = takeFirst ? left : right;
 		if (next === undefined) break;
 		if (takeFirst) i++;
@@ -214,7 +251,8 @@ export function questJourneyLines(questDir: string, readme: string): string[] {
 
 /**
  * Parse dated Journey entries out of lines: a `- **YYYY-MM-DD**:`
- * bullet and the indented lines that continue it.
+ * bullet, with or without its minute and offset, and the indented
+ * lines that continue it.
  */
 export function journeyEntriesFrom(lines: readonly string[]): JourneyEntry[] {
 	const entries: JourneyEntry[] = [];
@@ -223,7 +261,7 @@ export function journeyEntriesFrom(lines: readonly string[]): JourneyEntry[] {
 		const m = ENTRY.exec(line);
 		if (m) {
 			if (current) entries.push(current);
-			current = { date: m[1] ?? "", prose: (m[2] ?? "").trim() };
+			current = { date: m[1] ?? "", prose: (m[4] ?? "").trim() };
 			continue;
 		}
 		if (current && CONTINUATION.test(line) && line.trim()) {
