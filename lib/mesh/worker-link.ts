@@ -15,7 +15,8 @@
  * once, and the node keeps that id; when the node refuses one, or the
  * link closes before it went, the session is told, naming it. A
  * connection that drops is opened again, a little later each time, and
- * the watch takes up from the last message it heard from someone else.
+ * the watch takes up from the last message it heard from someone else,
+ * or, with none heard yet, from the last the session read.
  *
  * The node's write is the only one of a message the session sends: the
  * session holds its send in memory and never writes its file, since on
@@ -126,10 +127,11 @@ export interface WorkerLinkOptions {
 	readonly socket: string;
 	/** Keep a message the watch heard where the session reads messages. */
 	readonly keep: (message: Message) => void;
-	/** The ids of the messages the session holds now, in any order. */
-	readonly held: () => readonly string[];
-	/** The last message the session read as one of `addresses`, if any. */
-	readonly lastRead?: (addresses: readonly string[]) => string | undefined;
+	/**
+	 * The last message a session was handed under `address`, if any: its
+	 * own marker, which outlives a reload and a successor's start.
+	 */
+	readonly lastRead?: (address: string) => string | undefined;
 	/** Tell the session the node refused something. */
 	readonly refused: (refusal: Refused) => void;
 	/**
@@ -207,6 +209,12 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	let refused = false;
 	let watching: Socket | undefined;
 	let newestKept: string | undefined;
+	// The session's read marker as the link first said its presence, read
+	// once: the session's own reads of its folder move it after that, past
+	// lines another session's link or a subagent's hand put there, which
+	// says nothing of what the node still holds for this one.
+	let readAtStart: string | undefined;
+	let started = false;
 	// Each connection backs off on its own, so a watch that drops often
 	// never slows the presence's next return, nor the other way about.
 	const retries = { hold: firstRetry, watch: firstRetry };
@@ -429,19 +437,19 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	};
 
 	/**
-	 * Where a watch takes up: the newest message heard from someone else,
-	 * this link's or one the session holds, since its own sends are kept
-	 * here before they reach the node; else the last it read; else none.
+	 * Where a watch takes up: the newest message this link heard from
+	 * someone else; else the last the session had read as it started,
+	 * under the address it signs with, the one its marker is written
+	 * under; else none, and the node gives its latest. Never the newest in the folder of messages:
+	 * on a cloud room that folder is the node's whole store, and
+	 * elsewhere two sessions of one account share it, so its newest sat
+	 * past lines put to this session while it wasn't watching, a reload
+	 * or a successor's start long, and those were never asked for
+	 * (KP0L6A, 5 December).
 	 */
 	const takeUpFrom = (own: readonly string[]): string | undefined => {
 		if (newestKept !== undefined) return newestKept;
-		let newest: string | undefined;
-		for (const id of options.held()) {
-			if (!movesTakeUp(id, own)) continue;
-			if (newest === undefined || stampedAfter(id, newest)) newest = id;
-		}
-		if (newest !== undefined) return newest;
-		const read = options.lastRead?.(own);
+		const read = readAtStart;
 		return read !== undefined && movesTakeUp(read, own) ? read : undefined;
 	};
 
@@ -492,6 +500,11 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 	return {
 		present(said) {
 			presence = said;
+			const signs = said.addresses[0];
+			if (!started && signs !== undefined) {
+				started = true;
+				readAtStart = options.lastRead?.(signs);
+			}
 			if (closed) return;
 			if (held !== undefined && !held.connecting) presentOn(held, said);
 			else if (held === undefined && again === undefined) openHold();

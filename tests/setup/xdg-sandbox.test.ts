@@ -77,6 +77,13 @@ describe("the test suite's XDG sandbox", () => {
 		}
 	});
 
+	it("keeps a room's copy of its queue's record out of reach", () => {
+		// A room names the file its node reads in PI_QUEUE_RECORD_COPY; a
+		// suite run there must not write a made-up record over it. The
+		// unit project's config plants it before the setup runs.
+		expect(process.env.PI_QUEUE_RECORD_COPY).toBeUndefined();
+	});
+
 	it("keeps credentials out of the developer's keyring", () => {
 		// The Google and Slack sign-ins keep their tokens in the keyring; a
 		// test signing in must not replace the developer's own.

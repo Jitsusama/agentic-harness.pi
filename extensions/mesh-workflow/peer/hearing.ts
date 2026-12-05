@@ -481,7 +481,11 @@ export function createHearing(m: MeshState, f: Handing) {
 			// parked again with it unanswered.
 			const worth: Heed =
 				starting && judged.attention === "turn" && firstPromptPending()
-					? { attention: "note", why: judged.why }
+					? {
+							attention: "note",
+							why: judged.why,
+							...(judged.put ? { put: true } : {}),
+						}
 					: judged;
 			// A withdrawal reaches in full everyone who heard what it
 			// withdraws, and what it withdraws is never handed over after it.

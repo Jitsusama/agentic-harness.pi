@@ -623,8 +623,19 @@ from any peer, still waiting on a peer it named in the last two
 hours, oldest first with its age, and says which of those peers
 have gone. A question waiting only on peers gone from the mesh is
 counted in one line naming the oldest rather than listed, so a night
-of moves leaves the oldest waits on live peers in view. An answer anywhere in a question's thread counts, and an
-asker's own follow-up question closes the one it answers. An answer
+of moves leaves the oldest waits on live peers in view. A question
+whose every peer still there has written to its asker in the last
+half hour, though not in answer, is counted the same way, and such a
+peer is marked in a listed line, so the list is the questions whose
+peer has said nothing. A proposal, a line the mesh sent in a peer's
+name and any line of a peer parked with its last wake refused are no
+such writing. An answer anywhere in a question's thread counts, and an
+asker's own follow-up question closes the one it answers. In this
+view alone a message also answers each message its text names by its
+short id, where it is itself `re` something or is put to the asker,
+as a lane on a room does that answers its relay's copy. The reminders
+above and what a session rests on go by `re` alone, so a peer that
+answered by naming an id may still be asked again. An answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 
 A quest whose README says `stands-at-top: {name, keywords}`
@@ -679,7 +690,22 @@ An fyi other than an awaited answer, more than an hour old when it
 reaches a peer, as after a reload, is a glance wherever it
 went, since what it told has moved on (Skynet's register gives
 an fyi an hour). So is a hold more than two hours old, the
-longest a hold stands, since it no longer holds anything. A
+longest a hold stands, since it no longer holds anything.
+
+An fyi a peer put to this one is never cut to a glance for
+being news. It is put to a peer when its `to` names that
+peer's address, alone or among at most five addresses,
+whatever groups it went to as well. Past its hour, or past its
+sender's ten in the hour, it is still handed over in full and
+starts no turn. Thirty of one sender's in the hour are the
+most handed over so; the next is a glance. On 5 December lists two
+hubs sent to a seat by address reached it as a line each under
+"other peers' own work", and sat unread until they were sent
+again as questions. Words the peer was handed already, a sender
+it stopped, a receptor's signal, one of a longer list of
+addresses and status an orchestrator reads in its sender's
+presence are still a glance, and the digest sets those apart
+under "sent to you by address". A
 message from before today says the date it was sent beside
 the time. A withdrawal is noted by every peer that
 heard what it withdraws, and a glance of that not yet handed
@@ -741,6 +767,10 @@ afford, so no sender and no conversation wears it out:
 - **News:** once a sender has had 10 of its messages handed
   over in full within the hour, its next fyi is a glance,
   since a note read mid-run costs as much reading as a turn.
+  An fyi its sender put to this peer by address is handed
+  over in full all the same, up to thirty in the hour, and
+  starts no turn: it wakes no peer blocked on its sender and
+  no idle orchestrator.
 - **Catch-up:** a peer starting with more than 20 messages to
   take in is handed in full only the newest 20, with whatever
   is addressed to it, answers it or holds; the rest are

@@ -297,6 +297,15 @@ describe("groups", () => {
 		expect(open, "the unanswered list says it").toContain(
 			`waiting on REFUSD (parked, its last wake refused at ${at}): Which qemu?`,
 		);
+
+		// A line it wrote before it parked is no sign it can answer now.
+		fromElsewhere({ from: "REFUSD", to: ["@24B025FE"] });
+		const still =
+			(await tools.get("mesh_read")?.execute("call-v", { unanswered: true }))
+				?.content[0]?.text ?? "";
+		expect(still, "nor does a line it wrote since hide it").toContain(
+			`waiting on REFUSD (parked, its last wake refused at ${at}): Which qemu?`,
+		);
 	});
 
 	// A presence's addresses are read only in an address's shape, so a

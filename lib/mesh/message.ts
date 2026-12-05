@@ -269,6 +269,28 @@ export function isHomeTo(
 }
 
 /**
+ * The most addresses a message may name and still be put to each of
+ * them. A longer list is a broadcast spelled out, and is judged as one.
+ */
+export const PUT_TO_MOST = 5;
+
+/**
+ * Whether a message was put to one of these addresses: sent to its
+ * home, alone or among at most {@link PUT_TO_MOST} addresses, whatever
+ * groups it also went to. Its sender named this peer, so it is this
+ * peer's to read whole.
+ */
+export function isPutTo(
+	message: Message,
+	addresses: readonly string[],
+): boolean {
+	return (
+		isHomeTo(message, addresses) &&
+		message.to.filter((group) => group.startsWith("@")).length <= PUT_TO_MOST
+	);
+}
+
+/**
  * Whether a message is a question asked of this peer as one of each it
  * went to, so another's answer is not this peer's: sent to its home, or
  * to a named group it is a member of. A question to the machine's group
