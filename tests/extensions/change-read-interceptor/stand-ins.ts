@@ -44,6 +44,7 @@ export function standInWatcher() {
 				watched.stopped = true;
 			};
 		},
+		reads: () => false,
 	};
 	return {
 		watcher,
