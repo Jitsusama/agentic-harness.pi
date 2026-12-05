@@ -423,9 +423,12 @@ gets past. It also misses:
 - **A deploy's identity:** `--service-account` on a deploy or a
   create is recorded, not asked.
 - **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
-  may hide what follows it on that line, and a `$( )` in single
-  quotes in a heredoc a shell is fed is not read, though the shell that
-  feeds it runs it. A `<<` whose name ends no later line is
+  may hide what follows it on that line. What the shell that
+  writes a heredoc runs itself is read whatever the heredoc is
+  fed to: each `$( )`, backtick pair and default in a body
+  whose name is unquoted, in the body's quotes and after a `#`
+  in it too. A body under a quoted or backslashed name, and a
+  `\$( )`, are not, since the shell runs neither. A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
   above may lead astray. A command is read with each quote

@@ -519,8 +519,10 @@ class Reader {
 	}
 
 	/**
-	 * Reads a heredoc's body, as a script when a shell is fed it, or its
-	 * line pipes into one.
+	 * Reads a heredoc's body: as a script when a shell is fed it, or its
+	 * line pipes into one, and for what the shell that writes it runs
+	 * itself, whatever is fed it (`cat <<EOF` with a line `$(gcloud
+	 * projects delete x)` runs the delete before cat reads a word).
 	 */
 	private heredocBody(heredoc: Heredoc, piped: boolean): void {
 		const s = this.script;
@@ -534,16 +536,37 @@ class Reader {
 			if (bare === heredoc.delimiter) break;
 			lines.push(bare);
 		}
-		if (!piped && !feedsAShell(heredoc.owner)) return;
 		const body = lines.join("\n");
+		const script = piped || feedsAShell(heredoc.owner);
+		const from = this.commands.length;
 		// As written, for what the shell that feeds it runs itself, and
 		// as the fed shell gets it, a backslash taken off what it keeps.
-		this.inner(body);
+		if (script) this.inner(body);
 		if (heredoc.asWritten) return;
+		this.written(body, from);
+		if (!script) return;
 		const fed = body.replace(/\\([\\$`\n])/g, (_, kept: string) =>
 			kept === "\n" ? "" : kept,
 		);
 		if (fed !== body) this.inner(fed);
+	}
+
+	/**
+	 * What the shell that writes an unquoted heredoc's `body` runs
+	 * itself: each `$(...)` and backtick pair no backslash keeps, and
+	 * what a `${...}` default runs, inside the body's quotes and after
+	 * a `#` in it too, since neither is a quote or a comment to that
+	 * shell (measured on bash 5: `bash <<EOF` with `echo '$(id)'` or
+	 * `# $(id)` runs id). A command the body's own reading found since
+	 * `from` is the same call, and is counted once.
+	 */
+	private written(body: string, from: number): void {
+		const found = new Set(this.commands.slice(from).map(said));
+		const start = this.commands.length;
+		this.substitutions(body);
+		const ran = this.commands.splice(start);
+		// One at a time, as `inner` adds them.
+		for (const one of ran) if (!found.has(said(one))) this.commands.push(one);
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
@@ -567,6 +590,11 @@ class Reader {
 		this.at += 1;
 		while (";|&".includes(this.script[this.at] ?? "x")) this.at += 1;
 	}
+}
+
+/** A command as its words, each marked where it is quoted, to tell one from another. */
+function said(command: ShellCommand): string {
+	return JSON.stringify(command.words.map((w) => [w.text, w.quoted]));
 }
 
 /** Whether a heredoc's command is a shell, which runs its body. */
