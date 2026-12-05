@@ -125,6 +125,8 @@ const FILES: Record<string, string> = {
 	// led to, followed from two folders, and what it runs in the second.
 	"again.sh": `echo $'a\\'b'; ./wide.sh; cd d; ../wide.sh #'\ntrap '${EVALS}true' EXIT\n`,
 	"wide.sh": `./under.sh\n${padding(5_000)}`,
+	"again2.sh": `echo $'a\\'b'; ./wide2.sh; cd d; ../wide2.sh #'\ntrap '${EVALS}true' EXIT\n`,
+	"wide2.sh": `./under.sh\necho $'x'\n${padding(3_000)}`,
 	"d/under.sh": `${DELETE}\n`,
 };
 
@@ -470,5 +472,18 @@ describe("what main's reading as bash found, where the other readings spent thei
 
 		expect(found?.grave).toContain(DELETE);
 		expect(found?.scripts).toContain("d/under.sh");
+	});
+
+	it("follows one once more by its own reading where the sum can't pay for its reading as bash too", () => {
+		// `wide2.sh` holds a dollar-quoted string, so each following is
+		// its own reading and one as bash, 3,024 apiece. Within 11,000 the
+		// second pays for its own alone, as main's did: what that reading
+		// runs from `d` is found, and judged by its words.
+		const found = judged("bash again2.sh", 11_000);
+
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in d/under.sh (a program's script, whose calls can't be read)",
+		]);
+		expect(found?.unread).toContain("d/under.sh");
 	});
 });

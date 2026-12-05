@@ -121,11 +121,16 @@ export function paidEach<Read>(
 ): (text: string) => Read {
 	const known = new Map<string, { read: Read; cost: number; asBash: number }>();
 	const bash = paidAsBash(sum);
+	const one = bash === sum;
 	return (text) => {
 		const held = known.get(text);
 		if (held !== undefined) {
+			// One sum that can't pay for the whole reads it again, as main
+			// read it: stopped past its own reading alone, its reading as
+			// bash left out and counted.
+			if (one && sum.left < held.cost) return reads(text);
 			// A reading as bash is left out past its sum, never stopped.
-			if (bash !== sum) bash.left -= held.asBash;
+			if (!one) bash.left -= held.asBash;
 			spend(sum, held.cost);
 			return held.read;
 		}
