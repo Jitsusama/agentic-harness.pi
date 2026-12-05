@@ -84,6 +84,44 @@ describe("readsAsReceptor", () => {
 			).toBe(false);
 		}
 	});
+
+	// mycelium#1133's fixtures, as the two above are its older ones, and
+	// beside them the edges of its rule: the longest name, one past it, a
+	// name of no letters, and the names no source goes by in any case.
+	it("takes a name a receptor of changes or of a table's source could bear", () => {
+		for (const name of [
+			"changes@kestrel",
+			"threads@skiff",
+			"Thre-ads@skiff",
+			"CHANGES 2@kestrel",
+			"jsama@kestrel",
+			"abcdefghijklmnop@kestrel",
+		]) {
+			expect(
+				readsAsReceptor(name),
+				`${JSON.stringify(name)} could be a receptor's cell but wasn't taken as one`,
+			).toBe(true);
+		}
+	});
+
+	it("leaves the names no source goes by, and a name that is no source's", () => {
+		for (const name of [
+			"mycelium@kestrel",
+			"node@skiff",
+			"sensed@kestrel",
+			"Mycelium@kestrel",
+			"NODE@skiff",
+			"@4S6QRI",
+			"42@kestrel",
+			"threads",
+			"abcdefghijklmnopq@kestrel",
+		]) {
+			expect(
+				readsAsReceptor(name),
+				`${JSON.stringify(name)} was taken as a receptor's cell`,
+			).toBe(false);
+		}
+	});
 });
 
 describe("vouchedOnly", () => {
