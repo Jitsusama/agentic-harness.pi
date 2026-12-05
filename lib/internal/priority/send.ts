@@ -290,6 +290,25 @@ export async function placesNow(
 }
 
 /**
+ * Whether elsewhere places a quest's run of `kind` on another machine,
+ * asked now unless it answered within {@link TAKES_MS}: for a guard,
+ * which can wait and must not judge on an answer a minute old.
+ */
+export async function placedFarNow(
+	kind: string,
+	quest: string,
+	ask: Ask = placedFar,
+	now = Date.now(),
+): Promise<boolean> {
+	const placed = placing(kind, quest, now, ask);
+	const answered = placed.answered;
+	if (answered === undefined || now - answered.at >= TAKES_MS) {
+		await placed.asking;
+	}
+	return placed.answered?.far === true;
+}
+
+/**
  * Whether `elsewhere where KIND` says a quest's job would run on another
  * machine, asked with the variables a command of the session is given
  * and the quest's id, as the run itself asks.

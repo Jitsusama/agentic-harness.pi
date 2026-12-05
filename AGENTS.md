@@ -189,19 +189,18 @@ is checked, built or tested (Joel, 4 December): commit, push the
 branch and run `bash scripts/lent-check.sh`, which has a cloud room
 run the merge gate on that commit and says what it found. The
 commands above are for a session on a cloud room, and so is `--here`
-below: where `elsewhere` would run a check on such a machine, for want
-of a quest or of a machine to send it to, don't run it.
+below: on optimus an `elsewhere run` that would run there, told
+`--here`, on no quest or placed there, is refused before it starts.
 
-On optimus, from the checkout's top, run a typecheck or tests on
-paths as you go through `elsewhere run harness-check -- pnpm
-typecheck` (or `pnpm exec vitest run <paths>`), with no push. It goes
-far only from a quest session, to a machine with an agent fence as
-tight as optimus's. One placed far that can't be sent is refused,
-not run here: try again on exit 69 or 75, or pass `--here`. With no
-quest it runs here. Only tracked, unhidden files
-travel, so check `git status` first, and whatever reads git or `.pi`
-runs here with `--here`, as do the tests that skip on the Mac, for
-being Linux-only or wanting a tool it lacks.
+On optimus, from the checkout's top, a typecheck or tests on paths
+as you go may still go far through `elsewhere run harness-check --
+pnpm typecheck` (or `pnpm exec vitest run <paths>`), with no push. It
+goes far only from a quest session, to a machine with an agent fence
+as tight as optimus's. One placed far that can't be sent is refused,
+not run here: try again on exit 69 or 75. Only tracked, unhidden
+files travel, so check `git status` first. Whatever reads git or
+`.pi`, and the tests that skip on the Mac for being Linux-only or
+wanting a tool it lacks, run on a cloud room, where `--here` is for.
 [`docs/testing.md`](./docs/testing.md#sending-a-check-elsewhere) says
 what travels.
 

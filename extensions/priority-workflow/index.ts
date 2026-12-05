@@ -56,6 +56,10 @@ import {
 	probeCall,
 } from "../../lib/internal/priority/call.ts";
 import {
+	elsewhereHereRefusal,
+	elsewhereKindsOf,
+} from "../../lib/internal/priority/elsewhere-here.ts";
+import {
 	machineLockDir,
 	machineQueueDir,
 	type QueueFolder,
@@ -91,6 +95,7 @@ import {
 	historyIn,
 } from "../../lib/internal/priority/room-darwin.ts";
 import {
+	placedFarNow,
 	placesNow,
 	sendsWholeRun,
 	takesKnown,
@@ -107,7 +112,10 @@ import {
 	uplinkSentIn,
 } from "../../lib/internal/priority/uplink.ts";
 import { waitedResults } from "../../lib/internal/priority/waited-results.ts";
-import { worldBuildRefusal } from "../../lib/internal/priority/world-builds.ts";
+import {
+	BUILDS_SENT_FROM,
+	worldBuildRefusal,
+} from "../../lib/internal/priority/world-builds.ts";
 import { homeSearchRefusal } from "../../lib/internal/priority/world-walk.ts";
 import {
 	buildsShouldYield,
@@ -115,6 +123,7 @@ import {
 	systemBuildSlice,
 } from "../../lib/internal/priority/yield.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
+import { offeredShellEnvironment } from "../../lib/internal/shell/environment.ts";
 import { onJobFinished } from "../../lib/jobs/host.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { meansPresence } from "../../lib/ui/terminal-reports.ts";
@@ -189,6 +198,58 @@ export function refuseWorldBuildsHere(
 	});
 }
 
+/** What the guard on an `elsewhere run` reads of the session and of elsewhere. */
+export interface ElsewhereAsked {
+	/** The quest the session's commands are given, if any. */
+	quest(): string | undefined;
+	/** Whether elsewhere places a quest's run of a kind on another machine now. */
+	placedFar(kind: string, quest: string): Promise<boolean>;
+}
+
+/** The session's own quest, and elsewhere as it answers. */
+const ELSEWHERE_ASKED: ElsewhereAsked = {
+	quest: () => offeredShellEnvironment().PI_QUEST,
+	placedFar: (kind, quest) => placedFarNow(kind, quest),
+};
+
+/**
+ * Refuse an `elsewhere run` that would run on a machine a person works
+ * at, naming a cloud room; one that leaves goes ahead.
+ */
+export function refuseElsewhereHere(
+	pi: Pick<ExtensionAPI, "on">,
+	machine: string = thisMachine(),
+	asked: ElsewhereAsked = ELSEWHERE_ASKED,
+): void {
+	declareGuards(GUARDS.elsewhereHere);
+	pi.on("tool_call", async (event) => {
+		if (!isToolCallEventType("bash", event)) return;
+		const command = event.input.command;
+		if (!BUILDS_SENT_FROM.has(machine)) return;
+		const quest = asked.quest();
+		// Asked before judging, each kind once, so a run is judged on where
+		// elsewhere places it now. No answer in time reads as here.
+		const far = new Map<string, boolean>();
+		for (const kind of quest ? elsewhereKindsOf(command) : []) {
+			far.set(
+				kind,
+				await asked.placedFar(kind, quest ?? "").catch(() => false),
+			);
+		}
+		const reason = elsewhereHereRefusal(command, {
+			machine,
+			...(quest ? { quest } : {}),
+			placedFar: (kind) => far.get(kind) === true,
+		});
+		return refusalUnder(
+			GUARDS.elsewhereHere.name,
+			reason ? { block: true, reason } : undefined,
+			"An elsewhere run on this machine",
+			command,
+		);
+	});
+}
+
 /** How often a session keeps the queue. */
 export const KEEP_MS = 2_000;
 
@@ -214,6 +275,7 @@ export default function priorityWorkflow(pi: ExtensionAPI) {
 	refuseSkippedPushHooks(pi);
 	refuseHomeSearches(pi);
 	refuseWorldBuildsHere(pi);
+	refuseElsewhereHere(pi);
 	if (process.platform === "darwin") {
 		// A Mac takes turns too, with its own room reading and no cgroups:
 		// a session there already runs at Utility QoS from its launchd job,
