@@ -47,6 +47,14 @@ import type { ReturnHow } from "./messages.ts";
 /** End this conversation's absence, saying how the person came back. */
 type EndAway = (ctx: ExtensionContext, how?: ReturnHow) => void;
 
+/** What a typed line proves of the person, beyond that they typed it. */
+interface Proof {
+	/** What they did that shows them back at the machine, when it does. */
+	readonly back?: string;
+	/** What the line lacked to count towards that, to end its notice. */
+	readonly lacked?: string;
+}
+
 /** The machine's word, as one conversation speaks and follows it. */
 export interface MachineVoice {
 	/**
@@ -136,39 +144,51 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		return publishHere(ctx, why);
 	};
 
-	/** What the lines typed since the person left prove, this one among them. */
-	const proven = (ctx: ExtensionContext, text: string): string | undefined => {
+	/**
+	 * What the lines typed since the person left prove, this one among
+	 * them: that they are back, and by what; or no more than this line,
+	 * and what it lacked where that is worth telling.
+	 */
+	const proven = (ctx: ExtensionContext, text: string): Proof => {
 		// The void is how they talk to the machine from away.
-		if (isTheVoid(ctx.cwd)) return undefined;
+		if (isTheVoid(ctx.cwd)) return {};
 		// A prompt handed in on pi's command line, a sprout's or a spawn's
 		// brief and a subagent's task come as typed input too, and nobody
 		// at this machine typed them: counted, one real line from bed
 		// would then end the absence everywhere.
-		if (!ctx.hasUI && !hosted()) return undefined;
-		if (firstPromptPending() || !isPersonsOwnText(text)) return undefined;
+		if (!ctx.hasUI && !hosted()) return {};
+		if (firstPromptPending() || !isPersonsOwnText(text)) return {};
 		const word = readMachineWord();
-		if (word?.away === undefined) return undefined;
+		if (word?.away === undefined) return {};
 		const now = new Date();
+		// A line typed with nobody at the desk is part of no sitting, or one
+		// answer from bed and one at the desk would read as ten minutes
+		// there. Said, since a desktop whose mark nothing keeps would
+		// otherwise leave the absence standing with no word of why.
+		const desk = deskAt(now, deskMark());
+		if (desk === "nobody") {
+			return { lacked: ", and nothing marks you at the desk" };
+		}
 		try {
 			// By when the word was said, not the start it names: a leave said
 			// through a session still away keeps that session's start.
 			const sitting = noteTyped(sessionKeyOf(ctx), word.at, now);
-			return sitting && backOn(sitting, now, deskAt(now, deskMark()));
+			return { back: sitting && backOn(sitting, now, desk) };
 		} catch {
 			// Unwritten or unread, the line proves nothing past this session.
-			return undefined;
+			return { lacked: ", which couldn't be written down" };
 		}
 	};
 
 	const typedHere = (ctx: ExtensionContext, text: string) => {
 		// A room's brief is typed as the person's line (see backHere).
 		if (onRoom()) return;
-		const why = proven(ctx, text);
+		const { back: why, lacked = "" } = proven(ctx, text);
 		// Told first: where the others can't be, this session is back alone,
 		// and must know so and be marked so, or the word still standing
 		// sends it away again when it is next read.
 		if (why === undefined || !publishHere(ctx, why)) {
-			if (isAway()) backHere(ctx, "typed here");
+			if (isAway()) backHere(ctx, `typed here${lacked}`);
 			return;
 		}
 		if (isAway()) endAway(ctx);

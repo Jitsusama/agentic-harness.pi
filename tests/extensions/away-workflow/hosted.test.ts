@@ -900,33 +900,37 @@ describe("lines typed in two conversations while the machine says away", () => {
 
 	// Marked back alone, or the word still standing sends it away again
 	// the next time it is read.
-	it("bring back the one typed in alone where the others can't be told", async () => {
-		const { a, b } = await left();
-		atTheDesk();
-		await type(a, "one answer");
-		later(AT_DESK_FOR_MS);
-		atTheDesk();
-		chmodSync(join(typedDir(), ".."), 0o555);
+	// Root writes into a folder whatever its mode says.
+	it.skipIf(process.getuid?.() === 0)(
+		"bring back the one typed in alone where the others can't be told",
+		async () => {
+			const { a, b } = await left();
+			atTheDesk();
+			await type(a, "one answer");
+			later(AT_DESK_FOR_MS);
+			atTheDesk();
+			chmodSync(join(typedDir(), ".."), 0o555);
 
-		await type(b, "morning");
+			await type(b, "morning");
 
-		expect(readMachineWord()?.away, "the word nothing could write").toEqual({
-			since: SINCE,
-		});
-		expect(withSession("b", hereAloneFrom), "b is marked back alone").toBe(
-			SINCE,
-		);
-		expect(b.pi.recorded.sent.at(-1)?.content).toContain(
-			"away mode has ended here",
-		);
-		expect(b.ctx.ui.notify).toHaveBeenLastCalledWith(
-			expect.stringContaining("ended in this session"),
-			"info",
-		);
-		followMachine();
-		expect(
-			withSession("b", snapshot).since,
-			"and the standing word leaves it back",
-		).toBeUndefined();
-	});
+			expect(readMachineWord()?.away, "the word nothing could write").toEqual({
+				since: SINCE,
+			});
+			expect(withSession("b", hereAloneFrom), "b is marked back alone").toBe(
+				SINCE,
+			);
+			expect(b.pi.recorded.sent.at(-1)?.content).toContain(
+				"away mode has ended here",
+			);
+			expect(b.ctx.ui.notify).toHaveBeenLastCalledWith(
+				expect.stringContaining("ended in this session"),
+				"info",
+			);
+			followMachine();
+			expect(
+				withSession("b", snapshot).since,
+				"and the standing word leaves it back",
+			).toBeUndefined();
+		},
+	);
 });
