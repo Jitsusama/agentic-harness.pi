@@ -34,11 +34,13 @@
  */
 
 import {
+	cutShort,
 	programName,
 	type ReadBudget,
-	ReadBudgetSpent,
 	type ShellWord,
-	shellCommands,
+	shellReadings,
+	sumAsBash,
+	withinBudget,
 } from "./cloud-shell.ts";
 import {
 	type CloudJudgement,
@@ -61,6 +63,8 @@ export interface ScriptRun {
 	readonly by?: string;
 	/** The folder it runs in, which its own relative paths are under. */
 	readonly folder: string;
+	/** Whether only a reading as bash found it, or what ran it. */
+	readonly asBash?: true;
 }
 
 /** What the gate found, with the script files read in finding it. */
@@ -212,7 +216,8 @@ const NIX_SHELL_READS = /^#!\s*nix-shell\s[^\n]*?-i\s+(\S+)/m;
 const GOES_ON = /[,([{+\\]\s*$/;
 
 /**
- * The script files `command` runs, in the order found, each once. A
+ * The script files `command` runs, in the order found, each once:
+ * the first reading's, then those only the reading as bash finds. A
  * relative path after a plain `cd DIR` is looked for under `DIR`, and
  * where the command stood before as well, since a `cd` in brackets
  * holds only inside them and this doesn't read where they close.
@@ -224,25 +229,29 @@ export function scriptsRun(
 ): ScriptRun[] {
 	const found: ScriptRun[] = [];
 	const seen = new Set<string>();
-	let now: string | undefined = folder;
-	for (const one of shellCommands(command, 0, budget)) {
-		const words = one.words;
-		const first = words[startsAt(words)]?.text ?? "";
-		if (first === "cd" || first === "pushd") {
-			const to = words[startsAt(words) + 1]?.text;
-			const plain = to !== undefined && !/[$`*?]|^-/.test(to);
-			now = plain && now !== undefined ? under(now, to) : undefined;
-			continue;
-		}
-		if (first === "popd") now = undefined;
-		for (const run of scriptOf(words)) {
-			const places =
-				now === undefined || now === folder ? [folder] : [now, folder];
-			for (const place of places) {
-				const path = under(place, run.path);
-				if (seen.has(path)) continue;
-				seen.add(path);
-				found.push({ ...run, path, folder: place });
+	for (const [nth, reading] of shellReadings(command, budget).entries()) {
+		// Each reading starts where the command stood.
+		let now: string | undefined = folder;
+		for (const one of reading) {
+			const words = one.words;
+			const first = words[startsAt(words)]?.text ?? "";
+			if (first === "cd" || first === "pushd") {
+				const to = words[startsAt(words) + 1]?.text;
+				const plain = to !== undefined && !/[$`*?]|^-/.test(to);
+				now = plain && now !== undefined ? under(now, to) : undefined;
+				continue;
+			}
+			if (first === "popd") now = undefined;
+			for (const run of scriptOf(words)) {
+				const places =
+					now === undefined || now === folder ? [folder] : [now, folder];
+				for (const place of places) {
+					const path = under(place, run.path);
+					if (seen.has(path)) continue;
+					seen.add(path);
+					const one = { ...run, path, folder: place };
+					found.push(nth === 0 ? one : { ...one, asBash: true });
+				}
 			}
 		}
 	}
@@ -364,7 +373,10 @@ interface ScriptsRead {
  * {@link DEEPEST} and {@link MOST_SCRIPTS} go. A file that can't be
  * fetched is left out and spends none of the files read; one past a
  * limit is kept as unread. A shell script that can't be read within
- * the budget is kept as a program's, to be judged by its words.
+ * the budget is kept as a program's, to be judged by its words. What
+ * only a reading as bash found, and what that runs, waits until all
+ * the rest is read and is paid from that reading's sum, so it takes
+ * no file's place or reading.
  */
 function scriptsRead(
 	command: string,
@@ -374,54 +386,63 @@ function scriptsRead(
 	const found: ScriptsRead = { paths: [], unread: [], shell: [], programs: [] };
 	const tried = new Set<string>();
 	const left = (path: string): void => leftUnread(found.unread, path);
-	let level = scriptsRun(command);
-	for (let depth = 1; level.length > 0; depth += 1) {
-		const next: ScriptRun[] = [];
-		for (const run of level) {
-			if (tried.has(run.path)) continue;
-			if (
-				depth > DEEPEST ||
-				found.paths.length >= MOST_SCRIPTS ||
-				tried.size >= MOST_TRIED
-			) {
-				left(run.path);
-				continue;
-			}
-			tried.add(run.path);
-			const held = read(run.path);
-			if (held === undefined) continue;
-			found.paths.push(run.path);
-			const shell = readsAsShell(run, held);
-			const within = shell
-				? withinBudget(() => scriptsRun(held, run.folder, budget))
-				: undefined;
-			if (within === undefined) {
-				found.programs.push({ run, text: held });
-				// A shell's script past the budget: the scripts it runs are unread.
-				if (shell) left(run.path);
-			} else {
-				found.shell.push({ run, text: held });
-				next.push(...within);
-			}
+	const own: Waiting[] = [];
+	const later: Waiting[] = [];
+	const wait = (runs: ScriptRun[], depth: number, asBash: boolean): void => {
+		for (const run of runs) {
+			if (asBash || run.asBash)
+				later.push({ run: { ...run, asBash: true }, depth });
+			else own.push({ run, depth });
 		}
-		level = next;
+	};
+	wait(scriptsRun(command), 1, false);
+	for (;;) {
+		const next = own.shift() ?? later.shift();
+		if (next === undefined) return found;
+		const { run, depth } = next;
+		if (tried.has(run.path)) continue;
+		if (
+			depth > DEEPEST ||
+			found.paths.length >= MOST_SCRIPTS ||
+			tried.size >= MOST_TRIED
+		) {
+			left(run.path);
+			continue;
+		}
+		tried.add(run.path);
+		const held = read(run.path);
+		if (held === undefined) continue;
+		found.paths.push(run.path);
+		const shell = readsAsShell(run, held);
+		const paid = paidBy(run, budget);
+		const within = shell
+			? withinBudget(() => scriptsRun(held, run.folder, paid))
+			: undefined;
+		if (within === undefined) {
+			found.programs.push({ run, text: held });
+			// A shell's script past the budget: the scripts it runs are unread.
+			if (shell) left(run.path);
+		} else {
+			found.shell.push({ run, text: held });
+			wait(within, depth + 1, run.asBash === true);
+		}
 	}
-	return found;
+}
+
+/** A script that waits to be read, and how deep it was found. */
+interface Waiting {
+	readonly run: ScriptRun;
+	readonly depth: number;
+}
+
+/** What reading `run`'s text is paid from. */
+function paidBy(run: ScriptRun, budget: ReadBudget): ReadBudget {
+	return (run.asBash ? sumAsBash(budget) : undefined) ?? budget;
 }
 
 /** Keeps `path` among the unread to show, as far as they are shown. */
 function leftUnread(unread: string[], path: string): void {
 	if (unread.length < MOST_UNREAD && !unread.includes(path)) unread.push(path);
-}
-
-/** What `reads` finds, or nothing where its budget ran out first. */
-function withinBudget<Found>(reads: () => Found): Found | undefined {
-	try {
-		return reads();
-	} catch (error) {
-		if (error instanceof ReadBudgetSpent) return undefined;
-		throw error;
-	}
 }
 
 /**
@@ -460,8 +481,9 @@ function readsAsShell(run: ScriptRun, text: string): boolean {
  * script it runs, every one a text of its own with the projects any
  * of them names held for it, joined by each program's script that
  * names a cloud program. A shell script too long to judge within the
- * budget, `reading` characters of it, is judged as a program's. Null
- * as the gate's is.
+ * budget, `reading` characters of it, is judged as a program's, and
+ * one whose reading as bash was cut short as a program's too. Null as
+ * the gate's is.
  */
 export function judgeWithScripts(
 	command: string,
@@ -479,13 +501,17 @@ export function judgeWithScripts(
 	const own = judgeProductionCloud(command, judgement, named);
 	if (own !== null) all.push(own);
 	for (const { run, text } of scripts.shell) {
+		const paid = paidBy(run, budget);
+		const cut = cutShort(paid);
 		const judged = withinBudget(() =>
-			judgeProductionCloud(text, { ...judgement, budget }, named),
+			judgeProductionCloud(text, { ...judgement, budget: paid }, named),
 		);
-		if (judged === undefined) {
-			programs.push({ run, text });
-			leftUnread(scripts.unread, run.path);
-		} else if (judged !== null) all.push(judged);
+		if (judged) all.push(judged);
+		if (judged !== undefined && cutShort(paid) === cut) continue;
+		// Read short, in the first reading or the one as bash: nobody
+		// read it whole, so it is judged by its words too.
+		programs.push({ run, text });
+		leftUnread(scripts.unread, run.path);
 	}
 	for (const { run, text } of programs)
 		all.push(...programFindings(run, text, named, judgement, budget));
