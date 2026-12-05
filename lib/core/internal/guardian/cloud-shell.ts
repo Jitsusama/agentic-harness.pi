@@ -92,7 +92,8 @@ interface Reading {
 	again: boolean;
 	/**
 	 * Whether it parted from main's reading: a `${` ended past its
-	 * first `}`, or a heredoc was named otherwise.
+	 * first `}`, a heredoc was named otherwise, or a line of its
+	 * body was joined to the next.
 	 */
 	parted?: boolean;
 	/** Whether it reads as main did ({@link shellAsMain}). */
@@ -683,7 +684,9 @@ class Reader {
 	 * left out where the body read as a script says each in order.
 	 */
 	private heredocBody(heredoc: Heredoc, piped: boolean): ShellCommand[] {
-		const { lines, end } = bodyLines(this.script, this.at, heredoc);
+		const { lines, end, joined } = bodyLines(this.script, this.at, heredoc);
+		// Main read a body's lines as written, to the name's own line.
+		if (joined) this.reading.parted = true;
 		this.at = end;
 		const body = lines.join("\n");
 		const script = piped || feedsAShell(heredoc.owner);

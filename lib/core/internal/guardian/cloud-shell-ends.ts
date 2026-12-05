@@ -228,14 +228,16 @@ export const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;
  * backslash ends to the next, and looks for the name, and for the
  * tabs a dash strips, in the line so joined (measured on bash 5.3:
  * `x \` above the name's line ends no body, and `EO\` above `F`
- * ends one).
+ * ends one). Whether any line was `joined` is said too: main joined
+ * none, so it read such a body, and maybe its end, otherwise.
  */
 export function bodyLines(
 	script: string,
 	at: number,
 	heredoc: Pick<HeredocNaming, "name" | "stripTabs" | "asWritten">,
-): { readonly lines: string[]; readonly end: number } {
+): { readonly lines: string[]; readonly end: number; joined: boolean } {
 	const lines: string[] = [];
+	let joined = false;
 	let end = at;
 	const next = () => {
 		const stop = script.indexOf("\n", end);
@@ -253,9 +255,10 @@ export function bodyLines(
 			parts.push(next());
 		}
 		const line = parts.join("");
+		joined ||= parts.length > 1;
 		const bare = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
 		if (bare === heredoc.name) break;
 		lines.push(bare);
 	}
-	return { lines, end };
+	return { lines, end, joined };
 }

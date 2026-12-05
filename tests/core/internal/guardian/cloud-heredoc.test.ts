@@ -585,3 +585,32 @@ describe("main's reading, where a reading of the text parted from it", () => {
 		expect(callReadings(script, { left })).toHaveLength(2);
 	});
 });
+
+// Bash joins a line a lone backslash ends to the next before it
+// looks for a body's end, and main joined none: it asked about each
+// of these, which bash 5.3 runs no delete in.
+describe("a heredoc's body with a line joined, as main read it too", () => {
+	it.each([
+		[
+			"ended at the name below the joined line",
+			`cat <<EOF\nx \\\nEOF\n${DELETE}\n`,
+		],
+		[
+			"a script whose # ends at its line",
+			`bash <<EOF\n# x \\\n${DELETE}\nEOF\n`,
+		],
+	])("is asked about still, %s", (_how, script) => {
+		const judged = judgeProductionCloud(script, { projects: PROJECTS });
+
+		expect(judged?.grave).toEqual([DELETE]);
+	});
+
+	it("is read once more only where a line was joined", () => {
+		const script = `cat <<EOF\nx\nEOF\n${DELETE}\n`;
+
+		expect(callReadings(script)).toHaveLength(1);
+		expect(callReadings(script.replace("x\n", "x \\\n"))).toHaveLength(2);
+		// The name's own line too, which main then read on past.
+		expect(callReadings("cat <<EOF\nEO\\\nF\n")).toHaveLength(2);
+	});
+});
