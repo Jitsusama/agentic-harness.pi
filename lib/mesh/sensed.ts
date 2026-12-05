@@ -400,7 +400,9 @@ export type TrayAnswer =
 			/**
 			 * Nothing here keeps a tray: mycelium is missing or knows no
 			 * senses, or no node that keeps one answers. Asking again within a
-			 * minute would say the same.
+			 * minute would say the same. A wait also ends so on a node that
+			 * keeps the tray and can't yet wait on it, which a read beside it
+			 * tells apart.
 			 */
 			readonly noTray?: true;
 	  };
