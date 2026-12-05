@@ -460,6 +460,110 @@ describe("this session's peer", () => {
 		expect(peer.addresses).toEqual(["LUQ49E", older, "24B025FE"]);
 	});
 
+	// With no quest loaded it signs with an older quest's address; told
+	// that one is held elsewhere, it went on signing with it, and each
+	// word after was refused again.
+	it("signs as itself for an older quest's address it signed with for want of a loaded quest", () => {
+		const older = questAddress("QEST-20261122-BEFORE");
+		const at = surroundings();
+		at.presences.publish(
+			presence({
+				session,
+				addresses: [older],
+				at: new Date().toISOString(),
+			}),
+		);
+		const peer = localPeer(at);
+		expect(peer.signature, "an older quest's, with none loaded").toBe(older);
+
+		expect(peer.signAsItself(older), "its signature moved").toBe(true);
+		expect(peer.addresses).toEqual(["24B025FE", older]);
+		expect(peer.signAsItself(older), "said once").toBe(false);
+	});
+
+	it("has nothing to sign with in place of its own address", () => {
+		const peer = localPeer(surroundings());
+
+		expect(peer.signAsItself("24B025FE"), "nothing moved").toBe(false);
+		expect(peer.addresses).toEqual(["24B025FE"]);
+		expect(peer.listener.unsigned, "a line it signs so is its own still").toBe(
+			undefined,
+		);
+	});
+
+	it("keeps its quest's address from a second session of the quest here, once it signs as itself", () => {
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		const other = "01a15f3a-2255-7463-9909-afa6ffffffff";
+		for (const one of [session, other]) {
+			writeFileSync(
+				join(root, "sessions", `${one}.json`),
+				JSON.stringify({ quest: "QEST-20261021-LUQ49E" }),
+			);
+		}
+		const at = surroundings();
+		const first = localPeer(at);
+		const second = localPeer({ ...at, session: other });
+		expect(second.addresses, "left to the first").toEqual(["FFFFFFFF"]);
+
+		expect(first.signAsItself("LUQ49E"), "the first signs as itself").toBe(
+			true,
+		);
+		second.refresh();
+		first.refresh();
+
+		expect(second.addresses, "still left to the first").toEqual(["FFFFFFFF"]);
+		expect(first.addresses).toEqual(["24B025FE", "LUQ49E"]);
+	});
+
+	it("keeps its quest's address, signing as itself, from a later session that signs with it all the same", () => {
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		writeFileSync(
+			join(root, "sessions", `${session}.json`),
+			JSON.stringify({ quest: "QEST-20261021-LUQ49E" }),
+		);
+		const at = surroundings();
+		const peer = localPeer(at);
+		expect(peer.signAsItself("LUQ49E"), "it signs as itself").toBe(true);
+
+		// Both hold it, so the lower session id keeps it, as between two
+		// that sign with it.
+		at.presences.publish(
+			presence({
+				session: "01a15f3a-2255-7463-9909-afa6ffffffff",
+				addresses: ["LUQ49E", "FFFFFFFF"],
+				at: new Date().toISOString(),
+			}),
+		);
+		peer.refresh();
+
+		expect(peer.addresses).toEqual(["24B025FE", "LUQ49E"]);
+	});
+
+	it("says which of its addresses it stopped signing with, and since when, to whatever judges a line its own", () => {
+		mkdirSync(join(root, "sessions"), { recursive: true });
+		writeFileSync(
+			join(root, "sessions", `${session}.json`),
+			JSON.stringify({ quest: "QEST-20261021-LUQ49E" }),
+		);
+		const peer = localPeer({
+			...surroundings(),
+			now: () => Date.parse("2026-12-05T15:00:00.000Z"),
+		});
+		expect(peer.listener.unsigned, "none while it signs with it").toBe(
+			undefined,
+		);
+
+		peer.signAsItself("LUQ49E");
+
+		expect(peer.listener.unsigned).toEqual({
+			LUQ49E: "2026-12-05T15:00:00.000Z",
+		});
+		peer.heldElsewhere("LUQ49E");
+		expect(peer.listener.unsigned, "none of one it answers to no longer").toBe(
+			undefined,
+		);
+	});
+
 	it("gives up whole an address it signed as itself for, once its own node says another holds it", () => {
 		mkdirSync(join(root, "sessions"), { recursive: true });
 		writeFileSync(

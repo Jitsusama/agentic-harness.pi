@@ -61,6 +61,32 @@ describe("the node's word that a session elsewhere holds this one's address", ()
 		);
 	});
 
+	// Where the node's word was true, the session that does hold the
+	// address signs with it, and what it says to this one must arrive.
+	it("hears a line signed with its quest's address, sent after the word", async () => {
+		await startSession(noNode(), { isIdle: () => true });
+		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));
+		fromElsewhere({
+			from: "mycelium@optimus",
+			to: ["@24B025FE"],
+			intent: "finding",
+			text: refused,
+		});
+		await vi.waitFor(() => expect(published()?.[0]).toBe("24B025FE"));
+		// any time: past the millisecond the session stopped signing in.
+		await new Promise((resolve) => setTimeout(resolve, 5));
+
+		const line = fromElsewhere({
+			from: "7M6JKG",
+			to: ["@24B025FE"],
+			text: "the holder elsewhere, saying which part it takes",
+		});
+
+		await vi.waitFor(() =>
+			expect(markedRead("24B025FE"), "read as another's").toBe(line.id),
+		);
+	});
+
 	it("says so in its log once, however often the node says it", async () => {
 		const { entries } = await startSession(noNode(), { isIdle: () => true });
 		await vi.waitFor(() => expect(published()?.[0]).toBe("7M6JKG"));

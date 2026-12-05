@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	INSTALLED,
+	runningTree,
 	treeToLoad,
 } from "../../../extensions/reload-workflow/transitions.ts";
 
@@ -60,11 +61,39 @@ describe("the tree a reload loads", () => {
 	// A room's pi is started with `-e` on a store path: on 5 December
 	// eight seats asked to reload with nothing named were each refused
 	// for settings that name no package.
-	it("is none when none is named and pi's settings name no install", () => {
+	it("is none when none is named, pi's settings name no install and a store copy nothing here can change runs", () => {
 		const started = packaged("store-path");
+		const asked: string[] = [];
 
 		expect(
-			treeToLoad(undefined, { root: started }, root, root),
+			treeToLoad(undefined, { root: started }, root, root, (path) => {
+				asked.push(path);
+				return true;
+			}),
+		).toBeUndefined();
+		expect(asked, "asked of what runs").toEqual([started]);
+		expect(runningTree({ root: started }, () => true)).toBeUndefined();
+	});
+
+	// Settings that can't be read just now name no install either, and a
+	// pi started with `-e` on a checkout has none: dropping the tree
+	// then would load other code than was asked for, or load an edited
+	// tree unchecked.
+	it("is the tree running now when none is named and no install is named, where that tree can be changed", () => {
+		const tree = packaged("tree");
+
+		expect(treeToLoad(undefined, { root: tree }, root, root)).toBe(tree);
+		expect(runningTree({ root: tree }, () => false)).toBe(tree);
+	});
+
+	it("is the tree running now though it is a store copy, where an install is named", () => {
+		const install = packaged("install");
+		const tree = packaged("tree");
+
+		expect(runningTree({ root: tree, install }, () => true)).toBe(tree);
+		expect(
+			runningTree({ root: install, install }, () => false),
+			"the install itself is no tree",
 		).toBeUndefined();
 	});
 

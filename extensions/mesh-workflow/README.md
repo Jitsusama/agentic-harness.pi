@@ -1670,7 +1670,15 @@ with an old store told eight live seats their names were
 another's, each gave its name up whole, and lines put to those
 names reached nobody. Two lanes on machines that can't see each
 other may so both take what is put to their quest's address,
-which is said twice rather than to nobody. The lane's own node
+which is said twice rather than to nobody. On one machine it
+still holds the address as before: its presence lists its own
+address first and the quest's next, which every rule for the
+one holder of an address reads as holding it, so a second
+session of the quest there leaves it the address, and it still
+says what it orchestrates. A line signed with the address
+after that is the other holder's, and is heard. The same goes
+for an older quest's address a session with no quest loaded
+signs with. The lane's own node
 refusing its presence is another matter: that node sees the
 other holder, so the lane answers to the address no longer and
 offers it again, after a minute and then on a doubling wait up

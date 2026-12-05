@@ -45,6 +45,7 @@ import type { JobWait } from "../jobs/waits.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
 	addressesOf,
+	heldBy,
 	loadedAddress,
 	olderAddresses,
 	olderAddressesOff,
@@ -211,7 +212,9 @@ export interface Peer {
 	 * node's word then costs a session its signature, not its name: on
 	 * 5 December a room started with an old store told eight live seats
 	 * their names were another's, and each gave its name up whole. True
-	 * only when it signed with `address` and now doesn't.
+	 * only when it signed with `address`, its loaded quest's or an older
+	 * quest's, and now doesn't. A line signed `address` after that is
+	 * another's, and is heard (`Listener.unsigned`).
 	 */
 	signAsItself(address: string): boolean;
 	/**
@@ -491,7 +494,7 @@ export function withLiveSteward(
 	const steward = roles.stewardedBy;
 	if (steward === undefined) return roles;
 	const there = live.some(
-		(one) => one.session !== session && one.addresses[0] === steward,
+		(one) => one.session !== session && heldBy(one) === steward,
 	);
 	if (there) return roles;
 	const { stewardedBy: _absent, ...rest } = roles;
@@ -570,8 +573,8 @@ export function localPeer(at: Surroundings): Peer {
 	// this peer can't see: a room hears only the machines it links to.
 	const heldAway = new Set<string>();
 	// The addresses it answers to and no longer signs with, a node it
-	// can't see having refused words signed so.
-	const signedAway = new Set<string>();
+	// can't see having refused words signed so, each with when it stopped.
+	const signedAway = new Map<string, string>();
 	// Since when it signs with its quest's address, which a restart keeps,
 	// so a holder reloaded, parked, restarted in place or rolled over still
 	// holds it longer than one that took it meanwhile (address.ts); a
@@ -843,7 +846,8 @@ export function localPeer(at: Surroundings): Peer {
 		yieldedTo = yieldsTo(
 			at.session,
 			signing,
-			signing !== undefined && addresses[0] === signing,
+			signing !== undefined &&
+				heldBy({ session: at.session, addresses }) === signing,
 			live,
 			heldSince,
 		);
@@ -856,7 +860,7 @@ export function localPeer(at: Surroundings): Peer {
 			new Set([...signaturesOfOthers(at.session, everyone), ...heldAway]),
 			yieldedTo !== undefined ||
 				(signing !== undefined && heldAway.has(signing.toUpperCase())),
-			signing !== undefined && signedAway.has(signing.toUpperCase()),
+			new Set(signedAway.keys()),
 		);
 		signsSince = signingSince(signing, addresses, heldSince, now());
 		const work = workOf(at.session, at.cwd, at.records);
@@ -878,7 +882,12 @@ export function localPeer(at: Surroundings): Peer {
 			...(work.hears ? { hears: work.hears } : {}),
 		};
 		roles = withLiveSteward(
-			orchestrationRoles(work.orchestration, addresses[0]),
+			// By the address it holds, so one signing as itself for a node's
+			// word still says it orchestrates what is put to that address.
+			orchestrationRoles(
+				work.orchestration,
+				heldBy({ session: at.session, addresses }),
+			),
 			live,
 			at.session,
 		);
@@ -971,10 +980,14 @@ export function localPeer(at: Surroundings): Peer {
 			dropPending();
 		},
 		get listener() {
+			const unsigned = Object.fromEntries(
+				[...signedAway].filter(([address]) => addresses.includes(address)),
+			);
 			return {
 				addresses,
 				groups: groups(),
 				...(at.hosted ? { hosted: true } : {}),
+				...(Object.keys(unsigned).length > 0 ? { unsigned } : {}),
 			};
 		},
 		get receiver() {
@@ -1083,9 +1096,11 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		signAsItself(address) {
 			const held = address.toUpperCase();
-			// Once said, it signs with it no longer, so a second word is no news.
+			// Once said, it signs with it no longer, so a second word is no
+			// news; its own address it has nothing to sign with in place of.
 			if (addresses[0] !== held) return false;
-			signedAway.add(held);
+			if (held === sessionAddress(at.session)) return false;
+			signedAway.set(held, new Date(now()).toISOString());
 			refresh();
 			return true;
 		},

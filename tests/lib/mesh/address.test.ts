@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	addressesOf,
 	answeringTo,
+	heldBy,
 	heldElsewhereIn,
 	isAddress,
 	namedAtStart,
@@ -15,6 +16,7 @@ import {
 	olderAddressesOff,
 	questAddress,
 	sessionAddress,
+	signaturesOfOthers,
 	signedSince,
 	signingSince,
 	yieldsTo,
@@ -176,8 +178,61 @@ function loaded(questId: string) {
 	);
 }
 
+describe("the address a peer holds", () => {
+	it("is the one it signs with", () => {
+		expect(
+			heldBy({ session: "02-holder", addresses: ["7M6JKG", "02HOLDER"] }),
+		).toBe("7M6JKG");
+		expect(heldBy({ session: "02-holder", addresses: ["02HOLDER"] })).toBe(
+			"02HOLDER",
+		);
+		expect(heldBy({ session: "02-holder", addresses: [] })).toBeUndefined();
+	});
+
+	it("is the one after its own, where it signs as itself and still answers to more", () => {
+		expect(
+			heldBy({
+				session: "02-holder",
+				addresses: ["02HOLDER", "7M6JKG", "AF7P9P"],
+			}),
+		).toBe("7M6JKG");
+	});
+});
+
 describe("a quest's address, when two sessions have it loaded", () => {
 	const holder = { session: "02-holder", addresses: ["7M6JKG", "02HOLDER"] };
+	// One a node it can't see refused the address of: it signs as itself.
+	const unsigned = { session: "02-holder", addresses: ["02HOLDER", "7M6JKG"] };
+
+	// Read by its first address alone, such a holder held nothing: a
+	// second session of the quest took the address, the first then gave
+	// it up to that one, and once the far node refused the second too,
+	// both answered to it.
+	it("is left to one that signs as itself and still holds it", () => {
+		expect(yieldsTo("01-me", "7M6JKG", false, [unsigned])).toBe(unsigned);
+		expect(
+			yieldsTo("03-me", "7M6JKG", true, [unsigned]),
+			"by id, as between two that sign with it",
+		).toBe(unsigned);
+		expect(
+			yieldsTo("01-me", "7M6JKG", true, [unsigned]),
+			"the lower id keeps it",
+		).toBeUndefined();
+	});
+
+	it("is claimed from every other peer by one that signs as itself", () => {
+		expect([...signaturesOfOthers("01-me", [unsigned, holder])].sort()).toEqual(
+			["02HOLDER", "7M6JKG"],
+		);
+		expect(
+			answeringTo(
+				{ session: "01-me", addresses: ["P9R1KI", "7M6JKG", "01ME"] },
+				[unsigned],
+			),
+			"an older address of another's, held so, is not answered to",
+		).toEqual(["P9R1KI", "01ME"]);
+	});
+
 	const older = { session: "00-older", addresses: ["7M6JKG"] };
 	const elsewhere = { session: "00-else", addresses: ["P9R1KI"] };
 
@@ -627,22 +682,69 @@ describe("a peer's addresses", () => {
 		loaded("QEST-20261021-7M6JKG");
 
 		expect(
-			addressesOf(session, records(), ["AF7P9P"], new Set(), false, true),
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["7M6JKG"]),
+			),
 		).toEqual(["24B025FE", "7M6JKG", "AF7P9P"]);
+	});
+
+	// With no quest loaded it signs with an older quest's address, and a
+	// node may refuse that one as it may any other.
+	it("put its own first and an older quest's next, once it no longer signs with that one for want of a loaded quest", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["AF7P9P"]),
+			),
+		).toEqual(["24B025FE", "AF7P9P"]);
+	});
+
+	it("sign with the loaded quest's address still, though an older one's is signed with no longer", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["AF7P9P"]),
+			),
+		).toEqual(["7M6JKG", "AF7P9P", "24B025FE"]);
 	});
 
 	it("leave the quest's address out when it was left to another peer, though it signed as itself", () => {
 		loaded("QEST-20261021-7M6JKG");
 
-		expect(addressesOf(session, records(), [], new Set(), true, true)).toEqual([
-			"24B025FE",
-		]);
+		expect(
+			addressesOf(session, records(), [], new Set(), true, new Set(["7M6JKG"])),
+		).toEqual(["24B025FE"]);
 	});
 
 	it("are its own alone with no quest loaded, though it signed as itself", () => {
-		expect(addressesOf(session, records(), [], new Set(), false, true)).toEqual(
-			["24B025FE"],
-		);
+		expect(
+			addressesOf(
+				session,
+				records(),
+				[],
+				new Set(),
+				false,
+				new Set(["7M6JKG"]),
+			),
+		).toEqual(["24B025FE"]);
 	});
 
 	it("hold its own address once, though its last presence already ends with it", () => {
