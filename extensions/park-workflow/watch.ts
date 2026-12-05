@@ -942,6 +942,9 @@ export function watch(
 	});
 	const unasked = bus.on(RESTART_ASK, (data) => {
 		if (!isRestartAsk(data) || data.session !== session) return;
+		// Arranged already: a room's seat asked its node to start it again
+		// and says so for the mesh to hear (reload-workflow's room.ts).
+		if (data.restarting === true) return;
 		const why = restartInto(data.sessionFile, data.asked === true);
 		if (why === undefined) data.restarting = true;
 		else data.why = why;

@@ -93,6 +93,38 @@ loads the install and the install is `main`.
     couldn't read, as when thirty sessions start at once, is read
     again rather than taken for a tree: on 30 October three idle
     sessions stayed six hours on the code the restore loaded.
+- **A room's seat follows the harness its node lays.** On a room, a
+  worker machine, pi's settings name no package: the launcher reads
+  the node's harness link once, as a session starts, and hands pi that
+  folder. So nothing above ever moved a sitting seat, and on
+  5 December one seat of 94 ran the harness its node had laid; the
+  rest ran the one they had started on. A seat now reads that link
+  every 30 seconds and at every settle (`room.ts`). When it leads to
+  another harness, one its launcher would start a session on, the seat
+  asks its node on the worker socket to start its hold again on
+  `pi --session <its id>` with its model flags (mycelium's
+  `AgainOwn`), and quits with the code that says it parked, so its
+  hold starts that command at once, on the laid harness.
+  - It asks only where its launcher set `PI_ROOM_KEEPS_SESSIONS=1`,
+    which says the room keeps a seat's conversation across a start. A
+    room that doesn't would start it on an empty conversation, so
+    there the seat keeps the code it runs and says why once, in a
+    `reload-waiting` entry.
+  - It goes at a moment that loses nothing: with no run under way, no
+    message waiting, no background job out, nothing typed and no
+    carry or move of its work under way. An idle seat waits its place
+    in the ten-minute spread; one whose run just ended goes at once.
+  - A node from before the ask is asked no more by that pi. Any other
+    refusal is said once, in the node's words, and asked again ten
+    minutes later.
+  - A `reload-restarting` entry names the harness it went for. A
+    seat that finds itself started for the harness still laid, and
+    not running it, stays as it is rather than start again each look.
+  - It says the start on the bus (`session:restart-ask:v1`, already
+    `restarting`) so its presence reads no ending; the park watch
+    leaves such an ask alone.
+  - Not for a hosted conversation, a subagent or a pi with no screen,
+    and `PI_FOLLOW_INSTALL=off` turns it off too.
 - **MCP servers kept across a reload.** pi drops what an extension
   registered as it loaded, so on 30 October every reloaded session
   lost the tool gateway. The servers pi lists as a reload begins are

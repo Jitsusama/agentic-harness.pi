@@ -1,0 +1,242 @@
+/**
+ * A room's seat and the harness its node lays: where the node's link
+ * leads, and the ask that has the node start the seat's hold again.
+ */
+
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	askAgain,
+	fromBeforeAgain,
+	laidElsewhere,
+} from "../../../../lib/internal/reload/laid.ts";
+import { until } from "../../../support/until.ts";
+import { dir, node, useStandInNode } from "../../../support/worker-node.ts";
+
+const made: string[] = [];
+
+afterEach(() => {
+	for (const folder of made.splice(0)) {
+		rmSync(folder, { recursive: true, force: true });
+	}
+});
+
+/** What a room's launcher needs of a harness before it starts one on it. */
+const NEEDED = [
+	"extensions/sandbox-file-interceptor/index.ts",
+	"extensions/shell-workflow/index.ts",
+	"extensions/secret-scrub-interceptor/index.ts",
+];
+
+/** A store of harnesses: each named one laid whole, but for `without`. */
+function store(names: readonly string[], without: readonly string[] = []) {
+	const root = mkdtempSync(join(tmpdir(), "laid-"));
+	made.push(root);
+	for (const name of names) {
+		for (const file of NEEDED.filter((needed) => !without.includes(needed))) {
+			mkdirSync(dirname(join(root, name, file)), { recursive: true });
+			writeFileSync(join(root, name, file), "");
+		}
+		mkdirSync(join(root, name), { recursive: true });
+	}
+	return {
+		at: (name: string) => join(root, name),
+		/** A link to one of them, as the node's profile is. */
+		linkTo: (name: string) => {
+			const link = join(root, `profile-${name}`);
+			symlinkSync(join(root, name), link);
+			return link;
+		},
+	};
+}
+
+describe("the harness a room's node has laid", () => {
+	it("is the folder its link leads to, when a seat runs another", () => {
+		const harnesses = store(["was", "now"]);
+
+		const laid = laidElsewhere(harnesses.at("was"), harnesses.linkTo("now"));
+
+		expect(laid).toBe(harnesses.at("now"));
+	});
+
+	it("is nothing new to a seat that already runs it", () => {
+		const harnesses = store(["now"]);
+
+		const laid = laidElsewhere(harnesses.at("now"), harnesses.linkTo("now"));
+
+		expect(laid).toBeUndefined();
+	});
+
+	it("is nothing new to a seat that runs it by a link of its own", () => {
+		const harnesses = store(["now"]);
+
+		const link = harnesses.linkTo("now");
+
+		const laid = laidElsewhere(link, link);
+
+		expect(laid).toBeUndefined();
+	});
+
+	it("is nothing where the node has laid none", () => {
+		const harnesses = store(["was"]);
+
+		const laid = laidElsewhere(
+			harnesses.at("was"),
+			join(harnesses.at("was"), "no-such-link"),
+		);
+
+		expect(laid).toBeUndefined();
+	});
+
+	it.each(NEEDED)(
+		"is passed over when it lacks %s, as the launcher passes it over",
+		(missing) => {
+			const harnesses = store(["was", "now"], [missing]);
+
+			const laid = laidElsewhere(harnesses.at("was"), harnesses.linkTo("now"));
+
+			expect(laid).toBeUndefined();
+		},
+	);
+
+	it("is still told from a running harness whose folder has gone", () => {
+		const harnesses = store(["now"]);
+
+		const laid = laidElsewhere(
+			join(harnesses.at("now"), "..", "collected"),
+			harnesses.linkTo("now"),
+		);
+
+		expect(laid).toBe(harnesses.at("now"));
+	});
+});
+
+describe("asking a node to start a seat's hold again", () => {
+	useStandInNode();
+	const socket = () => join(dir, "worker.sock");
+	const command = ["pi", "--session", "the-session", "--model", "a/b"];
+
+	it("names the command on a connection of its own, to start at once", async () => {
+		const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+
+		const answer = await askAgain(socket(), command);
+
+		expect(answer).toEqual({ ok: true, held: "hold-7" });
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ AgainOwn: { command, at_once: true } }],
+		]);
+	});
+
+	it("hangs up and leaves no clock running once it is answered", async () => {
+		let closed = false;
+		await node((_asked, on) => {
+			on.socket.once("close", () => {
+				closed = true;
+			});
+			return ['{"Ok":{"Named":{"held":"hold-7"}}}'];
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			await askAgain(socket(), command);
+
+			expect(vi.getTimerCount(), "its wait for an answer is over").toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+		await until("the node to see the connection close", () => closed);
+	});
+
+	it("passes on the node's own words when it refuses", async () => {
+		await node(() => ['{"Err":"the asker runs in no hold"}']);
+
+		const answer = await askAgain(socket(), command);
+
+		expect(answer).toEqual({ ok: false, why: "the asker runs in no hold" });
+	});
+
+	it("reads an answer that arrives in pieces", async () => {
+		await node((_asked, on) => {
+			on.socket.write('{"Ok":{"Named":');
+			// any time: long enough for the first piece to arrive alone.
+			setTimeout(() => on.socket.write('{"held":"hold-7"}}}\n'), 30);
+			return [];
+		});
+
+		const answer = await askAgain(socket(), command);
+
+		expect(answer).toEqual({ ok: true, held: "hold-7" });
+	});
+
+	it.each([
+		["text that isn't JSON", "started"],
+		["an answer of another shape", '{"Ok":"Present"}'],
+		["a hold named by no id", '{"Ok":{"Named":{"held":7}}}'],
+		["a refusal that gives no reason", '{"Err":{"code":3}}'],
+	])("takes %s as no start", async (_what, line) => {
+		await node(() => [line]);
+
+		const answer = await askAgain(socket(), command);
+
+		expect(answer).toEqual({
+			ok: false,
+			why: "its node answered what doesn't read",
+		});
+	});
+
+	it("says so when the node hangs up without an answer", async () => {
+		await node((_asked, on) => {
+			on.socket.destroy();
+			return [];
+		});
+
+		const answer = await askAgain(socket(), command);
+
+		expect(answer).toEqual({
+			ok: false,
+			why: "its node hung up without an answer",
+		});
+	});
+
+	it("gives up on a node that never answers", async () => {
+		const heard = await node(() => []);
+
+		// any time: long enough for the ask to arrive, short for the test.
+		const answer = await askAgain(socket(), command, 150);
+
+		expect(answer).toEqual({
+			ok: false,
+			why: "its node didn't answer in 0 s",
+		});
+		expect(heard.connections).toHaveLength(1);
+	});
+
+	it("says what failed where no node listens", async () => {
+		const answer = await askAgain(socket(), command);
+
+		expect(answer.ok, "nothing listens, so nothing started").toBe(false);
+		expect(answer).toMatchObject({
+			why: expect.stringMatching(
+				/^its node's worker socket couldn't be asked: .*ENOENT/,
+			),
+		});
+	});
+
+	it("tells a node from before the ask by its refusal", () => {
+		expect(
+			fromBeforeAgain('not an ask of the worker socket: {"AgainOwn":{}}'),
+			"an old node's words",
+		).toBe(true);
+		expect(
+			fromBeforeAgain("the asker runs in no hold"),
+			"a refusal that may pass",
+		).toBe(false);
+	});
+});

@@ -17,7 +17,9 @@
  * A session that runs the install follows it (follow.ts): when it
  * moves, the session reloads itself once nothing would be lost, and
  * says what came in, so nobody has to tell it to. A host's
- * conversations each follow it too, reloading through the host.
+ * conversations each follow it too, reloading through the host. A
+ * room's seat, whose settings name no install, follows the harness its
+ * node lays instead, by having its node start it again (room.ts).
  *
  * Work left for a replaced session never ends the process: a rejection
  * nothing watched that is pi's stale-context error is dropped and
@@ -50,6 +52,7 @@ import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import { spareStaleRejections } from "../../lib/internal/reload/stale-rejections.ts";
 import { SANDBOX_NAMES } from "../../lib/internal/sandbox/sandbox.ts";
 import { sessionLeft } from "../../lib/internal/session/left.ts";
+import { hideResumeHint } from "../../lib/internal/session/parked-exit.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { firstText } from "../../lib/ui/tool-result.ts";
 import {
@@ -71,6 +74,7 @@ import {
 	whatRuns,
 } from "./lifecycle.ts";
 import { keepMcpServersAcrossReloads } from "./mcp.ts";
+import { followLaid, type RoomFollower, stopFollowingLaid } from "./room.ts";
 import {
 	COMMAND,
 	callOff,
@@ -118,6 +122,8 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 	const settings = piPackageSettings();
 	let running: Loaded = { root: PACKAGE_ROOT };
 	let follower: Follower | undefined;
+	// A room's seat follows the harness its node lays, too (room.ts).
+	let laid: RoomFollower | undefined;
 	// Whether a run has started since the last one settled, from the run's
 	// own events, so a reload has more than pi's idle flag to go by (see
 	// untilStill).
@@ -158,6 +164,10 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 	// first; the host runs on, and a watch left behind would too.
 	pi.on("session_shutdown", (_event, ctx) => {
 		if (hosted()) stopFollowing(ctx);
+		stopFollowingLaid(ctx);
+		// Its hold starts it again and says so; pi's hint would repeat it.
+		if (laid?.leaving()) hideResumeHint();
+		laid = undefined;
 	});
 
 	pi.on("session_start", async (event, ctx) => {
@@ -177,6 +187,7 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 			running = loaded;
 		});
 		follower = await follow(pi, ctx, settings, () => running);
+		laid = followLaid(pi, ctx, () => running);
 	});
 
 	// The run that asked has ended: hand the request to the command,
@@ -195,6 +206,7 @@ export default function reloadWorkflow(pi: ExtensionAPI) {
 		// run, and for anything else it is waiting on.
 		if (reloadSlot().request === undefined) {
 			follower?.consider(true);
+			laid?.consider(true);
 			return;
 		}
 		if (settledAborted(event)) {
