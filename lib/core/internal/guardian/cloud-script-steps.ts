@@ -280,6 +280,19 @@ export class Spellings {
 	private readonly slashed: boolean[] = [false];
 	/** Where a command starts: main wrote it as no folder. */
 	readonly start: Place = { as: this.of(""), bare: this.of(""), at: "" };
+	/** Each folder a run is told by ({@link runMade}), by its number. */
+	private readonly folders = new Map<string, number>();
+
+	/**
+	 * The number the folder `at` is told by, the same for the same
+	 * folder: a run is told by it, so no folder is written out for
+	 * each run made under it.
+	 */
+	folder(at: string): number {
+		const known = this.folders.get(at) ?? this.folders.size;
+		this.folders.set(at, known);
+		return known;
+	}
 
 	/** `path` as it is written, under the path `from` where one is given. */
 	private of(path: string, from = 0): number {
@@ -402,8 +415,14 @@ function foundAsMain(
 			const as = spellings.under(place, step.run.path);
 			if (ran !== undefined && runner !== undefined) {
 				const words = ran.get(as) ?? new Set<string>();
-				const made = { args: step.run.args, folder: place.at };
-				ran.set(as, words.add(runMade(runner, folder.at, made)));
+				const from = spellings.folder(folder.at);
+				const made = runMade(
+					runner,
+					from,
+					spellings.folder(place.at),
+					step.run,
+				);
+				ran.set(as, words.add(made));
 			}
 			if (seen.has(as)) continue;
 			seen.add(as);
@@ -490,16 +509,35 @@ export function runKey(run: ScriptRun): string {
 
 /**
  * What tells two runs of one file apart: the text that made each, by
- * its number `runner`, the folder `from` that text was read in, the
- * folder it ran the file in and the words it ran it with, each
- * told from the next whatever it holds.
+ * its number `runner`, the folder `from` that text was read in and
+ * the `folder` it ran the file in, each by its number
+ * ({@link Spellings.folder}), how the file is read and the words it
+ * is run with, each told from the next whatever it holds. It opens
+ * with the reading that made it ({@link readIn}), and is no longer
+ * than those words, however long the folders.
  */
 export function runMade(
 	runner: number,
-	from: string,
-	run: Pick<ScriptRun, "args" | "folder">,
+	from: number,
+	folder: number,
+	run: Pick<ScriptRun, "args" | "kind" | "by">,
 ): string {
-	return JSON.stringify([runner, from, run.folder, ...run.args]);
+	const sourced = run.by === "source";
+	const rest = JSON.stringify([folder, run.kind, sourced, ...run.args]);
+	return `${readIn(runner, from)}${rest}`;
+}
+
+/**
+ * What tells one reading from every other: the text read, by its
+ * number `runner`, and the folder `from` it was read in, by its.
+ */
+export function readIn(runner: number, from: number): string {
+	return `${runner} ${from}`;
+}
+
+/** The reading ({@link readIn}) that made the run `made` tells of. */
+export function madeIn(made: string): string {
+	return made.slice(0, made.indexOf("["));
 }
 
 /**

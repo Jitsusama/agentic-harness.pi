@@ -54,7 +54,8 @@ back ask first, and records the rest without stopping the work.
   again there, a helper used at both ends of a chain or a file
   that runs itself or runs a file that runs it, is read once
   more with the words it is run with there, and what that
-  reading runs is not followed. Every file is read as it stands
+  reading runs is not followed, each file it runs being found
+  as it stands. Every file is read as it stands
   first, each once, found as it was before words were read, and
   judged so, a program's file too, before any is read with its
   words, so the words' readings take no file's place among the
@@ -398,11 +399,13 @@ gets past. It also misses:
   pulumi passes unsaid, its own calls and the files it runs.
   A file read above and run again past
   the fourth file from the command is read there once more
-  with its words, and what that reading runs is missed: the
-  next run of a file that runs itself, or of two that run each
-  other, with one more word each time, which is the sixth from
-  the command, and a helper one file further on. It is missed
-  unsaid where the file run was looked for before. A file
+  with its words, and what that reading runs is not read with
+  them: the next run of a file that runs itself, or of two
+  that run each other, with one more word each time, which is
+  the sixth from the command, and a helper one file further
+  on. Each is found as it stands, as it was first found, its
+  change recorded with none of those words, so a delete only
+  those words make of it is missed. A file
   first met past the fourth, one that runs itself there by
   another path among them, is left unread and named so. The
   reading is bounded in characters, not in time: of the files
@@ -425,10 +428,15 @@ gets past. It also misses:
   file the first reading ran as no reading since ran it, from
   the same text read in the same folder, in the same folder
   and with the same words, its folder lost to them past the
-  seven they keep, or ran from a file whose words make the
-  reading with them run other files than the reading as it
-  stands, or the same from other folders or more or less
-  often, which is found as it stands, as each file it runs
+  seven they keep, or ran from a file whose words do more to
+  what it runs than fill each run's words, in the order it
+  runs them, as the shell would with no quotes round them:
+  another file, folder or way of running it, a run more or
+  fewer, or other words, a word in quotes that is empty or
+  holds a space among them, since it isn't told from one the
+  shell splits; or ran from a file whose reading as it stands
+  is past the placing sum, or from one read past the fourth
+  file, which is found as it stands, as each file it runs
   is, its change recorded with none of those words; a
   default as in `${1:-x}`, the words in another
   variable's default, `${OUT:=$(kubectl "$@")}`, a word past
