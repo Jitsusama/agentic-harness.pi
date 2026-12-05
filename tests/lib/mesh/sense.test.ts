@@ -117,4 +117,16 @@ describe("a sense as its presence says it", () => {
 		expect(senseFrom({ kind: "sense" })).toBeUndefined();
 		expect(sensesIn(undefined)).toEqual([]);
 	});
+
+	it("is read back as a watch's where it was said for one, and as the conversation's otherwise", () => {
+		const sense = senseOf(ONE_CHANGE, now, []);
+		if (typeof sense === "string") throw new Error(sense);
+
+		expect(senseFrom({ ...sense, watch: true })).toEqual({
+			...sense,
+			watch: true,
+		});
+		expect(senseFrom({ ...sense, watch: "yes" })).toEqual(sense);
+		expect(senseFrom({ ...sense, watch: false })).toEqual(sense);
+	});
 });
