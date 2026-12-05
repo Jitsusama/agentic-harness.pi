@@ -26,13 +26,17 @@
  * a line typed from elsewhere proves nothing, nor one beside a mark
  * whose keeper stopped and left it standing: someone who answered from
  * bed and then got up for one answer has typed one line at the desk.
- * The folder is the runtime folder the process was told of, and where
- * it was told of none, or of one that is no absolute path, the one the
- * machine makes for the login, since a pi started over ssh or from
- * cron may be told of none. A machine with a place for the mark that
- * nothing keeps so ends an absence only on the person's word, a Linux
- * one with no login folder among them. One with no place for it, a Mac
- * among them, asks instead that the sitting has lines in two sessions.
+ * The folder is the runtime folder the process was told of, which the
+ * fence empties for what the model runs. A pi told of none, or of one
+ * that is no absolute path, as one started over ssh or from cron may
+ * be, reads no mark on a machine that makes its login a runtime
+ * folder (`untold`): the mark is then where its commands could touch
+ * it. Such a pi, and a machine with a place for the mark that nothing
+ * keeps, so end an absence only on the person's word. A machine with
+ * no place for it, a Mac among them, asks instead that the sitting
+ * has lines in two sessions. The mark itself is still the machine's:
+ * a pi told of the folder reads one that a command of a pi told of
+ * none has touched, until the fence covers it for that pi too.
  * One line, at night or not, still ends the absence where it was typed
  * and nowhere else.
  *
@@ -99,8 +103,12 @@ export interface Sitting {
 	readonly sessions: number;
 }
 
-/** What the desktop's mark says of the desk; a machine may keep none. */
-export type Desk = "someone" | "nobody" | "unmarked";
+/**
+ * What the desktop's mark says of the desk. A machine may keep none
+ * (`unmarked`), and a process may be told of no folder to read the
+ * machine's in (`untold`).
+ */
+export type Desk = "someone" | "nobody" | "unmarked" | "untold";
 
 /** Where sessions write down the lines typed into them, one file each. */
 export function typedDir(): string {
@@ -185,18 +193,40 @@ export function noteTyped(
 }
 
 /**
- * Where the desktop keeps its mark that someone is at it, where it has
- * one: in the runtime folder the process was told of, or else the one
- * the machine makes for its `login`, null where it makes none. A
- * relative one names no folder, as the fence reads it, so a mark is
- * never looked for in the tree the model writes.
+ * Where the desktop keeps its mark that someone is at it, as far as
+ * this process may read it: in the runtime folder it was told of,
+ * which the fence empties for what the model runs. Told of none, it
+ * has no such place: the fence leaves the login's own folder as it
+ * is, so a mark read there is one a fenced command can touch or take
+ * away. A relative one names no folder, as the fence reads it, so a
+ * mark is never looked for in the tree the model writes.
  */
 export function deskMark(
 	env: NodeJS.ProcessEnv = process.env,
-	login: string | null = loginRuntimeFolder() ?? null,
 ): string | undefined {
-	const folder = plainRuntimeDir(env.XDG_RUNTIME_DIR) ?? login;
+	const folder = plainRuntimeDir(env.XDG_RUNTIME_DIR);
 	return folder ? join(folder, "someone-at-the-machine") : undefined;
+}
+
+/**
+ * What the desk says at `at` to a process with `env`, on a machine
+ * that makes `login` its login's runtime folder, null where it makes
+ * none. A process told of no runtime folder on a machine that makes
+ * one (a pi started over ssh or from cron) is `untold`, which proves
+ * no more than nobody there: the desktop keeps its mark where this
+ * process can't trust it (`deskMark`), and read as a machine that
+ * keeps none, two lines from bed would end the absence. Only a
+ * machine that makes no such folder, a Mac among them, is one that
+ * keeps no mark.
+ */
+export function deskFor(
+	at: Date,
+	env: NodeJS.ProcessEnv = process.env,
+	login: string | null = loginRuntimeFolder() ?? null,
+): Desk {
+	const mark = deskMark(env);
+	if (mark === undefined && login !== null) return "untold";
+	return deskAt(at, mark);
 }
 
 /**
