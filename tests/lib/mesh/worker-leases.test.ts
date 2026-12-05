@@ -12,6 +12,7 @@ import {
 	heldAgain,
 	keptIn,
 	LEASES_KEPT,
+	SAID_AGAIN_MOST,
 	saidAsHeld,
 } from "../../../lib/mesh/worker-leases.ts";
 import { refusalText } from "../../../lib/mesh/worker-link.ts";
@@ -235,6 +236,102 @@ describe("a session's leases, said to its node", () => {
 			"a refusal after the node kept one is told anew",
 			() => session.refused.length === 2,
 		);
+	});
+
+	// A seat started again is refused once in its first seconds (KP0L6A).
+	it("are said again once the node next takes the presence, where it refused them", async () => {
+		const held = await node(answering([NOT_KEPT], [LEASED]));
+		const session = linked(undefined, undefined, undefined, undefined, () => [
+			lease("a.ts"),
+		]);
+		link?.present(presence());
+		await until("the refusal is told", () => session.refused.length === 1);
+		await quietFor(LEASES_SPACED_MS, 2);
+		expect(lists(held), "nothing says them again by itself").toHaveLength(1);
+
+		link?.present(presence());
+		await until("they are said again", () => lists(held).length === 2);
+
+		expect(lists(held)[1]).toEqual([lease("a.ts")]);
+		link?.present(presence());
+		await quietFor(LEASES_SPACED_MS, 2);
+		expect(lists(held), "a list the node keeps").toHaveLength(2);
+		expect(session.refused).toHaveLength(1);
+	});
+
+	it("say a refused list again three times at most, telling it once", async () => {
+		const held = await node(answering([NOT_KEPT]));
+		const session = linked(undefined, undefined, undefined, undefined, () => [
+			lease("a.ts"),
+		]);
+		link?.present(presence());
+		await until("the refusal is told", () => session.refused.length === 1);
+
+		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
+			link?.present(presence());
+			await until(
+				`they are said a ${nth}. time`,
+				() => lists(held).length === nth,
+			);
+		}
+		link?.present(presence());
+		await quietFor(LEASES_SPACED_MS, 2);
+
+		expect(lists(held)).toHaveLength(SAID_AGAIN_MOST + 1);
+		expect(session.refused).toHaveLength(1);
+	});
+
+	it("count afresh for a list that changed since the node refused one", async () => {
+		const held = await node(answering([NOT_KEPT]));
+		let holds = [lease("a.ts")];
+		linked(undefined, undefined, undefined, undefined, () => holds);
+		link?.present(presence());
+		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
+			await until(
+				`the ${nth - 1}. answer`,
+				() => lists(held).length === nth - 1,
+			);
+			await quietFor(LEASES_SPACED_MS, 1);
+			link?.present(presence());
+		}
+		await until("the last of the first list", () => lists(held).length === 4);
+		await quietFor(LEASES_SPACED_MS, 1);
+
+		holds = [lease("b.ts")];
+		link?.leasesChanged();
+		await until("the new list is said", () => lists(held).length === 5);
+		await quietFor(LEASES_SPACED_MS, 1);
+		link?.present(presence());
+		await until("and said again", () => lists(held).length === 6);
+
+		expect(lists(held)[5]).toEqual([lease("b.ts")]);
+	});
+
+	it("count afresh on the next connection, whose node may be another", async () => {
+		const held = await node(answering([NOT_KEPT]));
+		linked(undefined, undefined, undefined, undefined, () => [lease("a.ts")]);
+		link?.present(presence());
+		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
+			await until(
+				`the ${nth - 1}. answer`,
+				() => lists(held).length === nth - 1,
+			);
+			await quietFor(LEASES_SPACED_MS, 1);
+			link?.present(presence());
+		}
+		await until(
+			"the last on the first connection",
+			() => lists(held).length === 4,
+		);
+		await quietFor(LEASES_SPACED_MS, 1);
+
+		held.connections[0]?.socket.destroy();
+		await until("they are said on the next", () => lists(held).length === 5);
+		await quietFor(LEASES_SPACED_MS, 1);
+		link?.present(presence());
+		await until("and said again there", () => lists(held).length === 6);
+
+		expect(held.connections).toHaveLength(2);
 	});
 
 	it("are not said before the session knows what it holds", async () => {

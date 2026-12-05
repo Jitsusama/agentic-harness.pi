@@ -19,9 +19,15 @@
  * refusal that names a wait is waited out. A node from before the ask
  * answers that it is no ask of the worker socket: it is asked no more
  * on that connection, and nothing is told. Any other refusal is told
- * once, and that list is not said again. Either way the session's own
- * write of its file stands, which it makes as before
- * (`lease.ts`): the node's is one more, of the same list.
+ * once. The node judges each ask by the session's presence as it finds
+ * it that moment, and a seat started again was refused once in its
+ * first seconds and then kept nothing at its node until a lease of its
+ * own changed (KP0L6A, 5 December). So a refused list is said again
+ * once the node next takes the session's presence, {@link SAID_AGAIN_MOST}
+ * times at most for one list; refused that often, it is said no more
+ * until it changes. Either way the session's own write of its file
+ * stands, which it makes as before (`lease.ts`): the node's is one
+ * more, of the same list.
  *
  * What is said is what the session holds in memory, never the file read
  * back: the node writes that file too, and takes it away as the
@@ -46,6 +52,14 @@ import {
 /** How far apart two asks are said, under the node's sixty a minute. */
 export const LEASES_SPACED_MS = 1100;
 
+/**
+ * How many times a list the node refused is said again, each after the
+ * node next took the session's presence: enough to outlast a start's
+ * first seconds, and few enough that a list the node will never keep
+ * (a full disk) costs three asks.
+ */
+export const SAID_AGAIN_MOST = 3;
+
 /** What the sayer needs of the link it speaks through. */
 export interface LeaseSayerOptions {
 	/** What the session holds now; nothing before it is known. */
@@ -65,6 +79,8 @@ export interface LeaseSayerOptions {
 export interface LeaseSayer {
 	/** The node took the presence that opens a connection. */
 	opened(): void;
+	/** The node took the session's presence again on the open connection. */
+	present(): void;
 	/** What the session holds may have changed. */
 	changed(): void;
 	/** The node answered the ask in flight. */
@@ -111,6 +127,9 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 	let settled: string | undefined;
 	let askedAt = 0;
 	let again: ReturnType<typeof setTimeout> | undefined;
+	// The list the node last refused, and how often it was said again.
+	let refused: string | undefined;
+	let saidAgain = 0;
 
 	const wait = (ms: number) => {
 		clearTimeout(again);
@@ -140,6 +159,15 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			open = true;
 			say();
 		},
+		present() {
+			// Only the list it refused, while that is still what is held:
+			// a list that changed since is said by its own change.
+			if (refused === undefined || refused !== settled) return;
+			if (saidAgain >= SAID_AGAIN_MOST) return;
+			saidAgain++;
+			settled = undefined;
+			say();
+		},
 		changed: say,
 		answered(reply) {
 			const said = asking;
@@ -152,7 +180,14 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 				return;
 			}
 			settled = said;
-			if (!reply.ok) options.refused(reply.why);
+			if (reply.ok) {
+				refused = undefined;
+				saidAgain = 0;
+			} else {
+				if (refused !== said) saidAgain = 0;
+				refused = said;
+				options.refused(reply.why);
+			}
 			say();
 		},
 		dropped() {
@@ -161,6 +196,8 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			knows = true;
 			asking = undefined;
 			settled = undefined;
+			refused = undefined;
+			saidAgain = 0;
 			clearTimeout(again);
 			again = undefined;
 		},

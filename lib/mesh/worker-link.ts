@@ -346,6 +346,8 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 					openWatch();
 					leases.opened();
 					askTidies();
+				} else {
+					leases.present();
 				}
 			} else {
 				refused = true;
