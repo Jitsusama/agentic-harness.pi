@@ -622,6 +622,29 @@ describe("a peer's addresses", () => {
 		]);
 	});
 
+	it("put its own first and its quest's next, once it signs as itself and still answers to its quest", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(session, records(), ["AF7P9P"], new Set(), false, true),
+		).toEqual(["24B025FE", "7M6JKG", "AF7P9P"]);
+	});
+
+	it("leave the quest's address out when it was left to another peer, though it signed as itself", () => {
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(addressesOf(session, records(), [], new Set(), true, true)).toEqual([
+			"24B025FE",
+		]);
+	});
+
+	it("are its own alone with no quest loaded, though it signed as itself", () => {
+		expect(addressesOf(session, records(), [], new Set(), false, true)).toEqual(
+			["24B025FE"],
+		);
+	});
+
 	it("hold its own address once, though its last presence already ends with it", () => {
 		quest("QEST-20261021-AF7P9P", `- ${session}`);
 

@@ -204,6 +204,17 @@ export interface Peer {
 	 */
 	heldElsewhere(address: string): boolean;
 	/**
+	 * A node this peer can't see refused words signed `address`, while
+	 * nothing this machine shows holds it but this session: sign as this
+	 * session from now on and go on answering to `address`, so a line
+	 * put to it still arrives, for as long as this peer lasts. One stale
+	 * node's word then costs a session its signature, not its name: on
+	 * 5 December a room started with an old store told eight live seats
+	 * their names were another's, and each gave its name up whole. True
+	 * only when it signed with `address` and now doesn't.
+	 */
+	signAsItself(address: string): boolean;
+	/**
 	 * Answer again to an address given up with `heldElsewhere`, to offer
 	 * it to the node once more. True only when it had been given up.
 	 */
@@ -558,6 +569,9 @@ export function localPeer(at: Surroundings): Peer {
 	// The addresses the node said a session elsewhere answers to, which
 	// this peer can't see: a room hears only the machines it links to.
 	const heldAway = new Set<string>();
+	// The addresses it answers to and no longer signs with, a node it
+	// can't see having refused words signed so.
+	const signedAway = new Set<string>();
 	// Since when it signs with its quest's address, which a restart keeps,
 	// so a holder reloaded, parked, restarted in place or rolled over still
 	// holds it longer than one that took it meanwhile (address.ts); a
@@ -842,6 +856,7 @@ export function localPeer(at: Surroundings): Peer {
 			new Set([...signaturesOfOthers(at.session, everyone), ...heldAway]),
 			yieldedTo !== undefined ||
 				(signing !== undefined && heldAway.has(signing.toUpperCase())),
+			signing !== undefined && signedAway.has(signing.toUpperCase()),
 		);
 		signsSince = signingSince(signing, addresses, heldSince, now());
 		const work = workOf(at.session, at.cwd, at.records);
@@ -1065,6 +1080,14 @@ export function localPeer(at: Surroundings): Peer {
 			heldAway.add(held);
 			refresh();
 			return !answers();
+		},
+		signAsItself(address) {
+			const held = address.toUpperCase();
+			// Once said, it signs with it no longer, so a second word is no news.
+			if (addresses[0] !== held) return false;
+			signedAway.add(held);
+			refresh();
+			return true;
 		},
 		answerAgain(address) {
 			if (!heldAway.delete(address.toUpperCase())) return false;

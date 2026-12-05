@@ -1656,6 +1656,26 @@ Who is still there is counted at start and once a minute, so a
 peer takes the address back within a minute of its holder
 ending, and a holder that ended never keeps it from anyone.
 
+A holder on a machine this one can't see is known only by a
+node's word. A room links to some machines, so a lane may sign
+with its quest's address while another machine's session holds
+it, and a node between them then takes its words no further and
+says so to the lane's session address. On that word the lane
+signs with its session address until it starts or reloads
+again, so what it says is taken, and goes on answering to its
+quest's address, so what is put there still arrives. It says
+so once in its log (`mesh-held-elsewhere`). It does not give
+the address up on such a word: on 5 December a room started
+with an old store told eight live seats their names were
+another's, each gave its name up whole, and lines put to those
+names reached nobody. Two lanes on machines that can't see each
+other may so both take what is put to their quest's address,
+which is said twice rather than to nobody. The lane's own node
+refusing its presence is another matter: that node sees the
+other holder, so the lane answers to the address no longer and
+offers it again, after a minute and then on a doubling wait up
+to fifteen.
+
 A peer has a message once its read marker passes it, which is
 when it is handed to the peer's model, at whatever attention.
 The marker never passes one still waiting to act, so a reload

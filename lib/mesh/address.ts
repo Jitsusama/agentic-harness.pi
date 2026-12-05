@@ -170,6 +170,11 @@ export function questAddress(questId: string): string {
  * `older` are the addresses of the quests that list it, which reading
  * every README finds, so a caller that asks often passes them in once
  * found; `claimed` are those other peers sign with, which it gives up.
+ *
+ * `unsigned` says it no longer signs with its quest's address though
+ * it still answers to it: a node it can't see refused words signed so
+ * (`heldElsewhereIn`). Its own address then goes first, as what it
+ * signs with, and its quest's next.
  */
 export function addressesOf(
 	sessionId: string,
@@ -177,6 +182,7 @@ export function addressesOf(
 	older: readonly string[] = olderAddresses(sessionId, records),
 	claimed: ReadonlySet<string> = new Set(),
 	yielded = false,
+	unsigned = false,
 ): string[] {
 	const own = sessionAddress(sessionId);
 	const signing = loadedAddress(sessionId, records);
@@ -186,6 +192,7 @@ export function addressesOf(
 		(address) =>
 			address !== signing && address !== own && !claimed.has(address),
 	);
+	if (signing && !yielded && unsigned) return [own, signing, ...kept];
 	return [...(signing && !yielded ? [signing] : []), ...kept, own];
 }
 
