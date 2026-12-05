@@ -13,8 +13,9 @@
  * The second is a window viewing a hosted conversation, whose attach
  * ended as its host closed the conversation for a carry, and which finds
  * the machine it went to in the note the conversation left
- * (lib/internal/session/carried-note.ts); with no note, nothing was
- * carried, and the window ends as it would have.
+ * (lib/internal/session/carried-note.ts), as every other window viewing
+ * it does; with no fresh note, nothing was carried, and the window ends
+ * as it would have.
  *
  * It looks in this machine's node for the session arrived on that
  * machine with the words that join it from here
@@ -34,7 +35,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { arrivalOf } from "../lib/internal/carry/carried-join.ts";
-import { takeCarriedNote } from "../lib/internal/session/carried-note.ts";
+import { carriedNoteTo } from "../lib/internal/session/carried-note.ts";
 import {
 	AGAIN_ENV,
 	heldDirectly,
@@ -55,9 +56,10 @@ if (session === "" || (after("--to") === "" && noted === "")) {
 		"Usage: carried-join.ts --session ID (--to MACHINE | --noted NOTE)",
 	);
 }
-const to = noted === "" ? after("--to") : takeCarriedNote(noted);
-// No note, or one naming no machine: its host closed it for something
-// other than a carry, so the window ends as its attach did.
+const to = noted === "" ? after("--to") : carriedNoteTo(noted);
+// No note, one naming no machine or one older than a carry's close: its
+// host closed it for something other than a carry, so the window ends as
+// its attach did.
 if (to === undefined) process.exit(0);
 
 const wake = process.env[WAKE_ENV] ?? "";

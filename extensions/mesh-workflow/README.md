@@ -1282,8 +1282,10 @@ A steer may instead carry an `act`, with no text needed
   holder runs itself closes as before. A host's conversation
   leaves a carried note naming the machine instead
   ([`carried-note.ts`](../../lib/internal/session/carried-note.ts)),
-  and each window viewing it, once its attach ends, takes the
-  note and runs the same join.
+  and each window viewing it, once its attach ends, reads the
+  note and runs the same join. A note is read only for the five
+  minutes a carry's close may still be landing in, so a session
+  carried back and hosted here again closes its views as before.
   The work integration's README says what the handover holds.
 - `fill`, with `text`, puts the text in the session's prompt
   without sending it, for the person to read and send: what a

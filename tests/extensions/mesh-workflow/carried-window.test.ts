@@ -28,7 +28,7 @@ import type { HandOver } from "../../../extensions/mesh-workflow/in-place.ts";
 import {
 	CARRIED_JOIN_SCRIPT,
 	carriedNotePath,
-	takeCarriedNote,
+	carriedNoteTo,
 } from "../../../lib/internal/session/carried-note.ts";
 
 /** The flag that keeps node's module-type warning out of a window's join. */
@@ -129,7 +129,7 @@ describe("a carried host's conversation", () => {
 		const over = carriedNoteOf("01a1", "kestrel", env);
 
 		expect(over.tell(), "noted, with no why").toBeUndefined();
-		expect(takeCarriedNote(carriedNotePath("01a1", env))).toBe("kestrel");
+		expect(carriedNoteTo(carriedNotePath("01a1", env))).toBe("kestrel");
 	});
 
 	it("takes its note back for a close that failed", () => {

@@ -102,6 +102,11 @@ export function closeCarried(closing: ClosingCarried): CarriedClose {
 		closing.close(failed, () => {
 			if (settle() || goneTo === undefined || saidLate) return;
 			saidLate = true;
+			// The deadline took the hand-over back; the session went all the
+			// same, so the window is handed to where it went after all.
+			if (handedOver && closing.handOver?.tell() === undefined) {
+				closing.handOver?.quiet();
+			}
 			closing.closedLate();
 		});
 	} catch (error) {

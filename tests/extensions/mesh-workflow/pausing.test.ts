@@ -713,6 +713,37 @@ describe("the person's Carry from outside the window, once carried", () => {
 		expect(one.journal.at(-1)).toBe(after);
 	});
 
+	it("hands its window over again for a close that lands past its deadline", async () => {
+		const handed: string[] = [];
+		let land: (() => void) | undefined;
+		const one = session(true, async () => {}, {
+			afterwards: (_failed, closed) => {
+				land = closed;
+			},
+			closeMs: 20,
+			carriedHandOver: () => ({
+				tell: () => {
+					handed.push("tell");
+					return undefined;
+				},
+				untell: () => handed.push("untell"),
+				quiet: () => handed.push("quiet"),
+			}),
+		});
+		await one.pausing.carry("penelope");
+		await vi.waitFor(() => expect(handed).toContain("untell"));
+
+		land?.();
+
+		expect(handed, "told, taken back at the deadline, told again").toEqual([
+			"tell",
+			"quiet",
+			"untell",
+			"tell",
+			"quiet",
+		]);
+	});
+
 	it("never counts a close that landed as failed, once its deadline has passed", async () => {
 		const one = session(true, async () => {}, { closeMs: 20 });
 		await one.pausing.carry("penelope");

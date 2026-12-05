@@ -313,7 +313,7 @@ export interface CarriedViewing {
 }
 
 /**
- * The carried note of `sessionId` and the carried join that takes it,
+ * The carried note of `sessionId` and the carried join that reads it,
  * named through the install's link, since the words may run hours on.
  */
 export function carriedViewingOf(sessionId: string): CarriedViewing {
