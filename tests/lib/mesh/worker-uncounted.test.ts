@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	uncountedIn,
 	uncountedText,
@@ -274,30 +275,29 @@ describe("a link whose node says which groups don't count", () => {
 		link?.present(said);
 		await until("it is told", () => session.uncounted.length === 1);
 		held.connections[0]?.socket.destroy();
-		const presented = () =>
-			held.connections.filter((one) =>
-				one.said.some((asked) => "Presence" in asked),
-			);
+		/** How many presences each connection that heard one was said. */
+		const presented = (): number[] =>
+			held.connections
+				.map(
+					(one) =>
+						one.said.filter((asked) => isRecord(asked) && "Presence" in asked)
+							.length,
+				)
+				.filter((said) => said > 0);
 		await until(
 			"the presence is said on a new connection",
 			() => presented().length === 2,
 		);
-		// One more behind it, so the reply to the one said again is read.
+		// Two more behind it, so the reply to the one said again is read.
 		link?.present({ ...said, busy: true });
 		await until(
 			"and the next is said behind it",
-			() =>
-				(presented()
-					.at(-1)
-					?.said.filter((asked) => "Presence" in asked).length ?? 0) >= 2,
+			() => (presented().at(-1) ?? 0) >= 2,
 		);
 		link?.present({ ...said, busy: false });
 		await until(
 			"and one more, its reply read",
-			() =>
-				(presented()
-					.at(-1)
-					?.said.filter((asked) => "Presence" in asked).length ?? 0) >= 3,
+			() => (presented().at(-1) ?? 0) >= 3,
 		);
 
 		expect(session.uncounted).toHaveLength(1);
