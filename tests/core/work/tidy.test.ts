@@ -244,6 +244,18 @@ describe("trees left behind", () => {
 		expect(plan.retained.at(-1)?.why).toContain("uncommitted");
 	});
 
+	it("names no pin of a snapshot at its pin whose commit a ref holds, as most are", () => {
+		const plan = orphanedTrees({
+			...ask([
+				{ path: main },
+				{ path: "/repo/snapshot-both", commit: "c0ffee", commitKept: true },
+			]),
+			stillPinned: () => true,
+		});
+
+		expect(plan.reclaimable).toEqual([{ path: "/repo/snapshot-both" }]);
+	});
+
 	it("offers a clean snapshot still at its pin, though nothing holds its commit", () => {
 		const tree = { path: "/repo/snapshot-pin", commit: "c0ffee" };
 		const plan = orphanedTrees({
@@ -251,7 +263,7 @@ describe("trees left behind", () => {
 			stillPinned: (path, commit) => path === tree.path && commit === "c0ffee",
 		});
 
-		expect(plan.reclaimable).toEqual([{ path: tree.path }]);
+		expect(plan.reclaimable).toEqual([{ path: tree.path, atPin: "c0ffee" }]);
 	});
 
 	it("keeps a snapshot at its pin that is held, claimed, dirty or unread", () => {

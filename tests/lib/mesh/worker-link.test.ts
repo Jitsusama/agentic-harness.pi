@@ -1,7 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Message } from "../../../lib/mesh/message.ts";
 import { createPresences, type Presence } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
@@ -11,7 +10,6 @@ import {
 	keptIn,
 	presentedPresences,
 	refusalText,
-	relayedTransport,
 	replyFrom,
 } from "../../../lib/mesh/worker-link.ts";
 import { quietFor, until } from "../../support/until.ts";
@@ -124,6 +122,32 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toEqual([
 			{ what: "send", id: "3-W0RK3R-42-cc", why: "a worker sends no hold" },
 		]);
+		expect(session.went, "answered for as refused").toEqual([
+			["3-W0RK3R-42-cc", false],
+		]);
+	});
+
+	it("says a send the node took as gone, and one it already held", async () => {
+		await node((asked) => {
+			const sent = "Send" in asked ? JSON.stringify(asked.Send) : "";
+			return sent.includes("4-W0RK3R-42-dd")
+				? [
+						'{"Err":"4-W0RK3R-42-dd is said already, and a worker can\'t write over it"}',
+					]
+				: agreed()(asked, undefined as never);
+		});
+		const session = linked();
+		link?.present(presence());
+
+		link?.relay(message("3-W0RK3R-42-cc"));
+		link?.relay(message("4-W0RK3R-42-dd"));
+		await until("both are answered for", () => session.went.length === 2);
+
+		expect(session.went).toEqual([
+			["3-W0RK3R-42-cc", true],
+			["4-W0RK3R-42-dd", true],
+		]);
+		expect(session.refused).toEqual([]);
 	});
 
 	it("tells the session a refused presence and watches nothing", async () => {
@@ -214,6 +238,9 @@ describe("a worker's link to its node", () => {
 				id: "8-W0RK3R-42-aa",
 				why: "the session's link to the node closed before it went",
 			},
+		]);
+		expect(session.went, "answered for as never gone").toEqual([
+			["8-W0RK3R-42-aa", false],
 		]);
 	});
 
@@ -423,31 +450,52 @@ describe("a worker's link to its node", () => {
 				why: "the session's link to the node had closed",
 			},
 		]);
+		expect(session.went, "and answered for as never gone").toEqual([
+			["6-W0RK3R-42-ff", false],
+		]);
 	});
-});
 
-describe("sending through the link", () => {
-	it("keeps the message here and relays it as stamped", () => {
-		const relayed: Message[] = [];
-		const messages = join(dir, "messages");
-		const transport = relayedTransport(folderTransport(messages), {
-			relay: (one) => relayed.push(one),
-		});
+	it("tells a send too long for the node's reply as unsent, and asks the node nothing", async () => {
+		const held = await node(agreed());
+		const session = linked([], undefined, undefined, 2048);
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
 
-		const sent = transport.send({
-			from: "W0RK3R",
-			to: ["KP0L6A"],
-			intent: "fyi",
-			text: "hello",
-			pid: 42,
-		});
+		link?.relay(message("7-W0RK3R-42-aa", "x".repeat(2000)));
 
-		expect(relayed).toEqual([sent]);
-		// The folder keeps its staging place beside what it holds.
+		expect(session.refused).toEqual([
+			{
+				what: "unsent",
+				id: "7-W0RK3R-42-aa",
+				why: "it runs past the 1024 characters the node's reply to it can carry",
+			},
+		]);
+		expect(session.went).toEqual([["7-W0RK3R-42-aa", false]]);
 		expect(
-			readdirSync(messages).filter((name) => name.endsWith(".json")),
-		).toEqual([`${sent.id}.json`]);
-		expect(transport.read(sent.id)).toEqual(sent);
+			held.connections[0]?.said.some(
+				(asked) =>
+					typeof asked === "object" && asked !== null && "Send" in asked,
+			),
+			"nothing was sent",
+		).toBe(false);
+	});
+
+	it("tells the session, as of its own send, when noting the node's answer throws", async () => {
+		await node(agreed());
+		const session = linked([], undefined, undefined, undefined, () => {
+			throw new Error("no room");
+		});
+		link?.present(presence());
+
+		link?.relay(message("3-W0RK3R-42-cc"));
+		await until("it is told", () => session.refused.length === 1);
+
+		expect(session.refused).toEqual([
+			{ what: "unsettled", id: "3-W0RK3R-42-cc", why: "Error: no room" },
+		]);
+		expect(refusalText(session.refused[0] as never)).toMatch(
+			/^Message 3-W0RK3R-42-cc was answered for by the node, but this session couldn't note it/,
+		);
 	});
 });
 
@@ -511,7 +559,7 @@ describe("what the link keeps and says", () => {
 		expect(
 			refusalText({ what: "send", id: "7-W0RK3R-42-aa", why: "no hold" }),
 		).toBe(
-			"The node refused message 7-W0RK3R-42-aa, so peers past this machine may not have it: no hold",
+			"The node refused message 7-W0RK3R-42-aa, so nobody has it, on this machine or past it, and nothing keeps it: no hold",
 		);
 		expect(refusalText({ what: "presence", why: "no" })).toContain(
 			"peers elsewhere can't find it",

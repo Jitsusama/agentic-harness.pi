@@ -130,6 +130,8 @@ export function heardAs(one: Message): Message {
 export interface Session {
 	readonly kept: Message[];
 	readonly refused: Refused[];
+	/** Each send answered for: its id, and whether the node took it. */
+	readonly went: [id: string, took: boolean][];
 	reachedAgain: number;
 }
 
@@ -139,8 +141,9 @@ export function linked(
 	keep: (one: Message) => void = () => undefined,
 	lastRead?: () => string | undefined,
 	mostLine?: number,
+	went?: (one: Message, took: boolean) => void,
 ): Session {
-	const session: Session = { kept: [], refused: [], reachedAgain: 0 };
+	const session: Session = { kept: [], refused: [], went: [], reachedAgain: 0 };
 	link = createWorkerLink({
 		socket: path,
 		keep: (one) => {
@@ -150,6 +153,10 @@ export function linked(
 		held: () => held,
 		...(lastRead ? { lastRead } : {}),
 		refused: (one) => session.refused.push(one),
+		went: (one, took) => {
+			session.went.push([one.id, took]);
+			went?.(one, took);
+		},
 		reachedAgain: () => {
 			session.reachedAgain += 1;
 		},

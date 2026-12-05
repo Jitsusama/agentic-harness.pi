@@ -112,9 +112,7 @@ describe("reopen", () => {
 
 			await handle(state, fakePi(), ctx, { action: "reopen", id: other });
 
-			expect(readFileSync(join(dir, "JOURNEY.md"), "utf8")).toContain(
-				"Reopened the quest.",
-			);
+			expect(journeyOf(dir)).toContain("Reopened the quest.");
 		});
 
 		it("reopens it with no quest loaded", async () => {

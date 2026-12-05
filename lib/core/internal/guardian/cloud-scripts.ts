@@ -41,6 +41,7 @@ import { leftUnread, sourcedBy } from "./cloud-script-runs.ts";
 import {
 	placed,
 	placedAtFirst,
+	ROOTED,
 	runKey,
 	type ScriptRun,
 	SHELLS,
@@ -137,7 +138,12 @@ interface ScriptsStanding {
  * no word it is run with filled in, found where `runsOf` places a
  * text's runs. A shell's file come to again from another folder is
  * fetched once and followed from that one too, as far as
- * {@link MOST_ELSEWHERE} times. A file that can't be fetched spends
+ * {@link MOST_ELSEWHERE} times, where it isn't found from the root
+ * or the home folder: main read such a path once, so what it runs is
+ * looked for beside its first folder alone, and no file main never
+ * looked for takes a place from one it read. A file fetched for
+ * another program that a shell runs after is followed as a shell's
+ * too. A file that can't be fetched spends
  * none of the files read. Another program's file, and a shell's too long to read
  * within the budget, is kept as a program's. What is past a limit is
  * left to {@link scriptsRead} to say.
@@ -155,21 +161,47 @@ function scriptsStanding(
 		names: new Map(),
 	};
 	// Each run by its folder and path, the shell files followed by
-	// their paths, and how many were followed from a folder again.
+	// their paths, how many were followed from a folder again, and
+	// the files kept as a program's that no shell has followed yet.
 	const from = new Set<string>();
 	const followed = new Map<string, { text: string; names: Set<string> }>();
+	const mere = new Set<string>();
 	let elsewhere = 0;
 	let level = runs;
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
+		// Follows `held` as a shell's from where `run` runs it, within
+		// the budget.
+		const follows = (run: ScriptRun, held: string): boolean => {
+			const within = withinBudget(() => runsOf(held, run.folder));
+			if (within === undefined) return false;
+			found.shell.push({ run, text: held });
+			const names = new Set(within.map((one) => one.path));
+			found.names.set(run.path, names);
+			followed.set(run.path, { text: held, names });
+			for (const one of within) next.push(one);
+			return true;
+		};
 		for (const run of level) {
 			const key = `${run.folder}\0${run.path}`;
-			if (from.has(key)) continue;
+			const fetched = found.texts.get(run.path);
+			// Fetched for a program, and a shell runs it now.
+			const turned =
+				fetched !== undefined &&
+				readsAsShell(run, fetched) &&
+				mere.delete(run.path);
+			if (from.has(key) && !turned) continue;
 			from.add(key);
+			if (turned) {
+				follows(run, fetched);
+				continue;
+			}
 			if (found.texts.has(run.path)) {
 				// Fetched before: what it runs is beside this folder now.
+				// Main read a path from the root once, from its first folder.
 				const known = followed.get(run.path);
-				if (known === undefined || elsewhere >= MOST_ELSEWHERE) continue;
+				if (known === undefined || ROOTED.test(run.path)) continue;
+				if (elsewhere >= MOST_ELSEWHERE) continue;
 				elsewhere += 1;
 				const here = withinBudget(() => runsOf(known.text, run.folder));
 				for (const one of here ?? []) {
@@ -188,18 +220,11 @@ function scriptsStanding(
 			found.texts.set(run.path, held);
 			if (held === undefined) continue;
 			found.paths.push(run.path);
-			const within = readsAsShell(run, held)
-				? withinBudget(() => runsOf(held, run.folder))
-				: undefined;
-			if (within === undefined) {
-				found.programs.push({ run, text: held });
-				continue;
-			}
-			found.shell.push({ run, text: held });
-			const names = new Set(within.map((one) => one.path));
-			found.names.set(run.path, names);
-			followed.set(run.path, { text: held, names });
-			for (const one of within) next.push(one);
+			const shell = readsAsShell(run, held);
+			if (shell && follows(run, held)) continue;
+			found.programs.push({ run, text: held });
+			// A shell may follow it yet.
+			mere.add(run.path);
 		}
 		level = next;
 	}
