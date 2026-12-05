@@ -44,52 +44,44 @@ describe("a command that asks to be turned away", () => {
 		vi.unstubAllEnvs();
 	});
 
+	/** Whether each of `commands` asks, named by the command it is. */
+	const each = (commands: readonly string[], asks: boolean) => {
+		for (const command of commands) {
+			expect(asksToBeTurnedAway(command, where), command).toBe(asks);
+		}
+	};
+
 	it("doesn't ask by what its shell was given", () => {
 		vi.stubEnv("PI_HEAVY_TURN_AWAY", "1");
-		expect(asksToBeTurnedAway("cargo test", where)).toBe(false);
-		expect(asksToBeTurnedAway("PI_HEAVY_CORES=8 cargo test", where)).toBe(
-			false,
-		);
+		each(["cargo test", "PI_HEAVY_CORES=8 cargo test"], false);
 	});
 
 	it("asks by a 1 its heavy step sees", () => {
-		expect(asksToBeTurnedAway("PI_HEAVY_TURN_AWAY=1 cargo test", where)).toBe(
+		each(
+			[
+				"PI_HEAVY_TURN_AWAY=1 cargo test",
+				"export PI_HEAVY_TURN_AWAY=1; cd x && cargo build",
+			],
 			true,
 		);
-		expect(
-			asksToBeTurnedAway(
-				"export PI_HEAVY_TURN_AWAY=1; cd x && cargo build",
-				where,
-			),
-		).toBe(true);
 	});
 
 	it("doesn't ask where a heavy step sees no 1", () => {
-		expect(asksToBeTurnedAway("cargo test", where)).toBe(false);
-		// Any other word is not the ask.
-		expect(asksToBeTurnedAway("PI_HEAVY_TURN_AWAY=0 cargo test", where)).toBe(
-			false,
-		);
-		expect(asksToBeTurnedAway("PI_HEAVY_TURN_AWAY=yes cargo test", where)).toBe(
-			false,
-		);
-		// Said for a light step, it says nothing of the heavy one after.
-		expect(
-			asksToBeTurnedAway("PI_HEAVY_TURN_AWAY=1 git status; cargo build", where),
-		).toBe(false);
-		// Each heavy step is turned away or none: one that didn't ask would
-		// otherwise never run, having waited for nothing.
-		expect(
-			asksToBeTurnedAway(
+		each(
+			[
+				"cargo test",
+				// Any other word is not the ask.
+				"PI_HEAVY_TURN_AWAY=0 cargo test",
+				"PI_HEAVY_TURN_AWAY=yes cargo test",
+				// Said for a light step, it says nothing of the heavy one after.
+				"PI_HEAVY_TURN_AWAY=1 git status; cargo build",
+				// Each heavy step is turned away or none: one that didn't ask
+				// would otherwise never run, having waited for nothing.
 				"PI_HEAVY_TURN_AWAY=1 cargo build && cargo test",
-				where,
-			),
-		).toBe(false);
-		// Through `env` it is part of the work's name, and is not read.
-		expect(
-			asksToBeTurnedAway("env PI_HEAVY_TURN_AWAY=1 cargo build", where),
-		).toBe(false);
-		expect(asksToBeTurnedAway("PI_HEAVY_TURN_AWAY=1 echo hi", where)).toBe(
+				// Through `env` it is part of the work's name, and is not read.
+				"env PI_HEAVY_TURN_AWAY=1 cargo build",
+				"PI_HEAVY_TURN_AWAY=1 echo hi",
+			],
 			false,
 		);
 	});
@@ -269,9 +261,8 @@ describe("a heavy run on a machine whose cores are taken", () => {
 		expect(shell.status).toBe(TURNED_AWAY_EXIT);
 		expect(shell.stdout.toString(), "its command never ran").toBe("");
 		const said = shell.stderr.toString();
-		expect(said.startsWith(TURNED_AWAY_MARK)).toBe(true);
 		expect(said).toMatch(
-			/: it asked 8 cores with 12 said in hand and a load of 0 on the 16 here, so nothing was started \(job [0-9a-z-]+\)\.\n$/,
+			/^Turned away by the machine queue: it asked 8 cores with 12 said in hand and a load of 0 on the 16 here, so nothing was started \(job [0-9a-z-]+\)\.\n$/,
 		);
 		expect(asked(), "no job was asked for it").toEqual(["eight", "four"]);
 	});
