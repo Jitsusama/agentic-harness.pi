@@ -12,6 +12,7 @@ import {
 	heldAgain,
 	keptIn,
 	LEASES_KEPT,
+	SAID_AGAIN_FIRST_MS,
 	SAID_AGAIN_MOST,
 	saidAsHeld,
 } from "../../../lib/mesh/worker-leases.ts";
@@ -21,6 +22,7 @@ import {
 	type Answer,
 	agreed,
 	dir,
+	LEASES_AGAIN_MS,
 	LEASES_SPACED_MS,
 	link,
 	linked,
@@ -38,6 +40,10 @@ const PACED =
 const FROM_BEFORE = '{"Err":"not an ask of the worker socket: Leases"}';
 const NOT_KEPT =
 	'{"Err":"the leases of sess-1 aren\'t kept: no space left on device"}';
+
+/** A refusal that names no wait and is no older node's, in words of its own. */
+const notKept = (why: string) =>
+	`{"Err":"the leases of sess-1 aren't kept: ${why}"}`;
 
 const lease = (subject: string): Lease => ({
 	kind: "change",
@@ -58,6 +64,14 @@ const answering =
 function isLeases(said: unknown): said is { Leases: { leases: unknown[] } } {
 	return typeof said === "object" && said !== null && "Leases" in said;
 }
+
+/** How many times the link said a presence to the node, on any connection. */
+const presences = (held: Node) =>
+	held.connections.flatMap((on) =>
+		on.said.filter(
+			(one) => typeof one === "object" && one !== null && "Presence" in one,
+		),
+	).length;
 
 /** Every list of leases the link said to the node, on any connection. */
 const lists = (held: Node) =>
@@ -200,8 +214,38 @@ describe("a session's leases, said to its node", () => {
 		expect(lists(held)[1]).toEqual([lease("b.ts")]);
 	});
 
-	it("tell a refusal once, and say that list no more", async () => {
-		const held = await node(answering([NOT_KEPT], [LEASED], [NOT_KEPT]));
+	// A seat started again and then idle was refused once (KP0L6A).
+	it("are said again by themselves where the node refused them, after the presence", async () => {
+		const held = await node(answering([NOT_KEPT], [LEASED]));
+		const session = linked(undefined, undefined, undefined, undefined, () => [
+			lease("a.ts"),
+		]);
+
+		link?.present(presence());
+		await until("they are said again", () => lists(held).length === 2);
+		await quietFor(LEASES_AGAIN_MS, 8);
+
+		expect(lists(held), "a list the node keeps is said no more").toEqual([
+			[lease("a.ts")],
+			[lease("a.ts")],
+		]);
+		expect(presences(held), "the presence went again before the list").toBe(2);
+		expect(session.refused, "what a later try mended is never told").toEqual(
+			[],
+		);
+	});
+
+	it("tell a refusal once every try is spent, in the node's last words, and say that list no more", async () => {
+		const held = await node(
+			answering(
+				[notKept("one")],
+				[notKept("two")],
+				[notKept("three")],
+				[notKept("four")],
+				[LEASED],
+				[notKept("five")],
+			),
+		);
 		let holds = [lease("a.ts")];
 		const session = linked(
 			undefined,
@@ -212,15 +256,15 @@ describe("a session's leases, said to its node", () => {
 		);
 		link?.present(presence());
 		await until("the refusal is told", () => session.refused.length === 1);
-
+		await quietFor(LEASES_AGAIN_MS, 16);
 		link?.leasesChanged();
 		await quietFor(LEASES_SPACED_MS, 2);
-		expect(lists(held), "the list it refused").toHaveLength(1);
+
+		expect(lists(held), "said once, and three times again").toHaveLength(
+			SAID_AGAIN_MOST + 1,
+		);
 		expect(session.refused).toEqual([
-			{
-				what: "leases",
-				why: "the leases of sess-1 aren't kept: no space left on device",
-			},
+			{ what: "leases", why: "the leases of sess-1 aren't kept: four" },
 		]);
 		expect(refusalText({ what: "leases", why: "no space" })).toBe(
 			"The node refused to keep this session's leases, so only this session's own file says what it holds: no space",
@@ -228,7 +272,10 @@ describe("a session's leases, said to its node", () => {
 
 		holds = [];
 		link?.leasesChanged();
-		await until("another list is said", () => lists(held).length === 2);
+		await until(
+			"another list is said",
+			() => lists(held).length === SAID_AGAIN_MOST + 2,
+		);
 
 		holds = [lease("b.ts")];
 		link?.leasesChanged();
@@ -238,124 +285,25 @@ describe("a session's leases, said to its node", () => {
 		);
 	});
 
-	// A seat started again is refused once in its first seconds (KP0L6A).
-	it("are said again once the node next takes the presence, where it refused them", async () => {
-		const held = await node(answering([NOT_KEPT], [LEASED]));
-		const session = linked(undefined, undefined, undefined, undefined, () => [
-			lease("a.ts"),
-		]);
-		link?.present(presence());
-		await until("the refusal is told", () => session.refused.length === 1);
-		await quietFor(LEASES_SPACED_MS, 2);
-		expect(lists(held), "nothing says them again by itself").toHaveLength(1);
-
-		link?.present(presence());
-		await until("they are said again", () => lists(held).length === 2);
-
-		expect(lists(held)[1]).toEqual([lease("a.ts")]);
-		link?.present(presence());
-		await quietFor(LEASES_SPACED_MS, 2);
-		expect(lists(held), "a list the node keeps").toHaveLength(2);
-		expect(session.refused).toHaveLength(1);
-	});
-
-	it("say a refused list again three times at most, telling it once", async () => {
+	it("are tried afresh on the next connection, whose node may be another", async () => {
 		const held = await node(answering([NOT_KEPT]));
 		const session = linked(undefined, undefined, undefined, undefined, () => [
 			lease("a.ts"),
 		]);
 		link?.present(presence());
 		await until("the refusal is told", () => session.refused.length === 1);
-
-		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
-			link?.present(presence());
-			await until(
-				`they are said a ${nth}. time`,
-				() => lists(held).length === nth,
-			);
-		}
-		link?.present(presence());
-		await quietFor(LEASES_SPACED_MS, 2);
-
-		expect(lists(held)).toHaveLength(SAID_AGAIN_MOST + 1);
-		expect(session.refused).toHaveLength(1);
-	});
-
-	it("spend one try on presences the node takes before it answers the list said again", async () => {
-		const held = await node(answering([NOT_KEPT]));
-		linked(undefined, undefined, undefined, undefined, () => [lease("a.ts")]);
-		link?.present(presence());
-		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
-			await until(
-				`the ${nth - 1}. answer`,
-				() => lists(held).length === nth - 1,
-			);
-			await quietFor(LEASES_SPACED_MS, 1);
-			// Both are written before the node answers either.
-			link?.present(presence());
-			link?.present(presence());
-		}
-		await until("the last try", () => lists(held).length === 4);
-		await quietFor(LEASES_SPACED_MS, 2);
-
-		expect(lists(held)).toHaveLength(SAID_AGAIN_MOST + 1);
-	});
-
-	it("count afresh for a list that changed since the node refused one", async () => {
-		const held = await node(answering([NOT_KEPT]));
-		let holds = [lease("a.ts")];
-		linked(undefined, undefined, undefined, undefined, () => holds);
-		link?.present(presence());
-		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
-			await until(
-				`the ${nth - 1}. answer`,
-				() => lists(held).length === nth - 1,
-			);
-			await quietFor(LEASES_SPACED_MS, 1);
-			link?.present(presence());
-		}
-		await until("the last of the first list", () => lists(held).length === 4);
-		await quietFor(LEASES_SPACED_MS, 1);
-
-		holds = [lease("b.ts")];
-		link?.leasesChanged();
-		await until("the new list is said", () => lists(held).length === 5);
-		await quietFor(LEASES_SPACED_MS, 1);
-		link?.present(presence());
-		await until("and said again", () => lists(held).length === 6);
-
-		expect(lists(held)[5]).toEqual([lease("b.ts")]);
-	});
-
-	it("count afresh on the next connection, whose node may be another", async () => {
-		const held = await node(answering([NOT_KEPT]));
-		linked(undefined, undefined, undefined, undefined, () => [lease("a.ts")]);
-		link?.present(presence());
-		for (let nth = 2; nth <= SAID_AGAIN_MOST + 1; nth++) {
-			await until(
-				`the ${nth - 1}. answer`,
-				() => lists(held).length === nth - 1,
-			);
-			await quietFor(LEASES_SPACED_MS, 1);
-			link?.present(presence());
-		}
-		await until(
-			"the last on the first connection",
-			() => lists(held).length === 4,
-		);
-		await quietFor(LEASES_SPACED_MS, 1);
 
 		held.connections[0]?.socket.destroy();
-		await until("they are said on the next", () => lists(held).length === 5);
-		await quietFor(LEASES_SPACED_MS, 1);
-		link?.present(presence());
-		await until("and said again there", () => lists(held).length === 6);
+		await until(
+			"every try is spent on the next too",
+			() => lists(held).length === 2 * (SAID_AGAIN_MOST + 1),
+		);
 
 		// The node's other connections, the watch's among them, hear none.
 		const saidOnEach = held.connections
 			.map((on) => on.said.filter(isLeases).length)
 			.filter((said) => said > 0);
-		expect(saidOnEach).toEqual([SAID_AGAIN_MOST + 1, 2]);
+		expect(saidOnEach).toEqual([SAID_AGAIN_MOST + 1, SAID_AGAIN_MOST + 1]);
 	});
 
 	it("are not said before the session knows what it holds", async () => {
@@ -454,17 +402,201 @@ describe("the sayer of a session's leases", () => {
 	function saying(holds: () => readonly unknown[]) {
 		const asked: (readonly unknown[])[] = [];
 		const refused: string[] = [];
+		let presents = 0;
 		const sayer = createLeaseSayer({
 			leases: holds,
 			ask: (leases) => {
 				asked.push(leases);
 				return true;
 			},
+			present: () => {
+				presents += 1;
+			},
 			refused: (why) => refused.push(why),
 			spacedMs: 0,
 		});
-		return { sayer, asked, refused };
+		return { sayer, asked, refused, presents: () => presents };
 	}
+
+	/** The node refusing the list in flight, in words of its own. */
+	const no = (why: string) => ({ ok: false as const, why: `not kept: ${why}` });
+
+	/** The wait before the try after a list's `nth` refusal. */
+	const waitAfter = (nth: number) => SAID_AGAIN_FIRST_MS * 2 ** (nth - 1);
+
+	it("has the presence said again two seconds after a refusal, and the list follows it", () => {
+		vi.useFakeTimers();
+		const { sayer, asked, refused, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+
+		sayer.answered(no("one"));
+		vi.advanceTimersByTime(1999);
+		const before = presents();
+		vi.advanceTimersByTime(1);
+		sayer.present();
+
+		expect(before, "not before its wait").toBe(0);
+		expect(presents()).toBe(1);
+		expect(asked).toEqual([[lease("a.ts")], [lease("a.ts")]]);
+		expect(refused, "nothing is told while a try is left").toEqual([]);
+	});
+
+	it("passes over a presence the node takes sooner, so a busy session keeps its tries", () => {
+		vi.useFakeTimers();
+		const { sayer, asked } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+
+		vi.advanceTimersByTime(waitAfter(1) - 1);
+		sayer.present();
+		sayer.present();
+		const sooner = asked.length;
+		vi.advanceTimersByTime(1);
+		sayer.present();
+
+		expect(sooner).toBe(1);
+		expect(asked).toHaveLength(2);
+	});
+
+	it("waits twice as long after each refusal, and tells the last once the third try is refused", () => {
+		vi.useFakeTimers();
+		const { sayer, asked, refused, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+
+		const early: number[] = [];
+		for (let nth = 1; nth <= SAID_AGAIN_MOST; nth++) {
+			sayer.answered(no(`try ${nth}`));
+			vi.advanceTimersByTime(waitAfter(nth) - 1);
+			early.push(presents());
+			vi.advanceTimersByTime(1);
+			sayer.present();
+		}
+		sayer.answered(no("the last"));
+		vi.advanceTimersByTime(60_000);
+		sayer.present();
+
+		expect(early, "each wait is twice the one before").toEqual([0, 1, 2]);
+		expect(presents()).toBe(SAID_AGAIN_MOST);
+		expect(asked).toHaveLength(SAID_AGAIN_MOST + 1);
+		expect(refused).toEqual(["not kept: the last"]);
+	});
+
+	it("tells nothing of a list the node keeps on a later try, and tries no more", () => {
+		vi.useFakeTimers();
+		const { sayer, asked, refused, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+		vi.advanceTimersByTime(waitAfter(1));
+		sayer.present();
+
+		sayer.answered({ ok: true });
+		vi.advanceTimersByTime(60_000);
+		sayer.present();
+
+		expect(refused).toEqual([]);
+		expect(presents()).toBe(1);
+		expect(asked).toHaveLength(2);
+	});
+
+	it("spends one try on presences the node takes before it answers the list said again", () => {
+		vi.useFakeTimers();
+		const { sayer, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+		vi.advanceTimersByTime(waitAfter(1));
+
+		sayer.present();
+		sayer.present();
+		sayer.answered(no("two"));
+		vi.advanceTimersByTime(waitAfter(2) - 1);
+		const before = presents();
+		vi.advanceTimersByTime(1);
+
+		expect(before).toBe(1);
+		expect(presents(), "its second wait, not its third").toBe(2);
+	});
+
+	it("counts afresh for a list that changed since the node refused one", () => {
+		vi.useFakeTimers();
+		let holds = [lease("a.ts")];
+		const { sayer, asked, presents } = saying(() => holds);
+		sayer.opened();
+		sayer.answered(no("one"));
+		vi.advanceTimersByTime(waitAfter(1));
+		sayer.present();
+		sayer.answered(no("two"));
+
+		holds = [lease("b.ts")];
+		sayer.changed();
+		sayer.answered(no("three"));
+		vi.advanceTimersByTime(waitAfter(1) - 1);
+		const before = presents();
+		vi.advanceTimersByTime(1);
+		const first = presents();
+		vi.advanceTimersByTime(waitAfter(2));
+
+		expect(asked.at(-1)).toEqual([lease("b.ts")]);
+		expect(before).toBe(1);
+		expect(first, "the new list's first wait").toBe(2);
+		expect(presents(), "the old list's wait is dropped").toBe(2);
+	});
+
+	it("counts afresh on the next connection, and asks for no presence on a dropped one", () => {
+		vi.useFakeTimers();
+		const { sayer, asked, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+		vi.advanceTimersByTime(waitAfter(1));
+		sayer.present();
+		sayer.answered(no("two"));
+
+		sayer.dropped();
+		vi.advanceTimersByTime(60_000);
+		const dropped = presents();
+		sayer.opened();
+		sayer.answered(no("three"));
+		vi.advanceTimersByTime(waitAfter(1));
+
+		expect(dropped).toBe(1);
+		expect(asked).toHaveLength(3);
+		expect(presents(), "its first wait again").toBe(2);
+	});
+
+	it("asks for no presence once it is closed", () => {
+		vi.useFakeTimers();
+		const { sayer, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+
+		sayer.close();
+		vi.advanceTimersByTime(60_000);
+
+		expect(presents()).toBe(0);
+	});
+
+	it("waits out a pace the node names for a list said again, within the one try", () => {
+		vi.useFakeTimers();
+		const { sayer, asked, refused, presents } = saying(() => [lease("a.ts")]);
+		sayer.opened();
+		sayer.answered(no("one"));
+		vi.advanceTimersByTime(waitAfter(1));
+		sayer.present();
+
+		sayer.answered({
+			ok: false,
+			why: "a connection's leases are kept at most 60 times a minute, so say them again in 1 s",
+		});
+		vi.advanceTimersByTime(999);
+		const paced = asked.length;
+		vi.advanceTimersByTime(1);
+		sayer.answered(no("two"));
+		vi.advanceTimersByTime(waitAfter(2));
+
+		expect(paced).toBe(2);
+		expect(asked).toHaveLength(3);
+		expect(presents(), "its second wait followed").toBe(2);
+		expect(refused).toEqual([]);
+	});
 
 	it("says nothing more once it is closed, though its connection stands", () => {
 		let holds = [lease("a.ts")];
@@ -480,15 +612,17 @@ describe("the sayer of a session's leases", () => {
 	});
 
 	it("takes no wait from a refusal that only quotes the node's words of one", () => {
-		const { sayer, asked, refused } = saying(() => [lease("a.ts")]);
+		vi.useFakeTimers();
+		const { sayer, asked, presents } = saying(() => [lease("a.ts")]);
 		const why =
 			"the leases of sess-1 aren't kept: one says: say them again in 5 s";
 		sayer.opened();
 
 		sayer.answered({ ok: false, why });
+		vi.advanceTimersByTime(5000);
 
-		expect(refused, "told as the refusal it is").toEqual([why]);
-		expect(asked, "and that list said no more").toHaveLength(1);
+		expect(asked, "not said again by the clock it quotes").toHaveLength(1);
+		expect(presents(), "tried again as the refusal it is").toBe(1);
 	});
 
 	it("waits a minute at most, whatever wait a refusal names", () => {

@@ -151,6 +151,8 @@ export interface WorkerLinkOptions {
 	readonly leases?: LeaseSayerOptions["leases"];
 	/** How far apart its leases are said; tests shorten it. */
 	readonly leasesSpacedMs?: number;
+	/** The wait after a list of leases is first refused; tests shorten it. */
+	readonly leasesAgainMs?: number;
 	/**
 	 * Told the kinds of file in the messages' folder the node tidies, as
 	 * it answers on each connection, and that it tidies none once that
@@ -280,10 +282,17 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			write(held, { Leases: { leases: said } });
 			return true;
 		},
+		present() {
+			if (closed || held === undefined || held.connecting) return;
+			if (presence !== undefined) presentOn(held, presence);
+		},
 		refused: (why) => refuse({ what: "leases", why }),
 		...(options.leasesSpacedMs === undefined
 			? {}
 			: { spacedMs: options.leasesSpacedMs }),
+		...(options.leasesAgainMs === undefined
+			? {}
+			: { againMs: options.leasesAgainMs }),
 	});
 
 	/** Ask what the node tidies: never a connection's first ask, which it refuses. */
