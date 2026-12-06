@@ -466,7 +466,7 @@ describe("a talk handed to a session its person holds", () => {
 		]);
 		expect(stages("t7")[1]).toEqual({
 			stage: "failed",
-			why: "its person paused this session, so it starts no run",
+			why: "its person paused this session, so it starts no run; the words are kept in its conversation for its next run",
 		});
 	});
 

@@ -46,9 +46,14 @@ export const CAME_MS = 60 * 60 * 1000;
 
 /** Why a replied talk is over once a newer one is replied. */
 const NEWER = "a newer talk was answered";
+/**
+ * Why a talk handed to a session its person holds gets no reply. It
+ * says the words are kept, or a sender reading `failed` takes them
+ * for lost.
+ */
+const HELD =
+	"its person paused this session, so it starts no run; the words are kept in its conversation for its next run";
 /** Why a replied talk is over once its session ends for good. */
-/** Why a talk handed to a session its person holds gets no reply. */
-const HELD = "its person paused this session, so it starts no run";
 const ENDED = "the session ended";
 
 /** What following talks needs from its session. */
