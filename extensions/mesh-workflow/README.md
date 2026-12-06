@@ -193,14 +193,46 @@ and can answer a question or a gate left open on screen.
   word counts is a reader's rule. Only a steward is told, and
   its own session tells nobody; a line that can't be sent, or
   an ask that can't be kept, is said in the tool's answer, and
-  the look or to-do is kept all the same. Not said yet: a look
-  or a to-do raised while no session of the steward's was live,
-  or while it had stopped this peer, until it is said again,
-  and a close made then; a look that expires, is cleared,
-  resolves with its change or gives its place to another on its
-  thread; a to-do the desktop's daemon settles; one that stands
-  past the week its message is kept; and that an answer was
-  heard.
+  the look or to-do is kept all the same.
+
+  A look leaves his list by ways no tool of its session sees,
+  and a to-do is found done by the desktop's daemon, so each
+  minute, on the looks clock, a pass holds this peer's asks true
+  (`tools/asks-true.ts`). It closes each ask its session
+  opened whose look or to-do no longer stands, a close that
+  couldn't go before included. It closes only on what it read:
+  a look's or a to-do's file it can't read this minute, or a
+  quest whose README isn't there, closes nothing, since being
+  told nothing waits is not his having done it. `settles` is
+  said only where he acted or a
+  to-do's check passed, since every door reads it as his act
+  (FZ9MFJ, bfa87cf8): a look he cleared, saw or answered, with
+  `Answered: LABEL` in the line and his own `words` in the
+  `omni`, one his account reviewed, and a to-do that waits no
+  longer. Everything else says `withdraws` with why: `its
+  change merged` or `its change closed`, `unopened for a day`
+  or `opened, unanswered for a day` for one that expired, `its
+  quest ended`, how its session left it, or `it is no longer on
+  his list`. The pass also opens an ask for each look and
+  to-do its own session raised that has stood two minutes with
+  none kept, as one raised while no steward could be told: its
+  record says `restates: true` and opened when it was first
+  raised, and its line says `Already on his list, nothing new:`
+  and its title alone, so the steward puts nothing to him
+  twice. An ask kept six days is said again the same way in its
+  own place, the old one withdrawn as `said again`, a day
+  before the message that opened it is forgotten and no word
+  could close it. Eight open a pass. A tool and the pass take
+  turns at what they tell of one thing, and a line that went is
+  not said again in that session's run where its record
+  couldn't be kept or forgotten. A look or to-do that left and
+  is raised anew before a pass closed its ask has that ask
+  withdrawn as `said again`, whatever it says. Not said yet: a
+  close for an ask whose opening message is no longer kept,
+  and that an answer was heard. Not held: two sessions that
+  both count an ask theirs, one by having opened it and one by
+  now signing with the address it was opened under, may each
+  close it.
 - **Joined:** the groups a peer chose, kept across a reload.
 - **Presence:** what a peer publishes about itself: its
   addresses, its groups, what it works on and what it owns,
