@@ -151,8 +151,10 @@ would miss what another binds over it.
   or background conversation before its step joins, so the whole
   census can't judge it. One that is none of these fails it, named by
   pid and command, since the stage should have taken it. It judges
-  this machine's sessions alone: a presence of a session on another
-  machine is left out and counted, whatever owner or fence it names.
+  this machine's sessions alone: a presence that names an owner on
+  another machine is left out and counted, whatever fence it names,
+  unless that owner is shown to run on this boot, which is then
+  judged as a session here.
 - **`fence-census-text.ts`**: the census as a person reads it, its
   counts first and then a line for each session not proven and each
   kind of presence left out.
