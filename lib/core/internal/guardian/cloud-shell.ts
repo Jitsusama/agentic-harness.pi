@@ -485,13 +485,9 @@ class Reader {
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
-		// As far as a text ever read it, however bash has its quotes,
-		// and no less far than main's walk, past each `${...}` whole.
-		const ever = () =>
-			Math.max(
-				this.reading.asBash ? commandsEnd(text, open) : may,
-				commandsEnd(text, open, false, true),
-			);
+		// As far as bash may hold it, and no less far than main's
+		// walk, which read no `$'...'` and passed each `${...}` whole.
+		const ever = () => Math.max(may, commandsEnd(text, open, false, true));
 		const far = fresh("bracket") ? ever() : end;
 		if (far > end) {
 			this.inner(text.slice(end + 1, far), within(past, end + 1));
