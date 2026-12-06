@@ -103,6 +103,11 @@ export function onRuns(
 	// and by a host's kept view (see glances.ts), so one still waiting
 	// as a compaction lands is recorded again after it: whatever is kept
 	// of the log from here holds every glance yet to be handed over.
+	// A host takes its view again as the compaction is appended, before
+	// any handler, so these land in it. A log that rolls as soon as pi
+	// is idle is rolled by rollover-workflow's handler of the same event,
+	// and pi runs handlers in the order it loads extensions, the folder's
+	// (withheld.ts): this one, of mesh-workflow, has recorded by then.
 	leaveInParentLog(GLANCE);
 	m.pi.on("session_compact", async () => {
 		for (const message of m.glances.waiting()) {

@@ -123,15 +123,40 @@ describe("a glance, where a start reads what is kept of a log", () => {
 		expect(sent[0]?.message.content).not.toContain("handed weeks ago");
 	});
 
-	it("is recorded again after a compaction while it waits, so what is kept of the log still holds it", async () => {
-		const { entries, fire, sent } = await startSession({}, judging(notYours));
+	it("is recorded again after a compaction while it waits, and a start on what is kept of that log hands it over once", async () => {
+		const first = await startSession({}, judging(notYours));
 		const waiting = fromElsewhere({ text: "merging core.nix#330 now" });
-		await vi.waitFor(() => expect(arrivals(entries, waiting)).toHaveLength(1));
+		await vi.waitFor(() =>
+			expect(arrivals(first.entries, waiting)).toHaveLength(1),
+		);
 
-		await fire("session_compact", ...COMPACTED);
+		await first.fire("session_compact", ...COMPACTED);
+		const recorded = arrivals(first.entries, waiting).map((entry) => ({
+			type: "custom",
+			customType: GLANCE,
+			data: entry.data,
+		}));
+		await first.fire("session_shutdown");
+		// The log as it stands: the arrival from before the first kept
+		// entry, the compaction, and what was recorded after it.
+		const kept = keptView(
+			branchOf([
+				...recorded.slice(0, 1),
+				{ type: "message", message: { role: "user", content: "carry on" } },
+				{ type: "compaction", firstKeptEntryId: "e1" },
+				...recorded.slice(1),
+			]),
+		);
+		const { sent, fire } = await startSession({}, {}, [
+			...(kept?.entries ?? []),
+		]);
+		await endTurn(fire);
 
-		expect(arrivals(entries, waiting)).toHaveLength(2);
-		expect(sent, "nothing is handed over for it").toEqual([]);
+		expect(recorded, "its arrival, and that again").toHaveLength(2);
+		expect(first.sent, "nothing was handed over before").toEqual([]);
+		expect(kept?.dropped, "the view leaves the first arrival out").toBe(1);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.message.details).toMatchObject({ glanced: [waiting.id] });
 	});
 
 	it("is recorded once more by no compaction after it was handed over", async () => {

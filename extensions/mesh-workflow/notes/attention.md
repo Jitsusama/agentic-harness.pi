@@ -131,7 +131,9 @@ log, as a host's kept view of a log does, so one still waiting
 as a compaction lands is recorded again after it. Until
 6 December what was kept of a log held every arrival from before
 its last compaction and no delivery, so each start handed those
-over again.
+over again. A start whose read marker was held behind a message
+handed over before the last compaction still hands that one over
+again, glance or in full, while it sits at the top of the folder.
 
 The judging is done by a classifier model when one is to hand:
 the first of TypeSafe's Jev models with credentials, or the one

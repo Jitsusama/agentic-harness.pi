@@ -15,6 +15,13 @@
  * session's. So the entry is a record that stays in the parent log
  * (peer/runs.ts), and a glance still waiting as a compaction lands is
  * recorded again after it, where everything kept of the log holds it.
+ *
+ * Two holes stay. A process that ends between a compaction and the
+ * entries recorded after it loses the glances that waited from before
+ * it. And `handedIn` no longer finds an arrival from before the last
+ * compaction, as it never found a delivery in full from there: a start
+ * whose read marker was held behind such a message hands it over again
+ * while the catch-up still reads it at the top of the folder.
  */
 
 import type { Said } from "../../lib/mesh/damping.ts";
