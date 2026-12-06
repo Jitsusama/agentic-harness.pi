@@ -84,6 +84,57 @@ describe("readsAsReceptor", () => {
 			).toBe(false);
 		}
 	});
+
+	// mycelium#1133's fixtures, as the two above are its older ones, and
+	// beside them the edges of its rule: the longest name, one past it, a
+	// name of no letters, and the names no source goes by in any case.
+	it("takes a name a receptor of changes or of a table's source could bear", () => {
+		for (const name of [
+			"changes@kestrel",
+			"threads@skiff",
+			"Thre-ads@skiff",
+			"CHANGES 2@kestrel",
+			"jsama@kestrel",
+			"abcdefghijklmnop@kestrel",
+			// Past here the edges are this file's own, not mycelium's: the
+			// 16 counts letters, not characters, and only the part before
+			// the first `@` is the name.
+			"ab-cd ef.gh_ij 12 kl-mn-op 3456@kestrel",
+			"github@changes@kestrel",
+		]) {
+			expect(
+				readsAsReceptor(name),
+				`${JSON.stringify(name)} could be a receptor's cell but wasn't taken as one`,
+			).toBe(true);
+		}
+	});
+
+	it("leaves the names no source goes by, and a name that is no source's", () => {
+		for (const name of [
+			"mycelium@kestrel",
+			"node@skiff",
+			"sensed@kestrel",
+			"Mycelium@kestrel",
+			"NODE@skiff",
+			"@4S6QRI",
+			"42@kestrel",
+			"threads",
+			"abcdefghijklmnopq@kestrel",
+			// This file's own edges: a name no source goes by is one with
+			// its digits and punctuation set aside, and one past the
+			// longest is counted in letters.
+			"s-e-n-s-e-d 2@kestrel",
+			"N.O.D.E@skiff",
+			"my_celium1@kestrel",
+			"a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7@kestrel",
+			"@github@kestrel",
+		]) {
+			expect(
+				readsAsReceptor(name),
+				`${JSON.stringify(name)} was taken as a receptor's cell`,
+			).toBe(false);
+		}
+	});
 });
 
 describe("vouchedOnly", () => {

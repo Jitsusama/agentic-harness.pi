@@ -647,6 +647,7 @@ function judgedThrough(
 	// had paid for reading the files too, so it had no more than this.
 	const mains: ReadBudget = { left: reading };
 	const mainsAsBash = paidAsBash(mains);
+	let past = mainsAsBash.left;
 	const asMainJudged = (text: string, paid: ReadBudget) =>
 		withinBudget(() =>
 			judgeProductionCloud(
@@ -660,9 +661,8 @@ function judgedThrough(
 	// more than main had, so a file it ran out on is named unread and
 	// judged by its words too, whatever another sum finds in it.
 	const mainsLeft = () => asMain.left - (reading - mains.left);
-	// Its readings as bash had one sum likewise: what those of the
-	// files' steps left, less what those of the judging spend. A
-	// file read so past it was cut short on main.
+	// Its readings as bash had one sum likewise: what the files' steps
+	// left of it, less the judging's. One read so past it was cut on main.
 	const mainsLeftAsBash = () =>
 		asMainAsBash.left - (reading - mainsAsBash.left);
 	const stood = new Map<string, ProductionFindings | null>();
@@ -671,12 +671,12 @@ function judgedThrough(
 	for (const [path, { text }] of first.shell) {
 		const paid = mainsAsBash.left;
 		const led = first.asBash.has(path);
-		// Main's one sum spent, main stopped before any reading as bash:
-		// none is made of such a text here, and one made of the text it
-		// ran out in is paid back. A led file pays that reading's sum.
-		if (!led && mainsLeft() < 0) mainsAsBash.left = -1;
+		// `past` pays every reading as bash, as main's one sum did; a
+		// led file pays one that those past main's sum cost nothing.
+		if (!led) mainsAsBash.left = past;
 		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
-		if (mainsOwn) mainsFound.set(text, mainsOwn);
+		if (mainsOwn && !mainsFound.has(text)) mainsFound.set(text, mainsOwn);
+		past -= (led ? paid : past) - mainsAsBash.left;
 		if (!led && mainsLeft() < 0) mainsAsBash.left = paid;
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
 		if (mainsLeft() < 0) spentIn.add(text);
