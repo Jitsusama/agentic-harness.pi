@@ -5,7 +5,9 @@
  * An ask's later word (said again, taken back, settled) is a message
  * `re` the one that opened it, so whoever says it must know that
  * message's id, and may be another session of the quest than the one
- * that opened the ask, or the same one after a restart. A look and a
+ * that opened the ask, or the same one after a restart. It then signs
+ * with its own address, so whose later word a reader believes is the
+ * reader's rule. A look and a
  * to-do are read by programs that aren't ours, so the id is kept here
  * rather than in their files.
  *
@@ -32,6 +34,8 @@ export interface KeptAsk {
 	readonly from: string;
 	/** When it opened, as an ISO time. */
 	readonly at: string;
+	/** What it said, as its sayer reckons it, so the same said again is known. */
+	readonly said: string;
 }
 
 /** What a look's ask is kept under: the look's own id, one a session's look at one thing keeps. */
@@ -66,17 +70,18 @@ export function askKept(
 		return undefined;
 	}
 	if (!isRecord(kept) || kept.of !== of) return undefined;
-	const { ask, message, from, at } = kept;
+	const { ask, message, from, at, said } = kept;
 	if (
 		typeof ask !== "string" ||
 		typeof message !== "string" ||
 		typeof from !== "string" ||
 		typeof at !== "string" ||
+		typeof said !== "string" ||
 		!(now - Date.parse(at) < KEEP_MS)
 	) {
 		return undefined;
 	}
-	return { of, ask, message, from, at };
+	return { of, ask, message, from, at, said };
 }
 
 /** Keep `kept` in `dir` in the place of any kept for what it is of, and forget those past their time. */

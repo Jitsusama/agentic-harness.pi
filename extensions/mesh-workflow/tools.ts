@@ -525,10 +525,10 @@ export function registerTools(
 				const standing = looksToWithdraw(at.looks, pointer, kind, target);
 				const took = withdrawLook(at.looks, pointer, kind, target);
 				lowerLook(params.kind, params.target);
-				if (took) await looksTakenBack(at, standing);
+				const note = took ? await looksTakenBack(at, standing) : "";
 				return answer(
 					took
-						? "Taken back: it's off the person's look list."
+						? `Taken back: it's off the person's look list.${note}`
 						: "Nothing to take back: neither this session nor its quest has a look standing at that.",
 					{ withdrawn: took },
 				);
@@ -581,10 +581,12 @@ export function registerTools(
 				address: at.peer.signature,
 				...(quest ? { quest } : {}),
 			};
+			// One that stood before this pointing is said again, not opened.
+			const { kind, target } = params;
+			const stood = looksToWithdraw(at.looks, pointer, kind, target);
 			const look = pointAt(at.looks, pointing, pointer, now);
-			// One standing in its place before keeps the time it was first
-			// pointed at, so its ask is said again rather than opened.
-			const told = await lookTold(at, look, look.at !== now.toISOString(), now);
+			const again = stood.some((one) => one.id === look.id);
+			const told = await lookTold(at, look, again, now);
 			if (looksCross()) {
 				tellLooksThrough(tellPick);
 				raiseLook(look, tellPick);

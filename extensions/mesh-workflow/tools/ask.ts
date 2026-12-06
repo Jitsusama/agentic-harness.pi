@@ -7,7 +7,7 @@
  * launcher reads today. Each is also told to the person's steward as
  * an `fyi` carrying its record, so the one list of what needs him can
  * be drawn from the mesh (PLAN-20261128-IIMUVI, item 6; FZ9MFJ
- * 135c5d5a). The line's text says the look or to-do whole, since the
+ * 135c5d5a). The line's text says what the look or to-do is, since the
  * steward's session reads only that and is his path until every door
  * draws asks. Only a steward is told: where none is set nobody keeps
  * the person's list, and news of every look is no orchestrator's.
@@ -15,9 +15,13 @@
  *
  * It is told beside the file, never in its place: a look or a to-do
  * is kept whether or not its line went, and a line that can't be sent
- * is said in the tool's answer.
+ * is said in the tool's answer. What is told is what the tool was
+ * just given, so a look or a to-do raised while no steward could be
+ * told, and one that leaves by another path than the tool, is not
+ * said yet (the extension's README lists them).
  */
 
+import { createHash } from "node:crypto";
 import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import {
 	type AskFrom,
@@ -42,6 +46,7 @@ import type { Look } from "../../../lib/mesh/looks/looks.ts";
 import { type Message, senderIdentity } from "../../../lib/mesh/message.ts";
 import type { Omni } from "../../../lib/mesh/omni.ts";
 import { stoppedBy } from "../../../lib/mesh/stop.ts";
+import { SAID_BY_THE_MESH } from "../../../lib/mesh/unanswered.ts";
 import type { WaitingItem } from "../../../lib/mesh/waiting.ts";
 import { type Local, peers } from "./local.ts";
 
@@ -158,36 +163,48 @@ export function toDoSaid(item: WaitingItem): Said {
 	};
 }
 
-/** `text` on one line, ending as a sentence does; nothing where it says nothing. */
-function sentence(text: string | undefined): string {
-	const said = (text ?? "").replace(/\s+/g, " ").trim();
+/** `text` on one line within `most` bytes, ending as a sentence does; nothing where it says nothing. */
+function sentence(text: string | undefined, most = LINE_MOST_BYTES): string {
+	const said = line(text, most) ?? "";
 	return said === "" || /[.!?]$/.test(said) ? said : `${said}.`;
 }
 
-/** A look in one plain line, for a session that reads only a message's text. */
+/**
+ * A look in one plain line, for a session that reads only a message's
+ * text: no more of it than its record carries.
+ */
 export function lookLine(look: Look): string {
 	const act = sentence(look.act);
 	return [
 		`For the person, a look: ${sentence(look.title)}`,
-		sentence(look.happened),
-		sentence(look.matters),
+		sentence(look.happened, WHY_MOST_BYTES),
+		sentence(look.matters, WHY_MOST_BYTES),
 		act === "" ? "" : `Act: ${act}`,
 	]
 		.filter((one) => one !== "")
 		.join(" ");
 }
 
-/** A to-do in one plain line, for a session that reads only a message's text. */
+/**
+ * A to-do in one plain line, for a session that reads only a message's
+ * text: no more of it than its record carries, with how many steps
+ * are past those it says.
+ */
 export function toDoLine(item: WaitingItem): string {
 	const where = sentence(item.where?.machine);
-	const steps = (item.steps ?? [])
-		.map((step, at) => `${at + 1} ${step.replace(/\s+/g, " ").trim()}`)
+	const all = (item.steps ?? []).flatMap((step) => line(step) ?? []);
+	const more = all.length - STEPS_MOST;
+	const steps = all
+		.slice(0, STEPS_MOST)
+		.map((step, at) => `${at + 1} ${step}`)
 		.join("; ");
 	return [
-		`For the person, to do: ${item.title.replace(/\s+/g, " ").trim()} (${item.minutes} min).`,
+		`For the person, to do: ${line(item.title) ?? ""} (${item.minutes} min).`,
 		where === "" ? "" : `At ${where}`,
-		sentence(item.why),
-		steps === "" ? "" : `Steps: ${steps}.`,
+		sentence(item.why, WHY_MOST_BYTES),
+		steps === ""
+			? ""
+			: `Steps: ${steps}${more > 0 ? `; and ${more} more` : ""}.`,
 	]
 		.filter((one) => one !== "")
 		.join(" ");
@@ -200,6 +217,11 @@ export function toDoLine(item: WaitingItem): string {
  * none above it: lib/internal/quest/fields/orchestration.ts), or
  * where the steward stopped this peer, which is the receiver's to
  * lift.
+ *
+ * The line is a tool's, sent in this peer's name, so it carries the
+ * mesh's mark as every such line does (tells.ts): it never counts as
+ * this peer writing about, or answering, a question the steward put
+ * to it.
  */
 async function tellSteward(
 	at: Local,
@@ -221,7 +243,7 @@ async function tellSteward(
 		from: at.peer.signature,
 		to: [home],
 		intent: "fyi",
-		text: said.text,
+		text: `${at.peer.signature}${SAID_BY_THE_MESH}${said.text}`,
 		...senderIdentity(),
 		...(said.omni ? { omni: said.omni } : {}),
 		...(said.re ? { re: said.re } : {}),
@@ -240,12 +262,37 @@ export interface Told {
 	readonly note?: string;
 }
 
+/** What `said` comes to, so the same said again is known for the same. */
+function saidAs(said: Said): string {
+	return createHash("sha256")
+		.update(JSON.stringify(said))
+		.digest("hex")
+		.slice(0, 32);
+}
+
+/**
+ * The ask kept in `dir` under `of` that a later word may answer: one
+ * whose opening message still stands and is a line of news. The
+ * folder is every session's on the machine, so what a file there
+ * names is read before a word goes `re` it: a word `re` a hold would
+ * end it, and one `re` a question would answer it.
+ */
+function standingAsk(at: Local, dir: string, of: string, now?: number) {
+	const kept = askKept(dir, of, now);
+	return kept && at.transport.read(kept.message)?.intent === "fyi"
+		? kept
+		: undefined;
+}
+
 /**
  * Open the ask of what is kept under `of`: its line goes to the
- * steward with its record, and where it is said `again` while the ask
- * it opened before still stands, that one is withdrawn in the same
- * act, naming the new one, so a reader that folds no thread counts
- * one. A record that doesn't fit goes as its line alone.
+ * steward with its record. Where it is said `again` while the ask it
+ * opened before still stands, that one is withdrawn first, in a line
+ * saying the next takes its place and naming the new ask, so a reader
+ * that folds no thread counts one and one that reads only text takes
+ * nothing for gone; and where it says nothing new, nothing is sent. A
+ * record that doesn't fit goes as its line alone. What it opened is
+ * kept as soon as its line went.
  */
 async function opens(
 	at: Local,
@@ -255,8 +302,24 @@ async function opens(
 	again: boolean,
 	now: Date,
 ): Promise<Told> {
-	if (!at.asks) return {};
+	const dir = at.asks;
+	if (!dir) return {};
 	const opened = opening(at, said, now);
+	const same = saidAs(said);
+	const earlier = again ? standingAsk(at, dir, of, now.getTime()) : undefined;
+	if (earlier?.said === same) return {};
+	if (earlier) {
+		const withdrawn = await tellSteward(at, {
+			text: `Said again in the line after this one, which takes the place of what was said of it before: ${said.title ?? ""}`.trim(),
+			omni: askWithdrawn(
+				"said again",
+				"record" in opened ? opened.record.id : undefined,
+			),
+			re: earlier.message,
+		});
+		if (withdrawn === undefined) return {};
+		dropAsk(dir, of);
+	}
 	const message = await tellSteward(at, {
 		text,
 		...("omni" in opened ? { omni: opened.omni } : {}),
@@ -268,32 +331,34 @@ async function opens(
 			note: `Its line went to the person's steward with no record of the ask, since ${opened.unfit}.`,
 		};
 	}
-	const earlier = again ? askKept(at.asks, of, now.getTime()) : undefined;
-	if (earlier) {
-		await tellSteward(at, {
-			text: `Withdrawn, since it was said again: ${said.title ?? ""}`.trim(),
-			omni: askWithdrawn("said again", opened.record.id),
-			re: earlier.message,
-		});
+	try {
+		keepAsk(
+			dir,
+			{
+				of,
+				ask: opened.record.id,
+				message: message.id,
+				from: message.from,
+				at: now.toISOString(),
+				said: same,
+			},
+			now.getTime(),
+		);
+	} catch (error) {
+		return {
+			message,
+			record: opened.record,
+			note: `Its line went to the person's steward, but what it opened couldn't be kept, so nothing can withdraw or settle it later: ${whyOf(error)}`,
+		};
 	}
-	keepAsk(
-		at.asks,
-		{
-			of,
-			ask: opened.record.id,
-			message: message.id,
-			from: message.from,
-			at: now.toISOString(),
-		},
-		now.getTime(),
-	);
 	return { message, record: opened.record };
 }
 
 /**
  * Close the ask kept under `of`, where one is: a line `re` the one
  * that opened it says it is taken back or settled, and it is kept no
- * longer. Nothing where none is kept.
+ * longer once that line went. One whose line couldn't go stays kept,
+ * as its close is still to say. Nothing where none is kept.
  */
 async function closes(
 	at: Local,
@@ -301,29 +366,35 @@ async function closes(
 	how: "taken back" | "settled",
 	title: string,
 ): Promise<Told> {
-	if (!at.asks) return {};
-	const kept = askKept(at.asks, of);
+	const dir = at.asks;
+	if (!dir) return {};
+	const kept = standingAsk(at, dir, of);
 	if (!kept) return {};
 	const message = await tellSteward(at, {
 		text: `${how === "settled" ? "Settled" : "Withdrawn, since it was taken back"}: ${title}`,
 		omni: how === "settled" ? askSettled() : askWithdrawn(how),
 		re: kept.message,
 	});
-	dropAsk(at.asks, of);
-	return message ? { message } : {};
+	if (message === undefined) return {};
+	dropAsk(dir, of);
+	return { message };
 }
 
-/** `telling`, or why it couldn't be told: an ask is told beside what a tool keeps, never in its way. */
+const whyOf = (error: unknown) =>
+	error instanceof Error ? error.message : String(error);
+
+/** `telling`, or why its line couldn't go: an ask is told beside what a tool keeps, never in its way. */
 async function told(telling: () => Promise<Told>): Promise<Told> {
 	try {
 		return await telling();
 	} catch (error) {
-		const why = error instanceof Error ? error.message : String(error);
-		return { note: `Its line to the person's steward wasn't sent: ${why}` };
+		return {
+			note: `Its line to the person's steward wasn't sent: ${whyOf(error)}`,
+		};
 	}
 }
 
-/** Tell the steward of `look`, just pointed at; `again` where it stands in the place of one pointed at before. */
+/** Tell the steward of `look`, just pointed at; `again` where it stood before this pointing. */
 export function lookTold(
 	at: Local,
 	look: Look,
@@ -335,14 +406,23 @@ export function lookTold(
 	);
 }
 
-/** Tell the steward that each of `looks` was taken back. */
+/**
+ * Tell the steward that each of `looks` was taken back: answers what
+ * to add to the tool's answer, which is nothing unless a line couldn't
+ * go.
+ */
 export async function looksTakenBack(
 	at: Local,
 	looks: readonly Look[],
-): Promise<void> {
+): Promise<string> {
+	const notes: string[] = [];
 	for (const look of looks) {
-		await told(() => closes(at, askOfLook(look.id), "taken back", look.title));
+		const { note } = await told(() =>
+			closes(at, askOfLook(look.id), "taken back", look.title),
+		);
+		if (note) notes.push(` ${note}`);
 	}
+	return notes.join("");
 }
 
 /**

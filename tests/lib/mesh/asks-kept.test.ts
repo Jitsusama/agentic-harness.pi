@@ -38,6 +38,7 @@ const look = {
 	message: "1796526000000-7M6JKG-1-aaaaaaaa",
 	from: "7M6JKG",
 	at: new Date(now).toISOString(),
+	said: "5f1d0c2a",
 };
 
 /** The names of the asks kept, the folder's own left out. */
@@ -126,6 +127,8 @@ describe("an ask kept until it is closed", () => {
 		writeFileSync(file, JSON.stringify({ ...look, message: 7 }));
 		expect(askKept(root, look.of, now)).toBeUndefined();
 		writeFileSync(file, JSON.stringify({ ...look, at: "lately" }));
+		expect(askKept(root, look.of, now)).toBeUndefined();
+		writeFileSync(file, JSON.stringify({ ...look, said: undefined }));
 		expect(askKept(root, look.of, now)).toBeUndefined();
 	});
 });

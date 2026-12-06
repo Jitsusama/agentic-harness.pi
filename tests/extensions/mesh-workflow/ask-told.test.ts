@@ -5,9 +5,15 @@
  * nothing is told.
  */
 
-import { chmodSync, readdirSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	lookLine,
 	lookSaid,
@@ -26,6 +32,7 @@ import {
 } from "../../support/worker-node.ts";
 import {
 	fixture,
+	fromElsewhere,
 	noNode,
 	onQuest,
 	peer,
@@ -35,7 +42,8 @@ import {
 
 useStandInNode();
 
-afterEach(() => vi.unstubAllEnvs());
+/** How a line a tool sends in the session's name opens (tells.ts). */
+const MARK = "7M6JKG, said by the mesh: ";
 
 const PAGE = {
 	kind: "page",
@@ -127,7 +135,7 @@ describe("a look told to the person's steward", () => {
 			from: "7M6JKG",
 			to: ["@5GV2AH"],
 			intent: "fyi",
-			text: "For the person, a look: The status bar at narrow widths. Your status bar keeps the model, the cost and the branch at 76 columns. It showed only the folder there, so you couldn't see what a session cost. Act: Try the Bar.",
+			text: `${MARK}For the person, a look: The status bar at narrow widths. Your status bar keeps the model, the cost and the branch at 76 columns. It showed only the folder there, so you couldn't see what a session cost. Act: Try the Bar.`,
 		});
 		expect(message).not.toHaveProperty("re");
 		expect(askOf(message as Message)).toMatchObject({
@@ -167,14 +175,16 @@ describe("a look told to the person's steward", () => {
 	// FZ9MFJ 135c5d5a: the count of what needs him is drawn at three
 	// doors and must be one number, so a reader that folds no thread
 	// is told the earlier ask no longer stands.
-	it("said again opens a new ask on its thread and withdraws the earlier one, naming the new", async () => {
+	// The withdrawal goes first and says the next line takes its place,
+	// so a steward reading only text takes nothing for gone.
+	it("said again withdraws the earlier ask, naming the new, then opens that on its thread", async () => {
 		stewarded();
 		const { show } = await telling();
 		await show(PAGE);
 
 		await show({ ...PAGE, title: "The status bar, again" });
 
-		const [first, second, withdrawal, ...more] = kept();
+		const [first, withdrawal, second, ...more] = kept();
 		const [earlier, later] = [first, second].map((one) =>
 			askOf(one as Message),
 		);
@@ -186,7 +196,7 @@ describe("a look told to the person's steward", () => {
 			to: ["@5GV2AH"],
 			intent: "fyi",
 			re: first?.id,
-			text: "Withdrawn, since it was said again: The status bar, again",
+			text: `${MARK}Said again in the line after this one, which takes the place of what was said of it before: The status bar, again`,
 			omni: { withdraws: { why: "said again", by: later?.id } },
 		});
 	});
@@ -195,28 +205,151 @@ describe("a look told to the person's steward", () => {
 		stewarded();
 		const { show } = await telling();
 		await show(PAGE);
-		await show(PAGE);
 
-		await show({ kind: PAGE.kind, target: PAGE.target, withdraw: true });
+		const took = await show({
+			kind: PAGE.kind,
+			target: PAGE.target,
+			withdraw: true,
+		});
 		await show({ kind: PAGE.kind, target: PAGE.target, withdraw: true });
 		const keptThen = asksKept();
 		await show(PAGE);
 
 		const all = kept();
-		expect(all).toHaveLength(5);
-		expect(all[3]).toMatchObject({
-			re: all[1]?.id,
-			text: "Withdrawn, since it was taken back: The status bar at narrow widths",
+		expect(all).toHaveLength(3);
+		expect(all[1]).toMatchObject({
+			re: all[0]?.id,
+			text: `${MARK}Withdrawn, since it was taken back: The status bar at narrow widths`,
 			omni: { withdraws: { why: "taken back" } },
 		});
-		expect(all[3]?.omni?.withdraws).not.toHaveProperty("by");
+		expect(all[1]?.omni?.withdraws).not.toHaveProperty("by");
+		expect(took).toBe("Taken back: it's off the person's look list.");
 		expect(keptThen, "no ask is kept once it is taken back").toEqual([]);
 		expect(asksKept(), "the standing look's is").toHaveLength(1);
 		expect(
-			askOf(all[4] as Message),
+			askOf(all[2] as Message),
 			"a look after it opens afresh",
 		).toMatchObject({ kind: "look" });
 	});
+
+	it("said again with nothing new of it says nothing more, a to-do likewise", async () => {
+		stewarded();
+		const { show, raise } = await telling();
+		await show(PAGE);
+		await raise(TO_DO);
+
+		const shown = await show(PAGE);
+		await raise(TO_DO);
+
+		expect(kept()).toHaveLength(2);
+		expect(shown).not.toContain("steward");
+	});
+
+	it("said again while its steward can't be told keeps the ask it opened, to withdraw yet", async () => {
+		stewarded();
+		const { show } = await telling();
+		await show(PAGE);
+		stewardStopsUs();
+
+		await show({ ...PAGE, title: "The status bar, again" });
+
+		expect(kept(), "only the line that opened it").toHaveLength(1);
+		expect(asksKept()).toHaveLength(1);
+	});
+
+	// Kept until its closing line went, so the close is still to say.
+	it("taken back while its steward can't be told keeps its ask, and says nothing", async () => {
+		stewarded();
+		const { show } = await telling();
+		await show(PAGE);
+		stewardStopsUs();
+
+		const took = await show({
+			kind: PAGE.kind,
+			target: PAGE.target,
+			withdraw: true,
+		});
+
+		expect(took).toBe("Taken back: it's off the person's look list.");
+		expect(kept(), "only the line that opened it").toHaveLength(1);
+		expect(asksKept()).toHaveLength(1);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"taken back with a line that can't be written says so, and keeps its ask",
+		async () => {
+			stewarded();
+			const { show } = await telling();
+			await show(PAGE);
+			const messages = join(fixture.paths.mesh, "messages");
+			chmodSync(messages, 0o500);
+			try {
+				const took = await show({
+					kind: PAGE.kind,
+					target: PAGE.target,
+					withdraw: true,
+				});
+
+				expect(took).toContain(
+					"Taken back: it's off the person's look list. Its line to the person's steward wasn't sent:",
+				);
+				expect(asksKept()).toHaveLength(1);
+			} finally {
+				chmodSync(messages, 0o700);
+			}
+		},
+	);
+
+	// The asks folder is every session's on the machine: a word `re` a
+	// question would answer it, and one `re` a hold would end it.
+	it("says no later word against a kept ask whose message is no line of news", async () => {
+		stewarded();
+		const { show } = await telling();
+		await show(PAGE);
+		const question = fromElsewhere({
+			from: "5GV2AH",
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "Is it built?",
+		});
+		const [name] = asksKept();
+		const file = join(fixture.paths.mesh, "asks", name ?? "");
+		const planted = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify({ ...planted, message: question.id }));
+
+		await show({ ...PAGE, title: "The status bar, again" });
+		await show({ kind: PAGE.kind, target: PAGE.target, withdraw: true });
+
+		expect(kept().filter((one) => one.re === question.id)).toEqual([]);
+		const again = kept().find(
+			(one) => askOf(one)?.title === "The status bar, again",
+		);
+		expect(
+			kept().flatMap((one) => (one.omni?.withdraws ? [one.re] : [])),
+			"said again it opens afresh, and only that is taken back",
+		).toEqual([again?.id]);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"says in the answer that its ask couldn't be kept, once its line went",
+		async () => {
+			stewarded();
+			const { show } = await telling();
+			const asks = join(fixture.paths.mesh, "asks");
+			mkdirSync(asks, { recursive: true });
+			chmodSync(asks, 0o500);
+			try {
+				const shown = await show(PAGE);
+
+				expect(shown).toContain(
+					"Its line went to the person's steward, but what it opened couldn't be kept, so nothing can withdraw or settle it later:",
+				);
+				expect(kept().map((one) => askOf(one)?.kind)).toEqual(["look"]);
+			} finally {
+				chmodSync(asks, 0o700);
+			}
+		},
+	);
 
 	// The earlier ask is his to have closed, so nothing is withdrawn
 	// for him: the new one joins its thread.
@@ -310,7 +443,7 @@ describe("a to-do told to the person's steward", () => {
 		expect(message).toMatchObject({
 			to: ["@5GV2AH"],
 			intent: "fyi",
-			text: "For the person, to do: Log in to eero (2 min). At the Mac. Only Joel has the account. Steps: 1 Open the app; 2 Sign in.",
+			text: `${MARK}For the person, to do: Log in to eero (2 min). At the Mac. Only Joel has the account. Steps: 1 Open the app; 2 Sign in.`,
 		});
 		const record = askOf(message as Message);
 		expect(record).toMatchObject({
@@ -328,7 +461,7 @@ describe("a to-do told to the person's steward", () => {
 		expect(record).not.toHaveProperty("act");
 	});
 
-	it("is said on one line, and carries at most twelve steps of those its line says", async () => {
+	it("is said on one line, with at most twelve steps and how many more there are", async () => {
 		stewarded();
 		const { raise } = await telling();
 		const steps = Array.from(
@@ -345,7 +478,10 @@ describe("a to-do told to the person's steward", () => {
 
 		const [message] = kept();
 		expect(message?.text).toBe(
-			`For the person, to do: Log in to eero (2 min). Only Joel has the account. Steps: ${steps.map((_, at) => `${at + 1} Press key ${at + 1}`).join("; ")}.`,
+			`${MARK}For the person, to do: Log in to eero (2 min). Only Joel has the account. Steps: ${steps
+				.slice(0, 12)
+				.map((_, at) => `${at + 1} Press key ${at + 1}`)
+				.join("; ")}; and 2 more.`,
 		);
 		expect(askOf(message as Message)).toMatchObject({
 			title: "Log in to eero",
@@ -363,7 +499,7 @@ describe("a to-do told to the person's steward", () => {
 		await raise({ id: TO_DO.id, done: true });
 		await raise({ id: TO_DO.id, done: true });
 
-		const [first, second, withdrawal, settling, ...more] = kept();
+		const [first, withdrawal, second, settling, ...more] = kept();
 		expect(more, "settled once").toEqual([]);
 		expect(askOf(second as Message)).toMatchObject({ minutes: 5 });
 		expect(withdrawal).toMatchObject({
@@ -376,9 +512,25 @@ describe("a to-do told to the person's steward", () => {
 			to: ["@5GV2AH"],
 			intent: "fyi",
 			re: second?.id,
-			text: "Settled: Log in to eero",
+			text: `${MARK}Settled: Log in to eero`,
 			omni: { settles: true },
 		});
+	});
+});
+
+describe("a line's text", () => {
+	// It reaches another session's context whole, so it says no more
+	// than the record beside it carries.
+	it("says no more of a to-do's why than its record carries", async () => {
+		stewarded();
+		const { raise } = await telling();
+
+		await raise({ ...TO_DO, why: `Only Joel ${"has ".repeat(600)}it` });
+
+		const [message] = kept();
+		const matters = askOf(message as Message)?.matters ?? "";
+		expect(Buffer.byteLength(matters)).toBeLessThanOrEqual(1024);
+		expect(message?.text).toContain(`(2 min). ${matters}. Steps: 1 Open`);
 	});
 });
 
@@ -416,9 +568,9 @@ describe("what tells nobody", () => {
 
 		expect(shown).toContain("On the person's look list");
 		// The mesh's own word that two sessions hold the quest is kept too.
-		expect(
-			kept().filter((one) => one.text.startsWith("For the person")),
-		).toEqual([]);
+		expect(kept().filter((one) => one.text.includes("For the person"))).toEqual(
+			[],
+		);
 	});
 
 	it("is a session whose steward stopped it, which is the steward's to lift", async () => {
