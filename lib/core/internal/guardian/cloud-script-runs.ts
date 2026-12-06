@@ -13,20 +13,26 @@ import { programName } from "./cloud-shell.ts";
 /**
  * The runs a text names from a folder, the text read once for all;
  * as `by` runs them where it is given, a sourced one with its words.
+ * A text only a `guess` runs is read and placed from a sum of its own.
  */
 export type RunsOf = (
 	text: string,
 	folder: string,
 	by?: ScriptRun,
+	guess?: boolean,
 ) => ScriptRun[];
 
 /** Whether a text runs no file, whatever folder it is read in. */
 export type RunsNone = (text: string) => boolean;
 
-/** A text as words make it, filled once for the same words. */
+/**
+ * A text as words make it, filled once for the same words, one only
+ * a `guess` runs from a sum of its own.
+ */
 export type Fills = (
 	text: string,
 	words: readonly string[],
+	guess?: boolean,
 ) => string | undefined;
 
 /** How many unread paths are kept to show. */
@@ -48,6 +54,16 @@ export function sourcedBy<Run extends { by?: string; args: readonly string[] }>(
 	return run.by === "source" && run.args.length === 0
 		? { ...run, args: by.args }
 		: run;
+}
+
+/** The paths `names` keeps for the file at `path`, kept from here on. */
+export function namedBy(
+	names: Map<string, Set<string>>,
+	path: string,
+): Set<string> {
+	const kept = names.get(path) ?? new Set<string>();
+	names.set(path, kept);
+	return kept;
 }
 
 /** The program a script run by nix-shell says reads it: `-i bash`. */

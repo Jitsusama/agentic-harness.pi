@@ -43,6 +43,7 @@ import { programFindings } from "./cloud-script-programs.ts";
 import {
 	type Fills,
 	leftUnread,
+	namedBy,
 	type RunsNone,
 	type RunsOf,
 	readsAsShell,
@@ -50,6 +51,7 @@ import {
 } from "./cloud-script-runs.ts";
 import {
 	type FirstRun,
+	guessed,
 	LONGEST_PATH,
 	type Place,
 	placed,
@@ -129,8 +131,6 @@ interface ScriptsStanding {
 	readonly unread: string[];
 	/** Each time main read a path as a shell's, in order: by its reading as bash, or not. */
 	readonly reads: [string, boolean][];
-	/** How many of the paths read, and of those looked for, only a guess found. */
-	readonly guessed: { paths: number; looked: number };
 }
 
 /**
@@ -147,10 +147,9 @@ interface ScriptsStanding {
  * string led to after that, paid for from that reading's sum as main paid, and
  * what is `beside` it only then, with all it leads to, among the paths and
  * followings left: nothing of it is looked for ahead of a path main looked
- * for. What only a guess runs ({@link placedAtFirst}) is followed last of all,
- * among what all of those left, and counted for {@link scriptsRead}. A file
- * that can't be fetched, or whose path is longer than one may be, spends none
- * of the files read. Another program's file, and a shell's too
+ * for. What only a guess runs ({@link guessed}) is left to {@link scriptsRead}.
+ * A file that can't be fetched, or whose path is longer than one may be,
+ * spends none of the files read. Another program's file, and a shell's too
  * long to read within the budget, is kept as a program's. A path main's
  * reading named past a limit, whose file wasn't fetched, is kept as unread, as
  * main kept it; what else is past one is left to {@link scriptsRead} to say.
@@ -168,17 +167,15 @@ function scriptsStanding(
 		names: new Map(),
 		unread: [],
 		reads: [],
-		guessed: { paths: 0, looked: 0 },
 	};
 	// What waits its turn, by how deep it was found: what only main's
-	// reading as bash found, what is beside main's, and then guesses.
-	const waits: FirstRun[][][] = [[], [], []];
-	const turnOf = (one: FirstRun) =>
-		one.guess ? 3 : one.beside ? 2 : one.asBash ? 1 : 0;
+	// reading as bash found, and then what is beside main's.
+	const waits: [FirstRun[][], FirstRun[][]] = [[], []];
+	const turnOf = (one: FirstRun) => (one.beside ? 2 : one.asBash ? 1 : 0);
 	// Each path looked for, as main wrote it.
 	const tried = new Set<number>();
 	let elsewhere = 0;
-	const followed = (starts: FirstRun[][] = [], turn = 0): void => {
+	const followed = (starts: FirstRun[][], turn: 0 | 1 | 2): void => {
 		// First in, first read, as main's queues were: all that waited,
 		// the shallowest first, and only then what each of them runs.
 		const queue = starts.flatMap((level, depth) =>
@@ -208,8 +205,7 @@ function scriptsStanding(
 					? found.paths.length >= MOST_SCRIPTS
 					: elsewhere >= MOST_ELSEWHERE);
 			if (full) {
-				// A guess left here may yet be read: `scriptsRead` says if not.
-				if (known === undefined && turn < 3) leftUnread(found.unread, run.path);
+				if (known === undefined) leftUnread(found.unread, run.path);
 				continue;
 			}
 			tried.add(as);
@@ -242,19 +238,7 @@ function scriptsStanding(
 	followed([[], runs], 0);
 	followed(waits[0], 1);
 	followed(waits[1], 2);
-	// What the guesses' turn reads and looks for is counted apart after.
-	const [paths, looked] = [found.paths.length, found.texts.size];
-	followed(waits[2], 3);
-	found.guessed.paths = found.paths.length - paths;
-	found.guessed.looked = found.texts.size - looked;
 	return found;
-}
-
-/** The paths `names` keeps for the file at `path`, kept from here on. */
-function namedBy(names: Map<string, Set<string>>, path: string): Set<string> {
-	const kept = names.get(path) ?? new Set<string>();
-	names.set(path, kept);
-	return kept;
 }
 
 /** A file's text sorted by how it can be read. */
@@ -294,8 +278,9 @@ interface ScriptsRead {
  * the budget runs out on a run's words the file is kept as unfilled,
  * and where it runs out on a file not read as it stands, as a
  * program's. A run among `guesses`, which only a guess makes, and
- * each run its file makes, is counted apart from the rest in every
- * limit here, so that it keeps no file or reading from them.
+ * each run its file makes, is read here alone: it is counted apart
+ * from the rest in every limit and paid for from a sum of its own,
+ * so that it keeps no file, reading or sum from them.
  */
 function scriptsRead(
 	runs: ScriptRun[],
@@ -330,19 +315,15 @@ function scriptsRead(
 	const left = (path: string): void => leftUnread(found.unread, path);
 	// The paths read and looked for, the readings and those past the
 	// depth: the guesses', and all the rest's.
-	const unsure = { ...first.guessed, read: 0, again: 0 };
-	const sure = {
-		paths: first.paths.length - unsure.paths,
-		looked: first.texts.size - unsure.looked,
-		read: 0,
-		again: 0,
-	};
+	const unsure = { paths: 0, looked: 0, read: 0, again: 0 };
+	const sure = { ...unsure, paths: first.paths.length, looked: looked.size };
 	let level = runs;
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
 		const deep = depth > DEEPEST;
 		for (const run of level) {
-			const count = guesses.has(run) ? unsure : sure;
+			const guess = guesses.has(run);
+			const count = guess ? unsure : sure;
 			// A file read at first holds its place; one read here is known.
 			const placed = found.paths.includes(run.path);
 			const known = met.has(run.path);
@@ -384,14 +365,16 @@ function scriptsRead(
 			}
 			const shell = readsAsShell(run, stands);
 			const made =
-				shell && !plain ? withinBudget(() => fills(stands, run.args)) : stands;
+				shell && !plain
+					? withinBudget(() => fills(stands, run.args, guess))
+					: stands;
 			if (!shell) {
 				found.programs.push({ run, text: stands });
 				alone.add(mere);
 				continue;
 			}
 			const follows = (text: string): ScriptRun[] | undefined =>
-				withinBudget(() => runsOf(text, run.folder, run));
+				withinBudget(() => runsOf(text, run.folder, run, guess));
 			const filled = plain
 				? []
 				: made === undefined
@@ -399,7 +382,9 @@ function scriptsRead(
 					: follows(made);
 			// As it stands too, from this folder: a word may hide a run.
 			const whole = !plain && made === stands;
-			const bare = whole ? [] : withinBudget(() => runsOf(stands, run.folder));
+			const bare = whole
+				? []
+				: withinBudget(() => runsOf(stands, run.folder, undefined, guess));
 			for (const one of bare ?? []) standing.add(one);
 			const both = filled !== undefined && bare !== undefined;
 			// Words that weren't filled in or read are no words to hand on.
@@ -425,7 +410,7 @@ function scriptsRead(
 			// Past the depth what a reading runs isn't followed: a file
 			// not looked for yet is left unread, the rest are let go.
 			for (const one of within) {
-				if (count === unsure) guesses.add(one);
+				if (guess) guesses.add(one);
 				if (!deep) next.push(one);
 				else if (!looked.has(one.path)) left(one.path);
 			}
@@ -522,6 +507,10 @@ function judgedThrough(
 	asBash: boolean,
 ): { found: ScriptedFindings | null; more: boolean } {
 	const budget = { left: reading };
+	// What only a guess runs is read, filled, placed and judged from
+	// one sum of its own: it spends none of the rest's.
+	const unsure = { left: reading };
+	const sumOf = (guess?: boolean) => (guess ? unsure : budget);
 	let more = false;
 	const stepsFor = (text: string, sum?: ReadBudget): Steps => {
 		const apart = stepsApart(text, sum);
@@ -537,21 +526,21 @@ function judgedThrough(
 	// A text is read once for its steps, and filled once for the same
 	// words: what is read is paid for, and what is kept is not again.
 	const read1 = new Map<string, Steps>();
-	const steps = (text: string): Steps => {
-		const known = read1.get(text) ?? stepsFor(text, budget);
+	const steps = (text: string, sum = budget): Steps => {
+		const known = read1.get(text) ?? stepsFor(text, sum);
 		read1.set(text, known);
 		return known;
 	};
 	const filled1 = new Map<string, Map<string, string | undefined>>();
-	const fills: Fills = (text, words) => {
+	const fills: Fills = (text, words, guess) => {
 		if (words.length === 0) return text;
 		const by = filled1.get(text) ?? new Map<string, string | undefined>();
 		filled1.set(text, by);
 		const key = words.join("\0");
 		if (by.has(key)) return by.get(key);
 		// Filling a file in walks it whole, so it is paid for as read.
-		spend(budget, text.length);
-		const made = handed(text, words, budget);
+		spend(sumOf(guess), text.length);
+		const made = handed(text, words, sumOf(guess));
 		by.set(key, made);
 		return made;
 	};
@@ -559,15 +548,22 @@ function judgedThrough(
 	// is paid for apart: a reading with no words is placed when the
 	// words of others have spent the reading.
 	const placing = { left: reading };
+	const placingOf = (guess?: boolean) => (guess ? unsure : placing);
 	const spellings = new Spellings();
 	// The runs only a guess makes, which are counted apart.
 	const guesses = new Set<ScriptRun>();
-	const runsOf: RunsOf = (text, folder, by) =>
-		placed(steps(text), folder, placing, guesses).map((one) => {
+	const runsOf: RunsOf = (text, folder, by, guess) =>
+		placed(
+			steps(text, sumOf(guess)),
+			folder,
+			placingOf(guess),
+			guesses,
+			unsure,
+		).map((one) => {
 			const run = by === undefined ? one : sourcedBy(by, one);
 			if (run !== one && guesses.has(one)) guesses.add(run);
 			// Words handed on to a sourced file are paid for as its own are.
-			if (run !== one) spend(placing, wordsLength(run.args));
+			if (run !== one) spend(placingOf(guess), wordsLength(run.args));
 			return run;
 		});
 	// Texts nobody read whole: a reading as bash of one was cut short
@@ -575,12 +571,12 @@ function judgedThrough(
 	// and then no other sum reads its words for main.
 	const cutIn = new Set<string>();
 	const spentIn = new Set<string>();
-	const judge = (text: string, beside: readonly string[]) => {
-		const cut = cutShort(budget);
+	const judge = (text: string, beside: readonly string[], sum = budget) => {
+		const cut = cutShort(sum);
 		const judged = withinBudget(() =>
-			judgeProductionCloud(text, { ...judgement, budget }, beside),
+			judgeProductionCloud(text, { ...judgement, budget: sum }, beside),
 		);
-		if (cutShort(budget) > cut) cutIn.add(text);
+		if (cutShort(sum) > cut) cutIn.add(text);
 		return judged;
 	};
 	// Each file once as it stands, read and judged before any is read
@@ -612,7 +608,9 @@ function judgedThrough(
 				one.some((step) => "run" in step) &&
 				JSON.stringify(one) !== JSON.stringify(own),
 		);
-		return placedAtFirst(own, beside, from, spellings, asBash ? asBashToo : []);
+		// What only a guess runs is read with the words, never at first.
+		const sure = beside.filter((one) => !guessed(one));
+		return placedAtFirst(own, sure, from, spellings, asBash ? asBashToo : []);
 	};
 	// The other readings' steps are followed from a like sum.
 	const aside = { left: reading };
@@ -690,7 +688,9 @@ function judgedThrough(
 			run.path,
 			programFindings(run, text, besideFirst, judgement, left),
 		);
-	const ownRuns = withinBudget(() => placed(typed, "", placing, guesses));
+	const ownRuns = withinBudget(() =>
+		placed(typed, "", placing, guesses, unsure),
+	);
 	// The steps asked about are those `runsOf` placed, read already.
 	const runsNone = (text: string): boolean =>
 		steps(text).every((reading) => reading.every((step) => !("run" in step)));
@@ -719,10 +719,10 @@ function judgedThrough(
 	const named = namedProjects([...texts].join("\n"), judgement.projects);
 	// A project the words name beside has each text judged again for it.
 	const once = new Map(named.length === besideFirst.length ? stood : []);
-	const judged = (text: string): ProductionFindings | null | undefined => {
+	const judged = (text: string, by: ScriptRun) => {
 		const known = once.get(text);
 		if (known !== undefined || once.has(text)) return known;
-		const now = judge(text, named);
+		const now = judge(text, named, sumOf(guesses.has(by)));
 		if (now !== undefined) once.set(text, now);
 		return now;
 	};
@@ -743,7 +743,7 @@ function judgedThrough(
 	const own = judgeProductionCloud(command, judgement, named);
 	if (own !== null) all.add(own);
 	for (const { run, text } of scripts.shell) {
-		const made = judged(text);
+		const made = judged(text, run);
 		if (made === undefined) {
 			// Words read and not judged are as words not filled in.
 			scripts.unfilled.add(run.path);
@@ -754,7 +754,7 @@ function judgedThrough(
 	}
 	for (const [path, { run, text }] of scripts.stands) {
 		found(run, ...(mainsFound.get(text) ?? []));
-		const now = judged(text);
+		const now = judged(text, run);
 		// Past the budget it stands as it was first judged, where it was,
 		// without the projects only a file's words name.
 		const stands = now === undefined ? stood.get(text) : now;
