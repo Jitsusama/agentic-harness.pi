@@ -666,8 +666,8 @@ function judgedThrough(
 	const mainsLeftAsBash = () =>
 		asMainAsBash.left - (reading - mainsAsBash.left);
 	const stood = new Map<string, ProductionFindings | null>();
-	// What main found in each as it stands, whatever a later sum finds.
-	const mainsFound = new Map<string, ProductionFindings>();
+	// What main found in each as it stands, under each name it is read by.
+	const mainsFound = new Map<string, ProductionFindings[]>();
 	for (const [path, { text }] of first.shell) {
 		const paid = mainsAsBash.left;
 		const led = first.asBash.has(path);
@@ -675,7 +675,8 @@ function judgedThrough(
 		// led file pays one that those past main's sum cost nothing.
 		if (!led) mainsAsBash.left = past;
 		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
-		if (mainsOwn && !mainsFound.has(text)) mainsFound.set(text, mainsOwn);
+		const others = mainsFound.get(text) ?? [];
+		if (mainsOwn) mainsFound.set(text, [...others, mainsOwn]);
 		past -= (led ? paid : past) - mainsAsBash.left;
 		if (!led && mainsLeft() < 0) mainsAsBash.left = paid;
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
@@ -755,8 +756,7 @@ function judgedThrough(
 		if (made !== null) found(run, made);
 	}
 	for (const [path, { run, text }] of scripts.stands) {
-		const mainsOwn = mainsFound.get(text);
-		if (mainsOwn !== undefined) found(run, mainsOwn);
+		found(run, ...(mainsFound.get(text) ?? []));
 		const now = judged(text);
 		// Past the budget it stands as it was first judged, where it was,
 		// without the projects only a file's words name.

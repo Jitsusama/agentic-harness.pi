@@ -16,6 +16,7 @@ import {
 	readdirSync,
 	readSync,
 } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import type { QuestSession } from "../../../quest/types.ts";
 import {
@@ -130,15 +131,21 @@ const LIVE_WINDOW_MS = 15 * 60 * 1000;
  * such ids behind, and they can never be resumed. Active sessions
  * are never removed (the current one may not have flushed a log
  * yet), and a detached session that still has a log is real history.
+ * So is one another machine ran, whose log lies there: read by where
+ * its process ran, against `host`, a room loading a shared quest would
+ * otherwise take every session home had detached out of its record.
  */
 export function prunePhantomSessions(
 	sessions: QuestSession[],
 	hasLog: (id: string) => boolean,
+	host: string = hostname(),
 ): { kept: QuestSession[]; removed: QuestSession[] } {
 	const kept: QuestSession[] = [];
 	const removed: QuestSession[] = [];
 	for (const session of sessions) {
-		if (session.status === "detached" && !hasLog(session.id)) {
+		const elsewhere =
+			session.process !== undefined && session.process.hostId !== host;
+		if (session.status === "detached" && !elsewhere && !hasLog(session.id)) {
 			removed.push(session);
 		} else {
 			kept.push(session);
