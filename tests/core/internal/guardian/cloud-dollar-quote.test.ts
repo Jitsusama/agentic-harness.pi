@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
-	judgeWithScripts,
-	scriptsRun,
-} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
-import {
 	cutShort,
 	type ReadBudget,
 	ReadBudgetSpent,
-	shellReadings,
 	sumAsBash,
+} from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
+import {
+	placed,
+	scriptsRun,
+	stepsApart,
+	stepsOf,
+} from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import {
+	callReadings,
+	mainReadings,
+	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
@@ -16,6 +23,11 @@ const DELETE = "gcloud projects delete acme-prod";
 
 // A made-up production project, as the person's settings would name one.
 const PROD = { projects: [{ id: "acme-prod", number: "111122223333" }] };
+
+// That, and a second one.
+const BOTH = {
+	projects: [...PROD.projects, { id: "other-prod", number: "444455556666" }],
+};
 
 /** Each reading's commands, each as its words. */
 const said = (script: string, budget?: ReadBudget) =>
@@ -135,6 +147,10 @@ describe("a `$'...'`, read once more as bash has it", () => {
 		["a quoted `$( )`", String.raw`echo "$(echo $'\')'; ${DELETE})"`],
 		["a quoted `$( )` it ends", String.raw`echo "$(echo $'\'')"; ${DELETE}`],
 		[
+			"a `$( )` in a `${ }`",
+			String.raw`echo ${"${X:-$("}echo $'\')'; ${DELETE})}`,
+		],
+		[
 			"a `$( )` past a `$$` and its quote",
 			String.raw`bash -c $'echo $(echo $$\'\\\' \')\';\tgcloud projects delete acme-prod)'`,
 		],
@@ -246,6 +262,109 @@ describe("the reading as bash", () => {
 	});
 });
 
+// Main ends a `${` at its first `}`, and reads what stands past it
+// once more as bash has it. Main asks about each.
+describe("main's reading, made once more as bash has it", () => {
+	const past = (runs: string) => `echo \${X:-'} $'\\''; ${runs} #'}`;
+
+	it("is among the readings as bash where a reading parts from main's", () => {
+		const { asEver, asMain, asBash } = callReadings(past(DELETE));
+		const found = (reading: typeof asMain) =>
+			reading?.map((one) => one.words.map((w) => w.text).join(" "));
+
+		expect(asEver.flatMap(found)).not.toContain(DELETE);
+		expect(found(asMain)).not.toContain(DELETE);
+		expect(asBash.map(found)).toEqual([["echo ${X:-'} '", DELETE]]);
+	});
+
+	it("has the call it finds asked about", () => {
+		expect(judgeProductionCloud(past(DELETE), PROD)?.writes).toEqual([DELETE]);
+	});
+
+	// The first reading holds each `${` in a quote, so it parts
+	// nowhere, and main's as ever is that one.
+	it("is made where only the reading as bash parts from it", () => {
+		const script = `echo $'a\\'b' \${X:-'}; ${DELETE} #'}`;
+		const { asMain, asBash } = callReadings(script);
+		const found = asBash.map((reading) =>
+			reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		);
+
+		expect(asMain).toBeUndefined();
+		expect(found).toEqual([
+			["echo a'b ${X:-'}", DELETE],
+			[`echo a'b \${X:-'}; ${DELETE} #'}`],
+		]);
+	});
+
+	it.each([
+		["the readings as ever find", `${DELETE}; echo $'a\\'b' \${X:-'}'}`],
+		["they don't", `echo $'it\\'s'; ${DELETE}; echo \${X:-'}'}`],
+	])(
+		"has a call both readings as bash find, and %s, said once",
+		(_w, script) => {
+			expect(callReadings(script).asBash).toHaveLength(2);
+			expect(judgeProductionCloud(script, PROD)?.writes).toEqual([DELETE]);
+		},
+	);
+
+	it("has its steps among those of the readings as bash", () => {
+		const { asEver, asBash } = stepsApart(past("./teardown.sh"));
+		const runs = (steps: typeof asBash) =>
+			steps.flat().flatMap((step) => ("run" in step ? [step.run.path] : []));
+
+		expect(runs(asEver)).toEqual([]);
+		expect(runs(asBash)).toEqual(["./teardown.sh"]);
+	});
+
+	it("is not made of a command that holds no `$'...'`", () => {
+		expect(stepsApart("trap './t.sh' EXIT; ./e.sh").asBash).toEqual([]);
+	});
+
+	it("has the script file it runs judged", () => {
+		const held = files({ "teardown.sh": DELETE });
+		const found = judgeWithScripts(past("./teardown.sh"), PROD, held);
+
+		expect(found?.grave).toEqual([DELETE]);
+	});
+});
+
+// What main makes of a text and no more: a `${` ended at its first
+// `}` with nothing inside it run, in each.
+describe("main's readings of a text", () => {
+	const texts = (script: string, budget?: ReadBudget) =>
+		mainReadings(script, budget).map((reading) =>
+			reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		);
+	const script = String.raw`echo $'it\'s'; ${DELETE}`;
+	const each = script.length + 1;
+
+	it("are its own alone where that meets no `$'...'`", () => {
+		const inside = `echo \${X:-$(${DELETE})}`;
+
+		expect(texts(inside)).toEqual([[inside]]);
+	});
+
+	it("are its own and the same once more as bash has it, where it meets one", () => {
+		expect(texts(`echo \${X:-'} $'\\''; ${DELETE} #'}`)).toEqual([
+			[`echo \${X:-'} $\\; ${DELETE} #}`],
+			["echo ${X:-'} '", DELETE],
+		]);
+	});
+
+	it("are paid for as main pays: its own from the budget, the other from the sum", () => {
+		const budget = { left: 1000 };
+		texts(script, budget);
+
+		expect(budget.left).toBe(1000 - each);
+		expect(sumAsBash(budget)?.left).toBe(1000 - (each + 4));
+	});
+
+	it("have a sum as large as the budget came", () => {
+		expect(texts(script, { left: Math.ceil(1.9 * each) })).toHaveLength(2);
+	});
+});
+
 describe("a command holding a `$'...'`", () => {
 	// Bash ran the delete once in each.
 	it.each([
@@ -316,7 +435,7 @@ describe("a command holding a `$'...'`", () => {
 	it("is read from where it stood each time", () => {
 		const command = String.raw`cd ops; echo $'it\'s done'; ./teardown.sh`;
 
-		expect(scriptsRun(command, "/repo").map((run) => run.path)).toEqual([
+		expect(placed(stepsOf(command), "/repo").map((run) => run.path)).toEqual([
 			"/repo/ops/teardown.sh",
 			"/repo/teardown.sh",
 		]);
@@ -340,7 +459,10 @@ describe("the script files a command holding a `$'...'` runs", () => {
 		]);
 	});
 
-	it("are paid for, with what they run, from the sum for readings as bash", () => {
+	// The files only a reading as bash finds are long enough to spend
+	// the sum, and are read from that reading's, as main read them:
+	// `m.sh` is judged as it was, and none is left unread.
+	it("are read apart, so what the readings as ever find is judged as it was", () => {
 		const own = `${DELETE}\n${"# kept\n".repeat(140)}`;
 		const held = {
 			"m.sh": own,
@@ -351,24 +473,108 @@ describe("the script files a command holding a `$'...'` runs", () => {
 		const reading = 2 * own.length + 100;
 		const found = judgeWithScripts(command, PROD, files(held), reading);
 
-		expect(found?.writes).toEqual([DELETE]);
+		expect(found?.grave).toContain(DELETE);
 		expect(found?.scripts).toEqual(["m.sh", "./e.sh", "big.sh"]);
+		expect(found?.unread).toEqual([]);
 	});
 
-	it("take nothing from what a program's script the first reading finds is read with", () => {
-		const held = {
-			"p.py": "run(['gcloud','run','deploy','web','--project','acme-prod'])\n",
-			"e.sh": "echo hi\n".repeat(125),
-		};
-		const command = String.raw`python3 p.py; echo $'it\'s'; ./e.sh`;
-		const found = judgeWithScripts(command, PROD, files(held), 1050);
+	it("are judged where the readings as ever find nothing", () => {
+		const command = String.raw`echo $'it\'s'; ./e.sh`;
+		const found = judgeWithScripts(command, PROD, files({ "e.sh": DELETE }));
 
-		expect(found?.writes).toHaveLength(1);
-		expect(found?.grave).toEqual([]);
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.scripts).toEqual(["./e.sh"]);
+	});
+
+	// Only `e.sh`'s call is left on the project pointed at.
+	it("add what they do to what the rest do", () => {
+		const named = "gcloud sql instances delete db --project acme-prod";
+		const other = "gcloud sql instances delete db2";
+		const held = { "m.sh": named, "e.sh": other };
+		const command = String.raw`bash m.sh; echo $'it\'s'; ./e.sh`;
+		const ambient = { gcloudProject: "other-prod" };
+		const found = judgeWithScripts(command, { ...BOTH, ambient }, files(held));
+
+		expect(found).toEqual({
+			command,
+			projects: ["acme-prod", "other-prod"],
+			pointed: ["other-prod"],
+			writes: [named, other],
+			grave: [named, other],
+			scripts: ["m.sh", "./e.sh"],
+			unread: [],
+			graveIn: ["m.sh", "./e.sh"],
+		});
+	});
+
+	// Main reads no `trap`'s words, so of these it finds `e.sh`
+	// alone, and that only as bash has the `$'...'`. Sixteen files
+	// are read.
+	it("are read first among those main's own reading doesn't run, where main's as bash runs them", () => {
+		const others = Array.from({ length: 16 }, (_, n) => `./t${n}.sh`);
+		const command = String.raw`trap '${others.join("; ")}' EXIT; echo $'it\'s'; ./e.sh`;
+		const held = {
+			"e.sh": DELETE,
+			...Object.fromEntries(others.map((name) => [name.slice(2), "echo hi\n"])),
+		};
+
+		expect(judgeWithScripts(command, PROD, files(held))?.grave).toEqual([
+			DELETE,
+		]);
+	});
+
+	// Main reads no `trap`'s words. As ever `x.sh` is the seventeenth
+	// file and left unread; with main's reading as bash it is the
+	// first, and `a15.sh` is the one left.
+	describe("where the second judging reads other files than the first", () => {
+		const others = Array.from({ length: 16 }, (_, n) => `./a${n}.sh`);
+		const command = `${String.raw`echo $'it\'s'; ./x.sh #'`}\ntrap '${others.join("; ")}; ./x.sh' EXIT`;
+		const quiet = Object.fromEntries(
+			others.map((name) => [name.slice(2), "echo hi\n"]),
+		);
+
+		it("keep what each found, and what each left unread", () => {
+			const other = "gcloud sql instances delete db --project acme-prod";
+			const held = { ...quiet, "a15.sh": DELETE, "x.sh": other };
+			const found = judgeWithScripts(command, PROD, files(held));
+
+			expect(found?.writes).toEqual([DELETE, other]);
+			expect(found?.unread).toEqual(["./x.sh", "./a15.sh"]);
+		});
+
+		it("stand as first judged where the second finds nothing", () => {
+			const held = { ...quiet, "a15.sh": DELETE, "x.sh": "echo hi\n" };
+			const found = judgeWithScripts(command, PROD, files(held));
+
+			expect(found?.grave).toEqual([DELETE]);
+		});
+	});
+
+	it("are not looked for where no reading as bash runs a file", () => {
+		let fetched = 0;
+		const read = (path: string) => {
+			fetched += 1;
+			return files({ "m.sh": DELETE })(path);
+		};
+		judgeWithScripts(String.raw`bash m.sh; echo $'it\'s'`, PROD, read);
+
+		expect(fetched).toBe(1);
+	});
+
+	it("are not looked for where a reading as bash finds a step that runs no file", () => {
+		let fetched = 0;
+		const read = (path: string) => {
+			fetched += 1;
+			return files({ "m.sh": String.raw`echo $'it\'s'; cd x` })(path);
+		};
+		judgeWithScripts("bash m.sh", PROD, read);
+
+		expect(fetched).toBe(1);
 	});
 
 	// Bash ran the delete once. The first reading holds it in a quote,
-	// and the reading as bash reads the long script once more.
+	// and the reading as bash reads the long script once more. The
+	// file's judging from a sum of its own finds the delete besides.
 	it("are judged by their words too where a reading as bash is cut short, and named unread", () => {
 		const long = "echo hi; ".repeat(60);
 		const text = String.raw`echo $'it\'s starting'; ${DELETE}; bash -c '${long}'`;
@@ -381,7 +587,8 @@ describe("the script files a command holding a `$'...'` runs", () => {
 		);
 
 		expect(found?.unread).toEqual(["deploy.sh"]);
-		expect(found?.grave).toHaveLength(1);
-		expect(found?.grave[0]).toContain("in deploy.sh");
+		expect(found?.grave).toHaveLength(2);
+		expect(found?.grave[0]).toBe(DELETE);
+		expect(found?.grave[1]).toContain("in deploy.sh");
 	});
 });

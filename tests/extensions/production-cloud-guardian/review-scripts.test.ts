@@ -79,6 +79,31 @@ describe("a command that runs a script file", () => {
 	it("is detected for the file alone, since detect is told no folder", () => {
 		expect(guardian.detect("bash deploy.sh"), "a script run").toBe(true);
 		expect(guardian.detect("ls -la"), "no script, no cloud call").toBe(false);
+		expect(guardian.detect("cd ops"), "a folder, no script").toBe(false);
+	});
+
+	it("is detected for a run only the readings since find", () => {
+		// Main's reader ran nothing a default holds.
+		const command = ": ${OUT:=$(bash deploy.sh)}";
+
+		expect(guardian.detect(command), "a run in a default").toBe(true);
+	});
+
+	it("is detected for a run only the gate's first reading finds", () => {
+		// Main asked: it took this heredoc to end at `E`, and ran the rest.
+		const command = 'cat <<E"O"F\necho one\nE\nbash deploy.sh\nEOF';
+
+		expect(guardian.detect(command), "a run past main's `E`").toBe(true);
+		expect(guardian.parse(command, here)?.grave).toEqual([DELETE]);
+	});
+
+	it("records a change a run only the gate's first reading finds makes", () => {
+		// Main recorded it, the file read as it stands.
+		const command = 'cat <<E"O"F\necho one\nE\nbash update.sh\nEOF';
+
+		expect(guardian.parse(command, here)?.writes).toEqual([
+			"gcloud run deploy web --project acme-prod",
+		]);
 	});
 
 	it("isn't detected where no production project is listed", () => {
@@ -186,6 +211,79 @@ describe("a command that runs a script file", () => {
 
 		expect(result).toMatchObject({ block: true });
 		expect(JSON.stringify(result)).not.toContain("odd name");
+	});
+
+	// The round on #2759: with four files read, the refusal named the
+	// first three, and the one that held the delete went unsaid.
+	it("names the files the change was found in before the files only read", () => {
+		const findings = {
+			command: "bash a.sh; bash b.sh; bash c.sh; bash d.sh",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: [DELETE],
+			grave: [DELETE],
+			scripts: ["a.sh", "b.sh", "c.sh", "d.sh"],
+			unread: [],
+			graveIn: ["d.sh"],
+		};
+
+		expect(refusalLine(findings)).toContain(
+			"Not run: this, or a script file it runs (d.sh), deletes",
+		);
+		expect(refusalLine({ ...findings, graveIn: [] })).toContain(
+			"a script file it runs (a.sh, b.sh, c.sh and others), deletes",
+		);
+	});
+
+	it("shows the person twenty calls and counts the rest", () => {
+		const calls = Array.from({ length: 25 }, (_, at) => `${DELETE} vm-${at}`);
+		const findings = {
+			command: "bash many.sh",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: calls,
+			grave: calls,
+		};
+		const shown = explain(findings);
+
+		expect(shown).toContain("vm-19\n");
+		expect(shown).not.toContain("vm-20");
+		expect(shown).toContain("And 5 more, not shown.");
+		expect(explain({ ...findings, grave: calls.slice(0, 20) })).not.toContain(
+			"not shown",
+		);
+	});
+
+	it("refuses, and asks nobody, a command with more grave calls than a person is shown", async () => {
+		declareGuards(GUARDS.productionCloud);
+		const calls = Array.from({ length: 21 }, (_, at) => `${DELETE} vm-${at}`);
+		const findings = {
+			command: "bash many.sh",
+			projects: ["acme-prod"],
+			pointed: [],
+			writes: calls,
+			grave: calls,
+		};
+		const asking = { ...here, hasUI: true } as unknown as Ctx;
+		const told = "It holds 21 such calls, more than the 20 a person is shown";
+		const reports: { kind: string; body?: string }[] = [];
+		setGuardReportSink((report) => reports.push(report));
+
+		expect(await guardian.review(findings, asking)).toMatchObject({
+			block: true,
+			reason: expect.stringContaining(told),
+		});
+		expect(reports).toMatchObject([
+			{
+				kind: "unanswered",
+				body: expect.stringMatching(
+					/^Not asked: [\s\S]*And 1 more, not shown\./,
+				),
+			},
+		]);
+		expect(
+			await guardian.review({ ...findings, grave: calls.slice(1) }, here),
+		).toMatchObject({ reason: expect.not.stringContaining("It holds") });
 	});
 
 	it("names no more than three script files in a refusal", () => {
