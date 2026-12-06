@@ -441,6 +441,8 @@ class Reader {
 			this.add("$(…)", end + 1 - this.at);
 		} else if (next === "{") this.parameter();
 		else {
+			// Bash takes a `$$` whole, so a `{` after it opens no name.
+			if (next === "$" && s[this.at + 2] === "{") this.reading.soon = true;
 			// A backslash ends the line: bash joins the `$` to what is
 			// below, which is read beside the words it was taken for.
 			if (next === "\\") this.ran(s, this.at, this.past);

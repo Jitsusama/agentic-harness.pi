@@ -146,6 +146,27 @@ describe("the reading that ends a bracket sooner", () => {
 	});
 });
 
+// Bash takes a `$$` whole, so a `{` after it opens no name and the
+// line goes on. Each row of the first four was run under bash
+// 5.3.20 with a stand-in for gcloud, which ran the delete once.
+describe("a brace past a `$$`", () => {
+	it.each([
+		["a word", `echo $\${x; ${DELETE}`],
+		["a word it ends", `echo $\${; ${DELETE}`],
+		["a value", `x=$\${y; ${DELETE}`],
+		["a second `$$`", `echo $$$\${x; ${DELETE}`],
+	])("is read once more as bash has it, in %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	it.each([
+		["a `$$` before no brace", `echo $$; ${DELETE}`],
+		["a name before a brace", `echo $a{b; ${DELETE}`],
+	])("is read once at %s", (_what, script) => {
+		expect(shellReadings(script)).toHaveLength(1);
+	});
+});
+
 describe("a delete past a bracket bash ends sooner", () => {
 	const PROD = { projects: [{ id: "acme-prod", number: "111122223333" }] };
 	const FILES: Record<string, string> = {
