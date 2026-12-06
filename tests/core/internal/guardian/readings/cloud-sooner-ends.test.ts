@@ -3,17 +3,17 @@ import {
 	cutShort,
 	type ReadBudget,
 	withinBudget,
-} from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
-import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
-import type { ShellReading } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
+} from "../../../../../lib/core/internal/guardian/cloud-read-budget.ts";
+import { judgeWithScripts } from "../../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import type { ShellReading } from "../../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import {
 	closing,
 	closingSoon,
-} from "../../../../lib/core/internal/guardian/cloud-shell-ends.ts";
+} from "../../../../../lib/core/internal/guardian/cloud-shell-ends.ts";
 import {
 	callReadings,
 	shellReadings,
-} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+} from "../../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
 

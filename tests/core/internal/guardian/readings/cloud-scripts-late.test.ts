@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { scriptsRun } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
-import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
-import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
-import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
+import { scriptsRun } from "../../../../../lib/core/internal/guardian/cloud-script-steps.ts";
+import { judgeWithScripts } from "../../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import { shellReadings } from "../../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+import type { CloudJudgement } from "../../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // Main made two readings of a text: as ever, and as bash where a
 // guess met a dollar-quoted string. The readings made here since (a

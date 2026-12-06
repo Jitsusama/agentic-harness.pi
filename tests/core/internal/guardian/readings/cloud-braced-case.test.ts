@@ -3,8 +3,8 @@ import {
 	type Reading,
 	shellCommands,
 	UNREAD,
-} from "../../../../lib/core/internal/guardian/cloud-shell.ts";
-import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+} from "../../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { shellReadings } from "../../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
 

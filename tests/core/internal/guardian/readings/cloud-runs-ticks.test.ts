@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+import { shellReadings } from "../../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
 

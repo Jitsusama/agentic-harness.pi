@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ReadBudget } from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
-import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
-import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
+import type { ReadBudget } from "../../../../../lib/core/internal/guardian/cloud-read-budget.ts";
+import { shellReadings } from "../../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+import { judgeProductionCloud } from "../../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
 
