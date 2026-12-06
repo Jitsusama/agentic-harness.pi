@@ -31,6 +31,7 @@ import {
 	forgetOld,
 	tallied,
 	tally,
+	tallyState,
 } from "../../lib/guardian/tally.ts";
 import { list } from "../../lib/internal/guardian/registry.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
@@ -111,10 +112,18 @@ export default function guardPolicyWorkflow(pi: ExtensionAPI) {
 					);
 					const now = Date.now();
 					const counts = countedBy(await tallied(tallyFolder(), now), now);
+					const state = await tallyState(tallyFolder(), now);
 					await view(ctx, {
 						title: "Guards",
 						content: (theme, width) =>
-							guardTableLines(listGuards(ctx), outcomes, theme, width, counts),
+							guardTableLines(
+								listGuards(ctx),
+								outcomes,
+								theme,
+								width,
+								counts,
+								state,
+							),
 					});
 					return;
 				}

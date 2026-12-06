@@ -8,8 +8,17 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ResolvedGuard } from "../../lib/guardian/policy.ts";
-import { type GuardReport, isGuardReport } from "../../lib/guardian/report.ts";
-import type { Counted, GuardCounts } from "../../lib/guardian/tally.ts";
+import {
+	type GuardReport,
+	type GuardReportKind,
+	isGuardReport,
+	isGuardReportKind,
+} from "../../lib/guardian/report.ts";
+import type {
+	Counted,
+	GuardCounts,
+	TallyState,
+} from "../../lib/guardian/tally.ts";
 import type { GuardianOutcome } from "../../lib/internal/guardian/registry.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { footerMark, type MarkTheme } from "../../lib/ui/footer-mark.ts";
@@ -133,35 +142,48 @@ const MODE_COLOUR = {
 	block: "warning",
 } as const;
 
-/** Each kind as a count names it, in the order a count says them. */
-const COUNT_WORDS: readonly (readonly [GuardReport["kind"], string])[] = [
-	["refused", "refused"],
-	["fixed", "fixed"],
-	["overridden", "overridden"],
-	["waved", "let through"],
-	["shown", "shown"],
-	["held", "held"],
-	["unanswered", "unanswered"],
-];
+/**
+ * Each kind as a count names it, in the order a count says them. A
+ * kind added to the reports doesn't compile until it has a word here.
+ */
+const COUNT_WORD = {
+	refused: "refused",
+	fixed: "fixed",
+	overridden: "overridden",
+	waved: "let through",
+	shown: "shown",
+	held: "held",
+	unanswered: "unanswered",
+} as const satisfies Record<GuardReportKind, string>;
+
+const COUNT_KINDS = Object.keys(COUNT_WORD).filter(isGuardReportKind);
 
 /** What was counted, as words: "3 refused, 1 fixed", or "nothing". */
 function countedWords(counted: Counted): string {
-	const said = COUNT_WORDS.flatMap(([kind, word]) => {
+	const said = COUNT_KINDS.flatMap((kind) => {
 		const many = counted[kind] ?? 0;
-		return many > 0 ? [`${many} ${word}`] : [];
+		return many > 0 ? [`${many} ${COUNT_WORD[kind]}`] : [];
 	});
 	return said.length > 0 ? said.join(", ") : "nothing";
 }
 
-/** One guard's counts as a line: the last day, then the last week. */
-function countsLine(counts: GuardCounts): string {
-	return `24 h: ${countedWords(counts.day)} · 7 d: ${countedWords(counts.week)}`;
+/**
+ * Counts as two lines, the last day and then the last week, each
+ * under the row it belongs to and not past the name column: a week of
+ * several kinds under the longest guard name ran off a terminal a
+ * hundred columns wide while both shared a line there.
+ */
+function countLines(counts: GuardCounts, theme: Theme, width: number) {
+	return [
+		`24 h: ${countedWords(counts.day)}`,
+		`7 d: ${countedWords(counts.week)}`,
+	].map((line) => truncateToWidth(`    ${theme.fg("muted", line)}`, width));
 }
 
 /** The kinds of `more` added onto `sum`. */
 function added(sum: Counted, more: Counted): Counted {
 	const total: Counted = { ...sum };
-	for (const [kind] of COUNT_WORDS) {
+	for (const kind of COUNT_KINDS) {
 		const many = (sum[kind] ?? 0) + (more[kind] ?? 0);
 		if (many > 0) total[kind] = many;
 	}
@@ -173,7 +195,9 @@ function added(sum: Counted, more: Counted): Counted {
  * from, then what it last did when the pipeline records that. Under a
  * guard that reported in the last week, how often it did what, in
  * every session on this machine; and at the end the same for every
- * guard together, those this session declares none of among them.
+ * guard together, those this session declares none of among them,
+ * with what `state` says keeps those counts from being a whole week
+ * or from holding this session.
  */
 export function guardTableLines(
 	guards: readonly ResolvedGuard[],
@@ -181,6 +205,7 @@ export function guardTableLines(
 	theme: Theme,
 	width: number,
 	counts: ReadonlyMap<string, GuardCounts> = new Map(),
+	state: TallyState = {},
 ): string[] {
 	if (guards.length === 0) {
 		return ["", theme.fg("muted", "  No guards declared."), ""];
@@ -208,14 +233,7 @@ export function guardTableLines(
 			);
 		}
 		const counted = counts.get(name);
-		if (counted) {
-			lines.push(
-				truncateToWidth(
-					`  ${" ".repeat(nameWidth)}  ${theme.fg("muted", countsLine(counted))}`,
-					width,
-				),
-			);
-		}
+		if (counted) lines.push(...countLines(counted, theme, width));
 	}
 	if (counts.size > 0) {
 		let all: GuardCounts = { day: {}, week: {} };
@@ -225,7 +243,25 @@ export function guardTableLines(
 		lines.push(
 			"",
 			truncateToWidth(
-				`  ${theme.fg("text", "Every guard, in every session on this machine")}  ${theme.fg("muted", countsLine(all))}`,
+				`  ${theme.fg("text", "Every guard, in every session on this machine")}`,
+				width,
+			),
+			...countLines(all, theme, width),
+		);
+		if (state.since !== undefined) {
+			lines.push(
+				truncateToWidth(
+					`    ${theme.fg("dim", `Counted since ${state.since} (UTC).`)}`,
+					width,
+				),
+			);
+		}
+	}
+	if (state.unwritable !== undefined) {
+		lines.push(
+			"",
+			truncateToWidth(
+				`  ${theme.fg("warning", `The tally can't be written here (${state.unwritable}), so what this session's guards do is not counted.`)}`,
 				width,
 			),
 		);

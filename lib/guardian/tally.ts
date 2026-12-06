@@ -10,7 +10,15 @@
  * and one under block mean different things.
  */
 
-import { appendFile, mkdir, readdir, readFile, unlink } from "node:fs/promises";
+import {
+	access,
+	appendFile,
+	constants,
+	mkdir,
+	readdir,
+	readFile,
+	unlink,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { isRecord } from "../internal/record.ts";
 import { type GuardMode, isGuardMode } from "./policy.ts";
@@ -49,17 +57,32 @@ const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 const fileOf = (folder: string, day: string) => join(folder, `${day}.jsonl`);
 
+/** A day file's name, its day captured. */
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
+
+/**
+ * The tally's folder, made where it isn't there. It and its day files
+ * are the account's alone: a row names a session and what its guards
+ * let through, which is nobody else's to read.
+ */
+const made = (folder: string) =>
+	mkdir(folder, { recursive: true, mode: 0o700 });
+
 /**
  * Add one report to its day's file in `folder`. A tally that can't be
  * written, or a report whose time names no day, refuses nothing and
  * says nothing: the report itself is in the session's log, and a
- * guard's verdict never waits on a count.
+ * guard's verdict never waits on a count. {@link tallyState} says
+ * where this process can't write it, for `/guards` to show.
  */
 export async function tally(folder: string, row: Tallied): Promise<void> {
 	try {
 		const day = dayOf(Date.parse(row.at));
-		await mkdir(folder, { recursive: true });
-		await appendFile(fileOf(folder, day), `${JSON.stringify(row)}\n`);
+		await made(folder);
+		// One short append a row, which lands whole among other writers'.
+		await appendFile(fileOf(folder, day), `${JSON.stringify(row)}\n`, {
+			mode: 0o600,
+		});
 	} catch {
 		// Kept nowhere, as above.
 	}
@@ -109,6 +132,44 @@ export async function tallied(folder: string, now: number): Promise<Tallied[]> {
 	return rows;
 }
 
+/** What stands in the way of reading the tally as a whole week. */
+export interface TallyState {
+	/** The first day counted, where that is inside the week counted. */
+	readonly since?: string;
+	/** The error's code, where this process can't add to the tally. */
+	readonly unwritable?: string;
+}
+
+/**
+ * Whether `folder` holds a whole week before `now`, and whether this
+ * process can add to it. Without this a tally begun two days ago, or
+ * one that can't be written, as in a pi started inside the fence,
+ * reads the same as guards that stopped firing.
+ */
+export async function tallyState(
+	folder: string,
+	now: number,
+): Promise<TallyState> {
+	let unwritable: string | undefined;
+	try {
+		await made(folder);
+		await access(folder, constants.W_OK);
+	} catch (error) {
+		const code = isRecord(error) ? error.code : undefined;
+		unwritable = typeof code === "string" ? code : "an error";
+	}
+	// A folder that won't list holds no day to count from.
+	const names = await readdir(folder).catch(() => []);
+	const [first] = names
+		.flatMap((name) => DAY_FILE.exec(name)?.[1] ?? [])
+		.sort();
+	const whole = dayOf(now - COUNTED_DAYS * DAY_MS);
+	return {
+		...(first !== undefined && first > whole && { since: first }),
+		...(unwritable !== undefined && { unwritable }),
+	};
+}
+
 /** `rows` counted by guard, over the day and the week before `now`. */
 export function countedBy(
 	rows: readonly Tallied[],
@@ -140,7 +201,7 @@ export async function forgetOld(folder: string, now: number): Promise<void> {
 		return;
 	}
 	for (const name of names) {
-		const day = /^(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(name)?.[1];
+		const day = DAY_FILE.exec(name)?.[1];
 		if (day === undefined || day >= oldest) continue;
 		await unlink(join(folder, name)).catch(() => undefined);
 	}
