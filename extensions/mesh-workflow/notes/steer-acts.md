@@ -151,9 +151,10 @@ Where the person paused the session it is left, saying why: only
 they lift that, from the launcher, by a talk or by typing in its
 window. A cell's resume calls off no move the person asked. Anyone
 else's words end a cell's hold, saying so, and leave the person's
-pause standing: the run those words would start is ended as it
-starts, which the window and a host's journal say, and a Park the
-person asked stays asked. A run a steer ends leaves away mode on.
+pause standing: those words start no run and are handed over with
+no turn, to read once the person resumes it, which the window and a
+host's journal say, a talk they came as says `failed` with why, since
+no reply is coming, and a Park the person asked stays asked. A run a steer ends leaves away mode on.
 A steer naming nobody is read as the person's, and the node refuses
 that from an agent's process as it does one naming them
 (`claims_the_person` in mycelium's `src/steer.rs`).
