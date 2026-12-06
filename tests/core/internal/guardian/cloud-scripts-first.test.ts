@@ -22,6 +22,9 @@ const DELETE = "kubectl --context acme-prod delete ns x";
 const API_DELETE =
 	"curl -X DELETE https://compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances/i";
 
+// A write by the same, which nothing asks about.
+const API_PUT = API_DELETE.replace("DELETE", "PUT");
+
 const BARE_DELETE = "gcloud compute instances delete vm-1 --zone z";
 
 /** A comment line of `length` characters, as a long script has many. */
@@ -150,10 +153,22 @@ const FILES: Record<string, string> = {
 	"late.sh": `${padding(500)}${DELETE}\n`,
 	// And within main's one sum, where its reading as bash was made.
 	"part4.sh": `echo $'a\\'b'; ./led5.sh #'\n./calls.sh\ntrap '${EVALS}true' EXIT\n`,
-	// Past main's one sum, a text whose reading as bash alone finds
-	// its delete.
-	"part5.sh": `./quoted5.sh; ./big.sh\ntrap '${EVALS}true' EXIT\n`,
-	"quoted5.sh": `echo $'a\\'b'; ${DELETE} #'\n`,
+	// Past main's one sum, two texts whose readings as bash alone
+	// find something: forty evals in the first, a delete in the next.
+	"part5.sh": `./burn5.sh; ./api5.sh; ./big.sh\ntrap '${EVALS}true' EXIT\n`,
+	"burn5.sh": `echo $'a\\'b'; ${EVALS}true #'\n`,
+	"api5.sh": `echo $'a\\'b'; ${API_DELETE} #'\n`,
+	// One text under two names, the second run by a trap's words alone
+	// after a file that spends the readings as bash.
+	"two.sh": "./same-a.sh; ./big.sh\ntrap './burn5.sh; ./same-b.sh' EXIT\n",
+	"same-a.sh": `${API_PUT}\necho $'a\\'b'; ${API_DELETE} #'\n`,
+	"same-b.sh": `${API_PUT}\necho $'a\\'b'; ${API_DELETE} #'\n`,
+	// Files only traps' words run, which main never read.
+	"trap5.sh": `echo $'a\\'b'; ${API_DELETE} #'\ntrap './mid5.sh' EXIT\n`,
+	"mid5.sh": "trap './big.sh' EXIT\n",
+	// A file only the reading as bash leads to, whose own spends that
+	// reading's sum, before one only a trap's words run.
+	"part6.sh": `echo $'a\\'b'; ./burn5.sh #'\n./big.sh\ntrap './api5.sh' EXIT\n`,
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -534,18 +549,44 @@ describe("what main's reading as bash found, where the other readings spent thei
 		expect(found?.grave).toContain(API_DELETE);
 	});
 
-	it("makes no reading as bash of a text judged past main's one sum, as main made none", () => {
-		// Main's sum was spent once `big.sh` was read, so `quoted5.sh`
-		// stopped at its own reading and is known by its words alone.
-		// Read as bash here all the same, each such text would spend
-		// that reading's sum anew: sixteen of them, thirteen times
-		// main's time.
+	it("pays the readings as bash of the texts judged past main's one sum from one sum between them", () => {
+		// Main's sum was spent once `big.sh` was read, so it read neither
+		// text as bash and asked nothing. Each given that reading's sum
+		// anew here, sixteen such texts took thirteen times main's time:
+		// so the first's evals spend what the second would be read from.
 		const found = judged("bash part5.sh", 5_500);
 
-		expect(found?.grave).toEqual([
-			"script by path naming kubectl in ./quoted5.sh (a program's script, whose calls can't be read)",
-		]);
-		expect(judged("bash part5.sh", 7_000)?.grave).toEqual([DELETE]);
+		expect(found).toBeNull();
+	});
+
+	it("reads a text as bash where files only a trap's words run spent main's sum as reckoned here", () => {
+		// Main never read `mid5.sh` or `big.sh`, so its sum stood
+		// and its reading as bash found the delete. Their reading is
+		// counted against main's sum here, which says nothing of what
+		// main read as bash.
+		const found = judged("bash trap5.sh", 500);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("pays a led file's reading as bash from the one sum too, and names nothing unread for it", () => {
+		// `burn5.sh` is led to by the reading as bash alone, and its
+		// evals are paid from the sum every such reading is. Left out
+		// of it, the next text would be read from more than was left,
+		// and three files named unread that were read whole.
+		const found = judged("bash part6.sh", 14_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("keeps what main found in a text under its first name where a second is judged with less", () => {
+		// Main judged `same-a.sh` within its sum, as bash too. The same
+		// text as `same-b.sh` is judged past it, once `burn5.sh` spent those
+		// readings' sum, and finds its write alone: which replaces nothing.
+		const found = judged("bash two.sh", 9_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
 	});
 
 	it("still charges the readings as bash for a file only they led to, past main's one sum", () => {
