@@ -376,7 +376,7 @@ export const GUARDS = {
 		name: "unread-write",
 		class: "safety",
 		description:
-			"Keeps aside what a file held before a write replaces it unread, or changed since it was read; refuses where nothing can be kept",
+			"Keeps aside what a file held before a write replaces it unread, or changed since it was read; refuses once where nothing can be kept or the file tools may not touch the file",
 		defaultMode: "redirect",
 		groups: ["files"],
 	}),
@@ -389,7 +389,7 @@ export const GUARDS = {
 		name: "no-session-ending-ask-while-live",
 		class: "safety",
 		description:
-			"Refuses a reply, ask or look asking the person to log out, reboot, restart, shut down or switch users on a machine while other sessions are live there, and, once one went through past sessions it spared, a later reply, ask, look or wait in the same run naming a listed command word, or running a check that names one or hides what it runs behind the shell",
+			"Refuses an ask, look or wait asking the person to log out, reboot, restart, shut down or switch users on a machine while other sessions are live there, or when the node can't say, and, once one went through past sessions it spared, a later ask, look or wait in the same run naming a listed command word, or running a check that names one or hides what it runs behind the shell; a reply is never withheld",
 		defaultMode: "block",
 		groups: ["send"],
 	}),

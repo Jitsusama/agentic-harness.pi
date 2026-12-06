@@ -5,7 +5,7 @@
  * A log-out, reboot, restart, shutdown or switch of users ends every pi
  * session on the machine, busy or idle. On 18 November a session asked
  * Joel to log out on equilibrius and five sessions ended mid-run. So an
- * `ask`, a `show_person` look or a reply asking for one is refused while
+ * `ask` or a `show_person` look asking for one is refused while
  * the machine's mycelium node says any session other than the asker's
  * is there in any state but ended, and refused when the node can't be
  * read, under the no-session-ending-ask-while-live guard. A session a

@@ -1,9 +1,11 @@
 /**
  * The sleep guard as the interceptor applies it: a long sleep that
  * would hold the session is sent to the background, its result saying
- * so in one line, and one already in the background goes as it is. Set
- * to block, a long sleep is refused. A pause that spins a core is
- * turned back wherever it runs.
+ * so in one line, and one already in the background goes as it is.
+ * Where nothing would hand it off (no job host, a print or JSON run, a
+ * call under a script's) it is refused as before. Set to block, a long
+ * sleep is refused. A pause that spins a core is turned back wherever
+ * it runs.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -18,37 +20,51 @@ import {
 	type GuardReport,
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
+import { JOBS_ASK } from "../../../lib/jobs/index.ts";
 
 type Verdict = { block?: boolean; reason?: string } | undefined;
-type Handler = (event: unknown, ctx: { cwd: string }) => Promise<unknown>;
+type Context = { cwd: string; mode?: string };
+type Handler = (event: unknown, ctx: Context) => Promise<unknown>;
 
-/** The interceptor's handlers, by the event each hears. */
-function interceptor(): Map<string, Handler> {
+/**
+ * The interceptor's handlers, by the event each hears, in a session
+ * whose job host answers unless `hosted` is false.
+ */
+function interceptor({ hosted = true } = {}): Map<string, Handler> {
 	const handlers = new Map<string, Handler>();
 	const pi = {
 		on: (name: string, fn: Handler) => {
 			handlers.set(name, fn);
+		},
+		events: {
+			emit: (channel: string, answer: unknown) => {
+				if (hosted && channel === JOBS_ASK && typeof answer === "function") {
+					answer({});
+				}
+			},
 		},
 	} as unknown as ExtensionAPI;
 	shellHabitInterceptor(pi);
 	return handlers;
 }
 
-const bash = (input: Record<string, unknown>) => ({
+const bash = (input: Record<string, unknown>, toolCallId = "t1") => ({
 	type: "tool_call",
 	toolName: "bash",
-	toolCallId: "t1",
+	toolCallId,
 	input,
 });
-
-const ctx = { cwd: "/" };
 
 /** What the interceptor answers a bash call of `input`. */
 async function call(
 	handlers: Map<string, Handler>,
 	input: Record<string, unknown>,
+	{ mode = "interactive", toolCallId = "t1" } = {},
 ): Promise<Verdict> {
-	const verdict = await handlers.get("tool_call")?.(bash(input), ctx);
+	const verdict = await handlers.get("tool_call")?.(bash(input, toolCallId), {
+		cwd: "/",
+		mode,
+	});
 	return verdict === undefined ? undefined : (verdict as Verdict);
 }
 
@@ -63,7 +79,7 @@ const finish = (handlers: Map<string, Handler>) =>
 			content: [{ type: "text", text: "Moved to the background as j1." }],
 			isError: false,
 		},
-		ctx,
+		{ cwd: "/" },
 	);
 
 let reports: GuardReport[];
@@ -118,6 +134,45 @@ describe("the sleep guard", () => {
 		expect(verdict).toBeUndefined();
 		expect(reports, "nothing to mend").toEqual([]);
 		expect(await finish(handlers), "its result untouched").toBeUndefined();
+	});
+
+	it.each([
+		["with no job host", { hosted: false }, {}],
+		["in a JSON run", {}, { mode: "json" }],
+		["in a print run", {}, { mode: "print" }],
+		["under a script's call", {}, { toolCallId: "t1/2" }],
+	])(
+		"refuses a long sleep as before %s, where nothing would hand it off",
+		async (_, session, where) => {
+			const handlers = interceptor(session);
+			const input: Record<string, unknown> = {
+				command: "sleep 120; gh run list",
+			};
+
+			const verdict = await call(handlers, input, where);
+
+			expect(verdict).toMatchObject({ block: true });
+			expect(verdict?.reason).toContain("A sleep of 120 s holds this session");
+			expect(input.background, "left as it was").toBeUndefined();
+			expect(reports).toMatchObject([{ guard: "sleep", kind: "refused" }]);
+			expect(await finish(handlers), "its result untouched").toBeUndefined();
+		},
+	);
+
+	it("mends nothing in a call another check here refuses", async () => {
+		const handlers = interceptor();
+		const input: Record<string, unknown> = {
+			command: "sleep 120; git stash",
+		};
+
+		const verdict = await call(handlers, input);
+
+		expect(verdict).toMatchObject({ block: true });
+		expect(input.background, "left as it was").toBeUndefined();
+		expect(
+			reports.filter((report) => report.guard === "sleep"),
+			"no mend reported",
+		).toEqual([]);
 	});
 
 	it("leaves a short sleep in the foreground", async () => {

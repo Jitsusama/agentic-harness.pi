@@ -19,7 +19,10 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   result says so in one line. Until 2026-12-06 it refused such a call;
   of 546 refusals in the week before, 436 came back with the sleep
   dropped and 71 sent to the background, a turn each spent on what the
-  guard can do itself. Set to `block`, it refuses as before. A short
+  guard can do itself. Where the call can't be handed off (a subagent,
+  a print or json run, or a session with no job host), it is refused
+  as before, and it is sent back only once the shell's other checks
+  have passed. Set to `block`, it refuses as before. A short
   sleep between polls goes ahead, and so does any sleep in a call
   already sent with `background: true`, which holds nothing: on
   2026-11-07, 828 of the 872 sleeps agents sent again past the guard

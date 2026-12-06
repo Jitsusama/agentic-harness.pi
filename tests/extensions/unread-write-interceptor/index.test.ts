@@ -10,6 +10,7 @@
 
 import {
 	appendFileSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -69,9 +70,22 @@ const send = (name: string, event: object, ctx: object = conversation()) =>
 const shutdown = (reason: string) => send("session_shutdown", { reason });
 
 let stateHome: string | undefined;
+let home: string | undefined;
+let sandbox: string | undefined;
+
+/** Put an environment variable back as it was, or unset. */
+const restore = (name: string, value: string | undefined) => {
+	if (value === undefined) delete process.env[name];
+	else process.env[name] = value;
+};
 
 beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "unread-write-"));
+	home = process.env.HOME;
+	sandbox = process.env.PI_SANDBOX;
+	// No sandbox but where a case asks for one, whatever stage the
+	// machine running the tests is in.
+	process.env.PI_SANDBOX = "off";
 	stateHome = process.env.XDG_STATE_HOME;
 	process.env.XDG_STATE_HOME = join(dir, ".state");
 	speaking = "s1";
@@ -85,8 +99,9 @@ afterEach(async () => {
 	withSession(speaking, forgetRedirects);
 	setConfiguredModes({});
 	setGuardReportSink(undefined);
-	if (stateHome === undefined) delete process.env.XDG_STATE_HOME;
-	else process.env.XDG_STATE_HOME = stateHome;
+	restore("XDG_STATE_HOME", stateHome);
+	restore("HOME", home);
+	restore("PI_SANDBOX", sandbox);
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -241,6 +256,50 @@ describe("a write over an unread file, under the guard's default", () => {
 		expect(await write("notes.md", stale)).toMatchObject(
 			refused(/hasn't read it/),
 		);
+	});
+
+	it("takes the copy back when the write then fails, saying nothing", async () => {
+		writeFileSync(join(dir, "notes.md"), "kept\n");
+
+		const finish = await called("write", "notes.md", {
+			input: { content: "new\n" },
+			isError: true,
+		});
+		expect(keptFiles(), "kept as the write began").toHaveLength(1);
+		await finish();
+
+		expect(keptFiles(), "the file still holds it").toEqual([]);
+	});
+
+	it("takes the copy back when another guard blocks the write", async () => {
+		writeFileSync(join(dir, "notes.md"), "kept\n");
+
+		expect(await write("notes.md")).toBeUndefined();
+		expect(keptFiles(), "kept as the write began").toHaveLength(1);
+		await send("tool_execution_end", {
+			toolCallId: `w${calls}`,
+			toolName: "write",
+		});
+
+		expect(keptFiles(), "no write replaced it").toEqual([]);
+	});
+
+	it("copies nothing of a file the session's fence won't let it read, refusing the write", async () => {
+		// The copy is made in pi's own unfenced process and lands where
+		// fenced commands read, so it asks the fence itself, whichever
+		// handler runs first.
+		const home = join(dir, "home");
+		const work = join(dir, "work");
+		mkdirSync(home);
+		mkdirSync(work);
+		const token = join(home, ".npmrc");
+		writeFileSync(token, "the-token\n");
+		process.env.HOME = home;
+		process.env.PI_SANDBOX = "strict";
+		const fenced = { ...conversation(), cwd: work };
+
+		expect(await write(token, fenced)).toMatchObject(refused(/hasn't read it/));
+		expect(keptFiles(), "nothing of the token kept").toEqual([]);
 	});
 
 	it("keeps nothing with the guard off, and lets the write go", async () => {

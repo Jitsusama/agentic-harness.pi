@@ -294,7 +294,7 @@ function sentenceAsks(
 	const asks =
 		reading === "prose"
 			? readsAsAsk(plain, words)
-			: (LABEL_ACT.test(read) && !STATED.test(read)) ||
+			: (LABEL_ACT.test(read) && !onlyStated(read)) ||
 				DO_NOUN.test(read) ||
 				UI_ASK.test(read);
 	const nouns = UI_ASK.test(read)
@@ -858,14 +858,34 @@ const STATED_ACT =
 	"re-?boot(?:s|ed)|restart(?:s|ed)|shuts\\s*down|power(?:s|ed)\\s*(?:off|down)|log(?:s|ged)[\\s-]*(?:out|off)|sign(?:s|ed)[\\s-]*out|switch(?:es|ed)\\s+(?:the\\s+)?users?";
 
 /**
- * A label that says what happens, its subject a word or two and then
- * the act as what it does: a wait's step "Production restarts then" is
- * a fact of the work, not the person's to do. A label opening with a
- * step's verb ("Approve restarts") or a decline still reads as before.
+ * Words that make the act the person's even said as a statement: the
+ * person as its subject ("Joel reboots optimus"), or a verb that has it
+ * done ("Get optimus rebooted", "Have equilibrius restarted").
+ */
+const PERSON_OR_HAVING =
+	"joel|you|your|i|we|me|us|the\\s+person|the\\s+user|person|user|someone|somebody|get|have|let|make|keep|need|want|go|please";
+
+/**
+ * A label that says what happens, its subject a word or two that is a
+ * thing, not a person, and then the act as what it does: a wait's step
+ * "Production restarts then" is a fact of the work, not the person's to
+ * do. A label opening with a step's verb ("Approve restarts"), a
+ * decline, a person or a verb that has the act done still reads as
+ * before, and so does any act said after the stated one.
  */
 const STATED = new RegExp(
-	`^(?!(?:${STEP_VERBS}|do|schedule|plan|ok(?:ay)?|yes|no|not|skip|don't|never|cancel|postpone|defer|delay|without)\\b)[\\w'-]+(?:\\s+[\\w'-]+)?\\s+(?:${STATED_ACT})\\b`,
+	`^(?!(?:${STEP_VERBS}|${PERSON_OR_HAVING}|do|schedule|plan|ok(?:ay)?|yes|no|not|skip|don't|never|cancel|postpone|defer|delay|without)\\b)[\\w'-]+(?:\\s+[\\w'-]+)?\\s+(?:${STATED_ACT})\\b`,
 );
+
+/**
+ * Whether a label only states its act as a fact: it opens as STATED
+ * says, and no act follows the stated one ("Service restarted, now
+ * reboot equilibrius" asks for the reboot).
+ */
+function onlyStated(read: string): boolean {
+	const head = STATED.exec(read);
+	return head !== null && !LABEL_ACT.test(read.slice(head[0].length));
+}
 
 /** Words that make a sentence a request of the person, when an act follows. */
 const REQUEST =

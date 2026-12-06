@@ -188,9 +188,9 @@ no caller reads by.
   can be read by name; one copy for the whole package, `lib/core`
   included.
 - **`settled.ts`**: what work settles to within a time a caller can
-  afford, kept by a timer of its own: the claim check and the mesh's
-  routing wait on a classifier no longer than that, and the reply
-  check waits on finding its classifier no longer than that.
+  afford, kept by a timer of its own: the mesh's routing and what a
+  message concerns wait on a classifier no longer than that, and a
+  review's changed paths wait on its host's diff no longer than that.
 - **`stripped-source.mjs`**, **`stripped-source-start.mjs`**,
   **`stripped-source-sweep.mjs`** and
   **`stripped-source-comments.mjs`**: what

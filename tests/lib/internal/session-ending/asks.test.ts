@@ -548,6 +548,25 @@ describe("a label, choice or title, which is the ask itself", () => {
 		expect(asksInLabel(text, MACHINES)).toEqual([]);
 	});
 
+	it.each([
+		["Joel reboots optimus", "reboot"],
+		["The person restarts equilibrius", "restart"],
+		["Joel logs out of equilibrius", "log out"],
+		["You reboot optimus", "reboot"],
+		["Get optimus rebooted", "reboot"],
+		["Have equilibrius restarted", "restart"],
+	])("%s still asks, the act the person's or had done", (text, act) => {
+		expect(asksInLabel(text, MACHINES).map((a) => a.act)).toContain(act);
+	});
+
+	it("still asks for an act said after a stated one", () => {
+		expect(
+			asksInLabel("Service restarted, now reboot equilibrius", MACHINES).map(
+				(a) => a.act,
+			),
+		).toContain("reboot");
+	});
+
 	it("still asks where a step's verb puts the act to the person", () => {
 		expect(
 			asksInLabel("Approve restarts on equilibrius", MACHINES).map(

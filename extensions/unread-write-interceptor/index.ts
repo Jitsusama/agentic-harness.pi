@@ -9,8 +9,16 @@
  * in the week before, 454 of 628 refusals ended with the same content
  * written again. So the write goes, the old content is copied into the
  * session's own state folder first (lib/internal/files/kept-aside.ts),
- * and the write's result says where in one line. Where nothing can be
- * kept, it is refused as before.
+ * and the write's result says where in one line.
+ *
+ * pi's own process makes the copy, which no fence reaches, and the
+ * state folder is one fenced commands may read; so no copy is made of a
+ * file the conversation's own file tools would be refused to read or to
+ * write, judged here by the sandbox-file interceptor's rule rather than
+ * by which handler runs first. A copy for a write that then fails, or
+ * that another guard blocks, is taken back, since the file still holds
+ * what it held. Where nothing can be kept, the write is refused as it
+ * was before 6 December, and the same write sent again goes unkept.
  *
  * Each conversation keeps the stamp each file had when it last saw all
  * of it (lib/internal/files/unread-write.ts says what a stamp is and
@@ -23,6 +31,7 @@
  * is refused every time, and off, it goes with nothing kept.
  */
 
+import { rmSync } from "node:fs";
 import {
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -41,6 +50,7 @@ import {
 } from "../../lib/internal/files/unread-write.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
+import { sessionFileRefusal } from "../../lib/internal/sandbox/session-file-fence.ts";
 
 /** The state folder the old contents are kept in, a folder a session. */
 const KEPT = "unread-write";
@@ -76,7 +86,7 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 	// The stamp each file had as a read or edit began, by its call, so a
 	// change made while it ran is not taken as seen.
 	const before = new Map<string, string | undefined>();
-	// The line a mended write's result ends with, by its call.
+	// The copy a mended write kept, by its call.
 	const mended = new Map<string, string>();
 
 	pi.on("tool_call", async (event, ctx) => {
@@ -87,33 +97,46 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 			return undefined;
 		}
 		const refused = unreadWriteRefusal(file, stampsOf(ctx)?.get(file)?.now);
+		let kept: string | undefined;
 		const verdict = mendUnder(
 			GUARDS.unreadWrite.name,
 			refused === undefined ? undefined : { block: true, reason: refused },
 			"A write over an unread file",
-			() => keptLine(file, ctx),
+			() => {
+				kept = keepFor(file, ctx);
+				return kept === undefined ? undefined : keptLine(file, kept);
+			},
 			`${file}\0${stampNow(file) ?? ""}`,
 		);
-		if (verdict.mended !== undefined)
-			mended.set(event.toolCallId, verdict.mended);
+		if (verdict.mended !== undefined && kept !== undefined)
+			mended.set(event.toolCallId, kept);
 		return verdict.refusal;
 	});
 
 	pi.on("tool_result", async (event, ctx) => {
 		const began = before.get(event.toolCallId);
 		before.delete(event.toolCallId);
-		const line = mended.get(event.toolCallId);
+		const kept = mended.get(event.toolCallId);
 		mended.delete(event.toolCallId);
 		seeResult(event, ctx, began);
-		return line === undefined
-			? undefined
-			: { content: [...event.content, { type: "text" as const, text: line }] };
+		if (kept === undefined) return undefined;
+		const file = fileOf(event.input, sessionCwd(ctx));
+		if (event.isError || file === undefined) {
+			// The write failed, so the file still holds what was kept.
+			takeBack(kept);
+			return undefined;
+		}
+		const text = keptLine(file, kept);
+		return { content: [...event.content, { type: "text" as const, text }] };
 	});
 
-	// A call another guard blocked has no tool_result, only this.
+	// A call another guard blocked has no tool_result, only this; the file
+	// it would have written still holds what was kept.
 	pi.on("tool_execution_end", async (event) => {
 		before.delete(event.toolCallId);
+		const kept = mended.get(event.toolCallId);
 		mended.delete(event.toolCallId);
+		if (kept !== undefined) takeBack(kept);
 	});
 
 	// The context may no longer hold what was read before either.
@@ -147,21 +170,42 @@ function seeResult(
 
 /**
  * Keep what `file` holds aside in this session's folder and say where,
- * in the line the write's result ends with, or nothing when it can't be
- * kept, and the write is refused instead.
+ * or nothing when it can't be kept, and the write is refused instead.
+ * Nothing is copied of a file the conversation's file tools may not
+ * read or write, since the copy is made where no fence reaches and
+ * lands where fenced commands read.
  */
-function keptLine(file: string, ctx: ExtensionContext): string | undefined {
+function keepFor(file: string, ctx: ExtensionContext): string | undefined {
 	let session: string;
 	try {
 		session = ctx.sessionManager.getSessionId();
+		if (
+			sessionFileRefusal("read", file, ctx) !== undefined ||
+			sessionFileRefusal("write", file, ctx) !== undefined
+		) {
+			return undefined;
+		}
 	} catch {
-		// A stale context names no session to keep the copy under: refused.
+		// A stale context names no session to keep the copy under, nor a
+		// fence to judge it by: nothing kept, so the write is refused.
 		return undefined;
 	}
-	const kept = keepAside(file, stateDir(KEPT), session);
-	return kept === undefined
-		? undefined
-		: `${file} held content this conversation hadn't read; it was kept at ${kept} before the write replaced it.`;
+	return keepAside(file, stateDir(KEPT), session);
+}
+
+/** The line a mended write's result ends with, saying where `kept` is. */
+function keptLine(file: string, kept: string): string {
+	return `${file} held content this conversation hadn't read; it was kept at ${kept} before the write replaced it.`;
+}
+
+/** Take back a copy whose write never replaced the file. */
+function takeBack(kept: string): void {
+	try {
+		rmSync(kept, { force: true });
+	} catch {
+		// A copy left behind costs disk alone, and goes with the session's
+		// older copies.
+	}
 }
 
 /**

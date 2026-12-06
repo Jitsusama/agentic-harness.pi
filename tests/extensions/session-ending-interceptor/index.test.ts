@@ -175,6 +175,39 @@ describe("an ask tool call", () => {
 		expect(await call("ask", input)).toBeUndefined();
 	});
 
+	it("is refused when the node can't be read, saying so", async () => {
+		node = undefined;
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+
+		expect(verdict).toMatchObject({ block: true });
+		expect(JSON.stringify(verdict)).toContain("couldn't be read");
+	});
+
+	it("still reads an ask of a machine the node named before, once no node can be read", async () => {
+		const asking = (prompt: string) =>
+			call("ask", { questions: [{ id: "q", prompt, options: [] }] });
+		listed = ["optimus", "penelope"];
+		await asking("Please restart the shell.");
+		node = undefined;
+		listed = undefined;
+
+		expect(await asking("Please restart equilibrius.")).toMatchObject({
+			block: true,
+		});
+		expect(await asking("Please shut down penelope.")).toMatchObject({
+			block: true,
+		});
+
+		listed = ["optimus"];
+		expect(await asking("Please shut down penelope.")).toMatchObject({
+			block: true,
+		});
+	});
+
 	it("goes ahead where no realm is named, so there is no node to ask", async () => {
 		onMesh = false;
 		const verdict = await call("ask", {

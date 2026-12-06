@@ -26,9 +26,12 @@ newest 32 copies, and a session's folder untouched for 14 days goes.
 Until 6 December a caught write was refused. In the week before, 628
 were, and 454 of them ended with the same content written again, each
 costing a turn and saving nothing. Where no copy can be made (the
-session can't be named, the folder can't be written), the write is
-refused as before, saying to read the file first or change it with
-edit.
+session can't be named, the folder can't be written), or the file
+tools may not read or write the file under the session's sandbox, no
+copy is made and the write is refused once, as before 6 December:
+the same write sent again goes, with nothing kept. A copy is taken
+back when the write then fails or another guard blocks it, so no
+copy names a write that never happened.
 
 - What counts as seeing all of it: a write whose text the file still
   holds when it ends; a read from the first line with no limit that
