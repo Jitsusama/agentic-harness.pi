@@ -38,6 +38,7 @@ import "../../scripts/lent-check.sh";
 import "../../scripts/merge-gate.sh";
 import "./gate-there-door.sh";
 import "./gate-there-mycelium.sh";
+import "./gate-there-sleep.sh";
 
 const run = promisify(execFile);
 const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
@@ -67,7 +68,12 @@ const MYCELIUM = readFileSync(
 	join(import.meta.dirname, "gate-there-mycelium.sh"),
 	"utf8",
 );
-/** The stand-in for a room's door, which may turn an asking away. */
+/** sleep's stand-in, which keeps how long it was asked for and waits none. */
+const SLEEP = readFileSync(
+	join(import.meta.dirname, "gate-there-sleep.sh"),
+	"utf8",
+);
+/** The stand-in for a room's door, which may end an asking its own way. */
 const DOOR = readFileSync(
 	join(import.meta.dirname, "gate-there-door.sh"),
 	"utf8",
@@ -102,6 +108,7 @@ async function machine() {
 	const bin = folder(made, "bin");
 	program(bin, "hostname", '#!/bin/sh\necho "$FAKE_HOST"\n');
 	program(bin, "mycelium", MYCELIUM);
+	program(bin, "sleep", SLEEP);
 	const words = join(folder(made, "said"), "words");
 	return { checkout, bin, words, state: folder(made, "state") };
 }
@@ -147,10 +154,13 @@ function asked(on: Machine): string[] {
 	return readFileSync(on.words, "utf8").split("\0").slice(0, -1);
 }
 
-/** How many times the stand-in mycelium was asked. */
-function askings(on: Machine): number {
-	if (!existsSync(`${on.words}.askings`)) return 0;
-	return readFileSync(`${on.words}.askings`, "utf8").split("\n").length - 1;
+/**
+ * The lines a stand-in kept beside mycelium's words: one for each time
+ * mycelium was asked, or the seconds of each pause between askings.
+ */
+function kept(on: Machine, what: "askings" | "sleeps"): string[] {
+	if (!existsSync(`${on.words}.${what}`)) return [];
+	return readFileSync(`${on.words}.${what}`, "utf8").split("\n").slice(0, -1);
 }
 
 /** The commit `on`'s checkout stands at. */
@@ -293,13 +303,16 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const answered = await answer(on, OPTIMUS, GATE, [sha], {
 			FAKE_TURNED_AWAY: "2",
 			FAKE_SAID: passed(sha),
-			GATE_THERE_ASKS_AFTER: "0",
 		});
 
 		expect(answered.code, answered.err).toBe(0);
-		expect(askings(on)).toBe(3);
+		expect(kept(on, "askings")).toHaveLength(3);
+		expect(kept(on, "sleeps"), "a minute before each asking again").toEqual([
+			"60",
+			"60",
+		]);
 		expect(answered.err).toContain(
-			`nothing has judged ${sha} yet. Asking again in 0 s: asking 2 of 10 was turned away.`,
+			`nothing has judged ${sha} yet. Asking again in 60 s: asking 2 of 10 took none.`,
 		);
 	});
 
@@ -309,13 +322,13 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 
 		const answered = await answer(on, OPTIMUS, GATE, [sha], {
 			FAKE_TURNED_AWAY: "99",
-			GATE_THERE_ASKS_AFTER: "0",
 		});
 
 		expect(answered.code).toBe(1);
-		expect(askings(on)).toBe(10);
+		expect(kept(on, "askings")).toHaveLength(10);
+		expect(kept(on, "sleeps"), "none after the last asking").toHaveLength(9);
 		expect(answered.err).toContain(
-			`no room had the cores for a gate in 10 askings (mycelium run ended 75 each time), so nothing judged ${sha}.`,
+			`no room took the gate in 10 askings (mycelium run ended 75 each time; what each room said is above), so nothing judged ${sha}.`,
 		);
 		expect(answered.err).toContain("Ask again once a room has cores free.");
 		expect(answered.err).not.toContain("doesn't merge");
@@ -328,7 +341,6 @@ describe("merge-gate.sh on a machine that is no cloud room", () => {
 		const answered = await answer(on, OPTIMUS, GATE, [sha], {
 			FAKE_TURNED_AWAY: "1",
 			FAKE_SAID_AWAY: passed(sha),
-			GATE_THERE_ASKS_AFTER: "0",
 		});
 
 		expect(answered.code).toBe(1);
@@ -465,7 +477,13 @@ describe("gate-there-run.sh", () => {
 	async function judged(
 		on: Awaited<ReturnType<typeof origin>>,
 		sha: string,
-		how: { host?: string; more?: string[]; path?: string; door?: string } = {},
+		how: {
+			host?: string;
+			more?: string[];
+			path?: string;
+			door?: string;
+			doorAt?: string;
+		} = {},
 	): Promise<{ code: number; out: string; err: string }> {
 		const text = readFileSync(THERE_RUN, "utf8");
 		try {
@@ -494,7 +512,7 @@ describe("gate-there-run.sh", () => {
 						FAKE_NIX: join(on.bin, "nix-words"),
 						// Never the room's own door, where a test runs on one: a
 						// stand-in, which is there only once a test wrote it.
-						GATE_THERE_DOOR: join(on.bin, "pick-room"),
+						GATE_THERE_DOOR: how.doorAt ?? join(on.bin, "pick-room"),
 						FAKE_DOOR_WORDS: join(on.bin, "door-words"),
 						...(how.door ? { FAKE_DOOR: how.door } : {}),
 					},
@@ -578,7 +596,7 @@ describe("gate-there-run.sh", () => {
 			"--cores 8 --check",
 			expect.stringMatching(
 				new RegExp(
-					`^--cores 8 --name gate-there-${sha.slice(0, 12)} -- bash /tmp/gate-there\\.[^/]+/gate/scripts/merge-gate\\.sh ${sha}$`,
+					`^--cores 8 --name gate-there-${sha.slice(0, 12)} -- bash -c .* gate-there-started (/tmp/gate-there\\.[^/]+)/started bash \\1/gate/scripts/merge-gate\\.sh ${sha}$`,
 				),
 			),
 			"",
@@ -591,8 +609,8 @@ describe("gate-there-run.sh", () => {
 		program(on.bin, "pick-room", DOOR);
 		const sha = await pushed(on);
 
-		const atOnce = await judged(on, sha, { door: "check" });
-		const later = await judged(on, sha, { door: "run" });
+		const atOnce = await judged(on, sha, { door: "check:75" });
+		const later = await judged(on, sha, { door: "run:75" });
 
 		for (const one of [atOnce, later]) {
 			expect(one.code).toBe(75);
@@ -603,6 +621,59 @@ describe("gate-there-run.sh", () => {
 		}
 		expect(atOnce.out, "nothing fetched").not.toContain("judging");
 		expect(later.out).toContain(`judging ${sha}`);
+	});
+
+	it("judges nothing where the door fails on its own or runs no gate, never calling that the gate's word", async () => {
+		const on = await origin();
+		program(on.bin, "pick-room", DOOR);
+		const sha = await pushed(on);
+
+		const unasked = await judged(on, sha, { door: "check:70" });
+		const unstarted = await judged(on, sha, { door: "run:70" });
+		const swallowed = await judged(on, sha, { door: "run:0" });
+
+		for (const [one, ended] of [
+			[unasked, 70],
+			[unstarted, 70],
+			[swallowed, 0],
+		] as const) {
+			expect(one.code, one.err).toBe(75);
+			expect(one.err).toContain(
+				`the door of ${ROOM} ended ${ended} and started no gate, so nothing judged ${sha}.`,
+			);
+			expect(one.out + one.err).not.toContain("main's gate");
+		}
+		expect(unasked.out, "nothing fetched").not.toContain("judging");
+	});
+
+	it("asks the door before it brings nixpkgs' tools, where the room has none", async () => {
+		const on = await origin();
+		const sha = await pushed(on);
+		const tools = await bareKit();
+		program(tools, "pick-room", DOOR);
+
+		const answered = await judged(on, sha, {
+			path: tools,
+			door: "check:75",
+			doorAt: join(tools, "pick-room"),
+		});
+
+		expect(answered.code, answered.err).toBe(75);
+		expect(existsSync(join(on.bin, "nix-words")), "nix was run").toBe(false);
+	});
+
+	it("ends 1, never 75, where main's gate itself ended 75, through a door or with none", async () => {
+		const on = await origin(75);
+		const sha = await pushed(on);
+
+		const bare = await judged(on, sha);
+		program(on.bin, "pick-room", DOOR);
+		const through = await judged(on, sha);
+
+		for (const one of [bare, through]) {
+			expect(one.code).toBe(1);
+			expect(one.err).toContain(`main's gate ended 75 at ${sha}`);
+		}
 	});
 
 	it.skipIf(storePath() === undefined)(
