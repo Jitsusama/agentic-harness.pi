@@ -102,14 +102,24 @@ describe("a heredoc bash may name otherwise", () => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
+	// No shell is fed here, so only the lines below hold the delete.
+	it("reads the lines below whole, however long they are", () => {
+		const long = `${"x".repeat(1_000)} \\\n`.repeat(300);
+		const script = `cat <<$'a b'\n${DELETE}\n${long}`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
 	/**
-	 * How many commands are read below where `left` may be spent.
-	 * They are a guess, paid from a sum of its own as large as the
-	 * budget came, and past that sum none of them is read.
+	 * How many commands are read below where `left` may be spent,
+	 * in the first reading of the lines there. They are a guess,
+	 * paid from a sum of its own as large as the budget came, and
+	 * past that sum none of them is read.
 	 */
 	const readWithin = (script: string, left: number) => {
-		const [first] = shellReadings(script, { left });
-		return (first?.all.length ?? 0) - (first?.own.length ?? 0);
+		const readings = shellReadings(script, { left });
+		const lines = readings.find((one) => one.lines);
+		return (lines?.all.length ?? 0) - (readings[0]?.all.length ?? 0);
 	};
 
 	it("reads a line once that a reading came to between two commands", () => {
@@ -119,10 +129,85 @@ describe("a heredoc bash may name otherwise", () => {
 		expect(readWithin(script, 4 * script.length)).toBeGreaterThan(0);
 	});
 
-	it("reads no more than a quarter of a million characters line by line", () => {
+	it("reads no more than twenty-five thousand characters line by line", () => {
 		const script = `cat <<$'a b'\n${"x \\\n".repeat(4_000)}`;
 
-		expect(readWithin(script, 300_000)).toBeGreaterThan(0);
+		expect(readWithin(script, 60_000)).toBeGreaterThan(0);
+	});
+
+	// Each line from which a body is read costs what reading it
+	// spends, which a body below a name inside it makes many times
+	// its length: forty such took 237,878 characters counted by length.
+	it("counts what a line cost to read, not how long it is", () => {
+		const unit = "cat <<$(x)\nb\n$(x)\nbash a.sh)$(case x in a)\n";
+
+		expect(readWithin(unit.repeat(40), 100_000)).toBeGreaterThan(0);
+	});
+
+	// Fifteen such names in a row took 17 s at 5b1e6e58, each body
+	// read from each line of each one above it: 7 ms on main.
+	it("reads nothing below a name inside what is read so", () => {
+		const script = "cat <<$(x)\nb\n$(x)\n".repeat(15);
+
+		expect(readWithin(script, 10_000)).toBeGreaterThan(0);
+	});
+
+	it("reads below each name of a text that stands below none", () => {
+		const script = `cat <<$[1]\na\n$[1]\ncat <<$[2]\n${DELETE}\n$[2]\n`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	// Four lines of the first body are read from, and the second
+	// whole: eight commands, and twelve were each counted alone.
+	it("counts what is read below every name of a text as one sum", () => {
+		const body = "x \\\n".repeat(1_500);
+		const script = `cat <<"$[1]"\n${body}$[1]\ncat <<"$[2]"\n${body}$[2]\n`;
+		const lines = shellReadings(script).find((one) => one.lines);
+
+		expect(lines?.all).toHaveLength(8);
+	});
+
+	/** The first reading of the lines below a name in `script`. */
+	const linesOf = (script: string, left = 1_000_000) =>
+		shellReadings(script, { left }).find((one) => one.lines)?.all;
+
+	// A text is judged three times and read for its steps and its
+	// calls each time: twelve readings of the dearest kind were one.
+	it("is read once for a text read again with as much to spend", () => {
+		const script = "cat <<$(x)\nbody\n$(x)\necho kept once\n";
+
+		expect(linesOf(script)).toBe(linesOf(script));
+	});
+
+	it("is read anew where less may be spent", () => {
+		const script = `cat <<$(x)\n${"echo one two\n".repeat(40)}`;
+		const read = linesOf(script);
+
+		expect([read?.length, linesOf(script, 600)]).toEqual([42, undefined]);
+	});
+
+	// With no reading as bash made, the text's own is read so beside
+	// the lines below, which a reading kept from before would lack.
+	it("is read anew where the text's own was not read as bash", () => {
+		const script = "echo $'a'\ncat <<$(x)\nbody\n$(x)\necho one\n";
+		const owns = (asBash?: { left: number; cut: number }) =>
+			shellReadings(script, { left: 100_000, asBash })
+				.filter((one) => one.lines)
+				.map((one) => one.own.length);
+
+		expect([owns(), owns({ left: 0, cut: 0 })]).toEqual([
+			[0, 0, 0],
+			[0, 3, 0],
+		]);
+	});
+
+	it("is kept for no more than eight texts", () => {
+		const script = (at: number) => `cat <<$(x)\nbody\n$(x)\necho ${at}\n`;
+		const first = linesOf(script(0));
+		for (let at = 1; at <= 8; at++) linesOf(script(at));
+
+		expect(linesOf(script(0))).not.toBe(first);
 	});
 
 	// Bash ran the delete once, as it wrote the body. Read as a
@@ -184,10 +269,10 @@ describe("a heredoc named by a backtick pair", () => {
 describe("the lines below a name bash may read otherwise", () => {
 	const PROD = { projects: [{ id: "acme-prod", number: "111122223333" }] };
 	const sets = Array.from({ length: 64 }, (_, at) => `A${at}=gcloud`);
-	const said = (script: string, which: "all" | "own") =>
-		shellReadings(script)[0]?.[which].map((one) =>
-			one.words.map((word) => word.text).join(" "),
-		);
+	const said = (script: string, which: "all" | "own", lines = false) =>
+		shellReadings(script)
+			.find((one) => lines === (one.lines ?? false))
+			?.[which].map((one) => one.words.map((word) => word.text).join(" "));
 
 	it.each([
 		["a backtick pair", "`a`"],
@@ -200,11 +285,49 @@ describe("the lines below a name bash may read otherwise", () => {
 		expect(judgeProductionCloud(script, PROD)?.grave).toEqual([DELETE]);
 	});
 
-	it("are read beside the text's own, never as it", () => {
+	it("are read in a reading of their own, never in the text's", () => {
 		const script = "cat <<`a`\necho hi\n`a`\n";
 
-		expect(said(script, "all")).toContain("echo hi");
-		expect(said(script, "own")).toEqual(["cat"]);
+		expect(said(script, "all")).toEqual(["cat"]);
+		expect(said(script, "all", true)).toContain("echo hi");
+		expect(said(script, "own", true)).toEqual([]);
+	});
+
+	it.each([
+		["no name is one bash may read otherwise", "cat <<E\necho hi\nE\n"],
+		["nothing stands below such a name", "cat <<`a`\n"],
+	])("have no reading more made where %s", (_what, script) => {
+		expect(shellReadings(script)).toHaveLength(1);
+	});
+
+	// A text's own is read as bash once: where it or a guess beside
+	// it holds a dollar-quoted string, and else beside these lines.
+	it.each([
+		["it holds none", ""],
+		["it holds one", "echo $'a'\n"],
+		["a guess beside it holds one", "cat <<E\n$(echo $'a')\nE\n"],
+	])("have the text's own read as bash once, where %s", (_what, text) => {
+		const script = `${text}cat <<\`a\`\necho hi\n\`a\`\n`;
+		const own = shellReadings(script).filter((one) => one.own.length > 0);
+
+		expect(own).toHaveLength(2);
+	});
+
+	// Bash ran the delete once, the quote in braces being one.
+	it("are read where a quote in braces has the text read twice", () => {
+		const script = `echo \${X:-'} ; echo a; echo '}\ncat <<$(x)\nbody\n$(x)\n${DELETE}\n`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	// Bash ran each delete once, from the line below the name's own.
+	it.each([
+		["as bash has a dollar-quoted string", `: $'it\\'s'; ${DELETE}; : 'x'`],
+		["with a bracket ended sooner", `echo "$(echo a # (\n)"; ${DELETE}`],
+	])("are read %s", (_what, line) => {
+		const script = `cat <<$(x)\nbody\n$(x)\n${line}\n`;
+
+		expect(commands(script)).toContain(DELETE);
 	});
 
 	it("are the text's own where a shell is fed them, read whole", () => {

@@ -168,15 +168,17 @@ type Step =
 export type Steps = readonly (readonly Step[])[];
 
 /** The readings that hold commands read beside a text's own. */
-const GUESSED = new WeakSet<readonly Step[]>();
+const GUESSED = new WeakMap<readonly Step[], number>();
 
 /**
  * Whether `reading` holds commands read beside the text's own
  * ({@link stepsApart}): a reading main never made, so what it alone
  * runs is a guess, which takes no place or sum of what the others run.
+ * One for such a reading, two where it reads the lines below a name
+ * bash may read otherwise, which takes none of the other guesses'.
  */
-export function guessed(reading: readonly Step[]): boolean {
-	return GUESSED.has(reading);
+export function guessed(reading: readonly Step[]): number {
+	return GUESSED.get(reading) ?? 0;
 }
 
 /**
@@ -213,8 +215,11 @@ export function stepsApart(
 		const own = readings.map((one) => stepsIn(one.own, known));
 		const whole = readings
 			.filter((one) => one.all !== one.own)
-			.map((one) => stepsIn(one.all, known));
-		for (const one of whole) GUESSED.add(one);
+			.map((one) => {
+				const made = stepsIn(one.all, known);
+				GUESSED.set(made, one.lines ? 2 : 1);
+				return made;
+			});
 		return [...own, ...whole];
 	};
 	return { asEver: steps(asEver), asBash: steps(asBash) };

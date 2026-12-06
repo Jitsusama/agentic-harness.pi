@@ -99,6 +99,21 @@ export function callReadings(
 	return { asEver: found, asMain, asBash: [...more, ...asBash, ...sooner] };
 }
 
+/** The readings of the lines below a name, by what they were made of. */
+const LINES = new Map<string, ShellReading[]>();
+
+/**
+ * What `reads` made of `key` the last time, or makes now: each
+ * judgement of a text asks for the same readings of its lines, which
+ * spend no sum but their own, and they are the dearest there are.
+ */
+function keptLines(key: string, reads: () => ShellReading[]): ShellReading[] {
+	const kept = LINES.get(key) ?? reads();
+	if (LINES.size >= 8) LINES.clear();
+	LINES.set(key, kept);
+	return kept;
+}
+
 /**
  * The readings of {@link shellReadings}, and whether one made as ever
  * `parted` from main's, or the one made as bash did from main's so
@@ -140,7 +155,9 @@ function readingsOf(
 			soon: reading.soon && !soon,
 		};
 		const parted = how.parted;
-		return { all: found ?? own, own, again, torn, parted, met, soon, guess };
+		const unsure = reading.unsure || alone.unsure;
+		const kept = { again, torn, parted, met, soon, unsure, guess };
+		return { all: found ?? own, own, ...kept };
 	};
 	// A reading that only what a guess met asks for: the whole so
 	// read, from a sum of its own as large as the budget came, the
@@ -171,7 +188,27 @@ function readingsOf(
 		(one) => one.guess?.soon,
 	);
 	const guessSooner = guessSoon ? beside({ ...more, sooner: true }) : [];
-	const sooner = [...guessAsBash, ...(ended ? [ended] : []), ...guessSooner];
+	// What stands below a name bash may read otherwise is read in a
+	// reading more as ever, as bash and ended sooner, the last of
+	// all: a guess that takes no place, name or sum of any reading
+	// main made. With none made as bash, the text's own is read so
+	// beside them. There a quote is one, as in any script.
+	const lines = (how: Reading, own = false) =>
+		beside({ ...how, below: 0 }, own).map((one) => ({ ...one, lines: true }));
+	const made = asBash.length + guessAsBash.length > 0;
+	const below = !first.unsure
+		? []
+		: keptLines(`${made} ${came?.left} ${script}`, () => [
+				...lines({ ...UNREAD }),
+				...lines(more, !made),
+				...lines({ ...more, sooner: true }),
+			]);
+	const sooner = [
+		...guessAsBash,
+		...(ended ? [ended] : []),
+		...guessSooner,
+		...below,
+	];
 	const partedAsBash = more.parted === true;
 	const parted = first.parted === true;
 	const both = { asBash, sooner, partedAsBash };

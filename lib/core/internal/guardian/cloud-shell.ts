@@ -113,12 +113,17 @@ export interface Reading {
 	readonly sooner?: boolean;
 	/** Whether it met one bash may end sooner than it was read to. */
 	soon?: boolean;
-	/** How much it read below a name bash may read otherwise. */
+	/** What it read below a name bash may read otherwise, if it does. */
 	below?: number;
+	/** Whether it met a body below such a name. */
+	unsure?: boolean;
+	/** How far past brackets' ends it looked for where bash may end them. */
+	held?: number;
 }
 
-/** How much is read so before no more than a body whole is. */
-const MOST_BELOW = 250_000;
+/** The most read below a name line by line, and looked past brackets' ends. */
+const MOST_BELOW = 25_000;
+const MOST_HELD = 100_000;
 
 /** A reading that has met nothing yet. */
 export const UNREAD = {
@@ -478,9 +483,9 @@ class Reader {
 		if (joined && !fresh("joined")) return undefined;
 		const shut = closing(text, open, this.reading.asBash);
 		// Where bash may end it, which a reading more ends it at.
-		const may = commandsEnd(text, open, this.reading.asBash);
+		const may = this.mayEnd(text, open, shut);
 		if (may < shut) this.reading.soon = true;
-		const end = this.reading.sooner ? may : shut;
+		const end = this.reading.sooner ? Math.min(may, shut) : shut;
 		const before = this.commands.length;
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
 		// What is read beside the text's own starts here.
@@ -605,12 +610,23 @@ class Reader {
 		const end = closing(script, at, this.reading.asBash);
 		this.endCommand(false);
 		this.inner(script.slice(at + 1, end), within(this.past, at + 1));
-		const may = this.braced
-			? commandsEnd(script, at, this.reading.asBash)
-			: end;
+		const may = this.braced ? this.mayEnd(script, at, end) : end;
 		if (may > end)
 			this.inner(script.slice(end + 1, may), within(this.past, end + 1));
 		this.at = end + 1;
+	}
+
+	/**
+	 * Where bash may end the bracket at `open` of `text`, {@link closing}
+	 * ending it at `shut`: looked for past `shut` {@link MOST_HELD} far
+	 * in all, a reading through, as each may be held to the text's end.
+	 */
+	private mayEnd(text: string, open: number, shut: number): number {
+		const held = this.reading.held ?? 0;
+		const most = held < MOST_HELD ? text : text.slice(0, shut);
+		const may = commandsEnd(most, open, this.reading.asBash);
+		if (may > shut) this.reading.held = held + may - shut;
+		return may;
 	}
 
 	private comment(): void {
@@ -697,11 +713,11 @@ class Reader {
 		const from = this.commands.length;
 		// As a script, both as written and as the fed shell gets it, a
 		// backslash taken off what it keeps.
-		// What stands below an unsure name is a guess, never the text's.
-		if (heredoc.unsure && !this.past.alone) {
-			this.below(body);
-			if (this.commands.length > from) this.reading.guessed = true;
-		} else if (shell) this.inner(body);
+		// What stands below an unsure name is read in readings of its own.
+		if (heredoc.unsure && body) this.reading.unsure = true;
+		const reads = this.reading.below !== undefined && !this.past.alone;
+		if (heredoc.unsure && reads) this.below(body);
+		else if (shell) this.inner(body);
 		if (heredoc.asWritten) return [];
 		const fed = body.replace(/\\([\\$`])/g, "$1");
 		if (shell && fed !== body) this.inner(fed);
@@ -716,18 +732,24 @@ class Reader {
 	 * ends the body at a line not known here and reads on from the
 	 * next as commands, so it is read from each line that no reading
 	 * of it before came to between two commands, the first with it.
-	 * Past {@link MOST_BELOW} only the whole is read.
+	 * Past {@link MOST_BELOW}, by what reading each cost, only the
+	 * whole is read. Below a name inside it nothing is read so again:
+	 * each line there is one of these.
 	 */
 	private below(body: string): void {
 		const starts = new Set<number>();
+		let sum = this.reading.below ?? 0;
+		this.reading.below = undefined;
 		for (let at = 0; at >= 0; at = body.indexOf("\n", at) + 1 || -1) {
-			const read = (this.reading.below ?? 0) + body.length - at;
-			if (starts.has(at) || (at > 0 && read > MOST_BELOW)) continue;
-			this.reading.below = read;
+			const size = body.length - at;
+			if (starts.has(at) || (at > 0 && sum + size > MOST_BELOW)) continue;
+			const left = this.budget?.left ?? 0;
 			const came = new Set<number>();
 			this.inner(body.slice(at), undefined, came);
+			sum += Math.max(size, left - (this.budget?.left ?? 0));
 			for (const one of came) starts.add(at + one);
 		}
+		this.reading.below = sum;
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */

@@ -49,6 +49,16 @@ describe("a bracket bash may end sooner", () => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
+	// Bash ran the delete. The first, which bash may hold to the
+	// script's end past its `case`, was read to there in the reading
+	// that ends each sooner, so that one never came to the second.
+	it("is ended no later than its own bracket in that reading", () => {
+		const held = 'echo "$(echo case x)"';
+		const script = `${held}\necho "$(echo a # '\n)"; ${DELETE}; echo "' )"`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
 	it.each([
 		["a `$( )`", `echo $(date); ${DELETE}`],
 		["a quoted `$( )`", `echo "$(date)"; ${DELETE}`],

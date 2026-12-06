@@ -453,8 +453,8 @@ function scriptsRead(
  * And all of that is judged with no guess first ({@link guessed}): no
  * reading that holds commands read beside a text's own is followed, so
  * none has a key, a count, a sum or a turn to take from the rest. Where
- * one takes steps no other does, all is judged once more with them,
- * which only adds.
+ * one takes steps no other does, all is judged once more with them, and
+ * so once more with those of the lines below a name, which only adds.
  */
 export function judgeWithScripts(
 	command: string,
@@ -463,7 +463,7 @@ export function judgeWithScripts(
 	reading = MOST_READING,
 ): ScriptedFindings | null {
 	if (judgement.projects.length === 0) return null;
-	const each = (guessing: boolean) => {
+	const each = (guessing: number) => {
 		const judged = (asBash: boolean) =>
 			judgedThrough(command, judgement, read, reading, asBash, guessing);
 		const asEver = judged(false);
@@ -472,8 +472,11 @@ export function judgeWithScripts(
 		const leftOut = asEver.leftOut || asBash.leftOut;
 		return { found: joined(asEver.found, asBash.found), leftOut };
 	};
-	const sure = each(false);
-	return sure.leftOut ? joined(sure.found, each(true).found) : sure.found;
+	const sure = each(0);
+	if (!sure.leftOut) return sure.found;
+	const main = each(1);
+	const both = joined(sure.found, main.found);
+	return main.leftOut ? joined(both, each(2).found) : both;
 }
 
 /**
@@ -484,8 +487,8 @@ export function judgeWithScripts(
  * follows what that runs before all else its own reading doesn't
  * run ({@link stepsApart}). `more` says whether a reading
  * as bash left out ran a file by steps none of the others takes.
- * Without `guessing` no reading that guesses is among them, and
- * `leftOut` says whether one that takes steps of its own was.
+ * No reading that guesses past `guessing` is among them ({@link guessed}),
+ * and `leftOut` says whether one that takes steps of its own was.
  */
 function judgedThrough(
 	command: string,
@@ -493,7 +496,7 @@ function judgedThrough(
 	read: ReadScript,
 	reading: number,
 	asBash: boolean,
-	guessing: boolean,
+	guessing: number,
 ): { found: ScriptedFindings | null; more: boolean; leftOut: boolean } {
 	const budget = { left: reading };
 	// What only a guess runs is read, filled, placed and judged from
@@ -505,12 +508,12 @@ function judgedThrough(
 	const runs = (one: Steps[number]) => one.some((step) => "run" in step);
 	// Without the guesses, and whether one takes steps no other does.
 	const sureOf = (made: { asEver: Steps; asBash: Steps }) => {
-		if (guessing) return made;
 		const all = [...made.asEver, ...made.asBash];
-		const sure = (steps: Steps) => steps.filter((one) => !guessed(one));
+		const sure = (steps: Steps) =>
+			steps.filter((one) => guessed(one) <= guessing);
 		const taken = new Set(sure(all).map((one) => JSON.stringify(one)));
 		leftOut ||= all.some(
-			(one) => guessed(one) && !taken.has(JSON.stringify(one)),
+			(one) => guessed(one) > guessing && !taken.has(JSON.stringify(one)),
 		);
 		return { asEver: sure(made.asEver), asBash: sure(made.asBash) };
 	};

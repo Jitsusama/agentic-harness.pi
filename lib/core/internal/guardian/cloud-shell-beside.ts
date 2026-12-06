@@ -22,6 +22,8 @@ export interface ShellReading {
 	readonly all: ShellCommand[];
 	readonly own: ShellCommand[];
 	readonly again: boolean;
+	/** Whether it reads the lines below a name bash may read otherwise. */
+	readonly lines?: boolean;
 }
 
 /** The readings made beside a text's own, where each ends a guess. */

@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+	type Reading,
+	shellCommands,
+	UNREAD,
+} from "../../../../lib/core/internal/guardian/cloud-shell.ts";
 import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
@@ -140,5 +145,56 @@ describe("a bracket in braces after a dollar", () => {
 		const script = `echo "$(echo \${ cat <<E\n)\nE\n} $'\\'' ) # '\n${DELETE}\n)"`;
 
 		expect(commands(script)).toContain(DELETE);
+	});
+});
+
+// HBZALA timed 1,000 lines of the first at 3.6 s where main took
+// 14 ms, and 400 of the second took 268 ms where main took 31:
+// bash may hold each bracket to the script's end, and each was
+// looked through to there. What one reading looks through past
+// brackets' ends is held to a sum.
+describe("where bash may end a bracket", () => {
+	const braced = `echo "\${ (echo case x); } it's"\n`;
+	const quoted = 'echo "$(echo case x)"\n';
+	const read = (script: string) => {
+		const reading: Reading = { ...UNREAD };
+		const found = shellCommands(script, 0, undefined, reading);
+		const said = found.map((one) => one.words.map((w) => w.text).join(" "));
+		return { reading, said };
+	};
+
+	it.each([
+		["in braces after a dollar", braced],
+		["after a dollar in a text", quoted],
+	])("is looked for a tenth of a million characters far, %s", (_what, line) => {
+		const script = line.repeat(200);
+		const { held } = read(script).reading;
+
+		expect(held).toBeGreaterThanOrEqual(100_000);
+		expect(held).toBeLessThan(100_000 + script.length);
+	});
+
+	// Past the sum each ends where it closes, as on main, and none
+	// is taken for one bash may end sooner.
+	it("is where it closes past that, and no sooner", () => {
+		const { reading } = read(quoted.repeat(200));
+
+		expect(reading.soon).toBeUndefined();
+	});
+
+	// Bash ran the delete: a `)` in a comment closes nothing. Main
+	// read on to the bracket that does, which is read so still.
+	it("is still looked for as far as main's walk went", () => {
+		const held = `echo "$(echo a # )\n${DELETE}\n)"\n`;
+
+		expect(read(quoted.repeat(200) + held).said).toContain(DELETE);
+	});
+
+	// Bash ran the delete, past the bracket its comment's quote
+	// kept open here.
+	it("is still seen where bash may end it sooner", () => {
+		const sooner = `echo "$(echo a # '\n)"; ${DELETE}; echo "' )"\n`;
+
+		expect(read(quoted.repeat(200) + sooner).reading.soon).toBe(true);
 	});
 });

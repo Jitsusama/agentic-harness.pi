@@ -507,3 +507,71 @@ describe("files the text's own readings run", () => {
 		expect(judged(text, over)?.grave).toEqual([DELETE]);
 	});
 });
+
+// HBZALA's read of #2904 at 5b1e6e58: sixteen runs on the lines below
+// a name bash may read otherwise took the sixteen places, and the file
+// the body's own substitution runs went unread, where main asked. Bash
+// 5.3.20 ran each delete once. What stands below such a name is read
+// in readings of its own, after all that main made.
+describe("files the lines below a name bash may read otherwise run", () => {
+	const runs = many(16, (at) => `bash a${at}.sh`);
+
+	it.each([
+		["a backtick pair", "`a`"],
+		["braces", ["$", "{x}"].join("")],
+		["square brackets", "$[1]"],
+	])("take no place from one the body runs, under %s", (_what, name) => {
+		const text = `cat <<${name}\n${runs}\n$(bash del.sh)\n${name}\n`;
+
+		expect(judged(text)?.grave).toEqual([DELETE]);
+	});
+
+	// A file the body runs hands the delete's on, so it is come to
+	// after all sixteen: what main read beside is judged before them.
+	it.each([
+		["the body of that name", "$(bash mid.sh)\n$[1]\n"],
+		["a body below it", "$[1]\ncat <<E\n$(bash mid.sh)\nE\n"],
+	])("take no place from one a file hands on, run in %s", (_what, rest) => {
+		const text = `cat <<$[1]\n${runs}\n${rest}`;
+		const over = { "mid.sh": "bash del.sh\n" };
+
+		expect(judged(text, over)?.grave).toEqual([DELETE]);
+	});
+
+	// Bash ran the delete: the first file's heredoc ends nowhere and
+	// runs nothing, and the second's body runs the delete's. Main
+	// asked. Read in one judgement with the body's, the sixteen of
+	// the first, come to sooner, took every place of a guess's.
+	it("take no place from one a later file's body runs", () => {
+		const over = {
+			"f1.sh": `cat <<$[1]\n${runs}\n`,
+			"f2.sh": "cat <<E\n$(bash del.sh)\nE\n",
+		};
+
+		expect(judged("bash f1.sh; bash f2.sh\n", over)?.grave).toEqual([DELETE]);
+	});
+
+	it("have nothing judged once more where no name is such a one", () => {
+		const read: string[] = [];
+		judgeWithScripts("cat <<EOF\n$(bash del.sh)\nEOF\n", PROD, (path) => {
+			read.push(path);
+			return FILES[path];
+		});
+
+		expect(read).toEqual(["del.sh"]);
+	});
+
+	it("are followed where a line below runs one", () => {
+		const text = "cat <<$(x)\nbody\n$(x)\nbash del.sh\n";
+
+		expect(judged(text)?.grave).toEqual([DELETE]);
+	});
+
+	// The file run is `del\.sh`, which only a reading as bash names.
+	it("take none from one the text's own runs as bash names it", () => {
+		const text = `cat <<\`a\`\n${runs}\n\`a\`\nbash "del\\.sh"\n`;
+		const over = { "del.sh": "echo hi\n", "del\\.sh": `${DELETE}\n` };
+
+		expect(judged(text, over)?.grave).toEqual([DELETE]);
+	});
+});
