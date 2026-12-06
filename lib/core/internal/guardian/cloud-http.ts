@@ -7,6 +7,7 @@
  * methods, bodies and URLs and none of the others'.
  */
 
+import { curlReading, type Filled } from "./cloud-curl.ts";
 import { positionals } from "./cloud-shell.ts";
 
 /**
@@ -373,33 +374,25 @@ export function isCurlUnread(words: readonly string[]): boolean {
 const HTTP_READ_RPC =
 	/(:testIamPermissions|:getIamPolicy|:search[A-Za-z]*|\/entries:list|:getEffectiveOrgPolicy|:getOrgPolicy|:listOrgPolicies|:listAvailableOrgPolicyConstraints|\/(?:findings|assets):group)$/;
 
-/** curl's short flags that take a value, the rest of the cluster or the next word. */
-const CURL_VALUED = new Set("AbcCdDeEFHKmoPQrTtuUwxXYyz".split(""));
-
-/** curl's long flags that stand alone, of those often written. */
-const CURL_LONG_ALONE =
-	/^(silent|show-error|fail|fail-with-body|fail-early|location|location-trusted|compressed|insecure|verbose|include|show-headers|head|get|no-get|globoff|next|ipv4|ipv6|http1\.0|http1\.1|http2|http3|tlsv1\.2|tlsv1\.3|no-progress-meter|progress-bar|remote-name|remote-name-all|create-dirs|no-buffer|no-keepalive|raw|path-as-is|no-clobber|remove-on-error|disable|basic|retry-all-errors|retry-connrefused|form-escape)$/;
-
-/** curl's long flags that take the next word, of those often written. */
-const CURL_LONG_VALUED =
-	/^(request|data.*|json|form|form-string|upload-file|header|output|user|url|cacert|capath|cert|key|proxy|proxy-user|user-agent|referer|cookie|cookie-jar|config|write-out|dump-header|max-time|connect-timeout|retry|retry-delay|retry-max-time|resolve|connect-to|oauth2-bearer|range|limit-rate|interface)$/;
-
 /**
- * A curl read: no method but GET or HEAD, and no body unless `-G` makes
- * it a query, but for a form or a file to send, which `-G` leaves
- * a POST or a PUT. A POST of no more than a read RPC's body reads too,
- * where every word curl takes for a URL is one: each that no flag
- * holds, so one a flag unknown here holds makes the call no read.
+ * A curl read: each transfer of the call, read for sure
+ * (`curlReading`), sends no method but GET or HEAD, and no body
+ * unless `-G` makes it a query, but for a form or a file to send,
+ * which `-G` leaves a POST or a PUT. A transfer that POSTs no more
+ * than a read RPC's body reads too, where every word curl takes for
+ * an address of it is one.
  */
 export function isCurlRead(words: readonly string[]): boolean {
-	const { sent, urls } = curlReading(words);
+	const { transfers, sure } = curlReading(words);
 	// An override makes a call more than it was sent as, never less,
 	// and an address curl makes of a list may hold one.
-	const taken = overridden([...words, ...curlAddresses(words)]) ?? sent;
-	return [sent, taken].every((verb) => {
-		if (/^(GET|HEAD)$/i.test(verb)) return true;
-		return /^POST$/i.test(verb) && readRpc(urls.flatMap(eachMade));
-	});
+	const over = overridden([...words, ...curlAddresses(words)]);
+	const reads = ({ sent, urls }: (typeof transfers)[number]) =>
+		[sent, over ?? sent].every((verb) => {
+			if (/^(GET|HEAD)$/i.test(verb)) return true;
+			return /^POST$/i.test(verb) && readRpc(urls.flatMap(eachMade));
+		});
+	return sure && transfers.every(reads);
 }
 
 /**
@@ -417,113 +410,6 @@ export function hostWritten(word: string): string | undefined {
 		/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?([^/?#]*)/i.exec(written)?.[1] ?? "";
 	if (before.includes(made)) return undefined;
 	return unescaped(before.slice(before.lastIndexOf("@") + 1));
-}
-
-/** What curl fills in: each address's value, each other option's name. */
-type Filled = { addresses: string[]; options: string[] };
-
-/** How much a method may change: none said, a read, a POST, any other. */
-function changes(verb: string | undefined): number {
-	if (verb === undefined) return 0;
-	if (/^(GET|HEAD)$/i.test(verb)) return 1;
-	return /^POST$/i.test(verb) ? 2 : 3;
-}
-
-/**
- * The method a curl call sends by its own words, each word it takes
- * for an address, and each value it is told to expand that holds a
- * `{{`, which makes the call no read: what fills it may be a method,
- * an override or a body. Of several methods said, the one that may
- * change most: curl
- * sends the last, but past `--next` each is another call's, and
- * which word ends a call isn't read here. An option said as
- * `--expand-NAME` is read as NAME. Past `--` every word is an
- * address, and a `:` ends a run of letters, as curl has both.
- *
- * A word after a long option unknown here may be that option's
- * value or an option of its own, and curl alone knows which. It is
- * read for what makes the call more, and neither as a `-G`, an
- * `-I` or a read's method over a body, nor as holding the word
- * after it, which is then read the same way.
- */
-function curlReading(words: readonly string[]): {
-	sent: string;
-	urls: string[];
-	filled: Filled;
-} {
-	let method: string | undefined;
-	const says = (verb: string | undefined, sure = true) => {
-		if (!sure && changes(verb) < 2) return;
-		if (changes(verb) > changes(method)) method = verb;
-	};
-	let body = false;
-	let kept: string | undefined;
-	let get = false;
-	// Whether the word read may be the value of the one before it.
-	let loose = false;
-	const urls: string[] = [];
-	const filled: Filled = { addresses: [], options: [] };
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		const next = words[i + 1];
-		const sure = !loose;
-		loose = false;
-		if (word === "--") {
-			// As a value it ends nothing, so the call is no read.
-			if (!sure) says(word);
-			urls.push(...words.slice(i + 1));
-			break;
-		}
-		const long = /^--([^=]+)(?:=(.*))?$/s.exec(word);
-		if (long) {
-			const [, said = "", value] = long;
-			const name = said.replace(/^expand-/, "");
-			if (name !== said && (value ?? next ?? "").includes("{{")) {
-				says("{{");
-				if (name === "url") filled.addresses.push(value ?? next ?? "");
-				else filled.options.push(name);
-			}
-			if (name === "request") says(value ?? next, sure);
-			if (/^(data.*|json)$/.test(name)) body = true;
-			// A name cut short is a form to a curl that takes one.
-			if (/^form(?!-escape$)/.test(name)) kept = kept ?? "POST";
-			if (name === "upload-file") kept = "PUT";
-			if (name === "no-get") get = false;
-			if (name === "get" && sure) get = true;
-			if (name === "url") urls.push(value ?? next ?? "");
-			if (value !== undefined) continue;
-			if (!CURL_LONG_VALUED.test(name)) loose = !CURL_LONG_ALONE.test(name);
-			else if (sure) i += 1;
-			else loose = true;
-			continue;
-		}
-		if (!/^-[A-Za-z0-9#]/.test(word)) {
-			if (!word.startsWith("-")) urls.push(word);
-			continue;
-		}
-		for (let at = 1; at < word.length; at++) {
-			const flag = word[at] ?? "";
-			// curl drops what a run holds past a `:`.
-			if (flag === ":") break;
-			if (flag === "G" && sure) get = true;
-			if (flag === "I" && sure) method = method ?? "HEAD";
-			if (!CURL_VALUED.has(flag)) continue;
-			const attached = word.slice(at + 1);
-			const value = attached === "" ? next : attached;
-			if (attached === "" && sure) i += 1;
-			if (attached === "" && !sure) loose = true;
-			if (flag === "X") says(value, sure);
-			if (flag === "d") body = true;
-			if (flag === "F") kept = kept ?? "POST";
-			if (flag === "T") kept = "PUT";
-			break;
-		}
-	}
-	return {
-		sent: method ?? kept ?? (body && !get ? "POST" : "GET"),
-		urls,
-		filled,
-	};
 }
 
 /**

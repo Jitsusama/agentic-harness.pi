@@ -700,6 +700,7 @@ describe("a curl call told to send a GET", () => {
 	it.each([
 		["a form", `curl -G -F a=b ${project}`],
 		["a form's string", `curl --get --form-string a=b ${project}`],
+		["a form said in full", `curl --get --form a=b ${project}`],
 		["a form, its letters run together", `curl -GF a=b ${project}`],
 		["a file to send", `curl -G -T notes.txt ${project}`],
 		[

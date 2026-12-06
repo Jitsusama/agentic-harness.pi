@@ -23,16 +23,11 @@ const CRM = "https://cloudresourcemanager.googleapis.com";
 const project = `${CRM}/v3/projects/acme-prod`;
 
 // The round on the fourth mend, each measured on curl 8.23.0. A word
-// after a long option unknown here was read as an option of its own,
-// where curl took it for that option's value and sent the change.
+// after a long option that holds one was read as an option of its
+// own, where curl took it for that option's value and sent the change.
 describe("a curl call with a word that may be an option's value", () => {
 	it.each([
 		["a GET", `curl --output-dir -G -d a=b ${project}`],
-		// The README's own example of it.
-		[
-			"a GET, as the README writes one",
-			`curl --tcp-nodelay -G -d q=1 ${project}`,
-		],
 		["a GET past a digit", `curl --output-dir -4G -d a=b ${project}`],
 		["a GET in full", `curl --output-dir --get -d a=b ${project}`],
 		["a GET to expand", `curl -d a=b --stderr --expand-get ${project}`],
@@ -44,11 +39,6 @@ describe("a curl call with a word that may be an option's value", () => {
 		[
 			"an option that would hold the method",
 			`curl --stderr --output -X PATCH ${project}`,
-		],
-		["a letter that would hold a GET", `curl --stderr -o -G -d a=b ${project}`],
-		[
-			"an option that would hold a GET",
-			`curl --stderr --output -G -d a=b ${project}`,
 		],
 		["the end of options", `curl --stderr -- -X PATCH ${project}`],
 		[
@@ -69,9 +59,37 @@ describe("a curl call with a word that may be an option's value", () => {
 			`curl --silent -G -d a=b ${project}`,
 		],
 		[
-			"a GET past the value of an option unknown here",
+			"a GET past the value an option holds",
 			`curl --stderr err -G -d a=b ${project}`,
 		],
+		// Asked about before curl's own list was read: each is a word
+		// curl takes for the value of the option before it.
+		[
+			"a GET past a letter an option holds",
+			`curl --stderr -o -G -d a=b ${project}`,
+		],
+		[
+			"a GET past an option an option holds",
+			`curl --stderr --output -G -d a=b ${project}`,
+		],
+		[
+			"a GET past an option curl's list has standing alone",
+			`curl --tcp-nodelay -G -d q=1 ${project}`,
+		],
+		[
+			"a read RPC past a number an option holds",
+			`curl --max-filesize 100 -X POST -d '{}' ${project}:getIamPolicy`,
+		],
+		[
+			"an option curl's help leaves out and curl takes",
+			`curl --include ${project}`,
+		],
+		["a GET said in full", `curl --get -d q=1 ${project}`],
+		[
+			"a GET of data its option holds past a line's end",
+			`curl -G '--data=a\nb' ${project}`,
+		],
+		["a GET past a `#`", `curl -# -G -d q=1 ${project}`],
 		[
 			"a letter that holds the word after it",
 			`curl -4o out -X POST ${project}:getIamPolicy`,
@@ -81,6 +99,122 @@ describe("a curl call with a word that may be an option's value", () => {
 			`curl --output out -X POST ${project}:getIamPolicy`,
 		],
 	])("is a read still with %s", (_, command) => {
+		expect(judge(command)).toBeNull();
+	});
+});
+
+// Each transfer of a call is read by itself, as curl 8.23.0 sent
+// them to a listener: what one says of its method, its body or `-G`
+// is that one's alone, and `--next`, a `--next=` with anything
+// after it and `-:` each part one from the next.
+describe("a curl call that makes several transfers", () => {
+	it.each([
+		[
+			"a body past a transfer `-G` makes a query of",
+			`curl -G -d q=1 ${project} --next -d '{}' ${project}`,
+		],
+		[
+			"a body before a transfer `-G` makes a query of",
+			`curl -d '{}' ${project} --next -G -d q=1 ${project}`,
+		],
+		["a body past a HEAD", `curl -I ${project} --next -d '{}' ${project}`],
+		[
+			"a body past a query's transfer, parted by a colon",
+			`curl -G -d q=1 ${project} -: -d '{}' ${project}`,
+		],
+		[
+			"a body past a query's transfer, parted by a `--next=`",
+			`curl -G -d q=1 ${project} --next=x -d '{}' ${project}`,
+		],
+		[
+			"a POST of a read RPC and a body sent elsewhere",
+			`curl -d '{}' ${project}:getIamPolicy --next -d '{}' ${project}`,
+		],
+	])("is a change with %s", (_, command) => {
+		expect(judge(command)?.writes).toEqual([said(command)]);
+	});
+
+	it.each([
+		[
+			"a POST of a read RPC and a GET of another address",
+			`curl -d '{}' ${project}:getIamPolicy --next ${project}`,
+		],
+		[
+			"a query made in each",
+			`curl -G -d a=1 ${project} --next -G -d b=2 ${project}`,
+		],
+	])("is a read with %s", (_, command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	it.each([
+		["the first", `curl '[1-100][1-100]' --next -d '{}' ${project}`],
+		["the last", `curl -d '{}' ${project} --next '[1-100][1-100]'`],
+	])(
+		"is held to every project with ranges past what is read in %s",
+		(_, command) => {
+			expect(judge(command)).toMatchObject({
+				projects: EVERY,
+				grave: [said(command)],
+			});
+		},
+	);
+});
+
+// A curl other than 8.23 may take such a name for an option cut
+// short, or for one that holds the word after it; a file of options
+// is read by curl alone.
+describe("a curl call with an option curl 8.23 doesn't have", () => {
+	it.each([
+		["a GET", `curl --no-such-option ${project}`],
+		["a name cut short", `curl --sile ${project}`],
+		["a body's name cut short", `curl --js '{}' ${project}`],
+		["a file's name cut short", `curl --upload-fil f ${project}`],
+		["a letter", `curl -W ${project}`],
+		["a letter in a run", `curl -sW ${project}`],
+		["a file of options", `curl -K options ${project}`],
+		["a file of options, said in full", `curl --config=options ${project}`],
+		[
+			"an option that stands alone told to expand",
+			`curl --expand-silent ${project}`,
+		],
+	])("is a change with %s", (_, command) => {
+		expect(judge(command)?.writes).toEqual([said(command)]);
+	});
+
+	// The word after such an option is read as a word of its own, and
+	// so is the one after an option that then holds none for sure: a
+	// word curl would spread past what is read stays an address.
+	it.each([
+		["a letter", "--no-such-option -o"],
+		["an option", "--no-such-option --output"],
+		["an option past an option", "--no-such-option --output --stderr"],
+		["an option past a letter", "--no-such-option -o --stderr"],
+	])("is held to every project with ranges that %s may hold", (_, options) => {
+		const command = `curl ${options} '[1-100][1-100]' ${project}`;
+		expect(judge(command)).toMatchObject({
+			projects: EVERY,
+			grave: [said(command)],
+		});
+	});
+
+	it("is a read with ranges an option curl has holds", () => {
+		expect(judge(`curl --silent -o '[1-100][1-100]' ${project}`)).toBeNull();
+	});
+});
+
+// curl asks for the path `--request-target` gives in the address's
+// place, so a POST reads only where that path is a read RPC's too.
+describe("a curl call told the path to ask for", () => {
+	const target = "/v3/projects/acme-prod";
+
+	it("is a change with a POST of a path that is no read RPC's", () => {
+		const command = `curl -d '{}' --request-target ${target}:undelete ${project}:getIamPolicy`;
+		expect(judge(command)?.writes).toEqual([said(command)]);
+	});
+
+	it("is a read with a POST of a read RPC's path", () => {
+		const command = `curl -d '{}' --request-target=${target}:getIamPolicy ${project}:getIamPolicy`;
 		expect(judge(command)).toBeNull();
 	});
 });
@@ -398,7 +532,8 @@ describe("a curl call with an option known to stand alone", () => {
 		`no-progress-meter progress-bar remote-name remote-name-all create-dirs
 		no-buffer raw path-as-is no-clobber remove-on-error fail-early disable
 		basic retry-all-errors retry-connrefused tlsv1.2 tlsv1.3 show-headers
-		form-escape location-trusted http1.0 http3 no-keepalive`.split(/\s+/),
+		form-escape location-trusted http1.0 http3 no-keepalive buffer
+		no-silent`.split(/\s+/),
 	)("is a read past --%s, which stands alone", (name) => {
 		expect(
 			judge(`curl --${name} -X POST -d '{}' ${project}:getIamPolicy`),
