@@ -111,7 +111,7 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 				? undefined
 				: sleepRefusal(stripped);
 			if (sleep) {
-				const verdict = { block: true, reason: sleep };
+				const verdict = { block: true as const, reason: sleep };
 				if (!couldHandOff(event.toolCallId, ctx.mode, pi.events)) {
 					const refused = refusalUnder(
 						GUARDS.sleep.name,
