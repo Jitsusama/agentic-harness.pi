@@ -150,7 +150,12 @@ would miss what another binds over it.
   stage takes no terminal's pi or the attended host's, nor a subagent
   or background conversation before its step joins, so the whole
   census can't judge it. One that is none of these fails it, named by
-  pid and command, since the stage should have taken it.
+  pid and command, since the stage should have taken it. It judges
+  this machine's sessions alone: a presence of a session on another
+  machine is left out and counted, whatever owner or fence it names.
+- **`fence-census-text.ts`**: the census as a person reads it, its
+  counts first and then a line for each session not proven and each
+  kind of presence left out.
 - **`fence-census-here.ts`**: the census run on this machine, over
   every realm's presences and what earlier censuses saw, loaded by
   `pi-fence` only when the census is asked for, so its run path needs

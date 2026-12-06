@@ -23,6 +23,7 @@ import {
 import { shortId } from "../../../lib/mesh/message.ts";
 import { createPresences, type Presence } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
+import { HAND_LEASES } from "../../../lib/mesh/worker-held-leases.ts";
 import { SUBAGENT_REGISTER_DEFAULT_EXTENSION } from "../../../lib/subagent/events.ts";
 import { endTurn } from "../../support/turn-end.ts";
 
@@ -42,6 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -178,6 +180,59 @@ describe("a peer's hand", () => {
 		await fire("tool_result", { toolCallId: "1", content: [] });
 		await settle();
 		expect(handLeases()).toBeUndefined();
+	});
+
+	// 3FF1KI, d17e3ab9, 5 December: a room's node reads back only the
+	// lease files it wrote, so one a hand laid there would read as none.
+	it("keeps its claim beside the leases folder on a room whose node keeps that", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		mkdirSync(join(paths.mesh, "leases"), { recursive: true });
+		const { bash, fire } = await startHand({
+			...fleet,
+			MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock",
+		});
+		const beside = () =>
+			createBoard(join(paths.mesh, HAND_LEASES)).of(handSession);
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(handLeases(), "nothing in the node's folder").toBeUndefined();
+		expect(beside()?.handOf).toBe("parent");
+		expect(beside()?.leases).toMatchObject([
+			{ kind: "heavy", subject: "build" },
+		]);
+
+		await fire("tool_result", { toolCallId: "1", content: [] });
+		await settle();
+		expect(beside(), "given back").toBeUndefined();
+	});
+
+	it("writes its claim in a leases folder its own account keeps, a worker socket named or not", async () => {
+		const { bash } = await startHand({
+			...fleet,
+			MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock",
+		});
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(handLeases()?.leases).toMatchObject([
+			{ kind: "heavy", subject: "build" },
+		]);
+	});
+
+	it("writes its claim in the leases folder where no worker socket is named", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		mkdirSync(join(paths.mesh, "leases"), { recursive: true });
+		const { bash } = await startHand();
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(handLeases()?.leases).toMatchObject([
+			{ kind: "heavy", subject: "build" },
+		]);
 	});
 
 	it("gives heavy work back when another handler refuses the call, which then never answers", async () => {
