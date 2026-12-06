@@ -155,6 +155,18 @@ describe("a bracket held farther than main held it", () => {
 		expect(judged(command, over).grave).toEqual([DELETE]);
 	});
 
+	// Bash 5.3.20 ran the delete, in the body all below the name is,
+	// and main said nothing: the sixteen files its guess runs took
+	// each place. Held farther, the bracket's quote holds the sixteen;
+	// the lines below the name run them too, and stayed before that
+	// reading where one judged with it took their steps.
+	it("is judged before the lines below a name, which run what main's guess ran", () => {
+		const held = `echo "$(echo \${ echo case x; } ) it's"`;
+		const body = `${held}; ${guess(many(16, "a"))}\n$(bash del.sh)`;
+
+		expect(judged(`cat <<\`a\`\n${body}\n`).grave).toEqual([DELETE]);
+	});
+
 	// Main said nothing of these, and bash 5.3.20 ran nothing: what
 	// is held past the brace is a guess, followed as it was, as bash
 	// and ended sooner too where only it meets what those are for.

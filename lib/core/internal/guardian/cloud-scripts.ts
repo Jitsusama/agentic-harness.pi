@@ -505,11 +505,14 @@ function judgedThrough(
 			leftOut ||= stay.length < steps.length;
 			return stay;
 		};
-		const asBash = late ? [...made.asBash, ...made.late] : made.asBash;
-		const here = keys([...made.asEver, ...asBash]);
+		const here = keys([...made.asEver, ...made.asBash]);
 		later ||= sure(made.late).some((one) => runs(one) && !here.has(key(one)));
 		kept(made.late);
-		return { asEver: kept(made.asEver), asBash: kept(asBash) };
+		// A late guess stays nowhere: what takes its steps is judged
+		// with the late, and it would stand before the rest of them.
+		const lates = late ? sure(made.late) : [];
+		const asBash = [...kept(made.asBash), ...lates];
+		return { asEver: kept(made.asEver), asBash };
 	};
 	const stepsFor = (text: string, sum?: ReadBudget): Steps => {
 		const apart = sureOf(stepsApart(text, sum));

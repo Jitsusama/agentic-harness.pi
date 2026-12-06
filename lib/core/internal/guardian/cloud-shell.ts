@@ -455,11 +455,11 @@ class Reader {
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
-		// As far as bash may hold it, and no less far than main's
-		// walk, which read no `$'...'` and passed each `${...}` whole:
-		// with `less` only as far as that, and `more` says it is farther.
+		// As far as bash may hold it: with `less` only as far as main's
+		// walk, which read no `$'...'` and passed each `${...}` whole,
+		// and `more` says that bash may hold it farther than that.
 		const walk = fresh("bracket") && commandsEnd(text, open, false, true);
-		const held = walk === false ? end : Math.max(may, walk);
+		const held = walk === false ? end : may;
 		if (held > Math.max(end, walk || 0)) this.reading.more = true;
 		const far = this.reading.less && walk !== false ? walk : held;
 		if (far > end) {

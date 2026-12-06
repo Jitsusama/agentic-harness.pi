@@ -93,6 +93,14 @@ describe("a bracket outside the braces, the word case in it", () => {
 
 		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
 	});
+
+	// Beside a guess the whole is read once more wherever a bracket
+	// may be held farther, and outside the braces none is.
+	it("is held no farther in a reading more, beside a guess", () => {
+		const script = "cat <<EOF\n$(echo a)\nEOF\n(echo case x in y) | cat\n";
+
+		expect(shellReadings(script)).toHaveLength(1);
+	});
 });
 
 // The council on #2904: inside such braces a bracket ended where bash
