@@ -11,7 +11,11 @@
  * what its quest works on, so it names none.
  */
 
-import { filePath, parseUnifiedDiff } from "../../lib/core/review/diff.ts";
+import {
+	type DiffFile,
+	filePath,
+	parseUnifiedDiff,
+} from "../../lib/core/review/diff.ts";
 import type { BoundTarget } from "../../lib/core/review/engine.ts";
 import { settledWithin } from "../../lib/internal/settled.ts";
 
@@ -22,11 +26,11 @@ import { settledWithin } from "../../lib/internal/settled.ts";
 export const CHANGED_PATHS_MS = 15_000;
 
 /**
- * The paths `bound`'s change touched, as its provider's diff says within
+ * The files `bound`'s change touched, as its provider's diff says within
  * {@link CHANGED_PATHS_MS}; none for a target that isn't a hosted
  * change, or a diff refused or late.
  */
-export async function changedPaths(bound: BoundTarget): Promise<string[]> {
+async function changedFiles(bound: BoundTarget): Promise<DiffFile[]> {
 	const { target, provider } = bound;
 	if (target.kind !== "change" || !provider.changes) return [];
 	try {
@@ -34,10 +38,33 @@ export async function changedPaths(bound: BoundTarget): Promise<string[]> {
 			provider.changes.diff(target.change),
 			CHANGED_PATHS_MS,
 		);
-		return text === undefined ? [] : parseUnifiedDiff(text).files.map(filePath);
+		return text === undefined ? [] : parseUnifiedDiff(text).files;
 	} catch {
-		// Refused, or too big for its backend: it landed all the same, and
-		// only what its quest is said to work on misses this one.
+		// Refused, or too big for its backend: a caller reads it as a
+		// change that shows no paths.
 		return [];
 	}
+}
+
+/**
+ * The paths `bound`'s change touched, a moved file by its new place;
+ * none where its diff couldn't be read, since it landed all the same
+ * and only what its quest is said to work on misses this one.
+ */
+export async function changedPaths(bound: BoundTarget): Promise<string[]> {
+	return (await changedFiles(bound)).map(filePath);
+}
+
+/**
+ * Every path `bound`'s change touched, a moved file's old place as
+ * well as its new one: what a rule about where a change stays reads,
+ * since a file moved out of a folder changed that folder too.
+ */
+export async function touchedPaths(bound: BoundTarget): Promise<string[]> {
+	const paths = new Set<string>();
+	for (const file of await changedFiles(bound)) {
+		if (file.oldPath) paths.add(file.oldPath);
+		if (file.newPath) paths.add(file.newPath);
+	}
+	return [...paths];
 }
