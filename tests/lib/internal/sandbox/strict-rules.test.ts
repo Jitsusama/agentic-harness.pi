@@ -28,7 +28,6 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { MACHINE_DISK } from "../../../../lib/internal/paths.ts";
 import {
 	fileReach,
 	NIX_DOOR,
@@ -38,23 +37,16 @@ import {
 	strictRules,
 	writesOnRoom,
 } from "../../../../lib/internal/sandbox/strict-rules.ts";
+import { offARoom, onARoom } from "../../../support/room-disk.ts";
 
-/**
- * These cases stand off a room unless one names a work folder of its
- * own. A case that leaves it unsaid asks the machine, and on a cloud
- * room the machine's disk holds the room's real work folder, so here
- * the machine's disk is read as holding nothing of a room's.
- */
-const reallyIsFolder = MACHINE_DISK.isFolder;
-const offARoom = () =>
-	vi
-		.spyOn(MACHINE_DISK, "isFolder")
-		.mockImplementation(
-			(path) => !path.startsWith("/world/") && reallyIsFolder(path),
-		);
-
-// Before any case is declared, since some build their rules as they are.
+// These cases stand off a room unless one names a work folder of its
+// own: `undefined` for it asks the machine (tests/support/room-disk.ts).
+// Set as the file loads, since some cases build their rules as they
+// are declared, and again before each, whatever a case restored.
 offARoom();
+beforeEach(() => {
+	offARoom();
+});
 afterAll(() => vi.restoreAllMocks());
 
 /** The session these cases run in, and the temporary folder it is given. */
@@ -446,6 +438,25 @@ describe("the strict profile on a machine that grants more", () => {
 
 	it("lets a granted folder be written and what is built there run", () => {
 		expect(flagsOf(GRANTED), "a granted folder").toEqual(["--rwx"]);
+	});
+
+	// The one case that takes the machine's own answer through the
+	// rules: without it the default could stop asking and every other
+	// case would still pass. A room's `/world` holds the work folder, so
+	// it is granted in parts where it is real and not at all where not.
+	it("never grants a room's disk whole where the machine's disk is a room's", () => {
+		onARoom();
+
+		const onRoom = strictRules({
+			...place,
+			grants: { read: [], write: ["/world"] },
+		});
+
+		expect(onRoom).not.toContainEqual(["--rwx", "/world"]);
+		expect(
+			onRoom,
+			"nor the folder every lane's trees stand in",
+		).not.toContainEqual(["--rwx", "/world/trees"]);
 	});
 
 	it("lets a granted device be written and never run", () => {

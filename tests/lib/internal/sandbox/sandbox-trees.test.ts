@@ -6,7 +6,7 @@
  */
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	sessionWorktrees,
 	worktreeAbove,
@@ -17,11 +17,15 @@ import {
 	git,
 	REAL_GIT_MS,
 } from "../../../support/git-fixture.ts";
+import { offARoom } from "../../../support/room-disk.ts";
 
 let repo: string;
 let tree: string;
 
 beforeEach(async () => {
+	// Off a room: a case here names no work folder, and on a room the
+	// machine's own would be made by the run, where every lane shares it.
+	offARoom();
 	repo = realpathSync(await freshRepo("trees"));
 	tree = join(repo, "..", `${repo.split("/").pop()}-lane`);
 	await git(repo, "worktree", "add", "-q", "-b", "lane", tree);
@@ -29,6 +33,7 @@ beforeEach(async () => {
 }, REAL_GIT_MS);
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	disposeRepo(tree);
 	disposeRepo(repo);
 });

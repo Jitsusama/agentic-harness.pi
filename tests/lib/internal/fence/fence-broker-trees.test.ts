@@ -24,28 +24,15 @@ import {
 } from "../../../../lib/internal/fence/fence.ts";
 import type { BrokerTrees } from "../../../../lib/internal/fence/fence-broker-trees.ts";
 import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
-import { MACHINE_DISK } from "../../../../lib/internal/paths.ts";
 import {
 	brokerTrees,
 	lanesOwn,
 } from "../../../../lib/internal/sandbox/sandbox-trees.ts";
 import { whenRefreshed } from "../../../../lib/internal/work-records.ts";
+import { offARoom, onARoom } from "../../../support/room-disk.ts";
 
-/**
- * These cases stand off a room unless one names a work folder of its
- * own. A case that leaves it unsaid asks the machine, and on a cloud
- * room the machine's disk holds the room's real work folder, so here
- * the machine's disk is read as holding nothing of a room's.
- */
-const reallyIsFolder = MACHINE_DISK.isFolder;
-const offARoom = () =>
-	vi
-		.spyOn(MACHINE_DISK, "isFolder")
-		.mockImplementation(
-			(path) => !path.startsWith("/world/") && reallyIsFolder(path),
-		);
-
-// Before each case, since one of them restores every mock as it ends.
+// These cases stand off a room unless one names a work folder of its
+// own: `undefined` for it asks the machine (tests/support/room-disk.ts).
 beforeEach(() => {
 	offARoom();
 });
@@ -382,6 +369,21 @@ describe("the trees a session holds, from the broker's records", () => {
 			brokerTrees("s1", root, records, work, () => false).held,
 			"a room whose trees stay home by design, as c60k's, keeps its own",
 		).toEqual([join(root, "a")]);
+	});
+
+	// The one case that takes the machine's own answer: without it the
+	// default could stop asking and every other case would still pass.
+	it("keeps the room's work folder where none is named and the machine's disk is a room's", () => {
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "broker-trees-")));
+		const records = join(scratch, "cut");
+		mkdirSync(records, { recursive: true });
+		onARoom();
+		// As root, for whom nothing is made: the folder is a real room's.
+		vi.spyOn(process, "getuid").mockReturnValue(0);
+
+		expect(brokerTrees("s1", join(scratch, "trees"), records).kept).toBe(
+			"/world/trees/.pi-work",
+		);
 	});
 
 	it("leaves the work folder unmade for root, whose folder no worker could cut in", () => {
