@@ -74,12 +74,15 @@ function left(...steers: Record<string, string>[]): void {
 
 /** The session started, idle, and what the mesh handed it since. */
 async function started() {
-	const { sent, said } = await startSession({}, { isIdle: () => true });
+	const { sent, said, fire, restart } = await startSession(
+		{},
+		{ isIdle: () => true },
+	);
 	const handed = () =>
 		sent
 			.filter(({ message }) => message.customType === NOTED)
 			.map(({ message, options }) => [String(message.content), options]);
-	return Object.assign(handed, { said });
+	return Object.assign(handed, { said, fire, restart });
 }
 
 /** The question handed over, with whether it asked a turn. */
@@ -107,7 +110,36 @@ describe("what a start catches up on, while steers wait in its inbox", () => {
 
 		const handed = await started();
 
+		// Longer than the first look is in coming, when the start waits on
+		// the read no more and the question would ask its turn.
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)), {
+			timeout: 4000,
+		});
+	});
+
+	it("asks its turn at a start after one a Pause waited for", async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
 		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Ended before its first look, and the Pause taken back since.
+		await handed.fire("session_shutdown");
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+		fromElsewhere({
+			to: [homeOf(sessionAddress(session))],
+			intent: "question",
+			text: "and now?",
+		});
+
+		await handed.restart();
+
+		await vi.waitFor(() =>
+			expect(handed()).toContainEqual([
+				expect.stringContaining("and now?"),
+				{ triggerTurn: true },
+			]),
+		);
 	});
 
 	it("starts no run where a cell's words came after the person's Pause", async () => {

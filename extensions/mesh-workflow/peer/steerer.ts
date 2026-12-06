@@ -178,11 +178,55 @@ export function createSteerer(m: MeshState) {
 		);
 	};
 
+	// The start these are of, counted, whether its first look has begun,
+	// what settles its read of the inboxes, and that read's promise. A
+	// start says for itself whether a pause waits, so what an earlier one
+	// said never stands, and neither does a read that ends too late.
+	let starts = 0;
+	let lookBegan = false;
+	let lookBegins: (() => void) | undefined;
+	let left: Promise<void> = Promise.resolve();
+
+	/**
+	 * Reads what waits in this peer's inboxes as it starts, taking none
+	 * of it, and counts the session paused from now where that leaves it
+	 * paused. A Pause pressed on a parked row wakes nothing and is taken
+	 * only at the first look, FIRST_STEER_MS on; a message that woke the
+	 * session meanwhile is caught up on at once, and without this the
+	 * run it asks started on a session its person paused. Settles once
+	 * that is known, or as the first look begins, which takes the inbox
+	 * itself: a read that ends after that says nothing, since nothing
+	 * would unsay it. An inbox that can't be listed, or a steer that
+	 * can't be read, holds nothing (waitingSteers).
+	 */
+	const readLeft = (root: string, mine: number): Promise<void> => {
+		const peer = m.peer;
+		if (!peer) return Promise.resolve();
+		return new Promise<void>((settle) => {
+			lookBegins = settle;
+			const read = Promise.all(
+				peer.addresses.map((address) => waitingSteers(inboxOf(root, address))),
+			).then((waiting) => {
+				// Started again, ended, or looked at meanwhile: said by no one.
+				if (mine !== starts || lookBegan || m.peer !== peer) return;
+				if (leavesPaused(inWrittenOrder(waiting.flat()))) {
+					m.pausing.ahead(true);
+				}
+			});
+			void read.then(settle, settle);
+		});
+	};
+
 	/** Steering for this session's addresses, when the mesh has inboxes. */
 	const steer = (root: string | undefined) => {
 		m.steering?.stop();
 		m.steering = undefined;
 		m.steerRoot = root;
+		starts += 1;
+		const mine = starts;
+		lookBegan = false;
+		left = Promise.resolve();
+		m.pausing.ahead(false);
 		if (root === undefined) return;
 		m.steering = createSteering({
 			root,
@@ -270,43 +314,27 @@ export function createSteerer(m: MeshState) {
 				);
 			},
 		});
-		setTimeout(
-			() =>
-				void m.steering
-					?.look()
-					.catch(takenAtNextLook)
+		left = readLeft(root, mine);
+		setTimeout(() => {
+			if (mine === starts) {
+				lookBegan = true;
+				lookBegins?.();
+			}
+			void Promise.resolve(m.steering?.look())
+				.catch(takenAtNextLook)
+				.finally(() => {
 					// Taken or not, what waits now says for itself when it is.
-					.finally(() => m.pausing.ahead(false)),
-			FIRST_STEER_MS,
-		).unref?.();
+					if (mine === starts) m.pausing.ahead(false);
+				});
+		}, FIRST_STEER_MS).unref?.();
 	};
 
 	/**
-	 * Reads what waits in this peer's inboxes as it starts, taking none
-	 * of it, and counts the session paused from now where that leaves it
-	 * paused. A Pause pressed on a parked row wakes nothing and is taken
-	 * only at the first look, FIRST_STEER_MS on; a message that woke the
-	 * session meanwhile is caught up on at once, and without this the
-	 * run it asks started on a session its person paused. Settles once
-	 * that is known, for the start to wait on before it hands anything
-	 * over, and never fails.
+	 * Settles once this start knows whether a pause was left for it, for
+	 * the start to wait on before it hands anything over; at the latest
+	 * as its first look begins, and at once where it has no inboxes.
 	 */
-	const pauseLeft = async (root: string | undefined): Promise<void> => {
-		const peer = m.peer;
-		if (root === undefined || !peer) return;
-		const waiting = await Promise.all(
-			peer.addresses.map((address) =>
-				waitingSteers(inboxOf(root, address)).catch((): Steer[] => {
-					// Unreadable now: nothing is held for it, and the first look
-					// takes what is there as ever.
-					return [];
-				}),
-			),
-		);
-		// Started again or ended meanwhile, that start reads for itself.
-		if (m.peer !== peer) return;
-		if (leavesPaused(inWrittenOrder(waiting.flat()))) m.pausing.ahead(true);
-	};
+	const pauseLeft = (): Promise<void> => left;
 
 	return { steered, answerFromAway, steer, pauseLeft };
 }

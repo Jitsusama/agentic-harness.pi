@@ -8,7 +8,7 @@ import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
 import {
 	createSteerer,
@@ -148,6 +148,7 @@ function sessionAt(
 
 let roots: string[] = [];
 afterEach(() => {
+	vi.useRealTimers();
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 	roots = [];
 });
@@ -202,9 +203,102 @@ describe("a steer the steerer takes", () => {
 			at: "2026-12-06T07:00:05.000Z",
 		});
 
-		await createSteerer(m).pauseLeft(root);
+		const steerer = createSteerer(m);
+		steerer.steer(root);
+		await steerer.pauseLeft();
+		m.steering?.stop();
 
-		expect(ahead).toEqual([]);
+		expect(ahead, "only the start's own word, that none waits").toEqual([
+			false,
+		]);
+	});
+
+	it("says a pause was left where it waits at another of its addresses", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const m = sessionAt(true, [], []);
+		const ahead: boolean[] = [];
+		Object.assign(m.pausing, {
+			ahead: (waits: boolean) => ahead.push(waits),
+		});
+		Object.assign(m.peer ?? {}, { addresses: [ADDRESS, "7M6JKG"] });
+		giveSteer(root, "7M6JKG", { text: "", act: "pause", from: "joel" });
+
+		const steerer = createSteerer(m);
+		steerer.steer(root);
+		await steerer.pauseLeft();
+		m.steering?.stop();
+
+		expect(ahead).toEqual([false, true]);
+	});
+
+	it("says no pause was left for a start that came after the one that read it", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		const empty = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root, empty);
+		const m = sessionAt(true, [], []);
+		const ahead: boolean[] = [];
+		Object.assign(m.pausing, {
+			ahead: (waits: boolean) => ahead.push(waits),
+		});
+		giveSteer(root, ADDRESS, { text: "", act: "pause", from: "joel" });
+
+		const steerer = createSteerer(m);
+		steerer.steer(root);
+		const first = steerer.pauseLeft();
+		// Started again, over inboxes that hold nothing, as the read began.
+		steerer.steer(empty);
+		await first;
+		await steerer.pauseLeft();
+		for (let turn = 0; turn < 20; turn += 1) {
+			await new Promise((next) => setImmediate(next));
+		}
+		m.steering?.stop();
+
+		expect(ahead, "each start said none waits, and no more").toEqual([
+			false,
+			false,
+		]);
+	});
+
+	it("says nothing of a pause read only after its first look began, which the start waits on no longer", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const m = sessionAt(true, [], []);
+		const ahead: boolean[] = [];
+		Object.assign(m.pausing, {
+			ahead: (waits: boolean) => ahead.push(waits),
+		});
+		// Long to read, so the look begins while it is read.
+		giveSteer(root, ADDRESS, {
+			text: "x".repeat(30_000_000),
+			act: "pause",
+			from: "joel",
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+
+		const steerer = createSteerer(m);
+		steerer.steer(root);
+		let settled = false;
+		void steerer.pauseLeft().then(() => {
+			settled = true;
+		});
+		vi.advanceTimersByTime(3000);
+		// No read of a file can have ended yet: only promises have run.
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(settled, "the start still waits on the read").toBe(true);
+		expect(ahead, "nothing said as the start goes on").toEqual([false]);
+		// The look takes the same steer, read after the start's own read.
+		await m.steering?.look();
+		for (let turn = 0; turn < 20; turn += 1) {
+			await new Promise((next) => setImmediate(next));
+		}
+		m.steering?.stop();
+
+		expect(ahead, "a pause said with nothing left to unsay it").not.toContain(
+			true,
+		);
 	});
 
 	it("says no pause was left once the session it read for has started again", async () => {
@@ -217,12 +311,14 @@ describe("a steer the steerer takes", () => {
 		});
 		giveSteer(root, ADDRESS, { text: "", act: "pause", from: "joel" });
 
-		const reading = createSteerer(m).pauseLeft(root);
-		// Started again while the inbox was read: that start reads for itself.
+		const steerer = createSteerer(m);
+		steerer.steer(root);
+		// Ended while the inbox was read, its peer another: nothing is said.
 		Object.assign(m, { peer: { addresses: [ADDRESS] } });
-		await reading;
+		await steerer.pauseLeft();
+		m.steering?.stop();
 
-		expect(ahead).toEqual([]);
+		expect(ahead).toEqual([false]);
 	});
 
 	it("says a pause was left where one waits for the session that asked", async () => {
@@ -235,9 +331,12 @@ describe("a steer the steerer takes", () => {
 		});
 		giveSteer(root, ADDRESS, { text: "", act: "pause", from: "joel" });
 
-		await createSteerer(m).pauseLeft(root);
+		const steerer = createSteerer(m);
+		steerer.steer(root);
+		await steerer.pauseLeft();
+		m.steering?.stop();
 
-		expect(ahead).toEqual([true]);
+		expect(ahead).toEqual([false, true]);
 	});
 
 	it("tells pausing who signed a talk, so a cell's words lift no pause of the person's", async () => {

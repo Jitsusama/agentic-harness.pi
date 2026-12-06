@@ -17,6 +17,14 @@ describe("what waits in an inbox", () => {
 		["nothing", []],
 		["the person's resume alone", [resume("joel")]],
 		["their resume after their pause", [pause("joel"), resume("joel")]],
+		[
+			"their resume, as the node writes it, after a pause as they sign it",
+			[pause("Joel"), resume("person")],
+		],
+		[
+			"a resume nobody signed after their pause",
+			[pause("joel"), { text: "", act: "resume" as const }],
+		],
 		["their stop after their pause", [pause("joel"), stop("joel")]],
 		["their talk after their pause", [pause("joel"), talk("joel")]],
 		[

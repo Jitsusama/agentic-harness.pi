@@ -476,7 +476,8 @@ export function onSessionStart(
 		// A Pause left in its inbox is taken seconds from now, so what
 		// waits there is read first: nothing caught up on meanwhile starts
 		// a run on a session its person paused.
-		const left = f.pauseLeft(m.paths.steer);
+		f.steer(m.paths.steer);
+		const left = f.pauseLeft();
 		void f
 			.catchUp(since)
 			// Routed whole before the start counts as caught up, as on the
@@ -509,7 +510,6 @@ export function onSessionStart(
 				f.readWhatWaited();
 				f.lookIfPassedOver();
 			});
-		f.steer(m.paths.steer);
 		f.identity();
 		void m.tidy();
 		if (started.hasUI) {
