@@ -295,6 +295,10 @@ While it rests, parking.ts also watches the steer inbox of each address
 its park marker names (`lib/mesh/parked.ts`), and wakes it the same
 way as soon as a talk, close, carry, move, fill or answer lands, rather
 than at the mesh's once-a-minute pass, which stays as the backstop.
+Another's words or resume it passes over, the person holding the
+conversation, it journals once each for as long as it watches (a host
+started again journals each still waiting once more), and words it
+says in the talk they came as.
 Where a park keeps carried bash calls (a shared host with a jobs
 cgroup, or spawners in scopes of their own), it stops the conversation
 carrying them as a restart does. A park that rolls onto new host code
