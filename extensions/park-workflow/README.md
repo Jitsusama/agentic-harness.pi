@@ -34,6 +34,14 @@ What must not be out:
   holding its conversation awake, as before;
 - no prompt open for its person, and nothing typed and unsent;
 - no peer waiting on a hold it sent;
+- no mesh message heard and still on its way to being handed over
+  (`a message it heard is not handed over yet`): the hearing waits
+  on the node and the classifier, a start reads what it missed,
+  and a line to act on waits up to a minute for the mesh to
+  settle, and a session parked meanwhile would leave the line
+  untaken with nothing to wake it. A Park steered in from outside
+  waits for the hand-over instead of being refused, and a check
+  ahead of a park is not refused for it;
 - no carry of its work to another machine under way, which a park
   or a restart in place would end before its done file is written
   (`its work is being carried to <machine>`; 23 November, a

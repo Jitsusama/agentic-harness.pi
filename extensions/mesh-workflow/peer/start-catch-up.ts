@@ -46,11 +46,13 @@ export function catchUpAtStart(
 	// day's folder took 325 ms of a wake on 15 November, for ids then
 	// passed by as read. What rests in the days before is never taken,
 	// since a watcher and the minute's look list only the top.
+	// Counted as heard and not yet handed over from the moment it is
+	// taken, so no park is made while a start reads what it missed.
 	void f
-		.catchUp(since)
-		// Routed whole before the start counts as caught up, as on the
-		// thread before, so what waited and the look passed over come after.
-		.then(async (missed) => {
+		.under(async () => {
+			const missed = await f.catchUp(since);
+			// Routed whole before the start counts as caught up, as on the
+			// thread before, so what waited and the look passed over come after.
 			await left;
 			return f.route(missed, true);
 		})

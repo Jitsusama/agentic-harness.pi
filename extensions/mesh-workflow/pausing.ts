@@ -163,7 +163,23 @@ export interface PausingHost {
 	 * before it settles, it will park.
 	 */
 	readonly parkable: () => string | undefined;
+	/**
+	 * Settles as work on what the session heard next ends, or answers
+	 * nothing where none is under way. A Park waits on it, asking again
+	 * until it answers nothing: the line is this session's to take and
+	 * is handed over within seconds, where a refusal would call the
+	 * person's Park off for good.
+	 */
+	readonly heard?: () => Promise<void> | undefined;
 }
+
+/**
+ * How long a Park waits for what the session heard to be handed over.
+ * One line takes about thirteen seconds at the most, the node asked
+ * four times and the classifier twice; past this, lines kept coming,
+ * and the park watch is asked and says why it won't.
+ */
+export const HEARD_WITHIN_MS = 30_000;
 
 /** Pausing for one session. */
 export interface Pausing {
@@ -291,7 +307,27 @@ export function createPausing(host: PausingHost): Pausing {
 		sayAnyway(() => host.tell(line));
 		sayAnyway(() => host.journal(line));
 	};
-	const park = (from: string | undefined) => {
+	const park = (from: string | undefined, since?: number) => {
+		const asked = since ?? host.now();
+		const heard =
+			host.now() - asked < HEARD_WITHIN_MS ? host.heard?.() : undefined;
+		if (heard !== undefined) {
+			const held = { from };
+			parking = held;
+			if (since === undefined) {
+				host.tell(
+					"Parking from outside this window once a message it heard is handed over.",
+				);
+			}
+			void heard.then(() => {
+				// Called off since, or the line gave it a turn, which it
+				// parks after as a Park asked mid-run does.
+				if (parking !== held || !host.idle()) return;
+				parking = undefined;
+				park(from, asked);
+			});
+			return;
+		}
 		const why = host.park();
 		if (why === undefined) {
 			sayAnyway(() => host.journal(`Parked ${steeredBy(from)}.`));

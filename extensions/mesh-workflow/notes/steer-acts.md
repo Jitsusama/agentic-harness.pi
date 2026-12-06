@@ -24,7 +24,10 @@ In place of words ([Steer](steer.md)), a steer may carry an
   room's node nor a host that parks one conversation alone keeps
   it, since parking that one would only end it. On a room the
   node is asked first, so a refusal of its comes after the Park
-  was answered, in the window. Mid-run, it is asked as
+  was answered, in the window. Where a message the session
+  heard is not yet handed over, the Park waits for it, up to
+  half a minute, and parks then, or after the turn the message
+  gave it. Mid-run, it is asked as
   the Park arrives and again as the turn ends, so one that would
   be refused leaves the run going. A talk, `resume`, `stop`,
   `pause`, `close` or `carry` before it lands calls it off. A

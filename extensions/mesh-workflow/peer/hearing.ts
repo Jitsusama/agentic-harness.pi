@@ -312,7 +312,7 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * it is a catch-up: nothing takes a turn, and a long one is held to what
 	 * a peer starting can take in.
 	 */
-	const route = async (arrived: readonly Message[], starting = false) => {
+	const routeNow = async (arrived: readonly Message[], starting = false) => {
 		if (arrived.length === 0 || !m.ctx || !m.peer) return;
 		// The peer this was routed for: a session that ends while it is
 		// judged leaves the rest undone (see session_shutdown).
@@ -567,6 +567,14 @@ export function createHearing(m: MeshState, f: Handing) {
 			now.some(({ heed }) => heed.attention === "turn"),
 		);
 	};
+
+	/**
+	 * {@link routeNow}, counted as heard and not yet handed over while it
+	 * runs (handing.ts): it waits on the node and the classifier, and a
+	 * park made meanwhile would leave what was heard untaken.
+	 */
+	const route = (arrived: readonly Message[], starting = false) =>
+		f.under(() => routeNow(arrived, starting));
 
 	/**
 	 * The earlier message this one validly replaces, if any: only one whose
