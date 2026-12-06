@@ -74,8 +74,10 @@ export function holderOf(
 				one.addresses.some((own) => own.toUpperCase() === wanted),
 		)
 		.sort((one, other) => (one.at < other.at ? 1 : -1));
-	if (newest?.state !== "paused") return undefined;
-	return newest.pausedBy ?? NO_CELL_SAID;
+	const paused =
+		newest?.state === "paused" ||
+		(newest?.state === "parked" && newest.paused === true);
+	return paused ? (newest.pausedBy ?? NO_CELL_SAID) : undefined;
 }
 
 /** What /cell acts through. */

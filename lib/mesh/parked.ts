@@ -20,7 +20,10 @@
  * it: mycelium waits for a carried session's done file before it
  * carries the rest. So a peer that looks about it wakes a parked peer
  * whose inbox holds either, through the same holder. A pause or stop
- * does nothing to a peer that isn't running, so it waits. Whoever holds
+ * does nothing to a peer that isn't running, so it waits. A resume
+ * wakes it, words or none: a paused session that parked is paused
+ * still (its presence says `paused: true` beside `parked`), and only
+ * a running one lifts that. Whoever holds
  * the parked peer also watches its inboxes (watchWakingSteers) and wakes
  * it as such a steer lands, the look being the backstop: Super+S, the
  * launcher's Talk, the void and a steer the node brings from another
@@ -49,7 +52,8 @@ export function saysParked(presence: Pick<Presence, "state">): boolean {
  * having ended without parking itself, as a child that crashed or was
  * stopped does: what an idle park says (peer.ts's `park`), its wake file
  * and all, so a sender wakes it as it would one parked idle (#2483).
- * Nothing where it says so already.
+ * One that was paused says so beside it, as its own park would, since a
+ * rest lifts nobody's pause. Nothing where it says so already.
  */
 export function parkedPresence(
 	presence: Presence,
@@ -70,10 +74,14 @@ export function parkedPresence(
 		stepDetail: _stepDetail,
 		// Said only from a wake to its pi's first publish; a park ends it.
 		boot: _boot,
+		paused: asParked,
 		...kept
 	} = presence;
 	return {
 		...kept,
+		...(asParked === true || presence.state === "paused"
+			? { paused: true as const }
+			: {}),
 		// A run its pi never ended ends here, so this is the stamp its
 		// own end would have written (Presence.changed).
 		...(presence.busy ? { changed: at.toISOString() } : {}),
@@ -90,8 +98,11 @@ export function parkedPresence(
  * the one it names is gone and the next isn't known yet, which a census
  * takes as there (liveness.ts). It names `boot`, the boot its holder
  * wakes it in, so a link stands it only in that boot, whatever boot its
- * last owner ran in. Its pi's first publish names its own. Nothing for a
- * presence not parked, which its running pi keeps.
+ * last owner ran in. Its pi's first publish names its own. One that
+ * parked paused says `paused` again, which its pi's start reads the
+ * pause from: until 6 December it read as listening, and the start
+ * that followed ran what woke it. Nothing for a presence not parked,
+ * which its running pi keeps.
  */
 export function wokenPresence(
 	presence: Presence,
@@ -99,12 +110,13 @@ export function wokenPresence(
 	boot?: string,
 ): Presence | undefined {
 	if (!saysParked(presence)) return undefined;
-	const { wake: _wake, owner: _owner, boot: _boot, ...kept } = presence;
+	const { wake: _wake, owner: _owner, boot: _boot, paused, ...kept } = presence;
+	const idle = presence.wants === undefined ? "listening" : "waiting";
 	return {
 		...kept,
 		...(boot === undefined ? {} : { boot }),
 		busy: false,
-		state: presence.wants === undefined ? "listening" : "waiting",
+		state: paused === true ? "paused" : idle,
 		at: at.toISOString(),
 	};
 }
@@ -209,8 +221,9 @@ function wakesOnceReached(
 }
 
 /**
- * Whether a steer waits on its parked peer running: a talk, or a resume
- * with words, which a running peer answers; a close, a carry or a move,
+ * Whether a steer waits on its parked peer running: a talk, or a
+ * resume, which a running peer answers and which alone lifts a pause
+ * that parked with it; a close, a carry or a move,
  * which only a running session can make, and so a carry an orchestrator
  * ordered or this machine's node chose; a fill, since the person is
  * coming to its window to send it; or the person's answer to a look or a
@@ -236,7 +249,7 @@ export function steerWakes(steer: Steer): boolean {
  * still wakes its peer, which finds nothing to take and parks again.
  */
 export const WAKING_STEERS: WakingSteers = {
-	acts: ["close", "carry", ORDERED_CARRY, "move", "fill", "answer"],
+	acts: ["close", "carry", ORDERED_CARRY, "move", "fill", "answer", "resume"],
 	talk: true,
 	resumeWithWords: true,
 };

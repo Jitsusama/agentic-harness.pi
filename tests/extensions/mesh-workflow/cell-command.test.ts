@@ -252,6 +252,17 @@ describe("/cell", () => {
 		expect(holderOf([one({ state: "busy" })], "A1B2C3")).toBeUndefined();
 		expect(
 			holderOf(
+				[one({ state: "parked", paused: true, pausedBy: "WCJQSG" })],
+				"A1B2C3",
+			),
+			"held, then parked",
+		).toBe("WCJQSG");
+		expect(holderOf([one({ state: "parked", paused: true })], "A1B2C3")).toBe(
+			NO_CELL_SAID,
+		);
+		expect(holderOf([one({ state: "parked" })], "A1B2C3")).toBeUndefined();
+		expect(
+			holderOf(
 				[one({ state: "paused", ended: "2026-12-06T06:00:00.000Z" })],
 				"A1B2C3",
 			),
