@@ -102,24 +102,27 @@ describe("a heredoc bash may name otherwise", () => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
-	/** What reading `script` takes from a budget. */
-	const cost = (script: string) => {
-		const budget = { left: 1e9 };
-		shellReadings(script, budget);
-		return 1e9 - budget.left;
+	/**
+	 * Whether what stands below is read where `left` may be spent.
+	 * It is a guess, paid from a sum of its own as large as the
+	 * budget came, and past that sum none of it is read.
+	 */
+	const readWithin = (script: string, left: number) => {
+		const [first] = shellReadings(script, { left });
+		return (first?.all.length ?? 0) > (first?.own.length ?? 0);
 	};
 
 	it("reads a line once that a reading came to between two commands", () => {
 		const lines = "echo one two\n".repeat(400);
 		const script = `cat <<$(x)\nit's prose\n${lines}`;
 
-		expect(cost(script)).toBeLessThan(4 * script.length);
+		expect(readWithin(script, 4 * script.length)).toBe(true);
 	});
 
 	it("reads no more than a quarter of a million characters line by line", () => {
 		const script = `cat <<$'a b'\n${"x \\\n".repeat(4_000)}`;
 
-		expect(cost(script)).toBeLessThan(300_000);
+		expect(readWithin(script, 300_000)).toBe(true);
 	});
 
 	// Bash ran the delete once, as it wrote the body. Read as a
