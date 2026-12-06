@@ -80,6 +80,7 @@
 
 import { automatedHeader } from "../../lib/internal/automated.ts";
 import type { Steer, SteerAct } from "../../lib/mesh/steer.ts";
+import { type HeldBy, heldAfter } from "../../lib/mesh/steer-held.ts";
 import { isFromPerson } from "../../lib/mesh/steer-who.ts";
 import {
 	type CarriedClose,
@@ -211,30 +212,15 @@ function cellOf(from: string | undefined): string | undefined {
 /**
  * Whether steers waiting in a session's inbox, in the order written,
  * leave it paused once it takes them, by the rules `act` and `talked`
- * keep: the person's pause stands until their resume, stop or talk; a
- * cell's hold adds nothing to theirs, and stands until a resume or
- * anyone's words. It reads no times, so a steer pausing would drop as
- * stale counts here; a start that held a turn for one hands its
+ * keep ({@link heldAfter}). It reads no times, so a steer pausing would
+ * drop as stale counts here; a start that held a turn for one hands its
  * messages over all the same, to be read at the turn after.
  */
 export function leavesPaused(
-	waiting: readonly Pick<Steer, "act" | "text" | "from" | "ordered">[],
+	waiting: readonly Pick<Steer, "act" | "from" | "ordered">[],
 ): boolean {
-	let held: "person" | "cell" | undefined;
-	for (const one of waiting) {
-		if (one.ordered) continue;
-		const person = cellOf(one.from) === undefined;
-		if (one.act === "pause") {
-			if (person) held = "person";
-			else held ??= "cell";
-			continue;
-		}
-		const lifts =
-			one.act === undefined ||
-			one.act === "resume" ||
-			(one.act === "stop" && person);
-		if (lifts && (person || held === "cell")) held = undefined;
-	}
+	let held: HeldBy;
+	for (const one of waiting) held = heldAfter(one, held);
 	return held !== undefined;
 }
 

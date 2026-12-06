@@ -26,8 +26,10 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** `a` parked where `held` says whether its person paused it. */
-async function parkedHeld(held: () => Promise<boolean>) {
+/** `a` parked where `paused` says who paused the conversation asked of. */
+async function parkedHeld(
+	paused: (sessionId: string) => Promise<"person" | undefined>,
+) {
 	const asking = vi.fn((_sessionId: string) => Promise.resolve());
 	// A folder of its own, so one parking never hears another's steers.
 	const home = await mkdtemp(join(dir, "p-"));
@@ -40,7 +42,7 @@ async function parkedHeld(held: () => Promise<boolean>) {
 		steers: {
 			root,
 			addressesOf: (sessionId) => (sessionId === "a" ? [ADDRESS] : []),
-			heldOf: held,
+			pausedBy: paused,
 		},
 	});
 	await parked.park("a");
@@ -49,7 +51,10 @@ async function parkedHeld(held: () => Promise<boolean>) {
 
 describe("a parked conversation its person paused", () => {
 	it("is woken by none of another's words or resume, and then by the person's own talk", async () => {
-		const { parked, asking, root } = await parkedHeld(async () => true);
+		// Asked of the conversation that parked, and of no other.
+		const { parked, asking, root } = await parkedHeld(async (sessionId) =>
+			sessionId === "a" ? "person" : undefined,
+		);
 
 		giveSteer(root, ADDRESS, { text: "look at X", from: "WCJQSG" });
 		giveSteer(root, ADDRESS, { text: "", act: "resume", from: "WCJQSG" });
@@ -67,7 +72,7 @@ describe("a parked conversation its person paused", () => {
 
 	it("is woken by another's words where nobody holds it, or where what holds it can't be read", async () => {
 		for (const held of [
-			async () => false,
+			async () => undefined,
 			() => Promise.reject(new Error("no presence to read")),
 		]) {
 			const { parked, asking, root } = await parkedHeld(held);

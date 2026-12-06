@@ -23,10 +23,14 @@
  * does nothing to a peer that isn't running, so it waits. A resume
  * wakes it, words or none: a paused session that parked is paused
  * still (its presence says `paused: true` beside `parked`), and only
- * a running one lifts that. Where its person paused it, though, only
- * their own steers wake it: another's words start no run there and
- * another's resume lifts nothing, so either waits in its inbox for its
- * next start ({@link heldByPerson}). Whoever holds
+ * a running one lifts that. While its person holds it, though,
+ * another's words start no run there and another's resume lifts
+ * nothing, so neither wakes it: they wait in its inbox for its next
+ * start. Who holds it is read from its presence and from what waits in
+ * the inbox ahead of the steer, in the order written, as its start
+ * would take them ({@link wakingSteers}): behind the person's own Stop
+ * another's words wake it, and behind a Pause of theirs left since it
+ * parked they don't. Whoever holds
  * the parked peer also watches its inboxes (watchWakingSteers) and wakes
  * it as such a steer lands, the look being the backstop: Super+S, the
  * launcher's Talk, the void and a steer the node brings from another
@@ -43,7 +47,8 @@ import type { HolderSteers, WakingSteers } from "../internal/session/park.ts";
 import { attend } from "./attention.ts";
 import { asksEach, type Message, reaches } from "./message.ts";
 import type { Presence } from "./presence.ts";
-import { inboxOf, type Steer, waitingSteers } from "./steer.ts";
+import { inboxOf, inWrittenOrder, type Steer, waitingSteers } from "./steer.ts";
+import { type HeldBy, heldAfter } from "./steer-held.ts";
 import { isFromPerson, ORDERED_CARRY } from "./steer-who.ts";
 import { answers, answersQuestion, type Reader } from "./thread.ts";
 
@@ -241,11 +246,13 @@ function wakesOnceReached(
  * question, which only a running pi takes (an answer the mesh keeps
  * always says what it answers and what it gives).
  *
- * Where its person paused it (`held`), another's words or resume wake
+ * While its person holds it (`held`), another's words or resume wake
  * nothing: the words would be handed over with no turn and the resume
  * lifts no pause of theirs, so a wake would start a process to do
- * nothing. They wait in its inbox, taken in the order written once the
- * person's own steer starts it.
+ * nothing. They wait in its inbox, taken in the order written at its
+ * next start. A carry an orchestrator ordered or this machine's node
+ * chose wakes it all the same, as does the machine's answer to a
+ * secret ask.
  */
 export function steerWakes(steer: Steer, held = false): boolean {
 	// One turned down as it was taken wakes it too: a record read that
@@ -263,13 +270,38 @@ export function steerWakes(steer: Steer, held = false): boolean {
 }
 
 /**
- * Whether its person paused this peer as it parked: a pause only their
- * own resume or words lift, as its presence says by naming no cell.
+ * Who held this peer as it parked, as its presence says: its person
+ * where it names no cell, whose pause only their own resume, stop or
+ * words lift.
  */
-export function heldByPerson(
+export function heldAsParked(
 	one: Pick<Presence, "paused" | "pausedBy">,
-): boolean {
-	return one.paused === true && one.pausedBy === undefined;
+): HeldBy {
+	if (one.paused !== true) return undefined;
+	return one.pausedBy === undefined ? "person" : "cell";
+}
+
+/**
+ * The steers of `waiting`, given in the order written, that wake a
+ * parked peer held by `held` as it parked. Each is judged by who would
+ * hold the peer as its start reached it, having taken those before:
+ * the person's Stop ahead of another's words lifts their pause, so the
+ * words wake it, and their Pause left since it parked holds it against
+ * words written after.
+ */
+export function wakingSteers(waiting: readonly Steer[], held: HeldBy): Steer[] {
+	const waking: Steer[] = [];
+	let by = held;
+	for (const steer of waiting) {
+		if (steerWakes(steer, by === "person")) waking.push(steer);
+		by = heldAfter(steer, by);
+	}
+	return waking;
+}
+
+/** Whether who holds the peer changes which of `waiting` wake it. */
+function asksWhoHolds(waiting: readonly Steer[]): boolean {
+	return waiting.some((steer) => !steer.ordered && !isFromPerson(steer.from));
 }
 
 /**
@@ -316,8 +348,10 @@ export async function wakeSteered(
 		const inboxes = await Promise.all(
 			one.addresses.map((address) => waitingSteers(inboxOf(root, address))),
 		);
-		const held = heldByPerson(one);
-		const waking = inboxes.flat().find((steer) => steerWakes(steer, held));
+		const [waking] = wakingSteers(
+			inWrittenOrder(inboxes.flat()),
+			heldAsParked(one),
+		);
 		if (waking === undefined) continue;
 		try {
 			askWake(one.session, `steer-${waking.file}`);
@@ -427,17 +461,19 @@ export interface SteerWatch {
  * through a watch on the steer root that heeds only these addresses'
  * folders.
  *
- * `held` says, asked as each steer lands, whether the peer's person
- * paused it, which leaves another's words and resume waiting
- * ({@link steerWakes}). Where it can't say, the steer wakes: a start
- * for nothing costs less than words nobody reads.
+ * `held` says who held the peer as it parked, asked as a steer lands
+ * that it changes the answer for: another's words or resume, which
+ * wait while its person holds it ({@link wakingSteers}). The person's
+ * own steers never wait on it. Where it can't say, that is reported
+ * and the steer wakes: a start for nothing costs less than words
+ * nobody reads.
  */
 export function watchWakingSteers(options: {
 	readonly root: string;
 	readonly addresses: readonly string[];
 	readonly waking: (file: string) => void;
 	readonly report: (error: unknown) => void;
-	readonly held?: () => Promise<boolean>;
+	readonly held?: () => Promise<HeldBy>;
 }): SteerWatch {
 	const { root, report } = options;
 	const addresses = new Set(options.addresses.map((one) => one.toUpperCase()));
@@ -450,17 +486,28 @@ export function watchWakingSteers(options: {
 	// is back, so two looks that overlap still wake for a steer once.
 	async function look(address: string): Promise<void> {
 		if (closed) return;
-		const waiting = await waitingSteers(inboxOf(root, address));
-		if (closed || waiting.length === 0) return;
-		const held = (await options.held?.().catch(() => false)) ?? false;
+		const waiting = inWrittenOrder(await waitingSteers(inboxOf(root, address)));
 		if (closed) return;
-		const fresh = waiting.filter(
-			(steer) => steerWakes(steer, held) && !asked.has(steer.file),
+		const held = asksWhoHolds(waiting) ? await heldNow() : undefined;
+		if (closed) return;
+		const fresh = wakingSteers(waiting, held).filter(
+			(steer) => !asked.has(steer.file),
 		);
 		const first = fresh[0];
 		if (first === undefined) return;
 		for (const steer of fresh) asked.add(steer.file);
 		options.waking(first.file);
+	}
+
+	// Asked inside the promise, so one that throws as it is called is
+	// reported as one that rejects is.
+	async function heldNow(): Promise<HeldBy> {
+		try {
+			return await options.held?.();
+		} catch (error) {
+			report(error);
+			return undefined;
+		}
 	}
 
 	function heed(address: string): void {

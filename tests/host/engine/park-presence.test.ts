@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	parkPresence,
-	personHolds,
+	pausedAsParked,
 } from "../../../host/engine/park-presence.ts";
 import { type Presence, presenceFileName } from "../../../lib/mesh/presence.ts";
 
@@ -46,24 +46,30 @@ const busy: Presence = {
 const file = () => join(dir, presenceFileName(A));
 const says = (): Presence => JSON.parse(readFileSync(file(), "utf8"));
 
-describe("whether a parked conversation's person paused it", () => {
+describe("who paused a parked conversation", () => {
 	const parked: Presence = { ...busy, busy: false, state: "parked" };
 
-	it("is so where its presence says paused and names no cell", async () => {
+	it("is its person where its presence says paused and names no cell", async () => {
 		writeFileSync(file(), JSON.stringify({ ...parked, paused: true }));
 
-		expect(await personHolds(A, dir), "paused, by no cell").toBe(true);
+		expect(await pausedAsParked(A, dir)).toBe("person");
 	});
 
-	it("is not so where a cell paused it, where nobody did, or where it has no presence", async () => {
-		expect(await personHolds(A, dir), "no presence").toBe(false);
+	it("is a cell where its presence names one, and nobody where it parked unpaused or has no presence", async () => {
+		expect(await pausedAsParked(A, dir), "no presence").toBeUndefined();
 		writeFileSync(file(), JSON.stringify(parked));
-		expect(await personHolds(A, dir), "parked unpaused").toBe(false);
+		expect(await pausedAsParked(A, dir), "parked unpaused").toBeUndefined();
 		writeFileSync(
 			file(),
 			JSON.stringify({ ...parked, paused: true, pausedBy: "WCJQSG" }),
 		);
-		expect(await personHolds(A, dir), "a cell's hold").toBe(false);
+		expect(await pausedAsParked(A, dir)).toBe("cell");
+	});
+
+	it("is nobody while its presence says paused and not parked, as a wake under way leaves it", async () => {
+		writeFileSync(file(), JSON.stringify({ ...busy, state: "paused" }));
+
+		expect(await pausedAsParked(A, dir)).toBeUndefined();
 	});
 });
 
