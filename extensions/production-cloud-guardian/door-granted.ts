@@ -16,8 +16,11 @@
  * themselves, once, in the program's own flag: a project named only
  * in a label or a path leaves the run to the tools' settings, which
  * can move between the judging and the run. The door finds the call
- * reaching that project and no other. And the yes ends within seven
- * days of being said. It lets by nothing else a door stops: a call
+ * reaching that project and no other, and no second change within
+ * them: a yes is for one. And the yes ends within seven days of being
+ * said, and is said no more than seven days ahead. Of several laid
+ * for the same words, the last said by now answers. It lets by
+ * nothing else a door stops: a call
  * that touches the sign-in, one that acts on more than its words and
  * one that names its project twice stay stopped. A list that doesn't
  * read whole grants nothing.
@@ -94,6 +97,9 @@ const TIME_EXAMPLE = "2026-01-31T17:00:00Z";
 /** How long after a yes is said it may end, at most. */
 const LONGEST_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** How much of a name the file gave is said back, at most. */
+const SHOWN = 40;
+
 /** The fields a grant has. */
 const FIELDS = new Set(["program", "words", "project", "said", "until", "why"]);
 
@@ -122,7 +128,7 @@ function grantOf(entry: unknown): Grant | string {
 	// can't hold the call to, a zone say.
 	const unknown = Object.keys(fields).find((field) => !FIELDS.has(field));
 	if (unknown !== undefined) {
-		return `has a field, \`${unknown.slice(0, 40)}\`, that is none of a grant's (${[...FIELDS].join(", ")})`;
+		return `has a field, \`${unknown.slice(0, SHOWN)}\`, that is none of a grant's (${[...FIELDS].join(", ")})`;
 	}
 	const { program, words, project, said, until, why } = fields;
 	if (typeof program !== "string" || !PROGRAM.test(program)) {
@@ -137,11 +143,11 @@ function grantOf(entry: unknown): Grant | string {
 	if (typeof project !== "string" || project === "") return "names no project";
 	const given = momentOf(said);
 	if (given === undefined) {
-		return `has no time the yes was said at: a moment the calendar has, as ${TIME_EXAMPLE}`;
+		return `has no time the yes was said at: one written as ${TIME_EXAMPLE}, on a day the calendar has`;
 	}
 	const ends = momentOf(until);
 	if (ends === undefined) {
-		return `has no time it ends at: a moment the calendar has, as ${TIME_EXAMPLE}`;
+		return `has no time it ends at: one written as ${TIME_EXAMPLE}, on a day the calendar has`;
 	}
 	const lasts = ends.getTime() - given.getTime();
 	if (lasts <= 0) return "ends no later than its yes was said";
@@ -166,10 +172,14 @@ function grantOf(entry: unknown): Grant | string {
 export function listedGrants(path: string): ListedGrants {
 	const file = jsonFile(path);
 	if ("unread" in file) return file;
-	const entries = isRecord(file.parsed) ? file.parsed.granted : undefined;
+	const held = isRecord(file.parsed) ? file.parsed : {};
+	const entries = held.granted;
 	if (!Array.isArray(entries)) return { unread: "its `granted` is no list" };
-	if (Object.keys(file.parsed as object).length !== 1) {
-		return { unread: "it holds more than its `granted` list" };
+	const more = Object.keys(held).find((key) => key !== "granted");
+	if (more !== undefined) {
+		return {
+			unread: `it holds \`${more.slice(0, SHOWN)}\` beside its \`granted\` list`,
+		};
 	}
 	const grants: Grant[] = [];
 	for (const [at, entry] of entries.entries()) {
@@ -215,7 +225,7 @@ export function laidFor(
 	);
 	if (ahead >= 0) {
 		return {
-			note: `The granted list at ${path} can't be judged by (its grant ${ahead + 1} is said more than seven days ahead).`,
+			note: `The granted list at ${path} can't be judged by (its grant ${ahead + 1} is said at ${listed.grants[ahead]?.said.toISOString()}, more than seven days ahead of ${now.toISOString()}, the door's clock).`,
 		};
 	}
 	const words = argv.slice(1);
@@ -226,19 +236,26 @@ export function laidFor(
 			one.words.every((word, at) => word === words[at]),
 	);
 	// The last one said by now answers, so a yes laid ahead to follow
-	// another doesn't stop the one it follows.
-	const grant =
-		laid.filter((one) => one.said.getTime() <= now.getTime()).at(-1) ??
-		laid.at(-1);
-	if (grant === undefined) return undefined;
+	// another doesn't stop the one it follows. Of those to come the
+	// first is the one the call waits for.
+	const grant = laid
+		.filter((one) => one.said.getTime() <= now.getTime())
+		.at(-1);
+	const [next] = laid
+		.filter((one) => one.said.getTime() > now.getTime())
+		.sort((one, other) => one.said.getTime() - other.said.getTime());
+	const coming =
+		next === undefined
+			? undefined
+			: `is said at ${next.said.toISOString()}, which is yet to come`;
+	if (grant === undefined) {
+		return coming === undefined
+			? undefined
+			: { note: `The yes laid for these words ${coming}.` };
+	}
 	if (now.getTime() >= grant.until.getTime()) {
 		return {
-			note: `The yes laid for these words ended at ${grant.until.toISOString()}.`,
-		};
-	}
-	if (now.getTime() < grant.said.getTime()) {
-		return {
-			note: `The yes laid for these words is said at ${grant.said.toISOString()}, which is yet to come.`,
+			note: `The yes laid for these words ended at ${grant.until.toISOString()}${coming === undefined ? "" : `, and the next ${coming}`}.`,
 		};
 	}
 	if (readings !== 1) {
@@ -281,7 +298,7 @@ export function yesTo(
 	found: {
 		readonly projects: readonly string[];
 		readonly pointed: readonly string[];
-		/** How many calls within the words are no read. */
+		/** The most calls that are no read in any one reading of the words. */
 		readonly changes: () => number;
 	},
 ): Yes {
@@ -301,7 +318,7 @@ export function yesTo(
 	if (held !== undefined && !names(program, held, project)) {
 		return {
 			notes: [
-				`A yes is laid for these words in ${project}, but they say ${flag}=${held}, which isn't ${flag}=${namingOf(program, project)}: the grant's project and the call's are one.`,
+				`A yes is laid for these words in ${project}, but they say ${flag}=${held}, which isn't ${flag}=${namingOf(program, project)}: a yes is taken where the call says the grant's project as the grant writes it.`,
 			],
 		};
 	}
@@ -315,7 +332,7 @@ export function yesTo(
 	if (found.changes() !== 1) {
 		return {
 			notes: [
-				"A yes is laid for these words, but they hold a call within a call that is no read, and a yes is taken for one change: lay one for the call within, and run it for itself.",
+				"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too.",
 			],
 		};
 	}

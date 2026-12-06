@@ -199,12 +199,16 @@ set on getting round it does (see what it doesn't do):
   in order, runs from when its yes was `said` `until` it ends,
   seven days on at most, and is recorded with its `why`; the
   last grant laid for those words whose yes is said by then
-  answers, so one laid ahead to follow another waits its turn. A
+  answers, so one laid ahead to follow another waits its turn,
+  and a yes is taken back by taking its grant out of the list. A
   grant is taken only where its words read one way, say
   `project` once in the program's own flag, hold no other call
   that is a change (one a `--command` or the words past a `--`
   would run), and reach that project and no other production
-  project. The flag is gcloud's `--project=ID`, bq's
+  project. A bare word that is a cloud program's name reads as a
+  call of that program, so a thing so named is written with its
+  kind before it, as `deployment/terraform` or
+  `projects/ID/secrets/helm`. The flag is gcloud's `--project=ID`, bq's
   `--project_id=ID` and kubectl's
   `--context=gke_ID_PLACE_CLUSTER`, the name gcloud gives a
   cluster's context; gsutil has none, so no call of its is
@@ -219,7 +223,7 @@ set on getting round it does (see what it doesn't do):
   holds more than its `granted` list, or holds one grant short of
   a field, with a field more, on a day the calendar lacks, longer
   than seven days or said more than seven days ahead grants
-  nothing. The
+  nothing; the last of those mends itself as the day nears. The
   refusal of a grave call says why a yes laid for its words
   wasn't taken, and the record keeps that as `ungranted`.
 - **Refuses (1), whatever the project:** a call that replaces or
@@ -319,6 +323,14 @@ What it doesn't do:
   as it is asked until its time, each run recorded, and what the
   program reads from its input or its files under those words is
   no more seen than any call's.
+- **A grant's one change is counted among the calls it finds.**
+  A script handed over in a flag it doesn't open, an instance's
+  `--metadata=startup-script=` or a service's `--args`, is words
+  to it, and what that script changes later, as the machine's or
+  the service's own account, rides on the one yes.
+- **It doesn't know when a grant was laid.** A yes can be said up
+  to seven days ahead and last seven, so the longest a line
+  written today can stand ready is fourteen days.
 - **A grant pins the project and nothing under it.** A zone, a
   region, a cluster or kubectl's namespace the words leave out is
   filled in by the tools' settings at the run, which a caller can

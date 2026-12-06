@@ -70,6 +70,7 @@ import {
 import {
 	type CloudAmbient,
 	cloudCallReads,
+	mostCloudChanges,
 	type ProductionFindings,
 	type ProductionProject,
 	READ_EXAMPLE,
@@ -97,9 +98,10 @@ export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run w
                  "until", "why"}]}: a delete, or a change to access or
                  keys, whose words are a grant's, word for word, and say
                  the grant's project in --project=, --project_id= or
-                 --context=, runs from when the yes was said until it
+                 --context=, and hold no second change, runs from when
+                 the yes was said, seven days ahead at most, until it
                  ends, seven days on at most, and is recorded with its
-                 reason; a zone, region or cluster the words leave out
+                 reason; the last yes said by now answers; a zone, region or cluster the words leave out
                  is filled in by the tools' settings at the run
   --caller NAME  who asked, kept in the record's line
 
@@ -460,18 +462,13 @@ function readingVerdict(
 	}
 	const findings = judgeCloudArgv(words, judgement);
 	let granted: string | undefined;
-	let calls: ReturnType<typeof cloudCallReads> | undefined;
-	const within = () => {
-		calls ??= cloudCallReads(shellTextOf(words), judgement.budget);
-		return calls;
-	};
 	if (findings !== null && findings.grave.length > 0) {
 		// A call that prints a token is kept in the record as that, and
 		// a grant would have it kept as a change.
 		const yes = yesTo(printsSignIn(words) ? undefined : judgement.laid, words, {
 			projects: findings.projects,
 			pointed: findings.pointed,
-			changes: () => within().filter((call) => !call.read).length,
+			changes: () => mostCloudChanges(shellTextOf(words), judgement.budget),
 		});
 		if ("notes" in yes) {
 			return stopped(
@@ -493,7 +490,7 @@ function readingVerdict(
 		return { run: true, handed: true, call: readingName(reading) };
 	}
 	// The program's own call is the first the guard finds in its words.
-	const [own] = within();
+	const [own] = cloudCallReads(shellTextOf(words), judgement.budget);
 	if (own?.read !== true && namesTwice(words)) {
 		return stopped(
 			"words",

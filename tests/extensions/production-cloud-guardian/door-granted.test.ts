@@ -28,6 +28,20 @@ const PROD_CONTEXT = "gke_acme-prod_us-east1_main";
 /** A delete the person said yes to, as the door is asked it. */
 const DELETE = "gcloud compute instances delete old-1 --project=acme-prod";
 
+/** A second change, as it stands within another call's words. */
+const INNER = [
+	"gcloud",
+	"compute",
+	"instances",
+	"delete",
+	"y",
+	"--project=acme-prod",
+];
+
+/** What the door says of a yes laid for words that hold more than one change. */
+const ONE_CHANGE =
+	"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too.";
+
 /** The grant of `call`, its words split at spaces, changed by `over`. */
 const grant = (call: string, over: Record<string, unknown> = {}) => {
 	const [program, ...words] = call.split(" ");
@@ -131,7 +145,15 @@ describe("a granted list", () => {
 		}
 		writeFileSync(granted, '{"granted": [], "allowed": []}');
 		expect(listedGrants(granted)).toEqual({
-			unread: "it holds more than its `granted` list",
+			unread: "it holds `allowed` beside its `granted` list",
+		});
+		writeFileSync(granted, `{"granted": [], "${"k".repeat(41)}": 1}`);
+		expect(listedGrants(granted)).toEqual({
+			unread: `it holds \`${"k".repeat(40)}\` beside its \`granted\` list`,
+		});
+		lay(grant(DELETE, { ["f".repeat(41)]: 1 }));
+		expect(listedGrants(granted)).toEqual({
+			unread: `its grant 1 has a field, \`${"f".repeat(40)}\`, that is none of a grant's (program, words, project, said, until, why)`,
 		});
 		lay(null);
 		expect(listedGrants(granted)).toEqual({
@@ -149,12 +171,12 @@ describe("a granted list", () => {
 		[
 			"said",
 			undefined,
-			"has no time the yes was said at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time the yes was said at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		[
 			"said",
 			"2026-12-04T24:00:00Z",
-			"has no time the yes was said at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time the yes was said at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		["said", "2026-12-06T00:00:00Z", "ends no later than its yes was said"],
 		[
@@ -170,28 +192,28 @@ describe("a granted list", () => {
 		[
 			"until",
 			undefined,
-			"has no time it ends at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time it ends at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		// The clock reads 31 November on into December.
 		[
 			"until",
 			"2026-11-31T12:00:00Z",
-			"has no time it ends at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time it ends at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		[
 			"until",
 			"2026-12-06",
-			"has no time it ends at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time it ends at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		[
 			"until",
 			"2026-12-06T00:00:00+00:00",
-			"has no time it ends at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time it ends at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		[
 			"until",
 			"2026-13-45T00:00:00Z",
-			"has no time it ends at: a moment the calendar has, as 2026-01-31T17:00:00Z",
+			"has no time it ends at: one written as 2026-01-31T17:00:00Z, on a day the calendar has",
 		],
 		["why", undefined, "doesn't say why in one line"],
 		["why", "", "doesn't say why in one line"],
@@ -309,7 +331,7 @@ describe("a grave call the person said yes to ahead", () => {
 		lay(grant(DELETE), sleeper);
 
 		expect(untaken(DELETE)).toBe(
-			`The granted list at ${granted} can't be judged by (its grant 2 is said more than seven days ahead).`,
+			`The granted list at ${granted} can't be judged by (its grant 2 is said at 2026-12-12T12:00:00.001Z, more than seven days ahead of 2026-12-05T12:00:00.000Z, the door's clock).`,
 		);
 		lay(grant(DELETE), { ...sleeper, said: "2026-12-12T12:00:00Z" });
 		expect(outcome(DELETE)).toBe("granted");
@@ -354,6 +376,26 @@ describe("a grave call the person said yes to ahead", () => {
 		expect(outcome(DELETE, {}, said)).toBe("granted");
 	});
 
+	it("says the first yes to come where several are laid, and it beside one that ended", () => {
+		const later = grant(DELETE, {
+			said: "2026-12-09T12:00:00Z",
+			until: "2026-12-10T12:00:00Z",
+		});
+		const sooner = grant(DELETE, {
+			said: "2026-12-07T12:00:00Z",
+			until: "2026-12-08T12:00:00Z",
+		});
+		lay(later, sooner);
+		expect(untaken(DELETE)).toBe(
+			"The yes laid for these words is said at 2026-12-07T12:00:00.000Z, which is yet to come.",
+		);
+
+		lay(grant(DELETE, { until: "2026-12-05T11:00:00Z" }), later, sooner);
+		expect(untaken(DELETE)).toBe(
+			"The yes laid for these words ended at 2026-12-05T11:00:00.000Z, and the next is said at 2026-12-07T12:00:00.000Z, which is yet to come.",
+		);
+	});
+
 	it.each([
 		["a label", "gcloud compute instances delete old-1 --labels=acme-prod"],
 		[
@@ -391,7 +433,7 @@ describe("a grave call the person said yes to ahead", () => {
 			lay(grant(call));
 
 			expect(untaken(call)).toBe(
-				`A yes is laid for these words in acme-prod, but they say --project=${held}, which isn't --project=acme-prod: the grant's project and the call's are one.`,
+				`A yes is laid for these words in acme-prod, but they say --project=${held}, which isn't --project=acme-prod: a yes is taken where the call says the grant's project as the grant writes it.`,
 			);
 		},
 	);
@@ -448,7 +490,7 @@ describe("a grave call the person said yes to ahead", () => {
 		lay(grant(DELETE, { project: "acme-prod-eu" }));
 
 		expect(untaken(DELETE)).toBe(
-			"A yes is laid for these words in acme-prod-eu, but they say --project=acme-prod, which isn't --project=acme-prod-eu: the grant's project and the call's are one.",
+			"A yes is laid for these words in acme-prod-eu, but they say --project=acme-prod, which isn't --project=acme-prod-eu: a yes is taken where the call says the grant's project as the grant writes it.",
 		);
 	});
 
@@ -494,11 +536,68 @@ describe("a grave call the person said yes to ahead", () => {
 			).toMatchObject({
 				run: false,
 				stop: "grave",
-				ungranted:
-					"A yes is laid for these words, but they hold a call within a call that is no read, and a yes is taken for one change: lay one for the call within, and run it for itself.",
+				ungranted: ONE_CHANGE,
 			});
 		},
 	);
+
+	it.each([
+		["past a --", ["--", ...INNER]],
+		["in a shell's script", [`--command=sh -c '${INNER.join(" ")}'`]],
+		["twice in a script", [`--command=${INNER.join(" ")}; ${INNER.join(" ")}`]],
+		// Main ended the dollar-brace at its first `}` and ran what stood past it.
+		["as main read it", [`--command=echo \${A:-\${B}; ${INNER.join(" ")}}`]],
+		// Bash ends the dollar-quoted string at its second quote.
+		["as bash reads it", [`--command=echo $'\\'' ; ${INNER.join(" ")} #'`]],
+		["as a plain word", INNER.slice(0, -1)],
+	])("is refused where a second change stands %s", (_where, more) => {
+		const argv = [...DELETE.split(" "), ...more];
+		lay(grant(DELETE, { words: argv.slice(1) }));
+
+		expect(doorVerdict(argv, list, {}, { granted, now: NOW })).toMatchObject({
+			run: false,
+			stop: "grave",
+			ungranted: ONE_CHANGE,
+		});
+	});
+
+	it.each([
+		`--command=psql -c 'DROP TABLE t' -d \${DB:-\${PGDATABASE}}`,
+		`--command=psql -c 'DROP TABLE t' -d \${DB:-"{}"}`,
+	])(
+		"counts one change once however many ways its script reads: %s",
+		(script) => {
+			const argv = [
+				"gcloud",
+				"compute",
+				"ssh",
+				"db-1",
+				"--project=acme-prod",
+				script,
+			];
+			lay(grant(DELETE, { words: argv.slice(1) }));
+
+			expect(doorVerdict(argv, list, {}, { granted, now: NOW })).toMatchObject({
+				run: true,
+				granted: "retiring old-1, said on 5 December",
+			});
+		},
+	);
+
+	it("takes a thing named as a cloud program is for a call of it, until its kind stands before the name", () => {
+		const bare = `kubectl delete deployment cloud-sql-proxy --context=${PROD_CONTEXT}`;
+		lay(grant(bare));
+		expect(untaken(bare)).toBe(ONE_CHANGE);
+
+		const kinded = `kubectl delete deployment/cloud-sql-proxy --context=${PROD_CONTEXT}`;
+		lay(grant(kinded));
+		expect(outcome(kinded)).toBe("granted");
+
+		const pathed =
+			"gcloud secrets delete projects/acme-prod/secrets/helm --project=acme-prod";
+		lay(grant(pathed));
+		expect(outcome(pathed)).toBe("granted");
+	});
 
 	it("is refused where a read within its words leaves its project to where the tools point", () => {
 		const argv = [

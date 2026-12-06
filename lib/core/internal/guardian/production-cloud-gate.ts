@@ -364,6 +364,27 @@ export function cloudCallReads(
 }
 
 /**
+ * The most calls that are no read which any one reading of `command`
+ * holds. A door that takes a yes for one change asks this: the calls
+ * this gate finds are said once for each way the command reads, and a
+ * call read two ways is still one.
+ */
+export function mostCloudChanges(command: string, budget?: ReadBudget): number {
+	const { asEver, asMain, asBash } = callReadings(command, budget);
+	const changes = (reading: readonly ShellCommand[], sum?: ReadBudget) =>
+		callsIn(reading, sum, true).filter((call) => !isRead(call)).length;
+	const ever = asMain === undefined ? asEver : [...asEver, asMain];
+	const more = readAsBash(budget, (sum) =>
+		asBash.map((reading) => changes(reading, sum)),
+	);
+	return Math.max(
+		0,
+		...ever.map((reading) => changes(reading, budget)),
+		...(more ?? []),
+	);
+}
+
+/**
  * Whether a call this gate finds in `command` is a grave change,
  * whatever project it reaches. A reader of a program's script asks it
  * of the calls the script writes. Apart from `cloudCallReads`, since
