@@ -91,6 +91,9 @@ afterEach(async () => {
 });
 
 /** Where the session `id`'s kept contents go. */
+/** The permission bits of a file's mode. */
+const PERMISSIONS = 0o777;
+
 const keptFolder = (id = speaking) =>
 	join(dir, ".state", "pi", "agentic-harness.pi", "unread-write", id);
 
@@ -190,8 +193,9 @@ describe("a write over an unread file, under the guard's default", () => {
 		expect(readFileSync(copy, "utf8"), "what the file held").toBe(
 			'{"ask":1}\n',
 		);
-		// biome-ignore lint/style/noMagicNumbers: the owner's read and write, as a mode.
-		expect(statSync(copy).mode & 0o777, "read by its owner alone").toBe(0o600);
+		expect(statSync(copy).mode & PERMISSIONS, "read by its owner alone").toBe(
+			0o600,
+		);
 		expect(reports).toMatchObject([{ guard: "unread-write", kind: "fixed" }]);
 
 		const result = await send("tool_result", {
