@@ -4,7 +4,13 @@
  * a way no tool of the session saw, saying whether he did it.
  */
 
-import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { lookClose } from "../../../extensions/mesh-workflow/tools/asks-true.ts";
@@ -258,6 +264,38 @@ describe("an ask whose look or to-do left the person's list", () => {
 			omni: { settles: true },
 		});
 		expect(asksKept()).toEqual([]);
+	});
+
+	// A later word is held to the ask naming its to-do's quest as its
+	// asker's, so the two must agree from the first line a session says
+	// under a quest it has only just loaded.
+	it("is settled where its session loaded another quest just before raising its to-do", async () => {
+		stewarded();
+		const { raise, pass } = await telling();
+		const loaded = "QEST-20261021-S1BL1N";
+		mkdirSync(join(fixture.paths.quests, loaded));
+		writeFileSync(
+			join(fixture.paths.quests, loaded, "README.md"),
+			readFileSync(
+				join(fixture.paths.quests, QUEST, "README.md"),
+				"utf8",
+			).replaceAll(QUEST, loaded),
+		);
+		writeFileSync(
+			join(fixture.paths.sessions, `${session}.json`),
+			JSON.stringify({ quest: loaded }),
+		);
+		await raise(TO_DO);
+		settleWaiting(waiting(), loaded, TO_DO.id);
+
+		await pass(2);
+		await pass(2);
+
+		expect(askOf(kept()[0] ?? { from: "", omni: {} })?.from).toMatchObject({
+			cell: "S1BL1N",
+			hypha: loaded,
+		});
+		expect(kept()[1]).toMatchObject({ omni: { settles: true } });
 	});
 
 	it("is withdrawn, never settled, where its to-do went with its quest", async () => {
