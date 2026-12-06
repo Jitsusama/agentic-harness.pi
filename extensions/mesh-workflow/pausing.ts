@@ -401,10 +401,11 @@ export function createPausing(host: PausingHost): Pausing {
 		talked(at, from) {
 			if (cellOf(from) !== undefined) {
 				// Anyone else's words leave the person's pause, and when they
-				// last talked, as they were. The run those words start is ended
-				// as it starts, so a Park the person asked stays asked too.
+				// last talked, as they were. Those words start no run: they are
+				// handed over with no turn (peer/steerer.ts), so a Park the
+				// person asked stays asked too.
 				if (host.paused() && host.heldBy() === undefined) {
-					const line = `Words ${steeredBy(from)}, came while the person holds this session: the run they start is ended as it starts.`;
+					const line = `Words ${steeredBy(from)}, came while the person holds this session: they start no run, and wait to be read once the person resumes it.`;
 					host.tell(line);
 					sayAnyway(() => host.journal(line));
 					return;

@@ -157,7 +157,11 @@ function reachesParked(message: Message, listener: ParkedListener): boolean {
  * proves not its orchestrator's costs one start. It is judged at `now`,
  * the message's own time unless said: a sender judges as it sends, and
  * a message carried in late is judged at the clock, so a hold that
- * lapsed on the way wakes nobody.
+ * lapsed on the way wakes nobody. None wakes a peer that parked
+ * paused: once woken it would end the run the message started and take
+ * its words without a turn, so the start would be for nothing, and it
+ * reads them as it catches up once a Resume, a talk or its window
+ * wakes it.
  */
 export function wakes(
 	message: Message,
@@ -192,6 +196,8 @@ function wakesOnceReached(
 	sender: Pick<Presence, "orchestratedBy"> | undefined,
 	now: number,
 ): boolean {
+	// Paused as it parked: it takes no turn, a pivot's included.
+	if (parked.paused === true) return false;
 	if (message.intent === "pivot") return true;
 	const self = { addresses: parked.addresses, pid: -1 };
 	const led =

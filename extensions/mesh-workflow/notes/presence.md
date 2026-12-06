@@ -13,7 +13,8 @@ cell's steer did (then `pausedBy` names the cell the steer
 claimed), over all the rest but `parked`: ended idle to hold no memory
 (park-workflow). A paused session that parks says `parked` with
 `paused: true` beside it, and `pausedBy` where a cell held it,
-so the start that wakes it is still paused. Its `changed` is when it last went from
+so the start that wakes it is still paused, and no message wakes
+it: a Resume, a talk or its window does. Its `changed` is when it last went from
 idle to a run or back, or when its peer was made, at a
 process's start or a reload; nothing else stamps it, so a
 node can tell a lane that moved between two looks from one

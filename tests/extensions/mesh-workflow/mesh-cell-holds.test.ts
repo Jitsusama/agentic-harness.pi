@@ -4,12 +4,14 @@
  * holds the session and says which cell in its presence, a cell's
  * resume wakes it with words that are not the person's, the person's
  * pause takes a hold over, and from then no cell's resume or words
- * wake it, through a park and the start that wakes it too.
+ * wake it, through a park and the start that wakes it too: the words
+ * are handed over with no turn and start no run.
  */
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resumedBy } from "../../../extensions/mesh-workflow/pausing.ts";
+import { HELD_TALK } from "../../../extensions/mesh-workflow/peer/steerer.ts";
 import { PARKING } from "../../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
@@ -21,12 +23,15 @@ import { fixture, session, startSession } from "./support/mesh.ts";
 async function steeredSession() {
 	const steer = join(fixture.root, "steer");
 	fixture.paths = { ...fixture.paths, steer };
-	// Each run the session ended as it started.
-	const ended: string[] = [];
-	const { said, fire, emit, restart } = await startSession(
+	const { said, sent, fire, emit, restart } = await startSession(
 		{},
-		{ isIdle: () => true, abort: () => ended.push("a run") },
+		{ isIdle: () => true },
 	);
+	/** Another's words handed over with no turn, each with whether it asked one. */
+	const held = () =>
+		sent
+			.filter(({ message }) => message.customType === HELD_TALK)
+			.map(({ message, options }) => [message.content, options]);
 	let written = 0;
 	const steered = (body: Record<string, string>) => {
 		const inbox = inboxOf(steer, sessionAddress(session));
@@ -43,7 +48,7 @@ async function steeredSession() {
 		fire,
 		emit,
 		restart,
-		ended,
+		held,
 		own: () => presences.of(session),
 	};
 }
@@ -54,7 +59,7 @@ describe("a session a cell holds", () => {
 	it("is paused, saying which cell's steer holds it, until the person's pause takes it over for good", {
 		timeout: 70_000,
 	}, async () => {
-		const { steered, said, fire, ended, own } = await steeredSession();
+		const { steered, said, held, own } = await steeredSession();
 
 		steered({ act: "pause", from: "wcjqsg", at: new Date().toISOString() });
 		await until("the cell's hold", () => own()?.state === "paused", 10_000);
@@ -88,10 +93,12 @@ describe("a session a cell holds", () => {
 			from: "wcjqsg",
 			at: new Date().toISOString(),
 		});
-		await until("the cell's words", () => said.length === 2, 10_000);
-		expect(said[1]).toContain("look at X");
-		await fire("agent_start");
-		expect(ended, "the run a cell's words started").toEqual(["a run"]);
+		await until("the cell's words", () => held().length === 1, 10_000);
+		expect(held()[0]).toEqual([
+			expect.stringContaining("look at X"),
+			{ triggerTurn: false },
+		]);
+		expect(said, "no words of theirs as the person's own").toHaveLength(1);
 		expect(own()?.state).toBe("paused");
 	});
 
@@ -102,7 +109,7 @@ describe("a session a cell holds", () => {
 	it("stays paused by its person through a park and the start that wakes it", {
 		timeout: 40_000,
 	}, async () => {
-		const { steered, said, fire, emit, restart, ended, own } =
+		const { steered, said, fire, emit, restart, held, own } =
 			await steeredSession();
 		steered({ act: "pause", from: "joel", at: new Date().toISOString() });
 		await until("the person's pause", () => own()?.state === "paused", 10_000);
@@ -118,9 +125,9 @@ describe("a session a cell holds", () => {
 			from: "wcjqsg",
 			at: new Date().toISOString(),
 		});
-		await until("the cell's words", () => said.length === 1, 10_000);
-		await fire("agent_start");
-		expect(ended, "the run a cell's words started").toEqual(["a run"]);
+		await until("the cell's words", () => held().length === 1, 10_000);
+		expect(held()[0]?.[1]).toEqual({ triggerTurn: false });
+		expect(said, "no words of theirs as the person's own").toEqual([]);
 		expect(own()).toMatchObject({ state: "paused" });
 		expect(own()).not.toHaveProperty("pausedBy");
 	});

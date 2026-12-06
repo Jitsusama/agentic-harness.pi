@@ -37,6 +37,12 @@ import type { MeshState } from "./mesh.ts";
 const FIRST_STEER_MS = 3000;
 
 /**
+ * Another's words handed to a session its person holds: a message of
+ * the harness's with no turn, read once the person resumes it.
+ */
+export const HELD_TALK = "mesh-held-talk";
+
+/**
  * Put the person's words in the prompt, unsent, for them to read and
  * send: what a to-do's drawer fills when it brings this session forward.
  * A prompt they were already typing in is left as it is, and the words
@@ -220,6 +226,16 @@ export function createSteerer(m: MeshState) {
 					busy: steerDelivery(one, idle) === "steer",
 				});
 				m.talks.opened(one, inbox, said);
+				// Still paused after them: another's words, to a session its
+				// person holds. Handed over with no turn, to read once resumed,
+				// so the pause holds without a run started to be ended.
+				if (m.pausing.paused) {
+					m.pi.sendMessage(
+						{ customType: HELD_TALK, content: said, display: true },
+						{ triggerTurn: false },
+					);
+					return;
+				}
 				// The turn it starts, or the run it goes into, is one the person
 				// waits on, as on one typed; when they were written goes with
 				// them, since a session can take them long after.
