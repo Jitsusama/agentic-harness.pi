@@ -107,7 +107,7 @@ export interface JournalMark {
 	/**
 	 * The line the file was born with, which a fresh start changes
 	 * wherever it lies; none for one written by code from before it,
-	 * or still empty.
+	 * or still empty, and none on a mark that code handed back.
 	 */
 	readonly born?: string;
 	/**
@@ -184,7 +184,13 @@ function bornLine(): Buffer {
  */
 function bornOf(fd: number): string | undefined {
 	const bytes = Buffer.alloc(BORN_MOST_BYTES);
-	const got = readSync(fd, bytes, 0, bytes.length, 0);
+	let got: number;
+	try {
+		got = readSync(fd, bytes, 0, bytes.length, 0);
+	} catch {
+		// Unreadable now: known by its inode alone, as one with no line.
+		return undefined;
+	}
 	const end = bytes.subarray(0, got).indexOf(NEWLINE);
 	const first = end < 0 ? "" : bytes.subarray(0, end).toString("utf8");
 	return first.startsWith(BORN) ? first : undefined;
@@ -398,10 +404,16 @@ function linesIn(
 		const { ino, size } = fstatSync(fd);
 		const born = bornOf(fd);
 		const ours = mark.ino !== 0 && ino === mark.ino;
-		// The mark's inode under another's first line: made since, where a
-		// removed file's inode is handed on. A mark at the start of one
-		// still empty had no line to keep, and reads from there either way.
-		if (ours && mark.at > 0 && born !== mark.born) return "started afresh";
+		// The mark's inode under another first line than the mark's: made
+		// since, where a removed file's inode is handed on. A mark with no
+		// line says nothing of which journal it was taken on, so it reads
+		// on by its inode as marks always did: one taken on a journal
+		// still empty, and one handed back by code from before the line,
+		// which shares a host's memo with this code and writes the mark
+		// there without it at every ask (round 000037 on #2899).
+		if (ours && mark.born !== undefined && born !== mark.born) {
+			return "started afresh";
+		}
 		const from = ours ? mark.at : start;
 		if (from === undefined || size < from) return "started afresh";
 		if (size - from > READ_MOST_BYTES) return "started afresh";

@@ -55,7 +55,9 @@ const BORN_LINE = /^\/dev\/null\/journal-born-[0-9a-f]{24}\n/;
 
 /** What the journal holds past the line it was born with. */
 function noted(): string {
-	return readFileSync(file, "utf8").replace(BORN_LINE, "");
+	const text = readFileSync(file, "utf8");
+	if (!BORN_LINE.test(text)) throw new Error("born with no line of its own");
+	return text.replace(BORN_LINE, "");
 }
 
 /** Where the journal stands now, which a plain journal always gives. */
@@ -116,6 +118,21 @@ describe("the journal of quest writes", () => {
 
 		expect(mark.born, "no line to keep").toBeUndefined();
 		expect(dirsSince(mark)).toEqual(["/q/QEST-B"]);
+	});
+
+	// Code from before the line shares a host's memo with this code and
+	// hands each mark back without it: read as a fresh start, a host
+	// with both would sign its whole tree at every ask.
+	it("reads on from a mark that lost its line, as code from before the line hands it back", () => {
+		noteQuestWrite(file, "/q/QEST-A");
+		const { ino, at } = markNow();
+		noteQuestWrite(file, "/q/QEST-B");
+
+		const read = journalSince(file, { ino, at });
+
+		if (read === "started afresh") throw new Error("not afresh");
+		expect(read.dirs).toEqual(["/q/QEST-B"]);
+		expect(read.mark.born, "the line taken up again").toMatch(/^\/dev\/null\//);
 	});
 
 	it("reads a journal from its start that was empty at the mark", () => {
