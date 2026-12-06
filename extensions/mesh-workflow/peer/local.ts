@@ -3,6 +3,7 @@
  * and what follows a message it sends.
  */
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
 	askWakeForMessage,
@@ -27,6 +28,7 @@ import { untestedCausesFound } from "../../../lib/prose/claims.ts";
 import { UNJUDGED } from "../delivery.ts";
 import { confirmEnd } from "../end-hold.ts";
 import { queueJobs } from "../leases.ts";
+import { asksHeldTrue } from "../tools/asks-true.ts";
 import { type Local, registerTools } from "../tools.ts";
 import type { Hearing } from "./hearing.ts";
 import type { MeshState } from "./mesh.ts";
@@ -69,6 +71,12 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 				const address = m.presences.of(ownerOf(holding))?.addresses[0];
 				return address ? [address] : [];
 			});
+	};
+
+	// What this session remembers of telling its asks, while it runs.
+	const asksRun = {
+		turns: new Map<string, Promise<unknown>>(),
+		went: new Set<string>(),
 	};
 
 	const local = (): Local | undefined =>
@@ -165,9 +173,29 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 					},
 					...(m.paths.looks ? { looks: m.paths.looks } : {}),
 					asks: join(m.paths.mesh, "asks"),
+					asksRun,
 					...(m.waiting ? { waiting: m.waiting } : {}),
 				}
 			: undefined;
+	// A pass that comes while the last still tells is passed over.
+	let passing = false;
+	m.asksTrue = async (ended) => {
+		const at = local();
+		if (!at || passing) return;
+		passing = true;
+		// A quest whose README isn't there can't say whether it ended.
+		const known = (quest: string) =>
+			existsSync(join(m.paths.quests, quest, "README.md"))
+				? ended(quest)
+				: undefined;
+		try {
+			await asksHeldTrue(at, { ended: known });
+		} catch {
+			// The asks or the looks unreadable now: the next pass reads again.
+		} finally {
+			passing = false;
+		}
+	};
 	registerTools(
 		m.pi,
 		local,

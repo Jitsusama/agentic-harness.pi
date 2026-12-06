@@ -7,4 +7,8 @@ The tests of several conversations in one host share `hosted.ts`: their
 mesh, each conversation started on the extension, and the test process
 as the host holding them. The tests of `mesh_sense` share `sense.ts`:
 a cell's tool on a pinned clock, a tray that answers what a test gives
-it, and the records such a tray holds.
+it, and the records such a tray holds. The tests of a session's
+asks held true share `asks.ts`: a session with its looks clock in the
+test's hands, a look and a to-do to raise, and the steward above it;
+and `passes.ts`, which keeps each pass that session began, so a case
+waits for the pass to end.
