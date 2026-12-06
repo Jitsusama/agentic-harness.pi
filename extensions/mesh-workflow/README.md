@@ -365,7 +365,16 @@ and can answer a question or a gate left open on screen.
   (`changes/HOST/OWNER/NAME/NUMBER`) and Slack (a channel, a
   thread or one person's mentions, with the fields `latest`,
   `replies` and `where`, which the node holds to pointers: it
-  tells no message's text, author or channel's name). The words
+  tells no message's text, author or channel's name). A unit is
+  matched letter for letter against what the machine's node
+  senses, so the words say a change's host as the node knows it
+  (`github.com`, and `delta` for World). The node judges a
+  want at its next gathering, so `want` waits up to 45 seconds
+  for its record: one the node refused is said at the want, with
+  why, and lowered again, where it once came only as a later
+  wait's result (a host misspelt on 6 December read as taken for
+  a minute); one it says nothing of in time is said as not yet
+  judged. The words
   a session reads before it loads the tool name Slack too: the
   description's first sentence, and `mesh_send`'s line. A
   sense waits on no person, so it is never the presence's `wants`,

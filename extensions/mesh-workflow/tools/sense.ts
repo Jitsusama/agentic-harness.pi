@@ -77,6 +77,7 @@ import {
 } from "../../../lib/mesh/sensed.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { type Answer, answer, type Local } from "./local.ts";
+import { CHANGE_UNITS, judged } from "./sense-judged.ts";
 
 /** What mesh_sense is called with. */
 export interface SenseParams {
@@ -129,6 +130,11 @@ export interface Sensing extends Waiting {
 	 * id; nothing where no watcher is asked, and none does.
 	 */
 	readonly watched?: (id: string) => boolean;
+	/**
+	 * How many seconds a want's answer waits for its node's word on it;
+	 * 45 where none is said. A test of something else passes none.
+	 */
+	readonly judgedWithin?: number;
 }
 
 /** The kind a carried wait is written down as. */
@@ -311,8 +317,25 @@ async function want(
 			{ sense: made, records: stood },
 		);
 	}
+	const record = await judged(sensing, made.id, tray, signal);
+	if (record?.state === "refused") {
+		// Said here, at the want, and lowered: refused, it is told nothing
+		// more and would only count against what the cell may hold.
+		at.peer.unsense(made.id);
+		keepOwn(at, sensing.state);
+		const change = made.said.startsWith("changes/") ? ` ${CHANGE_UNITS}` : "";
+		return refused(
+			`Not taken: the node refused ${made.said}${record.why ? `: ${record.why}` : ""}. Nothing is wanted of it now.${change}`,
+		);
+	}
+	if (record !== undefined) {
+		return answer(
+			`${said} The node took it. Action wait hands this session the word when it changes, so look at nothing meanwhile.`,
+			{ sense: made, records: [record] },
+		);
+	}
 	return answer(
-		`${said} The node's receptor takes or refuses it within seconds, which action read shows. Action wait hands this session the word when it changes, so look at nothing meanwhile.`,
+		`${said} The node hasn't yet said whether it takes it, which action read shows: a refusal would come as the first word of a wait. Action wait hands this session the word when it changes.`,
 		{ sense: made },
 	);
 }
