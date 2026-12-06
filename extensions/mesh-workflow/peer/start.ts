@@ -303,6 +303,8 @@ export function onSessionStart(
 		for (const event of m.undone.splice(0)) m.peer.did(event);
 		const proposed = m.unproposed.splice(0);
 		if (proposed.length > 0) keepOwnChanges(m, proposed);
+		// A line a hand laid before anything watched its folder.
+		m.sayHandLines();
 		if (m.onNoModelUntold) f.tellNoModel(m.onNoModelUntold);
 		if (m.waiting) {
 			settleFromVerdicts(m.waiting);

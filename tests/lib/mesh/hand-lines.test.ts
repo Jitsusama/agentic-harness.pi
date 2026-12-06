@@ -2,14 +2,21 @@
  * A room's hand laying what it would say for the session it works for
  * to say: what is laid, what is taken, and what is never said.
  */
+
+import { execFileSync } from "node:child_process";
 import {
+	closeSync,
+	constants,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readdirSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
+	writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	HAND_LINE_LASTS_MS,
 	HAND_LINE_MOST_BYTES,
+	HAND_LINES_A_TAKE,
 	layLine,
 	takeLines,
 } from "../../../lib/mesh/hand-lines.ts";
@@ -31,7 +39,8 @@ afterEach(() => {
 	rmSync(join(dir, ".."), { recursive: true, force: true });
 });
 
-const now = Date.parse("2026-12-06T04:00:00.000Z");
+// The clock the files' own times are on, which a sweep reads.
+const now = Date.now();
 const hand = "session-1.hand.run-1.lens";
 const line = {
 	to: ["@OTHERS"],
@@ -53,11 +62,25 @@ describe("a line a hand lays", () => {
 		layLine(dir, hand, { ...line, text: "And tests." }, now + 1);
 
 		expect(takeLines(dir, "session-1", now + 2)).toEqual([
-			{ to: "@OTHERS", text: line.text },
-			{ to: "@OTHERS", text: "And tests." },
+			{ hand, to: "@OTHERS", text: line.text },
+			{ hand, to: "@OTHERS", text: "And tests." },
 		]);
 		expect(takeLines(dir, "session-1", now + 2)).toEqual([]);
 		expect(files()).toEqual([]);
+	});
+
+	it("is taken oldest first across a session's hands", () => {
+		layLine(dir, "session-1.hand.run-1.b", { ...line, text: "First." }, now);
+		layLine(
+			dir,
+			"session-1.hand.run-1.a",
+			{ ...line, text: "Second." },
+			now + 1,
+		);
+
+		expect(takeLines(dir, "session-1", now + 2).map((one) => one.text)).toEqual(
+			["First.", "Second."],
+		);
 	});
 
 	it("is left for its own session, whatever another takes", () => {
@@ -111,7 +134,7 @@ describe("what a session never says for a hand", () => {
 		layLine(dir, hand, line, now + 1);
 
 		expect(takeLines(dir, "session-1", now + HAND_LINE_LASTS_MS)).toEqual([
-			{ to: "@OTHERS", text: line.text },
+			{ hand, to: "@OTHERS", text: line.text },
 		]);
 		expect(files(), "the old one is removed unsaid").toEqual([]);
 	});
@@ -132,12 +155,92 @@ describe("what a session never says for a hand", () => {
 		],
 		["of the session itself", { ...laid, hand: "session-1" }],
 		["with no time", { ...laid, at: undefined }],
-		["from a time to come that isn't one", { ...laid, at: "lately" }],
+		["with a time that is none", { ...laid, at: "lately" }],
+		[
+			"from an hour ahead",
+			{ ...laid, at: new Date(now + HAND_LINE_LASTS_MS).toISOString() },
+		],
+		["for the person", { ...laid, to: "@PERSON" }],
+		["for the machine", { ...laid, to: "@MACHINE" }],
+		[
+			"saying too much in bytes, though not in letters",
+			{ ...laid, text: "\u00e9".repeat(HAND_LINE_MOST_BYTES / 2 + 1) },
+		],
 		["no record", "a line"],
 	])("is one %s, removed unsaid", (_, unfit) => {
 		planted(unfit);
 
 		expect(takeLines(dir, "session-1", now)).toEqual([]);
+		expect(files()).toEqual([]);
+	});
+
+	// The folder is every lane's on the room: what lies under a hand's
+	// name may be anything, and reading it runs in a watch's listener,
+	// where a throw ends the process.
+	it("is a folder, a link or a pipe under a hand's name, each removed with no throw and no wait", () => {
+		mkdirSync(join(dir, "session-1_hand_run-1_lens.1-a.json"), {
+			recursive: true,
+		});
+		writeFileSync(join(dir, "elsewhere"), JSON.stringify(laid));
+		symlinkSync(
+			join(dir, "elsewhere"),
+			join(dir, "session-1_hand_run-1_lens.2-b.json"),
+		);
+		execFileSync("mkfifo", [join(dir, "session-1_hand_run-1_lens.3-c.json")]);
+		planted(laid, "session-1_hand_run-1_lens.4-d.json");
+
+		expect(takeLines(dir, "session-1", now)).toEqual([
+			{ hand, to: "@OTHERS", text: line.text },
+		]);
+		expect(readdirSync(dir).sort(), "the link's file stays").toEqual([
+			"elsewhere",
+		]);
+	});
+
+	it("is a folder that holds something, left where it is and read as nothing by each take", () => {
+		const folder = "session-1_hand_run-1_lens.1-a.json";
+		mkdirSync(join(dir, folder, "in"), { recursive: true });
+		planted(laid, "session-1_hand_run-1_lens.2-b.json");
+
+		expect(takeLines(dir, "session-1", now)).toEqual([
+			{ hand, to: "@OTHERS", text: line.text },
+		]);
+		expect(takeLines(dir, "session-1", now)).toEqual([]);
+		expect(readdirSync(dir)).toEqual([folder]);
+	});
+
+	it("is a pipe that holds a whole line, which only a plain file may say", () => {
+		mkdirSync(dir, { recursive: true });
+		const pipe = join(dir, "session-1_hand_run-1_lens.1-x.json");
+		execFileSync("mkfifo", [pipe]);
+		const writer = openSync(pipe, constants.O_RDWR | constants.O_NONBLOCK);
+		try {
+			writeSync(writer, JSON.stringify(laid));
+
+			expect(takeLines(dir, "session-1", now)).toEqual([]);
+		} finally {
+			closeSync(writer);
+		}
+		expect(files()).toEqual([]);
+	});
+
+	it("is a file past what a line can be, never read whole", () => {
+		planted({ ...laid, pad: "a".repeat(4 * HAND_LINE_MOST_BYTES) });
+
+		expect(takeLines(dir, "session-1", now)).toEqual([]);
+		expect(files()).toEqual([]);
+	});
+
+	it("is any past the eight a take answers, removed unsaid", () => {
+		for (let at = 0; at < HAND_LINES_A_TAKE + 2; at++) {
+			layLine(dir, hand, { ...line, text: `Line ${at}.` }, now + at);
+		}
+
+		expect(
+			takeLines(dir, "session-1", now + 20).map((one) => one.text),
+		).toEqual(
+			Array.from({ length: HAND_LINES_A_TAKE }, (_, at) => `Line ${at}.`),
+		);
 		expect(files()).toEqual([]);
 	});
 

@@ -1368,12 +1368,21 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   of its own in its session's name; where another account keeps
   the messages folder it lays the line in `hand-lines/` beside
   it, and the session it works for, watching that folder, says
-  it on its own connection: an `fyi` to the one address the
-  line names, signed by the session whatever the file says,
-  within the hour it was laid and 4,096 bytes, and said once,
-  the file removed as it is read. A line for a group, or laid
-  for a session that ended, is said by nobody and removed after
-  its hour by whoever reads the folder next.
+  it on its own connection, as the folder changes and once as it
+  starts: an `fyi` to the one address the line names, signed by
+  the session whatever the file says, within the hour it was
+  laid and 4,096 bytes, at most eight a take, and said once, the
+  file removed as it is read and the hand it spoke for left in
+  the session's log (`mesh-hand-line`). Only a plain file is
+  read, never a link, a pipe or a folder, and what is no line a
+  hand may say is removed unsaid as it is found, but for a folder
+  that holds something, which is left and read as nothing. A line
+  laid for a session that ended is said by nobody, and is removed
+  past its hour when another session next takes its own hands'
+  lines. The hand counts its line said once laid, so one its
+  session never takes, or the node refuses, is told to that peer
+  by nobody for the hour; a line that can't be laid is lost the
+  same way, and the hand still says the overlap in its answer.
   What it says is what it holds in memory, never that file read
   back: the node writes the file, and takes it away as the
   connection closes wherever it holds the list the node last

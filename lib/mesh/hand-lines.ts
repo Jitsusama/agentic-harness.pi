@@ -18,13 +18,27 @@
  * connection, as it says its hands' leases (worker-held-leases.ts).
  * The session says only what a hand's line may be: news to one peer,
  * within the hour it was laid, in the session's own name whatever the
- * file says. Anything laid there naming a session's hand is said by
- * that session: the folder is the room's lanes' own, as the hands'
- * lease folder is.
+ * file says, at most eight a take, each left in its log. Anything laid
+ * there naming a session's hand is said by that session: the folder
+ * is the room's lanes' own, as the hands' lease folder is.
+ *
+ * The hand counts its line said once it is laid. One the session
+ * never takes, as where it runs a harness from before this, is said
+ * by nobody, and the hand tells that peer nothing more for the hour.
  */
 
 import { randomBytes } from "node:crypto";
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	rmdirSync,
+	rmSync,
+	statSync,
+} from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../internal/record.ts";
 import { writeWhole } from "../internal/write-whole.ts";
@@ -41,8 +55,19 @@ export const HAND_LINE_MOST_BYTES = 4096;
 /** How long a line is worth saying: as long as its telling is remembered (told.ts). */
 export const HAND_LINE_LASTS_MS = 60 * 60 * 1000;
 
+/** The most lines a session says for its hands in one take; a hand says one for each overlap. */
+export const HAND_LINES_A_TAKE = 8;
+
+/** The most bytes of a file read as a line: its text's bound, with room for the rest. */
+const FILE_MOST_BYTES = 4 * HAND_LINE_MOST_BYTES;
+
+/** What a session leaves in its log of each line it said for a hand. */
+export const HAND_LINE_SAID = "mesh-hand-line";
+
 /** A line a hand would say: news for one peer. */
 export interface HandLine {
+	/** The hand that laid it, by the file's word. */
+	readonly hand: string;
 	/** The home group of the peer it is for. */
 	readonly to: string;
 	readonly text: string;
@@ -72,8 +97,14 @@ export function layLine(
  * Take the lines `session`'s hands laid in `dir`, oldest first, each
  * removed as it is read so it is said once. One that is no line a hand
  * may say is removed unsaid: not for one peer by its address, saying
- * nothing or too much, of no hand of the session, or past its hour.
+ * nothing or too much, of no hand of the session, or not of the hour
+ * around now; so is each past the eight a take answers.
  * Another session's line left past its hour is removed too.
+ *
+ * The folder is every lane's on the room, so what lies under a hand's
+ * name is taken for nothing: only a plain file within its bound is
+ * read, never a link, a pipe or a folder, and nothing found there
+ * makes this throw.
  */
 export function takeLines(
 	dir: string,
@@ -89,20 +120,66 @@ export function takeLines(
 	}
 	sweep(dir, names, session, now);
 	const lines: HandLine[] = [];
-	for (const name of names.filter((one) => isHandFileOf(one, session)).sort()) {
+	const own = names
+		.filter((one) => isHandFileOf(one, session))
+		.sort(
+			(one, other) => laidAt(one) - laidAt(other) || (one < other ? -1 : 1),
+		);
+	for (const name of own) {
 		const file = join(dir, name);
-		let laid: unknown;
-		try {
-			laid = JSON.parse(readFileSync(file, "utf8"));
-		} catch {
-			// Gone to another reader, or torn: nothing of it is said.
-			laid = undefined;
-		}
-		rmSync(file, { force: true });
-		const line = lineIn(laid, session, now);
-		if (line) lines.push(line);
+		const line = lineIn(plainFile(file), session, now);
+		gone(file);
+		if (line && lines.length < HAND_LINES_A_TAKE) lines.push(line);
 	}
 	return lines;
+}
+
+/**
+ * Remove what lies at `file`, throwing at nothing: a file, a link or
+ * a pipe goes, and so does an empty folder. A folder that holds
+ * something is left where it is, read by every take as nothing:
+ * removing a tree walks it by path, which a take never does.
+ */
+function gone(file: string): void {
+	try {
+		rmSync(file, { force: true });
+	} catch {
+		try {
+			rmdirSync(file);
+		} catch {
+			// A folder that holds something, or not this account's to remove.
+		}
+	}
+}
+
+/** When a line's file says it was laid, by its name; one that says none sorts first. */
+function laidAt(name: string): number {
+	const [, at] = /\.(\d+)-[0-9a-f]+\.json$/.exec(name) ?? [];
+	return at === undefined ? 0 : Number(at);
+}
+
+/**
+ * What the plain file at `file` holds, read within its bound: nothing
+ * for a link, a pipe, a folder, a file past the bound or one that
+ * isn't JSON. Opened without following a link and without waiting, so
+ * a pipe nobody writes holds nothing up.
+ */
+function plainFile(file: string): unknown {
+	let opened: number | undefined;
+	try {
+		opened = openSync(
+			file,
+			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		);
+		const stat = fstatSync(opened);
+		if (!stat.isFile() || stat.size > FILE_MOST_BYTES) return undefined;
+		return JSON.parse(readFileSync(opened, "utf8"));
+	} catch {
+		// Gone to another reader, torn, or no file at all: nothing of it is said.
+		return undefined;
+	} finally {
+		if (opened !== undefined) closeSync(opened);
+	}
 }
 
 /**
@@ -143,6 +220,6 @@ function lineIn(
 	if (text.trim() === "") return undefined;
 	if (Buffer.byteLength(text, "utf8") > HAND_LINE_MOST_BYTES) return undefined;
 	const age = typeof at === "string" ? now - Date.parse(at) : Number.NaN;
-	if (!(age < HAND_LINE_LASTS_MS)) return undefined;
-	return { to, text };
+	if (!(Math.abs(age) < HAND_LINE_LASTS_MS)) return undefined;
+	return { hand, to, text };
 }

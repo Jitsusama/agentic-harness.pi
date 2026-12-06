@@ -234,6 +234,29 @@ describe("a peer's hand", () => {
 		);
 	});
 
+	// A throw from the lay skipped the hand's own word of the overlap.
+	it("still says the overlap in its answer where its line can't be laid", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		mkdirSync(join(paths.mesh, "leases"), { recursive: true });
+		mkdirSync(join(paths.mesh, "messages"), { recursive: true });
+		// Where a line's file is staged, which a plain file can't be.
+		mkdirSync(join(paths.mesh, HAND_LINES), { recursive: true });
+		writeFileSync(join(paths.mesh, HAND_LINES, ".writing"), "");
+		othersLease("heavy", "build");
+		const { said, bash } = await startHand({
+			...fleet,
+			MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock",
+		});
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(takeLines(join(paths.mesh, HAND_LINES), "parent")).toEqual([]);
+		expect(said.join("\n")).toContain(
+			"say so in your answer, for the session that started you",
+		);
+	});
+
 	it("writes what it tells another peer in a messages folder its own account keeps, a worker socket named or not", async () => {
 		othersLease("heavy", "build");
 		const { bash } = await startHand({

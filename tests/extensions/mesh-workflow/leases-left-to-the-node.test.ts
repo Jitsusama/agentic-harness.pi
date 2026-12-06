@@ -130,6 +130,36 @@ describe("a session on a room whose node keeps the leases folder", () => {
 			readdirSync(lines).filter((name) => name.endsWith(".json")),
 			"only the other session's is left",
 		).toHaveLength(1);
+
+		// A second take says the first no more.
+		layLine(lines, `${session}.hand.run-1.lens`, {
+			to: ["@KP0L6A"],
+			text: "And its tests.",
+		});
+		await vi.waitFor(() => expect(sends(held)).toHaveLength(2));
+		expect(sends(held).map((one) => one.text)).toEqual([
+			text,
+			"And its tests.",
+		]);
+	});
+
+	// Nothing watched the folder then: said once as the session starts.
+	it("says a line its hand laid before it started", async () => {
+		const text = "7M6JKG runs a build too: say which goes first.";
+		layLine(
+			join(fixture.paths.mesh, HAND_LINES),
+			`${session}.hand.run-1.lens`,
+			{
+				to: ["@KP0L6A"],
+				text,
+			},
+		);
+
+		const { held } = await startedOnARoom();
+
+		await vi.waitFor(() =>
+			expect(sends(held).map((one) => one.text)).toEqual([text]),
+		);
 	});
 
 	it("says a hand's lease inside its own list as the hand takes it", async () => {

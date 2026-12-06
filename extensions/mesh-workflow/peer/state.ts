@@ -45,7 +45,7 @@ import { findJobHost } from "../../../lib/jobs/host.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import type { Crossings } from "../../../lib/mesh/crossing.ts";
 import { createDamper } from "../../../lib/mesh/damping.ts";
-import { HAND_LINES, takeLines } from "../../../lib/mesh/hand-lines.ts";
+import { HAND_LINES } from "../../../lib/mesh/hand-lines.ts";
 import { releaseThroughHost } from "../../../lib/mesh/host-close.ts";
 import { createBoard, type LeaseEvent } from "../../../lib/mesh/lease.ts";
 import { ownPid, senderIdentity } from "../../../lib/mesh/message.ts";
@@ -112,6 +112,7 @@ import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
+import { handLinesSaid } from "./hand-lines.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
 import { createWaits } from "./waits.ts";
 
@@ -192,31 +193,17 @@ export function createState(
 	// What a hand would say to a peer its work overlaps is laid beside
 	// the node's messages for this session to say, as its folder changes
 	// (lib/mesh/hand-lines.ts).
-	const linesDir = join(paths.mesh, HAND_LINES);
-	const sayHandLines = () => {
-		const peer = m.peer;
-		if (!peer) return;
-		for (const line of takeLines(linesDir, peer.session)) {
-			try {
-				const said = transport.send({
-					from: peer.signature,
-					to: [line.to],
-					intent: "fyi",
-					text: line.text,
-					...senderIdentity(),
-				});
-				seen.add(said.id);
-			} catch {
-				// A line the node won't take is news lost, never a turn's failure.
-			}
-		}
-	};
+	const handLines = handLinesSaid({
+		dir: join(paths.mesh, HAND_LINES),
+		peer: () => m.peer,
+		send: (draft) => transport.send(draft),
+		sent: (message) => seen.add(message.id),
+		log: (type, data) => pi.appendEntry(type, data),
+	});
 	const unwatchHands = linked
 		? watchHands(handsDir, linked.leasesChanged, () => m.peer?.session)
 		: undefined;
-	const unwatchLines = linked
-		? watchHands(linesDir, sayHandLines, () => m.peer?.session)
-		: undefined;
+	const unwatchLines = linked ? handLines.watch() : undefined;
 	const workerLink: WorkerLink | undefined =
 		linked && unwatchHands
 			? {
@@ -660,6 +647,7 @@ export function createState(
 		presences,
 		nodeKeepsPresence,
 		workerLink,
+		sayHandLines: linked ? handLines.say : () => {},
 		glances,
 		damper,
 		board,

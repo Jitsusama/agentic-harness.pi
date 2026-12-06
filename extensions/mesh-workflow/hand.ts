@@ -89,7 +89,12 @@ export function meshHand(
 				if (!(workerSocket(env) !== undefined && keptByAnother(messagesDir))) {
 					return kept.send(draft);
 				}
-				layLine(join(paths.mesh, HAND_LINES), hand.session, draft);
+				try {
+					layLine(join(paths.mesh, HAND_LINES), hand.session, draft);
+				} catch {
+					// The line is lost; the hand still holds back and says the
+					// overlap in its answer, which a throw here would skip.
+				}
 				return stamped(draft);
 			},
 		};
