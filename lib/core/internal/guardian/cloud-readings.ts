@@ -214,6 +214,16 @@ export function namesTwice(reading: readonly string[]): boolean {
 }
 
 /**
+ * What a reading's naming flag holds, where the flag is said once
+ * among the program's own words and holds something: the one place
+ * the call goes whatever the program's settings point at.
+ */
+export function namedOnce(reading: readonly string[]): string | undefined {
+	const [held, ...more] = namings(reading);
+	return more.length === 0 && held !== "" ? held : undefined;
+}
+
+/**
  * Every reading of `argv`, a program's name and its arguments. In a
  * reading a flag that holds a value is written `--flag=value`, and one
  * that stands alone with a word after it is moved to the end of the
@@ -295,10 +305,18 @@ const KUBE_SHORT_ALONE = /^-[itAwRqpfh]+s/;
  * on, or nothing where they are: a flag that reads more flags from a
  * file, picks settings other than the ones a door reads, or sends the
  * call somewhere else. A door can't judge what such a call does, and
- * doesn't run it.
+ * doesn't run it. `said` is the words the reading was made of, a
+ * program's name first. gcloud's two are looked for there, word by
+ * word: gcloud finds each as a whole word before it reads any, past
+ * a `--` and where another flag's value would stand
+ * (`_ApplyFlagsFile`, calliope/cli.py, and `_FindFlagValue`,
+ * named_configs.py, read in SDK 593). kubectl through 1.35 took any
+ * word before the `--` that holds `--kuberc=` for its file
+ * (`getExplicitKuberc`, pkg/kuberc/kuberc.go).
  */
 export function actsOnMoreThanItsWords(
 	reading: CloudReading,
+	said: readonly string[],
 ): string | undefined {
 	const { program, flags, path } = readingParts(reading.words);
 	if (program === "gcloud") {
@@ -306,12 +324,25 @@ export function actsOnMoreThanItsWords(
 			return "`--flags-file` reads more flags from a file, which aren't seen here";
 		}
 		if (hasFlag(flags, "--configuration")) {
-			return "`--configuration` points the call by settings that aren't read here; name its project with --project=ID";
+			return "`--configuration` points the call by settings that aren't read here; leave it out and name its project with --project=ID";
+		}
+		for (const name of ["--flags-file", "--configuration"]) {
+			if (hasFlag(said, name)) {
+				return `gcloud takes \`${name}\` for its own wherever it stands among a call's words, past a \`--\` and as another flag's value too, so leave it out; where it is a remote command's word, write that command as one quoted word`;
+			}
 		}
 	}
 	if (program === "kubectl") {
 		if (hasFlag(flags, "--kubeconfig") || hasFlag(flags, "--kuberc")) {
 			return "`--kubeconfig` and `--kuberc` have kubectl read a file of the caller's, which can name another server, a program to run or other words for the call";
+		}
+		const end = said.indexOf("--");
+		if (
+			said
+				.slice(1, end < 0 ? undefined : end)
+				.some((word) => word.includes("--kuberc="))
+		) {
+			return "kubectl through 1.35 takes any word that holds `--kuberc=` for a file of more words, so write that word without it";
 		}
 		if (flags.some((flag) => KUBE_SHORT_ALONE.test(flag))) {
 			return "a run of kubectl's short flags with an `s` in it may end in `-s`, its server; write each flag apart";

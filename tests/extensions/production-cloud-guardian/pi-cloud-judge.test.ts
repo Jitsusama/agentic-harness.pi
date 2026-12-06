@@ -112,6 +112,35 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 		]);
 	});
 
+	it("exits 0 for a delete in production the person granted ahead, says why, and records it", () => {
+		const call = "gcloud compute instances delete x --project=acme-prod";
+		const [program, ...words] = call.split(" ");
+		const granted = join(home, "granted.json");
+		const grant = {
+			program,
+			words,
+			project: "acme-prod",
+			said: new Date(Date.now() - 60_000).toISOString(),
+			until: new Date(Date.now() + 3_600_000).toISOString(),
+			why: "retiring x",
+		};
+		writeFileSync(granted, JSON.stringify({ granted: [grant] }));
+		const own = ["--list", list, "--record", record, "--granted", granted];
+
+		const ran = judge([...own, "--", program ?? "", ...words]);
+		expect(ran).toEqual({
+			code: 0,
+			stdout: "",
+			stderr:
+				"Recorded: a change in production cloud project acme-prod (gcloud compute instances delete x), granted ahead: retiring x.\n",
+		});
+		expect(judge([...own, "--", program ?? "", ...words, "y"]).code).toBe(1);
+		expect(recorded()).toMatchObject([
+			{ changes: ["gcloud compute instances delete x"], granted: "retiring x" },
+			{ refused: "grave" },
+		]);
+	});
+
 	it("exits 0 for a call that prints a token to its caller, says nothing, and records who asked", () => {
 		const ran = judge([
 			"--list",
