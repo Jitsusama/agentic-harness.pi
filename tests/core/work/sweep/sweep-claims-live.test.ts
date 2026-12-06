@@ -4,13 +4,17 @@
  * have ended, but never with work in them that exists nowhere else.
  */
 
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
+import {
+	PUSHED_SETTLE_MS,
+	sweepEndedTrees,
+} from "../../../../lib/core/work/sweep.ts";
 import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_ON_BRANCH,
+	endedByProvider,
 } from "../../../../lib/core/work/sweep-why.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
@@ -28,6 +32,85 @@ afterEach(disposeAll);
 
 /** Claims holding `paths` only until they are spent. */
 const untilSpent = (...paths: string[]) => ({ held: [], untilSpent: paths });
+
+/** Put a snapshot's record two days back, as one nobody asked for since. */
+function unasked(state: string, key: string): void {
+	const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+	utimesSync(join(state, "cut", `${key}.json`), then, then);
+}
+
+// 6 December: a quest lists every snapshot a review round of its cut,
+// and those lists alone kept 131 of one machine's 140 World snapshots,
+// each as it was cut.
+describe("another provider's snapshot a live quest lists until spent", () => {
+	it("goes once its provider calls it spent and nobody asked for it in a day", async () => {
+		const { state, memory, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+		unasked(state, "dev-snapshot");
+
+		const outcome = await sweepWith(
+			elsewhere(undefined),
+			untilSpent(join(tree, "src")),
+		);
+
+		expect(outcome.taken, "what the sweep took").toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
+		expect(existsSync(tree), `${tree} is taken`).toBe(false);
+		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
+	});
+
+	it("is kept for what its provider says would be lost", async () => {
+		const { state, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+		unasked(state, "dev-snapshot");
+
+		const outcome = await sweepWith(
+			elsewhere("it has uncommitted changes"),
+			untilSpent(tree),
+		);
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "it has uncommitted changes",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept while asked for within the day, as any snapshot is", async () => {
+		const { elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+
+		const outcome = await sweepWith(elsewhere(undefined), untilSpent(tree));
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "it is shareable and was asked for within the last day, so a session may join it again",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept where something holds it for good", async () => {
+		const { state, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+		unasked(state, "dev-snapshot");
+
+		const outcome = await sweepWith(elsewhere(undefined), {
+			held: [join(tree, "src")],
+			untilSpent: [tree],
+		});
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "something still holds it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+});
 
 describe("trees a live quest claims until spent", () => {
 	it("takes an ended session's merged tree its quest claims, and keeps one held for good", async () => {
@@ -228,7 +311,7 @@ describe("trees a live quest claims until spent", () => {
 		expect(existsSync(spent), `${spent} is kept`).toBe(true);
 	});
 
-	it("leaves another provider's tree a quest claims until spent held for good", async () => {
+	it("leaves another provider's tree that is no snapshot, claimed until spent, held for good", async () => {
 		const { memory, lockPath, elsewhereTree } = await setUp();
 		const world = elsewhereTree("world");
 		settleFolder(world);
