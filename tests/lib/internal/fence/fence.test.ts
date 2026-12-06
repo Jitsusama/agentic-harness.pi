@@ -398,6 +398,8 @@ describe("a command in the fence, through stand-ins", () => {
 				CLOUDSDK_AUTH_ACCESS_TOKEN: "ya29.the-person's",
 				CLOUDSDK_CORE_PROJECT: "the-person-s-project",
 			},
+			// A machine that lays no gcloud door, whichever one runs this.
+			{ ...sandbox, gcloudDoors: { kind: () => undefined, entries: () => [] } },
 		);
 		const [given, project, settings] = result.stdout.trim().split(" ");
 		expect(given, "a token was handed in").toBe("none");
