@@ -16,6 +16,7 @@
 import { describe, expect, it } from "vitest";
 import { parseReviewSection } from "../../../lib/core/review/config.ts";
 import {
+	actingOn,
 	type PostingFacts,
 	postingOn,
 } from "../../../lib/core/review/posting.ts";
@@ -193,6 +194,40 @@ describe("posting in the person's name on a change", () => {
 		expect(posting).toEqual({
 			may: false,
 			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is posted here. Read it, and write for the person alone: review_draft's render shows a draft as a document.",
+		});
+	});
+});
+
+describe("whether a change may be acted on in the person's name, beyond its conversation", () => {
+	const BY_HAND =
+		"Its title and body, its state, its reviewers, its checks and its merge are the person's to do by hand.";
+
+	it("may on their own change, the host naming them in another case", () => {
+		expect(actingOn({ author: "Joel ", signedIn: "joel" })).toEqual({
+			may: true,
+		});
+	});
+
+	it("may not on another's, and says the list changes nothing", () => {
+		expect(actingOn({ author: "morgan", signedIn: "joel" })).toEqual({
+			may: false,
+			why: `morgan wrote this change, so nothing is done to it in the person's name, whatever the list of authors whose changes are posted on says. ${BY_HAND}`,
+		});
+	});
+
+	it("may not where its host didn't say who wrote it", () => {
+		expect(actingOn({ author: " ", signedIn: "joel" })).toEqual({
+			may: false,
+			why: `This change's host didn't say who wrote it, so it can't be told from the person's own, and nothing is done to it here. ${BY_HAND}`,
+		});
+	});
+
+	it("may not where its host failed to say who is signed in, and leaves it to be asked again", () => {
+		expect(
+			actingOn({ author: "joel", signedIn: undefined, unsaid: "HTTP 401" }),
+		).toEqual({
+			may: false,
+			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is done to it here until it does.",
 		});
 	});
 });

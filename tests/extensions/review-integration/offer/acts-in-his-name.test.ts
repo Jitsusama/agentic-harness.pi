@@ -1,9 +1,10 @@
 /**
  * Nothing is done in the person's name to a change he did not write:
- * review_offer's edit, ready, unready, close, reopen, rerun, merge and
- * reviewers are refused for every author but himself, whatever the
- * list of authors his sessions post on says, since he gave that list
- * for reviewing and a merge or a close is a larger act than a review.
+ * review_offer's edit, ready, unready, close, reopen, rerun, merge,
+ * reviewers and retarget-stack are refused for every author but
+ * himself, whatever the list of authors his sessions post on says,
+ * since he gave that list for reviewing and a merge or a close is a
+ * larger act than a review. Refused before any gate is drawn.
  */
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -42,16 +43,30 @@ const answers = (author: string, signedIn = "joel"): ExecAnswers => ({
 
 afterEach(() => rmSync(packageConfigPath(), { force: true }));
 
+/** A context whose every gate would be drawn, and throws if one is. */
+const GATED = {
+	...HEADLESS,
+	hasUI: true,
+	ui: new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("a gate was drawn");
+			},
+		},
+	),
+};
+
 /** review_offer over one change, and the commands that would change it. */
 const over = (author: string, more: ExecAnswers = {}) => {
 	const stub = activate({ ...answers(author), ...more });
-	const offer = async (params: object) => {
+	const offer = async (params: object, ctx: object = HEADLESS) => {
 		const answer = (await toolNamed(stub, "review_offer").execute(
 			"x",
 			{ change: URL, ...params },
 			undefined,
 			undefined,
-			HEADLESS,
+			ctx,
 		)) as { content: { text: string }[] };
 		return answer.content.map((part) => part.text).join("\n");
 	};
@@ -77,12 +92,15 @@ describe("a change the person did not write", () => {
 		{ action: "merge" },
 		{ action: "reviewers", reviewers: ["robin"] },
 		{ action: "retarget-stack" },
-	])("is not given a $action, and nothing is sent", async (act) => {
-		const { offer, writes } = over("morgan");
+	])(
+		"is not given a $action, before any gate, and nothing is sent",
+		async (act) => {
+			const { offer, writes } = over("morgan");
 
-		expect(await offer(act)).toMatch(ANOTHERS);
-		expect(writes()).toEqual([]);
-	});
+			expect(await offer(act, GATED)).toMatch(ANOTHERS);
+			expect(writes()).toEqual([]);
+		},
+	);
 
 	it("is refused though its author is on the list his sessions post on", async () => {
 		mkdirSync(dirname(packageConfigPath()), { recursive: true });
@@ -111,6 +129,10 @@ describe("a change the person did not write", () => {
 		expect(refused).toMatch(
 			/^⊘ This change's host didn't say who is signed in \(.*HTTP 401/,
 		);
+		// A host's passing fault is no rule: the act is asked again, not
+		// left to the person's hands.
+		expect(refused).toContain("nothing is done to it here until it does");
+		expect(refused).not.toContain("by hand");
 		expect(writes()).toEqual([]);
 	});
 });
