@@ -31,8 +31,14 @@ import {
 	startSession,
 } from "./support/mesh.ts";
 
-/** A question put to the session's home ten minutes before now. */
-function asked(text = "are you still on the lock?"): Message {
+/**
+ * A question put to the session's home ten minutes before now, or a
+ * message of another `intent`.
+ */
+function asked(
+	text = "are you still on the lock?",
+	intent: Message["intent"] = "question",
+): Message {
 	const stamp = Date.now() - 10 * 60 * 1000;
 	const pid = process.pid + 1;
 	const message: Message = {
@@ -41,7 +47,7 @@ function asked(text = "are you still on the lock?"): Message {
 		at: new Date(stamp).toISOString(),
 		from: "85PKB2",
 		to: [homeOf(sessionAddress(session))],
-		intent: "question",
+		intent,
 		text,
 		pid,
 	};
@@ -329,5 +335,66 @@ describe("what a start catches up on, while steers wait in its inbox", () => {
 
 		await quietFor(50, 6);
 		expect(handed()).toEqual(question(false));
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn at its first look for what no pause held", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "stop", from: "WCJQSG" });
+		asked("the lock is free", "fyi");
+		const handed = await started();
+		await vi.waitFor(() =>
+			expect(handed()).toEqual([
+				[expect.stringContaining("the lock is free"), { triggerTurn: false }],
+			]),
+		);
+		const inbox = itsInbox();
+
+		await until(
+			"the first look",
+			() => !readdirSync(inbox).some((name) => /-0a1\d\.json$/.test(name)),
+			10_000,
+		);
+
+		await quietFor(50, 6);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, with the earlier start's look waited out too.
+	it("asks no turn of a later start at the look of the one that held it", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Ended before its first look, and the Pause taken back since.
+		await handed.fire("session_shutdown");
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+		left({ act: "stop", from: "WCJQSG" });
+		fromElsewhere({
+			to: [homeOf(sessionAddress(session))],
+			intent: "fyi",
+			text: "the lock is free",
+		});
+		await handed.restart();
+		await vi.waitFor(() =>
+			expect(handed()).toContainEqual([
+				expect.stringContaining("the lock is free"),
+				{ triggerTurn: false },
+			]),
+		);
+
+		// The earlier start's look comes first, and takes the inbox.
+		await until(
+			"the earlier start's look",
+			() => !readdirSync(inbox).some((name) => /-0a1\d\.json$/.test(name)),
+			10_000,
+		);
+
+		await quietFor(50, 6);
+		expect(turnsAsked(handed)).toEqual([]);
 	});
 });
