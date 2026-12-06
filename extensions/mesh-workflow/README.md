@@ -246,6 +246,8 @@ acknowledgements and thanks are not.
   outside its window.
 - [A Steer's Acts](notes/steer-acts.md): stop, pause, resume,
   park, close, carry, fill, move and answer.
+- [Pause](notes/pause.md): what a pause holds, one left for a
+  session that isn't running, and a cell's hold.
 - [An Ordered Carry](notes/ordered-carry.md): the one act that
   comes from elsewhere than the person: a carry its steer says
   an orchestrator, or this machine's node, ordered.
