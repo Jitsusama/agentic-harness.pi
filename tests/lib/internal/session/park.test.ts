@@ -20,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	askWake,
+	askWakeForMessage,
 	clearEase,
 	clearOutlivedParks,
 	clearParked,
@@ -365,6 +366,19 @@ describe("a parked session's marker and wake", () => {
 			session: "s-1",
 			messageId: "2-80ECO2-1-aaaa",
 		});
+	});
+
+	it("asks no wake of a marker that names no wake file, as a room's seat leaves: its node wakes it", () => {
+		writeParked(marker(""), folder);
+
+		expect(
+			askWake("s-1", "2-80ECO2-1-aaaa", folder),
+			"waking one whose node keeps its hold asks nothing here",
+		).toBe(false);
+		expect(
+			askWakeForMessage("s-1", "2-80ECO2-1-aaaa", folder),
+			"nor for a message",
+		).toBe(false);
 	});
 
 	it("wakes nothing for a session not parked", () => {
