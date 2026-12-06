@@ -485,8 +485,13 @@ class Reader {
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
-		// As far as a text ever read it, however bash has its quotes.
-		const ever = () => (this.reading.asBash ? commandsEnd(text, open) : may);
+		// As far as a text ever read it, however bash has its quotes,
+		// and no less far than main's walk, past each `${...}` whole.
+		const ever = () =>
+			Math.max(
+				this.reading.asBash ? commandsEnd(text, open) : may,
+				commandsEnd(text, open, false, true),
+			);
 		const far = fresh("bracket") ? ever() : end;
 		if (far > end) {
 			this.inner(text.slice(end + 1, far), within(past, end + 1));
@@ -593,17 +598,22 @@ class Reader {
 	}
 
 	/**
-	 * Reads a bracket's inside. In a `${ command; }`, whose reading
-	 * is a guess, it ends where bash may hold it past a pattern of a
-	 * `case`, so a brace that is one closes nothing after it.
+	 * Reads a bracket's inside, and reads on past its end. In a
+	 * `${ command; }` bash may hold it past a pattern of a `case`,
+	 * where a brace closes nothing, so what stands on to there is
+	 * read beside: that end is a guess, and the reader keeps its
+	 * place.
 	 */
 	private subshell(): void {
-		const end = this.braced
-			? commandsEnd(this.script, this.at)
-			: closing(this.script, this.at, this.reading.asBash);
+		const { script, at } = this;
+		const end = closing(script, at, this.reading.asBash);
 		this.endCommand(false);
-		const past = within(this.past, this.at + 1);
-		this.inner(this.script.slice(this.at + 1, end), past);
+		this.inner(script.slice(at + 1, end), within(this.past, at + 1));
+		const may = this.braced
+			? commandsEnd(script, at, this.reading.asBash)
+			: end;
+		if (may > end)
+			this.inner(script.slice(end + 1, may), within(this.past, end + 1));
 		this.at = end + 1;
 	}
 

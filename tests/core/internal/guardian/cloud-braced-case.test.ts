@@ -52,6 +52,10 @@ describe("a case in braces after a dollar, its pattern a closing brace", () => {
 			"in brackets",
 			`x=}; echo "\${ (case $x in a) :;; }) ${DELETE};; esac); }"`,
 		],
+		[
+			"in brackets, a dollar quote before it holding a closing one",
+			`x=}; echo "\${ (echo $'a\\')'; case $x in a) :;; }) ${DELETE};; esac); }"`,
+		],
 	])("is read past the brace: %s", (_where, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
@@ -83,5 +87,58 @@ describe("a bracket outside the braces, the word case in it", () => {
 		const script = `(echo case x in y) | cat; echo '${DELETE}' | bash`;
 
 		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
+	});
+});
+
+// The council on #2904: inside such braces a bracket ended where bash
+// may hold it, and the reader went on from there, so a guess moved
+// where it stood; and the walk to where bash may hold a `$(` went
+// into the braces, so it ended sooner than main's did. Each row was
+// run under bash 5.3.20 with a stand-in for gcloud, which ran the
+// delete once, and main asked about each.
+describe("a bracket in braces after a dollar", () => {
+	it.each([
+		[
+			"a dollar quote holds a closing one",
+			`echo "\${ (echo $'a\\')'; ${DELETE}); }"`,
+		],
+		[
+			"a word case stands in it, an apostrophe past it",
+			`echo "\${ (echo case x); } it's \${ ${DELETE}; }"`,
+		],
+		[
+			"a word case stands in it, a hash past it",
+			`echo "\${ (echo case x); } # \${ ${DELETE}; }"`,
+		],
+	])("ends where bash ends it: %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	// Bash ran `gcloud hi` once and the delete once.
+	it("has what bash may hold past it read from its end, not from its start", () => {
+		const script = `x=}; echo "\${ (gcloud hi; case $x in a) :;; }) ${DELETE};; esac); }"`;
+		const found = commands(script);
+
+		expect(found.filter((one) => one === "gcloud hi")).toHaveLength(1);
+		expect(found).toContain(DELETE);
+	});
+
+	it.each([
+		["a dollar quote", `echo "$(echo \${ echo $'a\\')'; } # )\n${DELETE}\n)"`],
+		["a heredoc", `echo "$(echo \${ cat <<E\n)\nE\n} # )\n${DELETE}\n)"`],
+	])(
+		"is read past, as main read, where the braces hold one in %s",
+		(_what, script) => {
+			expect(commands(script)).toContain(DELETE);
+		},
+	);
+
+	// Bash ends the `$(` at the bracket past the dollar quote and
+	// runs nothing below it. Main's walk read no such quote and
+	// asked, so this asks too: never less than main.
+	it("is read as far as main's walk went, which read no dollar quote", () => {
+		const script = `echo "$(echo \${ cat <<E\n)\nE\n} $'\\'' ) # '\n${DELETE}\n)"`;
+
+		expect(commands(script)).toContain(DELETE);
 	});
 });

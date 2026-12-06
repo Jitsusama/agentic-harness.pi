@@ -49,8 +49,15 @@ const BRACED = /\$\{[ \t\n|]/y;
  * inside bash reads as commands too, so what lies between the two
  * ends is read beside the rest and never in its place. With
  * `asBash`, a `$'...'` and a `$$` are as {@link closing} has them.
+ * With `whole`, a `${ command; }` is stepped over as any `${...}`
+ * is, which is how far main's walk went.
  */
-export function commandsEnd(s: string, open: number, asBash = false): number {
+export function commandsEnd(
+	s: string,
+	open: number,
+	asBash = false,
+	whole = false,
+): number {
 	let deep = 0;
 	const cases: number[] = [];
 	for (let i = open; i < s.length; i++) {
@@ -63,7 +70,7 @@ export function commandsEnd(s: string, open: number, asBash = false): number {
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "`") i = backtickEnd(s, i);
-		else if (c === "$" && s[i + 1] === "{" && !at(BRACED, s, i))
+		else if (c === "$" && s[i + 1] === "{" && (whole || !at(BRACED, s, i)))
 			i = parameterEnd(s, i);
 		else if (c === "#" && starts) i = lineEnd(s, i);
 		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
