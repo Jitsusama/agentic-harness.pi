@@ -438,14 +438,16 @@ gets past. It also misses:
   and where that holds a `{{`, which curl fills in from a
   variable or leaves empty, the call is no read. A body so
   filled is a grave change where the call's addresses say,
-  and to every production project where one of them is
-  Google's, since the body may name any. Any other option so
+  and to every production project where a word of the call
+  ends its host as Google's do, an address or not, since the
+  body may name any. Any other option so
   filled may name a host, a header or a method among them
   (curl 8.23 sent the header a variable's line break added),
   so the call is held to reach every production project
-  wherever it is sent, as is an address filled in before its
-  path, or one with a list or a range in its host, which
-  curl spreads once it is filled. A word after a long option this guard
+  wherever it is sent, as is an address filled in at a host
+  of Google's, or before its path, or one whose host opens
+  a list or a range, which curl spreads once it is filled
+  and which what fills it may shut. A word after a long option this guard
   doesn't know may be that option's value or an option of its
   own: it is read for what makes the call more (a method, a
   body, a file to send) and never as `-G`, `-I` or an option
@@ -468,9 +470,10 @@ gets past. It also misses:
   a body or an address, a token in a header
   (`--expand-header 'Authorization: Bearer {{T}}'`) or a
   file's name (`--expand-output`), wherever it is sent, and
-  one that fills in a body at a host of Google's, whichever
-  project it is for: each is written with the value in
-  full; `gcloud apigee` with
+  one that fills in a body or an address at a host of
+  Google's, whichever project it is for: each is written
+  with the value in full, or said yes to where the value is
+  a secret, which so written would show in the command; `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a
   folder of the machine's own called `folders/5`, which is

@@ -27,8 +27,8 @@ import { isGcloudAbove, isHttpAbove, mayBeGoogles } from "./cloud-above.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
 	curlAddresses,
-	curlUnread,
 	isCurlRead,
+	isCurlUnread,
 	isHttpGrave,
 	isHttpieRead,
 	isWgetRead,
@@ -669,7 +669,7 @@ function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 		case "curl":
 			return (
 				isHttpGrave([...call.words, ...curlAddresses(call.words)]) ||
-				curlUnread(call.words).length > 0
+				isCurlUnread(call.words)
 			);
 		case "wget":
 		case "xh":

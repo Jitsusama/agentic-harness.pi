@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+	curlFilled,
+	isCurlUnread,
+} from "../../../../lib/core/internal/guardian/cloud-http.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // Made-up projects: which projects are production is the person's to
@@ -24,6 +28,11 @@ const project = `${CRM}/v3/projects/acme-prod`;
 describe("a curl call with a word that may be an option's value", () => {
 	it.each([
 		["a GET", `curl --output-dir -G -d a=b ${project}`],
+		// The README's own example of it.
+		[
+			"a GET, as the README writes one",
+			`curl --tcp-nodelay -G -d q=1 ${project}`,
+		],
 		["a GET past a digit", `curl --output-dir -4G -d a=b ${project}`],
 		["a GET in full", `curl --output-dir --get -d a=b ${project}`],
 		["a GET to expand", `curl -d a=b --stderr --expand-get ${project}`],
@@ -188,6 +197,36 @@ describe("a curl call told to fill a word in", () => {
 			`curl --expand-json '{{b}}' ${project}:getIamPolicy`,
 		],
 		["a body its option holds", `curl '--expand-data={{b}}' ${project}`],
+		// The round on the seventh mend, each measured on curl 8.23.0: a
+		// fill may shut a list, so a host that opens one may be any.
+		[
+			"an address whose host opens a list its fill shuts",
+			"curl --variable %E -X DELETE --expand-url 'https://{example.com/a,{{E}}'",
+		],
+		[
+			"an address whose fill shuts a list past the one in its host",
+			"curl -X DELETE --variable 'e=}' --expand-url 'https://{x,cloudresourcemanager.googleapis}.com/v3/folders/5?{a{{e}}'",
+		],
+		[
+			"an address filled in past a range in its host",
+			"curl -X DELETE --expand-url 'https://cloudresourcemanager.googleapis.co[m-m]/v3/folders/5?{{e}}'",
+		],
+		[
+			"a body and a header",
+			"curl --expand-json '{{b}}' --expand-header 'X-A: {{h}}' https://example.com/x",
+		],
+		[
+			"a body, and an address before its path",
+			"curl --expand-json '{{b}}' --expand-url 'https://{{h}}/v3/folders/5'",
+		],
+		[
+			"an address at a host by its numbers, a header naming Google's",
+			"curl -X DELETE --expand-url 'https://10.0.0.1/x/{{n}}' -H 'Host: compute.googleapis.com'",
+		],
+		[
+			"such an address, the header held by its option to expand",
+			"curl -X DELETE '--expand-header=Host: compute.googleapis.com' --expand-url 'https://10.0.0.1/x/{{n}}'",
+		],
 	])("is held to change every production project with %s", (_, command) => {
 		expect(judge(command)).toMatchObject({
 			projects: EVERY,
@@ -220,6 +259,14 @@ describe("a curl call told to fill a word in", () => {
 		[
 			"an address, past its host",
 			"curl --expand-url 'https://example.com/{{p}}'",
+		],
+		[
+			"an address past a host in brackets, by its numbers",
+			"curl -X DELETE --expand-url 'http://[::1]:8080/items/{{x}}'",
+		],
+		[
+			"an address whose fill shuts a list past its host",
+			"curl -X DELETE --variable 'e=b}' --expand-url 'https://example.com/{a,{{e}}'",
 		],
 	])(
 		"is none of production's with %s filled in at a host that is none of Google's",
@@ -259,6 +306,34 @@ describe("a curl call told to fill a word in", () => {
 		const command = `curl --expand-upload-file f ${project}:getIamPolicy`;
 		expect(judge(command)?.writes).toEqual([said(command)]);
 	});
+
+	// curl 8.23.0 sent `Host: h.example` so written.
+	it("is a grave change above every project by a Host header its option to expand holds", () => {
+		const command =
+			"curl -X DELETE '--expand-header=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5";
+		expect(judge(command)).toMatchObject({
+			projects: EVERY,
+			grave: [said(command)],
+		});
+	});
+
+	it("says what it fills in by the option that holds it, never its spelling", () => {
+		expect(curlFilled(["--expand-url", "--expand-json{{X}}"])).toEqual({
+			addresses: ["--expand-json{{X}}"],
+			options: [],
+		});
+		expect(
+			curlFilled(["--expand-json", "{{b}}", "--expand-header=A: {{h}}"]),
+		).toEqual({ addresses: [], options: ["json", "header"] });
+	});
+
+	it.each<[string, string[], boolean]>([
+		["an address", ["--expand-url=https://example.com/{{x}}"], true],
+		["an option", ["--expand-header", "A: {{h}}"], true],
+		["nothing", ["--expand-url", "https://example.com/"], false],
+	])("is unread as curl sends it with %s filled in", (_, words, unread) => {
+		expect(isCurlUnread(words), words.join(" ")).toBe(unread);
+	});
 });
 
 // The round on the fifth mend, each measured on curl 8.23.0.
@@ -289,15 +364,20 @@ describe("a curl call with an option known to stand alone", () => {
 		).toBeNull();
 		expect(judge(`curl --${name} -G -d q=1 ${project}`)).toBeNull();
 	});
+});
 
-	// curl 8.23.0 refuses a name cut short; one before it sent the form.
-	it("is a grave change with a form whose option's name is cut short", () => {
-		const command = `curl --form-s a=b ${CRM}/v3/folders/5`;
-		expect(judge(command)).toMatchObject({
-			projects: EVERY,
-			grave: [said(command)],
-		});
-	});
+// curl 8.23.0 refuses a name cut short; one before it sent the form.
+describe("a curl call with a form's option cut short", () => {
+	it.each(["--form-s", "--form-str", "--expand-form-s"])(
+		"is a grave change with a form sent as %s",
+		(option) => {
+			const command = `curl ${option} a=b ${CRM}/v3/folders/5`;
+			expect(judge(command)).toMatchObject({
+				projects: EVERY,
+				grave: [said(command)],
+			});
+		},
+	);
 });
 
 describe("a curl call to a host written by its numbers", () => {

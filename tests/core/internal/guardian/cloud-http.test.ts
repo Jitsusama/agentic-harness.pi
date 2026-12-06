@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	curlAddresses,
-	curlUnread,
+	curlOverSpread,
 	hostWritten,
 } from "../../../../lib/core/internal/guardian/cloud-http.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
@@ -420,7 +420,7 @@ describe("an address curl makes of a list or a range", () => {
 		(_, part, made, unread) => {
 			const word = `https://example.com/a${part}`;
 			expect(curlAddresses([word])).toHaveLength(made);
-			expect(curlUnread([word])).toHaveLength(unread);
+			expect(curlOverSpread([word])).toHaveLength(unread);
 		},
 	);
 
@@ -485,8 +485,8 @@ describe("an address curl makes of a list or a range", () => {
 		const sixtyFour = "{a,b}".repeat(6);
 		const word = (tail: number) =>
 			`https://example.com/${sixtyFour}/${"p".repeat(tail)}`;
-		expect(curlUnread([word(2_000)])).toEqual([]);
-		expect(curlUnread([word(20_000)])).toEqual([word(20_000)]);
+		expect(curlOverSpread([word(2_000)])).toEqual([]);
+		expect(curlOverSpread([word(20_000)])).toEqual([word(20_000)]);
 	});
 
 	it("reads a range of numbers too long to count at its two ends alone", () => {
@@ -496,7 +496,7 @@ describe("an address curl makes of a list or a range", () => {
 			at("11112222333344445555"),
 			at("11112222333344445557"),
 		]);
-		expect(curlUnread([word])).toEqual([word]);
+		expect(curlOverSpread([word])).toEqual([word]);
 	});
 
 	it("reads the host of a word as it is written, and none where curl makes it", () => {
@@ -512,10 +512,12 @@ describe("an address curl makes of a list or a range", () => {
 	});
 
 	it("holds unread a word curl takes for an address, whatever it makes of it", () => {
-		expect(curlUnread(["-X", "DELETE", "acme[1-65]"])).toEqual(["acme[1-65]"]);
-		expect(curlUnread(["-d", "acme[1-65]", "https://example.com/a"])).toEqual(
-			[],
-		);
+		expect(curlOverSpread(["-X", "DELETE", "acme[1-65]"])).toEqual([
+			"acme[1-65]",
+		]);
+		expect(
+			curlOverSpread(["-d", "acme[1-65]", "https://example.com/a"]),
+		).toEqual([]);
 	});
 
 	// The round on the third mend: the host was read past the last `@`
@@ -557,7 +559,7 @@ describe("an address curl makes of a list or a range", () => {
 		["in full", ["--globoff", RANGE]],
 		["among letters that take no value", ["-s4g#", RANGE]],
 	])("holds the word unread where --globoff is said %s", (_, words) => {
-		expect(curlUnread(words)).toEqual([RANGE]);
+		expect(curlOverSpread(words)).toEqual([RANGE]);
 	});
 
 	it("is a grave change where addresses go unread at another host", () => {

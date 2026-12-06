@@ -202,11 +202,12 @@ const ADDRESS =
 /**
  * A header that names the host a call is for, whatever its address
  * says: a word of its own, or held by the option that says it
- * (`-HHost:…`, `--header=Host: …`), whatever letters, digits or
+ * (`-HHost:…`, `--header=Host: …`, `--expand-header=Host: …`), whatever letters, digits or
  * `#` of curl's are run together before the `H`. No `:` is among
  * them: curl drops what a run holds past one.
  */
-const HOST_HEADER = /^(?:-[a-z0-9#]*H|--header=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
+const HOST_HEADER =
+	/^(?:-[a-z0-9#]*H|--(?:expand-)?header=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
 
 /** Google's hosts whose every write is over a project: the organization's groups, people and roles. */
 const HOSTS_ABOVE = /^(?:cloudidentity|admin)\.googleapis\.com$/;
@@ -334,15 +335,14 @@ export function isHttpAbove(words: readonly string[]): boolean {
 }
 
 /**
- * Whether a curl call that isn't read as curl sends it (`curlUnread`,
+ * Whether a curl call that isn't read as curl sends it (`isCurlUnread`,
  * cloud-http.ts) may go to Google's. It may where a header of the
  * call names a host of Google's; where it fills in an option that
  * is no body, which may name a host; where it fills in a body and a
- * word of the call is an address of Google's, since the body may
+ * word of the call ends its host as Google's do, since the body may
  * name any project there; and where an address it fills in, or a
  * word it makes more addresses of than are read, has a host that is
- * Google's, is made of a list or a range, or is filled in before
- * its path. Google's here are its own names and its registries',
+ * Google's or that holds a list, a range or a fill. Google's here are its own names and its registries',
  * where a path names a project too. What such a call does there
  * can't be said, so a change is held to reach every production
  * project.
@@ -364,23 +364,19 @@ export function mayBeGoogles(words: readonly string[]): boolean {
 	if (bodies.length < options.length) return true;
 	// An option unknown here may hold an address past its `=`.
 	const held = (word: string) => /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
-	const sent = [...words, ...curlAddresses(words)];
+	const sent = () => [...words, ...curlAddresses(words)];
 	if (
 		bodies.length > 0 &&
-		sent.some((word) => googles(hostWritten(held(word))))
+		sent().some((word) => googles(hostWritten(held(word))))
 	)
 		return true;
+	// A fill may end the host before an `@`, and curl fills an address
+	// in before it spreads it: curl 8.23 made two hosts of `{h/a,{{e}}`
+	// where `e` held `i/b}`. So a host that opens a list, a range or a
+	// fill may be any; brackets round no `-` are a host by its numbers.
 	const mayBe = (address: string) => {
-		const host = hostWritten(address);
-		// What fills a name to sign in by may end the host before the `@`.
 		const before = /^(?:[a-z][a-z0-9+.-]*:\/{1,3})?[^/?#]*/i.exec(address)?.[0];
-		return host === undefined || before?.includes("{{") || googles(host);
+		return /\{|\[[^\][-]*-/.test(before ?? "") || googles(hostWritten(address));
 	};
-	// curl fills an address in and then spreads it, so a list in its
-	// host is looked for with each `{{…}}` taken out as well.
-	const filled = addresses.flatMap((address) => [
-		address,
-		address.replace(/\{\{.*?\}\}/gs, ""),
-	]);
-	return [...over, ...filled].some((word) => mayBe(held(word)));
+	return [...over, ...addresses].some((word) => mayBe(held(word)));
 }
