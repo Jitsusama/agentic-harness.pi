@@ -329,11 +329,56 @@ describe("the guard table", () => {
 			"24 h: 1 refused",
 			"7 d: 66 refused, 2 fixed, 4 shown, 3 held, 1 unanswered",
 			"Counted since 2026-12-05 (UTC).",
-			"Most in 7 d: sections 40, commit 14, gone 7, prose 7, titles 7",
+			"Most reports in 7 d: sections 40, commit 14, gone 7, prose 7, titles 7, and 1 more",
 			"",
 			"The tally can't be written here (EROFS), so what this session's guards do is not counted.",
 			"",
 		]);
+	});
+
+	it("draws the whole opening at eighty columns, on more lines", () => {
+		const week = {
+			refused: 12,
+			fixed: 11,
+			overridden: 10,
+			waved: 13,
+			shown: 14,
+			held: 15,
+			unanswered: 16,
+		};
+		const names = [
+			"no-session-ending-ask-while-live",
+			"quest-untracked-tree",
+			"commit-verification",
+			"production-cloud",
+			"quest-document-read",
+		];
+		const lines = guardTableLines(
+			[guard("commit", "redirect")],
+			new Map(),
+			theme,
+			80,
+			new Map(names.map((name) => [name, { day: {}, week }])),
+			{ unwritable: "EROFS" },
+		);
+
+		const first = lines.findIndex((line) => line.trim().startsWith("commit"));
+		const opening = lines
+			.slice(0, first)
+			.map((line) => line.trim())
+			.join(" ");
+		expect(opening).toContain(
+			"7 d: 60 refused, 55 fixed, 50 overridden, 65 let through, 70 shown, 75 held, 80 unanswered",
+		);
+		expect(opening).toContain(
+			"Most reports in 7 d: commit-verification 91, no-session-ending-ask-while-live 91, production-cloud 91, quest-document-read 91, quest-untracked-tree 91",
+		);
+		expect(opening).toContain(
+			"The tally can't be written here (EROFS), so what this session's guards do is not counted.",
+		);
+		expect(opening).not.toContain("more");
+		for (const line of lines)
+			expect(visibleWidth(line)).toBeLessThanOrEqual(80);
 	});
 
 	it("opens on the table itself where nothing was counted", () => {
