@@ -86,14 +86,16 @@ const UNTRUSTED = constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const NEWLINE = 0x0a;
 
 /**
- * What opens the line a fresh journal is born with. No quest folder's
- * path begins so, and a reader on code from before the line takes it
- * for a folder outside the quests, which it passes over.
+ * What opens the line a fresh journal is born with: a path under a
+ * file, which no folder can lie under. So no quest folder's path
+ * begins so, and a reader on code from before the line takes it for a
+ * folder outside the quests, wherever its quests are, and passes over
+ * it.
  */
-const BORN = "#";
+const BORN = "/dev/null/journal-born-";
 
 /** The most bytes of a journal read for the line it was born with. */
-const BORN_MOST_BYTES = 64;
+const BORN_MOST_BYTES = 128;
 
 /** Where a journal read stood: the file, and how far into it. */
 export interface JournalMark {

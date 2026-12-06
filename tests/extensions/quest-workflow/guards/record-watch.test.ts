@@ -223,7 +223,7 @@ describe("noteToolWrites", () => {
 		return existsSync(journal)
 			? readFileSync(journal, "utf8")
 					.split("\n")
-					.filter((line) => line !== "" && !line.startsWith("#"))
+					.filter((line) => line !== "" && !line.startsWith("/dev/null/"))
 			: [];
 	}
 

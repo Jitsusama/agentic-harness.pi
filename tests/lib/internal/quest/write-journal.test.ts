@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { entryUnder } from "../../../../lib/internal/quest/discovery/discovery-walk.ts";
 import {
 	type JournalMark,
 	journalIn,
@@ -48,9 +49,13 @@ function dirsSince(mark: JournalMark | undefined): readonly string[] | string {
 	return read === "started afresh" ? read : read.dirs;
 }
 
+/** What opens the line a fresh journal is born with, and that line. */
+const BORN = "/dev/null/journal-born-";
+const BORN_LINE = /^\/dev\/null\/journal-born-[0-9a-f]{24}\n/;
+
 /** What the journal holds past the line it was born with. */
 function noted(): string {
-	return readFileSync(file, "utf8").replace(/^#[0-9a-f]{24}\n/, "");
+	return readFileSync(file, "utf8").replace(BORN_LINE, "");
 }
 
 /** Where the journal stands now, which a plain journal always gives. */
@@ -76,9 +81,11 @@ describe("the journal of quest writes", () => {
 		noteQuestWrite(file, "/q/QEST-A");
 		const [second] = readFileSync(file, "utf8").split("\n");
 
-		expect(first).toMatch(/^#[0-9a-f]{24}$/);
-		expect(second).toMatch(/^#[0-9a-f]{24}$/);
+		expect(`${first}\n`).toMatch(BORN_LINE);
+		expect(`${second}\n`).toMatch(BORN_LINE);
 		expect(second).not.toBe(first);
+		// As a reader on code from before the line takes it.
+		expect(entryUnder(folder, first ?? ""), "outside any quests").toBe("");
 		expect(dirsSince({ ino: 0, at: 0, aside: 0 })).toEqual(["/q/QEST-A"]);
 	});
 
@@ -88,7 +95,7 @@ describe("the journal of quest writes", () => {
 	it("says it started afresh when another journal stands under the mark's inode, longer than the mark", () => {
 		noteQuestWrite(file, "/q/QEST-A");
 		const mark = markNow();
-		writeFileSync(file, `#${"0".repeat(24)}\n/q/QEST-B\n/q/QEST-C\n`);
+		writeFileSync(file, `${BORN}${"0".repeat(24)}\n/q/QEST-B\n/q/QEST-C\n`);
 
 		expect(markNow().ino, "the same inode").toBe(mark.ino);
 		expect(dirsSince(mark)).toBe("started afresh");
@@ -122,10 +129,10 @@ describe("the journal of quest writes", () => {
 	it("reads past the second line of two writers that both found it empty", () => {
 		writeFileSync(
 			file,
-			`#${"a".repeat(24)}\n/q/QEST-A\n#${"b".repeat(24)}\n/q/QEST-B\n`,
+			`${BORN}${"a".repeat(24)}\n/q/QEST-A\n${BORN}${"b".repeat(24)}\n/q/QEST-B\n`,
 		);
 
-		expect(markNow().born).toBe(`#${"a".repeat(24)}`);
+		expect(markNow().born).toBe(`${BORN}${"a".repeat(24)}`);
 		expect(dirsSince({ ino: 0, at: 0, aside: 0 })).toEqual([
 			"/q/QEST-A",
 			"/q/QEST-B",
