@@ -129,7 +129,7 @@ const KUBE_PROGRAMS = new Set(["kubectl", "helm"]);
  * get-serial-port-output`, `config get`.
  */
 const GCLOUD_READ =
-	/^(list|list-.+|describe|get|get-.+|test-iam-permissions|read|tail|search-.+|analyze-.+|print-.+|ls|cat|du|hash|info|version|help)$/;
+	/^(list|list-.+|describe|get|get-.+|test-iam-permissions|read|tail|search-.+|analyze-(?!.+-longrunning$).+|print-.+|ls|cat|du|hash|info|version|help)$/;
 
 /**
  * gcloud's verbs that change something, or log in to it, which outrank

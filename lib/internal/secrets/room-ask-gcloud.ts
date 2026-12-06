@@ -124,9 +124,14 @@ function isReadByARow(words: readonly string[]): boolean {
  * role `--role` grants.
  */
 export function namedAbove(call: readonly string[]): string | undefined {
+	return eachNamedAbove(call)[0];
+}
+
+/** Every word {@link namedAbove} may answer, in the call's order. */
+export function eachNamedAbove(call: readonly string[]): string[] {
 	const [program, ...words] = call;
-	if (program !== "gcloud" || isReadByARow(words)) return undefined;
-	return words.find((word, at) => {
+	if (program !== "gcloud" || isReadByARow(words)) return [];
+	return words.filter((word, at) => {
 		const option = word.startsWith("-");
 		const name = option ? word.slice(word.indexOf("=") + 1) : word;
 		const granted = option

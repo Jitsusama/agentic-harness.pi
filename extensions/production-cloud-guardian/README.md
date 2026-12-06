@@ -61,9 +61,10 @@ back ask first, and records the rest without stopping the work.
   names one, or to its hosts for an organization's people and
   groups. An address is read at its own host and at each one a
   `Host` header says, a word of its own or held by its option
-  (`-HHost:…`, `--header=Host: …`), and its path both as a
-  server walks it and as curl does before it is sent, `..`
-  taking back a project's name. A project made in a folder, a
+  (`-HHost:…`, `--header=Host: …`), a host's `%XX` read as
+  curl reads it, and its path as a server walks it, as curl
+  does before it is sent, and as a server walks what curl
+  sends, `..` taking back a project's name. A project made in a folder, a
   project's bill linked and an organization's role granted on a
   project are that project's own. Reads there whose words the
   guard takes for no read elsewhere ask nothing: `scc findings
@@ -79,7 +80,9 @@ back ask first, and records the rest without stopping the work.
   `:listOrgPolicies`, `:listAvailableOrgPolicyConstraints`,
   `findings:group` or `assets:group`. An `asset query` told to
   write its answer to a table (`--bigquery-table`,
-  `--write-disposition`) is no read. A gcloud call there that
+  `--write-disposition`) is no read, nor is `asset
+  analyze-iam-policy-longrunning`, which writes its answer
+  wherever it is told. A gcloud call there that
   starts its command and asks for its own help, `--help` or
   `-h` before any `--`, asks nothing; one found among another
   program's words (`sudo`, `find -exec`, `ssh`) is asked about
@@ -396,24 +399,33 @@ gets past. It also misses:
 - **A list or range of curl's** is read whole to sixty-four
   items or steps, a range as curl 8.23 takes it (a step after
   `:`, a letter range by its codes, one that runs down
-  refused); one of more is read at its first sixty-three and
-  its last. Where several in one address multiply past
-  sixty-four addresses, the first sixty-four are read in curl's
-  order, then each list's items beside the others' first, and
-  the last address of all, while a million characters of
-  addresses last. A call with addresses left unread
-  that may be Google's (the word's host is one of Google's or
-  is itself made of a list or range, or a `Host` header names
-  one) is held to be a grave change to every production
-  project, a plain GET too: what it names or overrides there
-  can't be said. At any other host the reading is best effort:
+  refused, a number or a step counted by its value whatever
+  noughts open it), and a step with a blank or a `+` before
+  it as well, which an older curl took; one of more is read at
+  its first sixty-three and its last. Where several in one
+  address multiply past sixty-four addresses, the first
+  sixty-four are read in curl's order, then each list's items
+  beside the others' first, and the last address of all, while
+  a million characters last, an address counted with the parts
+  it is made of. A call with addresses left unread
+  that may be Google's (the word's host is one of Google's,
+  `googleapis.com` or a registry at `gcr.io` or `pkg.dev`, or
+  a list or range stands before the host's end, or a `Host`
+  header names one) is held to be a grave change to every
+  production project, a plain GET too: what it names or
+  overrides there can't be said. The same fetch asked for in
+  ranges of sixty-four steps or fewer is read whole. At any
+  other host the reading is best effort:
   a project's name made across two lists past what is read is
   unseen, and a change there is held to be grave where a
   production project is named. A backslash leaves a brace or a
   bracket as itself; a word curl refuses (a list left open, a
   list in a list) is read as written. One given with
-  `--globoff` is read spread all the same, and may be asked
-  about though it goes as written.
+  `--globoff` or `-g` leaves no address unread, since each
+  goes as written, unless the call may take that back
+  (`--no-globoff`, `--next`, a file of options); what it
+  names is read spread all the same, so a change may be asked
+  about for a name it only spells with brackets.
 - **Asked about for no cause:** `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a

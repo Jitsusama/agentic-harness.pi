@@ -9,7 +9,7 @@
  * reads only where it stands.
  */
 
-import { unescaped } from "./cloud-http.ts";
+import { hostWritten, unescaped } from "./cloud-http.ts";
 
 /**
  * gcloud's groups whose every change is over a project: the words
@@ -183,16 +183,21 @@ export function isGcloudAbove(
 	});
 }
 
-/** A word that may be an address: an optional scheme, a host, and what follows it. */
+/**
+ * A word that may be an address: an optional scheme, a host, and
+ * what follows it. A host may hold a `%XX`, which curl reads as
+ * its character before it looks the host up.
+ */
 const ADDRESS =
-	/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?(?:[^\s/@?#]*@)?([a-z0-9.-]+)(?::\d+)?([/?#].*)?$/is;
+	/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?(?:[^\s/@?#]*@)?([a-z0-9.%-]+)(?::\d+)?([/?#].*)?$/is;
 
 /**
  * A header that names the host a call is for, whatever its address
  * says: a word of its own, or held by the option that says it
- * (`-HHost:…`, `--header=Host: …`).
+ * (`-HHost:…`, `--header=Host: …`), whatever letters, digits or
+ * `#` of curl's are run together before the `H`.
  */
-const HOST_HEADER = /^(?:-[a-z]*H|--header=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
+const HOST_HEADER = /^(?:-[a-z0-9#]*H|--header=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
 
 /** Google's hosts whose every write is over a project: the organization's groups, people and roles. */
 const HOSTS_ABOVE = /^(?:cloudidentity|admin)\.googleapis\.com$/;
@@ -275,11 +280,13 @@ function namesAbove(host: string, rest: string): boolean {
 	const written = rest.replace(/[{}[\]]/g, "");
 	const named = unescaped(written);
 	// A path's `..` takes back what came before it, a project's name
-	// too: as a server walks it once each `%XX` is read, and as curl
-	// walks it before it is sent.
+	// too: as a server walks it once each `%XX` is read, as curl
+	// walks it before it is sent, and as a server then walks that.
+	const sent = unescaped(sentByCurl(written.replace(/[?#].*$/s, "")));
 	const walks = [
 		flattened(named.replace(/[?#].*$/s, "")),
-		unescaped(sentByCurl(written.replace(/[?#].*$/s, ""))),
+		sent,
+		flattened(sent),
 	];
 	if (walks.some((flat) => DIRECTORY.test(flat) && !PROJECTS_OWN.test(flat)))
 		return true;
@@ -307,7 +314,7 @@ export function isHttpAbove(words: readonly string[]): boolean {
 		const text = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
 		const parts = ADDRESS.exec(text);
 		if (!parts) return false;
-		return [parts[1] ?? "", ...said]
+		return [unescaped(parts[1] ?? ""), ...said]
 			.map(apiOf)
 			.some(
 				(host) =>
@@ -321,9 +328,10 @@ export function isHttpAbove(words: readonly string[]): boolean {
  * Whether an address curl makes of one of `unread`, words of a call
  * it makes more addresses of than are read, may be Google's: a
  * header of the call names a host of Google's, or the word's host is
- * one, or is itself made of a list or a range. What such a call
- * does there can't be said, so a change is held to reach every
- * production project.
+ * one, or is itself made of a list or a range. Google's here are
+ * its own names and its registries', where a path names a project
+ * too. What such a call does there can't be said, so a change is
+ * held to reach every production project.
  */
 export function mayBeGoogles(
 	words: readonly string[],
@@ -331,15 +339,13 @@ export function mayBeGoogles(
 ): boolean {
 	if (unread.length === 0) return false;
 	const googles = (host: string) =>
-		/(?:^|\.)googleapis\.com$/.test(apiOf(host.replace(/:\d*$/, "")));
+		/(?:^|\.)(?:googleapis\.com|gcr\.io|pkg\.dev)$/.test(
+			apiOf(host.replace(/:\d*$/, "")),
+		);
 	if (words.some((word) => googles(HOST_HEADER.exec(word)?.[1] ?? "")))
 		return true;
 	return unread.some((word) => {
-		const text = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
-		const host =
-			/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?(?:[^\s/@?#]*@)?([^/?#]*)/is.exec(
-				text,
-			)?.[1] ?? "";
-		return /[{[]/.test(host) || googles(host);
+		const host = hostWritten(/^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word);
+		return host === undefined || googles(host);
 	});
 }

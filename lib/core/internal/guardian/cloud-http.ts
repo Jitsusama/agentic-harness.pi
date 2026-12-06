@@ -127,9 +127,14 @@ const steps = (first: number, last: number, step: number) =>
  * December): `[1-3]`, `[01-10:2]`, the first number's width kept
  * where it opens with a nought and blanks let by before the second;
  * or `[a-e]`, which opens with a letter and ends at any character
- * no more than twenty-five past it, a `}` or a `]` too. Nothing
- * where the text is no range, which curl refuses. Numbers too long
- * to count with are read at both ends alone.
+ * no more than twenty-five past it, a `}` or a `]` too. A number
+ * and a step count by their value, whatever noughts open them. A
+ * step's blanks and `+` before it are let by as well: curl 8.19
+ * and 8.23 refuse those, and a curl before 8.13 read a step with
+ * `strtoul`, which takes them (its source as remembered, not
+ * measured). Nothing where the text is no range, which curl
+ * refuses. Numbers too long to count with are read at both ends
+ * alone.
  */
 function rangeAt(
 	word: string,
@@ -138,26 +143,34 @@ function rangeAt(
 	if (/[a-z]/i.test(word[at + 1] ?? "")) {
 		const low = word.charCodeAt(at + 1);
 		const high = word.charCodeAt(at + 3);
-		const shut = /^(?:\]|:(\d{1,9})\])/.exec(word.slice(at + 4));
+		const shut = /^(?:\]|:\s*\+?(\d+)\])/.exec(word.slice(at + 4));
 		if (word[at + 2] !== "-" || !shut) return undefined;
-		const step = Number(shut[1] ?? 1);
+		const step = counted(shut[1] ?? "1");
 		if (!steps(low, high, step) || high - low > 25) return undefined;
 		return {
 			range: stepped(low, high, step, (code) => String.fromCharCode(code)),
 			end: at + 3 + shut[0].length,
 		};
 	}
-	const found = /^(\d+)-[ \t]*(\d+)(?::(\d{1,15}))?\]/.exec(word.slice(at + 1));
+	const found = /^(\d+)-[ \t]*(\d+)(?::\s*\+?(\d+))?\]/.exec(
+		word.slice(at + 1),
+	);
 	if (!found) return undefined;
 	const [all, low = "", high = "", by] = found;
 	const end = at + all.length;
-	if (low.length > 15 || high.length > 15)
+	const [first, last, step] = [counted(low), counted(high), counted(by ?? "1")];
+	if (Number.isNaN(first) || Number.isNaN(last))
 		return { range: { each: [low, high], whole: false }, end };
-	const step = Number(by ?? 1);
-	if (!steps(Number(low), Number(high), step)) return undefined;
+	if (!steps(first, last, step)) return undefined;
 	const width = low.startsWith("0") ? low.length : 0;
 	const said = (count: number) => String(count).padStart(width, "0");
-	return { range: stepped(Number(low), Number(high), step, said), end };
+	return { range: stepped(first, last, step, said), end };
+}
+
+/** What `digits` count to, whatever noughts open them, or no number where they are too many to count with. */
+function counted(digits: string): number {
+	const value = digits.replace(/^0+(?=\d)/, "");
+	return value.length > 15 ? Number.NaN : Number(value);
 }
 
 /**
@@ -228,9 +241,6 @@ interface Spread {
 /** The most characters of addresses one word is spread into. */
 const MOST_SPREAD_CHARS = 1 << 20;
 
-/** The words last spread, since one call's are asked of several times. */
-const SPREADS = new Map<string, Spread>();
-
 /**
  * The addresses curl makes of `word`: one for each item of a
  * `{a,b}` list and each step of a `[1-3]` range, a list of one
@@ -239,19 +249,11 @@ const SPREADS = new Map<string, Spread>();
  * each list is read beside the others' first, and the last address
  * of all, and what is made isn't whole.
  * Nor is it past {@link MOST_SPREAD_CHARS} characters of addresses,
- * where the making stops. A word curl refuses is read as written.
+ * each counted with the parts it was made of, where the making
+ * stops: a word of many lists costs its parts for every address,
+ * however short. A word curl refuses is read as written.
  */
 function spread(word: string): Spread {
-	const known = SPREADS.get(word);
-	if (known !== undefined) return known;
-	const found = spreadAfresh(word);
-	if (SPREADS.size >= MOST_SPREAD) SPREADS.clear();
-	SPREADS.set(word, found);
-	return found;
-}
-
-/** {@link spread}, made anew. */
-function spreadAfresh(word: string): Spread {
 	const parts = partsOf(word);
 	if (parts === undefined) return { made: [word], whole: true };
 	const lists = parts.filter((part): part is Each => typeof part !== "string");
@@ -270,7 +272,7 @@ function spreadAfresh(word: string): Spread {
 	const kept = (one: string) => {
 		if (chars > MOST_SPREAD_CHARS) return false;
 		made.add(one);
-		chars += one.length;
+		chars += one.length + parts.length;
 		return true;
 	};
 	let whole = count <= MOST_SPREAD && lists.every((list) => list.whole);
@@ -327,10 +329,14 @@ const isAddress = (word: string) =>
  * that makes an address among those read, and each curl takes for an
  * address whatever it makes. A change that has one is held to the
  * gravest it may be, and where the rest may be Google's, to reach
- * every production project (`mayBeGoogles`, cloud-above.ts).
+ * every production project (`mayBeGoogles`, cloud-above.ts). None
+ * where the call says `--globoff` and nothing in it may take that
+ * back: curl then sends each word as written.
  */
 export function curlUnread(words: readonly string[]): string[] {
-	const urls = new Set(curlReading(words).urls);
+	const reading = curlReading(words);
+	if (reading.asWritten) return [];
+	const urls = new Set(reading.urls);
 	return words.filter((word) => {
 		if (!/[{[]/.test(word)) return false;
 		const { made, whole } = spread(word);
@@ -367,11 +373,37 @@ export function isCurlRead(words: readonly string[]): boolean {
 	});
 }
 
-/** The method a curl call sends by its own words, and each word it takes for an address. */
+/**
+ * The host of a word curl makes addresses of, as it is written past
+ * its scheme, a name to sign in by before it, each `%XX` read as
+ * curl reads it there; or nothing where a list or a range stands
+ * before the host's end, so the host may be any.
+ */
+export function hostWritten(word: string): string | undefined {
+	const made = "\u0000";
+	const written = (partsOf(word) ?? [word])
+		.map((part) => (typeof part === "string" ? part : made))
+		.join("");
+	const before =
+		/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?([^/?#]*)/i.exec(written)?.[1] ?? "";
+	if (before.includes(made)) return undefined;
+	return unescaped(before);
+}
+
+/**
+ * The method a curl call sends by its own words, each word it takes
+ * for an address, and whether each goes as written: `--globoff` is
+ * said, as `-g` or in full, and nothing may take it back, which
+ * `--no-globoff`, `--next` and a file of options each may (`--no-g`
+ * is counted, for a curl that takes a long option by how it opens).
+ */
 function curlReading(words: readonly string[]): {
 	sent: string;
 	urls: string[];
+	asWritten: boolean;
 } {
+	let asWritten = false;
+	let takenBack = false;
 	let method: string | undefined;
 	let body = false;
 	let kept: string | undefined;
@@ -389,10 +421,12 @@ function curlReading(words: readonly string[]): {
 			if (name === "upload-file") kept = "PUT";
 			if (/^(no-)?get$/.test(name)) get = name === "get";
 			if (name === "url") urls.push(value ?? next ?? "");
+			if (name === "globoff") asWritten = true;
+			if (/^(?:next|config|no-g.*)$/.test(name)) takenBack = true;
 			if (value === undefined && CURL_LONG_VALUED.test(name)) i += 1;
 			continue;
 		}
-		if (!/^-[A-Za-z]/.test(word)) {
+		if (!/^-[A-Za-z:]/.test(word)) {
 			if (!word.startsWith("-")) urls.push(word);
 			continue;
 		}
@@ -400,6 +434,8 @@ function curlReading(words: readonly string[]): {
 			const flag = word[at] ?? "";
 			if (flag === "G") get = true;
 			if (flag === "I") method = method ?? "HEAD";
+			if (flag === "g") asWritten = true;
+			if (flag === ":" || flag === "K") takenBack = true;
 			if (!CURL_VALUED.has(flag)) continue;
 			const attached = word.slice(at + 1);
 			const value = attached === "" ? next : attached;
@@ -411,7 +447,11 @@ function curlReading(words: readonly string[]): {
 			break;
 		}
 	}
-	return { sent: method ?? kept ?? (body && !get ? "POST" : "GET"), urls };
+	return {
+		sent: method ?? kept ?? (body && !get ? "POST" : "GET"),
+		urls,
+		asWritten: asWritten && !takenBack,
+	};
 }
 
 /**

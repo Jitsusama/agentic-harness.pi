@@ -52,7 +52,7 @@ import {
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
-import { namedAbove } from "./room-ask-gcloud.ts";
+import { eachNamedAbove, namedAbove } from "./room-ask-gcloud.ts";
 import { ABOVE } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
@@ -522,7 +522,10 @@ const mayBeAFile = (word: string) => !/,|\/\//.test(word);
  * or nothing where it finds none. The guard reads a word of gcloud's
  * such as `folders/5` as a folder over every project, so where the
  * call holds one that may be a file's name the way out is said with
- * it: a room copying a folder of its own is told how to say so.
+ * it: a room copying a folder of its own is told how to say so. It
+ * is said of every such name the call holds, in a line handed to a
+ * shell too, and only where the names are why: with each written
+ * as a file's, the call changes nothing.
  */
 function changeSaid(
 	argv: readonly string[],
@@ -530,17 +533,27 @@ function changeSaid(
 	given: string,
 ): string | undefined {
 	if (!changesProduction(argv, judged, given)) return undefined;
-	const above = namedAbove(oneCall(argv, given));
-	if (above === undefined || !mayBeAFile(above)) return CHANGES;
-	// The name itself, past the option that holds it, and only where
-	// it is why: written as a file's, the call changes nothing.
-	const name = above.startsWith("-")
-		? above.slice(above.indexOf("=") + 1)
-		: above;
-	const own = `${above.slice(0, above.length - name.length)}./${name}`;
-	const asAFile = argv.map((word) => (word === above ? own : word));
-	if (changesProduction(asAFile, judged, given)) return CHANGES;
-	return `${CHANGES}; if ${said(name)} is a file of its own, that is written with ./ before it`;
+	const above = [...new Set(eachNamedAbove(oneCall(argv, given)))];
+	if (!above.every(mayBeAFile)) return CHANGES;
+	const first: string[] = [];
+	let asFiles = argv;
+	for (const word of above) {
+		// The name itself, past the option that holds it.
+		const name = word.startsWith("-")
+			? word.slice(word.indexOf("=") + 1)
+			: word;
+		const own = `${word.slice(0, word.length - name.length)}./${name}`;
+		// Wherever the words hold it, a line handed to a shell too: a
+		// name that line doesn't hold as it is read stays.
+		asFiles = asFiles.map((each) => each.split(word).join(own));
+		first.push(said(name));
+	}
+	const last = first.pop();
+	if (last === undefined || changesProduction(asFiles, judged, given))
+		return CHANGES;
+	if (first.length === 0)
+		return `${CHANGES}; if ${last} is a file of its own, that is written with ./ before it`;
+	return `${CHANGES}; if ${first.join(", ")} and ${last} are files of their own, each is written with ./ before it`;
 }
 
 /**

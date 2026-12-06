@@ -100,6 +100,46 @@ describe("an ask the guard reads as a change over every project", () => {
 	});
 
 	it.each([
+		[
+			["sh", "-c", "gcloud storage cp folders/5 gs://bucket/x"],
+			"if folders/5 is a file of its own, that is written with ./ before it",
+		],
+		[
+			["gcloud", "storage", "cp", "-r", "folders/5", "folders/6", "gs://b/x"],
+			"if folders/5 and folders/6 are files of their own, each is written with ./ before it",
+		],
+		[
+			[
+				"gcloud",
+				"storage",
+				"cp",
+				"folders/5",
+				"folders/6",
+				"--log=folders/7",
+				"gs://b/x",
+			],
+			"if folders/5, folders/6 and folders/7 are files of their own, each is written with ./ before it",
+		],
+		[
+			["gcloud", "storage", "cp", "folders/5", "folders/5", "gs://bucket/x"],
+			"if folders/5 is a file of its own, that is written with ./ before it",
+		],
+	])("says the way out of %j for each name that is why", async (argv, way) => {
+		expect(await refusal(argv)).toContain(`${CHANGES}; ${way}${NOT_FROM_AWAY}`);
+	});
+
+	it.each([
+		[["gcloud", "storage", "cp", "folders/5", "folders/1,folders/2", "gs://b"]],
+		[["sh", "-c", "gcloud storage cp fold''ers/5 gs://bucket/x"]],
+		[["sh", "-c", "gcloud storage cp folders/5 fold''ers/5 gs://bucket/x"]],
+	])(
+		"says no way out where a name in %j can't be a file's as written",
+		async (argv) => {
+			expect(await refusal(argv)).toContain(`${CHANGES}${NOT_FROM_AWAY}`);
+		},
+	);
+
+	it.each([
 		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
 		[["gcloud", "builds", "submit", "--source=./folders/5"]],
 	])("lets %j by, its folder said as the room's own", async (argv) => {

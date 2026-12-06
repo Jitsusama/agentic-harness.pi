@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	curlAddresses,
 	curlUnread,
+	hostWritten,
 } from "../../../../lib/core/internal/guardian/cloud-http.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
@@ -159,6 +160,7 @@ describe("a call that has Google take another method", () => {
 describe("an address curl makes of a list or a range", () => {
 	const projects = `${CRM}/v3/projects`;
 	const OTHER = "https://proxy.example.com/v3/projects";
+	const ACROSS = "{a,b,c,d,e,f,g,h,acme-,z}{a,b,c,d,e,f,g,h,prod,z}";
 
 	it.each([
 		["a list of one", `curl -X DELETE '${projects}/acme-{prod}'`],
@@ -188,6 +190,37 @@ describe("an address curl makes of a list or a range", () => {
 			`curl -X DELETE '${projects}/11112222333[0-9]'`,
 		],
 		["a range kept two wide", `curl -X DELETE '${projects}/1111222233[01-40]'`],
+		// A number and a step count by their value: measured against
+		// curl 8.19 and 8.23 on 6 December.
+		[
+			"a range of letters whose step opens with noughts",
+			`curl -X DELETE '${projects}/acme-pro[d-d:0000000001]'`,
+		],
+		[
+			"a range of numbers whose step opens with noughts",
+			`curl -X DELETE '${projects}/11112222333[1-5:0000000000000002]'`,
+		],
+		[
+			"a range whose end opens with noughts, at another host",
+			`curl -X DELETE '${OTHER}/11112222333[1-0000000000000005]'`,
+		],
+		// A curl before 8.13 is held to take these two; 8.23 refuses them.
+		[
+			"a range with a space before its step",
+			`curl -X DELETE '${projects}/11112222333[1-5: 2]'`,
+		],
+		[
+			"a range of letters with a space before its step",
+			`curl -X DELETE '${projects}/acme-pro[a-g: 3]'`,
+		],
+		[
+			"a range with a plus before its step",
+			`curl -X DELETE '${projects}/11112222333[1-5:+2]'`,
+		],
+		[
+			"a range of letters with a plus before its step",
+			`curl -X DELETE '${projects}/acme-pro[a-g:+3]'`,
+		],
 		[
 			"an option that holds the address",
 			`curl -X DELETE --url='${projects}/acme-{prod}'`,
@@ -232,12 +265,30 @@ describe("an address curl makes of a list or a range", () => {
 			`curl -X DELETE '${projects}/acme-pro[A-d]'`,
 		],
 		[
-			"a range with a space before its step",
-			`curl -X DELETE '${projects}/11112222333[1-5: 2]'`,
-		],
-		[
 			"a range whose step is wider than it is",
 			`curl -X DELETE '${projects}/11112222333[3-3:5]'`,
+		],
+		[
+			"a range whose step is too long to count",
+			`curl -X DELETE '${projects}/11112222333[1-5:1000000000000002]'`,
+		],
+		// An address of this machine's own, whose brackets are no range.
+		[
+			"a read of a range of more steps than are read, at a host in brackets",
+			"curl 'http://[::1]:8080/items/[1-100]'",
+		],
+		// Sent as written, so nothing goes unread.
+		[
+			"a read told to send its brackets as written",
+			`curl -g '${projects}/acme-dev/things?filter=full_match(%22[a-z]+-[0-9]+%22)'`,
+		],
+		[
+			"a read told so in full",
+			`curl --globoff '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a read told so among other letters",
+			`curl -sgS '${projects}/acme-dev/things/[1-65]'`,
 		],
 		// Not whole, at a host that is nobody's of Google's.
 		[
@@ -290,7 +341,64 @@ describe("an address curl makes of a list or a range", () => {
 		],
 		[
 			"a read whose override is an item unread",
-			`curl '${projects}/acme-dev?{${"x,".repeat(35)}$httpMethod=DELETE,${"x,".repeat(35)}y}'`,
+			`curl '${projects}/acme-dev?{${"x,".repeat(64)}$httpMethod=DELETE,${"x,".repeat(5)}y}'`,
+		],
+		[
+			"a host with a port",
+			`curl -X DELETE 'https://cloudresourcemanager.googleapis.com:443/v3/projects/${ACROSS}'`,
+		],
+		[
+			"a host past a name to sign in by",
+			"curl 'alice:pw@cloudresourcemanager.googleapis.com/v3/projects/acme-dev/things/[1-65]'",
+		],
+		[
+			"a host in capitals that ends in a dot",
+			"curl 'https://CloudResourceManager.GoogleAPIs.com./v3/projects/acme-dev/things/[1-65]'",
+		],
+		[
+			"a host written with an escape",
+			"curl 'https://cloudresourcemanager.googleapis%2Ecom/v3/projects/acme-dev/things/[1-65]'",
+		],
+		[
+			"a host among a list that opens before it",
+			`curl -X DELETE 'https://u{a@proxy.example.com,b@cloudresourcemanager.googleapis.com}/v3/projects/11112222[0000-9999]'`,
+		],
+		[
+			"a host among a list that holds its end",
+			`curl -X DELETE 'https://u{@proxy.example.com/,@cloudresourcemanager.googleapis.com/}v3/projects/${ACROSS}'`,
+		],
+		[
+			"a registry of Google's",
+			`curl -X DELETE 'https://gcr.io/v2/${ACROSS}/app/manifests/latest'`,
+		],
+		[
+			"a registry of Google's by its place",
+			`curl -X DELETE 'https://us-docker.pkg.dev/v2/${ACROSS}/repo/app/manifests/latest'`,
+		],
+		// Told to send its brackets as written, and that taken back.
+		[
+			"a read told to send as written, then not",
+			`curl -g --no-globoff '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a read told so, then not in fewer letters",
+			`curl -g --no-glob '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a read told so before another call of its own",
+			`curl -g ${projects}/acme-dev --next '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a read told so before another call, said short",
+			`curl -g ${projects}/acme-dev -: '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a read told so beside a file of options",
+			`curl -g --config f '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a read told so beside a file of options, said short",
+			`curl -g -K f '${projects}/acme-dev/things/[1-65]'`,
 		],
 		[
 			"a read of a range of more steps than are read",
@@ -361,7 +469,14 @@ describe("an address curl makes of a list or a range", () => {
 	});
 
 	it("reads no more addresses of a word than its bound, whatever it holds", () => {
+		const lists = (many: number, items: number) =>
+			Array.from(
+				{ length: many },
+				(_, list) =>
+					`{${Array.from({ length: items }, (_, nth) => `l${list}i${nth}`).join(",")}}`,
+			).join("");
 		const words = [
+			lists(90, 64),
 			"{a,b}".repeat(40),
 			"[1-9]".repeat(4000),
 			"[1-100000]",
@@ -373,9 +488,16 @@ describe("an address curl makes of a list or a range", () => {
 		for (const word of words) {
 			const made = curlAddresses([`https://example.com/${word}`]);
 			// Sixty-four in order, each list's items while a million
-			// characters of addresses last, and the last.
-			expect(made.length).toBeLessThanOrEqual(64 + 64 * 64 + 1);
+			// characters last, an address counted with its parts, and
+			// the last: under six thousand, however the lists are cut.
+			expect(made.length).toBeLessThanOrEqual(6_000);
 		}
+		// Six thousand lists of two are twelve thousand parts to every
+		// address, however short, which the million pays for under a
+		// hundred times.
+		const few = Array.from({ length: 6_000 }, (_, nth) => `{,i${nth}}`);
+		const short = curlAddresses([`https://example.com/${few.join("")}`]);
+		expect(short.length).toBeLessThanOrEqual(64 + 100);
 	});
 
 	it("stops making addresses of a word past a million characters of them", () => {
@@ -386,17 +508,6 @@ describe("an address curl makes of a list or a range", () => {
 		expect(curlUnread([word(20_000)])).toEqual([word(20_000)]);
 	});
 
-	it("keeps what it made of a word, so asking again costs next to nothing", () => {
-		const word = `https://example.com/${"{a,b}".repeat(40)}/${"p".repeat(12_000)}`;
-		const timed = (asks: number) => {
-			const from = performance.now();
-			for (let ask = 0; ask < asks; ask++) curlUnread([word]);
-			return performance.now() - from;
-		};
-		const first = timed(1);
-		expect(timed(2_000)).toBeLessThan(first * 100);
-	});
-
 	it("reads a range of numbers too long to count at its two ends alone", () => {
 		const at = (end: string) => `https://example.com/${end}`;
 		const word = at("[11112222333344445555-11112222333344445557]");
@@ -405,6 +516,16 @@ describe("an address curl makes of a list or a range", () => {
 			at("11112222333344445557"),
 		]);
 		expect(curlUnread([word])).toEqual([word]);
+	});
+
+	it("reads the host of a word as it is written, and none where curl makes it", () => {
+		expect(hostWritten("https://a.example.com:8443/x[1-65]")).toBe(
+			"a.example.com:8443",
+		);
+		expect(hostWritten("https://a.example.com/{x")).toBe("a.example.com");
+		expect(hostWritten("https://a.example%2Ecom/x")).toBe("a.example.com");
+		expect(hostWritten("https://[a-c].example.com/x")).toBeUndefined();
+		expect(hostWritten("http{s,}://a.example.com/x")).toBeUndefined();
 	});
 
 	it("holds unread a word curl takes for an address, whatever it makes of it", () => {

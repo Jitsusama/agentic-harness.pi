@@ -221,6 +221,7 @@ describe("a gcloud change over every project", () => {
 		"gcloud scc sources group organizations/1",
 		"gcloud asset query --organization=1 --statement=s --bigquery-table=projects/p/datasets/d/tables/t",
 		"gcloud asset query --organization=1 --statement=s --write-disposition WRITE_TRUNCATE",
+		"gcloud asset analyze-iam-policy-longrunning --organization=1 --full-resource-name=//cloudresourcemanager.googleapis.com/organizations/1 --bigquery-dataset=projects/p/datasets/d --bigquery-table-prefix=t",
 	])(
 		"is one still where a word beside such a read is none: `%s`",
 		(command) => {
@@ -392,6 +393,22 @@ describe("a fetched change over every project", () => {
 			"curl -X DELETE '--header=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5",
 		],
 		[
+			"a host a header names, run on to other letters of curl's",
+			"curl -X DELETE -sSHHost:cloudresourcemanager.googleapis.com https://10.0.0.1/v3/folders/5",
+		],
+		[
+			"a host a header names, run on to a digit of curl's",
+			"curl -X DELETE -4HHost:cloudresourcemanager.googleapis.com https://www.google.com/v3/folders/5",
+		],
+		[
+			"a host a header names, run on to curl's mark for a bar",
+			"curl -X DELETE -#HHost:cloudresourcemanager.googleapis.com https://www.google.com/v3/folders/5",
+		],
+		[
+			"a host written with an escape, which curl reads",
+			"curl -X DELETE https://cloudresourcemanager.googleapis%2Ecom/v3/folders/5",
+		],
+		[
 			"a host wget's header names",
 			"wget --method=DELETE '--header=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5",
 		],
@@ -412,6 +429,30 @@ describe("a fetched change over every project", () => {
 		[
 			"a name curl's walk leaves, its dots escaped",
 			`curl -X DELETE ${CRM}/v3/projects/x%2Fy/%2e%2E/%2E%2e/folders/5`,
+		],
+		[
+			"a name curl's walk leaves, a part that is one dot dropped",
+			`curl -X DELETE ${CRM}/v3/projects/x%2Fy/./../../folders/5`,
+		],
+		[
+			"a name curl's walk leaves, a part that is one escaped dot dropped",
+			`curl -X DELETE ${CRM}/v3/projects/x%2Fy/%2e/../../folders/5`,
+		],
+		[
+			"the directory by curl's walk alone",
+			"curl -X DELETE 'https://www.googleapis.com/x%2Fy/../admin/directory/v1/users/a@b.c'",
+		],
+		[
+			"compute's rules above by curl's walk alone",
+			"curl -X DELETE 'https://compute.googleapis.com/compute/v1/projects/x%2Fy/../../locations/global/firewallPolicies/5'",
+		],
+		[
+			"a name a server's walk leaves of what curl's walk sends",
+			`curl -X DELETE '${CRM}/v3/projects/x%2Fy/../..%2Ffolders/5'`,
+		],
+		[
+			"a name curl's walk leaves, a server's walk of that taking it back",
+			`curl -X DELETE '${CRM}/v3/projects/x%2Fy/../../folders/5/..%2F..%2Fprojects%2Fz'`,
 		],
 		[
 			"a name in what is asked, escaped",
