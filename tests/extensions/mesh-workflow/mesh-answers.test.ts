@@ -77,6 +77,25 @@ describe("an answer", () => {
 		);
 	});
 
+	// Z3U3FS, 495708c0, 6 December: an fyi to seven seats read as the
+	// answer to an unrelated question one of them had just asked.
+	it("names no question for news that goes to the asker among others", async () => {
+		peer("session-w", ["WCJQSG"], []);
+		peer("session-k", ["KP0L6A"], []);
+		const { sent, tools } = await startSession({}, { isIdle: () => true });
+		fromElsewhere({
+			intent: "question",
+			to: ["@7M6JKG"],
+			text: "which qemu?",
+		});
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+		const said = await send(tools, "WCJQSG, KP0L6A", "fyi", "main is green");
+
+		expect(sentOut().at(-1)?.re).toBeUndefined();
+		expect(said).not.toContain("the question this peer took up");
+	});
+
 	it("takes a question of its own to the asker for no answer", async () => {
 		peer("session-w", ["WCJQSG"], []);
 		const { sent, tools } = await startSession({}, { isIdle: () => true });

@@ -228,10 +228,13 @@ and can answer a question or a gate left open on screen.
   not hear joins it, so the answers reach it. `re` names the
   message it answers and `supersedes` one of this peer's own
   it replaces, each by its id or short id. With `re` left out,
-  a message other than a hold answers the one question this
-  peer's run took up that was asked by a peer it goes to, or
-  in a group it goes to, and says so; with two such questions
-  it answers neither. An answer that names nothing reads to
+  an fyi or a finding going to one place answers the one
+  question this peer's run took up that was asked by the peer
+  it goes to, or in the group it goes to, and says so; with two
+  such questions, or going to more than one place, it answers
+  neither, since news told to several seats is no answer to a
+  question one of them happened to ask. An answer that names
+  nothing reads to
   every other peer as no answer, so each goes on to answer the
   question too. A send is not refused
   for a field that doesn't hold: an id nobody has, another

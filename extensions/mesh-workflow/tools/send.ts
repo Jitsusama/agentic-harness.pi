@@ -927,12 +927,19 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 
 /**
  * The question a message answers when its sender did not say: the one
- * question this peer took up in a turn that was asked by a peer it goes
- * to, or in a group it goes to. An answer that names nothing reads to
- * the asker as news, and to every other peer as no answer at all, so
- * each of them goes on to answer it too.
+ * question this peer took up in a turn that was asked by the peer it
+ * goes to, or in the group it goes to. An answer that names nothing
+ * reads to the asker as news, and to every other peer as no answer at
+ * all, so each of them goes on to answer it too.
+ *
+ * Only a message going to one place is read so. News sent to seven
+ * seats, the asker of an unrelated question among them, was taken for
+ * that question's answer, and the question read as answered when it
+ * wasn't (Z3U3FS, 495708c0, 6 December): what goes to several is told
+ * to them, and answers a question only where `re` names it.
  */
 function questionTaken(at: Local, to: readonly string[]): Message | undefined {
+	if (to.length !== 1) return undefined;
 	const now = Date.now();
 	const meant = (at.board.of(at.peer.session)?.leases ?? [])
 		.filter((lease) => lease.kind === "answer" && isCurrent(lease, now))
