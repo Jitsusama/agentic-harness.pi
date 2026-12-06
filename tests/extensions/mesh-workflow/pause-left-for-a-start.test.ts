@@ -8,6 +8,7 @@
  */
 
 import {
+	chmodSync,
 	mkdirSync,
 	readdirSync,
 	renameSync,
@@ -17,12 +18,13 @@ import {
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
+import { SESSION_WOKEN } from "../../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { homeOf } from "../../../lib/mesh/group.ts";
 import { ENVELOPE, type Message } from "../../../lib/mesh/message.ts";
 import { inboxOf } from "../../../lib/mesh/steer.ts";
 import { writeAtomically } from "../../../lib/mesh/transport.ts";
-import { until } from "../../support/until.ts";
+import { quietFor, until } from "../../support/until.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -30,8 +32,14 @@ import {
 	startSession,
 } from "./support/mesh.ts";
 
-/** A question put to the session's home ten minutes before now. */
-function asked(text = "are you still on the lock?"): Message {
+/**
+ * A question put to the session's home ten minutes before now, or a
+ * message of another `intent`.
+ */
+function asked(
+	text = "are you still on the lock?",
+	intent: Message["intent"] = "question",
+): Message {
 	const stamp = Date.now() - 10 * 60 * 1000;
 	const pid = process.pid + 1;
 	const message: Message = {
@@ -40,7 +48,7 @@ function asked(text = "are you still on the lock?"): Message {
 		at: new Date(stamp).toISOString(),
 		from: "85PKB2",
 		to: [homeOf(sessionAddress(session))],
-		intent: "question",
+		intent,
 		text,
 		pid,
 	};
@@ -72,11 +80,20 @@ function left(...steers: Record<string, string>[]): void {
 	});
 }
 
-/** The session started, idle, and what the mesh handed it since. */
-async function started() {
+/**
+ * The session started, idle, and what the mesh handed it since; `woken`
+ * where parking says, before it starts, that a message woke it.
+ */
+async function started(woken = false) {
 	const { sent, said, fire, restart } = await startSession(
 		{},
 		{ isIdle: () => true },
+		[],
+		undefined,
+		undefined,
+		(emit) => {
+			if (woken) emit(SESSION_WOKEN, { session });
+		},
 	);
 	const handed = () =>
 		sent
@@ -84,6 +101,28 @@ async function started() {
 			.map(({ message, options }) => [String(message.content), options]);
 	return Object.assign(handed, { said, fire, restart });
 }
+
+/**
+ * Takes back the Pause left for the session and waits out its first
+ * look: a stop a cell signed does nothing, and its going says the look
+ * has taken the inbox.
+ */
+async function pauseTakenBack(): Promise<void> {
+	const inbox = itsInbox();
+	for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+	left({ act: "stop", from: "WCJQSG" });
+	await until(
+		"the first look",
+		() => !readdirSync(inbox).some((name) => name.endsWith("-0a10.json")),
+		10_000,
+	);
+}
+
+/** What was handed over asking a turn, of all `handed` holds. */
+const turnsAsked = (handed: () => unknown[][]) =>
+	handed().filter(
+		([, options]) => (options as { triggerTurn?: boolean }).triggerTurn,
+	);
 
 /** The question handed over, with whether it asked a turn. */
 const question = (turn: boolean) => [
@@ -243,5 +282,272 @@ describe("what a start catches up on, while steers wait in its inbox", () => {
 			},
 			10_000,
 		);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks the turn it held once its first look found the Pause gone", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+
+		await pauseTakenBack();
+
+		// Nothing more is said to it: the question it holds gets its turn.
+		await until("the held turn", () => turnsAsked(handed).length > 0, 5000);
+		expect(turnsAsked(handed)).toEqual([
+			[
+				expect.stringContaining("No pause holds this session"),
+				{ triggerTurn: true },
+			],
+		]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks the turn it held once, where a message woke it from parking", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started(true);
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+
+		await pauseTakenBack();
+
+		await until("the held turn", () => turnsAsked(handed).length > 0, 5000);
+		// Each look of the test's clock is one a second turn would show in.
+		await quietFor(50, 6);
+		expect(turnsAsked(handed)).toHaveLength(1);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn it held where the Pause landed", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" }, { act: "stop", from: "WCJQSG" });
+		asked();
+		const handed = await started();
+		const inbox = itsInbox();
+
+		await until(
+			"the first look",
+			() => !readdirSync(inbox).some((name) => /-0a1\d\.json$/.test(name)),
+			10_000,
+		);
+
+		await quietFor(50, 6);
+		expect(handed()).toEqual(question(false));
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn at its first look for what no pause held", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "stop", from: "WCJQSG" });
+		asked("the lock is free", "fyi");
+		const handed = await started();
+		await vi.waitFor(() =>
+			expect(handed()).toEqual([
+				[expect.stringContaining("the lock is free"), { triggerTurn: false }],
+			]),
+		);
+		const inbox = itsInbox();
+
+		await until(
+			"the first look",
+			() => !readdirSync(inbox).some((name) => /-0a1\d\.json$/.test(name)),
+			10_000,
+		);
+
+		await quietFor(50, 6);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn for news alone that a Pause since gone held nothing of", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked("the lock is free", "fyi");
+		const handed = await started();
+		await vi.waitFor(() =>
+			expect(handed()).toEqual([
+				[expect.stringContaining("the lock is free"), { triggerTurn: false }],
+			]),
+		);
+
+		await pauseTakenBack();
+
+		await quietFor(50, 6);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn beside the one his Resume starts at that look", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Pressed in the three seconds before the look, which takes both.
+		left({ act: "resume", from: "joel" });
+
+		await until("his Resume's turn", () => handed.said.length > 0, 10_000);
+
+		await quietFor(50, 6);
+		expect(handed.said).toHaveLength(1);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn beside the one his talk starts at that look", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Written in the three seconds before the look, which takes both.
+		left({ text: "go on", from: "joel" });
+
+		await until("his talk's turn", () => handed.said.length > 0, 10_000);
+
+		await quietFor(50, 6);
+		expect(handed.said).toHaveLength(1);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks the turn it held where a Resume at that look found no pause to lift", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+		left({ act: "resume", from: "joel" });
+
+		await until("the held turn", () => turnsAsked(handed).length > 0, 10_000);
+
+		expect(handed.said, "a Resume with no pause to lift says nothing").toEqual(
+			[],
+		);
+		expect(turnsAsked(handed)).toEqual([
+			[
+				expect.stringContaining("No pause holds this session"),
+				{ triggerTurn: true },
+			],
+		]);
+	});
+
+	// any time: two starts' first looks, three seconds each.
+	it("asks the turn a start held though his talk started one in the start before", {
+		timeout: 30_000,
+	}, async () => {
+		// Named before the start, so the session has inboxes to look in.
+		itsInbox();
+		const handed = await started();
+		left({ text: "go on", from: "joel" });
+		await until("his talk's turn", () => handed.said.length > 0, 10_000);
+		await handed.fire("session_shutdown");
+		left({ act: "pause", from: "joel" });
+		asked();
+		await handed.restart();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+
+		await pauseTakenBack();
+
+		await until("the held turn", () => turnsAsked(handed).length > 0, 10_000);
+		expect(turnsAsked(handed)).toEqual([
+			[
+				expect.stringContaining("No pause holds this session"),
+				{ triggerTurn: true },
+			],
+		]);
+	});
+
+	// any time: the look reads nothing here, so nothing says it is over;
+	// it is waited out past its three seconds.
+	it.skipIf(process.getuid?.() === 0)(
+		"asks no turn where its first look couldn't read the inbox the Pause waits in",
+		{ timeout: 20_000 },
+		async () => {
+			left({ act: "pause", from: "joel" });
+			asked();
+			const handed = await started();
+			await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+			const inbox = itsInbox();
+			chmodSync(inbox, 0o000);
+			try {
+				await quietFor(100, 36);
+			} finally {
+				chmodSync(inbox, 0o755);
+			}
+
+			expect(readdirSync(inbox), "the Pause still waits").toHaveLength(1);
+			expect(turnsAsked(handed)).toEqual([]);
+		},
+	);
+
+	// any time: an ended session's look takes nothing, so nothing says it
+	// is over; it is waited out past its three seconds.
+	it("asks no turn of a session that ended before its first look", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+
+		await handed.fire("session_shutdown");
+
+		await quietFor(100, 36);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, with the earlier start's look waited out too.
+	it("asks no turn of a later start at the look of the one that held it", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Ended before its first look, and the Pause taken back since.
+		await handed.fire("session_shutdown");
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+		left({ act: "stop", from: "WCJQSG" });
+		fromElsewhere({
+			to: [homeOf(sessionAddress(session))],
+			intent: "fyi",
+			text: "the lock is free",
+		});
+		await handed.restart();
+		await vi.waitFor(() =>
+			expect(handed()).toContainEqual([
+				expect.stringContaining("the lock is free"),
+				{ triggerTurn: false },
+			]),
+		);
+
+		// The earlier start's look comes first, and takes the inbox.
+		await until(
+			"the earlier start's look",
+			() => !readdirSync(inbox).some((name) => /-0a1\d\.json$/.test(name)),
+			10_000,
+		);
+		// The later start's own look then finds nothing to take, so nothing
+		// says it is over: it is waited out past its three seconds.
+		await quietFor(100, 36);
+
+		expect(turnsAsked(handed)).toEqual([]);
 	});
 });
