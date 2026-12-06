@@ -124,8 +124,13 @@ export function cell(
 			return jobs.start();
 		},
 	};
-	const call = async (params: SenseParams) => {
-		const answered = await sense({ peer } as unknown as Local, params, sensing);
+	const call = async (params: SenseParams, signal?: AbortSignal) => {
+		const answered = await sense(
+			{ peer } as unknown as Local,
+			params,
+			sensing,
+			signal,
+		);
 		return answered.content[0]?.text ?? "";
 	};
 	/** The waits the tray was asked for, as seconds and the number asked past. */
