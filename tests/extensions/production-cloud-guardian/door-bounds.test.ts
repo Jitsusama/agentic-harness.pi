@@ -140,18 +140,21 @@ describe("a call that acts on more than its words", () => {
 		"gcloud compute ssh vm --project=dev-x -- ls -l",
 		"gcloud compute ssh vm -- app --configuration-dir=x",
 		"gcloud compute ssh vm -- app --flags-filex",
-		// The way out a refusal names: the remote command as one word.
-		"gcloud compute ssh vm --|dotnet build --configuration Release",
 		"kubectl --context=dev exec pod -- cat a--kuberc=rc.yaml",
 	])(
 		"still runs a call whose words past its `--` only look like such a flag: %s",
 		(call) => {
-			const words = call
-				.split("|")
-				.flatMap((part, at) => (at === 0 ? part.split(" ") : [part]));
-			expect(doorVerdict(words, list, {})).toMatchObject({ run: true });
+			expect(verdict(call)).toMatchObject({ run: true });
 		},
 	);
+
+	it("still runs a remote command that says such a flag, written as one quoted word, the way out a refusal names", () => {
+		const words = [
+			..."gcloud compute ssh vm --".split(" "),
+			"dotnet build --configuration Release",
+		];
+		expect(doorVerdict(words, list, {})).toMatchObject({ run: true });
+	});
 
 	it("still runs a call that says such a flag's name past its `--`, where it is the command's own word", () => {
 		expect(

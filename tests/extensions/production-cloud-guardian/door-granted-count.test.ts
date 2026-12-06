@@ -168,6 +168,24 @@ describe("a grave call with a flag that has it act on more than its words", () =
 		},
 	);
 
+	it("is refused as grave with a yes laid for a kubectl word that holds its file of more words", () => {
+		const held = [
+			"kubectl",
+			"--context=gke_acme-prod_us-east1_main",
+			"delete",
+			"pods",
+			"--selector=a--kuberc=x",
+		];
+		lay({ ...GRANT, program: "kubectl", words: held.slice(1) });
+
+		const answer = doorVerdict(held, list, {}, { granted, now });
+
+		expect(answer).toMatchObject({ run: false, stop: "grave" });
+		expect(JSON.stringify(answer)).toMatch(
+			/A yes is laid.*holds `--kuberc=`.*written otherwise/,
+		);
+	});
+
 	it("is refused as words where the flag reads more words from a file, with a yes as with none", () => {
 		const filed = ["gcloud", ...WORDS, "--flags-file=f.yaml"];
 		expect(doorVerdict(filed, list, {})).toMatchObject({ stop: "words" });

@@ -305,8 +305,9 @@ const KUBE_SHORT_ALONE = /^-[itAwRqpfh]+s/;
  * on, or nothing where they are: a flag that reads more flags from a
  * file, picks settings other than the ones a door reads, or sends the
  * call somewhere else. A door can't judge what such a call does, and
- * doesn't run it. gcloud's two are looked for in the call as it was
- * `said`, word by word: gcloud finds each as a whole word before it
+ * doesn't run it. `said` is the call the reading was made of, each
+ * word as it was written and the program's name first. gcloud's
+ * two are looked for there, word by word: gcloud finds each as a whole word before it
  * reads any, past a `--` and where another flag's value would stand
  * (`_ApplyFlagsFile`, calliope/cli.py, and `_FindFlagValue`,
  * named_configs.py, read in SDK 593). kubectl through 1.35 took any

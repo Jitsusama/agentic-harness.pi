@@ -318,7 +318,7 @@ describe("a reading that acts on more than its words", () => {
 		}
 	});
 
-	it("is not found in a word that only names such a flag, or past a `--`", () => {
+	it("is not found in a word that only names such a flag, or past kubectl's `--`", () => {
 		expect(
 			more("gcloud compute instances describe --flags-file-vm"),
 		).toBeUndefined();
@@ -336,6 +336,15 @@ describe("a reading that acts on more than its words", () => {
 			expect(more(call)).toContain("for its own wherever it stands");
 		},
 	);
+
+	it("says of a flag gcloud reads as its own what that flag does", () => {
+		expect(
+			more("gcloud compute instances list --configuration=prod"),
+		).toContain("points the call by settings");
+		expect(
+			more("gcloud compute instances list --zone=z --flags-file=f.yaml"),
+		).toContain("reads more flags from a file");
+	});
 
 	it("is found in the middle of a word of kubectl's before its `--`, and not past it", () => {
 		expect(more("kubectl get pods -l a--kuberc=x")).toContain(
