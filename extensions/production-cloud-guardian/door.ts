@@ -505,9 +505,12 @@ function readingVerdict(
 				// A yes taken was lost, as words nobody judged, where the
 				// words couldn't then be read once more for the program's
 				// own call. They are read for it here, and a sum that ends
-				// there is the count's: no yes is taken, and the refusal
-				// is grave and says why.
-				return withinBudget(ownCalls) && most;
+				// there, a reading left out where it stands too, is the
+				// count's: no yes is taken, and the refusal is grave and
+				// says why. Any count but one takes no yes as it is.
+				if (most !== 1) return most;
+				const { ranOut } = tallied(() => withinBudget(ownCalls));
+				return ranOut > 0 ? undefined : most;
 			},
 		});
 		if ("notes" in yes) {

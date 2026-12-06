@@ -180,9 +180,16 @@ describe("a call the door can't pay to read every way", () => {
 			run: false,
 			stop: "grave",
 		});
+		// A list that lays a yes for other words lays none for these.
+		lay(GRANT);
+		const answer = doorVerdict(argv, list, {}, { granted, now });
+		expect(answer).toMatchObject({ run: false, stop: "grave" });
+		expect(answer).not.toHaveProperty("ungranted");
+		// And these are words that can't be read again: a yes for them
+		// isn't counted.
+		lay({ ...GRANT, words: argv.slice(1) });
 		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
-			run: false,
-			stop: "grave",
+			ungranted: UNCOUNTED,
 		});
 	});
 
@@ -212,6 +219,44 @@ describe("a call the door can't pay to read every way", () => {
 		lay({ ...GRANT, words: argv.slice(1) });
 
 		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
+			run: false,
+			stop: "grave",
+			ungranted: UNCOUNTED,
+		});
+	});
+
+	// The round on the eighth mend: the count said two and the own
+	// call's read then ended the sum, so the yes was said uncountable.
+	it("says the changes it counted where they are more than one and its own call can't be paid", () => {
+		const argv = [...padded(160), "kubectl", "delete", "pods/a"];
+		lay({ ...GRANT, words: argv.slice(1) });
+
+		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
+			run: false,
+			stop: "grave",
+			ungranted: expect.stringContaining("reads more than one change in them"),
+		});
+	});
+
+	// The same round: the own call's read left its reading as bash
+	// out and threw nothing, so the yes was taken and then lost.
+	it("is refused as grave where a yes is laid and its own call's reading as bash was left out", () => {
+		const argv = (reads: number) => [
+			"gcloud",
+			"compute",
+			"ssh",
+			"delete-me",
+			"--project=acme-prod",
+			`--command=echo $'\\'' ; ${"kubectl get pods/a ".repeat(reads)} #'`,
+		];
+		lay({ ...GRANT, words: argv(100).slice(1) });
+		expect(doorVerdict(argv(100), list, {}, { granted, now })).toMatchObject({
+			run: true,
+			granted: GRANT.why,
+		});
+		lay({ ...GRANT, words: argv(350).slice(1) });
+
+		expect(doorVerdict(argv(350), list, {}, { granted, now })).toMatchObject({
 			run: false,
 			stop: "grave",
 			ungranted: UNCOUNTED,
