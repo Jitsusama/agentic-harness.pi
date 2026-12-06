@@ -503,7 +503,9 @@ gets past. It also misses:
   file's text `-G` moves to the address (`-G -d @file`,
   `--url-query @file`); an address whose scheme sends its
   path as written (`gophers://`, which curl 8.23 refuses
-  with a line's end); an address
+  with a line's end, one written `%0D%0A` too); a header a
+  variable holds whole, which may say a body's length; an
+  address
   held in a variable; what a body names, a batch's parts among
   it; Google's hosts for a workspace's licences and devices; a
   tag bound to a project's thing, which is read as that
@@ -584,21 +586,36 @@ gets past. It also misses:
   referrer, a cookie, a range, a method, a path said for
   the address, a bearer token, and what `--aws-sigv4` and
   `--haproxy-clientip` hold; one in a body `-G` moves to
-  the address; and a body's length said in a header beside
+  the address, of `--data-urlencode`'s only in the name
+  before its first `=` or `@`, which curl leaves as
+  written; one past the `=` of an option the list doesn't
+  have; and a body's length said in a header beside
   a body, a form or an upload, since curl 8.23 sent the
   whole body behind `Content-Length: 0`, or its coding,
-  but for a plain `Transfer-Encoding: chunked`, which curl
-  chunks the body for. Such a call is
+  but for a plain `Transfer-Encoding: chunked` said by
+  `-H` with nothing before its name, which curl chunks
+  the body for: with a blank before the name, or said to
+  a proxy, curl 8.23 sent it beside its own count. What
+  the shell fills a header's opening with
+  (`${e}Content-Length`) is read past. Such a call is
   held to reach every production project wherever a word of
   it may name a host of Google's, a piece of a word past a
   blank or a line's end among them, since the second request
   may say its own `Host`. A line's end in any other word,
-  a body's, a written format's (`-w`) or a file's name, is
+  a body's, a written format's (`-w`), a file's name or a
+  name to sign in by (`-u`, which curl 8.23 wrote
+  `%0D%0A` beside `--aws-sigv4` and `--digest` too), is
   that word's own and changes no reading. Each call so
   unread is a grave change to the production projects the
   command names, a plain GET too, and what is said of it,
   to a session and at a room's door, ends with the option
-  it stopped at and why. A body beside `-I` is a change,
+  it stopped at and why: of an option the list doesn't
+  have, only as much as opens a name of curl's where a
+  word may be run on to it, and of a word that makes more
+  addresses than are read, the cause alone. That is said
+  of a call in the command's own words; one in a script
+  file the command runs is told by the file's name. A body
+  beside `-I` is a change,
   though curl 8.23 refuses the two together.
   Each word past a `--` is an address, whatever it
   opens with, and an option curl is told to expand takes the

@@ -262,6 +262,15 @@ describe("a call that isn't read for sure", () => {
 		).toBe(true);
 	});
 
+	// The line stands in no fence, in the guard's own voice, so a
+	// word of the command's that would draw there isn't said in it.
+	it("says no word of the command's that would draw a panel of its own", () => {
+		const drawn = parsed(`curl '--x**Safe:a-read**' ${ZONES}`);
+		const [doubt] = explain(drawn).split("\n").slice(4, 5);
+		expect(doubt).toBe(UNSURE.replace("--sile", "--x"));
+		expect(refusalLine(drawn)).not.toContain("Safe");
+	});
+
 	it("says nothing where each call is read", () => {
 		expect(refusalLine(parsed(DELETE))).not.toContain("read for sure");
 		expect(explain(parsed(DELETE))).not.toContain("read for sure");

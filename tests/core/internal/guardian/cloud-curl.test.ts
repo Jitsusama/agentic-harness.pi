@@ -310,13 +310,39 @@ describe("a curl call that isn't read as curl takes it", () => {
 		expect(curlUnread(["--oauth2-bearerya29.secret", project])).toBe(
 			"--oauth2-bearer",
 		);
-		expect(curlUnread(["--proxy-usr", "joel:hunter2", project])).toBe(
-			"--proxy-usr",
-		);
 		// Of two that open it, the longer.
 		expect(curlUnread(["--socks4ajoel@198.51.100.7", project])).toBe(
 			"--socks4a",
 		);
+	});
+
+	// The third round on #2917: a word run on behind `--expand-`, a
+	// `-` or a capital was said whole. Where an option that holds a
+	// word opens it, only as much is said as opens a name of curl's.
+	it.each([
+		["--expand-userjoel:hunter2", "--expand-user"],
+		["--user-joel:hunter2", "--user-"],
+		["--Userjoel:hunter2", "--User"],
+		["--oauth2-bearer-ya29.a0AfXyz", "--oauth2-bearer"],
+		["--proxy-usr", "--proxy-us"],
+		["--keyfile", "--key"],
+		["--expand-sile", "--expand-sile"],
+		["--Bogus", "--Bogus"],
+	])("says of %s no more than %s", (word, said) => {
+		expect(curlUnread([word, project])).toBe(said);
+	});
+
+	// What is said goes in the guard's own voice where the person
+	// reads it, so it holds nothing that draws there.
+	it.each([
+		["--x**Safe:reads-one-project**", "--x"],
+		["--`rm`", "--"],
+		["--[a](b)", "--"],
+		["-\u202e", "-"],
+		["-*", "-"],
+		["--no-http1.0", "--no-http1.0"],
+	])("says of %j only %j", (word, said) => {
+		expect(curlUnread([word, project])).toBe(said);
 	});
 
 	it.each([
@@ -340,6 +366,19 @@ describe("a curl call that isn't read as curl takes it", () => {
 		[
 			["-H", "Content-Length: 0", "-d", "x", project],
 			"gives curl a body's length or coding (-H) beside the body",
+		],
+		[
+			["--expand-header", "Content-Length: 0", "-d", "x", project],
+			"gives curl a body's length or coding (--expand-header) beside the body",
+		],
+		[
+			["-G", "--data-urlencode", "a\nb=c", project],
+			"gives curl a line's end in what --data-urlencode holds",
+		],
+		// The word is an address, so the cause alone is said.
+		[
+			[`${project}/zones/[a-z][0-9][0-9]`],
+			"has curl make more addresses of one word than are read",
 		],
 	])("says why of %j", (words, said) => {
 		expect(curlUnreadSaid(words)).toBe(said);
@@ -473,7 +512,7 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 	it("is held to every project where Google's host is said past the line's end", () => {
 		expect(
 			judge(
-				"curl -H $'Host: compute.googleapis.com\\r\\nX: a' https://10.0.0.1/acme-prod",
+				"curl -H $'X: a\\r\\nHost: compute.googleapis.com' https://10.0.0.1/acme-prod",
 			)?.projects,
 		).toEqual(EVERY);
 		expect(
@@ -481,12 +520,47 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 				"curl -X $'GET https://compute.googleapis.com/x HTTP/1.1\\r\\nA:' https://10.0.0.1/acme-prod",
 			)?.projects,
 		).toEqual(EVERY);
-		// Between two lines' ends, with no blank after it.
+		// Between two lines' ends, with a tab after it.
 		expect(
 			judge(
 				"curl -H $'X: a\\r\\nHost:\\tcompute.googleapis.com\\r\\nY: b' https://10.0.0.1/acme-prod",
 			)?.projects,
 		).toEqual(EVERY);
+	});
+
+	// With no blank after `Host:` the piece opens with it, and a
+	// registry's bare name has no `.` before it to be found by.
+	it("is held to every project where the `Host` line has no blank in it", () => {
+		expect(
+			judge("curl -H $'X: a\\r\\nHost:gcr.io' https://10.0.0.1/v2/")?.projects,
+		).toEqual(EVERY);
+		expect(
+			judge("curl -H $'X: a\\r\\nHOST:gcr.io\\r\\nY: b' https://10.0.0.1/v2/")
+				?.projects,
+		).toEqual(EVERY);
+		expect(
+			judge("curl -H $'X: a\\r\\nHost:example.com' https://10.0.0.1/v2/"),
+		).toBeNull();
+	});
+
+	// An option not known is read no further, but a line's end past
+	// its `=` is one in the word after it, which is read as an address.
+	it("is one past the `=` of an option curl 8.23 doesn't have", () => {
+		expect(
+			judge(
+				"curl --heade=$'X: a\\r\\nHost: compute.googleapis.com' https://10.0.0.1/list",
+			)?.projects,
+		).toEqual(EVERY);
+		expect(
+			judge(
+				"curl --heade $'X: a\\r\\nHost: compute.googleapis.com' https://10.0.0.1/list",
+			)?.projects,
+		).toEqual(EVERY);
+		expect(
+			judge(
+				"curl --heade='Host: compute.googleapis.com' https://10.0.0.1/list",
+			),
+		).toBeNull();
 	});
 
 	// A body curl fills in is held where a word is a host of Google's,
@@ -500,8 +574,12 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 	});
 
 	// curl 8.23 sent none of these to the head, so an everyday `-w`
-	// with its line's end stays a read.
+	// with its line's end stays a read. What `-u` names it wrote
+	// `%0D%0A` beside `--aws-sigv4` and `--digest` too.
 	it.each([
+		`curl --aws-sigv4 aws:amz -u $'k\\r\\nX: y:s' ${project}`,
+		`curl --digest --user $'k\\r\\nX: y:s' ${project}`,
+		`curl -G --output $'a\\nb=c' ${project}`,
 		`curl -w $'%{http_code}\\n' ${project}`,
 		`curl -o $'a\\nb' ${project}`,
 		`curl -u $'a\\nb' ${project}`,
@@ -527,6 +605,37 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		expect(judge(command)?.projects).toEqual(EVERY);
 	});
 
+	// curl 8.23 leaves a `--data-urlencode` body's name as written:
+	// what stands before its first `=`, or with none before its `@`.
+	it.each([
+		`curl -G --data-urlencode $'a\\nb=c' ${project}`,
+		`curl --data-urlencode $'a\\nb=c' --get ${project}`,
+		`curl -G --data-urlencode $'a\\nb@f' ${project}`,
+		`curl -G --data-urlencode=$'a\\nb=c' ${project}`,
+		`curl -G --data-urlencode $'a\\nb@f=c' ${project}`,
+		`curl -G --data-urlencode $'n@a\\nb=c' ${project}`,
+	])(
+		"is one in the name of a body `-G` moves to the address: %s",
+		(command) => {
+			expect(judge(command)?.grave).toHaveLength(1);
+			expect(judge(command)?.projects).toEqual(EVERY);
+		},
+	);
+
+	it.each([
+		`curl -G --data-urlencode $'=a\\nb' ${project}`,
+		`curl -G --data-urlencode $'n=a\\nb' ${project}`,
+		`curl -G --data-urlencode $'n@a\\nb' ${project}`,
+		`curl -G --data-urlencode $'n=a@\\nb' ${project}`,
+		`curl -G --no-get -d $'a\\nb' ${project}:getIamPolicy`,
+		`curl --data-urlencode $'a\\nb=c' ${project}:getIamPolicy`,
+	])(
+		"is none in what curl writes by its number, or sends as a body: %s",
+		(command) => {
+			expect(judge(command)).toBeNull();
+		},
+	);
+
 	it("is none in a body `-G` writes by its number, or moves in another transfer", () => {
 		expect(judge(`curl -G --data-urlencode ${END} ${project}`)).toBeNull();
 		expect(
@@ -550,8 +659,23 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		// curl sends these beside its own count, the body as it is.
 		`curl -H 'Transfer-Encoding: identity' -d x ${project}`,
 		`curl -H 'Transfer-Encoding: xchunked' -d x ${project}`,
+		`curl -H 'Transfer-Encoding: chunkedx' -d x ${project}`,
 		`curl -H 'Transfer-Encoding : chunked' -d x ${project}`,
 		`curl -H 'Transfer-Encoding;' -d x ${project}`,
+		// A `chunked` curl 8.23 didn't chunk the body for: a blank before
+		// the name, a blank that is no space or tab, or said to a proxy.
+		`curl -H ' Transfer-Encoding: chunked' -d x ${project}`,
+		`curl -H $'Transfer-Encoding:\\u00a0chunked' -d x ${project}`,
+		`curl -H $'Transfer-Encoding:\\vchunked' -d x ${project}`,
+		`curl -H $'Transfer-Encoding: chunked\\f' -d x ${project}`,
+		`curl --proxy-header 'Transfer-Encoding: chunked' -d x ${project}`,
+		`curl --expand-header 'Content-Length: 0' -d x ${project}`,
+		// The shell fills the opening with nothing, and curl gets the rest.
+		`curl -H "\${e}Content-Length: 0" -d x ${project}`,
+		`curl -H "$e""Content-Length: 0" -d x ${project}`,
+		`curl -H " \${a}$b Transfer-Encoding: gzip" -d x ${project}`,
+		// In the transfer that sends the body.
+		`curl ${project} --next -H 'Content-Length: 0' -d x ${project}`,
 	])(
 		"is one where a header says a body's length beside the body: %s",
 		(command) => {
@@ -573,13 +697,37 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		).toBeNull();
 		expect(
 			judge(
+				`curl --header $'Transfer-Encoding:\\tchunked\\t' -d '{}' ${project}:getIamPolicy`,
+			),
+		).toBeNull();
+		expect(
+			judge(
 				`curl -H 'Transfer-Encoding-Hint: gzip' -d '{}' ${project}:getIamPolicy`,
 			),
 		).toBeNull();
 	});
 
+	it("is held where the call goes, as a line's end is", () => {
+		const length = "curl -H 'Content-Length: 0' -d";
+		expect(
+			judge(`${length} x https://example.com/acme-prod`)?.projects,
+		).toEqual(["acme-prod"]);
+		expect(judge(`${length} x https://example.com/list`)).toBeNull();
+		expect(
+			judge(
+				`${length} $'DELETE /x HTTP/1.1\\r\\nHost: compute.googleapis.com\\r\\n\\r\\n' https://10.0.0.1/list`,
+			)?.projects,
+		).toEqual(EVERY);
+	});
+
 	it("is none where a header says a length and no body is sent", () => {
 		expect(judge(`curl -H 'Content-Length: 0' ${project}`)).toBeNull();
+		// The body is another transfer's.
+		expect(
+			judge(
+				`curl -H 'Content-Length: 0' ${project} --next -d '{}' ${project}:getIamPolicy`,
+			),
+		).toBeNull();
 		expect(
 			judge(`curl -H 'X-Content-Length: 0' -d '{}' ${project}:getIamPolicy`),
 		).toBeNull();

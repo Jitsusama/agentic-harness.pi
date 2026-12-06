@@ -378,11 +378,16 @@ export function curlUnread(words: readonly string[]): string | undefined {
 /**
  * What a curl call does that leaves it not read for sure, said after
  * `its command`, or nothing where each word is read: the word the
- * reading stopped at (`curlUnread`) and why it did.
+ * reading stopped at (`curlUnread`) and why it did, or that a word
+ * of it makes more addresses than are read (`curlOverSpread`),
+ * which is an address and so isn't said.
  */
 export function curlUnreadSaid(words: readonly string[]): string | undefined {
 	const { unread, why } = curlReading(words);
-	if (unread === undefined || why === undefined) return undefined;
+	if (unread === undefined || why === undefined)
+		return curlOverSpread(words).length > 0
+			? "has curl make more addresses of one word than are read"
+			: undefined;
 	const held = unread === "an address" ? unread : `what ${unread} holds`;
 	const said: Record<Doubt, string> = {
 		unknown: `gives curl a word opening ${unread} that is no option of curl 8.23's`,

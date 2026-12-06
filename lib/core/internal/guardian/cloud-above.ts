@@ -382,10 +382,13 @@ function held(word: string): string {
 /**
  * Each piece of each word, parted at its blanks and its lines' ends.
  * A second request says its own host past a line's end, as a `Host`
- * line or in its first, so each piece is read for one.
+ * line or in its first, so each piece is read for one, and one that
+ * opens `Host:` by what stands after that.
  */
 export function piecesOf(words: readonly string[]): string[] {
-	return words.flatMap((word) => word.split(/\s+/));
+	return words.flatMap((word) =>
+		word.split(/\s+/).map((piece) => piece.replace(/^host:/i, "")),
+	);
 }
 
 /**
