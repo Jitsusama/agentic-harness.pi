@@ -411,13 +411,10 @@ testing that next") unless you can cite the finding that tested
 it: two independent methods, and an attempt to break it that it
 survived. A cause told as fact is passed on as fact, from a
 cell to its orchestrator to me. On 20 November an untested one
-reached me that way, and I knew it was wrong. By default a mesh
-message that states one is refused once with this guidance, and
-goes if sent again unchanged to the same peers. A hold, and a
-send ending one, go unjudged, since they must arrive on time.
-A finished reply to me that states one is judged after I've
-read it, and you're sent a note: tell me in a line whether it
-is a hypothesis or what tested it.
+reached me that way, and I knew it was wrong. Nothing checks
+this after you write it, so get it right as you write: a reading
+said plainly as yours ("my reading is", "points at") is fine, and
+goes whole.
 
 ### A Language Model Reading
 

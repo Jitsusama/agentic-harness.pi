@@ -28,20 +28,17 @@
  * mycelium, there is no node and nothing is refused; where one is named
  * and its node can't be found, that is a node that can't be read.
  * Under redirect, the same ask made again goes through, however the
- * sessions it would end have moved between busy and idle since; for a
- * reply, only an ask the model was told of, and only in that run.
+ * sessions it would end have moved between busy and idle since.
  *
- * A call is refused before it runs. A reply has already streamed by the
- * time pi finalizes it, so its text is replaced there, which pi shows
- * in its place and keeps in the session, with its tool calls left as
- * they were; the reason follows once a run as a follow-up, so the model
- * says something else. A reply the person stopped is withheld without
- * one, since the run it would continue was ended on purpose. Each one
- * withheld is said on the bus, since an extension pi ran before this
- * one, as the mesh's talks, may have relayed the text already.
+ * A call is refused before it runs. A reply is never withheld: it has
+ * streamed by the time pi finalizes it, and in the week to 6 December
+ * every one of the 39 replies withheld was a false alarm (a step that
+ * said "production restarts then", a failing test's name), each costing
+ * the reply and a turn. So the rule is said up front instead, in the
+ * resident prompt, and a reply is only read for what later calls are
+ * read beside.
  */
 
-import { randomUUID } from "node:crypto";
 import { userInfo } from "node:os";
 import type {
 	ExtensionAPI,
@@ -49,12 +46,9 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { type Exec, spawnExec } from "../../lib/core/exec/index.ts";
 import { refusalUnder } from "../../lib/guardian/apply.ts";
-import { guardMode } from "../../lib/guardian/policy.ts";
-import { OVERRIDE_HINT } from "../../lib/guardian/report.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { thisMachine } from "../../lib/internal/machine/machine.ts";
 import { isRecord } from "../../lib/internal/record.ts";
-import { sayReplyWithheld } from "../../lib/internal/session/withheld.ts";
 import {
 	logOutSpares,
 	parkedHere,
@@ -73,6 +67,7 @@ import {
 	nodeSockets,
 	realmNamed,
 } from "../../lib/mesh/node.ts";
+import { registerPromptContributor } from "../../lib/prompt/index.ts";
 import {
 	refusalAfterASpare,
 	refusalFor,
@@ -96,52 +91,22 @@ const GUARD = GUARDS.noSessionEndingAskWhileLive;
  */
 export const SPARE_ENTRY = "session-ending-spare";
 
-/** What the refusal of a reply is sent as, after the withheld reply. */
-export const WITHHELD_MESSAGE = "session-ending-withheld";
-
-/** What stands in a withheld reply's place, when the model is told why. */
-const WITHHELD_TOLD =
-	"(Withheld: this asked the person to end a machine's sessions. The reason follows.)";
-
-/** What stands in its place when it isn't: stopped, or told already. */
-const WITHHELD =
-	"(Withheld: this asked the person to end a machine's sessions.)";
-
 /**
- * How a withheld reply is described: what the guard calls it, what
- * stands in its place, told or not, what the model is asked for
- * instead, and how a redirected refusal says it may go through: the
- * model no longer has the withheld text, so it says again what the
- * refusal is keyed on, not the same words.
+ * The rule, said once in the resident prompt where a node is named,
+ * so the model never writes the ask a call check would refuse.
  */
-interface Withholding {
-	readonly label: string;
-	readonly told: string;
-	readonly silent: string;
-	readonly instead: string;
-	readonly overrideHint: string;
-}
+export const SESSION_ENDING_RULE = [
+	"## Ending a Machine's Sessions",
+	"",
+	"A log-out, reboot, restart, shut-down or switch of users ends every pi",
+	"session on the machine. Never ask the person to do one, in a reply, an",
+	"ask, a look or a wait, while other sessions are live there; say what",
+	"needs it to the orchestrator, or wait until the machine is quiet. An",
+	"ask, look or wait that does is refused before it runs.",
+].join("\n");
 
-/** A reply withheld for asking to end a machine's sessions. */
-const ASKED: Withholding = {
-	label: "A reply asking to end a machine's sessions",
-	told: WITHHELD_TOLD,
-	silent: WITHHELD,
-	instead: "Say what you meant without the ask.",
-	overrideHint:
-		"If this is right as it is, ask it again and it will go through as a recorded override.",
-};
-
-/** A reply withheld for naming a command after a spare stood. */
-const AFTER_A_SPARE: Withholding = {
-	label: "A reply naming a command after an ask to end sessions went through",
-	told: "(Withheld: this named a command after an ask to end a machine's sessions went through. The reason follows.)",
-	silent:
-		"(Withheld: this named a command after an ask to end a machine's sessions went through.)",
-	instead: "Say what you meant without the command.",
-	overrideHint:
-		"If this is right as it is, say it again, with the same command lines, and it will go through as a recorded override.",
-};
+/** The rule sits after the conventions and the learned rules. */
+const RULE_ORDER = 2;
 
 /** What reads the tool calls that say something to the person. */
 const READERS: Readonly<Record<string, (input: unknown) => Said>> = {
@@ -173,20 +138,6 @@ function forgetTheRun(beside: Beside): void {
 /** What reads the tool `name`, its own key only, never the prototype's. */
 function readerOf(name: string): ((input: unknown) => Said) | undefined {
 	return Object.hasOwn(READERS, name) ? READERS[name] : undefined;
-}
-
-/**
- * How often the model has been told of a withheld reply in this run,
- * by how it was withheld, so a rephrase withheld again is said too, up
- * to TELLS_PER_RUN of each and no more, lest a model that keeps asking
- * loops until the run settles, and replies held after a spare leave a
- * real ask its own tells; which run this is; and the asks it was told
- * of in it, the only ones a reply may override by asking again.
- */
-interface Told {
-	readonly tells: Map<string, number>;
-	run: string;
-	readonly keys: Set<string>;
 }
 
 /**
@@ -241,9 +192,6 @@ async function refusalOfSaid(
 	return after ? { refusal: after, afterASpare: true } : undefined;
 }
 
-/** How many withheld replies in a run the model is told of. */
-const TELLS_PER_RUN = 3;
-
 /** How long logind, and the read of parked sessions, have to answer. */
 const SPARES_PATIENCE_MS = 2000;
 
@@ -258,11 +206,11 @@ const SPARES_KILL_GRACE_MS = 250;
 export function sessionEndingInterceptor(deps: SessionEndingDeps) {
 	return (pi: ExtensionAPI): void => {
 		declareGuards(GUARD);
-		const told: Told = {
-			tells: new Map(),
-			run: randomUUID(),
-			keys: new Set(),
-		};
+		registerPromptContributor({
+			id: "session-ending-rule",
+			order: RULE_ORDER,
+			contribute: async () => (deps.onMesh() ? SESSION_ENDING_RULE : undefined),
+		});
 		const beside: Beside = {
 			texts: [],
 			spareStood: false,
@@ -274,15 +222,11 @@ export function sessionEndingInterceptor(deps: SessionEndingDeps) {
 		pi.on("input", (event) => {
 			forgetOnThePersonsWord(beside, event.source);
 		});
-		pi.on("message_end", (event, ctx) => {
+		pi.on("message_end", (event) => {
 			noteBeside(beside, event.message);
-			return withholdReply(pi, event.message, ctx, deps, told, traced, beside);
 		});
 		pi.on("agent_settled", () => {
 			forgetTheRun(beside);
-			told.tells.clear();
-			told.run = randomUUID();
-			told.keys.clear();
 		});
 	};
 }
@@ -447,89 +391,6 @@ function noteBeside(beside: Beside, message: { role: string }): void {
 			...checksNamedIn(said.commands ?? []).map(asShown),
 		]),
 	];
-}
-
-/**
- * The reply with its text withheld, when it asks to end sessions the
- * node says are live; nothing, leaving it as it was, otherwise. Under
- * redirect, the override is known by the ask alone, since the model
- * can't say again words it no longer has, and only in the run it was
- * told in. A reply withheld without a word to the model keeps none, so
- * an ask it was never told of can't go through as one it chose.
- */
-async function withholdReply<M extends { role: string }>(
-	pi: ExtensionAPI,
-	message: M,
-	ctx: ExtensionContext,
-	deps: SessionEndingDeps,
-	told: Told,
-	traced: (trace: SpareTrace) => void,
-	beside: Beside,
-): Promise<{ message: M } | undefined> {
-	if (message.role !== "assistant" || !("content" in message)) return undefined;
-	const said = saidInReply(message.content);
-	const refused = await refusalOfSaid(said, ctx, deps, traced, beside);
-	if (!refused) return undefined;
-	const { refusal } = refused;
-	const as = refused.afterASpare ? AFTER_A_SPARE : ASKED;
-	const stopped =
-		"stopReason" in message &&
-		(message.stopReason === "aborted" || message.stopReason === "error");
-	const tells = told.tells.get(as.label) ?? 0;
-	const telling = !stopped && tells < TELLS_PER_RUN;
-	const mode = guardMode(GUARD.name);
-	const silent =
-		(stopped && mode !== "off") ||
-		(!telling && !told.keys.has(refusal.key) && mode === "redirect");
-	if (silent) return replaced(pi, message, as.silent);
-	const verdict = refusalUnder(
-		GUARD.name,
-		{ block: true, reason: refusal.reason },
-		as.label,
-		undefined,
-		`${refusal.key}@${told.run}`,
-	);
-	if (!verdict) return undefined;
-	if (telling) {
-		told.tells.set(as.label, tells + 1);
-		told.keys.add(refusal.key);
-		const reason = verdict.reason.replace(OVERRIDE_HINT, as.overrideHint);
-		pi.sendMessage(
-			{
-				customType: WITHHELD_MESSAGE,
-				content: `Your last reply was withheld from the person. ${reason} ${as.instead}`,
-				display: true,
-			},
-			{ deliverAs: "followUp" },
-		);
-	}
-	return replaced(pi, message, telling ? as.told : as.silent);
-}
-
-/**
- * The reply with its text in one notice, said on the bus, so what
- * relayed it before this ran, as a mesh talk, can relay the notice.
- */
-function replaced<M extends { role: string; content: unknown }>(
-	pi: ExtensionAPI,
-	message: M,
-	notice: string,
-): { message: M } {
-	const now = { ...message, content: withheld(message.content, notice) };
-	sayReplyWithheld(pi.events, { was: message, now });
-	return { message: now };
-}
-
-/** A reply's content with its text in one notice, the rest kept. */
-function withheld(content: unknown, notice: string): unknown[] {
-	const blocks: unknown[] = Array.isArray(content) ? content : [];
-	let noted = false;
-	return blocks.flatMap((block) => {
-		if (!isRecord(block) || block.type !== "text") return [block];
-		if (noted) return [];
-		noted = true;
-		return [{ type: "text", text: notice }];
-	});
 }
 
 /** The asker's own session, which its ask doesn't end for anyone else. */

@@ -58,16 +58,8 @@ refusal tells the agent exactly what to do instead:
 - Form guards block: each names the one right form to retry
   with, and a PR, issue or commit that reaches other people is
   held to it. A form guard whose refusal is a judgment
-  redirects instead, as `untested-cause` does, since a
-  classifier judges it: a mesh message it misjudges goes when
-  sent again unchanged. It is in no group, so setting `send`
-  leaves it as it was, though setting `form` or `all`
-  reaches it. When `off`, it still sends each message's text to
-  the classifier's provider to report it waved;
-  `PI_MESH_CLASSIFIER=off` stops that. It also has a note follow
-  a reply to you that states such a cause. The guard `off` and
-  `PI_MESH_CLASSIFIER=off` each stop that, the reply's trip to
-  the provider with it.
+  redirects instead: what it misjudges goes when sent again
+  unchanged.
 - Safety blocks only the irrecoverable: `history` redirects,
   `history-destructive` blocks with the safe form, and leases a
   bare force push rather than refusing it. `production-cloud`

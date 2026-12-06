@@ -51,8 +51,7 @@ import type { Waiting, watchSettling } from "../wait.ts";
 
 /**
  * The environment variable naming the classifier that judges messages
- * as `provider/model`, or `off` to note everything. Replies to the
- * person are judged by the one it names too (`reply-cause-interceptor`).
+ * as `provider/model`, or `off` to note everything.
  */
 export const MESH_CLASSIFIER_ENV = PROSE_CLASSIFIER_ENV;
 
@@ -326,8 +325,6 @@ export interface MeshState {
 	/** What this session proposed before its peer was made, kept once it is. */
 	readonly unproposed: string[];
 	readonly seen: Set<string>;
-	// Why the claim check judged nothing, each said once a session.
-	readonly unjudgedSaid: Set<string>;
 	readonly holdTurn: ReturnType<typeof createReloadHold>;
 	readonly talks: ReturnType<typeof createTalks>;
 	readonly pausing: ReturnType<typeof createPausing>;
