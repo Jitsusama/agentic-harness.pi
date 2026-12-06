@@ -45,6 +45,7 @@ import { keepAside } from "../../lib/internal/files/kept-aside.ts";
 import { toolPath } from "../../lib/internal/files/tool-path.ts";
 import {
 	editDelta,
+	hiddenWriteRefusal,
 	stampNow,
 	stampSize,
 	unreadWriteRefusal,
@@ -101,7 +102,11 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 			before.set(event.toolCallId, stampNow(file));
 			return undefined;
 		}
-		const refused = unreadWriteRefusal(file, stampsOf(ctx)?.get(file)?.now);
+		const unseen = unreadWriteRefusal(file, stampsOf(ctx)?.get(file)?.now);
+		const refused =
+			unseen !== undefined && hiddenByFence(file, ctx)
+				? hiddenWriteRefusal(file)
+				: unseen;
 		let kept: string | undefined;
 		const verdict = mendUnder(
 			GUARDS.unreadWrite.name,
@@ -198,6 +203,20 @@ function keepFor(file: string, ctx: ExtensionContext): string | undefined {
 		return undefined;
 	}
 	return keepAside(file, stateDir(KEPT), session);
+}
+
+/**
+ * Whether the agent fence hides `file` from a read, so its refusal says
+ * not to read it. One that can't be judged reads as not hidden: the
+ * copy still asks the fence itself, and keeps nothing on a throw.
+ */
+function hiddenByFence(file: string, ctx: ExtensionContext): boolean {
+	try {
+		return fenceReadRefusal(file, ctx) !== undefined;
+	} catch {
+		// Judged again by keepFor, which keeps nothing when it throws.
+		return false;
+	}
 }
 
 /** The line a mended write's result ends with, saying where `kept` is. */

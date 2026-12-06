@@ -31,7 +31,8 @@ tools may not read or write the file under the session's sandbox, or
 the agent fence hides it from a read (a key, a registry token) even
 in a session that runs unfenced, since the copy lands where fenced
 commands read, no copy is made and the write is refused once, as
-before 6 December:
+before 6 December (for a fence-hidden file the refusal says so, and
+not to read it, since that would put the secret in the context):
 the same write sent again goes, with nothing kept. A copy is taken
 back when the write then fails or another guard blocks it, so no
 copy names a write that never happened.

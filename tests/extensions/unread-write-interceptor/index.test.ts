@@ -298,7 +298,9 @@ describe("a write over an unread file, under the guard's default", () => {
 		process.env.PI_SANDBOX = "strict";
 		const fenced = { ...conversation(), cwd: work };
 
-		expect(await write(token, fenced)).toMatchObject(refused(/hasn't read it/));
+		expect(await write(token, fenced)).toMatchObject(
+			refused(/keeps out of reach/),
+		);
 		expect(keptFiles(), "nothing of the token kept").toEqual([]);
 	});
 
@@ -309,16 +311,38 @@ describe("a write over an unread file, under the guard's default", () => {
 		const work = join(dir, "work");
 		mkdirSync(home);
 		mkdirSync(work);
+		const notes = join(home, "notes.md");
+		writeFileSync(notes, "kept\n");
 		const token = join(home, ".npmrc");
 		writeFileSync(token, "the-token\n");
 		process.env.HOME = home;
 		process.env.PI_SANDBOX = "off";
 		const unfenced = { ...conversation(), cwd: work };
 
-		expect(await write(token, unfenced)).toMatchObject(
-			refused(/hasn't read it/),
+		// The control: a file the fence doesn't hide, in the same home and
+		// the same conversation, is kept, so what follows is the fence's
+		// hiding and not a judgement that refuses everything.
+		expect(
+			await write(notes, unfenced),
+			"an ordinary file goes",
+		).toBeUndefined();
+		expect(keptFiles(), "an ordinary file is kept").toHaveLength(1);
+
+		const first = await write(token, unfenced);
+		expect(first, "says the fence hides it").toMatchObject(
+			refused(/keeps out of reach/),
 		);
-		expect(keptFiles(), "nothing of the token kept").toEqual([]);
+		expect(first, "and never to read it").not.toMatchObject(
+			refused(/Read it first/),
+		);
+		expect(keptFiles(), "nothing of the token kept").toHaveLength(1);
+
+		// Sent again unchanged, it replaces the token, still keeping nothing.
+		expect(
+			await write(token, unfenced),
+			"goes when sent again",
+		).toBeUndefined();
+		expect(keptFiles(), "still nothing of the token kept").toHaveLength(1);
 	});
 
 	it("keeps nothing with the guard off, and lets the write go", async () => {

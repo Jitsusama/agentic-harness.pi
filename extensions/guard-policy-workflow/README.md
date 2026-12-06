@@ -90,8 +90,13 @@ a file a day under the package's state folder
 the call, the mode the guard was under, the session and the time,
 never the call itself. The folder and its files are the account's
 alone to read. A day's file goes after thirty days. A
-refusal that makes no report is not counted: the commit subject's
-length in `work record` still refuses that way.
+refusal that makes no report is not counted.
+
+A commit message `work record` turns back is counted under the
+guard that holds the form on the shell's road: `commit` for the
+commit format, the subject's length included, and `prose` for the
+prose. The tool refuses these by itself, whatever those guards'
+modes.
 
 A proposal `review_offer` turns back is counted under the guard
 that holds the form it broke: `sections` for the description's
