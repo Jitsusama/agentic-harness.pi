@@ -2,13 +2,45 @@
  * What is kept of the script files a command runs as they are read
  * into the production cloud gate's judgement: the words a sourced
  * file has, the paths shown as left unread, how a text is read
- * into the runs it names and filled with words, and whether a
- * file's text is a shell's.
+ * into the runs it names and filled with words, whether a file's
+ * text is a shell's, and what two judgements found, joined.
  */
 
 import { MOST_CALL_CHARS } from "./cloud-script-programs.ts";
 import { type ScriptRun, SHELLS } from "./cloud-script-steps.ts";
 import { programName } from "./cloud-shell.ts";
+import type { ProductionFindings } from "./production-cloud-gate.ts";
+
+/** What the gate found, with the script files read in finding it. */
+export interface ScriptedFindings extends ProductionFindings {
+	/** Each script file read, by the path that named it. */
+	readonly scripts: readonly string[];
+	/** Script files named and left unread, past a limit. */
+	readonly unread: readonly string[];
+	/** The script files a grave change was found in. */
+	readonly graveIn: readonly string[];
+}
+
+/** What either judgement found: the first's, and what the second adds. */
+export function joined(
+	first: ScriptedFindings | null,
+	second: ScriptedFindings | null,
+): ScriptedFindings | null {
+	if (first === null || second === null) return first ?? second;
+	const both = (pick: (one: ScriptedFindings) => readonly string[]) => [
+		...new Set([...pick(first), ...pick(second)]),
+	];
+	return {
+		command: first.command,
+		projects: both((one) => one.projects),
+		pointed: both((one) => one.pointed),
+		writes: both((one) => one.writes),
+		grave: both((one) => one.grave),
+		scripts: both((one) => one.scripts),
+		unread: both((one) => one.unread),
+		graveIn: both((one) => one.graveIn),
+	};
+}
 
 /**
  * The runs a text names from a folder, the text read once for all;
@@ -96,4 +128,44 @@ export function readsAsShell(run: ScriptRun, text: string): boolean {
 	// Its own lines say which program reads the rest: `-i bash`.
 	const reads = NIX_SHELL_READS.exec(text.slice(0, MOST_CALL_CHARS));
 	return SHELLS.has(programName(reads?.[1] ?? ""));
+}
+
+/** A script's text, with the run that had it read. */
+export interface ScriptText {
+	readonly run: ScriptRun;
+	readonly text: string;
+}
+
+/** The files a command runs, each read once as it stands. */
+export interface ScriptsStanding {
+	/** Each file read, by the path that named it. */
+	readonly paths: string[];
+	/** Shell text read within the budget, each file's whole by its path, with a run of it. */
+	readonly shell: Map<string, ScriptText>;
+	/** Another program's text, and a shell's past the budget, so read. */
+	readonly programs: Map<string, ScriptText>;
+	/** Each path looked for, with the text it held where it held one. */
+	readonly texts: Map<string, string | undefined>;
+	/** The paths each shell file names, by its own. */
+	readonly names: Map<string, Set<string>>;
+	/** Paths main's reading named and didn't look for, past a limit. */
+	readonly unread: string[];
+	/** Each time main read a path as a shell's, in order: by its reading as bash, or not. */
+	readonly reads: [string, boolean][];
+}
+
+/** A file's text sorted by how it can be read. */
+export interface ScriptsRead {
+	/** Each file read, by the path that named it. */
+	readonly paths: string[];
+	/** Paths named and not read, past a limit. */
+	readonly unread: string[];
+	/** Shell text as a run's words make it, with what ran it. */
+	readonly shell: ScriptText[];
+	/** Another program's text, with what ran it. */
+	readonly programs: ScriptText[];
+	/** Each shell file as it stands, by its path, with a run of it. */
+	readonly stands: Map<string, ScriptText>;
+	/** Shell files some run of which wasn't read with its words. */
+	readonly unfilled: Set<string>;
 }

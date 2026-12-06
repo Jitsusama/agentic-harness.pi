@@ -5,6 +5,7 @@ import {
 	ReadBudgetSpent,
 	shellCommands,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { saidIn } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import {
 	callReadings,
 	shellReadings,
@@ -370,6 +371,23 @@ describe("what the text's own reading finds, with others beside it", () => {
 		},
 	);
 
+	// A guess is read beside the text and never in its place: what
+	// the text's own reading finds stands in the whole, in its order.
+	it.each(guesses)(
+		"stands whole and in its order beside %s",
+		(_where, guess) => {
+			const script = `echo a; ${guess("echo b; echo c")}; echo d | cat\n${DELETE}`;
+			const [reading, ...more] = shellReadings(script);
+
+			expect(more).toEqual([]);
+			expect(reading?.all).not.toBe(reading?.own);
+			expect(
+				saidIn(reading?.own ?? [], reading?.all ?? []),
+				"the own reading stands in the whole, in its order",
+			).toBe(true);
+		},
+	);
+
 	it("is found past sixty-four variables a heredoc's writer sets", () => {
 		const names = Array.from({ length: 70 }, (_, at) => `$(A${at}=gcloud)`);
 		const script = `cat <<EOF\n${names.join("")}\nEOF\nK=gcloud; $K projects delete acme-prod`;
@@ -435,9 +453,14 @@ describe("what the text's own reading finds, with others beside it", () => {
 		expect(runs(script, { ...kept, "del.sh": DELETE })).toContain(DELETE);
 	});
 
-	it("is run through a file from its folder, whatever a guess moves to", () => {
-		const script = `${bracket("cd d")}\nbash del.sh`;
-		const kept = { "del.sh": DELETE, "d/del.sh": "echo hi\n" };
+	// Eight folders are kept, the newest first, so one guessed `cd`
+	// ahead of seven of the text's own leaves the folder they lead to
+	// out of the whole reading. A quote has main read none of them.
+	it("is run through a file from the folder its own `cd`s lead to, whatever a guess moves to", () => {
+		const folders = Array.from({ length: 7 }, (_, at) => `d${at}`);
+		const moves = folders.map((folder) => `cd ${folder}`).join("; ");
+		const script = `${bracket("cd g")}\necho \${X:-"}"}; ${moves}; bash del.sh`;
+		const kept = { [`${folders.join("/")}/del.sh`]: DELETE };
 
 		expect(runs(script, kept)).toContain(DELETE);
 	});
@@ -588,6 +611,15 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 
 		expect(shellReadings(script)).toHaveLength(2);
 	});
+
+	// Bash runs none of it: asked about as the text's own is, which
+	// main ends at the first `}`.
+	it("ends a writer's `${` at its first `}` in the second reading", () => {
+		const script = `cat <<EOF\n$(echo \${X:-'}; ${DELETE}; '})\nEOF\n`;
+		const judged = judgeProductionCloud(script, { projects: PROJECTS });
+
+		expect(judged?.writes).toEqual([DELETE]);
+	});
 });
 
 // A `${` that ends past its first `}` parts a reading from main's,
@@ -676,6 +708,28 @@ describe("a `$'...'` in a text read beside its own reading", () => {
 		const judged = judgeProductionCloud(script, { projects: PROJECTS, budget });
 
 		expect(judged?.writes).toEqual([DELETE]);
+	});
+
+	// The council's read of #2836 at 8992510d: a quote, a `$'...'` or
+	// a bracket bash may end sooner that only a writer's command holds
+	// had the text's own read again from the text's sums, so a guess
+	// spent what the files below it are read from. The whole alone is
+	// read again now, from a sum of its own, and with it the text's
+	// own as bash has it where a `$'...'` was met, from another.
+	it.each([
+		["a quote that holds a brace", "$(echo ${X:-'}'})", 0],
+		["a dollar-quoted string", "$(echo $'a')", 1],
+		["a bracket bash may end sooner", "$(echo a # (\n)' $(echo b)", 0],
+	])("costs the text's own sums no more for %s in it", (_what, body, own) => {
+		const script = `cat <<EOF\n${body}\nEOF\n`;
+		const budget = { left: 1_000 };
+		const found = shellReadings(script, budget);
+
+		expect(found.map((one) => one.own.length)).toEqual([1, own]);
+		expect(budget).toEqual({
+			left: 999 - script.length,
+			asBash: { left: 1_000, cut: 0 },
+		});
 	});
 
 	// Thirty names in one command are thirty calls, far dearer than
