@@ -228,10 +228,15 @@ and can answer a question or a gate left open on screen.
   not hear joins it, so the answers reach it. `re` names the
   message it answers and `supersedes` one of this peer's own
   it replaces, each by its id or short id. With `re` left out,
-  a message other than a hold answers the one question this
-  peer's run took up that was asked by a peer it goes to, or
-  in a group it goes to, and says so; with two such questions
-  it answers neither. An answer that names nothing reads to
+  an fyi or a finding answers the one question this peer's run
+  took up that was asked by the peer it goes to, or in the
+  group it goes to, and says so; with two such questions it
+  answers neither. Named for more than one place it answers
+  none either, whatever became of the places, since news told
+  to several seats is no answer to a question one of them
+  happened to ask, and it says which question `re` would
+  name. A send that names no place, which routing places, is
+  judged by where it goes. An answer that names nothing reads to
   every other peer as no answer, so each goes on to answer the
   question too. A send is not refused
   for a field that doesn't hold: an id nobody has, another
@@ -1171,7 +1176,20 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   memory, alone and in every listing, reads one it forgets as gone
   at once, and leaves removing and sweeping to the node, which
   removes a session's file as its connection closes
-  (`lib/mesh/worker-presences.ts`). On a room the node answers a
+  (`lib/mesh/worker-presences.ts`). A reload closes it, so there
+  the session leaves the presence it last said in its log as its
+  runtime ends (`mesh-presence-kept`), and its next start takes
+  its groups, stops and the rest from that where the folder holds
+  no file of it; said to nobody, it is listed nowhere until the
+  session says itself again. It is kept as the end would have
+  left a file: as said through a reload or a park, saying it ended
+  where a plain pi ended, and not at all where a hosted
+  conversation closed. It counts on the machine that kept it, for
+  a day, or a week where it holds stops, and once: a start marks
+  what it found taken, so a process that dies without ending its
+  session comes back from nothing, never from a shutdown before
+  it. A log rolling over keeps nothing so. On a room
+  the node answers a
   presence with the groups it counts the session out of and why
   (`lib/mesh/worker-uncounted.ts`), and the session is shown
   them without a turn when the words differ from what it was

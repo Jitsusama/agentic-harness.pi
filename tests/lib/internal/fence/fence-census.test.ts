@@ -27,11 +27,11 @@ import { installHost } from "../../../../lib/core/session/index.ts";
 import {
 	type CensusPlace,
 	censusHolds,
-	censusText,
 	fenceCensus,
 	SIGHTING_LASTS_MS,
 	stageCensus,
 } from "../../../../lib/internal/fence/fence-census.ts";
+import { censusText } from "../../../../lib/internal/fence/fence-census-text.ts";
 import {
 	GCLOUD_KEY,
 	KEY_STAND_IN,
@@ -202,6 +202,16 @@ function presence(
 			...(host === undefined ? {} : { session, host }),
 		},
 		...rest,
+	};
+}
+
+/** An owner as another machine's session names it: a boot of its own. */
+function ownerElsewhere(pid: number): NonNullable<Presence["owner"]> {
+	return {
+		pid,
+		startedAt: 0,
+		bootId: "e15e0000-0000-4000-8000-000000000000",
+		startTicks: 1000,
 	};
 }
 
@@ -1214,6 +1224,92 @@ describe("the fence's census", () => {
 		expect(censusText(census).split("\n")).toEqual([
 			"2 live sessions: 1 proven fenced, 0 claimed, 1 unfenced",
 			"unfenced  222222  QEST-2  two: its environment runs commands as they are, PI_SANDBOX=off",
+			"1 presence names no owner, so it isn't counted",
+			"",
+		]);
+	});
+
+	// HBZALA, 4dfe3b90: a reader of another machine's session must never
+	// take an absent fence as `none`. The census reads no such session.
+	it("judges no session of another machine, though its presence names a pid that runs here unfenced", () => {
+		piWithCommand(100, ONE, "fenced");
+		idlePi(200, "off");
+		const census = fenceCensus(
+			place([
+				presence(ONE, 100, { fence: "fence" }),
+				presence(TWO, 200, { machine: "room-1", owner: ownerElsewhere(200) }),
+				presence(THREE, 200, {
+					machine: "room-2",
+					fence: "none",
+					owner: { pid: 200, startedAt: 0, startTicks: 1000 },
+				}),
+				presence(FOUR, 200, {
+					machine: "room-3",
+					owner: { pid: 200, startedAt: 0, bootId: BOOT, startTicks: 999 },
+				}),
+			]),
+		);
+
+		expect(census.rows.map((row) => row.session)).toEqual([ONE]);
+		expect(censusText(census).split("\n")).toEqual([
+			"1 live session: 1 proven fenced, 0 claimed, 0 unfenced",
+			"3 presences name an owner on another machine, so they aren't judged here",
+			"",
+		]);
+		expect(censusHolds(census), "what runs here is all fenced").toBe(true);
+	});
+
+	it("says one session elsewhere as one", () => {
+		piWithCommand(100, ONE, "fenced");
+		const census = fenceCensus(
+			place([
+				presence(ONE, 100),
+				presence(TWO, 999, { machine: "room-1", owner: ownerElsewhere(999) }),
+			]),
+		);
+
+		expect(censusText(census).split("\n")[1]).toBe(
+			"1 presence names an owner on another machine, so it isn't judged here",
+		);
+	});
+
+	// #2888's round, F12: what the machine shows outweighs a word in the
+	// presence, so naming a machine takes no session here out of the count.
+	it("judges a session whose owner runs on this boot, whatever machine its presence names", () => {
+		idlePi(200, "off");
+		const census = fenceCensus(
+			place([presence(TWO, 200, { machine: "room-1" })]),
+		);
+
+		expect(census.rows.map((row) => [row.session, row.judged])).toEqual([
+			[TWO, "unfenced"],
+		]);
+		expect(census.elsewhere).toBe(0);
+		expect(censusHolds(census), "an unfenced session here fails it").toBe(
+			false,
+		);
+	});
+
+	it("judges a session that names no machine and no boot while its pid runs", () => {
+		idlePi(200, "off");
+		const census = fenceCensus(
+			place([presence(TWO, 200, { owner: { pid: 200, startedAt: 0 } })]),
+		);
+
+		expect(census.rows.map((row) => row.session)).toEqual([TWO]);
+		expect(census.elsewhere).toBe(0);
+	});
+
+	// The one shape a node writes today: another machine's presence with
+	// its owner taken out, which stays counted as owner-less.
+	it("counts a presence of another machine that names no owner as owner-less", () => {
+		piWithCommand(100, ONE, "fenced");
+		const { owner: _, ...relayed } = presence(TWO, 200, { machine: "room-1" });
+		const census = fenceCensus(place([presence(ONE, 100), relayed]));
+
+		expect([census.ownerless, census.elsewhere]).toEqual([1, 0]);
+		expect(censusText(census).split("\n")).toEqual([
+			"1 live session: 1 proven fenced, 0 claimed, 0 unfenced",
 			"1 presence names no owner, so it isn't counted",
 			"",
 		]);
