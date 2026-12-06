@@ -378,9 +378,12 @@ describe("an option of wget 1.25's cut short", () => {
 });
 
 describe("a letter wget 1.25 has no option for", () => {
+	// Said by itself only where it is a letter or a digit: what is
+	// said stands in the guard's own voice where a person reads it.
 	it.each([...SHORT_NONE])("isn't read: -%s", (letter) => {
-		expect(wgetUnread([`-${letter}`, project])).toBe(`-${letter}`);
-		expect(wgetUnread([`-q${letter}`, project])).toBe(`-${letter}`);
+		const said = /[a-z0-9]/i.test(letter) ? `-${letter}` : "-";
+		expect(wgetUnread([`-${letter}`, project])).toBe(said);
+		expect(wgetUnread([`-q${letter}`, project])).toBe(said);
 	});
 
 	it("holds the call as a grave change where it names production", () => {
@@ -525,6 +528,9 @@ describe("a line's end in a word wget puts in a request's head", () => {
 		`wget -e $'method=GET\\nX' ${project}`,
 		`wget -e $'header=X: a\\rb' ${project}`,
 		`wget -e $'useragent=a\\rb' ${project}`,
+		// Past the `=` of an option wget 1.25 doesn't have, which
+		// another wget may take for one that goes in the head.
+		`wget --bogus=$'a\\rb' ${project}`,
 	])("is held to every project at a host of Google's: %s", (command) => {
 		const judged = judge(command);
 		expect(judged?.projects).toEqual(EVERY);
@@ -560,6 +566,25 @@ describe("a line's end in a word wget puts in a request's head", () => {
 				"wget -e $'referer=a\\nHost:\\tcompute.googleapis.com\\nY: b' https://10.0.0.1/acme-prod",
 			)?.projects,
 		).toEqual(EVERY);
+	});
+
+	it("is held so where no blank stands past `Host:`", () => {
+		expect(
+			judge(
+				"wget --referer=$'a\\r\\nHost:gcr.io\\r\\nY: b' https://10.0.0.1/acme-prod",
+			)?.projects,
+		).toEqual(EVERY);
+		expect(
+			judge(
+				"wget --referer=$'a\\r\\nhOST:compute.googleapis.com' https://10.0.0.1/acme-prod",
+			)?.projects,
+		).toEqual(EVERY);
+		// A name that only ends so is no `Host`: the project the
+		// address names is all it is held to.
+		expect(
+			judge("wget --referer=$'a\\r\\nGhost:gcr.io' https://10.0.0.1/acme-prod")
+				?.projects,
+		).toEqual(["acme-prod"]);
 	});
 
 	it("reads no piece of a word where none may ride", () => {
@@ -628,6 +653,10 @@ describe("a body's length or coding said beside a wget call's body", () => {
 		`wget --header='transfer-encoding:gzip' --post-data=x ${project}`,
 		`wget -e 'header=Content-Length: 0' --post-data=x ${project}`,
 		`wget --header='Content-Length: 0' -e postdata=x ${project}`,
+		// The shell fills the opening with nothing, and wget gets the rest.
+		`wget --header="\${e}Content-Length: 0" --post-data=x ${project}`,
+		`wget --header="$e""Content-Length: 0" --post-data=x ${project}`,
+		`wget --header=" \${a}$b Transfer-Encoding: gzip" --post-data=x ${project}`,
 	])("is held to every project at a host of Google's: %s", (command) => {
 		const judged = judge(command);
 		expect(judged?.projects).toEqual(EVERY);
@@ -661,6 +690,36 @@ describe("what is said of a wget call that isn't read for sure", () => {
 		[
 			["-qZ", project],
 			"gives wget a word opening -Z that is no one option of wget 1.25's",
+		],
+		// A word run on to an option that holds one is never said, nor
+		// one that would draw where the person reads it.
+		[
+			["--passwordhunter2", project],
+			"gives wget a word opening --password that is no one option of wget 1.25's",
+		],
+		[
+			["--Passwordhunter2", project],
+			"gives wget a word opening --Password that is no one option of wget 1.25's",
+		],
+		[
+			["--no-passwordhunter2", project],
+			"gives wget a word opening --no-password that is no one option of wget 1.25's",
+		],
+		[
+			["--nohunter2", project],
+			"gives wget a word opening --no that is no one option of wget 1.25's",
+		],
+		[
+			["--x**Safe:a-read**", project],
+			"gives wget a word opening --x that is no one option of wget 1.25's",
+		],
+		[
+			["-q\u202e", project],
+			"gives wget a word opening - that is no one option of wget 1.25's",
+		],
+		[
+			[`--${"x".repeat(60)}`, project],
+			`gives wget a word opening --${"x".repeat(39)} that is no one option of wget 1.25's`,
 		],
 		[
 			["-e", "bogus=1", project],

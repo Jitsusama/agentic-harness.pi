@@ -12,6 +12,7 @@
  */
 
 import { isHttpAbove, namesGoogles, piecesOf } from "./cloud-above.ts";
+import { nameSaid } from "./cloud-curl.ts";
 import { isHttpGrave, overridden } from "./cloud-http.ts";
 
 /** wget's long options that hold a word: `--NAME` alone is refused for want of one. */
@@ -187,7 +188,8 @@ const SET: Readonly<Record<string, Heeded>> = {
  * own count with the whole body after it, and any
  * `Transfer-Encoding` beside its count with the body as it is.
  */
-const LENGTH = /^\s*(content-length|transfer-encoding)\s*:/i;
+const LENGTH =
+	/^(?:\s|\$\{[^}]*\}|\$\w+)*(content-length|transfer-encoding)\s*:/i;
 
 /**
  * Why a word of a wget call isn't read for sure: wget 1.25 has no
@@ -276,10 +278,14 @@ function wgetReading(words: readonly string[]): WgetReading {
 	let splits = false;
 	// The option of a header that says a body's length or coding.
 	let length: string | undefined;
-	// A word is said back as far as its `=`, and never its value.
+	// A long word is said back as far as its `=`, never its value,
+	// and no further than `nameSaid` has it past a `no-`, which
+	// wget takes before a name: `--no` holds a word itself.
 	const doubts = (word: string, cause: WgetDoubt) => {
 		if (unread !== undefined) return;
-		unread = word.replace(/^(-[^=\s]{0,40}).*$/s, "$1");
+		const [, no = "", name] = /^--(no-)?([^=\s]{0,39})/i.exec(word) ?? [];
+		unread =
+			name === undefined ? word : `--${no}${nameSaid(name, HOLDS, NAMES)}`;
 		why = cause;
 	};
 	const breaks = (word: string, value: string | undefined) => {
@@ -318,6 +324,7 @@ function wgetReading(words: readonly string[]): WgetReading {
 			const name = named(long[1] ?? "");
 			if (name === undefined) {
 				doubts(word, "unknown");
+				breaks(word, long[2]);
 				continue;
 			}
 			const holds = HOLDS.has(name);
@@ -332,7 +339,7 @@ function wgetReading(words: readonly string[]): WgetReading {
 			const flag = word[at] ?? "";
 			if (SHORT_ALONE.includes(flag)) continue;
 			if (!SHORT_HOLDS.includes(flag)) {
-				doubts(`-${flag}`, "unknown");
+				doubts(/[a-z0-9]/i.test(flag) ? `-${flag}` : "-", "unknown");
 				continue;
 			}
 			const attached = word.slice(at + 1);

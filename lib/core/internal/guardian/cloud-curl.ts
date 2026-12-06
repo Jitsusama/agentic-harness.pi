@@ -262,14 +262,27 @@ function sizes(name: string, header = ""): boolean {
 function optionSaid(word: string): string {
 	const [, expand = "", name = ""] =
 		/^--(expand-)?([^=\s]{0,39})/.exec(word) ?? [];
+	return `--${expand}${nameSaid(name, HOLDS, [...HOLDS, ...ALONE])}`;
+}
+
+/**
+ * A long option's name as it is said back of a program whose
+ * options that hold a word are `holds` and whose every option is
+ * among `names`: whole, or cut where a word may be run on to it,
+ * as `optionSaid` has it.
+ */
+export function nameSaid(
+	name: string,
+	holds: ReadonlySet<string>,
+	names: readonly string[],
+): string {
 	const small = name.toLowerCase();
-	const runOn = [...HOLDS].some((held) => small.startsWith(held));
-	if (/^[a-z0-9.-]*$/i.test(name) && !runOn) return `--${expand}${name}`;
-	const opens = (start: string) =>
-		[...HOLDS, ...ALONE].some((one) => one.startsWith(start));
+	const runOn = [...holds].some((held) => small.startsWith(held));
+	if (/^[a-z0-9.-]*$/i.test(name) && !runOn) return name;
+	const opens = (start: string) => names.some((one) => one.startsWith(start));
 	let cut = 0;
 	while (cut < name.length && opens(small.slice(0, cut + 1))) cut += 1;
-	return `--${expand}${name.slice(0, cut)}`;
+	return name.slice(0, cut);
 }
 
 /**
