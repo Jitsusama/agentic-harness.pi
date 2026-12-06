@@ -460,14 +460,19 @@ function readingVerdict(
 	}
 	const findings = judgeCloudArgv(words, judgement);
 	let granted: string | undefined;
+	let calls: ReturnType<typeof cloudCallReads> | undefined;
+	const within = () => {
+		calls ??= cloudCallReads(shellTextOf(words), judgement.budget);
+		return calls;
+	};
 	if (findings !== null && findings.grave.length > 0) {
 		// A call that prints a token is kept in the record as that, and
 		// a grant would have it kept as a change.
-		const yes = yesTo(
-			printsSignIn(words) ? undefined : judgement.laid,
-			words,
-			findings,
-		);
+		const yes = yesTo(printsSignIn(words) ? undefined : judgement.laid, words, {
+			projects: findings.projects,
+			pointed: findings.pointed,
+			changes: () => within().filter((call) => !call.read).length,
+		});
 		if ("notes" in yes) {
 			return stopped(
 				"grave",
@@ -488,7 +493,7 @@ function readingVerdict(
 		return { run: true, handed: true, call: readingName(reading) };
 	}
 	// The program's own call is the first the guard finds in its words.
-	const [own] = cloudCallReads(shellTextOf(words), judgement.budget);
+	const [own] = within();
 	if (own?.read !== true && namesTwice(words)) {
 		return stopped(
 			"words",
