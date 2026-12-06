@@ -105,7 +105,7 @@ describe("the sleep guard", () => {
 		};
 
 		expect(await call(interceptor(), input)).toBeUndefined();
-		expect(input.background).toBe(true);
+		expect(input.background, "sent to the background").toBe(true);
 	});
 
 	it("lets a long sleep through as it is in a call already in the background", async () => {
