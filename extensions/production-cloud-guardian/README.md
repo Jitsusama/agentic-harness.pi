@@ -420,20 +420,19 @@ gets past. It also misses:
   unseen, and a change there is held to be grave where a
   production project is named. A backslash leaves a brace or a
   bracket as itself; a word curl refuses (a list left open, a
-  list in a list) is read as written. One given with
-  `--globoff` or `-g` leaves no address unread, since each
-  goes as written, where the call says so plainly: in full or
-  as `-g` among its first words, before any option that takes
-  a value, and with no word after that may take it back
-  (`--no-globoff`, `--next` or `--config`, however cut short,
-  a `:` or a `K` in any run of short options, a word the
-  shell makes any part of). Said any other way it is held as
-  unsaid. What it names is read spread all the same, so a
-  change may be asked about for a name it only spells with
-  brackets.
+  list in a list) is read as written. `--globoff` or `-g`
+  isn't looked for, since what may take it back (`--next`, a
+  file of options, a word the shell makes) isn't read: a call
+  that says it is read spread all the same, so one with more
+  brackets at a Google host than are read is asked about as a
+  grave change, and a change may be asked about for a name it
+  only spells with brackets.
 - **A curl call read as one:** of several methods said the
-  first that is no read is the call's, whichever curl sends,
-  but a body is the call's whole, so one before `--next` and a
+  one that may change most is the call's (any other over a
+  POST, a POST over a GET or a HEAD), whichever curl sends,
+  and an option curl is told to expand (`--expand-request`)
+  is read as the option itself. A body is the call's whole,
+  though, so one before `--next` and a
   `-G` after it is a read; the path `--request-target` sends
   is unseen above every project. A host curl maps to Google's
   before it looks it up, `googleapis。com` or one in

@@ -277,19 +277,6 @@ describe("an address curl makes of a list or a range", () => {
 			"a read of a range of more steps than are read, at a host in brackets",
 			"curl 'http://[::1]:8080/items/[1-100]'",
 		],
-		// Sent as written, so nothing goes unread.
-		[
-			"a read told to send its brackets as written",
-			`curl -g '${projects}/acme-dev/things?filter=full_match(%22[a-z]+-[0-9]+%22)'`,
-		],
-		[
-			"a read told so in full",
-			`curl --globoff '${projects}/acme-dev/things/[1-65]'`,
-		],
-		[
-			"a read told so among other letters",
-			`curl -sgS '${projects}/acme-dev/things/[1-65]'`,
-		],
 		// Not whole, at a host that is nobody's of Google's.
 		[
 			"a range of more steps than are read, at another host",
@@ -375,30 +362,14 @@ describe("an address curl makes of a list or a range", () => {
 			"a registry of Google's by its place",
 			`curl -X DELETE 'https://us-docker.pkg.dev/v2/${ACROSS}/repo/app/manifests/latest'`,
 		],
-		// Told to send its brackets as written, and that taken back.
+		// `--globoff` isn't looked for: what takes it back isn't read.
 		[
-			"a read told to send as written, then not",
-			`curl -g --no-globoff '${projects}/acme-dev/things/[1-65]'`,
+			"a read told to send its brackets as written",
+			`curl -g '${projects}/acme-dev/things?filter=full_match(%22[a-z]+-[0-9]+%22)'`,
 		],
 		[
-			"a read told so, then not in fewer letters",
-			`curl -g --no-glob '${projects}/acme-dev/things/[1-65]'`,
-		],
-		[
-			"a read told so before another call of its own",
-			`curl -g ${projects}/acme-dev --next '${projects}/acme-dev/things/[1-65]'`,
-		],
-		[
-			"a read told so before another call, said short",
-			`curl -g ${projects}/acme-dev -: '${projects}/acme-dev/things/[1-65]'`,
-		],
-		[
-			"a read told so beside a file of options",
-			`curl -g --config f '${projects}/acme-dev/things/[1-65]'`,
-		],
-		[
-			"a read told so beside a file of options, said short",
-			`curl -g -K f '${projects}/acme-dev/things/[1-65]'`,
+			"a read told so in full",
+			`curl --globoff '${projects}/acme-dev/things/[1-65]'`,
 		],
 		[
 			"a read of a range of more steps than are read",
@@ -547,39 +518,30 @@ describe("an address curl makes of a list or a range", () => {
 		);
 	});
 
+	// The round on the third mend: the host was read past the last `@`
+	// and up to a colon with no port by one reader and not the next.
+	it.each([
+		[
+			"past two names to sign in by",
+			"a@b@iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/x/keys",
+		],
+		[
+			"before a colon with no port",
+			"u@iam.googleapis.com:/v1/projects/acme-prod/serviceAccounts/x/keys",
+		],
+	])("is a grave change by a path of keys at a host %s", (_, address) => {
+		const command = `curl -X POST ${address}`;
+		expect(judge(command)?.grave).toEqual([said(command)]);
+	});
+
 	const RANGE = "https://example.com/[1-65]";
 
+	// The rounds on the mends of 6 December: `--globoff` was taken as
+	// said where a word after it, or one the shell made, took it back.
 	it.each([
 		["alone", ["-g", RANGE]],
 		["in full", ["--globoff", RANGE]],
 		["among letters that take no value", ["-s4g#", RANGE]],
-		["in a word after such letters", ["-sS", "-g", RANGE]],
-		["before a header and a method", ["-g", "-H", "A: b", "-X", "PUT", RANGE]],
-		["and again after the address", ["-g", RANGE, "--globoff"]],
-	])("holds nothing unread where --globoff is said %s", (_, words) => {
-		expect(curlUnread(words)).toEqual([]);
-	});
-
-	// The round on the mend of 6 December: each read as `--globoff`
-	// said, or as nothing that takes it back, and curl spread the word.
-	it.each([
-		["as the value of an option unknown here", ["--stderr", "-g", RANGE]],
-		["as the value of a letter", ["-o", "-g", RANGE]],
-		["run on to a letter that takes a value", ["-gH", "A: b", RANGE]],
-		["past the end of options", [RANGE, "--", "-g"]],
-		["by the program that runs curl", ["-X", "PUT", RANGE, ";", "-gid", "0"]],
-		["cut short", ["--glob", RANGE]],
-		["by none of its first words", ["-sS", "-4", RANGE]],
-		["and taken back", ["-g", "--no-globoff", RANGE]],
-		["and taken back in fewer letters", ["-g", "--no-g", RANGE]],
-		["before another call cut short", ["-g", "a.example.com", "--nex", RANGE]],
-		["before another call past a digit", ["-g", "a.example.com", "-4:", RANGE]],
-		["beside a file of options cut short", ["-g", "--conf", "f", RANGE]],
-		["beside a file of options past a hash", ["-g", "-#K", "f", RANGE]],
-		["beside a word the shell makes", ["-g", "$OPTS", RANGE]],
-		["beside a letter the shell makes", ["-g", "-$LETTER", RANGE]],
-		["beside a command the shell runs", ["-g", "`cat opts`", RANGE]],
-		["before the end of options", ["-g", "--", RANGE]],
 	])("holds the word unread where --globoff is said %s", (_, words) => {
 		expect(curlUnread(words)).toEqual([RANGE]);
 	});
@@ -729,7 +691,7 @@ describe("a curl call told to send a GET", () => {
 			`curl -G --upload-file notes.txt ${project}`,
 		],
 		["data, where the GET is taken back", `curl -G -d a=b --no-get ${project}`],
-		// The round on the mend of 6 December: main read each as a read.
+		// The round on the mend of 6 December: main read both as a read.
 		[
 			"a method before another call that names a read",
 			`curl -X PATCH ${project} --next -X GET https://example.com/`,
@@ -738,9 +700,34 @@ describe("a curl call told to send a GET", () => {
 			"a method in full before a read is named",
 			`curl --request PATCH ${project} --request GET`,
 		],
+		// A change on main too: a read named first isn't kept.
 		["a method after a read is named", `curl -X GET -X PATCH ${project}`],
 		["a method after a HEAD is named", `curl -X HEAD -X PATCH ${project}`],
 		["a method after a read named small", `curl -X get -X PATCH ${project}`],
+		// The round on that mend's mend: a POST named first was kept.
+		[
+			"a method after a POST is named, at a read RPC",
+			`curl -X POST -X DELETE ${project}:getIamPolicy`,
+		],
+		[
+			"a method after a POST named small, at a read RPC",
+			`curl -X post -X DELETE ${project}:getIamPolicy`,
+		],
+		["a POST after a read is named", `curl -X GET -X POST ${project}`],
+		[
+			"a method before a POST is named, at a read RPC",
+			`curl -X DELETE -X POST ${project}:getIamPolicy`,
+		],
+		// Unread on main: letters run on past a digit, a hash or a colon.
+		["a method past a digit run on to it", `curl -4X PATCH ${project}`],
+		["data past a hash run on to it", `curl -#d a=b ${project}`],
+		[
+			"a method past another call's letter run on to it",
+			`curl https://example.com/ -:X PATCH ${project}`,
+		],
+		// Unread on main: an option curl is told to expand.
+		["a method to expand", `curl --expand-request PATCH ${project}`],
+		["data to expand", `curl --expand-data a=b ${project}`],
 	])("is a change still with %s", (_, command) => {
 		expect(judge(command)?.writes).toEqual([said(command)]);
 	});

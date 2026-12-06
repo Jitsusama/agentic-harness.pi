@@ -319,6 +319,10 @@ describe("a fetched change over every project", () => {
 			"a host behind clients6",
 			"curl -X DELETE https://cloudresourcemanager.clients6.google.com/v3/folders/5",
 		],
+		[
+			"a host past two names to sign in by",
+			"curl -X DELETE 'a@b@cloudresourcemanager.googleapis.com/v3/folders/5'",
+		],
 		["a name written with an escape", `curl -X DELETE ${CRM}/v3/%66olders/5`],
 		[
 			"a path that walks back over a project",

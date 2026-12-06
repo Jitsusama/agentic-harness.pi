@@ -22,10 +22,12 @@ const HTTP_GRAVE_PATH = /\/keys(?:[/:]|$)/;
 /**
  * A word that is a URL: one that says a scheme in either case, with
  * as few slashes as curl takes, or httpie's `://host`, or a host with
- * a dot in it and a path, behind a user's name or not.
+ * a dot in it and a path, behind a user's name or not, the host
+ * standing past the last `@` and a colon ending it with or without
+ * a port, as curl has them.
  */
 const URL_WORD =
-	/^(?:(?:[a-z][a-z0-9+.-]*)?:\/|(?:[^\s/@]*@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?\/)/i;
+	/^(?:(?:[a-z][a-z0-9+.-]*)?:\/|(?:[^\s/?#]*@)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d*)?\/)/i;
 
 /**
  * How a call has Google take another method than the one it sends:
@@ -329,12 +331,11 @@ const isAddress = (word: string) =>
  * that makes an address among those read, and each curl takes for an
  * address whatever it makes. A change that has one is held to the
  * gravest it may be, and where the rest may be Google's, to reach
- * every production project (`mayBeGoogles`, cloud-above.ts). None
- * where the call plainly says `--globoff`: curl then sends each
- * word as written.
+ * every production project (`mayBeGoogles`, cloud-above.ts).
+ * `--globoff` isn't looked for here either: a word after it, or one
+ * the shell makes, may take it back, and which does isn't read here.
  */
 export function curlUnread(words: readonly string[]): string[] {
-	if (saysGloboff(words)) return [];
 	const urls = new Set(curlReading(words).urls);
 	return words.filter((word) => {
 		if (!/[{[]/.test(word)) return false;
@@ -389,50 +390,19 @@ export function hostWritten(word: string): string | undefined {
 	return unescaped(before.slice(before.lastIndexOf("@") + 1));
 }
 
-/** A word of curl's short options none of which takes a value or reads more options. */
-const CURL_PLAIN = /^-(?!.*[AbcCdDeEFHKmoPQrTtuUwxXYyz])[A-Za-z0-9#]+$/;
-
-/** The long options that may take `--globoff` back, each of which a curl may take cut short. */
-const TAKES_BACK = ["next", "config", "no-globoff"];
-
-/**
- * Whether a word past a call's first options may take `--globoff`
- * back: a long option that is one that does or is cut short of it
- * (`--no-g`, `--nex`, `--conf`, and `--` alone), any run of short options
- * holding `:` or `K` wherever it stands in the word, and a word the
- * shell makes any part of, which may be any of them.
- */
-function mayTakeBack(word: string): boolean {
-	if (/[$`]/.test(word)) return true;
-	const [, name] = /^--([\w-]*)/.exec(word) ?? [];
-	if (name === undefined) return /^-.*[:K]/.test(word);
-	return TAKES_BACK.some((full) => full.startsWith(name));
-}
-
-/**
- * Whether a curl call plainly says `--globoff`, so each word goes as
- * written. Only where no reading of its words can differ: said in
- * full or as `-g` among the call's first words, each a run of short
- * options that take no value, where it is no option's value, stands
- * before any `--` and is curl's own word, not one of a program that
- * runs curl; and no word after may take it back. A call that says
- * it another way is held as one that didn't.
- */
-function saysGloboff(words: readonly string[]): boolean {
-	const past = words.findIndex(
-		(word) => word !== "--globoff" && !CURL_PLAIN.test(word),
-	);
-	// With no word past them there is no address, and nothing unread.
-	const first = words.slice(0, past);
-	const said = first.some((word) => word.includes("g"));
-	return said && !words.slice(first.length).some(mayTakeBack);
+/** How much a method may change: none said, a read, a POST, any other. */
+function changes(verb: string | undefined): number {
+	if (verb === undefined) return 0;
+	if (/^(GET|HEAD)$/i.test(verb)) return 1;
+	return /^POST$/i.test(verb) ? 2 : 3;
 }
 
 /**
  * The method a curl call sends by its own words, and each word it
- * takes for an address. Of several methods said, the first that is
- * no read: curl sends the last, but past `--next` each is another
- * call's, and which word ends a call isn't read here.
+ * takes for an address. Of several methods said, the one that may
+ * change most: curl sends the last, but past `--next` each is
+ * another call's, and which word ends a call isn't read here. An
+ * option said as `--expand-NAME` is read as NAME.
  */
 function curlReading(words: readonly string[]): {
 	sent: string;
@@ -440,7 +410,7 @@ function curlReading(words: readonly string[]): {
 } {
 	let method: string | undefined;
 	const says = (verb: string | undefined) => {
-		if (method === undefined || /^(GET|HEAD)$/i.test(method)) method = verb;
+		if (changes(verb) > changes(method)) method = verb;
 	};
 	let body = false;
 	let kept: string | undefined;
@@ -451,7 +421,8 @@ function curlReading(words: readonly string[]): {
 		const next = words[i + 1];
 		const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
 		if (long) {
-			const [, name = "", value] = long;
+			const [, said = "", value] = long;
+			const name = said.replace(/^expand-/, "");
 			if (name === "request") says(value ?? next);
 			if (/^(data.*|json)$/.test(name)) body = true;
 			if (/^form/.test(name)) kept = kept ?? "POST";
@@ -461,7 +432,7 @@ function curlReading(words: readonly string[]): {
 			if (value === undefined && CURL_LONG_VALUED.test(name)) i += 1;
 			continue;
 		}
-		if (!/^-[A-Za-z:]/.test(word)) {
+		if (!/^-[A-Za-z0-9#:]/.test(word)) {
 			if (!word.startsWith("-")) urls.push(word);
 			continue;
 		}

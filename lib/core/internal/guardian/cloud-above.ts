@@ -187,10 +187,11 @@ export function isGcloudAbove(
  * A word that may be an address: an optional scheme, a host, and
  * what follows it. A host may hold a `%XX`, which curl reads as
  * its character before it looks the host up, and a colon may end
- * it with no port after, which curl takes for the usual one.
+ * it with no port after, which curl takes for the usual one. The
+ * host stands past the last `@`, as curl has it.
  */
 const ADDRESS =
-	/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?(?:[^\s/@?#]*@)?([a-z0-9.%-]+)(?::\d*)?([/?#].*)?$/is;
+	/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?(?:[^\s/?#]*@)?([a-z0-9.%-]+)(?::\d*)?([/?#].*)?$/is;
 
 /**
  * A header that names the host a call is for, whatever its address

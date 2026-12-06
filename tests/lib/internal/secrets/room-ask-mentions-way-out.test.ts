@@ -56,16 +56,18 @@ describe("an ask the guard reads as a change over every project", () => {
 		expect(await refusal([...argv, "gs://b/x"])).toContain(
 			"; a file of any of those names is written with ./ before it",
 		);
-		expect(await refusal([...argv, "folders/7:a,b", "gs://b/x"])).not.toContain(
-			"is written with ./ before it",
+		const noFile = await refusal([...argv, "folders/7:a,b", "gs://b/x"]);
+		expect(noFile).toContain(
+			"its command names folders/5:a, folders/6:b and folders/7:a,b in a call of gcloud's that is no read",
 		);
+		expect(noFile).not.toContain("is written with ./ before it");
 		expect(
 			await refusal([
 				"gcloud",
 				"storage",
 				"cp",
 				"folders/5:a",
-				"folders/5:a",
+				"--source=folders/5:a",
 				"gs://b/x",
 			]),
 		).toContain(

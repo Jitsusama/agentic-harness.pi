@@ -554,20 +554,15 @@ function changeSaid(
 	given: string,
 ): string | undefined {
 	if (!changesProduction(argv, judged, given)) return undefined;
-	// Each name itself, past the option that holds it, said once.
-	const names = new Set(
-		eachNamedAbove(oneCall(argv, given)).map((word) =>
-			word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word,
-		),
-	);
-	if (![...names].every(mayBeAFile)) return CHANGES;
-	const asFiles = [...names].reduce(
+	const names = eachNamedAbove(oneCall(argv, given));
+	if (!names.every(mayBeAFile)) return CHANGES;
+	const asFiles = names.reduce(
 		(words, name) => words.map((each) => asAFile(each, name)),
 		argv,
 	);
 	if (changesProduction(asFiles, judged, given)) return CHANGES;
-	const each = inARow([...names]);
-	return names.size === 1
+	const each = inARow(names);
+	return names.length === 1
 		? `${CHANGES}; if ${each} is a file of its own, that is written with ./ before it`
 		: `${CHANGES}; if ${each} are files of their own, each is written with ./ before it`;
 }
@@ -722,7 +717,7 @@ export function reachesProduction(
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account
 	// (HBZALA's probe of #2804).
-	const above = [...new Set(eachNamedAbove(oneCall(argv, given)))];
+	const above = eachNamedAbove(oneCall(argv, given));
 	if (
 		above.length > 0 &&
 		cloudCallReads(command).some(

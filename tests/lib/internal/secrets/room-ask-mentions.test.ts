@@ -14,7 +14,7 @@ import {
 	type Filing,
 	fileRoomAsk,
 } from "../../../../lib/internal/secrets/room-ask.ts";
-import { namedAbove } from "../../../../lib/internal/secrets/room-ask-gcloud.ts";
+import { eachNamedAbove } from "../../../../lib/internal/secrets/room-ask-gcloud.ts";
 
 /** What an ask is refused with once the guard has let it by: no daemon is here to answer. */
 const LET_BY =
@@ -281,7 +281,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			["sh", "-c", "gcloud logging sinks delete folders/1/sinks/s"],
 			"folders/1/sinks/s",
 		],
-		// As the value of an option a room may write.
+		// As the value of an option a room may write: the name is
+		// said, since ./ goes before it and not before the option.
 		[
 			[
 				"gcloud",
@@ -291,7 +292,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"s",
 				"--description=folders/1/x",
 			],
-			"--description=folders/1/x",
+			"folders/1/x",
 		],
 		// Only a role is let by as --role's value, and only there.
 		[
@@ -303,7 +304,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"--member=user:a@b.c",
 				"--role=folders/1/roles/r",
 			],
-			"--role=folders/1/roles/r",
+			"folders/1/roles/r",
 		],
 		[
 			[
@@ -314,7 +315,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"--member=user:a@b.c",
 				"--role=organizations/1/roles/r/x",
 			],
-			"--role=organizations/1/roles/r/x",
+			"organizations/1/roles/r/x",
 		],
 		[
 			["gcloud", "logging", "sinks", "delete", "organizations/1/roles/r"],
@@ -329,7 +330,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"s",
 				"--description=organizations/1/roles/r",
 			],
-			"--description=organizations/1/roles/r",
+			"organizations/1/roles/r",
 		],
 		// A number, and then what ends a name.
 		[["gcloud", "logging", "sinks", "delete", "folders/5:x"], "folders/5:x"],
@@ -352,10 +353,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		// A folder of the room's own named by a number is written
 		// with ./ first.
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
-		[
-			["gcloud", "builds", "submit", "--source=folders/5"],
-			"--source=folders/5",
-		],
+		[["gcloud", "builds", "submit", "--source=folders/5"], "folders/5"],
 	])(
 		"is refused where %j names what stands over every project and is no read",
 		async (argv, word) => {
@@ -597,7 +595,9 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		],
 		["https://logging.googleapis.com/v2/x\u2029/organizations/1/sinks/s"],
 	])("reads an address past a line's end in it: %j", (address) => {
-		expect(namedAbove(["gcloud", "x", "delete", address])).toBe(address);
+		expect(eachNamedAbove(["gcloud", "x", "delete", address])).toEqual([
+			address,
+		]);
 	});
 
 	// An address with no scheme at a word's start is a path outside
@@ -610,18 +610,18 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		expect(await refusal(argv)).toContain(
 			"its command would change a production project, and nothing that may reach production is asked for from another machine",
 		);
-		expect(namedAbove(argv)).toBe(address);
+		expect(eachNamedAbove(argv)).toEqual([address]);
 	});
 
 	// The row refuses such a call itself, ahead of this reading.
 	it("takes a row's reads for no cover of the group's other words", () => {
 		const name = "organizations/1/sources/2/findings/3";
 		const marks = ["gcloud", "scc", "findings", "update-marks", name];
-		expect(namedAbove(marks)).toBe(name);
-		expect(namedAbove(["gcloud", "scc", "findings", name])).toBe(name);
+		expect(eachNamedAbove(marks)).toEqual([name]);
+		expect(eachNamedAbove(["gcloud", "scc", "findings", name])).toEqual([name]);
 		expect(
-			namedAbove(["gcloud", "scc", "findings", "list-marks", name]),
-		).toBeUndefined();
+			eachNamedAbove(["gcloud", "scc", "findings", "list-marks", name]),
+		).toEqual([]);
 	});
 
 	it("says an organization's role written apart from --role is an option apart", async () => {
