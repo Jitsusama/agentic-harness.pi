@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { proposalComplaint } from "../../../lib/core/review/conventions.ts";
+import { proposalComplaint as complaintAbout } from "../../../lib/core/review/conventions.ts";
 import { composePrBody } from "../../../lib/core/sections/index.ts";
 
 /** A body in the retired three-section shape, which no longer passes. */
@@ -41,6 +41,10 @@ const GOOD_BODY = composePrBody({
 		"Close it. Nothing else closes the handle, so the parser stops leaking.",
 	validation: "A test that fails without the change.",
 });
+
+/** What a proposal is told to fix, as the words alone. */
+const proposalComplaint = (...proposal: Parameters<typeof complaintAbout>) =>
+	complaintAbout(...proposal)?.text;
 
 describe("holding a proposal to the conventions", () => {
 	it("passes a well-formed title and body", () => {

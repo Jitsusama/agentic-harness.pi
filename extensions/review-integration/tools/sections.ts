@@ -34,7 +34,12 @@ export type SectionsOutcome =
 	| { readonly kind: "none" }
 	| { readonly kind: "body"; readonly body: string }
 	| { readonly kind: "revise"; readonly fields: SectionFields }
-	| { readonly kind: "refuse"; readonly reason: string };
+	| {
+			readonly kind: "refuse";
+			readonly reason: string;
+			/** Whether it lacks sections, rather than being given two ways. */
+			readonly lacks: boolean;
+	  };
 
 /** How each field reads to a person, for naming the ones missing. */
 const LABEL: Record<(typeof PR_FIELDS)[number], string> = {
@@ -181,6 +186,7 @@ export function sectionsOf(
 			kind: "refuse",
 			reason:
 				"Give the description as the four sections or as a body, not both. The sections are the better way: the tool writes the headings, the order and where the issue line goes.",
+			lacks: false,
 		};
 	}
 	if (named === PR_FIELDS.length) {
@@ -191,6 +197,7 @@ export function sectionsOf(
 	return {
 		kind: "refuse",
 		reason: `A change needs all four sections. This is missing ${missing.map((f) => LABEL[f]).join(", ")}.`,
+		lacks: true,
 	};
 }
 

@@ -35,6 +35,16 @@ import { PR_SECTIONS, PR_SHAPE } from "../sections/sanctioned.ts";
 import type { ChangeSize } from "../sections/shape.ts";
 import { detectTitleViolations, formatTitleBlock } from "../title/index.ts";
 
+/** A form a proposal is held to, named as the guard that holds it. */
+export type ProposalForm = "sections" | "titles" | "prose";
+
+/** What to fix about a proposal, and which forms it broke. */
+export interface ProposalComplaint {
+	readonly text: string;
+	/** The forms broken, in the guardian's order. */
+	readonly broke: readonly ProposalForm[];
+}
+
 /** The counts a proposal may run over by a little before it is refused. */
 const COUNTED = new Set(["words", "sentences", "codeSpans", "sentenceWords"]);
 
@@ -75,7 +85,7 @@ export function proposalComplaint(
 	title: string | undefined,
 	body: string | undefined,
 	size?: ChangeSize,
-): string | undefined {
+): ProposalComplaint | undefined {
 	const written = body !== undefined && body.trim() !== "";
 	const named = title !== undefined && title.trim() !== "";
 
@@ -84,28 +94,41 @@ export function proposalComplaint(
 	// sections, then for its title, then for an emdash, and every round
 	// trip through the tool was another chance for something else to go
 	// wrong. One refusal that says everything costs one rewrite.
-	const blocks = [
-		written
-			? formatBodyBlock(
-					detectBodyViolations(
-						body,
-						{ sanctioned: PR_SECTIONS, shape: PR_SHAPE },
-						size,
-					).filter((violation) => !slightlyOver(violation)),
-					"pull request",
-					"github-pr-format",
-				)
-			: "",
-		named
-			? formatTitleBlock(
-					detectTitleViolations(title),
-					"pull request",
-					"github-pr-format",
-				)
-			: "",
-		written ? formatProseBlock(detectProseViolations(body)) : "",
-	].filter((block) => block !== "");
+	const blocks: readonly (readonly [ProposalForm, string])[] = [
+		[
+			"sections",
+			written
+				? formatBodyBlock(
+						detectBodyViolations(
+							body,
+							{ sanctioned: PR_SECTIONS, shape: PR_SHAPE },
+							size,
+						).filter((violation) => !slightlyOver(violation)),
+						"pull request",
+						"github-pr-format",
+					)
+				: "",
+		],
+		[
+			"titles",
+			named
+				? formatTitleBlock(
+						detectTitleViolations(title),
+						"pull request",
+						"github-pr-format",
+					)
+				: "",
+		],
+		["prose", written ? formatProseBlock(detectProseViolations(body)) : ""],
+	];
+	const broken = blocks.filter(([, block]) => block !== "");
 
-	if (blocks.length === 0) return undefined;
-	return blocks.join("\n").trimEnd();
+	if (broken.length === 0) return undefined;
+	return {
+		text: broken
+			.map(([, block]) => block)
+			.join("\n")
+			.trimEnd(),
+		broke: broken.map(([form]) => form),
+	};
 }
