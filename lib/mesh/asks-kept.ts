@@ -75,11 +75,15 @@ export function lookOfAsk(of: string): string | undefined {
 	return of.startsWith("look|") ? of.slice("look|".length) : undefined;
 }
 
-/** The to-do a kept ask is of, by its quest and name; nothing for an ask of anything else. */
+/**
+ * The to-do a kept ask is of, by its quest and name; nothing for an
+ * ask of anything else, or one whose quest is no name a file could go
+ * by, since a quest is read as a file's name in the to-dos folder.
+ */
 export function toDoOfAsk(
 	of: string,
 ): { readonly quest: string; readonly id: string } | undefined {
-	const [, quest, id] = /^to-do\|([^|]+)\|(.+)$/s.exec(of) ?? [];
+	const [, quest, id] = /^to-do\|(\w[\w.-]*)\|(.+)$/s.exec(of) ?? [];
 	return quest !== undefined && id !== undefined ? { quest, id } : undefined;
 }
 

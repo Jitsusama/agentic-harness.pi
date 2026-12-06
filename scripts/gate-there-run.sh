@@ -40,6 +40,40 @@ if [[ $name != v2s-gcp-provider-* ]]; then
   exit 1
 fi
 
+# The room's door for heavy starts, where the room has one (pick-room,
+# laid on a room by hand, so not on every one): a run goes through it
+# saying its cores and starts only where they fit, or is turned away
+# with 75. A gate runs four unit files at once, or eight host files
+# (vitest.config.ts), so it says eight. Asked first, starting nothing,
+# so a full room answers before anything is fetched or brought; and
+# the gate is then started through it, since the room may have filled
+# meanwhile. A room with no door runs the gate as before.
+#
+# This program ends 75 only where nothing judged the commit and a later
+# asking may: turned away, or a door that ended any other way without
+# starting the gate, which is no word on the commit either. The asking
+# machine asks again on it (gate-there.sh), so a gate's own 75 ends 1
+# below. GATE_THERE_DOOR names another door only for a test's stand-in.
+GATE_CORES=8
+TURNED_AWAY=75
+door=${GATE_THERE_DOOR:-/world/trees/.room/bin/pick-room}
+through=0
+[[ ! -x $door ]] || through=1
+# Ends as a room that judged nothing, the door having ended `$1`.
+unjudged() {
+  if (($1 == TURNED_AWAY)); then
+    echo "gate-there-run: $name has no $GATE_CORES cores free for a gate now, as its door said, so nothing judged $sha." >&2
+  else
+    echo "gate-there-run: the door of $name ended $1 and started no gate, so nothing judged $sha." >&2
+  fi
+  exit "$TURNED_AWAY"
+}
+if [[ -z ${GATE_THERE_INSIDE:-} ]] && ((through)); then
+  fits=0
+  "$door" --cores "$GATE_CORES" --check >&2 || fits=$?
+  ((fits == 0)) || unjudged "$fits"
+fi
+
 # node, pnpm and gcc as a room's kit has them, else nixpkgs' own with
 # its git, as gate-here.sh takes them for a run on a room. It starts
 # itself again among them as it was started: from its text, as
@@ -107,9 +141,20 @@ fi
 # GATE_THERE_JUDGING is said to the gate, so one that finds itself on no
 # room after all refuses rather than asks for a room again, and again
 # from there.
+gate=(bash "$tree/gate/scripts/merge-gate.sh" "$sha")
+if ((through)); then
+  # The gate says that it started, in a file of this run's own, so a
+  # door that ends without running it, whatever it ends with, 0 too,
+  # never reads as the gate's word.
+  starts=": > \"\$1\"; shift; exec \"\$@\""
+  gate=("$door" --cores "$GATE_CORES" --name "gate-there-${sha:0:12}" --
+    bash -c "$starts" gate-there-started "$tree/started" "${gate[@]}")
+fi
 ended=0
-XDG_STATE_HOME="$tree/state" GATE_THERE_JUDGING=1 \
-  bash "$tree/gate/scripts/merge-gate.sh" "$sha" || ended=$?
+XDG_STATE_HOME="$tree/state" GATE_THERE_JUDGING=1 "${gate[@]}" || ended=$?
+if ((through)) && [[ ! -e $tree/started ]]; then
+  unjudged "$ended"
+fi
 if ((ended == 0)); then
   echo "gate-there-run: main's gate passed $sha"
   exit 0
@@ -123,4 +168,6 @@ for log in "$tree"/state/pi/agentic-harness.pi/merge-gate/here/*.log; do
   grep -E '^ FAIL |^lent-check-run: |^host-gate: |^ +Tests ' "$log" | sort -u | tail -n 15 | cut -c1-220 >&2 || true
 done
 echo "gate-there-run: main's gate ended $ended at $sha" >&2
+# 75 is this program's word for a room that judged nothing.
+((ended != TURNED_AWAY)) || ended=1
 exit "$ended"

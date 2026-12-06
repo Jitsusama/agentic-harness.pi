@@ -15,6 +15,7 @@ import {
 	type Steer,
 	steerWrittenAt,
 } from "../../../lib/mesh/steer.ts";
+import { isFromPerson } from "../../../lib/mesh/steer-who.ts";
 import {
 	answerLookSteered,
 	answerSteered,
@@ -200,8 +201,11 @@ export function createSteerer(m: MeshState) {
 					answerFromAway(one, inbox);
 					return;
 				}
-				// A resume, a talk or typing says the person is at the desk.
-				if (one.act === "resume" || !one.act) m.moving.cancel();
+				// A resume, a talk or typing says the person is at the desk; a
+				// cell's resume says only that a cell woke it.
+				if ((one.act === "resume" && isFromPerson(one.from)) || !one.act) {
+					m.moving.cancel();
+				}
 				// Resume with words is a talk; any other act is only the act.
 				if (one.act && !(one.act === "resume" && one.text)) {
 					// Its time, so a Stop written before the run it would end is dropped.
@@ -209,7 +213,7 @@ export function createSteerer(m: MeshState) {
 					return;
 				}
 				// Its time, so a Pause written after it isn't taken as ended by it.
-				m.pausing.talked(one.at);
+				m.pausing.talked(one.at, one.from);
 				const idle = m.ctx?.isIdle?.() ?? true;
 				// Words that wait for the run to end are read as it ends, idle.
 				const said = steerText(one, {

@@ -36,9 +36,19 @@
  *   ends a run nor stops the first from ending them, so a second press
  *   never lets a run start mid-carry.
  *
- * An ended run ends away mode (away-workflow), so a Stop, or a Pause
- * landing mid-run, ends it for every session: pressing either says the
- * person is at the desk.
+ * A run ended from here leaves away mode on (away-workflow): a steer
+ * stopped it, not the person at the desk.
+ *
+ * A cell may hold a session or wake it too, by a Pause or a Resume its
+ * address signs, as `/cell` sends through the node (Joel, 24 November:
+ * "any interface i'm in should be directly engagable to a meaningful
+ * level"). The node passes such a steer as it was said, so the address
+ * is whom it claims, and a cell's steer is held within what the person
+ * left (HBZALA and KP0L6A, 6 December): its Pause adds nothing to
+ * theirs, its Resume lifts only a hold a cell put, and anyone else's
+ * words end a cell's hold and never the person's pause. Each says who
+ * signed it, in the window and a host's journal, and the peer keeps the
+ * cell beside the pause, in presence as `pausedBy`.
  *
  * The pause itself is kept by the peer, in presence as `paused`, so it
  * outlasts a reload and the desktop shows it.
@@ -60,7 +70,9 @@
  * Stop then acts whatever its time.
  */
 
+import { automatedHeader } from "../../lib/internal/automated.ts";
 import type { SteerAct } from "../../lib/mesh/steer.ts";
+import { isFromPerson } from "../../lib/mesh/steer-who.ts";
 import {
 	type CarriedClose,
 	closeCarried,
@@ -87,10 +99,15 @@ export interface PausingHost {
 	readonly abort: () => void;
 	/** Whether it is paused, as its peer keeps it. */
 	readonly paused: () => boolean;
-	/** Keep it paused or not, in its peer. */
-	readonly setPaused: (paused: boolean) => void;
-	/** Have the session carry on where it left off. */
-	readonly carryOn: () => void;
+	/**
+	 * The cell whose steer holds it paused, as its peer keeps it; nothing
+	 * while the person does, or while nothing does.
+	 */
+	readonly heldBy: () => string | undefined;
+	/** Keep it paused or not, in its peer, and held by the cell `by` where one is. */
+	readonly setPaused: (paused: boolean, by?: string) => void;
+	/** Have the session carry on where it left off, told the cell `by` woke it where one did. */
+	readonly carryOn: (by?: string) => void;
 	/** Say on screen what the person did. */
 	readonly tell: (text: string) => void;
 	/** Say it in the host's journal too, where the session has one. */
@@ -157,15 +174,30 @@ export interface Pausing {
 	/**
 	 * The person talked to it, from the launcher or by typing in its
 	 * window, at the ISO time `at` a steer says or now: a pause ends, and
-	 * what they said is the turn.
+	 * what they said is the turn. Words `from` anyone else end only a
+	 * hold a cell put, and are no talk of the person's.
 	 */
-	talked(at?: string): void;
+	talked(at?: string, from?: string): void;
 	/** A run started: a paused session ends it at once. */
 	started(): void;
 	/** A turn ended, its tools done: a pause or park asked for mid-run lands. */
 	turnEnded(): void;
 	/** Its run settled, pi idle: a park asked for mid-run parks it. */
 	settled(): void;
+}
+
+/** The cell a steer claims wrote it, or nothing where it claims the person or nobody. */
+function cellOf(from: string | undefined): string | undefined {
+	return isFromPerson(from) ? undefined : from?.toUpperCase();
+}
+
+/**
+ * What a session reads when a cell's steer wakes it from a cell's hold,
+ * under the harness's own header, so nothing takes it for the person's
+ * words.
+ */
+export function resumedBy(cell: string): string {
+	return `${automatedHeader(`resumed by a steer ${cell} signed, not by the person, after a cell's steer held this session`)} Carry on where you left off.`;
 }
 
 /** Where a steer came from, as its writer signed it, for a host's journal. */
@@ -209,7 +241,11 @@ export function createPausing(host: PausingHost): Pausing {
 		at: string | undefined,
 		why: string,
 	) => {
-		const line = `${what} ${steeredBy(from)}, written at ${at ?? "no time"}, was dropped: ${why}.`;
+		// Said as a time and nothing else, since the steer's own word for
+		// it is whatever its writer put there.
+		const said = writtenAt(at);
+		const when = Number.isNaN(said) ? "no time" : new Date(said).toISOString();
+		const line = `${what} ${steeredBy(from)}, written at ${when}, was dropped: ${why}.`;
 		host.tell(line);
 		host.journal(line);
 	};
@@ -234,11 +270,39 @@ export function createPausing(host: PausingHost): Pausing {
 		parking = undefined;
 		host.tell(`The Park from outside this window is called off: ${by}.`);
 	};
+	const heldByCell = (cell: string, from: string | undefined) => {
+		// The person's pause stands as it is, and stays theirs to lift.
+		if (host.paused() && host.heldBy() === undefined) return;
+		host.setPaused(true, cell);
+		const line = host.idle()
+			? `Held from outside this window by a steer ${cell} signed, until a Resume or a talk.`
+			: `Holding from outside this window after the current turn, by a steer ${cell} signed, until a Resume or a talk.`;
+		host.tell(line);
+		sayAnyway(() => host.journal(`Held ${steeredBy(from)}.`));
+	};
+	const wokenByCell = (cell: string, from: string | undefined) => {
+		if (!host.paused()) return;
+		if (host.heldBy() === undefined) {
+			const line = `A Resume ${steeredBy(from)}, was left: the person holds this session, and only they wake it, from the launcher, by a talk or by typing here.`;
+			host.tell(line);
+			sayAnyway(() => host.journal(line));
+			return;
+		}
+		host.setPaused(false);
+		host.tell(`Resumed from outside this window by a steer ${cell} signed.`);
+		sayAnyway(() => host.journal(`Resumed ${steeredBy(from)}.`));
+		// A hold that hadn't landed stopped nothing, so its run goes on
+		// with nothing to carry on from.
+		if (host.idle()) host.carryOn(cell);
+	};
 	return {
 		get paused() {
 			return host.paused();
 		},
 		act(act, from, at) {
+			// A cell holds or wakes, and does nothing else (lib/mesh/steer.ts).
+			const cell = cellOf(from);
+			if (cell !== undefined && act !== "pause" && act !== "resume") return;
 			if (act === "stop" && !host.idle() && before(at, runBegan)) {
 				dropped("A Stop", from, at, "it came before the run in progress began");
 				return;
@@ -292,6 +356,15 @@ export function createPausing(host: PausingHost): Pausing {
 				host.tell("Parking from outside this window after the current turn.");
 				return;
 			}
+			// A cell holds or wakes, and only within what the person left: its
+			// pause adds nothing to theirs, and its resume never lifts theirs
+			// (HBZALA and KP0L6A, 6 December). The address is whom the steer
+			// claims, so the window and the journal say it as signed.
+			if (cell !== undefined) {
+				if (act === "pause") heldByCell(cell, from);
+				else wokenByCell(cell, from);
+				return;
+			}
 			// Any other act is the person's latest word on it.
 			callOffPark(`a ${act[0]?.toUpperCase()}${act.slice(1)} came after it`);
 			if (act === "close") {
@@ -320,7 +393,28 @@ export function createPausing(host: PausingHost): Pausing {
 			host.tell("Resumed from outside this window.");
 			host.carryOn();
 		},
-		talked(at) {
+		talked(at, from) {
+			if (cellOf(from) !== undefined) {
+				// Anyone else's words leave the person's pause, and when they
+				// last talked, as they were. The run those words start is ended
+				// as it starts, so a Park the person asked stays asked too.
+				if (host.paused() && host.heldBy() === undefined) {
+					const line = `Words ${steeredBy(from)}, came while the person holds this session: the run they start is ended as it starts.`;
+					host.tell(line);
+					sayAnyway(() => host.journal(line));
+					return;
+				}
+				// They end a hold a cell put, which is said as its start was.
+				const holder = host.heldBy();
+				if (holder !== undefined) {
+					host.setPaused(false);
+					const line = `The hold a steer ${holder} signed put is ended by words ${steeredBy(from)}.`;
+					host.tell(line);
+					sayAnyway(() => host.journal(line));
+				}
+				callOffPark("words came for this session from outside its window");
+				return;
+			}
 			const said = writtenAt(at);
 			talkedAt = Math.max(talkedAt, Number.isNaN(said) ? host.now() : said);
 			host.setPaused(false);

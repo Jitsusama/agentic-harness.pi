@@ -3,10 +3,14 @@ import {
 	CELL_USAGE,
 	type CellDeps,
 	cellCommand,
+	holderOf,
+	liveCellDeps,
+	NO_CELL_SAID,
 	typedCell,
 } from "../../../extensions/mesh-workflow/cell-command.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import type { CellAct, Signer } from "../../../lib/mesh/cell-steer.ts";
+import type { Presence } from "../../../lib/mesh/presence.ts";
 
 /** Who the session steering signs as, and goes by. */
 const SIGNER: Signer = { from: "85PKB2", own: ["85PKB2"] };
@@ -28,6 +32,8 @@ async function run(
 		code?: number;
 		killed?: boolean;
 		unheard?: boolean;
+		/** Who holds each cell paused, by its address. */
+		holds?: Record<string, string>;
 	} = {},
 ): Promise<Ran> {
 	const ran: string[][] = [];
@@ -73,6 +79,7 @@ async function run(
 				: { ok: true, machine: "tern" };
 		},
 		machine: "optimus",
+		heldBy: (address) => options.holds?.[address.toUpperCase()],
 	};
 	await cellCommand(args, deps);
 	return { ran, steered, told };
@@ -147,6 +154,110 @@ describe("/cell", () => {
 		]);
 		expect(held.told[0]).toContain("A1B2C3 on tern was told to hold");
 		expect(woken.told[0]).toContain("wake and carry on");
+	});
+
+	// A presence a node passed on names no holder either, so the wake
+	// always goes: the cell it reaches knows who holds it (#2902's round).
+	it("wakes a cell whose presence names no holder, saying it is left if he paused it", async () => {
+		const { steered, told } = await run("a1b2c3 wake", {
+			holds: { A1B2C3: NO_CELL_SAID },
+		});
+
+		expect(steered).toEqual([["a1b2c3", "wake", SIGNER]]);
+		expect(told).toEqual([
+			"a1b2c3 on tern was told to wake and carry on, as 85PKB2 asked. Its presence names no session as holding it: if you paused it yourself it leaves this wake, since nothing sent from a session proves you typed it, so wake it from the launcher or talk to it.",
+		]);
+	});
+
+	it("says nothing of a wake being left for a cell a cell holds, a hold, or a wake the node refused", async () => {
+		const woken = await run("A1B2C3 wake", { holds: { A1B2C3: "WCJQSG" } });
+		const held = await run("A1B2C3 hold", {
+			holds: { A1B2C3: NO_CELL_SAID },
+		});
+		const refused = await run("A1B2C3 wake", {
+			holds: { A1B2C3: NO_CELL_SAID },
+			refused: "no node answers",
+		});
+
+		expect(
+			[...woken.told, ...held.told, ...refused.told].join("\n"),
+		).not.toContain("paused it yourself");
+	});
+
+	it("asks the presences it is given who holds a cell", () => {
+		const deps = liveCellDeps(
+			{
+				exec: async () => ({ stdout: "", stderr: "", code: 0, killed: false }),
+			},
+			{ select: async () => undefined, notify: () => undefined },
+			undefined,
+			"85PKB2",
+			["85PKB2"],
+			"optimus",
+			() => [
+				{
+					session: "s-1",
+					addresses: ["A1B2C3"],
+					groups: [],
+					worksOn: "",
+					owns: [],
+					busy: false,
+					at: "2026-12-06T07:00:00.000Z",
+					state: "paused",
+					pausedBy: "WCJQSG",
+				},
+			],
+		);
+
+		expect(deps.heldBy("a1b2c3")).toBe("WCJQSG");
+	});
+
+	it("reads who holds a cell from the live presence that goes by its address", () => {
+		const one = (over: Partial<Presence>): Presence => ({
+			session: "s-1",
+			addresses: ["A1B2C3", "77D3C0DE"],
+			groups: [],
+			worksOn: "",
+			owns: [],
+			busy: false,
+			at: "2026-12-06T07:00:00.000Z",
+			...over,
+		});
+
+		expect(holderOf([one({ state: "paused" })], "a1b2c3")).toBe(NO_CELL_SAID);
+		expect(
+			holderOf(
+				[one({ state: "paused", machine: "tern", relayedFrom: "heron" })],
+				"a1b2c3",
+			),
+			"a stub a node passed on",
+		).toBe(NO_CELL_SAID);
+		expect(
+			holderOf(
+				[
+					one({ state: "paused", pausedBy: "WCJQSG" }),
+					one({
+						session: "s-2",
+						state: "busy",
+						at: "2026-12-06T07:05:00.000Z",
+					}),
+				],
+				"A1B2C3",
+			),
+			"the newest presence going by it",
+		).toBeUndefined();
+		expect(
+			holderOf([one({ state: "paused", pausedBy: "WCJQSG" })], "77d3c0de"),
+		).toBe("WCJQSG");
+		expect(holderOf([one({ state: "busy" })], "A1B2C3")).toBeUndefined();
+		expect(
+			holderOf(
+				[one({ state: "paused", ended: "2026-12-06T06:00:00.000Z" })],
+				"A1B2C3",
+			),
+			"an ended session's last word",
+		).toBeUndefined();
+		expect(holderOf([one({ state: "paused" })], "QPLM42")).toBeUndefined();
 	});
 
 	it("offers the acts when none is typed, and takes the one picked", async () => {
