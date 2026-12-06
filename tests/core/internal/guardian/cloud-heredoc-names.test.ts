@@ -32,6 +32,15 @@ describe("a heredoc bash may name otherwise", () => {
 		},
 	);
 
+	// Bash read a lone backtick's name on to the next one, a line
+	// down, found no line of that name and ran the delete once from
+	// the body, where it stands between two backticks.
+	it("has what stands below a lone backtick's name read too", () => {
+		const script = `cat <<\`\n# \`\necho \`\n${DELETE}\n\`\necho end\n`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+
 	// Bash ran nothing: the delete is a line of the body.
 	it.each([
 		["a variable", "$x"],
