@@ -13,28 +13,42 @@ import { reachesProduction } from "../../../../lib/internal/secrets/room-ask-pro
 describe("a command whose fetching the guard can't read", () => {
 	const projects = [{ id: "prod-project", number: "123456789012" }];
 
-	// The guard holds a method curl fills in to reach every production
-	// project, and is asked before the list reads the call.
-	it("is refused as a change where curl fills its method in from a variable", () => {
-		const argv = [
-			"curl",
-			"--variable",
-			"m=DELETE",
-			"--expand-request",
-			"{{m}}",
-			"x",
-		];
-		expect(reachesProduction(argv, { projects })).toContain(
-			"would change a production project",
-		);
-	});
+	// The guard is asked before the list reads the call, and a call of
+	// curl's it can't read is no read to it: a method curl fills in is
+	// held to every production project, and an option from a file or
+	// cut short to each the call names. The cause is said with it.
+	it.each([
+		[
+			["curl", "--variable", "m=DELETE", "--expand-request", "{{m}}", "x"],
+			"its command has curl make its options from variables",
+		],
+		[
+			["curl", "--config", "request.txt", "https://example.com/prod-project"],
+			"its command has curl take its options from a file",
+		],
+		[
+			["sh", "-c", "curl -K- https://example.com/prod-project"],
+			"its command has curl take its options from a file",
+		],
+		[
+			["curl", "--req", "DELETE", "https://example.com/prod-project"],
+			"its command cuts an option of curl's short",
+		],
+	])(
+		"is refused as a change, with its cause, where %j is one the guard can't read",
+		(argv, why) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				`its command would change a production project; ${why}, so what it would do can't be read`,
+			);
+		},
+	);
 
 	// The round on #2730, F: a config file can set curl's method and address.
 	it.each([
 		[["curl", "-K", "request.txt"]],
-		[["curl", "--config", "request.txt", "https://example.com/prod-project"]],
+		[["curl", "--config", "request.txt", "https://example.com/list"]],
 		[["curl", "-sSK", "request.txt"]],
-		[["sh", "-c", "curl -K- https://example.com/prod-project"]],
+		[["sh", "-c", "curl -K- https://example.com/list"]],
 		[["bash", "-c", "curl --config request.txt"]],
 	])("is refused where %j has curl take its options from a file", (argv) => {
 		expect(reachesProduction(argv, { projects })).toBe(
@@ -79,7 +93,7 @@ describe("a command whose fetching the guard can't read", () => {
 			"its command has wget run a line of its settings",
 		],
 		[
-			["curl", "--req", "DELETE", "https://example.com/prod-project"],
+			["curl", "--req", "DELETE", "https://example.com/list"],
 			"its command cuts an option of curl's short",
 		],
 		[

@@ -539,9 +539,12 @@ gets past. It also misses:
   its number (`%5B`, `%7B`) is sent as itself and read as
   itself, with `-g` or without; a backslash does that only
   without `-g`, which sends the backslash too.
-- **A curl call read as one:** of several methods said the
-  one that may change most is the call's (any other over a
-  POST, a POST over a GET or a HEAD), whichever curl sends,
+- **A curl call read past what curl sends:** each transfer
+  is read by itself, parted at `--next` or `-:`, and a call
+  is a read where every one of them is. Of several methods
+  said in a transfer the one that may change most is that
+  transfer's (any other over a POST, a POST over a GET or a
+  HEAD), whichever curl sends,
   and an option curl is told to expand (`--expand-request`)
   is read as the option itself. Its value is read as written,
   and where that holds a `{{`, which curl fills in from a
@@ -556,27 +559,27 @@ gets past. It also misses:
   wherever it is sent, as is an address filled in at a host
   of Google's, or before its path, or one whose host opens
   a list or a range, which curl spreads once it is filled
-  and which what fills it may shut. A word after a long option this guard
-  doesn't know may be that option's value or an option of its
-  own: it is read for what makes the call more (a method, a
-  body, a file to send) and never as `-G`, `-I` or an option
-  that takes the next word, so a read written
-  `--tcp-nodelay -G -d q=1` is recorded as a change;
-  the long options known to stand alone are the common ones
-  (`--silent`, `--fail`, `--location`, `--compressed` and
-  their like). An option that opens `--form` is a form, but
-  for `--form-escape`, as a curl before 8.23 took a name cut
-  short. Each word past a `--` is an address, whatever it
+  and which what fills it may shut. Options are read by curl
+  8.23's own list, each name asked of curl in turn: which
+  hold the word after them and which stand alone. One the
+  list doesn't have makes the call no read, whatever else
+  it says, since another curl may take the name for an
+  option cut short or for one that holds the next word; so
+  does a file of options (`-K`), which curl alone reads.
+  Each word past a `--` is an address, whatever it
   opens with, and an option curl is told to expand takes the
   next word where the option itself does, so `-- -X POST`
   and `--expand-output -d` name no method and no body, as
-  curl 8.23 sent them. A body is the call's whole,
-  though, so one before `--next` and a
-  `-G` after it is a read; the path `--request-target` sends
-  is unseen above every project. A host curl maps to Google's
+  curl 8.23 sent them. The path `--request-target` sends
+  is read with the address it stands in for, so a POST
+  reads only where both are a read RPC's, but it is unseen
+  above every project. A host curl maps to Google's
   before it looks it up, `googleapis。com` or one in
   full-width letters, is nobody's of Google's here.
-- **Asked about for no cause:** a curl read with `-g` and
+- **Asked about for no cause:** a curl read with an option
+  curl 8.23 doesn't have, as a name cut short that an older
+  curl takes, which is written in full, or with `-K`, whose
+  options are written out; a curl read with `-g` and
   brackets in its address that make more than sixty-four
   addresses as ranges (`[a-z][0-9]`), which is written with
   `%5B` and `%5D`; a curl call that fills in any option but

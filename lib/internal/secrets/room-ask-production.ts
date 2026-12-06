@@ -554,6 +554,9 @@ function changeSaid(
 	given: string,
 ): string | undefined {
 	if (!changesProduction(argv, judged, given)) return undefined;
+	// A fetch the guard can't read is no read to it: the cause is said too.
+	const why = fetchUnread(argv);
+	if (why) return `${CHANGES}; ${why}, so what it would do can't be read`;
 	const names = eachNamedAbove(oneCall(argv, given));
 	if (!names.every(mayBeAFile)) return CHANGES;
 	const asFiles = names.reduce(
