@@ -123,6 +123,18 @@ the time. A withdrawal is noted by every peer that
 heard what it withdraws, and a glance of that not yet handed
 over is taken back.
 
+A glance waits for the next delivery, and a start finds the ones
+still waiting in the session's own entries: each is recorded as
+it arrives, and each delivery records the glances it carried.
+The arrival's entry is a record a rollover leaves in the parent
+log, as a host's kept view of a log does, so one still waiting
+as a compaction lands is recorded again after it. Until
+6 December what was kept of a log held every arrival from before
+its last compaction and no delivery, so each start handed those
+over again. A start whose read marker was held behind a message
+handed over before the last compaction still hands that one over
+again, glance or in full, while it sits at the top of the folder.
+
 The judging is done by a classifier model when one is to hand:
 the first of TypeSafe's Jev models with credentials, or the one
 `PI_MESH_CLASSIFIER` names as `provider/model`. It takes well

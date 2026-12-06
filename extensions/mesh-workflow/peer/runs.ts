@@ -10,7 +10,10 @@ import { contextUsageOf } from "../../../lib/internal/session/context-usage.ts";
 import { isPersonText } from "../../../lib/internal/session/driven.ts";
 import { runStarted } from "../../../lib/internal/session/first-prompt.ts";
 import { isParked } from "../../../lib/internal/session/park.ts";
-import { ROLLOVER_CARRY } from "../../../lib/internal/session/rollover.ts";
+import {
+	leaveInParentLog,
+	ROLLOVER_CARRY,
+} from "../../../lib/internal/session/rollover.ts";
 import { onTurnEnd } from "../../../lib/internal/session/turn-end.ts";
 import { keepHolding } from "../../../lib/mesh/kept-holding.ts";
 import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
@@ -21,7 +24,7 @@ import {
 	PRESENCE_KEPT,
 	presenceToKeep,
 } from "../../../lib/mesh/worker-presences.ts";
-import { NOTED, noted } from "../delivery.ts";
+import { GLANCE, NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
 import {
 	assistantText,
@@ -36,6 +39,9 @@ import type { HeavyWork } from "./heavy.ts";
 import { delivered, type MeshState } from "./mesh.ts";
 import type { SensingLoad } from "./sensing.ts";
 import { CARRY_NAME } from "./start.ts";
+
+/** Why a glance is recorded a second time, as its entry says it. */
+const STILL_WAITS = "still waiting as a compaction landed";
 
 /** What begins a run a host carries on, which pi's runForHost names it. */
 const CARRIED_ON = "continue";
@@ -92,6 +98,22 @@ export function onRuns(
 	// A reply another extension withheld once finished, which a talk may
 	// have had first: the talk is replied by what stands in its place.
 	followWithheld(m.pi.events, m.talks);
+
+	// A glance's entry is a record, left in the parent log by a rollover
+	// and by a host's kept view (see glances.ts), so one still waiting
+	// as a compaction lands is recorded again after it: whatever is kept
+	// of the log from here holds every glance yet to be handed over.
+	// A host takes its view again as the compaction is appended, before
+	// any handler, so these land in it. A log that rolls as soon as pi
+	// is idle is rolled by rollover-workflow's handler of the same event,
+	// and pi runs handlers in the order it loads extensions, the folder's
+	// (withheld.ts): this one, of mesh-workflow, has recorded by then.
+	leaveInParentLog(GLANCE);
+	m.pi.on("session_compact", async () => {
+		for (const message of m.glances.waiting()) {
+			m.pi.appendEntry(GLANCE, { message, why: STILL_WAITS });
+		}
+	});
 
 	// A log about to roll over names the session the fresh one carries
 	// on from, so it can take this peer's presence and leases.

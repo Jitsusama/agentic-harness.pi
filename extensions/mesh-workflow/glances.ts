@@ -6,6 +6,22 @@
  * next. Every delivery records the ids of the glances it carried, so a
  * session that reloads before its next turn finds the ones still
  * waiting in its own entries, and none is lost or handed over twice.
+ *
+ * What is kept of a log, by a rollover or by a host's kept view of it,
+ * holds the state from before the last compaction's first kept entry
+ * and none of the deliveries from there. A glance's entry kept as state
+ * read as waiting at every start, long after it was handed over: 6,712
+ * of them in one note on 6 December, and 661 of 661 in a hosted
+ * session's. So the entry is a record that stays in the parent log
+ * (peer/runs.ts), and a glance still waiting as a compaction lands is
+ * recorded again after it, where everything kept of the log holds it.
+ *
+ * Two holes stay. A process that ends between a compaction and the
+ * entries recorded after it loses the glances that waited from before
+ * it. And `handedIn` no longer finds an arrival from before the last
+ * compaction, as it never found a delivery in full from there: a start
+ * whose read marker was held behind such a message hands it over again
+ * while the catch-up still reads it at the top of the folder.
  */
 
 import type { Said } from "../../lib/mesh/damping.ts";
@@ -25,6 +41,8 @@ export interface Glances {
 	add(message: Message): void;
 	/** Everything waiting, which is then no longer waiting. */
 	take(): Message[];
+	/** Everything waiting, which goes on waiting. */
+	waiting(): readonly Message[];
 	/** Stop waiting on one, as when its sender replaces it. */
 	drop(id: string): void;
 	/** What was still waiting when these entries were written. */
@@ -44,15 +62,22 @@ export function createGlances(): Glances {
 			waiting = [];
 			return taken;
 		},
+		waiting: () => waiting,
 		drop(id) {
 			waiting = waiting.filter((one) => one.id !== id);
 		},
 		recover(entries) {
-			const carried = new Set(entries.flatMap(glancedBy));
+			// Handed over, or recorded already: one waiting as a compaction
+			// landed has an entry before it and one after.
+			const settled = new Set(entries.flatMap(glancedBy));
 			waiting = entries
 				.map(glanceIn)
 				.filter((one): one is Message => one !== undefined)
-				.filter((one) => !carried.has(one.id));
+				.filter((one) => {
+					if (settled.has(one.id)) return false;
+					settled.add(one.id);
+					return true;
+				});
 		},
 	};
 }
