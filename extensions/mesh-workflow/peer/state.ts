@@ -461,6 +461,7 @@ export function createState(
 			return session === undefined ? undefined : carryUnderWay(session);
 		},
 		behind: () => behindItsInstall(packageRoot()),
+		heard: () => m.heard?.(),
 		park: () => askToPark(false),
 		parkable: () => askToPark(true),
 	});

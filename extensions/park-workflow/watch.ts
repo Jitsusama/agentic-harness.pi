@@ -886,6 +886,7 @@ export function watch(
 			session,
 			refusals: [],
 			...(goesOn ? { goesOn: true } : {}),
+			...(check ? { check: true } : {}),
 		};
 		const afterMs = asked ? askedAfterMs() : dueAfterMs();
 		// Others are asked only once it is due, since asking reads the board.

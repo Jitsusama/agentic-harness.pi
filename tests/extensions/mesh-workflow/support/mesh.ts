@@ -13,7 +13,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import {
 	type MeshPaths,
 	meshWorkflow,
@@ -25,6 +25,7 @@ import {
 	type Authored,
 	answerAuthored,
 } from "../../../../lib/internal/session/authored.ts";
+import { PARK_ASK } from "../../../../lib/internal/session/park.ts";
 import { ALL } from "../../../../lib/mesh/group.ts";
 import { createBoard, type Lease } from "../../../../lib/mesh/lease.ts";
 import type { Draft, Message } from "../../../../lib/mesh/message.ts";
@@ -276,6 +277,23 @@ export async function startSession(
  * A model registry holding one classifier that answers `about` so, and
  * a routing question's `to` so when given.
  */
+/**
+ * Settles once a session just started has read what it missed. Until
+ * then it refuses a park, as for any message heard and not yet handed
+ * over, so a case that asks what else holds a park waits for this.
+ */
+export async function caughtUp(
+	emit: (channel: string, data: unknown) => void,
+): Promise<void> {
+	await vi.waitFor(() => {
+		const ask = { session, refusals: [] as string[] };
+		emit(PARK_ASK, ask);
+		expect(ask.refusals).not.toContain(
+			"a message it heard is not handed over yet",
+		);
+	});
+}
+
 export function judging(about: unknown, calls: unknown[] = [], to?: unknown) {
 	return {
 		modelRegistry: {
