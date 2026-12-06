@@ -33,6 +33,31 @@ whether an intent is possible before it asks the network,
 because authoring has no graceful degradation the way an
 unanchorable comment does.
 
+## Whose Change It Is Decides What Is Posted
+
+Every session posts under the person's own account, so what it
+says on a colleague's change reads as the person's word. On a
+change the person did not write, nothing is posted at all, no
+verdict, finding, reply, reaction or comment, unless its author
+is on a list the person keeps (`review.posting.authors`, under
+Configuration), within the repository and paths the entry names.
+With no list kept, that is every change but their own.
+
+Reading such a change and drafting a review of it stay as they
+were, and `review_draft render` shows the draft as a document
+for the person alone. So that no review is written toward a
+publish that will be refused, `review_see change` and a draft's
+`open` say it in one line, with the change. The refusal itself
+is made by the tools that post, before they read, gate or send
+anything (`posting.ts`): `review_say`, and `review_draft`'s
+`plan`, `publish` and `publish-stack`, which asks of each
+change with something to send. Nothing reads what a session
+wrote to decide it: the same words post on the person's own
+change. Where a host won't say who is signed in, or who wrote
+the change, it can't be told from the person's own and nothing
+is posted. `review_offer` acts on a change's branch rather than
+posting in its conversation, and is not covered here.
+
 ## Every Write Asks First
 
 Anything that changes someone else's change opens a confirmation
@@ -235,7 +260,17 @@ The `review` section of
           "pattern": "^cr/(?<repo>[^/]+)/(?<id>\\d+)$",
           "provider": "meteorite"
         }
-      ]
+      ],
+      "posting": {
+        "authors": [
+          { "author": "a-colleague" },
+          {
+            "author": "another",
+            "repos": ["shop/world"],
+            "paths": ["areas/platforms/their-project"]
+          }
+        ]
+      }
     }
   }
 }
@@ -247,6 +282,16 @@ before the provider ships. `references` teaches the substrate a
 URL or short form no provider recognizes. Neither is required,
 and nothing defaults: an unrecognized reference comes back as a
 refusal naming the knob that would fix it.
+
+`posting.authors` lists the authors whose changes a session may
+post on in the person's name; nobody's but their own where it is
+left out. `author` is as the host names them (a login on
+GitHub), in any case. `repos` narrows an entry to repositories
+whose key holds one of its strings, and `paths` to changes whose
+every touched path lies in or under one of its folders; a change
+that strays outside, or shows no paths, is not covered. An entry
+that doesn't read is reported and dropped, never read as wider
+than it was written.
 
 ### What a Repo Says Before a Merge
 

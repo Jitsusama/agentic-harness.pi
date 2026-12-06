@@ -35,6 +35,7 @@ import {
 } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
+import { notPosted } from "../posting.ts";
 import { anchorLabel, GLYPH } from "../render.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
@@ -157,11 +158,18 @@ export async function runDraft(
 	async function act(draft: ReviewDraft): Promise<Answer> {
 		try {
 			if (params.action === "open" || params.action === "show") {
-				return say(draftLines(draft), {
-					ok: true,
-					id: draft.id,
-					items: draft.state.items.length,
-				});
+				// Said as the draft opens, so it is written for the person
+				// alone from its first line, not toward a publish.
+				const unposted = await notPosted(bound);
+				const lines = draftLines(draft);
+				return say(
+					unposted ? `${lines}\n${GLYPH.refused} ${unposted}` : lines,
+					{
+						ok: true,
+						id: draft.id,
+						items: draft.state.items.length,
+					},
+				);
 			}
 
 			if (params.action === "decide") {
