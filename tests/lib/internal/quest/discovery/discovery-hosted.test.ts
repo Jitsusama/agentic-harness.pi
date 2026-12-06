@@ -1161,7 +1161,11 @@ describe("discovery on a host, read on through the journal of quest writes", () 
 
 	it("notes this process's own quest writes in the journal", () => {
 		atomicWriteFile(readmePath, readme("paused"));
-		expect(readFileSync(journal, "utf8")).toBe(`${join(root, ID)}\n`);
+		// Past the line a fresh journal is born with.
+		expect(readFileSync(journal, "utf8").split("\n").slice(1)).toEqual([
+			join(root, ID),
+			"",
+		]);
 	});
 });
 
