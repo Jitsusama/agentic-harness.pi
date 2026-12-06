@@ -1,160 +1,55 @@
 /**
  * A session's asks held true to what they are of, on the looks clock:
  * an ask closes once its look or to-do has left the person's list by
- * a way no tool of the session saw, saying whether he did it, and one
- * opens for what already stood with none said.
+ * a way no tool of the session saw, saying whether he did it.
  */
 
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	lookClose,
-	RESTATES_A_PASS,
-} from "../../../extensions/mesh-workflow/tools/asks-true.ts";
-import { askOf } from "../../../lib/mesh/ask.ts";
-import { askOfLook, keepAsk } from "../../../lib/mesh/asks-kept.ts";
+import { describe, expect, it, vi } from "vitest";
+import { lookClose } from "../../../extensions/mesh-workflow/tools/asks-true.ts";
+import { askOfLook, askOfToDo, keepAsk } from "../../../lib/mesh/asks-kept.ts";
 import {
 	clearLook,
 	type Look,
 	looksIn,
-	pointAt,
 } from "../../../lib/mesh/looks/looks.ts";
-import type { Message } from "../../../lib/mesh/message.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
-import { addWaiting, settleWaiting } from "../../../lib/mesh/waiting.ts";
+import { settleWaiting, waitingFile } from "../../../lib/mesh/waiting.ts";
 import { useStandInNode } from "../../support/worker-node.ts";
 import {
-	fixture,
-	fromElsewhere,
-	noNode,
-	onQuest,
-	peer,
-	session,
-	startSession,
-	stewarded,
-} from "./support/mesh.ts";
+	asksKept,
+	kept,
+	left,
+	longStanding,
+	looks,
+	MARK,
+	OTHER,
+	PAGE,
+	QUEST,
+	steward,
+	TO_DO,
+	telling,
+	useAsksClock,
+	waiting,
+} from "./support/asks.ts";
+import { fixture, fromElsewhere, session, stewarded } from "./support/mesh.ts";
+import { passes } from "./support/passes.ts";
 
 useStandInNode();
+useAsksClock();
 
-afterEach(() => vi.useRealTimers());
-
-const MARK = "7M6JKG, said by the mesh: ";
-const QUEST = "QEST-20261021-7M6JKG";
-const POINTER = { session, quest: QUEST };
-
-const PAGE = {
-	kind: "page",
-	target: "https://example.com/status-bar",
-	title: "The status bar at narrow widths",
-	happened: "Your status bar keeps the model at 76 columns.",
-	matters: "It showed only the folder there",
-	act: "Try the Bar",
-	choices: ["Keep It", "Roll It Back"],
-	follows: ["It stays as it is.", "I put the old bar back tonight."],
-};
-
-const TO_DO = {
-	id: "eero-login",
-	title: "Log in to eero",
-	why: "Only Joel has the account",
-	minutes: 2,
-	doneWhen: { by: "person" },
-	steps: ["Open the app", "Sign in"],
-};
-
-const looks = () => join(fixture.root, "looks");
-const waiting = () => join(fixture.root, "waiting");
-
-/** Every message kept in the fixture's folder, oldest first. */
-function kept(): Message[] {
-	const transport = folderTransport(join(fixture.paths.mesh, "messages"));
-	return transport.ids().flatMap((id) => transport.read(id) ?? []);
-}
-
-/** The files of the asks kept until closed. */
-function asksKept(): string[] {
-	try {
-		return readdirSync(join(fixture.paths.mesh, "asks")).filter((name) =>
-			name.endsWith(".json"),
+// The module that runs the pass, with each pass it begins kept to wait for.
+vi.mock(
+	"../../../extensions/mesh-workflow/tools/asks-true.ts",
+	async (original) => {
+		const { watching } = await import("./support/passes.ts");
+		return watching(
+			await original<
+				typeof import("../../../extensions/mesh-workflow/tools/asks-true.ts")
+			>(),
 		);
-	} catch {
-		return [];
-	}
-}
-
-/**
- * A session with somewhere to keep looks and to-dos, its two tools,
- * and its looks clock in the test's hands: `pass` is a minute gone.
- */
-async function telling() {
-	fixture.paths = { ...fixture.paths, looks: looks(), waiting: waiting() };
-	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-	const { tools } = await startSession(noNode());
-	const call = (tool: string) => async (params: Record<string, unknown>) => {
-		const answer = await tools.get(tool)?.execute("call-1", params);
-		return answer?.content[0]?.text ?? "";
-	};
-	return {
-		show: call("show_person"),
-		raise: call("mesh_wait"),
-		/** A minute gone, and then what the pass says having been said. */
-		pass: async (lines: number) => {
-			await vi.advanceTimersByTimeAsync(60_000);
-			await vi.waitFor(() => expect(kept()).toHaveLength(lines));
-		},
-	};
-}
-
-/** Rewrite the one look on the list as having left it some way. */
-function left(over: Partial<Look>): void {
-	const [look] = looksIn(looks());
-	writeFileSync(
-		join(looks(), `${look?.id}.json`),
-		JSON.stringify({ ...look, ...over }),
-	);
-}
-
-/** Another look's title and target, for one that stands beside the page's. */
-const OTHER = ["The gate's widget", "https://example.com/gate-widget"] as const;
-
-/**
- * A look that stood ten minutes before the session was told of any.
- * A pass opens asks last, after every close and once it has chosen
- * which to open, so this one's line having come says the pass judged
- * everything else: a case that wants nothing said of something else
- * waits for it.
- */
-const longStanding = (title = PAGE.title, target = PAGE.target) =>
-	pointAt(
-		looks(),
-		{
-			kind: "page",
-			target,
-			title,
-			why: "It showed only the folder there.",
-			ask: "Try the bar.",
-		},
-		POINTER,
-		new Date(Date.now() - 10 * 60_000),
-	);
-
-/** The steward, having stopped the session, or stopping it no longer. */
-function steward(stops: boolean): void {
-	createPresences(join(fixture.paths.mesh, "presence")).publish({
-		session: "session-s",
-		addresses: ["5GV2AH"],
-		groups: [],
-		worksOn: "",
-		owns: [],
-		busy: false,
-		...(stops
-			? { stops: [{ address: "7M6JKG", at: new Date().toISOString() }] }
-			: {}),
-		at: new Date().toISOString(),
-	});
-}
+	},
+);
 
 describe("how a look that left his list closes its ask", () => {
 	const look = (over: Partial<Look>) =>
@@ -265,7 +160,9 @@ describe("an ask whose look or to-do left the person's list", () => {
 
 		vi.advanceTimersByTime(60_000);
 		vi.advanceTimersByTime(60_000);
-		await vi.waitFor(() => expect(asksKept()).toEqual([]));
+		expect(passes, "the second passed over").toHaveLength(1);
+		await Promise.all(passes.splice(0));
+		expect(asksKept()).toEqual([]);
 		longStanding(...OTHER);
 		await pass(3);
 
@@ -382,6 +279,140 @@ describe("an ask whose look or to-do left the person's list", () => {
 		});
 	});
 
+	// A file being replaced, or one this minute can't read, is not his
+	// having done it: the settle clock reads its to-dos the same way.
+	it("closes nothing on a to-do's file it can't read, and settles once it reads as gone", async () => {
+		stewarded();
+		const { raise, pass } = await telling();
+		await raise(TO_DO);
+		writeFileSync(waitingFile(waiting(), QUEST), "{");
+
+		await pass(1);
+		expect(asksKept(), "its ask still kept").toHaveLength(1);
+		rmSync(waitingFile(waiting(), QUEST));
+		await pass(2);
+
+		expect(kept()[1]).toMatchObject({ omni: { settles: true } });
+	});
+
+	it("closes nothing on a look's file it can't read, and withdraws once the file is gone", async () => {
+		stewarded();
+		const { show, pass } = await telling();
+		await show(PAGE);
+		const [look] = looksIn(looks());
+		const file = join(looks(), `${look?.id}.json`);
+		writeFileSync(file, "{");
+
+		await pass(1);
+		expect(asksKept(), "its ask still kept").toHaveLength(1);
+		rmSync(file);
+		await pass(2);
+
+		expect(kept()[1]).toMatchObject({
+			omni: { withdraws: { why: "it is no longer on his list" } },
+		});
+	});
+
+	// Another quest's than the session's own, whose README it needs to
+	// know its steward by.
+	it("closes nothing for a to-do whose quest has no README to say whether it ended", async () => {
+		stewarded();
+		const { pass } = await telling();
+		const opened = fromElsewhere({
+			from: "7M6JKG",
+			to: ["@5GV2AH"],
+			text: "For the person, a to-do: raised for a quest since gone.",
+		});
+		keepAsk(join(fixture.paths.mesh, "asks"), {
+			of: askOfToDo("QEST-20261021-G0NE00", TO_DO.id),
+			ask: "ask-20261206T0100-cccc",
+			message: opened.id,
+			from: "7M6JKG",
+			session,
+			at: new Date().toISOString(),
+			said: "0".repeat(32),
+		});
+
+		await pass(1);
+
+		expect(asksKept(), "its ask still kept").toHaveLength(1);
+	});
+
+	it("is closed by the address it was opened under where no session is kept with it", async () => {
+		stewarded();
+		const { pass } = await telling();
+		const opened = fromElsewhere({
+			from: "7M6JKG",
+			to: ["@5GV2AH"],
+			text: "For the person, a look: kept before sessions were.",
+		});
+		keepAsk(join(fixture.paths.mesh, "asks"), {
+			of: askOfLook("gone-look"),
+			ask: "ask-20261206T0100-dddd",
+			message: opened.id,
+			from: "7M6JKG",
+			at: new Date().toISOString(),
+			said: "0".repeat(32),
+		});
+
+		await pass(2);
+
+		expect(kept()[1]).toMatchObject({ re: opened.id });
+		expect(asksKept()).toEqual([]);
+	});
+
+	it("is closed by the session that opened it, whatever address it signed with then", async () => {
+		stewarded();
+		const { pass } = await telling();
+		const opened = fromElsewhere({
+			from: "0LDADR",
+			to: ["@5GV2AH"],
+			text: "For the person, a look: said under the address it had then.",
+		});
+		keepAsk(join(fixture.paths.mesh, "asks"), {
+			of: askOfLook("gone-look"),
+			ask: "ask-20261206T0100-bbbb",
+			message: opened.id,
+			from: "0LDADR",
+			session,
+			at: new Date().toISOString(),
+			said: "0".repeat(32),
+			// As a file another program wrote might hold it: said on one line.
+			title: "The old\nbar",
+		});
+
+		await pass(2);
+
+		expect(kept()[1]).toMatchObject({
+			from: "7M6JKG",
+			re: opened.id,
+			text: `${MARK}Withdrawn, since it is no longer on his list: The old bar`,
+		});
+		expect(asksKept()).toEqual([]);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"is closed once in a run where its record can't be forgotten",
+		async () => {
+			stewarded();
+			const { show, pass } = await telling();
+			await show(PAGE);
+			const [look] = looksIn(looks());
+			clearLook(looks(), look?.id ?? "");
+			const asks = join(fixture.paths.mesh, "asks");
+			chmodSync(asks, 0o500);
+			try {
+				await pass(2);
+				await pass(2);
+			} finally {
+				chmodSync(asks, 0o700);
+			}
+
+			expect(kept()[1]).toMatchObject({ omni: { settles: true } });
+			expect(asksKept(), "its record still there").toHaveLength(1);
+		},
+	);
+
 	it("stays open while its look stands and its to-do waits", async () => {
 		stewarded();
 		const { show, raise, pass } = await telling();
@@ -433,172 +464,5 @@ describe("an ask whose look or to-do left the person's list", () => {
 		await pass(2);
 
 		expect(kept()[1]).toMatchObject({ omni: { settles: true } });
-	});
-});
-
-describe("a look or to-do that stands with no ask said", () => {
-	it("opens one saying it is nothing new, dated from when it was first raised", async () => {
-		stewarded();
-		const look = longStanding();
-		const { pass } = await telling();
-
-		await pass(1);
-		await pass(1);
-
-		const [message] = kept();
-		expect(message).toMatchObject({
-			from: "7M6JKG",
-			to: ["@5GV2AH"],
-			intent: "fyi",
-			text: `${MARK}Already on his list, nothing new: ${PAGE.title}`,
-		});
-		expect(askOf(message as Message)).toMatchObject({
-			kind: "look",
-			title: PAGE.title,
-			restates: true,
-			at: { opened: look.at },
-			thread: `thread-7M6JKG-${look.id}`,
-		});
-		expect(asksKept()).toHaveLength(1);
-	});
-
-	it("opens one for a to-do this session raised, the same way", async () => {
-		stewarded();
-		const raisedAt = new Date(Date.now() - 10 * 60_000).toISOString();
-		addWaiting(waiting(), {
-			...TO_DO,
-			doneWhen: { by: "person" },
-			window: null,
-			quest: QUEST,
-			ready: true,
-			owner: { session, address: "7M6JKG" },
-			raisedAt,
-		});
-		const { pass } = await telling();
-
-		await pass(1);
-
-		const [message] = kept();
-		expect(message?.text).toBe(
-			`${MARK}Already on his list, nothing new: ${TO_DO.title}`,
-		);
-		expect(askOf(message as Message)).toMatchObject({
-			kind: "unblock",
-			restates: true,
-			at: { opened: raisedAt },
-			steps: TO_DO.steps,
-		});
-	});
-
-	it("opens none for a to-do another running session of the quest raised", async () => {
-		stewarded();
-		addWaiting(waiting(), {
-			...TO_DO,
-			doneWhen: { by: "person" },
-			window: null,
-			quest: QUEST,
-			ready: true,
-			owner: { session: "session-other", address: "7M6JKG" },
-			raisedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
-		});
-		longStanding(...OTHER);
-		const { pass } = await telling();
-
-		await pass(1);
-
-		expect(kept()[0]?.text).toContain(OTHER[0]);
-		expect(asksKept()).toHaveLength(1);
-	});
-
-	it("closes like any other once what it restated leaves", async () => {
-		stewarded();
-		const look = longStanding();
-		const { pass } = await telling();
-		await pass(1);
-		clearLook(looks(), look.id);
-
-		await pass(2);
-
-		expect(kept()[1]).toMatchObject({
-			re: kept()[0]?.id,
-			text: `${MARK}Settled: ${PAGE.title}`,
-		});
-	});
-
-	// The tool that raised it opens its own ask as it answers.
-	it("waits out what was only just raised, which its own tool tells", async () => {
-		stewarded();
-		steward(true);
-		const { show, pass } = await telling();
-		await show(PAGE);
-		steward(false);
-		longStanding(...OTHER);
-
-		await pass(1);
-
-		expect(kept()[0]?.text).toContain(OTHER[0]);
-		expect(asksKept()).toHaveLength(1);
-	});
-
-	it("opens a few a pass, so what already stood comes a few lines a minute", async () => {
-		stewarded();
-		for (let one = 0; one < RESTATES_A_PASS + 2; one++) {
-			longStanding(`Look ${one}`, `https://example.com/${one}`);
-		}
-		const { pass } = await telling();
-
-		await pass(RESTATES_A_PASS);
-		await pass(RESTATES_A_PASS + 2);
-		await pass(RESTATES_A_PASS + 2);
-
-		expect(asksKept()).toHaveLength(RESTATES_A_PASS + 2);
-	});
-
-	it("opens none for another session's look, nor one whose quest is another's", async () => {
-		stewarded();
-		pointAt(
-			looks(),
-			{
-				kind: "page",
-				target: PAGE.target,
-				title: PAGE.title,
-				why: "Theirs.",
-				ask: "Look.",
-			},
-			{ session: "session-other", quest: "QEST-20261021-0THER1" },
-			new Date(Date.now() - 10 * 60_000),
-		);
-		longStanding(...OTHER);
-		const { pass } = await telling();
-
-		await pass(1);
-
-		expect(kept()[0]?.text).toContain(OTHER[0]);
-		expect(asksKept()).toHaveLength(1);
-	});
-
-	it("opens none where no steward is above the session", async () => {
-		onQuest();
-		peer("session-s", ["5GV2AH"], []);
-		longStanding();
-		const { pass } = await telling();
-
-		await pass(0);
-
-		expect(asksKept()).toEqual([]);
-	});
-
-	it("keeps what its line said, so the close can name it", async () => {
-		stewarded();
-		longStanding();
-		const { pass } = await telling();
-		await pass(1);
-
-		const [file] = asksKept();
-		const keptAsk = JSON.parse(
-			readFileSync(join(fixture.paths.mesh, "asks", file ?? ""), "utf8"),
-		);
-
-		expect(keptAsk).toMatchObject({ title: PAGE.title, from: "7M6JKG" });
 	});
 });

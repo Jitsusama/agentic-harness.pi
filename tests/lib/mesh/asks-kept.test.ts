@@ -3,6 +3,8 @@
  * until closed where every session of a quest reads them.
  */
 import {
+	chmodSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	rmSync,
@@ -16,7 +18,8 @@ import {
 	askKept,
 	askOfLook,
 	askOfToDo,
-	asksKeptIn,
+	askRenews,
+	asksKeptOff,
 	dropAsk,
 	keepAsk,
 	lookOfAsk,
@@ -149,28 +152,64 @@ describe("every ask kept", () => {
 		ask: "ask-20261206T0300-9c1d",
 	};
 
-	it("is listed, each as it was kept, and none where no folder is", () => {
-		expect(asksKeptIn(root, now)).toEqual([]);
+	const listed = async (at = now) =>
+		(await asksKeptOff(root, at)).sort((one, other) =>
+			one.of < other.of ? -1 : 1,
+		);
+
+	it("is listed, each as it was kept, and none where no folder is", async () => {
+		expect(await asksKeptOff(join(root, "none"), now)).toEqual([]);
 
 		keepAsk(root, look, now);
 		keepAsk(root, toDo, now);
 
-		expect(
-			asksKeptIn(root, now).sort((one, other) => (one.of < other.of ? -1 : 1)),
-		).toEqual([look, toDo]);
+		expect(await listed()).toEqual([look, toDo]);
 	});
 
-	it("leaves out one past its week, a torn file, and one under another name than its own", () => {
+	it("leaves out one past its week, a torn file, a folder, and one under another name than its own", async () => {
 		keepAsk(root, look, now);
 		keepAsk(root, toDo, now);
-		const [first] = files();
-		writeFileSync(join(root, "0".repeat(32) + ".json"), JSON.stringify(look));
-		writeFileSync(join(root, "1".repeat(32) + ".json"), "{");
+		writeFileSync(join(root, `${"0".repeat(32)}.json`), JSON.stringify(look));
+		writeFileSync(join(root, `${"1".repeat(32)}.json`), "{");
 		writeFileSync(join(root, "notes.txt"), JSON.stringify(look));
+		mkdirSync(join(root, `${"2".repeat(32)}.json`));
 
-		expect(asksKeptIn(root, now)).toHaveLength(2);
-		expect(asksKeptIn(root, now + KEEP_MS)).toEqual([]);
-		expect(first).toBeDefined();
+		expect(await listed()).toEqual([look, toDo]);
+		expect(await listed(now + KEEP_MS)).toEqual([]);
+	});
+
+	// Told nothing is kept, a reader would open every ask again.
+	it.skipIf(process.getuid?.() === 0)(
+		"throws where the folder is there and can't be listed",
+		async () => {
+			keepAsk(root, look, now);
+			chmodSync(root, 0o000);
+			try {
+				await expect(asksKeptOff(root, now)).rejects.toThrow();
+			} finally {
+				chmodSync(root, 0o700);
+			}
+		},
+	);
+
+	it("keeps the session that opened it, which stays while its address moves", async () => {
+		keepAsk(root, { ...look, session: "session-1" }, now);
+
+		expect(await asksKeptOff(root, now)).toEqual([
+			{ ...look, session: "session-1" },
+		]);
+	});
+});
+
+describe("an ask kept nearly as long as its message is", () => {
+	const DAY = 24 * 60 * 60 * 1000;
+
+	it("is said again in its place from a day before its message is forgotten", () => {
+		expect([
+			askRenews(look, now),
+			askRenews(look, now + KEEP_MS - DAY - 1),
+			askRenews(look, now + KEEP_MS - DAY),
+		]).toEqual([false, false, true]);
 	});
 });
 

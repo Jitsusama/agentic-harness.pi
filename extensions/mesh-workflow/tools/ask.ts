@@ -38,6 +38,7 @@ import {
 	askKept,
 	askOfLook,
 	askOfToDo,
+	askRenews,
 	dropAsk,
 	keepAsk,
 } from "../../../lib/mesh/asks-kept.ts";
@@ -285,14 +286,61 @@ function standingAsk(at: Local, dir: string, of: string, now?: number) {
 }
 
 /**
+ * `telling` in its turn among what this session tells of `of`. A tool
+ * and the minute's pass each read what is kept, wait on a census, then
+ * write: one inside the other's wait would say the same line twice or
+ * write over what the other kept. Never throws, as {@link told}.
+ */
+async function inTurn(
+	at: Local,
+	of: string,
+	telling: () => Promise<Told>,
+): Promise<Told> {
+	const turns = at.asksRun?.turns;
+	const mine = (turns?.get(of) ?? Promise.resolve()).then(() => told(telling));
+	turns?.set(of, mine);
+	try {
+		return await mine;
+	} finally {
+		if (turns?.get(of) === mine) turns.delete(of);
+	}
+}
+
+/** Whether this session is telling something of `of` now, so a pass leaves it for its next. */
+export function askBusy(at: Local, of: string): boolean {
+	return at.asksRun?.turns.has(of) ?? false;
+}
+
+/** What a restated ask is remembered under: what it is of, and the ask it takes the place of. */
+const restatedAs = (of: string, earlier?: string) =>
+	`restated|${of}|${earlier ?? ""}`;
+
+/**
+ * Whether this session already restated `of` in this run, in the place
+ * of the ask `earlier` where it took one's place, or found it can't be
+ * said: a line that went is not said again because its record couldn't
+ * be kept, and one that never fits holds no place in a pass.
+ */
+export function askRestatedBefore(
+	at: Local,
+	of: string,
+	earlier?: string,
+): boolean {
+	return at.asksRun?.went.has(restatedAs(of, earlier)) ?? false;
+}
+
+/**
  * Open the ask of what is kept under `of`: its line goes to the
- * steward with its record. Where it is said `again` while the ask it
- * opened before still stands, that one is withdrawn first, in a line
- * saying the next takes its place and naming the new ask, so a reader
- * that folds no thread counts one and one that reads only text takes
- * nothing for gone; and where it says nothing new, nothing is sent. A
- * record that doesn't fit goes as its line alone. What it opened is
- * kept as soon as its line went.
+ * steward with its record. Where the ask it opened before still
+ * stands, that one is withdrawn first, in a line saying the next takes
+ * its place and naming the new ask, so a reader that folds no thread
+ * counts one and one that reads only text takes nothing for gone.
+ * Where it is said `again`, having stood before this, and says nothing
+ * new, nothing is sent. What left his list and is raised anew before a
+ * pass closed its ask opens afresh whatever it says, its old ask
+ * withdrawn rather than written over and left open. A record that
+ * doesn't fit goes as its line alone. What it opened is kept as soon
+ * as its line went.
  */
 async function opens(
 	at: Local,
@@ -306,8 +354,8 @@ async function opens(
 	if (!dir) return {};
 	const opened = opening(at, said, now);
 	const same = saidAs(said);
-	const earlier = again ? standingAsk(at, dir, of, now.getTime()) : undefined;
-	if (earlier?.said === same) return {};
+	const earlier = standingAsk(at, dir, of, now.getTime());
+	if (again && earlier?.said === same) return {};
 	if (earlier) {
 		const withdrawn = await tellSteward(at, {
 			text: `Said again in the line after this one, which takes the place of what was said of it before: ${said.title ?? ""}`.trim(),
@@ -339,6 +387,7 @@ async function opens(
 				ask: opened.record.id,
 				message: message.id,
 				from: message.from,
+				session: at.peer.session,
 				at: now.toISOString(),
 				said: same,
 				...(said.title ? { title: said.title } : {}),
@@ -379,10 +428,18 @@ const SINCE: Readonly<Record<string, string>> = {
 	"opened, unanswered for a day": "it went a day unanswered after he opened it",
 };
 
-/** The line that says an ask of `title` closed, for a session that reads only text. */
-function closeLine(close: AskClose, title: string): string {
+/**
+ * The line that says an ask of `title` closed, for a session that
+ * reads only text. Both are read from files other programs write, so
+ * each is held to one line of a few words.
+ */
+function closeLine(close: AskClose, said: string): string {
+	const title = line(said) ?? "an ask";
 	if ("withdraws" in close) {
-		return `Withdrawn, since ${SINCE[close.withdraws] ?? close.withdraws}: ${title}`;
+		const why = Object.hasOwn(SINCE, close.withdraws)
+			? SINCE[close.withdraws]
+			: line(close.withdraws);
+		return `Withdrawn, since ${why ?? "it left his list"}: ${title}`;
 	}
 	const answered = line(close.answered);
 	return answered === undefined
@@ -394,18 +451,28 @@ function closeLine(close: AskClose, title: string): string {
  * Close the ask kept under `of`, where one is: a line `re` the one
  * that opened it says it is settled or withdrawn, and it is kept no
  * longer once that line went. One whose line couldn't go stays kept,
- * as its close is still to say. Nothing where none is kept.
+ * as its close is still to say; one whose line went and could not be
+ * forgotten is not said again in this run. Nothing where none is
+ * kept, or where the one kept is another than `only`, as when what it
+ * is of was raised again since a pass judged it gone.
  */
 async function closes(
 	at: Local,
 	of: string,
 	close: AskClose,
 	title: string,
+	only?: string,
 ): Promise<Told> {
 	const dir = at.asks;
 	if (!dir) return {};
 	const kept = standingAsk(at, dir, of);
-	if (!kept) return {};
+	if (!kept || (only !== undefined && kept.ask !== only)) return {};
+	const went = at.asksRun?.went;
+	const closed = `closed|${kept.ask}`;
+	if (went?.has(closed)) {
+		dropAsk(dir, of);
+		return {};
+	}
 	const message = await tellSteward(at, {
 		text: closeLine(close, title),
 		omni:
@@ -415,28 +482,36 @@ async function closes(
 		re: kept.message,
 	});
 	if (message === undefined) return {};
+	went?.add(closed);
 	dropAsk(dir, of);
 	return { message };
 }
 
-/** Close the ask kept under `of` as `close` says, for a pass that found what it is of gone. */
+/**
+ * Close the ask `only` kept under `of` as `close` says, for a pass
+ * that found what it is of gone.
+ */
 export function askClosed(
 	at: Local,
 	of: string,
 	close: AskClose,
 	title: string,
+	only: string,
 ): Promise<Told> {
-	return told(() => closes(at, of, close, title));
+	return inTurn(at, of, () => closes(at, of, close, title, only));
 }
 
 /**
  * Open the ask of what already stands on the person's list with none
- * kept, as one raised while no steward could be told: its record says
- * `restates` and opened when it was first `raised`, and its line says
- * it is nothing new and no more than its title, so the steward never
- * puts it to him a second time (FZ9MFJ bfa87cf8). One whose record
- * doesn't fit is not said: its line alone would tell the steward
- * nothing it could count.
+ * kept, as one raised while no steward could be told, or with one
+ * kept so long that the message that opened it is soon forgotten: its
+ * record says `restates` and opened when it was first `raised`, and
+ * its line says it is nothing new and no more than its title, so the
+ * steward never puts it to him a second time (FZ9MFJ bfa87cf8). The
+ * old one it takes the place of is withdrawn first, as said again.
+ * One whose record doesn't fit is not said: its line alone would tell
+ * the steward nothing it could count. Nothing where one was kept
+ * since the pass chose it, by a tool or another session.
  */
 export function askRestated(
 	at: Local,
@@ -445,21 +520,41 @@ export function askRestated(
 	raised: string | undefined,
 	now: Date = new Date(),
 ): Promise<Told> {
-	return told(async () => {
+	return inTurn(at, of, async () => {
 		const dir = at.asks;
 		if (!dir) return {};
+		const kept = askKept(dir, of, now.getTime());
+		if (kept && !askRenews(kept, now.getTime())) return {};
+		const remembered = restatedAs(of, kept?.ask);
+		const went = at.asksRun?.went;
 		const first = Date.parse(raised ?? "");
 		const opened = opening(
 			at,
 			{ ...said, restates: true },
 			Number.isNaN(first) ? now : new Date(first),
 		);
-		if ("unfit" in opened) return {};
+		if ("unfit" in opened) {
+			went?.add(remembered);
+			return {};
+		}
+		const earlier = kept && standingAsk(at, dir, of, now.getTime());
+		if (earlier) {
+			const withdrawn = await tellSteward(at, {
+				text: `Said again in the line after this one, which takes the place of what was said of it before: ${said.title ?? ""}`.trim(),
+				omni: askWithdrawn("said again", opened.record.id),
+				re: earlier.message,
+			});
+			if (withdrawn === undefined) return {};
+			dropAsk(dir, of);
+		}
 		const message = await tellSteward(at, {
 			text: `Already on his list, nothing new: ${said.title ?? ""}`,
 			omni: opened.omni,
 		});
 		if (message === undefined) return {};
+		// Before it is kept: a line that went is said once a run, kept or not.
+		went?.add(restatedAs(of));
+		went?.add(remembered);
 		keepAsk(
 			dir,
 			{
@@ -467,6 +562,7 @@ export function askRestated(
 				ask: opened.record.id,
 				message: message.id,
 				from: message.from,
+				session: at.peer.session,
 				at: now.toISOString(),
 				said: saidAs(said),
 				...(said.title ? { title: said.title } : {}),
@@ -498,8 +594,9 @@ export function lookTold(
 	again: boolean,
 	now: Date = new Date(),
 ): Promise<Told> {
-	return told(() =>
-		opens(at, askOfLook(look.id), lookLine(look), lookSaid(look), again, now),
+	const of = askOfLook(look.id);
+	return inTurn(at, of, () =>
+		opens(at, of, lookLine(look), lookSaid(look), again, now),
 	);
 }
 
@@ -514,8 +611,9 @@ export async function looksTakenBack(
 ): Promise<string> {
 	const notes: string[] = [];
 	for (const look of looks) {
-		const { note } = await told(() =>
-			closes(at, askOfLook(look.id), { withdraws: "taken back" }, look.title),
+		const of = askOfLook(look.id);
+		const { note } = await inTurn(at, of, () =>
+			closes(at, of, { withdraws: "taken back" }, look.title),
 		);
 		if (note) notes.push(` ${note}`);
 	}
@@ -535,11 +633,12 @@ export async function waitTold(
 	},
 ): Promise<string> {
 	const { kept, settled } = did;
+	const of = (item: WaitingItem) => askOfToDo(item.quest, item.id);
 	const said = kept
-		? await told(() =>
+		? await inTurn(at, of(kept.item), () =>
 				opens(
 					at,
-					askOfToDo(kept.item.quest, kept.item.id),
+					of(kept.item),
 					toDoLine(kept.item),
 					toDoSaid(kept.item),
 					kept.again,
@@ -547,13 +646,8 @@ export async function waitTold(
 				),
 			)
 		: settled
-			? await told(() =>
-					closes(
-						at,
-						askOfToDo(settled.quest, settled.id),
-						{ settles: true },
-						settled.title,
-					),
+			? await inTurn(at, of(settled), () =>
+					closes(at, of(settled), { settles: true }, settled.title),
 				)
 			: {};
 	return said.note ? ` ${said.note}` : "";

@@ -17,6 +17,7 @@
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isRecord } from "../internal/record.ts";
 import { writeWhole } from "../internal/write-whole.ts";
@@ -32,12 +33,31 @@ export interface KeptAsk {
 	readonly message: string;
 	/** The address that opened it, which its message is from. */
 	readonly from: string;
+	/**
+	 * The session that opened it, which stays the same while the
+	 * address it signs with moves, as it does when a session loads a
+	 * quest or stops yielding one to another lane.
+	 */
+	readonly session?: string;
 	/** When it opened, as an ISO time. */
 	readonly at: string;
 	/** What it said, as its sayer reckons it, so the same said again is known. */
 	readonly said: string;
 	/** Its title, for the line that closes it once what it is of is gone. */
 	readonly title?: string;
+}
+
+/**
+ * How long an ask is kept before it is said again in its own place: a
+ * day short of how long the message that opened it is kept, while a
+ * word can still answer that message. Past that nothing could close
+ * it, and what it is of may stand for weeks.
+ */
+const RENEWS_AFTER_MS = KEEP_MS - 24 * 60 * 60 * 1000;
+
+/** Whether `kept` has stood so long that it is said again in its own place. */
+export function askRenews(kept: KeptAsk, now: number = Date.now()): boolean {
+	return now - Date.parse(kept.at) >= RENEWS_AFTER_MS;
 }
 
 /** What a look's ask is kept under: the look's own id, one a session's look at one thing keeps. */
@@ -77,16 +97,23 @@ export function askKept(
 	of: string,
 	now: number = Date.now(),
 ): KeptAsk | undefined {
-	let kept: unknown;
+	let kept: KeptAsk | undefined;
 	try {
-		kept = JSON.parse(readFileSync(fileOf(dir, of), "utf8"));
+		kept = keptIn(readFileSync(fileOf(dir, of), "utf8"), now);
 	} catch {
 		// None kept, or torn: the ask it named stays as it was said.
 		return undefined;
 	}
-	if (!isRecord(kept) || kept.of !== of) return undefined;
-	const { ask, message, from, at, said, title } = kept;
+	return kept?.of === of ? kept : undefined;
+}
+
+/** The kept ask a file's `text` holds, where it is one within its time; it throws on a torn one. */
+function keptIn(text: string, now: number): KeptAsk | undefined {
+	const kept: unknown = JSON.parse(text);
+	if (!isRecord(kept)) return undefined;
+	const { of, ask, message, from, at, said, title, session } = kept;
 	if (
+		typeof of !== "string" ||
 		typeof ask !== "string" ||
 		typeof message !== "string" ||
 		typeof from !== "string" ||
@@ -104,36 +131,38 @@ export function askKept(
 		at,
 		said,
 		...(typeof title === "string" ? { title } : {}),
+		...(typeof session === "string" ? { session } : {}),
 	};
 }
 
 /**
- * Every ask kept in `dir` within its time. A file that is no such
- * record, or lies under another name than what it is of gives, is
- * none.
+ * Every ask kept in `dir` within its time, read off the thread: a
+ * host reads them each minute for every conversation it runs. A file
+ * that is no such record, or lies under another name than what it is
+ * of gives, is none. It throws where the folder is there and can't be
+ * listed, since a reader told nothing is kept would open every ask
+ * again.
  */
-export function asksKeptIn(dir: string, now: number = Date.now()): KeptAsk[] {
-	let names: string[];
-	try {
-		names = readdirSync(dir);
-	} catch {
-		// No folder yet: nothing is kept.
-		return [];
-	}
-	return names.flatMap((name) => {
-		let read: unknown;
-		try {
-			read = JSON.parse(readFileSync(join(dir, name), "utf8"));
-		} catch {
-			// Torn, or gone as another session closed it.
-			return [];
-		}
-		const of = isRecord(read) ? read.of : undefined;
-		if (typeof of !== "string" || fileOf(dir, of) !== join(dir, name)) {
-			return [];
-		}
-		return askKept(dir, of, now) ?? [];
+export async function asksKeptOff(
+	dir: string,
+	now: number = Date.now(),
+): Promise<KeptAsk[]> {
+	const names = await readdir(dir).catch((error: unknown) => {
+		if (isRecord(error) && error.code === "ENOENT") return [];
+		throw error;
 	});
+	const read = await Promise.all(
+		names.map(async (name) => {
+			try {
+				const kept = keptIn(await readFile(join(dir, name), "utf8"), now);
+				return kept && fileOf(dir, kept.of) === join(dir, name) ? kept : [];
+			} catch {
+				// Torn, a folder, or gone as another session closed it.
+				return [];
+			}
+		}),
+	);
+	return read.flat();
 }
 
 /** Keep `kept` in `dir` in the place of any kept for what it is of, and forget those past their time. */

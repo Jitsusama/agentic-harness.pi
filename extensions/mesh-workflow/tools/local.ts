@@ -94,6 +94,17 @@ export interface Local {
 	/** Where the asks opened for looks and to-dos are kept until closed (lib/mesh/asks-kept.ts). */
 	readonly asks?: string;
 	/**
+	 * What this session remembers of telling its asks for as long as it
+	 * runs (tools/ask.ts): whose turn it is to tell of each thing, so a
+	 * tool and the minute's pass never tell of one inside each other,
+	 * and which lines went, so none is said twice where its record
+	 * couldn't be kept or forgotten.
+	 */
+	readonly asksRun?: {
+		readonly turns: Map<string, Promise<unknown>>;
+		readonly went: Set<string>;
+	};
+	/**
 	 * The session on a linked machine that went by an address and has
 	 * gone, as the node keeps it (lib/mesh/gone-elsewhere.ts); without it,
 	 * none is known to have gone.
