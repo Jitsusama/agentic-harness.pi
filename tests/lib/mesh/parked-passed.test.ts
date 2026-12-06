@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	PASSED_OVER,
+	passedOverLine,
 	sayPassedOver,
 	watchWakingSteers,
 } from "../../../lib/mesh/parked.ts";
@@ -38,9 +39,12 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/** Put `steer`, as written, in 85PKB2's inbox as the `nth` there; answers its file's name. */
-function put(nth: number, steer: object): string {
-	const inbox = inboxOf(root, "85PKB2");
+/**
+ * Put `steer`, as written, in the inbox of `address`, 85PKB2's unless
+ * said, as the `nth` written to the session; answers its file's name.
+ */
+function put(nth: number, steer: object, address = "85PKB2"): string {
+	const inbox = inboxOf(root, address);
 	mkdirSync(inbox, { recursive: true });
 	const name = `${nth}-0a1b.json`;
 	writeFileSync(join(inbox, `${name}.tmp`), JSON.stringify(steer));
@@ -48,13 +52,16 @@ function put(nth: number, steer: object): string {
 	return name;
 }
 
-/** Watch 85PKB2's inbox, held as `held` says each time it is asked. */
+/** The session's other address, its own beside its quest's. */
+const OWN = "8859FF67";
+
+/** Watch the session's two inboxes, held as `held` says each time it is asked. */
 function watched(held: () => "person" | "cell" | undefined) {
 	const said: string[] = [];
 	const passed: { file: string; address: string }[] = [];
 	watching = watchWakingSteers({
 		root,
-		addresses: ["85PKB2"],
+		addresses: ["85PKB2", OWN],
 		waking: (file) => said.push(file),
 		report: () => undefined,
 		held: () => Promise.resolve(held()),
@@ -112,7 +119,38 @@ describe("a watch passing a steer over for a parked session its person holds", (
 		}
 	});
 
-	it("says one it passed over as waking once nobody holds the session, and not as passed again", async () => {
+	it("says none passed over behind the person's own Stop in another of its inboxes", async () => {
+		const { said, passed } = watched(() => "person");
+
+		put(1, { text: "", act: "stop", from: "joel" }, OWN);
+		const words = put(2, { text: "look at X", from: "WCJQSG" });
+
+		await until("the words to be said", () => said.length > 0);
+		expect(said).toEqual([words]);
+		expect(passed).toEqual([]);
+	});
+
+	it("says one passed over with the inbox it waits in, of the session's two", async () => {
+		const { passed } = watched(() => "person");
+
+		const words = put(1, { text: "look at X", from: "WCJQSG" }, OWN);
+
+		await until("the words to be said passed over", () => passed.length > 0);
+		expect(passed).toEqual([{ file: words, address: OWN }]);
+	});
+
+	it("says words passed over behind a Pause of the person's left since it parked, in whichever inbox", async () => {
+		const { said, passed } = watched(() => undefined);
+
+		put(1, { text: "", act: "pause", from: "joel" }, OWN);
+		const words = put(2, { text: "look at X", from: "WCJQSG" });
+
+		await until("the words to be said passed over", () => passed.length > 0);
+		expect(passed).toEqual([{ file: words, address: "85PKB2" }]);
+		expect(said).toEqual([]);
+	});
+
+	it("says one it passed over as waking once nobody holds the session", async () => {
 		let hold: "person" | undefined = "person";
 		const { said, passed } = watched(() => hold);
 
@@ -168,11 +206,42 @@ describe("the talk of a steer passed over", () => {
 		]);
 	});
 
+	it("opens no talk for a resume, which brings no words to reply to", () => {
+		const inbox = inboxOf(root, "85PKB2");
+
+		sayPassedOver(inbox, steer({ text: "", act: "resume", id: "talk-2" }));
+
+		expect(existsSync(join(inbox, "replies")), "a talk was opened").toBe(false);
+	});
+
 	it("opens no talk for a steer that names none", () => {
 		const inbox = inboxOf(root, "85PKB2");
 
 		sayPassedOver(inbox, steer());
 
 		expect(existsSync(join(inbox, "replies")), "a talk was opened").toBe(false);
+	});
+});
+
+describe("the journal's line for a steer passed over", () => {
+	it("names the address the steer is signed with", () => {
+		expect(passedOverLine({ from: "WCJQSG" })).toBe(
+			"words signed WCJQSG wait in its inbox, since its person holds it: nothing starts for them before its next start",
+		);
+		expect(passedOverLine({ act: "resume", from: "wcjqsg" })).toBe(
+			"a resume signed wcjqsg waits in its inbox, since its person holds it: it lifts no pause of theirs",
+		);
+	});
+
+	it("says nothing of a name that is no address, which its writer chose", () => {
+		for (const from of [
+			"WCJQSG wait\npi-host: another line",
+			"x".repeat(4000),
+			"Joel ",
+		]) {
+			expect(passedOverLine({ from })).toBe(
+				"words signed with a name that is no address wait in its inbox, since its person holds it: nothing starts for them before its next start",
+			);
+		}
 	});
 });

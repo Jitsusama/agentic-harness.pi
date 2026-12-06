@@ -5,7 +5,7 @@
  * do nothing; they wait in its inbox for its next start, which the
  * host's journal and the steer's talk say.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,7 @@ async function parkedHeld(
 ) {
 	const asking = vi.fn((_sessionId: string) => Promise.resolve());
 	const said = vi.fn((_line: string) => undefined);
+	const report = vi.fn((_error: unknown) => undefined);
 	// A folder of its own, so one parking never hears another's steers.
 	const home = await mkdtemp(join(dir, "p-"));
 	const root = join(home, "steer");
@@ -42,7 +43,7 @@ async function parkedHeld(
 		stateDir: home,
 		stop: () => Promise.resolve(),
 		asking: () => asking,
-		report: vi.fn(),
+		report,
 		said,
 		steers: {
 			root,
@@ -51,7 +52,7 @@ async function parkedHeld(
 		},
 	});
 	await parked.park("a");
-	return { parked, asking, root, said };
+	return { parked, asking, root, said, report };
 }
 
 describe("a parked conversation its person paused", () => {
@@ -98,6 +99,35 @@ describe("a parked conversation its person paused", () => {
 			{ stage: "failed", why: PASSED_OVER },
 		]);
 		expect(asking, "another's steers ask no wake").not.toHaveBeenCalled();
+		parked.unwatch("a");
+	});
+
+	it("journals a steer whose talk can't be written, reports that, and still wakes for the person's own", async () => {
+		const { parked, asking, root, said, report } = await parkedHeld(
+			async () => "person",
+		);
+		// A file where the talks' folder would be made.
+		await mkdir(inboxOf(root, ADDRESS), { recursive: true });
+		await writeFile(join(inboxOf(root, ADDRESS), "replies"), "");
+
+		giveSteer(root, ADDRESS, {
+			text: "look at X",
+			from: "WCJQSG",
+			id: "talk-1",
+		});
+		await until(
+			"the talk's failure reported",
+			() => report.mock.calls.length > 0,
+		);
+		expect(said.mock.calls.map(([line]) => line)).toEqual([
+			"a: words signed WCJQSG wait in its inbox, since its person holds it: nothing starts for them before its next start",
+		]);
+
+		giveSteer(root, ADDRESS, { text: "carry on", from: "joel" });
+		await until(
+			"their own talk to wake it",
+			() => asking.mock.calls.length > 0,
+		);
 		parked.unwatch("a");
 	});
 
