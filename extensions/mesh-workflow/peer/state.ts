@@ -213,8 +213,10 @@ export function createState(
 	// On a room the presence folder is the node's own store, where the
 	// node's write is the only one (worker-presences.ts).
 	const presenceDir = join(paths.mesh, "presence");
+	const nodeKeepsPresence = () =>
+		workerLink !== undefined && keptByAnother(presenceDir);
 	const presences = workerLink
-		? presentedPresences(kept, workerLink, () => keptByAnother(presenceDir))
+		? presentedPresences(kept, workerLink, nodeKeepsPresence)
 		: kept;
 	const glances = createGlances();
 	const damper = createDamper();
@@ -629,6 +631,7 @@ export function createState(
 		asWrittenOff,
 		asWrittenOffNow,
 		presences,
+		nodeKeepsPresence,
 		workerLink,
 		glances,
 		damper,

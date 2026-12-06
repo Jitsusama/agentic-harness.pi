@@ -16,6 +16,7 @@ import {
 } from "../../../lib/core/session/index.ts";
 import { fenceKindOf } from "../../../lib/internal/carry/fence.ts";
 import { sessionOpened } from "../../../lib/internal/carry/under-way.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { tellAwaited } from "../../../lib/internal/priority/awaited.ts";
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { isPersonWords } from "../../../lib/internal/session/driven.ts";
@@ -47,6 +48,12 @@ import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import { usageFromLog } from "../../../lib/mesh/usage.ts";
 import { heldAgain, keptIn } from "../../../lib/mesh/worker-leases.ts";
+import {
+	heldBefore,
+	keptWaits,
+	PRESENCE_KEPT,
+	presenceKeptIn,
+} from "../../../lib/mesh/worker-presences.ts";
 import { JUDGE_MS, SLOW_LOOKUP } from "../../../lib/prose/claims.ts";
 import { identifyCurrentTerminal } from "../../../lib/terminal/resolve.ts";
 import type { TerminalSessionHandle } from "../../../lib/terminal/types.ts";
@@ -197,12 +204,26 @@ export function onSessionStart(
 		// owner started long before, so the desktop reads this in place of
 		// its start (XY9H5C [0181324d], 4 December).
 		const openedAt = Date.now();
+		// Where the node keeps the folder it removed this session's file
+		// as its last connection closed, so its log says where it was.
+		const kept = m.nodeKeepsPresence()
+			? presenceKeptIn(branch, session, thisMachine(m.env))
+			: undefined;
+		// Taken once: a runtime that dies keeping nothing must not start
+		// again from what the shutdown before it kept.
+		if (m.nodeKeepsPresence() && keptWaits(branch)) {
+			try {
+				m.pi.appendEntry(PRESENCE_KEPT, { taken: new Date().toISOString() });
+			} catch {
+				// With no log to write to, none was kept there either.
+			}
+		}
 		m.peer = localPeer({
 			live: () => m.live,
 			session,
 			cwd: sessionCwd(started),
 			records: m.paths,
-			presences: m.presences,
+			presences: heldBefore(m.presences, session, kept),
 			// Read at each publish, so the desktop matches this peer's
 			// window by its exact title after a quest renames the session.
 			title: () =>

@@ -38,10 +38,149 @@
  * for the difference. A presence it lets go, as a session carried on
  * from an earlier one lets that one's go, reads as gone at once,
  * though the node removes the file in its own time.
+ *
+ * The node removes a session's file as its connection closes, and a
+ * reload closes it. So what the session last said is left in its log
+ * as its runtime ends ({@link PRESENCE_KEPT}), and its next start takes
+ * its groups, stops and the rest from there where the folder holds no
+ * file of it ({@link heldBefore}): with nothing kept, a session that
+ * reloaded on a room came back in none of the groups it had joined.
+ *
+ * What the log keeps stands in for a file, so it is held to what a
+ * file was. It is kept as the session's end leaves a file
+ * ({@link presenceToKeep}): as said through a reload or a park, saying
+ * it ended where a plain pi ended, and not at all where a hosted
+ * conversation closed. It counts on the machine that kept it, for as
+ * long as a file would have stood, and once: a start that finds one
+ * marks it taken ({@link keptWaits}), so a runtime that dies with
+ * nothing kept comes back from nothing, never from the presence of a
+ * shutdown before it (the round on #2886).
  */
 
-import type { Presence, Presences } from "./presence.ts";
+import { isRecord } from "../internal/record.ts";
+import { type Presence, type Presences, presenceFrom } from "./presence.ts";
+import { ENDED_MS, KEEP_MS } from "./retention.ts";
 import type { WorkerLink } from "./worker-link.ts";
+
+/** The log entry a session leaves of the presence it last said as its runtime ends. */
+export const PRESENCE_KEPT = "mesh-presence-kept";
+
+/** What a {@link PRESENCE_KEPT} entry holds of a presence. */
+export interface KeptPresence {
+	/** The presence the session last said. */
+	readonly presence: Presence;
+	/** When it was kept. */
+	readonly at: string;
+	/** The machine it was kept on. */
+	readonly machine: string;
+}
+
+/** How a runtime ended, as far as its presence goes. */
+export interface RuntimeEnd {
+	/** A reload, which the same session carries on from. */
+	readonly reload: boolean;
+	/** Whether a host runs the conversation. */
+	readonly hosted: boolean;
+	/** Whether the session parked, and is still there to wake. */
+	readonly parked: boolean;
+}
+
+/**
+ * What a session leaves in its log of the presence it last `said` as
+ * its runtime ends, which is what its file would have said where the
+ * folder was its own: the presence as said through a reload or a park,
+ * one saying it ended where a plain pi ended, so its hold on an address
+ * is bounded as an ended file's is, and nothing where a hosted
+ * conversation closed, whose presence goes with it.
+ */
+export function presenceToKeep(
+	said: Presence,
+	end: RuntimeEnd,
+	machine: string,
+	now: number = Date.now(),
+): KeptPresence | undefined {
+	const at = new Date(now).toISOString();
+	if (end.reload || end.parked) return { presence: said, at, machine };
+	if (end.hosted) return undefined;
+	return { presence: { ...said, ended: said.ended ?? at }, at, machine };
+}
+
+/**
+ * Whether the newest {@link PRESENCE_KEPT} entry among `entries` keeps
+ * a presence no start has marked taken yet.
+ */
+export function keptWaits(entries: readonly unknown[]): boolean {
+	const newest = newestKept(entries);
+	return isRecord(newest?.data) && newest.data.presence !== undefined;
+}
+
+/**
+ * The presence the newest {@link PRESENCE_KEPT} entry among `entries`
+ * says `session` last said; none where no entry says, or the newest
+ * names another session, doesn't read as a presence, was kept on
+ * another machine than `machine`, or is older than a file of it would
+ * have stood: a week where it holds stops, else a day.
+ */
+export function presenceKeptIn(
+	entries: readonly unknown[],
+	session: string,
+	machine: string,
+	now: number = Date.now(),
+): Presence | undefined {
+	const data = newestKept(entries)?.data;
+	if (!isRecord(data)) return undefined;
+	const kept = presenceFrom(data.presence);
+	if (kept?.session !== session || data.machine !== machine) return undefined;
+	const at = typeof data.at === "string" ? Date.parse(data.at) : Number.NaN;
+	const lasts = (kept.stops?.length ?? 0) > 0 ? KEEP_MS : ENDED_MS;
+	// One with no time it was kept is of no age that counts.
+	return now - at <= lasts ? kept : undefined;
+}
+
+function newestKept(
+	entries: readonly unknown[],
+): { data?: unknown } | undefined {
+	for (let at = entries.length - 1; at >= 0; at--) {
+		const entry = entries.at(at);
+		if (isKept(entry)) return entry;
+	}
+	return undefined;
+}
+
+function isKept(entry: unknown): entry is { data?: unknown } {
+	return (
+		isRecord(entry) &&
+		entry.type === "custom" &&
+		entry.customType === PRESENCE_KEPT
+	);
+}
+
+/**
+ * `presences` as `session` reads them when it starts again where a
+ * node keeps its file: its own presence is what the folder holds, or,
+ * where that holds none since the node removed it with the session's
+ * last connection, what its log says it `kept`. What it says from
+ * then on is read first, as it holds that; what its log kept goes once
+ * it lets its own presence go, and is never in a listing: a presence
+ * from its log is where it takes up from, not one anybody was said.
+ */
+export function heldBefore(
+	presences: Presences,
+	session: string,
+	kept: Presence | undefined,
+): Presences {
+	if (kept === undefined) return presences;
+	let before: Presence | undefined = kept;
+	return {
+		...presences,
+		of: (asked) =>
+			presences.of(asked) ?? (asked === session ? before : undefined),
+		forget(asked) {
+			if (asked === session) before = undefined;
+			presences.forget(asked);
+		},
+	};
+}
 
 /**
  * This session's presences over `link`: each it publishes said to the
