@@ -242,7 +242,7 @@ export async function setUp() {
 	}
 
 	/** Sweep with `provider` loaded, on a machine where this test runs. */
-	const sweepWith = (provider: TreeProvider, claims: readonly string[] = []) =>
+	const sweepWith = (provider: TreeProvider, claims: SweepClaims = []) =>
 		sweepEndedTrees({
 			exec,
 			memory,

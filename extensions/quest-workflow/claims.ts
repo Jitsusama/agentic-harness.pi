@@ -473,7 +473,9 @@ export function forgetTrees(
  * quest's write on its own, so one quest's locked or vanished folder
  * leaves the rest forgetting. A tree whose folder is back by the time
  * the walk ends was cut again at its path while the quest was signed,
- * so it stays listed. Its branch's alias stays while the branch does,
+ * so it stays listed. A quest may list the checkout inside the folder
+ * a sweep names, as with another provider's tree, so a listed path
+ * inside a taken folder goes with it. Its branch's alias stays while the branch does,
  * as an idle take leaves it, since a live quest's open change on that
  * branch still has to find it; one the sweep says it deleted goes with
  * its tree, as does every one when the sweep says nothing of branches.
@@ -526,8 +528,11 @@ function forgetTakenFrom(
 	taken: ReadonlySet<string>,
 	branchesGone: ReadonlySet<string> | undefined,
 ): void {
+	const went = (path: string): boolean =>
+		taken.has(path) ||
+		[...taken].some((folder) => path.startsWith(`${folder}${sep}`));
 	for (const tree of entry.doc.frontMatter.trees ?? []) {
-		if (!taken.has(tree.path) || existsSync(tree.path)) continue;
+		if (!went(tree.path) || existsSync(tree.path)) continue;
 		try {
 			// A write refused says why as a throw does, and stops the second.
 			const stands =
