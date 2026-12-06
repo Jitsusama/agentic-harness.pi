@@ -52,7 +52,7 @@ import {
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
-import { eachNamedAbove, namedAbove } from "./room-ask-gcloud.ts";
+import { eachNamedAbove } from "./room-ask-gcloud.ts";
 import { ABOVE } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
@@ -517,6 +517,27 @@ const CHANGES = "its command would change a production project";
  */
 const mayBeAFile = (word: string) => !/,|\/\//.test(word);
 
+/** Names as a refusal says them in a row: `a`, `a and b`, `a, b and c`. */
+function inARow(names: readonly string[]): string {
+	const each = names.map(said);
+	const last = each.pop() ?? "";
+	return each.length === 0 ? last : `${each.join(", ")} and ${last}`;
+}
+
+/**
+ * `text` with `./` before `name` wherever it stands as a word of
+ * its own or as what an option holds, in a line handed to a shell
+ * too: never where a longer word only ends in it, which is another
+ * name or none.
+ */
+function asAFile(text: string, name: string): string {
+	const [head = "", ...rest] = text.split(name);
+	return rest.reduce((done, piece) => {
+		const own = /(?:^|[\s'"=])$/.test(done) ? "./" : "";
+		return `${done}${own}${name}${piece}`;
+	}, head);
+}
+
 /**
  * What is said of a change to production the guard finds in `argv`,
  * or nothing where it finds none. The guard reads a word of gcloud's
@@ -533,27 +554,22 @@ function changeSaid(
 	given: string,
 ): string | undefined {
 	if (!changesProduction(argv, judged, given)) return undefined;
-	const above = [...new Set(eachNamedAbove(oneCall(argv, given)))];
-	if (!above.every(mayBeAFile)) return CHANGES;
-	const first: string[] = [];
-	let asFiles = argv;
-	for (const word of above) {
-		// The name itself, past the option that holds it.
-		const name = word.startsWith("-")
-			? word.slice(word.indexOf("=") + 1)
-			: word;
-		const own = `${word.slice(0, word.length - name.length)}./${name}`;
-		// Wherever the words hold it, a line handed to a shell too: a
-		// name that line doesn't hold as it is read stays.
-		asFiles = asFiles.map((each) => each.split(word).join(own));
-		first.push(said(name));
-	}
-	const last = first.pop();
-	if (last === undefined || changesProduction(asFiles, judged, given))
-		return CHANGES;
-	if (first.length === 0)
-		return `${CHANGES}; if ${last} is a file of its own, that is written with ./ before it`;
-	return `${CHANGES}; if ${first.join(", ")} and ${last} are files of their own, each is written with ./ before it`;
+	// Each name itself, past the option that holds it, said once.
+	const names = new Set(
+		eachNamedAbove(oneCall(argv, given)).map((word) =>
+			word.startsWith("-") ? word.slice(word.indexOf("=") + 1) : word,
+		),
+	);
+	if (![...names].every(mayBeAFile)) return CHANGES;
+	const asFiles = [...names].reduce(
+		(words, name) => words.map((each) => asAFile(each, name)),
+		argv,
+	);
+	if (changesProduction(asFiles, judged, given)) return CHANGES;
+	const each = inARow([...names]);
+	return names.size === 1
+		? `${CHANGES}; if ${each} is a file of its own, that is written with ./ before it`
+		: `${CHANGES}; if ${each} are files of their own, each is written with ./ before it`;
 }
 
 /**
@@ -706,17 +722,19 @@ export function reachesProduction(
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account
 	// (HBZALA's probe of #2804).
-	const above = namedAbove(oneCall(argv, given));
+	const above = [...new Set(eachNamedAbove(oneCall(argv, given)))];
 	if (
-		above !== undefined &&
+		above.length > 0 &&
 		cloudCallReads(command).some(
 			(call) => call.program === "gcloud" && !call.read,
 		)
 	) {
-		const file = mayBeAFile(above)
-			? "; a file of that name is written with ./ before it"
+		// Each is named, so a room that mends one isn't refused for the next.
+		const name = above.length === 1 ? "that name" : "any of those names";
+		const file = above.every(mayBeAFile)
+			? `; a file of ${name} is written with ./ before it`
 			: "";
-		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}${file}`;
+		return `its command names ${inARow(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}${file}`;
 	}
 	const shell = shellUnread(argv, given);
 	if (shell) return `${shell}, so what it would do can't be read`;

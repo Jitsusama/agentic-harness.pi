@@ -379,6 +379,10 @@ describe("a fetched change over every project", () => {
 			"an address with no scheme",
 			"curl -X DELETE cloudresourcemanager.googleapis.com/v3/folders/5",
 		],
+		[
+			"a host that ends in a colon and no port",
+			`curl -X DELETE ${CRM}:/v3/folders/5`,
+		],
 		["an address an option holds", `curl -X DELETE --url=${CRM}/v3/folders/5`],
 		[
 			"a host a header names",

@@ -330,13 +330,12 @@ const isAddress = (word: string) =>
  * address whatever it makes. A change that has one is held to the
  * gravest it may be, and where the rest may be Google's, to reach
  * every production project (`mayBeGoogles`, cloud-above.ts). None
- * where the call says `--globoff` and nothing in it may take that
- * back: curl then sends each word as written.
+ * where the call plainly says `--globoff`: curl then sends each
+ * word as written.
  */
 export function curlUnread(words: readonly string[]): string[] {
-	const reading = curlReading(words);
-	if (reading.asWritten) return [];
-	const urls = new Set(reading.urls);
+	if (saysGloboff(words)) return [];
+	const urls = new Set(curlReading(words).urls);
 	return words.filter((word) => {
 		if (!/[{[]/.test(word)) return false;
 		const { made, whole } = spread(word);
@@ -375,7 +374,7 @@ export function isCurlRead(words: readonly string[]): boolean {
 
 /**
  * The host of a word curl makes addresses of, as it is written past
- * its scheme, a name to sign in by before it, each `%XX` read as
+ * its scheme and any name to sign in by, each `%XX` read as
  * curl reads it there; or nothing where a list or a range stands
  * before the host's end, so the host may be any.
  */
@@ -387,24 +386,62 @@ export function hostWritten(word: string): string | undefined {
 	const before =
 		/^(?:[a-z][a-z0-9+.-]*:\/{1,3})?([^/?#]*)/i.exec(written)?.[1] ?? "";
 	if (before.includes(made)) return undefined;
-	return unescaped(before);
+	return unescaped(before.slice(before.lastIndexOf("@") + 1));
+}
+
+/** A word of curl's short options none of which takes a value or reads more options. */
+const CURL_PLAIN = /^-(?!.*[AbcCdDeEFHKmoPQrTtuUwxXYyz])[A-Za-z0-9#]+$/;
+
+/** The long options that may take `--globoff` back, each of which a curl may take cut short. */
+const TAKES_BACK = ["next", "config", "no-globoff"];
+
+/**
+ * Whether a word past a call's first options may take `--globoff`
+ * back: a long option that is one that does or is cut short of it
+ * (`--no-g`, `--nex`, `--conf`, and `--` alone), any run of short options
+ * holding `:` or `K` wherever it stands in the word, and a word the
+ * shell makes any part of, which may be any of them.
+ */
+function mayTakeBack(word: string): boolean {
+	if (/[$`]/.test(word)) return true;
+	const [, name] = /^--([\w-]*)/.exec(word) ?? [];
+	if (name === undefined) return /^-.*[:K]/.test(word);
+	return TAKES_BACK.some((full) => full.startsWith(name));
 }
 
 /**
- * The method a curl call sends by its own words, each word it takes
- * for an address, and whether each goes as written: `--globoff` is
- * said, as `-g` or in full, and nothing may take it back, which
- * `--no-globoff`, `--next` and a file of options each may (`--no-g`
- * is counted, for a curl that takes a long option by how it opens).
+ * Whether a curl call plainly says `--globoff`, so each word goes as
+ * written. Only where no reading of its words can differ: said in
+ * full or as `-g` among the call's first words, each a run of short
+ * options that take no value, where it is no option's value, stands
+ * before any `--` and is curl's own word, not one of a program that
+ * runs curl; and no word after may take it back. A call that says
+ * it another way is held as one that didn't.
+ */
+function saysGloboff(words: readonly string[]): boolean {
+	const past = words.findIndex(
+		(word) => word !== "--globoff" && !CURL_PLAIN.test(word),
+	);
+	// With no word past them there is no address, and nothing unread.
+	const first = words.slice(0, past);
+	const said = first.some((word) => word.includes("g"));
+	return said && !words.slice(first.length).some(mayTakeBack);
+}
+
+/**
+ * The method a curl call sends by its own words, and each word it
+ * takes for an address. Of several methods said, the first that is
+ * no read: curl sends the last, but past `--next` each is another
+ * call's, and which word ends a call isn't read here.
  */
 function curlReading(words: readonly string[]): {
 	sent: string;
 	urls: string[];
-	asWritten: boolean;
 } {
-	let asWritten = false;
-	let takenBack = false;
 	let method: string | undefined;
+	const says = (verb: string | undefined) => {
+		if (method === undefined || /^(GET|HEAD)$/i.test(method)) method = verb;
+	};
 	let body = false;
 	let kept: string | undefined;
 	let get = false;
@@ -415,14 +452,12 @@ function curlReading(words: readonly string[]): {
 		const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
 		if (long) {
 			const [, name = "", value] = long;
-			if (name === "request") method = value ?? next;
+			if (name === "request") says(value ?? next);
 			if (/^(data.*|json)$/.test(name)) body = true;
 			if (/^form/.test(name)) kept = kept ?? "POST";
 			if (name === "upload-file") kept = "PUT";
 			if (/^(no-)?get$/.test(name)) get = name === "get";
 			if (name === "url") urls.push(value ?? next ?? "");
-			if (name === "globoff") asWritten = true;
-			if (/^(?:next|config|no-g.*)$/.test(name)) takenBack = true;
 			if (value === undefined && CURL_LONG_VALUED.test(name)) i += 1;
 			continue;
 		}
@@ -434,13 +469,11 @@ function curlReading(words: readonly string[]): {
 			const flag = word[at] ?? "";
 			if (flag === "G") get = true;
 			if (flag === "I") method = method ?? "HEAD";
-			if (flag === "g") asWritten = true;
-			if (flag === ":" || flag === "K") takenBack = true;
 			if (!CURL_VALUED.has(flag)) continue;
 			const attached = word.slice(at + 1);
 			const value = attached === "" ? next : attached;
 			if (attached === "") i += 1;
-			if (flag === "X") method = value;
+			if (flag === "X") says(value);
 			if (flag === "d") body = true;
 			if (flag === "F") kept = kept ?? "POST";
 			if (flag === "T") kept = "PUT";
@@ -450,7 +483,6 @@ function curlReading(words: readonly string[]): {
 	return {
 		sent: method ?? kept ?? (body && !get ? "POST" : "GET"),
 		urls,
-		asWritten: asWritten && !takenBack,
 	};
 }
 

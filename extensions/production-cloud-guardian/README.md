@@ -422,10 +422,22 @@ gets past. It also misses:
   bracket as itself; a word curl refuses (a list left open, a
   list in a list) is read as written. One given with
   `--globoff` or `-g` leaves no address unread, since each
-  goes as written, unless the call may take that back
-  (`--no-globoff`, `--next`, a file of options); what it
-  names is read spread all the same, so a change may be asked
-  about for a name it only spells with brackets.
+  goes as written, where the call says so plainly: in full or
+  as `-g` among its first words, before any option that takes
+  a value, and with no word after that may take it back
+  (`--no-globoff`, `--next` or `--config`, however cut short,
+  a `:` or a `K` in any run of short options, a word the
+  shell makes any part of). Said any other way it is held as
+  unsaid. What it names is read spread all the same, so a
+  change may be asked about for a name it only spells with
+  brackets.
+- **A curl call read as one:** of several methods said the
+  first that is no read is the call's, whichever curl sends,
+  but a body is the call's whole, so one before `--next` and a
+  `-G` after it is a read; the path `--request-target` sends
+  is unseen above every project. A host curl maps to Google's
+  before it looks it up, `googleapis。com` or one in
+  full-width letters, is nobody's of Google's here.
 - **Asked about for no cause:** `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a

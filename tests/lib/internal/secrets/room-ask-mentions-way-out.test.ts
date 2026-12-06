@@ -45,6 +45,34 @@ const NOT_FROM_AWAY =
 	", and nothing that may reach production is asked for from another machine";
 
 describe("an ask the guard reads as a change over every project", () => {
+	// Above to the room's reading alone, which named the first only:
+	// a room that mended it was refused again for the next.
+	it("names each word that stands over every project to the room's reading", async () => {
+		const argv = ["gcloud", "storage", "cp", "folders/5:a", "folders/6:b"];
+
+		expect(await refusal([...argv, "gs://b/x"])).toContain(
+			"its command names folders/5:a and folders/6:b in a call of gcloud's that is no read",
+		);
+		expect(await refusal([...argv, "gs://b/x"])).toContain(
+			"; a file of any of those names is written with ./ before it",
+		);
+		expect(await refusal([...argv, "folders/7:a,b", "gs://b/x"])).not.toContain(
+			"is written with ./ before it",
+		);
+		expect(
+			await refusal([
+				"gcloud",
+				"storage",
+				"cp",
+				"folders/5:a",
+				"folders/5:a",
+				"gs://b/x",
+			]),
+		).toContain(
+			"its command names folders/5:a in a call of gcloud's that is no read",
+		);
+	});
+
 	it.each([
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
 		[["gcloud", "builds", "submit", "--source=folders/5"], "folders/5"],
@@ -105,6 +133,14 @@ describe("an ask the guard reads as a change over every project", () => {
 			"if folders/5 is a file of its own, that is written with ./ before it",
 		],
 		[
+			["sh", "-c", "gcloud storage cp 'folders/5' gs://bucket/x"],
+			"if folders/5 is a file of its own, that is written with ./ before it",
+		],
+		[
+			["sh", "-c", 'gcloud storage cp "folders/5" gs://bucket/x'],
+			"if folders/5 is a file of its own, that is written with ./ before it",
+		],
+		[
 			["gcloud", "storage", "cp", "-r", "folders/5", "folders/6", "gs://b/x"],
 			"if folders/5 and folders/6 are files of their own, each is written with ./ before it",
 		],
@@ -123,6 +159,23 @@ describe("an ask the guard reads as a change over every project", () => {
 		[
 			["gcloud", "storage", "cp", "folders/5", "folders/5", "gs://bucket/x"],
 			"if folders/5 is a file of its own, that is written with ./ before it",
+		],
+		// The round on the mend of 6 December: said twice, and said or
+		// not by which of the two stood first.
+		[
+			["gcloud", "storage", "cp", "folders/7", "--log=folders/7", "gs://b/x"],
+			"if folders/7 is a file of its own, that is written with ./ before it",
+		],
+		[
+			[
+				"gcloud",
+				"storage",
+				"cp",
+				"folders/5",
+				"organizations/1/folders/5",
+				"gs://b/x",
+			],
+			"if folders/5 and organizations/1/folders/5 are files of their own, each is written with ./ before it",
 		],
 	])("says the way out of %j for each name that is why", async (argv, way) => {
 		expect(await refusal(argv)).toContain(`${CHANGES}; ${way}${NOT_FROM_AWAY}`);

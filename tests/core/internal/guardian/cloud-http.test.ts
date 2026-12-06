@@ -340,8 +340,8 @@ describe("an address curl makes of a list or a range", () => {
 			`curl -X DELETE '${projects}/{${"x,".repeat(35)}acme-payments,${"x,".repeat(35)}y}'`,
 		],
 		[
-			"a read whose override is an item unread",
-			`curl '${projects}/acme-dev?{${"x,".repeat(64)}$httpMethod=DELETE,${"x,".repeat(5)}y}'`,
+			"a read whose override is made across two lists, past what is read",
+			`curl '${projects}/acme-dev?$httpMethod={a,b,c,d,e,f,g,h,DEL,z}{a,b,c,d,e,f,g,h,ETE,z}'`,
 		],
 		[
 			"a host with a port",
@@ -416,6 +416,15 @@ describe("an address curl makes of a list or a range", () => {
 			"an option that holds the address",
 			`curl -X DELETE --url='${projects}/acme-dev/things/[1-65]'`,
 		],
+		// Read past the name before the round on the mend of 6 December.
+		[
+			"a registry of Google's past a name to sign in by",
+			`curl -X DELETE 'https://oauth2accesstoken:t@gcr.io/v2/${ACROSS}/app/manifests/latest'`,
+		],
+		[
+			"a host that answers for Google's past a name to sign in by",
+			"curl 'https://u@clients6.google.com/v3/projects/acme-dev/things/[1-65]'",
+		],
 	])("is held to change every production project by %s", (_, command) => {
 		const found = judge(command);
 		expect([...(found?.projects ?? [])].sort()).toEqual([...EVERY].sort());
@@ -489,8 +498,9 @@ describe("an address curl makes of a list or a range", () => {
 			const made = curlAddresses([`https://example.com/${word}`]);
 			// Sixty-four in order, each list's items while a million
 			// characters last, an address counted with its parts, and
-			// the last: under six thousand, however the lists are cut.
-			expect(made.length).toBeLessThanOrEqual(6_000);
+			// the last: under two thousand, however the lists are cut.
+			// Ninety lists of sixty-four would make 5,825 unstopped.
+			expect(made.length).toBeLessThanOrEqual(2_000);
 		}
 		// Six thousand lists of two are twelve thousand parts to every
 		// address, however short, which the million pays for under a
@@ -524,6 +534,8 @@ describe("an address curl makes of a list or a range", () => {
 		);
 		expect(hostWritten("https://a.example.com/{x")).toBe("a.example.com");
 		expect(hostWritten("https://a.example%2Ecom/x")).toBe("a.example.com");
+		expect(hostWritten("https://u:p@gcr.io/x")).toBe("gcr.io");
+		expect(hostWritten("a@b@c.example.com/x")).toBe("c.example.com");
 		expect(hostWritten("https://[a-c].example.com/x")).toBeUndefined();
 		expect(hostWritten("http{s,}://a.example.com/x")).toBeUndefined();
 	});
@@ -533,6 +545,43 @@ describe("an address curl makes of a list or a range", () => {
 		expect(curlUnread(["-d", "acme[1-65]", "https://example.com/a"])).toEqual(
 			[],
 		);
+	});
+
+	const RANGE = "https://example.com/[1-65]";
+
+	it.each([
+		["alone", ["-g", RANGE]],
+		["in full", ["--globoff", RANGE]],
+		["among letters that take no value", ["-s4g#", RANGE]],
+		["in a word after such letters", ["-sS", "-g", RANGE]],
+		["before a header and a method", ["-g", "-H", "A: b", "-X", "PUT", RANGE]],
+		["and again after the address", ["-g", RANGE, "--globoff"]],
+	])("holds nothing unread where --globoff is said %s", (_, words) => {
+		expect(curlUnread(words)).toEqual([]);
+	});
+
+	// The round on the mend of 6 December: each read as `--globoff`
+	// said, or as nothing that takes it back, and curl spread the word.
+	it.each([
+		["as the value of an option unknown here", ["--stderr", "-g", RANGE]],
+		["as the value of a letter", ["-o", "-g", RANGE]],
+		["run on to a letter that takes a value", ["-gH", "A: b", RANGE]],
+		["past the end of options", [RANGE, "--", "-g"]],
+		["by the program that runs curl", ["-X", "PUT", RANGE, ";", "-gid", "0"]],
+		["cut short", ["--glob", RANGE]],
+		["by none of its first words", ["-sS", "-4", RANGE]],
+		["and taken back", ["-g", "--no-globoff", RANGE]],
+		["and taken back in fewer letters", ["-g", "--no-g", RANGE]],
+		["before another call cut short", ["-g", "a.example.com", "--nex", RANGE]],
+		["before another call past a digit", ["-g", "a.example.com", "-4:", RANGE]],
+		["beside a file of options cut short", ["-g", "--conf", "f", RANGE]],
+		["beside a file of options past a hash", ["-g", "-#K", "f", RANGE]],
+		["beside a word the shell makes", ["-g", "$OPTS", RANGE]],
+		["beside a letter the shell makes", ["-g", "-$LETTER", RANGE]],
+		["beside a command the shell runs", ["-g", "`cat opts`", RANGE]],
+		["before the end of options", ["-g", "--", RANGE]],
+	])("holds the word unread where --globoff is said %s", (_, words) => {
+		expect(curlUnread(words)).toEqual([RANGE]);
 	});
 
 	it("is a grave change where addresses go unread at another host", () => {
@@ -680,6 +729,18 @@ describe("a curl call told to send a GET", () => {
 			`curl -G --upload-file notes.txt ${project}`,
 		],
 		["data, where the GET is taken back", `curl -G -d a=b --no-get ${project}`],
+		// The round on the mend of 6 December: main read each as a read.
+		[
+			"a method before another call that names a read",
+			`curl -X PATCH ${project} --next -X GET https://example.com/`,
+		],
+		[
+			"a method in full before a read is named",
+			`curl --request PATCH ${project} --request GET`,
+		],
+		["a method after a read is named", `curl -X GET -X PATCH ${project}`],
+		["a method after a HEAD is named", `curl -X HEAD -X PATCH ${project}`],
+		["a method after a read named small", `curl -X get -X PATCH ${project}`],
 	])("is a change still with %s", (_, command) => {
 		expect(judge(command)?.writes).toEqual([said(command)]);
 	});
@@ -688,6 +749,8 @@ describe("a curl call told to send a GET", () => {
 		["data", `curl -G -d a=b ${project}`],
 		["JSON", `curl -G --json a ${project}`],
 		["data, where the GET is said last", `curl -d a=b --no-get -G ${project}`],
+		["one read named after another", `curl -X GET -X HEAD ${project}`],
+		["a read named after its letter", `curl -I -X GET ${project}`],
 	])("is a read with %s", (_, command) => {
 		expect(judge(command)).toBeNull();
 	});
