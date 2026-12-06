@@ -817,7 +817,8 @@ gets past. It also misses:
   the rest, since where each ends is a guess: in double quotes,
   a default or a body, what a `$( )` holds past a bracket that
   closes nothing to bash, in a comment or after a `case`
-  pattern; the commands of bash 5.3's `${ command; }`; and
+  pattern, inside a `${ command; }` there as well; the
+  commands of bash 5.3's `${ command; }`; and
   what a `$` runs that a backslash joins to the bracket or
   brace a line below. The text is read on from where it always
   was and its own reading stands whole, so a wrong guess
@@ -839,22 +840,33 @@ gets past. It also misses:
   reader, is said again as that one was read: met from
   another depth, or by a body's writer where a fed shell read
   it, it is read anew. A script a command hands on is read
-  with its readings beside by the first reader alone, which
-  each command a reader finds comes to; one that a handed
-  script hands on in turn, as the inner of
-  `bash -c 'bash -c "..."'`, is read as it always was, with
-  nothing beside. In a `${ command; }` no brace inside a
-  `case` that starts its command is taken for a group's,
-  since one may be a pattern there; inside a `case` that
-  follows `then`, `do`, `else`, `{` or `!`, or whose `in`
-  stands past an empty line, one still is.
+  with its readings beside by the first reader of the
+  command's script alone, which each command a reader finds
+  in it comes to; one that a handed script hands on in turn,
+  as the inner of `bash -c 'bash -c "..."'`, is first read
+  one deeper, and so on to the depth scripts are read to.
+  In a `${ command; }` no brace inside a
+  `case` is taken for a group's, since one may be a pattern
+  there: a `case` is one wherever a command could start, as
+  after `then`, `do` or `!`, and its `in` may stand past
+  empty lines. A bracket's inside there is read as far as
+  bash may hold it past a pattern of a `case`.
   Inside a `$( )` a bracket in a
   heredoc's body, or after an apostrophe in a comment or in
   `$'\''`, still ends it sooner than bash does. A heredoc
   named inside brackets that close on its own line, as
   `(cat <<EOF)`, has the lines below read as commands and not
-  as its body, and one whose name a backslash breaks over two
-  lines is read under the wrong name: both as they were.
+  as its body, as it was. A name a backslash at a line's end
+  breaks over two lines, or puts on the line below, is read
+  as bash joins it, and a backtick pair in one is taken whole.
+  Where a name holds a `$(`, `${` or `$[`, a backtick, or a
+  dollar before a quote, bash reads more into it than is read
+  here and ends the body at a line not known here. So what
+  stands below, to the name as read here or the file's end, is
+  read for what its writer runs and as commands too, from each
+  line on that no reading of it came to between two commands:
+  an apostrophe in a line above hides none below. Past a
+  quarter of a million characters read so, only from the first.
   A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
@@ -882,6 +894,14 @@ gets past. It also misses:
   A production project written through a backslash's form, or
   right after one, is not seen as named, and a cloud call that
   holds a `$'...'` among its own words is listed both ways.
+  In double quotes, a default or a body, a `$( )` that a `(`
+  or a quote in a comment, or a `(` a `${...}` holds, kept
+  open past where bash ends it has the whole read once more
+  as bash has it, with each such bracket ended where bash may
+  end it; so has a `{` right after a `$$`, which bash takes
+  whole. That reading only adds as well: it is paid for from
+  a sum of its own, which takes nothing from the others, and
+  is left out where that runs out.
   An unquoted cloud program's
 name given as an argument, as in `grep gcloud`, still counts, and
 asks when a production project is named too. It is a guard, not

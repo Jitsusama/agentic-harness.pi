@@ -58,8 +58,12 @@ export interface SteeringHost {
 
 /** Steering for one session, until it is stopped. */
 export interface Steering {
-	/** Settles the inboxes watched, and takes what waits in each. */
-	look(): Promise<void>;
+	/**
+	 * Settles the inboxes watched, and takes what waits in each. Answers
+	 * whether every one of them could be read: one that couldn't still
+	 * holds whatever waits in it.
+	 */
+	look(): Promise<boolean>;
 	stop(): void;
 }
 
@@ -82,6 +86,8 @@ export function createSteering(host: SteeringHost): Steering {
 	// The inboxes the last settle named, so a watch still starting for one
 	// let go meanwhile isn't left watching it.
 	let wanted = new Set<string>();
+	// The inboxes the newest take of each could not read.
+	const unread = new Set<string>();
 
 	const take = (inbox: string): Promise<void> => {
 		let takes = takers.get(inbox);
@@ -94,8 +100,10 @@ export function createSteering(host: SteeringHost): Steering {
 				let taken: Taken;
 				try {
 					taken = await takenSteers(inbox, taker, undefined, still);
+					unread.delete(inbox);
 				} catch {
 					// An inbox that cannot be read now is read at the next look.
+					unread.add(inbox);
 					return;
 				}
 				// Each is claimed already, so one that fails costs none after it,
@@ -160,7 +168,9 @@ export function createSteering(host: SteeringHost): Steering {
 
 	return {
 		async look() {
-			await Promise.all([...(await settle())].map(take));
+			const inboxes = [...(await settle())];
+			await Promise.all(inboxes.map(take));
+			return inboxes.every((inbox) => !unread.has(inbox));
 		},
 		stop() {
 			stopped = true;

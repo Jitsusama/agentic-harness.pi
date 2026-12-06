@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -219,6 +220,34 @@ describe("a room's runs", () => {
 		expect(view?.unread.map((file) => file.name)).toEqual([
 			"outbox.from-room-4/runs-from-room-4.json",
 		]);
+	});
+});
+
+describe("the change a review round read", () => {
+	const change = { repo: "github:acme/widgets", id: "42" };
+	/** What `machine`'s table beside the record says, as text. */
+	const tableOf = (machine: string): string =>
+		readFileSync(
+			join(questDir, "attachments", `runs-from-${machine}.json`),
+			"utf8",
+		);
+
+	it("is named in a room's table, whose ledger goes nowhere", async () => {
+		const room = besideAs("room-4", true, true);
+
+		await room.keep(run("council-1", "a", 1, { change }), ctx);
+
+		expect(tableOf("room-4")).toContain(
+			'"change":{"repo":"github:acme/widgets","id":"42"}',
+		);
+	});
+
+	it("is named in no table of a machine a person sits at, which goes out to rooms", async () => {
+		await besideAs("optimus").keep(run("council-1", "a", 1, { change }), ctx);
+
+		expect(tableOf("optimus")).toContain('"runId":"council-1"');
+		expect(tableOf("optimus")).not.toContain("change");
+		expect(tableOf("optimus")).not.toContain("acme/widgets");
 	});
 });
 

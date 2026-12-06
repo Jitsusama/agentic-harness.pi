@@ -22,7 +22,66 @@ export interface ShellReading {
 	readonly all: ShellCommand[];
 	readonly own: ShellCommand[];
 	readonly again: boolean;
+	/** Whether it reads the lines below a name bash may read otherwise. */
+	readonly lines?: boolean;
 }
+
+/** How one reading takes a quote inside `${...}`, and what it met. */
+export interface Reading {
+	/** Whether such a quote is read as one. */
+	readonly quotes: boolean;
+	/** Whether a quote alone kept one from ending sooner, however deep. */
+	torn: boolean;
+	/** Whether anything was read beside the text's own reading. */
+	guessed: boolean;
+	/** Whether a text read before was said again as it was read. */
+	again: boolean;
+	/**
+	 * Whether it parted from main's reading: a `${` ended past its
+	 * first `}`, a heredoc was named otherwise, or a line of its
+	 * body was joined to the next.
+	 */
+	parted?: boolean;
+	/** Whether it reads as main did ({@link shellAsMain}). */
+	readonly asMain?: boolean;
+	/**
+	 * Whether a `$'...'` and a `$"..."` are read as bash has them,
+	 * not as a `$` before a quote.
+	 */
+	readonly asBash?: boolean;
+	/** Whether it met one of them, however deep. */
+	met?: boolean;
+	/** Whether a `$( )` in a text ends where bash may end it sooner. */
+	readonly sooner?: boolean;
+	/** Whether it met one bash may end sooner than it was read to. */
+	soon?: boolean;
+	/** What it read below a name bash may read otherwise, if it does. */
+	below?: number;
+	/** Whether it met a body below such a name. */
+	unsure?: boolean;
+	/** How far past brackets' ends it looked for where bash may end them. */
+	held?: number;
+	/** How much it read, where that is counted: reading the lines below. */
+	work?: number;
+	/** Whether it joins no line to a heredoc's name, as main did not. */
+	readonly unjoined?: boolean;
+	/**
+	 * Whether a bracket is held only as far as main held one: past a
+	 * pattern of a `case` or a comment, each `${...}` passed whole,
+	 * and none inside a `${ command; }`.
+	 */
+	readonly less?: boolean;
+	/** Whether it held one farther than that, however deep. */
+	more?: boolean;
+}
+
+/** A reading that has met nothing yet. */
+export const UNREAD = {
+	quotes: true,
+	torn: false,
+	guessed: false,
+	again: false,
+};
 
 /** The readings made beside a text's own, where each ends a guess. */
 type Kind = "braces" | "bracket" | "joined";
@@ -53,6 +112,8 @@ type Marks = Record<Kind, number[]>;
  * anew; the first reader, with none above it, keeps none. Where it
  * is read
  * `alone`, nothing is read beside a text's own reading at all.
+ * `first` is the depth of the reader each command of the script
+ * comes to: nought, or one past where a command handed it on.
  */
 export interface Past {
 	readonly at: number;
@@ -60,6 +121,7 @@ export interface Past {
 	readonly texts: Map<string, Kept>;
 	readonly plain: WeakMap<ShellCommand, number>;
 	readonly alone: boolean;
+	readonly first: number;
 	readonly kept?: Kept;
 }
 
@@ -82,7 +144,7 @@ const none = (): Marks => ({ braces: [], bracket: [], joined: [] });
 /** The record of a script cut from no other, with nothing read yet. */
 export function nonePast(alone = false): Past {
 	const plain = new WeakMap<ShellCommand, number>();
-	return { at: 0, marks: none(), texts: new Map(), plain, alone };
+	return { at: 0, marks: none(), texts: new Map(), plain, alone, first: 0 };
 }
 
 /** The record of the part of `past`'s text that starts at `from`. */
@@ -103,6 +165,18 @@ export function apart(past: Past, text: string, alone = past.alone): Past {
 	};
 	past.texts.set(text, kept);
 	return { ...past, at: 0, marks: none(), alone, kept };
+}
+
+/**
+ * The record of the script `text` that a command read from `depth`
+ * hands on. Each command comes to the first reader of its script,
+ * which hands on to be read whole: one deeper reads it alone, so
+ * what is read beside it is found once, not once a reader. A
+ * script handed on is first read one deeper than its command.
+ */
+export function handedOn(past: Past, text: string, depth: number): Past {
+	const whole = apart(past, text, past.alone || depth > past.first);
+	return { ...whole, first: depth + 1 };
 }
 
 /** What `past`'s text was read as from `depth`, the way it is read. */
@@ -170,7 +244,8 @@ export class Group {
 	private ends = true;
 	private named = false;
 	private test = false;
-	private cased = false;
+	/** The words from a `case` where a command could start, to here. */
+	private since = 0;
 	/** Whether `case WORD` ended a line, so its `in` opens the next. */
 	private due = false;
 	/** How many a `case` stands open, one inside the other. */
@@ -182,22 +257,23 @@ export class Group {
 		if (this.count === 0) {
 			this.named = !quoted && NAMERS.has(text);
 			this.test = !quoted && text === "[[";
-			this.cased = !quoted && text === "case";
 			this.ends = !quoted && CLOSERS.has(text);
 			if (this.ends && text === "esac")
 				this.cases = Math.max(0, this.cases - 1);
 			if (this.due) this.cases += 1;
 		}
+		if (this.since > 0) this.since += 1;
+		else if (this.leads && !quoted && text === "case") this.since = 1;
 		this.count += 1;
 		this.leads &&= !quoted && LEADS.has(text);
 		this.last = text;
-		if (this.cased && this.count === 3) this.cases += 1;
+		if (this.since === 3) this.cases += 1;
 	}
 
-	/** Starts the next command. */
+	/** Starts the next command: a line with none leaves an `in` due. */
 	clear(): void {
-		this.due = this.cased && this.count === 2;
-		this.cased = false;
+		if (this.count > 0) this.due = this.since === 2;
+		this.since = 0;
 		this.count = 0;
 		this.leads = true;
 		this.ends = true;

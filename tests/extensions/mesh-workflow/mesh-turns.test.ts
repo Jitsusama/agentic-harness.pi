@@ -132,6 +132,30 @@ describe("a turn", () => {
 		}
 	});
 
+	it("asks one turn, woken, where the question that woke it asked its own", async () => {
+		const argv = process.argv;
+		process.argv = [argv[0] ?? "node", "pi", "--session", "/logs/s.jsonl"];
+		try {
+			fromElsewhere({ intent: "question", to: ["@7M6JKG"], text: "why?" });
+			const { sent } = await startSession(
+				{},
+				{ isIdle: () => true },
+				unreadSinceLastTurn(),
+				undefined,
+				undefined,
+				(early) => early(SESSION_WOKEN, { session }),
+			);
+			await vi.waitFor(() => expect(sent).toHaveLength(1));
+			// Time for a second turn, over what waited before, to be asked.
+			await new Promise((settle) => setTimeout(settle, 100));
+			expect(sent.map(({ options }) => options)).toEqual([
+				{ triggerTurn: true },
+			]);
+		} finally {
+			process.argv = argv;
+		}
+	});
+
 	it("reads what waited when parking says it woke after the mesh started", async () => {
 		const argv = process.argv;
 		process.argv = [argv[0] ?? "node", "pi", "--session", "/logs/s.jsonl"];

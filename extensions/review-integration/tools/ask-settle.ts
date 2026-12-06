@@ -329,7 +329,9 @@ async function collectHeld(
 			// that sees what it cost. The run table upserts on the round
 			// and reviewer, so a reviewer a dying session already counted
 			// is counted once.
-			recordReviewerRun(collectedRun(held, participant.id, left.result));
+			recordReviewerRun(
+				collectedRun(held, participant.id, left.result, change),
+			);
 			answers.set(
 				participant.id,
 				await archivedAnswer(answerDir(), held, participant.id, left.answer),

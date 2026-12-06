@@ -1,5 +1,5 @@
 import { type SessionRef, sessionSlot } from "../session/index.ts";
-import type { RunCost, RunRecord, RunTokens } from "./types.ts";
+import type { RunChange, RunCost, RunRecord, RunTokens } from "./types.ts";
 
 /** A sink that persists a run record. */
 export type RunRecorder = (record: RunRecord) => void;
@@ -19,6 +19,8 @@ export interface RunRecordInput {
 	/** The thinking level the run was launched at, null when unknown. */
 	readonly thinkingLevel: string | null;
 	readonly startedAt: number;
+	/** The change a review round read, where the run is a reviewer's. */
+	readonly change?: RunChange;
 	readonly result: {
 		readonly exitCode: number;
 		/**
@@ -74,6 +76,7 @@ export function runRecordFrom(input: RunRecordInput): RunRecord {
 		startedAt: input.startedAt,
 		thinkingLevel: input.thinkingLevel,
 		subagentSessionIds: result.sessionIds,
+		...(input.change === undefined ? {} : { change: input.change }),
 	};
 }
 

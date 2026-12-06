@@ -47,6 +47,14 @@ const WOKEN_TO_READ =
 	"Woken from parking. The mesh messages above reached you since your last turn and nothing has acted on them yet: read them and act on what is yours.";
 
 /**
+ * What starts the turn of a session whose start held its messages back
+ * for a pause waiting in its inbox, once that pause turned out not to
+ * hold it.
+ */
+const HELD_TO_READ =
+	"No pause holds this session. The mesh messages above were handed over while one waited for it, and nothing has acted on them yet: read them and act on what is yours.";
+
+/**
  * How many mesh notes came after the newest answer of the model on this
  * branch: handed over, and read by no turn yet.
  */
@@ -88,7 +96,7 @@ export function createHanding(m: MeshState) {
 		}
 		const above = keptAbove(m.peer.orchestratedBy, m.hub)?.address;
 		// No hub found yet on a quest with no mark: kept until one is
-		// (start.ts), rather than counted told when nobody heard it.
+		// (start-hearing.ts), rather than counted told when nobody heard it.
 		if (above === undefined) {
 			m.onNoModelUntold = event;
 			return;
@@ -112,7 +120,7 @@ export function createHanding(m: MeshState) {
 	 * Tell this peer's orchestrator that a quest or document ended, with
 	 * what waited before it. On a quest with no mark and no hub kept yet,
 	 * as after the node was down, it waits until a find keeps one
-	 * (start.ts) rather than going nowhere; with no event, what waited is
+	 * (start-hearing.ts) rather than going nowhere; with no event, what waited is
 	 * told. Each is kept with the quest it ended under, and told only while
 	 * the session is still on it, since the hub of a quest it moved to
 	 * would hear of work that is not under it. It never throws: its caller
@@ -255,6 +263,9 @@ export function createHanding(m: MeshState) {
 		const putOff = turn && (firstPromptPending() || putOffTurn());
 		if (turn) m.turnAsked = true;
 		else m.handedNow += messages.length;
+		// What asked a turn and got none, for a pause: asked again where
+		// the pause turns out to hold nothing (readWhatWasHeld).
+		if (asked && !turn) m.turnHeld = true;
 		m.pi.sendMessage(
 			{
 				customType: NOTED,
@@ -391,6 +402,26 @@ export function createHanding(m: MeshState) {
 	const readWhatWaited = () => {
 		if (!m.woken || !m.startCaughtUp || !m.ctx) return;
 		m.woken = false;
+		askToRead(WOKEN_TO_READ);
+	};
+
+	/**
+	 * Once a start's first look has found no pause to hold it, a turn
+	 * over what the start handed over without one while a pause waited
+	 * in its inbox, where any of it asked a turn: news that asks none
+	 * starts none here either. A Pause taken back before the look, or
+	 * taken by another session of its address, held the turn of the
+	 * message that woke the session and nothing asked it again: the
+	 * session sat idle on a question and parked with it unanswered (the
+	 * round on #2911).
+	 */
+	const readWhatWasHeld = () => {
+		if (m.turnHeld) askToRead(HELD_TO_READ);
+	};
+
+	/** A turn, said in `words`, over what was handed over since the last. */
+	const askToRead = (words: string) => {
+		if (!m.ctx) return;
 		// A first prompt to come, a run under way, or an act's turn held
 		// for the mesh to settle, reads them itself.
 		if (
@@ -414,7 +445,7 @@ export function createHanding(m: MeshState) {
 		if (waiting === 0) return;
 		m.turnAsked = true;
 		m.pi.sendMessage(
-			{ customType: NOTED, content: WOKEN_TO_READ, display: true },
+			{ customType: NOTED, content: words, display: true },
 			{ triggerTurn: true },
 		);
 	};
@@ -433,6 +464,7 @@ export function createHanding(m: MeshState) {
 		glanceDigest,
 		resumed,
 		readWhatWaited,
+		readWhatWasHeld,
 	};
 }
 

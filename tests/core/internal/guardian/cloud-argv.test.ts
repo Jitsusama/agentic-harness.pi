@@ -51,8 +51,11 @@ describe("arguments written as shell text", () => {
 			"a\tb",
 		];
 		expect(readBack(argv)).toEqual(argv);
-		// One command and no more: nothing in a word runs.
-		expect(shellReadings(shellTextOf(argv))[0]?.all).toHaveLength(1);
+		// One reading of one command and no more: nothing in a word
+		// runs, by any reading.
+		expect(
+			shellReadings(shellTextOf(argv)).map((one) => one.all.length),
+		).toEqual([1]);
 	});
 
 	it("runs nothing a word names inside a substitution or after a semicolon", () => {
