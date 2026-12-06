@@ -202,6 +202,66 @@ describe("the guard table", () => {
 		expect(lines.join("\n")).toContain("/guards reset");
 	});
 
+	it("says under a guard what it did in the last day and week", () => {
+		const lines = guardTableLines(
+			[guard("commit", "redirect"), guard("slack", "block")],
+			new Map(),
+			theme,
+			200,
+			new Map([
+				[
+					"commit",
+					{
+						day: { refused: 1 },
+						week: { refused: 12, fixed: 2, overridden: 1, waved: 3 },
+					},
+				],
+				["gone", { day: {}, week: { held: 1, unanswered: 2, shown: 4 } }],
+				["slack", { day: {}, week: { unanswered: 1 } }],
+			]),
+		).map((line) => line.trim());
+
+		const at = lines.findIndex((line) => line.startsWith("commit"));
+		expect(lines.slice(at, at + 4)).toEqual([
+			expect.stringMatching(/^commit\s+approval\s+redirect/),
+			"What commit asks about.",
+			"24 h: 1 refused · 7 d: 12 refused, 2 fixed, 1 overridden, 3 let through",
+			expect.stringMatching(/^slack\s+approval\s+block/),
+		]);
+		expect(lines, "a day with nothing counted").toContain(
+			"24 h: nothing · 7 d: 1 unanswered",
+		);
+		expect(lines).toContain(
+			"Every guard, in every session on this machine  24 h: 1 refused · 7 d: 12 refused, 2 fixed, 1 overridden, 3 let through, 4 shown, 1 held, 3 unanswered",
+		);
+	});
+
+	it("says nothing of counts where no guard reported", () => {
+		const lines = guardTableLines(
+			[guard("commit", "redirect")],
+			new Map(),
+			theme,
+			100,
+			new Map(),
+		);
+
+		expect(lines.join("\n")).not.toMatch(/24 h|Every guard/);
+	});
+
+	it("never draws a count past the width", () => {
+		const lines = guardTableLines(
+			[guard("commit", "redirect")],
+			new Map(),
+			theme,
+			30,
+			new Map([["commit", { day: { refused: 1 }, week: { refused: 9 } }]]),
+		);
+
+		expect(lines.join("\n")).toContain("24 h");
+		for (const line of lines)
+			expect(visibleWidth(line)).toBeLessThanOrEqual(30);
+	});
+
 	it("says so when nothing is declared", () => {
 		expect(guardTableLines([], new Map(), theme, 80).join("")).toContain(
 			"No guards declared",
