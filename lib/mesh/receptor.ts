@@ -19,19 +19,20 @@ import type { Message } from "./message.ts";
 import { isUnread, type Transport, type Unread } from "./transport.ts";
 
 /**
- * The sources a receptor senses, as mycelium's `Source::EACH` names
- * them. A name added there and not here reads as no receptor's, so the
- * guard misses it: keep the two lists alike.
+ * The most letters a source's name has, as mycelium's `LONGEST_SOURCE`
+ * says: a receptor may be of one of the seven sources that count for a
+ * person, of `changes`, or of any source a node's table of senses
+ * says, and a table may say any name of 1 to this many lowercase
+ * letters (mycelium#1133, `Source::of`).
  */
-export const SOURCES: readonly string[] = [
-	"slack",
-	"mail",
-	"calendar",
-	"calls",
-	"reviews",
-	"github",
-	"messages",
-];
+const LONGEST_SOURCE = 16;
+
+/**
+ * The names no source goes by, as mycelium's `NOT_SOURCES` lists them:
+ * `sensed`, under which a node keeps what cells are told, and
+ * `mycelium` and `node`, which the node itself speaks as.
+ */
+const NOT_SOURCES: readonly string[] = ["sensed", "mycelium", "node"];
 
 /** The last code point ASCII holds. */
 const ASCII_LAST = 0x7f;
@@ -43,12 +44,19 @@ function outsideAscii(text: string): boolean {
 
 /**
  * Whether `from` names a receptor cell, of any machine, or could be read
- * as one: mycelium's `speaks_as_receptor`, alike case for case. The part
- * before the first `@` counts as a source's name with its case, digits,
- * punctuation and spaces set aside, so `GitHub@kestrel` or
- * `git-hub@kestrel` is one. A name holding anything outside ASCII is one
- * too, since a Cyrillic `і` or a full-width `＠` would read as the cell
- * to whoever hears it.
+ * as one: mycelium's `speaks_as_receptor`, alike case for case, so the
+ * two change together. The part before the first `@` counts as a
+ * source's name with its case, digits, punctuation and spaces set
+ * aside, so `GitHub@kestrel` or `git-hub@kestrel` is one. A source is
+ * any name of 1 to 16 letters but the three no source goes by, so every
+ * `NAME@MACHINE` of so few letters is a receptor's, `changes@kestrel`
+ * and a table's own sources among them, and the node's own
+ * `mycelium@kestrel` is not; a session speaks as its address, which
+ * holds no `@`. A receptor of `changes` or of a table's source never
+ * speaks, and reading its name as a receptor's is what keeps a file
+ * planted under it from being shown. A name holding anything outside
+ * ASCII is one too, since a Cyrillic `і` or a full-width `＠` would
+ * read as the cell to whoever hears it.
  */
 export function readsAsReceptor(from: string): boolean {
 	if (outsideAscii(from)) return true;
@@ -58,7 +66,11 @@ export function readsAsReceptor(from: string): boolean {
 		.slice(0, at)
 		.replace(/[^A-Za-z]/g, "")
 		.toLowerCase();
-	return SOURCES.includes(letters);
+	return (
+		letters.length >= 1 &&
+		letters.length <= LONGEST_SOURCE &&
+		!NOT_SOURCES.includes(letters)
+	);
 }
 
 /**
