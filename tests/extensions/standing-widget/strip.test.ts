@@ -168,6 +168,17 @@ describe("the strip where its session's start names the person's zone", () => {
 		expect(timeOf(said, said, there), "the same day there").toBe("23:00");
 	});
 
+	it("says the weekday of the same day of another month or year", () => {
+		const now = new Date("2026-12-06T13:00:00Z");
+
+		expect(timeOf(new Date("2026-11-06T13:00:00Z"), now, there)).toBe(
+			"Fri 22:00",
+		);
+		expect(timeOf(new Date("2025-12-06T13:00:00Z"), now, there)).toBe(
+			"Sat 22:00",
+		);
+	});
+
 	it("reads the machine's clock where the name is no zone, or none is named", () => {
 		for (const env of [
 			{ PI_PERSON_ZONE: "Nowhere/Never" },

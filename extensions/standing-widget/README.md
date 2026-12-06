@@ -26,7 +26,11 @@ left Landed naming the change before.
   empty is cleared; a line left out stays as it was, time and all.
 - The strip shows only the lines said, one row each, led by a mark and
   name in its kind's colour, the time muted, cut to the width rather
-  than wrapped. A time from another day says its weekday.
+  than wrapped. A time from another day says its weekday. Times are
+  read as a clock in the person's zone reads them where the session's
+  start names one in `PI_PERSON_ZONE`, as a start on a cloud room
+  does, whose own clock runs in UTC; with none named, or a name that
+  is no zone, the machine's clock is read.
 - Each change is kept as a `standing` entry on the session, so a park,
   a rejoin or a reload, each of which starts the session again, shows
   the latest again. A session that never set it shows nothing.

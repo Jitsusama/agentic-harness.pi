@@ -64,13 +64,58 @@ export function stripRows(
 	});
 }
 
-/** Days of the week as the strip says them. */
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/**
+ * The name whatever starts a session gives the person's zone by, where
+ * the machine's clock is not theirs: a cloud room's runs in UTC, and a
+ * session there is read through the person's one window as if it ran
+ * at home, so on 6 December every time on a room's strip read five
+ * hours out. The harness sets no other machine's environment, so the
+ * start names it. Only what the person reads goes by it, never a
+ * command the session runs, which is why it is no `TZ`.
+ */
+export const PERSON_ZONE = "PI_PERSON_ZONE";
 
-/** A line's time: its hour and minute, with its weekday when not today's. */
-export function timeOf(at: Date, today: Date): string {
-	const clock = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-	return at.toDateString() === today.toDateString()
-		? clock
-		: `${WEEKDAYS[at.getDay()]} ${clock}`;
+/** What a clock reads of a moment: its day, weekday, hour and minute. */
+function readOf(at: Date, zone: string | undefined): Record<string, string> {
+	const parts = new Intl.DateTimeFormat("en-GB", {
+		...(zone === undefined ? {} : { timeZone: zone }),
+		hourCycle: "h23",
+		hour: "2-digit",
+		minute: "2-digit",
+		weekday: "short",
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).formatToParts(at);
+	return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+}
+
+/**
+ * A line's time: its hour and minute, with its weekday when not
+ * today's, as a clock in the person's zone reads them where `env`
+ * names one ({@link PERSON_ZONE}), and as the machine's does where it
+ * names none, or no zone the runtime knows.
+ */
+export function timeOf(
+	at: Date,
+	today: Date,
+	env: Record<string, string | undefined> = process.env,
+): string {
+	const named = env[PERSON_ZONE];
+	const read = (zone: string | undefined) => {
+		const said = readOf(at, zone);
+		const now = readOf(today, zone);
+		const clock = `${said.hour}:${said.minute}`;
+		const sameDay = ["year", "month", "day"].every(
+			(part) => said[part] === now[part],
+		);
+		return sameDay ? clock : `${said.weekday} ${clock}`;
+	};
+	if (!named) return read(undefined);
+	try {
+		return read(named);
+	} catch {
+		// No zone the runtime knows: the machine's clock, as with none named.
+		return read(undefined);
+	}
 }
