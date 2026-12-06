@@ -197,7 +197,8 @@ const ADDRESS =
  * A header that names the host a call is for, whatever its address
  * says: a word of its own, or held by the option that says it
  * (`-HHost:…`, `--header=Host: …`), whatever letters, digits or
- * `#` of curl's are run together before the `H`.
+ * `#` of curl's are run together before the `H`. No `:` is among
+ * them: curl drops what a run holds past one.
  */
 const HOST_HEADER = /^(?:-[a-z0-9#]*H|--header=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
 
@@ -330,7 +331,8 @@ export function isHttpAbove(words: readonly string[]): boolean {
  * Whether an address curl makes of one of `unread`, words of a call
  * it makes more addresses of than are read, may be Google's: a
  * header of the call names a host of Google's, or the word's host is
- * one, or is itself made of a list or a range. Google's here are
+ * one, or is itself made of a list or a range or holds a `{{` curl
+ * fills in. Google's here are
  * its own names and its registries', where a path names a project
  * too. What such a call does there can't be said, so a change is
  * held to reach every production project.
@@ -348,6 +350,6 @@ export function mayBeGoogles(
 		return true;
 	return unread.some((word) => {
 		const host = hostWritten(/^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word);
-		return host === undefined || googles(host);
+		return host === undefined || host.includes("{{") || googles(host);
 	});
 }

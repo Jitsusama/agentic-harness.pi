@@ -240,7 +240,10 @@ password is never sent as written. Nor does what httpie or xh signs
 in with, a bearer's token or a form's boundary, which httpie writes
 into a header as given. curl is given no list or range
 in an address (`{a,b}`, `[1-3]`), of which it makes addresses the command doesn't show,
-unless `--globoff` has it send the word as written, and sends no
+unless `--globoff` has it send the word as written (the
+production guard reads a range all the same, so one of more than
+sixty-four steps at a host of Google's is refused as a change it
+can't read: a bracket meant as itself is written `%5B`), and sends no
 file with `-T` to an address with no name at its end, to which it
 may add the file's. No letter, digit or `-._~` of an address is
 written by its number (`prod%2Dproject`), which a server reads as
@@ -254,9 +257,8 @@ as a server does as well, so a production project is found right
 after an escape an address does need (`projects%2Fprod-project`).
 And whether a fetching program's call that names one is more than
 a read is told by this list's reading of its options as well as
-the production guard's, which reads `-4XDELETE` as no option,
-wget's first of two methods, and a value after an option it
-doesn't know as an option (`--output-dir -XGET`). Any method
+the production guard's, which reads a method by rules of its own
+(a word of httpie's with a space in its name is no body to it). Any method
 written that is no read is judged, a POST only where no other is;
 curl's upload is a PUT; and a body under curl's or wget's written
 GET is more than a read. httpie and xh send a POST where anything

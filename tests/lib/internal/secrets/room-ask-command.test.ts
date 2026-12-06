@@ -28,6 +28,20 @@ const unlisted = (program: string): string =>
 	`its command runs ${program}, which isn't among the programs a room may ask to run with a secret (curl, `;
 
 describe("the order a room's ask is refused in", () => {
+	// The round on the guard's fourth mend: a bracket a server reads
+	// from its number is no range to curl, and the guard, handed the
+	// words as a server reads them, held the read to be a change to
+	// every production project.
+	it("lets by a read with brackets written by their numbers", () => {
+		const read =
+			"https://logging.googleapis.com/v2/projects/dev-x/logs?filter=full_match(%22%5Ba-z%5D+-%5B0-9%5D+%22)";
+
+		expect(unseen(["curl", read])).toBeUndefined();
+		expect(
+			unseen(["curl", "-X", "DELETE", `${read}%5Bprod-project`])?.why,
+		).toBe(CHANGES);
+	});
+
 	// Each was refused until 5 December for a word that may run the
 	// others as a script, a cloud tool the guard read no call of, or a
 	// cloud program run as more than the command's one call.

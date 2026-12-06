@@ -27,14 +27,23 @@ describe("a command whose fetching the guard can't read", () => {
 	});
 
 	// The round on #2736, B: a method can be made from a variable, run
-	// as a setting, or told by an option's name cut short.
+	// as a setting, or told by an option's name cut short. Since 6
+	// December the guard holds a method made so to be a change, which
+	// is said first (cloud-http-options.test.ts), so an address is
+	// made here.
 	it.each([
 		[
 			["wget", "--config=/tmp/rc", "https://example.com/list"],
 			"its command has wget take its options from a file",
 		],
 		[
-			["curl", "--variable", "m=DELETE", "--expand-request", "{{m}}", "x"],
+			[
+				"curl",
+				"--variable",
+				"p=a",
+				"--expand-url",
+				"https://example.com/{{p}}",
+			],
 			"its command has curl make its options from variables",
 		],
 		[

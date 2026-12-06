@@ -426,18 +426,34 @@ gets past. It also misses:
   that says it is read spread all the same, so one with more
   brackets at a Google host than are read is asked about as a
   grave change, and a change may be asked about for a name it
-  only spells with brackets.
+  only spells with brackets. A bracket or a brace written by
+  its number (`%5B`, `%7B`) is sent as itself and read as
+  itself, with `-g` or without; a backslash does that only
+  without `-g`, which sends the backslash too.
 - **A curl call read as one:** of several methods said the
   one that may change most is the call's (any other over a
   POST, a POST over a GET or a HEAD), whichever curl sends,
   and an option curl is told to expand (`--expand-request`)
-  is read as the option itself. A body is the call's whole,
+  is read as the option itself. Its value is read as written,
+  and where that holds a `{{`, which curl fills in from a
+  variable or leaves empty, the call is held as one with an
+  address unread. A word after a long option this guard
+  doesn't know may be that option's value or an option of its
+  own: it is read for what makes the call more (a method, a
+  body, a file to send) and never as `-G`, `-I` or an option
+  that takes the next word, so a read written
+  `--retry-all-errors -G -d q=1` is recorded as a change;
+  the long options known to stand alone are the common ones
+  (`--silent`, `--fail`, `--location`, `--compressed` and
+  their like). A body is the call's whole,
   though, so one before `--next` and a
   `-G` after it is a read; the path `--request-target` sends
   is unseen above every project. A host curl maps to Google's
   before it looks it up, `googleapis。com` or one in
   full-width letters, is nobody's of Google's here.
-- **Asked about for no cause:** `gcloud apigee` with
+- **Asked about for no cause:** a curl read with `-g` and
+  brackets in its address that make a range (`[a-z]`), which
+  is written with `%5B` and `%5D`; `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a
   folder of the machine's own called `folders/5`, which is

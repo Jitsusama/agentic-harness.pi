@@ -574,15 +574,20 @@ function changeSaid(
  * `projects%2Fprod-project`) is joined by that number's last digit
  * to a longer word, which names no project to the guard, and an
  * address needs those two escaped, so they are not refused where
- * it is written (room-ask-sends.ts; the first round on #2820).
+ * it is written (room-ask-sends.ts; the first round on #2820). A
+ * brace or a bracket a server reads from its number is no list or
+ * range to curl, and is handed to the guard as itself.
  */
 function changesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
 	given: string,
 ): boolean {
-	return [argv, ...asAServerReads(argv, given)].some(
-		(read) => judgeProductionCloud(commandOf(read), judged) !== null,
+	const read = asAServerReads(argv, given).map((words) =>
+		words.map((word) => word.replace(/[{}[\]]/g, "\\$&")),
+	);
+	return [argv, ...read].some(
+		(each) => judgeProductionCloud(commandOf(each), judged) !== null,
 	);
 }
 

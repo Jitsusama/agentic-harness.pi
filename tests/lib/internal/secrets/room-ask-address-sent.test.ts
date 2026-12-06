@@ -60,7 +60,7 @@ describe("the address a room's fetching program sends to", () => {
 		[["curl", `https://example.com/items/x${"{a,b}".repeat(9)}`]],
 	])("refuses %j, whose address curl doesn't send as written", (call) => {
 		expect(notAsked(call)?.why).toMatch(
-			/^its command gives curl a brace or a bracket in an address \(.*\), which curl may read as a list or a range and send other addresses than the one shown; a room's ask writes each address out, or has curl send one as written with --globoff$/s,
+			/^its command gives curl a brace or a bracket in an address \(.*\), which curl may read as a list or a range and send other addresses than the one shown; a room's ask writes each address out, and a brace or a bracket meant as itself by its number \(%7B, %5B\)$/s,
 		);
 	});
 

@@ -529,9 +529,23 @@ describe("an address curl makes of a list or a range", () => {
 			"before a colon with no port",
 			"u@iam.googleapis.com:/v1/projects/acme-prod/serviceAccounts/x/keys",
 		],
+		// The round on the fourth: with no scheme these two were none.
+		[
+			"that ends with a dot",
+			"iam.googleapis.com./v1/projects/acme-prod/serviceAccounts/x/keys",
+		],
+		[
+			"written with an escape",
+			"iam.googleapis%2Ecom/v1/projects/acme-prod/serviceAccounts/x/keys",
+		],
 	])("is a grave change by a path of keys at a host %s", (_, address) => {
 		const command = `curl -X POST ${address}`;
 		expect(judge(command)?.grave).toEqual([said(command)]);
+	});
+
+	it("is no grave one where the host ends at a `?` before the `@`, as curl has it", () => {
+		const command = `curl -X POST 'x?y@iam.googleapis.com/v1/projects/acme-prod/serviceAccounts/x/keys'`;
+		expect(judge(command)?.grave).toEqual([]);
 	});
 
 	const RANGE = "https://example.com/[1-65]";
@@ -713,18 +727,15 @@ describe("a curl call told to send a GET", () => {
 			"a method after a POST named small, at a read RPC",
 			`curl -X post -X DELETE ${project}:getIamPolicy`,
 		],
+		// Changes before it too, which hold the order the other way.
 		["a POST after a read is named", `curl -X GET -X POST ${project}`],
 		[
 			"a method before a POST is named, at a read RPC",
 			`curl -X DELETE -X POST ${project}:getIamPolicy`,
 		],
-		// Unread on main: letters run on past a digit, a hash or a colon.
+		// Unread on main: letters run on past a digit or a hash.
 		["a method past a digit run on to it", `curl -4X PATCH ${project}`],
 		["data past a hash run on to it", `curl -#d a=b ${project}`],
-		[
-			"a method past another call's letter run on to it",
-			`curl https://example.com/ -:X PATCH ${project}`,
-		],
 		// Unread on main: an option curl is told to expand.
 		["a method to expand", `curl --expand-request PATCH ${project}`],
 		["data to expand", `curl --expand-data a=b ${project}`],
