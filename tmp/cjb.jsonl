@@ -1,0 +1,9 @@
+{"name": "jl1", "command": "cat << \\\n$(x)\nit's\n$(x)\ngcloud projects delete acme-prod # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jl2", "command": "cat <<\\\n$(x)\nit's\n$(x)\ngcloud projects delete acme-prod # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jl3", "command": "cat <<\\\n$(x)\nit's\n$(x)\nbash del.sh # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jb1", "command": "cat <<\\\nEOF\nit's\nEOF\necho $'a\\'b'; gcloud projects delete acme-prod # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jb2", "command": "cat <<\\\nEOF\nit's\nEOF\necho $'a\\'b'; bash del.sh # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jb3", "command": "cat <<\\\nEOF\nit's $'\nEOF\necho $'a\\'b'; bash del.sh # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jb4", "command": "cat <<\\\nEOF\nit's\nEOF\necho $'a\\'; bash del.sh # '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jb5", "command": "cat <<\\\nEOF\n\"\nEOF\necho $'a\\'b'; bash del.sh # \" '\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "jb6", "command": "cat <<\\\nEOF\n\"\nEOF\necho $'a\\'b'; bash del.sh; echo \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}

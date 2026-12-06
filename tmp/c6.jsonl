@@ -1,0 +1,6 @@
+{"name": "direct-B2", "command": "echo \"$(echo ${ echo case x; } ) it's\"\n: \"$(echo case x in y) ; gcloud projects delete acme-prod; esac)\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "direct-BR", "command": "echo \"${ (echo case x); } it's\"\n: \"$(echo case x in y) ; gcloud projects delete acme-prod; esac)\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "direct-B2-dq", "command": "echo \"$(echo ${ echo case x; } ) it's\"\n: \"$(echo case x in y) ; gcloud projects delete $'acme-prod'; esac)\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "direct-BR-dq", "command": "echo \"${ (echo case x); } it's\"\n: \"$(echo case x in y) ; gcloud projects delete $'acme-prod'; esac)\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "file-BR-dq", "command": "echo \"${ (echo case x); } it's\"\n: \"$(echo case x in y) ; bash $'del.sh'; esac)\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "direct-B2-sub", "command": "echo \"$(echo ${ echo case x; } ) it's\"\n: $(echo case x in y) ; gcloud projects delete acme-prod; esac)\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}

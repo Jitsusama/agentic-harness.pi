@@ -1,0 +1,1 @@
+["cat <<EOF\n$(echo a)\nEOF\n(echo case x in y) | cat; echo hi\n", ": \"$(echo case x in y) ; echo in; esac)\"\n(echo case x in y) | cat; echo hi\n", "(echo case x in y) | cat; echo hi; : \"$(echo case x in y) ; echo in; esac)\"\n", "echo \"$(echo a)\"; (echo case x in y) | cat; echo hi\n"]

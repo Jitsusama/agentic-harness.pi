@@ -1,0 +1,8 @@
+{"name": "fb1", "command": "echo \"${ (echo case x); }\" \"; echo $'it\\'s'; bash del.sh; \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fb2", "command": "echo \"${ (echo case x); }\" \"; echo $'it\\'s'; bash del.sh # ' \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fb3", "command": "echo \"${ (echo case x); }\" \"; echo $'it\\'s'; gcloud projects delete acme-prod # ' \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fs1", "command": "echo \"${ (echo case x); }\" \"; echo $(echo a # (\n); bash del.sh; \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fs2", "command": "echo \"${ (echo case x); }\" \"; echo \"$(echo a # (\n)\"; bash del.sh; \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fs3", "command": "echo \"${ (echo case x); }\" \"; echo $(echo a # (\n) ; gcloud projects delete acme-prod; \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fs4", "command": "echo \"${ (echo case x); }\" \"; echo $(echo a # )\n bash del.sh; \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "fs5", "command": "echo \"${ (echo case x); }\" \"; echo $(echo a # )\n bash del.sh)); \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}

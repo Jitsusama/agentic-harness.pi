@@ -1,0 +1,16 @@
+{"name": "tick-joined", "command": "`a`gcloud <<\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "var-joined", "command": "X=gcl\n${X}oud <<\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "sub-joined", "command": "$(echo gcloud) <<\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-joined", "command": "cat <<\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-joined-body", "command": "cat <<\\\ngcloud projects delete acme-prod\nbody\ngcloud\n", "fill": {}}
+{"name": "echo-args", "command": "echo a \\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "eof-joined", "command": "$(echo gcloud) <<EOF\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "sub-words", "command": "$(echo gcloud) projects <<\\\ngcloud delete acme-prod\n", "fill": {}}
+{"name": "two-joins", "command": "`a`gcloud <<\\\n\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "join-mid", "command": "`a`gcloud <<gc\\\nloud projects delete acme-prod\n", "fill": {}}
+{"name": "join-then-more", "command": "`a`gcloud <<\\\ngcloud projects delete acme-prod; echo hi\n", "fill": {}}
+{"name": "join-dash", "command": "`a`gcloud <<-\\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "join-blank", "command": "`a`gcloud << \\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "tick-plain", "command": "`a`gcloud projects delete acme-prod\n", "fill": {}}
+{"name": "joined-second", "command": "`a`gcloud <<\\\necho hi; gcloud projects delete acme-prod\n", "fill": {}}
+{"name": "joined-line2", "command": "`a`gcloud <<\\\necho\ngcloud projects delete acme-prod\necho\n", "fill": {}}

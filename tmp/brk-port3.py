@@ -1,0 +1,101 @@
+import subprocess, sys
+D='lib/core/internal/guardian/'
+S=D+'cloud-shell.ts'; G=D+'production-cloud-gate.ts'; C=D+'cloud-scripts.ts'; R='extensions/production-cloud-guardian/door.ts'; E=D+'cloud-shell-ends.ts'; Bd=D+'cloud-read-budget.ts'; St=D+'cloud-script-steps.ts'
+B=[
+ ('b1 a cut not counted',Bd,'paysAsBash(sum)) sum.cut += 1;','paysAsBash(sum)) sum.cut += 0;'),
+ ('b2 a spent sum stops all',Bd,'const found = withinBudget(() => reads(sum));','const found = reads(sum);'),
+ ('b3 a sum of its own for the sum',Bd,'if (budget === undefined || paysAsBash(budget)) return budget;','if (budget === undefined) return budget;'),
+ ('b4 a fresh sum each time',Bd,'budget.asBash ??= {','budget.asBash = {'),
+ ('s1 the sum set after the first reading spent',S,'\tsumAsBash(budget);\n\tconst first: Reading = { quotes: true, torn: false };','\tconst first: Reading = { quotes: true, torn: false };'),
+ ('m1 main readings sum set after the first spent',S,'\tsumAsBash(budget);\n\tconst main: Reading = { quotes: false, torn: false, asMain: true };','\tconst main: Reading = { quotes: false, torn: false, asMain: true };'),
+ ('m2 main readings without the one as bash',S,'return [first, ...asBashToo(script, budget, main)];','return [first];'),
+ ('m3 main readings not as main',S,'const main: Reading = { quotes: false, torn: false, asMain: true };','const main: Reading = { quotes: false, torn: false, asMain: false };'),
+ ('m4 main readings own unpaid',S,'const first = shellCommands(script, 0, budget, main);\n\treturn [first,','const first = shellCommands(script, 0, undefined, main);\n\treturn [first,'),
+ ('m5 main readings as bash paid from the budget',S,'return [first, ...asBashToo(script, budget, main)];','return [first, ...asBashToo(script, undefined, main)];'),
+ ('s2 no reading as bash made',S,'return found ? [found] : [];','return [];'),
+ ('s3 the reading as bash paid from the budget',S,'shellCommands(script, 0, sum, more),','shellCommands(script, 0, budget, more),'),
+ ('s4 made without need',S,'\tif (!reading.met) return [];\n',''),
+ ('s5 the reading as bash not told to read so',S,'const more: Reading = { quotes: true, torn: false, asBash: true };','const more: Reading = { quotes: true, torn: false, asBash: false };'),
+ ('s6 main as bash not told to read so',S,'more: Reading = { ...reading, asBash: true, met: false },','more: Reading = { ...reading, asBash: false, met: false },'),
+ ('s7 main as bash left out',S,'asBash: [...more, ...asBash] };','asBash };'),
+ ('s7b main as bash last',S,'asBash: [...more, ...asBash] };','asBash: [...asBash, ...more] };'),
+ ('s8 a parting as bash not heard',S,'const asMainToo = parted || partedAsBash || (always','const asMainToo = parted || (always'),
+ ('s8b main as bash never asked for always',S,' || (always && asBash.length > 0);',';'),
+ ('s8c main as bash made where none is read so',S,'(always && asBash.length > 0);','always;'),
+ ('s8d main as bash only where one parted',S,'const asMainToo = parted || partedAsBash || (always','const asMainToo = (always'),
+ ('s9 as bash never parts',S,'const partedAsBash = more.parted === true;','const partedAsBash = false;'),
+ ('s10 main read as ever where only as bash parted',S,'const asMain = parted ? shellCommands(script, 0, came, main) : undefined;','const asMain = shellCommands(script, 0, came, main);'),
+ ('s11 main not known to have met one',S,'\t\tmet: !parted,\n','\t\tmet: false,\n'),
+ ('s12 the readings without those as bash',S,'return [...found, ...asBash];','return found;'),
+ ('r1 a $$ not whole',S,'\t\t\telse if (c === "$" && next === "$" && this.reading.asBash)\n\t\t\t\tthis.add("$$", 2);\n',''),
+ ('r1b a $$ whole in each reading',S,'next === "$" && this.reading.asBash)','next === "$")'),
+ ('r2 a $" not met',S,"""(next === "'" || next === '"')""","""(next === "'")"""),
+ ('r3 a $" keeps its $',S,"""\t\telse if (quote === '"') this.at += 1;\n""",''),
+ ('r4 a $\' not told of',S,'\t\tthis.reading.met = true;\n',''),
+ ('r5 a $\' no quoted word',S,'\t\t\tthis.quoted = true;\n\t\t\tthis.add(text, end + 1 - this.at);','\t\t\tthis.add(text, end + 1 - this.at);'),
+ ('r6 read as ever in the reading as bash',S,'if (!this.reading.asBash) this.add("$", 1);','if (this.reading) this.add("$", 1);'),
+ ('r7 read as bash has it in each',S,'if (!this.reading.asBash) this.add("$", 1);','if (!this.reading) this.add("$", 1);'),
+ ('r11 a quoted $( ends as ever',S,'const end = closing(s, i + 1, this.reading.asBash);','const end = closing(s, i + 1, false);'),
+ ('r12 a $( ends as ever',S,'const end = closing(this.script, open, this.reading.asBash);','const end = closing(this.script, open, false);'),
+ ('r13 a ( ends as ever',S,'const end = closing(this.script, this.at, this.reading.asBash);','const end = closing(this.script, this.at, false);'),
+ ('r13b a $( in a ${ ends as ever',S,'const end = closing(text, i + 1, this.reading.asBash);','const end = closing(text, i + 1, false);'),
+ ('r14 a backslash kept in each reading',S,'if (!this.reading.asBash || ','if ('),
+ ('r15 a backslash never kept',S,'\t\treturn `\\\\${next}`;','\t\treturn next;'),
+ ('r16 a backslash kept before every character',S,"""this.reading.asBash || '$`"\\\\'.includes(next)) return next;""",'this.reading.asBash) return next;'),
+ ('c1 a $$ no stop to a quote in a bracket',E,'\t\telse if (c === "$" && s[i + 1] === "$") i += 1;\n',''),
+ ('c2 a $\' a quote to a bracket in each reading',E,'else if (asBash && c === "$" && s[i + 1] === "\'")','else if (c === "$" && s[i + 1] === "\'")'),
+ ('c3 a $\' in a bracket ended at its first apostrophe',E,'\t\t\ti = endOf(s, i + 1, "\'", true);\n','\t\t\ti = endOf(s, i + 1, "\'");\n'),
+ ('d1 a $\' not read for its text',E,'text: ansiDecoded(s.slice(open + 1, end))','text: s.slice(open + 1, end)'),
+ ('d2 a $\' ended at its first apostrophe',E,'const end = endOf(s, open, "\'", true);\n\treturn','const end = endOf(s, open, "\'");\n\treturn'),
+ ('g1 the gate reads as ever only',G,'\tif (!more) return calls;\n','\treturn calls;\n'),
+ ('g2 calls as bash paid from the budget',G,'asBash.map((reading) => callsIn(reading, sum)),','asBash.map((reading) => callsIn(reading, budget)),'),
+ ('g3 each reading said whole',G,'if (still > 0) left.set(key, still - 1);\n\t\t\telse {','if (still < 0) left.set(key, still - 1);\n\t\t\telse {'),
+ ('g4 a call said once over all',G,'left.set(key, still - 1)','left.set(key, still)'),
+ ('g5 a call as bash not marked',G,'calls.push({ ...call, asBash: true });','calls.push(call);'),
+ ('g6 grave read from the budget',G,'(sum) => changesGravely(call, sum)','() => changesGravely(call, budget)'),
+ ('g7 a spent sum not grave',G,'changesGravely(call, sum)) ?? true;','changesGravely(call, sum)) ?? false;'),
+ ('g8 every call read from the sum',G,'\tif (!call.asBash) return changesGravely(call, budget);\n',''),
+ ('g9 one count for every reading as bash',G,'const left = new Map(held);','const left = held;'),
+ ('g10 a call one reading as bash added not held for the next',G,'\t\t\t\thold(key);\n',''),
+ ('g11 main as ever left out of the calls',G,'const ever = asMain === undefined ? asEver : [...asEver, asMain];','const ever = asEver;'),
+ ('t1 the steps without those as bash',St,'\treturn [...asEver, ...asBash];\n','\treturn asEver;\n'),
+ ('t2 no steps as bash',St,'asBash: asBash.map(stepsIn) };','asBash: [] };'),
+ ('t3 main as bash only where one parted',St,'callReadings(command, budget, true);','callReadings(command, budget);'),
+ ('j1 judged once',C,'\tif (!asEver.more) return asEver.found;\n','\tif (asEver) return asEver.found;\n'),
+ ('j2 the second judgement alone',C,'return joined(asEver.found, asBash.found);','return asBash.found;'),
+ ('j3 the first judgement with the files as bash',C,'judgedThrough(command, judgement, read, reading, false);','judgedThrough(command, judgement, read, reading, true);'),
+ ('j4 the second judgement as the first',C,'const asBash = judgedThrough(command, judgement, read, reading, true);','const asBash = judgedThrough(command, judgement, read, reading, false);'),
+ ('j5 the steps as bash last',C,'if (asBash) return [...apart.asBash, ...apart.asEver];','if (asBash) return [...apart.asEver, ...apart.asBash];'),
+ ('j6 judged twice wherever a reading as bash runs a file',C,' && !taken.has(JSON.stringify(one)),',','),
+ ('j7 judged twice wherever a reading as bash has steps',C,'one.some((step) => "run" in step) && ',''),
+ ('j8 never more',C,'\t\tmore ||= apart.asBash.some(','\t\tmore &&= apart.asBash.some('),
+ ('j9 a cut not heard',C,'\t\tif (cutShort(budget) > cut) cutIn.add(text);\n',''),
+ ('j10 a cut file not judged by its words',C,'\t\t\tprograms.set(run.path, { run, text });\n\t\t\tleftUnread(scripts.unread, run.path);\n\t\t}\n\t// What a program','\t\t\tleftUnread(scripts.unread, run.path);\n\t\t}\n\t// What a program'),
+ ('j11 a cut file not listed unread',C,'\t\t\tprograms.set(run.path, { run, text });\n\t\t\tleftUnread(scripts.unread, run.path);\n\t\t}\n\t// What a program','\t\t\tprograms.set(run.path, { run, text });\n\t\t}\n\t// What a program'),
+ ('j12 nothing where the first found nothing',C,'if (first === null || second === null) return first ?? second;','if (first === null || second === null) return first;'),
+ ('j13 nothing where the second found nothing',C,'if (first === null || second === null) return first ?? second;','if (first === null || second === null) return second;'),
+ ('u1 projects of the first',C,'projects: both((one) => one.projects),','projects: first.projects,'),
+ ('u2 pointed of the first',C,'pointed: both((one) => one.pointed),','pointed: first.pointed,'),
+ ('u3 writes of the first',C,'writes: both((one) => one.writes),','writes: first.writes,'),
+ ('u4 grave of the first',C,'grave: both((one) => one.grave),','grave: first.grave,'),
+ ('u5 scripts of the first',C,'scripts: both((one) => one.scripts),','scripts: first.scripts,'),
+ ('u6 unread of the first',C,'unread: both((one) => one.unread),','unread: first.unread,'),
+ ('u7 graveIn of the first',C,'graveIn: both((one) => one.graveIn),','graveIn: first.graveIn,'),
+ ('u8 writes of the second',C,'writes: both((one) => one.writes),','writes: second.writes,'),
+ ('u9 unread of the second',C,'unread: both((one) => one.unread),','unread: second.unread,'),
+ ('o1 the door hears of no cut',R,'\t\tif (cutShort(judgement.budget) > 0) throw new ReadBudgetSpent("cut short");\n',''),
+]
+T=['tests/core/internal/guardian/cloud-dollar-quote.test.ts','tests/core/internal/guardian/cloud-shell.test.ts','tests/core/internal/guardian/cloud-scripts.test.ts','tests/extensions/production-cloud-guardian/door-bounds.test.ts']
+for name,f,a,b in B:
+    if len(sys.argv)>1 and name.split()[0] not in sys.argv[1:]: continue
+    src=open(f).read()
+    if src.count(a)!=1: print('SKIP',name,src.count(a)); continue
+    open(f,'w').write(src.replace(a,b))
+    try:
+        r=subprocess.run(['node','node_modules/vitest/vitest.mjs','run','--maxWorkers=1',*T],capture_output=True,text=True,timeout=240)
+        fails=[l.strip()[:70] for l in r.stdout.splitlines() if ' × ' in l]
+        errs=[l.strip()[:80] for l in (r.stdout+r.stderr).splitlines() if 'AssertionError' in l]
+        print('FAILS' if r.returncode else 'SURVIVES',name,len(fails),len(errs),fails[:2],flush=True)
+    except subprocess.TimeoutExpired:
+        print('FAILS (ran past 240 s)',name,flush=True)
+    open(f,'w').write(src)

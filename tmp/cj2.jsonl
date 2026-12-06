@@ -1,0 +1,6 @@
+{"name": "echo-args", "command": "echo a \\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-args", "command": "cat a \\\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-lt", "command": "cat <<\ngcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-lt-args", "command": "cat << gcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-x-args", "command": "cat x gcloud projects delete acme-prod\n", "fill": {}}
+{"name": "cat-lt-bs", "command": "cat <<\\ gcloud projects delete acme-prod\n", "fill": {}}

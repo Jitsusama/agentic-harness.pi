@@ -1,0 +1,1 @@
+["echo \"${ ( # in y); \n # \"\n", "echo \"${ ( # in y); \n gcloud a; # \"\n", "echo \"${ ( # in y)\n gcloud a; ); gcloud b; }\"; gcloud c\n", "echo \"${ ( # ${ echo case x; })\n gcloud a; ) }\"; gcloud c\n", "echo ${ ( # ${ echo case x; })\n", "echo ${ ( # ${ echo case x; }) ; gcloud a\n gcloud b; ); gcloud c; }\n"]

@@ -1,0 +1,5 @@
+{"name": "c7", "command": "bash <<`a`\necho $'it\\'s'\n$(bash f2.sh)\n`a`\nbash a0.sh; bash a1.sh; bash a2.sh; bash a3.sh; bash a4.sh; bash a5.sh; bash a6.sh; bash a7.sh; bash a8.sh; bash a9.sh; bash a10.sh; bash a11.sh; bash a12.sh; bash a13.sh; bash a14.sh\n", "fill": {"f2.sh": "$(bash del.sh)", "del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "c7s", "command": "bash <<`a`\necho $'it\\'s'\n$(bash f2.sh)\n`a`\n", "fill": {"f2.sh": "$(bash del.sh)", "del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "c7x", "command": "bash <<`a`\necho $'it\\'s'\n$(bash x.sh)\n`a`\n", "fill": {"x.sh": "echo hi\n"}}
+{"name": "hd", "command": "cat <<EOF\n$(bash x.sh)\nEOF\n", "fill": {"x.sh": "echo hi\n"}}
+{"name": "hd2", "command": "bash <<EOF\necho $'a'\nbash x.sh\nEOF\n", "fill": {"x.sh": "echo hi\n"}}

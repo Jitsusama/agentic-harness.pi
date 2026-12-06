@@ -1,0 +1,10 @@
+{"name": "m1", "command": "echo ${ ( # in y); \n gcloud projects delete acme-prod; # \n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m2", "command": "${ ( # in y); \n gcloud projects delete acme-prod\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m3", "command": "echo \"${ ( # in y); \n bash del.sh; # \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m4", "command": "echo ${ ( # ${ echo case x; })\ngcloud projects delete acme-prod)\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m5", "command": "echo \"${ ( # ${ echo case x; }) ; gcloud projects delete acme-prod\n) }\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m6", "command": "echo \"${ ( # a) ; gcloud projects delete acme-prod\n) }\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m7", "command": "echo \"${ ( # a); gcloud projects delete acme-prod; }\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m8", "command": "echo \"${ ( # a); bash del.sh; }\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m9", "command": "echo \"${ ( # a)\n); bash del.sh; }\"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
+{"name": "m10", "command": "echo \"${ ( # in y); \n # \" ; bash del.sh; \"\n", "fill": {"del.sh": "gcloud projects delete acme-prod\n"}}
