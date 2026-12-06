@@ -8,7 +8,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ResolvedGuard } from "../../lib/guardian/policy.ts";
-import type { GuardReport } from "../../lib/guardian/report.ts";
+import { type GuardReport, isGuardReport } from "../../lib/guardian/report.ts";
 import type { GuardianOutcome } from "../../lib/internal/guardian/registry.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { footerMark, type MarkTheme } from "../../lib/ui/footer-mark.ts";
@@ -28,6 +28,15 @@ const KIND_VERB: Record<GuardReport["kind"], string> = {
 	unanswered: "refused, nobody answering",
 	refused: "refused",
 };
+
+/**
+ * The report an entry's data holds, when the transcript draws it. A
+ * refusal is already in the tool's result the person sees, so its
+ * report is kept only to count what each guard stopped.
+ */
+export function drawnReport(data: unknown): GuardReport | undefined {
+	return isGuardReport(data) && data.kind !== "refused" ? data : undefined;
+}
 
 /**
  * A report as transcript lines: a header naming the guard and what it

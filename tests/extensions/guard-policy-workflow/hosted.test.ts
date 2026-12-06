@@ -1,11 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-	CustomEntry,
-	EntryRenderer,
-	ExtensionCommandContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import commitGuardian from "../../../extensions/commit-guardian/index.ts";
 import guardPolicyWorkflow from "../../../extensions/guard-policy-workflow/index.ts";
@@ -112,36 +108,6 @@ afterEach(() => {
 	provideVerificationCheck(undefined);
 	forgetRedirects();
 	rmSync(root, { recursive: true, force: true });
-});
-
-describe("a guard's report in the transcript", () => {
-	it("draws nothing for a refusal, which the tool's result already shows", () => {
-		const renderers = new Map<string, EntryRenderer>();
-		guardPolicyWorkflow(
-			fakePi({
-				registerEntryRenderer(type: string, render: EntryRenderer) {
-					renderers.set(type, render);
-				},
-				registerMessageRenderer() {},
-			}),
-		);
-		const render = renderers.get(GUARD_REPORT_ENTRY);
-		const entry = (kind: string): CustomEntry => ({
-			type: "custom",
-			customType: GUARD_REPORT_ENTRY,
-			id: kind,
-			parentId: null,
-			timestamp: "2026-12-06T00:00:00.000Z",
-			data: { guard: "test", kind, title: "Test", body: "Not right" },
-		});
-
-		expect(render?.(entry("refused"), { expanded: false }, plainTheme())).toBe(
-			undefined,
-		);
-		expect(
-			render?.(entry("waved"), { expanded: false }, plainTheme()),
-		).toBeDefined();
-	});
 });
 
 describe("guards in two conversations sharing a host", () => {

@@ -22,7 +22,6 @@ import {
 } from "../../lib/guardian/policy.ts";
 import {
 	GUARD_REPORT_ENTRY,
-	isGuardReport,
 	setGuardReportSink,
 } from "../../lib/guardian/report.ts";
 import { list } from "../../lib/internal/guardian/registry.ts";
@@ -31,17 +30,15 @@ import { expandable } from "../../lib/ui/expandable.ts";
 import { view } from "../../lib/ui/panel.ts";
 import { guardsCompletions, parseGuardsCommand } from "./command.ts";
 import { loadModes, saveModes } from "./lifecycle.ts";
-import { guardReportLines, guardTableLines } from "./render.ts";
+import { drawnReport, guardReportLines, guardTableLines } from "./render.ts";
 
 export default function guardPolicyWorkflow(pi: ExtensionAPI) {
 	// A report is shown where it was written and never read back.
 	leaveInParentLog(GUARD_REPORT_ENTRY);
 
 	pi.registerEntryRenderer(GUARD_REPORT_ENTRY, (entry, options, theme) => {
-		const report = entry.data;
-		// A refusal is already in the tool's result the person sees; its
-		// report is kept only to count what each guard stopped.
-		if (!isGuardReport(report) || report.kind === "refused") return undefined;
+		const report = drawnReport(entry.data);
+		if (!report) return undefined;
 		return expandable(entry, options.expanded, (width, expanded) =>
 			guardReportLines(report, theme, width, expanded),
 		);
