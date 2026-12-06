@@ -11,7 +11,8 @@
  * addresses its park marker names, and wakes it the same way as soon as
  * a steer lands that waits on it running (watchWakingSteers in lib/mesh/parked.ts): a talk, a
  * close, a carry, a move, a fill or a resume. The mesh's once-a-minute pass stays
- * as the backstop.
+ * as the backstop. A steer the watch passes over, its person holding the
+ * conversation, is journalled and said in its talk.
  *
  * Where the host keeps a carried bash call alive (`carries`), a park
  * carries the conversation's calls as a restart does, and the calls it
@@ -67,7 +68,13 @@ import {
 	writeRefusedWakeOff,
 } from "../../lib/internal/session/refused-wake.ts";
 import type { CarriedShell } from "../../lib/internal/shell/carried.ts";
-import { type SteerWatch, watchWakingSteers } from "../../lib/mesh/parked.ts";
+import {
+	passedOverLine,
+	type SteerWatch,
+	sayPassedOver,
+	watchWakingSteers,
+} from "../../lib/mesh/parked.ts";
+import { inboxOf } from "../../lib/mesh/steer.ts";
 import type { HeldBy } from "../../lib/mesh/steer-held.ts";
 import type { ParkPresence } from "./park-presence.ts";
 import {
@@ -533,6 +540,11 @@ export function parking(options: {
 				waking: steered,
 				report,
 				held: () => steers.pausedBy(sessionId),
+				// Journalled first, so a talk that can't be written is said after it.
+				passed: (steer, address) => {
+					options.said?.(`${sessionId}: ${passedOverLine(steer)}`);
+					sayPassedOver(inboxOf(steers.root, address), steer);
+				},
 			});
 		// The calls its park carried wake it through its file as each ends.
 		if (sleepers.get(sessionId) === sleeper)
