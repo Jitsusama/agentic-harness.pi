@@ -40,7 +40,8 @@ barrel, never from a file behind it.
 - **[`google/`](google/)**: Google Workspace clients, renderers and
   types, with `google/auth` for the interactive sign-in.
 - **[`guardian/`](guardian/)**: the guardian contract,
-  registration, the guard policy and reports.
+  registration, the guard policy, reports and the machine's tally
+  of them.
 - **[`jobs/`](jobs/)**: the seam between work that runs on after
   its tool returns and the host that says its result, and
   `jobs/hand-off.ts`, which moves a tool call still running after

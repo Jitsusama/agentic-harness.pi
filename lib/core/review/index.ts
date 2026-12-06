@@ -242,7 +242,11 @@ export type {
 	ReviewConfig,
 } from "./config.ts";
 export { parseReviewSection } from "./config.ts";
-export { proposalComplaint } from "./conventions.ts";
+export {
+	type ProposalComplaint,
+	type ProposalForm,
+	proposalComplaint,
+} from "./conventions.ts";
 export type {
 	AnchoredComment,
 	Message,
