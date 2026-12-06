@@ -567,7 +567,7 @@ gets past. It also misses:
   `(cat <<EOF)`, has the lines below read as commands and not
   as its body, as it was. A name a backslash at a line's end
   breaks over two lines, or puts on the line below, is read
-  as bash joins it.
+  as bash joins it, and a backtick pair in one is taken whole.
   Where a name holds a `$(`, `${` or `$[`, a backtick, or a
   dollar before a quote, bash reads more into it than is read
   here and ends the body at a line not known here. So what

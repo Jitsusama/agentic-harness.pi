@@ -185,7 +185,7 @@ export const RUNNERS = new Set([
  * so the name may stand on a line below, or on two.
  */
 const HEREDOC =
-	/<<(-?)(?:[ \t]|\\\n)*((?:(?:\\\n)*(?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()]))+)/y;
+	/<<(-?)(?:[ \t]|\\\n)*((?:(?:\\\n)*(?:'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|\\[^\n]|[^\s'"\\<>;&|()]))+)/y;
 
 /** How a heredoc is named, and how much of the text names it. */
 export interface HeredocNaming {

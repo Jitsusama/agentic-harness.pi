@@ -147,3 +147,17 @@ describe("a heredoc named past a line a backslash ends", () => {
 		expect(commands(script)).not.toContain(DELETE);
 	});
 });
+
+// Bash takes a backtick pair in a name whole, whatever would end a
+// word elsewhere stands inside it. Each row was run under bash
+// 5.3.20 with a stand-in for gcloud, which ran the delete once.
+describe("a heredoc named by a backtick pair", () => {
+	it.each([
+		["a pipe and a blank", "<<`| #`\nbody\n`| #`", DELETE],
+		["an and-sign", "<<`&${`\n# `\n`&${`", `${DELETE} # '`],
+		["a pipe, past a dash", '<<-`|$"$`\n`\n`|$"$`', DELETE],
+		["a pipe, a brace above", '<<-`|$"$`\n}\n`\n`|$"$`', DELETE],
+	])("ends its body where bash does, around %s", (_what, heredoc, below) => {
+		expect(commands(`cat ${heredoc}\n${below}\n`)).toContain(DELETE);
+	});
+});
