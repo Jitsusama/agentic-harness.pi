@@ -58,20 +58,20 @@ source "$here/gate-objects.sh"
 GATE_THERE_LASTS=90m
 # What `mycelium run` ends with when the command couldn't run at all.
 COULD_NOT_RUN=255
-# What it ends with when the room it reached turned the gate away, its
-# cores taken (the room's door, through gate-there-run.sh; sysexits'
-# EX_TEMPFAIL, which mycelium itself ends a run with that names its
-# cores and finds none free). Nothing judged the commit, and a later
-# asking may find a room free, so it is asked again: GATE_THERE_ASKS
-# times in all, GATE_THERE_ASKS_AFTER seconds apart, about ten minutes
-# of the ninety the entry names. Until 6 December a 75 read as a gate
-# that refused the commit. The run names no cores to the node yet: on
-# that day one room of 49 said its runs in hand, and a node sends a
-# cores run only to a room that does (KP0L6A).
+# What it ends with when the room it reached took no gate: its cores
+# taken, as the room's door said, or a door that could not answer
+# (gate-there-run.sh ends 75 for those alone; sysexits' EX_TEMPFAIL,
+# which mycelium itself ends a run with that names its cores and finds
+# none free). Nothing judged the commit, and a later asking may find a
+# room free, so it is asked again: GATE_THERE_ASKS times in all,
+# GATE_THERE_ASKS_AFTER seconds apart, about ten minutes of the ninety
+# the entry names. Until 6 December a 75 read as a gate that refused
+# the commit. The run names no cores to the node yet: on that day one
+# room of 49 said its runs in hand, and a node sends a cores run only
+# to a room that does (KP0L6A).
 TURNED_AWAY=75
 GATE_THERE_ASKS=10
-pause=${GATE_THERE_ASKS_AFTER:-60}
-[[ $pause =~ ^[0-9]+$ ]] || pause=60
+GATE_THERE_ASKS_AFTER=60
 # Where a session on such a machine merges instead, said with each refusal.
 road="Merge it from a session on a cloud room, where the gate runs its checks itself"
 # Where the harness is, as a room reads it: over HTTPS, signed in to no
@@ -135,12 +135,12 @@ while true; do
   set -e
   [[ $status == "$TURNED_AWAY" ]] || break
   if ((asking >= GATE_THERE_ASKS)); then
-    echo "gate-there: no room had the cores for a gate in $asking askings (mycelium run ended $status each time), so nothing judged $sha." >&2
+    echo "gate-there: no room took the gate in $asking askings (mycelium run ended $status each time; what each room said is above), so nothing judged $sha." >&2
     echo "Ask again once a room has cores free. $road." >&2
     exit 1
   fi
-  echo "gate-there: the room asked has no cores free for a gate now (mycelium run ended $status), so nothing has judged $sha yet. Asking again in $pause s: asking $asking of $GATE_THERE_ASKS was turned away." >&2
-  sleep "$pause"
+  echo "gate-there: the room asked took no gate now (mycelium run ended $status; what it said is above), so nothing has judged $sha yet. Asking again in $GATE_THERE_ASKS_AFTER s: asking $asking of $GATE_THERE_ASKS took none." >&2
+  sleep "$GATE_THERE_ASKS_AFTER"
   asking=$((asking + 1))
 done
 if [[ $status == 0 ]]; then
