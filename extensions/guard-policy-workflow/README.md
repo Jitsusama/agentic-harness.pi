@@ -78,8 +78,10 @@ lands in, which is all its refusal ever asked for.
 came from and what it last did. Under a guard that reported in the
 last week it says how often it refused, fixed, was overridden or
 let a call through, over the last 24 hours and the last seven days,
-each on a line of its own, and at the end the same for every guard
-together. Where the tally began inside that week it says the first
+each on a line of its own. The panel opens, before the first guard,
+on the same for every guard together and on the five guards that
+reported most in the week, those this session declares none of
+among them. Where the tally began inside that week it says the first
 day counted, and where this session can't write the tally, as a pi
 started inside the fence can't, it says that its guards are not
 counted. Those
