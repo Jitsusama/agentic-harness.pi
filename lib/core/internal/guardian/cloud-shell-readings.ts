@@ -144,18 +144,24 @@ function readingsOf(
 	};
 	// A reading that only what a guess met asks for: the whole so
 	// read, from a sum of its own as large as the budget came, the
-	// text's own being as it was.
-	const beside = (how: Reading) => {
+	// text's own being as it was. As bash it is not: a backslash in
+	// double quotes stays, so with `own` the text's is read so too,
+	// from a sum of its own as well.
+	const beside = (how: Reading, own = false) => {
 		const reading: Reading = { ...how };
 		const whole = (sum?: ReadBudget) => shellCommands(script, 0, sum, reading);
 		const { found } = aside(came, whole);
+		if (!found) return [];
+		const alone = (sum?: ReadBudget) =>
+			shellCommands(script, 0, sum, { ...how }, nonePast(true));
+		const text = own ? aside(came, alone).found : undefined;
 		const { again, soon } = reading;
-		return found ? [{ all: found, own: [], again, guess: { soon } }] : [];
+		return [{ all: found, own: text ?? [], again, guess: { soon } }];
 	};
 	const first = read({ ...UNREAD });
 	const more: Reading = { ...UNREAD, asBash: true };
 	const asBash = asBashToo(budget, first.met, (sum) => read(more, sum));
-	const guessAsBash = first.guess?.met ? beside(more) : [];
+	const guessAsBash = first.guess?.met ? beside(more, true) : [];
 	// As bash has a quote, one may end sooner that didn't before.
 	const soon = first.soon || asBash.some((one) => one.soon);
 	const ended = soon

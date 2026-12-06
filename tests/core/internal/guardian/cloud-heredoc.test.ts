@@ -714,17 +714,18 @@ describe("a `$'...'` in a text read beside its own reading", () => {
 	// a bracket bash may end sooner that only a writer's command holds
 	// had the text's own read again from the text's sums, so a guess
 	// spent what the files below it are read from. The whole alone is
-	// read again now, from a sum of its own.
+	// read again now, from a sum of its own, and with it the text's
+	// own as bash has it where a `$'...'` was met, from another.
 	it.each([
-		["a quote that holds a brace", "$(echo ${X:-'}'})"],
-		["a dollar-quoted string", "$(echo $'a')"],
-		["a bracket bash may end sooner", "$(echo a # (\n)' $(echo b)"],
-	])("costs the text's own sums no more for %s in it", (_what, body) => {
+		["a quote that holds a brace", "$(echo ${X:-'}'})", 0],
+		["a dollar-quoted string", "$(echo $'a')", 1],
+		["a bracket bash may end sooner", "$(echo a # (\n)' $(echo b)", 0],
+	])("costs the text's own sums no more for %s in it", (_what, body, own) => {
 		const script = `cat <<EOF\n${body}\nEOF\n`;
 		const budget = { left: 1_000 };
 		const found = shellReadings(script, budget);
 
-		expect(found.map((one) => one.own.length)).toEqual([1, 0]);
+		expect(found.map((one) => one.own.length)).toEqual([1, own]);
 		expect(budget).toEqual({
 			left: 999 - script.length,
 			asBash: { left: 1_000, cut: 0 },

@@ -494,4 +494,16 @@ describe("files the text's own readings run", () => {
 		const text = `${many(count, (at) => `bash none${at}.sh`)}\nbash run.sh del.sh\n`;
 		expect(judged(text, { "run.sh": HANDS })?.grave).toEqual(grave);
 	});
+
+	// Bash keeps a backslash before a dot in double quotes, so the
+	// file run is `del\.sh`, which only a reading as bash names. A
+	// `$'...'` only a guess holds has the text's own read so too, and
+	// sixteen files the guess runs take no place from it.
+	it("are read as bash names them, a guess alone holding a dollar-quoted string", () => {
+		const runs = many(16, (at) => `bash a${at}.sh`);
+		const text = `cat <<EOF\n$(echo $'a'; ${runs})\nEOF\nbash "del\\.sh"\n`;
+		const over = { "del.sh": "echo hi\n", "del\\.sh": `${DELETE}\n` };
+
+		expect(judged(text, over)?.grave).toEqual([DELETE]);
+	});
 });
