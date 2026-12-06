@@ -53,6 +53,7 @@
 
 import { sessionAddress } from "./address.ts";
 import { type Message, shortId } from "./message.ts";
+import { owesAnswer } from "./owed.ts";
 import { MOST_THREAD_DEPTH } from "./thread.ts";
 
 /** How far back a question is still listed as open. */
@@ -271,13 +272,7 @@ export function unanswered(
 		);
 	const open: Open[] = [];
 	for (const message of recent) {
-		if (
-			message.intent !== "question" ||
-			message.fromRealm !== undefined ||
-			withdrawn.has(message.id)
-		) {
-			continue;
-		}
+		if (!owesAnswer(message) || withdrawn.has(message.id)) continue;
 		const by = answeredBy.get(message.id) ?? new Set<string>();
 		const waitingOn = message.to
 			.filter((group) => group.startsWith("@"))
