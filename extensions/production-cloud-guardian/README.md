@@ -16,7 +16,16 @@ back ask first, and records the rest without stopping the work.
   hand, a sync that deletes, SQL that drops, deletes or replaces, a
   kubectl delete, prune or RBAC change, a helm uninstall, an HTTP
   `DELETE` or `:setIamPolicy`, and a terraform, tofu or pulumi
-  apply, which may do either. A cloud call is found inside another
+  apply, which may do either. A GET is the method Google takes
+  it for where it carries the header `X-HTTP-Method-Override`
+  or `$httpMethod` in its address; a call sent as a change
+  stays one whatever it is overridden to. An address of curl's
+  is read as curl makes it, beside the word as written:
+  `acme-{prod}`, `{a,b}` and `[1-3]` stand for each address
+  they are spread into, and an item of a list is an address,
+  never an option. A
+  form or a file to send stays a POST or a PUT under curl's
+  `-G`, which moves only `-d` data into the address. A cloud call is found inside another
   program's words, as `kubectl exec ... -- gcloud`, in `$( )`,
   subshells and loops, in a script handed to a shell, and in
   `gcloud compute ssh --command`.
@@ -34,6 +43,52 @@ back ask first, and records the rest without stopping the work.
   command, quoted text and heredocs included, or one that gcloud's
   active configuration or kubectl's current context points a bare
   call at.
+- **Above every project:** a change to an organization, a folder
+  or a billing account, or to the groups, people, tags, access
+  policies and rules kept there, names no project and reaches
+  each production project, so it asks. These are gcloud's
+  `organizations`, `resource-manager folders`,
+  `access-context-manager`, `billing accounts` and `budgets`,
+  `identity`, `iam workforce-pools`, `compute
+  firewall-policies` and `org-security-policies`; its `scc`
+  unless `--project` or a `--parent` names the project that
+  keeps the thing, and its `resource-manager tags` unless a
+  `--parent` does (`--project` there says only whose quota is
+  counted); any gcloud change with `--organization`,
+  `--folder` or `--billing-account`, or a word that begins
+  `organizations/N`, `folders/N` or `billingAccounts/X`; and a
+  curl, wget, httpie or xh change to an address of Google's that
+  names one, or to its hosts for an organization's people and
+  groups. An address is read at its own host and at each one a
+  `Host` header says, a word of its own or held by its option
+  (`-HHost:…`, `--header=Host: …`, `--expand-header=Host: …`,
+  or any long option that opens `--h`, as a curl before 8.23
+  took a name cut short), a host's `%XX` read as
+  curl reads it, and its path as a server walks it, as curl
+  does before it is sent, and as a server walks what curl
+  sends, `..` taking back a project's name. A project made in a folder, a
+  project's bill linked and an organization's role granted on a
+  project are that project's own. Reads there whose words the
+  guard takes for no read elsewhere ask nothing: `scc findings
+  group`, `scc assets group`, `identity groups search` and
+  `preview`, `identity groups memberships
+  check-transitive-membership`, `iam workforce-pools providers
+  keys operations describe`, `policy-intelligence
+  query-activity`, `policy-troubleshoot iam`, `asset query`,
+  `essential-contacts compute`, `pam entitlements search` and
+  `grants search`, a custom module's `simulate`, `validate`
+  and `describe-effective` under `scc`, and a POST that ends
+  `:getEffectiveOrgPolicy`, `:getOrgPolicy`,
+  `:listOrgPolicies`, `:listAvailableOrgPolicyConstraints`,
+  `findings:group` or `assets:group`. An `asset query` told to
+  write its answer to a table (`--bigquery-table`,
+  `--write-disposition`) is no read, nor is `asset
+  analyze-iam-policy-longrunning`, which writes its answer
+  wherever it is told. A gcloud call there that
+  starts its command and asks for its own help, `--help` or
+  `-h` before any `--`, asks nothing; one found among another
+  program's words (`sudo`, `find -exec`, `ssh`) is asked about
+  whatever `-h` stands near it.
 - **Reads the script a command runs:** `bash deploy.sh`,
   `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
   path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the
@@ -438,6 +493,113 @@ the shell runs a command or in a script file the command runs, so
 a program it doesn't know, or an agent set on getting round it,
 gets past. It also misses:
 
+- **Above every project, unseen:** `gcloud org-policies` given
+  a file, whose text says what it is for; a header read from a
+  file, `-H @file`, which may hold the override; an override
+  whose name is split over two words curl joins under `-G`,
+  as `--json '%24httpMe' --json 'thod=DELETE'`; an address
+  held in a variable; what a body names, a batch's parts among
+  it; Google's hosts for a workspace's licences and devices; a
+  tag bound to a project's thing, which is read as that
+  project's; a deny policy named by `--attachment-point`, whose
+  value is an address with no `//` before it. A change above every
+  project is asked about as a change to each production project,
+  and isn't counted apart from one.
+- **A list or range of curl's** is read whole to sixty-four
+  items or steps, a range as curl 8.23 takes it (a step after
+  `:`, a letter range by its codes, one that runs down
+  refused, a number or a step counted by its value whatever
+  noughts open it), and a step with a blank or a `+` before
+  it as well, which an older curl took; one of more is read at
+  its first sixty-three and its last. Where several in one
+  address multiply past sixty-four addresses, the first
+  sixty-four are read in curl's order, then each list's items
+  beside the others' first, and the last address of all, while
+  a million characters last, an address counted with the parts
+  it is made of. A call with addresses left unread
+  that may be Google's (the word's host is one of Google's,
+  `googleapis.com` or a registry at `gcr.io` or `pkg.dev`, or
+  a list or range stands before the host's end, or a `Host`
+  header names one) is held to be a grave change to every
+  production project, a plain GET too: what it names or
+  overrides there can't be said. The same fetch asked for in
+  ranges of sixty-four steps or fewer is read whole. At any
+  other host the reading is best effort:
+  a project's name made across two lists past what is read is
+  unseen, and a change there is held to be grave where a
+  production project is named. A backslash leaves a brace or a
+  bracket as itself; a word curl refuses (a list left open, a
+  list in a list) is read as written. `--globoff` or `-g`
+  isn't looked for, since what may take it back (`--next`, a
+  file of options, a word the shell makes) isn't read: a call
+  that says it is read spread all the same, so one with more
+  brackets at a Google host than are read is asked about as a
+  grave change, and a change may be asked about for a name it
+  only spells with brackets. A bracket or a brace written by
+  its number (`%5B`, `%7B`) is sent as itself and read as
+  itself, with `-g` or without; a backslash does that only
+  without `-g`, which sends the backslash too.
+- **A curl call read as one:** of several methods said the
+  one that may change most is the call's (any other over a
+  POST, a POST over a GET or a HEAD), whichever curl sends,
+  and an option curl is told to expand (`--expand-request`)
+  is read as the option itself. Its value is read as written,
+  and where that holds a `{{`, which curl fills in from a
+  variable or leaves empty, the call is no read. A body so
+  filled is a grave change where the call's addresses say,
+  and to every production project where a word of the call
+  ends its host as Google's do, an address or not, since the
+  body may name any. Any other option so
+  filled may name a host, a header or a method among them
+  (curl 8.23 sent the header a variable's line break added),
+  so the call is held to reach every production project
+  wherever it is sent, as is an address filled in at a host
+  of Google's, or before its path, or one whose host opens
+  a list or a range, which curl spreads once it is filled
+  and which what fills it may shut. A word after a long option this guard
+  doesn't know may be that option's value or an option of its
+  own: it is read for what makes the call more (a method, a
+  body, a file to send) and never as `-G`, `-I` or an option
+  that takes the next word, so a read written
+  `--tcp-nodelay -G -d q=1` is recorded as a change;
+  the long options known to stand alone are the common ones
+  (`--silent`, `--fail`, `--location`, `--compressed` and
+  their like). An option that opens `--form` is a form, but
+  for `--form-escape`, as a curl before 8.23 took a name cut
+  short. Each word past a `--` is an address, whatever it
+  opens with, and an option curl is told to expand takes the
+  next word where the option itself does, so `-- -X POST`
+  and `--expand-output -d` name no method and no body, as
+  curl 8.23 sent them. A body is the call's whole,
+  though, so one before `--next` and a
+  `-G` after it is a read; the path `--request-target` sends
+  is unseen above every project. A host curl maps to Google's
+  before it looks it up, `googleapis。com` or one in
+  full-width letters, is nobody's of Google's here.
+- **Asked about for no cause:** a curl read with `-g` and
+  brackets in its address that make more than sixty-four
+  addresses as ranges (`[a-z][0-9]`), which is written with
+  `%5B` and `%5D`; a curl call that fills in any option but
+  a body or an address, a token in a header
+  (`--expand-header 'Authorization: Bearer {{T}}'`) or a
+  file's name (`--expand-output`), wherever it is sent, and
+  one that fills in a body or an address at a host of
+  Google's, whichever project it is for: each is written
+  with the value in full, or, where the value is a secret
+  that so written would show in the command, said yes to at
+  a panel by a person who knows where the value comes from
+  and that it is one line; with no panel, and at a room's
+  door, it is refused and the person runs it. A curl address
+  filled in, or spread past what is read, is asked about too
+  where its text before its path holds a brace behind a
+  backslash (`\{`) or brackets round a `-` that open no
+  range, the zone of a host by its numbers
+  (`[fe80::1%25br-lan]`), since that text is looked at as
+  written; `gcloud apigee` with
+  `--organization`, which names Apigee's own organization and
+  a project's; `gcloud storage` or `builds submit` given a
+  folder of the machine's own called `folders/5`, which is
+  written `./folders/5`.
 - **Scripts it can't find:** a path with a variable or a
   substitution in it, but for a leading `$HOME` or `$PWD`; a
   folder changed to other than by a plain `cd DIR`, or the ninth
