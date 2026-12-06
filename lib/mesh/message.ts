@@ -13,6 +13,7 @@
 import { hosted } from "../core/session/host.ts";
 import { inOwnPidNamespace } from "../internal/process/pid-namespace.ts";
 import { ALL, hears, homeOf } from "./group.ts";
+import { type Omni, omniFrom } from "./omni.ts";
 
 /**
  * What a message asks of the peers it reaches.
@@ -81,6 +82,12 @@ export interface Message {
 	 * can answer it.
 	 */
 	readonly fromRealm?: string;
+	/**
+	 * What the harness says beside the mesh's own fields, which a node
+	 * carries and reads nothing in (see omni.ts): an ask's record, and
+	 * each later state of it. Older readers ignore it and read the text.
+	 */
+	readonly omni?: Omni;
 }
 
 /** What a sender says; the mesh adds the rest. */
@@ -97,6 +104,7 @@ export type Draft = Pick<
 	| "supersedes"
 	| "endsHold"
 	| "proposes"
+	| "omni"
 >;
 
 /**
@@ -167,6 +175,7 @@ export function messageFrom(value: unknown): Message | undefined {
 		typeof one.text === "string" &&
 		typeof one.pid === "number";
 	if (!valid) return undefined;
+	const omni = omniFrom(one.omni);
 	return {
 		v: typeof one.v === "number" ? one.v : ENVELOPE,
 		id: one.id as string,
@@ -191,6 +200,7 @@ export function messageFrom(value: unknown): Message | undefined {
 		...(typeof one.fromRealm === "string" && one.fromRealm !== ""
 			? { fromRealm: one.fromRealm }
 			: {}),
+		...(omni !== undefined ? { omni } : {}),
 	};
 }
 
