@@ -62,7 +62,9 @@ export function withinBudget<Found>(reads: () => Found): Found | undefined {
  * their sum, whichever budget each was paid from. Most are left out
  * where they stand and said nowhere ({@link aside}), so a caller
  * that must know nothing was left out of what it read reads so. A
- * tally kept within another's counts for both.
+ * tally kept within another's counts for both, where the reading
+ * ends by a throw too. The count is read as `reads` returns, so a
+ * reading that goes on past that (a promise's) is heard by nobody.
  */
 export function tallied<Found>(reads: () => Found): {
 	found: Found;
@@ -70,9 +72,11 @@ export function tallied<Found>(reads: () => Found): {
 } {
 	const outer = TALLIES.getStore();
 	const tally = { ranOut: 0 };
-	const found = TALLIES.run(tally, reads);
-	if (outer !== undefined) outer.ranOut += tally.ranOut;
-	return { found, ranOut: tally.ranOut };
+	try {
+		return { found: TALLIES.run(tally, reads), ranOut: tally.ranOut };
+	} finally {
+		if (outer !== undefined) outer.ranOut += tally.ranOut;
+	}
 }
 
 /**

@@ -233,12 +233,13 @@ set on getting round it does (see what it doesn't do):
   same words, said and ending at the same moments), or holds one
   grant short of a field, with a field more, on a day the
   calendar lacks, longer than seven days or said more than seven
-  days ahead grants nothing; the last of those mends itself as the day nears. The
-  refusal of a grave call says why a yes laid for its words
-  wasn't taken, and the record keeps that as `ungranted`. Words
-  the door judged grave and then can't pay to read again, to
-  count the changes in them, are refused so too, as grave (1)
-  and never as words it can't judge.
+  days ahead grants nothing; the last of those mends itself as
+  the day nears. The refusal of a grave call says why a yes
+  laid for its words wasn't taken, and the record keeps that as
+  `ungranted`. Words the door judged grave and then can't pay
+  to read again, to count the changes in them, are refused so
+  too, as grave (1) and never as words it can't judge: the
+  program's own call is read before the yes is asked for.
 - **Refuses (1), whatever the project:** a call that replaces or
   removes the kept sign-in, sends it elsewhere, or starts a local
   program as the account that keeps it. For gcloud: the rest of
@@ -282,8 +283,11 @@ set on getting round it does (see what it doesn't do):
   a path; more than 512 words or 32,768 characters, or words that
   cost more to read than a bound allows, which scripts within
   scripts, a cloud program's name over and over, and a long call
-  whose flags read many ways each do; a flag that has the program
-  act on more than its words (`--flags-file`, `--configuration`,
+  whose flags read many ways each do, a reading beside the
+  text's own that was left out for its cost among them, since
+  it may hold the very call a yes would be asked for; a flag
+  that has the program act on more than its words
+  (`--flags-file`, `--configuration`,
   `--kubeconfig`, `--kuberc`, `bq shell`, any flag of gsutil's
   own but `-m` and `-q`, any of bq's own before its command but
   the few that say where a call goes and how its answer is shown),

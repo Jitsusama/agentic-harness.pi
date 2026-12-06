@@ -376,8 +376,10 @@ export function cloudCallReads(
  * call read two ways is still one.
  *
  * Nothing where any reading under it ran out of its sum, one paid
- * aside or as bash and left out too: a reading nobody made may hold
- * a change, so no count is said of the rest.
+ * aside or as bash and left out too: a reading nobody made for its
+ * cost may hold a change, so no count is said of the rest. A script
+ * past the depth scripts are opened to is no such reading: it
+ * costs nothing and is counted as none, as the door's README says.
  */
 export function mostCloudChanges(
 	command: string,

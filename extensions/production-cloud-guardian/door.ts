@@ -48,7 +48,10 @@ import {
 	judgeCloudArgv,
 	shellTextOf,
 } from "../../lib/core/internal/guardian/cloud-argv.ts";
-import { cutShort } from "../../lib/core/internal/guardian/cloud-read-budget.ts";
+import {
+	cutShort,
+	tallied,
+} from "../../lib/core/internal/guardian/cloud-read-budget.ts";
 import {
 	actsOnMoreThanItsWords,
 	type CloudReading,
@@ -405,11 +408,16 @@ export function doorVerdict(
 	const heavier = (worst: DoorVerdict, verdict: DoorVerdict) =>
 		weight(verdict) > weight(worst) ? verdict : worst;
 	try {
-		for (const reading of read.readings) {
-			verdicts.push(readingVerdict(reading, judgement));
-		}
-		// A reading as bash cut short left words nobody read.
-		if (cutShort(judgement.budget) > 0) throw new ReadBudgetSpent("cut short");
+		const { ranOut } = tallied(() => {
+			for (const reading of read.readings) {
+				verdicts.push(readingVerdict(reading, judgement));
+			}
+		});
+		// A reading as bash cut short left words nobody read, and so
+		// did one left out where its sum ran out: either may hold the
+		// very call a yes would be asked for.
+		if (cutShort(judgement.budget) > 0 || ranOut > 0)
+			throw new ReadBudgetSpent("cut short");
 	} catch (error) {
 		if (!(error instanceof ReadBudgetSpent)) throw error;
 		// A refusal already found stands: the call isn't run either way,
@@ -462,6 +470,12 @@ function readingVerdict(
 		);
 	}
 	const findings = judgeCloudArgv(words, judgement);
+	// The program's own call is the first the guard finds in its
+	// words. They are read for it before a yes is asked for, from
+	// the one sum, so no yes is taken and then lost where the words
+	// can't be read once more: the count runs out instead, and the
+	// refusal is grave and says why the yes wasn't taken.
+	const [own] = cloudCallReads(shellTextOf(words), judgement.budget);
 	let granted: string | undefined;
 	if (findings !== null && findings.grave.length > 0) {
 		// A call that prints a token is kept in the record as that, and
@@ -490,8 +504,6 @@ function readingVerdict(
 	if (printsSignIn(words)) {
 		return { run: true, handed: true, call: readingName(reading) };
 	}
-	// The program's own call is the first the guard finds in its words.
-	const [own] = cloudCallReads(shellTextOf(words), judgement.budget);
 	if (own?.read !== true && namesTwice(words)) {
 		return stopped(
 			"words",

@@ -115,6 +115,80 @@ describe("a yes laid for words whose changes are counted", () => {
 	});
 });
 
+// The round on the sixth mend: a reading left out for its cost was
+// heard by the count alone, so a call it held ran with no yes, and
+// a yes taken was lost where the words couldn't be read once more.
+describe("a call the door can't pay to read every way", () => {
+	const DELETE = "gcloud compute instances delete y --project=acme-prod";
+	const SSH = ["gcloud", "compute", "ssh", "db-1", "--project=acme-prod"];
+	const now = new Date("2026-12-05T12:00:00Z");
+	let list = "";
+
+	beforeEach(() => {
+		list = join(folder, "config.json");
+		const projects = [{ id: "acme-prod", number: 111122223333 }];
+		writeFileSync(
+			list,
+			JSON.stringify({ sections: { "production-cloud": { projects } } }),
+		);
+	});
+
+	it.each([
+		[
+			"a guess at what a brace holds",
+			(names: number) =>
+				`${"docker ".repeat(names)}; echo \${ ${"docker ".repeat(names)}; ${DELETE}; }`,
+			600,
+		],
+		[
+			"what a here-document runs",
+			(names: number) =>
+				`cat <<E\n$(${"kubectl ".repeat(names)}; ${DELETE})\nE`,
+			1_500,
+		],
+	])("isn't run where %s was left out for its cost", (_, script, names) => {
+		const argv = (many: number) => [...SSH, `--command=${script(many)}`];
+
+		expect(doorVerdict(argv(1), list, {})).toMatchObject({ stop: "grave" });
+		expect(doorVerdict(argv(names), list, {})).toMatchObject({
+			run: false,
+			stop: "words",
+		});
+	});
+
+	it("is refused as grave where a yes is laid and the count can't be paid after its own call", () => {
+		const filler = Array.from({ length: 160 }).flatMap(() => [
+			"kubectl",
+			"get",
+			`pods/${"a".repeat(145)}`,
+		]);
+		const argv = ["gcloud", ...WORDS, ...filler];
+		lay({ ...GRANT, words: argv.slice(1) });
+
+		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
+			run: false,
+			stop: "grave",
+			ungranted: UNCOUNTED,
+		});
+	});
+
+	it("is refused as grave where a yes is laid and a reading beside was left out", () => {
+		const beside = `echo \${ ${"docker ".repeat(600)}; ${DELETE}; }`;
+		const first = "gcloud compute instances delete old-1 --project=acme-prod";
+		const argv = [
+			...SSH,
+			`--command=${"docker ".repeat(600)}; ${first}; ${beside}`,
+		];
+		lay({ ...GRANT, words: argv.slice(1) });
+
+		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
+			run: false,
+			stop: "grave",
+			ungranted: UNCOUNTED,
+		});
+	});
+});
+
 // The round on the fifth mend: of one yes laid twice neither was
 // said last, so which answered rested on where each stood.
 describe("a granted list that holds one yes twice", () => {
@@ -137,6 +211,28 @@ describe("a granted list that holds one yes twice", () => {
 
 		expect(listedGrants(granted)).toMatchObject({
 			grants: [{ why: GRANT.why }, { why: GRANT.why }],
+		});
+	});
+
+	// Which reason was kept, and whether the yes was taken at all,
+	// rested on where each of the two stood in the file.
+	it.each([
+		["another reason", { why: "another reason" }],
+		["another project", { project: "acme-prod-eu" }],
+		[
+			"the moment it was said at written shorter",
+			{ said: "2026-12-05T09:00Z" },
+		],
+		[
+			"the moment it ends at written longer",
+			{ until: "2026-12-06T00:00:00.000Z" },
+		],
+	])("grants nothing where the second has only %s", (_, over) => {
+		lay(GRANT, { ...GRANT, ...over });
+
+		expect(listedGrants(granted)).toEqual({
+			unread:
+				"its grants 1 and 2 are one yes laid twice: the same words, said and ending at the same moments",
 		});
 	});
 });
