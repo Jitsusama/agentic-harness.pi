@@ -265,7 +265,12 @@ project is read too as curl joins its data, in a body or in the
 address, an empty file's piece between two or not, and as a JSON
 body's `\u002d` and `\n` are read, a pair of backslashes as one,
 each reading beside the one before it; a body in another dress (XML's `&#45;`, YAML's `\x2d`,
-base64) is not read. kubectl's
+base64) is not read, nor is a name a JSON body's escapes spell by
+percent (`acme\u00252Dprod`), which only a server that reads a
+value by percent after it has parsed the JSON takes for the name.
+A change the shell makes as it writes a heredoc's body, a
+`$( )` under an unquoted name, is found as one whatever the
+heredoc is fed to. kubectl's
 `-f`, helm's chart and `--repo`, and `gh api` are held to an https address of such a host wherever a
 word of theirs holds one, and an image tool to a registry that is
 none of home's. kubectl, helm

@@ -216,6 +216,14 @@ describe("what a fetching program sends to a production project", () => {
 		expect(refusedUnseen(call, JUDGED, "SECRET")).toBeUndefined();
 	});
 
+	// The README's one stated limit of these readings: `\u0025` is a
+	// percent sign to a server that reads the body as JSON, and only
+	// one that read the value by percent after that would see a name.
+	it("lets by a body whose JSON escapes spell a name by percent", () => {
+		const call = ["curl", "--json", '{"p":"prod\\u00252Dproject"}', LOGS];
+		expect(refusedUnseen(call, JUDGED, "SECRET")).toBeUndefined();
+	});
+
 	// Each reading stands beside the one before it: a backslash a
 	// server keeps before a name that opens as an escape does (`\\t`,
 	// `\\n`, `\\uXXXX`) is no escape, and read as one alone the name

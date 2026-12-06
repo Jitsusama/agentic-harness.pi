@@ -155,6 +155,71 @@ describe("a script's text, filled with the words it was run with", () => {
 		);
 	});
 
+	// Bash joins a line a lone backslash ends to the next before it
+	// looks for the name, as the reader of the body does.
+	it.each([
+		[
+			"below a name a backslash joins to the line above",
+			"cat <<EOF\nx \\\nEOF\necho '$1'\nEOF\necho '$1' \"$1\"\n",
+			"cat <<EOF\nx \\\nEOF\necho 'w'\nEOF\necho '$1' w\n",
+		],
+		[
+			"no further than a name a backslash breaks over two lines",
+			"cat <<EOF\n$1\nEO\\\nF\necho '$1' \"$1\"\n",
+			"cat <<EOF\nw\nEO\\\nF\necho '$1' w\n",
+		],
+		[
+			"below such a name past the tabs a dash strips",
+			"cat <<-EOF\n\tx \\\n\tEOF\n\t'$1'\n\tEOF\necho '$1'\n",
+			"cat <<-EOF\n\tx \\\n\tEOF\n\t'w'\n\tEOF\necho '$1'\n",
+		],
+		[
+			"below a name a backslash joins its tabs to",
+			"cat <<-EOF\n\t\\\n\tEOF\necho '$1' \"$1\"\n",
+			"cat <<-EOF\n\t\\\n\tEOF\necho '$1' w\n",
+		],
+		[
+			"no further than a name begun past the tabs of the line above",
+			"cat <<-EOF\n$1\n\tE\\\nOF\necho '$1' \"$1\"\n",
+			"cat <<-EOF\nw\n\tE\\\nOF\necho '$1' w\n",
+		],
+		[
+			"below a joined line that holds a tab inside the name",
+			"cat <<-EOF\nE\\\n\tOF\n'$1'\nEOF\necho '$1' \"$1\"\n",
+			"cat <<-EOF\nE\\\n\tOF\n'w'\nEOF\necho '$1' w\n",
+		],
+		[
+			"no further than a quoted name a backslash stands above",
+			"cat <<'EOF'\nx \\\nEOF\necho '$1' \"$1\"\n",
+			"cat <<'EOF'\nx \\\nEOF\necho '$1' w\n",
+		],
+		[
+			"no further than a name a kept backslash stands above",
+			"cat <<EOF\nx \\\\\nEOF\necho '$1' \"$1\"\n",
+			"cat <<EOF\nx \\\\\nEOF\necho '$1' w\n",
+		],
+	])("pastes its words in a heredoc's body %s", (_where, text, made) => {
+		expect(handed(text, ["w"])).toBe(made);
+	});
+
+	// Each line a backslash ends once joined all those above it anew:
+	// 85,000 of them took sixty times as long as plain ones.
+	it("fills a body of lines a backslash ends about as fast as plain ones", () => {
+		const body = (line: string) => `cat <<-EOF\n${line.repeat(85_000)}EOF\n`;
+		const least = (text: string) => {
+			const took = [0, 1, 2].map(() => {
+				const from = performance.now();
+				handed(text, ["w"]);
+				return performance.now() - from;
+			});
+			return Math.min(...took);
+		};
+
+		expect(least(body("\ta\\\n"))).toBeLessThan(
+			10 * least(body("\taa\n")) + 50,
+		);
+	});
+
 	it("reads a heredoc's name past its tabs where a dash says so", () => {
 		const text = 'cat <<-EOF\n\t$1\n\tEOF\necho "$1"\n';
 
