@@ -1171,7 +1171,14 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   memory, alone and in every listing, reads one it forgets as gone
   at once, and leaves removing and sweeping to the node, which
   removes a session's file as its connection closes
-  (`lib/mesh/worker-presences.ts`). On a room the node answers a
+  (`lib/mesh/worker-presences.ts`). A reload closes it, so there
+  the session leaves the presence it last said in its log as its
+  runtime ends (`mesh-presence-kept`), and its next start takes
+  its groups, stops and the rest from that where the folder holds
+  no file of it; said to nobody, it is listed nowhere until the
+  session says itself again. A log rolling over and a process
+  that dies without ending its session keep nothing so. On a room
+  the node answers a
   presence with the groups it counts the session out of and why
   (`lib/mesh/worker-uncounted.ts`), and the session is shown
   them without a turn when the words differ from what it was

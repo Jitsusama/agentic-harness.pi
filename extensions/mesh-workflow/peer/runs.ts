@@ -16,6 +16,7 @@ import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
 import { localDay, noUsage, withCall } from "../../../lib/mesh/usage.ts";
 import { LEASES_KEPT } from "../../../lib/mesh/worker-leases.ts";
+import { PRESENCE_KEPT } from "../../../lib/mesh/worker-presences.ts";
 import { NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
 import {
@@ -261,6 +262,19 @@ export function onRuns(
 				m.pi.appendEntry(LEASES_KEPT, { leases: m.own.leases });
 			} catch {
 				// A runtime with no log to write to starts again holding nothing.
+			}
+		}
+		// The node removes its presence file then too, and nothing else on
+		// a room says the groups it had joined (lib/mesh/worker-presences.ts).
+		const said =
+			m.peer && m.nodeKeepsPresence()
+				? m.presences.of(m.peer.session)
+				: undefined;
+		if (said) {
+			try {
+				m.pi.appendEntry(PRESENCE_KEPT, { presence: said });
+			} catch {
+				// A runtime with no log to write to starts again in no group.
 			}
 		}
 		m.takenUnowned.length = 0;

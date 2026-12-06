@@ -38,10 +38,76 @@
  * for the difference. A presence it lets go, as a session carried on
  * from an earlier one lets that one's go, reads as gone at once,
  * though the node removes the file in its own time.
+ *
+ * The node removes a session's file as its connection closes, and a
+ * reload closes it. So what the session last said is left in its log
+ * as its runtime ends ({@link PRESENCE_KEPT}), and its next start takes
+ * its groups, stops and the rest from there where the folder holds no
+ * file of it ({@link heldBefore}): with nothing kept, a session that
+ * reloaded on a room came back in none of the groups it had joined.
  */
 
-import type { Presence, Presences } from "./presence.ts";
+import { isRecord } from "../internal/record.ts";
+import { type Presence, type Presences, presenceFrom } from "./presence.ts";
 import type { WorkerLink } from "./worker-link.ts";
+
+/** The log entry a session leaves of the presence it last said as its runtime ends. */
+export const PRESENCE_KEPT = "mesh-presence-kept";
+
+/**
+ * The presence the newest {@link PRESENCE_KEPT} entry among `entries`
+ * says `session` last said; none where no entry says, or the newest
+ * names another session or doesn't read as a presence.
+ */
+export function presenceKeptIn(
+	entries: readonly unknown[],
+	session: string,
+): Presence | undefined {
+	for (let at = entries.length - 1; at >= 0; at--) {
+		const entry = entries.at(at);
+		if (!isKept(entry)) continue;
+		const kept = isRecord(entry.data)
+			? presenceFrom(entry.data.presence)
+			: undefined;
+		return kept?.session === session ? kept : undefined;
+	}
+	return undefined;
+}
+
+function isKept(entry: unknown): entry is { data?: unknown } {
+	return (
+		isRecord(entry) &&
+		entry.type === "custom" &&
+		entry.customType === PRESENCE_KEPT
+	);
+}
+
+/**
+ * `presences` as `session` reads them when it starts again where a
+ * node keeps its file: its own presence is what the folder holds, or,
+ * where that holds none since the node removed it with the session's
+ * last connection, what its log says it `kept`. What it says from
+ * then on is read first, as it holds that; what its log kept goes once
+ * it lets its own presence go, and is never in a listing: a presence
+ * from its log is where it takes up from, not one anybody was said.
+ */
+export function heldBefore(
+	presences: Presences,
+	session: string,
+	kept: Presence | undefined,
+): Presences {
+	if (kept === undefined) return presences;
+	let before: Presence | undefined = kept;
+	return {
+		...presences,
+		of: (asked) =>
+			presences.of(asked) ?? (asked === session ? before : undefined),
+		forget(asked) {
+			if (asked === session) before = undefined;
+			presences.forget(asked);
+		},
+	};
+}
 
 /**
  * This session's presences over `link`: each it publishes said to the

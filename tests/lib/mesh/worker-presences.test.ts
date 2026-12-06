@@ -15,7 +15,12 @@ import {
 	type Presence,
 	presenceFileName,
 } from "../../../lib/mesh/presence.ts";
-import { presentedPresences } from "../../../lib/mesh/worker-presences.ts";
+import {
+	heldBefore,
+	PRESENCE_KEPT,
+	presenceKeptIn,
+	presentedPresences,
+} from "../../../lib/mesh/worker-presences.ts";
 import { presence } from "../../support/worker-node.ts";
 
 let root: string;
@@ -40,6 +45,12 @@ function presented(nodeKeeps?: () => boolean) {
 			: presentedPresences(createPresences(folder), link, nodeKeeps);
 	return { presences, said };
 }
+
+/** This session's presence with `over` laid on. */
+const saying = (over: Partial<Presence> = {}): Presence => ({
+	...presence(),
+	...over,
+});
 
 /** The node's process, as its file of a session names it. */
 const NODE = { pid: 4242, startedAt: 1 };
@@ -268,5 +279,109 @@ describe("a worker's presences in a folder the node keeps", () => {
 		expect(said.map((one) => one.worksOn)).toEqual(["held", "written"]);
 		expect(inFolder()).toContain(presenceFileName("sess-1"));
 		expect(presences.of("sess-1")?.worksOn).toBe("written");
+	});
+});
+
+describe("the presence a session's log keeps", () => {
+	const kept = (data: unknown) => ({
+		type: "custom",
+		customType: PRESENCE_KEPT,
+		data,
+	});
+
+	it("is the newest one kept, read as a presence", () => {
+		const entries = [
+			kept({ presence: saying({ groups: ["#old"] }) }),
+			{ type: "message" },
+			kept({ presence: saying({ groups: ["#harness"] }) }),
+			{ type: "custom", customType: "mesh-leases-kept", data: {} },
+		];
+
+		expect(presenceKeptIn(entries, "sess-1")?.groups).toEqual(["#harness"]);
+	});
+
+	it("is none where the log keeps none", () => {
+		expect(presenceKeptIn([{ type: "message" }], "sess-1")).toBeUndefined();
+	});
+
+	it("is none where the newest names another session, an older one of its own or not", () => {
+		const entries = [
+			kept({ presence: presence() }),
+			kept({ presence: saying({ session: "sess-2" }) }),
+		];
+
+		expect(presenceKeptIn(entries, "sess-1")).toBeUndefined();
+	});
+
+	it.each([
+		["no data", undefined],
+		["words", "nonsense"],
+		["no presence", {}],
+		["a presence with no session", { presence: { groups: [] } }],
+	])("is none where the newest holds %s", (_what, data) => {
+		const entries = [kept({ presence: presence() }), kept(data)];
+
+		expect(presenceKeptIn(entries, "sess-1")).toBeUndefined();
+	});
+});
+
+describe("a session starting again where the node keeps the folder", () => {
+	const before = saying({
+		groups: ["#harness"],
+		at: "2026-11-24T05:00:00.000Z",
+	});
+
+	it("takes up from what its log kept where the folder holds no file of it", () => {
+		const { presences } = presented(() => true);
+		const starting = heldBefore(presences, "sess-1", before);
+
+		expect(starting.of("sess-1")).toEqual(before);
+		expect(starting.all(), "said to nobody, so listed nowhere").toEqual([]);
+		expect(starting.of("sess-2"), "its own alone").toBeUndefined();
+	});
+
+	it("takes up from the node's file where that still stands", () => {
+		const { presences } = presented(() => true);
+		nodeWrites(saying({ groups: ["#standing"] }));
+		const starting = heldBefore(presences, "sess-1", before);
+
+		expect(starting.of("sess-1")?.groups).toEqual(["#standing"]);
+	});
+
+	it("reads what it says from then on, not what its log kept", () => {
+		const { presences, said } = presented(() => true);
+		const starting = heldBefore(presences, "sess-1", before);
+
+		starting.publish(saying({ groups: [] }));
+
+		expect(starting.of("sess-1")?.groups).toEqual([]);
+		expect(said.map((one) => one.groups)).toEqual([[]]);
+		starting.forget("sess-1");
+		expect(starting.of("sess-1"), "nor once it lets that go").toBeUndefined();
+	});
+
+	it("keeps what its log kept while it says another session's presence", () => {
+		const { presences } = presented(() => true);
+		const starting = heldBefore(presences, "sess-1", before);
+
+		starting.publish(saying({ session: "sess-2" }));
+		starting.forget("sess-2");
+
+		expect(starting.of("sess-1")).toEqual(before);
+	});
+
+	it("reads its own as gone once it lets it go unsaid", () => {
+		const { presences } = presented(() => true);
+		const starting = heldBefore(presences, "sess-1", before);
+
+		starting.forget("sess-1");
+
+		expect(starting.of("sess-1")).toBeUndefined();
+	});
+
+	it("is the presences themselves where its log kept nothing", () => {
+		const { presences } = presented(() => true);
+
+		expect(heldBefore(presences, "sess-1", undefined)).toBe(presences);
 	});
 });

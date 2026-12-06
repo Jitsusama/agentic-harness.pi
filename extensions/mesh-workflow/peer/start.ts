@@ -47,6 +47,10 @@ import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import { usageFromLog } from "../../../lib/mesh/usage.ts";
 import { heldAgain, keptIn } from "../../../lib/mesh/worker-leases.ts";
+import {
+	heldBefore,
+	presenceKeptIn,
+} from "../../../lib/mesh/worker-presences.ts";
 import { JUDGE_MS, SLOW_LOOKUP } from "../../../lib/prose/claims.ts";
 import { identifyCurrentTerminal } from "../../../lib/terminal/resolve.ts";
 import type { TerminalSessionHandle } from "../../../lib/terminal/types.ts";
@@ -202,7 +206,11 @@ export function onSessionStart(
 			session,
 			cwd: sessionCwd(started),
 			records: m.paths,
-			presences: m.presences,
+			// Where the node keeps the folder it removed this session's file
+			// as its last connection closed, so its log says where it was.
+			presences: m.nodeKeepsPresence()
+				? heldBefore(m.presences, session, presenceKeptIn(branch, session))
+				: m.presences,
 			// Read at each publish, so the desktop matches this peer's
 			// window by its exact title after a quest renames the session.
 			title: () =>
