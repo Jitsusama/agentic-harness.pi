@@ -4,17 +4,23 @@
  * have ended, but never with work in them that exists nowhere else.
  */
 
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { sweepEndedTrees } from "../../../../lib/core/work/sweep.ts";
+import {
+	PUSHED_SETTLE_MS,
+	sweepEndedTrees,
+} from "../../../../lib/core/work/sweep.ts";
 import {
 	ENDED_AT_HELD_COMMIT,
 	ENDED_ON_BRANCH,
+	endedByProvider,
+	stoppedRemoval,
 } from "../../../../lib/core/work/sweep-why.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
+	ENDED,
 	elsewhere,
 	exec,
 	machine,
@@ -28,6 +34,204 @@ afterEach(disposeAll);
 
 /** Claims holding `paths` only until they are spent. */
 const untilSpent = (...paths: string[]) => ({ held: [], untilSpent: paths });
+
+/** A key as a snapshot's record has it: pinned to a whole commit. */
+const PIN = `snapshot-world-${"a".repeat(40)}`;
+
+/** Put the record under `key` two days back, as one nobody asked for since. */
+function unasked(state: string, key: string): void {
+	const then = new Date(Date.now() - 2 * PUSHED_SETTLE_MS);
+	utimesSync(join(state, "cut", `${key}.json`), then, then);
+}
+
+// 6 December: a quest lists every snapshot a review round of its cut,
+// and those lists alone kept 131 of one machine's 140 World snapshots,
+// each as it was cut.
+describe("another provider's snapshot a live quest lists until spent", () => {
+	/** A settled snapshot nobody asked for in a day, and what a case needs of it. */
+	async function listedSnapshot() {
+		const all = await setUp();
+		const tree = all.elsewhereTree(PIN, { shareable: true });
+		settleFolder(tree);
+		unasked(all.state, PIN);
+		return { ...all, tree };
+	}
+
+	it("goes once its provider calls it spent and nobody asked for it in a day", async () => {
+		const { memory, tree, sweepWith } = await listedSnapshot();
+
+		const outcome = await sweepWith(
+			elsewhere(undefined),
+			untilSpent(join(tree, "src")),
+		);
+
+		expect(outcome.taken, "what the sweep took").toEqual([
+			{ path: tree, why: endedByProvider("elsewhere") },
+		]);
+		expect(existsSync(tree), `${tree} is taken`).toBe(false);
+		expect(memory.recall().map((one) => one.path)).not.toContain(tree);
+	});
+
+	it("is kept for what its provider says would be lost", async () => {
+		const { tree, sweepWith } = await listedSnapshot();
+
+		const outcome = await sweepWith(
+			elsewhere("it has uncommitted changes"),
+			untilSpent(tree),
+		);
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "it has uncommitted changes",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept while asked for within the day, as any snapshot is", async () => {
+		const { elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree(PIN, { shareable: true });
+		settleFolder(tree);
+
+		const outcome = await sweepWith(elsewhere(undefined), untilSpent(tree));
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "it is shareable and was asked for within the last day, so a session may join it again",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept where something holds it for good", async () => {
+		const { tree, sweepWith } = await listedSnapshot();
+
+		const outcome = await sweepWith(elsewhere(undefined), {
+			held: [join(tree, "src")],
+			untilSpent: [tree],
+		});
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "something still holds it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept where its record says shareable but names no commit it is pinned to", async () => {
+		const { state, elsewhereTree, sweepWith } = await setUp();
+		const tree = elsewhereTree("dev-snapshot", { shareable: true });
+		settleFolder(tree);
+		unasked(state, "dev-snapshot");
+
+		const outcome = await sweepWith(elsewhere(undefined), untilSpent(tree));
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "something still holds it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept where another record of its folder says it is no snapshot", async () => {
+		const { state, memory, tree, sweepWith } = await listedSnapshot();
+		const [record] = memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		memory.remember({
+			...record,
+			identity: { key: "tree-dev", shareable: false },
+		});
+		unasked(state, "tree-dev");
+		// The snapshot's record is judged first, whatever order the folder
+		// lists its files in.
+		const recall = memory.recall.bind(memory);
+		memory.recall = () =>
+			[...recall()].sort((one, two) =>
+				one.identity.key < two.identity.key ? -1 : 1,
+			);
+
+		const outcome = await sweepWith(elsewhere(undefined), untilSpent(tree));
+
+		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "something still holds it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept while a process works in it, read again before it goes", async () => {
+		// Nothing at the run's start says so: its record's sessions ended.
+		const { memory, lockPath, tree } = await listedSnapshot();
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory,
+			claims: untilSpent(tree),
+			lockPath,
+			facts: machineWithUs,
+			providers: () => [elsewhere(undefined)],
+			busyAmong: async (paths) => new Set(paths),
+		});
+
+		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "a session or a process works in it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("is kept where the machine can't say whether a process works in it", async () => {
+		const { memory, lockPath, tree } = await listedSnapshot();
+
+		const outcome = await sweepEndedTrees({
+			exec,
+			memory,
+			claims: untilSpent(tree),
+			lockPath,
+			facts: machineWithUs,
+			providers: () => [elsewhere(undefined)],
+			busyAmong: async () => undefined,
+		});
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "the machine couldn't say whether a process works in it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+
+	it("has a removal that stopped partway finished, as an unlisted one's is", async () => {
+		const { memory, tree, sweepWith } = await listedSnapshot();
+		const [record] = memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		memory.remember({ ...record, going: { at: Date.now(), by: ENDED } });
+
+		const outcome = await sweepWith(
+			elsewhere("it has uncommitted changes"),
+			untilSpent(tree),
+		);
+
+		expect(outcome.taken, "what the sweep took").toEqual([
+			{ path: tree, why: stoppedRemoval("elsewhere") },
+		]);
+		expect(existsSync(tree), `${tree} is taken`).toBe(false);
+	});
+
+	it("keeps a removal that stopped partway where something holds it for good", async () => {
+		const { memory, tree, sweepWith } = await listedSnapshot();
+		const [record] = memory.recall();
+		if (record === undefined) throw new Error("no record was written");
+		memory.remember({ ...record, going: { at: Date.now(), by: ENDED } });
+
+		const outcome = await sweepWith(elsewhere(undefined), [tree]);
+
+		expect(outcome.kept).toContainEqual({
+			path: tree,
+			why: "something still holds it",
+		});
+		expect(existsSync(tree), `${tree} is kept`).toBe(true);
+	});
+});
 
 describe("trees a live quest claims until spent", () => {
 	it("takes an ended session's merged tree its quest claims, and keeps one held for good", async () => {
@@ -228,7 +432,7 @@ describe("trees a live quest claims until spent", () => {
 		expect(existsSync(spent), `${spent} is kept`).toBe(true);
 	});
 
-	it("leaves another provider's tree a quest claims until spent held for good", async () => {
+	it("leaves another provider's tree that is no snapshot, claimed until spent, held for good", async () => {
 		const { memory, lockPath, elsewhereTree } = await setUp();
 		const world = elsewhereTree("world");
 		settleFolder(world);
@@ -243,6 +447,10 @@ describe("trees a live quest claims until spent", () => {
 		});
 
 		expect(outcome.taken, "what the sweep took").toEqual([]);
+		expect(outcome.kept).toContainEqual({
+			path: world,
+			why: "something still holds it",
+		});
 		expect(
 			existsSync(world),
 			`${world}, its provider calling it spent, is kept`,

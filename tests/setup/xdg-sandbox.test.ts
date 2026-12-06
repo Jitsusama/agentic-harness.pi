@@ -84,6 +84,13 @@ describe("the test suite's XDG sandbox", () => {
 		expect(process.env.PI_QUEUE_RECORD_COPY).toBeUndefined();
 	});
 
+	it("keeps a room's word of the person's zone out of reach", () => {
+		// A room's start names it in PI_PERSON_ZONE; a suite run there must
+		// read times by the machine's clock, as its cases are written. The
+		// unit project's config plants it before the setup runs.
+		expect(process.env.PI_PERSON_ZONE).toBeUndefined();
+	});
+
 	it("keeps credentials out of the developer's keyring", () => {
 		// The Google and Slack sign-ins keep their tokens in the keyring; a
 		// test signing in must not replace the developer's own.
