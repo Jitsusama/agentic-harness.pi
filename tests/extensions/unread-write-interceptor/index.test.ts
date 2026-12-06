@@ -302,6 +302,25 @@ describe("a write over an unread file, under the guard's default", () => {
 		expect(keptFiles(), "nothing of the token kept").toEqual([]);
 	});
 
+	it("copies nothing the agent fence hides, even in an unfenced session", async () => {
+		// The copy lands where fenced commands read, so a session running
+		// with no sandbox would otherwise hand them a key it wrote over.
+		const home = join(dir, "home");
+		const work = join(dir, "work");
+		mkdirSync(home);
+		mkdirSync(work);
+		const token = join(home, ".npmrc");
+		writeFileSync(token, "the-token\n");
+		process.env.HOME = home;
+		process.env.PI_SANDBOX = "off";
+		const unfenced = { ...conversation(), cwd: work };
+
+		expect(await write(token, unfenced)).toMatchObject(
+			refused(/hasn't read it/),
+		);
+		expect(keptFiles(), "nothing of the token kept").toEqual([]);
+	});
+
 	it("keeps nothing with the guard off, and lets the write go", async () => {
 		setConfiguredModes({ "unread-write": "off" });
 		writeFileSync(join(dir, "notes.md"), "kept\n");

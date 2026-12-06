@@ -9,7 +9,9 @@
 import { homedir } from "node:os";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { sessionKeyOf } from "../../core/session/identity.ts";
+import { FENCE } from "../fence/fence.ts";
 import { offeredShellEnvironment } from "../shell/environment.ts";
+import { SANDBOX_VARIABLE } from "./sandbox.ts";
 import { fileToolRefusal } from "./sandbox-files.ts";
 
 /**
@@ -43,5 +45,27 @@ export function sessionFileRefusal(
 	return fileToolRefusal(
 		{ toolName: tool, input: { path } },
 		{ cwd: ctx.cwd, env: sessionFileEnv(ctx), home: homedir(), skills },
+	);
+}
+
+/**
+ * Why the agent fence would refuse a read of `path` in this
+ * conversation, whatever sandbox the conversation itself asked, or
+ * nothing. A copy pi's own process makes lands where fenced commands
+ * read, so what the fence hides (a key, a registry token) must not be
+ * copied there by a conversation that runs unfenced.
+ */
+export function fenceReadRefusal(
+	path: string,
+	ctx: ExtensionContext,
+): string | undefined {
+	return fileToolRefusal(
+		{ toolName: "read", input: { path } },
+		{
+			cwd: ctx.cwd,
+			env: { ...sessionFileEnv(ctx), [SANDBOX_VARIABLE]: FENCE },
+			home: homedir(),
+			skills: [],
+		},
 	);
 }
