@@ -222,17 +222,86 @@ describe("the guard table", () => {
 		).map((line) => line.trim());
 
 		const at = lines.findIndex((line) => line.startsWith("commit"));
-		expect(lines.slice(at, at + 4)).toEqual([
+		expect(lines.slice(at, at + 5)).toEqual([
 			expect.stringMatching(/^commit\s+approval\s+redirect/),
 			"What commit asks about.",
-			"24 h: 1 refused · 7 d: 12 refused, 2 fixed, 1 overridden, 3 let through",
+			"24 h: 1 refused",
+			"7 d: 12 refused, 2 fixed, 1 overridden, 3 let through",
 			expect.stringMatching(/^slack\s+approval\s+block/),
 		]);
-		expect(lines, "a day with nothing counted").toContain(
-			"24 h: nothing · 7 d: 1 unanswered",
+		const slack = lines.findIndex((line) => line.startsWith("slack"));
+		expect(lines.slice(slack + 2, slack + 4), "a day with nothing").toEqual([
+			"24 h: nothing",
+			"7 d: 1 unanswered",
+		]);
+		const sum = lines.indexOf("Every guard, in every session on this machine");
+		expect(lines.slice(sum + 1, sum + 3)).toEqual([
+			"24 h: 1 refused",
+			"7 d: 12 refused, 2 fixed, 1 overridden, 3 let through, 4 shown, 1 held, 3 unanswered",
+		]);
+	});
+
+	it("draws a week of every kind whole at a terminal's width", () => {
+		// The longest name the catalogue holds, at a hundred columns.
+		const lines = guardTableLines(
+			[guard("no-session-ending-ask-while-live", "block")],
+			new Map(),
+			theme,
+			100,
+			new Map([
+				[
+					"no-session-ending-ask-while-live",
+					{
+						day: { refused: 1 },
+						week: {
+							refused: 12,
+							fixed: 11,
+							overridden: 10,
+							waved: 13,
+							shown: 14,
+							held: 15,
+							unanswered: 16,
+						},
+					},
+				],
+			]),
+		).map((line) => line.trim());
+
+		const week =
+			"7 d: 12 refused, 11 fixed, 10 overridden, 13 let through, 14 shown, 15 held, 16 unanswered";
+		expect(lines.filter((line) => line === week)).toHaveLength(2);
+	});
+
+	it("says since when it counted, where that is less than the week", () => {
+		const counts = new Map([["commit", { day: {}, week: { refused: 1 } }]]);
+		const table = (state: { since?: string }) =>
+			guardTableLines(
+				[guard("commit", "redirect")],
+				new Map(),
+				theme,
+				100,
+				counts,
+				state,
+			).join("\n");
+
+		expect(table({ since: "2026-12-05" })).toContain(
+			"Counted since 2026-12-05 (UTC).",
 		);
+		expect(table({})).not.toContain("Counted since");
+	});
+
+	it("says so where this session's reports can't be counted", () => {
+		const lines = guardTableLines(
+			[guard("commit", "redirect")],
+			new Map(),
+			theme,
+			100,
+			new Map(),
+			{ unwritable: "EROFS" },
+		).map((line) => line.trim());
+
 		expect(lines).toContain(
-			"Every guard, in every session on this machine  24 h: 1 refused · 7 d: 12 refused, 2 fixed, 1 overridden, 3 let through, 4 shown, 1 held, 3 unanswered",
+			"The tally can't be written here (EROFS), so what this session's guards do is not counted.",
 		);
 	});
 
@@ -253,13 +322,14 @@ describe("the guard table", () => {
 			[guard("commit", "redirect")],
 			new Map(),
 			theme,
-			30,
+			16,
 			new Map([["commit", { day: { refused: 1 }, week: { refused: 9 } }]]),
 		);
 
 		expect(lines.join("\n")).toContain("24 h");
+		expect(lines.join("\n")).toContain("7 d");
 		for (const line of lines)
-			expect(visibleWidth(line)).toBeLessThanOrEqual(30);
+			expect(visibleWidth(line)).toBeLessThanOrEqual(16);
 	});
 
 	it("says so when nothing is declared", () => {

@@ -1,8 +1,10 @@
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import {
 	type Tallied,
 	tallied,
 	tally,
+	tallyState,
 } from "../../../lib/guardian/tally.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -45,6 +48,24 @@ describe("the machine's tally of guard reports", () => {
 
 		expect(readdirSync(folder)).toEqual(["2026-12-06.jsonl"]);
 		expect(await tallied(folder, NOW)).toEqual([row()]);
+	});
+
+	it("keeps its folder and its files to the account that made them", async () => {
+		await tally(folder, row());
+
+		expect(statSync(folder).mode & 0o777).toBe(0o700);
+		expect(statSync(join(folder, "2026-12-06.jsonl")).mode & 0o777).toBe(0o600);
+	});
+
+	it("keeps every one of many reports made at once, each a whole line", async () => {
+		const many = Array.from({ length: 60 }, (_, at) =>
+			row({ session: `session-${at}` }),
+		);
+
+		await Promise.all(many.map((one) => tally(folder, one)));
+
+		const sessions = (await tallied(folder, NOW)).map((one) => one.session);
+		expect(sessions.sort()).toEqual(many.map((one) => one.session).sort());
 	});
 
 	it("reads the reports of every session, oldest day first", async () => {
@@ -106,6 +127,54 @@ describe("the machine's tally of guard reports", () => {
 		await expect(tally(folder, row())).resolves.toBeUndefined();
 		expect(await tallied(folder, NOW)).toEqual([]);
 	});
+});
+
+describe("what stands in the way of a whole week's tally", () => {
+	it("says the first day counted, where that is inside the week", async () => {
+		await tally(folder, row({ at: new Date(NOW - 2 * DAY).toISOString() }));
+		await tally(folder, row());
+		writeFileSync(join(folder, "0-notes.txt"), "");
+
+		expect(await tallyState(folder, NOW)).toEqual({ since: "2026-12-04" });
+	});
+
+	it("says no first day where the tally reaches back past the week", async () => {
+		await tally(folder, row({ at: new Date(NOW - 9 * DAY).toISOString() }));
+		await tally(folder, row());
+
+		expect(await tallyState(folder, NOW)).toEqual({});
+	});
+
+	it("says nothing stands in the way where no tally was kept yet", async () => {
+		expect(await tallyState(folder, NOW)).toEqual({});
+	});
+
+	it("says why where its folder can't be made", async () => {
+		mkdirSync(join(folder, ".."), { recursive: true });
+		writeFileSync(folder, "a file where the folder would be");
+
+		expect(await tallyState(folder, NOW)).toEqual({
+			unwritable: expect.stringMatching(/^E[A-Z]+$/),
+		});
+	});
+
+	// Root writes where the mode says nobody may, so the case proves nothing.
+	it.skipIf(process.getuid?.() === 0)(
+		"says why where its folder can't be written",
+		async () => {
+			await tally(folder, row());
+			chmodSync(folder, 0o500);
+
+			try {
+				expect(await tallyState(folder, NOW)).toEqual({
+					since: "2026-12-06",
+					unwritable: "EACCES",
+				});
+			} finally {
+				chmodSync(folder, 0o700);
+			}
+		},
+	);
 });
 
 describe("guard reports counted", () => {
