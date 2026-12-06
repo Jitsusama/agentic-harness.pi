@@ -415,6 +415,29 @@ describe("a command in the fence, through stand-ins", () => {
 		);
 	});
 
+	it("is told nothing of a token where the machine lays the gcloud door, which serves gcloud", () => {
+		const laid = {
+			...sandbox,
+			gcloudDoors: {
+				kind: (path: string) =>
+					path === "/run/gcloud-door/socket" ? ("file" as const) : undefined,
+				entries: () => [],
+			},
+		};
+		const result = run(
+			'command -v gcloud >/dev/null; echo "$CLOUDSDK_CONFIG"',
+			{ PI_SESSION_ID: "s-door" },
+			laid,
+		);
+		expect(result.stderr, "gcloud was told it has no token").not.toContain(
+			"pi: gcloud",
+		);
+		expect(
+			result.stdout.trim(),
+			"gcloud's settings aren't the fence's",
+		).toMatch(new RegExp(`^${join(home, ".cache/pi-fence/gcloud")}/`));
+	});
+
 	it("is handed Delta's token and host in place of the person's, on no command line of bubblewrap's or landrun's", () => {
 		const token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjF9.c2lnbmF0dXJl";
 		const minted = { ...sandbox, delta: () => token };
