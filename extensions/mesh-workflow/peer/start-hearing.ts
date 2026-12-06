@@ -8,10 +8,11 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	type FoundClassifier,
 	findClassifier,
+	JUDGE_MS,
+	SLOW_LOOKUP,
 } from "../../../lib/classifier/jev.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
 import { nodeSocket, tiesAt } from "../../../lib/mesh/node.ts";
-import { JUDGE_MS, SLOW_LOOKUP } from "../../../lib/prose/claims.ts";
 import { type Entry, handedIn } from "../glances.ts";
 import { keepHub } from "../tools/above.ts";
 import type { Handing } from "./handing.ts";
@@ -54,7 +55,6 @@ export function hearAfresh(
 	// and what this one handed over before a reload its entries say.
 	m.seen.clear();
 	m.left.clear();
-	m.unjudgedSaid.clear();
 	for (const id of handedIn(branch)) m.seen.add(id);
 	// Watching before looking, so what lands between the two is heard
 	// by one of them, and seen keeps it to once.

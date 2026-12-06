@@ -26,10 +26,36 @@
  */
 
 import { detectProseViolations, formatProseBlock } from "../../prose/index.ts";
-import { detectBodyViolations, formatBodyBlock } from "../sections/gate.ts";
+import {
+	type BodyViolation,
+	detectBodyViolations,
+	formatBodyBlock,
+} from "../sections/gate.ts";
 import { PR_SECTIONS, PR_SHAPE } from "../sections/sanctioned.ts";
 import type { ChangeSize } from "../sections/shape.ts";
 import { detectTitleViolations, formatTitleBlock } from "../title/index.ts";
+
+/** The counts a proposal may run over by a little before it is refused. */
+const COUNTED = new Set(["words", "sentences", "codeSpans", "sentenceWords"]);
+
+/** How far over a ceiling a count may run: a quarter. */
+const SLACK = 1.25;
+
+/**
+ * Whether a violation is a count a little over its ceiling, which goes
+ * through. In the week to 6 December the counts refused 2,576
+ * proposals and saved none: a description a few words over reads as
+ * well as one at the line, and each refusal cost a whole rewrite. The
+ * ceilings stay what the skill says, so a writer aims under them.
+ */
+function slightlyOver(violation: BodyViolation): boolean {
+	return (
+		violation.kind === "shape" &&
+		COUNTED.has(violation.rule) &&
+		violation.limit > 0 &&
+		violation.actual <= Math.ceil(violation.limit * SLACK)
+	);
+}
 
 /**
  * A refusal naming what to fix about a proposal, or nothing.
@@ -42,6 +68,8 @@ import { detectTitleViolations, formatTitleBlock } from "../title/index.ts";
  * The size is the change's, as the caller measured it from the checkout
  * or the backend. It is what lets a large change go deeper inside its
  * sections; left out, the body is held to the ordinary shape.
+ *
+ * A count no more than a quarter over its ceiling is let through.
  */
 export function proposalComplaint(
 	title: string | undefined,
@@ -63,7 +91,7 @@ export function proposalComplaint(
 						body,
 						{ sanctioned: PR_SECTIONS, shape: PR_SHAPE },
 						size,
-					),
+					).filter((violation) => !slightlyOver(violation)),
 					"pull request",
 					"github-pr-format",
 				)

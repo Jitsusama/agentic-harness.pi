@@ -123,7 +123,7 @@ describe("commit guardian review gate", () => {
 		expect(again).toBeUndefined();
 		expect(
 			seen.filter((r) => r.guard === "commit-verification").map((r) => r.kind),
-		).toEqual(["overridden"]);
+		).toEqual(["refused", "overridden"]);
 	});
 
 	it("reports the message and its marks outside block", async () => {

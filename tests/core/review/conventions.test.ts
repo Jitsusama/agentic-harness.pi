@@ -82,7 +82,8 @@ describe("holding a proposal to the conventions", () => {
 	});
 
 	it("refuses a TL;DR longer than an eight-second read", () => {
-		const long = Array.from({ length: 45 }, () => "word").join(" ");
+		// Past a quarter over the 40, since a count a little over goes through.
+		const long = Array.from({ length: 55 }, () => "word").join(" ");
 		const complaint = proposalComplaint(
 			"Close the Leaked Handle",
 			GOOD_BODY.replace(
@@ -91,7 +92,7 @@ describe("holding a proposal to the conventions", () => {
 			),
 		);
 
-		expect(complaint).toContain("TL;DR is 45 words");
+		expect(complaint).toContain("TL;DR is 55 words");
 		expect(complaint).toContain("github-pr-format");
 	});
 
@@ -186,6 +187,29 @@ describe("holding a proposal to the conventions", () => {
 
 	it("checks a title on its own when only the title changes", () => {
 		expect(proposalComplaint("fix(x): y", undefined)).toContain("title");
+	});
+
+	it("lets a count through a quarter over its ceiling, and refuses one further", () => {
+		const words = (n: number) =>
+			Array.from({ length: n }, () => "word").join(" ");
+		const withTldr = (tldr: string) =>
+			composePrBody({
+				tldr,
+				problem: "The handle is never closed.",
+				solution:
+					"Close it. Nothing else closes the handle, so the parser stops leaking.",
+				validation: "A test that fails without the change.",
+			});
+		// The TL;DR's ceiling is 40 words: 50 goes through, 51 does not.
+		const within = withTldr(`${words(25)}. ${words(25)}.`);
+		const beyond = withTldr(`${words(25)}. ${words(26)}.`);
+
+		expect(
+			proposalComplaint("Close the Leaked Handle", within),
+		).toBeUndefined();
+		expect(proposalComplaint("Close the Leaked Handle", beyond)).toContain(
+			"51 words",
+		);
 	});
 
 	it("ignores an empty body rather than calling it malformed", () => {

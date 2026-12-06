@@ -75,6 +75,31 @@ export function endsWithItsPrompts(mode: string | undefined): boolean {
 	return mode === "print" || mode === "json";
 }
 
+/**
+ * Whether the call numbered `toolCallId`, in a run of pi's `mode`, runs
+ * where nothing would hear it once handed off: under a script's call,
+ * which pi numbers beneath it, or in a run that ends with its prompts.
+ */
+export function runsNested(
+	toolCallId: string,
+	mode: string | undefined,
+): boolean {
+	return toolCallId.includes("/") || endsWithItsPrompts(mode);
+}
+
+/**
+ * Whether a call sent with `background: true` would be handed to a job
+ * rather than run in place: it runs where a handed-off result is heard
+ * and a job host answers on `bus`.
+ */
+export function couldHandOff(
+	toolCallId: string,
+	mode: string | undefined,
+	bus: Pick<EventBus, "emit">,
+): boolean {
+	return !runsNested(toolCallId, mode) && findJobHost(bus) !== undefined;
+}
+
 /** Lines of output the hand-off shows, so the model can see where it was. */
 const HAND_OFF_LINES = 20;
 

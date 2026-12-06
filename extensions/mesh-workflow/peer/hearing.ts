@@ -8,6 +8,8 @@
  * the catch-up may move out once it no longer needs the live route's.
  */
 
+// How long a message heard may take to judge.
+import { JUDGE_MS } from "../../../lib/classifier/jev.ts";
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { lastRun, restingLine } from "../../../lib/internal/session/ending.ts";
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
@@ -80,9 +82,6 @@ import {
 	sentBy,
 } from "../../../lib/mesh/thread.ts";
 import { dayOf, isUnread, readEachOff } from "../../../lib/mesh/transport.ts";
-// How long a message heard may take to judge, as a send may: the same
-// classifier over the same network, so one bound serves both.
-import { JUDGE_MS } from "../../../lib/prose/claims.ts";
 import {
 	CATCH_UP_FAILED,
 	HELD_ELSEWHERE,

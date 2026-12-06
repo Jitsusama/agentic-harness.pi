@@ -147,7 +147,16 @@ describe("guards in two conversations sharing a host", () => {
 			);
 		expect(withSession("a", refused)).toMatchObject({ block: true });
 		expect(withSession("b", refused)).toMatchObject({ block: true });
-		expect(b.recorded.entries).toEqual([]);
+		const counted = {
+			customType: GUARD_REPORT_ENTRY,
+			data: {
+				guard: "test",
+				kind: "refused",
+				title: "Test",
+				body: "Not right",
+			},
+		};
+		expect(b.recorded.entries, "B's own refusal, counted").toEqual([counted]);
 		expect(withSession("b", refused)).toBeUndefined();
 		expect(b.recorded.entries).toContainEqual({
 			customType: GUARD_REPORT_ENTRY,
@@ -158,7 +167,7 @@ describe("guards in two conversations sharing a host", () => {
 				body: "Not right",
 			},
 		});
-		expect(a.recorded.entries).toEqual([]);
+		expect(a.recorded.entries, "A's own refusal alone").toEqual([counted]);
 		await dispatch(a, "session_shutdown", "a");
 		withSession("b", () =>
 			reportGuard({ guard: "test", kind: "fixed", title: "Still B" }),
@@ -167,7 +176,7 @@ describe("guards in two conversations sharing a host", () => {
 		withSession("a", () =>
 			reportGuard({ guard: "test", kind: "fixed", title: "Closed" }),
 		);
-		expect(a.recorded.entries).toEqual([]);
+		expect(a.recorded.entries).toEqual([counted]);
 	});
 
 	it("shows each conversation's last guard outcome, not its sibling's", () => {

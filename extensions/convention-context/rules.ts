@@ -62,6 +62,7 @@ export function buildBindingRules(): string {
 		`- Issue body (github-issue-format): exactly these, verbatim, nothing else: ${ISSUE_SECTIONS.join(", ")}.`,
 		"- Commit (commit-format): conventional `type(scope): subject`; the body says why, not what.",
 		"- Slack (slack-guide): no markdown pipe tables (use the table parameter), no image embeds (upload instead), well-formed lists.",
+		"- Causes (prose-standard, not checked): why something happened is your reading until a test settles it; say it as one, or cite the test.",
 		"- Opening a PR (review-guide): `review_offer propose`, never `gh pr create`. Same conventions either way, and `gh` cannot see a gitstream-native change.",
 	].join("\n");
 }

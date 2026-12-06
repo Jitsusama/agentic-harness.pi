@@ -1,15 +1,19 @@
 /**
- * An ask of the person to end a machine's sessions, in a reply, an ask
- * or a look, is refused while the node says others are live there, and
- * when it can't say; anything else goes as it was.
+ * An ask of the person to end a machine's sessions, in an ask, a look
+ * or a wait, is refused while the node says others are live there, and
+ * when it can't say; anything else goes as it was. A reply is never
+ * withheld: the rule is said up front, in the resident prompt.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { sessionEndingInterceptor } from "../../../extensions/session-ending-interceptor/index.ts";
 import { forgetRedirects } from "../../../lib/guardian/apply.ts";
 import { setSessionMode } from "../../../lib/guardian/policy.ts";
-import { REPLY_WITHHELD } from "../../../lib/internal/session/withheld.ts";
 import type { NodeSession } from "../../../lib/mesh/node.ts";
+import {
+	clearPromptContributors,
+	createFrozenResidentPrompt,
+} from "../../../lib/prompt/index.ts";
 import { type FakePi, fakePi } from "../../support/fake-pi.ts";
 
 const SELF = "self-session";
@@ -27,20 +31,14 @@ let listed: string[] | undefined;
 let asked: number;
 let onMesh: boolean;
 let pi: FakePi;
-let sentWith: unknown[];
 
 beforeEach(() => {
 	node = someoneOn("equilibrius");
 	listed = undefined;
 	asked = 0;
 	onMesh = true;
-	sentWith = [];
 	pi = fakePi();
-	const send = pi.sendMessage;
-	pi.sendMessage = (message, options) => {
-		sentWith.push(options);
-		send(message, options);
-	};
+	clearPromptContributors();
 	setSessionMode(GUARD, "block");
 	forgetRedirects();
 	sessionEndingInterceptor({
@@ -66,18 +64,14 @@ const call = (toolName: string, input: unknown) =>
 		ctx,
 	);
 
-const replyStopping = (stopReason: string, ...content: object[]) =>
+const reply = (...content: object[]) =>
 	handler("message_end")(
 		{
 			type: "message_end",
-			message: { role: "assistant", content, stopReason },
+			message: { role: "assistant", content, stopReason: "stop" },
 		},
 		ctx,
 	);
-
-const reply = (...content: object[]) => replyStopping("stop", ...content);
-
-const settle = () => handler("agent_settled")({ type: "agent_settled" }, ctx);
 
 const text = (said: string) => ({ type: "text", text: said });
 
@@ -181,6 +175,39 @@ describe("an ask tool call", () => {
 		expect(await call("ask", input)).toBeUndefined();
 	});
 
+	it("is refused when the node can't be read, saying so", async () => {
+		node = undefined;
+		const verdict = await call("ask", {
+			questions: [
+				{ id: "q", prompt: "Reboot optimus when you can.", options: [] },
+			],
+		});
+
+		expect(verdict).toMatchObject({ block: true });
+		expect(JSON.stringify(verdict)).toContain("couldn't be read");
+	});
+
+	it("still reads an ask of a machine the node named before, once no node can be read", async () => {
+		const asking = (prompt: string) =>
+			call("ask", { questions: [{ id: "q", prompt, options: [] }] });
+		listed = ["optimus", "penelope"];
+		await asking("Please restart the shell.");
+		node = undefined;
+		listed = undefined;
+
+		expect(await asking("Please restart equilibrius.")).toMatchObject({
+			block: true,
+		});
+		expect(await asking("Please shut down penelope.")).toMatchObject({
+			block: true,
+		});
+
+		listed = ["optimus"];
+		expect(await asking("Please shut down penelope.")).toMatchObject({
+			block: true,
+		});
+	});
+
 	it("goes ahead where no realm is named, so there is no node to ask", async () => {
 		onMesh = false;
 		const verdict = await call("ask", {
@@ -191,6 +218,26 @@ describe("an ask tool call", () => {
 
 		expect(verdict).toBeUndefined();
 		expect(asked).toBe(0);
+	});
+});
+
+describe("an ask that says a fact of the work", () => {
+	it("goes ahead, the same words being no ask of the person", async () => {
+		expect(
+			await call("ask", {
+				questions: [
+					{
+						id: "q",
+						prompt:
+							"Shall I merge it? The deploy restarts equilibrius's services then.",
+						options: [
+							{ value: "merge", label: "Merge It" },
+							{ value: "hold", label: "Hold It" },
+						],
+					},
+				],
+			}),
+		).toBeUndefined();
 	});
 });
 
@@ -324,6 +371,24 @@ describe("a mesh_wait call", () => {
 			}),
 		).toBeUndefined();
 	});
+
+	it.each([
+		["a step", { steps: ["Approve the deploy", "Production restarts then"] }],
+		["its why", { why: "Equilibrius needs a reboot for the kernel." }],
+		["its when", { when: "This deploy ends the sessions on equilibrius." }],
+	])(
+		"goes ahead when %s says a fact of the work, not an ask",
+		async (_where, said) => {
+			expect(
+				await call("mesh_wait", {
+					id: "w",
+					title: "Approve the deploy",
+					machine: "equilibrius",
+					...said,
+				}),
+			).toBeUndefined();
+		},
+	);
 
 	it("goes ahead for a wait that ends nothing", async () => {
 		expect(
@@ -467,200 +532,26 @@ describe("another tool's call", () => {
 });
 
 describe("a reply", () => {
-	it("is withheld while others are live where it asks, and the model is told why", async () => {
-		const call = { type: "toolCall", id: "t1", name: "read", arguments: {} };
-		const answer = await reply(
-			text("Done with the guard."),
-			text("Please log out of macOS on equilibrius now."),
-			call,
-		);
-
-		const message = (answer as { message: { content: object[] } }).message;
-		expect(message.content).toEqual([
-			{ type: "text", text: expect.stringContaining("(Withheld:") },
-			call,
-		]);
-		const [note] = pi.recorded.sent;
-		expect(JSON.stringify(note)).toContain("EWUL44 (idle)");
-	});
-
-	it("says on the bus what it withheld and what stands in its place", async () => {
-		const answer = await reply(text("Please reboot equilibrius."));
-
-		const said = pi.recorded.emitted.filter(
-			([channel]) => channel === REPLY_WITHHELD,
-		);
-		expect(said).toEqual([
-			[
-				REPLY_WITHHELD,
-				{
-					was: expect.objectContaining({
-						content: [text("Please reboot equilibrius.")],
-					}),
-					now: (answer as { message: unknown }).message,
-				},
-			],
-		]);
-	});
-
-	it("says nothing on the bus of a reply it leaves as it was", async () => {
-		await reply(text("The guard landed."));
+	it("goes as it was, though it asks for a log-out others are live for", async () => {
 		expect(
-			pi.recorded.emitted.filter(([channel]) => channel === REPLY_WITHHELD),
-		).toEqual([]);
-	});
-
-	it("tells the model of each reply withheld in a run, up to three of them", async () => {
-		await reply(text("Please reboot equilibrius."));
-		await reply(text("Then reboot equilibrius, please."));
-		await reply(text("Reboot equilibrius, please."));
-		const fourth = await reply(text("Reboot equilibrius now, please."));
-		expect(pi.recorded.sent).toHaveLength(3);
-		expect(JSON.stringify(fourth)).toContain("(Withheld:");
-		expect(JSON.stringify(fourth)).not.toContain("The reason follows");
-
-		await settle();
-		await reply(text("Reboot equilibrius now."));
-		expect(pi.recorded.sent).toHaveLength(4);
-	});
-
-	it("tells the model as a follow-up that doesn't start a run of its own", async () => {
-		await reply(text("Please reboot equilibrius."));
-
-		expect(sentWith).toEqual([{ deliverAs: "followUp" }]);
-	});
-
-	it.each(["aborted", "error"])(
-		"is withheld without a word to the model when it ended %s",
-		async (stopReason) => {
-			const answer = await replyStopping(
-				stopReason,
-				text("Please reboot equilibrius."),
-			);
-
-			expect(JSON.stringify(answer)).toContain("(Withheld:");
-			expect(JSON.stringify(answer)).not.toContain("The reason follows");
-			expect(pi.recorded.sent).toEqual([]);
-		},
-	);
-
-	it("goes through, when the guard redirects, once the ask is said again after a session's state moved", async () => {
-		setSessionMode(GUARD, "redirect");
-		expect(await reply(text("Please reboot equilibrius."))).toBeDefined();
-		const said = JSON.stringify(pi.recorded.sent);
-		expect(said).toContain("ask it again");
-		expect(said).not.toContain("make the same call again");
-
-		node = someoneOn("equilibrius", "busy");
-
-		expect(
-			await reply(text("As I said: please reboot equilibrius.")),
-		).toBeUndefined();
-	});
-
-	it("keeps no override, when the guard redirects, for a reply withheld without a word to the model", async () => {
-		setSessionMode(GUARD, "redirect");
-		await replyStopping("aborted", text("Please reboot equilibrius."));
-
-		expect(await reply(text("Please reboot equilibrius."))).toBeDefined();
-	});
-
-	it("keeps no override, when the guard redirects, for an ask withheld silently past a run's tells", async () => {
-		setSessionMode(GUARD, "redirect");
-		await reply(text("Please reboot equilibrius."));
-		await reply(text("Please shut down equilibrius."));
-		await reply(text("Please switch users on equilibrius."));
-		await reply(text("Please log out of macOS on equilibrius."));
-
-		expect(
-			await reply(text("Please log out of macOS on equilibrius.")),
-		).toBeDefined();
-	});
-
-	it("still reads an ask of a machine the node named before, once no node can be read", async () => {
-		listed = ["optimus", "penelope"];
-		await reply(text("Please restart the shell."));
-		node = undefined;
-		listed = undefined;
-
-		expect(await reply(text("Please restart equilibrius."))).toBeDefined();
-		expect(await reply(text("Please shut down penelope."))).toBeDefined();
-
-		listed = ["optimus"];
-		expect(await reply(text("Please shut down penelope."))).toBeDefined();
-	});
-
-	it("keeps no override, when the guard redirects, across a reload of the extension", async () => {
-		setSessionMode(GUARD, "redirect");
-		await reply(text("Please reboot equilibrius."));
-		pi = fakePi();
-		sessionEndingInterceptor({
-			onMesh: () => true,
-			sessions: async () => node,
-			machines: async () => undefined,
-			here: () => "optimus",
-		})(pi);
-
-		expect(await reply(text("Please reboot equilibrius."))).toBeDefined();
-	});
-
-	it("keeps the override, when the guard redirects, for a reply the person stopped", async () => {
-		setSessionMode(GUARD, "redirect");
-		await reply(text("Please reboot equilibrius."));
-
-		expect(
-			await replyStopping("aborted", text("Please reboot equilibrius.")),
-		).toBeDefined();
-		expect(await reply(text("Please reboot equilibrius."))).toBeUndefined();
-	});
-
-	it("keeps an override, when the guard redirects, only for the run it was told in", async () => {
-		setSessionMode(GUARD, "redirect");
-		await reply(text("Please reboot equilibrius."));
-		await settle();
-
-		expect(await reply(text("Please reboot equilibrius."))).toBeDefined();
-		expect(pi.recorded.sent).toHaveLength(2);
-	});
-
-	it("is withheld when the node can't be read", async () => {
-		node = undefined;
-		const answer = await reply(text("Reboot optimus when you can."));
-
-		expect(answer).toBeDefined();
-		expect(JSON.stringify(pi.recorded.sent)).toContain("couldn't be read");
-	});
-
-	it("goes as it was when it asks nothing", async () => {
-		expect(
-			await reply(text("A log-out on equilibrius ended five sessions.")),
+			await reply(text("Please log out of macOS on equilibrius now.")),
 		).toBeUndefined();
 		expect(pi.recorded.sent).toEqual([]);
 	});
+});
 
-	it("goes as it was when the guard is off, said to the person", async () => {
-		setSessionMode(GUARD, "off");
+describe("the rule", () => {
+	it("is said up front in the resident prompt where a realm is named", async () => {
+		const prompt = await createFrozenResidentPrompt().assemble(ctx as never);
 
-		expect(
-			await reply(text("Please log out of macOS on equilibrius.")),
-		).toBeUndefined();
+		expect(prompt).toContain("## Ending a Machine's Sessions");
+		expect(prompt).toContain("Never ask the person");
 	});
 
-	it("says in its place that the reason follows, when it does", async () => {
-		const answer = await reply(text("Please reboot equilibrius."));
+	it("is left out where no realm is named", async () => {
+		onMesh = false;
+		const prompt = await createFrozenResidentPrompt().assemble(ctx as never);
 
-		expect(JSON.stringify(answer)).toContain("The reason follows");
-	});
-
-	it("leaves the person's and the tools' messages alone", async () => {
-		const answer = await handler("message_end")(
-			{
-				type: "message_end",
-				message: { role: "user", content: [text("Please reboot optimus.")] },
-			},
-			ctx,
-		);
-
-		expect(answer).toBeUndefined();
+		expect(prompt).toBe("");
 	});
 });

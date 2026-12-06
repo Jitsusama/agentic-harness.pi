@@ -129,8 +129,7 @@ no caller reads by.
   context's usage, worked out once per leaf however many extensions
   ask; and the one listener every extension hears a turn's end
   through, since pi rebuilds the whole context after each listener;
-  and a reply withheld once finished, said on the bus for whatever
-  relayed it first (`withheld.ts`); and ending plain pi with the
+  and ending plain pi with the
   code that says it parked, for whatever holds it to start it again
   (`parked-exit.ts`);
   and, for a park under niri, which of a parked pi's windows may
@@ -190,9 +189,9 @@ no caller reads by.
   can be read by name; one copy for the whole package, `lib/core`
   included.
 - **`settled.ts`**: what work settles to within a time a caller can
-  afford, kept by a timer of its own: the claim check and the mesh's
-  routing wait on a classifier no longer than that, and the reply
-  check waits on finding its classifier no longer than that.
+  afford, kept by a timer of its own: the mesh's routing and what a
+  message concerns wait on a classifier no longer than that, and a
+  review's changed paths wait on its host's diff no longer than that.
 - **`stripped-source.mjs`**, **`stripped-source-start.mjs`**,
   **`stripped-source-sweep.mjs`** and
   **`stripped-source-comments.mjs`**: what

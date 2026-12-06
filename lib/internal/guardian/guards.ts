@@ -144,7 +144,7 @@ export const GUARDS = {
 		name: "sleep",
 		class: "form",
 		description:
-			"Refuses a sleep of ten seconds or more, pointing at background work, and a pause that spins a core",
+			"Sends a call that sleeps ten seconds or more to the background, and refuses a pause that spins a core",
 		defaultMode: "redirect",
 		groups: ["shell"],
 	}),
@@ -376,7 +376,7 @@ export const GUARDS = {
 		name: "unread-write",
 		class: "safety",
 		description:
-			"Refuses a write over a file the conversation hasn't read whole, or that changed since it did",
+			"Keeps aside what a file held before a write replaces it unread, or changed since it was read; refuses once where nothing can be kept or the file tools may not touch the file",
 		defaultMode: "redirect",
 		groups: ["files"],
 	}),
@@ -389,28 +389,9 @@ export const GUARDS = {
 		name: "no-session-ending-ask-while-live",
 		class: "safety",
 		description:
-			"Refuses a reply, ask or look asking the person to log out, reboot, restart, shut down or switch users on a machine while other sessions are live there, and, once one went through past sessions it spared, a later reply, ask, look or wait in the same run naming a listed command word, or running a check that names one or hides what it runs behind the shell",
+			"Refuses an ask, look or wait asking the person to log out, reboot, restart, shut down or switch users on a machine while other sessions are live there, or when the node can't say, and, once one went through past sessions it spared, a later ask, look or wait in the same run naming a listed command word, or running a check that names one or hides what it runs behind the shell; a reply is never withheld",
 		defaultMode: "block",
 		groups: ["send"],
-	}),
-	// A cause told as settled is passed on as settled: on the night of 20
-	// November an untested one went from a cell to the orchestrator to the
-	// person, who knew it was wrong. A classifier judges it, and one can be wrong
-	// about a sentence, so this redirects: the same message sent again
-	// unchanged goes, and the person is shown it was let through.
-	untestedCause: declare({
-		name: "untested-cause",
-		class: "form",
-		description:
-			"Refuses a mesh message, and follows a reply with a note, stating why something happened as settled fact with no test behind it",
-		defaultMode: "redirect",
-		// In no group: `send block` means ask before anything goes out, and
-		// this would then block a sentence the classifier misjudges for good.
-		// Its class and `all` still reach it, as they reach every form guard.
-		// Off still judges each mesh message, to report it waved; only
-		// PI_MESH_CLASSIFIER=off keeps its text from the classifier's provider.
-		// Off judges no reply (extensions/reply-cause-interceptor), and nor
-		// does PI_MESH_CLASSIFIER=off, which names the classifier for both.
 	}),
 	vmHere: declare({
 		name: "vm-here",

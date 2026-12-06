@@ -57,7 +57,8 @@ const WORK_ACTIONS = [
  * to aim for below it. Said in the subject's description because the
  * refusal was the only place it was said: the subjects refused ran
  * mostly 51 to 53 characters, written to a limit the writer was guessing
- * at, and each refusal cost a turn.
+ * at, and each refusal cost a turn. A subject is now refused only past
+ * 62, a quarter over, so the limit said is the one to write to.
  */
 export const SUBJECT_LIMIT = 50;
 const SUBJECT_AIM = 40;
@@ -136,7 +137,7 @@ export function registerWorkTool(pi: ExtensionAPI): void {
 			),
 			subject: Type.Optional(
 				Type.String({
-					description: `For record: the commit subject, in conventional form, type(scope): subject. At most ${SUBJECT_LIMIT} characters, type and scope included; aim for about ${SUBJECT_AIM}, since a length judged by eye is most often refused for one to three characters over.`,
+					description: `For record: the commit subject, in conventional form, type(scope): subject. At most ${SUBJECT_LIMIT} characters, type and scope included; aim for about ${SUBJECT_AIM}, since a length judged by eye most often runs one to three characters over.`,
 				}),
 			),
 			body: Type.Optional(
