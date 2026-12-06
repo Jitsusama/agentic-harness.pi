@@ -756,6 +756,7 @@ describe("the fence's arguments", () => {
 			"/home/someone/.local/share/direnv",
 			"/home/someone/.local/state",
 			"/home/someone/.local/state/tec",
+			"/home/someone/.local/state/mission",
 			// Above the Mac grants' hidden folder, still writable for
 			// nix-offload's own records.
 			"/home/someone/.local/state/nix-offload",
@@ -1003,6 +1004,20 @@ describe("the fence's arguments", () => {
 		expect(pairs("--ro-bind")).toContain(
 			join(place.home, ".local/state/mycelium"),
 		);
+	});
+
+	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
+		const waiting = join(place.home, ".local/state/mission/waiting");
+
+		expect(pairs("--ro-bind")).toContain(waiting);
+		expect(pairs("--bind")).not.toContain(waiting);
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			waiting,
+		);
+		expect(
+			fenceRefusesWrite(join(waiting, "QEST-1.json"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
 	});
 
 	it("keeps every quest's scratch folder read-only but the session's own, over the home's binds", () => {
