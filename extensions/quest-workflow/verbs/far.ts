@@ -23,6 +23,7 @@
  * files are every quest it has.
  */
 
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { isId } from "../../../lib/internal/quest/creation/id.ts";
 import {
 	askHypha,
@@ -234,16 +235,20 @@ export async function showFar(
 /**
  * `here`, the machine's own refusal to load `id`, saying too where a
  * quest this room wasn't given is read. It asks the node nothing: the
- * load is refused whatever the node would say.
+ * load is refused whatever the node would say. It names the share that
+ * lets a session work on the quest on `machine`, this one, word for
+ * word: on 5 December a seat told only that it needed a share asked
+ * home for a bare one, which gave it the quest to read only (K205V7).
  */
 export function loadFar(
 	here: QuestResult,
 	id: string | undefined,
+	machine: string = thisMachine(),
 ): QuestResult {
 	const named = id?.trim();
 	if (!named || !isQuestId(named)) return here;
 	return saidAfter(
 		here,
-		"If another machine keeps it, `quest show` reads it through this room's node; working on it here takes a share of it given to this room.",
+		`If another machine keeps it, \`quest show\` reads it through this room's node. Working on it here takes a share of it given to this room for its seat: a session on the machine that keeps it gives one with \`quest spawn\`, or by hand with \`mycelium share ${named} --to ${machine} --seat\`. Shared without \`--seat\`, the quest is here to read only.`,
 	);
 }
