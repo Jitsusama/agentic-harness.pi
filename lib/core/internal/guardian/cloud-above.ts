@@ -406,11 +406,16 @@ export function mayBeGoogles(words: readonly string[]): boolean {
 	// An option unknown here may hold an address past its `=`.
 	const held = (word: string) => /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
 	// A second request says its own host past the line's end, as a
-	// `Host` line or in its first, so each piece of a word is read.
+	// `Host` line or in its first, so each piece of a word is read,
+	// and one that opens `Host:` by what stands after that.
+	const pieces = () =>
+		words.flatMap((word) =>
+			word.split(/\s+/).map((piece) => piece.replace(/^host:/i, "")),
+		);
 	const sent = () => [
 		...words,
 		...curlAddresses(words),
-		...(splits ? words.flatMap((word) => word.split(/\s+/)) : []),
+		...(splits ? pieces() : []),
 	];
 	if (
 		(bodies.length > 0 || splits) &&

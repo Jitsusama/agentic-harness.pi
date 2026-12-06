@@ -198,7 +198,8 @@ function stands(name: string): boolean {
  * curl 8.23.0 against a listener that keeps what came). An address
  * goes there too, and what `--url-query` adds to one. No other
  * option's word does: `-w`, `-o` and `-u` with a line's end sent
- * none.
+ * none, and what `-u` names beside `--aws-sigv4` or `--digest`
+ * went written `%0D%0A`.
  */
 const HEAD =
 	/^(header|proxy-header|user-agent|referer|cookie|range|request|request-target|oauth2-bearer|aws-sigv4|haproxy-clientip|url|url-query)$/;
@@ -206,36 +207,69 @@ const HEAD =
 /** The same by their letters. */
 const SHORT_HEAD = "AHXber";
 
-/**
- * The bodies `-G` puts in the address as they are written;
- * `--data-urlencode` goes there with its line's end written `%0A`.
- */
+/** The bodies `-G` puts in the address as they are written. */
 const RAW_BODY = /^(data|data-ascii|data-binary|data-raw|json)$/;
 
 /**
- * A header that says a body's length or its coding for curl. curl
+ * The name of a `--data-urlencode` body: what stands before its
+ * first `=`, or with none before its first `@`. curl 8.23 encodes
+ * the rest, a line's end as `%0A`, and leaves the name as written.
+ */
+const NAMED_BODY = /^([^=]*)=|^([^@]*)@/;
+
+/** What `-G` puts in the address as written of the body `name` holds. */
+function leftRaw(name: string, body = ""): string {
+	if (RAW_BODY.test(name)) return body;
+	if (name !== "data-urlencode") return "";
+	return NAMED_BODY.exec(body)?.slice(1).join("") ?? "";
+}
+
+/**
+ * A header that says a body's length or its coding for curl, read
+ * past what the shell fills its opening with (`${e}`, `$e`). curl
  * 8.23 sends a `Content-Length` as it is said, `;` for an empty
  * one and a bare `:` for none, in place of its own count; and a
  * `Transfer-Encoding` beside its own count with the body as it
- * is, but for a plain `chunked`, which it chunks the body for.
+ * is.
  */
 const LENGTH =
-	/^\s*(content-length|transfer-encoding(?!:\s*chunked\s*$))\s*[:;]/i;
+	/^(?:\s|\$\{[^}]*\}|\$\w+)*(content-length|transfer-encoding)\s*[:;]/i;
 
 /**
- * A long option as it is said back: its name alone, as far as an
- * `=` and no more than forty letters. Where an option that holds
- * a word opens it, with no `-` after, the longest such alone: a
- * word may be run on to it (`--userNAME:PASSWORD`), and an option
- * that holds one opens itself.
+ * The one coding curl 8.23 chunks the body for by itself: a plain
+ * `chunked` said by `-H` with nothing before its name and only
+ * spaces or tabs round the word. With a blank before the name or
+ * another blank after the `:`, or said to a proxy, curl sent the
+ * header beside its own count and the body as it is.
+ */
+const CHUNKED = /^transfer-encoding:[ \t]*chunked[ \t]*$/i;
+
+/** Whether `header`, said by the option `name`, says a body's length or coding that curl doesn't keep. */
+function sizes(name: string, header = ""): boolean {
+	if (name === "header" && CHUNKED.test(header)) return false;
+	return LENGTH.test(header);
+}
+
+/**
+ * A long option as it is said back, and never a word run on to
+ * one (`--userNAME:PASSWORD`, `--expand-userNAME`): its name as
+ * far as an `=` and forty letters where that is letters,
+ * digits, `-` and `.` alone and no option that holds a word
+ * opens it; else only as much of it as opens a name of curl's, in
+ * either case of letter. So what is said is letters, digits, `-`
+ * and `.`, which draw nothing where the person reads it.
  */
 function optionSaid(word: string): string {
-	const said = /^-[^=\s]{1,40}/.exec(word)?.[0] ?? "-";
-	const name = said.slice(2);
-	const runOn = [...HOLDS]
-		.filter((held) => name.startsWith(held) && name[held.length] !== "-")
-		.sort((a, b) => b.length - a.length)[0];
-	return runOn === undefined ? said : `--${runOn}`;
+	const [, expand = "", name = ""] =
+		/^--(expand-)?([^=\s]{0,39})/.exec(word) ?? [];
+	const small = name.toLowerCase();
+	const runOn = [...HOLDS].some((held) => small.startsWith(held));
+	if (/^[a-z0-9.-]*$/i.test(name) && !runOn) return `--${expand}${name}`;
+	const opens = (start: string) =>
+		[...HOLDS, ...ALONE].some((one) => one.startsWith(start));
+	let cut = 0;
+	while (cut < name.length && opens(small.slice(0, cut + 1))) cut += 1;
+	return `--${expand}${name.slice(0, cut)}`;
 }
 
 /**
@@ -256,7 +290,8 @@ function optionSaid(word: string): string {
  * that holds a `{{`, since what fills it may be a method, an
  * override or a body. The word after an option not known is read
  * as a word of its own, and so is the one after that where it is
- * an option that holds a word. Nor is it where `--next` or `-:`
+ * an option that holds a word, and a line's end past its `=`
+ * as one in the word after it. Nor is it where `--next` or `-:`
  * stands with no address before it: curl 8.23 sends nothing then,
  * and a curl before it reads on in the same transfer. Nor where a
  * word that goes in a request's head holds a line's end (`HEAD`),
@@ -273,8 +308,9 @@ export function curlReading(words: readonly string[]): CurlReading {
 	let unread: string | undefined;
 	let why: Doubt | undefined;
 	let splits = false;
-	// `said` is an option's name or a letter of curl's, and never an
-	// address, which may hold a name to sign in by.
+	// `said` is a long option's word, named as `optionSaid` has it
+	// once all is read, or a letter of curl's, and never an address,
+	// which may hold a name to sign in by.
 	const doubts = (said: string, cause: Doubt) => {
 		if (unread !== undefined) return;
 		unread = said;
@@ -319,16 +355,18 @@ export function curlReading(words: readonly string[]): CurlReading {
 			const name = said.replace(/^expand-/, "");
 			const holds = HOLDS.has(name);
 			const alone = name === said && stands(name);
-			const option = optionSaid(word);
 			const held = value ?? next;
-			if (!(holds || alone)) doubts(option, "unknown");
-			if (name === "config") doubts(option, "file");
-			if (HEAD.test(name)) breaks(option, held);
-			if (RAW_BODY.test(name) && ends(held)) now.raw ??= option;
-			if (/^(proxy-)?header$/.test(name) && LENGTH.test(held ?? ""))
-				now.length ??= option;
+			if (!(holds || alone)) {
+				doubts(word, "unknown");
+				breaks(word, value);
+			}
+			if (name === "config") doubts(word, "file");
+			if (HEAD.test(name)) breaks(word, held);
+			if (ends(leftRaw(name, held))) now.raw ??= word;
+			if (/^(proxy-)?header$/.test(name) && sizes(name, held))
+				now.length ??= word;
 			if (name !== said && (value ?? next ?? "").includes("{{")) {
-				doubts(option, "filled");
+				doubts(word, "filled");
 				if (name === "url") filled.addresses.push(value ?? next ?? "");
 				else filled.options.push(name);
 			}
@@ -341,7 +379,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (name === "url") now.named = true;
 			if (name === "url" || name === "request-target")
 				now.urls.push(value ?? next ?? "");
-			if (name === "next") parts(option);
+			if (name === "next") parts(word);
 			if (value !== undefined) continue;
 			if (!holds) loose = !alone;
 			else if (firm) i += 1;
@@ -362,7 +400,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (flag === "G") now.get = true;
 			if (SHORT_ALONE.includes(flag)) continue;
 			if (!SHORT_HOLDS.includes(flag)) {
-				doubts(`-${flag}`, "unknown");
+				doubts(/[a-z0-9]/i.test(flag) ? `-${flag}` : "-", "unknown");
 				continue;
 			}
 			const attached = word.slice(at + 1);
@@ -376,7 +414,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (flag === "K") doubts("-K", "file");
 			if (SHORT_HEAD.includes(flag)) breaks(`-${flag}`, value);
 			if (flag === "d" && ends(value)) now.raw ??= "-d";
-			if (flag === "H" && LENGTH.test(value ?? "")) now.length ??= "-H";
+			if (flag === "H" && sizes("header", value)) now.length ??= "-H";
 			break;
 		}
 	}
@@ -398,7 +436,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 			sent: one.method ?? one.kept ?? (one.body && !one.get ? "POST" : "GET"),
 			urls: one.urls,
 		})),
-		unread,
+		unread: unread?.startsWith("--") ? optionSaid(unread) : unread,
 		why,
 		splits,
 		urls: transfers.flatMap((one) => one.urls),
