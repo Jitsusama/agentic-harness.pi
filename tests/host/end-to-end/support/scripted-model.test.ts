@@ -18,6 +18,7 @@ import {
 	ownWordsIn,
 } from "../../../../lib/internal/quest/sessions/necromass.ts";
 import { isRecord } from "../../../../lib/internal/record.ts";
+import { stashRefusal } from "../../../../lib/internal/shell/shell-habits.ts";
 import {
 	CARRIED_END,
 	CARRIED_FLEET,
@@ -185,6 +186,10 @@ describe("the scripted model", () => {
 		expect(await callsTo([{ role: "user", content: STASH }])).toEqual([
 			{ name: "bash", arguments: { command: STASHING } },
 		]);
+	});
+
+	it("stashes with a command the stash guard refuses", () => {
+		expect(stashRefusal(STASHING)).toMatch(/^git stash keeps work/);
 	});
 
 	// Its own line, so `carry` alone still starts the command that ends.

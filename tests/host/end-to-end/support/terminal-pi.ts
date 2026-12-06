@@ -32,7 +32,7 @@ const ROWS = 40;
 const COLUMNS = 120;
 
 /** How long a plain pi may take to load the harness and say it's there. */
-const START_MS = 120_000;
+export const START_MS = 120_000;
 
 /** How long a plain pi may take to go once told to. */
 const STOP_WAIT_MS = 20_000;
