@@ -69,6 +69,12 @@ import {
 	heldAwayIn,
 	offeringAgain,
 } from "../../../lib/mesh/worker-given-up.ts";
+import {
+	HAND_LEASES,
+	leasesLeftToNode,
+	saidWithHands,
+	watchHands,
+} from "../../../lib/mesh/worker-held-leases.ts";
 import { saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
 import {
 	createWorkerLink,
@@ -135,17 +141,35 @@ export function createState(
 	// What this session holds, for the link to say to its node: what it
 	// holds in memory, which it has once it starts, and never its file
 	// read back, which the node writes and takes away too.
-	const holds = { now: (): readonly unknown[] | undefined => m.own?.leases };
+	// Where the node keeps the lease folder, its hands' leases go inside
+	// its own list (lib/mesh/worker-held-leases.ts).
+	const leasesDir = join(paths.mesh, "leases");
+	const handsDir = join(paths.mesh, HAND_LEASES);
+	const hands = createBoard(handsDir);
+	// A node from before it took leases keeps none said to it, so there
+	// the session's own write stands, as where the folder is its own.
+	const nodeKeepsLeases = () =>
+		keptByAnother(leasesDir) && (linked?.leasesTaken() ?? true);
+	const holds = {
+		now: (): readonly unknown[] | undefined =>
+			nodeKeepsLeases()
+				? saidWithHands(
+						m.own?.leases,
+						hands.all().filter((one) => one.handOf === m.peer?.session),
+					)
+				: m.own?.leases,
+	};
 	// What of the messages' folder the node says it tidies, which this
 	// session's sweep leaves to it (lib/mesh/worker-tidies.ts).
 	const nodes: { tidies: readonly TidyKind[] } = { tidies: [] };
-	const workerLink = workerLinkFor(
+	const linked = workerLinkFor(
 		pi,
 		env,
 		messages,
 		local,
 		sends,
 		() => holds.now(),
+		() => heldLeases?.writeHeld(),
 		(kinds) => {
 			nodes.tidies = kinds;
 		},
@@ -161,6 +185,22 @@ export function createState(
 			return false;
 		},
 	);
+	// A hand's lease taken or given up is said as it happens: the folder
+	// its hands keep theirs in is watched for as long as the link holds,
+	// whoever keeps the lease folder now, since that is asked at each say.
+	const unwatchHands = linked
+		? watchHands(handsDir, linked.leasesChanged, () => m.peer?.session)
+		: undefined;
+	const workerLink: WorkerLink | undefined =
+		linked && unwatchHands
+			? {
+					...linked,
+					close() {
+						unwatchHands();
+						linked.close();
+					},
+				}
+			: linked;
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
 	const { transport, asWritten, asWrittenOff, asWrittenOffNow } =
@@ -179,11 +219,21 @@ export function createState(
 	const glances = createGlances();
 	const damper = createDamper();
 	// Where a node carries the mesh it keeps the session's lease file
-	// too, told the leases as they change (lib/mesh/worker-leases.ts).
-	const written = createBoard(join(paths.mesh, "leases"), { failed });
-	const board = workerLink
-		? saidAsHeld(written, () => m.peer?.session, workerLink.leasesChanged)
-		: written;
+	// too, told the leases as they change (lib/mesh/worker-leases.ts),
+	// and where it keeps the folder the session writes none there
+	// (lib/mesh/worker-held-leases.ts).
+	const written = createBoard(leasesDir, { failed });
+	const heldLeases = workerLink
+		? leasesLeftToNode(written, {
+				nodeKeeps: nodeKeepsLeases,
+				hands,
+				own: () => m.peer?.session,
+			})
+		: undefined;
+	const board =
+		workerLink && heldLeases
+			? saidAsHeld(heldLeases, () => m.peer?.session, workerLink.leasesChanged)
+			: written;
 	const crossings: Crossings = {
 		others: () =>
 			everyRealmsDir("state", "mesh-workflow")
@@ -664,6 +714,7 @@ function workerLinkFor(
 	local: Transport,
 	sends: WorkerSends,
 	leases: () => readonly unknown[] | undefined,
+	leasesUntaken: () => void,
 	tidies: (kinds: readonly TidyKind[]) => void,
 	// Gives the address up, true where the refusal was already told.
 	heldAway: (address: string) => boolean,
@@ -676,6 +727,7 @@ function workerLinkFor(
 		keep,
 		went: sends.went,
 		leases,
+		leasesUntaken,
 		tidies,
 		lastRead: (address) => local.lastRead([address]),
 		refused: (refusal) => {

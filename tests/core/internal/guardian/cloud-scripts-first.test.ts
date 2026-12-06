@@ -166,8 +166,6 @@ const FILES: Record<string, string> = {
 	// Files only traps' words run, which main never read.
 	"trap5.sh": `echo $'a\\'b'; ${API_DELETE} #'\ntrap './mid5.sh' EXIT\n`,
 	"mid5.sh": "trap './big.sh' EXIT\n",
-	// A file only the reading as bash leads to, whose own spends that
-	// reading's sum, before one only a trap's words run.
 	// One text under two names, the lesser reading first: `same-a.sh`
 	// past main's sum once `burn6.sh` spent those readings', then
 	// `same-b.sh`, which only the reading as bash leads to.
@@ -180,7 +178,30 @@ const FILES: Record<string, string> = {
 	"d1.sh": `echo $'a\\'b'; ${API_DELETE}1 #'\n`,
 	"d2.sh": `echo $'a\\'b'; ${API_DELETE}2 #'\n`,
 	"d3.sh": `echo $'a\\'b'; ${API_DELETE}3 #'\n`,
+	// A file only the reading as bash leads to, whose own spends that
+	// reading's sum, before one only a trap's words run.
 	"part6.sh": `echo $'a\\'b'; ./burn5.sh #'\n./big.sh\ntrap './api5.sh' EXIT\n`,
+	// A file main's own reading runs, run again by the reading as bash
+	// under another spelling, after a file only that reading leads to.
+	"anew.sh":
+		"./long8.sh\necho $'a\\'b'; ./led8.sh; cd d; cd ..; ./long8.sh #'\n",
+	"long8.sh": `curl https://example.com/${"a".repeat(75)}\n`.repeat(38),
+	"led8.sh": `${API_DELETE}\n`,
+	"turn8.sh":
+		"./long8.sh; ./led8.sh\necho $'a\\'b'; cd d; cd ..; ./led8.sh; ./long8.sh #'\n",
+	// One whose delete only a reading as bash finds, past main's sum once
+	// `long8.sh` is read and `burn8.sh` spent those readings', and run
+	// again under another spelling.
+	"anew2.sh":
+		"./long8.sh; ./burn8.sh; ./api8.sh\necho $'a\\'b'; cd d; cd ..; ./api8.sh #'\n",
+	"burn8.sh": `echo $'a\\'b'; ${"eval ".repeat(20)}curl https://example.com/${"a".repeat(14)} #'\n`,
+	"api8.sh": `echo $'a\\'b'; ${API_DELETE} #'\n`,
+	// One run again as bash under another spelling, ahead of a long file
+	// only that reading leads to.
+	"sum8.sh":
+		"./long8.sh; ./last8.sh\necho $'a\\'b'; cd d; cd ..; ./last8.sh; ./only8.sh #'\n",
+	"last8.sh": `${`curl https://example.com/${"a".repeat(75)}\n`.repeat(12)}${API_DELETE}\n`,
+	"only8.sh": `curl https://example.com/${"b".repeat(75)}\n`.repeat(38),
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -622,6 +643,47 @@ describe("what main's reading as bash found, where the other readings spent thei
 		// text as `same-b.sh` is judged past it, once `burn5.sh` spent those
 		// readings' sum, and finds its write alone: which is added to it.
 		const found = judged("bash two.sh", 9_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("judges a file main ran, run again as bash under another spelling, from main's own sum", () => {
+		// `long8.sh` is run by main's own reading, and again by the
+		// reading as bash under another folder's spelling. Main judged it
+		// from its own sum first, so `led8.sh`, which only that reading
+		// leads to, still has the sum those readings are paid from.
+		const found = judged("bash anew.sh", 6_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("judges the files read anew as bash in that reading's turn", () => {
+		// Main's own reading runs `long8.sh` and then `led8.sh`, and has
+		// nothing left for the second. Its reading as bash runs both again
+		// under another spelling, `led8.sh` first: so main judged that one
+		// anew before the long one spent the sum, and so it is here.
+		const found = judged("bash turn8.sh", 6_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("judges a file read anew as bash from a sum no file only that reading led to has spent", () => {
+		// `last8.sh` is run again under another spelling, ahead of `only8.sh`,
+		// which only the reading as bash leads to and which spends that
+		// reading's sum. Main judged them in that order; the files read anew
+		// are judged here after the rest, so from a sum the rest spent none of.
+		const found = judged("bash sum8.sh", 8_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("judges a file read anew as bash again, from a sum as large as those readings had", () => {
+		// Main's own sum is spent once `long8.sh` is read, and `burn8.sh`
+		// spends the sum for readings as bash past it. `api8.sh` is run
+		// again under another spelling, and main judged such a file anew
+		// from its readings' one sum: so it is here, from one as large that
+		// what was read before spent nothing of.
+		const found = judged("bash anew2.sh", 10_000);
 
 		expect(found?.grave).toEqual([API_DELETE]);
 	});

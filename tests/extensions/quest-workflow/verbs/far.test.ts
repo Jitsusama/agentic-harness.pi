@@ -4,7 +4,13 @@
  * files hold the id or the machine names no node.
  */
 
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -422,11 +428,30 @@ describe("showing a quest kept on another machine", () => {
 
 describe("loading a quest this room's files don't hold", () => {
 	it("keeps the room's refusal and says where such a quest is read", () => {
-		const answer = refused(loadFar(NONE, QUEST));
+		const answer = refused(loadFar(NONE, QUEST, "room-7"));
 
 		expect(answer.guidance).toBe(
-			`⊘ No quest with id "${QUEST}". If another machine keeps it, \`quest show\` reads it through this room's node; working on it here takes a share of it given to this room.`,
+			`⊘ No quest with id "${QUEST}". If another machine keeps it, \`quest show\` reads it through this room's node. Working on it here takes a share of it given to this room for its seat: a session on the machine that keeps it gives one with \`quest spawn\`, or by hand with \`mycelium share ${QUEST} --to room-7 --seat\`. Shared without \`--seat\`, the quest is here to read only.`,
 		);
+	});
+
+	// The name its node goes by is the one another machine's share takes,
+	// which a hostname need not be.
+	it("names this machine as its node does in the share it says to ask for", () => {
+		const state = mkdtempSync(join(tmpdir(), "far-named-"));
+		mkdirSync(join(state, "mycelium"));
+		writeFileSync(join(state, "mycelium", "machine"), "room-9\n");
+		vi.stubEnv("XDG_STATE_HOME", state);
+		try {
+			const answer = refused(loadFar(NONE, ` ${QUEST} `));
+
+			expect(answer.guidance).toContain(
+				`\`mycelium share ${QUEST} --to room-9 --seat\``,
+			);
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(state, { recursive: true, force: true });
+		}
 	});
 
 	it("says nothing more for an id that is no quest's", () => {
