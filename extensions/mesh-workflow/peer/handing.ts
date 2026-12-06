@@ -12,6 +12,7 @@ import {
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
 import { asksEach, type Message } from "../../../lib/mesh/message.ts";
+import { owesAnswer } from "../../../lib/mesh/owed.ts";
 import { isStopped } from "../../../lib/mesh/stop.ts";
 import { depthOf } from "../../../lib/mesh/thread.ts";
 import {
@@ -243,13 +244,9 @@ export function createHanding(m: MeshState) {
 		const messages = all.map(({ message }) => message);
 		if (turn) m.leasing.answering(messages);
 		for (const { message, heed } of all) {
-			if (
-				turn &&
-				heed.addressed &&
-				message.intent === "question" &&
-				// No answer reaches back to another realm, so none is owed.
-				message.fromRealm === undefined
-			) {
+			// No answer reaches back to another realm, and none is read by
+			// the machine's node, so neither is owed.
+			if (turn && heed.addressed && owesAnswer(message)) {
 				m.owing.owe(message);
 			}
 		}

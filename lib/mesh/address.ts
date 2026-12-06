@@ -128,6 +128,14 @@ export function isAddress(by: string): boolean {
  */
 const NODE_SPEAKS = /^(?:mycelium@[A-Za-z0-9._-]+|machine)$/i;
 
+/**
+ * Whether `from` is how a machine's node signs what it says itself.
+ * No cell goes by it, so nothing said back to it is read by anyone.
+ */
+export function saidByNode(from: string): boolean {
+	return NODE_SPEAKS.test(from);
+}
+
 /** What the node says of a message it refused for signing as another's. */
 const HELD_ELSEWHERE =
 	/\bsigned as ([A-Za-z0-9]{6,8}), which a session on another machine answers to\b/;

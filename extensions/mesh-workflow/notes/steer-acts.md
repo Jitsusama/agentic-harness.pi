@@ -20,9 +20,11 @@ In place of words ([Steer](steer.md)), a steer may carry an
   ([park-workflow](../../park-workflow/README.md)). Idle time
   counts for nothing, but whatever else holds a park still
   does, and a refusal says why in the window and in a host's
-  journal: where parking is off, and where neither a holder nor
-  a host that parks one conversation alone keeps it, since
-  parking that one would only end it. Mid-run, it is asked as
+  journal: where parking is off, and where neither a holder, a
+  room's node nor a host that parks one conversation alone keeps
+  it, since parking that one would only end it. On a room the
+  node is asked first, so a refusal of its comes after the Park
+  was answered, in the window. Mid-run, it is asked as
   the Park arrives and again as the turn ends, so one that would
   be refused leaves the run going. A talk, `resume`, `stop`,
   `pause`, `close` or `carry` before it lands calls it off. A
