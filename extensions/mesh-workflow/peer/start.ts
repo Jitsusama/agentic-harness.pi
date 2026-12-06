@@ -45,6 +45,7 @@ import {
 } from "../../../lib/mesh/presence.ts";
 import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
+import { KEEP_MS } from "../../../lib/mesh/retention.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import { usageFromLog } from "../../../lib/mesh/usage.ts";
 import { heldAgain, keptIn } from "../../../lib/mesh/worker-leases.ts";
@@ -87,6 +88,11 @@ import { sweepWaits } from "./waits-swept.ts";
  * An hour rather than everything: what was said before then was said
  * to peers that were there, and a new one handed a day of other peers'
  * coordination has nothing to do with it but read it.
+ *
+ * One that starts paused was there before, and no message wakes a peer
+ * that parked paused (parked.ts), so this catch-up alone reads what was
+ * put to it meanwhile. Its marker is let go with the messages it names,
+ * a week on, so with none it reaches back as far as a message is kept.
  */
 const FIRST_CATCH_UP_MS = 60 * 60 * 1000;
 
@@ -461,9 +467,9 @@ export function onSessionStart(
 			}, LOOKS_CHECK_MS);
 			m.looksClock.unref?.();
 		}
+		const reach = m.peer.paused ? KEEP_MS : FIRST_CATCH_UP_MS;
 		const since =
-			m.transport.lastRead(m.peer.addresses) ??
-			`${Date.now() - FIRST_CATCH_UP_MS}`;
+			m.transport.lastRead(m.peer.addresses) ?? `${Date.now() - reach}`;
 		m.caughtUpFrom = since;
 		// Only the days a message after `since` can rest in: listing every
 		// day's folder took 325 ms of a wake on 15 November, for ids then

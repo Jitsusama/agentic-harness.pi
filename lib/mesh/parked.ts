@@ -161,7 +161,7 @@ function reachesParked(message: Message, listener: ParkedListener): boolean {
  * paused: once woken it would take the message with no turn, so the
  * start would be for nothing. It reads them as it catches up once a
  * steer that wakes it or its window starts it, for as long as the mesh
- * keeps a message and its read marker, which is a week.
+ * keeps a message, which is a week.
  */
 export function wakes(
 	message: Message,
