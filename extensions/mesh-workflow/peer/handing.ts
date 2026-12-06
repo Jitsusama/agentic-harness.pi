@@ -450,7 +450,54 @@ export function createHanding(m: MeshState) {
 		);
 	};
 
+	// Work under way on what it heard and hasn't yet handed over.
+	let hearing = 0;
+	// Parks waiting for work on what it heard to end.
+	const waiters: (() => void)[] = [];
+
+	/**
+	 * `work` counted as a message heard and not yet handed over, for as
+	 * long as it runs: a route waiting on the node and the classifier, a
+	 * start reading what it missed, what waited to act being handed over.
+	 * Each takes seconds, and a park made meanwhile would leave the line
+	 * untaken (bus.ts).
+	 */
+	const under = async <T>(work: () => Promise<T>): Promise<T> => {
+		hearing += 1;
+		try {
+			return await work();
+		} finally {
+			hearing -= 1;
+			for (const done of waiters.splice(0)) done();
+		}
+	};
+
+	/**
+	 * Whether a message heard is still on its way to being handed over:
+	 * one under way, or one waiting to act once the mesh settles.
+	 */
+	const hearingNow = () => hearing > 0 || (m.acts?.pending() ?? false);
+
+	/**
+	 * Settles as work on what was heard next ends, or answers nothing
+	 * where none is under way: more may be under way still, or heard
+	 * since, so whoever asked asks again until it answers nothing. What
+	 * waited to act is handed over now rather than once the mesh
+	 * settles, since a Park waits on it.
+	 */
+	const heard = (): Promise<void> | undefined => {
+		const waiting = m.acts?.take() ?? [];
+		if (waiting.length > 0) void under(() => settled(waiting));
+		if (hearing === 0) return undefined;
+		return new Promise((resolve) => {
+			waiters.push(resolve);
+		});
+	};
+	m.heard = heard;
+
 	return {
+		under,
+		hearingNow,
 		showQuiet,
 		tellNoModel,
 		tellConcluded,

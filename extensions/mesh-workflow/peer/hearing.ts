@@ -569,25 +569,13 @@ export function createHearing(m: MeshState, f: Handing) {
 		);
 	};
 
-	// Routes under way, each a message heard and not yet handed over.
-	let routes = 0;
-
 	/**
-	 * {@link routeNow}, counted while it runs: it waits on the node and
-	 * the classifier, and a park asked meanwhile would leave what was
-	 * heard untaken (bus.ts).
+	 * {@link routeNow}, counted as heard and not yet handed over while it
+	 * runs (handing.ts): it waits on the node and the classifier, and a
+	 * park made meanwhile would leave what was heard untaken.
 	 */
-	const route = async (arrived: readonly Message[], starting = false) => {
-		routes += 1;
-		try {
-			await routeNow(arrived, starting);
-		} finally {
-			routes -= 1;
-		}
-	};
-
-	/** Whether a message heard is still on its way to being handed over. */
-	const hearingNow = () => routes > 0;
+	const route = (arrived: readonly Message[], starting = false) =>
+		f.under(() => routeNow(arrived, starting));
 
 	/**
 	 * The earlier message this one validly replaces, if any: only one whose
@@ -1186,7 +1174,6 @@ export function createHearing(m: MeshState, f: Handing) {
 		judge,
 		routing,
 		route,
-		hearingNow,
 		replacedBy,
 		hear,
 		catchUp,

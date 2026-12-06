@@ -263,6 +263,12 @@ export interface MeshState {
 	 * whether a quest has. It never rejects.
 	 */
 	asksTrue?: (ended: (quest: string) => boolean) => Promise<void>;
+	/**
+	 * Settles as work on what this peer heard next ends, or answers
+	 * nothing where none is under way (handing.ts); a Park steered in
+	 * waits on it, asking again until it answers nothing.
+	 */
+	heard?: () => Promise<void> | undefined;
 	steering: Steering | undefined;
 	/** Where the steer inboxes are, once the mesh says. */
 	steerRoot: string | undefined;
