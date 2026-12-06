@@ -30,6 +30,7 @@ import {
 } from "../../../../lib/internal/fence/fence-stage.ts";
 import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import { openRecord } from "../../../../lib/internal/quest/sessions/session-registry.ts";
+import { questAddress } from "../../../../lib/mesh/address.ts";
 import { HostClientUnloaded } from "../../../../lib/mesh/host-control.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
 import { installTestHost } from "../../../support/session-host.ts";
@@ -1292,6 +1293,26 @@ describe("spawn into a host", () => {
 				JSON.stringify(node.asked),
 				"the quest's needs went to the node",
 			).toMatch(/reach.{0,6}home/);
+		} finally {
+			await node.close();
+		}
+	});
+
+	// mycelium #1157: a start says who asked for its cell, here the
+	// spawning session by the address of the quest it has loaded.
+	it("tells the node which cell asked for a held start", async () => {
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const { state, id } = await questNamed("Alpha");
+		try {
+			await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+			});
+			expect(
+				node.asked.filter(
+					(ask) => typeof ask === "object" && ask !== null && "Start" in ask,
+				),
+			).toMatchObject([{ Start: { made_by: { cell: questAddress(id) } } }]);
 		} finally {
 			await node.close();
 		}
