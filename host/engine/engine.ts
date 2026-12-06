@@ -69,7 +69,7 @@ import {
 import { heldLogs } from "./held-logs.ts";
 import { loadHostPi } from "./host-pi.ts";
 import { KEY_VARIABLES, keptRequests } from "./kept-requests.ts";
-import { parkPresence } from "./park-presence.ts";
+import { parkPresence, personHolds } from "./park-presence.ts";
 import { parking } from "./parking.ts";
 import { piLibrary } from "./pi-library.ts";
 import {
@@ -193,6 +193,7 @@ export async function createEngine(
 			// A room's node names its own, which its sessions read too.
 			root: steerRoot(),
 			addressesOf: (sessionId) => readParked(sessionId)?.addresses ?? [],
+			heldOf: (sessionId) => personHolds(sessionId),
 		},
 		// A conversation parked to let the host restart stays parked until
 		// the drain lifts or the next host reads its wake; so does one a

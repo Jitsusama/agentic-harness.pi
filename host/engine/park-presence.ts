@@ -22,8 +22,12 @@ import { join } from "node:path";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import type { TickedOwner } from "../../lib/internal/process-ticks.ts";
-import { parkedPresence, wokenPresence } from "../../lib/mesh/parked.ts";
-import { rewritePresence } from "../../lib/mesh/presence.ts";
+import {
+	heldByPerson,
+	parkedPresence,
+	wokenPresence,
+} from "../../lib/mesh/parked.ts";
+import { presenceOf, rewritePresence } from "../../lib/mesh/presence.ts";
 
 /** What the host says of a conversation in its presence. */
 export interface ParkPresence {
@@ -31,6 +35,23 @@ export interface ParkPresence {
 	parked(sessionId: string, wake: string): void;
 	/** A wake starts it: said as running until its own pi says more. */
 	woken(sessionId: string): void;
+}
+
+/** Where the mesh keeps each session's presence on this machine. */
+const presenceDir = () => join(stateDir("mesh-workflow"), "presence");
+
+/**
+ * Whether a conversation's person paused it, as its presence under
+ * `dir`, the mesh's by default, says now: asked as a steer lands for
+ * it parked, since another's words wake nothing there (parked.ts).
+ * Not so where it has no presence.
+ */
+export async function personHolds(
+	sessionId: string,
+	dir: string = presenceDir(),
+): Promise<boolean> {
+	const presence = await presenceOf(dir, sessionId);
+	return presence !== undefined && heldByPerson(presence);
 }
 
 /**
@@ -45,7 +66,7 @@ export function parkPresence(options: {
 	/** The boot this host runs in, which a wake names; the machine's own. */
 	readonly boot?: () => string | undefined;
 }): ParkPresence {
-	const dir = options.dir ?? join(stateDir("mesh-workflow"), "presence");
+	const dir = options.dir ?? presenceDir();
 	const now = options.now ?? (() => new Date());
 	const boot = options.boot ?? currentBootToken;
 	const rewrite = (

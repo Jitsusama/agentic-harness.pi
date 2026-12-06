@@ -158,7 +158,10 @@ else's words end a cell's hold, saying so, and leave the person's
 pause standing: those words start no run and are handed over with
 no turn, to read once the person resumes it, which the window and a
 host's journal say, a talk they came as says `failed` with why, since
-no reply is coming, and a Park the person asked stays asked. A run a steer ends leaves away mode on.
+no reply is coming, and that the words are kept, so they aren't sent
+again, and a Park the person asked stays asked. Parked, such a session
+is woken by the person's own steers alone: another's words or resume
+wait in its inbox, and their talk says nothing until it next starts. A run a steer ends leaves away mode on.
 A steer naming nobody is read as the person's, and the node refuses
 that from an agent's process as it does one naming them
 (`claims_the_person` in mycelium's `src/steer.rs`).

@@ -13,7 +13,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parkPresence } from "../../../host/engine/park-presence.ts";
+import {
+	parkPresence,
+	personHolds,
+} from "../../../host/engine/park-presence.ts";
 import { type Presence, presenceFileName } from "../../../lib/mesh/presence.ts";
 
 const A = "a0000000-0000-4000-8000-000000000001";
@@ -42,6 +45,27 @@ const busy: Presence = {
 
 const file = () => join(dir, presenceFileName(A));
 const says = (): Presence => JSON.parse(readFileSync(file(), "utf8"));
+
+describe("whether a parked conversation's person paused it", () => {
+	const parked: Presence = { ...busy, busy: false, state: "parked" };
+
+	it("is so where its presence says paused and names no cell", async () => {
+		writeFileSync(file(), JSON.stringify({ ...parked, paused: true }));
+
+		expect(await personHolds(A, dir), "paused, by no cell").toBe(true);
+	});
+
+	it("is not so where a cell paused it, where nobody did, or where it has no presence", async () => {
+		expect(await personHolds(A, dir), "no presence").toBe(false);
+		writeFileSync(file(), JSON.stringify(parked));
+		expect(await personHolds(A, dir), "parked unpaused").toBe(false);
+		writeFileSync(
+			file(),
+			JSON.stringify({ ...parked, paused: true, pausedBy: "WCJQSG" }),
+		);
+		expect(await personHolds(A, dir), "a cell's hold").toBe(false);
+	});
+});
 
 describe("a presence the host speaks for", () => {
 	it("says parked with its wake as the host rests it, and running as it wakes", () => {

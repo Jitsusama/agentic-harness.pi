@@ -23,14 +23,19 @@
  * does nothing to a peer that isn't running, so it waits. A resume
  * wakes it, words or none: a paused session that parked is paused
  * still (its presence says `paused: true` beside `parked`), and only
- * a running one lifts that. Whoever holds
+ * a running one lifts that. Where its person paused it, though, only
+ * their own steers wake it: another's words start no run there and
+ * another's resume lifts nothing, so either waits in its inbox for its
+ * next start ({@link heldByPerson}). Whoever holds
  * the parked peer also watches its inboxes (watchWakingSteers) and wakes
  * it as such a steer lands, the look being the backstop: Super+S, the
  * launcher's Talk, the void and a steer the node brings from another
  * machine each waited up to 60 s for that look on 14 Nov 2026. A holder
  * outside this package, as mycelium's, is told the inboxes and the rule
  * as the peer parks ({@link holderSteers}), and judges by that rule
- * rather than a copy of its own.
+ * rather than a copy of its own; that rule says nothing of who paused
+ * the peer, so such a holder still wakes one its person paused for
+ * another's words.
  */
 
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
@@ -39,7 +44,7 @@ import { attend } from "./attention.ts";
 import { asksEach, type Message, reaches } from "./message.ts";
 import type { Presence } from "./presence.ts";
 import { inboxOf, type Steer, waitingSteers } from "./steer.ts";
-import { ORDERED_CARRY } from "./steer-who.ts";
+import { isFromPerson, ORDERED_CARRY } from "./steer-who.ts";
 import { answers, answersQuestion, type Reader } from "./thread.ts";
 
 /** Whether a presence says its session is parked. */
@@ -235,18 +240,36 @@ function wakesOnceReached(
  * coming to its window to send it; or the person's answer to a look or a
  * question, which only a running pi takes (an answer the mesh keeps
  * always says what it answers and what it gives).
+ *
+ * Where its person paused it (`held`), another's words or resume wake
+ * nothing: the words would be handed over with no turn and the resume
+ * lifts no pause of theirs, so a wake would start a process to do
+ * nothing. They wait in its inbox, taken in the order written once the
+ * person's own steer starts it.
  */
-export function steerWakes(steer: Steer): boolean {
+export function steerWakes(steer: Steer, held = false): boolean {
 	// One turned down as it was taken wakes it too: a record read that
 	// timed out turns this machine's own node's live carry down here, and
 	// the take reads the record again; mycelium's holder, judging the raw
 	// file, can't tell the two apart either.
 	if (steer.ordered) return WAKING_STEERS.acts.includes(ORDERED_CARRY);
+	const lifts = steer.act === undefined || steer.act === "resume";
+	if (held && lifts && !isFromPerson(steer.from)) return false;
 	if (steer.act === undefined) return WAKING_STEERS.talk;
 	if (steer.act === "resume" && steer.text !== "") {
 		return WAKING_STEERS.resumeWithWords;
 	}
 	return WAKING_STEERS.acts.includes(steer.act);
+}
+
+/**
+ * Whether its person paused this peer as it parked: a pause only their
+ * own resume or words lift, as its presence says by naming no cell.
+ */
+export function heldByPerson(
+	one: Pick<Presence, "paused" | "pausedBy">,
+): boolean {
+	return one.paused === true && one.pausedBy === undefined;
 }
 
 /**
@@ -293,7 +316,8 @@ export async function wakeSteered(
 		const inboxes = await Promise.all(
 			one.addresses.map((address) => waitingSteers(inboxOf(root, address))),
 		);
-		const waking = inboxes.flat().find(steerWakes);
+		const held = heldByPerson(one);
+		const waking = inboxes.flat().find((steer) => steerWakes(steer, held));
 		if (waking === undefined) continue;
 		try {
 			askWake(one.session, `steer-${waking.file}`);
@@ -402,12 +426,18 @@ export interface SteerWatch {
  * watch starts, or swept by forgetInboxes and made again, is heard
  * through a watch on the steer root that heeds only these addresses'
  * folders.
+ *
+ * `held` says, asked as each steer lands, whether the peer's person
+ * paused it, which leaves another's words and resume waiting
+ * ({@link steerWakes}). Where it can't say, the steer wakes: a start
+ * for nothing costs less than words nobody reads.
  */
 export function watchWakingSteers(options: {
 	readonly root: string;
 	readonly addresses: readonly string[];
 	readonly waking: (file: string) => void;
 	readonly report: (error: unknown) => void;
+	readonly held?: () => Promise<boolean>;
 }): SteerWatch {
 	const { root, report } = options;
 	const addresses = new Set(options.addresses.map((one) => one.toUpperCase()));
@@ -421,9 +451,11 @@ export function watchWakingSteers(options: {
 	async function look(address: string): Promise<void> {
 		if (closed) return;
 		const waiting = await waitingSteers(inboxOf(root, address));
+		if (closed || waiting.length === 0) return;
+		const held = (await options.held?.().catch(() => false)) ?? false;
 		if (closed) return;
 		const fresh = waiting.filter(
-			(steer) => steerWakes(steer) && !asked.has(steer.file),
+			(steer) => steerWakes(steer, held) && !asked.has(steer.file),
 		);
 		const first = fresh[0];
 		if (first === undefined) return;

@@ -256,6 +256,11 @@ export interface SteerInboxes {
 	readonly root: string;
 	/** The addresses a parked conversation answers to, as it parked. */
 	readonly addressesOf: (sessionId: string) => readonly string[];
+	/**
+	 * Whether a parked conversation's person paused it, asked as each
+	 * steer lands: another's words or resume wake nothing there.
+	 */
+	readonly heldOf: (sessionId: string) => Promise<boolean>;
 }
 
 /** A park under way: when it settles, and the wakes asked of it meanwhile. */
@@ -525,6 +530,7 @@ export function parking(options: {
 				addresses: steers.addressesOf(sessionId),
 				waking: steered,
 				report,
+				held: () => steers.heldOf(sessionId),
 			});
 		// The calls its park carried wake it through its file as each ends.
 		if (sleepers.get(sessionId) === sleeper)

@@ -121,14 +121,17 @@ describe("a parked session that parked paused", () => {
 		}
 	});
 
-	it("is woken by another's words or resume where a cell paused it, which they end", async () => {
+	it("is woken by another's words or resume where a cell paused it, which they end, as one that parked unpaused is", async () => {
 		for (const steer of [
 			{ text: "carry on", from: "85PKB2" },
 			{ text: "", act: "resume", from: "85PKB2" },
 		] as const) {
-			expect(await wokenBySteer(byCell, steer), JSON.stringify(steer)).toEqual([
-				"s-parked",
-			]);
+			for (const one of [byCell, parked]) {
+				expect(
+					await wokenBySteer(one, steer),
+					JSON.stringify([steer, one.paused]),
+				).toEqual(["s-parked"]);
+			}
 		}
 	});
 

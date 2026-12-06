@@ -80,6 +80,7 @@ function held(
 		steers: {
 			root: steers(),
 			addressesOf: (sessionId) => (sessionId === "a" ? [ADDRESS] : []),
+			heldOf: () => Promise.resolve(false),
 		},
 		...(holding ? { holding } : {}),
 		...(draining ? { draining } : {}),
