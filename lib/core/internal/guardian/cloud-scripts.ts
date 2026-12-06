@@ -42,11 +42,13 @@ import { cutShort, paidAsBash, paidEach } from "./cloud-read-budget.ts";
 import { programFindings } from "./cloud-script-programs.ts";
 import {
 	type Fills,
+	joined,
 	leftUnread,
 	namedBy,
 	type RunsNone,
 	type RunsOf,
 	readsAsShell,
+	type ScriptedFindings,
 	sourcedBy,
 } from "./cloud-script-runs.ts";
 import {
@@ -72,15 +74,7 @@ import {
 	type ProductionFindings,
 } from "./production-cloud-gate.ts";
 
-/** What the gate found, with the script files read in finding it. */
-export interface ScriptedFindings extends ProductionFindings {
-	/** Each script file read, by the path that named it. */
-	readonly scripts: readonly string[];
-	/** Script files named and left unread, past a limit. */
-	readonly unread: readonly string[];
-	/** The script files a grave change was found in. */
-	readonly graveIn: readonly string[];
-}
+export type { ScriptedFindings };
 
 /** Fetches a script's text by its path, or nothing where it can't. */
 export type ReadScript = (path: string) => string | undefined;
@@ -455,6 +449,12 @@ function scriptsRead(
  * readings made as ever find. Where such a reading runs a file by steps none
  * of those takes, all of it is judged once more from sums of its own with
  * those files too, read in main's order, and what that finds is added.
+ *
+ * And all of that is judged with no guess first ({@link guessed}): no
+ * reading that holds commands read beside a text's own is followed, so
+ * none has a key, a count, a sum or a turn to take from the rest. Where
+ * one takes steps no other does, all is judged once more with them,
+ * which only adds.
  */
 export function judgeWithScripts(
 	command: string,
@@ -463,31 +463,17 @@ export function judgeWithScripts(
 	reading = MOST_READING,
 ): ScriptedFindings | null {
 	if (judgement.projects.length === 0) return null;
-	const asEver = judgedThrough(command, judgement, read, reading, false);
-	if (!asEver.more) return asEver.found;
-	const asBash = judgedThrough(command, judgement, read, reading, true);
-	return joined(asEver.found, asBash.found);
-}
-
-/** What either judgement found: the first's, and what the second adds. */
-function joined(
-	first: ScriptedFindings | null,
-	second: ScriptedFindings | null,
-): ScriptedFindings | null {
-	if (first === null || second === null) return first ?? second;
-	const both = (pick: (one: ScriptedFindings) => readonly string[]) => [
-		...new Set([...pick(first), ...pick(second)]),
-	];
-	return {
-		command: first.command,
-		projects: both((one) => one.projects),
-		pointed: both((one) => one.pointed),
-		writes: both((one) => one.writes),
-		grave: both((one) => one.grave),
-		scripts: both((one) => one.scripts),
-		unread: both((one) => one.unread),
-		graveIn: both((one) => one.graveIn),
+	const each = (guessing: boolean) => {
+		const judged = (asBash: boolean) =>
+			judgedThrough(command, judgement, read, reading, asBash, guessing);
+		const asEver = judged(false);
+		if (!asEver.more) return asEver;
+		const asBash = judged(true);
+		const leftOut = asEver.leftOut || asBash.leftOut;
+		return { found: joined(asEver.found, asBash.found), leftOut };
 	};
+	const sure = each(false);
+	return sure.leftOut ? joined(sure.found, each(true).found) : sure.found;
 }
 
 /**
@@ -498,6 +484,8 @@ function joined(
  * follows what that runs before all else its own reading doesn't
  * run ({@link stepsApart}). `more` says whether a reading
  * as bash left out ran a file by steps none of the others takes.
+ * Without `guessing` no reading that guesses is among them, and
+ * `leftOut` says whether one that takes steps of its own was.
  */
 function judgedThrough(
 	command: string,
@@ -505,21 +493,34 @@ function judgedThrough(
 	read: ReadScript,
 	reading: number,
 	asBash: boolean,
-): { found: ScriptedFindings | null; more: boolean } {
+	guessing: boolean,
+): { found: ScriptedFindings | null; more: boolean; leftOut: boolean } {
 	const budget = { left: reading };
 	// What only a guess runs is read, filled, placed and judged from
 	// one sum of its own: it spends none of the rest's.
 	const unsure = { left: reading };
 	const sumOf = (guess?: boolean) => (guess ? unsure : budget);
 	let more = false;
+	let leftOut = false;
+	const runs = (one: Steps[number]) => one.some((step) => "run" in step);
+	// Without the guesses, and whether one takes steps no other does.
+	const sureOf = (made: { asEver: Steps; asBash: Steps }) => {
+		if (guessing) return made;
+		const all = [...made.asEver, ...made.asBash];
+		const sure = (steps: Steps) => steps.filter((one) => !guessed(one));
+		const taken = new Set(sure(all).map((one) => JSON.stringify(one)));
+		leftOut ||= all.some(
+			(one) => guessed(one) && !taken.has(JSON.stringify(one)),
+		);
+		return { asEver: sure(made.asEver), asBash: sure(made.asBash) };
+	};
 	const stepsFor = (text: string, sum?: ReadBudget): Steps => {
-		const apart = stepsApart(text, sum);
+		const apart = sureOf(stepsApart(text, sum));
 		if (asBash) return [...apart.asBash, ...apart.asEver];
 		// One that runs a file, by steps no reading as ever takes.
 		const taken = new Set(apart.asEver.map((one) => JSON.stringify(one)));
 		more ||= apart.asBash.some(
-			(one) =>
-				one.some((step) => "run" in step) && !taken.has(JSON.stringify(one)),
+			(one) => runs(one) && !taken.has(JSON.stringify(one)),
 		);
 		return apart.asEver;
 	};
@@ -604,9 +605,7 @@ function judgedThrough(
 		from: Place,
 	) => {
 		more ||= asBashToo.some(
-			(one) =>
-				one.some((step) => "run" in step) &&
-				JSON.stringify(one) !== JSON.stringify(own),
+			(one) => runs(one) && JSON.stringify(one) !== JSON.stringify(own),
 		);
 		// What only a guess runs is read with the words, never at first.
 		const sure = beside.filter((one) => !guessed(one));
@@ -775,11 +774,11 @@ function judgedThrough(
 	// nothing was found in is judged beside every project named since.
 	for (const { run, text } of programs.values()) {
 		const known = early.get(run.path) ?? [];
-		const paid = spentIn.has(text) ? { left: -1 } : budget;
+		const paid = spentIn.has(text) ? { left: -1 } : sumOf(guesses.has(run));
 		const now = () => programFindings(run, text, named, judgement, paid);
 		found(run, ...(known.length > 0 ? known : now()));
 	}
-	if (all.size === 0) return { found: null, more };
+	if (all.size === 0) return { found: null, more, leftOut };
 	const each = (pick: (one: ProductionFindings) => readonly string[]) => [
 		...new Set([...all].flatMap(pick)),
 	];
@@ -793,5 +792,5 @@ function judgedThrough(
 		unread: scripts.unread,
 		graveIn: [...graveIn],
 	};
-	return { found: whole, more };
+	return { found: whole, more, leftOut };
 }

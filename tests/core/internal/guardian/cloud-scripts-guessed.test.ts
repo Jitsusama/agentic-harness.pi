@@ -265,9 +265,229 @@ describe("files only a guess runs", () => {
 	});
 });
 
+// The other way about: what the text's own readings spend, of each
+// sum and each count, takes nothing from what only a guess runs.
+describe("files only a guess runs, the rest's sums and counts spent", () => {
+	const bigs = Array.from({ length: 8 }, (_, at) => `big${at}.sh`);
+	const short = (between: string) =>
+		[
+			`cd ${"l".repeat(300)}`,
+			...Array.from({ length: 400 }, (_, at) => `cd n${at}`),
+		].join(between);
+	const files: Record<string, string> = {
+		...FILES,
+		...Object.fromEntries(
+			bigs.map((path) => [path, `# ${path}\n${"echo a $1\n".repeat(100)}`]),
+		),
+		"run.sh": HANDS,
+		"mid.sh": MID,
+		"words.sh": RUNS_WORDS,
+		"far.sh": `${short("\n")}\n`,
+		"guess.sh": `${guess("bash run.sh del.sh")}\n`,
+		"src.sh": ". run.sh\n",
+		"sources.sh": `${Array.from({ length: 60 }, (_, at) => `. a${at % 40}.sh`).join("\n")}\n`,
+	};
+	const within = (
+		reading: number,
+		command: string,
+		over: Record<string, string> = {},
+	) =>
+		judgeWithScripts(
+			command,
+			PROD,
+			(path) => ({ ...files, ...over })[path],
+			reading,
+		);
+	const large = `${bigs.map((path) => `bash ${path} x`).join("; ")}\n`;
+
+	it.each([
+		["handed words", "bash run.sh del.sh"],
+		["read as it stands", "bash mid.sh"],
+		["read with a word", "bash mid.sh x"],
+	])("are %s from a sum of their own", (_, runs) => {
+		const found = within(2_000, `${large}${guess(runs)}\n`);
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(new Set(found?.unread)).toEqual(new Set(bigs));
+	});
+
+	it.each([
+		[
+			"the command's",
+			600_000,
+			`${short("; ")}\n${guess("bash run.sh del.sh")}\n`,
+		],
+		["a file's", 5_000, "bash far.sh; bash guess.sh\n"],
+		[
+			"one handing words on to what it sources",
+			2_500,
+			`bash sources.sh ${"w ".repeat(40)}\n${guess("bash src.sh del.sh")}\n`,
+		],
+	])("are placed from a sum of their own, %s", (_, reading, command) => {
+		expect(within(reading, command)?.grave).toEqual([DELETE]);
+	});
+
+	// The sum pays for fourteen of the text's fifteen files: what a
+	// guess's file costs, read as it stands, leaves it the fourteenth.
+	it("have their file read as it stands from their own sum", () => {
+		const text = `${many(15, (at) => `bash b${at}.sh`)}\n${guess("bash mid.sh")}\n`;
+		const over = Object.fromEntries(
+			Array.from({ length: 15 }, (_, at) => [`b${at}.sh`, `echo hi ${at}\n`]),
+		);
+		const found = within(500, text, over);
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.unread).toEqual(["b14.sh"]);
+	});
+
+	it("leave no file unread where they run past their sum", () => {
+		const word = guess(`${short("; ")}; bash a0.sh`);
+		const found = within(100_000, `${word}\nbash run.sh del.sh\n`);
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("have what their file runs counted with them", () => {
+		const text = `${many(15, (at) => `bash a${at}.sh`)}\n${guess("bash mid.sh")}\n`;
+		expect(judged(text, files)?.grave).toEqual([DELETE]);
+	});
+
+	it("have what their file sources counted with them", () => {
+		const text = `${many(15, (at) => `. a${at}.sh`)}\n${guess(". mid.sh")}\n`;
+		const found = judged("bash e.sh w", { ...files, "e.sh": text });
+		expect(found?.grave).toEqual([DELETE]);
+	});
+
+	it("are read again with their words past the rest's readings", () => {
+		const text = `${many(1100, (at) => `bash words.sh w${at}`)}\n${guess(`bash words.sh ${DELETE}`)}\n`;
+		expect(judged(text, files)?.grave).toContain(DELETE);
+	});
+
+	it("are read past the depth past the rest's readings there", () => {
+		const found = judged("bash words.sh; bash q.sh; bash p.sh", {
+			...files,
+			"q.sh": "bash c2.sh\n",
+			"c2.sh": "bash c3.sh\n",
+			"c3.sh": "bash c4.sh\n",
+			"c4.sh": `${many(4200, (at) => `bash words.sh w${at}`)}\n`,
+			"p.sh": `${guess("bash m2.sh")}\n`,
+			"m2.sh": "bash m3.sh\n",
+			"m3.sh": "bash m4.sh\n",
+			"m4.sh": `bash words.sh ${DELETE}\n`,
+		});
+		expect(found?.grave).toContain(DELETE);
+	});
+});
+
+// The council's read of #2836 at 8992510d: counted apart, a guess
+// still shared with the text's own readings the key a run is tried
+// by, the sum its sourced files' words are placed from and the steps
+// a reading as bash is told from, and stood in each for a run the
+// text makes: main asked, the head said nothing. All is judged with
+// no guess first now, and where one runs a file once more with them,
+// which only adds. Bash 5.3.20 ran the delete once in each row that
+// asks, with a stand-in for gcloud.
+describe("a command judged with no guess first", () => {
+	const sixteen = many(16, (at) => `bash a${at}.sh`);
+	const handed = { "run.sh": HANDS, "q.sh": MID };
+	const past = String.raw`echo $'it\'s' && bash del.sh; echo it\'s`;
+
+	it("has the text's own run read where a guess made it a file sooner", () => {
+		const command = `${guess(`bash run.sh del.sh; ${sixteen}`)}\nbash q.sh\n`;
+
+		expect(judged(command, handed)?.grave).toEqual([DELETE]);
+	});
+
+	it("pays for no word a file hands on to what a guess in it sources", () => {
+		const text = `${guess(many(200, (at) => `. b${at}.sh`))}\n${MID}`;
+		const command = `bash e.sh ${"w".repeat(100_000)}`;
+
+		expect(judged(command, { ...handed, "e.sh": text })?.grave).toEqual([
+			DELETE,
+		]);
+	});
+
+	it("has a file only a reading as bash runs read where a guess runs it too", () => {
+		const mid = `${past}; echo $'a\\' ${guess("bash del.sh")} \\''\n`;
+		const command = `${guess(sixteen)}\nbash run.sh mid.sh\n`;
+
+		expect(judged(command, { ...handed, "mid.sh": mid })?.grave).toEqual([
+			DELETE,
+		]);
+	});
+
+	it("keeps a guess a guess as bash has a dollar-quoted string", () => {
+		const command = `${guess(`echo $'a'; ${sixteen}`)}\nbash run.sh\n`;
+
+		expect(judged(command)?.grave).toEqual([DELETE]);
+	});
+
+	it("has no guess as bash take the turn of a run only bash's reading makes", () => {
+		const word = guess(`echo $'a'; bash run.sh del.sh; ${sixteen}`);
+		const command = `${word}\n${past.replace("del", "q")}\n`;
+
+		expect(judged(command, handed)?.grave).toEqual([DELETE]);
+	});
+
+	it("is judged with them where the judgement as bash comes to none", () => {
+		const files = Array.from({ length: 16 }, (_, at) => `bash a${at}.sh`);
+		const command = `${past.replace("bash del.sh", files.join(" && "))}\nbash run.sh w.sh\n`;
+		const over = { ...handed, "w.sh": "cat <<EOF\n$(bash del.sh)\nEOF\n" };
+
+		expect(judged(command, over)?.grave).toEqual([DELETE]);
+	});
+
+	it("is judged with them where only a reading as bash comes to one", () => {
+		const mid = "cat <<EOF\n$(bash del.sh)\nEOF\n";
+
+		expect(
+			judged(past.replace("del", "mid"), { "mid.sh": mid })?.grave,
+		).toEqual([DELETE]);
+	});
+
+	// A program's file is judged last. One the text runs was judged
+	// from the sum sixteen a guess names had spent, and so as grave.
+	it("has a program's file a guess runs judged from the guesses' sum", () => {
+		const names = 'run("gcloud projects list --project acme-prod")\n';
+		const files: Record<string, string> = {
+			"run.sh": 'python3 "$1"\n',
+			"own.py": names,
+			...Object.fromEntries(
+				Array.from({ length: 16 }, (_, at) => [
+					`g${at}.py`,
+					`# ${at}\n${names.repeat(50)}`,
+				]),
+			),
+		};
+		const command = `${guess(many(16, (at) => `python3 g${at}.py`))}\nbash run.sh own.py\n`;
+		const found = judgeWithScripts(command, PROD, (path) => files[path], 2_000);
+
+		expect(found?.graveIn).toEqual(
+			Array.from({ length: 16 }, (_, at) => `g${at}.py`),
+		);
+	});
+
+	it("is judged once where no guess runs a file", () => {
+		const read: string[] = [];
+		const command = "cat <<EOF\n$(echo a)\nEOF\nbash del.sh\n";
+		judgeWithScripts(command, PROD, (path) => {
+			read.push(path);
+			return FILES[path];
+		});
+
+		expect(read).toEqual(["del.sh"]);
+	});
+});
+
 describe("files the text's own readings run", () => {
-	it("are left past the paths looked for, as on main", () => {
-		const text = `${many(1100, (at) => `bash run.sh none${at}.sh`)}\nbash run.sh del.sh\n`;
-		expect(judged(text, { "run.sh": HANDS })).toBeNull();
+	// The paths are looked for a file above the delete's, which is
+	// one more than may be: main turned at the same count.
+	it.each([
+		["are read", 1021, [DELETE]],
+		["are left", 1022, undefined],
+	])("%s past %i paths looked for, as on main", (_what, count, grave) => {
+		const text = `${many(count, (at) => `bash none${at}.sh`)}\nbash run.sh del.sh\n`;
+		expect(judged(text, { "run.sh": HANDS })?.grave).toEqual(grave);
 	});
 });

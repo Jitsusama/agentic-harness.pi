@@ -2,13 +2,45 @@
  * What is kept of the script files a command runs as they are read
  * into the production cloud gate's judgement: the words a sourced
  * file has, the paths shown as left unread, how a text is read
- * into the runs it names and filled with words, and whether a
- * file's text is a shell's.
+ * into the runs it names and filled with words, whether a file's
+ * text is a shell's, and what two judgements found, joined.
  */
 
 import { MOST_CALL_CHARS } from "./cloud-script-programs.ts";
 import { type ScriptRun, SHELLS } from "./cloud-script-steps.ts";
 import { programName } from "./cloud-shell.ts";
+import type { ProductionFindings } from "./production-cloud-gate.ts";
+
+/** What the gate found, with the script files read in finding it. */
+export interface ScriptedFindings extends ProductionFindings {
+	/** Each script file read, by the path that named it. */
+	readonly scripts: readonly string[];
+	/** Script files named and left unread, past a limit. */
+	readonly unread: readonly string[];
+	/** The script files a grave change was found in. */
+	readonly graveIn: readonly string[];
+}
+
+/** What either judgement found: the first's, and what the second adds. */
+export function joined(
+	first: ScriptedFindings | null,
+	second: ScriptedFindings | null,
+): ScriptedFindings | null {
+	if (first === null || second === null) return first ?? second;
+	const both = (pick: (one: ScriptedFindings) => readonly string[]) => [
+		...new Set([...pick(first), ...pick(second)]),
+	];
+	return {
+		command: first.command,
+		projects: both((one) => one.projects),
+		pointed: both((one) => one.pointed),
+		writes: both((one) => one.writes),
+		grave: both((one) => one.grave),
+		scripts: both((one) => one.scripts),
+		unread: both((one) => one.unread),
+		graveIn: both((one) => one.graveIn),
+	};
+}
 
 /**
  * The runs a text names from a folder, the text read once for all;
