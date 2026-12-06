@@ -91,6 +91,8 @@ export interface Local {
 	readonly waiting?: Waiting;
 	/** Where what sessions point the person at is kept (lib/mesh/looks/looks.ts). */
 	readonly looks?: string;
+	/** Where the asks opened for looks and to-dos are kept until closed (lib/mesh/asks-kept.ts). */
+	readonly asks?: string;
 	/**
 	 * The session on a linked machine that went by an address and has
 	 * gone, as the node keeps it (lib/mesh/gone-elsewhere.ts); without it,

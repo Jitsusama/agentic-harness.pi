@@ -194,6 +194,10 @@ export interface WaitOutcome {
 	readonly text: string;
 	readonly items: readonly WaitingItem[];
 	readonly written: boolean;
+	/** The item it kept, and whether one of its name waited before it. */
+	readonly kept?: { readonly item: WaitingItem; readonly again: boolean };
+	/** The item it settled. */
+	readonly settled?: WaitingItem;
 }
 
 /**
@@ -240,9 +244,10 @@ export function waitOnPerson(
 	if (params.done) {
 		const settled = locked(() => {
 			const held = waitingOf(waiting.folder, quest);
-			return held.some((one) => one.id === id)
-				? { items: settleWaiting(waiting.folder, quest, id, now), was: true }
-				: { items: held, was: false };
+			const was = held.find((one) => one.id === id);
+			return was
+				? { items: settleWaiting(waiting.folder, quest, id, now), was }
+				: { items: held, was };
 		});
 		if (!settled.was) {
 			return {
@@ -257,6 +262,7 @@ export function waitOnPerson(
 			text: `${id} no longer waits on the person. ${remaining(items)}`,
 			items,
 			written: true,
+			settled: settled.was,
 		};
 	}
 	const missing = (["title", "why"] as const).filter(
@@ -357,6 +363,7 @@ export function waitOnPerson(
 		text: `${replaced ? "Replaced" : "Kept"} ${id} as waiting on the person: ${item.title} (${item.minutes} min). The launcher shows it${item.ready ? " in Needs You now, since it is ready" : " under Later until it is ready"}, and it clears itself once ${saidOf(doneWhen)}. Settle it sooner with done: true.${unjudged}`,
 		items,
 		written: true,
+		kept: { item, again: replaced },
 	};
 }
 

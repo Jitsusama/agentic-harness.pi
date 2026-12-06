@@ -1,0 +1,457 @@
+/**
+ * A look and a to-do telling the person's steward: the line each
+ * sends with its omni.ask/1 record, what a look or to-do said again
+ * withdraws, what taking one back or settling it says, and where
+ * nothing is told.
+ */
+
+import { chmodSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	lookLine,
+	lookSaid,
+} from "../../../extensions/mesh-workflow/tools/ask.ts";
+import { askOf } from "../../../lib/mesh/ask.ts";
+import { clearLook, looksIn, pointAt } from "../../../lib/mesh/looks/looks.ts";
+import type { Message } from "../../../lib/mesh/message.ts";
+import { createPresences } from "../../../lib/mesh/presence.ts";
+import { folderTransport } from "../../../lib/mesh/transport.ts";
+import {
+	agreed,
+	dir,
+	type Node,
+	node,
+	useStandInNode,
+} from "../../support/worker-node.ts";
+import {
+	fixture,
+	noNode,
+	onQuest,
+	peer,
+	startSession,
+	stewarded,
+} from "./support/mesh.ts";
+
+useStandInNode();
+
+afterEach(() => vi.unstubAllEnvs());
+
+const PAGE = {
+	kind: "page",
+	target: "https://example.com/status-bar",
+	title: "The status bar at narrow widths",
+	happened:
+		"Your status bar keeps the model, the cost and the branch at 76 columns.",
+	matters:
+		"It showed only the folder there, so you couldn't see what a session cost",
+	act: "Try the Bar",
+};
+
+const CHOICES = {
+	choices: ["Keep It", "Roll It Back"],
+	follows: ["It stays as it is.", "I put the old bar back tonight."],
+};
+
+const TO_DO = {
+	id: "eero-login",
+	title: "Log in to eero",
+	why: "Only Joel has the account",
+	minutes: 2,
+	doneWhen: { by: "person" },
+	steps: ["Open the app", "Sign in"],
+};
+
+/** Every message kept in the fixture's folder, oldest first. */
+function kept(): Message[] {
+	const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+	return transport.ids().flatMap((id) => transport.read(id) ?? []);
+}
+
+/** The files of the asks kept until closed. */
+const asksKept = () =>
+	readdirSync(join(fixture.paths.mesh, "asks")).filter((name) =>
+		name.endsWith(".json"),
+	);
+
+/** A session with somewhere to keep looks and to-dos, and its two tools. */
+async function telling(env: NodeJS.ProcessEnv = noNode()) {
+	fixture.paths = {
+		...fixture.paths,
+		looks: join(fixture.root, "looks"),
+		waiting: join(fixture.root, "waiting"),
+	};
+	const { tools } = await startSession(env);
+	const call = (tool: string) => async (params: Record<string, unknown>) => {
+		const answer = await tools.get(tool)?.execute("call-1", params);
+		return answer?.content[0]?.text ?? "";
+	};
+	return { show: call("show_person"), raise: call("mesh_wait") };
+}
+
+/** The steward's presence, having stopped the fixture's session. */
+function stewardStopsUs(): void {
+	createPresences(join(fixture.paths.mesh, "presence")).publish({
+		session: "session-s",
+		addresses: ["5GV2AH"],
+		groups: [],
+		worksOn: "",
+		owns: [],
+		busy: false,
+		stops: [{ address: "7M6JKG", at: new Date().toISOString() }],
+		at: new Date().toISOString(),
+	});
+}
+
+function isSend(said: unknown): said is { Send: { message: Message } } {
+	return typeof said === "object" && said !== null && "Send" in said;
+}
+
+/** Every message the node was asked to send, in order. */
+const sends = (held: Node) =>
+	held.connections.flatMap((on) =>
+		on.said.filter(isSend).map((one) => one.Send.message),
+	);
+
+describe("a look told to the person's steward", () => {
+	it("goes as one line saying it whole, with its record", async () => {
+		stewarded();
+		const { show } = await telling();
+
+		const answer = await show({ ...PAGE, ...CHOICES });
+
+		const [look] = looksIn(join(fixture.root, "looks"));
+		const [message, ...more] = kept();
+		expect(more, "one line").toEqual([]);
+		expect(message).toMatchObject({
+			from: "7M6JKG",
+			to: ["@5GV2AH"],
+			intent: "fyi",
+			text: "For the person, a look: The status bar at narrow widths. Your status bar keeps the model, the cost and the branch at 76 columns. It showed only the folder there, so you couldn't see what a session cost. Act: Try the Bar.",
+		});
+		expect(message).not.toHaveProperty("re");
+		expect(askOf(message as Message)).toMatchObject({
+			schema: "omni.ask/1",
+			kind: "answer",
+			from: { cell: "7M6JKG", hypha: "QEST-20261021-7M6JKG" },
+			title: PAGE.title,
+			happened: PAGE.happened,
+			matters: PAGE.matters,
+			act: PAGE.act,
+			...CHOICES,
+			target: { kind: "page", url: PAGE.target },
+			thread: `thread-7M6JKG-${look?.id}`,
+			state: "open",
+		});
+		expect(answer, "the tool's answer says nothing more").not.toContain(
+			"steward",
+		);
+	});
+
+	it("wants a look where it asks him to act, and is a read where it is only to see", async () => {
+		stewarded();
+		const { show } = await telling();
+
+		await show(PAGE);
+		await show({
+			...PAGE,
+			target: "https://example.com/other",
+			act: "Just See",
+		});
+
+		expect(kept().map((one) => askOf(one)?.kind)).toEqual(["look", "read"]);
+		expect(askOf(kept()[0] as Message)).not.toHaveProperty("choices");
+		expect(askOf(kept()[0] as Message)).not.toHaveProperty("follows");
+	});
+
+	// FZ9MFJ 135c5d5a: the count of what needs him is drawn at three
+	// doors and must be one number, so a reader that folds no thread
+	// is told the earlier ask no longer stands.
+	it("said again opens a new ask on its thread and withdraws the earlier one, naming the new", async () => {
+		stewarded();
+		const { show } = await telling();
+		await show(PAGE);
+
+		await show({ ...PAGE, title: "The status bar, again" });
+
+		const [first, second, withdrawal, ...more] = kept();
+		const [earlier, later] = [first, second].map((one) =>
+			askOf(one as Message),
+		);
+		expect(more).toEqual([]);
+		expect(later?.title).toBe("The status bar, again");
+		expect(later?.id).not.toBe(earlier?.id);
+		expect(later?.thread).toBe(earlier?.thread);
+		expect(withdrawal).toMatchObject({
+			to: ["@5GV2AH"],
+			intent: "fyi",
+			re: first?.id,
+			text: "Withdrawn, since it was said again: The status bar, again",
+			omni: { withdraws: { why: "said again", by: later?.id } },
+		});
+	});
+
+	it("taken back says so against the ask that stands, once", async () => {
+		stewarded();
+		const { show } = await telling();
+		await show(PAGE);
+		await show(PAGE);
+
+		await show({ kind: PAGE.kind, target: PAGE.target, withdraw: true });
+		await show({ kind: PAGE.kind, target: PAGE.target, withdraw: true });
+		const keptThen = asksKept();
+		await show(PAGE);
+
+		const all = kept();
+		expect(all).toHaveLength(5);
+		expect(all[3]).toMatchObject({
+			re: all[1]?.id,
+			text: "Withdrawn, since it was taken back: The status bar at narrow widths",
+			omni: { withdraws: { why: "taken back" } },
+		});
+		expect(all[3]?.omni?.withdraws).not.toHaveProperty("by");
+		expect(keptThen, "no ask is kept once it is taken back").toEqual([]);
+		expect(asksKept(), "the standing look's is").toHaveLength(1);
+		expect(
+			askOf(all[4] as Message),
+			"a look after it opens afresh",
+		).toMatchObject({ kind: "look" });
+	});
+
+	// The earlier ask is his to have closed, so nothing is withdrawn
+	// for him: the new one joins its thread.
+	it("pointed at again once he cleared it opens afresh and withdraws nothing", async () => {
+		stewarded();
+		const { show } = await telling();
+		await show(PAGE);
+		const [look] = looksIn(join(fixture.root, "looks"));
+		clearLook(join(fixture.root, "looks"), look?.id ?? "");
+
+		await show(PAGE);
+
+		const all = kept();
+		expect(all.map((one) => askOf(one)?.kind)).toEqual(["look", "look"]);
+		expect(askOf(all[1] as Message)?.thread).toBe(
+			askOf(all[0] as Message)?.thread,
+		);
+	});
+
+	it("goes as its line alone where its record doesn't fit, and the answer says so", async () => {
+		stewarded();
+		const { show } = await telling();
+		const target = `https://example.com/${"a".repeat(9000)}`;
+
+		const shown = await show({ ...PAGE, target });
+
+		const [message, ...more] = kept();
+		expect(more).toEqual([]);
+		expect(message?.text).toContain("For the person, a look: The status bar");
+		expect(message).not.toHaveProperty("omni");
+		expect(shown).toMatch(
+			/On the person's look list.* Its line went to the person's steward with no record of the ask, since its omni is \d+ bytes, and a node carries at most 8192\.$/,
+		);
+	});
+
+	it("is said without an act where the look was kept with none", () => {
+		const looks = join(fixture.root, "looks");
+		const look = pointAt(
+			looks,
+			{
+				kind: "page",
+				target: PAGE.target,
+				title: " The status\n bar ",
+				why: "It is narrower now.",
+				ask: "Only to see.",
+			},
+			{ session: "session-1" },
+		);
+
+		expect(lookLine(look)).toBe("For the person, a look: The status bar.");
+		expect(lookSaid(look)).toEqual({
+			kind: "read",
+			title: "The status bar",
+			target: { kind: "page", url: PAGE.target },
+			thread: look.id,
+		});
+	});
+
+	it("says the record to a room's node on the send itself", async () => {
+		stewarded();
+		const held = await node(agreed());
+		const { show } = await telling({
+			...noNode(),
+			MYCELIUM_WORKER_SOCKET: join(dir, "worker.sock"),
+		});
+
+		const answer = await show(PAGE);
+
+		await vi.waitFor(() => expect(sends(held), answer).toHaveLength(1));
+		expect(askOf(sends(held)[0] as Message)).toMatchObject({
+			kind: "look",
+			title: PAGE.title,
+		});
+	});
+});
+
+describe("a to-do told to the person's steward", () => {
+	it("goes as one line saying what he does, with its record as an unblock", async () => {
+		stewarded();
+		const { raise } = await telling();
+
+		await raise({
+			...TO_DO,
+			when: "before the next switch",
+			machine: "the Mac",
+			deadline: "2026-12-07T09:00:00-05:00",
+		});
+
+		const [message, ...more] = kept();
+		expect(more).toEqual([]);
+		expect(message).toMatchObject({
+			to: ["@5GV2AH"],
+			intent: "fyi",
+			text: "For the person, to do: Log in to eero (2 min). At the Mac. Only Joel has the account. Steps: 1 Open the app; 2 Sign in.",
+		});
+		const record = askOf(message as Message);
+		expect(record).toMatchObject({
+			kind: "unblock",
+			title: "Log in to eero",
+			matters: "Only Joel has the account",
+			steps: ["Open the app", "Sign in"],
+			minutes: 2,
+			when: "before the next switch",
+			where: "the Mac",
+			due: "2026-12-07T09:00:00-05:00",
+			thread: "thread-7M6JKG-eero-login",
+		});
+		expect(record, "nothing is made up for it").not.toHaveProperty("happened");
+		expect(record).not.toHaveProperty("act");
+	});
+
+	it("is said on one line, and carries at most twelve steps of those its line says", async () => {
+		stewarded();
+		const { raise } = await telling();
+		const steps = Array.from(
+			{ length: 14 },
+			(_, at) => `Press\n key ${at + 1}`,
+		);
+
+		await raise({
+			...TO_DO,
+			title: "Log in\n to eero",
+			why: "Only Joel\thas the account.",
+			steps,
+		});
+
+		const [message] = kept();
+		expect(message?.text).toBe(
+			`For the person, to do: Log in to eero (2 min). Only Joel has the account. Steps: ${steps.map((_, at) => `${at + 1} Press key ${at + 1}`).join("; ")}.`,
+		);
+		expect(askOf(message as Message)).toMatchObject({
+			title: "Log in to eero",
+			matters: "Only Joel has the account.",
+			steps: steps.slice(0, 12).map((_, at) => `Press key ${at + 1}`),
+		});
+	});
+
+	it("said again withdraws the earlier ask, and settled says so against the one that stands", async () => {
+		stewarded();
+		const { raise } = await telling();
+		await raise(TO_DO);
+
+		await raise({ ...TO_DO, minutes: 5 });
+		await raise({ id: TO_DO.id, done: true });
+		await raise({ id: TO_DO.id, done: true });
+
+		const [first, second, withdrawal, settling, ...more] = kept();
+		expect(more, "settled once").toEqual([]);
+		expect(askOf(second as Message)).toMatchObject({ minutes: 5 });
+		expect(withdrawal).toMatchObject({
+			re: first?.id,
+			omni: {
+				withdraws: { why: "said again", by: askOf(second as Message)?.id },
+			},
+		});
+		expect(settling).toMatchObject({
+			to: ["@5GV2AH"],
+			intent: "fyi",
+			re: second?.id,
+			text: "Settled: Log in to eero",
+			omni: { settles: true },
+		});
+	});
+});
+
+describe("what tells nobody", () => {
+	it("is a session with no steward set, whose look and to-do are kept all the same", async () => {
+		onQuest();
+		const { show, raise } = await telling();
+
+		const shown = await show(PAGE);
+		const waited = await raise(TO_DO);
+		await show({ kind: PAGE.kind, target: PAGE.target, withdraw: true });
+		await raise({ id: TO_DO.id, done: true });
+
+		expect(shown).toContain("On the person's look list");
+		expect(shown, "and says nothing of a steward").not.toContain("steward");
+		expect(waited).toContain("Kept eero-login");
+		expect(waited).not.toContain("steward");
+		expect(kept()).toEqual([]);
+	});
+
+	// It tells the person in its reply, and `person` names nobody from
+	// it. A steward has no steward above it, a second session of its
+	// quest included, which signs with its own address.
+	it("is a session of the steward's own quest", async () => {
+		stewarded();
+		peer("session-first", ["7M6JKG"], []);
+		writeFileSync(
+			join(fixture.paths.quests, "QEST-20261021-7M6JKG", "README.md"),
+			"---\nid: QEST-20261021-7M6JKG\nkind: quest\nparent: QEST-20261021-5GV2AH\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\nsteward: true\n---\n# QEST-20261021-7M6JKG\n",
+		);
+		const { show, raise } = await telling();
+
+		const shown = await show(PAGE);
+		await raise(TO_DO);
+
+		expect(shown).toContain("On the person's look list");
+		// The mesh's own word that two sessions hold the quest is kept too.
+		expect(
+			kept().filter((one) => one.text.startsWith("For the person")),
+		).toEqual([]);
+	});
+
+	it("is a session whose steward stopped it, which is the steward's to lift", async () => {
+		stewarded();
+		stewardStopsUs();
+		const { show, raise } = await telling();
+
+		const shown = await show(PAGE);
+		await raise(TO_DO);
+
+		expect(shown).toContain("On the person's look list");
+		expect(kept()).toEqual([]);
+	});
+
+	// Told beside what the tool keeps, never in its way.
+	it.skipIf(process.getuid?.() === 0)(
+		"is a line that can't be written, which the answer says beside a look kept",
+		async () => {
+			stewarded();
+			const { show } = await telling();
+			const messages = join(fixture.paths.mesh, "messages");
+			chmodSync(messages, 0o500);
+			try {
+				const shown = await show(PAGE);
+
+				expect(shown).toContain("On the person's look list");
+				expect(shown).toContain(
+					"Its line to the person's steward wasn't sent:",
+				);
+				expect(looksIn(join(fixture.root, "looks"))).toHaveLength(1);
+			} finally {
+				chmodSync(messages, 0o700);
+			}
+		},
+	);
+});

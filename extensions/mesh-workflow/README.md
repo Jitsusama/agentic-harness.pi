@@ -156,7 +156,31 @@ and can answer a question or a gate left open on screen.
   reads nothing in its `omni`, so a record's own word for who
   asks is nobody's. Nothing shows the
   record yet: the launcher's For You reads it once the node
-  serves it. show_person and mesh_wait write none yet.
+  serves it.
+  A look and a to-do open one too, beside the file each is kept
+  in, which the launcher reads today (`tools/ask.ts`).
+  show_person and mesh_wait each tell the person's steward one
+  `fyi` carrying the record: a look as an `answer` where it
+  offers choices, a `look` where it asks him to act and a
+  `read` where it is only to see, with show_person's fields as
+  given; a to-do as an `unblock` with its title, why it is his,
+  its steps and minutes, and `when`, `where` and `due` where
+  it has them. The line's text says the look or to-do whole,
+  since the steward's session reads only that. Said again, a
+  look or a to-do opens a new ask on the same thread and
+  withdraws the earlier one in the same act, with an `fyi` `re`
+  the message that opened it carrying
+  `omni: {"withdraws": {"why": "said again", "by": NEW_ID}}`, so
+  a reader that folds no thread counts one. A look taken back
+  says `withdraws` with why, and a to-do settled through
+  mesh_wait says `omni: {"settles": true}`, each `re` the
+  message that opened the ask, whose id is kept until then under
+  the mesh's `asks` folder (`lib/mesh/asks-kept.ts`). Only a
+  steward is told, and its own session tells nobody; a line
+  that can't be sent is said in the tool's answer, and the look
+  or to-do is kept all the same. Not said yet: a look that
+  expires, is cleared or resolves with its change, a to-do the
+  desktop's daemon settles, and that an answer was heard.
 - **Joined:** the groups a peer chose, kept across a reload.
 - **Presence:** what a peer publishes about itself: its
   addresses, its groups, what it works on and what it owns,
