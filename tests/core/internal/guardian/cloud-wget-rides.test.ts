@@ -155,12 +155,25 @@ describe("a blank in a wget call's method", () => {
 		`wget --method='GET /other?' ${project}`,
 		`wget --method $'GET\\t/other?' ${project}`,
 		`wget -e 'method=GET /other?' ${project}`,
+		// A blank the shell may fill in beside letters written.
+		`wget --method="DELETE\${IFS:0:1}/other?" ${project}`,
+		`wget --method=GET$s/other? ${project}`,
+		`wget --method="GET$(printf ' ')/other?" ${project}`,
 	])("is held to every project at a host of Google's: %s", (command) => {
 		const judged = judge(command);
 		expect(judged?.projects).toEqual(EVERY);
 		// One reading or two: a shell that isn't bash reads `$'` its own way.
 		expect(judged?.grave).not.toHaveLength(0);
 	});
+
+	it.each([`"$METHOD"`, `"\${METHOD:-GET }"`])(
+		"is none in a method the shell fills in whole: %s",
+		(method) => {
+			expect(judge(`wget --method=${method} ${project}`)?.projects).toEqual([
+				"acme-prod",
+			]);
+		},
+	);
 
 	it("is none in a method of letters, digits and dashes", () => {
 		expect(judge(`wget --method=M-SEARCH ${project}`)?.projects).toEqual([
@@ -191,6 +204,12 @@ describe("a body's length or coding that isn't a wget call's own count", () => {
 		`wget --header="$e""Content-Length: 0" --post-data=x ${project}`,
 		`wget --header=" \${a}$b Transfer-Encoding: gzip" --post-data=x ${project}`,
 		`wget --header="Content-$(true)Length: 0" --post-data=x ${project}`,
+		`wget --header="Content-\${x:-}Length: 0" --post-data=x ${project}`,
+		`wget --header="\${x:-}}Content-Length: 0" --post-data=x ${project}`,
+		`wget --header=Content-{Length,Type}:0 --post-data=x ${project}`,
+		`wget --header="C$a: 0" --post-data=x ${project}`,
+		`wget --header="$e""Content""$e""-""$e""Length: 0" --post-data=x ${project}`,
+		'wget --header="Content-`true`Length: 0" --post-data=x ' + project,
 		// With no body: the next request's opening is read as this one's body.
 		`wget --header='Content-Length: 5' ${project}`,
 		`wget --header='Content-Length:' ${project}`,

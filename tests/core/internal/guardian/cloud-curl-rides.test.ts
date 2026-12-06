@@ -30,7 +30,7 @@ const project = `${CRM}/v3/projects/acme-prod`;
 // the host the first goes to. No honest call has one, so it is held
 // to every production project wherever that host may be Google's.
 // What rides here names no project, so each comes of that alone.
-describe("a curl call with a line's end in a word of the request's head", () => {
+describe("a curl call a second request may ride behind", () => {
 	const END = "$'a\\nDELETE /v3/projects/other HTTP/1.1'";
 
 	it.each([
@@ -266,9 +266,9 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		// A `chunked` curl 8.23 didn't chunk the body for: a blank before
 		// the name, a blank that is no space or tab, or said to a proxy.
 		`curl -H ' Transfer-Encoding: chunked' -d x ${project}`,
-		`curl -H $'Transfer-Encoding:\\u00a0chunked' -d x ${project}`,
-		`curl -H $'Transfer-Encoding:\\vchunked' -d x ${project}`,
-		`curl -H $'Transfer-Encoding: chunked\\f' -d x ${project}`,
+		`curl -H 'Transfer-Encoding:\u00a0chunked' -d x ${project}`,
+		`curl -H 'Transfer-Encoding:\vchunked' -d x ${project}`,
+		`curl -H 'Transfer-Encoding: chunked\f' -d x ${project}`,
 		`curl --proxy-header 'Transfer-Encoding: chunked' -d x ${project}`,
 		`curl --expand-header 'Content-Length: 0' -d x ${project}`,
 		// The shell fills the opening with nothing, and curl gets the rest.
@@ -284,6 +284,38 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		`curl -H "$1Content-Length: 0" -d x ${project}`,
 		`curl -H "\${a:-\${b}}Content-Length: 0" -d x ${project}`,
 		`curl -H "$((0))Transfer-\${e}Encoding$e: gzip" -d x ${project}`,
+		// A fill may hold a brace, and no backslash is left to say which
+		// `}` ends it; a brace spreads to any letters.
+		`curl -H "\${e%\\}}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${a+{}Content-Length: 0" -d x ${project}`,
+		`curl -H "Content-\${x-Length}: 0" -d x ${project}`,
+		`curl -H C{o..o}'ntent-Length: 0' -d x ${project}`,
+		`curl -H Conten{t..t}-Length:0 -d x ${project}`,
+		// A variable's name may be the header's letters, or hold them,
+		// or what ends the name.
+		`curl -H "$Content-Length: 0" -d x ${project}`,
+		`curl -H "Content-$Length: 0" -d x ${project}`,
+		`curl -H "Content-Length $e: 0" -d x ${project}`,
+		`curl -H "Content-Length$rest" -d x ${project}`,
+		`curl -H "Content-Length$colon 0" -d x ${project}`,
+		`curl -H "$eContent-Length: 0" -d x ${project}`,
+		`curl -H "$@Content-Length: 0" -d x ${project}`,
+		`curl -H "$#Content-Length: 0" -d x ${project}`,
+		`curl -H "$!Content-Length: 0" -d x ${project}`,
+		`curl -H "$-Content-Length: 0" -d x ${project}`,
+		`curl -H 'CONTENT-LENGTH: 5' -d x ${project}`,
+		// What may name a file, or a brace nothing closes.
+		`curl -H Content-Len[xg]th:0 -d x ${project}`,
+		`curl -H Content-Len[\\]g]th:0 -d x ${project}`,
+		`curl -H Content-Len?th:0 -d x ${project}`,
+		`curl -H Content-L*:0 -d x ${project}`,
+		`curl -H '{Content-Length: 0' -d x ${project}`,
+		// A quote or a backslash ends a variable's name, so each letter
+		// after it is the header's.
+		`curl -H "$e""Content""$e""-""$e""Length: 0" -d x ${project}`,
+		`curl -H $e"Content"$e'-'$e\\Length:\\ 0 -d x ${project}`,
+		`curl -H "$e"Content-Length:0 -d x ${project}`,
+		`curl -H "Transfer-$rest" -d x ${project}`,
 		// With no body, a length that isn't nought: a server counts the
 		// next request's head as that body (measured: curl 8.23 sent the
 		// next on the same connection).
@@ -291,17 +323,38 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		`curl -H 'Content-Length: 00' ${project}`,
 		`curl -H 'Content-Length;' ${project}`,
 		`curl -H ' Transfer-Encoding: chunked' ${project}`,
+		// What a command fills in past the nought is no plain nought.
+		`curl -H "Content-Length: 0$(echo 9)" ${project}`,
+		`curl -H "Content-Length: 0\`echo 9\`" ${project}`,
 		// In the transfer that sends the body.
 		`curl ${project} --next -H 'Content-Length: 0' -d x ${project}`,
 	])(
-		"is one where a header says a body's length beside the body: %s",
+		"is one where a header says a body's length that isn't curl's own: %s",
 		(command) => {
 			expect(judge(command)?.grave).toHaveLength(1);
 			expect(judge(command)?.projects).toEqual(EVERY);
 		},
 	);
 
+	// A shell that isn't bash takes a `$'…'` as a `$` before a quoted
+	// word, and that `$` is read as any other the shell fills in.
+	it("is one for a `$'…'` header in the reading that isn't bash's", () => {
+		expect(judge(`curl -H $'Content-Length: 0' ${project}`)?.grave).toEqual([
+			`curl -H $Content-Length: 0 ${project}`,
+		]);
+	});
+
+	it("is one however deep a fill is nested, read once", () => {
+		const deep = `${"${".repeat(20000)}${"}".repeat(20000)}`;
+		expect(
+			judge(`curl -H "${deep}Content-Length: 0" -d x ${project}`)?.projects,
+		).toEqual(EVERY);
+	});
+
 	it("is none with a plain `chunked`, which curl chunks the body for", () => {
+		// With no body curl 8.23 sent an empty chunked one (`0`, then an
+		// empty line), which ends where the request does.
+		expect(judge(`curl -H 'Transfer-Encoding: chunked' ${project}`)).toBeNull();
 		expect(
 			judge(
 				`curl -H 'Transfer-Encoding: chunked' -d '{}' ${project}:getIamPolicy`,
@@ -314,7 +367,7 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		).toBeNull();
 		expect(
 			judge(
-				`curl --header $'Transfer-Encoding:\\tchunked\\t' -d '{}' ${project}:getIamPolicy`,
+				`curl --header 'Transfer-Encoding:\tchunked\t' -d '{}' ${project}:getIamPolicy`,
 			),
 		).toBeNull();
 		expect(
@@ -337,20 +390,28 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		).toEqual(EVERY);
 	});
 
-	// What a variable holds no word shows: a header it holds whole, or
-	// whose name opens with it, is read as no length.
-	it("is none where a variable holds the header's name", () => {
-		expect(judge(`curl -H "$AUTH" -d '{}' ${project}:getIamPolicy`)).toBeNull();
-		expect(
-			judge(`curl -H "$Content-Length: 0" -d '{}' ${project}:getIamPolicy`),
-		).toBeNull();
-		expect(
-			judge(`curl -H "X-$eContent-Length: 0" -d '{}' ${project}:getIamPolicy`),
-		).toBeNull();
-		expect(
-			judge(`curl -H "Content-$Length: 0" -d '{}' ${project}:getIamPolicy`),
-		).toBeNull();
-	});
+	// What a variable holds no word shows: a header it holds whole is
+	// anyone's, and one whose written letters can't lie in either name
+	// is no length whatever is filled in.
+	it.each([
+		`"$AUTH"`,
+		`"$NAME: 0"`,
+		`"\${PREFIX}-Id: $ID"`,
+		`"$FIRST-$SECOND: 0"`,
+		`"Content-\${KIND}Type: $TYPE"`,
+		`"X-Trace-$REST"`,
+		`'Content-Len: 0'`,
+		`"X-$eContent-Length: 0"`,
+		`"Content-Type: $TYPE"`,
+		`"Authorization: Bearer $(gcloud auth print-access-token)"`,
+	])(
+		"is none where the shell fills in no part of such a name: %s",
+		(header) => {
+			expect(
+				judge(`curl -H ${header} -d '{}' ${project}:getIamPolicy`),
+			).toBeNull();
+		},
+	);
 
 	// curl 8.23 sent the method as written, so what follows a blank in
 	// one is the path: `-X 'GET /other?'` sent `GET /other? /p`.
@@ -359,7 +420,10 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		`curl -X 'GET /v3/folders/5?' ${CRM}/v3/projects/acme-dev`,
 		`curl -X 'DELETE ' ${CRM}/v3/projects/acme-dev`,
 		`curl --request=' GET' ${CRM}/v3/projects/acme-dev`,
-		`curl --request $'GET\\t' ${CRM}/v3/projects/acme-dev`,
+		`curl --request 'GET\t' ${CRM}/v3/projects/acme-dev`,
+		// A blank the shell may fill in beside the letters written.
+		`curl -X "DELETE\${IFS:0:1}/v3/folders/5?" ${CRM}/v3/projects/acme-dev`,
+		`curl -X "GET$rest" ${CRM}/v3/projects/acme-dev`,
 		`curl -sX 'GET x' ${CRM}/v3/projects/acme-dev`,
 		`curl ${CRM}/v3/projects/acme-dev --next --expand-request 'GET x' ${CRM}/v3/projects/acme-dev`,
 	])(
@@ -370,7 +434,18 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		},
 	);
 
+	// A method the shell fills in whole is anyone's, as a header is.
+	it.each([`"$METHOD"`, `"\${METHOD:-GET }"`])(
+		"is a plain change with a method the shell fills in whole: %s",
+		(method) => {
+			expect(judge(`curl -X ${method} ${project}`)?.grave).toEqual([]);
+		},
+	);
+
 	it("is none where a header says there is no body and none is sent", () => {
+		expect(
+			judge(`curl -X POST -H 'Content-Length: 0' ${project}`)?.grave,
+		).toEqual([]);
 		expect(judge(`curl -H 'Content-Length: 0' ${project}`)).toBeNull();
 		// The body is another transfer's.
 		expect(

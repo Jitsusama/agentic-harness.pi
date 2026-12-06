@@ -67,7 +67,7 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["curl", "-H", "Content-Length: 0", "-d", "x", ADDRESS],
-			"gives curl a body's length or coding (-H) that isn't curl's own count",
+			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
 		],
 		[
 			[
@@ -109,11 +109,11 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["wget", "--method=GET /other?", ADDRESS],
-			"gives wget a blank in a method (--method), which wget sends as written",
+			"gives wget a method (--method) with a blank in it, or one the shell may fill in, which wget sends as written",
 		],
 		[
 			["wget", "--header=Content-Length: 0", "--post-data=x", ADDRESS],
-			"gives wget a body's length or coding (--header) that isn't wget's own count",
+			"gives wget a body's length or coding (--header) that isn't wget's own count, or a header the shell may fill in to say one",
 		],
 		// A password run on to its option is never said.
 		[

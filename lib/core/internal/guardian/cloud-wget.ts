@@ -12,7 +12,7 @@
  */
 
 import { isHttpAbove, namesGoogles, piecesOf } from "./cloud-above.ts";
-import { lengthSaid, nameSaid } from "./cloud-curl.ts";
+import { lengthSaid, mayBlank, nameSaid } from "./cloud-curl.ts";
 import { isHttpGrave, overridden } from "./cloud-http.ts";
 
 /** wget's long options that hold a word: `--NAME` alone is refused for want of one. */
@@ -186,8 +186,8 @@ const SET: Readonly<Record<string, Heeded>> = {
  * such option, or takes it for several; `-e` runs a line that is no
  * setting of its; it names a file of options or addresses; it puts
  * a line's end in a request's head; it puts a blank in a method,
- * which wget sends as written; or it says a body's length or coding
- * for wget.
+ * which wget sends as written, or the shell may; or it says a
+ * body's length or coding for wget.
  */
 type WgetDoubt = "unknown" | "setting" | "file" | "line" | "method" | "length";
 
@@ -219,7 +219,7 @@ interface WgetReading {
 function changes(verb: string | undefined): number {
 	if (verb === undefined) return 0;
 	if (/^(GET|HEAD)$/i.test(verb)) return 1;
-	return /^DELETE$/i.test(verb) ? 3 : 2;
+	return verb.toUpperCase() === "DELETE" ? 3 : 2;
 }
 
 /**
@@ -254,9 +254,10 @@ function named(said: string): string | undefined {
  * method, a header, a referrer or an agent: wget 1.25 sent a
  * referrer's second line as a header of its own, and a header's
  * or an agent's bare carriage return as written. Nor where a
- * method holds a blank, which wget sends as written, so what
- * follows it is the path (`--method 'GET /other?'` sent
- * `GET /OTHER? /p`). Nor where a header says a body's length or
+ * method holds a blank, or may once the shell fills it in
+ * (`mayBlank`), which wget sends as written, so what follows it
+ * is the path (`--method 'GET /other?'` sent `GET /OTHER? /p`).
+ * Nor where a header says a body's length or
  * its coding for wget (`lengthSaid`): wget 1.25 sent
  * `Content-Length: 0`, or an empty one, in place of its own count
  * with the whole body after it, any `Transfer-Encoding` beside its
@@ -300,7 +301,7 @@ function wgetReading(words: readonly string[]): WgetReading {
 		if (what === "file") doubts(word, "file");
 		if (what === "method" || what === "header" || what === "head")
 			breaks(word, value);
-		if (what === "method" && /\s/.test(value ?? "")) {
+		if (what === "method" && mayBlank(value ?? "")) {
 			splits = true;
 			doubts(word, "method");
 		}
@@ -379,8 +380,8 @@ export function wgetUnreadSaid(words: readonly string[]): string | undefined {
 		setting: `has wget run a line (${unread}) that is no setting of wget 1.25's`,
 		file: `has wget take its options or addresses from a file (${unread})`,
 		line: `gives wget a line's end in what ${unread} holds`,
-		method: `gives wget a blank in a method (${unread}), which wget sends as written`,
-		length: `gives wget a body's length or coding (${unread}) that isn't wget's own count`,
+		method: `gives wget a method (${unread}) with a blank in it, or one the shell may fill in, which wget sends as written`,
+		length: `gives wget a body's length or coding (${unread}) that isn't wget's own count, or a header the shell may fill in to say one`,
 	};
 	return said[why];
 }

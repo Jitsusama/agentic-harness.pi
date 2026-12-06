@@ -589,11 +589,11 @@ describe("what is said of a wget call that isn't read for sure", () => {
 		[["-U", "a\rb", project], "gives wget a line's end in what -U holds"],
 		[
 			["--method", "GET /other?", project],
-			"gives wget a blank in a method (--method), which wget sends as written",
+			"gives wget a method (--method) with a blank in it, or one the shell may fill in, which wget sends as written",
 		],
 		[
 			["--header=Content-Length: 0", "--post-data=x", project],
-			"gives wget a body's length or coding (--header) that isn't wget's own count",
+			"gives wget a body's length or coding (--header) that isn't wget's own count, or a header the shell may fill in to say one",
 		],
 	])("says of %j that its command %s", (words, said) => {
 		expect(wgetUnreadSaid(words)).toBe(said);
@@ -602,6 +602,13 @@ describe("what is said of a wget call that isn't read for sure", () => {
 	it("is nothing where each word is read", () => {
 		expect(
 			wgetUnreadSaid(["-qO-", "--method=DELETE", project]),
+		).toBeUndefined();
+		// Only a header says a body's length: wget sent these as written.
+		expect(
+			wgetUnreadSaid(["--referer=Content-Length: 5", project]),
+		).toBeUndefined();
+		expect(
+			wgetUnreadSaid(["--user-agent=Transfer-Encoding: chunked", project]),
 		).toBeUndefined();
 	});
 
@@ -617,6 +624,42 @@ describe("what is said of a wget call that isn't read for sure", () => {
 				"--post-data=x",
 			]),
 		).toBe("gives wget a line's end in what --referer holds");
+		// Of two lengths, and of two that say no body, the first.
+		expect(
+			wgetUnreadSaid([
+				"--header=Content-Length: 5",
+				"-e",
+				"header=Content-Length: 6",
+				project,
+			]),
+		).toBe(
+			"gives wget a body's length or coding (--header) that isn't wget's own count, or a header the shell may fill in to say one",
+		);
+		expect(
+			wgetUnreadSaid([
+				"--header=Content-Length: 0",
+				"-e",
+				"header=Content-Length: 0",
+				"--post-data=x",
+				project,
+			]),
+		).toBe(
+			"gives wget a body's length or coding (--header) that isn't wget's own count, or a header the shell may fill in to say one",
+		);
+	});
+
+	it("is a length's before that of a header that says no body", () => {
+		expect(
+			wgetUnreadSaid([
+				"-e",
+				"header=Content-Length: 0",
+				"--header=Content-Length: 5",
+				"--post-data=x",
+				project,
+			]),
+		).toBe(
+			"gives wget a body's length or coding (--header) that isn't wget's own count, or a header the shell may fill in to say one",
+		);
 	});
 
 	// A value run on to an option may be a password, and an address

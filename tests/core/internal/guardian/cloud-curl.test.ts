@@ -372,23 +372,23 @@ describe("a curl call that isn't read as curl takes it", () => {
 		[["-G", "-d", "a\nb", project], "gives curl a line's end in what -d holds"],
 		[
 			["-H", "Content-Length: 0", "-d", "x", project],
-			"gives curl a body's length or coding (-H) that isn't curl's own count",
+			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
 		],
 		[
 			["-H", "Content-Length: 5", project],
-			"gives curl a body's length or coding (-H) that isn't curl's own count",
+			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
 		],
 		[
 			["-X", "GET /o?", project],
-			"gives curl a blank in a method (-X), which curl sends as written",
+			"gives curl a method (-X) with a blank in it, or one the shell may fill in, which curl sends as written",
 		],
 		[
 			["--request=DELETE ", project],
-			"gives curl a blank in a method (--request), which curl sends as written",
+			"gives curl a method (--request) with a blank in it, or one the shell may fill in, which curl sends as written",
 		],
 		[
 			["--expand-header", "Content-Length: 0", "-d", "x", project],
-			"gives curl a body's length or coding (--expand-header) that isn't curl's own count",
+			"gives curl a body's length or coding (--expand-header) that isn't curl's own count, or a header the shell may fill in to say one",
 		],
 		[
 			["-G", "--data-urlencode", "a\nb=c", project],
