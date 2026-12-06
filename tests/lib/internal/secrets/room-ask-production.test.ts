@@ -101,6 +101,48 @@ describe("a command that may reach a cloud's production", () => {
 		},
 	);
 
+	it.each([
+		[["bash", "-c", "cat <<EOF\n$(gcloud projects delete prod-project)\nEOF"]],
+		[
+			[
+				"sh",
+				"-c",
+				"tee notes <<EOF\n`gcloud projects delete prod-project`\nEOF",
+			],
+		],
+	])(
+		"is refused where %j changes one as the shell writes a heredoc's body, whatever the heredoc is fed to",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command would change a production project",
+			);
+		},
+	);
+
+	it.each([
+		[
+			[
+				"bash",
+				"-c",
+				"cat <<'EOF'\n$(gcloud projects delete prod-project)\nEOF",
+			],
+		],
+		[
+			[
+				"bash",
+				"-c",
+				"cat <<EOF\n\\$(gcloud projects delete prod-project)\nEOF",
+			],
+		],
+	])(
+		"is refused as unread, and as no change, where %j only writes one out under a quoted name or a kept dollar",
+		(argv) => {
+			expect(reachesProduction(argv, { projects })).toBe(
+				"its command holds more than $SECRET for a shell to fill in, so what it would do can't be read",
+			);
+		},
+	);
+
 	it("is refused for a bare change where this machine's gcloud or kubectl points at production", () => {
 		const bare = ["gcloud", "compute", "instances", "delete", "x"];
 

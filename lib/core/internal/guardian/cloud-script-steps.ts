@@ -5,15 +5,19 @@
  */
 
 import {
-	callReadings,
-	mainReadings,
 	programName,
 	type ReadBudget,
 	type ShellCommand,
+	type ShellReading,
 	type ShellWord,
-	shellAsMain,
 	spend,
+	withinBudget,
 } from "./cloud-shell.ts";
+import {
+	callReadings,
+	mainReadings,
+	readingAsMain,
+} from "./cloud-shell-readings.ts";
 
 /** A script file a command runs, and how its text can be read. */
 export interface ScriptRun {
@@ -163,7 +167,26 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
-/** The steps of `command`, which reading it is paid for from `budget`. */
+/** The readings that hold commands read beside a text's own. */
+const GUESSED = new WeakSet<readonly Step[]>();
+
+/**
+ * Whether `reading` holds commands read beside the text's own
+ * ({@link stepsApart}): a reading main never made, so what it alone
+ * runs is a guess, which takes no place or sum of what the others run.
+ */
+export function guessed(reading: readonly Step[]): boolean {
+	return GUESSED.has(reading);
+}
+
+/**
+ * The steps of `command`, which reading it is paid for from `budget`.
+ * The text's own readings stand first, as they did. Where one holds
+ * commands read beside the text's own, as what a heredoc's writer
+ * runs, the whole is one more reading, after them: a `cd` or a run
+ * read beside is one no shell may make, and takes no place of what
+ * the text's own reading runs.
+ */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
 	const { asEver, asBash } = stepsApart(command, budget);
 	return [...asEver, ...asBash];
@@ -174,25 +197,39 @@ export function stepsOf(command: string, budget?: ReadBudget): Steps {
  * from them in each made as bash has a dollar-quoted string: main's
  * so read first, which is made wherever one is, since main follows
  * what that runs before all else its own reading doesn't run
- * ({@link callReadings}).
+ * ({@link callReadings}). In each kind the text's own readings
+ * stand first and the wholes after them.
  */
 export function stepsApart(
 	command: string,
 	budget?: ReadBudget,
 ): { asEver: Steps; asBash: Steps } {
 	const { asEver, asBash } = callReadings(command, budget, true);
-	return { asEver: asEver.map(stepsIn), asBash: asBash.map(stepsIn) };
+	// A text said again is said by the same commands, so the steps
+	// of each are worked out once.
+	const again = [...asEver, ...asBash].some((one) => one.again);
+	const known = again ? new WeakMap<ShellCommand, Step[]>() : undefined;
+	const steps = (readings: readonly ShellReading[]) => {
+		const own = readings.map((one) => stepsIn(one.own, known));
+		const whole = readings
+			.filter((one) => one.all !== one.own)
+			.map((one) => stepsIn(one.all, known));
+		for (const one of whole) GUESSED.add(one);
+		return [...own, ...whole];
+	};
+	return { asEver: steps(asEver), asBash: steps(asBash) };
 }
 
 /**
- * The steps of `command` as main read it ({@link shellAsMain}), paid
+ * The steps of `command` as main read it ({@link readingAsMain}), paid
  * for from `budget`.
  */
 export function stepsAsMain(
 	command: string,
 	budget?: ReadBudget,
 ): Steps[number] {
-	return stepsIn(shellAsMain(command, budget));
+	const { all, again } = readingAsMain(command, budget);
+	return stepsIn(all, again ? new WeakMap() : undefined);
 }
 
 /**
@@ -202,21 +239,36 @@ export function stepsAsMain(
  * has one.
  */
 export function stepsOfMain(command: string, budget?: ReadBudget): Steps {
-	return mainReadings(command, budget).map(stepsIn);
+	return mainReadings(command, budget).map(({ all, again }) =>
+		stepsIn(all, again ? new WeakMap() : undefined),
+	);
 }
 
-/** The steps among the commands one reading found. */
-function stepsIn(reading: readonly ShellCommand[]): Step[] {
+/**
+ * The steps among the commands one reading found, each command's
+ * kept in `known` where there is one.
+ */
+function stepsIn(
+	reading: readonly ShellCommand[],
+	known?: WeakMap<ShellCommand, Step[]>,
+): Step[] {
 	return reading.flatMap((one): Step[] => {
-		const at = startsAt(one.words);
-		const first = one.words[at]?.text ?? "";
-		if (first === "popd") return [{ to: undefined }];
-		if (first !== "cd" && first !== "pushd")
-			return scriptOf(one.words).map((run) => ({ run }));
-		const to = one.words[at + 1]?.text;
-		const plain = to !== undefined && !/[$`*?]|^-/.test(to);
-		return [{ to: plain ? to : undefined }];
+		const made = known?.get(one) ?? stepsFor(one.words);
+		known?.set(one, made);
+		return made;
 	});
+}
+
+/** The steps of one command, by its `words`. */
+function stepsFor(words: readonly ShellWord[]): Step[] {
+	const at = startsAt(words);
+	const first = words[at]?.text ?? "";
+	if (first === "popd") return [{ to: undefined }];
+	if (first !== "cd" && first !== "pushd")
+		return scriptOf(words).map((run) => ({ run }));
+	const to = words[at + 1]?.text;
+	const plain = to !== undefined && !/[$`*?]|^-/.test(to);
+	return [{ to: plain ? to : undefined }];
 }
 
 /**
@@ -228,32 +280,56 @@ function stepsIn(reading: readonly ShellCommand[]): Step[] {
  * them and this doesn't read where they close. Any other `cd` leaves
  * them as they were. Each step is paid for from `budget` by its
  * length and that of each folder it is placed in, since a file may
- * be all `cd`s.
+ * be all `cd`s. A reading that guesses ({@link guessed}) is paid for
+ * from `beside` and left where that runs out, so it costs the rest
+ * nothing, and a run only such a reading makes is kept in `guesses`.
  */
 export function placed(
 	steps: Steps,
 	folder: string,
 	budget?: ReadBudget,
+	guesses?: Set<ScriptRun>,
+	beside?: ReadBudget,
 ): ScriptRun[] {
 	const found = new Map<string, ScriptRun>();
+	const sure = new Set<string>();
 	for (const reading of steps) {
-		let places: readonly string[] = [folder];
-		for (const step of reading) {
-			const size = "run" in step ? sized(step.run) : (step.to?.length ?? 0);
-			for (const place of places) spend(budget, place.length + size + 1);
-			if (!("run" in step)) {
-				if (step.to !== undefined) places = reached(places, step.to, folder);
-				continue;
-			}
-			for (const place of places) {
-				const path = under(place, step.run.path);
-				if (path.length > LONGEST_PATH) continue;
-				const run = { ...step.run, path, folder: place };
-				found.set(`${place}\0${runKey(run)}`, run);
-			}
+		const guess = guessed(reading);
+		const runs = guess
+			? withinBudget(() => placedIn(reading, folder, beside))
+			: placedIn(reading, folder, budget);
+		for (const [key, run] of runs ?? []) {
+			if (!guess) sure.add(key);
+			found.set(key, run);
 		}
 	}
+	for (const [key, run] of found) if (!sure.has(key)) guesses?.add(run);
 	return [...found.values()];
+}
+
+/** The files one `reading` runs from `folder`, each by its place and words. */
+function placedIn(
+	reading: readonly Step[],
+	folder: string,
+	budget?: ReadBudget,
+): [string, ScriptRun][] {
+	const found: [string, ScriptRun][] = [];
+	let places: readonly string[] = [folder];
+	for (const step of reading) {
+		const size = "run" in step ? sized(step.run) : (step.to?.length ?? 0);
+		for (const place of places) spend(budget, place.length + size + 1);
+		if (!("run" in step)) {
+			if (step.to !== undefined) places = reached(places, step.to, folder);
+			continue;
+		}
+		for (const place of places) {
+			const path = under(place, step.run.path);
+			if (path.length > LONGEST_PATH) continue;
+			const run = { ...step.run, path, folder: place };
+			found.push([`${place}\0${runKey(run)}`, run]);
+		}
+	}
+	return found;
 }
 
 /** How long a run is: its path and each word it is run with. */
