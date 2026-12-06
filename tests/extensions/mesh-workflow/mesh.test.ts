@@ -214,8 +214,9 @@ describe("a message that names no group", () => {
 			"so say it again with ready: true once it is.",
 		);
 		await wait({ id: "router-look", done: true });
+		mkdirSync(join(fixture.root, "verdicts"), { recursive: true });
 		writeFileSync(
-			join(fixture.root, "verdicts.json"),
+			join(fixture.root, "verdicts", "verdicts.json"),
 			JSON.stringify({ v: 1, updated: new Date().toISOString(), items: {} }),
 		);
 		const judged = await wait({

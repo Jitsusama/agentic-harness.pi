@@ -817,6 +817,17 @@ export function createPresences(
 }
 
 /**
+ * One session's presence as its file under `dir` says it now, read off
+ * the thread; nothing where there is none or it can't be read.
+ */
+export function presenceOf(
+	dir: string,
+	session: string,
+): Promise<Presence | undefined> {
+	return readOff(join(dir, presenceFileName(session)));
+}
+
+/**
  * Rewrite one session's presence file now, as `change` makes what it says,
  * for a holder speaking for a session whose own pi can't: a host whose
  * child ended, or that wakes one (parked.ts). Read and written on the

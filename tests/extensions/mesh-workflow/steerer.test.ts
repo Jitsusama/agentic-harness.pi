@@ -533,9 +533,10 @@ describe("a talk the steerer hands a session", () => {
 	});
 
 	// A Pause pressed mid-run holds from then, the run ending with its
-	// turn: words that come before it ends are handed over the same way,
-	// which pi appends once the turn's tool results are in.
-	it("hands another's words to a held session with no turn, in a run still ending or idle, and says its talk is held", async () => {
+	// turn: words that come before it ends are handed to pi the same way,
+	// whatever pi says of being idle. What pi does with them mid-run is
+	// pi's own, read in its source and held by no case here.
+	it("hands another's words to a held session with no turn, whether pi says it is idle or not, and says its talk is held", async () => {
 		for (const idle of [false, true]) {
 			const root = mkdtempSync(join(tmpdir(), "steerer-"));
 			roots.push(root);
