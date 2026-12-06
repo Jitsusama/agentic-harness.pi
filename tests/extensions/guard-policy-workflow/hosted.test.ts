@@ -1,7 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type {
+	CustomEntry,
+	EntryRenderer,
+	ExtensionCommandContext,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import commitGuardian from "../../../extensions/commit-guardian/index.ts";
 import guardPolicyWorkflow from "../../../extensions/guard-policy-workflow/index.ts";
@@ -111,19 +115,23 @@ afterEach(() => {
 });
 
 describe("a guard's report in the transcript", () => {
-	type Render = (entry: unknown, options: unknown, theme: unknown) => unknown;
-
 	it("draws nothing for a refusal, which the tool's result already shows", () => {
-		const renderers = new Map<string, Render>();
+		const renderers = new Map<string, EntryRenderer>();
 		guardPolicyWorkflow(
 			fakePi({
-				registerEntryRenderer: (type: string, render: Render) =>
-					renderers.set(type, render),
+				registerEntryRenderer(type: string, render: EntryRenderer) {
+					renderers.set(type, render);
+				},
 				registerMessageRenderer() {},
 			}),
 		);
 		const render = renderers.get(GUARD_REPORT_ENTRY);
-		const entry = (kind: string) => ({
+		const entry = (kind: string): CustomEntry => ({
+			type: "custom",
+			customType: GUARD_REPORT_ENTRY,
+			id: kind,
+			parentId: null,
+			timestamp: "2026-12-06T00:00:00.000Z",
 			data: { guard: "test", kind, title: "Test", body: "Not right" },
 		});
 
