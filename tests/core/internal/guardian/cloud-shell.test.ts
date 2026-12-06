@@ -430,6 +430,23 @@ describe("a parameter in braces", () => {
 	});
 });
 
+describe("a `$name` a quote or a backslash ends", () => {
+	it("is handed on in braces before a letter, which isn't the name's", () => {
+		expect(
+			commands(`echo "$name""s" $a"b" $a'b' $a\\b "$a"b $a$'b' $a$"b"`),
+		).toEqual([
+			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}$b ${a}$b",
+			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}b ${a}b",
+		]);
+	});
+
+	it("is handed on as written where no letter follows, or a line goes on", () => {
+		expect(commands(`echo "$a" "$a"/b "$a"-b $a\\\nb "a$"b`)).toEqual([
+			"echo $a $a/b $a-b $ab a$b",
+		]);
+	});
+});
+
 describe("a heredoc's name", () => {
 	it("ends the body past its tabs where a dash says so", () => {
 		const script = "cat <<-EOF\n\trm x\n\tEOF\ngcloud projects delete x";

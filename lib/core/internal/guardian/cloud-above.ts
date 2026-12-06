@@ -377,7 +377,8 @@ export function isHttpAbove(words: readonly string[]): boolean {
  * word it makes more addresses of than are read, has a host that is
  * Google's, or holds before its path a `{` or a `[` with a `-`
  * before its `]`; and where a second request may ride behind one
- * of its own (`curlSplits`) and a word of the call has a host of
+ * of its own (`curlSplits`: a line's end, a blank in a method or
+ * a body's length said for curl) and a word of the call has a host of
  * Google's, or names one past a blank or a line's end, since the
  * second request goes where the first does, or where its own
  * `Host` line says. Google's here are

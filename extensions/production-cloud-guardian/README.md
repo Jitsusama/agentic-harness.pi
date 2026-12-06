@@ -593,9 +593,11 @@ gets past. It also misses:
   before its first `=` or `@`, which curl leaves as
   written, and of `--url-query`'s only there or past a
   `+`; one past the `=` of an option the list doesn't
-  have; a blank in a method, since curl 8.23 sent what
-  follows it as the path (`-X 'GET /other?'` asked for
-  `/other?`); and a body's length said in a header:
+  have; a blank in a method, written or one the shell may
+  fill in beside its letters (`DELETE${IFS:0:1}/other?`),
+  since curl 8.23 sent what follows it as the path
+  (`-X 'GET /other?'` asked for `/other?`); and a body's
+  length said in a header:
   beside a body, a form or an upload, since curl 8.23
   sent the whole body behind `Content-Length: 0`, and
   with none of them where it is no plain
@@ -603,12 +605,22 @@ gets past. It also misses:
   request on the same connection, whose head a server may
   count as that body; or its coding, but for a plain
   `Transfer-Encoding: chunked` said by `-H` with nothing
-  before its name, which curl chunks the body for: with a
-  blank before the name, or said to a proxy, curl 8.23
-  sent it beside its own count. What the shell fills in
-  within such a header's name is read past
-  (`Content-${e}Length`, `$(:)Content-Length`, a `$e`
-  that quotes part from the name). Such a call is
+  before its name, which curl chunks the body for (with
+  no body it sent an empty chunked one, which ends where
+  the request does): with a blank before the name, or
+  said to a proxy, curl 8.23 sent it beside its own
+  count. What the shell fills in or spreads in such a
+  header stands for any letters or none
+  (`Content-${e}Length`, `$(:)Content-Length`,
+  `C{o..o}ntent-Length`, `Content-$rest`, a `$e` that
+  quotes part from the name), so it is held wherever the
+  letters written may lie in one of the two names; a
+  header or a method the shell fills in whole (`-H
+  "$AUTH"`, `-X "$METHOD"`) is read as it stands. A
+  `$'…'` header is read as bash has it and as a `$`
+  before a quoted word, which other shells make of it,
+  so `-H $'Content-Length: 0'` is held where the plain
+  quotes aren't. Such a call is
   held to reach every production project wherever a word of
   it may name a host of Google's, a piece of a word past a
   blank or a line's end among them, since the second request

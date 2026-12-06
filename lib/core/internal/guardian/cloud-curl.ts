@@ -115,8 +115,9 @@ interface CurlTransfer {
  * such option; it names a file of options; curl fills it in from a
  * variable; it parts a transfer with no address before it; it puts
  * a line's end in a request's head; it puts a blank in a method,
- * which curl sends as written; or it says a body's length or coding
- * for curl.
+ * or the shell may, which curl sends as written; or it says a
+ * body's length or coding for curl, or the shell may fill it in
+ * to.
  */
 export type Doubt =
 	| "unknown"
@@ -141,7 +142,8 @@ interface CurlReading {
 	/**
 	 * Whether a second request may ride behind one of the call's: a
 	 * word that goes in a request's head holds a line's end, a method
-	 * holds a blank, or the call says a body's length for curl.
+	 * holds a blank, or the call says a body's length or coding for
+	 * curl, each as written or as the shell may fill it in.
 	 */
 	readonly splits: boolean;
 	/** Every word curl takes for an address, whichever transfer's. */
@@ -197,21 +199,22 @@ function stands(name: string): boolean {
 /**
  * The long options whose word curl puts in a request's head as it is
  * written, a line's end and all: a header, to the server or to a
- * proxy, an agent, a referrer, a cookie, a range, a method, a path,
- * a token, the names `--aws-sigv4` signs by, and the address
+ * proxy, an agent, a referrer, a cookie, a range, a path, a token,
+ * the names `--aws-sigv4` signs by, and the address
  * `--haproxy-clientip` says ahead of the request (each measured on
  * curl 8.23.0 against a listener that keeps what came). An address
  * goes there too, and what `--url-query` adds to one as it is
- * written (`queryRaw`). No other
+ * written (`queryRaw`). A method does as well, where a line's end
+ * is a blank in it (`mayBlank`). No other
  * option's word does: `-w`, `-o` and `-u` with a line's end sent
  * none, and what `-u` names beside `--aws-sigv4` or `--digest`
  * went written `%0D%0A`.
  */
 const HEAD =
-	/^(header|proxy-header|user-agent|referer|cookie|range|request|request-target|oauth2-bearer|aws-sigv4|haproxy-clientip|url|url-query)$/;
+	/^(header|proxy-header|user-agent|referer|cookie|range|request-target|oauth2-bearer|aws-sigv4|haproxy-clientip|url|url-query)$/;
 
 /** The same by their letters. */
-const SHORT_HEAD = "AHXber";
+const SHORT_HEAD = "AHber";
 
 /** The bodies `-G` puts in the address as they are written. */
 const RAW_BODY = /^(data|data-ascii|data-binary|data-raw|json)$/;
@@ -239,38 +242,100 @@ function queryRaw(query = ""): string {
 	return query.startsWith("+") ? query : leftRaw("data-urlencode", query);
 }
 
-/** What the shell fills in where the word is run, but for a `$name`: `${…}`, `$(…)`, a backtick's, `$*` and its like. */
-const FILL = /\$\{[^{}]*\}|\$\(\([^()]*\)\)|\$\([^()]*\)|`[^`]*`|\$[*@#?!$-]/g;
+/** What the shell fills in or spreads, among a word's letters (`pieces`). */
+const ANY = "";
 
-/** `text` with each such fill dropped, one inside another too. */
-function unfilled(text: string): string {
-	const left = text.replace(FILL, "");
-	return left === text ? text : unfilled(left);
+/**
+ * `text` as the shell may make it, read once from its start: each
+ * letter written, and `ANY` where the shell fills in or spreads,
+ * which stands for any letters or none. That is a `$(…)`, as the
+ * shell's reader hands on what a command fills in; a `{` or a `[`
+ * as far as the first `}` or `]` after it, and alone where none
+ * is; a `$` with the mark or the name after it, which the reader
+ * hands on as `${…}` wherever a quote ends the name; and a `}`, a
+ * `]`, a `*` or a `?` alone, since no backslash is handed on to
+ * say which `}` ends a fill.
+ */
+function pieces(text: string): string[] {
+	const made: string[] = [];
+	const last = { "}": text.lastIndexOf("}"), "]": text.lastIndexOf("]") };
+	let at = 0;
+	while (at < text.length) {
+		const c = text[at] ?? "";
+		if (text.startsWith("$(…)", at)) {
+			made.push(ANY);
+			at += 4;
+		} else if (c === "{" || c === "[") {
+			const close = c === "[" ? "]" : "}";
+			made.push(ANY);
+			at = (at < last[close] ? text.indexOf(close, at) : at) + 1;
+		} else if (c === "$") {
+			made.push(ANY);
+			at += 1;
+			if ("@#!-".includes(text[at] ?? " ")) at += 1;
+			else while (/\w/.test(text[at] ?? "")) at += 1;
+		} else {
+			made.push("}]*?".includes(c) ? ANY : c);
+			at += 1;
+		}
+	}
+	return made;
 }
 
 /**
- * A `$name` as far as any letter of it past the first, since
- * quotes may end the name where no word shows them: `"$e""Content"`
- * is read `$eContent`.
+ * Whether `made` may spell `name`: the whole of it, or where it
+ * isn't `whole`, as nothing written ends it, its start as far as
+ * a fill, which may hold the rest and what ends the name. A blank
+ * written spells nothing. Only where a letter is written: a name
+ * the shell fills in whole is anyone's, and is read as it stands.
  */
-const NAMED_FILL = String.raw`(?:\$\w+)*`;
-
-/** A header's name with such a fill let in between its letters. */
-const spelt = (name: string) => [...name].join(NAMED_FILL);
+function maySpell(
+	made: readonly string[],
+	name: string,
+	whole: boolean,
+): boolean {
+	// Bit n is set where the pieces so far may spell n letters of it.
+	let reach = 1;
+	let written = false;
+	for (const c of made) {
+		if (c === ANY) {
+			if (!whole && written && reach !== 0) return true;
+			reach = ~((reach & -reach) - 1);
+		} else if (!/\s/.test(c)) {
+			let next = 0;
+			for (let n = 0; n < name.length; n++)
+				if (reach & (1 << n) && name[n] === c.toLowerCase())
+					next |= 1 << (n + 1);
+			reach = next;
+			written ||= /[a-z]/i.test(c);
+		}
+	}
+	return written && (reach & (1 << name.length)) !== 0;
+}
 
 /**
- * A header that says a body's length or its coding for curl, read
- * with what the shell fills in dropped (`unfilled`), since a fill
- * that holds nothing leaves the name whole (`Content-${e}Length`).
+ * The headers that say a body's length or its coding for curl.
  * curl 8.23 sends a `Content-Length` as it is said, `;` for an
  * empty one and a bare `:` for none, in place of its own count;
  * and a `Transfer-Encoding` beside its own count with the body as
  * it is.
  */
-const LENGTH = new RegExp(
-	String.raw`^(?:\s|\$\w+)*(?:${spelt("content-length")}|${spelt("transfer-encoding")})${NAMED_FILL}\s*[:;]`,
-	"i",
-);
+const LENGTHS = ["content-length", "transfer-encoding"];
+
+/**
+ * Whether a method may hold a blank where curl gets it: one
+ * written, or one in what the shell fills in beside letters
+ * written (`DELETE${IFS:0:1}/other?`). A method the shell fills in
+ * whole is read as it stands.
+ */
+function mayBlank(method: string): boolean {
+	const made = pieces(method);
+	const written = made.filter((c) => c !== ANY);
+	return (
+		written.some((c) => /\s/.test(c)) ||
+		(written.length > 0 && made.includes(ANY))
+	);
+}
 
 /** The one length that is so of a request with no body: a plain `Content-Length: 0`. */
 const NO_BODY = /^content-length:[ \t]*0[ \t]*$/i;
@@ -286,11 +351,20 @@ const CHUNKED = /^transfer-encoding:[ \t]*chunked[ \t]*$/i;
 
 /**
  * What a header says of a body's length or coding: nothing, that
- * there is no body (`empty`), or some other.
+ * there is no body (`empty`), or some other. Its name is what
+ * stands before its first `:` or `;` written, read as the shell
+ * may make it (`pieces`), since a fill that holds nothing leaves
+ * the name whole (`Content-${e}Length`); with neither written, a
+ * fill may hold one.
  */
 function lengthSaid(header: string): "none" | "empty" | "some" {
 	if (NO_BODY.test(header)) return "empty";
-	return LENGTH.test(unfilled(header)) ? "some" : "none";
+	const made = pieces(header);
+	const end = made.findIndex((c) => c === ":" || c === ";");
+	const name = end < 0 ? made : made.slice(0, end);
+	return LENGTHS.some((length) => maySpell(name, length, end >= 0))
+		? "some"
+		: "none";
 }
 
 /** The same of `header` said by the option `name`, but for the coding curl keeps. */
@@ -350,9 +424,10 @@ function optionSaid(word: string): string {
  * an address or a body `-G` puts in one among them: curl 8.23 puts
  * it on the wire as written, or refuses the address, so a second
  * request may ride behind the first. Nor where a method holds a
- * blank: curl 8.23 sends it as written, so what follows the blank
- * is the path (`-X 'GET /other?'` sent `GET /other? /p`). Nor
- * where a header says a body's length or coding (`LENGTH`): curl
+ * blank, or may once the shell fills it in (`mayBlank`): curl
+ * 8.23 sends it as written, so what follows the blank is the
+ * path (`-X 'GET /other?'` sent `GET /other? /p`). Nor
+ * where a header says a body's length or coding (`lengthSaid`): curl
  * 8.23 sent `Content-Length: 0` and the whole body after it,
  * which a server reads as the next request, and with no body a
  * length that isn't nought has a server count the next request's
@@ -380,7 +455,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 		doubts(said, "line");
 	};
 	const blanks = (said: string, value: string | undefined) => {
-		if (!/\s/.test(value ?? "")) return;
+		if (!mayBlank(value ?? "")) return;
 		splits = true;
 		doubts(said, "method");
 	};

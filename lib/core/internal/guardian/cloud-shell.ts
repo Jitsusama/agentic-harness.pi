@@ -201,6 +201,8 @@ class Reader {
 		while (this.at < s.length) {
 			const c = s[this.at] ?? "";
 			const next = s[this.at + 1] ?? "";
+			if (`'"`.includes(c) || (c === "\\" && next !== "\n")) this.named();
+			if (c === "$" && `'"`.includes(next)) this.named();
 			const closes = c === "}" && this.closes();
 			if (closes && this.open === 0) break;
 			if (closes) this.stepOut();
@@ -249,6 +251,15 @@ class Reader {
 					if (word.quoted) this.inner(word.text);
 			for (const text of strings) this.inner(text);
 		}
+	}
+
+	/**
+	 * A quote or a backslash ends the name of a `$name` before it, so
+	 * it is written `${name}` and no letter after it reads as the
+	 * name's.
+	 */
+	private named(): void {
+		this.text = this.text.replace(/\$(\w+)$/, (_, name) => `\${${name}}`);
 	}
 
 	private add(text: string, length: number): void {
@@ -380,12 +391,14 @@ class Reader {
 			} else if (s[i] === "`") {
 				const end = backtickEnd(s, i);
 				this.ticks(s.slice(i + 1, end));
+				this.text += "$(…)";
 				i = end + 1;
 			} else {
 				this.text += s[i];
 				i += 1;
 			}
 		}
+		if (/\w/.test(s[i + 1] ?? "")) this.named();
 		this.quoted = true;
 		this.inWord = true;
 		this.at = i + 1;

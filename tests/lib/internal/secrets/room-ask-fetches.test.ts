@@ -67,7 +67,7 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["curl", "-H", "Content-Length: 0", "-d", "x", ADDRESS],
-			"gives curl a body's length or coding (-H) that isn't curl's own count",
+			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
 		],
 		[
 			[
