@@ -4,6 +4,7 @@ import {
 	type ReadBudget,
 	withinBudget,
 } from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { ShellReading } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import {
 	callReadings,
@@ -133,5 +134,43 @@ describe("the reading that ends a bracket sooner", () => {
 		const finds = asBash.map((one) => saidBy(one).includes(DELETE));
 
 		expect(finds).toEqual([false, false, true]);
+	});
+
+	// A reading as bash read on beside a `$( )` as far as a text ever
+	// ended it, past the `$'...'` bash ends sooner, and asked about
+	// this one, which bash writes out.
+	it("leaves a reading as bash what it read beside a bracket", () => {
+		const script = `${String.raw`echo "$(echo $'it\'s')`}\n${DELETE}\n)"`;
+
+		expect(commands(script)).toContain(DELETE);
+	});
+});
+
+describe("a delete past a bracket bash ends sooner", () => {
+	const PROD = { projects: [{ id: "acme-prod", number: "111122223333" }] };
+	const FILES: Record<string, string> = {
+		"held.sh": `${HELD}\n`,
+		"hands.sh": `echo "$(echo a # (\n)"; bash wipe.sh\n`,
+		"wipe.sh": `${DELETE}\n`,
+	};
+	const judged = (command: string) =>
+		judgeWithScripts(command, PROD, (path) => FILES[path]);
+
+	it("is asked about in a command", () => {
+		expect(judged(HELD)?.grave).toEqual([DELETE]);
+	});
+
+	it("is asked about in a file the command runs", () => {
+		const found = judged("bash held.sh");
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.scripts).toEqual(["held.sh"]);
+	});
+
+	it("is asked about in a file run past such a bracket", () => {
+		const found = judged("bash hands.sh");
+
+		expect(found?.grave).toEqual([DELETE]);
+		expect(found?.scripts).toEqual(["hands.sh", "wipe.sh"]);
 	});
 });

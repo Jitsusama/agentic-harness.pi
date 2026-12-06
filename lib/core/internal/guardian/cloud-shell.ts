@@ -483,7 +483,9 @@ class Reader {
 		this.inner(text.slice(open + 1, end), within(past, open + 1));
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
-		const far = fresh("bracket") ? may : end;
+		// As far as a text ever read it, however bash has its quotes.
+		const ever = () => (this.reading.asBash ? commandsEnd(text, open) : may);
+		const far = fresh("bracket") ? ever() : end;
 		if (far > end) {
 			this.inner(text.slice(end + 1, far), within(past, end + 1));
 			mark(past, "bracket", this.depth, far);
