@@ -25,7 +25,8 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { BoundTarget } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
-import { actingFor, postingFor } from "../posting.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
+import { actingFor, postingFor, postRefused } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
@@ -69,9 +70,12 @@ export async function saySomething(
 		}
 
 		// Before anything is read or gated: on a change the person did not
-		// write, by an author not on their list, nothing is said at all.
-		const posting = await postingFor(bound);
-		if (!posting.may) return refuse(posting.why);
+		// write, by an author not on their list, nothing is said at all,
+		// but for the one post their own typed word lets go.
+		const posting = await postingFor(bound, ctx);
+		if (!posting.may) {
+			return postRefused(GUARDS.reviewSay.name, change.label, posting.why);
+		}
 
 		const cannot = batchRefusal(params as Record<string, unknown>);
 		if (cannot) return refuse(cannot);
@@ -101,14 +105,32 @@ export async function saySomething(
 			? await threadsOf(bound)
 			: [];
 
-		const answer = await runBatch(
+		let sent = 0;
+		const posted = await runBatch(
 			ctx,
 			bound,
 			conversation,
 			change,
 			threads,
 			items,
+			() => {
+				sent += 1;
+			},
 		);
+		// A typed word is used by a call that sent something, and said back.
+		const answer =
+			posting.granted && sent > 0
+				? {
+						...posted,
+						content: [
+							...posted.content,
+							{
+								type: "text" as const,
+								text: posting.granted.used(GUARDS.reviewSay.name, ctx),
+							},
+						],
+					}
+				: posted;
 		// A `/merge` comment sends the change to World's queue, which
 		// merges it later, so it is watched until it lands (queued.ts).
 		if (!isRefusal(answer.details) && items.some(asksToMerge)) {

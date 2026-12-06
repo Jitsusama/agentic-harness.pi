@@ -21,7 +21,62 @@
  *
  * Acting on such a change beyond its conversation, as `review_offer`
  * does, is refused for every author but the person: {@link actingOn}.
+ *
+ * One more thing opens a post: the person's own typed word. Joel, the
+ * same day, asked a session for "a quality review on each" of two
+ * changes by a colleague he would not list, and the rule refused them.
+ * {@link wordsToPost} reads what a person typed for a line that names a
+ * change with a word to post; what is done with it, and whose typing
+ * counts, is the caller's (extensions/review-integration/typed.ts).
  */
+
+/** A line the person typed that is a word to post, and what it names. */
+export interface TypedWord {
+	/** The line, as typed, less the space around it. */
+	readonly line: string;
+	/** What in it may name a change, for a provider to claim or not. */
+	readonly names: readonly string[];
+}
+
+/**
+ * The longest line read as a word to post. An instruction is short,
+ * and a page pasted on one line is not one.
+ */
+const LINE_MOST = 400;
+
+/** What in a typed line may name a change: a link, or owner/name#N. */
+const NAMES = /https?:\/\/[^\s<>()"']+|[\w.-]+\/[\w.-]+#\d+/g;
+
+/** A word to post, as the person would type it to a session. */
+const POSTS =
+	/\b(?:post|publish|submit|comment|reply|respond|approve)\b|\bleave\b.{0,40}\b(?:reviews?|comments?|repl(?:y|ies)|verdicts?)\b|\brequest changes\b/i;
+
+/** A word that may turn a line against posting, or put it off. */
+const TURNS =
+	/\b(?:not|never|no|nothing|without|unless|until|before|dont|cant|wont)\b|n['\u2019]t\b/i;
+
+/**
+ * The words to post in what the person typed: each line of it that
+ * holds one, {@link POSTS}, and names something that may be a change.
+ * Read narrowly, since it stands for the person's yes to a post in
+ * their name. The word and the name share a line. A quoted line, one
+ * past {@link LINE_MOST} and one holding a word of {@link TURNS} are
+ * no word to post, however they were meant: the person types again,
+ * plainly. The names themselves are never read for either kind of
+ * word, since a link may spell one.
+ */
+export function wordsToPost(typed: string): TypedWord[] {
+	return typed.split("\n").flatMap((raw) => {
+		const line = raw.trim();
+		if (line.length > LINE_MOST || line.startsWith(">")) return [];
+		const said = line.replace(NAMES, " ");
+		if (!POSTS.test(said) || TURNS.test(said)) return [];
+		const names = [...line.matchAll(NAMES)].map(([name]) =>
+			name.replace(/[.,;:!?]+$/, ""),
+		);
+		return names.length === 0 ? [] : [{ line, names }];
+	});
+}
 
 /** An author whose changes the person lets his sessions post on. */
 export interface ListedAuthor {

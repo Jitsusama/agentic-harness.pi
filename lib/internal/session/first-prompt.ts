@@ -44,6 +44,33 @@ export function givesFirstPrompt(args: readonly string[]): boolean {
 	}
 }
 
+/**
+ * Whether `text`, which pi says came from its own input, is words its
+ * command line gave it and not a line typed since. pi submits those
+ * through the same door as a typed line: the first after any file's
+ * text it was given with them, each later one whole. A host's
+ * conversation gets its first words from the host, marked as such, so
+ * none of its input is start words.
+ */
+export function isStartWords(
+	text: string,
+	args: readonly string[] = process.argv.slice(2),
+): boolean {
+	if (hosted()) return false;
+	let messages: readonly string[];
+	try {
+		messages = parseArgs([...args]).messages;
+	} catch {
+		// Words pi's parser can't read: pi refuses them itself, with no prompt.
+		return false;
+	}
+	return messages.some(
+		(message, at) =>
+			message !== "" &&
+			(text === message || (at === 0 && text.endsWith(message))),
+	);
+}
+
 /** Whether the conversation's first prompt is still to become a run. */
 export function firstPromptPending(
 	args: readonly string[] = process.argv.slice(2),

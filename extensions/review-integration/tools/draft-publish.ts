@@ -32,7 +32,7 @@ import {
 	dependenciesAsked,
 	workingsComplaint,
 } from "../in-his-name.ts";
-import { postingFor } from "../posting.ts";
+import { postingFor, postRefused } from "../posting.ts";
 import {
 	bodiesIn,
 	GLYPH,
@@ -40,6 +40,7 @@ import {
 	planNarration,
 	proseComplaint,
 } from "../render.ts";
+import type { TypedGrant } from "../typed.ts";
 import { publishTabs } from "./publish-gate.ts";
 import { type Answer, hostedChange, refuse, say } from "./shared.ts";
 
@@ -63,8 +64,14 @@ export async function planOrPublish(
 	}
 	// Before the plan is read or anything gated: what may not be posted
 	// is not planned either, and the draft stays whole for a render.
-	const posting = await postingFor(bound);
-	if (!posting.may) return refuse(posting.why);
+	const posting = await postingFor(bound, ctx);
+	if (!posting.may) {
+		return postRefused(
+			GUARDS.reviewPublish.name,
+			hostedChange(bound)?.label ?? "this target",
+			posting.why,
+		);
+	}
 	const diff = await bound.diffModel().catch(() => undefined);
 	const plan = draft.plan({
 		capabilities: bound.capabilities,
@@ -140,9 +147,15 @@ export async function planOrPublish(
 	// before: a review that failed to land is not a review of anything,
 	// and claiming otherwise would mark work as seen that nobody said.
 	if (outcome.ok) await noteVisit(bound);
-	return say(outcomeNarration(outcome), {
+	const landed = outcome.outcomes.filter((entry) => entry.ok).length;
+	// A typed word is used by a publish that sent something, and said back.
+	const word =
+		posting.granted && landed > 0
+			? [posting.granted.used(GUARDS.reviewPublish.name, ctx)]
+			: [];
+	return say([outcomeNarration(outcome), ...word].join("\n"), {
 		ok: outcome.ok,
-		landed: outcome.outcomes.filter((entry) => entry.ok).length,
+		landed,
 	});
 }
 
@@ -223,6 +236,8 @@ export async function publishStack(
 	// Kept so the gate can show each remark against the code it points at,
 	// using the diff already fetched to plan with rather than a second one.
 	const diffs = new Map<string, DiffModel | undefined>();
+	// The typed word that lets a change's review go, where only that does.
+	const granted = new Map<string, TypedGrant>();
 
 	for (const node of stack.nodes) {
 		if (node.change === undefined) continue;
@@ -248,12 +263,15 @@ export async function publishStack(
 		}
 		// Asked of each change with something to send, before any is
 		// gated or sent: a stack's changes can be by different authors.
-		const posting = await postingFor(at);
+		const posting = await postingFor(at, ctx);
 		if (!posting.may) {
-			return refuse(
+			return postRefused(
+				GUARDS.reviewPublish.name,
+				change.label,
 				`${node.ref}: ${posting.why} Publish the stack's other changes one at a time.`,
 			);
 		}
+		if (posting.granted) granted.set(node.ref, posting.granted);
 		// Handed over with its plan, so what lands leaves the draft and
 		// publishing the stack again sends only what is left.
 		entries.push({ ref: node.ref, change, plan, draft: one });
@@ -327,9 +345,16 @@ export async function publishStack(
 	);
 	return say(
 		[
-			...outcome.changes.map(
-				(one) => `${one.ref}: ${outcomeNarration(one.outcome)}`,
-			),
+			...outcome.changes.flatMap((one) => {
+				const word = granted.get(one.ref);
+				const landed = one.outcome.outcomes.some((entry) => entry.ok);
+				return [
+					`${one.ref}: ${outcomeNarration(one.outcome)}`,
+					...(word && landed
+						? [word.used(GUARDS.reviewPublish.name, ctx)]
+						: []),
+				];
+			}),
 			...(skipped.length === 0
 				? []
 				: [

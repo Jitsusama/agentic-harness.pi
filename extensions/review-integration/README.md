@@ -59,6 +59,24 @@ the change, it can't be told from the person's own and nothing
 is posted; the refusal carries the host's own reason, so a
 passing fault isn't read as the rule.
 
+One thing more lets a post go there: the person's own typed word
+(`typed.ts`). A line they type to the session that names the
+change, by its link or as owner/name#N, with a word to post
+(post, publish, submit, comment, reply, respond, approve, leave
+a review, request changes) lets one post go on that change: one
+`review_say` call, or one publish of a draft. The tool's answer
+says so with the line that opened it, and the line is then used
+for that change; one that names two changes lets one post go on
+each. It is read narrowly. The word and the name share a line; a
+quoted line, a long one, and one holding a word such as not,
+never, before or until open nothing, and the person types again
+plainly. Only a line typed into the session's own input counts:
+a mesh message, a steer, a relay, a host's first words and the
+words a command line starts pi with are none of them typed, and
+what a session writes itself is never read. A session started
+again has heard nothing. The comment that queues a merge stays
+refused.
+
 `review_offer` acts in the person's name beyond a change's
 conversation: its `edit`, `ready`, `unready`, `close`, `reopen`,
 `rerun`, `merge`, `reviewers` and `retarget-stack`. Those are

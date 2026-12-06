@@ -63,6 +63,7 @@ import {
 	registerSayTool,
 	registerSeeTool,
 } from "./tools.ts";
+import { hearTypedWords } from "./typed.ts";
 import { forgetWorkLayer, watchForWorkLayer } from "./work.ts";
 
 /** The hidden message telling a session of its own open rounds. */
@@ -387,6 +388,7 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 	registerAskTool(stoppable);
 	registerDraftTool(stoppable);
 	registerOfferTool(stoppable);
+	hearTypedWords(pi);
 
 	const api: ReviewSubstrateApi = {
 		registerProvider(provider: ReviewProvider) {

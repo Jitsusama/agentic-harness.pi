@@ -188,6 +188,7 @@ export async function runBatch(
 	change: ChangeRef,
 	threads: Thread[],
 	items: SayItem[],
+	sent: () => void = () => {},
 ): Promise<Answer> {
 	// A remark goes out in the person's name as a review does, so it is
 	// held to the same: none of our workings, before anything resolves.
@@ -244,6 +245,7 @@ export async function runBatch(
 		}
 		try {
 			lines.push(await one.perform());
+			sent();
 		} catch (error) {
 			// The ones before it have already been posted, so this reports
 			// rather than throws: a batch that half landed has to say which

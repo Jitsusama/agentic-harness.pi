@@ -17,6 +17,10 @@
  * what the list says are read each time, at the cost of the host's
  * two answers, so a list changed or another account signed in holds
  * from the next call.
+ *
+ * Where the list refuses, the person's own typed word may still let one
+ * post go (typed.ts): asked last, so their own change and a listed
+ * author's use no word up.
  */
 
 import type {
@@ -29,9 +33,35 @@ import {
 	type Posting,
 	postingOn,
 } from "../../lib/core/review/posting.ts";
+import type { SessionRef } from "../../lib/core/session/index.ts";
+import { reportGuard } from "../../lib/guardian/report.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
-import { messageOf } from "./tools/shared.ts";
+import { type Answer, messageOf, refuse } from "./tools/shared.ts";
+import { type TypedGrant, typedGrant } from "./typed.ts";
+
+/** Whether a session may post on a change here, and what let it. */
+export type PostingHere =
+	| {
+			readonly may: true;
+			/** The person's typed word, where only that lets the post go. */
+			readonly granted?: TypedGrant;
+	  }
+	| { readonly may: false; readonly why: string };
+
+/**
+ * Refuse a post, counted under `guard`, the guard of the tool that
+ * would have posted, whatever that guard's mode: no mode lets it by.
+ */
+export function postRefused(guard: string, label: string, why: string): Answer {
+	reportGuard({
+		guard,
+		kind: "refused",
+		title: `Post on ${label} in the person's name`,
+		body: why,
+	});
+	return refuse(why);
+}
 
 /** The most of a host's own failure a refusal passes on. */
 const UNSAID_MOST = 200;
@@ -61,17 +91,31 @@ async function signedInTo(
 }
 
 /**
- * Whether a session may post on what `bound` names. A target nothing
+ * Whether `session` may post on what `bound` names. A target nothing
  * hosts has nowhere to post, so there is nothing to refuse. `read` is
  * the change as the caller already read it, which saves asking again.
  */
 export async function postingFor(
 	bound: BoundTarget,
+	session: SessionRef,
 	read?: Change,
-): Promise<Posting> {
+): Promise<PostingHere> {
 	if (bound.target.kind !== "change" || !bound.conversation) {
 		return { may: true };
 	}
+	const listed = await byTheList(bound, read);
+	if (listed.may) return listed;
+	const change = bound.target.change;
+	const granted = typedGrant(session, bound.provider, change);
+	if (granted) return { may: true, granted };
+	return {
+		may: false,
+		why: `${listed.why} Or the person types, in this session, a line naming it (${change.label} or its link) with a word to post: one post then goes here on their word.`,
+	};
+}
+
+/** {@link postingFor}'s answer by whose change it is and the list alone. */
+async function byTheList(bound: BoundTarget, read?: Change): Promise<Posting> {
 	const [proposal, who, loaded] = await Promise.all([
 		read ?? bound.proposal(),
 		signedInTo(bound),
@@ -165,11 +209,12 @@ export async function actingForEach(
  */
 export async function notPosted(
 	bound: BoundTarget | undefined,
+	session: SessionRef,
 	read?: Change,
 ): Promise<string | undefined> {
 	if (!bound) return undefined;
 	try {
-		const posting = await postingFor(bound, read);
+		const posting = await postingFor(bound, session, read);
 		return posting.may ? undefined : posting.why;
 	} catch {
 		// Unjudged, the read says what it always said.
