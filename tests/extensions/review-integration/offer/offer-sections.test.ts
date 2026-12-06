@@ -23,6 +23,10 @@ import {
 	PR_SECTIONS,
 	readPrFields,
 } from "../../../../lib/core/sections/index.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../../lib/guardian/report.ts";
 import { resultSession } from "../../../support/result-session.ts";
 import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
@@ -147,6 +151,7 @@ afterEach(() => {
 	clearReviewProviders();
 	clearTargetBindings();
 	forgetRefusals();
+	setGuardReportSink(undefined);
 });
 
 describe("proposing with sections", () => {
@@ -196,6 +201,20 @@ describe("proposing with sections", () => {
 
 		expect(answer).toContain("TL;DR is 60 words");
 		expect(proposed).toHaveLength(0);
+	});
+
+	it("counts a refused description among what the guards refused", async () => {
+		const { provider } = recordingProvider();
+		registerReviewProvider(provider);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+
+		await offer({ ...proposing, ...SECTIONS, tldr: TOO_LONG });
+		await offer({ ...proposing, ...SECTIONS });
+
+		expect(reports.filter((report) => report.kind === "refused")).toEqual([
+			{ guard: "sections", kind: "refused", title: proposing.title },
+		]);
 	});
 
 	it("says so when a refused description comes back unchanged", async () => {
