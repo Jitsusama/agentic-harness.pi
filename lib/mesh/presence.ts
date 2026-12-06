@@ -173,6 +173,12 @@ export interface Presence {
 	 */
 	readonly state?: PeerState;
 	/**
+	 * The cell whose steer holds it, while `state` is `paused` and a
+	 * cell's steer paused it, as the address the steer claimed. Missing
+	 * while its person paused it, which only they lift.
+	 */
+	readonly pausedBy?: string;
+	/**
 	 * When its session ended for good, as an ISO time: put down, or
 	 * switched away from, rather than parked, reloaded or killed. Its
 	 * presence stays a day so senders hear it ended, and this tells that
@@ -1173,6 +1179,9 @@ export function presenceFrom(value: unknown): Presence | undefined {
 				oneLine(one.relayedFrom) !== "" &&
 				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
+		...(one.state === "paused" && shaped(one.pausedBy)
+			? { pausedBy: one.pausedBy.toUpperCase() }
+			: {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
 		...changedOf(one.changed),
 		...(step !== undefined ? { step } : {}),
