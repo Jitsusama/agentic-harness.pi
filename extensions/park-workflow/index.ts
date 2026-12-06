@@ -94,6 +94,8 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 		watching = mayPark(ctx)
 			? watch(ctx, pi.events, {
 					judged: (at) => pi.appendEntry(PERSON_SPOKE, judgedEntry(at)),
+					// Said in its window while pi runs on, not under its screen.
+					tell: (line) => ctx.ui.notify(line, "warning"),
 				})
 			: undefined;
 		if (!watching && noteNeverParks(ctx)) {

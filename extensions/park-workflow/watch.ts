@@ -18,7 +18,10 @@ import {
 } from "../../lib/core/session/host.ts";
 import { hosted } from "../../lib/core/session/index.ts";
 import { messageOf } from "../../lib/internal/carry/message.ts";
-import { againCommand } from "../../lib/internal/reload/laid.ts";
+import {
+	againCommand,
+	KEEPS_SESSIONS_ENV,
+} from "../../lib/internal/reload/laid.ts";
 import { type Holding, whatHolds } from "../../lib/internal/session/free.ts";
 import { whyWriting } from "../../lib/internal/session/hand-over.ts";
 import {
@@ -49,6 +52,7 @@ import {
 	type Parking,
 	parkAfterMs,
 	RESTART_ASK,
+	type RestartAsk,
 	readParked,
 	restartCommand,
 	SESSION_WOKEN,
@@ -87,6 +91,7 @@ import {
 	isCarriedShell,
 	withinWatch,
 } from "../../lib/internal/shell/carried.ts";
+import { CALL_VARIABLE } from "../../lib/internal/shell/reap.ts";
 import { writeWhole } from "../../lib/internal/write-whole.ts";
 import { findJobHost, type JobHost } from "../../lib/jobs/host.ts";
 import {
@@ -245,15 +250,31 @@ export const OWES_PARK =
 	"its hold is marked parked, so it parks once nothing holds it";
 
 /**
+ * Why a room's seat isn't parked where its launcher keeps no
+ * conversation across a start (`PI_ROOM_KEEPS_SESSIONS`): the reload
+ * path refuses the same naming there for the same reason.
+ */
+export const ROOM_KEEPS_NONE =
+	"its room keeps no conversation across a start, so a wake would open an empty one";
+
+/** How long a quit waits on its room's node to end a hold it marked. */
+const QUIT_ENDS_WITHIN_MS = 2_000;
+
+/**
  * Whether its room's node keeps this session's hold, where no holder
  * named a wake file: a room tells its sessions a worker socket, and
  * its node names what a wake starts and marks the hold parked when
  * asked (lib/mesh/own-hold.ts). Never a conversation in a host, whose
- * hold is the host's.
+ * hold is the host's, nor a pi a seat's command started, which
+ * inherits the socket: its node finds the hold by the asker's
+ * forebears, so its park would name and mark the seat's.
  */
 function keptByNode(env: NodeJS.ProcessEnv): boolean {
 	return (
-		!env[WAKE_ENV] && workerSocket(env) !== undefined && hosted() === undefined
+		!env[WAKE_ENV] &&
+		!env[CALL_VARIABLE] &&
+		workerSocket(env) !== undefined &&
+		hosted() === undefined
 	);
 }
 
@@ -373,8 +394,10 @@ export interface Watch {
 	endedItsProcess(): boolean;
 	/**
 	 * pi quits for good. Where its room's node marked its hold parked and
-	 * the park is still owed, the node is asked to end the hold first, so
-	 * the exit is an end rather than a park nothing lists.
+	 * the park is still owed, or is still being asked to, the node is
+	 * asked to end the hold first, so the exit is an end rather than a
+	 * park nothing lists. Not where its node was asked to start it again
+	 * at once, which that exit does.
 	 */
 	quitting(): Promise<void>;
 	/**
@@ -425,10 +448,22 @@ export interface WatchOptions {
 	 * node refused goes on; stdout unless given.
 	 */
 	readonly say?: (line: string) => void;
+	/**
+	 * Say a line to its person while pi runs on, as a park its node
+	 * refused or put off does; `say` unless given, which writes under a
+	 * live screen.
+	 */
+	readonly tell?: (line: string) => void;
 	/** Keeps a room seat's own hold for a wake; `keepOwnHold` unless given. */
 	readonly keepOwn?: typeof keepOwnHold;
-	/** Has a room's node end the seat's hold; `endOwnHold` unless given. */
-	readonly endOwn?: (env: NodeJS.ProcessEnv) => Promise<string | undefined>;
+	/**
+	 * Has a room's node end the seat's hold, within so long;
+	 * `endOwnHold` unless given.
+	 */
+	readonly endOwn?: (
+		env: NodeJS.ProcessEnv,
+		withinMs: number,
+	) => Promise<string | undefined>;
 	/**
 	 * The desktop its window is closed through as it parks, under niri;
 	 * this machine's unless given.
@@ -573,6 +608,16 @@ export function watch(
 	let owed:
 		| { afterMs: number | undefined; sessionFile: string; stands: string }
 		| undefined;
+	// Its node is being asked to name and mark the hold, not yet answered.
+	let asking = false;
+	// Why its node refused its person's last Park, until its node
+	// answers their next.
+	let refusal: string | undefined;
+	// Its node was asked to start it again at once (reload-workflow's
+	// room.ts), which says so here and unsays it where the quit didn't hold.
+	let startingAgain: RestartAsk | undefined;
+	// The watch was stopped: a reload in place, a switch of session, a quit.
+	let stopped = false;
 	// The windows the park under way closed, for a take-back to say.
 	let closedWindows = 0;
 	// Its person was last at its window, as far as this process saw.
@@ -737,6 +782,7 @@ export function watch(
 		(
 			options.say ?? ((said: string) => process.stdout.write(`\r\n${said}\r\n`))
 		)(line);
+	const tell = (line: string): void => (options.tell ?? say)(line);
 	// A park its room's node keeps: the node names what a wake starts and
 	// marks the hold before anything says it parks, so a refusal leaves
 	// nothing said and the session goes on.
@@ -745,6 +791,7 @@ export function watch(
 		sessionFile: string,
 	): Promise<void> => {
 		let stands: string | undefined;
+		asking = true;
 		try {
 			stands = await (options.keepOwn ?? keepOwnHold)({
 				env,
@@ -756,30 +803,49 @@ export function watch(
 			});
 		} catch (error) {
 			parked = false;
-			failed = { at: now(), error };
-			say(`It wasn't parked, and goes on here: ${messageOf(error)}.`);
-			note(heldByFailure(failed, now()));
+			// A watch stopped meanwhile says nothing more of this session.
+			if (stopped) return;
+			refusal = messageOf(error);
+			tell(`It wasn't parked, and goes on here: ${refusal}.`);
+			note(roomWaits());
 			return;
+		} finally {
+			asking = false;
 		}
 		parked = false;
+		// Stopped meanwhile, it parks nothing: at a quit its node was asked
+		// to end the hold, and a reload in place or a switch of session
+		// loses the park owed (README).
+		if (stopped) return;
 		failed = undefined;
 		owed = { afterMs, sessionFile, stands: stands ?? HELD_FOR_WAKE };
-		const why = settle();
+		const why = settle(true);
 		if (why === undefined) return;
-		say(`Not parked yet: ${why}.`);
+		tell(`Not parked yet: ${why}.`);
 		note(why);
 	};
+	// What the idle clock says of a room's seat: only its person parks
+	// it, and why its node refused when they last asked.
+	const roomWaits = (): string =>
+		refusal === undefined
+			? ROOM_PARKS_ASKED
+			: `${ROOM_PARKS_ASKED}; its last wasn't made: ${refusal}`;
 	// Its node marked its hold, and nothing takes that mark back: its
 	// next exit parks it, whatever the code and however far off (VTE40Q,
 	// 6 December). So it parks at the first moment nothing holds it, a
-	// turn or a typed line begun while the node was asked, and says
-	// nothing as parked until then. Answers what holds it.
-	const settle = (): string | undefined => {
+	// turn or a typed line begun while the node was asked, or what
+	// another extension refuses a park for, such as a carry begun since,
+	// and says nothing as parked until then. A marker that couldn't be
+	// written holds the clock's tries, not its person's Park. Answers
+	// what holds it.
+	const settle = (asked = false): string | undefined => {
 		const owing = owed;
 		if (owing === undefined) return undefined;
-		const stuck = heldByFailure(failed, now());
+		const stuck = asked ? undefined : heldByFailure(failed, now());
 		if (stuck !== undefined) return stuck;
-		const held = whatHolds(holding());
+		const ask: ParkAsk = { session, refusals: [] };
+		bus.emit(PARK_ASK, ask);
+		const held = whatHolds(holding()) ?? ask.refusals[0];
 		if (held !== undefined) return `${held}; ${OWES_PARK}`;
 		owed = undefined;
 		try {
@@ -807,8 +873,9 @@ export function watch(
 	): string | undefined => {
 		if (parked) return "parking already";
 		// Its hold is marked already: nothing is asked again, of anyone.
-		if (owed !== undefined) return check ? undefined : settle();
-		if (room && !asked) return ROOM_PARKS_ASKED;
+		if (owed !== undefined) return check ? undefined : settle(asked);
+		if (room && !asked) return roomWaits();
+		if (room && env[KEEPS_SESSIONS_ENV] !== "1") return ROOM_KEEPS_NONE;
 		// A drain or a roll waits on this park to restart its host, so a
 		// failure holds only the clock's own tries.
 		const stuck = asked || moving() ? undefined : heldByFailure(failed, now());
@@ -870,7 +937,9 @@ export function watch(
 		if (unnamed !== undefined) return unnamed;
 		if (room) {
 			parked = true;
-			void throughNode(afterMs, sessionFile);
+			// What its node answered is said by then; a context gone stale
+			// under a stopped watch throws, and is no longer this one's.
+			void throughNode(afterMs, sessionFile).catch(() => undefined);
 			return undefined;
 		}
 		// Asked last, since it reads the screen: a window Joel is at or can
@@ -1087,7 +1156,10 @@ export function watch(
 		if (!isRestartAsk(data) || data.session !== session) return;
 		// Arranged already: a room's seat asked its node to start it again
 		// and says so for the mesh to hear (reload-workflow's room.ts).
-		if (data.restarting === true) return;
+		if (data.restarting === true) {
+			startingAgain = data;
+			return;
+		}
 		const why = restartInto(data.sessionFile, data.asked === true);
 		if (why === undefined) data.restarting = true;
 		else data.why = why;
@@ -1143,15 +1215,24 @@ export function watch(
 		parkNow,
 		endedItsProcess: () => endedProcess,
 		async quitting() {
-			if (owed === undefined) return;
+			// Its node may be marking the hold as pi quits: an end asked now
+			// makes that exit an end whichever answer comes.
+			if (owed === undefined && !asking) return;
+			// That exit starts it again, as its node was asked to.
+			if (startingAgain?.restarting === true) return;
 			owed = undefined;
-			const why = await (options.endOwn ?? endOwnHold)(env);
+			const why = await (
+				options.endOwn ??
+				((of: NodeJS.ProcessEnv, withinMs: number) =>
+					endOwnHold(of, undefined, withinMs))
+			)(env, QUIT_ENDS_WITHIN_MS);
 			if (why === undefined) return;
 			say(
 				`Its hold is marked parked and its node wouldn't end it (${why}), so this exit parks it and a wake starts this session again.`,
 			);
 		},
 		stop() {
+			stopped = true;
 			unasked();
 			unparked();
 			unrefused();

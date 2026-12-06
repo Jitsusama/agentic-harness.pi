@@ -164,21 +164,38 @@ hold's next wake starts, then runs `mycelium holds self park`, and
 only then says `parked`, writes its marker and exits
 ([`own-hold.ts`](../../lib/mesh/own-hold.ts)). Its marker and its
 presence name no wake file: the node wakes the hold itself when a
-steer comes for it. Where the node refuses either, a naming made is
-taken back, nothing says it parked, and the session goes on, saying
-why in its window. Only the switch's `off` and `PI_PARK=off` refuse
-the person there, and a log not yet written.
+steer comes for it, and a sender that reads such a marker asks no
+wake of it. Where the node refuses either, a naming made is taken
+back, nothing says it parked, and the session goes on, saying why in
+its window and, until its person asks again, in its awake note. Only
+the switch's `off` and `PI_PARK=off` refuse the person there, a log
+not yet written, and a room whose launcher keeps no conversation
+across a start (`PI_ROOM_KEEPS_SESSIONS`), where a wake would open
+an empty one. A pi that a seat's command started never parks: its
+node finds a hold by the asker's forebears, so its park would name
+and mark the seat's.
 
 Nothing takes the node's mark back, and a marked hold is parked by
 its next exit whatever the code. So a turn or a typed line begun
-while the node was asked only puts the park off: it says nothing as
-parked, says in its window that it isn't parked yet, and parks at
-the first look that finds nothing holding it, asking its node
-nothing more. Should pi quit for good before then, it asks its node
-to end the hold first (`EndOwn`), so that the quit is an end and not
-a parked hold nothing lists. A reload in place or a switch to
-another session in that moment loses the owed park: the hold stays
-marked until the process next exits.
+while the node was asked only puts the park off, as does anything
+another extension refuses a park for, such as a carry begun since:
+it says nothing as parked, says in its window that it isn't parked
+yet, and parks at the first look that finds nothing holding it,
+asking its node nothing more. A marker that couldn't be written
+holds the clock's tries for half an hour, and not its person's next
+Park. Should pi quit for good before then, or while its node is
+still being asked, it asks its node to end the hold first
+(`EndOwn`, waiting two seconds at most), so that the quit is an end
+and not a parked hold nothing lists; not where its node was asked to
+start it again at once on another harness, which that exit does.
+
+Not cured yet. A reload in place or a switch to another session
+while the park is owed, or while the node is asked, loses it: the
+hold stays marked until the process next exits. A `mycelium holds
+self park` that doesn't answer in time is read as unmarked, though
+the mark may have landed. And the Park itself is answered as parked
+before the node is asked, so the mesh's journal says so even where
+the node then refuses.
 
 A conversation in a multi-session host parks by the same rule, five
 minutes at most in a background host (bar one while a window views

@@ -82,15 +82,17 @@ function unmarked(ran: Awaited<ReturnType<RunProgram>>, cwd: string): string {
  * Ask this room's node to end the hold this process runs in, so that an
  * exit after the hold was marked parked is an end. Answers why it
  * wasn't, or nothing: once it is ending, and where `env` names no
- * worker socket.
+ * worker socket. `withinMs` bounds the wait for a caller that is itself
+ * ending, the node's usual patience otherwise.
  */
 export async function endOwnHold(
 	env: NodeJS.ProcessEnv,
 	end: typeof endOwn = endOwn,
+	withinMs?: number,
 ): Promise<string | undefined> {
 	const socket = workerSocket(env);
 	if (socket === undefined) return undefined;
-	const answer = await end(socket);
+	const answer = await end(socket, withinMs);
 	return answer.ok ? undefined : answer.why;
 }
 
