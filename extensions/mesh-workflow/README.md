@@ -1168,7 +1168,8 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   another account keeps this folder, as the node does on a cloud
   room, a session writes nothing in it: it says each presence to
   the node, whose write is the only one, answers its own from
-  memory, and leaves forgetting and sweeping to the node, which
+  memory, alone and in every listing, reads one it forgets as gone
+  at once, and leaves removing and sweeping to the node, which
   removes a session's file as its connection closes
   (`lib/mesh/worker-presences.ts`). On a room the node answers a
   presence with the groups it counts the session out of and why

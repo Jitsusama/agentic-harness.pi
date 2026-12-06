@@ -41,12 +41,18 @@ function presented(nodeKeeps?: () => boolean) {
 	return { presences, said };
 }
 
+/** The node's process, as its file of a session names it. */
+const NODE = { pid: 4242, startedAt: 1 };
+
+/** This session's own process, as it publishes itself. */
+const OWN = { pid: 77, startedAt: 2 };
+
 /** The file the node writes of a session, naming its own process. */
 function nodeWrites(one: Presence): void {
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(
 		join(folder, presenceFileName(one.session)),
-		JSON.stringify({ ...one, worksOn: "as the node wrote it" }),
+		JSON.stringify({ ...one, owner: NODE, worksOn: "as the node wrote it" }),
 	);
 }
 
@@ -140,10 +146,28 @@ describe("a worker's presences in a folder the node keeps", () => {
 			"sess-1",
 			"sess-2",
 		]);
-		expect(
-			listed.find((one) => one.session === "sess-1")?.worksOn,
-			"the folder's file is the one listed",
-		).toBe("as the node wrote it");
+	});
+
+	// The round on #2883: a peer finds itself in the listing and says its
+	// presence again when the owner there is not its own process, so the
+	// node's writing of it listed would have it say one at every look.
+	it("lists its own as it published it, not as the node wrote it", async () => {
+		const { presences } = presented(() => true);
+		presences.publish({ ...presence(), owner: OWN });
+		nodeWrites(presence());
+		nodeWrites(presence("sess-2"));
+
+		const own = (listed: Presence[]) =>
+			listed.find((one) => one.session === "sess-1");
+
+		expect(own(presences.all())).toEqual({ ...presence(), owner: OWN });
+		expect(own(await presences.listed())).toEqual({
+			...presence(),
+			owner: OWN,
+		});
+		expect(presences.of("sess-2")?.owner, "another's is the node's").toEqual(
+			NODE,
+		);
 	});
 
 	it("lists the folder's presences as they are while it holds none of its own", () => {
@@ -161,10 +185,63 @@ describe("a worker's presences in a folder the node keeps", () => {
 		presences.forget("sess-1");
 
 		expect(inFolder()).toEqual([presenceFileName("sess-1")]);
-		expect(
-			presences.of("sess-1")?.worksOn,
-			"what it held is let go, so the folder's file answers",
-		).toBe("as the node wrote it");
+	});
+
+	// The round on #2883: a session carried on from an earlier one forgets
+	// that one so nobody signs with its addresses, and with the node's
+	// file still standing it read its own predecessor as another peer.
+	it("reads a presence it forgot as gone, though the node's file still stands", async () => {
+		const { presences } = presented(() => true);
+		nodeWrites(presence("sess-0"));
+		nodeWrites(presence("sess-2"));
+
+		presences.forget("sess-0");
+
+		expect(presences.of("sess-0")).toBeUndefined();
+		expect(presences.all().map((one) => one.session)).toEqual(["sess-2"]);
+		expect((await presences.listed()).map((one) => one.session)).toEqual([
+			"sess-2",
+		]);
+	});
+
+	it("reads as gone one it held and forgot, whichever of the two the node wrote last", () => {
+		const { presences } = presented(() => true);
+		nodeWrites(presence());
+		presences.publish({ ...presence(), at: "2026-11-24T06:05:00.000Z" });
+
+		presences.forget("sess-1");
+		expect(presences.of("sess-1"), "the node's older file").toBeUndefined();
+
+		nodeWrites({ ...presence(), at: "2026-11-24T06:05:00.000Z" });
+		expect(presences.of("sess-1"), "the last it said").toBeUndefined();
+	});
+
+	it("reads a forgotten session again once it is said later, here or elsewhere", () => {
+		const { presences } = presented(() => true);
+		nodeWrites(presence("sess-0"));
+		presences.forget("sess-0");
+
+		nodeWrites({ ...presence("sess-0"), at: "2026-11-24T07:00:00.000Z" });
+		expect(presences.of("sess-0")?.at, "said later elsewhere").toBe(
+			"2026-11-24T07:00:00.000Z",
+		);
+
+		nodeWrites(presence());
+		presences.forget("sess-1");
+		presences.publish({ ...presence(), worksOn: "again" });
+		expect(presences.all().map((one) => one.worksOn)).toContain("again");
+	});
+
+	it("reads one the node removed and wrote again as there, whenever it was said", () => {
+		const { presences } = presented(() => true);
+		nodeWrites(presence("sess-0"));
+		presences.forget("sess-0");
+		rmSync(join(folder, presenceFileName("sess-0")));
+		expect(presences.all()).toEqual([]);
+
+		nodeWrites(presence("sess-0"));
+
+		expect(presences.of("sess-0")?.session).toBe("sess-0");
 	});
 
 	it("leaves an old file nobody can read for the node to sweep", () => {

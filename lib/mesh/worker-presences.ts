@@ -32,7 +32,12 @@
  * owner, and it lands once the node takes the presence, a round trip
  * after the publish; while the node can't be reached no file says the
  * session is there. The session's own read never waits on either: it
- * answers what it published, its own process as the owner.
+ * answers what it published, its own process as the owner, alone and
+ * in every listing, so a look at who is there finds the session as it
+ * said itself rather than as the node wrote it, and says nothing again
+ * for the difference. A presence it lets go, as a session carried on
+ * from an earlier one lets that one's go, reads as gone at once,
+ * though the node removes the file in its own time.
  */
 
 import type { Presence, Presences } from "./presence.ts";
@@ -42,8 +47,9 @@ import type { WorkerLink } from "./worker-link.ts";
  * This session's presences over `link`: each it publishes said to the
  * node, so the node counts the session for as long as the link holds.
  * While `nodeKeeps` says the folder is the node's, a publish is held in
- * memory and never written, and nothing is forgotten or expired from
- * the folder; where it isn't, `local` is written as any pi writes it.
+ * memory and never written, and nothing is removed or expired from
+ * the folder, a presence it forgets only read as gone; where it isn't,
+ * `local` is written as any pi writes it.
  */
 export function presentedPresences(
 	local: Presences,
@@ -52,17 +58,41 @@ export function presentedPresences(
 ): Presences {
 	// What this session published and never wrote, by its session.
 	const held = new Map<string, Presence>();
-	// The folder's presences, with those held that it doesn't hold yet.
-	const withHeld = (listed: Presence[]): Presence[] => {
-		if (held.size === 0) return listed;
+	// When the newest presence of each session it let go was said: the
+	// node's file of it stands until the node removes it, and reads as
+	// gone meanwhile. One said later is the session's again, elsewhere.
+	const letGo = new Map<string, number>();
+	const gone = (one: Presence): boolean => {
+		const at = letGo.get(one.session);
+		return at !== undefined && !(Date.parse(one.at) > at);
+	};
+	// The folder's presences as this session reads them: what it holds
+	// in place of the node's writing of it, what it holds that the folder
+	// doesn't yet, and nothing it let go.
+	const asRead = (listed: Presence[]): Presence[] => {
+		if (held.size === 0 && letGo.size === 0) return listed;
 		const there = new Set(listed.map((one) => one.session));
-		const missing = [...held.values()].filter((one) => !there.has(one.session));
-		return missing.length > 0 ? [...listed, ...missing] : listed;
+		// The node removed a file: nothing of it is left to read as gone.
+		for (const session of letGo.keys()) {
+			if (!there.has(session)) letGo.delete(session);
+		}
+		return [
+			...listed
+				.filter((one) => !gone(one))
+				.map((one) => held.get(one.session) ?? one),
+			...[...held.values()].filter((one) => !there.has(one.session)),
+		];
 	};
 	return {
 		...local,
-		of: (session) => held.get(session) ?? local.of(session),
+		of(session) {
+			const own = held.get(session);
+			if (own !== undefined) return own;
+			const there = local.of(session);
+			return there !== undefined && gone(there) ? undefined : there;
+		},
 		publish(presence: Presence) {
+			letGo.delete(presence.session);
 			if (nodeKeeps()) {
 				held.set(presence.session, presence);
 			} else {
@@ -72,12 +102,21 @@ export function presentedPresences(
 			}
 			link.present(presence);
 		},
-		all: () => withHeld(local.all()),
-		listed: async () => withHeld(await local.listed()),
+		all: () => asRead(local.all()),
+		listed: async () => asRead(await local.listed()),
 		forget(session: string) {
+			const own = held.get(session);
 			held.delete(session);
-			// The node removes a session's file as its connection closes.
-			if (!nodeKeeps()) local.forget(session);
+			if (!nodeKeeps()) {
+				local.forget(session);
+				return;
+			}
+			// The node removes a session's file, as its connection closes or
+			// another session is said on it; until then it reads as gone.
+			const said = [own?.at, local.of(session)?.at]
+				.map((at) => (at === undefined ? Number.NaN : Date.parse(at)))
+				.filter((at) => !Number.isNaN(at));
+			if (said.length > 0) letGo.set(session, Math.max(...said));
 		},
 		expire(before: number) {
 			if (!nodeKeeps()) local.expire(before);
