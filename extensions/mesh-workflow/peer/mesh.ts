@@ -282,6 +282,9 @@ export interface MeshState {
 		id: string,
 	) => Promise<Message | Unread | undefined>;
 	readonly presences: ReturnType<typeof createPresences>;
+	// Whether the machine's node keeps the presence folder, so a session
+	// writes nothing there (lib/mesh/worker-presences.ts).
+	readonly nodeKeepsPresence: () => boolean;
 	// The node's worker socket, on a machine that names one; none, and the
 	// folder of messages is the mesh (lib/mesh/worker-link.ts).
 	readonly workerLink: WorkerLink | undefined;

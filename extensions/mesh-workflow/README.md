@@ -1174,7 +1174,20 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   memory, alone and in every listing, reads one it forgets as gone
   at once, and leaves removing and sweeping to the node, which
   removes a session's file as its connection closes
-  (`lib/mesh/worker-presences.ts`). On a room the node answers a
+  (`lib/mesh/worker-presences.ts`). A reload closes it, so there
+  the session leaves the presence it last said in its log as its
+  runtime ends (`mesh-presence-kept`), and its next start takes
+  its groups, stops and the rest from that where the folder holds
+  no file of it; said to nobody, it is listed nowhere until the
+  session says itself again. It is kept as the end would have
+  left a file: as said through a reload or a park, saying it ended
+  where a plain pi ended, and not at all where a hosted
+  conversation closed. It counts on the machine that kept it, for
+  a day, or a week where it holds stops, and once: a start marks
+  what it found taken, so a process that dies without ending its
+  session comes back from nothing, never from a shutdown before
+  it. A log rolling over keeps nothing so. On a room
+  the node answers a
   presence with the groups it counts the session out of and why
   (`lib/mesh/worker-uncounted.ts`), and the session is shown
   them without a turn when the words differ from what it was
@@ -1235,16 +1248,43 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   refusal the session's presence is said to the node again, 2,
   4 and 8 seconds on, and the list once the node has taken it;
   refused a fourth time it is told to the session, once, and
-  said no more until it changes. The session still writes its own file
-  there, the same list, until the store is no longer its to write.
+  said no more until it changes. Where the folder is its own
+  account's, the session still writes its own file there, the
+  same list. Where another account keeps the folder, as the node
+  does on a cloud room, it writes and removes nothing there
+  (`lib/mesh/worker-held-leases.ts`): it holds each holding in
+  memory, reads its own from there and everyone else's from the
+  node's files, and leaves expiring them to the node. A hand
+  has no connection
+  of its own, so there it keeps its holding in `hand-leases/`
+  beside this folder, which the node never reads; the session it
+  works for watches that folder and says each current lease of
+  its hands inside its own list, marked `hand` with the hand's
+  session, after its own and within the node's bounds (256
+  leases, 4,096 bytes each, 65,536 in all), and its sweep lets
+  go of a hand's lapsed file. Whoever reads a session's file
+  reads the marked ones apart again, as that hand's holding for
+  the session, the shape a hand's own file gave: they count as
+  the session's, as a hand's leases always did, and a session
+  carrying on from it takes up none of them. The session watches
+  only its own hands' files. So a lease there is seen by others
+  once the node has written it, a hand's by way of its session,
+  and not while the link is down; a hand's lease past the node's
+  bounds is said by nobody. A node from before it took leases
+  keeps no list: the session then writes its own file as any pi
+  does, and its hands' holdings, beside the folder, are read by
+  the session alone. Anything laid in `hand-leases/` naming a
+  session as the one it works for is said by that session as a
+  hand's: the folder is the room's lanes' own, as the leases
+  folder was.
   What it says is what it holds in memory, never that file read
-  back: the node writes the file too, and takes it away as the
+  back: the node writes the file, and takes it away as the
   connection closes wherever it holds the list the node last
   kept. So a session there also leaves what it still holds in its
   log as its runtime ends (`mesh-leases-kept`), and its next
-  start holds that again, and writes it again, where the file is
-  gone. A log rolling over and a process that dies without
-  ending its session keep nothing so.
+  start holds that again where the file is gone. A log rolling
+  over and a process that dies without ending its session keep
+  nothing so.
 - `runs/`: one file per fleet or review round, written by the
   session that started it (through subagent-workflow and
   review-integration, not this extension), so the launcher

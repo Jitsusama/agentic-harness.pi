@@ -1108,7 +1108,7 @@ function changedOf(value: unknown): { changed?: string } {
 }
 
 /** Presence read from outside, or nothing when it is not one. */
-function presenceFrom(value: unknown): Presence | undefined {
+export function presenceFrom(value: unknown): Presence | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
 	const one = value as Record<string, unknown>;
 	const strings = (list: unknown): list is string[] =>
