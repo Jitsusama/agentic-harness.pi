@@ -114,8 +114,9 @@ interface CurlTransfer {
  * Why a word of a curl call isn't read for sure: curl 8.23 has no
  * such option; it names a file of options; curl fills it in from a
  * variable; it parts a transfer with no address before it; it puts
- * a line's end in a request's head; or it says a body's length or
- * coding for curl.
+ * a line's end in a request's head; it puts a blank in a method,
+ * which curl sends as written; or it says a body's length or coding
+ * for curl.
  */
 export type Doubt =
 	| "unknown"
@@ -123,6 +124,7 @@ export type Doubt =
 	| "filled"
 	| "parted"
 	| "line"
+	| "method"
 	| "length";
 
 /** A curl call as it is read. */
@@ -138,8 +140,8 @@ interface CurlReading {
 	readonly why: Doubt | undefined;
 	/**
 	 * Whether a second request may ride behind one of the call's: a
-	 * word that goes in a request's head holds a line's end, or the
-	 * call says a body's length for curl.
+	 * word that goes in a request's head holds a line's end, a method
+	 * holds a blank, or the call says a body's length for curl.
 	 */
 	readonly splits: boolean;
 	/** Every word curl takes for an address, whichever transfer's. */
@@ -160,6 +162,8 @@ interface Reading {
 	raw: string | undefined;
 	/** The option of a header of it that says a body's length or coding. */
 	length: string | undefined;
+	/** The option of one that says there is no body, which is so where it sends none. */
+	empty: string | undefined;
 }
 
 const fresh = (): Reading => ({
@@ -171,6 +175,7 @@ const fresh = (): Reading => ({
 	named: false,
 	raw: undefined,
 	length: undefined,
+	empty: undefined,
 });
 
 /** How much a method may change: none said, a read, a POST, any other. */
@@ -196,7 +201,8 @@ function stands(name: string): boolean {
  * a token, the names `--aws-sigv4` signs by, and the address
  * `--haproxy-clientip` says ahead of the request (each measured on
  * curl 8.23.0 against a listener that keeps what came). An address
- * goes there too, and what `--url-query` adds to one. No other
+ * goes there too, and what `--url-query` adds to one as it is
+ * written (`queryRaw`). No other
  * option's word does: `-w`, `-o` and `-u` with a line's end sent
  * none, and what `-u` names beside `--aws-sigv4` or `--digest`
  * went written `%0D%0A`.
@@ -225,15 +231,49 @@ function leftRaw(name: string, body = ""): string {
 }
 
 /**
- * A header that says a body's length or its coding for curl, read
- * past what the shell fills its opening with (`${e}`, `$e`). curl
- * 8.23 sends a `Content-Length` as it is said, `;` for an empty
- * one and a bare `:` for none, in place of its own count; and a
- * `Transfer-Encoding` beside its own count with the body as it
- * is.
+ * What `--url-query` leaves in the address as it is written: all
+ * of it past a `+`, else its name, as `--data-urlencode`'s. curl
+ * 8.23 sent a line's end in the rest as `%0A`.
  */
-const LENGTH =
-	/^(?:\s|\$\{[^}]*\}|\$\w+)*(content-length|transfer-encoding)\s*[:;]/i;
+function queryRaw(query = ""): string {
+	return query.startsWith("+") ? query : leftRaw("data-urlencode", query);
+}
+
+/** What the shell fills in where the word is run, but for a `$name`: `${…}`, `$(…)`, a backtick's, `$*` and its like. */
+const FILL = /\$\{[^{}]*\}|\$\(\([^()]*\)\)|\$\([^()]*\)|`[^`]*`|\$[*@#?!$-]/g;
+
+/** `text` with each such fill dropped, one inside another too. */
+function unfilled(text: string): string {
+	const left = text.replace(FILL, "");
+	return left === text ? text : unfilled(left);
+}
+
+/**
+ * A `$name` as far as any letter of it past the first, since
+ * quotes may end the name where no word shows them: `"$e""Content"`
+ * is read `$eContent`.
+ */
+const NAMED_FILL = String.raw`(?:\$\w+)*`;
+
+/** A header's name with such a fill let in between its letters. */
+const spelt = (name: string) => [...name].join(NAMED_FILL);
+
+/**
+ * A header that says a body's length or its coding for curl, read
+ * with what the shell fills in dropped (`unfilled`), since a fill
+ * that holds nothing leaves the name whole (`Content-${e}Length`).
+ * curl 8.23 sends a `Content-Length` as it is said, `;` for an
+ * empty one and a bare `:` for none, in place of its own count;
+ * and a `Transfer-Encoding` beside its own count with the body as
+ * it is.
+ */
+const LENGTH = new RegExp(
+	String.raw`^(?:\s|\$\w+)*(?:${spelt("content-length")}|${spelt("transfer-encoding")})${NAMED_FILL}\s*[:;]`,
+	"i",
+);
+
+/** The one length that is so of a request with no body: a plain `Content-Length: 0`. */
+const NO_BODY = /^content-length:[ \t]*0[ \t]*$/i;
 
 /**
  * The one coding curl 8.23 chunks the body for by itself: a plain
@@ -244,10 +284,19 @@ const LENGTH =
  */
 const CHUNKED = /^transfer-encoding:[ \t]*chunked[ \t]*$/i;
 
-/** Whether `header`, said by the option `name`, says a body's length or coding that curl doesn't keep. */
-function sizes(name: string, header = ""): boolean {
-	if (name === "header" && CHUNKED.test(header)) return false;
-	return LENGTH.test(header);
+/**
+ * What a header says of a body's length or coding: nothing, that
+ * there is no body (`empty`), or some other.
+ */
+function lengthSaid(header: string): "none" | "empty" | "some" {
+	if (NO_BODY.test(header)) return "empty";
+	return LENGTH.test(unfilled(header)) ? "some" : "none";
+}
+
+/** The same of `header` said by the option `name`, but for the coding curl keeps. */
+function sizes(name: string, header = ""): ReturnType<typeof lengthSaid> {
+	if (name === "header" && CHUNKED.test(header)) return "none";
+	return lengthSaid(header);
 }
 
 /**
@@ -255,15 +304,18 @@ function sizes(name: string, header = ""): boolean {
  * one (`--userNAME:PASSWORD`, `--expand-userNAME`): its name as
  * far as an `=` and forty letters where that is letters,
  * digits, `-` and `.` alone and no option that holds a word
- * opens it; else only as much of it as opens a name of curl's, in
- * either case of letter. So what is said is letters, digits, `-`
- * and `.`, which draw nothing where the person reads it.
+ * opens it past each `expand-` and `no-`, or is one; else only
+ * as much of it as opens a name of curl's, in either case of
+ * letter. So what is said is letters, digits, `-` and `.`, which
+ * draw nothing where the person reads it.
  */
 function optionSaid(word: string): string {
 	const [, expand = "", name = ""] =
 		/^--(expand-)?([^=\s]{0,39})/.exec(word) ?? [];
 	const small = name.toLowerCase();
-	const runOn = [...HOLDS].some((held) => small.startsWith(held));
+	const bare = small.replace(/^(?:expand-|no-)+/, "");
+	const known = HOLDS.has(bare) || ALONE.has(bare);
+	const runOn = !known && [...HOLDS].some((held) => bare.startsWith(held));
 	if (/^[a-z0-9.-]*$/i.test(name) && !runOn) return `--${expand}${name}`;
 	const opens = (start: string) =>
 		[...HOLDS, ...ALONE].some((one) => one.startsWith(start));
@@ -297,10 +349,15 @@ function optionSaid(word: string): string {
  * word that goes in a request's head holds a line's end (`HEAD`),
  * an address or a body `-G` puts in one among them: curl 8.23 puts
  * it on the wire as written, or refuses the address, so a second
- * request may ride behind the first. Nor where a header says a
- * body's length or coding beside a body (`LENGTH`): curl 8.23
- * sent `Content-Length: 0` and the whole body after it, which a
- * server reads as the next request.
+ * request may ride behind the first. Nor where a method holds a
+ * blank: curl 8.23 sends it as written, so what follows the blank
+ * is the path (`-X 'GET /other?'` sent `GET /other? /p`). Nor
+ * where a header says a body's length or coding (`LENGTH`): curl
+ * 8.23 sent `Content-Length: 0` and the whole body after it,
+ * which a server reads as the next request, and with no body a
+ * length that isn't nought has a server count the next request's
+ * head as that body. A plain `Content-Length: 0` with no body is
+ * so, and is read.
  */
 export function curlReading(words: readonly string[]): CurlReading {
 	let now = fresh();
@@ -321,6 +378,15 @@ export function curlReading(words: readonly string[]): CurlReading {
 		if (!ends(value)) return;
 		splits = true;
 		doubts(said, "line");
+	};
+	const blanks = (said: string, value: string | undefined) => {
+		if (!/\s/.test(value ?? "")) return;
+		splits = true;
+		doubts(said, "method");
+	};
+	const sized = (said: string, size: ReturnType<typeof sizes>) => {
+		if (size === "some") now.length ??= said;
+		if (size === "empty") now.empty ??= said;
 	};
 	const names = (word: string) => {
 		now.urls.push(word);
@@ -361,10 +427,11 @@ export function curlReading(words: readonly string[]): CurlReading {
 				breaks(word, value);
 			}
 			if (name === "config") doubts(word, "file");
-			if (HEAD.test(name)) breaks(word, held);
+			if (HEAD.test(name))
+				breaks(word, name === "url-query" ? queryRaw(held) : held);
+			if (name === "request") blanks(word, held);
 			if (ends(leftRaw(name, held))) now.raw ??= word;
-			if (/^(proxy-)?header$/.test(name) && sizes(name, held))
-				now.length ??= word;
+			if (/^(proxy-)?header$/.test(name)) sized(word, sizes(name, held));
 			if (name !== said && (value ?? next ?? "").includes("{{")) {
 				doubts(word, "filled");
 				if (name === "url") filled.addresses.push(value ?? next ?? "");
@@ -413,8 +480,9 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (flag === "T") now.kept = "PUT";
 			if (flag === "K") doubts("-K", "file");
 			if (SHORT_HEAD.includes(flag)) breaks(`-${flag}`, value);
+			if (flag === "X") blanks("-X", value);
 			if (flag === "d" && ends(value)) now.raw ??= "-d";
-			if (flag === "H" && sizes("header", value)) now.length ??= "-H";
+			if (flag === "H") sized("-H", sizes("header", value));
 			break;
 		}
 	}
@@ -426,9 +494,10 @@ export function curlReading(words: readonly string[]): CurlReading {
 			splits = true;
 			doubts(one.raw, "line");
 		}
-		if (sends && one.length !== undefined) {
+		const length = one.length ?? (sends ? one.empty : undefined);
+		if (length !== undefined) {
 			splits = true;
-			doubts(one.length, "length");
+			doubts(length, "length");
 		}
 	}
 	return {

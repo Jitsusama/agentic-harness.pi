@@ -504,7 +504,10 @@ gets past. It also misses:
   `--url-query @file`); an address whose scheme sends its
   path as written (`gophers://`, which curl 8.23 refuses
   with a line's end, one written `%0D%0A` too); a header a
-  variable holds whole, which may say a body's length; an
+  variable holds whole, or whose name one opens, which may
+  say a body's length; the `Host` of a second request in a
+  body curl reads from a file (`-d @file`) behind such a
+  length, at an address by its numbers; an
   address
   held in a variable; what a body names, a batch's parts among
   it; Google's hosts for a workspace's licences and devices; a
@@ -588,16 +591,24 @@ gets past. It also misses:
   `--haproxy-clientip` hold; one in a body `-G` moves to
   the address, of `--data-urlencode`'s only in the name
   before its first `=` or `@`, which curl leaves as
-  written; one past the `=` of an option the list doesn't
-  have; and a body's length said in a header beside
-  a body, a form or an upload, since curl 8.23 sent the
-  whole body behind `Content-Length: 0`, or its coding,
-  but for a plain `Transfer-Encoding: chunked` said by
-  `-H` with nothing before its name, which curl chunks
-  the body for: with a blank before the name, or said to
-  a proxy, curl 8.23 sent it beside its own count. What
-  the shell fills a header's opening with
-  (`${e}Content-Length`) is read past. Such a call is
+  written, and of `--url-query`'s only there or past a
+  `+`; one past the `=` of an option the list doesn't
+  have; a blank in a method, since curl 8.23 sent what
+  follows it as the path (`-X 'GET /other?'` asked for
+  `/other?`); and a body's length said in a header:
+  beside a body, a form or an upload, since curl 8.23
+  sent the whole body behind `Content-Length: 0`, and
+  with none of them where it is no plain
+  `Content-Length: 0`, since curl 8.23 sent the next
+  request on the same connection, whose head a server may
+  count as that body; or its coding, but for a plain
+  `Transfer-Encoding: chunked` said by `-H` with nothing
+  before its name, which curl chunks the body for: with a
+  blank before the name, or said to a proxy, curl 8.23
+  sent it beside its own count. What the shell fills in
+  within such a header's name is read past
+  (`Content-${e}Length`, `$(:)Content-Length`, a `$e`
+  that quotes part from the name). Such a call is
   held to reach every production project wherever a word of
   it may name a host of Google's, a piece of a word past a
   blank or a line's end among them, since the second request
@@ -611,7 +622,8 @@ gets past. It also misses:
   to a session and at a room's door, ends with the option
   it stopped at and why: of an option the list doesn't
   have, only as much as opens a name of curl's where a
-  word may be run on to it, and of a word that makes more
+  word may be run on to it, past a `no-` or an `expand-`
+  too, and of a word that makes more
   addresses than are read, the cause alone. That is said
   of a call in the command's own words; one in a script
   file the command runs is told by the file's name. A body
@@ -634,8 +646,10 @@ gets past. It also misses:
   production project; a header or another word of the
   request's head that holds a line's end at a host of
   Google's, which is written on one line, or a body's
-  length or coding said beside the body, which curl says
-  itself; a
+  length or coding said in a header, which is left out,
+  since curl says it itself (an upload in parts needs its
+  `Content-Range` alone), or a method with a blank in it;
+  a
   curl read with
   `-g` and
   brackets in its address that make more than sixty-four
