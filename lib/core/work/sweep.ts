@@ -681,7 +681,8 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		const judged = new Set<string>();
 		const judgeOthers = (stop: () => boolean) =>
 			judgeOtherProviders(deps, facts, release, others, judged, stop, {
-				kept: [...remembered, ...spendable],
+				kept: remembered,
+				untilSpent: spendable,
 				outcome,
 				taken: (path) => {
 					turns.judged(path, deps.now?.() ?? Date.now());
@@ -933,7 +934,10 @@ async function judgeOtherProviders(
 	judged: Set<string>,
 	stop: () => boolean,
 	these: {
+		/** What something holds for good. */
 		kept: readonly string[];
+		/** What a live quest lists, held only until spent. */
+		untilSpent: readonly string[];
 		outcome: SweepOutcome;
 		/** Says `path`'s turn is taken, judged or failed. */
 		taken: (path: string) => void;
@@ -965,8 +969,6 @@ async function judgeOtherProviders(
 		const unmarked = others.find(
 			(one) => one.path === tree.path && one.going === undefined,
 		);
-		// Other providers' rules know nothing of a quest's claim, so it
-		// holds their trees for good.
 		try {
 			await releaseThroughProvider(
 				deps,
@@ -975,6 +977,7 @@ async function judgeOtherProviders(
 				unmarked ?? tree,
 				others,
 				these.kept,
+				these.untilSpent,
 				these.outcome,
 			);
 		} catch (error) {
@@ -1190,13 +1193,24 @@ async function releaseThroughProvider(
 	listed: HeldTree,
 	listing: readonly HeldTree[],
 	remembered: readonly string[],
+	untilSpent: readonly string[],
 	outcome: SweepOutcome,
 ): Promise<void> {
 	let tree = listed;
 	const keep = (why: string): void => {
 		outcome.kept.push({ path: tree.path, why });
 	};
-	if (covered(resolved(tree.path), remembered)) {
+	// Another provider's rules know nothing of a quest's claim, so a tree
+	// a live quest lists is held for good, as the one its session reopens
+	// in may be. A shareable one is not: it is pinned to a commit and cut
+	// again for the asking, a quest lists every one a review round of its
+	// cut, and on 6 December those lists alone kept 131 of one machine's
+	// 140 World snapshots, each as it was cut. So it is judged as any
+	// other is: by when it was asked for, and by what its provider says.
+	const held = tree.identity.shareable
+		? remembered
+		: [...remembered, ...untilSpent];
+	if (covered(resolved(tree.path), held)) {
 		keep("something still holds it");
 		return;
 	}
