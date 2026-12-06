@@ -168,15 +168,17 @@ type Step =
 export type Steps = readonly (readonly Step[])[];
 
 /** The readings that hold commands read beside a text's own. */
-const GUESSED = new WeakSet<readonly Step[]>();
+const GUESSED = new WeakMap<readonly Step[], number>();
 
 /**
  * Whether `reading` holds commands read beside the text's own
  * ({@link stepsApart}): a reading main never made, so what it alone
  * runs is a guess, which takes no place or sum of what the others run.
+ * One for such a reading, two where it reads the lines below a name
+ * bash may read otherwise, which takes none of the other guesses'.
  */
-export function guessed(reading: readonly Step[]): boolean {
-	return GUESSED.has(reading);
+export function guessed(reading: readonly Step[]): number {
+	return GUESSED.get(reading) ?? 0;
 }
 
 /**
@@ -188,8 +190,8 @@ export function guessed(reading: readonly Step[]): boolean {
  * the text's own reading runs.
  */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
-	const { asEver, asBash } = stepsApart(command, budget);
-	return [...asEver, ...asBash];
+	const { asEver, asBash, late } = stepsApart(command, budget);
+	return [...asEver, ...asBash, ...late];
 }
 
 /**
@@ -198,13 +200,15 @@ export function stepsOf(command: string, budget?: ReadBudget): Steps {
  * so read first, which is made wherever one is, since main follows
  * what that runs before all else its own reading doesn't run
  * ({@link callReadings}). In each kind the text's own readings
- * stand first and the wholes after them.
+ * stand first and the wholes after them. Those `late` are the ones
+ * main never made, apart from both: one that ends a bracket sooner,
+ * so read for a guess too, and the lines below a name.
  */
 export function stepsApart(
 	command: string,
 	budget?: ReadBudget,
-): { asEver: Steps; asBash: Steps } {
-	const { asEver, asBash } = callReadings(command, budget, true);
+): { asEver: Steps; asBash: Steps; late: Steps } {
+	const { asEver, asBash, late } = callReadings(command, budget, true);
 	// A text said again is said by the same commands, so the steps
 	// of each are worked out once.
 	const again = [...asEver, ...asBash].some((one) => one.again);
@@ -213,11 +217,15 @@ export function stepsApart(
 		const own = readings.map((one) => stepsIn(one.own, known));
 		const whole = readings
 			.filter((one) => one.all !== one.own)
-			.map((one) => stepsIn(one.all, known));
-		for (const one of whole) GUESSED.add(one);
+			.map((one) => {
+				const made = stepsIn(one.all, known);
+				GUESSED.set(made, one.lines ? 2 : 1);
+				return made;
+			});
 		return [...own, ...whole];
 	};
-	return { asEver: steps(asEver), asBash: steps(asBash) };
+	const mains = asBash.filter((one) => !late.includes(one));
+	return { asEver: steps(asEver), asBash: steps(mains), late: steps(late) };
 }
 
 /**
