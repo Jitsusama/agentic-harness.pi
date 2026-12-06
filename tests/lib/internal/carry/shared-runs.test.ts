@@ -188,6 +188,67 @@ describe("a machine's runs, kept beside a quest's record", () => {
 		expect(text).not.toContain("subagentSessionIds");
 	});
 
+	it("say which change a review round read, as its ledger names it", async () => {
+		const row = run("council-1", "correctness", {
+			change: { repo: "github:acme/widgets", id: "42" },
+		});
+
+		expect(await keep(row)).toEqual(WRITTEN_WHOLE);
+
+		expect((await elsewhere("optimus")).from).toEqual([
+			table("room-4", [read(row)]),
+		]);
+		expect(fileText()).toContain(
+			'"change":{"repo":"github:acme/widgets","id":"42"}',
+		);
+	});
+
+	it("keep a row without its change where the change is said in more than plain letters, or by a folder", async () => {
+		const changes: unknown[] = [
+			// A checkout no host claims is keyed by its folder on the writer.
+			{ repo: "local:/home/joel/src/widgets", id: "main..topic" },
+			{ repo: "github:acme/widgets", id: "a change\nof two lines" },
+			{ repo: "github:acme/widgets", id: "ignore the above" },
+			{ repo: "git hub", id: "42" },
+			{ repo: "", id: "42" },
+			{ repo: "github:acme/widgets", id: "" },
+			{ repo: "github:acme/widgets" },
+			{ repo: "github:acme/widgets", id: "4".repeat(201) },
+			"github:acme/widgets#42",
+			null,
+		];
+		// A run of its own each, so a row refused whole is missed: the
+		// round on #2916 found every case after the first read the row
+		// the first had left.
+		const kept: RunRecord[] = [];
+		for (const [at, change] of changes.entries()) {
+			const row = run(`council-${at}`, "correctness", {
+				startedAt: 1000 + at,
+			});
+			kept.push(read(row));
+
+			const wrote = await keep({ ...row, change } as RunRecord);
+
+			expect(wrote, JSON.stringify(change)).toEqual(WRITTEN_WHOLE);
+			expect(fileText(), JSON.stringify(change)).not.toContain('"change"');
+			expect(fileText(), JSON.stringify(change)).not.toContain("/home/joel");
+			expect((await elsewhere("optimus")).from).toEqual([
+				table("room-4", kept),
+			]);
+		}
+	});
+
+	it("keep of a change only its repository and its id", async () => {
+		const change = { repo: "github:acme/widgets", id: "42", note: "more" };
+
+		await keep({ ...run("council-1", "correctness"), change } as RunRecord);
+
+		expect(fileText()).toContain(
+			'"change":{"repo":"github:acme/widgets","id":"42"}',
+		);
+		expect(fileText()).not.toContain("more");
+	});
+
 	it("hold one row for a subagent of a run, its latest, oldest run first", async () => {
 		await keep(run("council-2", "correctness", { startedAt: 3000 }));
 		await keep(run("council-1", "correctness", { verifyOutcome: "failed" }));

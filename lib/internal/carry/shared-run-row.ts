@@ -4,11 +4,13 @@
  * worker sent home is held to (`runs-outbox.ts`).
  *
  * A row says how a run did and what it cost, in words held to one
- * line each and numbers from nought up. Nothing else a file says of a
- * run is kept.
+ * line each and numbers from nought up, and for a review round's the
+ * change it read, by its repository's key and its id. Nothing else a
+ * file says of a run is kept.
  */
 
 import type {
+	RunChange,
 	RunCost,
 	RunRecord,
 	RunTokens,
@@ -45,6 +47,14 @@ function isWord(value: unknown): value is string {
 	);
 }
 
+/** The letters every word of a table a worker sent home is made of. */
+const PLAIN = /^[A-Za-z0-9._\-/:]*$/;
+
+/** A name of those letters alone, as a change's repository and id are. */
+function isPlainName(value: unknown): value is string {
+	return isName(value) && PLAIN.test(value);
+}
+
 /** A word that names something, so never empty. */
 function isName(value: unknown): value is string {
 	return isWord(value) && value !== "";
@@ -77,6 +87,21 @@ function amountsIn(value: unknown): RunTokens | RunCost | undefined {
 }
 
 /**
+ * The change `value` names, its repository's key and its id and no
+ * more, or undefined where it names none in the letters a table sent
+ * home may hold. A row is a run with or without one, so a change said
+ * any other way costs the row only its change. So does one whose
+ * repository is keyed `local:`, which is a folder on its writer: a
+ * row says no folder, whoever wrote it.
+ */
+function changeIn(value: unknown): RunChange | undefined {
+	if (!isRecord(value)) return undefined;
+	const { repo, id } = value;
+	if (!isPlainName(repo) || !isPlainName(id)) return undefined;
+	return repo.startsWith("local:") ? undefined : { repo, id };
+}
+
+/**
  * The run `value` is, with what a file may say of one and nothing
  * else, or undefined where it is no run.
  */
@@ -89,6 +114,7 @@ export function sharedRunIn(value: unknown): RunRecord | undefined {
 	const thinkingLevel = value.thinkingLevel ?? null;
 	const sessionId = value.sessionId ?? null;
 	const endedAt = value.endedAt ?? null;
+	const change = changeIn(value.change);
 	if (
 		!isRunId(runId) ||
 		!isName(subagentId) ||
@@ -127,11 +153,9 @@ export function sharedRunIn(value: unknown): RunRecord | undefined {
 		subagentSessionIds: null,
 		sessionId,
 		endedAt,
+		...(change === undefined ? {} : { change }),
 	};
 }
-
-/** The letters every word of a table a worker sent home is made of. */
-const PLAIN = /^[A-Za-z0-9._\-/:]*$/;
 
 /**
  * Whether every word of `run` is of the letters a table sent home

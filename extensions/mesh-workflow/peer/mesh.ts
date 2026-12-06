@@ -222,6 +222,8 @@ export interface MeshState {
 	turnAsked: boolean;
 	// Messages handed over since this start without a turn.
 	handedNow: number;
+	// One of them asked a turn, since this start, and a pause held it.
+	turnHeld: boolean;
 	// The model call under way, timed for the usage presence says.
 	call: { startedAt: number; firstTokenAt?: number } | undefined;
 	// While a peer stands, its presence shows this session's wants, so

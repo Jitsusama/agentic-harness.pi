@@ -122,6 +122,7 @@ export function createSteerer(m: MeshState) {
 		idle: boolean,
 		steer?: Pick<Steer, "now" | "text" | "act" | "from">,
 	) => {
+		turned = true;
 		const afterRun = idle ? undefined : "followUp";
 		const deliverAs = steer ? steerDelivery(steer, idle) : afterRun;
 		if (deliverAs !== "steer") {
@@ -184,6 +185,9 @@ export function createSteerer(m: MeshState) {
 	// said never stands, and neither does a read that ends too late.
 	let starts = 0;
 	let lookBegan = false;
+	// Whether words or a resume taken since this start began a turn or
+	// went into a run: that turn reads what was handed over.
+	let turned = false;
 	let lookBegins: (() => void) | undefined;
 	let left: Promise<void> = Promise.resolve();
 
@@ -217,14 +221,20 @@ export function createSteerer(m: MeshState) {
 		});
 	};
 
-	/** Steering for this session's addresses, when the mesh has inboxes. */
-	const steer = (root: string | undefined) => {
+	/**
+	 * Steering for this session's addresses, when the mesh has inboxes.
+	 * `held` asks the turn a start held for a pause that waited in its
+	 * inbox, once its first look has read every inbox and found none to
+	 * hold it, and nothing it took there started a turn of its own.
+	 */
+	const steer = (root: string | undefined, held: () => void = () => {}) => {
 		m.steering?.stop();
 		m.steering = undefined;
 		m.steerRoot = root;
 		starts += 1;
 		const mine = starts;
 		lookBegan = false;
+		turned = false;
 		left = Promise.resolve();
 		m.pausing.ahead(false);
 		if (root === undefined) return;
@@ -262,8 +272,13 @@ export function createSteerer(m: MeshState) {
 				}
 				// Resume with words is a talk; any other act is only the act.
 				if (one.act && !(one.act === "resume" && one.text)) {
+					const held = m.peer?.paused ?? false;
 					// Its time, so a Stop written before the run it would end is dropped.
 					m.pausing.act(one.act, one.from, one.at);
+					// A resume that lifted a pause carried on with a turn.
+					if (one.act === "resume" && held && !(m.peer?.paused ?? false)) {
+						turned = true;
+					}
 					return;
 				}
 				// Its time, so a Pause written after it isn't taken as ended by it.
@@ -320,11 +335,22 @@ export function createSteerer(m: MeshState) {
 				lookBegan = true;
 				lookBegins?.();
 			}
+			let read = false;
 			void Promise.resolve(m.steering?.look())
+				.then((whole) => {
+					read = whole === true;
+				})
 				.catch(takenAtNextLook)
 				.finally(() => {
+					if (mine !== starts) return;
 					// Taken or not, what waits now says for itself when it is.
-					if (mine === starts) m.pausing.ahead(false);
+					m.pausing.ahead(false);
+					// Every inbox read and no pause landed: the turn held for
+					// one is asked. An inbox that couldn't be read may hold
+					// the Pause still, a session that ended has no steering
+					// left to read one, and a turn started at this look reads
+					// what was handed over itself.
+					if (read && !turned) held();
 				});
 		}, FIRST_STEER_MS).unref?.();
 	};

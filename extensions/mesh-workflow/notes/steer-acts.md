@@ -15,7 +15,13 @@ In place of words ([Steer](steer.md)), a steer may carry an
   waits in its inbox, which a session first takes three
   seconds after it starts; its start reads what waits there
   before it hands anything over, so a message that woke it
-  starts no run either.
+  starts no run either. One gone by that first look, taken back
+  or taken by another session of the address, held nothing:
+  the session is then asked one turn over what was handed
+  over meanwhile, where any of it asked a turn. It is asked
+  none where that look couldn't read an inbox, which may hold
+  the Pause still, where a Resume or a talk taken at the look
+  started a turn of its own, or once the session has ended.
 - `resume` clears the pause and has the session carry on
   where it left off; with text, the text is the turn instead.
 - `park` (`{"act": "park", "at": "<ISO time>"}`) ends the session's process now
