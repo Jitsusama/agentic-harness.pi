@@ -19,6 +19,7 @@ import {
 	UNREAD,
 } from "./cloud-shell.ts";
 import { nonePast, type ShellReading } from "./cloud-shell-beside.ts";
+import { mayJoin } from "./cloud-shell-ends.ts";
 
 /** Main's, that has met nothing yet ({@link shellAsMain}). */
 const AS_MAIN = { ...UNREAD, quotes: false, asMain: true };
@@ -63,6 +64,8 @@ export interface CallReadings {
 	readonly asMain?: ShellReading | undefined;
 	/** Each made once more as bash has a dollar-quoted string, main's too. */
 	readonly asBash: ShellReading[];
+	/** Those among them that main never made, which stand last. */
+	readonly late: ShellReading[];
 }
 
 /**
@@ -85,18 +88,18 @@ export function callReadings(
 	always = false,
 ): CallReadings {
 	const came = budget && { left: budget.left };
-	const { found, asBash, sooner, parted, partedAsBash } = readingsOf(
-		script,
-		budget,
-	);
+	const made = readingsOf(script, budget);
+	const { found, asBash, sooner, late, parted, partedAsBash } = made;
 	const asMainToo = parted || partedAsBash || (always && asBash.length > 0);
-	if (!asMainToo) return { asEver: found, asBash: [...asBash, ...sooner] };
+	if (!asMainToo)
+		return { asEver: found, asBash: [...asBash, ...sooner], late };
 	// Where only the reading as bash parted, main's is the first, which
 	// met what that was made for.
 	const main: Reading = { ...AS_MAIN };
 	const asMain = parted ? readAsMain(script, came, main) : undefined;
 	const more = mainAsBash(script, budget, parted ? main.met : true);
-	return { asEver: found, asMain, asBash: [...more, ...asBash, ...sooner] };
+	const all = [...more, ...asBash, ...sooner];
+	return { asEver: found, asMain, asBash: all, late };
 }
 
 /**
@@ -104,17 +107,24 @@ export function callReadings(
  * `parted` from main's, or the one made as bash did from main's so
  * read. Those in `sooner` stand last: one only a guess asked for as
  * bash, the one that ends a bracket sooner, and that for a guess.
+ * All of them but the first are `late`: main read a text as bash
+ * where only a guess met a dollar-quoted string, and made no other.
  */
 interface Readings {
 	found: ShellReading[];
 	asBash: ShellReading[];
 	sooner: ShellReading[];
+	late: ShellReading[];
 	parted: boolean;
 	partedAsBash: boolean;
 }
 
 /** A text's readings and what they left of its budget, by what that was. */
 const READ = new Map<string, { made: Readings; left?: ReadBudget }>();
+
+/** The most characters the texts kept there have in all, each with its budget. */
+const MOST_KEPT = 64_000;
+let keptIn = 0;
 
 /** `budget`, or one made, left as `was` in itself and each sum it holds. */
 function leftAs<Sum extends ReadBudget>(was: Sum, budget?: Sum): Sum {
@@ -129,25 +139,66 @@ function leftAs<Sum extends ReadBudget>(was: Sum, budget?: Sum): Sum {
  * The readings of `script` ({@link readingsMade}), said again where
  * they were made before of a budget that stood as this one, which
  * is left as that was: each judgement of a command reads its text
- * anew for its steps and for its calls, and reads the same.
+ * anew for its steps and for its calls, and reads the same. They are
+ * kept while the texts kept are {@link MOST_KEPT} characters in all,
+ * the one said longest ago going first: a command is judged up to
+ * nine times, with each file it runs read between.
  */
 function readingsOf(script: string, budget?: ReadBudget): Readings {
 	const key = `${JSON.stringify(budget)} ${script}`;
 	const kept = READ.get(key);
 	if (kept?.left) leftAs(kept.left, budget);
-	if (kept) return kept.made;
+	if (kept) {
+		READ.delete(key);
+		READ.set(key, kept);
+		return kept.made;
+	}
 	const made = readingsMade(script, budget);
-	if (READ.size >= 8) READ.clear();
+	keptIn += key.length;
+	for (const old of READ.keys()) {
+		if (keptIn <= MOST_KEPT) break;
+		READ.delete(old);
+		keptIn -= old.length;
+	}
 	READ.set(key, { made, left: structuredClone(budget) });
 	return made;
 }
 
+/**
+ * The readings of `script`. Bash joins a line a lone backslash ends
+ * to the next before it reads a heredoc's name, and main did not:
+ * it named none there and read the lines below as commands. So
+ * where a name may be so joined main's readings are made as they
+ * were, with none joined, and those that join one are `late` and
+ * stand last, paid from a sum of their own as large as the budget
+ * came: what bash runs is read no less, and nothing main read has a
+ * place taken.
+ */
 function readingsMade(script: string, budget?: ReadBudget): Readings {
+	if (!mayJoin(script)) return readingsNamed(script, budget, false);
+	const came = budget && { left: budget.left };
+	const mains = readingsNamed(script, budget, true);
+	const ours = readingsNamed(script, came, false);
+	const all = [...ours.found, ...ours.asBash, ...ours.sooner];
+	const [sooner, late] = [mains.sooner, mains.late].map((those) => [
+		...those,
+		...all,
+	]) as [ShellReading[], ShellReading[]];
+	return { ...mains, sooner, late };
+}
+
+/** {@link readingsMade}'s, a heredoc's name `unjoined` or as bash has it. */
+function readingsNamed(
+	script: string,
+	budget: ReadBudget | undefined,
+	unjoined: boolean,
+): Readings {
+	const unread: Reading = { ...UNREAD, unjoined };
 	// Asked for before a reading spends, to be as large as they may be.
 	sumAsBash(budget);
 	const came = budget && { left: budget.left };
 	const read = (how: Reading, sum = budget) => {
-		const reading: Reading = { ...how };
+		const reading: Reading = { ...how, less: true };
 		const whole = (apart?: ReadBudget) =>
 			shellCommands(script, 0, apart, reading);
 		const { found, cost } = aside(sum, whole);
@@ -169,6 +220,7 @@ function readingsMade(script: string, budget?: ReadBudget): Readings {
 		};
 		const parted = how.parted;
 		const unsure = reading.unsure || alone.unsure;
+		if (found && reading.more) heldFarther(how, reading);
 		const kept = { again, torn, parted, met, soon, unsure, guess };
 		return { all: found ?? own, own, ...kept };
 	};
@@ -177,8 +229,8 @@ function readingsMade(script: string, budget?: ReadBudget): Readings {
 	// text's own being as it was. As bash it is not: a backslash in
 	// double quotes stays, so with `own` the text's is read so too,
 	// from a sum of its own as well.
-	const beside = (how: Reading, own = false) => {
-		const reading: Reading = { ...how };
+	const beside = (how: Reading, own = false, lines = false) => {
+		const reading: Reading = { ...how, less: true };
 		const whole = (sum?: ReadBudget) => shellCommands(script, 0, sum, reading);
 		const { found } = aside(came, whole);
 		if (!found) return [];
@@ -186,10 +238,29 @@ function readingsMade(script: string, budget?: ReadBudget): Readings {
 			shellCommands(script, 0, sum, { ...how }, nonePast(true));
 		const text = own ? aside(came, alone).found : undefined;
 		const { again, soon, met } = reading;
+		if (reading.more) heldFarther(how, reading, lines);
 		return [{ all: found, own: text ?? [], again, guess: { soon, met } }];
 	};
-	const first = read({ ...UNREAD });
-	const more: Reading = { ...UNREAD, asBash: true };
+	// Each whole is read with a bracket held only as far as main held
+	// one, which is main's guess as it was. Where bash may hold one
+	// farther, the whole so held is read too, from a sum of its own,
+	// and stands last, with the readings main never made: as bash
+	// too where only it met what that is for, and ended sooner.
+	const farther: ShellReading[] = [];
+	const heldFarther = (how: Reading, main: Reading, lines = false): void => {
+		const reading: Reading = { ...how };
+		const whole = (sum?: ReadBudget) => shellCommands(script, 0, sum, reading);
+		const { found } = aside(came, whole);
+		if (!found) return;
+		const { again, soon, met } = reading;
+		farther.push({ all: found, own: [], again, lines });
+		const asBash = met && !main.met && !how.asBash;
+		const sooner = soon && !main.soon && !how.sooner;
+		if (asBash || sooner)
+			heldFarther({ ...how, asBash: true, sooner: !asBash }, main, lines);
+	};
+	const first = read({ ...unread });
+	const more: Reading = { ...unread, asBash: true };
 	const asBash = asBashToo(budget, first.met, (sum) => read(more, sum));
 	const guessAsBash = first.guess?.met ? beside(more, true) : [];
 	// As bash has a quote, one may end sooner that didn't before.
@@ -207,33 +278,30 @@ function readingsMade(script: string, budget?: ReadBudget): Readings {
 	// main made. With none made as bash, the text's own is read so
 	// beside them. There a quote is one, as in any script.
 	const lines = (how: Reading, own = false) =>
-		beside({ ...how, below: 0, work: 0 }, own).map((one) => ({
+		beside({ ...how, below: 0, work: 0 }, own, true).map((one) => ({
 			...one,
 			lines: true,
 		}));
 	const made = asBash.length + guessAsBash.length > 0;
 	const unsure = [first, ...asBash, ended].some((one) => one?.unsure);
-	const below = unsure ? lines({ ...UNREAD }) : [];
+	const below = unsure ? lines({ ...unread }) : [];
 	if (below.some((one) => one.guess.met)) below.push(...lines(more, !made));
 	if (below.some((one) => one.guess.soon))
 		below.push(...lines({ ...more, sooner: true }));
-	const sooner = [
-		...guessAsBash,
-		...(ended ? [ended] : []),
-		...guessSooner,
-		...below,
-	];
+	const soonest = [...(ended ? [ended] : []), ...guessSooner];
+	const late = [...soonest, ...below, ...farther];
+	const sooner = [...guessAsBash, ...late];
 	const partedAsBash = more.parted === true;
 	const parted = first.parted === true;
-	const both = { asBash, sooner, partedAsBash };
+	const both = { asBash, sooner, late, partedAsBash };
 	if (!first.torn) {
 		const guessTorn = first.guess?.torn
-			? beside({ ...UNREAD, quotes: false })
+			? beside({ ...unread, quotes: false })
 			: [];
 		return { found: [first, ...guessTorn], ...both, parted };
 	}
 	// A quote kept one from ending at its first `}`.
-	const second = read({ ...UNREAD, quotes: false });
+	const second = read({ ...unread, quotes: false });
 	return { found: [first, second], ...both, parted: true };
 }
 

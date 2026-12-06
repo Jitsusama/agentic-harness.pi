@@ -7,6 +7,10 @@ import {
 import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { ShellReading } from "../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import {
+	closing,
+	closingSoon,
+} from "../../../../lib/core/internal/guardian/cloud-shell-ends.ts";
+import {
 	callReadings,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
@@ -216,5 +220,62 @@ describe("a delete past a bracket bash ends sooner", () => {
 
 		expect(found?.grave).toEqual([DELETE]);
 		expect(found?.scripts).toEqual(["hands.sh", "wipe.sh"]);
+	});
+});
+
+// HBZALA at a822846f: a comment's bracket closes nothing to the walk
+// that ends a bracket as ever, so each of 8,000 lines of
+// `echo "$(echo a # (` was walked to the script's end: 4,688 ms,
+// where main took 24. A reading that ends each where bash may end
+// it sooner asks no more than which end comes first, and both are
+// now looked for in a stretch twice as long each time.
+describe("the end of a bracket a reading ends sooner", () => {
+	const PROD = { projects: [{ id: "acme-prod", number: "111122223333" }] };
+	const SOON = 'echo "$(echo a # (\n)"';
+	const long = "x".repeat(600);
+	const soon = (text: string, asBash = false) => closingSoon(text, 1, asBash);
+
+	it.each([
+		["in a short text", "$(echo hi)", false],
+		["within the first stretch", `$(echo hi) ${long}`, false],
+		["past the first stretch", `$(echo ${long}) rest`, false],
+		["nowhere", `$(echo ${long}`, false],
+		["later than bash's, in one stretch", `$(echo a # (\n) b) ${long}`, false],
+		["past a dollar quote, as bash", `$(echo $'\\')' b) ${long}`, true],
+		["far past a dollar quote, as bash", `$(echo $'\\')' ${long}) b`, true],
+	])("is where it ever was, %s", (_what, text, asBash) => {
+		expect(soon(text, asBash)).toBe(closing(text, 1, asBash));
+	});
+
+	it.each([
+		["in the first stretch", `$(echo a # (\n) ${long})`, false],
+		["a stretch sooner", `$(echo ${"x".repeat(300)} # (\n) ${long})`, false],
+		["past a dollar quote, as bash", `$(echo $'\\'' # (\n) ${long})`, true],
+	])(
+		"is the text's end where bash's end is found first, %s",
+		(_what, text, asBash) => {
+			expect(closing(text, 1, asBash)).toBe(text.length - 1);
+			expect(soon(text, asBash)).toBe(text.length);
+		},
+	);
+
+	it("is where it ever was in the reading that ends none sooner", () => {
+		const script = `echo "$(echo a # (\n) ${long})"; echo out\n`;
+
+		expect(saidBy(shellReadings(script)[0] as ShellReading)).toContain(
+			"echo out",
+		);
+	});
+
+	// Bash 5.3.20 ran the delete, once. Each walked to the text's
+	// end, these lines took ten seconds below such a name.
+	it("is found for each of 8,000 lines without walking the text for each", () => {
+		const lines = Array.from({ length: 8_000 }, (_, at) => `${SOON} ${at}`);
+		const script = `cat <<$[1]\n${lines.join("\n")}\n$[1]\n${DELETE}\n`;
+		const from = performance.now();
+		const found = judgeWithScripts(script, PROD, () => undefined);
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+		expect(found?.grave).toEqual([DELETE]);
 	});
 });

@@ -190,8 +190,8 @@ export function guessed(reading: readonly Step[]): number {
  * the text's own reading runs.
  */
 export function stepsOf(command: string, budget?: ReadBudget): Steps {
-	const { asEver, asBash } = stepsApart(command, budget);
-	return [...asEver, ...asBash];
+	const { asEver, asBash, late } = stepsApart(command, budget);
+	return [...asEver, ...asBash, ...late];
 }
 
 /**
@@ -200,13 +200,15 @@ export function stepsOf(command: string, budget?: ReadBudget): Steps {
  * so read first, which is made wherever one is, since main follows
  * what that runs before all else its own reading doesn't run
  * ({@link callReadings}). In each kind the text's own readings
- * stand first and the wholes after them.
+ * stand first and the wholes after them. Those `late` are the ones
+ * main never made, apart from both: one that ends a bracket sooner,
+ * so read for a guess too, and the lines below a name.
  */
 export function stepsApart(
 	command: string,
 	budget?: ReadBudget,
-): { asEver: Steps; asBash: Steps } {
-	const { asEver, asBash } = callReadings(command, budget, true);
+): { asEver: Steps; asBash: Steps; late: Steps } {
+	const { asEver, asBash, late } = callReadings(command, budget, true);
 	// A text said again is said by the same commands, so the steps
 	// of each are worked out once.
 	const again = [...asEver, ...asBash].some((one) => one.again);
@@ -222,7 +224,8 @@ export function stepsApart(
 			});
 		return [...own, ...whole];
 	};
-	return { asEver: steps(asEver), asBash: steps(asBash) };
+	const mains = asBash.filter((one) => !late.includes(one));
+	return { asEver: steps(asEver), asBash: steps(mains), late: steps(late) };
 }
 
 /**

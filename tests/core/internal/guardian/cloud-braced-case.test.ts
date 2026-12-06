@@ -119,13 +119,18 @@ describe("a bracket in braces after a dollar", () => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
-	// Bash ran `gcloud hi` once and the delete once.
+	// Bash ran `gcloud hi` once and the delete once. The bracket is
+	// read as far as main held it first, and held farther last.
 	it("has what bash may hold past it read from its end, not from its start", () => {
 		const script = `x=}; echo "\${ (gcloud hi; case $x in a) :;; }) ${DELETE};; esac); }"`;
-		const found = commands(script);
+		const found = shellReadings(script).map((reading) =>
+			reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
+		);
 
-		expect(found.filter((one) => one === "gcloud hi")).toHaveLength(1);
-		expect(found).toContain(DELETE);
+		expect(
+			found.map((one) => one.filter((said) => said === "gcloud hi")),
+		).toEqual([["gcloud hi"], ["gcloud hi"]]);
+		expect(found.at(-1)).toContain(DELETE);
 	});
 
 	it.each([

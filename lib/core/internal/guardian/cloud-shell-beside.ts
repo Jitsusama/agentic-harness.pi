@@ -26,6 +26,63 @@ export interface ShellReading {
 	readonly lines?: boolean;
 }
 
+/** How one reading takes a quote inside `${...}`, and what it met. */
+export interface Reading {
+	/** Whether such a quote is read as one. */
+	readonly quotes: boolean;
+	/** Whether a quote alone kept one from ending sooner, however deep. */
+	torn: boolean;
+	/** Whether anything was read beside the text's own reading. */
+	guessed: boolean;
+	/** Whether a text read before was said again as it was read. */
+	again: boolean;
+	/**
+	 * Whether it parted from main's reading: a `${` ended past its
+	 * first `}`, a heredoc was named otherwise, or a line of its
+	 * body was joined to the next.
+	 */
+	parted?: boolean;
+	/** Whether it reads as main did ({@link shellAsMain}). */
+	readonly asMain?: boolean;
+	/**
+	 * Whether a `$'...'` and a `$"..."` are read as bash has them,
+	 * not as a `$` before a quote.
+	 */
+	readonly asBash?: boolean;
+	/** Whether it met one of them, however deep. */
+	met?: boolean;
+	/** Whether a `$( )` in a text ends where bash may end it sooner. */
+	readonly sooner?: boolean;
+	/** Whether it met one bash may end sooner than it was read to. */
+	soon?: boolean;
+	/** What it read below a name bash may read otherwise, if it does. */
+	below?: number;
+	/** Whether it met a body below such a name. */
+	unsure?: boolean;
+	/** How far past brackets' ends it looked for where bash may end them. */
+	held?: number;
+	/** How much it read, where that is counted: reading the lines below. */
+	work?: number;
+	/** Whether it joins no line to a heredoc's name, as main did not. */
+	readonly unjoined?: boolean;
+	/**
+	 * Whether a bracket is held only as far as main held one: past a
+	 * pattern of a `case` or a comment, each `${...}` passed whole,
+	 * and none inside a `${ command; }`.
+	 */
+	readonly less?: boolean;
+	/** Whether it held one farther than that, however deep. */
+	more?: boolean;
+}
+
+/** A reading that has met nothing yet. */
+export const UNREAD = {
+	quotes: true,
+	torn: false,
+	guessed: false,
+	again: false,
+};
+
 /** The readings made beside a text's own, where each ends a guess. */
 type Kind = "braces" | "bracket" | "joined";
 

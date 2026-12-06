@@ -34,7 +34,9 @@ import {
 	type Past,
 	paidAt,
 	putBefore,
+	type Reading,
 	saidIn,
+	UNREAD,
 	unread,
 	within,
 } from "./cloud-shell-beside.ts";
@@ -42,6 +44,7 @@ import {
 	backtickEnd,
 	bodyLines,
 	closing,
+	closingSoon,
 	commandsEnd,
 	dollarQuote,
 	type HeredocNaming,
@@ -59,7 +62,11 @@ export {
 	spend,
 	withinBudget,
 } from "./cloud-read-budget.ts";
-export type { ShellReading } from "./cloud-shell-beside.ts";
+export {
+	type Reading,
+	type ShellReading,
+	UNREAD,
+} from "./cloud-shell-beside.ts";
 export { programName } from "./cloud-shell-hands.ts";
 
 /** One word of a command, as the shell would hand it over. */
@@ -84,57 +91,10 @@ interface Heredoc extends HeredocNaming {
 	readonly owner: ShellWord[];
 }
 
-/** How one reading takes a quote inside `${...}`, and what it met. */
-export interface Reading {
-	/** Whether such a quote is read as one. */
-	readonly quotes: boolean;
-	/** Whether a quote alone kept one from ending sooner, however deep. */
-	torn: boolean;
-	/** Whether anything was read beside the text's own reading. */
-	guessed: boolean;
-	/** Whether a text read before was said again as it was read. */
-	again: boolean;
-	/**
-	 * Whether it parted from main's reading: a `${` ended past its
-	 * first `}`, a heredoc was named otherwise, or a line of its
-	 * body was joined to the next.
-	 */
-	parted?: boolean;
-	/** Whether it reads as main did ({@link shellAsMain}). */
-	readonly asMain?: boolean;
-	/**
-	 * Whether a `$'...'` and a `$"..."` are read as bash has them,
-	 * not as a `$` before a quote.
-	 */
-	readonly asBash?: boolean;
-	/** Whether it met one of them, however deep. */
-	met?: boolean;
-	/** Whether a `$( )` in a text ends where bash may end it sooner. */
-	readonly sooner?: boolean;
-	/** Whether it met one bash may end sooner than it was read to. */
-	soon?: boolean;
-	/** What it read below a name bash may read otherwise, if it does. */
-	below?: number;
-	/** Whether it met a body below such a name. */
-	unsure?: boolean;
-	/** How far past brackets' ends it looked for where bash may end them. */
-	held?: number;
-	/** How much it read, where that is counted: reading the lines below. */
-	work?: number;
-}
-
 /** The most read line by line below a name, past a bracket, and inside. */
 const MOST_BELOW = 25_000;
 const MOST_HELD = 100_000;
 const MOST_WORK = 250_000;
-
-/** A reading that has met nothing yet. */
-export const UNREAD = {
-	quotes: true,
-	torn: false,
-	guessed: false,
-	again: false,
-};
 
 /** Every simple command one `reading` of `script` finds, in order. */
 export function shellCommands(
@@ -485,7 +445,8 @@ class Reader {
 		}
 		const joined = open > at + 1;
 		if (joined && !fresh("joined")) return undefined;
-		const shut = closing(text, open, this.reading.asBash);
+		const { asBash, sooner } = this.reading;
+		const shut = (sooner ? closingSoon : closing)(text, open, asBash);
 		// Where bash may end it, which a reading more ends it at.
 		const may = this.mayEnd(text, open, shut);
 		if (may < shut) this.reading.soon = true;
@@ -495,9 +456,12 @@ class Reader {
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
 		// As far as bash may hold it, and no less far than main's
-		// walk, which read no `$'...'` and passed each `${...}` whole.
-		const ever = () => Math.max(may, commandsEnd(text, open, false, true));
-		const far = fresh("bracket") ? ever() : end;
+		// walk, which read no `$'...'` and passed each `${...}` whole:
+		// with `less` only as far as that, and `more` says it is farther.
+		const walk = fresh("bracket") && commandsEnd(text, open, false, true);
+		const held = walk === false ? end : Math.max(may, walk);
+		if (held > Math.max(end, walk || 0)) this.reading.more = true;
+		const far = this.reading.less && walk !== false ? walk : held;
 		if (far > end) {
 			this.inner(text.slice(end + 1, far), within(past, end + 1));
 			mark(past, "bracket", this.depth, far);
@@ -613,7 +577,8 @@ class Reader {
 		this.endCommand(false);
 		this.inner(script.slice(at + 1, end), within(this.past, at + 1));
 		const may = this.braced ? this.mayEnd(script, at, end) : end;
-		if (may > end)
+		if (may > end) this.reading.more = true;
+		if (may > end && !this.reading.less)
 			this.inner(script.slice(end + 1, may), within(this.past, end + 1));
 		this.at = end + 1;
 	}
@@ -682,7 +647,8 @@ class Reader {
 	private heredoc(): void {
 		this.endWord();
 		const reading = this.reading;
-		const named = heredocNamed(this.script, this.at, reading.asMain);
+		const { asMain: main, unjoined } = reading;
+		const named = heredocNamed(this.script, this.at, main, unjoined);
 		const asMain = heredocNamed(this.script, this.at, true);
 		if (named?.length !== asMain?.length || named?.name !== asMain?.name)
 			reading.parted = true;

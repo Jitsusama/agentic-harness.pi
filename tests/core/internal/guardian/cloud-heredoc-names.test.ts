@@ -232,12 +232,42 @@ describe("a heredoc bash may name otherwise", () => {
 		expect(again.asBash).toBe(sum);
 	});
 
-	it("is kept for no more than eight texts", () => {
+	/** A text of some 8,000 characters, with lines below a name. */
+	const long = (at: number) =>
+		`cat <<$(x)\nbody\n$(x)\necho ${at} # ${"x".repeat(8_000)}\n`;
+
+	// A command is judged up to nine times, and each file it runs is
+	// read between: thirty-two texts and more.
+	it("is kept past the forty texts read after it", () => {
 		const script = (at: number) => `cat <<$(x)\nbody\n$(x)\necho ${at}\n`;
 		const first = linesOf(script(0));
-		for (let at = 1; at <= 8; at++) linesOf(script(at));
+		for (let at = 1; at <= 40; at++) linesOf(script(at));
 
-		expect(linesOf(script(0))).not.toBe(first);
+		expect(linesOf(script(0))).toBe(first);
+	});
+
+	it("is kept for no more than 64,000 characters of texts", () => {
+		const first = linesOf(long(0));
+		for (let at = 1; at <= 8; at++) linesOf(long(at));
+
+		expect(linesOf(long(0))).not.toBe(first);
+	});
+
+	it("is the last to go once it is said again", () => {
+		const first = linesOf(long(0));
+		for (let at = 1; at <= 6; at++) linesOf(long(at));
+		linesOf(long(0));
+		for (let at = 7; at <= 9; at++) linesOf(long(at));
+
+		expect(linesOf(long(0))).toBe(first);
+	});
+
+	it("is kept still after others have gone", () => {
+		for (let at = 0; at <= 9; at++) linesOf(long(at));
+		const first = linesOf(long(0));
+		linesOf(long(1));
+
+		expect(linesOf(long(0))).toBe(first);
 	});
 
 	// Bash ran the delete once, as it wrote the body. Read as a
@@ -253,6 +283,12 @@ describe("a heredoc bash may name otherwise", () => {
 // reads a heredoc's name, so the name may stand on the line below.
 // Each row was run under bash 5.3.20 with a stand-in for gcloud.
 describe("a heredoc named past a line a backslash ends", () => {
+	const JOINED = { projects: [{ id: "acme-prod", number: "111122223333" }] };
+	const each = (script: string) =>
+		shellReadings(script).map((reading) =>
+			reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
+		);
+
 	// Bash ran the delete once: in the body as it wrote it, or below.
 	it.each([
 		["on the line below", `cat <<\\\nEOF\nit's $(${DELETE})\nEOF\n`],
@@ -262,17 +298,84 @@ describe("a heredoc named past a line a backslash ends", () => {
 		["two lines below", `cat <<\\\n\\\nEOF\nit's\nEOF\n${DELETE} # '\n`],
 		["on two lines", `cat <<E\\\nOF\nit's\nEOF\n${DELETE} # '\n`],
 		["on two lines, its body", `cat <<E\\\nOF\n$(${DELETE})\nEOF\n`],
+		["otherwise too", `cat <<\\\n$(x)\nit's\n$(x)\n${DELETE} # '\n`],
+		[
+			"past a dollar quote",
+			`cat <<\\\nEOF\nit's\nEOF\necho $'a\\'b'; ${DELETE} # '\n`,
+		],
 	])("is read as bash names it, %s", (_what, script) => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
 	// Bash ran nothing: the delete is a line of the body, and under
-	// a quoted name the body stands as written.
+	// a quoted name the body stands as written. Main joined no line
+	// to a name: it named none here, read the line as a command and
+	// asked. So it is asked about still: main's reading is made as
+	// it was, and the one that names it as bash does stands last.
 	it.each([
 		["a plain name", `cat <<\\\nEOF\n${DELETE}\nEOF\n`],
 		["a quoted name", `cat <<\\\n'EOF'\n$(${DELETE})\nEOF\n`],
-	])("leaves its body no command under %s", (_what, script) => {
-		expect(commands(script)).not.toContain(DELETE);
+	])(
+		"is read as main read it too, and last as bash does, under %s",
+		(_what, script) => {
+			const said = each(script);
+
+			expect(said[0]).toContain(DELETE);
+			expect(said.at(-1)).toEqual(["cat"]);
+		},
+	);
+
+	// HBZALA at a822846f. Bash ran the delete: the name is `gcloud`,
+	// the words after it on the line below are the first word's own,
+	// and that word is `gcloud` once a backtick pair or a variable
+	// gives its part. Main sees no program a substitution names, and
+	// asked since it read the line below on as the command's words.
+	// In the last a shell so named is fed the body, and runs it.
+	it.each([
+		["a backtick pair", `\`a\`gcloud <<\\\n${DELETE}\n`],
+		["a variable", `X=gcl\n${["$", "{X}"].join("")}oud <<\\\n${DELETE}\n`],
+		["its body", `\`a\`bash <<\\\nE\n${DELETE}\nE\n`],
+	])("is asked about where the line below is run: %s", (_what, script) => {
+		const grave = judgeProductionCloud(script, JOINED)?.grave;
+
+		expect(grave?.map((one) => one.slice(-DELETE.length))).toEqual([DELETE]);
+	});
+
+	it("has its body read as one in the reading that names it as bash does", () => {
+		const said = each(`\`a\`gcloud <<\\\n${DELETE}\nbody\ngcloud\necho hi\n`);
+
+		expect(said[0]).toContain("body");
+		expect(said.at(-1)).not.toContain("body");
+		expect(said.at(-1)).toContain("echo hi");
+	});
+
+	it.each([
+		["no backslash ends a line", "cat <<EOF\nbody\nEOF\n"],
+		["one ends a line that names none", "echo a \\\nb; cat <<EOF\nbody\nEOF\n"],
+		["one ends a line below a name", "cat <<EOF\nbody\nEOF\necho a \\\nb\n"],
+	])("is read once where %s", (_what, script) => {
+		expect(shellReadings(script)).toHaveLength(1);
+	});
+
+	// Main's reading of this left 962 of a thousand. The reading that
+	// names the heredoc as bash does is paid from a sum of its own.
+	it("costs the budget what main's reading of it did", () => {
+		const budget: ReadBudget = { left: 1000 };
+
+		shellReadings("cat <<\\\nEOF\nit's\nEOF\nbash del.sh # '\n", budget);
+
+		expect(budget.left).toBe(962);
+	});
+
+	// Looked for by a pattern that began at each `<` and read to the
+	// line's end, a line of eighty thousand took five seconds.
+	it("is looked for along a long line in the time its length takes", () => {
+		const script = `echo ${"<".repeat(80_000)}\n${DELETE}\n`;
+		const from = performance.now();
+		const grave = judgeProductionCloud(script, JOINED)?.grave;
+
+		expect(performance.now() - from).toBeLessThan(2_000);
+		expect(grave?.map((one) => one.slice(-DELETE.length))).toEqual([DELETE]);
 	});
 });
 

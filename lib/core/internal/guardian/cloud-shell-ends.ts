@@ -32,6 +32,25 @@ export function closing(s: string, open: number, asBash = false): number {
 	return s.length;
 }
 
+/**
+ * {@link closing}'s end for a reading that ends a bracket where bash
+ * may end it sooner ({@link commandsEnd}): the script's end where
+ * bash's end comes first, which is all such a reading asks of it. A
+ * comment's bracket closes nothing to `closing`, so each bracket of
+ * a script of them would be walked to the script's end: here both
+ * ends are looked for in a stretch of the script twice as long each
+ * time, so neither is walked much past the nearer of the two.
+ */
+export function closingSoon(s: string, open: number, asBash = false): number {
+	for (let size = 256; open + size < s.length; size *= 2) {
+		const part = s.slice(0, open + size);
+		const shut = closing(part, open, asBash);
+		if (shut < part.length) return shut;
+		if (commandsEnd(part, open, asBash) < part.length) return s.length;
+	}
+	return closing(s, open, asBash);
+}
+
 /** A `case` or an `esac` that stands as a word of its own. */
 const CASE = /case(?=[ \t\n])/y;
 const ESAC = /esac(?![\w-])/y;
@@ -194,6 +213,28 @@ export const RUNNERS = new Set([
 const HEREDOC =
 	/<<(-?)(?:[ \t]|\\\n)*((?:(?:\\\n)*(?:'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|\\[^\n]|[^\s'"\\<>;&|()]))+)/y;
 
+/**
+ * How main named one, with no line joined and no backtick pair taken
+ * whole: where a backslash ends the line before the name it named
+ * none, and read on as the command's words.
+ */
+const HEREDOC_UNJOINED =
+	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
+
+/**
+ * Whether a backslash ends a line of `script` that holds a `<<`: a
+ * heredoc's name may be joined to the line below. Each line is looked
+ * at once, so a long one of `<` costs its length and not its square.
+ */
+export function mayJoin(script: string): boolean {
+	let at = script.indexOf("\\\n");
+	for (; at >= 0; at = script.indexOf("\\\n", at + 1)) {
+		const line = script.slice(script.lastIndexOf("\n", at) + 1, at);
+		if (line.includes("<<")) return true;
+	}
+	return false;
+}
+
 /** How a heredoc is named, and how much of the text names it. */
 export interface HeredocNaming {
 	readonly length: number;
@@ -225,12 +266,14 @@ const HEREDOC_AS_MAIN = /<<(-?)[ \t]*(['"]?)([^\s'"<>;&|()]+)\2/y;
 
 /**
  * The heredoc `text` names at `at`, where it names one; `asMain`, the
- * one main took it to name, whose body it read once, as written.
+ * one main took it to name, whose body it read once, as written;
+ * `unjoined`, with no line joined to the next before it is named.
  */
 export function heredocNamed(
 	text: string,
 	at: number,
 	asMain = false,
+	unjoined = false,
 ): HeredocNaming | undefined {
 	if (asMain) {
 		HEREDOC_AS_MAIN.lastIndex = at;
@@ -243,8 +286,9 @@ export function heredocNamed(
 			asWritten: true,
 		};
 	}
-	HEREDOC.lastIndex = at;
-	const found = HEREDOC.exec(text);
+	const names = unjoined ? HEREDOC_UNJOINED : HEREDOC;
+	names.lastIndex = at;
+	const found = names.exec(text);
 	if (found === null) return undefined;
 	const word = (found[2] ?? "").replace(/\\\n/g, "");
 	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");

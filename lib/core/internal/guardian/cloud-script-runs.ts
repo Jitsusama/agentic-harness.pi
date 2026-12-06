@@ -129,3 +129,43 @@ export function readsAsShell(run: ScriptRun, text: string): boolean {
 	const reads = NIX_SHELL_READS.exec(text.slice(0, MOST_CALL_CHARS));
 	return SHELLS.has(programName(reads?.[1] ?? ""));
 }
+
+/** A script's text, with the run that had it read. */
+export interface ScriptText {
+	readonly run: ScriptRun;
+	readonly text: string;
+}
+
+/** The files a command runs, each read once as it stands. */
+export interface ScriptsStanding {
+	/** Each file read, by the path that named it. */
+	readonly paths: string[];
+	/** Shell text read within the budget, each file's whole by its path, with a run of it. */
+	readonly shell: Map<string, ScriptText>;
+	/** Another program's text, and a shell's past the budget, so read. */
+	readonly programs: Map<string, ScriptText>;
+	/** Each path looked for, with the text it held where it held one. */
+	readonly texts: Map<string, string | undefined>;
+	/** The paths each shell file names, by its own. */
+	readonly names: Map<string, Set<string>>;
+	/** Paths main's reading named and didn't look for, past a limit. */
+	readonly unread: string[];
+	/** Each time main read a path as a shell's, in order: by its reading as bash, or not. */
+	readonly reads: [string, boolean][];
+}
+
+/** A file's text sorted by how it can be read. */
+export interface ScriptsRead {
+	/** Each file read, by the path that named it. */
+	readonly paths: string[];
+	/** Paths named and not read, past a limit. */
+	readonly unread: string[];
+	/** Shell text as a run's words make it, with what ran it. */
+	readonly shell: ScriptText[];
+	/** Another program's text, with what ran it. */
+	readonly programs: ScriptText[];
+	/** Each shell file as it stands, by its path, with a run of it. */
+	readonly stands: Map<string, ScriptText>;
+	/** Shell files some run of which wasn't read with its words. */
+	readonly unfilled: Set<string>;
+}
