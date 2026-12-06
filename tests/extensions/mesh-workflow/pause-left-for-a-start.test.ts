@@ -17,12 +17,13 @@ import {
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
+import { SESSION_WOKEN } from "../../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { homeOf } from "../../../lib/mesh/group.ts";
 import { ENVELOPE, type Message } from "../../../lib/mesh/message.ts";
 import { inboxOf } from "../../../lib/mesh/steer.ts";
 import { writeAtomically } from "../../../lib/mesh/transport.ts";
-import { until } from "../../support/until.ts";
+import { quietFor, until } from "../../support/until.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -72,11 +73,20 @@ function left(...steers: Record<string, string>[]): void {
 	});
 }
 
-/** The session started, idle, and what the mesh handed it since. */
-async function started() {
+/**
+ * The session started, idle, and what the mesh handed it since; `woken`
+ * where parking says, before it starts, that a message woke it.
+ */
+async function started(woken = false) {
 	const { sent, said, fire, restart } = await startSession(
 		{},
 		{ isIdle: () => true },
+		[],
+		undefined,
+		undefined,
+		(emit) => {
+			if (woken) emit(SESSION_WOKEN, { session });
+		},
 	);
 	const handed = () =>
 		sent
@@ -84,6 +94,28 @@ async function started() {
 			.map(({ message, options }) => [String(message.content), options]);
 	return Object.assign(handed, { said, fire, restart });
 }
+
+/**
+ * Takes back the Pause left for the session and waits out its first
+ * look: a stop a cell signed does nothing, and its going says the look
+ * has taken the inbox.
+ */
+async function pauseTakenBack(): Promise<void> {
+	const inbox = itsInbox();
+	for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+	left({ act: "stop", from: "WCJQSG" });
+	await until(
+		"the first look",
+		() => !readdirSync(inbox).some((name) => name.endsWith("-0a10.json")),
+		10_000,
+	);
+}
+
+/** What was handed over asking a turn, of all `handed` holds. */
+const turnsAsked = (handed: () => unknown[][]) =>
+	handed().filter(
+		([, options]) => (options as { triggerTurn?: boolean }).triggerTurn,
+	);
 
 /** The question handed over, with whether it asked a turn. */
 const question = (turn: boolean) => [
@@ -243,5 +275,59 @@ describe("what a start catches up on, while steers wait in its inbox", () => {
 			},
 			10_000,
 		);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks the turn it held once its first look found the Pause gone", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+
+		await pauseTakenBack();
+
+		// Nothing more is said to it: the question it holds gets its turn.
+		await until("the held turn", () => turnsAsked(handed).length > 0, 5000);
+		expect(turnsAsked(handed)).toEqual([
+			[expect.stringContaining("read them and act"), { triggerTurn: true }],
+		]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks the turn it held once, where a message woke it from parking", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started(true);
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+
+		await pauseTakenBack();
+
+		await until("the held turn", () => turnsAsked(handed).length > 0, 5000);
+		// Each look of the test's clock is one a second turn would show in.
+		await quietFor(50, 6);
+		expect(turnsAsked(handed)).toHaveLength(1);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn it held where the Pause landed", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" }, { act: "stop", from: "WCJQSG" });
+		asked();
+		const handed = await started();
+		const inbox = itsInbox();
+
+		await until(
+			"the first look",
+			() => !readdirSync(inbox).some((name) => /-0a1\d\.json$/.test(name)),
+			10_000,
+		);
+
+		await quietFor(50, 6);
+		expect(handed()).toEqual(question(false));
 	});
 });
