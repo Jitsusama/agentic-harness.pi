@@ -8,16 +8,25 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	compileFolderOf,
 	RUNTIME_COMPILE,
 } from "../../../../lib/internal/fence/compile-cache-place.ts";
 import { fenceArgs } from "../../../../lib/internal/fence/fence.ts";
+import { QUEST_LOCKS } from "../../../../lib/internal/quest/lock-folder.ts";
 import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
@@ -32,16 +41,20 @@ describe.skipIf(bwrap === undefined)(
 		let socket = "";
 		let login = "";
 		let compileRoot = "";
+		let mark = "";
+		let locks = "";
 		let server: Server | undefined;
+		let bus: Server | undefined;
 
 		/**
 		 * Whether `script` succeeds as a fenced command, with a login's
-		 * runtime folder of the test's own, never the developer's.
+		 * runtime folder of the test's own, never the developer's; under
+		 * a pi told of no runtime folder where `told` is false.
 		 */
-		function fenced(script: string): boolean {
+		function fenced(script: string, told = true): boolean {
 			const args = fenceArgs({
 				home,
-				runtimeDir,
+				runtimeDir: told ? runtimeDir : undefined,
 				compileRoots: [compileRoot],
 			});
 			const ran = spawnSync(
@@ -67,6 +80,19 @@ describe.skipIf(bwrap === undefined)(
 			login = join(base, "login");
 			mkdirSync(login, { mode: 0o700 });
 			compileRoot = join(login, RUNTIME_COMPILE);
+			mkdirSync(join(login, "asks"), { mode: 0o700 });
+			mark = join(login, "someone-at-the-machine");
+			writeFileSync(mark, "");
+			utimesSync(mark, 1_000_000_000, 1_000_000_000);
+			// As a desktop login's folder holds them: its session bus, and
+			// the quest lock folder every writer on the machine locks in.
+			locks = join(login, QUEST_LOCKS);
+			mkdirSync(locks, { recursive: true, mode: 0o700 });
+			const desk = createServer((client) => client.end());
+			bus = desk;
+			await new Promise<void>((settle) =>
+				desk.listen(join(login, "bus"), settle),
+			);
 			const listening = createServer((client) => client.end());
 			server = listening;
 			await new Promise<void>((settle) => listening.listen(socket, settle));
@@ -75,6 +101,8 @@ describe.skipIf(bwrap === undefined)(
 		afterAll(async () => {
 			const listening = server;
 			if (listening) await new Promise((settle) => listening.close(settle));
+			const desk = bus;
+			if (desk) await new Promise((settle) => desk.close(settle));
 			rmSync(base, { recursive: true, force: true });
 		});
 
@@ -128,6 +156,56 @@ describe.skipIf(bwrap === undefined)(
 				existsSync(join(host, "entry")),
 				"a fenced command wrote into the compile folder outside",
 			).toBe(false);
+		});
+
+		it("can't touch, remove or add anything in the login's runtime folder it doesn't empty, so the desk's mark stays the desk's", () => {
+			for (const script of [
+				`touch '${mark}'`,
+				`rm -f '${mark}'`,
+				`echo here > '${join(login, "planted")}'`,
+				`echo ask > '${join(login, "asks", "planted")}'`,
+			]) {
+				expect(fenced(script), `${script} ran inside`).toBe(false);
+			}
+			expect(statSync(mark).mtimeMs, "the mark is as the desk left it").toBe(
+				1_000_000_000_000,
+			);
+			expect(
+				["planted", join("asks", "planted")].filter((name) =>
+					existsSync(join(login, name)),
+				),
+				"nothing was added there",
+			).toEqual([]);
+			expect(
+				fenced(`test -f '${mark}' && test -d '${join(login, "asks")}'`),
+				"what is there is still seen",
+			).toBe(true);
+		});
+
+		it("still takes a quest lock in that login's folder, and writes nothing beside the lock folder", () => {
+			for (const told of [true, false]) {
+				const lock = join(locks, told ? "told.lock" : "untold.lock");
+				const how = told ? "told of another folder" : "told of no folder";
+				expect(
+					fenced(
+						`touch '${lock}' && echo wrote >> '${join(locks, "journal")}'`,
+						told,
+					),
+					`a fenced writer took no quest lock, ${how}`,
+				).toBe(true);
+				expect(
+					existsSync(lock),
+					`the lock landed where writers outside look, ${how}`,
+				).toBe(true);
+				expect(
+					fenced(`touch '${join(dirname(locks), "planted")}'`, told),
+					`something was added beside the lock folder, ${how}`,
+				).toBe(false);
+				expect(
+					fenced(`touch '${mark}'`, told),
+					`the desk's mark was touched, ${how}`,
+				).toBe(false);
+			}
 		});
 
 		it("lays a tmpfs of its own over the login's compile folder, outside the fenced runtime folder", () => {

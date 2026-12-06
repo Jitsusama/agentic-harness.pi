@@ -55,6 +55,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Owner, sameProcess } from "../core/process/process.ts";
+import { regularFileText } from "../internal/carry/beside-record.ts";
+import { thisMachine } from "../internal/machine/machine.ts";
+import {
+	seatKeepsSessions,
+	seatNames,
+	seatSessionsPath,
+} from "../internal/quest/sessions/seat-sessions.ts";
 import { isParked } from "../internal/session/park.ts";
 import type { ParkedAsk } from "./liveness.ts";
 
@@ -525,15 +532,29 @@ export async function olderAddressesOff(
 		// No quest store: the session id alone addresses the peer.
 	}
 	const listing: string[] = [];
+	// A room keeps its own sessions beside each README (seat-sessions.ts).
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
+	const beside = (id: string): Promise<boolean> =>
+		machine === undefined
+			? Promise.resolve(false)
+			: regularFileText(
+					seatSessionsPath(join(records.quests, id), machine),
+				).then(
+					(read) => "text" in read && read.text.includes(sessionId),
+					// None kept there, or none readable.
+					() => false,
+				);
 	for (let at = 0; at < ids.length && !stopped(); at += READMES_AT_ONCE) {
 		const batch = ids.slice(at, at + READMES_AT_ONCE);
 		const lists = await Promise.all(
 			batch.map((id) =>
-				readFile(join(records.quests, id, "README.md"), "utf8").then(
-					(text) => text.includes(sessionId),
-					// No README there, or none readable: that quest names nobody.
-					() => false,
-				),
+				readFile(join(records.quests, id, "README.md"), "utf8")
+					.then(
+						(text) => text.includes(sessionId),
+						// No README there, or none readable: it names nobody.
+						() => false,
+					)
+					.then((listed) => listed || beside(id)),
 			),
 		);
 		listing.push(...batch.filter((_, index) => lists[index]));
@@ -549,7 +570,9 @@ function questsListing(sessionId: string, quests: string): string[] {
 	} catch {
 		// No quest store: the session id alone addresses the peer.
 	}
-	return ids.filter((id) => {
+	// A room keeps its own sessions beside each README (seat-sessions.ts).
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
+	const readme = (id: string): boolean => {
 		try {
 			return readFileSync(join(quests, id, "README.md"), "utf8").includes(
 				sessionId,
@@ -557,5 +580,11 @@ function questsListing(sessionId: string, quests: string): string[] {
 		} catch {
 			return false;
 		}
-	});
+	};
+	return ids.filter(
+		(id) =>
+			readme(id) ||
+			(machine !== undefined &&
+				seatNames(join(quests, id), machine, sessionId)),
+	);
 }
