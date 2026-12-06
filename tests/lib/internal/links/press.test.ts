@@ -128,7 +128,11 @@ describe("a plain click on pi's fullscreen", () => {
 		const url = await terminal.cellOf("example");
 		terminal.click(url.x, url.y);
 		await until("the URL opened", () => opened.length === 1);
-		const path = await terminal.cellOf("notes.md");
+		// Found by how the path opens, never by its file's name: the path
+		// is as long as TMPDIR makes it, and one of 59 to 65 characters
+		// wraps inside the name on these 60 columns, as under the merge
+		// gate's /tmp/gate.XXXXXX, where no row then holds the name whole.
+		const path = await terminal.cellOf(notes.slice(0, 6));
 		terminal.click(path.x, path.y);
 		await until("the path opened", () => opened.length === 2);
 		expect(opened).toEqual([

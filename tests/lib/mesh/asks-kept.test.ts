@@ -228,6 +228,15 @@ describe("what a kept ask is of", () => {
 		]);
 	});
 
+	// A to-do's quest is read as a file's name in the to-dos folder.
+	it("is no to-do where its quest is no name a file could go by", () => {
+		expect([
+			toDoOfAsk("to-do|../../elsewhere|eero-login"),
+			toDoOfAsk("to-do|a/b|eero-login"),
+			toDoOfAsk("to-do|..|eero-login"),
+		]).toEqual([undefined, undefined, undefined]);
+	});
+
 	it("is nothing for a name of neither", () => {
 		expect([lookOfAsk("hold|1"), toDoOfAsk("to-do|only")]).toEqual([
 			undefined,

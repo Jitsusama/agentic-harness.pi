@@ -206,7 +206,13 @@ other machine it runs nothing itself: `scripts/gate-there.sh` asks the
 node for a room (`mycelium run --need cloud`), which takes the commit
 from the harness's own repository, lays main's own `scripts/` apart
 from it, and runs that gate on it (`scripts/gate-there-run.sh`), and
-the room's answer is the gate's: its exit, and the line it closes on. So
+the room's answer is the gate's: its exit, and the line it closes on.
+Where the room has a door for heavy starts (`pick-room`) the gate
+starts through it, saying eight cores; a room that turns it away, or
+whose door ends without starting the gate, ends the run 75, which
+judged nothing, so the asking machine asks again, ten times in all a
+minute apart, before it says no room took the gate. A gate that itself
+ended 75 ends the run 1. So
 a head is pushed before it is judged, and a machine a person works at
 checks, builds and borrows nothing (Joel, 4 December: "we should not be
 building fuck all on this machine"). Main's gate decides what runs and

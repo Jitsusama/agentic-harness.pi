@@ -65,6 +65,16 @@ export const agreed =
 		return ['{"Err":"not asked of a worker"}'];
 	};
 
+function isSend(said: unknown): said is { Send: { message: Message } } {
+	return typeof said === "object" && said !== null && "Send" in said;
+}
+
+/** Every message the stand-in node was asked to send, in order. */
+export const sends = (held: Node): Message[] =>
+	held.connections.flatMap((on) =>
+		on.said.filter(isSend).map((one) => one.Send.message),
+	);
+
 /** Serves `path`, answering each line as `answer` says. */
 export async function node(answer: Answer): Promise<Node> {
 	const heard: Node = { connections: [] };
