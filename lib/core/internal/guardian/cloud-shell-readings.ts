@@ -34,7 +34,10 @@ const AS_MAIN = { ...UNREAD, quotes: false, asMain: true };
  * and not run only asks. Where anything is read beside the text's
  * own reading, the whole is paid for from a sum of its own
  * ({@link aside}) and the text's own from `budget`, which it costs
- * what it did; a whole that sum can't pay for is left out.
+ * what it did; a whole that sum can't pay for is left out. A quote,
+ * a dollar-quoted string or a bracket bash may end sooner that only
+ * what is read beside met has the whole alone read once more for
+ * it, so paid too, and the text's own, which met none, is not.
  *
  * Bash takes a `$'...'` whole for its text and a `$"..."` without
  * its `$`, and these read each as a `$` before a quote. So where one
@@ -99,7 +102,8 @@ export function callReadings(
 /**
  * The readings of {@link shellReadings}, and whether one made as ever
  * `parted` from main's, or the one made as bash did from main's so
- * read.
+ * read. Those in `sooner` stand last: one only a guess asked for as
+ * bash, the one that ends a bracket sooner, and that for a guess.
  */
 function readingsOf(
 	script: string,
@@ -113,6 +117,7 @@ function readingsOf(
 } {
 	// Asked for before a reading spends, to be as large as they may be.
 	sumAsBash(budget);
+	const came = budget && { left: budget.left };
 	const read = (how: Reading, sum = budget) => {
 		const reading: Reading = { ...how };
 		const whole = (apart?: ReadBudget) =>
@@ -121,31 +126,55 @@ function readingsOf(
 		how.parted ||= reading.parted;
 		if (found !== undefined && !reading.guessed) {
 			spend(sum, cost);
-			return { all: found, own: found, ...reading };
+			return { all: found, own: found, ...reading, guess: undefined };
 		}
 		const alone: Reading = { ...how };
 		const own = shellCommands(script, 0, sum, alone, nonePast(true));
 		how.parted ||= alone.parted;
 		const again = reading.again || alone.again;
-		const torn = reading.torn || alone.torn;
-		const met = reading.met || alone.met;
-		const soon = reading.soon || alone.soon;
+		const { torn, met, soon } = alone;
+		// What only the commands read beside met.
+		const guess = found && {
+			torn: reading.torn && !torn,
+			met: reading.met && !met,
+			soon: reading.soon && !soon,
+		};
 		const parted = how.parted;
-		return { all: found ?? own, own, again, torn, parted, met, soon };
+		return { all: found ?? own, own, again, torn, parted, met, soon, guess };
+	};
+	// A reading that only what a guess met asks for: the whole so
+	// read, from a sum of its own as large as the budget came, the
+	// text's own being as it was.
+	const beside = (how: Reading) => {
+		const reading: Reading = { ...how };
+		const whole = (sum?: ReadBudget) => shellCommands(script, 0, sum, reading);
+		const { found } = aside(came, whole);
+		const { again, soon } = reading;
+		return found ? [{ all: found, own: [], again, guess: { soon } }] : [];
 	};
 	const first = read({ ...UNREAD });
 	const more: Reading = { ...UNREAD, asBash: true };
 	const asBash = asBashToo(budget, first.met, (sum) => read(more, sum));
+	const guessAsBash = first.guess?.met ? beside(more) : [];
 	// As bash has a quote, one may end sooner that didn't before.
 	const soon = first.soon || asBash.some((one) => one.soon);
 	const ended = soon
 		? readSooner(budget, (sum) => read({ ...more, sooner: true }, sum))
 		: undefined;
-	const sooner = ended ? [ended] : [];
+	const guessSoon = [first, ...asBash, ...guessAsBash].some(
+		(one) => one.guess?.soon,
+	);
+	const guessSooner = guessSoon ? beside({ ...more, sooner: true }) : [];
+	const sooner = [...guessAsBash, ...(ended ? [ended] : []), ...guessSooner];
 	const partedAsBash = more.parted === true;
 	const parted = first.parted === true;
 	const both = { asBash, sooner, partedAsBash };
-	if (!first.torn) return { found: [first], ...both, parted };
+	if (!first.torn) {
+		const guessTorn = first.guess?.torn
+			? beside({ ...UNREAD, quotes: false })
+			: [];
+		return { found: [first, ...guessTorn], ...both, parted };
+	}
 	// A quote kept one from ending at its first `}`.
 	const second = read({ ...UNREAD, quotes: false });
 	return { found: [first, second], ...both, parted: true };

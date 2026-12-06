@@ -611,6 +611,15 @@ describe("what is read beside a file's own reading, paid for apart", () => {
 
 		expect(shellReadings(script)).toHaveLength(2);
 	});
+
+	// Bash runs none of it: asked about as the text's own is, which
+	// main ends at the first `}`.
+	it("ends a writer's `${` at its first `}` in the second reading", () => {
+		const script = `cat <<EOF\n$(echo \${X:-'}; ${DELETE}; '})\nEOF\n`;
+		const judged = judgeProductionCloud(script, { projects: PROJECTS });
+
+		expect(judged?.writes).toEqual([DELETE]);
+	});
 });
 
 // A `${` that ends past its first `}` parts a reading from main's,
@@ -699,6 +708,27 @@ describe("a `$'...'` in a text read beside its own reading", () => {
 		const judged = judgeProductionCloud(script, { projects: PROJECTS, budget });
 
 		expect(judged?.writes).toEqual([DELETE]);
+	});
+
+	// The council's read of #2836 at 8992510d: a quote, a `$'...'` or
+	// a bracket bash may end sooner that only a writer's command holds
+	// had the text's own read again from the text's sums, so a guess
+	// spent what the files below it are read from. The whole alone is
+	// read again now, from a sum of its own.
+	it.each([
+		["a quote that holds a brace", "$(echo ${X:-'}'})"],
+		["a dollar-quoted string", "$(echo $'a')"],
+		["a bracket bash may end sooner", "$(echo a # (\n)' $(echo b)"],
+	])("costs the text's own sums no more for %s in it", (_what, body) => {
+		const script = `cat <<EOF\n${body}\nEOF\n`;
+		const budget = { left: 1_000 };
+		const found = shellReadings(script, budget);
+
+		expect(found.map((one) => one.own.length)).toEqual([1, 0]);
+		expect(budget).toEqual({
+			left: 999 - script.length,
+			asBash: { left: 1_000, cut: 0 },
+		});
 	});
 
 	// Thirty names in one command are thirty calls, far dearer than

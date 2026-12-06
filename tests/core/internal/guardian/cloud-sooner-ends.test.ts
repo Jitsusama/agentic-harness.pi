@@ -63,12 +63,25 @@ describe("a bracket bash may end sooner", () => {
 	});
 
 	// A quote is a character in a heredoc's body, and bash ran the
-	// delete once as it wrote this one.
-	it("is read once more ended there in what a heredoc's writer runs", () => {
-		const body = `$(echo a # (\n)' $(${DELETE})`;
+	// delete once as it wrote each of these. Only a reading as bash
+	// meets the bracket of the last two, and the text's own reading
+	// meets cause for one in the last alone.
+	it.each([
+		["a comment's `(`", "", `$(echo a # (\n)' $(${DELETE})`],
+		["one past a `$'...'`", "", `$(${HELD_AS_BASH})`],
+		[
+			"one past a `$'...'` the text holds too",
+			"echo $'a'\n",
+			`$(${HELD_AS_BASH})`,
+		],
+	])(
+		"is read once more ended there in what a heredoc's writer runs, %s",
+		(_what, above, body) => {
+			const script = `${above}cat <<EOF\n${body}\nEOF\n`;
 
-		expect(commands(`cat <<EOF\n${body}\nEOF\n`)).toContain(DELETE);
-	});
+			expect(commands(script)).toContain(DELETE);
+		},
+	);
 
 	it("stands beside the reading it had, which is kept", () => {
 		const [first, more] = said(HELD);
