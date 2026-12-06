@@ -329,7 +329,7 @@ describe("a reading that acts on more than its words", () => {
 		"gcloud compute ssh vm -- ls --configuration=prod",
 		"gcloud compute ssh vm -- ls --flags-file=f.yaml",
 	])("is found past a `--` where gcloud finds it there: %s", (call) => {
-		expect(more(call)).toBeDefined();
+		expect(more(call)).toContain("for its own past a `--` too");
 	});
 
 	it.each([

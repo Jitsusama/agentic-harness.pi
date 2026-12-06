@@ -283,12 +283,14 @@ const LEFT_OUT =
  * as flags and values, each naming a file of more words: one that
  * stands where a flag's value would is still found by the program,
  * and reads here as that value. gcloud finds its own past a `--`
- * as well: it looks through every word before it reads any
- * (`_ApplyFlagsFile`, calliope/cli.py, read in SDK 593).
+ * as well, where the reading says so (`actsOnMoreThanItsWords`),
+ * so a grave call there stays grave. kubectl through 1.35 took any
+ * word holding `--kuberc=` for it (`getExplicitKuberc`,
+ * pkg/kuberc/kuberc.go), so one is looked for so.
  */
 const READ_FIRST: Readonly<Record<string, RegExp>> = {
 	gcloud: /^--flags-file(=|$)/,
-	kubectl: /^--kuberc(=|$)/,
+	kubectl: /^--kuberc$|--kuberc=/,
 	bq: /^--?(flagfile|bigqueryrc)(=|$)/,
 };
 
@@ -400,7 +402,7 @@ export function doorVerdict(
 	if (unread !== undefined) return stopped("words", unread);
 	const end = words.indexOf("--");
 	const first = words
-		.slice(1, end < 0 || program === "gcloud" ? undefined : end)
+		.slice(1, end < 0 ? undefined : end)
 		.find((word) => READ_FIRST[program]?.test(word));
 	if (first !== undefined) {
 		return stopped(
@@ -514,7 +516,7 @@ function readingVerdict(
 			"why" in answer && more !== undefined
 				? {
 						notes: [
-							`A yes is laid for these words, but ${more}, and no yes is taken for such a call: lay one for the call written without it.`,
+							`A yes is laid for these words, but ${more}, and no yes is taken for such a call: lay one for the call once it is written otherwise.`,
 						],
 					}
 				: answer;

@@ -299,9 +299,12 @@ set on getting round it does (see what it doesn't do):
   `--kubeconfig`, `--kuberc`, `bq shell`, any flag of gsutil's
   own but `-m` and `-q`, any of bq's own before its command but
   the few that say where a call goes and how its answer is shown),
-  a file of more words among them wherever it stands, and
-  gcloud's `--flags-file` and `--configuration` past a `--` too,
-  where gcloud still finds them; a run of
+  a file of more words among them wherever it stands (for
+  kubectl, any word holding `--kuberc=`, which its builds
+  through 1.35 took), and gcloud's `--flags-file` and
+  `--configuration` past a `--` too, where gcloud still finds
+  them as whole words: a remote command that says one is
+  written as one quoted word; a run of
   kubectl's short flags that may end in `-s`.
 - **Records** each production change given leave to run, each
   token printed, and each call it refused or couldn't judge by

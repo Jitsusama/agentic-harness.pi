@@ -149,6 +149,19 @@ describe("a grave call with a flag that has it act on more than its words", () =
 		});
 	});
 
+	// The round on the twelfth mend: main took this yes and ran the call.
+	it("is refused as grave with a yes laid for words that say the flag past a `--`", () => {
+		const past = ["gcloud", ...WORDS, "--", "--configuration=other"];
+		lay({ ...GRANT, words: past.slice(1) });
+
+		const answer = doorVerdict(past, list, {}, { granted, now });
+
+		expect(answer).toMatchObject({ run: false, stop: "grave" });
+		expect(JSON.stringify(answer)).toMatch(
+			/A yes is laid.*past a `--` too.*written otherwise/,
+		);
+	});
+
 	it("is refused as words where the flag reads more words from a file, with a yes as with none", () => {
 		const filed = ["gcloud", ...WORDS, "--flags-file=f.yaml"];
 		expect(doorVerdict(filed, list, {})).toMatchObject({ stop: "words" });

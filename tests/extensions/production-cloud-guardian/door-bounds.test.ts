@@ -77,6 +77,8 @@ describe("a call that acts on more than its words", () => {
 		"bq --format --bigqueryrc=rc ls",
 		"gcloud compute instances list --filter --flags-file=f.yaml",
 		"kubectl -n --kuberc=rc.yaml get pods",
+		// kubectl through 1.35 took it from the middle of a word.
+		"kubectl get pods -l a--kuberc=x",
 	])(
 		"isn't run where a file of more words stands as a flag's value, since the program finds it there: %s",
 		(call) => {
@@ -93,12 +95,43 @@ describe("a call that acts on more than its words", () => {
 	it.each([
 		"gcloud compute instances delete -- old-1 --configuration=prod",
 		"gcloud compute instances delete -- old-1 --configuration prod",
-		// Grave by its words, and still stopped for the words unread.
-		"gcloud compute instances delete old-1 --project=acme-prod -- --flags-file=f.yaml",
+		"gcloud compute instances delete -- old-1 --flags-file=f.yaml",
 		"gcloud compute instances delete -- old-1 --flags-file f.yaml",
 	])("isn't run where gcloud finds a flag past its `--`: %s", (call) => {
-		expect(verdict(call)).toMatchObject({ run: false, stop: "words" });
+		const answer = verdict(call);
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		if (answer.run) throw new Error("run");
+		expect(answer.why).toContain("for its own past a `--` too");
 	});
+
+	// The round on the twelfth mend: looked for as a file of more words,
+	// this one was refused lighter than main refused it.
+	it("is refused as grave still where a grave call names a file of flags past its `--`", () => {
+		expect(
+			outcome(
+				"gcloud compute instances delete old-1 --project=acme-prod -- --flags-file=f.yaml",
+			),
+		).toBe("grave");
+	});
+
+	it.each([
+		["gcloud", "compute", "ssh", "vm", "--project=dev-x", "--", "ls", "-l"],
+		["gcloud", "compute", "ssh", "vm", "--", "app", "--configuration-dir=x"],
+		["gcloud", "compute", "ssh", "vm", "--", "app", "--flags-filex"],
+		[
+			"gcloud",
+			"compute",
+			"ssh",
+			"vm",
+			"--",
+			"dotnet build --configuration Release",
+		],
+	])(
+		"still runs a gcloud call whose words past its `--` only look like such a flag: %j",
+		(...words) => {
+			expect(doorVerdict(words, list, {})).toMatchObject({ run: true });
+		},
+	);
 
 	it("still runs a call that says such a flag's name past its `--`, where it is the command's own word", () => {
 		expect(
