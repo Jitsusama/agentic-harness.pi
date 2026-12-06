@@ -104,12 +104,14 @@ describe("the folder transport", () => {
 		const file = join(dir, `${sent.id}.json`);
 		const written = JSON.parse(readFileSync(file, "utf8"));
 
-		writeFileSync(file, JSON.stringify({ ...written, omni: "heard" }));
+		for (const unfit of ["heard", {}, { words: "a".repeat(9000) }]) {
+			writeFileSync(file, JSON.stringify({ ...written, omni: unfit }));
 
-		expect(transport.read(sent.id), "still a message").toMatchObject({
-			id: sent.id,
-		});
-		expect(transport.read(sent.id)).not.toHaveProperty("omni");
+			expect(transport.read(sent.id), "still a message").toMatchObject({
+				id: sent.id,
+			});
+			expect(transport.read(sent.id)).not.toHaveProperty("omni");
+		}
 	});
 
 	it("writes a proposal only beside the ask it answers", () => {

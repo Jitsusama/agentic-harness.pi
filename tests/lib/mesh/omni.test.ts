@@ -23,6 +23,21 @@ function weighing(bytes: number, fill = "a"): Record<string, unknown> {
 }
 
 describe("what may ride as a message's omni", () => {
+	// #2891's round, F4: judged in memory, an omni that is written as
+	// nothing, or as no object, passed.
+	it("is judged as it is written, not as it stands in memory", () => {
+		expect(omniRefusal({ ask: undefined })).toBe("its omni holds nothing");
+		expect(omniRefusal({ toJSON: () => "an omni" })).toBe(
+			"its omni isn't an object",
+		);
+		expect(omniRefusal({ toJSON: () => nested(OMNI_DEEPEST + 1) })).toMatch(
+			/nests past 8 deep/,
+		);
+		expect(
+			omniRefusal({ ask: { id: "ask-1", rank: undefined } }),
+		).toBeUndefined();
+	});
+
 	it("takes an object with a name in it, within both bounds", () => {
 		expect(omniRefusal({ ask: { id: "ask-1" } })).toBeUndefined();
 	});

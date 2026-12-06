@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type AskRecord,
+	askOf,
 	askOpened,
 	askRefusal,
 	asOmni,
@@ -67,7 +68,12 @@ describe("an ask as it opens", () => {
 	it("gives two asks of one minute ids apart", () => {
 		const said = { kind: "answer", from: FROM, words: "May I?" } as const;
 
-		expect(askOpened(said, OPENED).id).not.toBe(askOpened(said, OPENED).id);
+		expect(askOpened(said, OPENED).id).toMatch(
+			/^ask-20261128T1959-[0-9a-f]{4}$/,
+		);
+		expect(askOpened(said, OPENED, "0001").id).not.toBe(
+			askOpened(said, OPENED, "0002").id,
+		);
 	});
 
 	it("carries a title and choices as given, and no words where none were", () => {
@@ -97,12 +103,27 @@ describe("an ask as it opens", () => {
 		// é is two bytes, so an odd bound stops a character short of it.
 		expect(wordsWithin("é".repeat(10), 7)).toBe("ééé");
 		expect(wordsWithin("a😀", 4)).toBe("a");
-		expect(Buffer.byteLength(question({}).words ?? "", "utf8")).toBe(23);
+		expect(
+			askOpened({ kind: "answer", from: FROM, words: "a".repeat(5000) }).words,
+		).toHaveLength(4096);
 	});
 
-	it("fits a node's bound whatever its words weigh", () => {
+	// #2891's round, F3: a quote is two bytes as written and a control
+	// character six, so words cut by their own bytes overflowed the omni.
+	it("counts its words as JSON writes them", () => {
+		expect(wordsWithin('"'.repeat(10), 7)).toBe('"""');
+		expect(wordsWithin("\n".repeat(10), 7)).toBe("\n\n\n");
+		expect(wordsWithin("\u001b".repeat(10), 13)).toBe("\u001b\u001b");
+	});
+
+	it.each([
+		["emoji", "😀"],
+		["quotes", '"'],
+		["line ends", "a\n"],
+		["escapes", "\u001b"],
+	])("fits a node's bound whatever its words weigh: %s", (_, one) => {
 		const record = askOpened(
-			{ kind: "answer", from: FROM, words: "😀".repeat(9000) },
+			{ kind: "answer", from: FROM, words: one.repeat(9000) },
 			OPENED,
 		);
 
@@ -110,6 +131,21 @@ describe("an ask as it opens", () => {
 		expect(
 			Buffer.byteLength(JSON.stringify(asOmni(record)), "utf8"),
 		).toBeLessThanOrEqual(OMNI_MOST_BYTES);
+	});
+
+	it("names its asker by at most 256 bytes of its quest's title", () => {
+		const record = askOpened(
+			{
+				kind: "answer",
+				from: { ...FROM, name: "n".repeat(5000) },
+				words: "w".repeat(5000),
+			},
+			OPENED,
+		);
+
+		expect(record.from.name).toHaveLength(256);
+		expect(record.from.cell).toBe("IKQ63G");
+		expect(askRefusal(record)).toBeUndefined();
 	});
 });
 
@@ -159,5 +195,89 @@ describe("an ask that isn't sent", () => {
 		const record = question();
 
 		expect(asOmni(record)).toEqual({ ask: record });
+	});
+});
+
+describe("an ask as a reader takes it off a message", () => {
+	/** A message from IKQ63G carrying `ask`, as a file or a node says it. */
+	const carrying = (ask: unknown, from = "IKQ63G") => ({
+		from,
+		omni: JSON.parse(JSON.stringify({ ask })),
+	});
+
+	it("is the record its sender wrote, whole", () => {
+		const looked = askOpened(
+			{
+				kind: "look",
+				from: FROM,
+				title: "The TLS Floor",
+				happened: "The floor rose.",
+				matters: "Old clients drop.",
+				act: "Review It",
+				choices: ["Keep It", "Roll It Back"],
+				follows: ["It stays.", "It goes back tonight."],
+				target: { kind: "pr", url: "https://git.example/jsama/tern/pull/12" },
+				thread: "tls",
+			},
+			OPENED,
+			"3f2a",
+		);
+
+		expect(askOf(carrying(question()))).toEqual(question());
+		expect(askOf(carrying(looked))).toEqual(looked);
+	});
+
+	// #2891's round, F20: a node vouches for a message's sender and reads
+	// nothing in its omni, so a record's own asker is nobody's word.
+	it("is none where the record's asker isn't the message's sender", () => {
+		expect(askOf(carrying(question(), "P9R1KI"))).toBeUndefined();
+		expect(
+			askOf(carrying(question({ from: { ...FROM, cell: "P9R1KI" } }))),
+		).toBeUndefined();
+	});
+
+	it("is none where the message carries no ask, or one of another schema, kind or state", () => {
+		expect(askOf({ from: "IKQ63G" })).toBeUndefined();
+		expect(askOf({ from: "IKQ63G", omni: { heard: true } })).toBeUndefined();
+		expect(askOf(carrying("an ask"))).toBeUndefined();
+		expect(
+			askOf(carrying({ ...question(), schema: "omni.ask/2" })),
+		).toBeUndefined();
+		expect(askOf(carrying({ ...question(), kind: "order" }))).toBeUndefined();
+		expect(
+			askOf(carrying({ ...question(), state: "settled" })),
+		).toBeUndefined();
+	});
+
+	it("is none where a field isn't the shape the record says", () => {
+		const whole = question();
+
+		for (const wrong of [
+			{ id: 7 },
+			{ thread: 7 },
+			{ at: "lately" },
+			{ at: { opened: 7 } },
+			{ from: "IKQ63G" },
+			{ from: { ...FROM, name: 7 } },
+			{ title: 7 },
+			{ choices: "Keep It" },
+			{ choices: ["Keep It", 7] },
+			{ follows: [7] },
+			{ target: "a page" },
+			{ target: { kind: "page" } },
+		]) {
+			expect(
+				askOf(carrying({ ...whole, ...wrong })),
+				JSON.stringify(wrong),
+			).toBeUndefined();
+		}
+	});
+
+	it("holds a record to what its writer is held to, and leaves out names it doesn't know", () => {
+		const five = ["One", "Two", "Three", "Four", "Five"];
+
+		expect(askOf(carrying({ ...question(), choices: five }))).toBeUndefined();
+		expect(askOf(carrying({ ...question(), words: " " }))).toBeUndefined();
+		expect(askOf(carrying({ ...question(), rank: 1 }))).toEqual(question());
 	});
 });

@@ -844,9 +844,14 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	}
 	// A question to the person opens an ask, whose record rides on the
 	// message for every face that shows what waits on the person. One
-	// that answers or replaces another message opens none.
+	// that answers or replaces another message opens none, and neither
+	// does one whose carrier to the person was left out of where it
+	// goes: the word alone asks nobody (#2891's round, F21).
+	const carrier = steward ?? orchestrator;
 	const asking =
 		asksPerson &&
+		carrier !== undefined &&
+		to.includes(homeOf(carrier)) &&
 		intent.intent === "question" &&
 		re === undefined &&
 		supersedes === undefined

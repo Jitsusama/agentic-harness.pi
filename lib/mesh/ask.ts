@@ -20,21 +20,27 @@
  */
 
 import { randomBytes } from "node:crypto";
+import { isRecord } from "../internal/record.ts";
 import { isAddress } from "./address.ts";
+import type { Message } from "./message.ts";
 import { type Omni, omniRefusal } from "./omni.ts";
 
 /** The record's version, as every reader tells it. */
 export const ASK_SCHEMA = "omni.ask/1";
 
+/** What an ask may want of the person. */
+const ASK_KINDS = [
+	"answer",
+	"yes",
+	"look",
+	"try",
+	"read",
+	"unblock",
+	"secret",
+] as const;
+
 /** What an ask wants of the person. */
-export type AskKind =
-	| "answer"
-	| "yes"
-	| "look"
-	| "try"
-	| "read"
-	| "unblock"
-	| "secret";
+export type AskKind = (typeof ASK_KINDS)[number];
 
 /** Who asks: the cell's address, and what a face shows beside it. */
 export interface AskFrom {
@@ -85,16 +91,28 @@ export const ASK_CHOICES_MOST = 4;
  */
 export const ASK_WORDS_MOST_BYTES = 4096;
 
-/** `words` cut to at most `most` bytes of UTF-8, never inside a character. */
+/** The most bytes of its quest's title a record names its asker by. */
+export const ASK_NAME_MOST_BYTES = 256;
+
+/** The bytes `text` takes as JSON writes it, its quotes left out. */
+const writtenBytes = (text: string): number =>
+	Buffer.byteLength(JSON.stringify(text), "utf8") - 2;
+
+/**
+ * `words` cut to at most `most` bytes as JSON writes them, never
+ * inside a character. As written, since that is what a node counts:
+ * a quote or a line's end is written as two bytes, and a control
+ * character as six.
+ */
 export function wordsWithin(
 	words: string,
 	most = ASK_WORDS_MOST_BYTES,
 ): string {
-	if (Buffer.byteLength(words, "utf8") <= most) return words;
+	if (writtenBytes(words) <= most) return words;
 	let kept = "";
 	let bytes = 0;
 	for (const one of words) {
-		const more = Buffer.byteLength(one, "utf8");
+		const more = writtenBytes(one);
 		if (bytes + more > most) break;
 		kept += one;
 		bytes += more;
@@ -118,12 +136,18 @@ export function askOpened(
 	opened: Date = new Date(),
 	chance: string = randomBytes(2).toString("hex"),
 ): AskRecord {
-	const { thread, words, ...rest } = said;
+	const { thread, words, from, ...rest } = said;
 	const id = askId(opened, chance);
 	return {
 		schema: ASK_SCHEMA,
 		id,
 		...rest,
+		from: {
+			...from,
+			...(from.name !== undefined
+				? { name: wordsWithin(from.name, ASK_NAME_MOST_BYTES) }
+				: {}),
+		},
 		...(words !== undefined ? { words: wordsWithin(words) } : {}),
 		thread:
 			thread !== undefined && thread.trim() !== ""
@@ -165,4 +189,87 @@ export function askRefusal(record: AskRecord): string | undefined {
 /** `record` as the `omni` its opening message carries. */
 export function asOmni(record: AskRecord): Omni {
 	return { ask: record };
+}
+
+/** The text names of a record a reader takes, each as text or not at all. */
+const TEXTS = ["title", "words", "happened", "matters", "act"] as const;
+
+/** The text names of an asker a reader takes beside its address. */
+const FROM_TEXTS = ["name", "hypha", "machine"] as const;
+
+/** `value` where it is a list of text, else nothing. */
+const textsIn = (value: unknown): readonly string[] | undefined =>
+	Array.isArray(value) &&
+	value.every((one): one is string => typeof one === "string")
+		? value
+		: undefined;
+
+/**
+ * The ask `message` opens, as a reader may take it: nothing where it
+ * carries none, or one no face should draw.
+ *
+ * A node vouches for a message's `from` and reads nothing in its
+ * `omni`, so a record names its own asker unchecked: taken as said,
+ * any sender could show the person an ask as another cell's (#2891's
+ * round, F20). So a record counts only where its asker is the
+ * message's own sender and each field is the shape the record says,
+ * and what a writer holds a record to ({@link askRefusal}) is held
+ * here again, since a reader can count on no writer. A name the
+ * record doesn't know is left out.
+ */
+export function askOf(
+	message: Pick<Message, "from" | "omni">,
+): AskRecord | undefined {
+	const said = message.omni?.ask;
+	if (!isRecord(said) || said.schema !== ASK_SCHEMA) return undefined;
+	const { id, thread, from, at, target } = said;
+	const kind = ASK_KINDS.find((one) => one === said.kind);
+	if (typeof id !== "string" || typeof thread !== "string") return undefined;
+	if (kind === undefined || said.state !== "open") return undefined;
+	if (!isRecord(from) || from.cell !== message.from) return undefined;
+	if (!isRecord(at) || typeof at.opened !== "string") return undefined;
+	const asker: { -readonly [name in keyof AskFrom]: AskFrom[name] } = {
+		cell: message.from,
+	};
+	for (const name of FROM_TEXTS) {
+		const value = from[name];
+		if (value === undefined) continue;
+		if (typeof value !== "string") return undefined;
+		asker[name] = value;
+	}
+	const texts: { [name in (typeof TEXTS)[number]]?: string } = {};
+	for (const name of TEXTS) {
+		const value = said[name];
+		if (value === undefined) continue;
+		if (typeof value !== "string") return undefined;
+		texts[name] = value;
+	}
+	const choices = textsIn(said.choices);
+	const follows = textsIn(said.follows);
+	if (said.choices !== undefined && choices === undefined) return undefined;
+	if (said.follows !== undefined && follows === undefined) return undefined;
+	if (target !== undefined && !isRecord(target)) return undefined;
+	const { kind: opens, url } = target ?? {};
+	if (
+		target !== undefined &&
+		!(typeof opens === "string" && typeof url === "string")
+	) {
+		return undefined;
+	}
+	const record: AskRecord = {
+		schema: ASK_SCHEMA,
+		id,
+		kind,
+		from: asker,
+		...texts,
+		...(choices ? { choices } : {}),
+		...(follows ? { follows } : {}),
+		...(typeof opens === "string" && typeof url === "string"
+			? { target: { kind: opens, url } }
+			: {}),
+		thread,
+		state: "open",
+		at: { opened: at.opened },
+	};
+	return askRefusal(record) === undefined ? record : undefined;
 }

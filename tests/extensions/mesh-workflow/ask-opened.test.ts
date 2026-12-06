@@ -7,8 +7,9 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { AskRecord } from "../../../lib/mesh/ask.ts";
+import { askOf as askRead } from "../../../lib/mesh/ask.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
+import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	agreed,
@@ -46,9 +47,19 @@ function kept(): Message[] {
 	return transport.ids().flatMap((id) => transport.read(id) ?? []);
 }
 
-/** The ask a message carries, if it carries one. */
+/** The ask a message carries, as a reader takes it, if it carries one. */
 const askOf = (message: Message | undefined) =>
-	message?.omni?.ask as AskRecord | undefined;
+	message === undefined ? undefined : askRead(message);
+
+/** The fixture's quest under an orchestrator's, whose session is there. */
+function orchestrated() {
+	onQuest();
+	writeFileSync(
+		join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
+		"---\nid: QEST-20261021-5GV2AH\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\norchestrator: true\n---\n# QEST-20261021-5GV2AH\n",
+	);
+	peer("session-o", ["5GV2AH"], []);
+}
 
 function isSend(said: unknown): said is { Send: { message: Message } } {
 	return typeof said === "object" && said !== null && "Send" in said;
@@ -91,14 +102,17 @@ describe("a question to the person", () => {
 		]);
 	});
 
-	it("is read back with its record by whoever hears it", async () => {
-		stewarded();
+	// With no steward set the word reads as the orchestrator, which
+	// carries what needs the person as it did before stewards.
+	it("carries the record to the orchestrator where no steward is set", async () => {
+		orchestrated();
 		const { tools } = await startSession(noNode());
+
 		await send(tools, "person", "question", ASKING);
 
-		const heard = JSON.parse(JSON.stringify(kept()[0])) as Message;
-
-		expect(askOf(heard)?.words).toBe(ASKING);
+		const [message] = kept();
+		expect(message?.to).toEqual(["@5GV2AH"]);
+		expect(askOf(message)).toMatchObject({ kind: "answer", words: ASKING });
 	});
 
 	it("says the record to a room's node on the send itself", async () => {
@@ -120,6 +134,44 @@ describe("a question to the person", () => {
 });
 
 describe("what opens no ask", () => {
+	// #2891's round, F21: the word alone opened an ask, so one rode on a
+	// message whose carrier to the person had been left out.
+	it("is a question whose steward stopped this peer, sent on to another", async () => {
+		stewarded();
+		peer("session-p", ["P9R1KI"], []);
+		createPresences(join(fixture.paths.mesh, "presence")).publish({
+			session: "session-s",
+			addresses: ["5GV2AH"],
+			groups: [],
+			worksOn: "",
+			owns: [],
+			busy: false,
+			stops: [{ address: "7M6JKG", at: new Date().toISOString() }],
+			at: new Date().toISOString(),
+		});
+		const { tools } = await startSession(noNode());
+
+		const said = await send(tools, "person, p9r1ki", "question", ASKING);
+
+		const [message] = kept();
+		expect(said).toContain("Not written to @5GV2AH");
+		expect(message?.to).toEqual(["@P9R1KI"]);
+		expect(message).not.toHaveProperty("omni");
+	});
+
+	it("is a question to the person where nobody carries for him", async () => {
+		onQuest();
+		peer("session-p", ["P9R1KI"], []);
+		const { tools } = await startSession(noNode());
+
+		const said = await send(tools, "person, p9r1ki", "question", ASKING);
+
+		const [message] = kept();
+		expect(said).toContain("Sent as");
+		expect(message?.to).toEqual(["@P9R1KI"]);
+		expect(message).not.toHaveProperty("omni");
+	});
+
 	it("is news to the person, a question to a peer, and a question that answers another", async () => {
 		stewarded();
 		peer("session-p", ["P9R1KI"], []);

@@ -55,15 +55,16 @@ function depthOf(value: unknown, most: number): number {
 /**
  * Why `value` may not ride as a message's `omni`, or nothing when it
  * may: an object with a name in it, within both bounds, that
- * `JSON.stringify` writes.
+ * `JSON.stringify` writes. It is judged as it is written, which is
+ * what a node is handed: a name whose value JSON leaves out is not a
+ * name in it, and a value that writes itself as another is that one.
  */
 export function omniRefusal(value: unknown): string | undefined {
 	if (!isRecord(value)) return "its omni isn't an object";
-	if (Object.keys(value).length === 0) return "its omni holds nothing";
-	const deep = depthOf(value, OMNI_DEEPEST);
-	if (deep > OMNI_DEEPEST) {
-		return `its omni nests past ${OMNI_DEEPEST} deep, the most a node carries`;
-	}
+	// Walked before it is written, so one nested without end is said
+	// as nested, not as a writer's failure.
+	const nests = `its omni nests past ${OMNI_DEEPEST} deep, the most a node carries`;
+	if (depthOf(value, OMNI_DEEPEST) > OMNI_DEEPEST) return nests;
 	let written: string | undefined;
 	try {
 		written = JSON.stringify(value);
@@ -71,6 +72,10 @@ export function omniRefusal(value: unknown): string | undefined {
 		written = undefined;
 	}
 	if (written === undefined) return "its omni can't be written as JSON";
+	const said: unknown = JSON.parse(written);
+	if (!isRecord(said)) return "its omni isn't an object";
+	if (Object.keys(said).length === 0) return "its omni holds nothing";
+	if (depthOf(said, OMNI_DEEPEST) > OMNI_DEEPEST) return nests;
 	const bytes = Buffer.byteLength(written, "utf8");
 	return bytes > OMNI_MOST_BYTES
 		? `its omni is ${bytes} bytes, and a node carries at most ${OMNI_MOST_BYTES}`
