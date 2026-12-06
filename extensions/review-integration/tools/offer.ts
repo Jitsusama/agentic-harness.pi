@@ -44,6 +44,7 @@ import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayClosed } from "../../../lib/internal/session/landings.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
 import { gateRunner } from "../merge-gate.ts";
+import { actingFor } from "../posting.ts";
 import { GLYPH } from "../render.ts";
 import { councilFirst, OWN_REVIEW_FIRST } from "../reviewed-first.ts";
 import { hostedSize } from "./change-size.ts";
@@ -330,6 +331,11 @@ export async function runOffer(
 				"Nothing hosts this target, so there is no change to act on. Propose it first.",
 			);
 		}
+		// Before anything is read further, gated or sent: every act below
+		// is made in the person's name, so it is made on their own change
+		// alone, whatever list they keep for reviews.
+		const acting = await actingFor(bound);
+		if (!acting.may) return refuse(acting.why);
 
 		switch (params.action) {
 			case "edit": {

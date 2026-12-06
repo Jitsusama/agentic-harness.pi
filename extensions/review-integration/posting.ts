@@ -19,8 +19,16 @@
  * from the next call.
  */
 
-import type { BoundTarget, Change } from "../../lib/core/review/index.ts";
-import { type Posting, postingOn } from "../../lib/core/review/posting.ts";
+import type {
+	BoundTarget,
+	Change,
+	ChangeRef,
+} from "../../lib/core/review/index.ts";
+import {
+	actingOn,
+	type Posting,
+	postingOn,
+} from "../../lib/core/review/posting.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { messageOf } from "./tools/shared.ts";
@@ -32,8 +40,16 @@ const UNSAID_MOST = 200;
 async function signedInTo(
 	bound: BoundTarget,
 ): Promise<{ id?: string; unsaid?: string }> {
+	const viewer = bound.conversation?.viewer;
+	if (viewer === undefined) {
+		// Said apart from a host that failed, since asking again won't
+		// mend a provider that has no way to answer.
+		return {
+			unsaid: `the ${bound.provider.id} provider has no way to say who is signed in`,
+		};
+	}
 	try {
-		const id = (await bound.conversation?.viewer?.(bound.repo))?.id;
+		const id = (await viewer(bound.repo))?.id;
 		return id === undefined ? {} : { id };
 	} catch (error) {
 		// A host that won't say is one that can't: the rule then holds as
@@ -85,6 +101,60 @@ export async function postingFor(
 		may: false,
 		why: `${posting.why} The list didn't read whole: ${unread.join(" ")}`,
 	};
+}
+
+/**
+ * Whether a session may act on the hosted change `bound` names beyond
+ * its conversation, as `review_offer` does: only where it is the
+ * signed-in person's own, the list not asked.
+ */
+export async function actingFor(bound: BoundTarget): Promise<Posting> {
+	const [proposal, who] = await Promise.all([
+		bound.proposal(),
+		signedInTo(bound),
+	]);
+	return actingAs(proposal, who);
+}
+
+/** {@link actingFor}'s answer for a change as read and who is signed in. */
+function actingAs(
+	proposal: Change | null | undefined,
+	who: { id?: string; unsaid?: string },
+): Posting {
+	if (!proposal) {
+		return {
+			may: false,
+			why: "This change couldn't be read, so who wrote it can't be told, and nothing is done to it here.",
+		};
+	}
+	return actingOn({
+		author: proposal.author.id,
+		signedIn: who.id,
+		...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
+	});
+}
+
+/**
+ * Whether a session may act on each of these changes of `bound`'s
+ * host, as retargeting a stack moves several at once. Each is read
+ * from the host itself, since a stack's listing may name no author,
+ * and the first that is not the person's own refuses them all, named
+ * by its label.
+ */
+export async function actingForEach(
+	bound: BoundTarget,
+	refs: readonly ChangeRef[],
+): Promise<Posting> {
+	const who = await signedInTo(bound);
+	for (const ref of refs) {
+		// One that can't be read names no author, and is refused as such.
+		const proposal = await bound.provider.changes
+			?.fetch(ref)
+			.catch(() => undefined);
+		const acting = actingAs(proposal, who);
+		if (!acting.may) return { may: false, why: `${ref.label}: ${acting.why}` };
+	}
+	return { may: true };
 }
 
 /**

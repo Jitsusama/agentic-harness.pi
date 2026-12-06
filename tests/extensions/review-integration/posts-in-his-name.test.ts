@@ -250,6 +250,18 @@ describe("a change his sessions may post on", () => {
 		expect(posts()).toBe(1);
 	});
 
+	it("posts the command that queues a merge on their own change, as today", async () => {
+		const { call, posts } = over("joel");
+
+		const said = await call("review_say", {
+			action: "comment",
+			body: "/merge",
+		});
+
+		expect(said).not.toMatch(/^⊘/);
+		expect(posts()).toBe(1);
+	});
+
 	it("is one by an author he listed, commented on as today", async () => {
 		listing([{ author: "robin" }]);
 		const { call, posts } = over("Robin");
@@ -383,5 +395,56 @@ describe("a change whose host won't say who is signed in", () => {
 		expect(stub.commands.filter((command) => command.includes("POST"))).toEqual(
 			[],
 		);
+	});
+});
+
+describe("a comment that queues a merge, on a change by an author he listed", () => {
+	const MERGES =
+		/^⊘ robin wrote this change, so nothing is done to it in the person's name/;
+
+	it("is not posted, before any gate, since the list opens reviews and no merge", async () => {
+		listing([{ author: "robin" }]);
+		const { call, posts } = over("robin");
+
+		const refused = await call(
+			"review_say",
+			{ action: "comment", body: " /merge\n" },
+			GATED,
+		);
+
+		expect(refused).toMatch(MERGES);
+		expect(posts()).toBe(0);
+	});
+
+	it("is not posted in a batch either, and none of the batch is sent", async () => {
+		listing([{ author: "robin" }]);
+		const { call, posts } = over("robin");
+
+		const refused = await call(
+			"review_say",
+			{
+				items: [
+					{ action: "comment", body: "Thanks for this." },
+					{ action: "comment", body: "/merge" },
+				],
+			},
+			GATED,
+		);
+
+		expect(refused).toMatch(MERGES);
+		expect(posts()).toBe(0);
+	});
+
+	it("is posted where the command is only spoken of, since only the command itself merges", async () => {
+		listing([{ author: "robin" }]);
+		const { call, posts } = over("robin");
+
+		const said = await call("review_say", {
+			action: "comment",
+			body: "Comment /merge once the checks pass and it will queue.",
+		});
+
+		expect(said).not.toMatch(/^⊘/);
+		expect(posts()).toBe(1);
 	});
 });

@@ -41,7 +41,7 @@ import {
 } from "../../../../lib/guardian/policy.ts";
 import { GUARDS } from "../../../../lib/internal/guardian/guards.ts";
 import { packageConfigPath } from "../../../../lib/internal/paths.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
 	HEADLESS,
@@ -126,6 +126,7 @@ function mergingProvider(
 		}),
 		capabilities: { authoring: CAN_MERGE },
 		facets: {
+			conversation: signedInAs("Jitsusama"),
 			changes: {
 				fetch: async () => {
 					const change = read();
