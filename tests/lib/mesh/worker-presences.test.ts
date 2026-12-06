@@ -17,8 +17,10 @@ import {
 } from "../../../lib/mesh/presence.ts";
 import {
 	heldBefore,
+	keptWaits,
 	PRESENCE_KEPT,
 	presenceKeptIn,
+	presenceToKeep,
 	presentedPresences,
 } from "../../../lib/mesh/worker-presences.ts";
 import { presence } from "../../support/worker-node.ts";
@@ -283,45 +285,134 @@ describe("a worker's presences in a folder the node keeps", () => {
 });
 
 describe("the presence a session's log keeps", () => {
+	const NOW = Date.parse("2026-12-06T02:00:00.000Z");
+	const HOUR = 60 * 60 * 1000;
 	const kept = (data: unknown) => ({
 		type: "custom",
 		customType: PRESENCE_KEPT,
 		data,
 	});
+	const keptAt = (said: unknown, ago = 0, machine = "room-1") =>
+		kept({
+			presence: said,
+			at: new Date(NOW - ago).toISOString(),
+			machine,
+		});
+	const read = (entries: readonly unknown[]) =>
+		presenceKeptIn(entries, "sess-1", "room-1", NOW);
 
 	it("is the newest one kept, read as a presence", () => {
 		const entries = [
-			kept({ presence: saying({ groups: ["#old"] }) }),
+			keptAt(saying({ groups: ["#old"] })),
 			{ type: "message" },
-			kept({ presence: saying({ groups: ["#harness"] }) }),
+			keptAt(saying({ groups: ["#harness"] })),
 			{ type: "custom", customType: "mesh-leases-kept", data: {} },
 		];
 
-		expect(presenceKeptIn(entries, "sess-1")?.groups).toEqual(["#harness"]);
+		expect(read(entries)?.groups).toEqual(["#harness"]);
 	});
 
 	it("is none where the log keeps none", () => {
-		expect(presenceKeptIn([{ type: "message" }], "sess-1")).toBeUndefined();
+		expect(read([{ type: "message" }])).toBeUndefined();
+		expect(keptWaits([{ type: "message" }]), "none waits").toBe(false);
 	});
 
 	it("is none where the newest names another session, an older one of its own or not", () => {
-		const entries = [
-			kept({ presence: presence() }),
-			kept({ presence: saying({ session: "sess-2" }) }),
-		];
+		const entries = [keptAt(presence()), keptAt(saying({ session: "sess-2" }))];
 
-		expect(presenceKeptIn(entries, "sess-1")).toBeUndefined();
+		expect(read(entries)).toBeUndefined();
 	});
 
 	it.each([
 		["no data", undefined],
 		["words", "nonsense"],
-		["no presence", {}],
-		["a presence with no session", { presence: { groups: [] } }],
+		["no presence", { at: new Date(NOW).toISOString(), machine: "room-1" }],
+		[
+			"a presence with no session",
+			{
+				presence: { groups: [] },
+				at: new Date(NOW).toISOString(),
+				machine: "room-1",
+			},
+		],
+		["no time it was kept", { presence: presence(), machine: "room-1" }],
+		[
+			"words for when it was kept",
+			{ presence: presence(), at: "lately", machine: "room-1" },
+		],
+		["no machine", { presence: presence(), at: new Date(NOW).toISOString() }],
 	])("is none where the newest holds %s", (_what, data) => {
-		const entries = [kept({ presence: presence() }), kept(data)];
+		const entries = [keptAt(presence()), kept(data)];
 
-		expect(presenceKeptIn(entries, "sess-1")).toBeUndefined();
+		expect(read(entries)).toBeUndefined();
+	});
+
+	// The round on #2886: a log carried to another room names the same
+	// session, and a presence file never left its machine.
+	it("is none where another machine kept it", () => {
+		expect(read([keptAt(presence(), 0, "room-2")])).toBeUndefined();
+	});
+
+	it("counts for a day, as its file stood", () => {
+		expect(read([keptAt(presence(), 24 * HOUR)])).toBeDefined();
+		expect(read([keptAt(presence(), 24 * HOUR + 1)])).toBeUndefined();
+	});
+
+	it("counts for a week where it holds stops, as its file stood", () => {
+		const stopped = saying({
+			stops: [{ address: "AAAAAA", at: "2026-12-01T00:00:00.000Z" }],
+		});
+
+		expect(read([keptAt(stopped, 7 * 24 * HOUR)])).toBeDefined();
+		expect(read([keptAt(stopped, 7 * 24 * HOUR + 1)])).toBeUndefined();
+	});
+
+	// The round on #2886: a runtime that died keeping nothing came back
+	// in the groups a shutdown before it had kept.
+	it("is none once a start marked it taken, and waits for none", () => {
+		const entries = [keptAt(presence())];
+		const taken = [...entries, kept({ taken: new Date(NOW).toISOString() })];
+
+		expect(keptWaits(entries), "one no start has taken").toBe(true);
+		expect(read(taken)).toBeUndefined();
+		expect(keptWaits(taken), "taken already").toBe(false);
+	});
+});
+
+describe("what a session keeps of its presence as its runtime ends", () => {
+	const NOW = Date.parse("2026-12-06T02:00:00.000Z");
+	const at = new Date(NOW).toISOString();
+	const said = saying({ groups: ["#harness"] });
+	const plain = { reload: false, hosted: false, parked: false };
+	const keep = (end: Partial<typeof plain>, of: Presence = said) =>
+		presenceToKeep(of, { ...plain, ...end }, "room-1", NOW);
+
+	it("keeps it as said through a reload, hosted or not", () => {
+		const whole = { presence: said, at, machine: "room-1" };
+
+		expect(keep({ reload: true })).toEqual(whole);
+		expect(keep({ reload: true, hosted: true })).toEqual(whole);
+	});
+
+	it("keeps it as said where the session parked, still there to wake", () => {
+		const whole = { presence: said, at, machine: "room-1" };
+
+		expect(keep({ parked: true })).toEqual(whole);
+		expect(keep({ parked: true, hosted: true })).toEqual(whole);
+	});
+
+	// The round on #2886: one kept with no end read as never having
+	// stopped, and held its quest's address from before it left.
+	it("says it ended where a plain pi ended, as its file would", () => {
+		expect(keep({})?.presence.ended).toBe(at);
+		expect(
+			keep({}, saying({ ended: "2026-12-06T01:00:00.000Z" }))?.presence.ended,
+			"an end it said already stands",
+		).toBe("2026-12-06T01:00:00.000Z");
+	});
+
+	it("keeps nothing where a hosted conversation closed, whose presence goes with it", () => {
+		expect(keep({ hosted: true })).toBeUndefined();
 	});
 });
 

@@ -59,6 +59,20 @@ async function startedOnARoom(branch: unknown[] = []) {
 	return { folder, held, ...started };
 }
 
+/** Join `#skynet`, once the node has been said so. */
+async function joined(
+	held: Node,
+	tools: Awaited<ReturnType<typeof startSession>>["tools"],
+) {
+	await tools.get("mesh_join")?.execute("call-1", { group: "#skynet" });
+	await vi.waitFor(() =>
+		expect(
+			presences(held).at(-1)?.groups,
+			"the node is said the group",
+		).toContain("#skynet"),
+	);
+}
+
 /** What the session left in its log of its presence, as pi keeps it. */
 const keptOf = (entries: readonly { type: string; data: unknown }[]) =>
 	entries
@@ -97,13 +111,19 @@ describe("a session on a room, saying its presence to the node", () => {
 		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
 		const branch: unknown[] = [];
 		const { held, fire, tools, entries } = await startedOnARoom(branch);
-		await tools.get("mesh_join")?.execute("call-1", { group: "#skynet" });
+		await joined(held, tools);
 		await fire("session_shutdown", { reason: "reload" });
 		branch.push(...keptOf(entries));
+		expect(
+			keptOf(entries).map(
+				(one) => (one.data as { presence?: object }).presence,
+			),
+			"kept as said, with no end",
+		).toEqual([expect.not.objectContaining({ ended: expect.anything() })]);
 		const before = presences(held).length;
 
 		// The runtime a reload loads, the folder holding no file of it.
-		await startSession(room(), {}, branch);
+		const again = await startSession(room(), {}, branch);
 
 		await vi.waitFor(() =>
 			expect(
@@ -111,6 +131,81 @@ describe("a session on a room, saying its presence to the node", () => {
 				"said again with the group",
 			).toContain("#skynet"),
 		);
+		expect(
+			keptOf(again.entries).map((one) => Object.keys(one.data as object)),
+			"what it took is marked taken",
+		).toEqual([["taken"]]);
+	});
+
+	// The round on #2886: a runtime that died keeping nothing came back
+	// in the groups the shutdown before it had kept.
+	it("comes back in no group from a runtime that died, whatever a shutdown before it kept", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		const branch: unknown[] = [];
+		const { held, fire, tools, entries } = await startedOnARoom(branch);
+		await joined(held, tools);
+		await fire("session_shutdown", { reason: "reload" });
+		branch.push(...keptOf(entries));
+		const again = await startSession(room(), {}, branch);
+		await vi.waitFor(() =>
+			expect(presences(held).at(-1)?.groups).toContain("#skynet"),
+		);
+		await again.tools
+			.get("mesh_leave")
+			?.execute("call-2", { group: "#skynet" });
+		await vi.waitFor(() =>
+			expect(presences(held).at(-1)?.groups).not.toContain("#skynet"),
+		);
+		// It dies here: no shutdown runs, and its log holds what it marked.
+		branch.push(...keptOf(again.entries));
+		const before = presences(held).length;
+
+		await startSession(room(), {}, branch);
+
+		await vi.waitFor(() =>
+			expect(presences(held).length, "said to the node again").toBeGreaterThan(
+				before,
+			),
+		);
+		expect(presences(held).at(-1)?.groups).not.toContain("#skynet");
+	});
+
+	// The round on #2886: one kept with no end read as never having stopped.
+	it("keeps a presence that says it ended where the session ended", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		const { fire, entries } = await startedOnARoom();
+
+		await fire("session_shutdown");
+
+		const kept = keptOf(entries).map(
+			(one) => (one.data as { presence?: { ended?: string } }).presence?.ended,
+		);
+		expect(kept).toEqual([expect.any(String)]);
+	});
+
+	// The round on #2886, F9: a log that left its room must seed no start
+	// where the folder is the session's own.
+	it("takes nothing from its log where the folder is its own account's", async () => {
+		const mocked = vi
+			.spyOn(process, "getuid")
+			.mockReturnValue((process.getuid?.() ?? 0) + 1);
+		const branch: unknown[] = [];
+		const { held, fire, tools, entries } = await startedOnARoom(branch);
+		await joined(held, tools);
+		await fire("session_shutdown", { reason: "reload" });
+		branch.push(...keptOf(entries));
+		mocked.mockRestore();
+		const before = presences(held).length;
+
+		const again = await startSession(room(), {}, branch);
+
+		await vi.waitFor(() =>
+			expect(presences(held).length, "said to the node again").toBeGreaterThan(
+				before,
+			),
+		);
+		expect(presences(held).at(-1)?.groups).not.toContain("#skynet");
+		expect(keptOf(again.entries), "and marks nothing").toEqual([]);
 	});
 
 	it("writes its presence file where the folder is its own account's, and keeps none in its log", async () => {

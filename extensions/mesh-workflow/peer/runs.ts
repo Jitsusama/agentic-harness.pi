@@ -5,6 +5,7 @@
 
 import { hosted } from "../../../lib/core/session/index.ts";
 import { closeLanded } from "../../../lib/internal/carry/under-way.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { contextUsageOf } from "../../../lib/internal/session/context-usage.ts";
 import { isPersonText } from "../../../lib/internal/session/driven.ts";
 import { runStarted } from "../../../lib/internal/session/first-prompt.ts";
@@ -16,7 +17,10 @@ import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
 import { localDay, noUsage, withCall } from "../../../lib/mesh/usage.ts";
 import { LEASES_KEPT } from "../../../lib/mesh/worker-leases.ts";
-import { PRESENCE_KEPT } from "../../../lib/mesh/worker-presences.ts";
+import {
+	PRESENCE_KEPT,
+	presenceToKeep,
+} from "../../../lib/mesh/worker-presences.ts";
 import { NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
 import {
@@ -265,14 +269,26 @@ export function onRuns(
 			}
 		}
 		// The node removes its presence file then too, and nothing else on
-		// a room says the groups it had joined (lib/mesh/worker-presences.ts).
+		// a room says the groups it had joined: its log keeps what its file
+		// would have said of this end (lib/mesh/worker-presences.ts).
 		const said =
 			m.peer && m.nodeKeepsPresence()
 				? m.presences.of(m.peer.session)
 				: undefined;
-		if (said) {
+		const keep =
+			said &&
+			presenceToKeep(
+				said,
+				{
+					reload: reloading(event),
+					hosted: hosted() !== undefined,
+					parked: isParked(said.session),
+				},
+				thisMachine(m.env),
+			);
+		if (keep) {
 			try {
-				m.pi.appendEntry(PRESENCE_KEPT, { presence: said });
+				m.pi.appendEntry(PRESENCE_KEPT, keep);
 			} catch {
 				// A runtime with no log to write to starts again in no group.
 			}
