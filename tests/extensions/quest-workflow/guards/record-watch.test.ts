@@ -221,7 +221,9 @@ describe("noteToolWrites", () => {
 	/** The quest folders the journal names, in the order they were noted. */
 	function journaled(): string[] {
 		return existsSync(journal)
-			? readFileSync(journal, "utf8").split("\n").filter(Boolean)
+			? readFileSync(journal, "utf8")
+					.split("\n")
+					.filter((line) => line !== "" && !line.startsWith("#"))
 			: [];
 	}
 

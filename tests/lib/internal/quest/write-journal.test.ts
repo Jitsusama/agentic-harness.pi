@@ -48,6 +48,11 @@ function dirsSince(mark: JournalMark | undefined): readonly string[] | string {
 	return read === "started afresh" ? read : read.dirs;
 }
 
+/** What the journal holds past the line it was born with. */
+function noted(): string {
+	return readFileSync(file, "utf8").replace(/^#[0-9a-f]{24}\n/, "");
+}
+
 /** Where the journal stands now, which a plain journal always gives. */
 function markNow(): JournalMark {
 	const mark = journalNow(file);
@@ -62,6 +67,69 @@ describe("the journal of quest writes", () => {
 		noteQuestWrite(file, "/q/QEST-B");
 		noteQuestWrite(file, "/q/QEST-C");
 		expect(dirsSince(mark)).toEqual(["/q/QEST-B", "/q/QEST-C"]);
+	});
+
+	it("opens each fresh journal with a line of its own, which is no folder noted", () => {
+		noteQuestWrite(file, "/q/QEST-A");
+		const [first] = readFileSync(file, "utf8").split("\n");
+		unlinkSync(file);
+		noteQuestWrite(file, "/q/QEST-A");
+		const [second] = readFileSync(file, "utf8").split("\n");
+
+		expect(first).toMatch(/^#[0-9a-f]{24}$/);
+		expect(second).toMatch(/^#[0-9a-f]{24}$/);
+		expect(second).not.toBe(first);
+		expect(dirsSince({ ino: 0, at: 0, aside: 0 })).toEqual(["/q/QEST-A"]);
+	});
+
+	// Written over in place it keeps its inode, as a journal removed and
+	// made again does on a file system that hands a removed file's
+	// inode to the next: only the line it was born with tells them apart.
+	it("says it started afresh when another journal stands under the mark's inode, longer than the mark", () => {
+		noteQuestWrite(file, "/q/QEST-A");
+		const mark = markNow();
+		writeFileSync(file, `#${"0".repeat(24)}\n/q/QEST-B\n/q/QEST-C\n`);
+
+		expect(markNow().ino, "the same inode").toBe(mark.ino);
+		expect(dirsSince(mark)).toBe("started afresh");
+	});
+
+	it("says it started afresh when one written by code from before the line stands under the mark's inode", () => {
+		noteQuestWrite(file, "/q/QEST-A");
+		const mark = markNow();
+		writeFileSync(file, `${"/q/QEST-B\n".repeat(8)}`);
+
+		expect(dirsSince(mark)).toBe("started afresh");
+	});
+
+	it("reads on in a journal written by code from before the line, which has none", () => {
+		writeFileSync(file, "/q/QEST-A\n");
+		const mark = markNow();
+		noteQuestWrite(file, "/q/QEST-B");
+
+		expect(mark.born, "no line to keep").toBeUndefined();
+		expect(dirsSince(mark)).toEqual(["/q/QEST-B"]);
+	});
+
+	it("reads a journal from its start that was empty at the mark", () => {
+		writeFileSync(file, "");
+		const mark = markNow();
+		noteQuestWrite(file, "/q/QEST-A");
+
+		expect(dirsSince(mark)).toEqual(["/q/QEST-A"]);
+	});
+
+	it("reads past the second line of two writers that both found it empty", () => {
+		writeFileSync(
+			file,
+			`#${"a".repeat(24)}\n/q/QEST-A\n#${"b".repeat(24)}\n/q/QEST-B\n`,
+		);
+
+		expect(markNow().born).toBe(`#${"a".repeat(24)}`);
+		expect(dirsSince({ ino: 0, at: 0, aside: 0 })).toEqual([
+			"/q/QEST-A",
+			"/q/QEST-B",
+		]);
 	});
 
 	it("reads on from the mark a read gives back", () => {
@@ -172,7 +240,7 @@ describe("the journal of quest writes", () => {
 		appendFileSync(file, "/q/QEST-B\n");
 		noteQuestWrite(file, "/q/QEST-C");
 		expect(existsSync(`${file}.old`), "the full one moved aside").toBe(true);
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-C\n");
+		expect(noted()).toBe("/q/QEST-C\n");
 		expect(dirsSince(mark)).toEqual(["/q/QEST-B", "/q/QEST-C"]);
 	});
 
@@ -204,7 +272,7 @@ describe("the journal of quest writes", () => {
 		symlinkSync(elsewhere, file);
 		noteQuestWrite(file, "/q/QEST-A");
 		expect(readFileSync(elsewhere, "utf8"), "the link's target").toBe("");
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n");
+		expect(noted()).toBe("/q/QEST-A\n");
 	});
 
 	it("reads a link planted at the journal's name as a fresh start", () => {
@@ -226,7 +294,7 @@ describe("the journal of quest writes", () => {
 		noteQuestWrite(file, "/q/QEST-A");
 		expect(readFileSync(elsewhere, "utf8"), "the link's target").toBe("");
 		expect(statSync(elsewhere).mode & 0o777, "its mode").toBe(0o644);
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n");
+		expect(noted()).toBe("/q/QEST-A\n");
 	});
 
 	it("never waits on a pipe planted at the journal's name", () => {
@@ -234,7 +302,7 @@ describe("the journal of quest writes", () => {
 		expect(journalNow(file), "a pipe is no journal").toBeUndefined();
 		noteQuestWrite(file, "/q/QEST-A");
 		expect(statSync(file).isFile(), "the pipe moved aside").toBe(true);
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n");
+		expect(noted()).toBe("/q/QEST-A\n");
 	});
 
 	it("moves aside a folder planted at the journal's name", () => {
@@ -242,7 +310,7 @@ describe("the journal of quest writes", () => {
 		expect(journalNow(file), "a folder is no journal").toBeUndefined();
 		noteQuestWrite(file, "/q/QEST-A");
 		noteQuestWrite(file, "/q/QEST-B");
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n/q/QEST-B\n");
+		expect(noted()).toBe("/q/QEST-A\n/q/QEST-B\n");
 	});
 
 	it("clears a folder at the moved name that blocks moving a folder aside", () => {
@@ -250,7 +318,7 @@ describe("the journal of quest writes", () => {
 		mkdirSync(`${file}.old`);
 		writeFileSync(join(`${file}.old`, "inside"), "x");
 		noteQuestWrite(file, "/q/QEST-A");
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n");
+		expect(noted()).toBe("/q/QEST-A\n");
 		const mark = markNow();
 		noteQuestWrite(file, "/q/QEST-B");
 		expect(dirsSince(mark)).toEqual(["/q/QEST-B"]);
@@ -261,7 +329,7 @@ describe("the journal of quest writes", () => {
 		writeFileSync(join(file, "inside"), "x");
 		mkdirSync(`${file}.old`);
 		noteQuestWrite(file, "/q/QEST-A");
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n");
+		expect(noted()).toBe("/q/QEST-A\n");
 		expect(
 			existsSync(join(`${file}.old`, "inside")),
 			"the full folder moved aside whole",
@@ -283,7 +351,7 @@ describe("the journal of quest writes", () => {
 		writeFileSync(`${file}.old`, "/q/QEST-OLD\n");
 		mkdirSync(file);
 		noteQuestWrite(file, "/q/QEST-A");
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n");
+		expect(noted()).toBe("/q/QEST-A\n");
 	});
 
 	// Root reads a file whatever its mode.
@@ -301,7 +369,7 @@ describe("the journal of quest writes", () => {
 		chmodSync(file, 0o200);
 		noteQuestWrite(file, "/q/QEST-B");
 		expect(statSync(file).mode & 0o777).toBe(0o600);
-		expect(readFileSync(file, "utf8")).toBe("/q/QEST-A\n/q/QEST-B\n");
+		expect(noted()).toBe("/q/QEST-A\n/q/QEST-B\n");
 	});
 
 	it("never throws when it can't write, so the quest write stands", () => {

@@ -18,6 +18,15 @@
  * and discovery walks as before. A write is noted only after its file
  * is whole, so a reader that reads the line reads the write.
  *
+ * A reader knows the journal it read from by its inode and by the
+ * line that opens it, which each fresh journal is given at random.
+ * The inode alone doesn't say: tmpfs, where the runtime folder lies,
+ * hands each new file a number never used before, but ext4 hands a
+ * removed file's number to the next one made, so a journal removed
+ * and made again read as the one before it, from where that one was
+ * left. That was found on a cloud room, whose tests keep the lock
+ * folder on ext4.
+ *
  * Fenced commands can write that folder, so the journal is never taken
  * on trust: it is opened without following a link and without waiting
  * on a pipe, and anything there but a plain file is moved aside, which
@@ -28,6 +37,7 @@
  * minutes on (discovery's SIGN_AGAIN_JOURNALED_AFTER_MS).
  */
 
+import { randomBytes } from "node:crypto";
 import {
 	closeSync,
 	constants,
@@ -75,10 +85,29 @@ const UNTRUSTED = constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /** A newline, as the journal's bytes hold it. */
 const NEWLINE = 0x0a;
 
+/**
+ * What opens the line a fresh journal is born with. No quest folder's
+ * path begins so, and a reader on code from before the line takes it
+ * for a folder outside the quests, which it passes over.
+ */
+const BORN = "#";
+
+/** The most bytes of a journal read for the line it was born with. */
+const BORN_MOST_BYTES = 64;
+
 /** Where a journal read stood: the file, and how far into it. */
 export interface JournalMark {
-	/** The file's inode, which a fresh start changes. */
+	/**
+	 * The file's inode, which a fresh start changes on tmpfs, and may
+	 * not on a file system that hands a removed file's to the next.
+	 */
 	readonly ino: number;
+	/**
+	 * The line the file was born with, which a fresh start changes
+	 * wherever it lies; none for one written by code from before it,
+	 * or still empty.
+	 */
+	readonly born?: string;
 	/**
 	 * The bytes read so far. A writer's one short append lands whole, so
 	 * this ends a line, and a read always stops at one.
@@ -123,8 +152,13 @@ function appended(file: string, line: Buffer): "appended" | "moved aside" {
 	try {
 		const fd = openToAppend(file);
 		try {
-			// One write of one short line, which O_APPEND keeps whole.
-			if (writeSync(fd, line) === line.length) return "appended";
+			// A fresh journal is born with a line of its own, in the same
+			// write. Two writers that both find it empty each write one,
+			// and the first to land is the one every reader reads.
+			const whole =
+				fstatSync(fd).size === 0 ? Buffer.concat([bornLine(), line]) : line;
+			// One write of a line or two, which O_APPEND keeps whole.
+			if (writeSync(fd, whole) === whole.length) return "appended";
 		} finally {
 			closeSync(fd);
 		}
@@ -135,6 +169,23 @@ function appended(file: string, line: Buffer): "appended" | "moved aside" {
 	// The journal stopped hearing writes, so its readers must know.
 	moveAside(file);
 	return "moved aside";
+}
+
+/** The line a fresh journal is born with: one no other journal has. */
+function bornLine(): Buffer {
+	return Buffer.from(`${BORN}${randomBytes(12).toString("hex")}\n`, "utf8");
+}
+
+/**
+ * The line the journal open at `fd` was born with, or nothing for one
+ * with none: empty yet, or written by code from before the line.
+ */
+function bornOf(fd: number): string | undefined {
+	const bytes = Buffer.alloc(BORN_MOST_BYTES);
+	const got = readSync(fd, bytes, 0, bytes.length, 0);
+	const end = bytes.subarray(0, got).indexOf(NEWLINE);
+	const first = end < 0 ? "" : bytes.subarray(0, end).toString("utf8");
+	return first.startsWith(BORN) ? first : undefined;
 }
 
 /**
@@ -264,7 +315,7 @@ export function journalNow(file: string): JournalMark | undefined {
 	}
 	try {
 		const { ino, size } = fstatSync(fd);
-		return { ino, at: size };
+		return marked(ino, size, bornOf(fd));
 	} finally {
 		closeSync(fd);
 	}
@@ -275,9 +326,10 @@ export function journalNow(file: string): JournalMark | undefined {
  * the mark to read on from. A journal moved aside since the mark is
  * read on through, then the fresh one from its start. "started afresh"
  * when what came between can't be known: the file is another than the
- * mark's and not the one moved aside, it shrank, it isn't a plain file,
- * or it holds more than any writer would. A line still being written
- * is left for the next read.
+ * mark's and not the one moved aside, whether by its inode or by the
+ * line it was born with, it shrank, it isn't a plain file, or it holds
+ * more than any writer would. A line still being written is left for
+ * the next read.
  */
 export function journalSince(file: string, mark: JournalMark): JournalRead {
 	// A file other than the mark's is read from its start.
@@ -303,6 +355,15 @@ export function journalSince(file: string, mark: JournalMark): JournalRead {
 		};
 	}
 	return { dirs: [...moved.dirs, ...now.dirs], mark: now.mark };
+}
+
+/** The mark of the file of inode `ino` read as far as `at`, born with `born`. */
+function marked(
+	ino: number,
+	at: number,
+	born: string | undefined,
+): JournalMark {
+	return born === undefined ? { ino, at } : { ino, at, born };
 }
 
 /** The inode of the journal moved aside beside `file`, or 0 for none. */
@@ -333,7 +394,12 @@ function linesIn(
 	}
 	try {
 		const { ino, size } = fstatSync(fd);
+		const born = bornOf(fd);
 		const ours = mark.ino !== 0 && ino === mark.ino;
+		// The mark's inode under another's first line: made since, where a
+		// removed file's inode is handed on. A mark at the start of one
+		// still empty had no line to keep, and reads from there either way.
+		if (ours && mark.at > 0 && born !== mark.born) return "started afresh";
 		const from = ours ? mark.at : start;
 		if (from === undefined || size < from) return "started afresh";
 		if (size - from > READ_MOST_BYTES) return "started afresh";
@@ -341,9 +407,11 @@ function linesIn(
 		const got = readSync(fd, bytes, 0, bytes.length, from);
 		const end = bytes.subarray(0, got).lastIndexOf(NEWLINE);
 		const whole = end < 0 ? "" : bytes.subarray(0, end).toString("utf8");
-		const dirs = whole.split("\n").filter((line) => line.length > 0);
+		const dirs = whole
+			.split("\n")
+			.filter((line) => line.length > 0 && !line.startsWith(BORN));
 		const at = end < 0 ? from : from + end + 1;
-		return { dirs, mark: { ino, at } };
+		return { dirs, mark: marked(ino, at, born) };
 	} catch {
 		// Unreadable now: read as a fresh start, which a whole signing settles.
 		return "started afresh";
