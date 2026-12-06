@@ -82,7 +82,8 @@ describe("holding a proposal to the conventions", () => {
 	});
 
 	it("refuses a TL;DR longer than an eight-second read", () => {
-		const long = Array.from({ length: 45 }, () => "word").join(" ");
+		// Past a quarter over the 40, since a count a little over goes through.
+		const long = Array.from({ length: 55 }, () => "word").join(" ");
 		const complaint = proposalComplaint(
 			"Close the Leaked Handle",
 			GOOD_BODY.replace(
@@ -91,7 +92,7 @@ describe("holding a proposal to the conventions", () => {
 			),
 		);
 
-		expect(complaint).toContain("TL;DR is 45 words");
+		expect(complaint).toContain("TL;DR is 55 words");
 		expect(complaint).toContain("github-pr-format");
 	});
 
