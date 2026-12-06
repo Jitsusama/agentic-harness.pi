@@ -24,20 +24,25 @@
  * and when ready: a check to run, a signal such as a boot or a switch,
  * or the person saying so where nothing else can tell. A daemon of the
  * desktop's runs the checks and hears the signals, and writes its
- * verdicts to `verdicts.json` beside the folder, which it alone writes;
- * the session's side settles an item done there and marks one ready.
+ * verdicts to `verdicts.json` in a folder of its own beside this one,
+ * `verdicts`, which the fence keeps read-only. The `verdicts.json` it
+ * also writes beside that folder is never read, since anything running
+ * as the account may write it. From its own folder's file
+ * the session's side settles an item done and marks one ready.
  * An item written before this says nothing of how, and is read as the
  * person's to say.
  */
 
 import {
+	lstatSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
+	type Stats,
 	writeFileSync,
 } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isRecord } from "../internal/record.ts";
@@ -164,14 +169,31 @@ export function waitingFolder(
 	);
 }
 
-/** Where the daemon keeps its verdicts: beside the folder of files. */
+/**
+ * Where the daemon's verdicts are read: `verdicts.json` in its own
+ * folder beside the folder of files, which a fence binds read-only.
+ * Never the `verdicts.json` beside that folder, which the daemon also
+ * writes for the machine's node: a fenced command can write that one,
+ * and reading it settled an item on that command's word. Under a
+ * daemon that keeps no folder of its own there are no verdicts.
+ */
 export function verdictsFile(folder: string): string {
-	return join(dirname(folder), "verdicts.json");
+	return join(dirname(folder), "verdicts", "verdicts.json");
+}
+
+/**
+ * Whether a folder and the file in it are the daemon's own: neither a
+ * link, which something else put there and which leads where that may
+ * write.
+ */
+function isOwn(folder: Stats, file: Stats): boolean {
+	return folder.isDirectory() && file.isFile();
 }
 
 /** The daemon's verdicts, by `<quest>:<id>`, or none while it has none. */
 export function verdictsIn(path: string): Map<string, Verdict> {
 	try {
+		if (!isOwn(lstatSync(dirname(path)), lstatSync(path))) return new Map();
 		return verdictsOf(readFileSync(path, "utf8"));
 	} catch {
 		// No daemon, or a file being replaced: no verdicts yet.
@@ -182,6 +204,11 @@ export function verdictsIn(path: string): Map<string, Verdict> {
 /** The daemon's verdicts, as {@link verdictsIn}, read off the thread. */
 export async function verdictsOff(path: string): Promise<Map<string, Verdict>> {
 	try {
+		const [folder, file] = await Promise.all([
+			lstat(dirname(path)),
+			lstat(path),
+		]);
+		if (!isOwn(folder, file)) return new Map();
 		return verdictsOf(await readFile(path, "utf8"));
 	} catch {
 		// No daemon, or a file being replaced: no verdicts yet.

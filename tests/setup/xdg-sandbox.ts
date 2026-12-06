@@ -59,6 +59,9 @@ delete process.env.PI_QUEUE_RECORD_COPY;
 // A run of these tests that waited its turn in the queue was told its
 // job's file, which a shell a test starts would say a machine in.
 delete process.env.PI_QUEUE_SENT;
+// A room's start names the person's zone for the strip, and a test
+// that reads a time by the machine's clock would read it by that one.
+delete process.env.PI_PERSON_ZONE;
 
 // The desktop is the developer's too: a test that reaches someone
 // through a notification must not put one on their screen.

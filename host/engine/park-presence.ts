@@ -22,8 +22,13 @@ import { join } from "node:path";
 import { currentBootToken } from "../../lib/internal/boot-token.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
 import type { TickedOwner } from "../../lib/internal/process-ticks.ts";
-import { parkedPresence, wokenPresence } from "../../lib/mesh/parked.ts";
-import { rewritePresence } from "../../lib/mesh/presence.ts";
+import {
+	heldAsParked,
+	parkedPresence,
+	wokenPresence,
+} from "../../lib/mesh/parked.ts";
+import { presenceOf, rewritePresence } from "../../lib/mesh/presence.ts";
+import type { HeldBy } from "../../lib/mesh/steer-held.ts";
 
 /** What the host says of a conversation in its presence. */
 export interface ParkPresence {
@@ -31,6 +36,24 @@ export interface ParkPresence {
 	parked(sessionId: string, wake: string): void;
 	/** A wake starts it: said as running until its own pi says more. */
 	woken(sessionId: string): void;
+}
+
+/** Where the mesh keeps each session's presence on this machine. */
+const presenceDir = () => join(stateDir("mesh-workflow"), "presence");
+
+/**
+ * Who held a conversation as it parked, as its presence under `dir`,
+ * the mesh's by default, says now: asked as another's steer lands for
+ * it parked, since while its person holds it their words wake nothing
+ * (parked.ts). Nobody where it has no presence there, or its presence
+ * doesn't say parked, as while a wake of it is under way.
+ */
+export async function pausedAsParked(
+	sessionId: string,
+	dir: string = presenceDir(),
+): Promise<HeldBy> {
+	const presence = await presenceOf(dir, sessionId);
+	return presence === undefined ? undefined : heldAsParked(presence);
 }
 
 /**
@@ -45,7 +68,7 @@ export function parkPresence(options: {
 	/** The boot this host runs in, which a wake names; the machine's own. */
 	readonly boot?: () => string | undefined;
 }): ParkPresence {
-	const dir = options.dir ?? join(stateDir("mesh-workflow"), "presence");
+	const dir = options.dir ?? presenceDir();
 	const now = options.now ?? (() => new Date());
 	const boot = options.boot ?? currentBootToken;
 	const rewrite = (

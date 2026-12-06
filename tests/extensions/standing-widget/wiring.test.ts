@@ -30,8 +30,15 @@ function asBranch(entries: readonly object[]): unknown[] {
 	return entries.map((entry) => ({ type: "custom", ...entry }));
 }
 
-/** A session with the extension loaded, on `branch`'s entries, in `mode`. */
-function loaded(start: unknown[] = [], mode = "tui") {
+/**
+ * A session with the extension loaded, on `branch`'s entries, in `mode`,
+ * started with `env`.
+ */
+function loaded(
+	start: unknown[] = [],
+	mode = "tui",
+	env: NodeJS.ProcessEnv = {},
+) {
 	let branch = start;
 	const handlers = new Map<string, Handler>();
 	const entries: { customType: string; data: unknown }[] = [];
@@ -60,7 +67,7 @@ function loaded(start: unknown[] = [], mode = "tui") {
 		appendEntry: (customType: string, data: unknown) =>
 			entries.push({ customType, data }),
 	};
-	standingWidget(pi as unknown as ExtensionAPI, {});
+	standingWidget(pi as unknown as ExtensionAPI, env);
 	const ctx = {
 		hasUI: true,
 		mode,
@@ -181,6 +188,19 @@ describe("the standing strip", () => {
 		expect(rows[0], "the left-out line, time and all").toBe(before);
 		expect(rows[0]).toContain("01:00");
 		expect(rows[1]).toMatch(/01:07 {2}the strip$/);
+	});
+
+	// 6 December: a room's strip read five hours out to him, its clock
+	// being UTC. The zone is one no machine of ours keeps.
+	it("shows its times as the person's clock reads them where the start names their zone", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-06T13:16:00Z"));
+		const session = loaded([], "tui", { PI_PERSON_ZONE: "Asia/Tokyo" });
+		await session.start();
+
+		await session.call({ landed: "the fence fix" });
+
+		expect(session.strip()?.[0]).toMatch(/22:16 {2}the fence fix$/);
 	});
 
 	// Council 000059, A: the call's own row is drawn to the same terminal.

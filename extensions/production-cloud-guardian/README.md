@@ -152,7 +152,8 @@ program is about to get, whatever started it:
 
 ```sh
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/pi-cloud-judge.ts \
-  --list FILE --record FILE --caller NAME -- gcloud compute instances delete x
+  --list FILE --record FILE --granted FILE --caller NAME \
+  -- gcloud compute instances delete x
 ```
 
 It exits 0 when the program may run, 1 when it mustn't and 2 when
@@ -181,7 +182,71 @@ set on getting round it does (see what it doesn't do):
   wants it: the record says who asked.
 - **Refuses (1):** a delete or a change to access or keys in
   production, by the guard's own lists of such words. Nobody can
-  approve one here: the person runs such a call themselves.
+  approve one here: the person runs such a call themselves, or
+  says yes to it ahead.
+- **Runs a grave call the person said yes to ahead,** where
+  `--granted FILE` names a list of them:
+
+  ```json
+  {"granted": [{"program": "gcloud",
+    "words": ["compute", "instances", "delete", "x",
+              "--zone=us-east1-b", "--project=ID"],
+    "project": "ID", "said": "2026-01-30T17:00:00Z",
+    "until": "2026-01-31T17:00:00Z",
+    "why": "retiring x, said on 30 January"}]}
+  ```
+
+  A call whose program and words are a grant's, word for word and
+  in order, runs from when its yes was `said` `until` it ends,
+  seven days on at most, and is recorded with its `why`; of the
+  grants laid for those words, the one whose yes was said last
+  by then answers, wherever it stands in the file, so one laid
+  ahead to follow another waits its turn; of two said at one
+  moment the one that ends first answers, so a yes is shortened
+  by saying it again with a sooner end. A yes is taken back by
+  taking every grant for its words out of the list: with only
+  the last one gone, the one said before it answers again, and
+  that holds for a grant that has ended too, which is what
+  keeps an earlier one for its words set aside. A grant is
+  taken only where its words read one way, say
+  `project` once in the program's own flag, hold no other call
+  that is a change (one a `--command` or the words past a `--`
+  would run), and reach that project and no other production
+  project. A bare word that is a cloud program's name reads as a
+  call of that program, so a thing so named is written with its
+  kind before it, as `deployment/terraform` or
+  `projects/ID/secrets/helm`; a plain path ending in
+  `/bin/NAME` reads as a call of NAME whatever comes before it,
+  and takes no grant where that call is a change. The flag is
+  gcloud's `--project=ID`, bq's `--project_id=ID` and kubectl's
+  `--context=gke_ID_PLACE_CLUSTER`, the name gcloud gives a
+  cluster's context; gsutil has none, so no call of its is
+  granted, and `gcloud storage` does the same, where the
+  bucket's name in the words, not the flag, says whose data it
+  is. A project named
+  only in a label, a path or the name of what is deleted leaves
+  the run to where the tools point, and isn't taken. A grant lets
+  by nothing else stopped here: a call that touches the sign-in or
+  prints its token, has a flag that makes it act on more than its
+  words (those listed under **Can't judge**) or says its flag twice
+  stays stopped, a grave one as grave, and no yes is taken for it.
+  One that says `--flags-file`, `--kuberc`, or bq's `--flagfile`
+  or `--bigqueryrc` as a flag of its own before any `--` is
+  stopped as words, with a yes or none: what it does was never
+  read. A
+  granted list that is missing, isn't JSON,
+  holds more than its `granted` list, holds one yes twice (the
+  same words, said and ending at the same moments), or holds one
+  grant short of a field, with a field more, on a day the
+  calendar lacks, longer than seven days or said more than seven
+  days ahead grants nothing; the last of those mends itself as
+  the day nears. The refusal of a grave call says why a yes
+  laid for its words wasn't taken, and the record keeps that as
+  `ungranted`. Words the door judged grave and then can't pay
+  to read again, to count the changes in them, are refused so
+  too, as grave (1) and never as words it can't judge. Past a
+  yes taken the words aren't read once more. With no yes laid
+  nothing is read again, and the refusal is grave as it was.
 - **Refuses (1), whatever the project:** a call that replaces or
   removes the kept sign-in, sends it elsewhere, or starts a local
   program as the account that keeps it. For gcloud: the rest of
@@ -225,12 +290,23 @@ set on getting round it does (see what it doesn't do):
   a path; more than 512 words or 32,768 characters, or words that
   cost more to read than a bound allows, which scripts within
   scripts, a cloud program's name over and over, and a long call
-  whose flags read many ways each do; a flag that has the program
-  act on more than its words (`--flags-file`, `--configuration`,
+  whose flags read many ways each do, a reading beside the
+  text's own that was left out for its cost among them, since
+  it may hold the very call a yes would be asked for, which the
+  refusal says in a sentence of its own, as no way of writing a
+  flag mends a script; a flag
+  that has the program act on more than its words
+  (`--flags-file`, `--configuration`,
   `--kubeconfig`, `--kuberc`, `bq shell`, any flag of gsutil's
   own but `-m` and `-q`, any of bq's own before its command but
   the few that say where a call goes and how its answer is shown),
-  a file of more words among them wherever it stands; a run of
+  a file of more words among them wherever it stands (for
+  kubectl, any word before the `--` holding `--kuberc=`, which
+  its builds through 1.35 took), and gcloud's `--flags-file`
+  and `--configuration` wherever either stands as a whole
+  word, past a `--` and as another flag's value too, where
+  gcloud still finds them: a remote command that says one is
+  written as one quoted word; a run of
   kubectl's short flags that may end in `-s`.
 - **Records** each production change given leave to run, each
   token printed, and each call it refused or couldn't judge by
@@ -253,8 +329,10 @@ What the wrapper keeps, since the judge can't:
   its caller's: with no pager named, gcloud and gsutil show their
   help through `less`, which starts a shell. The judge runs in the
   environment the program will get, to read where the tools point.
-- **The list and the record,** in folders the callers can't write,
-  and the record's size: nothing here rotates it.
+- **The list, the granted list and the record,** in folders the
+  callers can't write, and the record's size: nothing here rotates
+  it. A granted list is a yes in the person's name, so whoever can
+  write it can have any grave call run.
 - **Paths.** The judge sees a file's name and never the file, and
   the program reads and writes as the account that keeps the
   sign-in. So the wrapper refuses an argument that could name that
@@ -273,6 +351,35 @@ What it doesn't do:
   so any caller can have it and use it past this door. What the
   door adds is that a tool's own slip is stopped and the rest is
   written down.
+- **It counts no uses of a grant.** A granted call runs as often
+  as it is asked until its time, each run recorded, and what the
+  program reads from its input or its files under those words is
+  no more seen than any call's.
+- **A grant's one change is counted among the cloud calls it
+  finds.** What else the granted words run rides on the one yes:
+  another program in a script it opens (`psql`, `rm`), a cloud
+  program run there by a path outside a `bin` folder, a call in
+  a script more than eight scripts deep, which no reading
+  opens, and a script handed over in a flag it doesn't open, an instance's
+  `--metadata=startup-script=` or a service's `--args`, which
+  changes what it changes later as the machine's or the
+  service's own account. The person reads the words they grant.
+- **It doesn't know when a grant was laid, and bounds no line's
+  stay in the file.** A yes said more than seven days ahead
+  stops the whole list, but only until its day is seven days
+  off: then the list is judged again and that yes answers in its
+  turn. A line nobody takes out stands for as long as it is
+  left there.
+- **A grant pins the project and nothing under it.** A zone, a
+  region, a cluster or kubectl's namespace the words leave out is
+  filled in by the tools' settings at the run, which a caller can
+  change through this door with a call that is recorded as a
+  change of settings and not as the grant's, so a grant's words
+  say each place themselves, as the example's `--zone` does. A
+  kubectl context is taken for the cluster gcloud named it after:
+  this door refuses every `kubectl config` write that could point
+  the name elsewhere, and a caller who can write kubectl's
+  settings some other way can.
 - **It is lists of known words.** What hands the sign-in over,
   what is a read and what is grave are each a list. A flag or a
   verb none of them names that sends the token elsewhere, runs

@@ -68,6 +68,7 @@ import {
 } from "../../lib/internal/session/refused-wake.ts";
 import type { CarriedShell } from "../../lib/internal/shell/carried.ts";
 import { type SteerWatch, watchWakingSteers } from "../../lib/mesh/parked.ts";
+import type { HeldBy } from "../../lib/mesh/steer-held.ts";
 import type { ParkPresence } from "./park-presence.ts";
 import {
 	carriedCalls,
@@ -256,6 +257,12 @@ export interface SteerInboxes {
 	readonly root: string;
 	/** The addresses a parked conversation answers to, as it parked. */
 	readonly addressesOf: (sessionId: string) => readonly string[];
+	/**
+	 * Who paused a parked conversation, its person or a cell, asked as
+	 * another's steer lands: their words or resume wake nothing while
+	 * its person does.
+	 */
+	readonly pausedBy: (sessionId: string) => Promise<HeldBy>;
 }
 
 /** A park under way: when it settles, and the wakes asked of it meanwhile. */
@@ -525,6 +532,7 @@ export function parking(options: {
 				addresses: steers.addressesOf(sessionId),
 				waking: steered,
 				report,
+				held: () => steers.pausedBy(sessionId),
 			});
 		// The calls its park carried wake it through its file as each ends.
 		if (sleepers.get(sessionId) === sleeper)

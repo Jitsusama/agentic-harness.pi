@@ -68,7 +68,10 @@
  * session already parked, so one left for it is read as a message wakes
  * it, and would park it again at once. Each is said in the window and
  * in a host's journal. A Pause left for a parked session with no talk since still
- * holds when it wakes. Writer and reader keep their own clocks, so a
+ * holds when it wakes, and from its start: a session takes its inbox
+ * three seconds after it starts, so its start reads what waits there
+ * first, and counts as paused until then where that leaves it paused
+ * ({@link leavesPaused}). Writer and reader keep their own clocks, so a
  * steer within {@link CLOCKS_DIFFER_MS} of either moment still acts, as
  * does one with no time that can be read. A session made in the middle
  * of a run, as a reload makes one, knows no start for that run, so a
@@ -76,7 +79,8 @@
  */
 
 import { automatedHeader } from "../../lib/internal/automated.ts";
-import type { SteerAct } from "../../lib/mesh/steer.ts";
+import type { Steer, SteerAct } from "../../lib/mesh/steer.ts";
+import { type HeldBy, heldAfter } from "../../lib/mesh/steer-held.ts";
 import { isFromPerson } from "../../lib/mesh/steer-who.ts";
 import {
 	type CarriedClose,
@@ -163,8 +167,17 @@ export interface PausingHost {
 
 /** Pausing for one session. */
 export interface Pausing {
-	/** Whether it is paused now. */
+	/**
+	 * Whether it is paused now, or will be once it takes a pause that
+	 * waits in its inbox as it starts.
+	 */
 	readonly paused: boolean;
+	/**
+	 * Whether steers waiting in its inbox as it starts leave it paused
+	 * once taken: said as it starts, and unsaid once its first look has
+	 * taken them. Words that reach it before then unsay it too.
+	 */
+	ahead(waits: boolean): void;
 	/**
 	 * The person did this from outside the window, in a steer `from`
 	 * wrote, as the steer names its writer, at the ISO time `at` it says.
@@ -194,6 +207,21 @@ export interface Pausing {
 /** The cell a steer claims wrote it, or nothing where it claims the person or nobody. */
 function cellOf(from: string | undefined): string | undefined {
 	return isFromPerson(from) ? undefined : from?.toUpperCase();
+}
+
+/**
+ * Whether steers waiting in a session's inbox, in the order written,
+ * leave it paused once it takes them, by the rules `act` and `talked`
+ * keep ({@link heldAfter}). It reads no times, so a steer pausing would
+ * drop as stale counts here; a start that held a turn for one hands its
+ * messages over all the same, to be read at the turn after.
+ */
+export function leavesPaused(
+	waiting: readonly Pick<Steer, "act" | "from" | "ordered">[],
+): boolean {
+	let held: HeldBy;
+	for (const one of waiting) held = heldAfter(one, held);
+	return held !== undefined;
 }
 
 /**
@@ -233,6 +261,8 @@ export function createPausing(host: PausingHost): Pausing {
 	// The close asked once carried, which says where this session's work
 	// went though it couldn't close here, as each run it then stops says.
 	let closing: CarriedClose | undefined;
+	// Whether a pause waits in its inbox, unread, as it starts.
+	let pauseAhead = false;
 	// When the run in progress began, unknown until one begins here.
 	let runBegan = Number.NEGATIVE_INFINITY;
 	// When the person last talked to it, as their talk says.
@@ -302,7 +332,10 @@ export function createPausing(host: PausingHost): Pausing {
 	};
 	return {
 		get paused() {
-			return host.paused();
+			return host.paused() || pauseAhead;
+		},
+		ahead(waits) {
+			pauseAhead = waits;
 		},
 		act(act, from, at) {
 			// A cell holds or wakes, and does nothing else (lib/mesh/steer.ts).
@@ -399,6 +432,9 @@ export function createPausing(host: PausingHost): Pausing {
 			host.carryOn();
 		},
 		talked(at, from) {
+			// Words reached it, typed or taken from its inbox: what waited
+			// there says for itself from here, as these do.
+			pauseAhead = false;
 			if (cellOf(from) !== undefined) {
 				// Anyone else's words leave the person's pause, and when they
 				// last talked, as they were. Those words start no run: they are

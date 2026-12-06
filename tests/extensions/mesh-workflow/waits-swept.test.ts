@@ -3,7 +3,13 @@
  * ended quest left, what the daemon found done, sessions gone, and what
  * waits later while no session runs on its quest.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -69,8 +75,9 @@ describe("a sweep of what waits on the person", () => {
 	it("takes away an ended quest's items and what the daemon found done", async () => {
 		addWaiting(folder, item({ quest: DONE }));
 		addWaiting(folder, item({ quest: IDLE, id: "checked" }));
+		mkdirSync(join(folder, "..", "verdicts"));
 		writeFileSync(
-			join(folder, "..", "verdicts.json"),
+			join(folder, "..", "verdicts", "verdicts.json"),
 			JSON.stringify({
 				v: 1,
 				items: { [`${IDLE}:checked`]: { state: "done", at: "t" } },

@@ -4,6 +4,7 @@ import {
 	type CloudReading,
 	cloudReadings,
 	MOST_READINGS,
+	namedOnce,
 	namesTwice,
 	readingParts,
 } from "../../../../lib/core/internal/guardian/cloud-readings.ts";
@@ -250,6 +251,32 @@ describe("whether a reading says where it goes more than once", () => {
 	});
 });
 
+describe("the one place a reading names", () => {
+	const named = (reading: string) => namedOnce(reading.split(" "));
+
+	it("is what its naming flag holds, bq's with one dash or two", () => {
+		expect(named("gcloud x delete y --project=a")).toBe("a");
+		expect(named("kubectl --context=dev delete ns x")).toBe("dev");
+		expect(named("bq -project_id=a rm t")).toBe("a");
+		expect(named("bq --project_id=a rm t")).toBe("a");
+	});
+
+	it("is none where the flag is said twice, holds nothing, stands past a `--` or isn't the program's", () => {
+		for (const reading of [
+			"gcloud x delete y --project=a --project=a",
+			"gcloud x delete y --project=a --project=",
+			"gcloud x delete y --project=",
+			"gcloud x delete y --project",
+			"gcloud x delete y -- --project=a",
+			"gcloud x delete y --labels=a",
+			"kubectl --project=a delete ns x",
+			"gsutil -p=a rm gs://b/x",
+		]) {
+			expect(named(reading), reading).toBeUndefined();
+		}
+	});
+});
+
 describe("a reading's parts", () => {
 	it("are its flags, its command, and the words past a `--`, which the command reads on into", () => {
 		expect(
@@ -267,7 +294,7 @@ describe("a reading that acts on more than its words", () => {
 	/** Why any reading of `call` does, the first found. */
 	const more = (call: string) =>
 		read(call)
-			.map((reading) => actsOnMoreThanItsWords(reading))
+			.map((reading) => actsOnMoreThanItsWords(reading, call.split(" ")))
 			.find((why) => why !== undefined);
 
 	it("is none of the usual calls", () => {
@@ -291,11 +318,39 @@ describe("a reading that acts on more than its words", () => {
 		}
 	});
 
-	it("is not found in a word that only names such a flag, or past a `--`", () => {
+	it("is not found in a word that only names such a flag, or past kubectl's `--`", () => {
 		expect(
 			more("gcloud compute instances describe --flags-file-vm"),
 		).toBeUndefined();
 		expect(more("kubectl exec pod -- --kubeconfig=k")).toBeUndefined();
+	});
+
+	it.each([
+		"gcloud compute ssh vm -- ls --configuration=prod",
+		"gcloud compute ssh vm -- ls --flags-file=f.yaml",
+		"gcloud compute instances list --filter --configuration=prod",
+		"gcloud compute instances list --zone -- --filter --flags-file=f.yaml",
+	])(
+		"is found past a `--` or as a flag's value, where gcloud finds it: %s",
+		(call) => {
+			expect(more(call)).toContain("for its own wherever it stands");
+		},
+	);
+
+	it("says what the flag does where the reading holds it among gcloud's flags", () => {
+		expect(
+			more("gcloud compute instances list --configuration=prod"),
+		).toContain("points the call by settings");
+		expect(
+			more("gcloud compute instances list --zone=z --flags-file=f.yaml"),
+		).toContain("reads more flags from a file");
+	});
+
+	it("is found in the middle of a word of kubectl's before its `--`, and not past it", () => {
+		expect(more("kubectl get pods -l a--kuberc=x")).toContain(
+			"holds `--kuberc=`",
+		);
+		expect(more("kubectl exec pod -- cat a--kuberc=x")).toBeUndefined();
 	});
 
 	it.each([

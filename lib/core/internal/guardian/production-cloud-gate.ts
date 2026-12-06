@@ -36,7 +36,12 @@ import {
 	kubeHidden,
 	kubeResource,
 } from "./cloud-kubectl.ts";
-import { aside, readAsBash } from "./cloud-read-budget.ts";
+import {
+	aside,
+	readAsBash,
+	tallied,
+	withinBudget,
+} from "./cloud-read-budget.ts";
 import {
 	lengthOf,
 	positionals,
@@ -362,6 +367,40 @@ export function cloudCallReads(
 		program: call.program,
 		read: isRead(call),
 	}));
+}
+
+/**
+ * The most calls that are no read which any one reading of `command`
+ * holds. A door that takes a yes for one change asks this: the calls
+ * this gate finds are said once for each way the command reads, and a
+ * call read two ways is still one.
+ *
+ * Nothing where any reading under it ran out of its sum, one paid
+ * aside or as bash and left out too: a reading nobody made for its
+ * cost may hold a change, so no count is said of the rest. A script
+ * past the depth scripts are opened to is no such reading: it
+ * costs nothing and is counted as none, as the door's README says.
+ */
+export function mostCloudChanges(
+	command: string,
+	budget?: ReadBudget,
+): number | undefined {
+	const reads = () => {
+		const { asEver, asMain, asBash } = callReadings(command, budget);
+		const changes = (reading: ShellReading, sum?: ReadBudget) =>
+			callsOf(reading, sum, true).filter((call) => !isRead(call)).length;
+		const ever = asMain === undefined ? asEver : [...asEver, asMain];
+		const more = readAsBash(budget, (sum) =>
+			asBash.map((reading) => changes(reading, sum)),
+		);
+		return Math.max(
+			0,
+			...ever.map((reading) => changes(reading, budget)),
+			...(more ?? []),
+		);
+	};
+	const { found, ranOut } = tallied(() => withinBudget(reads));
+	return ranOut > 0 ? undefined : found;
 }
 
 /**

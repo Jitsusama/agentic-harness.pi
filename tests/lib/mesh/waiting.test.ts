@@ -9,10 +9,11 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	addWaiting,
@@ -290,7 +291,7 @@ describe("how an item is known done or ready", () => {
 describe("the desktop's verdicts", () => {
 	const verdicts = (items: Record<string, unknown>) => {
 		const path = verdictsFile(join(folder, "waiting"));
-		mkdirSync(folder, { recursive: true });
+		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, JSON.stringify({ v: 1, updated: "x", items }));
 		return verdictsIn(path);
 	};
@@ -381,8 +382,47 @@ describe("the desktop's verdicts", () => {
 		});
 	});
 
-	it("sit beside the folder of quests' files", () => {
-		expect(verdictsFile("/s/mission/waiting")).toBe("/s/mission/verdicts.json");
+	// The file beside the folder is replaced whole at each write, so no
+	// fence can close it; the daemon's own folder a fence binds read-only.
+	it("are read from the daemon's own folder alone, whatever the file beside the quests' files says", async () => {
+		const waiting = join(folder, "mission", "waiting");
+		const beside = join(folder, "mission", "verdicts.json");
+		const own = join(folder, "mission", "verdicts", "verdicts.json");
+		const done = { state: "done", at: "2026-12-06T04:00:00.000Z" };
+		const forged = JSON.stringify({ items: { [`${QUEST}:x`]: done } });
+		mkdirSync(waiting, { recursive: true });
+		writeFileSync(beside, forged);
+
+		expect(verdictsFile(waiting)).toBe(own);
+		expect(verdictsIn(own).size, "a daemon that keeps none").toBe(0);
+		mkdirSync(dirname(own));
+		expect(verdictsIn(own).size, "its folder made and empty").toBe(0);
+		expect((await verdictsOff(own)).size, "off the thread").toBe(0);
+		writeFileSync(own, JSON.stringify({ items: { [`${QUEST}:y`]: done } }));
+
+		expect([...verdictsIn(own).keys()]).toEqual([`${QUEST}:y`]);
+		expect([...(await verdictsOff(own)).keys()]).toEqual([`${QUEST}:y`]);
+	});
+
+	// A link was put there by something else, and leads where it may write.
+	it("are not read through a link, whether the file is one or the folder", async () => {
+		const waiting = join(folder, "mission", "waiting");
+		const own = verdictsFile(waiting);
+		const elsewhere = join(folder, "elsewhere");
+		const done = { state: "done", at: "2026-12-06T04:00:00.000Z" };
+		const forged = JSON.stringify({ items: { [`${QUEST}:x`]: done } });
+		mkdirSync(elsewhere, { recursive: true });
+		mkdirSync(waiting, { recursive: true });
+		writeFileSync(join(elsewhere, "verdicts.json"), forged);
+
+		symlinkSync(elsewhere, dirname(own));
+		expect(verdictsIn(own).size, "a linked folder").toBe(0);
+		expect((await verdictsOff(own)).size, "a linked folder, off").toBe(0);
+		rmSync(dirname(own));
+		mkdirSync(dirname(own));
+		symlinkSync(join(elsewhere, "verdicts.json"), own);
+		expect(verdictsIn(own).size, "a linked file").toBe(0);
+		expect((await verdictsOff(own)).size, "a linked file, off").toBe(0);
 	});
 });
 

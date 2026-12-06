@@ -11,7 +11,11 @@ In place of words ([Steer](steer.md)), a steer may carry an
   in the window, any other run that starts is ended as it
   starts, whatever started it, and mesh messages arrive
   without a turn. Presence says `paused`, and a reload or a
-  park keeps it.
+  park keeps it. One left for a session that isn't running
+  waits in its inbox, which a session first takes three
+  seconds after it starts; its start reads what waits there
+  before it hands anything over, so a message that woke it
+  starts no run either.
 - `resume` clears the pause and has the session carry on
   where it left off; with text, the text is the turn instead.
 - `park` (`{"act": "park", "at": "<ISO time>"}`) ends the session's process now
@@ -154,7 +158,14 @@ else's words end a cell's hold, saying so, and leave the person's
 pause standing: those words start no run and are handed over with
 no turn, to read once the person resumes it, which the window and a
 host's journal say, a talk they came as says `failed` with why, since
-no reply is coming, and a Park the person asked stays asked. A run a steer ends leaves away mode on.
+no reply is coming, and that the words are kept, and a Park the
+person asked stays asked. Parked, such a session is not woken by
+another's words or resume: they wait in its inbox, and their talk says
+nothing until it next starts. The person's own steers wake it, as do
+a carry an orchestrator ordered or this machine's node chose and the
+machine's answer to a secret ask. What waits in the inbox counts in
+the order written: behind the person's own Stop another's words wake
+it, and behind a Pause of theirs left since it parked they don't. A run a steer ends leaves away mode on.
 A steer naming nobody is read as the person's, and the node refuses
 that from an agent's process as it does one naming them
 (`claims_the_person` in mycelium's `src/steer.rs`).

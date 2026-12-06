@@ -14,9 +14,14 @@ after 90 seconds, and runs none for an owner whose `sandbox` is
 `strict`, since it runs checks as the person. A sign-in signal is
 refused until something writes
 `~/.local/state/mission/signins/<service>`. The desktop's daemon
-writes what it found in `~/.local/state/mission/verdicts.json`;
-a session applies those as it starts and as each run ends, so an
-item clears itself. Sealing a quest removes its file. An item
+writes what it found in `~/.local/state/mission/verdicts.json`,
+and in `verdicts.json` in a folder it alone writes,
+`~/.local/state/mission/verdicts`, which the fence keeps
+read-only. A session reads the folder's file alone, and never the
+file beside it, since a fenced command can write that one; under a
+daemon that keeps no such folder nothing clears by itself. It
+applies what it read as it starts and as each run ends, so an item
+clears itself. Sealing a quest removes its file. An item
 needs its why and its steps, since it opens in a drawer of its
 own rather than in the session (Joel, 8 November: "I have no
 clue what to act on or even how"). It carries `checkedAt`, when
