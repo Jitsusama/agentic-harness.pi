@@ -93,7 +93,7 @@ import {
 	standingAfter,
 	standingOf,
 } from "./standing.ts";
-import { stripRows } from "./strip.ts";
+import { personZone, stripRows } from "./strip.ts";
 import {
 	carriedStretch,
 	isMerge,
@@ -137,6 +137,8 @@ export default function standingWidget(
 	if (isSubagent(env)) return;
 	let standing: Standing = {};
 	let docked: Docked | undefined;
+	/** The person's zone, where this session's start named one. */
+	let zone: string | undefined;
 	/** Whether "away" says anything here of the person seeing the work. */
 	const attended = !onRoom(env);
 	/** Whether the person was away when last looked. */
@@ -273,7 +275,14 @@ export default function standingWidget(
 			KEY,
 			{
 				render: (width) =>
-					stripRows(standing, width, ctx.ui.theme, new Date(), behindNow()),
+					stripRows(
+						standing,
+						width,
+						ctx.ui.theme,
+						new Date(),
+						behindNow(),
+						zone,
+					),
 			},
 			{
 				name: "standing",
@@ -306,6 +315,8 @@ export default function standingWidget(
 		run = undefined;
 		written = undefined;
 		away = isAway();
+		// Read here, where a host's conversation reads its own environment.
+		zone = personZone(env);
 		stretch = stretchOf(restore(ctx), Date.now());
 	});
 	// A move in the session's tree leaves the branch the standing was
