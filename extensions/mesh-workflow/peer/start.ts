@@ -168,6 +168,7 @@ export function onSessionStart(
 		m.startCaughtUp = false;
 		m.turnAsked = false;
 		m.handedNow = 0;
+		m.turnHeld = false;
 		// The node hears this process end the moment it does, crash or
 		// not; a reload keeps the one connection it already holds.
 		keepPresent(nodeAt(m.env));
