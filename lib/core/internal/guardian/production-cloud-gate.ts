@@ -23,9 +23,12 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
+import { isGcloudAbove, isHttpAbove, mayBeGoogles } from "./cloud-above.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
+	curlAddresses,
 	isCurlRead,
+	isCurlUnread,
 	isHttpGrave,
 	isHttpieRead,
 	isWgetRead,
@@ -36,6 +39,7 @@ import {
 	kubeHidden,
 	kubeResource,
 } from "./cloud-kubectl.ts";
+import { namedProjects } from "./cloud-named.ts";
 import {
 	aside,
 	readAsBash,
@@ -131,7 +135,7 @@ const KUBE_PROGRAMS = new Set(["kubectl", "helm"]);
  * get-serial-port-output`, `config get`.
  */
 const GCLOUD_READ =
-	/^(list|list-.+|describe|get|get-.+|test-iam-permissions|read|tail|search-.+|analyze-.+|print-.+|ls|cat|du|hash|info|version|help)$/;
+	/^(list|list-.+|describe|get|get-.+|test-iam-permissions|read|tail|search-.+|analyze-(?!.+-longrunning$).+|print-.+|ls|cat|du|hash|info|version|help)$/;
 
 /**
  * gcloud's verbs that change something, or log in to it, which outrank
@@ -226,6 +230,8 @@ export function takesNoValue(program: string, flag: string): boolean {
 	return BARE_FLAGS[program]?.has(flag) ?? false;
 }
 
+export { namedProjects };
+
 /** What the gate found in a command that reaches production. */
 export interface ProductionFindings {
 	/** The command as it was given. */
@@ -246,45 +252,6 @@ export interface ProductionFindings {
 	readonly grave: readonly string[];
 }
 
-/** The production projects `text` names, by id, each once. */
-export function namedProjects(
-	text: string,
-	projects: readonly ProductionProject[],
-): string[] {
-	const named: string[] = [];
-	for (const project of projects) {
-		const byNumber =
-			project.number !== undefined && namesWord(text, project.number, "\\d");
-		const byName = namesWord(text, project.id) || namesRunOn(text, project.id);
-		if (byName || byNumber) named.push(project.id);
-	}
-	return named;
-}
-
-/**
- * Whether `word` stands on its own in `text`: no letter, digit or dash
- * beside it, so `acme-prod` is not found in `acme-prod-staging`. A dot,
- * slash, quote, `=` or underscore may touch it, as in a resource path
- * or a GKE context. A number is told `beside` is a digit alone: its
- * commonest place is `<number>-compute@developer...`.
- */
-function namesWord(text: string, word: string, beside = "[A-Za-z0-9-]") {
-	if (word === "") return false;
-	const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(?<!${beside})${escaped}(?!${beside})`).test(text);
-}
-
-/**
- * Whether `text` names `id` run on with gsutil's `-p`, the flag and
- * its value in one word. A bucket `gs://<id>-backups` isn't taken for
- * the project's: a second project's id begins the same way.
- */
-function namesRunOn(text: string, id: string): boolean {
-	if (id === "") return false;
-	const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(^|[\\s'"])-p${escaped}(?![A-Za-z0-9-])`).test(text);
-}
-
 /**
  * What a command does to production: null when it reaches no production
  * project or only reads; else the projects and every cloud call that
@@ -301,8 +268,13 @@ export function judgeProductionCloud(
 	if (judgement.projects.length === 0) return null;
 	const calls = cloudCalls(command, judgement.budget, judgement.asMain);
 	if (calls.length === 0) return null;
+	// An address curl makes of a list or a range names what it holds.
+	const spread = calls.flatMap((call) =>
+		call.program === "curl" ? curlAddresses(call.words) : [],
+	);
+	const said = [command, ...spread].join("\n");
 	const named = [
-		...new Set([...beside, ...namedProjects(command, judgement.projects)]),
+		...new Set([...beside, ...namedProjects(said, judgement.projects)]),
 	];
 	const pointedText = calls.flatMap((call) =>
 		pointedAt(call, judgement.ambient),
@@ -311,13 +283,16 @@ export function judgeProductionCloud(
 		pointedText.join("\n"),
 		judgement.projects,
 	).filter((id) => !named.includes(id));
-	const projects = [...named, ...pointed];
-	if (projects.length === 0) return null;
 	const changes = calls.filter((call) => !isRead(call));
 	if (changes.length === 0) return null;
+	const above = changes.filter(standsAbove);
+	// A change over every project reaches each production project.
+	const every = above.length > 0 ? judgement.projects.map((one) => one.id) : [];
+	const projects = [...new Set([...named, ...pointed, ...every])];
+	if (projects.length === 0) return null;
 	const writes = changes.map((call) => call.text);
 	const grave = changes
-		.filter((call) => isGrave(call, judgement.budget))
+		.filter((call) => above.includes(call) || isGrave(call, judgement.budget))
 		.map((call) => call.text);
 	return { command, projects, pointed, writes, grave };
 }
@@ -627,6 +602,35 @@ function pointedAt(
 	return pointed;
 }
 
+/**
+ * Whether a call that isn't a read changes what stands over every
+ * project, as an organization, a folder or a billing account: it
+ * names no project, and is judged as reaching each one.
+ */
+function standsAbove(call: CloudCall): boolean {
+	switch (call.program) {
+		case "gcloud": {
+			const path = positionals(call.words, BARE_FLAGS.gcloud);
+			// A track is the first word alone: `identity groups preview`
+			// is a read by its last.
+			const track = GCLOUD_TRACK.test(path[0] ?? "") ? 1 : 0;
+			return isGcloudAbove(call.words, path.slice(track), call.starts);
+		}
+		case "curl":
+			return (
+				isHttpAbove([...call.words, ...curlAddresses(call.words)]) ||
+				mayBeGoogles(call.words)
+			);
+		case "wget":
+		case "xh":
+		case "http":
+		case "https":
+			return isHttpAbove(call.words);
+		default:
+			return false;
+	}
+}
+
 /** Whether a cloud call only reads. */
 function isRead(call: CloudCall): boolean {
 	const path = positionals(call.words, BARE_FLAGS[call.program]);
@@ -634,7 +638,7 @@ function isRead(call: CloudCall): boolean {
 		case "gcloud":
 			return isGcloudRead(path);
 		case "curl":
-			return isCurlRead(call.words);
+			return isCurlRead(call.words) && !mayBeGoogles(call.words);
 		case "wget":
 			return isWgetRead(call.words);
 		case "xh":
@@ -702,6 +706,10 @@ function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 		case "skopeo":
 			return verb === "delete";
 		case "curl":
+			return (
+				isHttpGrave([...call.words, ...curlAddresses(call.words)]) ||
+				isCurlUnread(call.words)
+			);
 		case "wget":
 		case "xh":
 		case "http":
