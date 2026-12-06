@@ -7,7 +7,13 @@
  * inbox, without taking it, before it hands anything over.
  */
 
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	readdirSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
@@ -16,7 +22,13 @@ import { homeOf } from "../../../lib/mesh/group.ts";
 import { ENVELOPE, type Message } from "../../../lib/mesh/message.ts";
 import { inboxOf } from "../../../lib/mesh/steer.ts";
 import { writeAtomically } from "../../../lib/mesh/transport.ts";
-import { fixture, session, startSession } from "./support/mesh.ts";
+import { until } from "../../support/until.ts";
+import {
+	fixture,
+	fromElsewhere,
+	session,
+	startSession,
+} from "./support/mesh.ts";
 
 /** A question put to the session's home ten minutes before now. */
 function asked(text = "are you still on the lock?"): Message {
@@ -40,11 +52,16 @@ function asked(text = "are you still on the lock?"): Message {
 	return message;
 }
 
-/** Steers left in the session's inbox before it starts, in this order. */
-function left(...steers: Record<string, string>[]): void {
+/** The session's steer inbox, named in the fixture's paths. */
+function itsInbox(): string {
 	const steer = join(fixture.root, "steer");
 	fixture.paths = { ...fixture.paths, steer };
-	const inbox = inboxOf(steer, sessionAddress(session));
+	return inboxOf(steer, sessionAddress(session));
+}
+
+/** Steers left in the session's inbox before it starts, in this order. */
+function left(...steers: Record<string, string>[]): void {
+	const inbox = itsInbox();
 	mkdirSync(inbox, { recursive: true });
 	const from = Date.now() - 60 * 1000;
 	steers.forEach((body, at) => {
@@ -57,11 +74,12 @@ function left(...steers: Record<string, string>[]): void {
 
 /** The session started, idle, and what the mesh handed it since. */
 async function started() {
-	const { sent } = await startSession({}, { isIdle: () => true });
-	return () =>
+	const { sent, said } = await startSession({}, { isIdle: () => true });
+	const handed = () =>
 		sent
 			.filter(({ message }) => message.customType === NOTED)
 			.map(({ message, options }) => [String(message.content), options]);
+	return Object.assign(handed, { said });
 }
 
 /** The question handed over, with whether it asked a turn. */
@@ -75,6 +93,16 @@ const question = (turn: boolean) => [
 describe("what a start catches up on, while steers wait in its inbox", () => {
 	it("starts no run where the person's Pause waits there", async () => {
 		left({ act: "pause", from: "joel" });
+		asked();
+
+		const handed = await started();
+
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+	});
+
+	it("starts no run where the Pause is slow to read, waiting on it", async () => {
+		// Far longer to read than the one message is to catch up on.
+		left({ act: "pause", from: "joel", text: "x".repeat(30_000_000) });
 		asked();
 
 		const handed = await started();
@@ -125,5 +153,63 @@ describe("what a start catches up on, while steers wait in its inbox", () => {
 		const handed = await started();
 
 		await vi.waitFor(() => expect(handed()).toEqual(question(true)));
+	});
+
+	// any time: a session first looks at its inbox three seconds after it
+	// starts, and the wait for that look may take its ten.
+	it("lets a cell's words from before the Pause start their run, as they did", {
+		timeout: 20_000,
+	}, async () => {
+		left({ text: "go on", from: "WCJQSG" }, { act: "pause", from: "joel" });
+
+		const handed = await started();
+
+		await until("the cell's words", () => handed.said.length > 0, 10_000);
+		expect(handed.said).toEqual([expect.stringContaining("go on")]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks its turn again once its first look found the Pause gone", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Taken back before it was read, as by whoever left it; a stop a
+		// cell signed does nothing, and its going says the look is over.
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+		left({ act: "stop", from: "WCJQSG" });
+		await until(
+			"the first look",
+			() => !readdirSync(inbox).some((name) => name.endsWith("-0a10.json")),
+			10_000,
+		);
+
+		// The look is over a moment after its last steer is taken, so the
+		// question is put again until one asks its turn.
+		let put = 0;
+		let last = 0;
+		await until(
+			"a question that asks its turn",
+			() => {
+				if (Date.now() - last > 300) {
+					last = Date.now();
+					put += 1;
+					fromElsewhere({
+						to: [homeOf(sessionAddress(session))],
+						intent: "question",
+						text: `and now? (${put})`,
+					});
+				}
+				return handed().some(
+					([said, options]) =>
+						String(said).includes("and now?") &&
+						(options as { triggerTurn?: boolean }).triggerTurn === true,
+				);
+			},
+			10_000,
+		);
 	});
 });

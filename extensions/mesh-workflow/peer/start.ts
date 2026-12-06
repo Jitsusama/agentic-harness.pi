@@ -473,11 +473,18 @@ export function onSessionStart(
 		const peer = m.peer;
 		// Started again or ended meanwhile, this start has nothing more to say.
 		const standing = () => m.front === front && m.peer === peer;
+		// A Pause left in its inbox is taken seconds from now, so what
+		// waits there is read first: nothing caught up on meanwhile starts
+		// a run on a session its person paused.
+		const left = f.pauseLeft(m.paths.steer);
 		void f
 			.catchUp(since)
 			// Routed whole before the start counts as caught up, as on the
 			// thread before, so what waited and the look passed over come after.
-			.then((missed) => f.route(missed, true))
+			.then(async (missed) => {
+				await left;
+				return f.route(missed, true);
+			})
 			.catch((error: unknown) => {
 				// Only a throw routing what was caught up on, since one taking a
 				// message holds that one alone (catchUp), or listing it: a folder

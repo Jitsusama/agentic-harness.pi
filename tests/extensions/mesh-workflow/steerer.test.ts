@@ -66,6 +66,7 @@ function peerHearing(heard: Heard[]) {
 			act: (act: string, from?: string, at?: string) =>
 				heard.push(["act", act, from, at]),
 			talked: (at?: string, from?: string) => heard.push(["talked", at, from]),
+			ahead: () => undefined,
 		},
 		moving: { cancel: () => heard.push(["move called off"]) },
 		talks: { opened: () => undefined },
@@ -115,7 +116,11 @@ function sessionAt(
 ) {
 	const state = {
 		peer: { addresses: [ADDRESS] },
-		pausing: { act: () => undefined, talked: () => undefined },
+		pausing: {
+			act: () => undefined,
+			talked: () => undefined,
+			ahead: () => undefined,
+		},
 		moving: { cancel: () => undefined },
 		talks: { opened: () => undefined },
 		ctx: { isIdle: () => idle, hasUI: false },
@@ -172,6 +177,67 @@ describe("a steer the steerer takes", () => {
 			["move called off"],
 			["talked", talkAt, "joel"],
 		]);
+	});
+
+	it("reads what waits across its inboxes in the order written, as a start asks whether a pause was left", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const m = sessionAt(true, [], []);
+		const ahead: boolean[] = [];
+		Object.assign(m.pausing, {
+			ahead: (waits: boolean) => ahead.push(waits),
+		});
+		// A second address, listed after the first, holds the earlier steer.
+		Object.assign(m.peer ?? {}, { addresses: [ADDRESS, "7M6JKG"] });
+		giveSteer(root, "7M6JKG", {
+			text: "",
+			act: "pause",
+			from: "joel",
+			at: "2026-12-06T07:00:00.000Z",
+		});
+		giveSteer(root, ADDRESS, {
+			text: "",
+			act: "resume",
+			from: "joel",
+			at: "2026-12-06T07:00:05.000Z",
+		});
+
+		await createSteerer(m).pauseLeft(root);
+
+		expect(ahead).toEqual([]);
+	});
+
+	it("says no pause was left once the session it read for has started again", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const m = sessionAt(true, [], []);
+		const ahead: boolean[] = [];
+		Object.assign(m.pausing, {
+			ahead: (waits: boolean) => ahead.push(waits),
+		});
+		giveSteer(root, ADDRESS, { text: "", act: "pause", from: "joel" });
+
+		const reading = createSteerer(m).pauseLeft(root);
+		// Started again while the inbox was read: that start reads for itself.
+		Object.assign(m, { peer: { addresses: [ADDRESS] } });
+		await reading;
+
+		expect(ahead).toEqual([]);
+	});
+
+	it("says a pause was left where one waits for the session that asked", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const m = sessionAt(true, [], []);
+		const ahead: boolean[] = [];
+		Object.assign(m.pausing, {
+			ahead: (waits: boolean) => ahead.push(waits),
+		});
+		giveSteer(root, ADDRESS, { text: "", act: "pause", from: "joel" });
+
+		await createSteerer(m).pauseLeft(root);
+
+		expect(ahead).toEqual([true]);
 	});
 
 	it("tells pausing who signed a talk, so a cell's words lift no pause of the person's", async () => {

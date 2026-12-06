@@ -11,11 +11,15 @@ import { isMoveTarget } from "../../../lib/internal/session/move.ts";
 import { answerSteerWaiting, saySteered } from "../../../lib/jobs/steer.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import {
+	inboxOf,
+	inWrittenOrder,
 	isPersonsTalk,
 	type Steer,
 	steerWrittenAt,
+	waitingSteers,
 } from "../../../lib/mesh/steer.ts";
 import { isFromPerson } from "../../../lib/mesh/steer-who.ts";
+import { leavesPaused } from "../pausing.ts";
 import {
 	answerLookSteered,
 	answerSteered,
@@ -267,12 +271,44 @@ export function createSteerer(m: MeshState) {
 			},
 		});
 		setTimeout(
-			() => void m.steering?.look().catch(takenAtNextLook),
+			() =>
+				void m.steering
+					?.look()
+					.catch(takenAtNextLook)
+					// Taken or not, what waits now says for itself when it is.
+					.finally(() => m.pausing.ahead(false)),
 			FIRST_STEER_MS,
 		).unref?.();
 	};
 
-	return { steered, answerFromAway, steer };
+	/**
+	 * Reads what waits in this peer's inboxes as it starts, taking none
+	 * of it, and counts the session paused from now where that leaves it
+	 * paused. A Pause pressed on a parked row wakes nothing and is taken
+	 * only at the first look, FIRST_STEER_MS on; a message that woke the
+	 * session meanwhile is caught up on at once, and without this the
+	 * run it asks started on a session its person paused. Settles once
+	 * that is known, for the start to wait on before it hands anything
+	 * over, and never fails.
+	 */
+	const pauseLeft = async (root: string | undefined): Promise<void> => {
+		const peer = m.peer;
+		if (root === undefined || !peer) return;
+		const waiting = await Promise.all(
+			peer.addresses.map((address) =>
+				waitingSteers(inboxOf(root, address)).catch((): Steer[] => {
+					// Unreadable now: nothing is held for it, and the first look
+					// takes what is there as ever.
+					return [];
+				}),
+			),
+		);
+		// Started again or ended meanwhile, that start reads for itself.
+		if (m.peer !== peer) return;
+		if (leavesPaused(inWrittenOrder(waiting.flat()))) m.pausing.ahead(true);
+	};
+
+	return { steered, answerFromAway, steer, pauseLeft };
 }
 
 /** What createSteerer gives the modules after it. */
