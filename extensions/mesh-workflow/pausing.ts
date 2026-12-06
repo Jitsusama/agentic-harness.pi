@@ -51,7 +51,12 @@
  * cell beside the pause, in presence as `pausedBy`.
  *
  * The pause itself is kept by the peer, in presence as `paused`, so it
- * outlasts a reload and the desktop shows it.
+ * outlasts a reload and the desktop shows it. A paused session is idle,
+ * so it parks like any other, and its presence then says `parked` for
+ * its state: the pause rides beside that as `paused: true`, with the
+ * cell that held it, and the start that wakes it takes both up again.
+ * Until 6 December a park lost the pause, the person's included, and
+ * the first words that woke the session ran.
  *
  * A session that parks takes its inbox only as it starts again, so a
  * Stop pressed on a row still showing it under way was read on the next

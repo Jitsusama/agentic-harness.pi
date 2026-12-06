@@ -173,9 +173,16 @@ export interface Presence {
 	 */
 	readonly state?: PeerState;
 	/**
-	 * The cell whose steer holds it, while `state` is `paused` and a
-	 * cell's steer paused it, as the address the steer claimed. Missing
-	 * while its person paused it, which only they lift.
+	 * That it was paused as it parked, said only while `state` is
+	 * `parked`, which says nothing of a pause: its next start takes the
+	 * pause up again (peer.ts).
+	 */
+	readonly paused?: true;
+	/**
+	 * The cell whose steer holds it, while it is paused, by its `state`
+	 * or as it parked, and a cell's steer paused it, as the address the
+	 * steer claimed. Missing while its person paused it, which only they
+	 * lift.
 	 */
 	readonly pausedBy?: string;
 	/**
@@ -1113,6 +1120,25 @@ function changedOf(value: unknown): { changed?: string } {
 	return changed === undefined ? {} : { changed };
 }
 
+/**
+ * What a presence says of a pause: that it was paused as it parked,
+ * and the cell whose steer holds it, read only as an address and only
+ * while it is paused, by its state or as it parked.
+ */
+function pauseOf(
+	one: Record<string, unknown>,
+): Pick<Presence, "paused" | "pausedBy"> {
+	const asParked = one.state === "parked" && one.paused === true;
+	if (!(asParked || one.state === "paused")) return {};
+	const by = one.pausedBy;
+	return {
+		...(asParked ? { paused: true as const } : {}),
+		...(typeof by === "string" && isAddress(by)
+			? { pausedBy: by.toUpperCase() }
+			: {}),
+	};
+}
+
 /** Presence read from outside, or nothing when it is not one. */
 export function presenceFrom(value: unknown): Presence | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
@@ -1179,9 +1205,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 				oneLine(one.relayedFrom) !== "" &&
 				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
-		...(one.state === "paused" && shaped(one.pausedBy)
-			? { pausedBy: one.pausedBy.toUpperCase() }
-			: {}),
+		...pauseOf(one),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
 		...changedOf(one.changed),
 		...(step !== undefined ? { step } : {}),
