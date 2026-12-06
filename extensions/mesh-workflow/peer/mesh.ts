@@ -255,6 +255,12 @@ export interface MeshState {
 	// Asking GitHub about the person's looks at pull requests, a turn
 	// across every session (lib/mesh/looks/github.ts).
 	looksClock: ReturnType<typeof setInterval> | undefined;
+	/**
+	 * Hold this peer's asks true to the looks and to-dos they are of
+	 * (tools/asks-true.ts), run on the looks clock; `ended` says
+	 * whether a quest has. It never rejects.
+	 */
+	asksTrue?: (ended: (quest: string) => boolean) => Promise<void>;
 	steering: Steering | undefined;
 	/** Where the steer inboxes are, once the mesh says. */
 	steerRoot: string | undefined;

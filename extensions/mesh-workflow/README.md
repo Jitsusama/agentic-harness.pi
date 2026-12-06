@@ -193,14 +193,31 @@ and can answer a question or a gate left open on screen.
   word counts is a reader's rule. Only a steward is told, and
   its own session tells nobody; a line that can't be sent, or
   an ask that can't be kept, is said in the tool's answer, and
-  the look or to-do is kept all the same. Not said yet: a look
-  or a to-do raised while no session of the steward's was live,
-  or while it had stopped this peer, until it is said again,
-  and a close made then; a look that expires, is cleared,
-  resolves with its change or gives its place to another on its
-  thread; a to-do the desktop's daemon settles; one that stands
-  past the week its message is kept; and that an answer was
-  heard.
+  the look or to-do is kept all the same.
+
+  A look leaves his list by ways no tool of its session sees,
+  and a to-do is found done by the desktop's daemon, so each
+  minute, on the looks clock, a pass holds this peer's asks true
+  (`tools/asks-true.ts`). It closes each ask it opened whose
+  look or to-do no longer stands, a close that couldn't go
+  before included. `settles` is said only where he acted or a
+  to-do's check passed, since every door reads it as his act
+  (FZ9MFJ, bfa87cf8): a look he cleared, saw or answered, with
+  `Answered: LABEL` in the line and his own `words` in the
+  `omni`, one his account reviewed, and a to-do that waits no
+  longer. Everything else says `withdraws` with why: `its
+  change merged` or `its change closed`, `unopened for a day`
+  or `opened, unanswered for a day` for one that expired, `its
+  quest ended`, how its session left it, or `it is no longer on
+  his list`. The pass also opens an ask for each of this peer's
+  looks and to-dos that has stood two minutes with none kept,
+  as one raised while no steward could be told: its record says
+  `restates: true` and opened when it was first raised, and its
+  line says `Already on his list, nothing new:` and its title
+  alone, so the steward puts nothing to him twice. Eight open a
+  pass. Not said yet: a close for an ask whose opening message
+  is no longer kept; one that stands past the week its ask is
+  kept; and that an answer was heard.
 - **Joined:** the groups a peer chose, kept across a reload.
 - **Presence:** what a peer publishes about itself: its
   addresses, its groups, what it works on and what it owns,

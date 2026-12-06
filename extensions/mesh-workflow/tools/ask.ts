@@ -341,6 +341,7 @@ async function opens(
 				from: message.from,
 				at: now.toISOString(),
 				said: same,
+				...(said.title ? { title: said.title } : {}),
 			},
 			now.getTime(),
 		);
@@ -355,15 +356,50 @@ async function opens(
 }
 
 /**
+ * How an ask closes. Settled only where the person acted or a to-do's
+ * check passed, with what he answered where he did, since every door
+ * reads settled as his act; withdrawn, with why, for every other way
+ * of leaving (FZ9MFJ bfa87cf8).
+ */
+export type AskClose =
+	| {
+			readonly settles: true;
+			/** The choice he answered with, as it was labelled. */
+			readonly answered?: string;
+			/** His own words, where he answered in them. */
+			readonly words?: string;
+	  }
+	| { readonly withdraws: string };
+
+/** Each why of a withdrawal as its line says it; one not here is said as it is. */
+const SINCE: Readonly<Record<string, string>> = {
+	"taken back": "it was taken back",
+	replaced: "another took its place",
+	"unopened for a day": "it went a day unopened",
+	"opened, unanswered for a day": "it went a day unanswered after he opened it",
+};
+
+/** The line that says an ask of `title` closed, for a session that reads only text. */
+function closeLine(close: AskClose, title: string): string {
+	if ("withdraws" in close) {
+		return `Withdrawn, since ${SINCE[close.withdraws] ?? close.withdraws}: ${title}`;
+	}
+	const answered = line(close.answered);
+	return answered === undefined
+		? `Settled: ${title}`
+		: `Settled: ${sentence(title)} Answered: ${sentence(answered)}`;
+}
+
+/**
  * Close the ask kept under `of`, where one is: a line `re` the one
- * that opened it says it is taken back or settled, and it is kept no
+ * that opened it says it is settled or withdrawn, and it is kept no
  * longer once that line went. One whose line couldn't go stays kept,
  * as its close is still to say. Nothing where none is kept.
  */
 async function closes(
 	at: Local,
 	of: string,
-	how: "taken back" | "settled",
+	close: AskClose,
 	title: string,
 ): Promise<Told> {
 	const dir = at.asks;
@@ -371,13 +407,74 @@ async function closes(
 	const kept = standingAsk(at, dir, of);
 	if (!kept) return {};
 	const message = await tellSteward(at, {
-		text: `${how === "settled" ? "Settled" : "Withdrawn, since it was taken back"}: ${title}`,
-		omni: how === "settled" ? askSettled() : askWithdrawn(how),
+		text: closeLine(close, title),
+		omni:
+			"withdraws" in close
+				? askWithdrawn(close.withdraws)
+				: askSettled(close.words),
 		re: kept.message,
 	});
 	if (message === undefined) return {};
 	dropAsk(dir, of);
 	return { message };
+}
+
+/** Close the ask kept under `of` as `close` says, for a pass that found what it is of gone. */
+export function askClosed(
+	at: Local,
+	of: string,
+	close: AskClose,
+	title: string,
+): Promise<Told> {
+	return told(() => closes(at, of, close, title));
+}
+
+/**
+ * Open the ask of what already stands on the person's list with none
+ * kept, as one raised while no steward could be told: its record says
+ * `restates` and opened when it was first `raised`, and its line says
+ * it is nothing new and no more than its title, so the steward never
+ * puts it to him a second time (FZ9MFJ bfa87cf8). One whose record
+ * doesn't fit is not said: its line alone would tell the steward
+ * nothing it could count.
+ */
+export function askRestated(
+	at: Local,
+	of: string,
+	said: Said,
+	raised: string | undefined,
+	now: Date = new Date(),
+): Promise<Told> {
+	return told(async () => {
+		const dir = at.asks;
+		if (!dir) return {};
+		const first = Date.parse(raised ?? "");
+		const opened = opening(
+			at,
+			{ ...said, restates: true },
+			Number.isNaN(first) ? now : new Date(first),
+		);
+		if ("unfit" in opened) return {};
+		const message = await tellSteward(at, {
+			text: `Already on his list, nothing new: ${said.title ?? ""}`,
+			omni: opened.omni,
+		});
+		if (message === undefined) return {};
+		keepAsk(
+			dir,
+			{
+				of,
+				ask: opened.record.id,
+				message: message.id,
+				from: message.from,
+				at: now.toISOString(),
+				said: saidAs(said),
+				...(said.title ? { title: said.title } : {}),
+			},
+			now.getTime(),
+		);
+		return { message, record: opened.record };
+	});
 }
 
 const whyOf = (error: unknown) =>
@@ -418,7 +515,7 @@ export async function looksTakenBack(
 	const notes: string[] = [];
 	for (const look of looks) {
 		const { note } = await told(() =>
-			closes(at, askOfLook(look.id), "taken back", look.title),
+			closes(at, askOfLook(look.id), { withdraws: "taken back" }, look.title),
 		);
 		if (note) notes.push(` ${note}`);
 	}
@@ -454,7 +551,7 @@ export async function waitTold(
 					closes(
 						at,
 						askOfToDo(settled.quest, settled.id),
-						"settled",
+						{ settles: true },
 						settled.title,
 					),
 				)

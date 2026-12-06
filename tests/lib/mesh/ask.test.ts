@@ -248,8 +248,15 @@ describe("what becomes of an ask, said against the message that opened it", () =
 		});
 	});
 
-	it("is settled in one word", () => {
+	it("is settled in one word, with his own words where he answered in them", () => {
 		expect(askSettled()).toEqual({ settles: true });
+		expect(askSettled("Keep it, but narrower.")).toEqual({
+			settles: true,
+			words: "Keep it, but narrower.",
+		});
+		expect(
+			Buffer.byteLength(String(askSettled("é".repeat(4_096)).words), "utf8"),
+		).toBe(4_096);
 	});
 });
 
@@ -280,6 +287,17 @@ describe("an ask as a reader takes it off a message", () => {
 
 		expect(askOf(carrying(question()))).toEqual(question());
 		expect(askOf(carrying(looked))).toEqual(looked);
+	});
+
+	// FZ9MFJ bfa87cf8: an ask of what already stood says so, so no door
+	// puts it to him as new.
+	it("says it restates what already stood, where its sender said so", () => {
+		const restated = { ...question(), restates: true };
+
+		expect(askOf(carrying(restated))).toEqual(restated);
+		expect(askOf(carrying(question()))).not.toHaveProperty("restates");
+		expect(askOf(carrying({ ...question(), restates: "yes" }))).toBeUndefined();
+		expect(askOf(carrying({ ...question(), restates: false }))).toBeUndefined();
 	});
 
 	// #2891's round, F20: a node vouches for a message's sender and reads

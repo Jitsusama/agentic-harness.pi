@@ -16,8 +16,11 @@ import {
 	askKept,
 	askOfLook,
 	askOfToDo,
+	asksKeptIn,
 	dropAsk,
 	keepAsk,
+	lookOfAsk,
+	toDoOfAsk,
 } from "../../../lib/mesh/asks-kept.ts";
 import { KEEP_MS } from "../../../lib/mesh/retention.ts";
 
@@ -130,5 +133,66 @@ describe("an ask kept until it is closed", () => {
 		expect(askKept(root, look.of, now)).toBeUndefined();
 		writeFileSync(file, JSON.stringify({ ...look, said: undefined }));
 		expect(askKept(root, look.of, now)).toBeUndefined();
+	});
+
+	it("keeps its title where it has one, for the line that closes it", () => {
+		keepAsk(root, { ...look, title: "The TLS Floor" }, now);
+
+		expect(askKept(root, look.of, now)?.title).toBe("The TLS Floor");
+	});
+});
+
+describe("every ask kept", () => {
+	const toDo = {
+		...look,
+		of: askOfToDo("QEST-20261021-7M6JKG", "eero-login"),
+		ask: "ask-20261206T0300-9c1d",
+	};
+
+	it("is listed, each as it was kept, and none where no folder is", () => {
+		expect(asksKeptIn(root, now)).toEqual([]);
+
+		keepAsk(root, look, now);
+		keepAsk(root, toDo, now);
+
+		expect(
+			asksKeptIn(root, now).sort((one, other) => (one.of < other.of ? -1 : 1)),
+		).toEqual([look, toDo]);
+	});
+
+	it("leaves out one past its week, a torn file, and one under another name than its own", () => {
+		keepAsk(root, look, now);
+		keepAsk(root, toDo, now);
+		const [first] = files();
+		writeFileSync(join(root, "0".repeat(32) + ".json"), JSON.stringify(look));
+		writeFileSync(join(root, "1".repeat(32) + ".json"), "{");
+		writeFileSync(join(root, "notes.txt"), JSON.stringify(look));
+
+		expect(asksKeptIn(root, now)).toHaveLength(2);
+		expect(asksKeptIn(root, now + KEEP_MS)).toEqual([]);
+		expect(first).toBeDefined();
+	});
+});
+
+describe("what a kept ask is of", () => {
+	it("is a look by its id, or a to-do by its quest and name, and never both", () => {
+		expect([
+			lookOfAsk(askOfLook("look-1")),
+			toDoOfAsk(askOfLook("look-1")),
+		]).toEqual(["look-1", undefined]);
+		expect([
+			lookOfAsk(askOfToDo("QEST-20261021-7M6JKG", "eero|login")),
+			toDoOfAsk(askOfToDo("QEST-20261021-7M6JKG", "eero|login")),
+		]).toEqual([
+			undefined,
+			{ quest: "QEST-20261021-7M6JKG", id: "eero|login" },
+		]);
+	});
+
+	it("is nothing for a name of neither", () => {
+		expect([lookOfAsk("hold|1"), toDoOfAsk("to-do|only")]).toEqual([
+			undefined,
+			undefined,
+		]);
 	});
 });

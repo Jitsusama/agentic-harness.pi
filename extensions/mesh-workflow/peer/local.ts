@@ -27,6 +27,7 @@ import { untestedCausesFound } from "../../../lib/prose/claims.ts";
 import { UNJUDGED } from "../delivery.ts";
 import { confirmEnd } from "../end-hold.ts";
 import { queueJobs } from "../leases.ts";
+import { asksHeldTrue } from "../tools/asks-true.ts";
 import { type Local, registerTools } from "../tools.ts";
 import type { Hearing } from "./hearing.ts";
 import type { MeshState } from "./mesh.ts";
@@ -168,6 +169,20 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 					...(m.waiting ? { waiting: m.waiting } : {}),
 				}
 			: undefined;
+	// A pass that comes while the last still tells is passed over.
+	let passing = false;
+	m.asksTrue = async (ended) => {
+		const at = local();
+		if (!at || passing) return;
+		passing = true;
+		try {
+			await asksHeldTrue(at, { ended });
+		} catch {
+			// The asks or the looks unreadable now: the next pass reads again.
+		} finally {
+			passing = false;
+		}
+	};
 	registerTools(
 		m.pi,
 		local,
