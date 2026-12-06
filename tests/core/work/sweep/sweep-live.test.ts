@@ -625,6 +625,83 @@ describe("sweeping the trees whose sessions have ended", () => {
 		).toHaveLength(2);
 	});
 
+	it("takes no more ended trees once an act is armed, and says for what", async () => {
+		// On 6 December a switch carrying a day's fixes waited on a pass
+		// twice in one evening.
+		const { cut, sweep } = await setUp();
+		const trees: string[] = [];
+		for (const branch of ["unpushed-four", "unpushed-five", "unpushed-six"]) {
+			const tree = await landed(cut, branch);
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+			await settle(tree);
+			trees.push(tree);
+		}
+		// Armed as the first tree goes.
+		const armed = () =>
+			trees.every((tree) => existsSync(tree)) ? undefined : "an armed switch";
+
+		// Paced, as only a runner that paces its takes takes these.
+		const outcome = await sweep([], undefined, {
+			standsDownFor: armed,
+			betweenIdleTakes: async () => {},
+		});
+
+		expect(outcome.taken, "one taken, then the act was armed").toHaveLength(1);
+		expect(outcome.endedLeft, "how many it left").toBe(2);
+		expect(outcome.stoodDownFor, "what it stood down for").toBe(
+			"an armed switch",
+		);
+		expect(
+			trees.filter((tree) => existsSync(tree)),
+			"the trees left for the next run",
+		).toHaveLength(2);
+	});
+
+	it("stays stood down though the act is over before the run ends", async () => {
+		// The next run goes on from what is left: a run that took up again
+		// would meet the switch it stood down for.
+		const { cut, sweep } = await setUp();
+		const trees: string[] = [];
+		for (const branch of ["unpushed-eight", "unpushed-nine", "unpushed-ten"]) {
+			const tree = await landed(cut, branch);
+			await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+			await settle(tree);
+			trees.push(tree);
+		}
+		let said = 0;
+		// Armed as the first tree goes, and over by the next ask.
+		const armedOnce = () => {
+			if (trees.every((tree) => existsSync(tree))) return undefined;
+			said += 1;
+			return said === 1 ? "an armed take" : undefined;
+		};
+
+		const outcome = await sweep([], undefined, {
+			standsDownFor: armedOnce,
+			betweenIdleTakes: async () => {},
+		});
+
+		expect(outcome.taken, "one taken, and no more").toHaveLength(1);
+		expect(outcome.stoodDownFor, "what it stood down for").toBe(
+			"an armed take",
+		);
+	});
+
+	it("says nothing of standing down where nothing was armed", async () => {
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-seven");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(tree);
+
+		const outcome = await sweep([], undefined, {
+			standsDownFor: () => undefined,
+			betweenIdleTakes: async () => {},
+		});
+
+		expect(outcome.taken, "the tree it took").toHaveLength(1);
+		expect(outcome.stoodDownFor, "what it stood down for").toBeUndefined();
+	});
+
 	it("keeps a dirty tree and one with work trunk doesn't hold", async () => {
 		const { cut, sweep } = await setUp();
 		const dirty = await cut("dirty", ["-b", "dirty", "@", "main"]);

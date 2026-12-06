@@ -167,6 +167,7 @@ export async function setUp() {
 				| "betweenIdleTakes"
 				| "awake"
 				| "stopsJudgingAt"
+				| "standsDownFor"
 				| "exec"
 			>
 		> = {},

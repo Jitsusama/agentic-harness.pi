@@ -1,5 +1,5 @@
 /** Two conversations in one host each keep their own tree sweeps. */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
@@ -14,9 +14,16 @@ const sweptAs: (string | undefined)[] = [];
 /** How far past its start, on the awake clock, each sweep stops judging. */
 const judgesFor: (number | undefined)[] = [];
 
+/** What each sweep was told to stand down for, asked as it ran. */
+const stoodDownFor: (string | undefined)[] = [];
+
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
-	sweepEndedTrees: async (deps: { stopsJudgingAt?: number }) => {
+	sweepEndedTrees: async (deps: {
+		stopsJudgingAt?: number;
+		standsDownFor?: () => string | undefined;
+	}) => {
 		sweptAs.push(ambientSession());
+		stoodDownFor.push(deps.standsDownFor?.());
 		judgesFor.push(
 			deps.stopsJudgingAt === undefined
 				? undefined
@@ -66,6 +73,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	sweptAs.length = 0;
 	judgesFor.length = 0;
+	stoodDownFor.length = 0;
 	host = installTestHost();
 });
 afterEach(() => {
@@ -87,6 +95,21 @@ it("sweeps each conversation as itself, B's start and close leaving A's", async 
 	await after(SWEEP_EVERY_MS);
 
 	expect(sweptAs).toEqual(["a"]);
+});
+
+it("has a host's sweep stand down for an act the machine has armed", async () => {
+	const armed = join(root, "armed");
+	vi.stubEnv("PI_SWEEP_ARMED", armed);
+	const hook = loaded();
+	hook("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+	writeFileSync(armed, "switch 1796598316 the day's fixes\n");
+	await after(SWEEP_EVERY_MS);
+
+	expect(stoodDownFor, "the first sweep and the hourly one").toEqual([
+		undefined,
+		"an armed switch (the day's fixes)",
+	]);
 });
 
 it("bounds each of a host's sweeps from its own start, inside the outside run's wait", async () => {
