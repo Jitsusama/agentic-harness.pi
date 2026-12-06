@@ -154,6 +154,23 @@ no flag that restart would drop, such as `-e`. And the holder's
 record has to name this very process, since a pi run through a shell
 would exit to the shell's prompt rather than to its holder.
 
+A seat on a room has no such holder: its node holds it, names it no
+wake file, and tells it a worker socket (`MYCELIUM_WORKER_SOCKET`).
+There only its person's Park parks it, and the idle rule never does,
+whatever the switch says, since nothing but a steer wakes a seat
+parked on a room yet; its awake note says so. Asked, it has its node
+name `pi --session <its id>`, with the model flags, as what the
+hold's next wake starts, then runs `mycelium holds self park`, and
+only then says `parked`, writes its marker and exits
+([`own-hold.ts`](../../lib/mesh/own-hold.ts)). Its marker and its
+presence name no wake file: the node wakes the hold itself when a
+steer comes for it. Where the node refuses either, a naming made is
+taken back, nothing says it parked, and the session goes on, saying
+why in its window. A turn or a typed line begun while the node was
+asked holds it too, and its line says the hold stays marked: its
+next exit parks it. Only the switch's `off` and `PI_PARK=off` refuse
+the person there, and a log not yet written.
+
 A conversation in a multi-session host parks by the same rule, five
 minutes at most in a background host (bar one while a window views
 it, and every one on macOS, which keep the usual limit as above

@@ -94,8 +94,9 @@ no caller reads by.
 - **`reload/`**: following the install, reloading a session onto
   a worktree, and telling which extension links moved since the
   process started, which only a new process loads afresh; and, on a
-  room, where its node's harness link leads and the ask that has the
-  node start a seat's hold again (`laid.ts`).
+  room, where its node's harness link leads and the asks that have
+  the node start a seat's hold again, at once or at its next wake
+  (`laid.ts`).
 - **`sandbox/`**: which sandbox a session asked for and what both
   sandboxes build on: the shell text, which tree a fenced command
   stands in and where pi may run git outside it, the programs that

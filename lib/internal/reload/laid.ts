@@ -122,6 +122,27 @@ export function askAgain(
 }
 
 /**
+ * Ask the node at `socket` to name `command` as what the hold this
+ * process runs in starts with at its next wake, and no sooner: the node
+ * writes no wake of its own, so a hold that parks stays parked until
+ * something wakes it. For a session that parks or is carried away,
+ * whose hold waits (lib/mesh/own-hold.ts). Asked and answered as
+ * {@link askAgain} is.
+ */
+export function nameAgain(
+	socket: string,
+	command: readonly string[],
+	withinMs: number = ANSWERS_WITHIN_MS,
+): Promise<AgainAnswer> {
+	return asked(
+		socket,
+		{ AgainOwn: { command, at_once: false } },
+		"Named",
+		withinMs,
+	);
+}
+
+/**
  * Ask the node at `socket` to take back what this process's hold was
  * named to start again with: the command, and the wake and parked word
  * where the node's own naming wrote them. For a seat that asked and
