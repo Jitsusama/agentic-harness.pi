@@ -80,6 +80,10 @@ const idle: {
 	takesNone?: boolean;
 	/** How many kept idle trees the run passed over unjudged. */
 	stood?: number;
+	/** How many idle trees of each of three kinds its time left unjudged. */
+	left?: number;
+	/** How many trees git or a provider wouldn't remove. */
+	refuses?: number;
 } = {};
 
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
@@ -121,11 +125,16 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			taken: idle.takesNone
 				? []
 				: [
-						{ path: "/src/repo/.worktrees/spent", branch: "spent" },
+						{
+							path: "/src/repo/.worktrees/spent",
+							branch: "spent",
+							why: "its sessions ended",
+						},
 						{
 							path: "/src/repo/.worktrees/merged",
 							branch: "merged",
 							branchGone: true,
+							why: "its sessions ended",
 						},
 					],
 			branches: [
@@ -137,6 +146,21 @@ vi.mock("../../../lib/core/work/sweep.ts", () => ({
 			kept: [...keeps],
 			...(idle.partly === undefined ? {} : { idleUnjudged: idle.partly }),
 			...(idle.stood === undefined ? {} : { idleStood: idle.stood }),
+			...(idle.left === undefined
+				? {}
+				: {
+						idleLeft: idle.left,
+						idleWorktreesLeft: idle.left,
+						idleProvidedLeft: idle.left,
+					}),
+			...(idle.refuses === undefined
+				? {}
+				: {
+						refused: Array.from({ length: idle.refuses }, (_, at) => ({
+							path: `/t/refused-${at}`,
+							why: "git wouldn't remove it",
+						})),
+					}),
 		};
 	},
 }));
@@ -168,6 +192,8 @@ beforeEach(() => {
 	delete idle.partly;
 	delete idle.takesNone;
 	delete idle.stood;
+	delete idle.left;
+	delete idle.refuses;
 	keeps.length = 0;
 	host = installTestHost();
 });
@@ -409,6 +435,75 @@ it("says how each sweep ended", async () => {
 	});
 });
 
+/** What a runner with a journal of its own is told of one sweep. */
+async function toldOf(): Promise<string[]> {
+	const told: string[] = [];
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+		told: (why) => told.push(why),
+	});
+	return told;
+}
+
+// On 5 December a runner's journal held nothing of runs 80 minutes
+// long: what each did was only in a log one seat could read.
+it("tells a runner what each sweep did in one line of counts", async () => {
+	keeps.push(
+		{ path: "/t/a", why: "a session holds it" },
+		{ path: "/t/b", why: "it has changes" },
+		{ path: "/t/c", why: "it has changes" },
+	);
+	idle.left = 4;
+	idle.refuses = 2;
+
+	expect(await toldOf()).toEqual([
+		"ran in 0 s: took 2 trees, kept 3 (2 because it has changes), was refused 2, left 12 idle unjudged",
+	]);
+});
+
+it("says how long the sweep took, and still tells holders where its runner takes no line", async () => {
+	const forgotten: string[][] = [];
+	await sweepAndLog({
+		claimed: () => {
+			vi.advanceTimersByTime(90_600);
+			return { held: [], untilSpent: [] };
+		},
+		swept: (taken) => void forgotten.push([...taken]),
+		told(why) {
+			throw new Error(`no journal for: ${why}`);
+		},
+	});
+
+	expect(forgotten).toHaveLength(1);
+	expect(JSON.parse(readFileSync(sweepLog(), "utf8").trim())).toMatchObject({
+		ms: 90_600,
+	});
+});
+
+it("tells a runner of a sweep that found another running, and nothing of one that rested", async () => {
+	idle.skipped = "another sweep holds the lock";
+	expect(await toldOf()).toEqual([
+		"skipped in 0 s: another sweep holds the lock",
+	]);
+
+	delete idle.skipped;
+	idle.rested = "one ended a minute ago";
+	expect(await toldOf()).toEqual([]);
+});
+
+it("tells a runner why a sweep failed or left trees unjudged, beside what it did", async () => {
+	idle.partly = "the machine can't say which processes hold trees";
+	expect(await toldOf()).toEqual([
+		"left idle snapshots unjudged: the machine can't say which processes hold trees",
+		"partly in 0 s: took 2 trees, kept 0",
+	]);
+
+	delete idle.partly;
+	idle.failed = "the records folder refuses writes";
+	expect(await toldOf()).toEqual(["failed: the records folder refuses writes"]);
+});
+
 it("counts each reason naming its tree's branch, lock or folder as one reason, and names what a lock kept", async () => {
 	// Eight reasons commoner than these, as a sweep on 23 November kept 643
 	// trees for eight, so a reason told apart by its path or pid is never
@@ -473,6 +568,30 @@ it("says how many kept idle trees it passed over unjudged", async () => {
 		idleStood?: number;
 	};
 	expect(line.idleStood, "the kept trees it passed over").toBe(828);
+});
+
+it("writes each take's reason into its line, as the sweep gave it", async () => {
+	await sweepAndLog({
+		claimed: () => ({ held: [], untilSpent: [] }),
+		swept() {},
+	});
+
+	const line = JSON.parse(readFileSync(sweepLog(), "utf8").trim()) as {
+		taken: unknown[];
+	};
+	expect(line.taken).toEqual([
+		{
+			path: "/src/repo/.worktrees/spent",
+			branch: "spent",
+			why: "its sessions ended",
+		},
+		{
+			path: "/src/repo/.worktrees/merged",
+			branch: "merged",
+			branchGone: true,
+			why: "its sessions ended",
+		},
+	]);
 });
 
 it("names at most ten trees a lock kept, the first ten it met", async () => {

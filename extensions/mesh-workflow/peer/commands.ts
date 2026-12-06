@@ -5,7 +5,7 @@
 
 import { hostname } from "node:os";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
-import { senderIdentity } from "../../../lib/mesh/message.ts";
+import { ownPid } from "../../../lib/mesh/message.ts";
 import { agentsAt, nodeSocket } from "../../../lib/mesh/node.ts";
 import { expandable } from "../../../lib/ui/expandable.ts";
 import { cellCommand, liveCellDeps } from "../cell-command.ts";
@@ -73,7 +73,7 @@ export function registerCommands(m: MeshState, f: Handing) {
 				sessionFile: () => at.sessionManager.getSessionFile(),
 				handOver: m.handOver,
 				env: m.env,
-				pid: senderIdentity().pid,
+				pid: ownPid(),
 				args: process.argv.slice(2),
 				machine: hostname().split(".")[0] ?? "",
 				agents: () => agentsAt(nodeSocket(m.env)),

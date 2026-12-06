@@ -200,6 +200,25 @@ describe("asking the node who is on which machine", () => {
 		]);
 	});
 
+	it("hears the words that join a held session, only as a list of words", () => {
+		const attach = ["gcp-provider", "run", "room", "--", "mycelium", "attach"];
+		const heard = nodeSessionsFrom(
+			sessions(
+				{ id: "carried", machine: "room", state: "idle", attach },
+				{ id: "said", machine: "room", state: "idle", attach: "ssh room" },
+				{ id: "mixed", machine: "room", state: "idle", attach: ["ssh", 4] },
+				{ id: "empty", machine: "room", state: "idle", attach: [] },
+			),
+		);
+
+		expect(heard?.map((one) => [one.id, one.attach])).toEqual([
+			["carried", attach],
+			["said", undefined],
+			["mixed", undefined],
+			["empty", undefined],
+		]);
+	});
+
 	it("hears nothing where no node serves or none answers in time", async () => {
 		const socket = await serving(() => undefined);
 
@@ -365,6 +384,41 @@ describe("asking the node to start a session held", () => {
 		expect(asked).toMatchObject([{ Start: { once: "01JSTART" } }]);
 	});
 
+	// mycelium #1157: the node's book of starts keeps who asked.
+	it("says who asked for the start, a cell by its address in upper case or the person", async () => {
+		const asked: unknown[] = [];
+		const socket = await serving((line) => {
+			asked.push(JSON.parse(line));
+			return '{"Err":"refused"}';
+		});
+
+		await startAt(socket, { ...start, madeBy: { cell: "xl4n3e" } });
+		await startAt(socket, { ...start, madeBy: "person" });
+
+		expect(asked).toMatchObject([
+			{ Start: { made_by: { cell: "XL4N3E" } } },
+			{ Start: { made_by: "person" } },
+		]);
+	});
+
+	it("says no asker where none is given, or one that names no address", async () => {
+		const asked: { Start: Record<string, unknown> }[] = [];
+		const socket = await serving((line) => {
+			asked.push(JSON.parse(line));
+			return '{"Err":"refused"}';
+		});
+
+		await startAt(socket, start);
+		await startAt(socket, { ...start, madeBy: { cell: "a cell" } });
+		await startAt(socket, { ...start, madeBy: { cell: "person" } });
+
+		expect(asked.map((ask) => "made_by" in ask.Start)).toEqual([
+			false,
+			false,
+			false,
+		]);
+	});
+
 	it("says a start the node took and never answered may still land", async () => {
 		const socket = await serving(() => undefined);
 
@@ -413,6 +467,25 @@ describe("asking the node to start a session held", () => {
 		const answer = startedFrom('{"Err":"no seat is free"}');
 		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
 		expect(answer).not.toHaveProperty("unreached");
+	});
+
+	// On 4 December a room's start was answered so twice, each read as
+	// nothing started and asked again, and four pis ran.
+	it.each([
+		"the link to v2s-gcp-provider-pur3w9-1796385722 dropped before it answered",
+		"v2s-gcp-provider-pur3w9-1796385722 didn't answer within 900s",
+	])("takes a start sent on and unanswered as one that may land: %s", (why) => {
+		const answer = startedFrom(JSON.stringify({ Err: why }));
+		expect(answer).toEqual({ ok: false, reason: why, mayLand: true });
+	});
+
+	// A link that dropped before the ask went was never asked.
+	it("takes a link that dropped before the ask went as nothing started", () => {
+		const answer = startedFrom(
+			'{"Err":"the link to equilibrius has just dropped"}',
+		);
+		expect(answer).toMatchObject({ ok: false, nothingStarted: true });
+		expect(answer).not.toHaveProperty("mayLand");
 	});
 
 	// A newer node's answer may say it started in words this one can't

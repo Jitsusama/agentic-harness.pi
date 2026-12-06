@@ -178,6 +178,18 @@ the ref in its own shell as it starts and ends, since a fetch piped
 into `grep` can exit 1 having fetched. Its outcome carries
 `walk`, `movedMain` and `answered`.
 
+A cloud room keeps World in World's own layout at
+`/world/home/world`, which the home's `world` doesn't name, so the
+queue took a push from there for no push of World: three seats on one
+room found theirs sitting 5 to 11 minutes in the LFS hook on 5
+December. Such a push is given the push hooks below and nothing else
+of the queue's: it waits for no turn and holds no walk's place, since
+a push spared its scan walks no packs. The line that sets the hooks
+runs inside the command's sandbox, where git does: a fence hides the
+queue's folder, and git told of a hooks folder it can't see runs no
+hook, so a fenced push keeps the repository's hooks and its scan. A
+tool's own push of it keeps its ten-minute clock.
+
 A push of World runs with `core.hooksPath` set, through
 `GIT_CONFIG_COUNT` after any settings already there, to the queue's
 `pushes/<version>/` folder, where every hook name runs that harness
@@ -253,6 +265,24 @@ The command is read as the queue reads it, past prefixes, `find
 -exec`, substitutions and `bash -c`; a step sent elsewhere, quoted
 words and reads such as `tec query` and `nix eval` go ahead, as does
 any build on another machine.
+
+On optimus an `elsewhere run` that would run there is refused by the
+`elsewhere-here` guard, in block mode: one told `--here`, one from a
+session on no quest, one elsewhere places there or says nothing of
+when asked, and one whose placing can't be told. That last is a run
+whose kind or options the shell works out first, a command that names
+`PI_QUEST` or `PATH` or changes `HOME` or what `elsewhere` names, and
+a run under what may not hand it its quest, such as `env -i`, `sudo`
+and `systemd-run`. Elsewhere is asked (`elsewhere where KIND`) for
+each call, and only for a run its answer decides; an ask begun within
+five seconds, as the queue's is for the same call, is shared. A word
+that a machine a person works at checks nothing didn't hold: on 5
+December a harness check sent through elsewhere ran on optimus. One
+that leaves goes ahead, as does one told `--there` and a run with no
+`--`, which elsewhere itself refuses. The refusal names
+`bash scripts/lent-check.sh` for the harness and a cloud room for
+anything else. A placing that moves between the ask and the run still
+runs there: only elsewhere can close that.
 
 Watchers such as `cargo watch` and `bacon` are left out, since they
 would hold a turn for as long as they watch.
@@ -520,6 +550,71 @@ is a build, never a VM check.
   nobody keeps the queue, so no harness session runs there. `room` says
   whether heavy work would start now, not whether the machine can take
   another session; that is `machine.availableGib` and its `pressure`.
+  `room.running` counts the heavy runs on the machine now, by kind,
+  and `room.waiting` those asked and not yet started, one still
+  planning among them, so a reader packing machines counts what a
+  machine already carries. A run sent whole to a builder elsewhere,
+  waiting its turn or with it, and a fetch another's walk answers
+  carry nothing here and are in neither. A record without them was kept by an older harness: it
+  says nothing of the runs in hand, which is not none.
+  `room.runningCores` says the cores those running said they use:
+  `said`, the sum, and `unsaid`, how many of them said none, so `said`
+  is all of theirs only where `unsaid` is 0, and a record without it
+  says nothing of them. It is cores in use, not cores left, and says
+  nothing of work the queue holds no job for. A command says its own
+  by setting `PI_HEAVY_CORES` for its heavy step, or exporting it
+  before, to a whole number from 1 to the machine's cores
+  (`PI_HEAVY_CORES=24 cargo test`); of several heavy steps it is the
+  most any one said, and none where one said none. Saying it changes
+  no job's turn, and through `env` it isn't read.
+  `room.waitingCores` says the same of the runs counted in
+  `room.waiting`: cores asked for here and not yet in use.
+  A command that also sets `PI_HEAVY_TURN_AWAY=1` for each heavy step
+  is turned away rather than held where the machine's cores are
+  taken: its own with the cores in hand pass `machine.cores`, the
+  cores in hand being those said by the runs here, running and
+  waiting, or the machine's load over the last minute in whole cores,
+  rounded down, whichever is more. The greater, not the sum: a
+  run that said its cores is in the load too, and the load counts
+  what said none and what the queue holds no job for. A run of
+  more cores than the machine has is always turned away; one of
+  every core fits a machine whose load is under one. The load
+  falls over a minute or so after a run ends, and a machine just
+  emptied turns runs away that long. Its shell runs
+  nothing, writes one line to its error output opening `Turned away
+  by the machine queue:` with the cores it asked, those said in hand,
+  the load and the machine's cores, and ends 75, which a sender reads
+  with the line as "try another machine": the ending alone could be
+  the command's own, and so could the line, so a reader that must be
+  sure finds the line's job id in the record. No job is asked for it.
+  For five minutes the record lists it in `turnedAway` (`id`, `what`,
+  `cores`, `inHand`, `load`, `session`, `at`), oldest first, and
+  `room.turnedAway` counts them (`runs`, and `cores`, the sum they
+  asked), both left out while there is none: of one session's tries
+  at the same work the newest alone, and the newest 32 of them. Each
+  is a file `<id>.turned-away` in the queue folder until then. Where
+  the record is one nobody keeps, or the command says no cores of its
+  own or sends its whole run to another machine, it waits as any run
+  does, and so it does once it fits by cores, for memory or its
+  place in line as any run. The ask is read from the command alone,
+  never from what its shell was given.
+  Where the machine names a file by its whole path in
+  `PI_QUEUE_RECORD_COPY`, those five fields alone are written there
+  too, at each change, at the heartbeat and once it is behind
+  queue.json, which is due a keep of its own, for any account to read
+  (mode 0644 whatever the keeper's umask, from the moment it is in
+  place): a machine whose node runs as another account than its
+  sessions can't read the runtime directory. The keeper's account must
+  be able to write that file's folder, which should be on the
+  machine's own disk or memory. A folder its group or anyone may
+  write, or one owned by an account other than the keeper's and
+  root, is refused: nothing is written or cleared there. So is a
+  folder that isn't there, which whoever names the copy makes, since
+  one made here would take the keeper's umask. A copy that
+  can't be written never stops a turn; the session says so once each
+  time it stops landing, in its window or, with none or with its
+  window gone, on its error output, and tries again at each keep the
+  queue makes.
   Past 10% memory pressure it is the one heavy lane: one build while
   the lane is open and nothing holds it, else none; during a call,
   none. `quiet` is `{ "call": true }` during a call, and else null.
@@ -559,7 +654,22 @@ is a build, never a VM check.
   keeper's look, two seconds, from the truth. A VM job says how long
   it ran before a VM of its own was seen (`vmAfterS`): a build with
   deadlines it asked Nix for, or a qemu in its own cgroup. That is the
-  time it held a VM slot while it only built. The shell writes its exit status as it exits; a
+  time it held a VM slot while it only built. It says where its run
+  went as `sent`: the machine's name, as what handed the run over
+  wrote it in the file the job's work is told of in `PI_QUEUE_SENT`, or
+  null where nothing wrote one. A sender replaces the file with the one
+  name; the file is the job's, so the name says a step of it went
+  there, the last to say where two did. Beside it `believedSent` says
+  whether the queue believed ahead, from the command's words and where
+  its kind was placed then, that the whole run would go elsewhere: a
+  belief, so true beside a null `sent` is a run whose sender doesn't
+  say, and false beside null is a run nobody said went anywhere and the
+  queue believed would run here. No sender in the agent fence, the
+  strict sandbox or the fence's exemption for `nix-offload there` can
+  say yet (`sent-to.ts`), so their runs read null. A line an older
+  harness wrote has neither, and the queue's rules are at 33 so that a
+  keeper on an older one, which would give a job up with its sender's
+  word unread, stands aside. The shell writes its exit status as it exits; a
   shell killed outright, or work that sets its own EXIT trap, leaves
   none. The file keeps its newer half past 2 MiB, about a month of
   work. A VM that failed (exit 1 to 125) beside a capped build in the

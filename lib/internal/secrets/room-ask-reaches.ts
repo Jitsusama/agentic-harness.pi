@@ -29,7 +29,9 @@
  * what a program reaches by Joel's own settings.
  */
 
+import { hostOf, isAmong } from "./room-ask-host.ts";
 import { type Call, type Options, said } from "./room-ask-options.ts";
+import { sendsUnread } from "./room-ask-sends.ts";
 
 /** What a listed program reaches by its words. */
 export interface Reach {
@@ -113,15 +115,6 @@ const DOCKER_REACHES: readonly string[] = [
 	"registry.gitlab.com",
 ];
 
-/** The host `authority` names: past any name before `@`, with no port, in small letters. */
-function hostOf(authority: string): string {
-	return authority
-		.slice(authority.lastIndexOf("@") + 1)
-		.replace(/:\d*$/, "")
-		.replace(/\.$/, "")
-		.toLowerCase();
-}
-
 /**
  * Whether `address` is one a room's ask may reach: https, written out
  * where `schemed`, to a host named with a dot that is none of home's.
@@ -147,14 +140,6 @@ function isAway(authority: string): boolean {
 	return HOST.test(host) && !AT_HOME.test(host) && !NUMBERED.test(host);
 }
 
-/** Whether the host `authority` names is among `names`, one written `*.` standing for every name under it. */
-function isAmong(authority: string, names: readonly string[]): boolean {
-	const host = hostOf(authority);
-	return names.some((name) =>
-		name.startsWith("*.") ? host.endsWith(name.slice(1)) : host === name,
-	);
-}
-
 /** The host and port an address written with its scheme names. */
 function authorityOf(address: string): string {
 	return /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(address)?.[1] ?? "";
@@ -177,7 +162,7 @@ function registryOf(word: string): string | undefined {
 }
 
 /** The words of a fetching program's call that are its addresses. */
-function addressesOf(listed: Reach, call: Call): readonly string[] {
+export function addressesOf(listed: Reach, call: Call): readonly string[] {
 	if (listed.fetches === "every") {
 		return [
 			...call.words,
@@ -317,6 +302,12 @@ function registriesBeyond(
 		: `its command has ${program} reach the registry ${said(unlisted)}, which isn't among those a room may ask ${program} for (${DOCKER_REACHES.join(", ")}): its daemon speaks in the clear to a name that leads to this machine; one is added by a word in lib/internal/secrets/room-ask-reaches.ts`;
 }
 
+/** An option's value, past the `=` a short one may be written with (`-R=o/r`). */
+function valueGiven(one: { name: string; value?: string }): string {
+	const value = one.value ?? "";
+	return one.name.startsWith("--") ? value : value.replace(/^=/, "");
+}
+
 /**
  * Why a call of `program`'s, read by its options, reaches or reads
  * what a room's ask may not, or nothing.
@@ -333,7 +324,9 @@ export function reaches(
 	const handed = call.given.find(
 		(one) =>
 			options.unfetched?.includes(one.name) &&
-			(one.value ?? "").search(SCHEMED) !== -1,
+			// helm takes the letter after a backslash as it stands, so
+			// `https\://x` is an address to it (the round on #2771, B).
+			(one.value ?? "").replaceAll("\\", "").search(SCHEMED) !== -1,
 	);
 	if (handed !== undefined) {
 		return `its command has ${program} fetch what ${handed.name} names from an address (${said(handed.value ?? "")}), and what is answered there comes back to the room, home's own answer where a redirect leads to it; it is written in the ask itself (helm's values with --set, --set-string or --set-json)`;
@@ -347,6 +340,10 @@ export function reaches(
 	if (beyond !== undefined) {
 		return `its command has ${program} reach ${said(beyond)}, and ${REACHES_ONLY}${schemed ? ", written with its https://" : ""}`;
 	}
+	const sent = listed.fetches
+		? sendsUnread(program, listed.fetches === "one", call, addresses)
+		: undefined;
+	if (sent !== undefined) return sent;
 	const { hosts } = options;
 	const only =
 		hosts === undefined
@@ -363,15 +360,11 @@ export function reaches(
 	if (led !== undefined) return led;
 	const kept = keepsFromNetrc(program, listed);
 	if (kept !== undefined && !call.given.some((one) => one.name === kept)) {
-		return `its command has ${program} read home's .netrc for the host it calls, which would hand a credential of Joel's back to the room where that host or its headers show it; it is written with ${kept}`;
+		return `its command has ${program} read home's .netrc for the host it calls, which would hand a credential of Joel's back to the room where that host or its headers show it; it is written with ${kept}${listed.fetches === "one" ? " as its last word" : ""}`;
 	}
 	const server = call.given.find((one) => {
 		const as = options.speaksTo?.[one.name];
-		// A short option's value may be written after `=` (`-R=o/r`).
-		const value = one.name.startsWith("--")
-			? (one.value ?? "")
-			: (one.value ?? "").replace(/^=/, "");
-		return as !== undefined && !speaksAway(value, as, hosts);
+		return as !== undefined && !speaksAway(valueGiven(one), as, hosts);
 	});
 	if (server !== undefined) {
 		return `its command names the server ${program} speaks to (${server.name} ${said(server.value ?? "")}), and ${only ?? HOSTS_ONLY}`;

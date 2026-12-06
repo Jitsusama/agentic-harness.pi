@@ -38,7 +38,17 @@ elsewhere run harness-check -- pnpm typecheck   # or: pnpm exec vitest run <path
 ```
 
 It travels only from a session on a quest, through that quest's
-handover; with no quest it runs here. Since core.nix#7934, a run
+handover; with no quest elsewhere would run it here. On optimus the
+`elsewhere-here` guard refuses, before it starts, a run that would
+stay there: one told `--here`, one from a session on no quest, one
+mycelium places there now or elsewhere says nothing of, and one whose
+command names or changes what elsewhere reads, so where it goes can't
+be told. A machine a person
+works at checks, builds and tests nothing (Joel, 4 December), and on
+5 December a harness check sent this way ran on optimus for want of
+a machine to take it. The refusal names `bash scripts/lent-check.sh`,
+which has a cloud room judge a pushed commit, and `--there`, which
+elsewhere never makes here. Since core.nix#7934, a run
 placed on another machine that can't be sent there is refused rather
 than run here, saying "KIND couldn't be sent to MACHINE", why, and
 "try --here": exit 69 when mycelium didn't carry it, 75 when the far
@@ -58,24 +68,26 @@ too. Hidden files never travel, tracked or not: `.git`, `.pi/skills`
 and `.npmrc` stay here. The far side installs the packages from the
 lockfile with its own work toolchain's pnpm.
 
-So keep to here, with `--here`, anything that reads what stays behind:
+So keep to a cloud room anything that reads what stays behind:
 `tests/package` asks git for its files and reads `.pi/skills`, and
 `--changed` asks git what changed, so `pnpm test`, `pnpm test:unit`,
-`pnpm test:changed` and `pnpm check` all run here. Keep to here for
+`pnpm test:changed` and `pnpm check` all run there, or through
+`bash scripts/lent-check.sh` on a pushed commit. Keep to a room for
 Linux too: on the work Mac, every test that runs only on Linux, such
 as the fence's, the shell sandbox's and the host's, skips, so a pass
 there says nothing of them. The same goes for a test that skips where
 a tool it needs is missing, such as verify's npm runs.
 
 A run that fails far, its setup included, ends with that failure
-rather than running again here. Run it again with `--here`: a failure
-here too is the code's. One only far is a file left behind, the far
-machine, or code that fails only there, as on macOS or in a flaky
-test, so read the far failure before deciding which.
+rather than running again here. Run it again on a cloud room: a
+failure there too is the code's. One only far is a file left behind,
+the far machine, or code that fails only there, as on macOS or in a
+flaky test, so read the far failure before deciding which.
 
 An agent's run goes only to a machine that declares a fence for
 agents at least as tight as optimus's, and mycelium places it only
-among those: with none to take it, it runs on optimus and says why.
+among those: with none to take it, elsewhere would run it on optimus,
+which the guard refuses.
 The work Mac is the machine it is meant for, once it declares one.
 
 `pnpm check:there` stays the way to send the whole gate, for a pushed
@@ -189,8 +201,26 @@ which `scripts/host-run.sh` sets from the lender's own cores), since
 nothing else runs there and each file keeps its host's folders its own;
 on a laptop, which sets none,
 the process lane stays one file at a time. `scripts/merge-gate.sh` is the harness's
-`review.merge.gates` entry. It first runs Biome's check over every file the
-head changes, read from that commit, with the Biome the head pins, so a
+`review.merge.gates` entry. All of it runs on a cloud room. On any
+other machine it runs nothing itself: `scripts/gate-there.sh` asks the
+node for a room (`mycelium run --need cloud`), which takes the commit
+from the harness's own repository, lays main's own `scripts/` apart
+from it, and runs that gate on it (`scripts/gate-there-run.sh`), and
+the room's answer is the gate's: its exit, and the line it closes on. So
+a head is pushed before it is judged, and a machine a person works at
+checks, builds and borrows nothing (Joel, 4 December: "we should not be
+building fuck all on this machine"). Main's gate decides what runs and
+judges Biome and the counts itself; the check and `test:host` it then
+runs are the head's own files, run as the room's account, so the run
+holds what a room's own gate holds, below, and no more. A change pi
+hosts run is tested on the runtime the asking machine's hosts are
+proven on, which the room brings through its own door to Nix; a room
+whose harness lays a fence with no such door brings nothing, shows
+what Nix said, and refuses such a change; asked again, the node may
+place it on a room that has one.
+`bash scripts/lent-check.sh` asks the same of the commit checked out,
+before a merge is. On the room, it first runs Biome's check over every
+file the head changes, read from that commit, with the Biome the head pins, so a
 change written where Biome can't run (the work Mac's security software
 stops it while its wrapper exits 0) can't merge unformatted or unlinted;
 a fault already on main refuses nothing new. Next it holds the counts
@@ -208,17 +238,17 @@ file holding its target, and a head tracking a `node_modules` folder is
 refused. Nothing imports those rules, so before the
 gate held them only a whole `pnpm test` ran them, and by 23 November
 35 long files and 5 crowded folders sat past an empty list unrefused. Then it runs
-`scripts/lent-check-gate.sh`: a change merges only once the keeper
-kept a pass at that very
-commit of what `bash scripts/lent-check.sh` runs on a lent builder, the
+`scripts/lent-check-gate.sh`: a change merges only once
+`scripts/lent-check-run.sh` passes at that very commit, the
 type check, knip, the tests `vitest run --changed` picks against the
 commit the change was cut from, every test under `tests/package`, which
-`--changed` reaches only when one changes itself, and the load check,
-with exactly the
-words `scripts/lent-check-words.sh` makes. Before it nothing at merge
+`--changed` reaches only when one changes itself, and the load check.
+Before it nothing at merge
 ran those, and a change whose last commit came after its `pnpm check`
-merged with them unrun at its head. Rebasing moves the base, so it asks
-for the run again. A test file that fails runs once more, and what
+merged with them unrun at its head. A vitest that fails having started
+no test file fails the check at once, whatever the base does: five runs
+on 5 December read one that wouldn't start, at the head and the base
+alike, as a failure the base shares. A test file that fails runs once more, and what
 still fails runs at the base too: only a failure the base doesn't share
 fails the check, since a change that reaches every test runs main's own
 few failures on a lender. What the base doesn't share runs a file at a
@@ -236,14 +266,55 @@ same run at the base raises them as well. Then it runs `scripts/host-gate.sh`: a
 `tests/host/`, the host scripts, `package.json`, the lockfile and the
 vitest config, and the extensions and libraries whose tools the host
 cases drive: jobs, loadout, mesh, park, quest, reload, result store,
-spend and subagent; a folder's README.md under them doesn't count, since
-nothing a host runs reads one) merges as before, even from a machine
-that runs no hosts; one that does merges only once the
-keeper kept a whole run passing at that very commit, its words exactly
-those `scripts/host-test-words.sh` makes for that runtime and this
-machine's tools, since the keeper keeps any program that passed. A refusal names the
-command that clears it. A merge outside `review_offer`, on GitHub's page,
+spend and subagent; and, past those folders, any module the host's own
+program on main reaches through its imports, by the walk a running host
+fingerprints to know it must restart, `scripts/host-reach.ts`; a
+folder's README.md under them doesn't count, since nothing a host runs
+reads one) merges as before, even from a machine
+that runs no hosts; one that does merges only once the whole of
+`pnpm test:host` passes at that very commit. A merge outside
+`review_offer`, on GitHub's page,
 skips it, as it skips core.nix's `merge-net ready`.
+
+A cloud room runs no keeper and borrows no builder, so there both
+gates run their check themselves, each time a merge is asked
+(`scripts/gate-here.sh`): `scripts/lent-check-run.sh` against the same
+base, then, for a change a host runs, the whole of `pnpm test:host` on
+the runtime `PI_HOST_RUNTIME` or the hosts' link names. Each runs in a
+checkout the gate cuts from its own store of hashed objects at the very
+commit, never the session's, with its temporary files under `/tmp`,
+and all it says is kept under the gate's state folder, in `here/`. No
+pass is kept, so there is no kept pass to forge and a merge asked
+again runs again. A run that is stopped removes its checkout and
+scratch, and one killed outright has them swept by a later run, three
+hours on. That is all it holds against a session: on a room today a
+session runs as the account the gate runs as, with no fence between
+them, so one can write the gate's store and reach into a run under way,
+and the head's own code runs there as that account. A check run on a
+room is as strong as the room's own bar. Once rooms are fenced as
+optimus is, the run needs a fence of its own and a scratch no session
+can write. The same holds for a run a machine that is no room asks
+for, since the node runs it on a room as that account. Both scripts
+still take a pass nix-offload's keeper kept where a machine runs one,
+which the gate no longer reaches from such a machine and a later
+change removes. The runs take minutes, so a
+`review.merge.gates` entry names its time, on a room and on a machine
+that asks one alike:
+
+```json
+{
+  "review": {
+    "merge": {
+      "gates": {
+        "github:Jitsusama/agentic-harness.pi": {
+          "command": "bash <the install>/scripts/merge-gate.sh",
+          "minutes": 90
+        }
+      }
+    }
+  }
+}
+```
 
 New library modules should ship with tests that assert
 **observable behaviour through the public API**, never

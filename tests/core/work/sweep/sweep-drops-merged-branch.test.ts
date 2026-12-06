@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { dropSettledMergedBranches } from "../../../../lib/core/work/merged-branch.ts";
 import { PUSHED_SETTLE_MS } from "../../../../lib/core/work/sweep.ts";
+import { ENDED_ON_BRANCH } from "../../../../lib/core/work/sweep-why.ts";
 import { git } from "../../../support/git-fixture.ts";
 import {
 	disposeAll,
@@ -78,7 +79,7 @@ describe("a tree the sweep takes", () => {
 		const outcome = await sweep();
 
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "jg/done", branchGone: true },
+			{ path: tree, branch: "jg/done", branchGone: true, why: ENDED_ON_BRANCH },
 		]);
 		expect(await branchesOf(main)).not.toContain("jg/done");
 		expect(await sectionOf(main, "jg/done")).toBe("");
@@ -96,7 +97,12 @@ describe("a tree the sweep takes", () => {
 		const outcome = await sweep();
 
 		expect(outcome.taken).toEqual([
-			{ path: tree, branch: "landed", remote: "origin/landed" },
+			{
+				path: tree,
+				branch: "landed",
+				remote: "origin/landed",
+				why: ENDED_ON_BRANCH,
+			},
 		]);
 		expect(await branchesOf(main)).toContain("landed");
 	});

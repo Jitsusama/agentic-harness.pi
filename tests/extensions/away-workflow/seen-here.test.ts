@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import awayWorkflow from "../../../extensions/away-workflow/index.ts";
+import { keptWantsDir } from "../../../extensions/away-workflow/kept-wants.ts";
 import { approvalUnder } from "../../../lib/guardian/apply.ts";
 import { declareGuard } from "../../../lib/guardian/policy.ts";
 import { setGuardReportSink } from "../../../lib/guardian/report.ts";
@@ -90,6 +91,8 @@ beforeEach(() => {
 	// A room's sessions start away; this one is at a desk.
 	vi.stubEnv("MYCELIUM_WORKER_SOCKET", undefined);
 	forgetWants();
+	// What an earlier case's session kept is not this one's.
+	rmSync(keptWantsDir(), { recursive: true, force: true });
 	resetAway();
 	rmSync(machineAwayPath(), { force: true });
 	setGuardReportSink(() => {});

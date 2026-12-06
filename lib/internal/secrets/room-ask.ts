@@ -48,9 +48,7 @@ import {
 	keepNo,
 	whatAsked,
 } from "./room-ask-bounds.ts";
-import { oneCall } from "./room-ask-plain.ts";
-import { reachesProduction } from "./room-ask-production.ts";
-import { notAsked } from "./room-ask-programs.ts";
+import { refusedUnseen } from "./room-ask-command.ts";
 import {
 	answerOf,
 	asksAnswered,
@@ -308,7 +306,11 @@ export async function fileRoomAsk(
 			"the variable its secret would be given in isn't named as a credential is (SECRET, or a name ending in TOKEN, KEY, SECRET, PASSWORD or PASSPHRASE)",
 		);
 	}
-	const reaches = reachesProduction(
+	// The list first, then what a call the list lets by would do to
+	// production (room-ask-command.ts). A program on no list is
+	// counted whichever words its refusal says, sh, bash and dash
+	// aside.
+	const unseen = refusedUnseen(
 		ask.argv,
 		{
 			projects: at.projects,
@@ -316,21 +318,15 @@ export async function fileRoomAsk(
 		},
 		ask.given,
 	);
-	if (reaches) {
-		return refused(
-			`${reaches}, and nothing that may reach production is asked for from another machine`,
-		);
-	}
-	const not = notAsked(oneCall(ask.argv, ask.given));
-	if (not) {
-		if (not.unlisted !== undefined) {
+	if (unseen) {
+		if (unseen.unlisted !== undefined) {
 			try {
-				await at.unlisted?.(not.unlisted);
+				await at.unlisted?.(unseen.unlisted);
 			} catch {
 				// The count is this machine's own: the refusal stands without it.
 			}
 		}
-		return refused(not.why);
+		return refused(unseen.why);
 	}
 	const runtime = at.runtimeDir;
 	if (!(runtime && asksAnswered(runtime))) {

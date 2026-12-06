@@ -30,6 +30,7 @@ import { isMachineName } from "../internal/machine/machine.ts";
 import { isRealmName } from "../internal/machine/realm.ts";
 import { formerRuntimeDir, runtimeDir } from "../internal/paths.ts";
 import { isRecord } from "../internal/record.ts";
+import { isAddress } from "./address.ts";
 import {
 	type Need,
 	needOnTheWire,
@@ -171,6 +172,23 @@ async function placeAsking(
 	return placedFrom(line);
 }
 
+/**
+ * Who asked for a start: the cell at an address, or the person by
+ * their own hand. Never the hand that wrote the ask as such: a seat
+ * starting one for another cell names that cell.
+ */
+export type Maker = { readonly cell: string } | "person";
+
+/**
+ * `maker` as a node takes it on a start: a cell's address in upper
+ * case, as the node writes one; nothing for a cell that names no
+ * address, which a node would read as none said.
+ */
+function makerOnTheWire(maker: Maker | undefined): Maker | undefined {
+	if (maker === undefined || maker === "person") return maker;
+	return isAddress(maker.cell) ? { cell: maker.cell.toUpperCase() } : undefined;
+}
+
 /** A program to start held on a machine, through the node. */
 export interface NodeStart {
 	/** The machine it must start on, as its node names it. */
@@ -197,6 +215,12 @@ export interface NodeStart {
 	 * knows no such name starts each ask.
 	 */
 	readonly once?: string;
+	/**
+	 * Who asked for it, which the node's book of starts keeps beside who
+	 * started it (mycelium #1157). A node from before the word passes
+	 * over it, so it is said to any node.
+	 */
+	readonly madeBy?: Maker;
 }
 
 /** A program the node started held, and how to join it. */
@@ -217,8 +241,9 @@ export type StartAnswer =
 			readonly ok: false;
 			readonly reason: string;
 			/**
-			 * The node took the ask and answered nothing in time, so the
-			 * start may still land, and asking again under its name joins it.
+			 * The node took the ask and answered nothing in time, or sent it
+			 * on to a machine that answered it nothing, so the start may still
+			 * land, and asking again under its name joins it.
 			 */
 			readonly mayLand?: true;
 			/**
@@ -252,6 +277,7 @@ export async function startAt(
 			unreached: true,
 		};
 	}
+	const maker = makerOnTheWire(start.madeBy);
 	const asked = {
 		Start: {
 			work: workOnTheWire(
@@ -264,6 +290,7 @@ export async function startAt(
 			...(start.folder !== undefined ? { folder: start.folder } : {}),
 			command: start.command,
 			...(start.once !== undefined ? { once: start.once } : {}),
+			...(maker !== undefined ? { made_by: maker } : {}),
 		},
 	};
 	const heard = await hearAt(socket, asked, patience);
@@ -308,6 +335,20 @@ export function unreadAnswer(text: string): StartAnswer {
 	};
 }
 
+/**
+ * What a node says of a start it sent on to another machine that took
+ * it and answered nothing: its link dropped, or its time ran out
+ * (mycelium's src/link/starts.rs, `unanswered`). The node says both as
+ * a refusal, though the start may have landed there, and it keeps the
+ * start's name so an ask under it joins that start. On 4 December two
+ * starts on a room were answered "the link dropped before it answered",
+ * read here as nothing started, asked again, and four pis ran.
+ */
+const SENT_UNANSWERED = [
+	/\bdropped before it answered\b/,
+	/\bdidn't answer within\b/,
+];
+
 /** A start's answer read: started, or the node's reason it didn't. */
 export function startedFrom(line: string): StartAnswer {
 	let reply: unknown;
@@ -316,8 +357,12 @@ export function startedFrom(line: string): StartAnswer {
 	} catch {
 		// Fall through to the answer this reader can't read.
 	}
-	if (isRecord(reply) && typeof reply.Err === "string") {
-		const reason = shownLines(reply.Err, MOST_REASON);
+	const refused = isRecord(reply) ? reply.Err : undefined;
+	if (typeof refused === "string") {
+		const reason = shownLines(refused, MOST_REASON);
+		if (SENT_UNANSWERED.some((said) => said.test(refused))) {
+			return { ok: false, reason, mayLand: true };
+		}
 		return {
 			ok: false,
 			reason: reason || `the node refused and said ${NOTHING_SHOWN}`,
@@ -371,12 +416,14 @@ export type Heard =
 /**
  * Asks the node serving `socket` one request, as {@link askAt} does,
  * telling a node that took the ask and said nothing within `patience`
- * from none there: what it was asked may still be done.
+ * from none there: what it was asked may still be done. A `signal`
+ * that stops ends the wait at once, as silence or as no node reached.
  */
 export function hearAt(
 	socket: string | undefined,
 	request: unknown,
 	patience: number,
+	signal?: AbortSignal,
 ): Promise<Heard> {
 	if (socket === undefined) return Promise.resolve({ kind: "unreached" });
 	return new Promise((resolve) => {
@@ -388,12 +435,16 @@ export function hearAt(
 			if (settled) return;
 			settled = true;
 			clearTimeout(waiting);
+			signal?.removeEventListener("abort", stopped);
 			asking.destroy();
 			resolve(heard);
 		};
 		const unanswered = (hungUp: boolean): Heard =>
 			sent ? { kind: "silent", hungUp } : { kind: "unreached" };
-		const waiting = setTimeout(() => settle(unanswered(false)), patience);
+		const stopped = () => settle(unanswered(false));
+		const waiting = setTimeout(stopped, patience);
+		if (signal?.aborted) stopped();
+		else signal?.addEventListener("abort", stopped, { once: true });
 		asking.setEncoding("utf8");
 		asking.on("connect", () => {
 			asking.write(`${JSON.stringify(request)}\n`);
@@ -503,6 +554,11 @@ export interface NodeSession {
 	readonly host?: string;
 	/** The holder that holds it, by its id, where a holder does. */
 	readonly held?: string;
+	/**
+	 * The words that join it from a terminal on this machine, run as
+	 * given, where it is held and its machine is in reach.
+	 */
+	readonly attach?: readonly string[];
 }
 
 /**
@@ -536,7 +592,7 @@ export function nodeSessionsFrom(line: string): NodeSession[] | undefined {
 	if (!Array.isArray(sessions)) return undefined;
 	return sessions.flatMap((one: unknown): NodeSession[] => {
 		if (!isRecord(one)) return [];
-		const { id, address, machine, state, host, held } = one;
+		const { id, address, machine, state, host, held, attach } = one;
 		return [
 			{
 				// A row with no id is still a session there, never nobody.
@@ -546,9 +602,19 @@ export function nodeSessionsFrom(line: string): NodeSession[] | undefined {
 				state: typeof state === "string" ? state : "unknown",
 				...(isNamed(host) ? { host } : {}),
 				...(isNamed(held) ? { held } : {}),
+				...(isWords(attach) ? { attach } : {}),
 			},
 		];
 	});
+}
+
+/** Whether a row's field is words to run: a list of strings, not empty. */
+function isWords(value: unknown): value is string[] {
+	return (
+		Array.isArray(value) &&
+		value.length > 0 &&
+		value.every((word) => typeof word === "string")
+	);
 }
 
 /** Whether a row's field names something: a string with words in it. */

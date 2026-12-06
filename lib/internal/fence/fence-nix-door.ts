@@ -8,37 +8,90 @@
  * build nothing there (63b34885). Elsewhere the Nix daemon's door for
  * sandboxes in the runtime folder stays the one, as before.
  *
+ * A cloud room has neither: its image opens the worker's door to Nix at
+ * `/run/nix-untrusted/worker.sock`, and no door in the runtime folder.
+ * So a fenced command there reached no Nix at all, and nothing the node
+ * ran on a room could bring a store path: on 5 December the first merge
+ * gate asked of a room from optimus couldn't bring the runtime a change
+ * pi hosts run is tested on. A room's door is let through as the
+ * agents' door is, where no agents' door stands, since a room is where
+ * builds are meant to run. The names here still say `agents` for
+ * either: the machine's own door, in place of the sandboxes'.
+ *
+ * What answers behind a room's door, read on one that day: systemd's
+ * `nix-untrusted-worker.socket` hands each connection to a
+ * `nix daemon --stdio --force-untrusted`, so the caller is untrusted
+ * whoever it is, and the machine's Nix builds with `sandbox = true` and
+ * no fallback. A build asked through it from inside the fence saw
+ * `/bin`, `/build`, `/dev`, `/etc`, `/nix`, `/proc` and `/tmp`, none of
+ * `/run`, `/world` or `/home`, and ran as a build account of Nix's own.
+ * So a build is held tighter than the command that asked for it, the
+ * bargain the sandboxes' door makes. That is the image's to keep, and
+ * nothing here can check it as a command starts.
+ *
  * Let through only as what it is: a socket at that very path, not a
  * link, owned by this process's own account, as nix-offload's root-run
- * door makes it (0600, the person's). `/run` is root's alone to write,
- * so nothing inside can put another socket in its place. The door
- * takes builds untrusted, as the sandboxes' door does, so a command
- * names no builder of its own (80ECO2, 2 December: Nix 2.34 takes
- * builders from an untrusted caller only when empty).
+ * door makes it (0600, the person's), with every folder above it
+ * root's and written by root alone. `/run` is, so nothing inside can
+ * put another socket in the agents' door's place; a room's door sits
+ * one folder down, in `/run/nix-untrusted`, which the image makes
+ * root's (0755), and a fenced command writes wherever its account
+ * may. Were that folder ever the account's, or open to its group, a
+ * command could put a socket of its own there for the next command's
+ * Nix, so the door isn't taken. The door takes builds untrusted, as
+ * the sandboxes' door does, so a command names no builder of its own
+ * (80ECO2, 2 December: Nix 2.34 takes builders from an untrusted
+ * caller only when empty).
  *
  * Landlock is told of the socket itself, not of `/run`, which holds the
  * standing builders' and the keeper's sockets the fence keeps out
  * (`NEVER_THROUGH`). A rule holds the socket's inode, so a command
  * started before nix-offload restarts its door loses it until its next
- * command; each command's rules are made afresh as it starts.
+ * command; each command's rules are made afresh as it starts. A room's
+ * is systemd's own, made once as the room starts.
  */
 
 import { lstatSync } from "node:fs";
+import { dirname } from "node:path";
 
 /** Where nix-offload opens its door for agents' builds. */
 export const AGENTS_NIX_DOOR = "/run/nix-offload-agents.sock";
+
+/** Where a cloud room's image opens its worker's door to Nix. */
+export const ROOM_NIX_DOOR = "/run/nix-untrusted/worker.sock";
 
 /** What the door's check reads of the disk; a test hands in its own. */
 export interface NixDoorDisk {
 	/** Whether a path is a socket this account owns, not following a link. */
 	ownSocket(path: string): boolean;
+	/**
+	 * Whether a path is a folder, not a link to one, that root owns and
+	 * nobody else may write.
+	 */
+	rootsAlone(folder: string): boolean;
 }
 
-/** The disk as it is, judged for the account `uid`, by default this one. */
+/**
+ * The disk as it is, judged for the account `uid`, by default this
+ * one, with `root` the account that keeps the machine's folders, which
+ * a test names as its own.
+ */
 export function nixDoorDisk(
 	uid: number | undefined = process.getuid?.(),
+	root = 0,
 ): NixDoorDisk {
 	return {
+		rootsAlone(folder) {
+			try {
+				const stat = lstatSync(folder);
+				return (
+					stat.isDirectory() && stat.uid === root && (stat.mode & 0o022) === 0
+				);
+			} catch {
+				// No folder there, so no door in it.
+				return false;
+			}
+		},
 		ownSocket(path) {
 			try {
 				const stat = lstatSync(path);
@@ -54,12 +107,26 @@ export function nixDoorDisk(
 /** The disk as it is, for this account. */
 export const NIX_DOOR_DISK: NixDoorDisk = nixDoorDisk();
 
+/** Every folder above `path`, nearest first, the top one included. */
+function foldersAbove(path: string): string[] {
+	const above = dirname(path);
+	return above === path ? [] : [above, ...foldersAbove(above)];
+}
+
 /**
- * The agents' door a fenced or strict command may reach, or none where
- * the machine has no such door, or something else stands at its path.
+ * The door a fenced or strict command reaches Nix through in place of
+ * the sandboxes': the agents' door, else a room's, or none where the
+ * machine has neither, something else stands at its path, or a folder
+ * above a room's door is anybody's but root's to write. Read where
+ * root's folders show as root's: inside a fence that maps no root, a
+ * room's door is never taken, and the sandboxes' door stays.
  */
 export function agentsNixDoor(
 	disk: NixDoorDisk = NIX_DOOR_DISK,
 ): string | undefined {
-	return disk.ownSocket(AGENTS_NIX_DOOR) ? AGENTS_NIX_DOOR : undefined;
+	if (disk.ownSocket(AGENTS_NIX_DOOR)) return AGENTS_NIX_DOOR;
+	return disk.ownSocket(ROOM_NIX_DOOR) &&
+		foldersAbove(ROOM_NIX_DOOR).every((folder) => disk.rootsAlone(folder))
+		? ROOM_NIX_DOOR
+		: undefined;
 }

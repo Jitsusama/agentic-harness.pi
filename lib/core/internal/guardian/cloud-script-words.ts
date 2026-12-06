@@ -24,7 +24,13 @@
  * function's own words aren't read.
  */
 
-import { heredocNamed, parameterEnd } from "./cloud-shell.ts";
+import { heredocNamed, type ReadBudget, spend } from "./cloud-shell.ts";
+import { parameterEnd } from "./cloud-shell-ends.ts";
+
+/** How many characters `words` hold, with a space after each. */
+export function wordsLength(words: readonly string[]): number {
+	return words.reduce((sum, word) => sum + word.length + 1, 0);
+}
 
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
@@ -86,15 +92,18 @@ const MOST_SET_BACK = 400;
  * `text` as it reads when run with `words`. With none it stands,
  * since `"$@"` in a function is the function's. Nothing where the
  * words make it longer than {@link MOST_HANDED}, or it nests
- * commands in quoted strings deeper than {@link MOST_NESTED}.
+ * commands in quoted strings deeper than {@link MOST_NESTED}. Each
+ * line read back to tell whether a variable is set there is paid
+ * for from `budget`, since a file may be all such lines.
  */
 export function handed(
 	text: string,
 	words: readonly string[],
+	budget?: ReadBudget,
 ): string | undefined {
 	if (words.length === 0) return text;
 	try {
-		return new Filler(text, words).filled();
+		return new Filler(text, words, budget).filled();
 	} catch (error) {
 		if (error instanceof TooDeep) return undefined;
 		throw error;
@@ -208,10 +217,12 @@ class Filler {
 	private readonly waiting: Waiting[] = [];
 	private readonly text: string;
 	private readonly words: readonly string[];
+	private readonly budget: ReadBudget | undefined;
 
-	constructor(text: string, words: readonly string[]) {
+	constructor(text: string, words: readonly string[], budget?: ReadBudget) {
 		this.text = text;
 		this.words = words;
+		this.budget = budget;
 	}
 
 	filled(): string | undefined {
@@ -248,10 +259,15 @@ class Filler {
 		return found[1] ?? found[2];
 	}
 
-	/** The words `which` names: all of them, or the one of its number. */
+	/**
+	 * The words `which` names: all of them, or the one of its number.
+	 * Each is paid for by its length, since it is walked to be put.
+	 */
 	private named(which: string): readonly string[] {
-		if (which === "@" || which === "*") return this.words;
-		return [this.words[Number(which) - 1] ?? ""];
+		const all = which === "@" || which === "*";
+		const named = all ? this.words : [this.words[Number(which) - 1] ?? ""];
+		for (const word of named) spend(this.budget, word.length + 1);
+		return named;
 	}
 
 	/**
@@ -273,9 +289,29 @@ class Filler {
 		};
 	}
 
+	/**
+	 * Whether a variable may be set just here, so that the line is read
+	 * back, and paid for, only where one may: past an `=` whose name
+	 * starts a word or follows a bracket's close, or past a line's end
+	 * that a backslash joins to this one. `--flag=` sets nothing,
+	 * whatever its line holds.
+	 */
+	private maySet(): boolean {
+		const last = this.at - 1;
+		if (this.text[last] === "\n") return this.text[last - 1] === "\\";
+		if (this.text[last] !== "=") return false;
+		let from = last;
+		while (/\w/.test(this.text[from - 1] ?? "")) from -= 1;
+		const before = this.text[from - 1] ?? "\n";
+		if (before === ")") return true;
+		return /[\s;&|(]/.test(before);
+	}
+
 	/** Whether the line so far ends where a variable is being set. */
 	private sets(): boolean {
+		if (!this.maySet()) return false;
 		const line = this.line();
+		spend(this.budget, line.text.length);
 		// A line cut short begins mid-command, where nothing is set.
 		return line.whole && SETS.test(flat(line.text));
 	}
@@ -456,6 +492,7 @@ class Filler {
 		if ((this.sums[this.summed]?.from ?? Number.POSITIVE_INFINITY) <= this.at)
 			return true;
 		const line = this.line().text;
+		spend(this.budget, line.length);
 		return line.split("((").length > line.split("))").length;
 	}
 

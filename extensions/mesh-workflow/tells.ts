@@ -25,6 +25,7 @@ import type { Presence } from "../../lib/mesh/presence.ts";
 import { stoppedBy } from "../../lib/mesh/stop.ts";
 import { idNamed } from "../../lib/mesh/thread.ts";
 import type { Transport } from "../../lib/mesh/transport.ts";
+import { SAID_BY_THE_MESH } from "../../lib/mesh/unanswered.ts";
 
 /** The longest the quest tool's answer is quoted at. */
 const SAID_CHARS = 240;
@@ -139,7 +140,7 @@ function told(
 		from: peer.signature,
 		to: [homeOf(orchestrator)],
 		intent,
-		text: `${peer.signature}, said by the mesh: ${said}`,
+		text: `${peer.signature}${SAID_BY_THE_MESH}${said}`,
 		...(re === undefined ? {} : { re }),
 		...senderIdentity(),
 	});

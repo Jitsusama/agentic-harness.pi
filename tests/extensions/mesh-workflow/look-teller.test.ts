@@ -41,6 +41,7 @@ function aLoad() {
 		sendMessage(message: unknown, options: unknown) {
 			sent.push({ message, options });
 		},
+		events: { on: () => () => {}, emit: () => {} },
 	};
 	// The fake implements only what registerTools calls.
 	registerTools(pi as unknown as ExtensionAPI, () => undefined);

@@ -42,7 +42,9 @@ import { join } from "node:path";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
 import { type Draft, ENVELOPE, type Message, messageFrom } from "./message.ts";
+import { omniRefusal } from "./omni.ts";
 import { sentBy } from "./thread.ts";
+import type { TidyKind } from "./worker-tidies.ts";
 
 /** What the mesh needs of wherever messages travel. */
 export interface Transport {
@@ -107,11 +109,16 @@ export interface Transport {
 	 */
 	settle(before: number): void;
 	/**
-	 * Let go of what was stamped before this time: messages, and the read
-	 * markers of peers that have read nothing since.
+	 * Let go of what was stamped before this time: messages, the read
+	 * markers of peers that have read nothing since, and writes staged
+	 * and never renamed. Each kind in `left` is somebody else's to let
+	 * go of, the machine's node's on a room, and is not looked at.
 	 */
-	expire(before: number): void;
+	expire(before: number, left?: ReadonlySet<TidyKind>): void;
 }
+
+/** No kind left to anybody else: a sweep lets go of all of it. */
+const NONE_LEFT: ReadonlySet<TidyKind> = new Set();
 
 /** A fresh id, sorting after every one stamped before it. */
 export function stampId(draft: Pick<Draft, "from" | "pid">): string {
@@ -460,6 +467,33 @@ async function readOffEither(
 	return isUnread(top) ? top : settled;
 }
 
+/**
+ * A draft as the message it is sent as: stamped with a fresh id and the
+ * time that id carries, to the millisecond, as a mycelium node holds a
+ * message sent through it to (mycelium#421). A proposal is only ever
+ * beside the ask it is for, as it is read.
+ *
+ * Throws on a draft whose `omni` no node would carry (omni.ts): a
+ * sender judges it first and refuses in its own words, so one that
+ * reaches here unjudged is stopped rather than sent short of what
+ * its text counts on, or sent whole to be refused by a room's node.
+ */
+export function stamped(draft: Draft): Message {
+	const unfit = draft.omni === undefined ? undefined : omniRefusal(draft.omni);
+	if (unfit !== undefined) throw new Error(`A message wasn't sent: ${unfit}.`);
+	const id = stampId(draft);
+	const { proposes, ...rest } = draft;
+	return {
+		v: ENVELOPE,
+		id,
+		at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
+		...rest,
+		...(proposes === true && rest.re !== undefined
+			? { proposes: true as const }
+			: {}),
+	};
+}
+
 /** Messages as files in this folder, made on first send. */
 export function folderTransport(dir: string): Transport {
 	const marker = (address: string) => join(dir, `.read-${address}`);
@@ -471,20 +505,7 @@ export function folderTransport(dir: string): Transport {
 			.pop();
 	return {
 		send(draft) {
-			const id = stampId(draft);
-			// The time its id carries, to the millisecond, as a mycelium node
-			// holds a message sent through it to (mycelium#421).
-			// A proposal is only ever beside the ask it is for, as it is read.
-			const { proposes, ...rest } = draft;
-			const message: Message = {
-				v: ENVELOPE,
-				id,
-				at: new Date(stampedAt(id) ?? Date.now()).toISOString(),
-				...rest,
-				...(proposes === true && rest.re !== undefined
-					? { proposes: true as const }
-					: {}),
-			};
+			const message = stamped(draft);
 			writeAtomically(dir, `${message.id}.json`, JSON.stringify(message));
 			return message;
 		},
@@ -531,9 +552,11 @@ export function folderTransport(dir: string): Transport {
 			return () => watcher.close();
 		},
 		settle: (before) => settleFolder(dir, before),
-		expire: (before) => {
-			for (const day of daysIn(dir)) expireDay(join(dir, day), before);
-			expireFolder(dir, before);
+		expire: (before, left = NONE_LEFT) => {
+			if (!left.has("messages")) {
+				for (const day of daysIn(dir)) expireDay(join(dir, day), before);
+			}
+			expireFolder(dir, before, left);
 		},
 	};
 }
@@ -669,25 +692,34 @@ function expireDay(day: string, before: number): void {
  * Take out of a folder of messages what was stamped before this time:
  * message files, read markers whose last id is older, and files a
  * writer staged and never renamed into place. A file that names no
- * time is left alone.
+ * time is left alone, and so is each kind in `left`; with all three
+ * left the folder is not listed at all.
  */
-function expireFolder(dir: string, before: number): void {
+function expireFolder(
+	dir: string,
+	before: number,
+	left: ReadonlySet<TidyKind>,
+): void {
+	const messages = !left.has("messages");
+	const markers = !left.has("markers");
 	let files: string[] = [];
 	try {
-		files = readdirSync(dir);
+		files = messages || markers ? readdirSync(dir) : [];
 	} catch {
 		return;
 	}
 	for (const file of files) {
 		const path = join(dir, file);
 		const stamp = isMessageFile(file)
-			? stampedAt(idOf(file))
-			: file.startsWith(".read-")
+			? messages
+				? stampedAt(idOf(file))
+				: undefined
+			: markers && file.startsWith(".read-")
 				? stampedAt(readMarker(path) ?? "")
 				: undefined;
 		if (stamp !== undefined && stamp < before) removeQuietly(path);
 	}
-	removeStaged(dir, before);
+	if (!left.has("staged")) removeStaged(dir, before);
 }
 
 /**

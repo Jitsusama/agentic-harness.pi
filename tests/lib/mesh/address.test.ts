@@ -14,10 +14,26 @@ import {
 	olderAddresses,
 	olderAddressesOff,
 	questAddress,
+	sessionAddress,
 	signedSince,
 	signingSince,
 	yieldsTo,
 } from "../../../lib/mesh/address.ts";
+
+describe("the address a session always has", () => {
+	// Mycelium works out the same address for itself (sessions_own in
+	// its src/link/mod.rs, #834), to tell a room's session at it. A case
+	// that must change here names a change owed there.
+	it("is the last eight characters of its id, dashes left out, in capitals", () => {
+		expect(sessionAddress("01a241dc-8656-7569-947f-e5f377672744")).toBe(
+			"77672744",
+		);
+		expect(sessionAddress("01a205fd-bc62-74c4-a0ac-387a8855bd77")).toBe(
+			"8855BD77",
+		);
+		expect(sessionAddress("a-b-c"), "a short id, whole").toBe("ABC");
+	});
+});
 
 describe("what can be a peer's address", () => {
 	it("takes a quest's six and a session's eight, in any letters", () => {
@@ -604,6 +620,76 @@ describe("a peer's addresses", () => {
 		expect(addressesOf(session, records(), [], new Set(), true)).toEqual([
 			"24B025FE",
 		]);
+	});
+
+	it("put its own first and its quest's next, once it signs as itself and still answers to its quest", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["7M6JKG"]),
+			),
+		).toEqual(["24B025FE", "7M6JKG", "AF7P9P"]);
+	});
+
+	// With no quest loaded it signs with an older quest's address, and a
+	// node may refuse that one as it may any other.
+	it("put its own first and an older quest's next, once it no longer signs with that one for want of a loaded quest", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["AF7P9P"]),
+			),
+		).toEqual(["24B025FE", "AF7P9P"]);
+	});
+
+	it("sign with the loaded quest's address still, though an older one's is signed with no longer", () => {
+		quest("QEST-20261021-AF7P9P", `- ${session}`);
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(
+				session,
+				records(),
+				["AF7P9P"],
+				new Set(),
+				false,
+				new Set(["AF7P9P"]),
+			),
+		).toEqual(["7M6JKG", "AF7P9P", "24B025FE"]);
+	});
+
+	it("leave the quest's address out when it was left to another peer, though it signed as itself", () => {
+		loaded("QEST-20261021-7M6JKG");
+
+		expect(
+			addressesOf(session, records(), [], new Set(), true, new Set(["7M6JKG"])),
+		).toEqual(["24B025FE"]);
+	});
+
+	it("are its own alone with no quest loaded, though it signed as itself", () => {
+		expect(
+			addressesOf(
+				session,
+				records(),
+				[],
+				new Set(),
+				false,
+				new Set(["7M6JKG"]),
+			),
+		).toEqual(["24B025FE"]);
 	});
 
 	it("hold its own address once, though its last presence already ends with it", () => {

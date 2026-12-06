@@ -241,7 +241,7 @@ describe("the machine's queue folder", () => {
 		expect(record().jobs.find((one) => one.id === "second")?.waitingOn).toBe(
 			"memory",
 		);
-		expect(record().room).toEqual({ vms: 0, builds: 0 });
+		expect(record().room).toMatchObject({ vms: 0, builds: 0 });
 	});
 
 	it("gives the first job its turn and shows the queue whole", () => {
@@ -269,7 +269,14 @@ describe("the machine's queue folder", () => {
 		});
 		// The VM started holds 6 GiB while it grows, so the build waits, and
 		// no other VM starts until it settles.
-		expect(shown.room).toEqual({ vms: 0, builds: 0 });
+		expect(shown.room).toEqual({
+			vms: 0,
+			builds: 0,
+			running: { "vm-test": 1 },
+			waiting: 1,
+			runningCores: { said: 0, unsaid: 1 },
+			waitingCores: { said: 0, unsaid: 1 },
+		});
 		expect(readFileSync(join(dir, "room"), "utf8")).toBe("");
 		expect(shown.jobs).toEqual([
 			{

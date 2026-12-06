@@ -150,6 +150,7 @@ export {
 } from "./next-turn.ts";
 export { stepsOf } from "./steps.ts";
 export {
+	pushesRoomWorld,
 	pushesWorld,
 	skipsWorldPushHooks,
 	type Where,
@@ -394,22 +395,22 @@ function kindWithin(
 
 /**
  * Where among `marked`, `command`'s steps as step-variable.ts's
- * `markedStepsOf` reads them, the first one {@link kindOf} reads as
- * heavy work runs,
+ * `markedStepsOf` reads them, each one {@link kindOf} reads as
+ * heavy work runs, in order,
  * read in one pass over them: each step by the patterns kindOf reads,
  * with what kindOf reads off the rest of the command (Acceluary's
  * folder, a system the command's quotes evaluate, the folders and
  * variables before a walk). Reading kindOf over each run of steps
  * instead costs the square of their count, and a quoted expression the
- * steps blank reads as no evaluation at all. Nothing when no one step
+ * steps blank reads as no evaluation at all. None when no one step
  * runs it, as a search of a whole World checkout or home, which kindOf
  * reads off the whole command, runs none.
  */
-export function heavyStepAt(
+export function heavyStepsAt(
 	marked: readonly RunStep[],
 	command: string,
 	where: Where = { home: homedir() },
-): number | undefined {
+): number[] {
 	// A step left out of kindOf's reading still holds its place here.
 	const read = marked.map((run) =>
 		testsOneFile(run.step) ? { ...run, step: "" } : run,
@@ -425,15 +426,24 @@ export function heavyStepAt(
 	};
 	const evaluatesSystem = SYSTEM_EVALUATION.test(command);
 	const walking = new Set(worldWalkSteps(read, where).map(({ at }) => at));
-	const at = read.findIndex(
-		({ step }, place) =>
-			((TIMED_RUN.test(step) || NPM_TEST.test(step)) && acceluary()) ||
-			STAMP_SUITE.test(step) ||
-			(EVALUATES.test(step) && evaluatesSystem) ||
-			KINDS.some(([pattern]) => pattern.test(step)) ||
-			walking.has(place),
+	return read.flatMap(({ step }, place) =>
+		((TIMED_RUN.test(step) || NPM_TEST.test(step)) && acceluary()) ||
+		STAMP_SUITE.test(step) ||
+		(EVALUATES.test(step) && evaluatesSystem) ||
+		KINDS.some(([pattern]) => pattern.test(step)) ||
+		walking.has(place)
+			? [place]
+			: [],
 	);
-	return at < 0 ? undefined : at;
+}
+
+/** The first of {@link heavyStepsAt}, or nothing when no one step is heavy. */
+export function heavyStepAt(
+	marked: readonly RunStep[],
+	command: string,
+	where: Where = { home: homedir() },
+): number | undefined {
+	return heavyStepsAt(marked, command, where)[0];
 }
 
 /**

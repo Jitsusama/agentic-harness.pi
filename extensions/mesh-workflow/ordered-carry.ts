@@ -92,8 +92,10 @@ import {
 import {
 	type CarriedClose,
 	closeCarried,
+	handingOver,
 	stoppedRun,
 } from "./carried-close.ts";
+import type { HandOver } from "./in-place.ts";
 import { holdsOf } from "./moving.ts";
 
 export type { OrderedCarry } from "../../lib/mesh/steer-who.ts";
@@ -207,6 +209,11 @@ export interface OrderedCarryHost {
 	) => void;
 	/** How long its close may take before it counts as failed (carried-close.ts). */
 	readonly closeMs?: number;
+	/**
+	 * How its window hands itself to the session carried to `to`, where a
+	 * holder of its own keeps it (carried-window.ts); else nothing.
+	 */
+	readonly carriedHandOver?: (to: string) => HandOver | undefined;
 	/** Start a turn with these words, to take up a run it ended. */
 	readonly carryOn: (text: string) => void;
 	/**
@@ -503,6 +510,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 					`Carried to ${ordered.to}, ${carryOf(ordered).as} for ${ordered.why}, and it closed here after all.`,
 				),
 			...(host.closeMs === undefined ? {} : { closeMs: host.closeMs }),
+			...handingOver(host.carriedHandOver, ordered.to),
 		});
 	};
 

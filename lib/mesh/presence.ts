@@ -87,6 +87,7 @@ import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
+import { type Strip, stripSaid } from "./presence-strip.ts";
 import {
 	checkoutOf,
 	type HeldTree,
@@ -94,12 +95,14 @@ import {
 	scopesOf,
 	treesFrom,
 } from "./scope.ts";
+import { type Sense, sensesIn } from "./sense.ts";
 import { isStepDetail, type StepDetail } from "./step.ts";
 import { type Stop, stopsFrom } from "./stop.ts";
 import { declaredSubjects, subjectsOf } from "./subjects.ts";
 import { removeQuietly, removeStaged, touchedAt } from "./transport.ts";
 import { isUsage, type SessionUsage } from "./usage.ts";
 import { type Want, wantFrom } from "./want.ts";
+import { zonedTimeOf } from "./zoned-time.ts";
 
 /** Every state a presence may say. */
 export const PEER_STATES = [
@@ -179,6 +182,18 @@ export interface Presence {
 	/** When the run in progress began, as an ISO time, while busy. */
 	readonly since?: string;
 	/**
+	 * When its session last went from idle to a run or from a run to
+	 * idle, or its peer was made, at a process's start or a reload, as
+	 * an ISO time in UTC. Nothing else stamps it, where `at` moves with
+	 * every publish: a node reads it to tell whether a lane moved
+	 * between two looks, and a step said or a group joined between them
+	 * is no move (KP0L6A d9bf5e11, 5 December). A peer made on a session
+	 * that had a presence stamps it anew: a start is a change, and a
+	 * newer time only makes a node ask again. A host resting a child
+	 * whose pi never ended its run stamps it for that end (parked.ts).
+	 */
+	readonly changed?: string;
+	/**
 	 * The step the run is on, such as the tool it runs, while busy. Said
 	 * at most every 30 seconds, so it can lag the run by that much.
 	 */
@@ -211,6 +226,13 @@ export interface Presence {
 	readonly hosted?: {
 		readonly host: string;
 		readonly conversation: string;
+		/**
+		 * When the host opened the conversation, or reloaded it, in epoch
+		 * ms: the owner is the host, started long before, so this says of a
+		 * hosted conversation what the owner's start says of a pi of its
+		 * own. Missing from a presence older than 4 December.
+		 */
+		readonly openedAt?: number;
 		/**
 		 * The words a window runs to view it: the join
 		 * (scripts/host-join.ts), which becomes its viewer while the host
@@ -262,6 +284,14 @@ export interface Presence {
 	 */
 	readonly machine?: string;
 	/**
+	 * The machine it runs on, where `machine` is only the one its
+	 * presence came through: a node passes on the sessions living past
+	 * its other links as stubs (mycelium #810), each naming the link it
+	 * landed through as its machine and its own here. A stub says its
+	 * addresses, state and title and nothing of its work or groups.
+	 */
+	readonly relayedFrom?: string;
+	/**
 	 * The quest it has loaded, as the launcher shows it, so the desktop
 	 * draws a session's quest without reading its README (see QuestInfo).
 	 * `quest` stays the id alone, as every peer reads it.
@@ -293,9 +323,11 @@ export interface Presence {
 	 * Every want standing, oldest first, each saying whether it is the
 	 * person's to answer: an orchestrated session's question is its
 	 * orchestrator's. `wants` stays the person's longest standing, as
-	 * every peer reads it. Missing while none stands.
+	 * every peer reads it. After them, what the cell wants word of from
+	 * outside (sense.ts), which the node's receptors read here and which
+	 * waits on nobody. Missing while none of either stands.
 	 */
-	readonly wanting?: readonly StandingWant[];
+	readonly wanting?: readonly (StandingWant | Sense)[];
 	/** The step a run is on, in full, while busy (see step.ts). */
 	readonly stepDetail?: StepDetail;
 	/** What its model calls took, today and last (see usage.ts). */
@@ -307,6 +339,13 @@ export interface Presence {
 	 * none runs, never empty.
 	 */
 	readonly waits?: readonly JobWait[];
+	/**
+	 * Its strip: what last landed, what it does now and what it waits
+	 * on, as it says them above its input, each with when it was said, so
+	 * where a session stands is read here rather than asked of it
+	 * (presence-strip.ts). Missing while it says no line.
+	 */
+	readonly strip?: Strip;
 	/**
 	 * While a move its person asked waits for it to be free: where to,
 	 * since when, and what holds it now (lib/internal/session/move.ts).
@@ -467,6 +506,18 @@ export function windowTitle(
 	return sessionName
 		? `${PI_TITLE} - ${sessionName} - ${folder}`
 		: `${PI_TITLE} - ${folder}`;
+}
+
+/**
+ * What a window title says of a session's work, with pi's mark and the
+ * folder it runs in taken off: its name where it has one, else the
+ * folder. For a peer whose presence says a title and no work, as a
+ * stub of a session past another machine's link does.
+ */
+export function titleWork(title: string): string {
+	const parts = title.split(" - ");
+	if (parts[0] !== PI_TITLE) return title;
+	return parts.length > 2 ? parts.slice(1, -1).join(" - ") : (parts[1] ?? "");
 }
 
 /** What a peer's work is, as presence says it. */
@@ -1046,24 +1097,18 @@ function groupsShaped(groups: readonly string[]): string[] {
  * would otherwise win or lose every tie as text, counts as no time.
  */
 function signsSinceOf(value: unknown): { signsSince?: string } {
-	// Only a date and time as an ISO string says, with its zone: Date.parse
-	// alone reads "0" as the year 2000, and a time with no zone as local,
-	// which two machines would put at different instants.
-	if (
-		typeof value !== "string" ||
-		!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)
-	)
-		return {};
-	const at = Date.parse(value);
-	if (!Number.isFinite(at)) return {};
-	// A year past 9999, as "9999-12-31T23:00:00-05:00" gives, is written
-	// "+010000-01-01T...", which sorts first as text.
-	const since = new Date(at).toISOString();
-	return /^\d{4}-/.test(since) ? { signsSince: since } : {};
+	const signsSince = zonedTimeOf(value);
+	return signsSince === undefined ? {} : { signsSince };
+}
+
+/** When a presence says it last changed, where it says a time. */
+function changedOf(value: unknown): { changed?: string } {
+	const changed = zonedTimeOf(value);
+	return changed === undefined ? {} : { changed };
 }
 
 /** Presence read from outside, or nothing when it is not one. */
-function presenceFrom(value: unknown): Presence | undefined {
+export function presenceFrom(value: unknown): Presence | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
 	const one = value as Record<string, unknown>;
 	const strings = (list: unknown): list is string[] =>
@@ -1088,6 +1133,20 @@ function presenceFrom(value: unknown): Presence | undefined {
 	// another process wrote still reads as whoever it names.
 	const addresses = one.addresses.filter(isAddress);
 	if (one.addresses.length > 0 && addresses.length === 0) return undefined;
+	// A session that says it runs in a host shares that host's process,
+	// its owner. Read without a host and a conversation it would be a pi
+	// of its own, ended by signalling the whole host and counted as one
+	// process with every conversation there, so it is no peer to read
+	// (round 000008 on #2802, A). A session on another machine is judged
+	// and ended only by its own node, so nothing here reaches its process:
+	// it stays a peer, read with no owner, rather than leaving every group
+	// and send because this version can't read its host (round 000014 on
+	// #2803, A).
+	const elsewhere = typeof one.machine === "string" && one.machine !== "";
+	// A null host part says none, as it always has (F1 of the same round).
+	const hostUnread =
+		one.hosted !== undefined && one.hosted !== null && !hostedFrom(one.hosted);
+	if (hostUnread && !elsewhere) return undefined;
 	const shaped = (value: unknown): value is string =>
 		typeof value === "string" && isAddress(value);
 	const said = (value: unknown): string | undefined =>
@@ -1105,9 +1164,17 @@ function presenceFrom(value: unknown): Presence | undefined {
 		owns: strings(one.owns) ? one.owns : [],
 		...(quest !== undefined ? { quest } : {}),
 		...signsSinceOf(one.signsSince),
-		busy: one.busy === true,
+		// A stub says its state and never whether a run is under way, which
+		// its state says for it.
+		busy:
+			one.busy === true ||
+			(one.busy === undefined &&
+				typeof one.relayedFrom === "string" &&
+				oneLine(one.relayedFrom) !== "" &&
+				one.state === "busy"),
 		...(isPeerState(one.state) ? { state: one.state } : {}),
 		...(typeof one.since === "string" ? { since: one.since } : {}),
+		...changedOf(one.changed),
 		...(step !== undefined ? { step } : {}),
 		...(wantFrom(one.wants) ? { wants: wantFrom(one.wants) } : {}),
 		...(eventsFrom(one.events).length > 0
@@ -1117,8 +1184,10 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(landingsFrom(one.landings).length > 0
 			? { landings: landingsFrom(one.landings) }
 			: {}),
-		...(isOwner(one.owner) ? { owner: keepTicks(one.owner) } : {}),
-		...(isHostedPresence(one.hosted) ? { hosted: one.hosted } : {}),
+		...(isOwner(one.owner) && !hostUnread
+			? { owner: keepTicks(one.owner) }
+			: {}),
+		...(hostedFrom(one.hosted) ? { hosted: hostedFrom(one.hosted) } : {}),
 		...(title !== undefined ? { title } : {}),
 		...(isTerminalHandle(one.terminal) ? { terminal: one.terminal } : {}),
 		...(shaped(one.orchestratedBy)
@@ -1131,6 +1200,11 @@ function presenceFrom(value: unknown): Presence | undefined {
 			: {}),
 		...(typeof one.machine === "string" && one.machine !== ""
 			? { machine: one.machine }
+			: {}),
+		// On one line before it is asked whether it says anything: one made
+		// only of breaks names no machine, and its record is no stub.
+		...(typeof one.relayedFrom === "string" && oneLine(one.relayedFrom) !== ""
+			? { relayedFrom: oneLine(one.relayedFrom) }
 			: {}),
 		...(isQuestInfo(one.questInfo) ? { questInfo: one.questInfo } : {}),
 		...(isDoing(one.doing) ? { doing: one.doing } : {}),
@@ -1151,6 +1225,7 @@ function presenceFrom(value: unknown): Presence | undefined {
 		...(isStepDetail(one.stepDetail) ? { stepDetail: one.stepDetail } : {}),
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
 		...waitsSaid(one.waits),
+		...stripSaid(one.strip),
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
@@ -1204,36 +1279,56 @@ function isPresenceLeases(value: unknown): value is PresenceLeases {
 	);
 }
 
-/** Whether a presence names a hosted conversation. */
-function isHostedPresence(
-	value: unknown,
-): value is NonNullable<Presence["hosted"]> {
+/**
+ * The hosted conversation a presence names, read field by field: the
+ * host and conversation make it, and an opening time or window words
+ * this version can't read are passed over alone. Dropping the whole
+ * part for one bad extra would leave only the owner, the shared host's
+ * process, for an ending to signal.
+ */
+function hostedFrom(value: unknown): Presence["hosted"] {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { host, conversation, openedAt, view } = value as Record<
+		string,
+		unknown
+	>;
+	if (typeof host !== "string" || host === "") return undefined;
+	if (typeof conversation !== "string" || conversation === "") {
+		return undefined;
+	}
+	return {
+		host,
+		conversation,
+		...(typeof openedAt === "number" && Number.isFinite(openedAt)
+			? { openedAt }
+			: {}),
+		...(isWords(view) ? { view } : {}),
+	};
+}
+
+/** Whether a value is a non-empty list of words. */
+function isWords(value: unknown): value is readonly string[] {
 	return (
-		typeof value === "object" &&
-		value !== null &&
-		"host" in value &&
-		typeof value.host === "string" &&
-		value.host !== "" &&
-		"conversation" in value &&
-		typeof value.conversation === "string" &&
-		value.conversation !== "" &&
-		(!("view" in value) ||
-			(Array.isArray(value.view) &&
-				value.view.length > 0 &&
-				value.view.every((word) => typeof word === "string")))
+		Array.isArray(value) &&
+		value.length > 0 &&
+		value.every((word) => typeof word === "string")
 	);
 }
 
-/** The wants a presence lists, skipping any this version can't read. */
-function standingFrom(value: unknown): StandingWant[] {
+/**
+ * The wants a presence lists, then its senses, skipping any this
+ * version can't read.
+ */
+function standingFrom(value: unknown): (StandingWant | Sense)[] {
 	if (!Array.isArray(value)) return [];
-	return value.flatMap((one) => {
+	const wants = value.flatMap((one) => {
 		const want = wantFrom(one);
 		const forPerson = (one as { forPerson?: unknown } | null)?.forPerson;
 		return want && typeof forPerson === "boolean"
 			? [{ ...want, forPerson }]
 			: [];
 	});
+	return [...wants, ...sensesIn(value)];
 }
 
 function isQuestInfo(value: unknown): value is QuestInfo {

@@ -137,6 +137,19 @@ export interface TreeMemory {
 		trees: readonly HeldTree[],
 		facts?: ProcessFacts,
 	): Promise<ReadonlySet<string>>;
+	/**
+	 * The paths of those trees whose own records, in one reading of the
+	 * folder made now, stand, are marked by no removal, and already name
+	 * this session as a listing would write them: this holder among their
+	 * owners and each session it carries among theirs. A listing has
+	 * nothing to write for these and nothing to read again, so it reads
+	 * the folder once for them all, where holding each read it three
+	 * times.
+	 */
+	namingUs(
+		trees: readonly HeldTree[],
+		facts?: ProcessFacts,
+	): Promise<ReadonlySet<string>>;
 	/** Take this session off a tree's record, leaving the record. */
 	forgetUsAsHolder(path: string, facts?: ProcessFacts): Promise<void>;
 	/**
@@ -213,6 +226,22 @@ export interface TreeMemory {
 	whileUnheld(
 		path: string,
 		take: (unheld: () => boolean) => Promise<boolean>,
+		facts?: ProcessFacts,
+	): Promise<HeldTree | undefined>;
+	/**
+	 * Mark a tree's records going, as {@link holdWhileUnheld} does, whoever
+	 * holds it, but only while no session has asked for it after `since`:
+	 * no record at its path used or written after it, and none already
+	 * marked by another removal. For a snapshot another provider cut that a
+	 * live session pinned and left, which can't be moved aside and whose
+	 * removal takes longer than a record's lock may be held: marked, a
+	 * session asking for it waits for the removal and cuts afresh. Answers
+	 * and throws as {@link holdWhileUnheld} does.
+	 */
+	holdWhileUnasked(
+		path: string,
+		lock: RemovalLock,
+		since: number,
 		facts?: ProcessFacts,
 	): Promise<HeldTree | undefined>;
 	/**
@@ -745,6 +774,33 @@ async function stampOff(dir: string): Promise<string | undefined> {
 	}
 }
 
+/**
+ * What changes about a record's file whenever what it holds does: which
+ * file it is, its size and its times, with when it last changed. The
+ * file is the one reading it would open, a link followed. A record is
+ * never written in place, only renamed over, so a new record is a new
+ * file; and a time put back by hand, as a write that isn't an ask puts
+ * back when the record was last asked for, still moves the change time,
+ * which nothing can set. Throws where the file can't be seen, as
+ * reading it would.
+ */
+function fileStamp(at: string): { stamp: string; changedMs: number } {
+	const seen = statSync(at, { bigint: true });
+	return {
+		stamp: `${seen.dev}:${seen.ino}:${seen.size}:${seen.mtimeNs}:${seen.ctimeNs}`,
+		changedMs: Number(seen.ctimeNs / 1_000_000n),
+	};
+}
+
+/**
+ * How long a record's file must have stood unchanged before what it
+ * holds is kept: past any disk's clock tick, which on some is seconds,
+ * so a record written twice within one tick is never kept between the
+ * two and read as the first. Git keeps its index's entries by the same
+ * rule.
+ */
+const KEPT_ONCE_STILL_MS = 3000;
+
 /** A directory's stamp from its stat. */
 function stampOf(seen: {
 	readonly ino: bigint;
@@ -1259,7 +1315,11 @@ export async function standingOff(
  */
 export function createTreeMemory(
 	dir: string,
-	known: { sessions?: () => readonly string[] } = {},
+	known: {
+		sessions?: () => readonly string[];
+		/** The time now, in milliseconds since the epoch; the clock's, by default. */
+		now?: () => number;
+	} = {},
 ): TreeMemory {
 	/** The record's sessions, with ours added or, `leaving`, taken out. */
 	function sessionsWith(
@@ -1517,25 +1577,168 @@ export function createTreeMemory(
 	/** The names of the records in the directory, listed on the thread. */
 	function namesNow(): string[] {
 		if (!existsSync(dir)) return [];
-		return readdirSync(dir).filter((name) => name.endsWith(".json"));
+		const names = readdirSync(dir).filter((name) => name.endsWith(".json"));
+		// What a record gone from the folder held is kept no longer.
+		if (texts.size > names.length) {
+			const listed = new Set(names);
+			for (const name of texts.keys())
+				if (!listed.has(name)) texts.delete(name);
+		}
+		return names;
+	}
+
+	/**
+	 * What each record's file held when last opened, by its name, with the
+	 * file's stamp then. Every call here reads the whole folder, several
+	 * times over: a release read it eleven times and a listing three times
+	 * for each tree listed, so at the 2,600 records one Mac held on 5
+	 * December, where opening a file costs about two milliseconds, one
+	 * release took 58 seconds and a listing half an hour. A file whose
+	 * stamp hasn't moved holds what it held, so it is asked for its stamp
+	 * and not opened again; its text is parsed afresh each reading, so no
+	 * two readings share a record a caller could change under the other.
+	 *
+	 * Every judgement reads through this, those made under a record's
+	 * lock among them, so a text kept wrongly would be judged from. Two
+	 * rules keep one from being kept. The stamp is read before the file,
+	 * so text read from a record written between the two is kept under
+	 * the older stamp and read again next time, never the other way. And
+	 * a text is kept only once its file has stood unchanged for
+	 * {@link KEPT_ONCE_STILL_MS}: a record written since is a file
+	 * changed since, whose stamp differs however coarse the disk's clock,
+	 * unless the machine's clock is set back across it.
+	 */
+	const texts = new Map<string, { stamp: string; text: string }>();
+	const clock = known.now ?? Date.now;
+
+	/** What the record file `name` holds, opened only when it changed. */
+	function textOf(name: string): string {
+		const at = join(dir, name);
+		const { stamp, changedMs } = fileStamp(at);
+		const kept = texts.get(name);
+		if (kept?.stamp === stamp) return kept.text;
+		const text = readFileSync(at, "utf8");
+		if (clock() - changedMs >= KEPT_ONCE_STILL_MS)
+			texts.set(name, { stamp, text });
+		else texts.delete(name);
+		return text;
 	}
 
 	/** Each of `names` that `read` lacks, read on the thread into it. */
 	function readNew(names: readonly string[], read: ReadSoFar): void {
 		for (const name of names) {
 			if (read.has(name)) continue;
-			const at = join(dir, name);
 			let text: string;
 			try {
-				text = readFileSync(at, "utf8");
+				text = textOf(name);
 			} catch (error) {
+				texts.delete(name);
 				// A passing fault fails the reading; anything else is no record.
 				unreadRecord(error);
 				continue;
 			}
-			const one = parsedRecord(at, text);
+			const one = parsedRecord(join(dir, name), text);
 			if (one) read.set(name, one);
 		}
+	}
+
+	/**
+	 * Mark every record at `path` as going under `lock`, as
+	 * `holdWhileUnheld` and `holdWhileUnasked` say: while every session
+	 * its records name has ended, or, `whoever` holds it, while none of
+	 * them asked for it after `unaskedSince`.
+	 */
+	async function holdMarked(
+		memory: TreeMemory,
+		path: string,
+		lock: RemovalLock,
+		facts: ProcessFacts,
+		stopped: GoingMark | undefined,
+		unaskedSince: number | undefined,
+		whoever: boolean,
+	): Promise<HeldTree | undefined> {
+		// Every reading here says whether a session holds the tree.
+		const records = (): readonly HeldTree[] =>
+			holdersRead(() => memory.recall());
+		const found = records().filter((one) => one.path === path);
+		if (found.length === 0) return undefined;
+		const locked = new Set(found.map((one) => one.identity.key));
+		const us = await holderNow(facts);
+		// The process marks it, not the conversation: in a host the
+		// conversation a sweep runs in may close while it removes the tree.
+		const by = await ownerNow(facts);
+		if (us === undefined || by === undefined) return undefined;
+		let before: HeldTree | undefined;
+		await judgedUnderLocks(
+			found.map((one) => one.identity.key),
+			async () => {
+				const trees = records().filter((one) => one.path === path);
+				const first = trees[0];
+				if (first === undefined) return;
+				// One under a key not locked here came since the read above,
+				// a session's, whose write this can't hold off: left for now.
+				if (trees.some((tree) => !locked.has(tree.identity.key))) return;
+				// A record no longer carrying the stopped mark the caller read
+				// was finished by a session since, and may be its fresh cut,
+				// whose uncommitted work only the gates the caller skipped see.
+				if (
+					stopped !== undefined &&
+					trees.some((tree) => !carriesMark(tree, stopped))
+				) {
+					return;
+				}
+				if (whoever) {
+					// Whoever holds it: only its last ask is judged, below and
+					// here, and a removal already under way is its own to end.
+					if (unaskedSince === undefined) return;
+					if (
+						trees.some(
+							(tree) =>
+								tree.going !== undefined || (tree.usedAt ?? 0) > unaskedSince,
+						)
+					) {
+						return;
+					}
+				} else {
+					for (const tree of trees) {
+						if (!(await spent(tree, facts))) return;
+					}
+				}
+				// A stopped mark's file was rewritten by the mark, which is no
+				// ask, so the time it kept stands; read off the file, each
+				// interrupted removal would date the tree's last ask later.
+				// Read strictly: a fault taken for a record gone would read as no
+				// ask, and let a tree a session asked for since the listing go.
+				const asks = trees.map((tree) =>
+					tree.going === undefined
+						? holdersRead(() => askedOrGone(tree.identity.key))
+						: tree.going.asked,
+				);
+				if (
+					unaskedSince !== undefined &&
+					asks.some((asked) => asked !== undefined && asked > unaskedSince)
+				) {
+					return;
+				}
+				// Asked again after the awaited judgements, just before the
+				// marks: a twin filed while they ran is left as one filed
+				// before them is.
+				if (
+					records().some(
+						(tree) => tree.path === path && !locked.has(tree.identity.key),
+					)
+				) {
+					return;
+				}
+				trees.forEach((tree, at) => {
+					memory.remember(markedGoing(tree, us, by, lock, asks[at]));
+				});
+				const { going: _, ...unmarked } = first;
+				before = unmarked;
+			},
+			() => before !== undefined,
+		);
+		return before;
 	}
 
 	return {
@@ -1707,6 +1910,28 @@ export function createTreeMemory(
 				trees
 					.filter((tree) => named(tree).some((one) => sameOwner(one, us)))
 					.map((tree) => tree.path),
+			);
+		},
+
+		async namingUs(trees, facts = systemFacts) {
+			const us = await holderNow(facts);
+			if (us === undefined || trees.length === 0) return new Set();
+			const ours = known.sessions?.() ?? [];
+			const records = new Map(
+				this.recall().map((one) => [`${one.identity.key}\n${one.path}`, one]),
+			);
+			return new Set(
+				trees
+					.filter((held) => {
+						const own = records.get(`${held.identity.key}\n${held.path}`);
+						if (own === undefined || own.going !== undefined) return false;
+						const sessions = Array.isArray(own.sessions) ? own.sessions : [];
+						return (
+							named(own).some((one) => sameOwner(one, us)) &&
+							ours.every((one) => sessions.includes(one))
+						);
+					})
+					.map((held) => held.path),
 			);
 		},
 
@@ -2026,81 +2251,12 @@ export function createTreeMemory(
 			}
 		},
 
-		async holdWhileUnheld(
-			path,
-			lock,
-			facts = systemFacts,
-			stopped,
-			unaskedSince,
-		) {
-			// Every reading here says whether a session holds the tree.
-			const records = (): readonly HeldTree[] =>
-				holdersRead(() => this.recall());
-			const found = records().filter((one) => one.path === path);
-			if (found.length === 0) return undefined;
-			const locked = new Set(found.map((one) => one.identity.key));
-			const us = await holderNow(facts);
-			// The process marks it, not the conversation: in a host the
-			// conversation a sweep runs in may close while it removes the tree.
-			const by = await ownerNow(facts);
-			if (us === undefined || by === undefined) return undefined;
-			let before: HeldTree | undefined;
-			await judgedUnderLocks(
-				found.map((one) => one.identity.key),
-				async () => {
-					const trees = records().filter((one) => one.path === path);
-					const first = trees[0];
-					if (first === undefined) return;
-					// One under a key not locked here came since the read above,
-					// a session's, whose write this can't hold off: left for now.
-					if (trees.some((tree) => !locked.has(tree.identity.key))) return;
-					// A record no longer carrying the stopped mark the caller read
-					// was finished by a session since, and may be its fresh cut,
-					// whose uncommitted work only the gates the caller skipped see.
-					if (
-						stopped !== undefined &&
-						trees.some((tree) => !carriesMark(tree, stopped))
-					) {
-						return;
-					}
-					for (const tree of trees) {
-						if (!(await spent(tree, facts))) return;
-					}
-					// A stopped mark's file was rewritten by the mark, which is no
-					// ask, so the time it kept stands; read off the file, each
-					// interrupted removal would date the tree's last ask later.
-					// Read strictly: a fault taken for a record gone would read as no
-					// ask, and let a tree a session asked for since the listing go.
-					const asks = trees.map((tree) =>
-						tree.going === undefined
-							? holdersRead(() => askedOrGone(tree.identity.key))
-							: tree.going.asked,
-					);
-					if (
-						unaskedSince !== undefined &&
-						asks.some((asked) => asked !== undefined && asked > unaskedSince)
-					) {
-						return;
-					}
-					// Asked again after the awaited judgements, just before the
-					// marks: a twin filed while they ran is left as one filed
-					// before them is.
-					if (
-						records().some(
-							(tree) => tree.path === path && !locked.has(tree.identity.key),
-						)
-					) {
-						return;
-					}
-					trees.forEach((tree, at) => {
-						this.remember(markedGoing(tree, us, by, lock, asks[at]));
-					});
-					const { going: _, ...unmarked } = first;
-					before = unmarked;
-				},
-				() => before !== undefined,
-			);
-			return before;
+		holdWhileUnheld(path, lock, facts = systemFacts, stopped, unaskedSince) {
+			return holdMarked(this, path, lock, facts, stopped, unaskedSince, false);
+		},
+
+		holdWhileUnasked(path, lock, since, facts = systemFacts) {
+			return holdMarked(this, path, lock, facts, undefined, since, true);
 		},
 
 		async endGoing(tree, failed = false, under = undefined, provider) {

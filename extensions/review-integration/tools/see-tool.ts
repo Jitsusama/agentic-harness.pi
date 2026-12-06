@@ -86,6 +86,7 @@ export function registerSeeTool(pi: ExtensionAPI): void {
 	// A watch a move carried into this session watches on here.
 	takesUpCarried(pi.events, CHECKS_WORK, (work) =>
 		takeUpChecks(work, {
+			bus: pi.events,
 			reading: async (target) => {
 				const { checksReading } = await seeModule();
 				return checksReading(pi, target);

@@ -167,19 +167,48 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 			const now = Date.now();
 			const marked: number[] = [];
 			for (const { id, reason } of holds) {
+				// Only a fact the store has: the trigger owes a mark by its
+				// fact's scope, so a mark with no fact would be newly
+				// marked and owed to nobody (the second round on #2767, C).
 				const made = await db.all<{ fact_id: number }>(
-					"INSERT INTO held (fact_id, reason, held_at) VALUES (?, ?, ?) ON CONFLICT (fact_id) DO NOTHING RETURNING fact_id",
-					[id, reason, now],
+					"INSERT INTO held (fact_id, reason, held_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM facts WHERE id = ?) ON CONFLICT (fact_id) DO NOTHING RETURNING fact_id",
+					[id, reason, now, id],
 				);
+				// The mark's own statement owes it (schema.sql's trigger).
 				if (made.length > 0) marked.push(id);
 			}
 			return marked;
 		},
 
-		async held(scope: Scope): Promise<number[]> {
-			const rows = await db.all<{ id: number }>(
-				"SELECT facts.id AS id FROM facts JOIN held ON held.fact_id = facts.id WHERE facts.scope = ? AND facts.status = 'active' ORDER BY facts.id ASC",
+		async owed(scope: Scope) {
+			return await db.all<{ id: number; reason: string }>(
+				"SELECT held.fact_id AS id, held.reason AS reason FROM held_owed JOIN held ON held.fact_id = held_owed.fact_id WHERE held_owed.scope = ? ORDER BY held.fact_id ASC",
 				[serializeScope(scope)],
+			);
+		},
+
+		async recorded(ids): Promise<void> {
+			// One statement, so they are recorded together or not at all.
+			await db.run(
+				"DELETE FROM held_owed WHERE fact_id IN (SELECT value FROM json_each(?))",
+				[JSON.stringify(ids)],
+			);
+		},
+
+		async marked(ids): Promise<number[]> {
+			const rows = await db.all<{ id: number }>(
+				// By the mark alone, asking nothing of the fact: a look
+				// reads its facts and then asks this, and a fact
+				// invalidated between the two, or dropped with its scope,
+				// was answered as not held, so its note left with what
+				// its mark held it for (the rounds on #2780 and #2784, A).
+				// An id is never given to a second fact: every store's
+				// facts were made by schema.sql's statement, which has
+				// said so since its first day (7 July). Were one given
+				// again, its fact would read as marked, which keeps a
+				// note home and lets none out.
+				"SELECT fact_id AS id FROM held WHERE fact_id IN (SELECT value FROM json_each(?)) ORDER BY fact_id ASC",
+				[JSON.stringify(ids)],
 			);
 			return rows.map((row) => row.id);
 		},

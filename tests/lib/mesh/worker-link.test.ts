@@ -1,19 +1,17 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Message } from "../../../lib/mesh/message.ts";
-import { createPresences, type Presence } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
-	eventFrom,
 	FIRST_RECENT,
-	isBareId,
 	keptIn,
-	presentedPresences,
 	refusalText,
-	relayedTransport,
-	replyFrom,
 } from "../../../lib/mesh/worker-link.ts";
+import {
+	eventFrom,
+	isBareId,
+	replyFrom,
+} from "../../../lib/mesh/worker-said.ts";
 import { quietFor, until } from "../../support/until.ts";
 import {
 	agreed,
@@ -124,6 +122,32 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toEqual([
 			{ what: "send", id: "3-W0RK3R-42-cc", why: "a worker sends no hold" },
 		]);
+		expect(session.went, "answered for as refused").toEqual([
+			["3-W0RK3R-42-cc", false],
+		]);
+	});
+
+	it("says a send the node took as gone, and one it already held", async () => {
+		await node((asked) => {
+			const sent = "Send" in asked ? JSON.stringify(asked.Send) : "";
+			return sent.includes("4-W0RK3R-42-dd")
+				? [
+						'{"Err":"4-W0RK3R-42-dd is said already, and a worker can\'t write over it"}',
+					]
+				: agreed()(asked, undefined as never);
+		});
+		const session = linked();
+		link?.present(presence());
+
+		link?.relay(message("3-W0RK3R-42-cc"));
+		link?.relay(message("4-W0RK3R-42-dd"));
+		await until("both are answered for", () => session.went.length === 2);
+
+		expect(session.went).toEqual([
+			["3-W0RK3R-42-cc", true],
+			["4-W0RK3R-42-dd", true],
+		]);
+		expect(session.refused).toEqual([]);
 	});
 
 	it("tells the session a refused presence and watches nothing", async () => {
@@ -162,6 +186,45 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toHaveLength(1);
 	});
 
+	// 3FF1KI, 4 December: a lane refused as another's after its presence
+	// was taken once never said it again, and went mute and deaf.
+	it("says a presence again that the node refused after taking an earlier one", async () => {
+		let asked = 0;
+		const held = await node((one, on) => {
+			if ("Presence" in one) {
+				asked += 1;
+				if (asked === 2) return ['{"Err":"another session holds that name"}'];
+			}
+			return agreed()(one, on);
+		});
+		const session = linked();
+		const busy = { ...presence(), busy: true };
+
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
+		link?.present(busy);
+		await until("it is said again and taken", () => asked === 3);
+		await quietFor(10, 5);
+
+		expect(
+			held.connections[0]?.said,
+			"the refused one, said again once",
+		).toEqual([
+			{ Presence: { presence: presence() } },
+			{ Presence: { presence: busy } },
+			{ Presence: { presence: busy } },
+		]);
+		expect(session.refused).toEqual([
+			{ what: "presence", why: "another session holds that name" },
+		]);
+		// The node holds the earlier presence through the refusal and goes
+		// on serving its watch, so the link neither ends it nor opens another.
+		expect(
+			held.connections,
+			"the watch it had is the one it keeps",
+		).toHaveLength(2);
+	});
+
 	it("tells a send never written as unsent when it closes", async () => {
 		await node(agreed());
 		const session = linked();
@@ -176,13 +239,16 @@ describe("a worker's link to its node", () => {
 				why: "the session's link to the node closed before it went",
 			},
 		]);
+		expect(session.went, "answered for as never gone").toEqual([
+			["8-W0RK3R-42-aa", false],
+		]);
 	});
 
 	it("goes on keeping after one message it couldn't keep", async () => {
 		const held = await node(
 			agreed([message("1-KP0L6A-7-aa"), message("2-KP0L6A-7-bb")]),
 		);
-		const session = linked([], (one) => {
+		const session = linked((one) => {
 			if (one.id === "1-KP0L6A-7-aa") throw new Error("disk full");
 		});
 
@@ -196,12 +262,9 @@ describe("a worker's link to its node", () => {
 		]);
 	});
 
-	it("never takes up from its own sends, a stamp far ahead or one too short", async () => {
+	it("asks for the latest when the last read is one of its own sends", async () => {
 		const held = await node(agreed());
-		const elsewhere = stamped(60_000);
-		const own = stamped(1000, "W0RK3R", "zz");
-		const ahead = stamped(-60 * 60 * 1000, "KP0L6A", "bb");
-		linked([elsewhere, own, ahead, "9-KP0L6A-7-cc"]);
+		linked(undefined, () => stamped(1000, "W0RK3R", "zz"));
 
 		link?.present(presence());
 		await until(
@@ -210,7 +273,7 @@ describe("a worker's link to its node", () => {
 		);
 
 		expect(held.connections[1]?.said).toEqual([
-			{ Watch: { session: "sess-1", groups: null, since: elsewhere } },
+			{ Watch: { session: "sess-1", groups: null, recent: FIRST_RECENT } },
 		]);
 	});
 
@@ -251,10 +314,14 @@ describe("a worker's link to its node", () => {
 		]);
 	});
 
-	it("takes up from the last read when it holds nothing from elsewhere, within bounds", async () => {
+	// On a cloud room the folder a session reads is the node's whole
+	// store, so its newest line is anyone's: taken up from, it sat past
+	// lines put to this session while it wasn't watching (KP0L6A,
+	// 5 December). The session's own marker is what it last read.
+	it("takes up from the last the session read, with nothing heard on the link yet", async () => {
 		const read = stamped(60_000);
 		const held = await node(agreed());
-		linked([stamped(1000, "W0RK3R", "zz")], undefined, () => read);
+		linked(undefined, () => read);
 		link?.present(presence());
 		await until(
 			"the watch asks",
@@ -268,7 +335,7 @@ describe("a worker's link to its node", () => {
 
 	it("asks for the latest when the last read is far ahead", async () => {
 		const held = await node(agreed());
-		linked([], undefined, () => stamped(-60 * 60 * 1000));
+		linked(undefined, () => stamped(-60 * 60 * 1000));
 		link?.present(presence());
 		await until(
 			"the watch asks",
@@ -285,14 +352,13 @@ describe("a worker's link to its node", () => {
 	// nothing; one padded to now's digits with a zero sorts before every
 	// real one, and the node would replay all it holds on each reopen.
 	it.each([
-		["held", ["9-KP0L6A-7-cc"], undefined],
-		["last read", [], "9-KP0L6A-7-cc"],
-		["held padded", [`0${Date.now() - 1000}-KP0L6A-7-cc`], undefined],
+		["too short", "9-KP0L6A-7-cc"],
+		["padded", `0${Date.now() - 1000}-KP0L6A-7-cc`],
 	] as const)(
-		"asks for the latest when the only %s stamp is out of shape",
-		async (_, kept, read) => {
+		"asks for the latest when the last read's stamp is %s",
+		async (_, read) => {
 			const held = await node(agreed());
-			linked([...kept], undefined, () => read);
+			linked(undefined, () => read);
 			link?.present(presence());
 			await until(
 				"the watch asks",
@@ -346,20 +412,54 @@ describe("a worker's link to its node", () => {
 		expect(session.refused).toEqual([]);
 	});
 
-	it("takes up from the newest message the session holds", async () => {
+	// The session's own reads of its folder move its marker, past lines
+	// another session's link put there: only what it held at the start
+	// says where the node was last heard.
+	it("reads the session's marker once, as it starts, under the address it signs with", async () => {
+		const first = stamped(60_000);
+		const later = [first, stamped(1000)];
+		const asked: string[] = [];
 		const held = await node(agreed());
-		const newest = stamped(1000, "KP0L6A", "zz");
-		// Newest in the middle, so taking the first or the last would miss it.
-		linked([stamped(60_000), newest, stamped(30_000)]);
-
+		linked(undefined, (address) => {
+			asked.push(address);
+			return later.shift();
+		});
 		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
+
+		// Said again, as at each change of what the session is doing.
+		link?.present(presence());
+		held.connections[1]?.socket.destroy();
 		await until(
-			"the watch asks",
-			() => (held.connections[1]?.said.length ?? 0) === 1,
+			"the watch asks again",
+			() => (held.connections[2]?.said.length ?? 0) === 1,
 		);
 
-		expect(held.connections[1]?.said).toEqual([
-			{ Watch: { session: "sess-1", groups: null, since: newest } },
+		expect(asked).toEqual(["W0RK3R"]);
+		expect(held.connections[2]?.said).toEqual([
+			{ Watch: { session: "sess-1", groups: null, since: first } },
+		]);
+	});
+
+	it("takes up from what the link heard over what the session last read, though that is newer", async () => {
+		const heardId = stamped(1000, "KP0L6A", "dd");
+		const held = await node(agreed());
+		const session = linked(undefined, () => stamped(500));
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
+		held.connections[1]?.socket.write(
+			`${JSON.stringify({ Message: { message: message(heardId) } })}\n`,
+		);
+		await until("a message is kept", () => session.kept.length === 1);
+
+		held.connections[1]?.socket.destroy();
+		await until(
+			"the watch asks again",
+			() => (held.connections[2]?.said.length ?? 0) === 1,
+		);
+
+		expect(held.connections[2]?.said).toEqual([
+			{ Watch: { session: "sess-1", groups: null, since: heardId } },
 		]);
 	});
 
@@ -384,31 +484,52 @@ describe("a worker's link to its node", () => {
 				why: "the session's link to the node had closed",
 			},
 		]);
+		expect(session.went, "and answered for as never gone").toEqual([
+			["6-W0RK3R-42-ff", false],
+		]);
 	});
-});
 
-describe("sending through the link", () => {
-	it("keeps the message here and relays it as stamped", () => {
-		const relayed: Message[] = [];
-		const messages = join(dir, "messages");
-		const transport = relayedTransport(folderTransport(messages), {
-			relay: (one) => relayed.push(one),
-		});
+	it("tells a send too long for the node's reply as unsent, and asks the node nothing", async () => {
+		const held = await node(agreed());
+		const session = linked(undefined, undefined, 2048);
+		link?.present(presence());
+		await until("the watch opens", () => held.connections.length === 2);
 
-		const sent = transport.send({
-			from: "W0RK3R",
-			to: ["KP0L6A"],
-			intent: "fyi",
-			text: "hello",
-			pid: 42,
-		});
+		link?.relay(message("7-W0RK3R-42-aa", "x".repeat(2000)));
 
-		expect(relayed).toEqual([sent]);
-		// The folder keeps its staging place beside what it holds.
+		expect(session.refused).toEqual([
+			{
+				what: "unsent",
+				id: "7-W0RK3R-42-aa",
+				why: "it runs past the 1024 characters the node's reply to it can carry",
+			},
+		]);
+		expect(session.went).toEqual([["7-W0RK3R-42-aa", false]]);
 		expect(
-			readdirSync(messages).filter((name) => name.endsWith(".json")),
-		).toEqual([`${sent.id}.json`]);
-		expect(transport.read(sent.id)).toEqual(sent);
+			held.connections[0]?.said.some(
+				(asked) =>
+					typeof asked === "object" && asked !== null && "Send" in asked,
+			),
+			"nothing was sent",
+		).toBe(false);
+	});
+
+	it("tells the session, as of its own send, when noting the node's answer throws", async () => {
+		await node(agreed());
+		const session = linked(undefined, undefined, undefined, () => {
+			throw new Error("no room");
+		});
+		link?.present(presence());
+
+		link?.relay(message("3-W0RK3R-42-cc"));
+		await until("it is told", () => session.refused.length === 1);
+
+		expect(session.refused).toEqual([
+			{ what: "unsettled", id: "3-W0RK3R-42-cc", why: "Error: no room" },
+		]);
+		expect(refusalText(session.refused[0] as never)).toMatch(
+			/^Message 3-W0RK3R-42-cc was answered for by the node, but this session couldn't note it/,
+		);
 	});
 });
 
@@ -454,25 +575,11 @@ describe("what the link keeps and says", () => {
 		).toBe(false);
 	});
 
-	it("says each presence it publishes to the node too", () => {
-		const said: Presence[] = [];
-		const presences = presentedPresences(
-			createPresences(join(dir, "presence")),
-			{ present: (one) => said.push(one) },
-		);
-
-		presences.publish(presence());
-		presences.settle();
-
-		expect(said).toEqual([presence()]);
-		expect(presences.of("sess-1")?.addresses).toEqual(["W0RK3R"]);
-	});
-
 	it("names the message a refused send was, and what each refusal costs", () => {
 		expect(
 			refusalText({ what: "send", id: "7-W0RK3R-42-aa", why: "no hold" }),
 		).toBe(
-			"The node refused message 7-W0RK3R-42-aa, so peers past this machine may not have it: no hold",
+			"The node refused message 7-W0RK3R-42-aa, so nobody has it, on this machine or past it, and nothing keeps it: no hold",
 		);
 		expect(refusalText({ what: "presence", why: "no" })).toContain(
 			"peers elsewhere can't find it",

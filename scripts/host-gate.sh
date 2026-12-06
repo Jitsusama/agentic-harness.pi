@@ -19,6 +19,17 @@
 # was current at some time in the last EARLIER_HOURS, counts: the keeper keeps any
 # program that passed, true included. A refusal says the command that
 # clears it.
+#
+# A cloud room runs no keeper and borrows no builder, so there the gate
+# runs the whole of `pnpm test:host` itself at the commit, in a checkout
+# it cuts from its own store, each time it is asked (gate-here.sh says
+# why, and what it doesn't guard). A room runs no hosts either, so it has
+# no runtime until one is named: PI_HOST_RUNTIME, or the link, set to
+# the runtime optimus's hosts are proven on, which
+# `nix-store -r STORE-PATH` brings from the builds optimus shares.
+# Whoever names it answers for its being that one. With eight files at
+# once the suite took about 20 minutes of a room on 4 December, so a
+# room's `review.merge.gates` entry names its time.
 set -euo pipefail
 
 # The changed paths are read whole with mapfile -d, which came in bash 4.4;
@@ -65,11 +76,14 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # here. A test helper outside tests/host that every lane shares, as
 # tests/support/until.ts, and what the spawn decider imports from the
 # library every extension does, as lib/internal/paths.ts, are left to
-# pnpm check: counting one would ask an hour's run of a change most
-# tests answer. lib/internal/record.ts is counted, though: the host
+# pnpm check by this pattern: it holds what decides how test:host runs,
+# and what the host's program itself loads is counted further down, by
+# the host's own walk. lib/internal/record.ts is counted, though: the host
 # suite's reporter reads the runtime's proof through host/service/proof.ts,
-# which imports it, so it shapes how test:host judges its own run.
-hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text)\.ts$|tests/support/memory-secret-store\.ts$|lib/internal/stripped-source(-start|-sweep|-comments)?\.mjs$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
+# which imports it, so it shapes how test:host judges its own run. So
+# are the two modules that say which pid namespace a process is in, which
+# the setup pins for every case in the lane.
+hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text|pid-namespace)\.ts$|lib/internal/process/(pid-namespace|process-global)\.ts$|tests/support/memory-secret-store\.ts$|lib/internal/stripped-source(-start|-sweep|-comments)?\.mjs$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
 # The extensions whose tools and turns the host cases drive, and the
 # libraries under them: background jobs, tool_search's loadout, the mesh,
 # parking, quests, reloads, stored results, spend and subagents. A host
@@ -92,13 +106,15 @@ prose='(^|/)README\.md$'
 # is never checked against the commits it names.
 # shellcheck source=gate-objects.sh
 source "$(dirname "${BASH_SOURCE[0]}")/gate-objects.sh"
+# shellcheck source=gate-here.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gate-here.sh"
 gate_objects host-gate "$sha"
 # The list is kept beside the store rather than under TMPDIR: a session's
 # TMPDIR is its quest's, which any fenced session on the quest can write,
 # so one could empty the list between the diff and the read, and hosted
 # code would read as untouched.
 listed=$(mktemp "$gate_home/listed.XXXXXX")
-trap 'rm -f "$listed"' EXIT
+trap 'gate_here_clear; rm -f "$listed"' EXIT
 base=$(stored -c core.commitGraph=false merge-base "$main_id" "$head_id")
 # The diff is its own step, so a diff that fails stops the gate rather
 # than passing as a change that touches nothing. A rename is listed as
@@ -116,6 +132,70 @@ for path in ${changed[@]+"${changed[@]}"}; do
     touched+=("$path")
   fi
 done
+
+# The patterns above name folders, and a host's program reaches past
+# them: on 5 December it loaded 205 modules they don't match, among them
+# lib/internal/priority, so #2856 and #2859 merged with no run and every
+# host restarted onto code no host case had run. So where no pattern
+# matched, the gate asks what the host's program reaches, by the walk a
+# running host fingerprints to know it must restart (host-reach.ts
+# beside this gate, never the head's copy): a changed path among those
+# modules is the host's too.
+#
+# Main is walked, not the head and not the base the head was cut from.
+# Once merged, the host's program is main's wherever the head changed
+# nothing, so the first module on any chain of imports that the head
+# changed is one main's host already loads, and it counts. The base
+# would miss a module main's host came to load after the branch was
+# cut. Main's tree is written out by an index of the gate's own, from
+# the gate's store, with no attributes read, as merge-gate.sh writes
+# the files it judges: git archive would leave out what an
+# export-ignore names. A walk that fails, or that names no host
+# program, counts every change as the host's, since nothing then says
+# one isn't.
+unwalked=""
+if [[ ${#touched[@]} == 0 && ${#changed[@]} != 0 ]]; then
+  # What a gate killed outright left of its walk, three hours on.
+  find "$gate_home" -maxdepth 1 -name 'walked.*' -mmin +180 \
+    -exec rm -rf {} + 2> /dev/null || true
+  walked=$(mktemp -d "$gate_home/walked.XXXXXX")
+  trap 'gate_here_clear; rm -rf "$listed" "$walked"' EXIT
+  mkdir "$walked/tree"
+  : > "$walked/said"
+  walking() {
+    clean GIT_ATTR_SOURCE=4b825dc642cb6eb9a060e54bf8d69288fbee4904 GIT_ATTR_NOSYSTEM=1 \
+      GIT_INDEX_FILE="$walked/index" \
+      git --git-dir="$gate_store" --work-tree="$walked/tree" -c core.hooksPath=/dev/null \
+      -c core.attributesFile=/dev/null -c core.commitGraph=false -c core.symlinks=false "$@"
+  }
+  declare -A reached=()
+  if walking read-tree "$main_id" 2>> "$walked/said" &&
+    walking checkout-index -a --prefix="$walked/tree/" 2>> "$walked/said" &&
+    node "$(dirname "${BASH_SOURCE[0]}")/host-reach.ts" "$walked/tree" > "$walked/reached" 2>> "$walked/said"; then
+    mapfile -d '' -t modules < "$walked/reached"
+    for path in ${modules[@]+"${modules[@]}"}; do reached[$path]=1; done
+    # The walk names the host's program first of all, so one that names
+    # none didn't run: a node from before 24.2 loads the script and runs
+    # nothing of it.
+    if [[ -z ${reached[scripts/pi-host.ts]+x} ]]; then
+      unwalked="the walk named no host program; it needs node 24.2 or later"
+    fi
+  else
+    unwalked=$(shown < "$walked/said" | tail -n 3)
+    [[ -n $unwalked ]] || unwalked="the walk failed and said nothing"
+  fi
+  if [[ -n $unwalked ]]; then
+    touched=("${changed[@]}")
+  else
+    for path in "${changed[@]}"; do
+      if [[ -n ${reached[$path]+x} ]]; then touched+=("$path"); fi
+    done
+  fi
+fi
+if [[ -n $unwalked ]]; then
+  echo "host-gate: what a host's program reaches on main couldn't be walked, so every change counts as the host's: $unwalked" >&2
+  echo "The walk needs git and node 24.2 or later where the gate runs; once it runs, a change no host loads needs no run of test:host." >&2
+fi
 if [[ ${#touched[@]} == 0 ]]; then
   echo "host-gate: $sha touches nothing pi hosts run, so test:host isn't needed"
   exit 0
@@ -129,7 +209,46 @@ fi
 runtime_link=${PI_HOST_RUNTIME:-$state/pi-host/runtime}
 if ! runtime=$(readlink -f "$runtime_link") || [[ ! -e $runtime ]]; then
 	echo "host-gate: the hosts' runtime link $runtime_link names nothing; switch the machine, or set PI_HOST_RUNTIME to the runtime the hosts are proven on" >&2
+	if gate_on_room; then
+		echo "A room runs no hosts, so it holds that runtime only once it is brought: nix-store -r STORE-PATH, with the path optimus's hosts run, then name it in PI_HOST_RUNTIME where pi starts, or link $runtime_link to it." >&2
+	fi
 	exit 1
+fi
+
+set +e
+# The keeper keeps a run by the commit it ran at, so it's asked by the
+# commit, whatever name the head was given by.
+ran=$(nix-offload passed ran "$head_id")
+kept=$?
+set -e
+if [[ $kept == "$NO_KEEPER" ]] && gate_on_room; then
+  # mycelium's client for the attach cases, as the room has it; fd, rg
+  # and script(1) are found on the PATH the gate was started with.
+  if ! attach=$(command -v mycelium); then
+    echo "host-gate: this room has no mycelium on its PATH, which test:host's attach cases run, so it can't run here at $sha." >&2
+    exit 1
+  fi
+  # As host-run.sh runs it on a lender: a file for each two cores, which
+  # vitest.config.ts caps.
+  cores=$(nproc 2> /dev/null || echo 2)
+  gate_tools_here
+  said=$gate_said/$head_id.test-host.log
+  echo "host-gate: this room runs no keeper, so test:host runs here at $sha on $runtime"
+  set +e
+  gate_here "$said" ${gate_tools[@]+"${gate_tools[@]}"} \
+    env PI_HOST_RUNTIME="$runtime" MYCELIUM_BIN="$attach" \
+    PI_HOST_WORKERS="${PI_HOST_WORKERS:-$((cores / 2 > 0 ? cores / 2 : 1))}" \
+    bash -c '{ pnpm install --frozen-lockfile > /dev/null 2>&1 || pnpm install --frozen-lockfile; } && exec pnpm test:host'
+  ended=$?
+  set -e
+  if [[ $ended == 0 ]]; then
+    echo "host-gate: test:host passed here at $sha on $runtime"
+    exit 0
+  fi
+  gate_here_said "$said" >&2
+  echo "host-gate: $sha changes ${#touched[@]} path(s) pi hosts run, such as $(printf '%q' "${touched[0]}" | shown), and test:host run here on $runtime ended $ended, so it doesn't merge." >&2
+  echo "All it said is in $said." >&2
+  exit 1
 fi
 
 # shellcheck source=host-test-words.sh
@@ -156,15 +275,9 @@ current_in_window() {
 
 why=""
 clear="Clear it from a harness checkout of $sha: bash $runner, or inside the agent fence the command it prints"
-set +e
-# The keeper keeps a run by the commit it ran at, so it's asked by the
-# commit, whatever name the head was given by.
-ran=$(nix-offload passed ran "$head_id")
-kept=$?
-set -e
 if [[ $kept == "$NO_KEEPER" ]]; then
   why="this machine runs no nix-offload keeper, so no run of test:host can be taken as passed"
-  clear="Merge it from a machine that runs one"
+  clear="Merge it from a machine that runs one, or from a cloud room, where the gate runs test:host itself"
 elif [[ $kept != 0 ]]; then
   why="nix-offload couldn't say what passed at $sha (it exited $kept)"
 elif [[ -z $ran ]]; then

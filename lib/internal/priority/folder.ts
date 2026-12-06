@@ -13,7 +13,8 @@
  * - `queue.json`: the whole queue as one record, for the launcher and
  *   the mesh. Each write replaces it whole, so a watch on the folder
  *   hears every change, and it carries a heartbeat in epoch seconds, so
- *   a reader can tell a queue nobody keeps any more.
+ *   a reader can tell a queue nobody keeps any more. Part of it goes
+ *   where the machine asks too, for another account (record-copy.ts).
  * - `<id>.capped`: given beside a VM check, so the shell runs the work
  *   with the Nix settings it holds, first in `NIX_USER_CONF_FILES`: a
  *   quick job's {@link QUICK_NIX}, or else bounds.ts's `CAPPED_NIX`, which
@@ -22,8 +23,11 @@
  *   wait, so its time limit can start there (clock.ts).
  * - `<id>.end`: its shell's exit status, written as the shell exits,
  *   which goes with the job into the outcome file when it is given up.
+ * - `<id>.sent`: the machine its run was handed to (sent-to.ts).
  * - `<id>.late`: one line its waiting shell prints once, written once a
  *   keep finds the job still waiting past when it was due (late.ts).
+ * - `<id>.turned-away`: a run turned away for want of cores, which
+ *   queue.json lists for five minutes (turned-away.ts).
  * - `room`: the room left, as words ("2 VM tests and 8 builds more"),
  *   or nothing, written with queue.json, which a shell says when its
  *   work ends.
@@ -34,6 +38,7 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -86,7 +91,9 @@ import {
 	type WaitReason,
 } from "./queue.ts";
 import { type QueueRecord, queueRecord, shapeOf } from "./queue-record.ts";
+import { type CopyFault, recordCopyAt } from "./record-copy.ts";
 import { type BuildSeen, isVmCommand, type Reading } from "./room.ts";
+import { turnedAwayIn } from "./turned-away.ts";
 
 export type { QueueRecord } from "./queue-record.ts";
 
@@ -282,7 +289,9 @@ export interface QueueFolder {
 	 * work not yet seen (outcome.ts's `ranSAfter`).
 	 */
 	ranFor(what: string): number | undefined;
-	/** Whether queue.json is older than its heartbeat allows. */
+	/** Why the record's copy can't be written, while it can't (record-copy.ts). */
+	copyFault(): CopyFault | undefined;
+	/** Whether queue.json is older than its heartbeat allows, or its copy than it. */
 	isDue(now: number): boolean;
 	/**
 	 * Whether a keep within {@link KEPT_FOR_MS} saw the folder's files as
@@ -322,6 +331,7 @@ const JOB_FILES: readonly string[] = [
 	"fetched",
 	"main-before",
 	"main-after",
+	"sent",
 ];
 
 /** How old a job's file without its .job must be to count as left over. */
@@ -331,7 +341,7 @@ const LEFTOVER_MS = 60_000;
  * The machine's queue kept in `dir`: jobs asked, turns given and the
  * queue.json beside them, reading the processes through `processes`,
  * the rules from `rules`, and job outcomes from and into the file at
- * `outcomes`.
+ * `outcomes`, its record copied to `copy` where one is given.
  */
 export function queueFolder(
 	dir: string,
@@ -340,7 +350,9 @@ export function queueFolder(
 	outcomes?: string,
 	version: number = RULES_VERSION,
 	world: string = worldGit(),
+	copy?: string,
 ): QueueFolder {
+	const copies = recordCopyAt(copy);
 	const path = (id: string, ending: string) => join(dir, `${id}.${ending}`);
 	const ensure = () => mkdirSync(dir, { recursive: true });
 
@@ -392,6 +404,7 @@ export function queueFolder(
 			}
 		}
 		clearWriting(dir, now - LEFTOVER_MS);
+		copies.sweep(now - LEFTOVER_MS);
 	};
 
 	const ended = (job: Job, now: number) => {
@@ -602,14 +615,7 @@ export function queueFolder(
 			replace(path(job.id, "job"), `${JSON.stringify(asked)}\n`);
 		},
 
-		hasTurn(id) {
-			try {
-				statSync(path(id, "turn"));
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		hasTurn: (id) => existsSync(path(id, "turn")),
 
 		hasJobs() {
 			return names(dir).some((name) => name.endsWith(".job"));
@@ -631,7 +637,10 @@ export function queueFolder(
 			return ranSAfter(what, recorded());
 		},
 
+		copyFault: () => copies.fault(),
+
 		isDue(now) {
+			if (copies.behind(join(dir, "queue.json"))) return true;
 			try {
 				return now - statSync(join(dir, "queue.json")).mtimeMs >= HEARTBEAT_MS;
 			} catch {
@@ -732,15 +741,23 @@ export function queueFolder(
 					awaited,
 					first,
 					recorded(),
+					turnedAwayIn(dir, now),
 				);
 				// One with no heartbeat isn't a record this wrote, so it's due.
 				const due =
 					typeof before?.heartbeat !== "number" ||
 					now - before.heartbeat * 1000 >= HEARTBEAT_MS;
-				if (due || shapeOf(record) !== shapeOf(before)) {
+				const changed = due || shapeOf(record) !== shapeOf(before);
+				if (changed) {
 					replace(join(dir, "room"), roomSaid(record.room));
 					replace(join(dir, "queue.json"), `${JSON.stringify(record)}\n`);
 				}
+				// As queue.json holds it, so the two never say different things.
+				copies.keep(
+					changed ? record : (before ?? record),
+					changed,
+					join(dir, "queue.json"),
+				);
 				replace(
 					join(dir, LOCK_FOLDER, KEPT_FILE),
 					`${JSON.stringify({ at: now, seen: seenIn(dir) })}\n`,

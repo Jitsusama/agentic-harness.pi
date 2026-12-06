@@ -11,6 +11,7 @@ import { cross } from "../../../lib/mesh/crossing.ts";
 import { crossAt } from "../../../lib/mesh/flow.ts";
 import { goneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
 import { isCurrent, ownerOf } from "../../../lib/mesh/lease.ts";
+import { answeredByName } from "../../../lib/mesh/named-answer.ts";
 import { needAt } from "../../../lib/mesh/need-route.ts";
 import { nodeSocket, servedAt, tiesAt } from "../../../lib/mesh/node.ts";
 import { wakeParked } from "../../../lib/mesh/parked.ts";
@@ -94,6 +95,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						const claims = m.paths.claims;
 						return claims ? goneElsewhere(address, claims) : undefined;
 					},
+					refused: (id) => m.owing.refused(id),
 					asWrittenOff: m.asWrittenOff,
 					sent: (message) => {
 						m.seen.add(message.id);
@@ -104,6 +106,15 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 							() => m.peer?.addresses ?? [message.from],
 						)) {
 							m.owing.paid(re);
+						}
+						// A line put to an asker that names its question pays it too.
+						for (const question of answeredByName(message, {
+							find: f.named,
+							read: (id) => m.transport.read(id),
+							asker: (asked) => f.addressesOf(asked.from),
+							sender: () => m.peer?.addresses ?? [message.from],
+						})) {
+							m.owing.paid(question.id);
 						}
 						m.awaiting.asked(message, m.peer?.addresses ?? []);
 						m.leasing.sent(message);

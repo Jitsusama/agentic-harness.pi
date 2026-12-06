@@ -172,6 +172,10 @@ export async function startSession(
 	const tools = new Map<
 		string,
 		{
+			/** What the tool says of itself, as a conversation reads it. */
+			description: string;
+			/** Its line in a conversation's opening words, where it has one. */
+			promptSnippet?: string;
 			execute: (...args: unknown[]) => Promise<{ content: { text: string }[] }>;
 		}
 	>();
@@ -303,6 +307,23 @@ export function fromElsewhere(over: Partial<Draft> = {}): Message {
 		pid: process.pid + 1,
 		...over,
 	});
+}
+
+/**
+ * The node's record that the session going by `address` on `link` went
+ * at `at`, in ms, as its claims folder keeps it; the folder is made and
+ * named in the fixture's paths, for a session started after.
+ */
+export function goneFrom(link: string, address: string, at: number) {
+	const claims = join(fixture.root, "claims");
+	fixture.paths = { ...fixture.paths, claims };
+	mkdirSync(claims, { recursive: true });
+	writeFileSync(
+		join(claims, `${link}.gone`),
+		JSON.stringify({
+			s1: { at, presence: { addresses: [address], machine: link } },
+		}),
+	);
 }
 
 /** Send through the tool, and hand back what it answered. */

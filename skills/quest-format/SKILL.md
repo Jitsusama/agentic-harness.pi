@@ -43,13 +43,14 @@ quest's kind subdirectory.
 questsRoot/
   QEST-20260603-AAA111/
     README.md
-    JOURNEY.md
     harness.log
     plans/
       PLAN-20260603-BBB222.md
     research/
       RSCH-20260604-CCC333.md
     attachments/
+      journey/
+        2026-06-04-from-optimus.md
       cost-by-week.png
       sweep/summary.md
   QEST-20260605-DDD444/          (subquest of AAA111,
@@ -71,7 +72,10 @@ errors and skips the offending entry:
 A quest folder holds the quest's record and nothing else:
 
 - the `README.md`;
-- the `JOURNEY.md` beside it, written by `quest journal`;
+- the Journey, written by `quest journal`: a file for
+  each day and machine in `attachments/journey/`, and
+  the `JOURNEY.md` beside the README where an older
+  quest has one;
 - `harness.log`, the harness's own bookkeeping (trees
   added, adopted and pruned, aliases linked, tmp/
   cleared), one timestamped line each and the newest
@@ -319,8 +323,8 @@ order, with their canonical emoji:
 - `## 🎭 Cast`: the people involved, as role-prefix
   bullets (see below).
 - `## 🌄 Journey`: one line pointing at the quest's
-  Journey file, `JOURNEY.md`, where the dated
-  bullets live, newest at the top (see below).
+  Journey files in `attachments/journey/`, where the
+  dated bullets live, newest at the top (see below).
 
 Four optional sections, added when there's something to
 say:
@@ -361,28 +365,38 @@ quests" without fuzzy regex on prose.
 
 ## Journey Entries
 
-The Journey lives in its own file, `JOURNEY.md` beside the
-README, so a session reading the README to learn what a
-quest is for doesn't pay for its whole history. The README's
-section holds only the pointer. An attachment the Journey
-cites is kept by the backup like one the README cites.
-Write entries with the `journal` action, never by hand;
-`show` reads the newest back.
+The Journey lives in files of its own, so a session reading
+the README to learn what a quest is for doesn't pay for its
+whole history. Each machine that writes a quest adds to a
+file of its own for the day,
+`attachments/journey/YYYY-MM-DD-from-MACHINE.md`, so two
+machines writing one quest never write the same file. They
+are read as one Journey, ordered by when each entry was
+written, together with the `JOURNEY.md` beside the README
+that held the Journey before, which is still read and no
+longer written. The README's section holds only the pointer. An
+attachment the Journey cites is kept by the backup like one
+the README cites. Write entries with the `journal` action,
+never by hand; `show` reads the newest back.
 
 Journey bullets are dated and chronological, newest first:
 
 ```markdown
 # 🌄 Journey
 
-- **2026-06-04**: Reproduced the 401 locally with a stale
-  auth token. Filed shop/world#47282 with the trace.
+- **2026-06-04 14:20 -04:00**: Reproduced the 401 locally
+  with a stale auth token. Filed shop/world#47282 with the
+  trace.
 - **2026-06-03**: Created the sidequest from Ahmad's
   report.
 ```
 
-Each entry is a bullet. The date is a bold-wrapped
-`YYYY-MM-DD`. Prose follows after the colon and can wrap
-onto subsequent lines (indented).
+Each entry is a bullet. Its stamp is bold-wrapped: the day,
+the minute and the offset from UTC as the writing machine's
+clock has them, `YYYY-MM-DD HH:MM +HH:MM`, which is what
+orders entries two machines wrote; an older entry holds the
+day alone. Prose follows after the colon and can wrap onto
+subsequent lines (indented).
 
 The Journey is the rich narrative log; the `status` field
 is a coarse enum. The tool synthesises status prose on

@@ -56,6 +56,10 @@ import {
 	probeCall,
 } from "../../lib/internal/priority/call.ts";
 import {
+	elsewhereHereRefusal,
+	namesElsewhere,
+} from "../../lib/internal/priority/elsewhere-here.ts";
+import {
 	machineLockDir,
 	machineQueueDir,
 	type QueueFolder,
@@ -74,6 +78,10 @@ import {
 } from "../../lib/internal/priority/queue.ts";
 import { claimReading } from "../../lib/internal/priority/reading-claim.ts";
 import {
+	RECORD_COPY_VARIABLE,
+	recordCopy,
+} from "../../lib/internal/priority/record-copy.ts";
+import {
 	bootedAt,
 	cgroupOf,
 	commandsIn,
@@ -91,6 +99,7 @@ import {
 	historyIn,
 } from "../../lib/internal/priority/room-darwin.ts";
 import {
+	placedFarNow,
 	placesNow,
 	sendsWholeRun,
 	takesKnown,
@@ -107,7 +116,10 @@ import {
 	uplinkSentIn,
 } from "../../lib/internal/priority/uplink.ts";
 import { waitedResults } from "../../lib/internal/priority/waited-results.ts";
-import { worldBuildRefusal } from "../../lib/internal/priority/world-builds.ts";
+import {
+	BUILDS_SENT_FROM,
+	worldBuildRefusal,
+} from "../../lib/internal/priority/world-builds.ts";
 import { homeSearchRefusal } from "../../lib/internal/priority/world-walk.ts";
 import {
 	buildsShouldYield,
@@ -115,6 +127,7 @@ import {
 	systemBuildSlice,
 } from "../../lib/internal/priority/yield.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
+import { offeredShellEnvironment } from "../../lib/internal/shell/environment.ts";
 import { onJobFinished } from "../../lib/jobs/host.ts";
 import { jobIdsIn } from "../../lib/jobs/report.ts";
 import { meansPresence } from "../../lib/ui/terminal-reports.ts";
@@ -189,6 +202,80 @@ export function refuseWorldBuildsHere(
 	});
 }
 
+/** What the guard on an `elsewhere run` reads of the session and of elsewhere. */
+export interface ElsewhereAsked {
+	/** The quest the session's commands are given, if any. */
+	quest(): string | undefined;
+	/**
+	 * Whether elsewhere places a quest's run of a kind on another machine
+	 * now, or nothing when it gave no answer.
+	 */
+	placedFar(kind: string, quest: string): Promise<boolean | undefined>;
+}
+
+/** The session's own quest, and elsewhere as it answers. */
+const ELSEWHERE_ASKED: ElsewhereAsked = {
+	quest: () => offeredShellEnvironment().PI_QUEST,
+	placedFar: (kind, quest) => placedFarNow(kind, quest),
+};
+
+/**
+ * Refuse an `elsewhere run` that would run on a machine a person works
+ * at, naming a cloud room; one that leaves goes ahead.
+ */
+export function refuseElsewhereHere(
+	pi: Pick<ExtensionAPI, "on">,
+	machine: string = thisMachine(),
+	asked: ElsewhereAsked = ELSEWHERE_ASKED,
+): void {
+	declareGuards(GUARDS.elsewhereHere);
+	pi.on("tool_call", async (event) => {
+		if (!isToolCallEventType("bash", event)) return;
+		const command = event.input.command;
+		// The cheap readings first: every shell call passes here, and
+		// nearly none names elsewhere.
+		if (!BUILDS_SENT_FROM.has(machine) || !namesElsewhere(command)) return;
+		const quest = asked.quest();
+		const where = { machine, ...(quest ? { quest } : {}) };
+		// Judged once as though every kind left, which names the kinds
+		// whose placing decides: a run refused whatever elsewhere says, or
+		// one that needs no answer, asks it nothing.
+		const kinds = new Set<string>();
+		let reason = elsewhereHereRefusal(command, {
+			...where,
+			placedFar: (kind) => {
+				kinds.add(kind);
+				return true;
+			},
+		});
+		if (reason === undefined && quest && kinds.size > 0) {
+			// Asked together, each kind once, so a run is judged on where
+			// elsewhere places it now; no answer is said as none.
+			const far = new Map(
+				await Promise.all(
+					[...kinds].map(
+						async (kind) =>
+							[
+								kind,
+								await asked.placedFar(kind, quest).catch(() => undefined),
+							] as const,
+					),
+				),
+			);
+			reason = elsewhereHereRefusal(command, {
+				...where,
+				placedFar: (kind) => far.get(kind),
+			});
+		}
+		return refusalUnder(
+			GUARDS.elsewhereHere.name,
+			reason ? { block: true, reason } : undefined,
+			"An elsewhere run on this machine",
+			command,
+		);
+	});
+}
+
 /** How often a session keeps the queue. */
 export const KEEP_MS = 2_000;
 
@@ -214,6 +301,7 @@ export default function priorityWorkflow(pi: ExtensionAPI) {
 	refuseSkippedPushHooks(pi);
 	refuseHomeSearches(pi);
 	refuseWorldBuildsHere(pi);
+	refuseElsewhereHere(pi);
 	if (process.platform === "darwin") {
 		// A Mac takes turns too, with its own room reading and no cgroups:
 		// a session there already runs at Utility QoS from its launchd job,
@@ -532,8 +620,41 @@ export function keepQueue(pi: ExtensionAPI, machine: Machine) {
 			machine.processes,
 			machine.rules,
 			join(stateDir("priority-workflow"), "outcomes.jsonl"),
+			undefined,
+			undefined,
+			recordCopy(),
 		);
 		return folder;
+	};
+
+	// A copy that can't be written is said once, until one lands: its
+	// reader says the machine takes no heavy work meanwhile, and nothing
+	// else here would say why.
+	let faultSaid = false;
+	const sayCopyFault = (ctx: {
+		readonly hasUI?: boolean;
+		readonly ui?: {
+			notify(said: string, level: "warning"): void;
+		};
+	}) => {
+		const fault = folder?.copyFault();
+		if (!fault) {
+			faultSaid = false;
+			return;
+		}
+		if (faultSaid) return;
+		faultSaid = true;
+		const said = `${RECORD_COPY_VARIABLE} names ${fault.file}, which can't be written (${fault.why}), so a node reading it says this machine takes no heavy work.`;
+		try {
+			if (ctx.hasUI && ctx.ui) {
+				ctx.ui.notify(said, "warning");
+				return;
+			}
+		} catch {
+			// A keep may outlast its session, whose window is then gone: the
+			// error output still says it, and nothing is thrown unwatched.
+		}
+		process.stderr.write(`${said}\n`);
 	};
 
 	// The room as last read, for a turn asked for between keeps.
@@ -604,6 +725,7 @@ export function keepQueue(pi: ExtensionAPI, machine: Machine) {
 			keeping = true;
 			void keepNow(folder).finally(() => {
 				keeping = false;
+				sayCopyFault(ctx);
 			});
 		}, KEEP_MS);
 		timer.unref();

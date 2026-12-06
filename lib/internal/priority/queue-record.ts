@@ -7,7 +7,7 @@
 
 import { NOBODY } from "./awaited.ts";
 import type { Processes } from "./folder.ts";
-import type { Late } from "./job.ts";
+import { coresOf, type Late } from "./job.ts";
 import { workNameIn } from "./name.ts";
 import { type Outcome, ranSAfter } from "./outcome.ts";
 import { type PushClass, pushClassOfJob } from "./push-class.ts";
@@ -15,6 +15,7 @@ import {
 	CLASS_OF,
 	type Class,
 	type Job,
+	type Kind,
 	needsGibOf,
 	type Offload,
 	type Pressed,
@@ -29,6 +30,45 @@ import {
 	waitsWithRoom,
 } from "./queue.ts";
 import type { Reading } from "./room.ts";
+import type { TurnedAway } from "./turned-away.ts";
+
+/**
+ * The heavy runs a machine has in hand: how many run on it now, by
+ * kind, and how many are asked and not yet started. What it would start
+ * next says nothing of what it already carries, which a reader packing
+ * machines counts. A run sent whole to a builder elsewhere and a fetch
+ * another's walk answers carry nothing here, so neither is running,
+ * and a sent run still waiting its turn is no wait counted; one still
+ * planning has no turn to wait for yet, but it is asked, so it waits,
+ * as its job's `state` says.
+ */
+export interface InHand {
+	readonly running: Readonly<Partial<Record<Kind, number>>>;
+	readonly waiting: number;
+	/**
+	 * The cores the runs counted in `running` said they use
+	 * (cores-said.ts), summed, and how many of them said none: cores in
+	 * use, not cores left, and never the machine's count
+	 * (`machine.cores`). A sum of what some said is not what those runs
+	 * use while others say nothing, so a reader takes `said` as all of
+	 * theirs only where `unsaid` is 0. It says nothing of work the queue
+	 * holds no job for, nor of a run sent elsewhere that came back to
+	 * build here, which `running` leaves out too.
+	 */
+	readonly runningCores: { readonly said: number; readonly unsaid: number };
+	/**
+	 * The same of the runs counted in `waiting`: cores asked for here and
+	 * not yet in use, which a run sent to this machine would wait behind.
+	 */
+	readonly waitingCores: { readonly said: number; readonly unsaid: number };
+	/**
+	 * The runs turned away of late for want of cores, and the cores they
+	 * asked, summed (turned-away.ts): what the machine was asked to carry
+	 * and did not, which no count of what it carries says. Left out while
+	 * there is none.
+	 */
+	readonly turnedAway?: { readonly runs: number; readonly cores: number };
+}
 
 /**
  * The whole queue, as queue.json holds it. mycelium's node reads `v`,
@@ -57,8 +97,11 @@ export interface QueueRecord {
 		 */
 		readonly uplink?: Reading["uplink"];
 	};
-	/** How many more VMs and builds would get their turns now. */
-	readonly room: RoomLeft;
+	/**
+	 * How many more VMs and builds would get their turns now, and the
+	 * heavy runs in hand.
+	 */
+	readonly room: RoomLeft & InHand;
 	/**
 	 * World's push gate's turns held by a walk no running job started, as
 	 * a terminal's own git, each counted among the walks running; left out
@@ -70,6 +113,11 @@ export interface QueueRecord {
 	 * here, when only light work starts; null otherwise.
 	 */
 	readonly quiet: { readonly call: true } | null;
+	/**
+	 * The runs turned away of late, oldest first, none of them ever
+	 * started (turned-away.ts); left out while there is none.
+	 */
+	readonly turnedAway?: readonly TurnedAway[];
 	readonly jobs: readonly {
 		readonly id: string;
 		readonly class: Class;
@@ -78,6 +126,8 @@ export interface QueueRecord {
 		readonly owner: Job["owner"];
 		readonly what: string;
 		readonly memoryGib: number;
+		/** The cores it said its heavy step uses, where it said (cores-said.ts). */
+		readonly cores?: number;
 		/**
 		 * The class World's push gate ranks it by, which it waits by among
 		 * the walks, 0 first: its own, or 2 for one that carries none. Only
@@ -153,6 +203,68 @@ export function shapeOf(record: QueueRecord | undefined): string {
 	return JSON.stringify({ ...record, at: "", heartbeat: 0, machine });
 }
 
+/**
+ * {@link InHand} of `jobs`, of which `waiting` wait in order, on a
+ * machine of `cores` that turned `turnedAway` away of late.
+ */
+function inHand(
+	jobs: readonly Job[],
+	waiting: readonly Job[],
+	cores: number,
+	turnedAway: readonly TurnedAway[],
+): InHand {
+	const running: Partial<Record<Kind, number>> = {};
+	let planning = 0;
+	const runs = { said: 0, unsaid: 0 };
+	const waits = { said: 0, unsaid: 0 };
+	const counts = (job: Job, among: { said: number; unsaid: number }) => {
+		const its = coresOf(job, cores);
+		among.said += its ?? 0;
+		among.unsaid += its === undefined ? 1 : 0;
+	};
+	// A run sent whole elsewhere waits its turn like any other, and
+	// carries nothing here once it has it, so it is in neither count.
+	const here = (job: Job) => !job.sent && !job.answered;
+	for (const job of jobs.filter(here)) {
+		if (job.started === undefined) {
+			if (job.planning) {
+				planning += 1;
+				counts(job, waits);
+			}
+		} else {
+			running[job.kind] = (running[job.kind] ?? 0) + 1;
+			counts(job, runs);
+		}
+	}
+	for (const job of waiting.filter(here)) counts(job, waits);
+	return {
+		running,
+		waiting: waiting.filter(here).length + planning,
+		runningCores: runs,
+		waitingCores: waits,
+		...(turnedAway.length > 0
+			? {
+					turnedAway: {
+						runs: turnedAway.length,
+						cores: turnedAway.reduce((sum, run) => sum + run.cores, 0),
+					},
+				}
+			: {}),
+	};
+}
+
+/**
+ * The part of `record` a reader outside the harness takes, which is all
+ * a copy for another account holds: the jobs name commands, sessions
+ * and quests, and no reader outside takes them.
+ */
+export function outsidePart(
+	record: QueueRecord,
+): Pick<QueueRecord, "v" | "at" | "heartbeat" | "machine" | "room"> {
+	const { v, at, heartbeat, machine, room } = record;
+	return { v, at, heartbeat, machine, room };
+}
+
 /** The whole queue as queue.json holds it, counting a wasted minute. */
 export function queueRecord(
 	jobs: readonly Job[],
@@ -165,6 +277,7 @@ export function queueRecord(
 	awaited: ReadonlySet<string> = NOBODY,
 	first: ReadonlySet<string> = NOBODY,
 	outcomes: readonly Outcome[] = [],
+	turnedAway: readonly TurnedAway[] = [],
 ): QueueRecord {
 	const at = new Date(now).toISOString();
 	const day = at.slice(0, 10);
@@ -190,8 +303,12 @@ export function queueRecord(
 			...(reading.offload ? { offload: reading.offload } : {}),
 			...(reading.uplink ? { uplink: reading.uplink } : {}),
 		},
-		room: roomLeft(jobs, reading, now, rules),
+		room: {
+			...roomLeft(jobs, reading, now, rules),
+			...inHand(jobs, waiting, reading.cores, turnedAway),
+		},
 		quiet: reading.onCall === true ? { call: true } : null,
+		...(turnedAway.length > 0 ? { turnedAway } : {}),
 		...(reading.walksOutside !== undefined && reading.walksOutside > 0
 			? { walksOutside: reading.walksOutside }
 			: {}),
@@ -210,6 +327,7 @@ export function queueRecord(
 					? workNameIn(processes.commandsIn?.(slice) ?? [])
 					: undefined) ?? workNameIn([job.what]);
 			const lastRanS = ranSAfter(job.what, outcomes);
+			const cores = coresOf(job, reading.cores);
 			const waitingOn =
 				job.started === undefined ? reasons.get(job.id) : undefined;
 			return {
@@ -220,6 +338,7 @@ export function queueRecord(
 				owner: job.owner,
 				what: job.what,
 				memoryGib: needsGibOf(job),
+				...(cores !== undefined ? { cores } : {}),
 				...(job.kind === "world-walk"
 					? { pushClass: pushClassOfJob(job) }
 					: {}),

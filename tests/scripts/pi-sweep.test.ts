@@ -56,9 +56,13 @@ function freshHome(): { home: string; work: string } {
 
 /**
  * Run the script once, as its timer would, in `home` alone, and give the
- * code it exited with.
+ * code it exited with. `providers` is its PI_SWEEP_PROVIDERS, when given.
  */
-async function sweepIn(home: string, timeout = 20_000): Promise<number> {
+async function sweepIn(
+	home: string,
+	timeout = 20_000,
+	providers?: string,
+): Promise<number> {
 	try {
 		await run(
 			process.execPath,
@@ -71,6 +75,7 @@ async function sweepIn(home: string, timeout = 20_000): Promise<number> {
 					XDG_STATE_HOME: join(home, "state"),
 					XDG_DATA_HOME: join(home, "data"),
 					XDG_CONFIG_HOME: join(home, "config"),
+					...(providers === undefined ? {} : { PI_SWEEP_PROVIDERS: providers }),
 				},
 				timeout,
 			},
@@ -125,6 +130,58 @@ it(
 		expect(lines[0], "a sweep that ran, rather than failed or rested").toEqual(
 			expect.objectContaining({ taken: [], refused: [] }),
 		);
+	},
+	CASE_MS,
+);
+
+// Run everywhere: the modules load before the script looks at the machine.
+everywhere(
+	"loads a provider module on this install, though its package installed a copy of its own",
+	async () => {
+		const { home, work } = freshHome();
+		// A package as pnpm installs it: its module, and the copy of this
+		// package it depends on, in TypeScript under node_modules, where node
+		// strips no types. The module writes down what the import gave it.
+		const installed = join(home, "package");
+		const copy = join(installed, "node_modules", "agentic-harness.pi");
+		mkdirSync(join(copy, "lib", "core", "exec"), { recursive: true });
+		writeFileSync(
+			join(copy, "package.json"),
+			JSON.stringify({
+				name: "agentic-harness.pi",
+				exports: { "./core/exec": "./lib/core/exec/index.ts" },
+			}),
+		);
+		writeFileSync(
+			join(copy, "lib", "core", "exec", "index.ts"),
+			'export const EXIT_TIMED_OUT: string = "the copy";\n',
+		);
+		const providers = join(installed, "providers.ts");
+		writeFileSync(
+			providers,
+			'import { writeFileSync } from "node:fs";\n' +
+				'import { EXIT_TIMED_OUT } from "agentic-harness.pi/core/exec";\n' +
+				"writeFileSync(`${import.meta.dirname}/given`, typeof EXIT_TIMED_OUT);\n" +
+				"export default () => [{\n" +
+				'\tid: "world-dev-tree",\n' +
+				"\tspecificity: 10,\n" +
+				"\tappliesTo: () => false,\n" +
+				'\tensure: async () => ({ path: "" }),\n' +
+				"\trelease: async () => {},\n" +
+				"\twhyKept: async () => undefined,\n" +
+				"}];\n",
+		);
+
+		await sweepIn(home, undefined, providers);
+
+		expect(
+			logLines(work).filter((line) => "passedOver" in line),
+			"the modules it passed over",
+		).toEqual([]);
+		expect(
+			readFileSync(join(installed, "given"), "utf8"),
+			"what the import gave: this install's exit code, a number",
+		).toBe("number");
 	},
 	CASE_MS,
 );

@@ -17,10 +17,10 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { runsScripts } from "../../lib/core/internal/guardian/cloud-script-steps.ts";
 import {
 	judgeWithScripts,
 	type ScriptedFindings,
-	scriptsRun,
 } from "../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	type CloudJudgement,
@@ -161,8 +161,7 @@ export function createProductionCloudGuardian(
 			const now = judgement();
 			if (now.projects.length === 0) return false;
 			return (
-				judgeProductionCloud(command, now) !== null ||
-				scriptsRun(command).length > 0
+				judgeProductionCloud(command, now) !== null || runsScripts(command)
 			);
 		},
 

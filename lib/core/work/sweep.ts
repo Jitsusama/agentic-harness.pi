@@ -96,6 +96,11 @@ import {
 	unanswered,
 } from "./sweep-idle-kept.ts";
 import {
+	eachIdleProvided,
+	type IdleProvided,
+	PROVIDED_KEPT,
+} from "./sweep-idle-provided.ts";
+import {
 	branchesKeptFor,
 	KEPT_BRANCHES,
 	keepBranch,
@@ -121,6 +126,13 @@ import {
 	removeAside,
 	whyGitKeeps,
 } from "./sweep-take.ts";
+import {
+	ENDED_AT_HELD_COMMIT,
+	ENDED_AT_PIN,
+	ENDED_ON_BRANCH,
+	endedByProvider,
+	stoppedRemoval,
+} from "./sweep-why.ts";
 import { orphanedTrees } from "./tidy.ts";
 import { pinnedCommit } from "./tree.ts";
 
@@ -361,10 +373,16 @@ export interface SweptTree {
 	landed?: number;
 	/** The sessions its record named, so one reopened can recut it. */
 	sessions?: string[];
-	/** The commit a snapshot taken from a live session was pinned at. */
+	/**
+	 * The commit a snapshot was pinned at, where it was taken from a live
+	 * session or stood at a commit no branch or tag holds.
+	 */
 	commit?: string;
-	/** Why a tree a live session held was taken. */
-	why?: string;
+	/**
+	 * Why it was taken, said where the take is made and of every one, so
+	 * a line of the log never names a path alone (sweep-why.ts).
+	 */
+	why: string;
 }
 
 /** A tree the sweep left, and why. */
@@ -411,6 +429,17 @@ export interface SweepOutcome {
 	 * stopped it with some left.
 	 */
 	idleWorktreesLeft?: number;
+	/**
+	 * How many snapshots another provider cut, unasked for a day by the
+	 * live sessions holding them, it left unjudged, when its share or
+	 * `idleWithinMs` stopped it with some left.
+	 */
+	idleProvidedLeft?: number;
+	/**
+	 * How many such snapshots it passed over unasked, their provider
+	 * having kept each at a use that still reads the same.
+	 */
+	idleProvidedStood?: number;
 	/**
 	 * How many day-idle worktrees it passed over unjudged, an earlier
 	 * sweep having kept each at a stamp that still reads the same.
@@ -799,6 +828,69 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 				// says so and leaves no stamp.
 				await takeIdle(deps, facts, idle, now, outcome);
 			}
+			// The other providers' snapshots live sessions hold, a share of
+			// their own, so neither a backlog of them nor of git's starves
+			// the other. Each removal is its provider's and may take seconds,
+			// so they come last, and the run's moment holds between them.
+			if (past()) outcome.idlePast = true;
+			// Every record of each folder a live session holds, a twin whose
+			// own sessions have ended among them: `live` keeps one a path,
+			// and a folder dated by one record alone is refused at its mark,
+			// which reads them all, on every run.
+			const providedPaths = new Set(
+				held
+					.filter((tree) => tree.providerId !== GIT_WORKTREE)
+					.map((tree) => tree.path),
+			);
+			const provided =
+				providedPaths.size === 0 || outcome.idlePast
+					? []
+					: deps.memory.recall().filter((tree) => providedPaths.has(tree.path));
+			const providedKept = savedWhileOurs(
+				idleVerdictsAt(join(dirname(deps.lockPath), PROVIDED_KEPT), deps.exec),
+				() => release.ours(),
+				awake,
+				() => {
+					outcome.idleProvidedStood = (outcome.idleProvidedStood ?? 0) + 1;
+				},
+			);
+			try {
+				for await (const idle of eachIdleProvided(provided, {
+					...choice,
+					providers: () => deps.providers?.() ?? [],
+					most: share,
+					left: (count: number) => {
+						outcome.idleProvidedLeft = count;
+					},
+					verdicts: providedKept,
+					kept: (tree, why) => {
+						outcome.kept.push({ path: tree.path, why });
+					},
+				})) {
+					if (past()) {
+						outcome.idlePast = true;
+						break;
+					}
+					if (!release.ours()) throw new Error(LOCK_LOST);
+					// A provider whose removal fails would fail the next the same
+					// way, and each failure leaves a session's snapshot part
+					// removed: the rest wait for a run it works in.
+					if (
+						!(await takeIdleProvided(
+							deps,
+							facts,
+							release.lock,
+							idle,
+							now,
+							outcome,
+						))
+					) {
+						break;
+					}
+				}
+			} finally {
+				providedKept.save();
+			}
 		} catch (error) {
 			// A census or a take failing leaves the other providers' trees
 			// and the dev shells' roots to go as before.
@@ -1137,7 +1229,15 @@ async function releaseThroughProvider(
 			return;
 		}
 		if (reopened === "unworked") {
-			await removeMarked(deps, facts, lock, tree, provider, outcome);
+			await removeMarked(
+				deps,
+				facts,
+				lock,
+				tree,
+				provider,
+				outcome,
+				stoppedRemoval(tree.providerId),
+			);
 			return;
 		}
 		const { going: _, ...unmarked } = tree;
@@ -1186,6 +1286,7 @@ async function releaseThroughProvider(
 		tree,
 		provider,
 		outcome,
+		endedByProvider(tree.providerId),
 		tree.identity.shareable ? since : undefined,
 	);
 }
@@ -1194,6 +1295,7 @@ async function releaseThroughProvider(
  * Mark `tree` as going under this run's `lock` and remove it through its
  * provider, unless a session took it up again, or, given `unaskedSince`,
  * asked for it after that, ending the mark however the removal went.
+ * One that went is said to have gone for `why`.
  */
 async function removeMarked(
 	deps: SweepDeps,
@@ -1202,6 +1304,7 @@ async function removeMarked(
 	tree: HeldTree,
 	provider: TreeProvider,
 	outcome: SweepOutcome,
+	why: string,
 	unaskedSince?: number,
 ): Promise<void> {
 	let before: HeldTree | undefined;
@@ -1226,6 +1329,105 @@ async function removeMarked(
 		});
 		return;
 	}
+	await releaseMarked(deps, lock, tree, provider, outcome, {
+		path: tree.path,
+		why,
+	});
+}
+
+/**
+ * Take a snapshot another provider cut that a live session holds and
+ * nothing has used since `idle.usedAt`, through its provider, unless a
+ * session asks for it meanwhile. Marked going first, under this run's
+ * `lock`, since its provider's removal outlasts what a record's lock may
+ * be held for: a session asking for it then waits and cuts it afresh.
+ * Logged with its sessions and commit, as {@link takeIdle} logs a git
+ * snapshot, so the session that asks again can be told why.
+ *
+ * Answers whether the run may take another. A removal its provider
+ * fails leaves the record saying a removal stopped, as an ended tree's
+ * does: the folder may be part gone, so whoever asks for it next
+ * finishes the removal and cuts it afresh, which a snapshot pinned at a
+ * commit and judged to hold nothing of its own loses nothing by. Its
+ * session is told nothing until it asks; its listing still names it.
+ */
+async function takeIdleProvided(
+	deps: SweepDeps,
+	facts: ProcessFacts,
+	lock: RemovalLock,
+	idle: IdleProvided,
+	now: number,
+	outcome: SweepOutcome,
+): Promise<boolean> {
+	const { tree, commit, usedAt, provider } = idle;
+	// What the log says of it, made before the mark, so nothing between
+	// the mark and the removal can throw and leave the tree marked.
+	const hours = Math.floor((now - usedAt) / 3_600_000);
+	const taken: SweptTree = {
+		path: tree.path,
+		...(Array.isArray(tree.sessions) && tree.sessions.length > 0
+			? { sessions: [...tree.sessions] }
+			: {}),
+		commit,
+		why: `unasked for ${hours} h while its session stayed open`,
+	};
+	// Who works in it is read again just before the mark, since the takes
+	// before it may have taken minutes. A reading that can't say keeps it.
+	const path = resolved(tree.path);
+	const busy = await deps.busyAmong?.([path]);
+	if (busy === undefined || busy.has(path)) {
+		outcome.kept.push({
+			path: tree.path,
+			why:
+				busy === undefined
+					? "the machine couldn't say whether a process works in it"
+					: "a process works in it",
+		});
+		return true;
+	}
+	// And its folder's and git's own signs of use, which the mark, reading
+	// the records alone, can't see.
+	if (
+		lastUsed(tree, deps.memory.askedAt(tree.path, tree.identity.key)) > usedAt
+	) {
+		outcome.kept.push({
+			path: tree.path,
+			why: "it was used since the sweep looked",
+		});
+		return true;
+	}
+	let before: HeldTree | undefined;
+	try {
+		before = await deps.memory.holdWhileUnasked(tree.path, lock, usedAt, facts);
+	} catch (error) {
+		if (!keptUnjudged(tree, error, outcome)) throw error;
+		return true;
+	}
+	if (before === undefined) {
+		outcome.kept.push({
+			path: tree.path,
+			why: "its records changed since the sweep looked: a session asked for it or filed it again, or a removal of it began",
+		});
+		return true;
+	}
+	const refusedBefore = outcome.refused.length;
+	await releaseMarked(deps, lock, tree, provider, outcome, taken);
+	return outcome.refused.length === refusedBefore;
+}
+
+/**
+ * Remove through its `provider` a `tree` already marked going under
+ * `lock`, and end the mark however the removal went, saying `taken` of
+ * one that went.
+ */
+async function releaseMarked(
+	deps: SweepDeps,
+	lock: RemovalLock,
+	tree: HeldTree,
+	provider: TreeProvider,
+	outcome: SweepOutcome,
+	taken: SweptTree,
+): Promise<void> {
 	let failed: unknown;
 	try {
 		await provider.release(tree);
@@ -1251,7 +1453,7 @@ async function removeMarked(
 		unended = `; its record still says a sweep is removing it, since ending that failed: ${messageOf(error)}`;
 	}
 	if (failed === undefined) {
-		outcome.taken.push({ path: tree.path });
+		outcome.taken.push(taken);
 		return;
 	}
 	// Its folder gone, its record went as finished, and the log says why,
@@ -1440,8 +1642,7 @@ async function sweepRepository(
 			// the first run meets a backlog of hundreds, which a host's sweep
 			// would take back to back on its own thread.
 			...(deps.betweenIdleTakes === undefined ? {} : { unpushedToo: true }),
-			stillPinned: (path, commit) =>
-				commit !== undefined && pins.get(path) === commit,
+			stillPinned: (path, commit) => pins.get(path) === commit,
 			...(merged ? { landed: (commit: string) => merged.get(commit) } : {}),
 		});
 	} catch (error) {
@@ -1555,6 +1756,13 @@ async function sweepRepository(
 				...(offer.unpushed ? { unpushed: true } : {}),
 				...(offer.landed === undefined ? {} : { landed: offer.landed }),
 				...(tree.sessions?.length ? { sessions: [...tree.sessions] } : {}),
+				...(offer.atPin === undefined ? {} : { commit: offer.atPin }),
+				why:
+					offer.branch !== undefined
+						? ENDED_ON_BRANCH
+						: offer.atPin === undefined
+							? ENDED_AT_HELD_COMMIT
+							: ENDED_AT_PIN,
 			},
 			outcome,
 			// A claimed tree is one a session comes back to, as a landed one

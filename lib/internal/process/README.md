@@ -6,6 +6,9 @@ One process's shared state and how its callers take turns.
 
 - **`async-mutex.ts`**: a FIFO mutex for critical sections within
   one process.
+- **`pid-namespace.ts`**: whether this process is in a pid namespace
+  of its own, as a fenced lane and a cloud room's pi are, where its
+  pid names it to nobody outside.
 - **`process-global.ts`**: singletons shared across an extension's
   module instances.
 - **`single-flight.ts`**: one flight per key, which later callers

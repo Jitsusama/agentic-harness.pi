@@ -1,0 +1,1052 @@
+/**
+ * A room's seat following the harness its node lays: it asks its node
+ * to start it again on its own conversation once nothing would be
+ * lost, quits as parked, and otherwise keeps the code it runs.
+ *
+ * Long because every case sits one seat on the same stand-in room, with
+ * its node's answers, its clock and its quit, and a second file would
+ * have to copy that seat and keep the two in step.
+ */
+
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	RESTARTING_ENTRY,
+	WAITING_ENTRY,
+} from "../../../extensions/reload-workflow/follow.ts";
+import {
+	followLaid,
+	stopFollowingLaid,
+} from "../../../extensions/reload-workflow/room.ts";
+import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
+import { spreadOf } from "../../../lib/internal/reload/follow.ts";
+import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
+import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
+import {
+	holdForMove,
+	letMoveGo,
+} from "../../../lib/internal/session/move-waiting.ts";
+import {
+	isRestartAsk,
+	RESTART_ASK,
+	type RestartAsk,
+} from "../../../lib/internal/session/park.ts";
+import { announceJobHost, type JobHost } from "../../../lib/jobs/index.ts";
+import { installTestHost } from "../../support/session-host.ts";
+import { quietFor, until } from "../../support/until.ts";
+
+/** How often a seat under test reads its node's link. */
+const LOOK_MS = 20;
+const MINUTE = 60_000;
+const SESSION = "01a24583-8364-767f-b626-0b2e14c90f66";
+const SOCKET = "/run/mycelium/work-worker.sock";
+/** This seat's place in a minute's spread, which its id fixes. */
+const PLACE = spreadOf(SESSION, MINUTE);
+const NEEDED = [
+	"extensions/sandbox-file-interceptor/index.ts",
+	"extensions/shell-workflow/index.ts",
+	"extensions/secret-scrub-interceptor/index.ts",
+];
+
+const made: string[] = [];
+const stops: (() => void)[] = [];
+
+afterEach(() => {
+	for (const stop of stops.splice(0)) stop();
+	for (const folder of made.splice(0)) {
+		rmSync(folder, { recursive: true, force: true });
+	}
+});
+
+interface Seat {
+	/** The words pi was started with on the room. */
+	args?: readonly string[];
+	env?: NodeJS.ProcessEnv;
+	/** How its node answers each ask, in turn; the last answers the rest. */
+	answers?: readonly AgainAnswer[];
+	/** How its node answers each ask to take a naming back, likewise. */
+	backs?: readonly AgainAnswer[];
+	spreadMs?: number;
+	/** How long a refusal holds off its next ask. */
+	heldMs?: number;
+	/** What its log holds as it starts, given the harness its node laid. */
+	branch?: (laid: string) => readonly unknown[];
+	/** A run of its own is under way as it starts. */
+	busy?: boolean;
+	hasUI?: boolean;
+	/** It has never been answered, so pi has written it no log. */
+	noLog?: boolean;
+	/** The harness the node's link leads to lacks what the launcher needs. */
+	laidShort?: boolean;
+	/** The node's link leads to the harness it runs. */
+	current?: boolean;
+	/** What its clock reads as it starts, where the test moves it by hand. */
+	at?: number;
+}
+
+/**
+ * A seat on a room running one harness while its node's link leads to
+ * another, its node's answers and its own quit both stood in for.
+ */
+function seat({
+	args = ["--no-extensions", "-e", "/nix/store/was", "a brief"],
+	env = {},
+	answers = [{ ok: true, held: "hold-7" }],
+	backs = [{ ok: true, held: "hold-7" }],
+	spreadMs = 0,
+	heldMs = 60_000,
+	branch = () => [],
+	busy = false,
+	hasUI = true,
+	noLog = false,
+	laidShort = false,
+	current = false,
+	at,
+}: Seat = {}) {
+	const root = mkdtempSync(join(tmpdir(), "room-"));
+	made.push(root);
+	for (const name of ["was", "now", "next"]) {
+		mkdirSync(join(root, name));
+		if (laidShort && name === "now") continue;
+		for (const file of NEEDED) {
+			mkdirSync(dirname(join(root, name, file)), { recursive: true });
+			writeFileSync(join(root, name, file), "");
+		}
+	}
+	const link = join(root, "node-harness");
+	const lay = (name: string) => {
+		rmSync(link, { force: true });
+		symlinkSync(join(root, name), link);
+	};
+	lay(current ? "was" : "now");
+	const log = join(root, "log.jsonl");
+	const written = { log: !noLog };
+	const writeLog = () => {
+		writeFileSync(log, "{}\n");
+		written.log = true;
+	};
+	if (!noLog) writeLog();
+
+	const state = {
+		idle: !busy,
+		// A run has started since the last settled, by the run's own events.
+		underWay: false,
+		prompting: false,
+		pending: false,
+		typed: "",
+		stale: false,
+		// Whether pi's quit holds; where it doesn't, the seat stays up.
+		quitHolds: true,
+	};
+	const clock = { at };
+	const entries: { type: string; data: Record<string, unknown> }[] = [];
+	const asked: { socket: string; command: readonly string[] }[] = [];
+	// What it asked its node, in the order asked.
+	const order: ("take back" | "name")[] = [];
+	// Those asks among each arming of its exit as parked, and each
+	// taking of that back.
+	const steps: ("take back" | "name" | "arm" | "disarm")[] = [];
+	const restarts: RestartAsk[] = [];
+	// Each ask as the bus carried it, which whoever heard it reads later.
+	const said: RestartAsk[] = [];
+	const quits: number[] = [];
+	// What the node's answer waits on, for a seat that changes meanwhile.
+	let release: (() => void) | undefined;
+	const gate = { hold: false, back: false };
+	let releaseBack: (() => void) | undefined;
+	const events = createEventBus();
+	events.on(RESTART_ASK, (data) => {
+		if (!isRestartAsk(data)) return;
+		restarts.push({ ...data });
+		said.push(data);
+	});
+	const pi = {
+		events,
+		appendEntry: (type: string, data: Record<string, unknown>) => {
+			if (state.stale) throw new Error("This extension ctx is stale.");
+			entries.push({ type, data });
+		},
+	};
+	const ctx = {
+		hasUI,
+		isIdle: () => state.idle,
+		hasPendingMessages: () => state.pending,
+		sessionManager: {
+			getSessionId: () => SESSION,
+			getSessionFile: () => (written.log ? log : undefined),
+			getBranch: () => {
+				if (state.stale) throw new Error("This extension ctx is stale.");
+				return [
+					...branch(join(root, "now")),
+					...entries.map((entry) => ({
+						type: "custom",
+						customType: entry.type,
+						data: entry.data,
+					})),
+				];
+			},
+		},
+		ui: { getEditorText: () => state.typed },
+	};
+	/** A follower for this seat, as each runtime of its session makes one. */
+	const follow = (heard: typeof asked = asked) =>
+		followLaid(pi as never, ctx as never, () => ({ root: join(root, "was") }), {
+			env: {
+				MYCELIUM_WORKER_SOCKET: SOCKET,
+				PI_ROOM_KEEPS_SESSIONS: "1",
+				...env,
+			},
+			link,
+			spreadMs,
+			lookMs: LOOK_MS,
+			heldMs,
+			now: () => clock.at ?? Date.now(),
+			args,
+			arm: () => {
+				steps.push("arm");
+				return () => {
+					steps.push("disarm");
+				};
+			},
+			takeBack: async () => {
+				order.push("take back");
+				steps.push("take back");
+				const nth = order.filter((ask) => ask === "take back").length;
+				if (gate.back) {
+					await new Promise<void>((resolve) => {
+						releaseBack = resolve;
+					});
+				}
+				const answer = backs[Math.min(nth, backs.length) - 1];
+				if (answer === undefined) throw new Error("no answer to give");
+				return answer;
+			},
+			ask: async (socket, command) => {
+				order.push("name");
+				steps.push("name");
+				heard.push({ socket, command });
+				if (gate.hold) {
+					await new Promise<void>((resolve) => {
+						release = resolve;
+					});
+				}
+				const answer = answers[Math.min(heard.length, answers.length) - 1];
+				if (answer === undefined) throw new Error("no answer to give");
+				return answer;
+			},
+			quit: (_ctx, stayed) => {
+				quits.push(Date.now());
+				if (!state.quitHolds) stayed();
+			},
+			underWay: () => state.underWay,
+			prompting: () => state.prompting,
+		});
+	const follower = follow();
+	stops.push(() => stopFollowingLaid(ctx as never));
+	return {
+		follower,
+		follow,
+		clock,
+		next: join(root, "next"),
+		state,
+		gate,
+		answer: () => release?.(),
+		answerBack: () => releaseBack?.(),
+		entries,
+		asked,
+		order,
+		steps,
+		restarts,
+		said,
+		quits,
+		events,
+		ctx,
+		lay,
+		writeLog,
+		laid: join(root, "now"),
+		was: join(root, "was"),
+		log,
+		/** Each reason it gave for staying on the code it runs. */
+		whys: () =>
+			entries
+				.filter((entry) => entry.type === WAITING_ENTRY)
+				.map((entry) => entry.data.reason),
+	};
+}
+
+describe("a room's seat whose node has laid another harness", () => {
+	it("asks its node to start it again on its own conversation, and quits as parked", async () => {
+		const room = seat({
+			args: [
+				"--no-extensions",
+				"--session-dir",
+				"/home/worker/.pi/agent/sessions/--world--",
+				"-e",
+				"/nix/store/was",
+				"--name",
+				"a seat",
+				"--model",
+				"anthropic/claude-fable-5",
+				"--thinking",
+				"high",
+				"its first brief",
+			],
+		});
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.asked).toEqual([
+			{
+				socket: SOCKET,
+				command: [
+					"pi",
+					"--session",
+					SESSION,
+					"--model",
+					"anthropic/claude-fable-5",
+					"--thinking",
+					"high",
+				],
+			},
+		]);
+		expect(room.quits).toHaveLength(1);
+		expect(room.follower?.leaving(), "it is on its way out").toBe(true);
+	});
+
+	it("leaves in its log which harness it went for, and from which", async () => {
+		const room = seat();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.entries).toEqual([
+			{
+				type: RESTARTING_ENTRY,
+				data: {
+					laid: room.laid,
+					from: room.was,
+					held: "hold-7",
+					at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+				},
+			},
+		]);
+	});
+
+	it("says on the bus that it starts again, for the mesh to keep its talks", async () => {
+		const room = seat();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.restarts).toEqual([
+			{ session: SESSION, sessionFile: room.log, restarting: true },
+		]);
+	});
+
+	it("asks once, however many looks pass before it has gone", async () => {
+		const room = seat();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toHaveLength(1);
+		expect(room.quits).toHaveLength(1);
+		expect(
+			room.entries.map((entry) => entry.type),
+			"and says nothing more as it goes",
+		).toEqual([RESTARTING_ENTRY]);
+	});
+
+	it("hears of a harness laid while it sits, at its next look", async () => {
+		const room = seat({ current: true });
+		await quietFor(LOOK_MS, 2);
+		expect(room.asked, "nothing new is laid yet").toEqual([]);
+
+		room.lay("now");
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.entries.at(-1)?.data.laid).toBe(room.laid);
+	});
+});
+
+describe("a room's seat that stays on the code it runs", () => {
+	it.each([
+		[
+			"off a room, with no worker socket",
+			{ MYCELIUM_WORKER_SOCKET: undefined },
+		],
+		["told not to follow", { PI_FOLLOW_INSTALL: " off " }],
+		["a fleet's subagent", { SUBAGENT_RUN_ID: "run-1" }],
+		["started from another pi's command", { PI_BASH_CALL: "call-9" }],
+	])("follows nothing %s", async (_what, env) => {
+		const room = seat({ env });
+
+		await quietFor(LOOK_MS);
+
+		expect(room.follower, "nothing follows").toBeUndefined();
+		expect(room.asked).toEqual([]);
+		expect(room.entries).toEqual([]);
+	});
+
+	it("follows nothing in a host, whose conversations a start of its own serves", async () => {
+		const host = installTestHost();
+		stops.push(() => host.dispose());
+
+		const room = seat();
+		await quietFor(LOOK_MS);
+
+		expect(room.follower, "nothing follows").toBeUndefined();
+		expect(room.asked).toEqual([]);
+	});
+
+	it("follows nothing with no screen for anybody to sit at", async () => {
+		const room = seat({ hasUI: false });
+
+		await quietFor(LOOK_MS);
+
+		expect(room.follower, "nothing follows").toBeUndefined();
+		expect(room.asked).toEqual([]);
+	});
+
+	it("asks nothing while its node's link leads to the harness it runs", async () => {
+		const room = seat({ current: true });
+
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
+		expect(room.entries).toEqual([]);
+	});
+
+	it("asks nothing for a harness its launcher would pass over", async () => {
+		const room = seat({ laidShort: true });
+
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
+		expect(room.entries).toEqual([]);
+	});
+
+	it.each([
+		["says nothing of it", {}],
+		["says something else", { PI_ROOM_KEEPS_SESSIONS: "0" }],
+	])(
+		"never asks where its room keeps no conversation across a start: its launcher %s",
+		async (_what, said) => {
+			const room = seat({
+				env: { PI_ROOM_KEEPS_SESSIONS: undefined, ...said },
+			});
+
+			await quietFor(LOOK_MS);
+
+			expect(room.asked).toEqual([]);
+			expect(room.whys()).toEqual([
+				"another harness is laid, and its room keeps no conversation across a start, so it keeps the code it runs",
+			]);
+			expect(room.entries[0]?.data.laid).toBe(room.laid);
+		},
+	);
+
+	it("never asks before pi has written it a log to start again from", async () => {
+		const room = seat({ noLog: true });
+
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and it has no log to start again from",
+		]);
+	});
+
+	it("names nothing to a node that can't take a naming back, and says so once", async () => {
+		const room = seat({
+			backs: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"UnnameOwn":{}}',
+				},
+			],
+		});
+
+		await until("the node to be asked", () => room.order.length > 0);
+		await quietFor(LOOK_MS);
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS, 1);
+
+		expect(room.order, "asked once, and never to start").toEqual(["take back"]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node is from before a seat could ask to be started again and take that back",
+		]);
+	});
+
+	it("asks no more of a node from before the ask to start again", async () => {
+		const room = seat({
+			answers: [
+				{
+					ok: false,
+					why: 'not an ask of the worker socket: {"AgainOwn":{"command":[]}}',
+				},
+			],
+		});
+
+		await until("the node to be asked", () => room.asked.length > 0);
+		await quietFor(LOOK_MS);
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS, 1);
+
+		expect(room.order).toEqual(["take back", "name"]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node is from before a seat could ask to be started again and take that back",
+		]);
+	});
+
+	it("holds off when its node won't take a naming back, naming nothing", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			at: 1_000,
+			backs: [
+				{ ok: false, why: "its node didn't answer in 10 s" },
+				{ ok: true, held: "hold-7" },
+			],
+		});
+
+		await until("the node to be asked", () => room.order.length > 0);
+		room.clock.at = 1_000 + MINUTE - 1;
+		await quietFor(LOOK_MS);
+		expect(room.order, "held off").toEqual(["take back"]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node wouldn't start it again: its node didn't answer in 10 s",
+		]);
+
+		room.clock.at = 1_000 + MINUTE;
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.order).toEqual(["take back", "take back", "name"]);
+	});
+
+	it("names nothing when a run began while its node was asked what it can take back", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.back = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.order.length > 0);
+
+		room.state.underWay = true;
+		room.gate.back = false;
+		room.answerBack();
+		await quietFor(LOOK_MS);
+		expect(room.order, "the run goes on, nothing named").toEqual(["take back"]);
+
+		room.state.underWay = false;
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order, "known clear, so not asked twice").toEqual([
+			"take back",
+			"name",
+		]);
+	});
+
+	it("says why in its node's own words when it is refused, and holds off asking again", async () => {
+		const room = seat({
+			answers: [
+				{ ok: false, why: "a hold the node says is strict names no start" },
+			],
+		});
+
+		await until("the node to be asked", () => room.asked.length > 0);
+		await quietFor(LOOK_MS);
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS, 1);
+
+		expect(room.asked).toHaveLength(1);
+		expect(room.quits).toEqual([]);
+		expect(room.restarts).toEqual([]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node wouldn't start it again: a hold the node says is strict names no start",
+		]);
+		expect(room.follower?.leaving(), "it stays").toBe(false);
+	});
+
+	it("asks again once a refusal has had its time, and goes when its node then says yes", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			at: 1_000,
+			answers: [
+				{ ok: false, why: "four seats are starting, so ask again shortly" },
+				{ ok: true, held: "hold-7" },
+			],
+		});
+
+		await until("the node to be asked", () => room.asked.length > 0);
+		room.clock.at = 1_000 + MINUTE - 1;
+		await quietFor(LOOK_MS);
+		expect(room.asked, "held off").toHaveLength(1);
+
+		room.clock.at = 1_000 + MINUTE;
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.asked).toHaveLength(2);
+		expect(room.asked[1]).toEqual(room.asked[0]);
+		expect(room.order, "a refused naming left nothing to take back").toEqual([
+			"take back",
+			"name",
+			"name",
+		]);
+		expect(room.whys()).toEqual([
+			"another harness is laid, and its node wouldn't start it again: four seats are starting, so ask again shortly",
+		]);
+	});
+
+	it("goes once pi has written the log it lacked", async () => {
+		const room = seat({ noLog: true });
+		await until("it to say why", () => room.whys().length > 0);
+
+		room.writeLog();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.restarts).toEqual([
+			{ session: SESSION, sessionFile: room.log, restarting: true },
+		]);
+	});
+
+	it("is not started again for a harness it already started again for", async () => {
+		// Its launcher fell back to the image's harness: the laid one is
+		// still not what it runs, and asking again would start it each look.
+		const room = seat({
+			branch: (laid) => [
+				{
+					type: "custom",
+					customType: RESTARTING_ENTRY,
+					data: { laid: "/nix/store/an-earlier-harness" },
+				},
+				{ type: "custom", customType: RESTARTING_ENTRY, data: { laid } },
+				{ type: "message" },
+				{ type: "custom", customType: "another-entry", data: { laid: "x" } },
+			],
+		});
+
+		room.follower?.consider(true);
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
+		expect(room.quits).toEqual([]);
+		expect(room.whys()).toEqual([
+			"it started again for the harness laid and still runs another, so it keeps the code it runs",
+		]);
+		expect(room.entries[0]?.data).toMatchObject({
+			laid: room.laid,
+			runs: room.was,
+		});
+	});
+
+	it("goes for a harness laid after the one it last started again for", async () => {
+		// It went for this one before, then for another, and this is laid again.
+		const room = seat({
+			spreadMs: MINUTE,
+			branch: (laid) => [
+				{ type: "custom", customType: RESTARTING_ENTRY, data: { laid } },
+				{
+					type: "custom",
+					customType: RESTARTING_ENTRY,
+					data: { laid: "/nix/store/another-harness" },
+				},
+				{ type: "custom", customType: "another-entry", data: {} },
+			],
+		});
+
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.asked).toHaveLength(1);
+	});
+});
+
+type Room = ReturnType<typeof seat>;
+
+/** Each thing a start made again would lose, held and then let go. */
+const HOLDS: [string, (room: Room) => () => void][] = [
+	[
+		"a message waits for it",
+		(room) => {
+			room.state.pending = true;
+			return () => {
+				room.state.pending = false;
+			};
+		},
+	],
+	[
+		"words are typed and unsent",
+		(room) => {
+			room.state.typed = " half a line";
+			return () => {
+				room.state.typed = "  ";
+			};
+		},
+	],
+	[
+		"a background job is out",
+		(room) => {
+			const host: JobHost = { start: () => ({}) as never, pending: () => 1 };
+			return announceJobHost(room.events, host);
+		},
+	],
+	[
+		"a prompt is open for the person",
+		(room) => {
+			room.state.prompting = true;
+			return () => {
+				room.state.prompting = false;
+			};
+		},
+	],
+	[
+		"a reload waits for its run to end",
+		() => {
+			reloadSlot().request = { reason: "a tree to try", by: "agent" };
+			return () => {
+				reloadSlot().request = undefined;
+			};
+		},
+	],
+	[
+		"its log is rolling over",
+		() => {
+			reloadSlot().rolling = true;
+			return () => {
+				reloadSlot().rolling = false;
+			};
+		},
+	],
+	[
+		"its work is being carried",
+		() => {
+			const hold = holdForCarry(SESSION, "optimus");
+			return () => hold.release();
+		},
+	],
+	[
+		"a move of it waits",
+		() => {
+			holdForMove(SESSION, "optimus");
+			return () => letMoveGo(SESSION);
+		},
+	],
+];
+
+describe("a room's seat choosing its moment", () => {
+	it("holds while a run is under way, at each look", async () => {
+		const room = seat({ busy: true });
+
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
+		expect(room.entries).toEqual([]);
+	});
+
+	it("waits its place among the room's seats while it sits idle, and goes as it comes", async () => {
+		const room = seat({ spreadMs: MINUTE, at: 1_000 });
+		room.clock.at = 1_000 + PLACE - 1;
+
+		await quietFor(LOOK_MS);
+		expect(room.asked).toEqual([]);
+		expect(room.entries).toEqual([]);
+
+		room.clock.at = 1_000 + PLACE;
+		await until("the seat to quit", () => room.quits.length > 0);
+	});
+
+	it("counts its place from when it heard of the harness now laid, not of one since taken back", async () => {
+		const room = seat({ spreadMs: MINUTE, at: 1_000 });
+		room.clock.at = 1_000 + PLACE - 1;
+		room.lay("was");
+		await quietFor(LOOK_MS, 2);
+
+		room.lay("next");
+		await quietFor(LOOK_MS, 2);
+		room.clock.at = 1_000 + PLACE + 5;
+		await quietFor(LOOK_MS, 3);
+		expect(room.asked, "its place has not come round again").toEqual([]);
+
+		room.clock.at = 1_000 + 2 * PLACE;
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.entries.at(-1)?.data.laid).toBe(room.next);
+	});
+
+	it("is followed by one follower, the newest its session made", async () => {
+		// A reload starts a runtime of its own, whose follower takes over.
+		const room = seat({ current: true });
+		const heard: typeof room.asked = [];
+		room.follow(heard);
+
+		room.lay("now");
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		await quietFor(LOOK_MS, 2);
+		expect(room.asked, "the follower it replaced looks no more").toEqual([]);
+		expect(heard).toHaveLength(1);
+	});
+
+	it("goes at once as a run of its own ends, before pi counts itself idle", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.state.idle = false;
+
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.asked).toHaveLength(1);
+	});
+
+	it("holds at a look while pi isn't idle, though no run has said it started", async () => {
+		const room = seat({ busy: true });
+
+		room.follower?.consider();
+		await quietFor(LOOK_MS);
+
+		expect(room.asked).toEqual([]);
+	});
+
+	it.each(HOLDS)(
+		"holds while %s, and goes once it no longer does",
+		async (_what, hold) => {
+			const room = seat({ spreadMs: MINUTE });
+			const release = hold(room);
+			stops.push(release);
+
+			room.follower?.consider();
+			room.follower?.consider(true);
+			await quietFor(LOOK_MS);
+			expect(room.asked, "held").toEqual([]);
+			expect(room.entries, "and nothing said of it").toEqual([]);
+
+			release();
+			room.follower?.consider(true);
+
+			await until("the seat to quit", () => room.quits.length > 0);
+		},
+	);
+
+	it("stays when a run began while its node was asked, and asks again as that run ends", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+
+		room.state.underWay = true;
+		room.gate.hold = false;
+		room.answer();
+		await quietFor(LOOK_MS);
+
+		expect(room.quits, "the run goes on").toEqual([]);
+		expect(room.entries).toEqual([]);
+		expect(room.restarts).toEqual([]);
+		expect(room.order, "what it named is taken back").toEqual([
+			"take back",
+			"name",
+			"take back",
+		]);
+
+		room.state.underWay = false;
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order).toEqual(["take back", "name", "take back", "name"]);
+	});
+
+	it("asks again to take back a naming its node didn't take back the first time", async () => {
+		const room = seat({
+			spreadMs: MINUTE,
+			backs: [
+				{ ok: true, held: "hold-7" },
+				{ ok: false, why: "its node hung up without an answer" },
+				{ ok: true, held: "hold-7" },
+			],
+		});
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+		room.state.underWay = true;
+		room.gate.hold = false;
+		room.answer();
+		await until("the take-back that fails", () => room.order.length === 3);
+
+		room.state.underWay = false;
+		room.follower?.consider(true);
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.order).toEqual([
+			"take back",
+			"name",
+			"take back",
+			"take back",
+			"name",
+		]);
+	});
+
+	it("asks one thing at a time", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+
+		room.follower?.consider(true);
+		room.follower?.consider(true);
+		room.gate.hold = false;
+		room.answer();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+		expect(room.asked).toHaveLength(1);
+	});
+
+	it("stays up when its quit doesn't hold, and follows again later", async () => {
+		const room = seat({ heldMs: MINUTE, at: 1_000 });
+		room.state.quitHolds = false;
+
+		await until("the seat to try its quit", () => room.quits.length > 0);
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.follower?.leaving(), "it is still here").toBe(false);
+		expect(
+			room.said.map((ask) => ask.restarting),
+			"said as no start",
+		).toEqual([false]);
+		expect(
+			room.entries
+				.filter((entry) => entry.type === RESTARTING_ENTRY)
+				.map((entry) => entry.data.stayed),
+			"its log says it started, then that it stayed",
+		).toEqual([undefined, true]);
+		expect(room.asked, "not asked again at once").toHaveLength(1);
+		expect(room.order, "what it named is taken back").toEqual([
+			"take back",
+			"name",
+			"take back",
+		]);
+
+		room.state.quitHolds = true;
+		room.clock.at = 1_000 + MINUTE;
+
+		await until("the seat to quit again", () => room.quits.length > 1);
+		expect(room.order.slice(3)).toEqual(["name"]);
+		expect(room.follower?.leaving(), "it is on its way out").toBe(true);
+	});
+
+	it("takes a naming for standing until its node says it took it back", async () => {
+		const room = seat({ spreadMs: MINUTE, heldMs: 0 });
+		room.state.quitHolds = false;
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+		// The take-back after the quit that doesn't hold is left unanswered.
+		room.gate.back = true;
+		room.gate.hold = false;
+		room.answer();
+
+		await until("the seat to try its quit", () => room.quits.length > 0);
+		room.follower?.consider(true);
+		await until("it to ask again", () => room.order.length > 3);
+		await quietFor(LOOK_MS, 2);
+
+		expect(room.order, "nothing named over one that may still stand").toEqual([
+			"take back",
+			"name",
+			"take back",
+			"take back",
+		]);
+		expect(room.quits).toHaveLength(1);
+	});
+
+	it("arms its exit as parked before it names the command, and quits with it armed", async () => {
+		const room = seat();
+
+		await until("the seat to quit", () => room.quits.length > 0);
+
+		expect(room.steps).toEqual(["take back", "arm", "name"]);
+	});
+
+	it("takes its exit back where its node refuses the naming", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			answers: [{ ok: false, why: "a strict hold is never started again" }],
+		});
+
+		await until("the naming to be refused", () => room.whys().length > 0);
+
+		expect(room.steps).toEqual(["take back", "arm", "name", "disarm"]);
+		expect(room.quits).toEqual([]);
+	});
+
+	it("takes its exit back where the ask of its node fails outright", async () => {
+		const room = seat({ answers: [] });
+
+		await until("its exit to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+
+		expect(room.steps).toEqual(["take back", "arm", "name", "disarm"]);
+		expect(room.quits).toEqual([]);
+	});
+
+	it("keeps its exit armed until the naming is taken back, where a run began while its node was asked", async () => {
+		const room = seat({ spreadMs: MINUTE });
+		room.gate.hold = true;
+		room.follower?.consider(true);
+		await until("the node to be asked", () => room.asked.length > 0);
+
+		room.state.underWay = true;
+		room.gate.hold = false;
+		room.answer();
+		await until("its exit to be taken back", () =>
+			room.steps.includes("disarm"),
+		);
+
+		expect(room.steps).toEqual([
+			"take back",
+			"arm",
+			"name",
+			"take back",
+			"disarm",
+		]);
+	});
+
+	it("arms nothing where its node won't take a naming back", async () => {
+		const room = seat({
+			heldMs: MINUTE,
+			backs: [{ ok: false, why: "its node didn't answer in 10 s" }],
+		});
+
+		await until("the take-back to be refused", () => room.whys().length > 0);
+
+		expect(room.steps).toEqual(["take back"]);
+	});
+
+	it("looks no more once its session has stopped following", async () => {
+		const room = seat({ current: true });
+		stopFollowingLaid(room.ctx as never);
+
+		room.lay("now");
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.asked).toEqual([]);
+	});
+
+	it("looks no more once the runtime it was made for has gone", async () => {
+		const room = seat({ current: true });
+		room.state.stale = true;
+		room.lay("now");
+		await quietFor(LOOK_MS, 2);
+
+		room.state.stale = false;
+		await quietFor(LOOK_MS, 3);
+
+		expect(room.asked).toEqual([]);
+		expect(room.quits).toEqual([]);
+	});
+});

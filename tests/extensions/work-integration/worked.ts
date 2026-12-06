@@ -49,6 +49,7 @@ let savedState: string | undefined;
 let tool: RegisteredTool | undefined;
 let said: { event: string; data: unknown }[] = [];
 let claimed: string[] = [];
+let claimedWhileWork: string[] = [];
 let whereTheToolCuts = false;
 
 /** Cuts each tree as a copy of the test's repository, at what was asked. */
@@ -82,8 +83,11 @@ beforeEach(async () => {
 	repo = await freshRepo("worked");
 	const stub = activateWith(workIntegration);
 	claimed = [];
+	claimedWhileWork = [];
 	stub.pi.events.on(WORK_TREE_CLAIMS, (data) => {
-		(data as TreeClaims).paths.push(...claimed);
+		const claims = data as TreeClaims;
+		claims.paths.push(...claimed);
+		(claims.untilSpent ?? claims.paths).push(...claimedWhileWork);
 	});
 	said = stub.emitted;
 	tool = toolNamed(stub, "work");
@@ -112,6 +116,14 @@ export function emitted(): readonly { event: string; data: unknown }[] {
 /** Have a quest claim the tree at `path`, as one holding it would. */
 export function claim(path: string): void {
 	claimed.push(path);
+}
+
+/**
+ * Have a live quest list `path`, on the list a quest answers an asker
+ * that offers it: held only while it is still work.
+ */
+export function claimWhileWork(path: string): void {
+	claimedWhileWork.push(path);
 }
 
 /**

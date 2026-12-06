@@ -7,6 +7,7 @@ import {
 	clock,
 	INTENTS,
 	type Intent,
+	isHomeTo,
 	line,
 	type Message,
 	sender,
@@ -33,11 +34,12 @@ export const GLANCE = "mesh-glance";
 export const UNVOUCHED = "mesh-unvouched";
 
 /**
- * The customType of the log entry for the node's word that a session on
- * another machine answers to an address this one answered to, after
- * which it answers to it no longer until it starts or reloads again:
- * written only when the word took the address away, so a lane that
- * stops answering to a quest says why in its own log.
+ * The customType of the log entry for a node's word that a session on
+ * another machine answers to an address this one signed with, after
+ * which it signs as itself until it starts or reloads again, and for
+ * its own node's refusal of a presence, after which it answers to the
+ * address no longer: written only when the word moved its signature,
+ * so a lane that stops signing as its quest says why in its own log.
  */
 export const HELD_ELSEWHERE = "mesh-held-elsewhere";
 
@@ -61,8 +63,10 @@ export const UNJUDGED = "mesh-unjudged";
  * The customType of the entry saying the node behind a worker socket
  * refused a message, the presence or the watch (lib/mesh/worker-link.ts),
  * shown without a turn so the next one reads it; it also carries the word
- * that the node answers again, which supersedes an unreachable refusal, so
- * a count of refusals must read its text, not this type alone.
+ * that the node answers again, which supersedes an unreachable refusal,
+ * and what the node says of groups it doesn't count the session in
+ * (uncounted-told.ts), so a count of refusals must read its text, not
+ * this type alone.
  */
 export const WORKER_REFUSED = "mesh-worker-refused";
 
@@ -265,6 +269,7 @@ function answering(message: Message): string {
 export function noted(
 	messages: readonly Message[],
 	glances: readonly Message[] = [],
+	addresses: readonly string[] = [],
 ): string {
 	const each = messages.map((message) => {
 		const threads = [
@@ -290,7 +295,7 @@ export function noted(
 	return [
 		...each,
 		asks.join(" "),
-		...(glances.length > 0 ? [digest(glances)] : []),
+		...(glances.length > 0 ? [digest(glances, addresses)] : []),
 	].join("\n\n");
 }
 
@@ -304,6 +309,7 @@ export function noted(
 export function holdsOver(
 	ends: readonly HoldEnd[],
 	glances: readonly Message[] = [],
+	addresses: readonly string[] = [],
 ): string {
 	const each = ends.map(
 		({ hold, how, why }) =>
@@ -315,22 +321,52 @@ export function holdsOver(
 		unsaid.length === 0
 			? "Carry on with what it held up, unless something since says otherwise."
 			: `Its holder never said ${unsaid.map((hold) => `[${shortId(hold)}]`).join(" or ")} was over, so what it named may still be in use: check that it is free (mesh_read, mesh_groups, or ask where the hold was sent) before carrying on with what it held up.`,
-		...(glances.length > 0 ? [digest(glances)] : []),
+		...(glances.length > 0 ? [digest(glances, addresses)] : []),
 	].join("\n\n");
 }
 
+/** What the glances at other peers' work stand under. */
+const OTHERS_WORK =
+	"At a glance, other peers' own work (nothing asked of you; mesh_read has it in full):";
+
+/**
+ * What the glances at what was sent to this peer's own address stand
+ * under. Few are: words it was handed already, a sender it stopped, a
+ * receptor's signal, one of a long list of addresses. They are no other
+ * peer's work, and a line under that heading is one a peer never reads
+ * on (5 December).
+ */
+const SENT_HERE =
+	"At a glance, sent to you by address (nothing asked of you; mesh_read has each in full):";
+
 /**
  * Glances as one digest: a line each, up to the most spelled out, then
- * a count of the rest. Nothing in it asks anything of the reader.
+ * a count of the rest, with what was sent to one of these addresses
+ * first and under its own heading. Nothing in it asks anything of the
+ * reader.
  */
-export function digest(glances: readonly Message[]): string {
+export function digest(
+	glances: readonly Message[],
+	addresses: readonly string[] = [],
+): string {
+	const here = glances.filter((one) => isHomeTo(one, addresses));
+	const others = glances.filter((one) => !isHomeTo(one, addresses));
+	return [glanced(SENT_HERE, here), glanced(OTHERS_WORK, others)]
+		.filter((block) => block !== undefined)
+		.join("\n\n");
+}
+
+/** Glances under one heading, or nothing where there are none. */
+function glanced(
+	heading: string,
+	glances: readonly Message[],
+): string | undefined {
+	if (glances.length === 0) return undefined;
 	const shown = glances.slice(0, MOST_GLANCES).map(glanceLine);
 	const rest = glances.length - shown.length;
-	return [
-		"At a glance, other peers' own work (nothing asked of you; mesh_read has it in full):",
-		...shown,
-		...(rest > 0 ? [`- and ${rest} more`] : []),
-	].join("\n");
+	return [heading, ...shown, ...(rest > 0 ? [`- and ${rest} more`] : [])].join(
+		"\n",
+	);
 }
 
 /**

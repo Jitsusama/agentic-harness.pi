@@ -296,6 +296,26 @@ contains it. It keeps no record of such a tree, and `release`
 refuses it with `quest tree-release` as the way back: one owner,
 one removal path.
 
+A claim may name a folder that holds its checkout rather than the
+checkout: a World tree is cut as a folder with its checkout in
+`src/`, the quest lists the folder, and git lists the checkout. So
+`tidy` and `reclaim` keep the worktrees inside a claimed or recorded
+folder that git lists as no tree of the repository, down to the first:
+a tree cut under one of those, or under a claimed checkout, is a tree
+of its own. On 4 December they compared path for path, and a reclaim
+took three live quests' World trees, clean and pushed, leaving their
+sessions in empty folders. Git's list says which held paths are
+trees, never a `.git` on the disk, so a `git init` run in a held
+folder switches nothing off. A folder whose record names no owner
+puts the tree inside it to a person, as its own record would. The
+unattended sweep reads a claim on another provider's tree and on an
+idle tree wider, holding what lies inside or around it, since it
+takes with nobody watching; a person's reclaim that held as widely
+would keep every finished tree under a claimed main checkout for
+good. A held folder that is another repository's checkout, or one
+above many trees, holds the first trees under it all the same,
+which errs toward keeping.
+
 A tree standing where the broker cuts them that git won't read
 is stranded: one cut from a clone the fence doesn't guard, or
 whose git folder is gone. No checkout's git lists one cut from
@@ -410,7 +430,23 @@ at once: on 25 November its 09:00 and 10:00 runs stood down in about
 it waited in `waitedMs`. Each
 sweep writes a JSON line to `sweep.log` in the work state folder,
 but for one that rested. One that found another running says so,
-as the sign of a sweep that holds the lock and never ends.
+as the sign of a sweep that holds the lock and never ends. The
+outside runner says each such sweep in its unit's journal too, in
+one line of counts, as `pi-sweep: sweep ran in 4812 s: took 85
+trees, kept 429 (211 because ...), left 120 idle unjudged`: on 5
+December its journal held nothing of runs 80 minutes long. The line
+says how long it waited its turn, where it did, and that its moment
+stopped it with what that left, so a run cut short doesn't read as
+one that finished.
+Each tree in its `taken` says `why`, given where it was taken and
+saying only what that rule read: that every session its record named
+had ended and what holds its commits, which provider judged it, that
+a removal of it had stopped part way, that it sat unused in a live
+session, that its clone was gone, or that its folder was already gone
+when its release failed. A snapshot taken at a commit no
+branch or tag holds names the commit. On 5 December a line named
+three worktrees by path alone, which read as a loss until the source
+was read.
 
 A sweep asks git's status only of the trees it could take, one at a
 time, never of the other worktrees beside them: on 25 November it
@@ -451,6 +487,27 @@ many it left unjudged, those seen busy aside, though judging may
 refuse some of them, and every run that reaches them gives in `idleMs`
 how long they took, its census of processes, its pauses and the dating
 of every live snapshot included.
+
+A snapshot another provider cut, as World's are, goes from a session
+still open too, once nobody has asked for it for a day: a session that
+stays open for weeks otherwise keeps every one it ever asked for (one
+held 2,100 of a Mac's 2,601 on 5 December, the disk 96% full). Only a
+snapshot pinned to a commit, unclaimed, with no process working in it,
+whose provider is loaded and says it loses nothing by going, as it
+says of an ended session's. Its use is read as a git snapshot's is,
+the latest any record of its folder shows. Its records
+are marked going before its provider removes it, since that removal
+outlasts what a record's lock may be held for, so a session asking
+meanwhile waits and cuts afresh; one asked for since the sweep looked
+is left unmarked. A removal that fails leaves its record saying a
+removal stopped, as an ended tree's does, so whoever asks for it next
+finishes the removal and cuts it afresh, and the run takes no more of
+them. One its provider keeps is logged with why and remembered in
+`provided-kept.json`, beside the lock, at the use it was judged at; a
+later run passes it over unasked while that reads the same, for a week
+at most, and `idleProvidedStood` says how many. They go last, oldest
+first, with a share of their own as large as the others' together,
+and `idleProvidedLeft` says how many a run left.
 
 A worktree a session still open holds goes too, once nothing has used
 it for a day, by the same signs of use and the same reading of

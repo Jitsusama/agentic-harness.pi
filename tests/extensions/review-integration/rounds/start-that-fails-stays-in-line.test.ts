@@ -20,7 +20,6 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	markFailed,
-	placeAgain,
 	takeAskPlace,
 } from "../../../../extensions/review-integration/tools/ask-place.ts";
 import { registerAskTool } from "../../../../extensions/review-integration/tools/ask-tool.ts";
@@ -336,23 +335,6 @@ describe("a place taken at the ask", () => {
 		expect(taken.held).toEqual(
 			expect.objectContaining({ id: expect.any(String) }),
 		);
-	});
-
-	it("moves to a fresh ticket for a wait after the first, keeping its ask's time and telling the round", () => {
-		const onLate = async () => undefined;
-		const moved = vi.fn();
-		const held = { id: "t1", askedAt: "2026-11-29T19:00:00.000Z" };
-
-		const again = placeAgain({ held, onLate, moved });
-
-		expect(again.held).toEqual({
-			id: expect.any(String),
-			askedAt: held.askedAt,
-		});
-		expect(again.held?.id).not.toBe("t1");
-		expect(again.onLate, "a late promise is told once").toBeUndefined();
-		expect(moved).toHaveBeenCalledWith(again.held);
-		expect(placeAgain(undefined)).toEqual({});
 	});
 
 	it("is marked failed on a later try when the line's lock is held at first", async () => {

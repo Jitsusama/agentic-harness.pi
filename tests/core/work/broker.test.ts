@@ -79,6 +79,8 @@ function remembering(held: HeldTree, others: number[]): TreeMemory {
 		unattributed: () => [],
 		otherHolders: async (path) => (path === held.path ? owners : []),
 		heldByUs: async () => new Set(),
+		namingUs: async () => new Set(),
+		holdWhileUnasked: async () => undefined,
 		forgetUsAsHolder: async () => {},
 		whileHeldAlone: async (path, take) => {
 			if (path === held.path && owners.length > 0) return owners.length;

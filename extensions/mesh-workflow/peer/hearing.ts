@@ -31,6 +31,11 @@ import {
 } from "../../../lib/mesh/attention.ts";
 import { caughtUp, MOST_CAUGHT_UP } from "../../../lib/mesh/damping.ts";
 import { flowsAt } from "../../../lib/mesh/flow.ts";
+import {
+	type GoneElsewhere,
+	goneElsewhere,
+	goneSince,
+} from "../../../lib/mesh/gone-elsewhere.ts";
 import { groupNamed, homeOf, isJoinable } from "../../../lib/mesh/group.ts";
 import { awaitedSessions, changesOf } from "../../../lib/mesh/lease.ts";
 import { census } from "../../../lib/mesh/liveness.ts";
@@ -38,11 +43,13 @@ import {
 	asksEach,
 	clock,
 	isHomeTo,
+	isPutTo,
 	type Message,
 	reaches,
 	senderIdentity,
 	shortId,
 } from "../../../lib/mesh/message.ts";
+import { answeredByName, namedAmong } from "../../../lib/mesh/named-answer.ts";
 import { nodeSocket, servedAt } from "../../../lib/mesh/node.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
 import { wakeForCarriedIn, wakeSteered } from "../../../lib/mesh/parked.ts";
@@ -97,6 +104,9 @@ import {
 /** Wakes kept to tell a later ask from a first, before they are let go. */
 const MOST_ASKED = 1000;
 
+/** Questions kept as answered, and messages as read for what they name, before they are let go. */
+const MOST_NAMED_KEPT = 1000;
+
 /**
  * The parked peers each message carried in was asked to wake, by any
  * hearing in this process: every running peer judges every arrival, and
@@ -145,6 +155,17 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * one wake a resting run, so news after it waits for a run to rest again.
 	 */
 	let wokeFor: string | undefined;
+
+	// A line that names a question answers it (named-answer.ts): the
+	// questions answered already, by name or by a reply, and what each
+	// message lately heard answers so, by its id.
+	const namedOnce = new Set<string>();
+	const namedBy = new Map<string, Message[]>();
+	const named = namedAmong(() => m.transport.recentIds());
+	const answeredOnce = (question: string) => {
+		if (namedOnce.size >= MOST_NAMED_KEPT) namedOnce.clear();
+		namedOnce.add(question);
+	};
 
 	/** Count who is live, of `everyone` when a clock has just listed them. */
 	const countLive = async (everyone?: readonly Presence[]) => {
@@ -330,21 +351,26 @@ export function createHearing(m: MeshState, f: Handing) {
 		}
 		if (drops.length > 0) f.handedOver(drops.map(([message]) => message));
 		if (messages.length === 0 || !m.ctx) return;
-		// The node's word that another machine's session holds an address
-		// this peer signed with: it signs as itself before it says more, and
-		// says so in its log when it stopped answering to it, since nothing
-		// else would show why it no longer answers to that address. The
-		// word is known by its sender's name alone (NODE_SPEAKS), so the
-		// entry names who signed it rather than saying the node spoke.
+		// A node's word that another machine's session holds an address
+		// this peer signed with: it signs as itself before it says more, so
+		// its words are taken, and goes on answering to the address. The
+		// word is one node's, of a session this machine can't see, and a
+		// stale one cost eight live seats their names on 5 December; a
+		// session this machine does see holding the address takes it by
+		// the rules that need no word (address.ts, and a node's refusal of
+		// a presence, state.ts). It says so in its log, since nothing else
+		// would show why it no longer signs with that address. The word is
+		// known by its sender's name alone (NODE_SPEAKS), so the entry
+		// names who signed it rather than saying the node spoke.
 		const own = sessionAddress(m.peer.session);
 		for (const message of messages) {
 			const held = heldElsewhereIn(message, own);
-			if (held === undefined || !m.peer.heldElsewhere(held)) continue;
+			if (held === undefined || !m.peer.signAsItself(held)) continue;
 			m.pi.appendEntry(HELD_ELSEWHERE, {
 				address: held,
 				id: message.id,
 				from: message.from,
-				why: `a word signed ${message.from} says a session on another machine answers to ${held}, so this session no longer answers to it and signs as ${m.peer.signature} until it starts or reloads again`,
+				why: `a word signed ${message.from} says a session on another machine answers to ${held}, so this session signs as ${m.peer.signature} until it starts or reloads again; it still answers to ${held}, which nothing this machine shows holds but this session`,
 			});
 		}
 		m.peer.refresh();
@@ -388,8 +414,10 @@ export function createHearing(m: MeshState, f: Handing) {
 					routedFor.addresses,
 				),
 		);
-		const asked = messages.map((message) =>
-			answersQuestion(message, read, self),
+		const asked = messages.map(
+			(message) =>
+				answersQuestion(message, read, self) ||
+				namedOwn(message, self).length > 0,
 		);
 		const concerns = await Promise.all(
 			messages.map((message, at) =>
@@ -476,7 +504,11 @@ export function createHearing(m: MeshState, f: Handing) {
 			// parked again with it unanswered.
 			const worth: Heed =
 				starting && judged.attention === "turn" && firstPromptPending()
-					? { attention: "note", why: judged.why }
+					? {
+							attention: "note",
+							why: judged.why,
+							...(judged.put ? { put: true } : {}),
+						}
 					: judged;
 			// A withdrawal reaches in full everyone who heard what it
 			// withdraws, and what it withdraws is never handed over after it.
@@ -766,7 +798,15 @@ export function createHearing(m: MeshState, f: Handing) {
 			);
 			for (const [n, re] of credited.entries()) {
 				m.answered.add(re);
+				// Answered by a reply, a later line that names it answers nothing.
+				answeredOnce(re);
 				if (n === 0 || reached) m.awaiting.answered(re, replier);
+			}
+			// A line put to this peer that names a question it asked answers
+			// it too (named-answer.ts); put to it, it reaches it.
+			const self = { addresses: m.peer.addresses, ...senderIdentity() };
+			for (const question of namedOwn(message, self)) {
+				m.awaiting.answered(question.id, replier);
 			}
 		}
 		if (!reached) return undefined;
@@ -873,6 +913,79 @@ export function createHearing(m: MeshState, f: Handing) {
 			?.addresses ?? [from];
 
 	/**
+	 * The questions this peer asked that a message answers by naming
+	 * them. Only one put to this peer is looked at, and a question is
+	 * answered so once: a later line that names it again is news like any
+	 * other, with no turn of its own. What a message answers is kept
+	 * while it is heard and judged, so both read the same.
+	 */
+	const namedOwn = (message: Message, self: Self): Message[] => {
+		const kept = namedBy.get(message.id);
+		if (kept !== undefined) return kept;
+		const answers = isPutTo(message, self.addresses)
+			? answeredByName(message, {
+					find: named,
+					read: (id) => m.transport.read(id),
+					asker: (question) => (sentBy(question, self) ? self.addresses : []),
+					sender: () => addressesOf(message.from),
+				}).filter((question) => !namedOnce.has(question.id))
+			: [];
+		for (const question of answers) answeredOnce(question.id);
+		if (namedBy.size >= MOST_NAMED_KEPT) {
+			const oldest = namedBy.keys().next().value;
+			if (oldest !== undefined) namedBy.delete(oldest);
+		}
+		namedBy.set(message.id, answers);
+		return answers;
+	};
+
+	/**
+	 * Whether the question's asker lived on a linked machine and has gone
+	 * since it asked, no session here going by its address, so an answer
+	 * would be read by nobody and send refuses it; it is not asked again
+	 * (PUR3W9 [bf0bf18e], 4 December). Only once the node has kept it gone
+	 * for two minutes (`GONE_FOR_MS`), since a link that drops a moment, or a
+	 * presence read a tick late, says a live asker has gone; and it stays
+	 * owed, so an asker seen again is asked again (round 000015 on #2788,
+	 * B). Each is said on screen once while it is held back (D), and
+	 * again should it be held back after it was handed again.
+	 */
+	const askerGone = (message: Message, heldLastLook: boolean): boolean => {
+		const held = isAskerGone(message);
+		if (held && !heldLastLook && m.ctx?.hasUI) {
+			m.ctx.ui.notify(
+				`Mesh: holding back [${shortId(message)}] while ${message.from} is gone from ${held.machine}`,
+				"info",
+			);
+		}
+		return held !== undefined;
+	};
+
+	/**
+	 * A question owed no more, at the hour or past its last asking: one
+	 * ever held back is said let go, its asker back or not, so the screen
+	 * doesn't end on it held (round 000002 on #2790, B; round 000011 on
+	 * #2797, A).
+	 */
+	const owedNoMore = (message: Message, onceHeld: boolean): void => {
+		if (!onceHeld || !m.ctx?.hasUI) return;
+		m.ctx.ui.notify(
+			`Mesh: let go [${shortId(message)}], unanswered, once held back while ${message.from} was gone`,
+			"info",
+		);
+	};
+
+	/** Where the question's asker went, when it is taken as gone. */
+	const isAskerGone = (message: Message): GoneElsewhere | undefined => {
+		const claims = m.paths.claims;
+		if (claims === undefined) return undefined;
+		if (m.presences.all().some((one) => one.addresses.includes(message.from)))
+			return undefined;
+		const gone = goneElsewhere(message.from, claims);
+		return gone && goneSince(gone, message.at) ? gone : undefined;
+	};
+
+	/**
 	 * Questions put to this peer that it hasn't answered, handed again
 	 * with a turn; and questions it put that are stuck, said on screen
 	 * and to its model, once each.
@@ -882,7 +995,10 @@ export function createHearing(m: MeshState, f: Handing) {
 		// at a time; asking again meanwhile only queues reminders that
 		// arrive after the answer they ask for. Its run ending unanswered
 		// is what the asking again is for.
-		const again = (m.ctx?.isIdle?.() ?? true) ? m.owing.due() : [];
+		const again =
+			(m.ctx?.isIdle?.() ?? true)
+				? m.owing.due(undefined, askerGone, owedNoMore)
+				: [];
 		if (again.length > 0) {
 			const minutes = Math.round(ASK_AGAIN_MS / 60_000);
 			f.note(
@@ -1057,6 +1173,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		lookIfPassedOver,
 		reconsider,
 		addressesOf,
+		named,
 		chase,
 		lookAgain,
 	};

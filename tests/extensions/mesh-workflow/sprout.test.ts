@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { sproutFrom } from "../../../extensions/mesh-workflow/tools/sprout.ts";
 import type { Ran, RunProgram } from "../../../lib/mesh/sprout.ts";
+import { startSession } from "./support/mesh.ts";
 
 /** A runner that answers `ran` and keeps the arguments it was given. */
 function answering(ran: Ran): { run: RunProgram; args: (readonly string[])[] } {
@@ -35,6 +36,21 @@ const said = (answer: Awaited<ReturnType<typeof sproutFrom>>): string =>
 	answer.content.map((part) => part.text).join("");
 
 describe("mesh_sprout", () => {
+	// K205V7, 5 December: a sprout told in prose to load an existing
+	// quest left its seat asking home for a bare share by hand, which gave
+	// it the quest to read only. The node's sprout has no word for a
+	// quest, so the tool says which call does take one.
+	it("says it takes no quest, and which call starts a session on one that exists", async () => {
+		const started = await startSession();
+
+		const words = started.tools.get("mesh_sprout")?.description;
+
+		expect(words).toMatch(
+			/takes no quest to work on: for a session on a quest that already exists, use quest spawn with that quest's id and a machine or needs/,
+		);
+		expect(words).toMatch(/shares the quest with that machine before/);
+	});
+
 	it("says where it started, that it's tied here, and how to join it", async () => {
 		const { run, args } = answering({ code: 0, stdout: STARTED, stderr: "" });
 		const answer = await sproutFrom(

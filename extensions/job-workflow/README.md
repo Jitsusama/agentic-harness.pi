@@ -52,8 +52,38 @@ says on the bus that a line was typed (`lib/jobs/steer.ts`). A call
 running through the shared wait then moves to a job two seconds later
 rather than at the minute, so a quick call still answers for itself.
 pi's own working line comes back once the line is read or the run
-ends. A line queued to follow the run, or one an extension sends, such
-as a mesh message, changes nothing.
+ends.
+
+Read is not answered: on 4 December a line the model had before it 8 s
+after it was typed was answered 108 s later, after six more tool calls
+of a run a mesh message had woken. So the model is told behind the
+line to answer it first, in one line, before any further tool call,
+and then to do what it asks or carry on (`answer-first.ts`, over
+`lib/internal/session/said-behind.ts`, which the standing's note
+stands behind a line by too, behind this one where a line has both). That is
+a hidden message placed right behind the line in what each request
+sends, from the request that first carries the line on, so the two
+are read together whether pi reads every steer at once or one a step
+(`steeringMode`), and a line pi never reads is told of nowhere. The
+session records the line's time as pi reads it, with the words placed
+behind it (`typed-line-answer-first`), and a session that comes back
+places them again as recorded, from every branch of its log, so each
+request opens as the last did and the provider's cache holds, even
+once the instruction is reworded. It is never added to the system
+prompt, which would rewrite every session's cache, nor to the
+person's own message. The log holds the record, not the message
+itself.
+
+Three kinds of line are told of nowhere. One pi reads in words that
+aren't those typed, as a prompt template's or a skill's, holds a
+file's words, not the person's. Words under the harness's header or
+in a peer's frame are no line of theirs, though the editor sent them.
+And a line read by a process that never heard it typed, as one a
+host's restart cuts between the two, is read as it was before.
+
+A line queued to follow the run, or one an extension or a client
+sends, such as a mesh message, changes nothing. Talk from the launcher says the same in
+its own frame ([mesh-workflow](../mesh-workflow/)).
 
 ## When a Result Is Said
 
@@ -125,6 +155,22 @@ October a nix build, a grandchild of the shell, ran on after its shell
 and direct children were killed, writing into a log a later job had
 reused and holding a VM the machine queue counted free. The tool lists
 and stops only its own session's jobs.
+
+`read` with an id says what a running background command has shown
+so far: its last forty lines unless `lines` asks for another count, at
+most 400 and 8,000 characters, with how long ago it last showed
+anything new. It stops nothing and changes nothing, and every answer
+ends by saying the result arrives by itself, so a read is not a way to
+wait. A command handed to the background keeps what it last showed for
+this (`shown` on its job's spec, `lib/jobs/hand-off.ts`), which a call
+asks for by saying it `shows`. What is read is whole lines only,
+scrubbed at each read as a stream's partial is, and stops short of a
+private key whose end has yet to arrive: a stream's partial is replaced
+by its settled answer, and a read's answer is kept. A script, a fleet,
+a review round, an ask, and a job from before a reload or a move keep
+none, and `read` says so. Before it a session could tell a long gate
+going well from one stuck on its first step only by having the command
+write a log.
 
 A producer can tell why its job's signal fired: `jobStopOf(signal)`
 from `agentic-harness.pi/jobs` answers `person` for a stop from

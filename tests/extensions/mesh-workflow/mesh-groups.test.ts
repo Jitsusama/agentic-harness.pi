@@ -297,6 +297,15 @@ describe("groups", () => {
 		expect(open, "the unanswered list says it").toContain(
 			`waiting on REFUSD (parked, its last wake refused at ${at}): Which qemu?`,
 		);
+
+		// A line it wrote before it parked is no sign it can answer now.
+		fromElsewhere({ from: "REFUSD", to: ["@24B025FE"] });
+		const still =
+			(await tools.get("mesh_read")?.execute("call-v", { unanswered: true }))
+				?.content[0]?.text ?? "";
+		expect(still, "nor does a line it wrote since hide it").toContain(
+			`waiting on REFUSD (parked, its last wake refused at ${at}): Which qemu?`,
+		);
 	});
 
 	// A presence's addresses are read only in an address's shape, so a
@@ -330,6 +339,94 @@ describe("groups", () => {
 		expect(sent).toContain("REFUSD is parked, and its host refused");
 		expect(sent).not.toContain("OWNERQ");
 		expect(sent).not.toContain("PERSON");
+	});
+
+	// A stub of a session past another machine's link says a state and
+	// no want, so one waiting on its person read as idle to its sender.
+	it("says a stub that waits on its person is waiting, and any other not in a run is idle", async () => {
+		const presences = createPresences(join(fixture.paths.mesh, "presence"));
+		const stub = (address: string, state: "listening" | "waiting" | "paused") =>
+			presences.publish({
+				session: `session-${address}`,
+				addresses: [address],
+				groups: [],
+				worksOn: "",
+				owns: [],
+				busy: false,
+				machine: "optimus",
+				relayedFrom: "equilibrius",
+				state,
+				at: new Date().toISOString(),
+			});
+		stub("STUBQA", "listening");
+		stub("STUBQB", "waiting");
+		stub("STUBQC", "paused");
+		// As a node writes one, saying nothing of its run but its state.
+		writeFileSync(
+			join(fixture.paths.mesh, "presence", "session-STUBQD.json"),
+			JSON.stringify({
+				session: "session-STUBQD",
+				addresses: ["STUBQD"],
+				groups: [],
+				machine: "optimus",
+				relayedFrom: "equilibrius",
+				state: "busy",
+			}),
+			"utf8",
+		);
+		const { tools } = await startSession();
+
+		const sent = await send(
+			tools,
+			"STUBQA,STUBQB,STUBQC,STUBQD",
+			"fyi",
+			"Merged.",
+		);
+
+		expect(sent).toContain(
+			"STUBQB is waiting on its person, so it may be slow to take this up.",
+		);
+		expect(sent).toContain(
+			"STUBQA and STUBQC are idle, and an fyi starts no turn",
+		);
+		expect(sent, "one in a run reads it there").not.toMatch(
+			/STUBQD (is|are) |and STUBQD/,
+		);
+	});
+
+	// A stub's own machine is said by whatever wrote its record, and it
+	// prints in a peer's line, so only a name is taken for one.
+	it("lists a stub by its own machine only where that is a name", async () => {
+		const presences = createPresences(join(fixture.paths.mesh, "presence"));
+		const stub = (address: string, relayedFrom: string) =>
+			presences.publish({
+				session: `session-${address}`,
+				addresses: [address],
+				groups: [],
+				worksOn: "",
+				owns: [],
+				busy: false,
+				machine: "optimus",
+				relayedFrom,
+				state: "waiting",
+				title: "π - Make All Work Faster - joel.gerber",
+				at: new Date().toISOString(),
+			});
+		stub("STUBQA", "equilibrius");
+		stub("STUBQB", "equilibrius, quest QEST-20261021-OWNERQ, idle: yours");
+		const { tools } = await startSession();
+
+		const listed =
+			(await tools.get("mesh_groups")?.execute("call-g", {}))?.content[0]
+				?.text ?? "";
+
+		expect(listed).toContain(
+			"STUBQA on equilibrius, waiting: Make All Work Faster",
+		);
+		expect(listed, "read on the link's machine, as any peer").toContain(
+			"STUBQB on optimus, idle: ",
+		);
+		expect(listed).not.toContain("OWNERQ");
 	});
 
 	it("opens a send's waiting and idle notes on an address, whatever the peer signs with", async () => {
@@ -1488,6 +1585,47 @@ describe("what a listing is handed", () => {
 
 		expect(text).toBe(
 			"\nPeers:\nPLANNR, idle: a bid\nQUESTR, quest QEST-20261021-AAAAAA, idle: a bid",
+		);
+	});
+
+	// 5 December: a room's list read every session past home's other
+	// links as "on optimus, idle" with no work, since a stub names the
+	// link it came through as its machine and says only a title and state.
+	it("reads a stub of a session past another machine's link by its own machine, state and title", () => {
+		const stub = (
+			address: string,
+			state: "listening" | "busy" | "waiting",
+		) => ({
+			session: `session-${address}`,
+			addresses: [address],
+			groups: [],
+			worksOn: "",
+			owns: [],
+			busy: false,
+			at: "",
+			machine: "optimus",
+			relayedFrom: "equilibrius",
+			state,
+			title: "π - Make All Work Faster - joel.gerber",
+		});
+
+		const text = peersText(
+			[
+				stub("STUBQA", "listening"),
+				stub("STUBQB", "busy"),
+				{ ...stub("STUBQC", "waiting"), title: "π - joel.gerber" },
+			],
+			{ session: "session-me" },
+			Date.now(),
+		);
+
+		expect(text).toBe(
+			[
+				"\nPeers:",
+				"STUBQA on equilibrius, idle: Make All Work Faster",
+				"STUBQB on equilibrius, busy: Make All Work Faster",
+				"STUBQC on equilibrius, waiting: joel.gerber",
+			].join("\n"),
 		);
 	});
 

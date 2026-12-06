@@ -39,7 +39,7 @@ import {
 	registerTerminalDriver,
 } from "../../../../lib/terminal/index.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
-import { createEnvGuard } from "../_helpers.ts";
+import { createEnvGuard, journeyOf } from "../_helpers.ts";
 
 // The launcher is asked through `qs` on PATH, so a stand-in `qs` writes
 // down what it was asked and answers what the test tells it to. Asked
@@ -1144,9 +1144,7 @@ describe("a spawn where a budget's work is", () => {
 			"delta",
 		);
 		expect(result.message).toMatch(/^Budget delta named, which "places" says/);
-		expect(
-			readFileSync(join(state.questsRoot, id, "JOURNEY.md"), "utf8"),
-		).toContain(
+		expect(journeyOf(join(state.questsRoot, id))).toContain(
 			`Budget: delta, which "places" says work in ${JSON.stringify(tmpRoot)}`,
 		);
 		expect(handed()).toBeDefined();

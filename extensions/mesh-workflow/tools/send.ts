@@ -7,7 +7,10 @@ import { refusalUnder } from "../../../lib/guardian/apply.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { namedAtStart } from "../../../lib/mesh/address.ts";
 import type { Crossed } from "../../../lib/mesh/flow.ts";
-import type { GoneElsewhere } from "../../../lib/mesh/gone-elsewhere.ts";
+import {
+	type GoneElsewhere,
+	wentAfter,
+} from "../../../lib/mesh/gone-elsewhere.ts";
 import {
 	ALL,
 	groupNamed,
@@ -55,6 +58,7 @@ import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import { untestedCauseReason } from "../../../lib/prose/claims.ts";
 import { handsRefusal } from "../joels-hands.ts";
 import { type Found, findAbove, orKept } from "./above.ts";
+import { questionAsk } from "./ask.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
 import { needRead } from "./need.ts";
 import { peersNamed, reach, unheardOf } from "./reach.ts";
@@ -460,6 +464,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		);
 	}
 	const written = personNamed(rest, steward);
+	const asksPerson = written !== rest;
 	const fresh = namesOrchestrator(written) ? await findAbove(at) : undefined;
 	if (fresh?.settled === true) at.nodeAnswered?.();
 	const found = fresh === undefined ? undefined : orKept(fresh, at.keptHub);
@@ -723,6 +728,10 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// presence behind, so it isn't known by its asking: what is written
 	// to it is read by nobody (KP0L6A, 3 December).
 	const askerGone = asker ? goneAsker(at, asker, unbarred, standing) : [];
+	// An answer read by nobody doesn't count as the question handed, so its
+	// last asking is still to come once its asker is back (round 000002 on
+	// #2790, A).
+	if (asker && askerGone.length > 0) at.refused?.(asker.id);
 	const known = [
 		...(asker && askerGone.length === 0 ? [homeOf(asker.from)] : []),
 		...(proposalAsker ? [proposalAsker] : []),
@@ -813,16 +822,44 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	}
 	// Only news answers by default: a question of its own asks, and a
 	// hold puts off, so neither is taken for the answer it was not.
-	const taken =
+	const asked =
 		params.re === undefined &&
 		supersedes === undefined &&
 		(intent.intent === "fyi" || intent.intent === "finding")
 			? questionTaken(at, to)
 			: undefined;
+	// What the sender named, not what was left of it: news named for two
+	// seats is told to two, though one was stopped, gone or refused.
+	const toldToSeveral = (aimed ?? chosen).length > 1;
+	const taken = toldToSeveral ? undefined : asked;
 	const re = answersNamed ?? taken?.id;
 	if (taken) {
 		notes.push(
 			`It answers [${shortId(taken)}], the question this peer took up; name re to say it answers another.`,
+		);
+	} else if (asked) {
+		notes.push(
+			`It answers no question, since it was named for more than one place; send it with re [${shortId(asked)}] if it answers the question this peer took up.`,
+		);
+	}
+	// A question to the person opens an ask, whose record rides on the
+	// message for every face that shows what waits on the person. One
+	// that answers or replaces another message opens none, and neither
+	// does one whose carrier to the person was left out of where it
+	// goes: the word alone asks nobody (#2891's round, F21).
+	const carrier = steward ?? orchestrator;
+	const asking =
+		asksPerson &&
+		carrier !== undefined &&
+		to.includes(homeOf(carrier)) &&
+		intent.intent === "question" &&
+		re === undefined &&
+		supersedes === undefined
+			? questionAsk(at, params.text)
+			: undefined;
+	if (asking !== undefined && "unfit" in asking) {
+		notes.push(
+			`It carries no record of the ask, since ${asking.unfit}; its words go as they are.`,
 		);
 	}
 	const message = at.transport.send({
@@ -831,6 +868,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		intent: intent.intent,
 		text: params.text,
 		...senderIdentity(),
+		...(asking !== undefined && "omni" in asking ? { omni: asking.omni } : {}),
 		...(re ? { re } : {}),
 		...(supersedes ? { supersedes } : {}),
 		...(ended.hold && re === ended.hold.id ? { endsHold: true as const } : {}),
@@ -920,10 +958,20 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 
 /**
  * The question a message answers when its sender did not say: the one
- * question this peer took up in a turn that was asked by a peer it goes
- * to, or in a group it goes to. An answer that names nothing reads to
- * the asker as news, and to every other peer as no answer at all, so
- * each of them goes on to answer it too.
+ * question this peer took up in a turn that was asked by a peer it
+ * goes to, or in a group it goes to. An answer that names nothing
+ * reads to the asker as news, and to every other peer as no answer at
+ * all, so each of them goes on to answer it too.
+ *
+ * Its caller takes it only for a message its sender named for one place
+ * at most. News sent to seven seats, the asker of an unrelated question
+ * among them, was taken for that question's answer, and the question
+ * read as answered when it wasn't (Z3U3FS, 495708c0, 6 December): what
+ * is named for several is told to them, and answers a question only
+ * where `re` names it.
+ *
+ * A peer the question was also put to is not its group: news to that
+ * peer alone never reaches the asker, so it answers nothing.
  */
 function questionTaken(at: Local, to: readonly string[]): Message | undefined {
 	const now = Date.now();
@@ -934,7 +982,9 @@ function questionTaken(at: Local, to: readonly string[]): Message | undefined {
 			(asked): asked is Message =>
 				asked !== undefined &&
 				(to.includes(homeOf(asked.from)) ||
-					asked.to.some((group) => to.includes(group))),
+					asked.to.some(
+						(group) => group.startsWith("#") && to.includes(group),
+					)),
 		);
 	return meant.length === 1 ? meant[0] : undefined;
 }
@@ -971,7 +1021,7 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone && gone.at > Date.parse(asker.at) ? [{ to, gone }] : [];
+	return gone && wentAfter(gone, asker.at) ? [{ to, gone }] : [];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */

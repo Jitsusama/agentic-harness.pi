@@ -43,7 +43,6 @@ afterEach(() => {
 /** A room here with room to spare, which would start a round at once. */
 const ROOMY: RosterRoom = {
 	short: async () => undefined,
-	startedUnjudged: () => undefined,
 };
 
 describe("a machine that runs no review rounds", () => {

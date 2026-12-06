@@ -122,6 +122,20 @@ describe("the machine a spawn starts on", () => {
 	});
 });
 
+/** A share mycelium ran. */
+const SHARED = { code: 0, stdout: "{}\n", stderr: "" };
+
+/**
+ * What a mycelium from before `share --seat` answers the word with, as
+ * a room's mycelium said it on 5 December.
+ */
+const SEAT_REFUSED = {
+	code: 64,
+	stdout: "",
+	stderr:
+		"\u2715 unexpected argument '--seat' found tip: a similar argument exists: '--state'\n  try  mycelium share --help\n",
+};
+
 describe("sharing a quest through mycelium", () => {
 	it("gives it to the machine named, waiting a little for it to land", async () => {
 		const asked: string[][] = [];
@@ -133,6 +147,120 @@ describe("sharing a quest through mycelium", () => {
 		expect(asked).toEqual([
 			["share", "QEST-1", "--to", "tern", "--wait", "--within", "20"],
 		]);
+	});
+
+	it("gives it as a seat's own when asked, by mycelium's own word", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return { code: 0, stdout: "{}\n", stderr: "" };
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({ ok: true });
+		expect(asked).toEqual([
+			["share", "QEST-1", "--to", "tern", "--wait", "--within", "20", "--seat"],
+		]);
+	});
+
+	// `--write` grants the same and sends the quest's whole scratch
+	// with it, so an older mycelium is asked for the bare share instead.
+	// The refusal is a room's mycelium's own, read on 5 December.
+	it("gives it to read alone where mycelium doesn't know --seat, never asking --write, and says so", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return args.includes("--seat") ? SEAT_REFUSED : SHARED;
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+		});
+		expect(asked.map((words) => words.slice(7))).toEqual([["--seat"], []]);
+	});
+
+	it("reads the refusal as clap words it, in colour too", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return args.includes("--seat")
+				? {
+						code: 2,
+						stdout: "",
+						stderr:
+							"\u001b[1m\u001b[31merror:\u001b[0m unexpected argument '\u001b[33m--seat\u001b[0m' found\n",
+					}
+				: SHARED;
+		});
+
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+		});
+		expect(asked).toHaveLength(2);
+	});
+
+	// What it then says to run by hand must be a share this mycelium has.
+	it("says the bare share was all it could ask where that fails too, with or without words", async () => {
+		const bare = [
+			{ code: 1, stdout: "", stderr: "mycelium: no link reaches tern\n" },
+			{ code: 1, stdout: "", stderr: "" },
+		];
+		const share = shareThrough(async (_program, args) =>
+			args.includes("--seat") ? SEAT_REFUSED : (bare.shift() ?? SHARED),
+		);
+
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: false,
+			readOnly: true,
+			reason: "mycelium: no link reaches tern",
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: false,
+			readOnly: true,
+			reason: "mycelium share exited 1",
+		});
+	});
+
+	it("takes no other failure for an older mycelium: one that exits well, names another word, or wasn't asked the word", async () => {
+		const answers = [
+			{ code: 0, stdout: "{}\n", stderr: "unexpected argument '--seat'" },
+			{
+				code: 2,
+				stdout: "",
+				stderr: "error: unexpected argument '--within' found\n",
+			},
+			{
+				code: 2,
+				stdout: "",
+				stderr: "error: unexpected argument '--seat' found\n",
+			},
+		];
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return answers[asked.length - 1] ?? { code: 0, stdout: "", stderr: "" };
+		});
+
+		expect(await share("QEST-1", "tern", true)).toEqual({ ok: true });
+		expect(await share("QEST-1", "tern", true)).toMatchObject({ ok: false });
+		expect(await share("QEST-1", "tern")).toMatchObject({ ok: false });
+		expect(asked).toHaveLength(3);
+	});
+
+	it("asks once where a share with --seat fails for another reason", async () => {
+		const asked: string[][] = [];
+		const share = shareThrough(async (_program, args) => {
+			asked.push([...args]);
+			return {
+				code: 1,
+				stdout: "",
+				stderr: "mycelium: no link reaches tern\n",
+			};
+		});
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: false,
+			reason: "mycelium: no link reaches tern",
+		});
+		expect(asked).toHaveLength(1);
 	});
 
 	it("counts a quest given but still landing as shared", async () => {

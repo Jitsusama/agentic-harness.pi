@@ -11,7 +11,6 @@
 
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 import { lensFor, tooLargeToAsk } from "../../../lib/core/review/ask/prompt.ts";
-import type { CouncilStart } from "../../../lib/core/review/ask/start-spacing.ts";
 import { substituteInRound } from "../../../lib/core/review/ask/store.ts";
 import {
 	type AskRound,
@@ -46,7 +45,6 @@ import { roundReading } from "../round-reading.ts";
 import { roundDispatched, roundOpened } from "../run-records.ts";
 import { filesToRead, readFrom, saidOfTree, treeForRound } from "../work.ts";
 import { answerFor, keptOnLedger } from "./ask-answer.ts";
-import { placeAgain } from "./ask-place.ts";
 import {
 	boundsForRound,
 	contractSkills,
@@ -72,11 +70,7 @@ import {
 	namesItsStart,
 	nextSeq,
 	ROOM_ROUND,
-	refsOf,
 	renderFindings,
-	rereadFailed,
-	treeGone,
-	waitChanged,
 } from "./ask-round.ts";
 import { NARROWER_WEIGHING } from "./ask-weigh.ts";
 import { type Answer, type boundFor, refuse, say } from "./shared.ts";
@@ -88,12 +82,11 @@ export async function askCouncil(
 	params: AskParams,
 	seat: RoundSeat,
 	watch: RoundWatch,
-	rebind: () => Promise<Bound>,
 ): Promise<Answer> {
-	const set = await councilRound(bound, change, params, seat, rebind);
+	const set = await councilRound(bound, change, params, seat);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
-	const { waited, room } = set;
+	const { said, room } = set;
 
 	const asking = deps(change, tree.path, watch, charters, undefined, room);
 	const { run, warnings } = await runCouncil(
@@ -118,7 +111,7 @@ export async function askCouncil(
 	return say(
 		[
 			`Asked ${chosen}.`,
-			...(waited === undefined ? [] : [waited]),
+			...(said === undefined ? [] : [said]),
 			answerFor(run, [...warnings, ...kept], saidOfTree(tree)),
 		].join("\n"),
 		{ run, warnings },
@@ -135,24 +128,19 @@ const NARROWER_COUNCIL =
  * the tree it reads, each reviewer's lens and the prompt. Or the
  * refusal, when the round isn't earned or no tree can be cut.
  *
- * Built before its wait for a start and read again after it, since the
- * wait can last hours: on 28 November a council on mycelium#572 read a
- * head the change had moved past by its start, and two others failed
- * every reviewer on a tree folder gone by theirs. Read again through
- * `rebind`, since a bound target reads its diff once and would pair a
- * moved head with the diff from before.
+ * Built once, since its start comes as soon as it is asked for: while
+ * a start could wait hours the round read its change again after the
+ * wait, which no round has now.
  */
 async function councilRound(
 	bound: Bound,
 	change: ChangeRef,
 	params: AskParams,
 	seat: RoundSeat,
-	rebind: () => Promise<Bound>,
 ) {
 	const { roster, chosen } = await rosterOrThrow(params, "reviewers", seat);
 	await claimIdentities(change, "reviewer", roster.reviewers);
-	// Everything that follows from the change's material, made once before
-	// the wait and again after it.
+	// Everything that follows from the change's material.
 	const build = async ({ proposal, diff }: Material) => {
 		const unearned = await councilRefused(change, proposal.headCommit, params);
 		if (unearned !== undefined) return { refused: refuse(unearned) };
@@ -179,95 +167,39 @@ async function councilRound(
 		if (tooLarge !== undefined) return { refused: refuse(tooLarge) };
 		return { proposal, tree, charters, conventions, prompt };
 	};
-	const first = await build(await material(bound));
-	if (first.refused !== undefined) return { refused: first.refused };
-	let built = first;
-	// Before the start, since a round whose reviewers run on a room
-	// doesn't wait on this machine's memory or CPU, only its place in
-	// the line and the spacing. Of what is built now, so a room asked
-	// after a rebuild reads the head and the tree the round reads.
-	const roomNow = async () => {
-		const { prompt, proposal, tree } = built;
-		const briefFits = briefFitsARoom(prompt);
-		return briefFits
-			? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))
-			: undefined;
-	};
-	const asked = await roomNow();
-	let start = await awaitRosterStart(
+	const built = await build(await material(bound));
+	if (built.refused !== undefined) return { refused: built.refused };
+	// Before the start, since a round whose reviewers run on a room says
+	// nothing of this machine's memory or CPU, and one this machine
+	// refuses to run here still starts there.
+	const { prompt, proposal, tree } = built;
+	const room = briefFitsARoom(prompt)
+		? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))
+		: undefined;
+	const start = await awaitRosterStart(
 		change.label,
 		seat.signal,
 		"council",
-		asked === undefined ? undefined : ROOM_ROUND,
+		room === undefined ? undefined : ROOM_ROUND,
 		seat.line,
 	);
 	if (start.cancelled !== undefined)
 		return { refused: refuse(start.cancelled) };
-	const said: string[] = [];
-	// Read again and built again after a wait, which can last hours,
-	// keeping the start held. Building asks for the tree again, which
-	// dates a still one so no sweep takes it as the reviewers start, and
-	// cuts afresh one a sweep took. It asks the ledger again too: a
-	// council on this head queued ahead of this one writes its entry only
-	// as it opens, a spacing ago. Refused, or failing, it gives its slot
-	// back, so the next round on the machine waits behind none that never
-	// started.
-	const readAgain = async (held: CouncilStart): Promise<Answer | undefined> => {
-		const wasGone = treeGone(built.tree);
-		let again: Material;
-		let rebuilt: Awaited<ReturnType<typeof build>>;
-		try {
-			again = await material(await rebind());
-			rebuilt = await build(again);
-		} catch (error) {
-			await held.release?.();
-			return refuse(rereadFailed(error));
-		}
-		if (rebuilt.refused !== undefined) {
-			await held.release?.();
-			return rebuilt.refused;
-		}
-		const changed = waitChanged(
-			refsOf([{ change, proposal: built.proposal }]),
-			refsOf([{ change, proposal: again.proposal }]),
-			wasGone,
-		);
-		built = rebuilt;
-		if (changed !== undefined) said.push(changed);
-		return undefined;
-	};
-	const firstWaited = start.waited;
-	if (firstWaited !== undefined) {
-		const refused = await readAgain(start);
-		if (refused !== undefined) return { refused };
-	}
-	// Read again, since the wait can last hours: a room taken out of the
-	// config while it waited sends the round back to wait on the bars
-	// here, which it didn't, and a room moved to another is the new one.
-	const room = asked === undefined ? undefined : await roomNow();
-	if (asked !== undefined && room === undefined) {
+	// Asked of the ledger again now its start is taken: a council another
+	// session asked on this head writes its entry only as it opens, which
+	// may be while this one cut its tree and made its prompt. Two rosters
+	// on one head cost twice and find the same.
+	const twin = await councilRefused(change, proposal.headCommit, params);
+	if (twin !== undefined) {
 		await start.release?.();
-		start = await awaitRosterStart(
-			change.label,
-			seat.signal,
-			"council",
-			undefined,
-			placeAgain(seat.line),
-		);
-		if (start.cancelled !== undefined)
-			return { refused: refuse(start.cancelled) };
-		if (start.waited !== undefined) {
-			const refused = await readAgain(start);
-			if (refused !== undefined) return { refused };
-		}
+		return { refused: refuse(twin) };
 	}
-	const waited = [start.waited ?? firstWaited, ...said].filter(Boolean);
 	return {
 		roster,
 		chosen,
 		...built,
 		room,
-		waited: waited.length === 0 ? undefined : waited.join(" "),
+		said: start.said,
 		...(start.release === undefined ? {} : { release: start.release }),
 		...(start.named === undefined ? {} : { named: start.named }),
 	};
@@ -296,9 +228,7 @@ async function councilRefused(
 /**
  * Start a council and hand the session back once it starts.
  *
- * It first waits for the machine's next roster start, as a council
- * does (`awaitRosterStart`), which can be several spacings behind a
- * queue; past the hand-off that wait runs as a background job.
+ * It takes its start as a council does (`awaitRosterStart`), at once.
  *
  * The same roster, prompt, tree and ledger entry a council makes,
  * dispatched and abandoned on purpose. What is given up is worth
@@ -319,9 +249,8 @@ export async function startRound(
 	change: ChangeRef,
 	params: AskParams,
 	seat: RoundSeat,
-	rebind: () => Promise<Bound>,
 ): Promise<Answer> {
-	const set = await councilRound(bound, change, params, seat, rebind);
+	const set = await councilRound(bound, change, params, seat);
 	if (set.refused) return set.refused;
 	const { roster, chosen, proposal, tree, charters, conventions, prompt } = set;
 	const { room } = set;
@@ -402,8 +331,8 @@ export async function startRound(
 	// Left there it is an alarm about a round that never ran, pointing
 	// at directories that will always be empty.
 	const kept = await keptOnLedger(change, run);
-	// A round that started nobody gives its slot back, so a retry after a
-	// failed dispatch waits behind none that never ran.
+	// A round that started nobody gives its start back, so the record
+	// names no round that never ran.
 	if (started === 0) await set.release?.();
 	// Its record says each reviewer until it ends, and anyone who could
 	// not be started as failed.
@@ -449,7 +378,7 @@ export async function startRound(
 		started === 0
 			? `Started nothing for ${run.id}, so there is nothing to collect: ${warnings[0] ?? "no reviewer could be started"}`
 			: `Started ${run.id} in the background: ${count(started, "reviewer")} running from ${chosen}, nothing waiting for them.`,
-		...(set.waited === undefined ? [] : [set.waited]),
+		...(set.said === undefined ? [] : [set.said]),
 		...(started === 0
 			? []
 			: watched === undefined
@@ -613,8 +542,8 @@ export async function retryOne(
 	);
 	if (tooLarge !== undefined) return refuse(tooLarge);
 	// A reviewer goes to the room a round would take now, since one no
-	// room took is retried for it, and one sent here would be load past
-	// the bars its round skipped. A judge runs here, as a weighing does.
+	// room took is retried for it, and one sent here would be load its
+	// round never read this machine for. A judge runs here, as a weighing does.
 	const room =
 		asked.role !== "judge" && briefFitsARoom(prompt)
 			? await roomFor(change, proposal.headCommit, () => roomHarness(tree.path))

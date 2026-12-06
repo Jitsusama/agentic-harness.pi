@@ -20,6 +20,7 @@ import type { TickedOwner } from "../../../../lib/internal/process-ticks.ts";
 import {
 	ATTACH_FAILED_ENV,
 	attachWords,
+	carriedViewingOf,
 	conversationsIn,
 	heldByHost,
 	holdOf,
@@ -360,24 +361,37 @@ describe("viewing a hosted conversation in a window", () => {
 	 * it was given and leaves as `code` says, and words after it that say
 	 * whether the attach failed, and with what.
 	 */
-	function viewed(code: number): {
+	function viewed(
+		code: number,
+		carried?: string,
+	): {
 		status: number | null;
 		out: string;
 		attached: string[];
 	} {
 		const bin = join(root, "bin");
 		const attached = join(root, "attached");
+		const note = join(root, "carried.json");
+		if (carried !== undefined) writeFileSync(note, carried);
 		mkdirSync(bin);
 		writeFileSync(
 			join(bin, "mycelium"),
 			`#!/bin/sh\nprintf '%s\\n' "$@" > '${attached}'\nexit ${code}\n`,
 			{ mode: 0o755 },
 		);
-		const words = viewingWords(holdOf("work-attended", true), open, [
-			"sh",
-			"-c",
-			`echo "carried on after ${"$"}{${ATTACH_FAILED_ENV}:-a release}"`,
-		]);
+		const words = viewingWords(
+			holdOf("work-attended", true),
+			open,
+			[
+				"sh",
+				"-c",
+				`echo "carried on after ${"$"}{${ATTACH_FAILED_ENV}:-a release}"`,
+			],
+			{
+				note,
+				join: ["sh", "-c", 'echo "joined where it went: $1"', "sh", note],
+			},
+		);
 		// One left set from an earlier failure, which a release must clear.
 		const ran = spawnSync(words[0] ?? "", words.slice(1), {
 			encoding: "utf8",
@@ -409,6 +423,27 @@ describe("viewing a hosted conversation in a window", () => {
 
 	it("ends as attach did when its person left", () => {
 		expect(viewed(0)).toMatchObject({ out: "", status: 0 });
+	});
+
+	it("joins the session where it went once its host closed it for a carry", () => {
+		expect(viewed(0, '{"to":"kestrel"}')).toMatchObject({
+			out: `joined where it went: ${join(root, "carried.json")}\n`,
+			status: 0,
+		});
+	});
+
+	it("takes a carried note only when attach ended as a close does", () => {
+		expect(viewed(RELEASED_EXIT, '{"to":"kestrel"}').out).toBe(
+			"carried on after a release\n",
+		);
+	});
+
+	it("joins the carried session by the carried join, through the install's link", () => {
+		const { note, join: words } = carriedViewingOf(open);
+
+		expect(note).toMatch(new RegExp(`/pi-carried/${open}\\.json$`));
+		expect(words.slice(-4)).toEqual(["--session", open, "--noted", note]);
+		expect(words[2]).toMatch(/\/scripts\/carried-join\.ts$/);
 	});
 
 	it("keeps the session's id beside --session, as the node finds it", () => {

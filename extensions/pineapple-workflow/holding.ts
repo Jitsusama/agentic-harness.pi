@@ -24,7 +24,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import {
 	mkdir,
 	readdir,
@@ -33,7 +33,7 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	HOLD_SENDER,
 	type Kept,
@@ -121,6 +121,9 @@ async function tendClaimed(deps: HoldingDeps, token: string): Promise<void> {
 			}
 			let hold = "";
 			if (step.stop.shadow) {
+				// The log's folder is no longer the stops' own, which a stop
+				// standing always made: it may not be there yet.
+				mkdirSync(dirname(deps.shadowLog), { recursive: true });
 				writeFileSync(
 					deps.shadowLog,
 					`${JSON.stringify({ at: new Date(now).toISOString(), stop: step.stop.id, to: step.to, text: step.text })}\n`,

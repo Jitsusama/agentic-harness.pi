@@ -13,11 +13,14 @@ import {
 } from "../../../lib/core/internal/quest/record-audit.ts";
 import { resolveTreeProvider } from "../../../lib/core/tree/index.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
+import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
+import { mutateQuestFrontMatter } from "../../../lib/internal/quest/fields/mutate.ts";
 import {
 	type JournalChange,
 	recordStructuralOp,
 } from "../../../lib/internal/quest/fields/structural-journal.ts";
+import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import { isWithin } from "../../../lib/internal/quest/workspace/git-signals.ts";
 import { reapQuestScratchDir } from "../../../lib/internal/quest/workspace/scratch.ts";
@@ -45,6 +48,7 @@ import { outsideWritesSaid, readOutsideWrites } from "../outside-writes.ts";
 import { recordBreakage } from "../record-watch.ts";
 import type { QuestState } from "../state.ts";
 import { defaultWorkspaceRoot, workspaceDirOf } from "../workspace.ts";
+import { subdirForDocumentId } from "./queries.ts";
 import { scratchLeftElsewhere, scratchRemoved } from "./scratch-removal.ts";
 import {
 	ok,
@@ -95,7 +99,8 @@ function readSessionsFromQuest(state: QuestState): QuestSession[] {
 		const readme = join(state.questDir, "README.md");
 		const text = readFileSync(readme, "utf8");
 		const parsed = parseQuestFrontMatter(text);
-		return parsed?.frontMatter.sessions ?? [];
+		// A room's own sessions lie beside the README (seat-sessions.ts).
+		return sessionsRead(state.questDir, parsed?.frontMatter.sessions ?? []);
 	} catch {
 		// Quest README missing or unreadable; treat as no
 		// sessions so we don't accidentally block pruning.
@@ -181,8 +186,21 @@ async function pruneAllTreesOnQuest(
  * the quest convention. Document stages are left as they are, so a
  * reopened quest keeps whatever plans it had concluded; the author
  * moves the ones they want back to build deliberately.
+ *
+ * An `id` naming another quest reopens that one where it lies, as a
+ * conclude or a retire by id seals one, and this session stays on its
+ * own. Until 4 December the verb was handed no id, so it answered about
+ * the loaded quest whatever was named, and reopening another meant
+ * loading it, reopening and unloading.
  */
-export function reopenQuest(state: QuestState): QuestResult {
+export function reopenQuest(
+	state: QuestState,
+	params: Pick<QuestToolParams, "id"> = {},
+): QuestResult {
+	const named = (params.id ?? "").trim();
+	if (named.length > 0 && named !== state.questId) {
+		return reopenNamed(state, named);
+	}
 	if (!state.questId || !state.questDir) {
 		return refuse("Load a quest before reopening it.");
 	}
@@ -195,6 +213,55 @@ export function reopenQuest(state: QuestState): QuestResult {
 	if (!result.ok) return refuse(result.guidance);
 	appendJourneyEntry(state, "Reopened the quest.");
 	return ok(`Reopened quest ${state.questId}; now active.`, {
+		status: "active",
+	});
+}
+
+/**
+ * Reopen the quest `id` names, which isn't the one loaded here.
+ *
+ * Its status is judged where it is written, under the quest's lock, so
+ * a seal or a reopen that lands between the look and the write is the
+ * one answered about. The change is journalled as a seal by id is, so
+ * the asking session's `undo` takes this reopen back rather than
+ * whatever it did before. The answer names the priority the seal left,
+ * since nobody on another quest is looking at this one.
+ */
+function reopenNamed(state: QuestState, id: string): QuestResult {
+	if (subdirForDocumentId(id)) {
+		return refuse(
+			`${id} is a document, and a finished document is never reopened: think or draft beside it starts a fresh loop. reopen takes a quest's id.`,
+		);
+	}
+	const entry = discoverQuests(state.questsRoot).index.quests.get(id);
+	if (!entry) {
+		return refuse(
+			`No quest goes by ${id}, so nothing was reopened. reopen takes one quest's id; \`locate\` resolves an alias to it.`,
+		);
+	}
+	let found: string | undefined;
+	const result = mutateQuestFrontMatter(
+		entry.dir,
+		(fm) => {
+			found = fm.status ?? "active";
+			return found === "concluded" || found === "retired"
+				? { ...fm, status: "active" }
+				: undefined;
+		},
+		{ op: "reopen", questsRoot: state.questsRoot },
+	);
+	if (!result.ok) return refuse(result.guidance);
+	if (found !== "concluded" && found !== "retired") {
+		return refuse(
+			`Quest ${id} is ${found}, not concluded or retired; there is nothing to reopen.`,
+		);
+	}
+	appendJourneyByPath(entry.dir, "Reopened the quest.");
+	const left = `Its priority is still ${result.fm.priority ?? "active"} and its documents stay as the seal left them.`;
+	const here = state.questId
+		? `This session stays on ${state.questId}.`
+		: "Nothing was loaded.";
+	return ok(`Reopened quest ${id}; now active. ${left} ${here}`, {
 		status: "active",
 	});
 }

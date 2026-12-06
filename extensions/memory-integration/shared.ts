@@ -31,7 +31,10 @@ import {
 	type Judged,
 	nothingJudged,
 } from "../../lib/internal/carry/judged-notes.ts";
-import type { CarriedNote } from "../../lib/internal/carry/notes.ts";
+import {
+	type CarriedNote,
+	recordOwed,
+} from "../../lib/internal/carry/notes.ts";
 import {
 	type MachineNotes,
 	readSharedNotes,
@@ -88,18 +91,23 @@ const UNWRITTEN = "This quest's notes for other machines were not written";
 
 /**
  * What a quest's log is told where the record of holds wasn't written.
- * The holds stay uncounted or owed, so the session's next reading or
- * sharing of the notes writes them; a record that took some of the
- * lines before it failed takes those again.
+ * A hold of another machine's note stays uncounted, so this session's
+ * next reading judges it again; a hold of this machine's own fact
+ * stays owed in the store, so the quest's next sharing here writes it,
+ * in this session or a later one. A record that took some of the lines
+ * before it failed takes those again.
  */
 const UNRECORDED =
-	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. This session's next reading or sharing of them tries again.";
+	"What the drop rule held of this quest's notes was not recorded: the record of holds can't be written. The next reading or sharing of them on this machine tries again.";
 
 /**
- * The most holds a quest's sharing owes the record at once. Past it
- * the oldest go unrecorded: a session's memory is no log.
+ * Said where the store couldn't say what it owes the record: nothing
+ * is known unwritten, and the record wasn't asked, so it isn't said
+ * of the record that it can't be written (the second round on #2767,
+ * B).
  */
-const OWED_MOST = 1000;
+const UNASKED =
+	"What this machine's memory owes the record of holds for this quest couldn't be read: its store didn't answer. A hold it owes stays owed, and the next sharing of the quest's notes on this machine asks again.";
 
 /** How many versions of a machine's file keep a count of holds recorded. */
 const VERSIONS_COUNTED = 4;
@@ -407,13 +415,11 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 		return before;
 	};
 	/**
-	 * The holds each quest's sharing marked that the record of holds
-	 * didn't take. A fact is marked held once, so nothing finds them
-	 * again: they are kept here and written with the quest's next
-	 * sharing. Until 4 December they were said to be tried again and
-	 * never were (the round on #2755, B).
+	 * The last writing of each quest's owed holds, which the next waits
+	 * for: two sharings side by side would both find a hold owed and
+	 * write it twice.
 	 */
-	const owed = new Map<string, HeldEntry[]>();
+	const settling = new Map<string, Promise<void>>();
 	/** The quests whose read-only record this session has said. */
 	const saidReadOnly = new Set<string>();
 
@@ -441,45 +447,59 @@ export function createSharing(deps: SharingDeps = {}): Sharing {
 		append(at, line);
 	};
 
+	/**
+	 * Writes the holds `store` owes the record for the quest at `at`:
+	 * those this sharing marked, and those an earlier sharing or carry
+	 * marked and the record didn't take, in this session or one before
+	 * it. A fact is marked held once, so the store is the one place that
+	 * still knows of them. Until 4 December they were owed in the
+	 * session alone, and went with it (the round on #2755, C).
+	 */
+	const settle = (store: MemoryStore, at: QuestRecord): Promise<void> => {
+		// It never rejects: it runs after a sharing whose answer, or
+		// whose own failure, is the one that goes on (the round on
+		// #2767, A: a store that couldn't be read here made a retain
+		// that took read as failed).
+		const settled = (settling.get(at.quest) ?? Promise.resolve())
+			.then(async () => {
+				const went = await recordOwed(store, at.quest, held);
+				keep(
+					at,
+					"held",
+					{
+						recorded: undefined,
+						"store unread": UNASKED,
+						"record unwritten": UNRECORDED,
+					}[went],
+				);
+			})
+			.catch(() => undefined);
+		settling.set(at.quest, settled);
+		void settled.then(() => {
+			if (settling.get(at.quest) === settled) settling.delete(at.quest);
+		});
+		return settled;
+	};
+
 	const shareAt = async (
 		store: MemoryStore,
 		at: QuestRecord,
 		heard: boolean,
 	): Promise<string | undefined> => {
 		let shared: Shared;
-		const holds: HeldEntry[] = [];
 		try {
 			shared = await shareNotes({
 				store,
 				quest: at.quest,
 				questDir: at.dir,
 				machine: machine(),
-				held: (entry) => holds.push(entry),
 			});
 		} catch (error) {
 			const says = `${UNWRITTEN}: ${failureOf(error)}.`;
 			keep(at, "share", says);
 			return says;
 		} finally {
-			// Each is a fact newly marked in the store, so it is told once,
-			// with those an earlier sharing still owes. They are taken as
-			// they are read, so a sharing beside this one writes none twice.
-			const due = [...(owed.get(at.quest) ?? []), ...holds];
-			owed.delete(at.quest);
-			if (due.length > 0) {
-				let wrote = false;
-				try {
-					wrote = (await held(due)) !== false;
-				} finally {
-					if (!wrote) {
-						owed.set(
-							at.quest,
-							[...due, ...(owed.get(at.quest) ?? [])].slice(-OWED_MOST),
-						);
-					}
-					keep(at, "held", wrote ? undefined : UNRECORDED);
-				}
-			}
+			await settle(store, at);
 		}
 		const says = sharedSays(shared);
 		if (shared.kind === "unwritable" && shared.readOnly) {

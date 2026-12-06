@@ -6,7 +6,10 @@
  * machine. A line typed in one window, or a run stopped there, brings
  * back that conversation alone: the person may be answering it from
  * bed, and a stop once taken for Escape (a compaction's) ended every
- * session's absence at once.
+ * session's absence at once. Lines that prove more than one answer
+ * (a sitting of ten minutes at the desk:
+ * `lib/internal/away/evidence.ts`) end it on every session, since the
+ * word otherwise stood until the person thought to say so.
  *
  * A session the person came back to alone goes away again when they
  * next leave, which they say where they are typing: a session back
@@ -15,6 +18,11 @@
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { hosted, sessionKeyOf } from "../../lib/core/session/index.ts";
+import {
+	backOn,
+	deskFor,
+	noteTyped,
+} from "../../lib/internal/away/evidence.ts";
 import {
 	agree,
 	isTheVoid,
@@ -31,10 +39,20 @@ import {
 	isAway,
 	snapshot,
 } from "../../lib/internal/away/state.ts";
+import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
+import { firstPromptPending } from "../../lib/internal/session/first-prompt.ts";
 import type { ReturnHow } from "./messages.ts";
 
 /** End this conversation's absence, saying how the person came back. */
 type EndAway = (ctx: ExtensionContext, how?: ReturnHow) => void;
+
+/** What a typed line proves of the person, beyond that they typed it. */
+interface Proof {
+	/** What they did that shows them back at the machine, when it does. */
+	readonly back?: string;
+	/** What the line lacked to count towards that, to end its notice. */
+	readonly lacked?: string;
+}
 
 /** The machine's word, as one conversation speaks and follows it. */
 export interface MachineVoice {
@@ -45,6 +63,14 @@ export interface MachineVoice {
 	readonly publishAway: (ctx: ExtensionContext, goal?: string) => boolean;
 	/** The person is back in this conversation alone, having `done` so. */
 	readonly backHere: (ctx: ExtensionContext, done: string) => void;
+	/**
+	 * A line was typed into this conversation: where the lines typed
+	 * since the person left prove them back and the others can be told,
+	 * the absence ends on every session, and otherwise in this one
+	 * alone. `text` is the line: one nobody at the machine typed is no
+	 * proof.
+	 */
+	readonly typedHere: (ctx: ExtensionContext, text: string) => void;
 	/**
 	 * The person said they are back: end the absence on every session.
 	 * False when this session couldn't tell the others: it has no window,
@@ -117,6 +143,67 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		return publishHere(ctx, why);
 	};
 
+	/**
+	 * What the lines typed since the person left prove, this one among
+	 * them: that they are back, and by what; or no more than this line,
+	 * and what it lacked where that is worth telling.
+	 */
+	const proven = (ctx: ExtensionContext, text: string): Proof => {
+		// The void is how they talk to the machine from away.
+		if (isTheVoid(ctx.cwd)) return {};
+		// A prompt handed in on pi's command line, a sprout's or a spawn's
+		// brief and a subagent's task come as typed input too, and nobody
+		// at this machine typed them: counted, one real line from bed
+		// would then end the absence everywhere.
+		if (!ctx.hasUI && !hosted()) return {};
+		if (firstPromptPending() || !isPersonsOwnText(text)) return {};
+		const word = readMachineWord();
+		if (word?.away === undefined) return {};
+		const now = new Date();
+		// A line typed with nobody at the desk is part of no sitting, or one
+		// answer from bed and one at the desk would read as ten minutes
+		// there. Said, since a desktop whose mark nothing keeps would
+		// otherwise leave the absence standing with no word of why.
+		const desk = deskFor(now);
+		if (desk === "nobody") {
+			return { lacked: ", and nothing marks you at the desk" };
+		}
+		// Its own cause, since a fresh mark may stand where it can't read.
+		if (desk === "untold") {
+			return {
+				lacked:
+					", and this pi was told of no runtime folder to read the desk's mark in",
+			};
+		}
+		try {
+			// By when the word was said, not the start it names: a leave said
+			// through a session still away keeps that session's start.
+			const sitting = noteTyped(sessionKeyOf(ctx), word.at, now);
+			return { back: sitting && backOn(sitting, now, desk) };
+		} catch {
+			// Unwritten or unread, the line proves nothing past this session.
+			return { lacked: ", which couldn't be written down" };
+		}
+	};
+
+	const typedHere = (ctx: ExtensionContext, text: string) => {
+		// A room's brief is typed as the person's line (see backHere).
+		if (onRoom()) return;
+		const { back: why, lacked = "" } = proven(ctx, text);
+		// Told first: where the others can't be, this session is back alone,
+		// and must know so and be marked so, or the word still standing
+		// sends it away again when it is next read.
+		if (why === undefined || !publishHere(ctx, why)) {
+			if (isAway()) backHere(ctx, `typed here${lacked}`);
+			return;
+		}
+		if (isAway()) endAway(ctx);
+		ctx.ui.notify(
+			`Away mode ended on every session: you ${why}. Say so when you leave again.`,
+			"info",
+		);
+	};
+
 	const follow = (ctx: ExtensionContext, word: MachineWord | undefined) => {
 		// The void stays at hand, even one restored as away from before
 		// it stopped following the machine.
@@ -145,5 +232,5 @@ export function machineVoice(endAway: EndAway): MachineVoice {
 		publishAway(ctx, ROOM_GOAL);
 	};
 
-	return { publishAway, backHere, backEverywhere, start, follow };
+	return { publishAway, backHere, typedHere, backEverywhere, start, follow };
 }

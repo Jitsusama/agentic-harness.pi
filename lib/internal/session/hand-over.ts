@@ -188,19 +188,33 @@ export function untellHolder(files: HolderFiles): void {
  * and writes nothing to it, and ends with PARKED_EXIT whatever pi ends
  * with, so its holder starts what it named at once, over pi's last
  * frame: no restored screen, resume hint or notice flashes first.
+ * Answers how to undo it, for a close that failed after it, so the
+ * window a session stays open in reads and writes again.
  */
-export function goQuiet(): void {
+export function goQuiet(): () => void {
+	const { stdin, stdout, stderr } = process;
+	const setRawMode = stdin.setRawMode;
+	const out = stdout.write;
+	const err = stderr.write;
 	// Paused outright, so even pi's drain at exit reads none of the keys.
-	process.stdin.pause();
+	stdin.pause();
 	// Left raw: cooked, the terminal would echo what Joel types over the
 	// frame until what starts next takes it raw again.
-	if (process.stdin.isTTY) process.stdin.setRawMode = () => process.stdin;
-	process.stdout.write = nothingWritten;
-	process.stderr.write = nothingWritten;
+	if (stdin.isTTY) stdin.setRawMode = () => stdin;
+	stdout.write = nothingWritten;
+	stderr.write = nothingWritten;
 	// pi ends a quit with process.exit(0); an exit listener's code wins.
-	process.once("exit", () => {
+	const parked = () => {
 		process.exitCode = PARKED_EXIT;
-	});
+	};
+	process.once("exit", parked);
+	return () => {
+		process.off("exit", parked);
+		stdout.write = out;
+		stderr.write = err;
+		if (stdin.isTTY) stdin.setRawMode = setRawMode;
+		stdin.resume();
+	};
 }
 
 /**

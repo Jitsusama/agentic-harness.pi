@@ -23,12 +23,14 @@
  * a turn's first request, since a real model's rounds aren't the
  * script's. It binds 127.0.0.1 and takes no credential.
  */
+
 import {
 	createServer,
 	type IncomingHttpHeaders,
 	type ServerResponse,
 } from "node:http";
 import { setTimeout as later } from "node:timers/promises";
+import { ANSWER_FIRST } from "../../../extensions/job-workflow/answer-first.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { atMost } from "../../support/processes.ts";
 import {
@@ -76,6 +78,12 @@ export interface SoakProvider {
 	readonly endpoint: string;
 	/** How many requests it has answered. */
 	answered(): number;
+	/**
+	 * How many of them held a steer last said with the word to answer it
+	 * first right behind it (job-workflow's answer-first.ts): one for
+	 * each steer a hosted viewer types, and none for plain pi's.
+	 */
+	toldToAnswerFirst(): number;
 	/** Hold the next request for `tag`'s own answer, until released or its client goes. */
 	hold(tag: string): void;
 	/** Resolves once the request held for `tag` has arrived, failing after `ms`. */
@@ -133,6 +141,7 @@ export async function soakProvider(
 	through?: PassOn,
 ): Promise<SoakProvider> {
 	let answered = 0;
+	let told = 0;
 	const holds = new Map<string, Hold>();
 	const server = createServer(async (request, response) => {
 		let raw = "";
@@ -141,6 +150,7 @@ export async function soakProvider(
 		const messages: unknown = isRecord(body) ? body.messages : undefined;
 		answered += 1;
 		const history = Array.isArray(messages) ? messages : [];
+		if (toldToAnswerFirst(history)) told += 1;
 		const own =
 			through === undefined ? ownAnswerOf(history, pace) : firstAskOf(history);
 		const hold = own === undefined ? undefined : holds.get(own);
@@ -174,6 +184,7 @@ export async function soakProvider(
 	return {
 		endpoint: `http://127.0.0.1:${address.port}`,
 		answered: () => answered,
+		toldToAnswerFirst: () => told,
 		hold: (tag) => {
 			holds.set(tag, holdOf());
 		},
@@ -252,6 +263,18 @@ export function firstAskOf(messages: readonly unknown[]): string | undefined {
 	const sofar = turnSoFar(messages);
 	if (sofar === undefined || sofar.turn.kind === "compact") return undefined;
 	return sofar.round === 0 ? sofar.turn.tag : undefined;
+}
+
+/**
+ * Whether `messages` end on a steer with the word to answer it first
+ * behind it and nothing said since: the request that first carries a
+ * steer typed into a turn.
+ */
+export function toldToAnswerFirst(messages: readonly unknown[]): boolean {
+	const at = lastSaidAt(messages);
+	if (at < 0 || steeredIn(textOf(messages[at])) === undefined) return false;
+	const behind = messages.slice(at + 1);
+	return behind.length === 1 && textOf(behind[0]) === ANSWER_FIRST;
 }
 
 /** What the request whose messages are `messages` is answered with, at `pace`. */
@@ -383,9 +406,19 @@ function waitFor(ms: number): string {
 
 const MS_PER_SECOND = 1000;
 
-/** Whether a message is one the person said, rather than a tool's result. */
+/**
+ * Whether a message is one the person said, rather than a tool's result
+ * or the word the harness puts behind a line typed into a run
+ * (job-workflow's answer-first.ts), which a hosted viewer's steer
+ * carries and plain pi's, sent by its client, doesn't.
+ */
 function said(message: unknown): boolean {
-	return isRecord(message) && message.role === "user" && !isToolResult(message);
+	return (
+		isRecord(message) &&
+		message.role === "user" &&
+		!isToolResult(message) &&
+		textOf(message) !== ANSWER_FIRST
+	);
 }
 
 /** Whether a message carries a tool's result, as Anthropic's API sends one. */

@@ -87,6 +87,12 @@ describe("a script's text, filled with the words it was run with", () => {
 			"echo \"$(a (b) 'x;y')x;y\"\n",
 		],
 		[
+			"a variable set past a bracket's close",
+			"case $1 in up)ARGS=$@ ;; esac\n",
+			["up", "a b"],
+			"case up in up)ARGS='up a b' ;; esac\n",
+		],
+		[
 			"past a bracket nothing opened",
 			'case $1 in a) echo "$2";; esac\n',
 			["a", "b c"],
@@ -360,6 +366,7 @@ describe("a script's text, filled with the words it was run with", () => {
 			"cd /srv && \\\nNS=$1 && run",
 		],
 		["past a setting that brackets close", "A=$(date +%s) NS=$1 run"],
+		["straight past a backslash that joins its line", "NS=\\\n$1 run"],
 	])("takes a parameter set %s as one value", (_what, text) => {
 		expect(handed(`${text}\n`, ["x y"])).toBe(
 			`${text.replaceAll("$1", "'x y'")}\n`,
@@ -377,6 +384,7 @@ describe("a script's text, filled with the words it was run with", () => {
 			"env $(cat .env | xargs) NS=$1 ./deploy.sh",
 		],
 		["a brace with no space after it", "echo {NS=$1"],
+		["a brace with a setting after it", "echo {A=1 NS=$1"],
 		["a word that ends as one that declares", "make -f build.local NS=$1"],
 		["a flag that ends as one that declares", "./tool --export NS=$1"],
 		["a substitution that is the program", "$(which env) NS=$1 ./deploy.sh"],

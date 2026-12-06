@@ -74,8 +74,10 @@ would miss what another binds over it.
   both read it, and the grants may bind over none of them.
 - **`fence-nix-door.ts`**: which door a fenced or strict command
   reaches Nix through: nix-offload's door for agents' builds where
-  the machine lends builders, so they build on a lent builder, else
-  the Nix daemon's door for sandboxes in the runtime folder.
+  the machine lends builders, so they build on a lent builder; a
+  cloud room's own door for its worker, where every folder above it
+  is root's alone to write; else the Nix daemon's door for sandboxes
+  in the runtime folder.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only
@@ -148,7 +150,14 @@ would miss what another binds over it.
   stage takes no terminal's pi or the attended host's, nor a subagent
   or background conversation before its step joins, so the whole
   census can't judge it. One that is none of these fails it, named by
-  pid and command, since the stage should have taken it.
+  pid and command, since the stage should have taken it. It judges
+  this machine's sessions alone: a presence that names an owner on
+  another machine is left out and counted, whatever fence it names,
+  unless that owner is shown to run on this boot, which is then
+  judged as a session here.
+- **`fence-census-text.ts`**: the census as a person reads it, its
+  counts first and then a line for each session not proven and each
+  kind of presence left out.
 - **`fence-census-here.ts`**: the census run on this machine, over
   every realm's presences and what earlier censuses saw, loaded by
   `pi-fence` only when the census is asked for, so its run path needs

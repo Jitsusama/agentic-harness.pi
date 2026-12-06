@@ -11,7 +11,9 @@
  */
 
 import { hosted } from "../core/session/host.ts";
+import { inOwnPidNamespace } from "../internal/process/pid-namespace.ts";
 import { ALL, hears, homeOf } from "./group.ts";
+import { type Omni, omniFrom } from "./omni.ts";
 
 /**
  * What a message asks of the peers it reaches.
@@ -80,6 +82,12 @@ export interface Message {
 	 * can answer it.
 	 */
 	readonly fromRealm?: string;
+	/**
+	 * What the harness says beside the mesh's own fields, which a node
+	 * carries and reads nothing in (see omni.ts): an ask's record, and
+	 * each later state of it. Older readers ignore it and read the text.
+	 */
+	readonly omni?: Omni;
 }
 
 /** What a sender says; the mesh adds the rest. */
@@ -96,12 +104,32 @@ export type Draft = Pick<
 	| "supersedes"
 	| "endsHold"
 	| "proposes"
+	| "omni"
 >;
 
-/** The process sending, with a stamp when it shares ownership with siblings. */
-export function senderIdentity(): Pick<Message, "pid" | "hosted"> {
-	const host = hosted();
-	return host ? { pid: host.owner.pid, hosted: true } : { pid: process.pid };
+/**
+ * The process sending, with a stamp when it shares ownership with
+ * siblings. A process `apart`, in a pid namespace of its own, says the
+ * pid that names no one (`NO_ONE_PID`) rather than its own, which every
+ * such process on every room shares: so it tells its own messages by
+ * address alone, and a listener on an older install, which still
+ * compares its own pid, hears it.
+ */
+export function senderIdentity(
+	apart: boolean = inOwnPidNamespace(),
+): Pick<Message, "pid" | "hosted"> {
+	if (hosted()) return { pid: ownPid(), hosted: true };
+	return { pid: apart ? NO_ONE_PID : ownPid() };
+}
+
+/**
+ * The pid of the process this session runs in, as whatever started it
+ * knows it: its host's for a hosted conversation. What a holder's
+ * record is compared with, where the pid a message is signed with
+ * (`senderIdentity`) would say 1 for a pi in a namespace of its own.
+ */
+export function ownPid(): number {
+	return hosted()?.owner.pid ?? process.pid;
 }
 
 /** Who a message could be for: a peer's addresses and groups. */
@@ -111,6 +139,12 @@ export interface Listener {
 		| boolean
 		| { readonly host: string; readonly conversation: string };
 	readonly addresses: readonly string[];
+	/**
+	 * Those of its addresses it answers to and stopped signing with, each
+	 * with when, as an ISO time (`signAsItself`, peer.ts): a line from
+	 * one, sent since, is another session's and not its own.
+	 */
+	readonly unsigned?: Readonly<Record<string, string>>;
 	/** The groups it joined, beside its home groups and the machine's. */
 	readonly groups: readonly string[];
 	/**
@@ -141,6 +175,7 @@ export function messageFrom(value: unknown): Message | undefined {
 		typeof one.text === "string" &&
 		typeof one.pid === "number";
 	if (!valid) return undefined;
+	const omni = omniFrom(one.omni);
 	return {
 		v: typeof one.v === "number" ? one.v : ENVELOPE,
 		id: one.id as string,
@@ -165,6 +200,7 @@ export function messageFrom(value: unknown): Message | undefined {
 		...(typeof one.fromRealm === "string" && one.fromRealm !== ""
 			? { fromRealm: one.fromRealm }
 			: {}),
+		...(omni !== undefined ? { omni } : {}),
 	};
 }
 
@@ -184,19 +220,21 @@ function intentOf(written: unknown): Intent {
 }
 
 /**
- * The pid a process first in its own pid namespace has, as each fenced
- * lane on a cloud room is. There it names no one process, so a listener
- * that is pid 1 tells its own messages by address alone, or it takes
- * every other lane's message as its own (KP0L6A, 2 December: fenced
- * lanes on a room never heard each other's questions).
+ * The pid that names no one process: what a process first in its own
+ * pid namespace has, as a fenced lane is, and what any process in a
+ * namespace of its own says for its pid (`senderIdentity`). A listener
+ * with it tells its own messages by address alone, or it takes every
+ * other lane's message as its own (KP0L6A, 2 December: fenced lanes on
+ * a room never heard each other's questions; 4 December: nor did rooms'
+ * own pis, each pid 2 under its launcher's reaper).
  */
-const NAMESPACE_FIRST_PID = 1;
+const NO_ONE_PID = 1;
 
 /**
  * Whether `message` came from this very process, `self`: only for plain
  * peers, since hosted conversations share a process, and never for a
- * peer first in its own pid namespace, where the pid names no one
- * process (see `NAMESPACE_FIRST_PID`). Whatever asks whether a peer
+ * peer in a pid namespace of its own, where the pid names no one
+ * process (see `NO_ONE_PID`). Whatever asks whether a peer
  * sent something, as hearing it or as its holder, asks this, so the two
  * never disagree.
  */
@@ -207,7 +245,7 @@ export function fromOwnProcess(
 	return (
 		self.hosted !== true &&
 		message.hosted !== true &&
-		self.pid !== NAMESPACE_FIRST_PID &&
+		self.pid !== NO_ONE_PID &&
 		message.pid === self.pid
 	);
 }
@@ -217,7 +255,7 @@ export function fromOwnProcess(
  * and never its own. Plain peers also compare the process, since a pi
  * that loaded another quest still sent what it sent; hosted peers use
  * addresses alone because siblings share a process, and so does a peer
- * first in its own pid namespace (see `fromOwnProcess`). The machine's
+ * in a pid namespace of its own (see `fromOwnProcess`). The machine's
  * group is this machine's alone: a session elsewhere, whose presence another
  * machine's node carries here, never hears it, so a hold before this
  * machine restarts neither parks it nor waits on its answer.
@@ -231,11 +269,25 @@ export function reaches(
 	const elsewhere = listener.machine !== undefined;
 	return (
 		!fromOwnProcess(message, { pid, hosted: Boolean(listener.hosted) }) &&
-		!listener.addresses.includes(message.from) &&
+		!fromOwnAddress(message, listener) &&
 		message.to.some(
 			(group) => !(elsewhere && group === ALL) && hears(groups, group),
 		)
 	);
+}
+
+/**
+ * Whether a message is signed with an address the listener sends as.
+ * One it answers to and stopped signing with is its own only for what
+ * it sent before it stopped: a node told it a session on a machine it
+ * can't see answers to that address, and where that is so, that
+ * session's lines must still reach it. A time that can't be read
+ * counts as before, so a misshapen line is never taken for another's.
+ */
+function fromOwnAddress(message: Message, listener: Listener): boolean {
+	if (!listener.addresses.includes(message.from)) return false;
+	const since = listener.unsigned?.[message.from];
+	return since === undefined || !(Date.parse(message.at) > Date.parse(since));
 }
 
 /** Whether a message went to the home group of one of these addresses. */
@@ -244,6 +296,28 @@ export function isHomeTo(
 	addresses: readonly string[],
 ): boolean {
 	return addresses.some((address) => message.to.includes(homeOf(address)));
+}
+
+/**
+ * The most addresses a message may name and still be put to each of
+ * them. A longer list is a broadcast spelled out, and is judged as one.
+ */
+export const PUT_TO_MOST = 5;
+
+/**
+ * Whether a message was put to one of these addresses: sent to its
+ * home, alone or among at most {@link PUT_TO_MOST} addresses, whatever
+ * groups it also went to. Its sender named this peer, so it is this
+ * peer's to read whole.
+ */
+export function isPutTo(
+	message: Message,
+	addresses: readonly string[],
+): boolean {
+	return (
+		isHomeTo(message, addresses) &&
+		message.to.filter((group) => group.startsWith("@")).length <= PUT_TO_MOST
+	);
 }
 
 /**

@@ -230,13 +230,9 @@ describe("review_ask", () => {
 		});
 		expect(wrong).toEqual([]);
 
-		// That a council asks the ledger again once its wait is over, and
-		// refused then gives its slot back, is driven rather than read, in
-		// rereads-the-head-after-its-wait: a text match here was satisfied
-		// by any release after the wait, whatever refused it.
-
-		// A started round that started nobody gives its slot back too, so
-		// a retry after a failed dispatch waits behind none that never ran.
+		// A started round that started nobody gives its start back, so the
+		// record names no round that never ran. Driven as well as read, in
+		// round-answers-its-start.
 		const started = [...functions].find(([, body]) =>
 			body.includes("await startCouncil("),
 		)?.[1];

@@ -79,6 +79,31 @@ describe("a command that runs a script file", () => {
 	it("is detected for the file alone, since detect is told no folder", () => {
 		expect(guardian.detect("bash deploy.sh"), "a script run").toBe(true);
 		expect(guardian.detect("ls -la"), "no script, no cloud call").toBe(false);
+		expect(guardian.detect("cd ops"), "a folder, no script").toBe(false);
+	});
+
+	it("is detected for a run only the readings since find", () => {
+		// Main's reader ran nothing a default holds.
+		const command = ": ${OUT:=$(bash deploy.sh)}";
+
+		expect(guardian.detect(command), "a run in a default").toBe(true);
+	});
+
+	it("is detected for a run only the gate's first reading finds", () => {
+		// Main asked: it took this heredoc to end at `E`, and ran the rest.
+		const command = 'cat <<E"O"F\necho one\nE\nbash deploy.sh\nEOF';
+
+		expect(guardian.detect(command), "a run past main's `E`").toBe(true);
+		expect(guardian.parse(command, here)?.grave).toEqual([DELETE]);
+	});
+
+	it("records a change a run only the gate's first reading finds makes", () => {
+		// Main recorded it, the file read as it stands.
+		const command = 'cat <<E"O"F\necho one\nE\nbash update.sh\nEOF';
+
+		expect(guardian.parse(command, here)?.writes).toEqual([
+			"gcloud run deploy web --project acme-prod",
+		]);
 	});
 
 	it("isn't detected where no production project is listed", () => {

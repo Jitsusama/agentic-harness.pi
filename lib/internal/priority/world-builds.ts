@@ -9,6 +9,7 @@
 
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { ANY_BELOW, UNKNOWN_FOLDER } from "./bwrap-folder.ts";
 import { devEnvOf, NAMED_ELSEWHERE } from "./dev-envs.ts";
 import { NIX_FAST_BUILD, THERE_HERE } from "./needs.ts";
 import { programsRun } from "./programs-run.ts";
@@ -53,7 +54,7 @@ const BUILDS_HERE_AFTER_ALL = new RegExp(THERE_HERE);
 
 /** A World folder named in a build's own words, by home or by its path. */
 const NAMES_WORLD = new RegExp(
-	String.raw`(?:^|[\s:='"(])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
+	String.raw`(?:^|[\s:='"(<>])(?:~|\$HOME|\$\{HOME\})/${WORLD_FOLDER}(?=[/\s#'"]|$)`,
 );
 
 /**
@@ -101,6 +102,16 @@ function worldBuildWithin(
 	const world = join(where.home, WORLD_FOLDER);
 	const inWorld = (path: string) =>
 		path === world || path.startsWith(`${world}/`);
+	// A folder anywhere below one may be in World where that one is, or
+	// holds it (round 000036 on #2789, F4).
+	const mayHoldWorld = (here: string, folder: string) => {
+		const said = folder.slice(0, -ANY_BELOW.length);
+		// One only the shell can name may hold it.
+		if (/[$`]/.test(said.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, "")))
+			return true;
+		const top = movedTo(here, said, where.home);
+		return inWorld(top) || world.startsWith(top === "/" ? top : `${top}/`);
+	};
 	const namesWorld = (words: string) =>
 		NAMES_WORLD.test(words) ||
 		words.includes(`${world}/`) ||
@@ -152,10 +163,15 @@ function worldBuildWithin(
 					// `cd` is (round 000001 on #2765, E); any other word naming World
 					// moves nothing (G). One only the shell can work out moves it
 					// there where it names World by home or by path (round 000015 on
-					// #2768, B). A bwrap with no `--chdir` keeps where it stands.
-					const moved = movedFolders(before, here).some(
+					// #2768, B). A bwrap with no `--chdir` keeps where it stands. A
+					// relative folder a bwrap mounts from a folder in doubt may be
+					// anywhere, World too (round 000008 on #2776, C).
+					const moved = movedFolders(before, here, where.home).some(
 						(folder) =>
-							inWorld(movedTo(here, folder, where.home)) || namesWorld(folder),
+							folder === UNKNOWN_FOLDER ||
+							(folder.endsWith(ANY_BELOW) && mayHoldWorld(here, folder)) ||
+							inWorld(movedTo(here, folder, where.home)) ||
+							namesWorld(folder),
 					);
 					return { words, moved };
 				});
@@ -255,9 +271,10 @@ function movedTo(here: string, to: string | undefined, home: string): string {
  * f5de2af0, e6d4cd5d). Nothing here is exempt: the integration cell's
  * capped evaluation is of the machine's own system, and its builds run
  * inside scripts a unit starts, which this never reads (16V6F4, 4
- * December).
+ * December). An `elsewhere run` that would stay is refused on the same
+ * machines (`elsewhere-here.ts`).
  */
-const BUILDS_SENT_FROM: ReadonlySet<string> = new Set(["optimus"]);
+export const BUILDS_SENT_FROM: ReadonlySet<string> = new Set(["optimus"]);
 
 /** The longest a refused build is quoted, cut past it. */
 const MOST_QUOTED = 120;

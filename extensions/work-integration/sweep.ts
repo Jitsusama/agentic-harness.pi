@@ -41,9 +41,11 @@ import {
 	type SweepOutcome,
 	sweepEndedTrees,
 } from "../../lib/core/work/sweep.ts";
+import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
 import { everyRealmsDir, stateDir } from "../../lib/internal/paths.ts";
+import { MACHINES_OWN } from "../../lib/internal/process/pid-namespace.ts";
 import { discoverQuests } from "../../lib/internal/quest/discovery/discovery.ts";
 import {
 	foldersOfSessionsNobodyClosed,
@@ -295,8 +297,11 @@ export interface SweepAsks {
 	 */
 	fencedGit?: boolean;
 	/**
-	 * Told why a sweep failed or left trees unjudged, beside its line in
-	 * the log, for a runner with a journal of its own.
+	 * Told how each sweep that had its turn ended, in one line of counts,
+	 * and why one failed or left trees unjudged, beside its line in the
+	 * log, for a runner with a journal of its own. On 5 December a
+	 * runner's journal held nothing of runs that took 80 minutes each,
+	 * and what they did had to be asked of whoever could read the log.
 	 */
 	told?(why: string): void;
 }
@@ -308,6 +313,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	let taken: string[] = [];
 	let branchesGone: string[] = [];
 	let end: SweepEnd = "failed";
+	let swept: SweepOutcome | undefined;
 	try {
 		// A quest holds trees the broker knows nothing of, and says so
 		// when asked, as it does for reclaim. A live quest's trees are held
@@ -372,6 +378,7 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 		// the only sign of a sweep that holds the lock and never ends.
 		if (outcome.rested !== undefined) return "rested";
 		line = said(outcome);
+		swept = outcome;
 		taken = outcome.taken.map((tree) => tree.path);
 		branchesGone = [
 			...outcome.taken.flatMap((tree) =>
@@ -402,10 +409,25 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 	}
 	// Dated and timed from its turn, not from the wait for it.
 	const waited = typeof line.waitedMs === "number" ? line.waitedMs : 0;
-	logSweep(
-		{ ms: Math.max(0, Date.now() - started - waited), ...line },
-		started + waited,
-	);
+	const ms = Math.max(0, Date.now() - started - waited);
+	logSweep({ ms, ...line }, started + waited);
+	if (swept !== undefined) {
+		const [keptMostFor] = Object.entries(
+			commonest(swept.kept.map((one) => one.why)),
+		);
+		try {
+			asks.told?.(
+				sweepLine(swept, {
+					end,
+					ms,
+					...(keptMostFor === undefined ? {} : { keptMostFor }),
+				}),
+			);
+		} catch {
+			// A journal that takes no line: the log holds it, and the holders
+			// are still told what was taken.
+		}
+	}
 	// A branch deleted with no tree taken is said too: a holder still
 	// keeping its alias from an earlier take lets it go.
 	if (taken.length > 0 || branchesGone.length > 0) {
@@ -589,12 +611,6 @@ async function standingIn(): Promise<string[]> {
 const PROCESSES_AT_ONCE = 64;
 
 /**
- * The link the kernel gives the machine's own process namespace, which
- * it numbers the same on every boot.
- */
-const HOST_PID_NAMESPACE = "pid:[4026531836]";
-
-/**
  * Whether this process sees the machine's own processes, rather than a
  * namespace's share of them as in a container or the fence.
  */
@@ -602,7 +618,7 @@ export async function seesEveryProcess(
 	link: (path: string) => Promise<string> = readlink,
 ): Promise<boolean> {
 	try {
-		return (await link("/proc/self/ns/pid")) === HOST_PID_NAMESPACE;
+		return (await link("/proc/self/ns/pid")) === MACHINES_OWN;
 	} catch {
 		// No /proc, as on macOS.
 		return false;
@@ -795,6 +811,7 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		return { skipped: outcome.skipped, ...waited };
 	}
 	return {
+		// Each says why, from where it was taken (sweep-why.ts).
 		taken: outcome.taken,
 		refused: outcome.refused,
 		kept: outcome.kept.length,
@@ -816,6 +833,12 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 		...(outcome.idleWorktreesLeft === undefined
 			? {}
 			: { idleWorktreesLeft: outcome.idleWorktreesLeft }),
+		...(outcome.idleProvidedLeft === undefined
+			? {}
+			: { idleProvidedLeft: outcome.idleProvidedLeft }),
+		...(outcome.idleProvidedStood === undefined
+			? {}
+			: { idleProvidedStood: outcome.idleProvidedStood }),
 		// The kept trees it passed over unjudged, as what kept each stood.
 		...(outcome.idleStood === undefined
 			? {}

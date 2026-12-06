@@ -5,23 +5,24 @@
  * caller holding a path uses this directly so it can write to any
  * quest the alias index points it at.
  *
- * The entry goes to the head of the quest's Journey file
- * (`JOURNEY.md`, beside the README), newest first; the README keeps one
- * line pointing at it. See `journey.ts`.
+ * The entry goes to the head of this machine's Journey file for the
+ * day, newest first, stamped to the minute; the README keeps one line
+ * pointing at the Journey's folder and is not written for an entry. See
+ * `journey.ts`.
  */
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { nowYmd } from "../dates.ts";
 import { withQuestLock } from "../io.ts";
-import { sweepJourneyUnlocked } from "./journey-sweep.ts";
+import { entryStamp } from "./journey.ts";
+import { type SweepInto, sweepJourneyUnlocked } from "./journey-sweep.ts";
 
 /**
- * Add a dated entry to the head of a quest's Journey. Anything
- * still in the README's Journey section is swept into the file
- * first, so the new entry lands above it and the README is left
- * holding its pointer. `now` is injected so tests can pin the date
- * stamp.
+ * Add a stamped entry to the head of a quest's Journey, in this
+ * machine's file for the day. Anything still in the README's Journey
+ * section is swept into the file first, so the new entry lands above
+ * it and the README is left holding its pointer. `now` and `machine`
+ * are injected so tests can pin the stamp and the file.
  *
  * Returns `true` on success, `false` when the README is missing so
  * callers can log instead of silently dropping the entry.
@@ -29,12 +30,13 @@ import { sweepJourneyUnlocked } from "./journey-sweep.ts";
 export function appendJourneyByPath(
 	questDir: string,
 	prose: string,
-	opts?: { now?: () => Date },
+	opts: SweepInto = {},
 ): boolean {
 	if (!existsSync(join(questDir, "README.md"))) return false;
-	const bullet = `- **${nowYmd(opts?.now)}**: ${prose.trim()}`;
+	const now = opts.now ?? (() => new Date());
+	const bullet = `- **${entryStamp(now())}**: ${prose.trim()}`;
 	return withQuestLock(
 		questDir,
-		() => sweepJourneyUnlocked(questDir, [bullet]) !== undefined,
+		() => sweepJourneyUnlocked(questDir, [bullet], opts) !== undefined,
 	);
 }

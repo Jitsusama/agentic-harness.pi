@@ -9,12 +9,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { nowYmd } from "../../../lib/internal/quest/dates.ts";
 import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import {
+	entryStamp,
 	FORMER_JOURNEY_FILE,
 	JOURNEY_FILE,
+	JOURNEY_FOLDER,
 	JOURNEY_POINTER,
 	JOURNEY_TITLE,
+	journeyDayFilePath,
+	readJourneyFile,
 	recentJourney,
 } from "../../../lib/internal/quest/documents/journey.ts";
 import {
@@ -36,6 +41,15 @@ afterEach(() => {
 const fixedNow = () => new Date("2026-06-03T12:00:00Z");
 const readme = () => readFileSync(join(questDir, "README.md"), "utf8");
 const journeyFile = () => readFileSync(join(questDir, JOURNEY_FILE), "utf8");
+
+/** Whose file a sweep writes in these tests, and when. */
+const here = { now: fixedNow, machine: "tern" };
+
+/** What an entry written then is stamped with, on this machine's clock. */
+const stamp = entryStamp(fixedNow());
+
+const dayFile = () =>
+	readFileSync(journeyDayFilePath(questDir, "tern", nowYmd(fixedNow)), "utf8");
 /** Where a sweep says what went wrong, when a test does not ask. */
 
 /**
@@ -58,22 +72,22 @@ describe("sweeping what core appended", () => {
 			join(questDir, "README.md"),
 			"---\nid: QEST-test\n---\n\n# Title\n\n## 🌄 Journey\n\n- **2026-06-01**: Created.\n",
 		);
-		appendJourneyByPath(questDir, "harness entry", { now: fixedNow });
+		appendJourneyByPath(questDir, "harness entry", here);
 	});
 
-	it("moves core's entries to the head of the file, in order, losing none", () => {
+	it("moves core's entries to the head of this machine's file, in order, losing none", () => {
 		coreAppends("Linked github-pr:a/b#1.", "2026-06-04");
 		coreAppends("Moved from 2 to 1.", "2026-06-05");
 
-		expect(sweepJourney(questDir)).toBe(2);
+		expect(sweepJourney(questDir, here)).toBe(2);
 
-		expect(journeyFile()).toBe(
+		expect(dayFile()).toBe(
 			[
 				"# 🌄 Journey",
 				"",
 				"- **2026-06-05**: Moved from 2 to 1.",
 				"- **2026-06-04**: Linked github-pr:a/b#1.",
-				"- **2026-06-03**: harness entry",
+				`- **${stamp}**: harness entry`,
 				"- **2026-06-01**: Created.",
 				"",
 			].join("\n"),
@@ -92,86 +106,61 @@ describe("sweeping what core appended", () => {
 	});
 
 	it("does nothing a second time", () => {
-		const before = { readme: readme(), file: journeyFile() };
-		expect(sweepJourney(questDir)).toBe(0);
-		expect({ readme: readme(), file: journeyFile() }).toEqual(before);
+		const before = { readme: readme(), file: dayFile() };
+		expect(sweepJourney(questDir, here)).toBe(0);
+		expect({ readme: readme(), file: dayFile() }).toEqual(before);
 	});
 });
 
-describe("moving the Journey up beside the README", () => {
+describe("a Journey kept where it was before", () => {
+	const earlierPointer = `Kept in [${JOURNEY_FILE}](${JOURNEY_FILE}), newest first.`;
 	const formerPointer = `Kept in [${FORMER_JOURNEY_FILE}](${FORMER_JOURNEY_FILE}), newest first.`;
 	const former = () => join(questDir, FORMER_JOURNEY_FILE);
+	const swept = `# Title\n\n## 🌄 Journey\n\n${earlierPointer}\n`;
+	const whole =
+		"# 🌄 Journey\n\n- **2026-06-02**: Beside the README.\n- **2026-05-30**: Created.\n";
 
 	beforeEach(() => {
-		writeFileSync(
-			join(questDir, "README.md"),
-			`# Title\n\n## 🌄 Journey\n\n${formerPointer}\n`,
-		);
-		mkdirSync(join(questDir, "attachments"));
-		writeFileSync(
-			former(),
-			"# 🌄 Journey\n\n- **2026-06-02**: Old place.\n- **2026-06-01**: Created.\n",
-		);
+		writeFileSync(join(questDir, "README.md"), swept);
+		writeFileSync(join(questDir, JOURNEY_FILE), whole);
 	});
 
-	it("reads a Journey still at the old place", () => {
+	it("is read, the file beside the README and one at the place before it", () => {
+		mkdirSync(join(questDir, "attachments"));
+		writeFileSync(former(), "# 🌄 Journey\n\n- **2026-06-04**: Old place.\n");
+
 		expect(recentJourney(questDir, readme(), 5).map((e) => e.prose)).toEqual([
 			"Old place.",
+			"Beside the README.",
 			"Created.",
 		]);
 	});
 
-	it("moves it up, points the README there and removes the emptied folder", () => {
-		expect(sweepJourney(questDir)).toBe(0);
+	// Another machine, on older code, may still write either file, so a
+	// sweep here that wrote or removed one would be the second writer.
+	it("is never written or removed by a sweep, and the README keeps its pointer as written", () => {
+		mkdirSync(join(questDir, "attachments"));
+		const old = "# 🌄 Journey\n\n- **2026-06-04**: Old place.\n";
+		writeFileSync(former(), old);
 
-		expect(journeyFile()).toBe(
-			"# 🌄 Journey\n\n- **2026-06-02**: Old place.\n- **2026-06-01**: Created.\n",
-		);
-		expect(readme()).toBe(`# Title\n\n## 🌄 Journey\n\n${JOURNEY_POINTER}\n`);
+		expect(sweepJourney(questDir, here)).toBe(0);
+
+		expect(readme()).toBe(swept);
+		expect(journeyFile()).toBe(whole);
+		expect(readFileSync(former(), "utf8")).toBe(old);
 		expect(
-			existsSync(join(questDir, "attachments")),
-			`${join(questDir, "attachments")} is removed`,
+			existsSync(join(questDir, JOURNEY_FOLDER)),
+			"no file is made for a sweep that moved nothing",
 		).toBe(false);
 	});
 
-	it("keeps attachments/ when it holds anything else", () => {
-		writeFileSync(join(questDir, "attachments", "chart.png"), "png");
-		sweepJourney(questDir);
-		expect(existsSync(former()), `${former()} is removed`).toBe(false);
-		expect(
-			existsSync(join(questDir, "attachments", "chart.png")),
-			`${join(questDir, "attachments", "chart.png")} is kept`,
-		).toBe(true);
-	});
-
-	it("folds in what an older session wrote at the old place by date", () => {
-		sweepJourney(questDir);
-		mkdirSync(join(questDir, "attachments"));
-		writeFileSync(former(), "# 🌄 Journey\n\n- **2026-06-03**: Stale write.\n");
-		appendJourneyByPath(questDir, "harness entry", { now: fixedNow });
-
-		expect(journeyFile()).toBe(
-			[
-				"# 🌄 Journey",
-				"",
-				"- **2026-06-03**: harness entry",
-				"- **2026-06-03**: Stale write.",
-				"- **2026-06-02**: Old place.",
-				"- **2026-06-01**: Created.",
-				"",
-			].join("\n"),
-		);
-		expect(existsSync(former()), `${former()} is removed`).toBe(false);
-	});
-
 	it("drops the pointer an older session filed as an entry", () => {
-		sweepJourney(questDir);
-		// An older session took the new pointer for an entry, moved it into
-		// the former file under its own entry and pointed the README back.
+		// An older session took a pointer for an entry, moved it into the
+		// former file under its own entry and pointed the README back.
 		mkdirSync(join(questDir, "attachments"));
 		writeFileSync(
 			former(),
-			`${JOURNEY_TITLE}\n\n- **2026-06-03**: Stale write.\n${JOURNEY_POINTER}\n`,
+			`${JOURNEY_TITLE}\n\n- **2026-06-04**: Stale write.\n${JOURNEY_POINTER}\n${earlierPointer}\n`,
 		);
 		writeFileSync(
 			join(questDir, "README.md"),
@@ -180,48 +169,71 @@ describe("moving the Journey up beside the README", () => {
 
 		expect(recentJourney(questDir, readme(), 5).map((e) => e.prose)).toEqual([
 			"Stale write.",
-			"Old place.",
+			"Beside the README.",
 			"Created.",
 		]);
-		sweepJourney(questDir);
-
-		expect(journeyFile()).toBe(
-			`${JOURNEY_TITLE}\n\n- **2026-06-03**: Stale write.\n- **2026-06-02**: Old place.\n- **2026-06-01**: Created.\n`,
-		);
-		expect(readme()).toBe(`# Title\n\n## 🌄 Journey\n\n${JOURNEY_POINTER}\n`);
+		// The entries' reader drops such a line by itself; what is shown
+		// whole, and swept, must hold none either.
+		expect(
+			readJourneyFile(questDir).filter((line) => line.startsWith("Kept in")),
+			"no pointer among the Journey's lines",
+		).toEqual([]);
 	});
 
-	it("reads and sweeps both files merged by date, either holding the newest", () => {
+	it("is read merged with every machine's files, whichever holds the newest", () => {
+		appendJourneyByPath(questDir, "tern, on the day", here);
+		mkdirSync(join(questDir, JOURNEY_FOLDER), { recursive: true });
 		writeFileSync(
-			join(questDir, JOURNEY_FILE),
-			`${JOURNEY_TITLE}\n\n- **2026-06-05**: New code.\n  More of it.\n- **2026-06-03**: New, same day.\n- **2026-06-01**: Created.\n\n[a]: https://a\n`,
+			journeyDayFilePath(questDir, "wren", "2026-06-01"),
+			// Noon, a day clear of where any zone ends the bare days on
+			// either side of it.
+			`${JOURNEY_TITLE}\n\n- **2026-06-01 12:00 +00:00**: wren, that morning.\n  More of it.\n`,
 		);
-		writeFileSync(
-			former(),
-			`${JOURNEY_TITLE}\n\n- **2026-06-04**: Old code.\n- **2026-06-03**: Old, same day.\n\n[a]: https://a\n[b]: https://b\n`,
-		);
-		const merged = [
-			"- **2026-06-05**: New code.",
-			"  More of it.",
-			"- **2026-06-04**: Old code.",
-			"- **2026-06-03**: New, same day.",
-			"- **2026-06-03**: Old, same day.",
-			"- **2026-06-01**: Created.",
-		];
-		expect(recentJourney(questDir, readme(), 9).map((e) => e.date)).toEqual([
-			"2026-06-05",
-			"2026-06-04",
-			"2026-06-03",
-			"2026-06-03",
-			"2026-06-01",
+
+		expect(recentJourney(questDir, readme(), 9).map((e) => e.prose)).toEqual([
+			"tern, on the day",
+			"Beside the README.",
+			"wren, that morning.\nMore of it.",
+			"Created.",
 		]);
+	});
+});
 
-		sweepJourney(questDir);
+// The backup keeps an attachment only where the README or a document
+// names it, and the folder named keeps every file in it.
+describe("a README pointing where the Journey was before", () => {
+	const earlierPointer = `Kept in [${JOURNEY_FILE}](${JOURNEY_FILE}), newest first.`;
+	const dated = (updated: string) =>
+		`---\nid: QEST-test\nupdated: ${updated}\n---\n\n# Title\n\n## 🌄 Journey\n\n${earlierPointer}\n`;
 
-		expect(journeyFile()).toBe(
-			`${[JOURNEY_TITLE, "", ...merged, "", "[a]: https://a", "[b]: https://b"].join("\n")}\n`,
+	it("is pointed at the folder by the day's first entry, which has it written anyway", () => {
+		writeFileSync(join(questDir, "README.md"), dated("2026-06-02"));
+
+		appendJourneyByPath(questDir, "the day's first", here);
+
+		expect(readme()).toContain(JOURNEY_POINTER);
+		expect(readme()).not.toContain(earlierPointer);
+		expect(JOURNEY_POINTER, "names the folder the backup reads").toContain(
+			`\`${JOURNEY_FOLDER}/\``,
 		);
-		expect(existsSync(former()), `${former()} is removed`).toBe(false);
+	});
+
+	it("is left as written by a later entry that day, and by a sweep", () => {
+		const today = dated(nowYmd(fixedNow));
+		writeFileSync(join(questDir, "README.md"), today);
+
+		appendJourneyByPath(questDir, "the day's second", here);
+		sweepJourney(questDir, here);
+
+		expect(readme()).toBe(today);
+	});
+
+	it("is left as written by a sweep with no entry, whatever its date", () => {
+		writeFileSync(join(questDir, "README.md"), dated("2026-06-02"));
+
+		sweepJourney(questDir, here);
+
+		expect(readme()).toBe(dated("2026-06-02"));
 	});
 });
 
@@ -300,6 +312,16 @@ describe("planning a sweep", () => {
 		expect(plan?.journey).toBe("# 🌄 Journey\n");
 	});
 
+	it("keeps a pointer the section was given before, as written", () => {
+		const earlier = `Kept in [${JOURNEY_FILE}](${JOURNEY_FILE}), newest first.`;
+		const plan = planJourneySweep(
+			`# T\n\n## 🌄 Journey\n\n${earlier}\n- **2026-06-01**: x\n`,
+		);
+
+		expect(plan?.readme).toBe(`# T\n\n## 🌄 Journey\n\n${earlier}\n`);
+		expect(plan?.moved).toBe(1);
+	});
+
 	it("leaves a swept quest alone", () => {
 		mkdirSync(join(questDir, "attachments"));
 		const swept = `# T\n\n## 🌄 Journey\n\n${JOURNEY_POINTER}\n`;
@@ -326,16 +348,14 @@ describe("the former citations line", () => {
 
 	it("is dropped by a sweep, the Journey left as it was", () => {
 		expect(planJourneySweep(withLine, { journey })?.readme).toBe(without);
-		sweepJourney(questDir);
+		sweepJourney(questDir, here);
 
 		expect(readme()).toBe(without);
 		expect(journeyFile()).toBe(journey);
 	});
 
 	it("is dropped when the next entry is written, and never written again", () => {
-		appendJourneyByPath(questDir, "Noted attachments/runs/a.md.", {
-			now: fixedNow,
-		});
+		appendJourneyByPath(questDir, "Noted attachments/runs/a.md.", here);
 
 		expect(readme()).toBe(without);
 		expect(recentJourney(questDir, readme(), 5)).toHaveLength(2);

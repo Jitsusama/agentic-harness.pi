@@ -126,35 +126,70 @@ export function heardAs(one: Message): Message {
 	return { ...one, hosted: true };
 }
 
+/** How far apart a link opened here says its leases. */
+export const LEASES_SPACED_MS = 40;
+
+/** How long after a list's first refusal a link opened here tries again. */
+export const LEASES_AGAIN_MS = 30;
+
 /** What a session using the link has been handed. */
 export interface Session {
 	readonly kept: Message[];
 	readonly refused: Refused[];
+	/** Each send answered for: its id, and whether the node took it. */
+	readonly went: [id: string, took: boolean][];
+	/** Each telling of the groups the node doesn't count, as worded. */
+	readonly uncounted: (string | undefined)[];
+	/** Each telling of what the node tidies, where the link was to ask. */
+	readonly tidies: (readonly string[])[];
 	reachedAgain: number;
 }
 
 /** Opens a link to the stand-in node, as a worker's session would. */
 export function linked(
-	held: readonly string[] = [],
 	keep: (one: Message) => void = () => undefined,
-	lastRead?: () => string | undefined,
+	lastRead?: (address: string) => string | undefined,
 	mostLine?: number,
+	went?: (one: Message, took: boolean) => void,
+	leases?: () => readonly unknown[] | undefined,
+	asksTidies = false,
 ): Session {
-	const session: Session = { kept: [], refused: [], reachedAgain: 0 };
+	const session: Session = {
+		kept: [],
+		refused: [],
+		went: [],
+		uncounted: [],
+		tidies: [],
+		reachedAgain: 0,
+	};
 	link = createWorkerLink({
 		socket: path,
 		keep: (one) => {
 			keep(one);
 			session.kept.push(one);
 		},
-		held: () => held,
 		...(lastRead ? { lastRead } : {}),
 		refused: (one) => session.refused.push(one),
+		went: (one, took) => {
+			session.went.push([one.id, took]);
+			went?.(one, took);
+		},
+		uncounted: (words) => session.uncounted.push(words),
 		reachedAgain: () => {
 			session.reachedAgain += 1;
 		},
 		retryMs: 10,
 		...(mostLine === undefined ? {} : { mostLine }),
+		...(leases
+			? {
+					leases,
+					leasesSpacedMs: LEASES_SPACED_MS,
+					leasesAgainMs: LEASES_AGAIN_MS,
+				}
+			: {}),
+		...(asksTidies
+			? { tidies: (kinds: readonly string[]) => session.tidies.push(kinds) }
+			: {}),
 	});
 	return session;
 }

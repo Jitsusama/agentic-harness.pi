@@ -17,12 +17,8 @@ import { createPresences } from "../../mesh/presence.ts";
 import { everyRealmsDir, stateDir } from "../paths.ts";
 import { keptFolder } from "../shell/kept.ts";
 import { writeWhole } from "../write-whole.ts";
-import {
-	censusHolds,
-	censusText,
-	fenceCensus,
-	stageCensus,
-} from "./fence-census.ts";
+import { censusHolds, fenceCensus, stageCensus } from "./fence-census.ts";
+import { censusText } from "./fence-census-text.ts";
 import { stageFolder } from "./fence-stage.ts";
 
 /** The status a census finding a session unfenced exits with. */

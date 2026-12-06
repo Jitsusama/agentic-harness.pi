@@ -246,7 +246,7 @@ export function createHanding(m: MeshState) {
 			}
 		}
 		const carried = m.glances.take();
-		const content = noted(messages, carried);
+		const content = noted(messages, carried, m.peer?.addresses);
 		// What asked for a turn, or answers this peer, shows on a quiet
 		// screen though a pause held its turn back.
 		const forThisPeer =
@@ -350,7 +350,7 @@ export function createHanding(m: MeshState) {
 		if (carried.length === 0) return undefined;
 		return {
 			customType: GLANCES,
-			content: digest(carried),
+			content: digest(carried, m.peer?.addresses),
 			// Each was shown on screen as it arrived; showing them again
 			// would only say the same thing twice.
 			display: false,
@@ -371,7 +371,7 @@ export function createHanding(m: MeshState) {
 		m.pi.sendMessage(
 			{
 				customType: NOTED,
-				content: holdsOver(ends, carried),
+				content: holdsOver(ends, carried, m.peer?.addresses),
 				display: true,
 				details: delivered([], carried, {
 					turn,

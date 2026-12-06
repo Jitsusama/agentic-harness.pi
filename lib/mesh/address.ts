@@ -55,6 +55,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Owner, sameProcess } from "../core/process/process.ts";
+import { regularFileText } from "../internal/carry/beside-record.ts";
+import { thisMachine } from "../internal/machine/machine.ts";
+import {
+	seatKeepsSessions,
+	seatNames,
+	seatSessionsPath,
+} from "../internal/quest/sessions/seat-sessions.ts";
 import { isParked } from "../internal/session/park.ts";
 import type { ParkedAsk } from "./liveness.ts";
 
@@ -170,6 +177,13 @@ export function questAddress(questId: string): string {
  * `older` are the addresses of the quests that list it, which reading
  * every README finds, so a caller that asks often passes them in once
  * found; `claimed` are those other peers sign with, which it gives up.
+ *
+ * `unsigned` are the addresses it no longer signs with though it
+ * still answers to them: a node it can't see refused words signed so
+ * (`heldElsewhereIn`). Where the one it would sign with is among
+ * them, its own address goes first, as what it signs with, and that
+ * one next (`heldBy`), whether it is its loaded quest's or an older
+ * quest's it signs with for want of one.
  */
 export function addressesOf(
 	sessionId: string,
@@ -177,6 +191,7 @@ export function addressesOf(
 	older: readonly string[] = olderAddresses(sessionId, records),
 	claimed: ReadonlySet<string> = new Set(),
 	yielded = false,
+	unsigned: ReadonlySet<string> = new Set(),
 ): string[] {
 	const own = sessionAddress(sessionId);
 	const signing = loadedAddress(sessionId, records);
@@ -186,12 +201,41 @@ export function addressesOf(
 		(address) =>
 			address !== signing && address !== own && !claimed.has(address),
 	);
-	return [...(signing && !yielded ? [signing] : []), ...kept, own];
+	const others = [...(signing && !yielded ? [signing] : []), ...kept];
+	const first = others[0];
+	return first !== undefined && unsigned.has(first)
+		? [own, ...others]
+		: [...others, own];
+}
+
+/**
+ * The address a peer holds as its work's: the one it signs with, or,
+ * where it signs as itself and lists more, the one listed next, which
+ * it would sign with had a node it can't see not refused words signed
+ * so (`addressesOf`). Its own address is listed last, once, in every
+ * other case, so one first with another after it says nothing else.
+ * The rules for which one live peer holds an address read this, never
+ * the first address alone, or a peer signing as itself would hold its
+ * quest's address beside whoever took it next.
+ */
+export function heldBy(one: {
+	readonly session: string;
+	readonly addresses: readonly string[];
+}): string | undefined {
+	const [first, next] = one.addresses;
+	return next !== undefined && first === sessionAddress(one.session)
+		? next
+		: first;
 }
 
 /**
  * The address a session always has: the last eight characters of its
  * id, the last because a pi session id begins with its start time.
+ *
+ * Mycelium keeps a copy of this rule (`sessions_own` in its
+ * `src/link/mod.rs`, mycelium #834): a node tells a room's session at
+ * the address it works out so, where the session's presence lists it.
+ * A change here needs the same change there.
  */
 export function sessionAddress(sessionId: string): string {
 	return sessionId.replace(/-/g, "").slice(-8).toUpperCase();
@@ -256,7 +300,7 @@ export function yieldsTo<
 ): One | undefined {
 	if (signing === undefined) return undefined;
 	const signers = live
-		.filter((one) => one.session !== session && one.addresses[0] === signing)
+		.filter((one) => one.session !== session && heldBy(one) === signing)
 		.sort((one, other) => one.session.localeCompare(other.session));
 	// Times settle it only when every signer says one: one timeless signer
 	// puts all of them back on the old rule, so every peer, old harness or
@@ -395,7 +439,10 @@ export function answeringTo(
 	);
 }
 
-/** What every peer but this session signs with. */
+/**
+ * What every peer but this session signs with, and what one of them
+ * signing as itself still holds (`heldBy`).
+ */
 export function signaturesOfOthers(
 	session: string,
 	everyone: readonly {
@@ -406,7 +453,7 @@ export function signaturesOfOthers(
 	return new Set(
 		everyone
 			.filter((one) => one.session !== session)
-			.map((one) => one.addresses[0])
+			.flatMap((one) => [one.addresses[0], heldBy(one)])
 			.filter((address): address is string => address !== undefined),
 	);
 }
@@ -485,15 +532,29 @@ export async function olderAddressesOff(
 		// No quest store: the session id alone addresses the peer.
 	}
 	const listing: string[] = [];
+	// A room keeps its own sessions beside each README (seat-sessions.ts).
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
+	const beside = (id: string): Promise<boolean> =>
+		machine === undefined
+			? Promise.resolve(false)
+			: regularFileText(
+					seatSessionsPath(join(records.quests, id), machine),
+				).then(
+					(read) => "text" in read && read.text.includes(sessionId),
+					// None kept there, or none readable.
+					() => false,
+				);
 	for (let at = 0; at < ids.length && !stopped(); at += READMES_AT_ONCE) {
 		const batch = ids.slice(at, at + READMES_AT_ONCE);
 		const lists = await Promise.all(
 			batch.map((id) =>
-				readFile(join(records.quests, id, "README.md"), "utf8").then(
-					(text) => text.includes(sessionId),
-					// No README there, or none readable: that quest names nobody.
-					() => false,
-				),
+				readFile(join(records.quests, id, "README.md"), "utf8")
+					.then(
+						(text) => text.includes(sessionId),
+						// No README there, or none readable: it names nobody.
+						() => false,
+					)
+					.then((listed) => listed || beside(id)),
 			),
 		);
 		listing.push(...batch.filter((_, index) => lists[index]));
@@ -509,7 +570,9 @@ function questsListing(sessionId: string, quests: string): string[] {
 	} catch {
 		// No quest store: the session id alone addresses the peer.
 	}
-	return ids.filter((id) => {
+	// A room keeps its own sessions beside each README (seat-sessions.ts).
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
+	const readme = (id: string): boolean => {
 		try {
 			return readFileSync(join(quests, id, "README.md"), "utf8").includes(
 				sessionId,
@@ -517,5 +580,11 @@ function questsListing(sessionId: string, quests: string): string[] {
 		} catch {
 			return false;
 		}
-	});
+	};
+	return ids.filter(
+		(id) =>
+			readme(id) ||
+			(machine !== undefined &&
+				seatNames(join(quests, id), machine, sessionId)),
+	);
 }

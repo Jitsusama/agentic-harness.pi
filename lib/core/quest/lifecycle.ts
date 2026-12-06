@@ -227,8 +227,8 @@ export function unfocusDocument(state: QuestState): void {
 }
 
 /**
- * Append a Journey entry to the loaded quest's README; answers whether
- * it was appended. A verb's Journey line is its housekeeping, so a
+ * Add a Journey entry to the loaded quest, in this machine's file for
+ * the day; answers whether it was added. A verb's Journey line is its housekeeping, so a
  * README that can't be read leaves the verb's own answer standing, and
  * nothing is written to the console, where it would land in pi's
  * editor.

@@ -53,6 +53,12 @@ delete process.env.AGENTS_RUNTIME_DIR;
 // folders above, so a run there would reach the room's real quests.
 delete process.env.PI_QUESTS_ROOT;
 delete process.env.PI_QUEST_WORKSPACES;
+// A room names where a copy of its queue's record goes for its node,
+// which a test's queue would write its made-up record over.
+delete process.env.PI_QUEUE_RECORD_COPY;
+// A run of these tests that waited its turn in the queue was told its
+// job's file, which a shell a test starts would say a machine in.
+delete process.env.PI_QUEUE_SENT;
 
 // The desktop is the developer's too: a test that reaches someone
 // through a notification must not put one on their screen.

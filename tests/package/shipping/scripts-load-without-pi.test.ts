@@ -40,6 +40,7 @@ function bindsPi(file: string): boolean {
  * the gate on 25 November.
  */
 const SCRIPT_MODULES: Record<string, () => Promise<unknown>> = {
+	"scripts/carried-join.ts": () => import("../../../scripts/carried-join.ts"),
 	"scripts/convention-recurrence.ts": () =>
 		import("../../../scripts/convention-recurrence.ts"),
 	"scripts/declared-called.ts": () =>
@@ -52,6 +53,7 @@ const SCRIPT_MODULES: Record<string, () => Promise<unknown>> = {
 	"scripts/host-join.ts": () => import("../../../scripts/host-join.ts"),
 	"scripts/host-memory.ts": () => import("../../../scripts/host-memory.ts"),
 	"scripts/host-prove.ts": () => import("../../../scripts/host-prove.ts"),
+	"scripts/host-reach.ts": () => import("../../../scripts/host-reach.ts"),
 	"scripts/host-release.ts": () => import("../../../scripts/host-release.ts"),
 	"scripts/host-take-up.ts": () => import("../../../scripts/host-take-up.ts"),
 	"scripts/learning-sensor.ts": () =>
@@ -105,6 +107,7 @@ const STARTED_MODULES: Record<string, () => Promise<unknown>> = {
 		import("../../../lib/internal/stripped-source-start.mjs"),
 	"lib/subagent/runpi/supervisor.mjs": () =>
 		import("../../../lib/subagent/runpi/supervisor.mjs"),
+	"scripts/carried-join.ts": () => import("../../../scripts/carried-join.ts"),
 	"scripts/host-join.ts": () => import("../../../scripts/host-join.ts"),
 	"scripts/pi-fence.ts": () => import("../../../scripts/pi-fence.ts"),
 };

@@ -12,6 +12,13 @@ three times for one cause: the next mesh note or short turn printed
 below it and scrolled it away. A row above the input is where nothing
 scrolls it.
 
+By 4 December he had asked it twenty-six times. The strip answers a
+person looking at the window, and two things it didn't answer. A
+person back after hours reads the reply to what they typed, which
+took their line as the whole of the matter. And a strip is only as
+true as its last call: a session that merged a change and went on
+left Landed naming the change before.
+
 ## What It Does
 
 - The `standing` tool takes `landed`, `now` and `waitingOn`, each a few
@@ -23,12 +30,139 @@ scrolls it.
 - Each change is kept as a `standing` entry on the session, so a park,
   a rejoin or a reload, each of which starts the session again, shows
   the latest again. A session that never set it shows nothing.
+- Each change, and each start, also says the strip whole over pi's
+  bus (`lib/internal/session/strip.ts`), and the mesh keeps it in the
+  session's presence. So whoever reads presences can read every
+  window's three lines and their age without opening one, though
+  nothing reads them yet: Joel had asked "where are we at" of three
+  windows 28 to 34 times each in the fortnight to 5 December.
 - It sits in the dock (`lib/ui/dock.ts`), which shares the rows above
   the input with a fleet's or a round's progress, and takes no keys.
+- A line the person says after a stretch nobody attended has a note
+  placed right behind it in what each request sends: answer what they
+  said first, then say where things stand in three or four plain
+  lines, with the strip's lines and their times handed in. Behind the
+  line, never steered in beside it, so the two are read together
+  however pi reads its steers (`lib/internal/session/said-behind.ts`);
+  the line it stands behind is kept as a `standing-owed` entry, so a
+  reload sends the same request again. A line typed into a run has
+  job-workflow's answer-first note too, which stands nearest the line
+  whichever is placed first; this one then asks for the standing after
+  that one-line answer.
+- A stretch is an hour since their last line here, or since the
+  first message of a session they never spoke in, or ten minutes when
+  a run went on with nobody attending. A run nobody's line started did
+  when they were away as it began, went away during it or were away
+  as it ended. A run their line started or was read into is theirs,
+  away or not, since a line from the launcher ends no absence; it
+  counts only when they left after that line. A run still under way
+  when they speak into it is judged as far as it has got.
+- On a cloud room only the hour counts. Its sessions are away always,
+  so with unattended runs counted every line ten minutes after their
+  last was told wherever a job's report had run between.
+- Their line is a user message pi reads whose words are their own:
+  typed at the window, sent by a client, or said from the launcher,
+  which count from when they were written, though never from
+  before the line read ahead of them, and only when the run they were
+  sent to reads them. Words under the harness's header, as a reopen's
+  or a spawn's brief, or in a peer's frame are not; neither is the
+  sentence written for a bare Resume from the launcher, which is
+  their act and no word of theirs, nor a line pi never reads. When
+  they last spoke is read from the session's log as it starts, a
+  rollover carries it into a fresh log that may keep no line of
+  theirs, and a move in its tree leaves it alone.
+- A session that merged a change and let that turn and one more end
+  with the Landed line neither naming the change nor said since is
+  told once which change and when, read by its next request, or by
+  its next run where the run ended there. A ticked plan item, which
+  lands too, is never told.
+- A Now line the session's own work has passed says so on the strip,
+  before its words: "31 turns ago: ...". Work has passed it once
+  thirty turns have ended since it was said and those turns worked
+  twenty minutes between them: both, since a burst of quick turns on
+  one task leaves the line true, and so does time the session sat. A
+  turn's work runs from the later of the turn before it and the start
+  of its run, five minutes at most, so a wait between runs adds none.
+  The session is told once, in the run under way, or beside its next
+  run where the thirtieth turn ended one: if the line still holds, say
+  it again so its time moves, and if not, say what it does now. Saying
+  the Now line clears the count. Said again in the same words after a
+  telling, the next telling takes twice the work, up to eight times,
+  so a session long on one task is asked less and less. A session with
+  no Now line, or one that cleared it, is counted nothing: it claims
+  nothing for work to pass, and the note behind a person's line
+  already asks such a session for its standing. The count lives with
+  the running session and starts again when it does or when it moves
+  in its tree, since a log that rolled over keeps too few answers to
+  count from. The note goes to a session with no terminal too, as the
+  Landed note does: its standing is kept for whoever opens it next.
+- A run's end is held to the strip (`ended.ts`). On 5 December three
+  windows were each asked "where are we at?" with a strip 3 to 81
+  minutes old, one with none, and each wrote a fresh one within 40 s
+  of the ask: the strip was written once he had to ask. So a run that
+  worked five turns over five minutes, or merged a change, and never
+  said its Now line is sent back once to set it: by a job whose result
+  starts the next turn, as away mode sends a run back, or beside the
+  next run where no job host is loaded. It is judged once it settles,
+  as away mode judges one, so a run that ends and goes on (a retry, a
+  queued follow-up) is one run, and only where somebody reads the
+  session. The run that reads the note is never sent back itself, so
+  a strip left as it was costs one turn a run; and a Now line said
+  again as it was after a send-back makes the next take twice the
+  work, up to eight times, as the note of work past it does. A run the
+  person stopped, or one that failed, is not sent back. A send-back
+  still waiting to go out is taken back once the Now line is said and
+  as the session shuts down, and no second waits beside it. The note
+  asks for the strip and leaves the rest of the run be, since a run
+  something else started may read it: away mode's own send-back, or a
+  line the person queued. Not yet held off: a move waiting for the
+  session, which a run holds up as away mode's send-backs no longer
+  do.
 - A fleet's subagent is never given the tool, since nobody watches its
-  screen and its standing is its parent's to say.
+  screen and its standing is its parent's to say; it is told none of
+  the notes and is never sent back.
 
 ## Not Yet
+
+Whether a run went unattended is known only for runs since the session
+last started, so after a reload only the hour counts. Words from the
+launcher count from when they were written only until a reload, after
+which the log's time for them, when they were read, is what is known.
+A merge the session was never told of is forgotten at a reload too,
+though `lib/mesh/landing-history.ts` keeps it. Neither note is said to
+a person who asks nothing: a window they only look at still has only
+the strip. On a cloud room nothing says whether the person saw a run,
+so a line within the hour has no note however long the session worked
+alone. A log rolled before this was built carried nothing, and a host
+that opens a compacted log holds it under a record of its own, which
+carries nothing of this either: in both the person is taken to have
+spoken when that record was made, which reads short, so a line within
+the hour of a roll or a host's open has no note. The ask a session is
+sent as its quest ends is told apart here by how it opens; job-workflow
+still takes it for a line of theirs.
+No case drives either note through pi itself on the paths answer-first
+never used (a prompt, a follow-up, launcher words), and a revert once
+sessions hold `standing-owed` entries costs each of them one rewrite
+of its provider cache from its first noted line: to switch the note
+off, stop recording and leave the placing.
+
+Whether what a session does has changed is not read: the count says
+only that work went by, so a session thirty turns into the one task
+is told too, and says its line again. On 4 December the window Joel
+asked "where are we at?" for the twenty-eighth time had set its strip
+seventeen minutes before (85PKB2's read of its log), so a strip that
+is current still doesn't always answer him; what he was looking for
+there is not known. A turn that failed or was stopped counts as one of
+work, and a note queued at the thirtieth turn can be read just after
+the session said a new line, which is why it ends "nothing to do if
+you have said it since". No real session has drawn the mark yet.
+
+A run that ends on questions to the person when evidence at hand
+decides them (Joel, 4 December, 14:07: "i need for you to figure this
+shit out") can be seen as it ends, since a run's messages come with
+`agent_end`, and could be sent back once as an unattended run is. It is
+not built here: how often a reply ending on two questions is one only
+he can answer is to be counted from the session logs first.
 
 Whether a background host's screen draws it as a terminal does is to
 be tested; the dock mounts only where pi draws to a terminal.

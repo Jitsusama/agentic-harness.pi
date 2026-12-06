@@ -12,7 +12,11 @@ One tool, `quest`, with action verbs. Every verb below is
 shipped and tested.
 
 - **Lifecycle**: `create`, `load`, `unload`, `show`, `list`,
-  `tree`, `expand`, `reopen`, `reclassify`.
+  `tree`, `expand`, `reopen`, `reclassify`. `reopen` returns a
+  concluded or retired quest to active: the loaded one, or with an
+  `id` another where it lies, the session staying on its own.
+  A reopen by id is one `undo` takes back, and its answer names
+  the priority the seal left, which it doesn't restore.
 - **Document stage**: `think`, `draft`, `build`,
   `conclude`, `retire`, `focus`, `unfocus`. `draft` accepts a
   `kind` override to correct a document kind before its id is
@@ -138,7 +142,12 @@ shipped and tested.
   on, as a straggler of an earlier run. A `session-attach` marks its
   record `deliberate`, so that one stays active beside the loaded
   quest through a reload or resume, and the audit doesn't count it;
-  any detach clears the mark.
+  any detach clears the mark. A session that detaches itself from
+  the quest it has loaded, or still waits to load, puts that quest
+  down too, since each start attaches a session to the quest it has
+  loaded. Its log then says which quest it left, so a later start
+  standing in that quest's folder or tree leaves it down; loading
+  any quest, or a spawn for that one, takes the word back.
 - **Working trees**: `tree-add`, `tree-adopt`, `tree-list`,
   `tree-release`, `tree-expand`. `tree-add` scaffolds a fresh
   worktree the quest owns and auto-prunes on conclude; `tree-adopt`
@@ -429,6 +438,34 @@ shipped and tested.
   other is left to the fence's stage. `fence` is right only
   when the work needs none of optimus's own credentials and
   reads no stranger's text.
+- **A pi on a cloud room**: a room starts every session at
+  its own fence level and none strict: handed strict, it ends
+  the session as it begins, after its start answered as
+  started, or starts it at fence all the same. So a pi that
+  would start strict on one (a `cloud` need, or a machine a
+  provider named), declared so or undeclared under a strict
+  spawner, is refused here before its node is asked, naming
+  `fence: "fence"` and the two tests. One handed no fence
+  starts, and the answer says it runs at the room's fence
+  level. The room's launcher starts a session only for a
+  command whose first word, after `env` and its variables, is
+  `pi`, so a room's pi is told word for word, through no
+  shell, and one whose words a shell would read as more than
+  themselves is refused here. A command of the caller's own
+  starts as before, through `sh`. The room's node can't enter
+  its worker's home, and a room begins a session only under
+  its trees, so a pi's start names a folder there: one under
+  `/world/trees` the spawn named, or else a folder of the
+  lane's own, made first through `mycelium run` and named for
+  the quest and the start, for work in a repository too, whose
+  checkout the room may not hold. One that can't be made
+  leaves the start in `/world/trees`, said in the answer, and
+  the lane is told to make its own. Its quest is shared to the
+  room with `mycelium share --seat`, so what the lane writes
+  of its record comes home and no more than a read share's
+  files go out; a mycelium that doesn't know the word shares
+  it to read alone, and the answer says so. It is never asked
+  for `--write`, which sends the quest's whole scratch.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what
@@ -589,9 +626,10 @@ while it waits its turn leaves without running.
   ancestor its tier map names.
 - Edits to a document's body: `journal` adds a dated
   Journey entry, to the quest `id` names or else the loaded
-  one, at the head of its `JOURNEY.md` (the
-  README's Journey section only points there, and every
-  Journey writer, core's verbs included, writes the file),
+  one, in this machine's file for the day under
+  `attachments/journey/` (the README's Journey section only
+  points there, and every Journey writer, core's verbs
+  included, writes that file alone),
   `tick` and `untick` set a checkbox item by
   its number, its text or a unique start of it, and `section` replaces
   one `##` section. Each reads and writes under the quest
@@ -621,6 +659,28 @@ while it waits its turn leaves without running.
   redirect: asked again, it goes through). A codemode
   script's read goes through at once, since only what the
   script returns reaches the context.
+- A quest a room wasn't given (`verbs/far.ts`): a room's own
+  files are the quests it was given, and any other is kept by
+  the machine the room hangs from. Where the machine names a
+  node's worker socket and its files hold nothing by an id,
+  `show` asks the node for that one quest
+  (`lib/mesh/hyphae.ts`, mycelium's hyphae ask), which asks
+  that machine in turn: it answers the quest's record, its
+  documents by name and its README's outline, one section or
+  item with `title` or `query`, and a document of a quest
+  shown this way by that document's id. Nothing is laid on the
+  room's disk and no verb that edits takes such an id; `load`
+  keeps its own refusal and says where such a quest is read,
+  asking nothing, and names word for word the share that lets
+  a session work on it there (`mycelium share ID --to MACHINE
+  --seat`), since a share without `--seat` gives it to read
+  only. The ask is made after the tool's shared
+  turn, since a node may wait a minute and three quarters on
+  the machine it hangs from, and a stopped call ends it. A
+  refusal says the node's own words, on one line; a node from
+  before the ask leaves the room's own refusal as it was. A
+  list or a `find` is still the room's own files alone. On a
+  machine that names no worker socket nothing is asked.
 - The gates are guards under the guard policy:
   `quest-record`, `quest-owned-fields` and
   `quest-plan-stage` block. `quest-document-read` and
@@ -733,3 +793,32 @@ a line in the journal saying why.
 ```json
 { "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "worldtree" } } }
 ```
+
+### A Room's Sessions Lie Beside the README
+
+On a room (a machine whose environment names mycelium's worker
+socket) a quest is a copy shared from the machine that holds it,
+and a file changed on both ends is kept aside rather than taken
+(mycelium's PROTOCOL.md). A seat that attached itself in the
+README's `sessions:` changed its copy in its first minute, while
+home's moves on all day, so the node kept the room's copy aside
+and the ticks and sections a seat wrote never showed at home
+(seen on 5 December). So on a room
+the sessions a seat attaches, renames or detaches are written to
+`attachments/sessions-from-<machine>.json` in the quest's folder
+(`lib/internal/quest/sessions/seat-sessions.ts`), and the README is
+written only when something else in it changes, with the sessions
+it already held. The file holds the room's `sessions`, in the
+README's own shape, and `gone`, the ids the README names that the
+room took out. Every read lays it over the README's list: the
+index, which feeds the record the node reads for which quest a
+session is on, the tree verbs' own read, `pi-carry`'s read of what
+a quest has here, and the mesh's search for the quests a session
+answered to before. The file is opened as any machine's file beside
+a record is (`lib/internal/carry/beside-record.ts`): a link or a
+pipe under its name reads as none kept, and nothing is written
+through an `attachments` that is a link. One that is there and
+can't be opened refuses the write, README and all, since writing
+would replace the sessions it holds. A transform that changes
+nothing still stamps the README's `updated`, as it does at home. A
+machine that is no room writes the README as before.

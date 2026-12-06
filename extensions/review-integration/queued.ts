@@ -14,6 +14,13 @@
  * landed as a direct merge is, by this session, whose presence carries its
  * quest into the record; once it shows closed it is said closed, so a look
  * at it stops waiting. One still queued after a week is let go.
+ *
+ * Where the machine's node senses a queued change
+ * (`lib/mesh/sense-watch.ts`) it is looked at when the node has word
+ * that it is no longer open, and otherwise only every half hour, as a
+ * fail-safe for word that never came: a change can sit in a queue for
+ * hours, and a look every five minutes read it dozens of times to learn
+ * one thing. A change no node tells of is looked at as before.
  */
 
 import { readFileSync, rmSync } from "node:fs";
@@ -28,6 +35,8 @@ import { stateDir } from "../../lib/internal/paths.ts";
 import { areasOf } from "../../lib/internal/session/changed-areas.ts";
 import { sayClosed, sayLanded } from "../../lib/internal/session/landings.ts";
 import { writeWhole } from "../../lib/internal/write-whole.ts";
+import { findSenseWatcher } from "../../lib/mesh/sense-watch.ts";
+import { changeSense, changeStillOpen } from "../../lib/mesh/sensed-change.ts";
 import { changedPaths } from "./changed-paths.ts";
 import { reviewEngine, sessionKey } from "./engine.ts";
 
@@ -36,6 +45,12 @@ export const MERGE_COMMAND = /^\s*\/merge\s*$/;
 
 /** How often the queued changes are looked at. */
 export const QUEUED_LOOK_MS = 5 * 60_000;
+
+/**
+ * How often a queued change the node tells of is looked at: a fail-safe
+ * for word that never came.
+ */
+export const QUEUED_SENSED_MS = 30 * 60_000;
 
 /** How long a change may sit queued before it is let go. */
 export const QUEUED_FOR_MS = 7 * 24 * 60 * 60_000;
@@ -114,17 +129,20 @@ export function noteQueued(
 }
 
 /**
- * Look at each queued change once: say landed what merged and closed what
- * closed, let go what has waited past {@link QUEUED_FOR_MS}, and keep the
- * rest. A change that can't be read now is kept for the next look.
+ * Look at each queued change that is `due` once: say landed what merged
+ * and closed what closed, let go what has waited past
+ * {@link QUEUED_FOR_MS}, and keep the rest. A change that can't be read
+ * now is kept for the next look.
  */
 export async function settleQueued(
 	read: (change: ChangeRef) => Promise<Seen>,
 	bus: Pick<EventBus, "emit">,
 	now: number = Date.now(),
+	due: (one: Queued) => boolean = () => true,
 ): Promise<void> {
 	const done = new Set<string>();
 	for (const one of queuedHere()) {
+		if (!due(one)) continue;
 		let seen: Seen;
 		try {
 			seen = await read(one.change);
@@ -169,27 +187,175 @@ export async function seenOf(bound: BoundTarget): Promise<Seen> {
 	return files.length > 0 ? { ...seen, files } : seen;
 }
 
+/** What the looks at a session's queued changes go by. */
+export interface QueuedLooks {
+	/** A queued change as it is now. */
+	readonly read: (change: ChangeRef) => Promise<Seen>;
+	/** What a node's receptors name a change, where its backend says. */
+	readonly unitOf: (change: ChangeRef) => Promise<string | undefined>;
+	/** The session's bus: landings are said on it, its sense watcher found. */
+	readonly bus: Pick<EventBus, "emit">;
+	readonly now?: () => number;
+}
+
+/** A queued change the node tells of. */
+interface SensedChange {
+	readonly stop: () => void;
+	/** When it was last looked at. */
+	looked: number;
+	/**
+	 * The node's last word of it didn't say it is open: read at each
+	 * look until it lands or word says it is open, since a forge may be
+	 * a moment behind the node.
+	 */
+	due: boolean;
+	/** Its last read failed: read at the next look. */
+	failed: boolean;
+}
+
+/**
+ * The looks at this session's queued changes: `look` once on each
+ * turn of the clock, which reads the changes no node tells of and, of
+ * those one does, only what it had word of or what was last read
+ * {@link QUEUED_SENSED_MS} ago. `stop` lets every sense go.
+ */
+export function queuedLooks(looks: QueuedLooks): {
+	look(): Promise<void>;
+	stop(): void;
+} {
+	const now = looks.now ?? Date.now;
+	const sensed = new Map<string, SensedChange>();
+	// Changes no node will tell of under this load: no unit, a sense
+	// refused, or one lost.
+	const unsensed = new Set<string>();
+	let looking = false;
+	// A look was asked for while one was out.
+	let again = false;
+
+	/** Ask for word of each queued change not yet asked of. */
+	const sense = async (queued: readonly Queued[]): Promise<void> => {
+		const watcher = findSenseWatcher(looks.bus);
+		if (watcher === undefined) return;
+		for (const { change } of queued) {
+			const { label } = change;
+			if (sensed.has(label) || unsensed.has(label)) continue;
+			const unit = await looks.unitOf(change).catch(() => undefined);
+			const stop =
+				unit === undefined
+					? undefined
+					: watcher.watch(changeSense(unit), {
+							word: (record) => {
+								const one = sensed.get(label);
+								if (one === undefined) return;
+								one.due = !changeStillOpen(record, unit);
+								if (one.due) void look(true);
+							},
+							// Nothing tells of it any more: look as before.
+							lost: () => {
+								if (sensed.delete(label)) unsensed.add(label);
+							},
+						});
+			if (typeof stop === "function") {
+				// Looked at once now, as a change newly queued always was.
+				sensed.set(label, {
+					stop,
+					looked: Number.NEGATIVE_INFINITY,
+					due: false,
+					failed: false,
+				});
+			} else unsensed.add(label);
+		}
+	};
+
+	/**
+	 * Look once. One the node's word began (`byWord`) reads only what
+	 * word made due; the clock's own reads the changes no node tells of
+	 * too. One asked for while a look is out is made after it as word's,
+	 * for what word made due meanwhile: the clock's own turn then reads
+	 * nothing more, as a turn that met a look always did.
+	 */
+	const look = (byWord = false): Promise<void> =>
+		once(byWord).catch(() => {
+			// A look that fails is made again next time.
+		});
+
+	const once = async (byWord: boolean): Promise<void> => {
+		if (looking) {
+			again = true;
+			return;
+		}
+		looking = true;
+		try {
+			const queued = queuedHere();
+			const labels = new Set(queued.map((one) => one.change.label));
+			for (const [label, one] of sensed) {
+				if (labels.has(label)) continue;
+				one.stop();
+				sensed.delete(label);
+			}
+			for (const label of unsensed) {
+				if (!labels.has(label)) unsensed.delete(label);
+			}
+			if (queued.length === 0) return;
+			await sense(queued);
+			const at = now();
+			// A read that fails leaves its change due, as one a look
+			// couldn't read was always read again at the next.
+			const read = async (change: ChangeRef): Promise<Seen> => {
+				try {
+					return await looks.read(change);
+				} catch (error) {
+					const told = sensed.get(change.label);
+					if (told) told.failed = true;
+					throw error;
+				}
+			};
+			await settleQueued(read, looks.bus, at, (one) => {
+				const told = sensed.get(one.change.label);
+				if (told === undefined) return !byWord;
+				const waits = !told.due && !told.failed;
+				if (waits && at - told.looked < QUEUED_SENSED_MS) return false;
+				told.looked = at;
+				told.failed = false;
+				return true;
+			});
+		} finally {
+			looking = false;
+			if (again) {
+				again = false;
+				void look(true);
+			}
+		}
+	};
+
+	return {
+		look: () => look(),
+		stop: () => {
+			for (const one of sensed.values()) one.stop();
+			sensed.clear();
+		},
+	};
+}
+
 /**
  * Look at this session's queued changes every {@link QUEUED_LOOK_MS}
  * until it shuts down, so a reload's new copy is the only one looking.
  */
 export function watchQueued(pi: ExtensionAPI): void {
-	let looking = false;
-	const timer = setInterval(() => {
-		if (looking || queuedHere().length === 0) return;
-		looking = true;
-		const read = async (change: ChangeRef): Promise<Seen> => {
-			const { engine } = await reviewEngine(pi);
-			return seenOf(await engine.bound(change));
-		};
-		settleQueued(read, pi.events)
-			.catch(() => {
-				// A look that fails is made again next time.
-			})
-			.finally(() => {
-				looking = false;
-			});
-	}, QUEUED_LOOK_MS);
+	const bound = async (change: ChangeRef): Promise<BoundTarget> => {
+		const { engine } = await reviewEngine(pi);
+		return engine.bound(change);
+	};
+	const looks = queuedLooks({
+		read: async (change) => seenOf(await bound(change)),
+		unitOf: async (change) =>
+			(await bound(change)).provider.changes?.unit?.(change),
+		bus: pi.events,
+	});
+	const timer = setInterval(() => void looks.look(), QUEUED_LOOK_MS);
 	timer.unref();
-	pi.on("session_shutdown", () => clearInterval(timer));
+	pi.on("session_shutdown", () => {
+		clearInterval(timer);
+		looks.stop();
+	});
 }

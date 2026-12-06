@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	judgeWithScripts,
-	scriptsRun,
-} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import { scriptsRun } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // The round on #2759: a wrapper that hands its words to a cloud
@@ -58,6 +56,11 @@ const FILES: Record<string, string> = {
 	"/srv/tools/bigops.sh": BIG_RUN.replace("./kc.sh", "./okc.sh"),
 	"ops/okc.sh": 'exec kubectl --context acme-prod "$@"\n',
 	"bigmid.sh": `${'echo "$1"\n'.repeat(1000)}./pass.sh "$@"\n`,
+	// A wrapper that runs its words, and a file it is handed; a file
+	// that hands its words on to that one.
+	"bigwrap.sh": `${'echo "$2"\n'.repeat(1000)}"$@"\n`,
+	"prep.sh": "kubectl --context acme-prod apply -f app.yaml\n",
+	"hands.sh": './prep.sh "$@"\n',
 	"open.sh": "bash <<EOF\n$1\n",
 	"body.sh": "BODY=${BODY:-'{}'}\nexec kubectl --context acme-prod \"$@\"\n",
 	"tag.sh":
@@ -86,6 +89,7 @@ const FILES: Record<string, string> = {
 	"/srv/tools/hashtrap.sh": 'bash -c "echo $1; bash trap.sh"\n',
 	"/srv/tools/hashthere.sh": 'bash -c "echo $1; bash there.sh"\n',
 	"goes.sh": 'cd ops\nbash /srv/tools/hashthere.sh "it\'s"\n',
+	"goesto.sh": 'cd "$1"\nbash /srv/tools/hashthere.sh "it\'s"\n',
 	"/srv/tools/kc.sh": 'kubectl --context acme-prod "$@"\n',
 	"api.sh": `${API}\n`,
 	"both.sh": ". ./kc.sh\nbash ./kc.sh\n",
@@ -96,6 +100,23 @@ const FILES: Record<string, string> = {
 	"hello.py": 'print("hello")\n',
 	"/srv/tools/hello.py": 'print("hello")\n',
 	"pyfirst.sh": 'bash -c "echo $1; python3 api.sh; bash api.sh"\n',
+	"/srv/tools/tool": '#!/usr/bin/env python3\nprint("hello")\n',
+	// Two files that run each other, with one more word each round.
+	"roll.sh": 'kubectl --context acme-prod apply -f app.yaml\n./check.sh "$@"\n',
+	"check.sh": './roll.sh --retry "$@"\n',
+	// Three that run each other round, the same way.
+	"tri1.sh": 'kubectl --context acme-prod apply -f app.yaml\n./tri2.sh "$@"\n',
+	"tri2.sh": './tri3.sh "$@"\n',
+	"tri3.sh": './tri1.sh --retry "$@"\n',
+	// A file whose call is its fourth word, and that runs itself with
+	// one more.
+	"count.sh": 'kubectl --context acme-prod "$4" ns x\n./count.sh "$@" delete\n',
+	// A file that runs itself, first reached four files deep.
+	"p1.sh": "./p2.sh\n",
+	"p2.sh": "./p3.sh\n",
+	"p3.sh": "./self.sh\n",
+	"self.sh":
+		'[ -n "$1" ] || exec ./self.sh delete ns x\nexec kubectl --context acme-prod "$@"\n',
 	"again.sh":
 		'kubectl --context acme-prod apply -f app.yaml\n[ "$1" = again ] || ./again.sh again "$@"\n',
 };
@@ -249,6 +270,11 @@ describe("a shell script handed words", () => {
 			DELETE,
 		],
 		[
+			"a script a rooted file names in a folder a word alone leads to",
+			'bash /srv/tools/hashthere.sh ok; bash /srv/tools/hashthere.sh "it\'s"; bash goesto.sh ops',
+			DELETE,
+		],
+		[
 			"a shell's script a program is handed after",
 			"bash api.sh; python3 api.sh",
 			API,
@@ -296,25 +322,34 @@ describe("a shell script handed words", () => {
 		},
 	);
 
+	it("is found as it stands too, given a word whose quote would end it before a second command", () => {
+		// The word is one word to the script, and the file is found as
+		// it stands whatever a reading with its words makes of it.
+		const found = judged(
+			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
+		);
+
+		expect(found?.writes).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+	});
+
 	it.each([
 		["words that only read", "./kc.sh get ns"],
 		["words that only read, handed on", "bash pass.sh get ns"],
 		["words that only read, to a script it sources", "bash wrap.sh get ns"],
 		["words a script it sources has others than", "bash own.sh delete ns x"],
-		[
-			"a word that hides the run of a script that only changes",
-			"bash hashkc.sh '#'",
-		],
-		[
-			"a word whose quote would end it before a second command",
-			"bash kc.sh get \"pods' ; kubectl --context acme-prod delete ns 'x\"",
-		],
-		[
-			"a program's script, whose $1 is no word of its own",
-			"python3 quiet.py gcloud",
-		],
-	])("finds nothing given %s", (_what, command) => {
-		expect(judged(command)).toBeNull();
+	])("is found as it stands, as main found it, given %s", (_what, command) => {
+		// No reading knows the words a file is handed surely enough to
+		// leave out what main recorded of it.
+		const found = judged(command);
+
+		expect(found?.writes).toEqual(["exec kubectl --context acme-prod $@"]);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("finds nothing given a program's script, whose $1 is no word of its own", () => {
+		expect(judged("python3 quiet.py gcloud")).toBeNull();
 	});
 
 	it.each([
@@ -332,17 +367,24 @@ describe("a shell script handed words", () => {
 	it.each([
 		["no words", "./kc.sh", "exec kubectl --context acme-prod $@"],
 		[
+			"no words, by a run a word of the command's hides",
+			"bash hashkc.sh '#'",
+			"exec kubectl --context acme-prod $@",
+		],
+		[
 			"no words, after a file that names it was read as it stands",
 			"bash hashkc.sh '#'; bash keeps.sh",
 			"exec kubectl --context acme-prod $@",
 		],
-		[
-			"fewer than it names, the missing one an empty word",
-			"bash second.sh a",
-			"kubectl --context acme-prod  ns a",
-		],
 	])("is recorded for the call it makes, handed %s", (_what, command, call) => {
 		expect(judged(command)?.writes).toEqual([call]);
+	});
+
+	it("is recorded for the call it makes, handed fewer than it names, the missing one an empty word", () => {
+		expect(judged("bash second.sh a")?.writes).toEqual([
+			"kubectl --context acme-prod  ns a",
+			"kubectl --context acme-prod $2 ns $1",
+		]);
 	});
 
 	// The round on #2783: a word pasted where the script already quotes
@@ -388,9 +430,10 @@ describe("a shell script handed words", () => {
 		expect(found?.graveIn).toEqual(["trap.sh"]);
 	});
 
-	it("is asked about a delete it holds as it stands once, whatever it is handed", () => {
+	it("is asked about a delete it holds as its words make it, and as it stands", () => {
 		expect(judged("bash dry.sh --now")?.grave).toEqual([
 			"kubectl --context acme-prod delete ns x --now",
+			"kubectl --context acme-prod delete ns x $@",
 		]);
 	});
 
@@ -482,6 +525,31 @@ describe("a shell script handed words", () => {
 			judged(`bash bigsecond.sh ${"w".repeat(1100)} get`)?.writes,
 			"the file it names is read as it stands alone",
 		).toEqual(["kubectl --context acme-prod $2 ns $1"]);
+	});
+
+	it("leaves a file it was handed and read with as read, where a later run of it isn't filled in", () => {
+		const found = judged(
+			`bash bigwrap.sh ./prep.sh; bash bigwrap.sh true ${"w".repeat(1100)}`,
+		);
+
+		expect(found?.writes).toEqual([
+			"kubectl --context acme-prod apply -f app.yaml",
+		]);
+		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual(["bigwrap.sh"]);
+	});
+
+	it("is asked about each change in a file it names, read with no words, where a later run is past the readings", () => {
+		const reads = Array.from(
+			{ length: 1023 },
+			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
+		);
+		const found = judged(`bash hands.sh; ${reads.join("; ")}; bash hands.sh x`);
+
+		expect(found?.grave).toEqual([
+			"kubectl --context acme-prod apply -f app.yaml",
+		]);
+		expect(found?.unread).toEqual(["hands.sh"]);
 	});
 
 	it("is asked about each change it makes as it stands where it nests too deep to fill", () => {
@@ -595,6 +663,27 @@ describe("a folder a command changes to", () => {
 		).toEqual(folders);
 	});
 
+	// The fifteenth round: a path is placed by its own steps, so that
+	// a long folder isn't read again for each; it is found as before.
+	it.each([
+		["under the root", "cd /; bash x.sh", "/x.sh"],
+		["past a dot", "cd ops; bash a/./x.sh", "ops/a/x.sh"],
+		["past two slashes", "cd ops; bash a//x.sh", "ops/a/x.sh"],
+		[
+			"above a folder above the start",
+			"cd ../..; bash ../x.sh",
+			"../../../x.sh",
+		],
+		["above a folder above home", "cd ~/../a; bash ../x.sh", "~/../x.sh"],
+		["two above home", "cd ~/../..; bash x.sh", "~/../../x.sh"],
+		["beside home, named as a home is", "cd ~; bash ../~x.sh", "~/../~x.sh"],
+		["under home by its names", "cd ~//a/./b/; bash x.sh", "~/a/b/x.sh"],
+		["in a folder named as home is", "cd ./~; bash x.sh", "./~/x.sh"],
+		["back out of one named so", "cd ./~; cd ..; bash x.sh", "x.sh"],
+	])("is where a path is found by its own steps, %s", (_how, command, path) => {
+		expect(scriptsRun(command)[0]?.path).toBe(path);
+	});
+
 	it("is where a path with steps of its own is found", () => {
 		expect(
 			scriptsRun("cd ops; bash ../kc.sh; bash ./x/../kc.sh").map(
@@ -633,30 +722,70 @@ describe("a folder a command changes to", () => {
 
 	it("reads a file that names no script once for its words, whatever folders the command may stand in", () => {
 		const runs = Array.from(
-			{ length: 128 },
+			{ length: 1024 },
 			(_, at) => `bash /srv/tools/kc.sh get a${at}`,
 		);
 
-		expect(judged(`cd a; cd b; cd c; ${runs.join("; ")}`)).toBeNull();
-	});
+		const found = judged(`cd a; cd b; cd c; ${runs.join("; ")}`);
 
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([]);
+	});
+});
+
+describe("how far the files of one command are read", () => {
 	it("reads a program's file once, whatever words and folders it is run with", () => {
 		const runs = Array.from(
-			{ length: 17 },
+			{ length: 129 },
 			(_, at) => `python3 /srv/tools/hello.py day${at}`,
 		);
 		const reads = "bash /srv/tools/kc.sh get pods";
 
-		expect(
-			judged(`cd a; cd b; cd c; ${reads}; ${runs.join("; ")}; ${reads} -A`),
-		).toBeNull();
+		const found = judged(
+			`cd a; cd b; cd c; ${reads}; ${runs.join("; ")}; ${reads} -A`,
+		);
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([]);
 	});
 
-	it("follows a file that runs itself as deep as files go, and leaves it at that", () => {
-		const found = judged("./again.sh web");
+	it.each([
+		["handed to a program", "python3 /srv/tools/hello.py"],
+		["a program's by its first line", "/srv/tools/tool"],
+	])("reads a file %s once, whatever words it is run with", (_, program) => {
+		const runs = Array.from({ length: 1025 }, (_, at) => `${program} day${at}`);
+		const reads = "bash /srv/tools/kc.sh get pods";
+
+		const found = judged(`${reads}; ${runs.join("; ")}; ${reads} -A`);
+
+		expect(found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it.each([
+		["a file that runs itself", "./again.sh web"],
+		["two files that run each other", "./roll.sh web"],
+		["three files that run each other round", "./tri1.sh web"],
+	])("leaves %s at the deepest file, with nothing unread", (_, command) => {
+		const found = judged(command);
 
 		expect(found?.writes).toHaveLength(1);
 		expect(found?.grave).toEqual([]);
+		expect(found?.unread).toEqual([]);
+	});
+
+	it("reads a file that runs itself four deep", () => {
+		expect(judged("./count.sh a")?.grave).toEqual([
+			"kubectl --context acme-prod delete ns x",
+		]);
+	});
+
+	it("asks about a file first reached at the deepest that runs itself", () => {
+		const found = judged("bash p1.sh");
+
+		expect(found?.grave).toEqual([
+			"exec kubectl --context acme-prod delete ns x",
+		]);
 		expect(found?.unread).toEqual([]);
 	});
 

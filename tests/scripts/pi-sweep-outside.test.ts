@@ -33,9 +33,19 @@ import { clearTreeProviders } from "../../lib/core/work/register.ts";
 import type { SweepClaims } from "../../lib/core/work/sweep.ts";
 import { IDLE_TAKES_PER_SWEEP } from "../../lib/core/work/sweep-idle.ts";
 import { cutTreeDir } from "../../lib/internal/work-records.ts";
-import { exitCodeOf, sweepOutside } from "../../scripts/pi-sweep.ts";
+import {
+	exitCodeOf,
+	harnessFromHere,
+	sweepOutside,
+} from "../../scripts/pi-sweep.ts";
 
 const SPENT = "/src/repo/.worktrees/spent";
+
+/**
+ * A sweep that left trees unjudged, in its journal's line. Its seconds
+ * are the real clock's here; sweep-line.test.ts pins how they are said.
+ */
+const PARTLY_LINE = /^pi-sweep: sweep partly in \d+ s: took 1 tree, kept 0\n$/;
 
 /** What the one sweep was given, and how the machine is steered. */
 const seen = vi.hoisted(() => ({
@@ -51,6 +61,7 @@ const seen = vi.hoisted(() => ({
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
+	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
 	claims: [] as SweepClaims[],
 	rests: [] as (number | undefined)[],
@@ -145,6 +156,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			...(seen.stopped
 				? { endedLeft: 4, othersLeft: 2, idlePast: true as const }
 				: {}),
+			...(seen.waitedMs === undefined ? {} : { waitedMs: seen.waitedMs }),
 		};
 	},
 }));
@@ -171,6 +183,7 @@ beforeEach(() => {
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
+	seen.waitedMs = undefined;
 	seen.fails = undefined;
 	seen.claims.length = 0;
 	seen.needsFolder.length = 0;
@@ -726,6 +739,7 @@ it("leaves no stamp after a sweep that left idle snapshots unjudged", async () =
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: the snapshots can't be listed\n",
+		expect.stringMatching(PARTLY_LINE),
 	]);
 });
 
@@ -743,6 +757,7 @@ it("leaves no stamp after a sweep whose other providers' share failed, and logs 
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left other providers' ended trees unjudged before the idle phase: the disk is full\n",
+		expect.stringMatching(PARTLY_LINE),
 	]);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({
@@ -766,6 +781,7 @@ it("leaves no stamp after a sweep whose lock went in the other providers' share,
 		"what it said",
 	).toEqual([
 		"pi-sweep: sweep left idle snapshots unjudged: another sweep took this one's lock\n",
+		expect.stringMatching(PARTLY_LINE),
 	]);
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({ lockLost: true, othersFirstMs: 1200 }),
@@ -785,6 +801,42 @@ it("says in its journal why its sweep failed", async () => {
 		said.mock.calls.map(([line]) => String(line)),
 		"what it said",
 	).toEqual(["pi-sweep: sweep failed: the records can't be read\n"]);
+});
+
+it("says in its journal what a sweep that ran did, in one line", async () => {
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep ran in \d+ s: took 1 tree, kept 0\n$/,
+		),
+	]);
+});
+
+// The runs of 5 December were each stopped at 80 minutes, and one that
+// waits for the lock is the outside runner alone.
+it("says in its journal that its moment stopped a run, and how long it waited its turn", async () => {
+	seen.stopped = true;
+	// Longer than the case runs, so its own time, the wait left out, is 0.
+	seen.waitedMs = 1_200_000;
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	await sweepOutside({ env: {} });
+
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep ran in 0 s after waiting 1200 s: took 1 tree, kept 0, stopped judging at its moment, leaving 4 ended trees, 2 folders of other providers' trees, its idle phase\n$/,
+		),
+	]);
 });
 
 it("exits 0 only after a sweep that ran or met another's, with no trouble beside", () => {
@@ -1210,6 +1262,67 @@ it("fails before sweeping when another realm's quests are a link to nothing", as
 	expect(String(logLines()[0]?.failed), "the line it logged").toContain(
 		`the quests aren't at ${store}`,
 	);
+});
+
+/** What the hook for an install at /harness passed on to node's resolver. */
+function resolvedFrom(specifier: string, parentURL: string | undefined) {
+	const asks: { asked: string; context: Record<string, unknown> }[] = [];
+	harnessFromHere("/harness")(
+		specifier,
+		{ parentURL, conditions: ["node"] },
+		(asked: string, context?: Record<string, unknown>) => {
+			asks.push({ asked, context: context ?? {} });
+		},
+	);
+	expect(asks, "node is asked once").toHaveLength(1);
+	return asks[0];
+}
+
+it("resolves this package, named from outside its install, as the install, keeping the rest of the context", () => {
+	const module = "file:///packages/world/sweep-providers.ts";
+	for (const specifier of [
+		"agentic-harness.pi",
+		"agentic-harness.pi/core/exec",
+	]) {
+		expect(resolvedFrom(specifier, module), specifier).toEqual({
+			asked: specifier,
+			context: {
+				parentURL: "file:///harness/package.json",
+				conditions: ["node"],
+			},
+		});
+	}
+	// No parent given: not the install's own, so bound as well.
+	expect(
+		resolvedFrom("agentic-harness.pi/core/work", undefined)?.context.parentURL,
+	).toBe("file:///harness/package.json");
+});
+
+it("leaves the install's own imports, and every other package, to node", () => {
+	const own = "file:///harness/extensions/work-integration/sweep.ts";
+	expect(
+		resolvedFrom("agentic-harness.pi/core/exec", own)?.context.parentURL,
+		"the install naming itself",
+	).toBe(own);
+	// A folder beside the install whose name only starts as its does.
+	expect(
+		resolvedFrom(
+			"agentic-harness.pi/core/exec",
+			"file:///harness-copy/sweep-providers.ts",
+		)?.context.parentURL,
+		"a module in a folder beside the install",
+	).toBe("file:///harness/package.json");
+	const module = "file:///packages/world/sweep-providers.ts";
+	for (const specifier of [
+		"agentic-harness.pi-more",
+		"@scope/agentic-harness.pi",
+		"node:fs",
+		"./room-provider.ts",
+	]) {
+		expect(resolvedFrom(specifier, module)?.context.parentURL, specifier).toBe(
+			module,
+		);
+	}
 });
 
 it("says a stamp it couldn't write", async () => {

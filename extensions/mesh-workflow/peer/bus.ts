@@ -1,6 +1,7 @@
 /**
  * What other extensions say over pi's bus that the peer keeps: landings,
- * wants, ended quests, parking and restarts, and what will wake it.
+ * wants, its strip, ended quests, parking and restarts, and what will
+ * wake it.
  */
 
 import { carryUnderWay } from "../../../lib/internal/carry/under-way.ts";
@@ -26,6 +27,11 @@ import {
 	RESTART_ASK,
 	SESSION_WOKEN,
 } from "../../../lib/internal/session/park.ts";
+import {
+	isSigningAsk,
+	SIGNING_ASK,
+} from "../../../lib/internal/session/signing.ts";
+import { onStrip } from "../../../lib/internal/session/strip.ts";
 import {
 	isWakersAsk,
 	WAKERS_ASK,
@@ -173,6 +179,20 @@ export function onBus(m: MeshState, f: Handing) {
 		});
 	}
 
+	// Its strip, as whoever keeps it says it, held in its presence so
+	// where it stands is read there; kept until the peer is made, as its
+	// wants are. One said for another session is not this peer's: a
+	// session started again in this process would else show the lines of
+	// the one before it (council 000015).
+	if (m.pi.events) {
+		onStrip(m.pi.events, (said) => {
+			m.strip = said;
+			if (m.peer && said.session === m.peer.session) {
+				m.peer.setStrip(said.strip);
+			}
+		});
+	}
+
 	// The jobs it has running, as its job host notes them, said in its
 	// presence for a node judging whether it is idle. Before the peer is
 	// made nothing is kept: its start asks for them (start.ts).
@@ -288,6 +308,14 @@ export function onBus(m: MeshState, f: Handing) {
 				return hold !== undefined && sentBy(hold, self);
 			});
 		if (held) data.refusals.push("peers wait on a hold it sent");
+	});
+	// A spawn asks what this session signs with, to tell the node which
+	// cell asked for a start: read afresh, as a sprout's is.
+	m.pi.events?.on(SIGNING_ASK, (data: unknown) => {
+		if (!isSigningAsk(data) || !m.peer || data.session !== m.peer.session)
+			return;
+		m.peer.refresh();
+		data.signs = m.peer.signature;
 	});
 	// A session about to rest blocked asks what of its own will wake it.
 	m.pi.events?.on(WAKERS_ASK, (data: unknown) => {

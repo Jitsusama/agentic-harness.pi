@@ -21,6 +21,7 @@ import {
 	type TreeClaims,
 	WORK_TREE_CLAIMS,
 } from "../../../lib/core/work/events.ts";
+import { heldWithin } from "../../../lib/core/work/held-within.ts";
 import {
 	createGitHistory,
 	type WorkHistory,
@@ -167,12 +168,23 @@ async function treesLeftBehind(
 		...(claims.untilSpent ?? []),
 	].map(resolved);
 	// The checkout and every held tree are kept whatever they hold, so
-	// git is asked nothing more of them than where they are.
+	// git is asked nothing more of them than where they are. A held
+	// folder that is no tree of this repository holds the trees inside
+	// it (held-within.ts), which only git's list can say.
 	const keeping = new Set([resolved(mainPath), ...remembered]);
+	let listedAs: readonly string[] | undefined;
+	let within: (path: string) => boolean = () => false;
 
 	const worktrees = (
 		await history.worktrees(mainPath, trunk, {
-			kept: (path) => keeping.has(resolved(path)),
+			kept: (path, listed) => {
+				if (listed !== listedAs) {
+					listedAs = listed;
+					within = heldWithin(remembered, listed.map(resolved));
+				}
+				const at = resolved(path);
+				return keeping.has(at) || within(at);
+			},
 			statusExec: spawnExec({
 				...(signal ? { signal } : {}),
 				timeoutMs: TIDY_STATUS_MS,
@@ -182,6 +194,8 @@ async function treesLeftBehind(
 		...tree,
 		path: resolved(tree.path),
 	}));
+	const paths = worktrees.map((tree) => tree.path);
+	const nobodys = [...unattributed].map(resolved);
 	const plan = orphanedTrees({
 		mainPath: resolved(mainPath),
 		worktrees,
@@ -197,8 +211,10 @@ async function treesLeftBehind(
 		// never runs, which is a whole feature that reads as implemented
 		// and does nothing. A claim is added back afterwards, since a
 		// quest saying it wants a tree outranks a record saying nothing.
-		remembered,
-		unattributed: [...unattributed].map(resolved),
+		remembered: [...remembered, ...paths.filter(within)],
+		// A record that names no owner holds nothing, but a tree inside
+		// the folder it names is still one nothing can say who cut.
+		unattributed: [...nobodys, ...paths.filter(heldWithin(nobodys, paths))],
 	});
 	return {
 		...plan,

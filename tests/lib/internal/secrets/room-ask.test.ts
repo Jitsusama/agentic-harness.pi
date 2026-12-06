@@ -299,11 +299,21 @@ describe("filing an ask from another machine", () => {
 			{ ambient: { gcloudProject: "prod-project" } },
 			"its command would change a production project, and nothing that may reach production is asked for from another machine",
 		],
+		// HBZALA's ruling of 4 December: a change the guard itself finds
+		// is said as one, ahead of the list's words for the program.
 		[
-			"a command naming a cloud tool where it can't be read",
-			body({ argv: ["python3", "-c", "run('gcloud')"] }),
+			"a change to production by a program on no list",
+			body({
+				argv: ["env", "X=1", "gcloud", "projects", "delete", "prod-project"],
+			}),
 			{},
-			"its command names gcloud where what it would do can't be read, and nothing that may reach production is asked for from another machine",
+			"its command would change a production project, and nothing that may reach production is asked for from another machine",
+		],
+		[
+			"a shell handed more than one plain command",
+			body({ argv: ["sh", "-c", "gh release list; gh release list"] }),
+			{},
+			"its command runs a shell as anything but sh -c of one plain command, so what it would do can't be read, and nothing that may reach production is asked for from another machine",
 		],
 		[
 			"a command whose shell would fill in more than the secret",
@@ -395,6 +405,21 @@ describe("filing an ask from another machine", () => {
 		);
 
 		expect(answer.why).toContain("its command runs npm, which isn't among");
+	});
+
+	// The same ruling: the count is whole whichever words are said.
+	it("counts a program on no list where its refusal is said as a change to production", async () => {
+		const counted: string[] = [];
+
+		const answer = await fileRoomAsk(
+			body({ argv: ["terraform", "destroy", "-var=project=prod-project"] }),
+			filing({ unlisted: (program) => void counted.push(program) }),
+		);
+
+		expect(answer.why).toBe(
+			"refused before it reached Joel: its command would change a production project, and nothing that may reach production is asked for from another machine",
+		);
+		expect(counted).toEqual(["terraform"]);
 	});
 
 	it("reads the program of the one plain command a shell is handed, and counts none that is listed", async () => {

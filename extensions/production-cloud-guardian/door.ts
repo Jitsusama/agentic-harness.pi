@@ -55,6 +55,7 @@ import {
 	judgeCloudArgv,
 	shellTextOf,
 } from "../../lib/core/internal/guardian/cloud-argv.ts";
+import { cutShort } from "../../lib/core/internal/guardian/cloud-read-budget.ts";
 import {
 	actsOnMoreThanItsWords,
 	type CloudReading,
@@ -393,6 +394,8 @@ export function doorVerdict(
 		for (const reading of read.readings) {
 			verdicts.push(readingVerdict(reading, judgement));
 		}
+		// A reading as bash cut short left words nobody read.
+		if (cutShort(judgement.budget) > 0) throw new ReadBudgetSpent("cut short");
 	} catch (error) {
 		if (!(error instanceof ReadBudgetSpent)) throw error;
 		// A refusal already found stands: the call isn't run either way,

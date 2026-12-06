@@ -5,6 +5,7 @@
 
 import { hosted } from "../../../lib/core/session/index.ts";
 import { closeLanded } from "../../../lib/internal/carry/under-way.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { contextUsageOf } from "../../../lib/internal/session/context-usage.ts";
 import { isPersonText } from "../../../lib/internal/session/driven.ts";
 import { runStarted } from "../../../lib/internal/session/first-prompt.ts";
@@ -15,6 +16,11 @@ import { keepHolding } from "../../../lib/mesh/kept-holding.ts";
 import { RUN_KINDS } from "../../../lib/mesh/lease.ts";
 import { toolDetail } from "../../../lib/mesh/step.ts";
 import { localDay, noUsage, withCall } from "../../../lib/mesh/usage.ts";
+import { LEASES_KEPT } from "../../../lib/mesh/worker-leases.ts";
+import {
+	PRESENCE_KEPT,
+	presenceToKeep,
+} from "../../../lib/mesh/worker-presences.ts";
 import { NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
 import {
@@ -28,13 +34,17 @@ import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
 import type { HeavyWork } from "./heavy.ts";
 import { delivered, type MeshState } from "./mesh.ts";
+import type { SensingLoad } from "./sensing.ts";
 import { CARRY_NAME } from "./start.ts";
 
 /** What begins a run a host carries on, which pi's runForHost names it. */
 const CARRIED_ON = "continue";
 
 /** Follow this peer's session through its runs and its end. */
-export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
+export function onRuns(
+	m: MeshState,
+	f: Handing & Hearing & HeavyWork & SensingLoad,
+) {
 	// A glance reaches the model with its next turn: at the end of this
 	// step while a run goes on, where pi appends it after the step's
 	// tool results, or with the start of the next run while idle. A
@@ -70,7 +80,7 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 		return {
 			message: {
 				customType: NOTED,
-				content: noted(messages, carried),
+				content: noted(messages, carried, m.peer?.addresses),
 				display: true,
 				details: delivered(messages, carried, {
 					why: waiting.map(({ heed }) => heed.why),
@@ -199,6 +209,8 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 		// a host's process outlives the conversation and may open it again.
 		// A reload keeps the conversation, so its close is still to come.
 		if (m.peer && !reloading(event)) closeLanded(m.peer.session);
+		// First, while the peer stands: its watcher lowers what it said.
+		f.endSensing();
 		m.moving.stop();
 		m.unhearKeys?.();
 		m.unhearKeys = undefined;
@@ -245,6 +257,41 @@ export function onRuns(m: MeshState, f: Handing & Hearing & HeavyWork) {
 			// Any other end stops the session's jobs, and its heavy work with them.
 			m.own?.releaseAll(new Set([...RUN_KINDS, "heavy" as const]));
 			m.unowned.length = 0;
+		}
+		// The node takes a session's lease file away as its connection
+		// closes, so what it still holds is left in its log for its next
+		// start (lib/mesh/worker-leases.ts).
+		if (m.workerLink && m.own) {
+			try {
+				m.pi.appendEntry(LEASES_KEPT, { leases: m.own.leases });
+			} catch {
+				// A runtime with no log to write to starts again holding nothing.
+			}
+		}
+		// The node removes its presence file then too, and nothing else on
+		// a room says the groups it had joined: its log keeps what its file
+		// would have said of this end (lib/mesh/worker-presences.ts).
+		const said =
+			m.peer && m.nodeKeepsPresence()
+				? m.presences.of(m.peer.session)
+				: undefined;
+		const keep =
+			said &&
+			presenceToKeep(
+				said,
+				{
+					reload: reloading(event),
+					hosted: hosted() !== undefined,
+					parked: isParked(said.session),
+				},
+				thisMachine(m.env),
+			);
+		if (keep) {
+			try {
+				m.pi.appendEntry(PRESENCE_KEPT, keep);
+			} catch {
+				// A runtime with no log to write to starts again in no group.
+			}
 		}
 		m.takenUnowned.length = 0;
 		f.heavyCalls.clear();

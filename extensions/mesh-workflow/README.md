@@ -131,6 +131,32 @@ and can answer a question or a gate left open on screen.
   session ends the path: it tells the person in its reply,
   its questions stay in the launcher, `person` from it names
   nobody, and stewards nested do not chain.
+- **Ask:** what needs the person, written once as an
+  `omni.ask/1` record (`lib/mesh/ask.ts`), so every face that
+  shows what waits on him reads one shape. A question sent
+  `to: person`, answering and replacing nothing, opens one where
+  his carrier (the steward, else the orchestrator) is among where
+  it goes, since the word alone asks nobody: its record rides on
+  that message as `omni: {"ask": RECORD}`, the
+  one field of a harness's own a node carries
+  (`lib/mesh/omni.ts`), and holds the asker's address, its
+  quest's title and id, its machine, when it opened and the
+  question's own words, cut to 4,096 bytes as JSON writes them,
+  which is how a node counts. No title or act is
+  made up for it, since the tool was given none; the message's
+  text still says the question whole, which is all a seat on an
+  older harness reads. An `omni` is held on every machine to
+  what a room's node takes, 8 KiB as written and eight deep,
+  before anything is sent, since home judges no bound and a
+  room refuses the message whole. A question whose record
+  doesn't fit goes with none and says so. A reader takes a
+  record only through `askOf`, which counts one only where its
+  asker is the message's own sender and each field is the shape
+  the record says: a node vouches for a message's sender and
+  reads nothing in its `omni`, so a record's own word for who
+  asks is nobody's. Nothing shows the
+  record yet: the launcher's For You reads it once the node
+  serves it. show_person and mesh_wait write none yet.
 - **Joined:** the groups a peer chose, kept across a reload.
 - **Presence:** what a peer publishes about itself: its
   addresses, its groups, what it works on and what it owns,
@@ -142,7 +168,21 @@ and can answer a question or a gate left open on screen.
   is not woken on every call), `waiting` when idle with a
   want standing, or `paused` when its person paused it, over
   all the rest but `parked`: ended idle to hold no memory
-  (park-workflow). A parked peer is taken as there while its
+  (park-workflow). Its `changed` is when it last went from
+  idle to a run or back, or when its peer was made, at a
+  process's start or a reload; nothing else stamps it, so a
+  node can tell a lane that moved between two looks from one
+  that only said a step. A host that rests a child parked
+  whose pi never ended its run stamps it for that end. Its
+  `strip` is the three lines above its session's input (what
+  landed, what it does now, what it waits on), each with when
+  it was said, as the standing widget says them over the bus
+  (`lib/mesh/presence-strip.ts`): a reader holds each to one
+  line of 200 characters, with the mark of a cut after a longer
+  one, and a time with its zone. A line's secrets are scrubbed
+  as it is said, and a strip said for another session is not
+  taken.
+  A parked peer is taken as there while its
   marker stands, so what is sent to it waits on disk, and a
   message that would give it a turn wakes it through its
   holder. Its presence names that holder's `wake` file, so
@@ -214,10 +254,15 @@ and can answer a question or a gate left open on screen.
   not hear joins it, so the answers reach it. `re` names the
   message it answers and `supersedes` one of this peer's own
   it replaces, each by its id or short id. With `re` left out,
-  a message other than a hold answers the one question this
-  peer's run took up that was asked by a peer it goes to, or
-  in a group it goes to, and says so; with two such questions
-  it answers neither. An answer that names nothing reads to
+  an fyi or a finding answers the one question this peer's run
+  took up that was asked by the peer it goes to, or in the
+  group it goes to, and says so; with two such questions it
+  answers neither. Named for more than one place it answers
+  none either, whatever became of the places, since news told
+  to several seats is no answer to a question one of them
+  happened to ask, and it says which question `re` would
+  name. A send that names no place, which routing places, is
+  judged by where it goes. An answer that names nothing reads to
   every other peer as no answer, so each goes on to answer the
   question too. A send is not refused
   for a field that doesn't hold: an id nobody has, another
@@ -339,6 +384,71 @@ and can answer a question or a gate left open on screen.
   how to join it, and that the tie is there only once the map
   shows it.
   Loaded on demand.
+- `mesh_sense`: ask for word of something outside the machine
+  rather than polling it (`lib/mesh/sense.ts`, `lib/mesh/sensed.ts`),
+  as Joel asked on 4 December for "anything that we are tempted to
+  poll really that is some sort of media from outside of the
+  system". `want` says a sense, a unit and its terms in mycelium's
+  grammar, as one entry of kind `sense` in the presence's `wanting`
+  list, where the node's receptors read it; `drop` takes it out.
+  Which sources and fields there are is the node's to judge; the
+  tool's own words name the two it was told of, a change
+  (`changes/HOST/OWNER/NAME/NUMBER`) and Slack (a channel, a
+  thread or one person's mentions, with the fields `latest`,
+  `replies` and `where`, which the node holds to pointers: it
+  tells no message's text, author or channel's name). A unit is
+  matched letter for letter against what the machine's node
+  senses, so the words say a change's host as the node knows it
+  (`github.com`, and `delta` for World). The node judges a
+  want at its next gathering, so `want` waits up to 45 seconds
+  for its record: one the node refused or ended is said at the
+  want, with why, and lowered again, where it once came only as
+  a later wait's result (a host misspelt on 6 December read as
+  taken for a minute); one it says nothing of in time is said as
+  not yet judged, and a wait that failed is said with why. A
+  node that keeps the tray and can't wait on it is read in the
+  wait's place, a quarter minute apart. A wait already under way
+  asks past the record meanwhile, so a refusal is said once, at
+  its want. The words
+  a session reads before it loads the tool name Slack too: the
+  description's first sentence, and `mesh_send`'s line. A
+  sense waits on no person, so it is never the presence's `wants`,
+  and it is kept across a start. `read` shows each sense with the
+  node's record of it, read through `mycelium sensed`, which answers
+  only for the asking session and goes through the worker socket on a
+  room. The command is a child of pi itself, whose sessions share
+  one process on a host, so the tool sets its `PI_SESSION_ID` to
+  the session asking, and the node answers for that one; where no
+  session can be named the command is handed none. `wait` runs `mycelium sensed --wait` as a background job and
+  says the record that changed as the job's result, since a
+  receptor's word starts no turn unasked. What is shown is held to
+  the grammar's letters and framed as outside data. Where no node
+  keeps a tray the tool says so, and that the cell must look itself.
+  Where a node keeps the tray and can't yet wait on it (a wait
+  refused beside a read that answers), the wait reads again every
+  quarter minute until there is word or its time passes.
+  A watch another extension runs, as of a change's checks, asks
+  through the session's sense watcher (`peer/sensing.ts`,
+  `lib/mesh/sense-watch.ts`), which says a sense of its own, marked
+  as a watch's, and holds one wait on the tray for every such watch.
+  The watcher ends with its load: as the session shuts down or
+  reloads it lowers what it said and each watch looks on its own
+  clock again, and a watch's sense a killed process left standing is
+  lowered as the session next starts.
+  The tool works on the senses the conversation said alone. A
+  watch's sense is told by its watch's own job, so the tool neither
+  lists it nor drops it, a record of it ends no wait, and `read`
+  says only how many such senses stand beside the conversation's. A
+  line a watch holds becomes the conversation's own when it says it
+  with `want`, under the id it has, and then stands after the watch
+  ends; the answer says how its record stands, since a wait under
+  way has asked past it. A sense the conversation drops while a
+  watch still goes by it, one it took or one the watch joined, is
+  given back to that watch rather than lowered, so the watch hears
+  on. An answer holding only watches' records spends none of a
+  wait's asks, and a want refused at the cell's cap says how many
+  senses are watches', which the tool doesn't drop.
+  Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
   that it no longer waits. It is kept in
@@ -441,7 +551,11 @@ and can answer a question or a gate left open on screen.
   his looks still standing, newest first, then what he said to
   sessions from outside their windows in the last day, from
   `mycelium said` (`lib/mesh/said-to.ts`), each answered, being
-  worked on, not taken up yet or put in its prompt, all cited through
+  worked on, not taken up yet, ended with no answer, taken by nothing
+  (an answer of his that nothing waited for any more), put in its
+  prompt, or sent with its answers not followed here (a word whose talk
+  didn't open on this machine, which nothing here will mark), all cited
+  through
   the result store ([`tools/person.ts`](tools/person.ts)). It only
   reads. A part it couldn't read (the node refused, its run was
   stopped, its listing held no line it reads, or the look list was
@@ -589,7 +703,8 @@ answer was sent. What a peer catches up on as it starts is
 noted, since it rides the first prompt.
 
 A question put to this peer that it hasn't answered (no message
-from it with `re` set to the question) is asked again five
+from it with `re` set to the question, and none put to the asker
+that names the question's short id) is asked again five
 minutes after it was last handed over, with a turn, at most
 twice and within the hour. The peer that asked it of named
 addresses is told once, on screen and in a note, which of them
@@ -600,8 +715,31 @@ from any peer, still waiting on a peer it named in the last two
 hours, oldest first with its age, and says which of those peers
 have gone. A question waiting only on peers gone from the mesh is
 counted in one line naming the oldest rather than listed, so a night
-of moves leaves the oldest waits on live peers in view. An answer anywhere in a question's thread counts, and an
-asker's own follow-up question closes the one it answers. An answer
+of moves leaves the oldest waits on live peers in view. A question
+whose every peer still there has written to its asker in the last
+half hour, though not in answer, is counted the same way, and such a
+peer is marked in a listed line, so the list is the questions whose
+peer has said nothing. A proposal, a line the mesh sent in a peer's
+name and any line of a peer parked with its last wake refused are no
+such writing. An answer anywhere in a question's thread counts, and an
+asker's own follow-up question closes the one it answers. In this
+view alone a message also answers each message its text names by its
+short id, where it is itself `re` something or is put to the asker,
+as a lane on a room does that answers its relay's copy. The reminders
+above and an asker's turn take the narrower half of that: a line put
+to the asker, from a peer the question named by address, that names
+the question by a short id one recent message alone has, answers it,
+so the asker's turn starts though the line was sent as an fyi, the
+asker is told of nothing stuck, and the peer is not asked again
+([`lib/mesh/named-answer.ts`](../../lib/mesh/named-answer.ts)). The
+id must stand alone, so the date in a quest's id names nothing. A line
+put to somebody else answers nothing there, nor does one from a peer
+the question didn't name, a proposal, a question or a hold of its own,
+or a line naming more than sixteen ids. A question is answered so
+once: a later line that names it again is news like any other. One
+that has moved to its day's folder, six hours on, is answered by `re`
+alone, as is what a session rests on. An
+answer
 that names no group goes back to whoever asked ([`lib/mesh/unanswered.ts`](../../lib/mesh/unanswered.ts)).
 
 A quest whose README says `stands-at-top: {name, keywords}`
@@ -656,7 +794,22 @@ An fyi other than an awaited answer, more than an hour old when it
 reaches a peer, as after a reload, is a glance wherever it
 went, since what it told has moved on (Skynet's register gives
 an fyi an hour). So is a hold more than two hours old, the
-longest a hold stands, since it no longer holds anything. A
+longest a hold stands, since it no longer holds anything.
+
+An fyi a peer put to this one is never cut to a glance for
+being news. It is put to a peer when its `to` names that
+peer's address, alone or among at most five addresses,
+whatever groups it went to as well. Past its hour, or past its
+sender's ten in the hour, it is still handed over in full and
+starts no turn. Thirty of one sender's in the hour are the
+most handed over so; the next is a glance. On 5 December lists two
+hubs sent to a seat by address reached it as a line each under
+"other peers' own work", and sat unread until they were sent
+again as questions. Words the peer was handed already, a sender
+it stopped, a receptor's signal, one of a longer list of
+addresses and status an orchestrator reads in its sender's
+presence are still a glance, and the digest sets those apart
+under "sent to you by address". A
 message from before today says the date it was sent beside
 the time. A withdrawal is noted by every peer that
 heard what it withdraws, and a glance of that not yet handed
@@ -718,6 +871,10 @@ afford, so no sender and no conversation wears it out:
 - **News:** once a sender has had 10 of its messages handed
   over in full within the hour, its next fyi is a glance,
   since a note read mid-run costs as much reading as a turn.
+  An fyi its sender put to this peer by address is handed
+  over in full all the same, up to thirty in the hour, and
+  starts no turn: it wakes no peer blocked on its sender and
+  no idle orchestrator.
 - **Catch-up:** a peer starting with more than 20 messages to
   take in is handed in full only the newest 20, with whatever
   is addressed to it, answers it or holds; the rest are
@@ -1036,11 +1193,51 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   before it catches up, so what lands between the two is not
   missed, and looks in the folder again once a minute and as
   each run ends for anything its watcher never reported, since
-  the kernel drops watch events when its queue fills.
+  the kernel drops watch events when its queue fills. On a
+  machine whose node names a worker socket, as a cloud room's
+  does, a session writes no file of a message it sends: it
+  stamps the message, holds it in memory for its own reads and
+  hands it to the node, whose write is the only one
+  (`lib/mesh/worker-sends.ts`). There the folder is the node's
+  own store, and a file the session wrote first lay in it for
+  every session on the room whatever the node then said of the
+  send. A send the node refuses, or that never reaches it, is
+  held no longer and told to the session, naming it and saying
+  that nobody has it; one still unanswered when the session
+  reloads or ends is in no folder.
 - `presence/`: one file per peer, by session id, so its groups
   survive a reload and a restore. It is written when something
   in it changes (the quest, the groups, a run starting or
-  ending), never on a clock. Its `title` is the exact window
+  ending), never on a clock. Where a worker socket is named and
+  another account keeps this folder, as the node does on a cloud
+  room, a session writes nothing in it: it says each presence to
+  the node, whose write is the only one, answers its own from
+  memory, alone and in every listing, reads one it forgets as gone
+  at once, and leaves removing and sweeping to the node, which
+  removes a session's file as its connection closes
+  (`lib/mesh/worker-presences.ts`). A reload closes it, so there
+  the session leaves the presence it last said in its log as its
+  runtime ends (`mesh-presence-kept`), and its next start takes
+  its groups, stops and the rest from that where the folder holds
+  no file of it; said to nobody, it is listed nowhere until the
+  session says itself again. It is kept as the end would have
+  left a file: as said through a reload or a park, saying it ended
+  where a plain pi ended, and not at all where a hosted
+  conversation closed. It counts on the machine that kept it, for
+  a day, or a week where it holds stops, and once: a start marks
+  what it found taken, so a process that dies without ending its
+  session comes back from nothing, never from a shutdown before
+  it. A log rolling over keeps nothing so. On a room
+  the node answers a
+  presence with the groups it counts the session out of and why
+  (`lib/mesh/worker-uncounted.ts`), and the session is shown
+  them without a turn when the words differ from what it was
+  last shown, which its log keeps through a reload
+  (`uncounted-told.ts`): a lane in a group beyond a worker's
+  reach, as its repository's is, heard nothing sent there and
+  was told nothing. A reply that names none after one that named
+  some is shown as that, not as every group counting, since an
+  older node answers the same bare word. Its `title` is the exact window
   title pi sets, so the desktop finds a peer's window by it
   rather than by parsing the title, which carries no address.
   Its `questInfo` is the loaded quest as the launcher draws it
@@ -1083,6 +1280,52 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   current leases, so each peer writes only its own. It is
   rewritten when a lease is taken, given up, or renewed by a
   minute or more, and taken away when the peer holds none.
+  On a machine whose node names a worker socket, a session also
+  says the whole list to its node on the connection that holds
+  its presence (`lib/mesh/worker-leases.ts`): once the presence is
+  taken, an empty list too, and again as it changes, no closer
+  together than the node keeps them. A node from before the ask
+  is asked no more until the next connection. After any other
+  refusal the session's presence is said to the node again, 2,
+  4 and 8 seconds on, and the list once the node has taken it;
+  refused a fourth time it is told to the session, once, and
+  said no more until it changes. Where the folder is its own
+  account's, the session still writes its own file there, the
+  same list. Where another account keeps the folder, as the node
+  does on a cloud room, it writes and removes nothing there
+  (`lib/mesh/worker-held-leases.ts`): it holds each holding in
+  memory, reads its own from there and everyone else's from the
+  node's files, and leaves expiring them to the node. A hand
+  has no connection
+  of its own, so there it keeps its holding in `hand-leases/`
+  beside this folder, which the node never reads; the session it
+  works for watches that folder and says each current lease of
+  its hands inside its own list, marked `hand` with the hand's
+  session, after its own and within the node's bounds (256
+  leases, 4,096 bytes each, 65,536 in all), and its sweep lets
+  go of a hand's lapsed file. Whoever reads a session's file
+  reads the marked ones apart again, as that hand's holding for
+  the session, the shape a hand's own file gave: they count as
+  the session's, as a hand's leases always did, and a session
+  carrying on from it takes up none of them. The session watches
+  only its own hands' files. So a lease there is seen by others
+  once the node has written it, a hand's by way of its session,
+  and not while the link is down; a hand's lease past the node's
+  bounds is said by nobody. A node from before it took leases
+  keeps no list: the session then writes its own file as any pi
+  does, and its hands' holdings, beside the folder, are read by
+  the session alone. Anything laid in `hand-leases/` naming a
+  session as the one it works for is said by that session as a
+  hand's: the folder is the room's lanes' own, as the leases
+  folder was.
+  What it says is what it holds in memory, never that file read
+  back: the node writes the file, and takes it away as the
+  connection closes wherever it holds the list the node last
+  kept. So a session there also leaves what it still holds in its
+  log as its runtime ends (`mesh-leases-kept`), and its next
+  start holds that again where the file is gone. A log rolling
+  over and a process that dies without ending its session keep
+  nothing so.
 - `runs/`: one file per fleet or review round, written by the
   session that started it (through subagent-workflow and
   review-integration, not this extension), so the launcher
@@ -1253,6 +1496,22 @@ A steer may instead carry an `act`, with no text needed
   over 15 minutes ago refuses at once, naming both versions, so
   it carries only once it has reloaded onto current code
   ([`current-code.ts`](../../lib/internal/carry/current-code.ts)).
+  A pi its mycelium holder runs itself keeps its window
+  ([`carried-window.ts`](carried-window.ts)): before it closes
+  it names the carried join (`scripts/carried-join.ts`) as its
+  holder's next command and goes quiet, and the join waits up
+  to 20 minutes for the session to arrive on that machine, then
+  runs the words the node gives to join it there, so the window
+  shows the session where it runs now. One that doesn't arrive
+  in time is said, and the window waits for a key. A close that
+  fails takes the join back and the window draws again; a pi no
+  holder runs itself closes as before. A host's conversation
+  leaves a carried note naming the machine instead
+  ([`carried-note.ts`](../../lib/internal/session/carried-note.ts)),
+  and each window viewing it, once its attach ends, reads the
+  note and runs the same join. A note is read only for the five
+  minutes a carry's close may still be landing in, so a session
+  carried back and hosted here again closes its views as before.
   The work integration's README says what the handover holds.
 - `fill`, with `text`, puts the text in the session's prompt
   without sending it, for the person to read and send: what a
@@ -1438,6 +1697,25 @@ turn (as it starts, and as a run ends), lets go of:
 - a peer's lease file once none of its leases stands;
 - files a writer staged and never renamed into place.
 
+On a machine whose node names a worker socket, the node keeps the
+messages' folder and tidies it itself, at its start and each hour.
+Every session there swept the same folder too, each listing all of
+it to find what the node had already taken. So a session asks its
+node what it tidies (`lib/mesh/worker-tidies.ts`): `{"Tidies": {}}`
+on the connection that holds its presence, once the presence is
+taken. Each kind the answer names (`messages`, `markers`,
+`staged`) is left to the node by that session's sweep, neither
+moved nor listed, while the connection holds. A node from before
+the ask names none, a dropped connection takes the answer with it,
+and either way the session sweeps all of it as anywhere. The
+answer is about the node's own store, so it is heeded only for a
+folder another account keeps, as that store is on a room: a pi
+given a state folder of its own keeps sweeping it, whatever its
+node says. A sweep at a session's start runs before the answer can
+have come, so it sweeps all of it when it is the machine's first
+of the hour. The rest of the sweep is unchanged there: presences,
+lease files, needs.
+
 `mesh_read` reads only the newest messages it shows.
 
 ## Who Is Still There
@@ -1515,6 +1793,34 @@ Who is still there is counted at start and once a minute, so a
 peer takes the address back within a minute of its holder
 ending, and a holder that ended never keeps it from anyone.
 
+A holder on a machine this one can't see is known only by a
+node's word. A room links to some machines, so a lane may sign
+with its quest's address while another machine's session holds
+it, and a node between them then takes its words no further and
+says so to the lane's session address. On that word the lane
+signs with its session address until it starts or reloads
+again, so what it says is taken, and goes on answering to its
+quest's address, so what is put there still arrives. It says
+so once in its log (`mesh-held-elsewhere`). It does not give
+the address up on such a word: on 5 December a room started
+with an old store told eight live seats their names were
+another's, each gave its name up whole, and lines put to those
+names reached nobody. Two lanes on machines that can't see each
+other may so both take what is put to their quest's address,
+which is said twice rather than to nobody. On one machine it
+still holds the address as before: its presence lists its own
+address first and the quest's next, which every rule for the
+one holder of an address reads as holding it, so a second
+session of the quest there leaves it the address, and it still
+says what it orchestrates. A line signed with the address
+after that is the other holder's, and is heard. The same goes
+for an older quest's address a session with no quest loaded
+signs with. The lane's own node
+refusing its presence is another matter: that node sees the
+other holder, so the lane answers to the address no longer and
+offers it again, after a minute and then on a doubling wait up
+to fifteen.
+
 A peer has a message once its read marker passes it, which is
 when it is handed to the peer's model, at whatever attention.
 The marker never passes one still waiting to act, so a reload
@@ -1585,6 +1891,14 @@ in the last two hours that a peer it named has yet to answer, and
 a Needs You item it filed that is not yet settled. Away mode sends
 a blocked run with none of these, and no job of its own, back once.
 
+A spawn that has its machine's node start a session tells the node
+which cell asked, by the address the spawning session signs with.
+Only the mesh knows that address, so the spawn asks for it
+(`session:signing-ask:v1`, see `lib/internal/session/signing.ts`)
+and the mesh says its peer's, read afresh, before the ask returns:
+its quest's while it holds it, and its own where another live
+session of the quest does.
+
 What a session lands is its status, so presence keeps it
 rather than leaving it to be sent. Each change merged through
 `review_offer merge` and each plan item ticked with `quest tick`
@@ -1625,7 +1939,10 @@ told, and a plan item ticked tells nobody.
 ## Shared Hosts
 
 In a shared host, each conversation publishes its own presence with
-hosted.host and hosted.conversation beside the process owner. The census
+hosted.host and hosted.conversation beside the process owner, and
+hosted.openedAt, when the host opened or reloaded it, in epoch ms,
+which says of a conversation what the owner's start says of a pi of
+its own. The census
 judges each conversation independently through the session seam rather
 than keeping only the newest presence from a process. A true close
 forgets that presence; a reload keeps it. Trailing step publication stops
@@ -1703,6 +2020,17 @@ saying why.
 
 ## Not Yet
 
+- On a cloud room a session still writes the node's store beside
+  its messages: its read markers, its leases, the runs, landings
+  and led areas it keeps, and its presence before the node writes
+  that again. A subagent's hand and the pineapple's holds send
+  through the folder too, with no word to the node, and a machine
+  hold is mirrored into each other realm's folder the same way.
+  Each wants a place of the session's own, or a word on the worker
+  socket, before the store can be closed to a worker's writes.
+- A node that holds a worker's connection and never answers a
+  send leaves it undelivered and untold for as long as it does:
+  the link has no clock on a reply.
 - A change lease covers files, not a pull request in progress.
 - A stop is set with `mesh_stop`, not yet read from plain
   words such as "please stop".

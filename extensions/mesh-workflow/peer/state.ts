@@ -47,7 +47,7 @@ import type { Crossings } from "../../../lib/mesh/crossing.ts";
 import { createDamper } from "../../../lib/mesh/damping.ts";
 import { releaseThroughHost } from "../../../lib/mesh/host-close.ts";
 import { createBoard, type LeaseEvent } from "../../../lib/mesh/lease.ts";
-import { senderIdentity } from "../../../lib/mesh/message.ts";
+import { ownPid, senderIdentity } from "../../../lib/mesh/message.ts";
 import { meshTransport } from "../../../lib/mesh/node-transport.ts";
 import { createAwaiting, createOwing } from "../../../lib/mesh/owed.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
@@ -58,7 +58,7 @@ import {
 	SWEPT_STAMP,
 	sweeper,
 } from "../../../lib/mesh/retention.ts";
-import { inboxOf } from "../../../lib/mesh/steer.ts";
+import { inboxOf, RESUMED_TEXT } from "../../../lib/mesh/steer.ts";
 import { toldIn } from "../../../lib/mesh/told.ts";
 import {
 	folderTransport,
@@ -66,18 +66,35 @@ import {
 } from "../../../lib/mesh/transport.ts";
 import type { Want, WantKind } from "../../../lib/mesh/want.ts";
 import {
-	createWorkerLink,
 	heldAwayIn,
-	keptIn,
 	offeringAgain,
-	presentedPresences,
+} from "../../../lib/mesh/worker-given-up.ts";
+import {
+	HAND_LEASES,
+	leasesLeftToNode,
+	saidWithHands,
+	watchHands,
+} from "../../../lib/mesh/worker-held-leases.ts";
+import { saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
+import {
+	createWorkerLink,
+	keptIn,
 	REACHED_AGAIN,
 	refusalText,
-	relayedTransport,
 	type WorkerLink,
 } from "../../../lib/mesh/worker-link.ts";
+import { presentedPresences } from "../../../lib/mesh/worker-presences.ts";
+import {
+	createWorkerSends,
+	type WorkerSends,
+} from "../../../lib/mesh/worker-sends.ts";
 import { steerInboxes, workerSocket } from "../../../lib/mesh/worker-socket.ts";
+import {
+	keptByAnother,
+	type TidyKind,
+} from "../../../lib/mesh/worker-tidies.ts";
 import type { Settling } from "../acts.ts";
+import { carriedHandOverOf, carriedNoteOf } from "../carried-window.ts";
 import { CARRY_NOTE, carryThisSession } from "../carrying.ts";
 import { HELD_ELSEWHERE, WORKER_REFUSED } from "../delivery.ts";
 import { createGlances } from "../glances.ts";
@@ -89,9 +106,10 @@ import {
 	orderedHolds,
 	refuseInHandover,
 } from "../ordered-carry.ts";
-import { createPausing, NOTHING_WAKES, RESUMED_TEXT } from "../pausing.ts";
+import { createPausing, NOTHING_WAKES } from "../pausing.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
+import { uncountedTelling } from "../uncounted-told.ts";
 import { type Waiting, watchSettling } from "../wait.ts";
 import type { Left, MeshPaths, MeshState } from "./mesh.ts";
 import { createWaits } from "./waits.ts";
@@ -117,30 +135,107 @@ export function createState(
 	// later, since the node's word doesn't say whose the address is. A
 	// peer gone with its load offers nothing.
 	const offering = offeringAgain((address) => m.peer?.answerAgain(address));
-	const workerLink = workerLinkFor(pi, env, messages, local, (address) => {
-		if (!m.peer?.heldElsewhere(address)) return false;
-		// An offer again the node refused, said when it was first given up.
-		if (!offering.givenUp(address)) return true;
-		pi.appendEntry(HELD_ELSEWHERE, {
-			address,
-			from: "the node's worker socket",
-			why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature}, offering it again after a minute and then less often`,
-		});
-		return false;
-	});
+	// What this session sends where a node carries its mesh: the node's
+	// write is the only one of a message a worker sends.
+	const sends = createWorkerSends(local);
+	// What this session holds, for the link to say to its node: what it
+	// holds in memory, which it has once it starts, and never its file
+	// read back, which the node writes and takes away too.
+	// Where the node keeps the lease folder, its hands' leases go inside
+	// its own list (lib/mesh/worker-held-leases.ts).
+	const leasesDir = join(paths.mesh, "leases");
+	const handsDir = join(paths.mesh, HAND_LEASES);
+	const hands = createBoard(handsDir);
+	// A node from before it took leases keeps none said to it, so there
+	// the session's own write stands, as where the folder is its own.
+	const nodeKeepsLeases = () =>
+		keptByAnother(leasesDir) && (linked?.leasesTaken() ?? true);
+	const holds = {
+		now: (): readonly unknown[] | undefined =>
+			nodeKeepsLeases()
+				? saidWithHands(
+						m.own?.leases,
+						hands.all().filter((one) => one.handOf === m.peer?.session),
+					)
+				: m.own?.leases,
+	};
+	// What of the messages' folder the node says it tidies, which this
+	// session's sweep leaves to it (lib/mesh/worker-tidies.ts).
+	const nodes: { tidies: readonly TidyKind[] } = { tidies: [] };
+	const linked = workerLinkFor(
+		pi,
+		env,
+		messages,
+		local,
+		sends,
+		() => holds.now(),
+		() => heldLeases?.writeHeld(),
+		(kinds) => {
+			nodes.tidies = kinds;
+		},
+		(address) => {
+			if (!m.peer?.heldElsewhere(address)) return false;
+			// An offer again the node refused, said when it was first given up.
+			if (!offering.givenUp(address)) return true;
+			pi.appendEntry(HELD_ELSEWHERE, {
+				address,
+				from: "the node's worker socket",
+				why: `the node refused this session's presence because a session it holds answers to ${address}, so this session no longer answers to it and signs as ${m.peer.signature}, offering it again after a minute and then less often`,
+			});
+			return false;
+		},
+	);
+	// A hand's lease taken or given up is said as it happens: the folder
+	// its hands keep theirs in is watched for as long as the link holds,
+	// whoever keeps the lease folder now, since that is asked at each say.
+	const unwatchHands = linked
+		? watchHands(handsDir, linked.leasesChanged, () => m.peer?.session)
+		: undefined;
+	const workerLink: WorkerLink | undefined =
+		linked && unwatchHands
+			? {
+					...linked,
+					close() {
+						unwatchHands();
+						linked.close();
+					},
+				}
+			: linked;
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
 	const { transport, asWritten, asWrittenOff, asWrittenOffNow } =
-		heedingNoReceptor(workerLink ? relayedTransport(local, workerLink) : local);
+		heedingNoReceptor(workerLink ? sends.over(workerLink) : local);
 	// A host writes presence and leases off its thread; one that can't
 	// land is said once in the session's log and the host's journal, and
 	// written again.
 	const failed = sayWriteFailed((type, data) => pi.appendEntry(type, data));
 	const kept = createPresences(join(paths.mesh, "presence"), { failed });
-	const presences = workerLink ? presentedPresences(kept, workerLink) : kept;
+	// On a room the presence folder is the node's own store, where the
+	// node's write is the only one (worker-presences.ts).
+	const presenceDir = join(paths.mesh, "presence");
+	const nodeKeepsPresence = () =>
+		workerLink !== undefined && keptByAnother(presenceDir);
+	const presences = workerLink
+		? presentedPresences(kept, workerLink, nodeKeepsPresence)
+		: kept;
 	const glances = createGlances();
 	const damper = createDamper();
-	const board = createBoard(join(paths.mesh, "leases"), { failed });
+	// Where a node carries the mesh it keeps the session's lease file
+	// too, told the leases as they change (lib/mesh/worker-leases.ts),
+	// and where it keeps the folder the session writes none there
+	// (lib/mesh/worker-held-leases.ts).
+	const written = createBoard(leasesDir, { failed });
+	const heldLeases = workerLink
+		? leasesLeftToNode(written, {
+				nodeKeeps: nodeKeepsLeases,
+				hands,
+				own: () => m.peer?.session,
+			})
+		: undefined;
+	const board =
+		workerLink && heldLeases
+			? saidAsHeld(heldLeases, () => m.peer?.session, workerLink.leasesChanged)
+			: written;
 	const crossings: Crossings = {
 		others: () =>
 			everyRealmsDir("state", "mesh-workflow")
@@ -168,6 +263,11 @@ export function createState(
 			board,
 			...(swept !== undefined ? { inboxes: swept } : {}),
 			needs: paths.mesh,
+			// On a room the node tidies the messages' folder, its own store
+			// there; a folder this account keeps stays this session's to sweep
+			// (worker-tidies.ts).
+			nodeTidies: () =>
+				nodes.tidies.length > 0 && keptByAnother(messages) ? nodes.tidies : [],
 		},
 		SWEEP_EVERY_MS,
 		Date.now,
@@ -303,6 +403,16 @@ export function createState(
 	// The hold an ordered carry took at its order, which its own looks at
 	// what holds the session set aside.
 	let orderedHold: CarryHold | undefined;
+	// A carried session's window joins it where it went (carried-window.ts);
+	// a host's conversation has no window of its own, so it leaves the
+	// windows viewing it a note of where it went.
+	const carriedHandOver = (to: string) => {
+		if (!m.peer) return undefined;
+		if (m.hostKey !== undefined) return carriedNoteOf(m.peer.session, to, env);
+		return m.ctx?.hasUI
+			? carriedHandOverOf({ env, pid: ownPid(), session: m.peer.session }, to)
+			: undefined;
+	};
 	// Pause, Resume, Stop, Close and Carry from outside the window (pausing.ts).
 	const pausing = createPausing({
 		now: Date.now,
@@ -326,6 +436,7 @@ export function createState(
 			if (m.ctx) endConversation(m.ctx, by, failed, closed);
 			else if (failed) throw new Error("the session has no context to close");
 		},
+		carriedHandOver,
 		carry: async (to) => {
 			if (!m.ctx) throw new Error("the session isn't there to carry.");
 			// Judged by `behind` before its run was ended.
@@ -354,7 +465,7 @@ export function createState(
 		m.ctx?.hasUI && m.peer && m.hostKey === undefined
 			? handOverOf({
 					env,
-					pid: senderIdentity().pid,
+					pid: ownPid(),
 					args: process.argv.slice(2),
 					session: m.peer.session,
 					sessionFile: m.ctx.sessionManager.getSessionFile(),
@@ -420,6 +531,7 @@ export function createState(
 			if (!m.ctx) throw new Error("the session has no context to close");
 			endConversation(m.ctx, by, failed, closed);
 		},
+		carriedHandOver,
 		carryOn: (text) => pi.sendUserMessage(text),
 		// Every job still running; the carry names only those that read as
 		// waits, since a fleet or a round is carried rather than stopped, so
@@ -519,6 +631,7 @@ export function createState(
 		asWrittenOff,
 		asWrittenOffNow,
 		presences,
+		nodeKeepsPresence,
 		workerLink,
 		glances,
 		damper,
@@ -602,18 +715,24 @@ function workerLinkFor(
 	env: NodeJS.ProcessEnv,
 	messages: string,
 	local: Transport,
+	sends: WorkerSends,
+	leases: () => readonly unknown[] | undefined,
+	leasesUntaken: () => void,
+	tidies: (kinds: readonly TidyKind[]) => void,
 	// Gives the address up, true where the refusal was already told.
 	heldAway: (address: string) => boolean,
 ): WorkerLink | undefined {
 	const socket = workerSocket(env);
 	if (socket === undefined) return undefined;
+	const keep = keptIn(messages);
 	return createWorkerLink({
 		socket,
-		keep: keptIn(messages),
-		// The session's own sends are kept here before the node has them,
-		// so the link takes up from what it heard from others, or read.
-		held: () => local.recentIds(),
-		lastRead: (addresses) => local.lastRead(addresses),
+		keep,
+		went: sends.went,
+		leases,
+		leasesUntaken,
+		tidies,
+		lastRead: (address) => local.lastRead([address]),
 		refused: (refusal) => {
 			// Told once a give-up, not again at each offer the node refuses
 			// (1OGSE7's round 000015 on #2740, D).
@@ -628,6 +747,10 @@ function workerLinkFor(
 				{ triggerTurn: false },
 			);
 		},
+		// Shown as a refusal is, without a turn: a group the node doesn't
+		// count is one this session hears nothing from.
+		uncounted: (words) =>
+			pi.sendMessage(uncountedTelling(words), { triggerTurn: false }),
 		reachedAgain: () =>
 			pi.sendMessage(
 				{

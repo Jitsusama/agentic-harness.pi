@@ -135,6 +135,22 @@ describe("auditQuestRecord", () => {
 		expect(audit.uncited).not.toContain("attachments/notes.md");
 	});
 
+	// An attachment only a day's entry cites is one the backup must keep.
+	it("reads a machine's Journey file for a day as the Journey, and its writer's folder as nothing", () => {
+		put("attachments/notes.md");
+		put(
+			"attachments/journey/2026-12-04-from-optimus.md",
+			"# Journey\n\n- **2026-12-04 18:06 -05:00**: See attachments/notes.md.\n",
+		);
+		put("attachments/journey/.writing/2026-12-04-from-optimus.md.123.abcd0123");
+		put("attachments/journey.md", "# Journey\n\n- **2026-09-01**: Before.\n");
+
+		const audit = auditQuestRecord(questDir);
+
+		expect(audit.strays).toEqual([]);
+		expect(audit.uncited).toEqual([]);
+	});
+
 	it("passes over the writer's .writing and lock, wherever they sit", () => {
 		put(".writing/quest.lock");
 		put(".writing/README.md.123.abcd0123");

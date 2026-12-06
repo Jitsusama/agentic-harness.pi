@@ -20,6 +20,7 @@ import {
 import {
 	OPENING,
 	onlyPushesDry,
+	ROOM_WORLD,
 	WORLD_FOLDER,
 	worldWalks,
 } from "./world-git-walks.ts";
@@ -601,6 +602,25 @@ export function pushesWorld(
 }
 
 /**
+ * Whether a command pushes to World from a cloud room's own layout of
+ * it ({@link ROOM_WORLD}), which the home's `world` doesn't name. The
+ * queue takes no walk there for its own; its push is still given the
+ * queue's push hooks (turn.ts), so it leaves out the LFS scan as a
+ * push on a person's machine does. None where that folder is the
+ * home's `world` too, whose pushes the queue takes whole as it always
+ * did, and none that only pushes dry with its hooks off
+ * (`onlyPushesDry`), which runs no hook to set.
+ */
+export function pushesRoomWorld(
+	command: string,
+	where: Where = { home: homedir() },
+): boolean {
+	if (join(where.home, WORLD_FOLDER) === ROOM_WORLD) return false;
+	if (onlyPushesDry(command)) return false;
+	return pushesWorld(command, { ...where, world: ROOM_WORLD });
+}
+
+/**
  * Whether a command pushes to World past its pre-push hooks: a push of
  * World whose last word on them is `--no-verify`. dev's hooks check a
  * push's ancestry and its cutoff as well as scanning for LFS files, and
@@ -701,4 +721,10 @@ function answersFetch(walk: RegExpExecArray): boolean {
 export interface Where {
 	readonly cwd?: string;
 	readonly home: string;
+	/**
+	 * World's folder where it is not the home's `world`, as on a cloud
+	 * room ({@link ROOM_WORLD}): read only by what follows a step's
+	 * folder to a World checkout (world-git-walks.ts).
+	 */
+	readonly world?: string;
 }

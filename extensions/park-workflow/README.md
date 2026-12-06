@@ -80,6 +80,26 @@ It is off until one of these turns it on:
   usual time, since the person may be reading it and would wait out
   its wake at their next key. On macOS every conversation keeps the
   usual limit until a Mac's host survives a park.
+- **A line its person wrote,** typed to it or sent from the
+  launcher, has a background host's conversation wait as one a
+  window views does for the hour after it: its usual half hour idle
+  rather than five minutes. On 4 December Joel typed to a background
+  conversation at 23:53 and found it parked by 23:58, three times in
+  half an hour: his line counted as any message does, and no window
+  viewed it once he looked away. No session waits longer than its
+  usual limit for it, so a plain pi, an attended host and a Mac's
+  are as they were. An ask to ease still parks it at two minutes,
+  since that is the machine short of memory, and the switch naming
+  it at its two. The line's time is kept in such a conversation's
+  log (`park-person-spoke`, at most one entry each five minutes), so
+  a reload starts its watch knowing it; no other session logs one. A park ends it, since their own
+  Park, an ask to ease or the idle rule has then judged it, and the
+  log says so in an entry of the same kind, so no wake, reload,
+  drain or roll after brings the line back; only a park its host's
+  drain or roll made, which judged nothing, leaves it standing.
+  While the line alone keeps it, its awake note says so; a run, a
+  job or a draft that holds it says itself. An answer picked in the
+  launcher to a question it asked is not yet counted as a line.
 - **`PI_PARK=on`,** read at start, as the line `on` does.
 - **An ask to ease,** `ease/<session>` beside the switch, which the
   node writes for an idle session of its machine while the machine

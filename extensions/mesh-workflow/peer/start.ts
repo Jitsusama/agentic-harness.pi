@@ -16,6 +16,7 @@ import {
 } from "../../../lib/core/session/index.ts";
 import { fenceKindOf } from "../../../lib/internal/carry/fence.ts";
 import { sessionOpened } from "../../../lib/internal/carry/under-way.ts";
+import { thisMachine } from "../../../lib/internal/machine/machine.ts";
 import { tellAwaited } from "../../../lib/internal/priority/awaited.ts";
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { isPersonWords } from "../../../lib/internal/session/driven.ts";
@@ -46,6 +47,13 @@ import { keepPresent, whenPresent } from "../../../lib/mesh/present.ts";
 import { createReadFront } from "../../../lib/mesh/reading.ts";
 import { ownerLinesAt, ownersFile } from "../../../lib/mesh/subjects.ts";
 import { usageFromLog } from "../../../lib/mesh/usage.ts";
+import { heldAgain, keptIn } from "../../../lib/mesh/worker-leases.ts";
+import {
+	heldBefore,
+	keptWaits,
+	PRESENCE_KEPT,
+	presenceKeptIn,
+} from "../../../lib/mesh/worker-presences.ts";
 import { JUDGE_MS, SLOW_LOOKUP } from "../../../lib/prose/claims.ts";
 import { identifyCurrentTerminal } from "../../../lib/terminal/resolve.ts";
 import type { TerminalSessionHandle } from "../../../lib/terminal/types.ts";
@@ -55,6 +63,7 @@ import { type Entry, handedIn, leftToIn, saidIn } from "../glances.ts";
 import { hostedPresence } from "../in-place.ts";
 import { keptOffIn, quietIn } from "../quiet.ts";
 import { keepHub } from "../tools/above.ts";
+import { uncountedToldIn } from "../uncounted-told.ts";
 import { markOwnerRunning, settleFromVerdicts } from "../wait.ts";
 import { carryOwnChanges, keepOwnChanges } from "./bus.ts";
 import type { Handing } from "./handing.ts";
@@ -67,6 +76,7 @@ import {
 	MESH_ENV,
 	type MeshState,
 } from "./mesh.ts";
+import type { SensingLoad } from "./sensing.ts";
 import type { Steerer } from "./steerer.ts";
 import type { Waits } from "./waits.ts";
 import { sweepWaits } from "./waits-swept.ts";
@@ -126,7 +136,7 @@ function terminalOf(): { terminal?: TerminalSessionHandle } {
 /** Make this peer anew as each session starts. */
 export function onSessionStart(
 	m: MeshState,
-	f: Waits & Handing & Steerer & Hearing & HeavyWork,
+	f: Waits & Handing & Steerer & Hearing & HeavyWork & SensingLoad,
 ) {
 	m.pi.on("session_start", async (_event, started) => {
 		if (isEphemeral(started.sessionManager) || m.env[MESH_ENV] === "off") {
@@ -182,18 +192,38 @@ export function onSessionStart(
 		m.untellAwaited = tellAwaited(f.awaited);
 		// Said already before a reload is not said again.
 		m.leftTo = leftToIn(branch);
+		// Nor is what the node's reply said of groups it doesn't count.
+		m.workerLink?.uncountedTold(uncountedToldIn(branch));
 		m.quiet = quietIn(branch);
 		m.keptOff = keptOffIn(branch);
 		f.showQuiet();
 		m.signed = undefined;
 		const host = hosted();
 		m.hostKey = host?.key;
+		// When the host opened this conversation, or reloaded it: a hosted
+		// owner started long before, so the desktop reads this in place of
+		// its start (XY9H5C [0181324d], 4 December).
+		const openedAt = Date.now();
+		// Where the node keeps the folder it removed this session's file
+		// as its last connection closed, so its log says where it was.
+		const kept = m.nodeKeepsPresence()
+			? presenceKeptIn(branch, session, thisMachine(m.env))
+			: undefined;
+		// Taken once: a runtime that dies keeping nothing must not start
+		// again from what the shutdown before it kept.
+		if (m.nodeKeepsPresence() && keptWaits(branch)) {
+			try {
+				m.pi.appendEntry(PRESENCE_KEPT, { taken: new Date().toISOString() });
+			} catch {
+				// With no log to write to, none was kept there either.
+			}
+		}
 		m.peer = localPeer({
 			live: () => m.live,
 			session,
 			cwd: sessionCwd(started),
 			records: m.paths,
-			presences: m.presences,
+			presences: heldBefore(m.presences, session, kept),
 			// Read at each publish, so the desktop matches this peer's
 			// window by its exact title after a quest renames the session.
 			title: () =>
@@ -208,6 +238,7 @@ export function onSessionStart(
 							host.key,
 							session,
 							started.sessionManager.getSessionFile(),
+							openedAt,
 							m.env,
 						),
 					}
@@ -248,7 +279,11 @@ export function onSessionStart(
 					{ deliverAs: "steer" },
 				),
 		});
+		// Watches other extensions run may ask this load's watcher from
+		// here on (sensing.ts).
+		f.startSensing();
 		for (const want of m.wanting.values()) m.peer.want(want);
+		if (m.strip?.session === m.peer.session) m.peer.setStrip(m.strip.strip);
 		// A move asked before a reload goes on waiting for the session.
 		if (m.peer.moving) m.moving.look();
 		// Read from the log pi holds, so the cutover need read no log.
@@ -293,7 +328,11 @@ export function onSessionStart(
 		m.resumes?.stop();
 		m.resumes = createActs(m.peer.session, m.settling, f.resumed);
 		// Its holds and waits outlive a reload; what a run claimed does not.
-		m.own = ownLeases(m.board, m.peer.session);
+		// Where a node keeps its lease file, the node took that away as the
+		// last connection closed, so its log says what it held.
+		m.own = m.workerLink
+			? heldAgain(m.board, m.peer.session, keptIn(branch, m.peer.session))
+			: ownLeases(m.board, m.peer.session);
 		// Restored after a reboot, nothing it claimed is under way.
 		m.leasing.forgetEarlierBoots();
 		for (const event of m.unowned.splice(0)) f.claim(event);

@@ -121,11 +121,11 @@ export interface TreeProvider extends TreeProviderInfo {
 	 */
 	readonly releaseNeedsFolder?: boolean;
 	/**
-	 * Why a tree whose sessions have all ended must stay, or nothing
-	 * when releasing it loses nothing its repository can't give back:
-	 * no uncommitted change or new file, and its commit held by a branch
-	 * or a remote. Asked by the sweep of a provider whose trees aren't
-	 * plain git worktrees; one without it keeps every such tree.
+	 * Why a tree must stay, or nothing when releasing it loses nothing
+	 * its repository can't give back: no uncommitted change or new file,
+	 * and its commit held by a branch or a remote. It judges the tree,
+	 * never who holds it: the sweep asks it of one whose sessions ended
+	 * and of a snapshot left unasked. One without it keeps every tree.
 	 */
 	whyKept?(
 		held: HeldTree,
@@ -218,6 +218,13 @@ export interface TreeBroker {
 	 * after a restart holds its own though this process cut none.
 	 */
 	heldHere(trees: readonly HeldTree[]): Promise<ReadonlySet<string>>;
+	/**
+	 * Hold, undated, each of those trees whose record already names this
+	 * session, and answer their paths: what a listing asks of its own, in
+	 * one reading of the records. The rest, a record that lacks this
+	 * session or is being removed, `used` holds one at a time.
+	 */
+	heldAlready(trees: readonly HeldTree[]): Promise<ReadonlySet<string>>;
 	/**
 	 * Date a use of a tree this session is sent to without asking for
 	 * it, as attaching a change that names a held snapshot does, and hold
@@ -680,6 +687,19 @@ export function createTreeBroker(
 					.map((tree) => tree.path)
 					.filter((path) => mine.has(path) || named.has(path)),
 			);
+		},
+
+		async heldAlready(asked) {
+			if (memory === undefined) return new Set();
+			const named = await memory.namingUs(asked);
+			// Once a path: a tree filed under two keys is one tree to release.
+			const mine = new Set(trees.map((tree) => tree.path));
+			for (const tree of asked) {
+				if (!named.has(tree.path) || mine.has(tree.path)) continue;
+				mine.add(tree.path);
+				trees.push(tree);
+			}
+			return named;
 		},
 
 		async used(held, how) {

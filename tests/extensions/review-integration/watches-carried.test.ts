@@ -26,6 +26,10 @@ import {
 	type JobSpec,
 	jobStopReason,
 } from "../../../lib/jobs/index.ts";
+import {
+	announceSenseWatcher,
+	type Heard,
+} from "../../../lib/mesh/sense-watch.ts";
 import { until } from "../../support/until.ts";
 
 /** A few polls of the 5 ms the watches here look at. */
@@ -164,6 +168,89 @@ describe("a checks watch through a move", () => {
 		expect(outcomes).toEqual([
 			{ summary: "Checks on shop/app#7 have settled: passing.\nstate passing" },
 		]);
+	});
+
+	it("asks for word of the change where it was taken up, by the unit its backend names there", async () => {
+		const { specs } = watching("gh:carry-sensed");
+		const work = specs[0]?.carry?.what();
+		specs[0]?.carry?.handed();
+		if (work === undefined) throw new Error("nothing was carried");
+		const bus = createEventBus();
+		const asked: { said: string; heard: Heard }[] = [];
+		const gone = announceSenseWatcher(bus, () => ({
+			watch(said, heard) {
+				asked.push({ said, heard });
+				return () => {};
+			},
+			reads: () => false,
+		}));
+		let looks = 0;
+		const taking = takeUpChecks(work, {
+			bus,
+			reading: async () => ({
+				read: async () => {
+					looks += 1;
+					return rollup("passing");
+				},
+				render: (r) => `state ${r.state}`,
+				unit: "changes/github.com/shop/app/7",
+			}),
+			// any time: longer than the case, so only word starts a look.
+			pollMs: 60_000,
+			sensedMs: 60_000,
+			now: () => 2000,
+		});
+		const { job, outcomes } = fakeJob("j1");
+		taking?.start(job);
+		await until("the node to be asked for word", () => asked.length === 1);
+		gone();
+
+		expect(asked[0]?.said).toBe(
+			"changes/github.com/shop/app/7 on=checks,state,queue",
+		);
+		expect(looks).toBe(0);
+		asked[0]?.heard.word({
+			want: "sense@2026-12-05T14:00:00.000Z",
+			state: "taken",
+			told: [],
+			unread: 1,
+		});
+		await until("the settled result", () => outcomes.length > 0);
+		expect(looks).toBe(1);
+	});
+
+	it("looks on the clock it is given for a sensed change, once taken up", async () => {
+		const { specs } = watching("gh:carry-9");
+		const work = specs[0]?.carry?.what();
+		specs[0]?.carry?.handed();
+		if (work === undefined) throw new Error("nothing was carried");
+		const bus = createEventBus();
+		const gone = announceSenseWatcher(bus, () => ({
+			watch: () => () => {},
+			reads: () => false,
+		}));
+		let looks = 0;
+		const taking = takeUpChecks(work, {
+			bus,
+			reading: async () => ({
+				read: async () => {
+					looks += 1;
+					return rollup("passing");
+				},
+				render: (r) => `state ${r.state}`,
+				unit: "changes/github.com/shop/app/7",
+			}),
+			// any time: longer than the case, so only the sensed clock looks.
+			pollMs: 60_000,
+			sensedMs: 5,
+			now: () => 2000,
+		});
+		const { job, outcomes } = fakeJob("j1");
+		taking?.start(job);
+
+		await until("the settled result", () => outcomes.length > 0);
+		gone();
+		expect(looks).toBe(1);
 	});
 
 	it("keeps the deadline it started with", async () => {

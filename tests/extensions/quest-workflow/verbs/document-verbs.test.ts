@@ -5,7 +5,7 @@
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { questVerdicts } from "../../../../extensions/quest-workflow/enforce.ts";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
@@ -352,6 +352,19 @@ describe("show with words no item reads", () => {
 	});
 });
 
+describe("the outline of a document kept here", () => {
+	it("names the verbs that change it", async () => {
+		const { run, planPath } = await questWithPlan();
+
+		const outline = succeeded(
+			await run({ action: "show", id: basename(planPath, ".md") }),
+		);
+
+		expect(outline.message).toContain("Sections, with their sizes in bytes:");
+		expect(outline.message).toContain("`tick` and `section` change them.");
+	});
+});
+
 describe("a cut read of one section", () => {
 	it("points at the stored section rather than at paging", () => {
 		const advice = cutReadAdvice({ action: "show", title: "Notes" });
@@ -370,7 +383,7 @@ describe("journal", () => {
 		const { state, run } = await questWithPlan();
 		succeeded(await run({ action: "journal", note: "Landed the verbs." }));
 		expect(journeyOf(state.questDir ?? "")).toMatch(
-			/^- \*\*\d{4}-\d{2}-\d{2}\*\*: Landed the verbs\./,
+			/^- \*\*\d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{2}:\d{2}\*\*: Landed the verbs\./,
 		);
 	});
 

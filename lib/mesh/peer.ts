@@ -18,7 +18,10 @@
  * its joined groups, across a reload and a rollover.
  *
  * What it waits on is never kept across a start, since whatever asked
- * belonged to the process that ended.
+ * belonged to the process that ended. What it wants word of from outside
+ * (sense.ts) is kept, since the cell itself asked and its conversation
+ * remembers asking: dropped at a start, it would wait on word nobody
+ * watches for.
  *
  * Long because `localPeer` is one closure over the peer's state: its
  * addresses, groups, roles and the presence last published are refreshed
@@ -38,10 +41,12 @@ import {
 	withLanding,
 	withoutLanding,
 } from "../internal/session/landings.ts";
+import type { SaidStrip } from "../internal/session/strip.ts";
 import type { JobWait } from "../jobs/waits.ts";
 import type { TerminalSessionHandle } from "../terminal/index.ts";
 import {
 	addressesOf,
+	heldBy,
 	loadedAddress,
 	olderAddresses,
 	olderAddressesOff,
@@ -74,7 +79,9 @@ import {
 	workOf,
 } from "./presence.ts";
 import type { Share } from "./presence-shares.ts";
+import { type Strip, stripToSay } from "./presence-strip.ts";
 import { heldTreesOf } from "./scope.ts";
+import { type Sense, sensesIn } from "./sense.ts";
 import { DETAIL_CHARS, type StepDetail, stepName } from "./step.ts";
 import type { Stop } from "./stop.ts";
 import { ownedPrefixes, subjectsOf } from "./subjects.ts";
@@ -178,6 +185,12 @@ export interface Peer {
 	want(want: Want): void;
 	/** Say it no longer waits for this kind; answers whether it did. */
 	settle(kind: WantKind): boolean;
+	/** What it wants word of from outside, oldest first (see sense.ts). */
+	readonly senses: readonly Sense[];
+	/** Say it wants word of this, in place of any sense of its id. */
+	sense(sense: Sense): void;
+	/** Say it no longer wants word of this; answers whether it did. */
+	unsense(id: string): boolean;
 	/**
 	 * Look its addresses and work up again, and publish any change; from
 	 * `everyone`, when a clock has just listed every peer off the thread,
@@ -193,6 +206,19 @@ export interface Peer {
 	 * left alone, so a later quest of that name is judged afresh.
 	 */
 	heldElsewhere(address: string): boolean;
+	/**
+	 * A node this peer can't see refused words signed `address`, while
+	 * nothing this machine shows holds it but this session: sign as this
+	 * session from now on and go on answering to `address`, so a line
+	 * put to it still arrives, for as long as this peer lasts. One stale
+	 * node's word then costs a session its signature, not its name: on
+	 * 5 December a room started with an old store told eight live seats
+	 * their names were another's, and each gave its name up whole. True
+	 * only when it signed with `address`, its loaded quest's or an older
+	 * quest's, and now doesn't. A line signed `address` after that is
+	 * another's, and is heard (`Listener.unsigned`).
+	 */
+	signAsItself(address: string): boolean;
 	/**
 	 * Answer again to an address given up with `heldElsewhere`, to offer
 	 * it to the node once more. True only when it had been given up.
@@ -245,6 +271,11 @@ export interface Peer {
 	 * once; none says it waits on nothing (see Presence's `waits`).
 	 */
 	setWaits(waits: readonly JobWait[]): void;
+	/**
+	 * Say its strip as it stands, at once; one with no line says none
+	 * (see Presence's `strip`).
+	 */
+	setStrip(strip: SaidStrip): void;
 	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
@@ -470,7 +501,7 @@ export function withLiveSteward(
 	const steward = roles.stewardedBy;
 	if (steward === undefined) return roles;
 	const there = live.some(
-		(one) => one.session !== session && one.addresses[0] === steward,
+		(one) => one.session !== session && heldBy(one) === steward,
 	);
 	if (there) return roles;
 	const { stewardedBy: _absent, ...rest } = roles;
@@ -548,6 +579,9 @@ export function localPeer(at: Surroundings): Peer {
 	// The addresses the node said a session elsewhere answers to, which
 	// this peer can't see: a room hears only the machines it links to.
 	const heldAway = new Set<string>();
+	// The addresses it answers to and no longer signs with, a node it
+	// can't see having refused words signed so, each with when it stopped.
+	const signedAway = new Map<string, string>();
 	// Since when it signs with its quest's address, which a restart keeps,
 	// so a holder reloaded, parked, restarted in place or rolled over still
 	// holds it longer than one that took it meanwhile (address.ts); a
@@ -649,6 +683,9 @@ export function localPeer(at: Surroundings): Peer {
 	let busy = false;
 	// When the run in progress began, and the step it was last said on.
 	let since: string | undefined;
+	// When this peer was made, or its session last began or ended a
+	// run: nothing else stamps it (Presence.changed).
+	let changed: string | undefined;
 	let step: (Step & { at: number }) | undefined;
 	// The newest step said inside the window, said when the window ends,
 	// so a long tool started just after a short one is not hidden by it.
@@ -695,10 +732,17 @@ export function localPeer(at: Surroundings): Peer {
 				: undefined,
 		);
 	const personal = () => [...wanting.values()].filter(forPerson);
+	// What it wants word of from outside, as its last presence said it.
+	const senses = new Map<string, Sense>(
+		sensesIn(before?.wanting).map((one) => [one.id, one]),
+	);
 	let usage = carriedUsage(before?.usage, new Date(now()));
 	// Never carried from its last presence: its job host says them again
 	// at each start, and a start asks it (lib/jobs/waits.ts).
 	let waits: readonly JobWait[] = [];
+	// Never carried either: whoever keeps the strip says it again as the
+	// session starts (lib/internal/session/strip.ts).
+	let strip: Strip | undefined;
 	// The joined groups in force: its scopes go first, as its work puts
 	// it there, and those past the room are set aside, still its choice.
 	const inForce = () => joinedWithin(scopes, joined);
@@ -709,6 +753,7 @@ export function localPeer(at: Surroundings): Peer {
 	let disposed = false;
 	const publish = () => {
 		if (disposed) return;
+		changed ??= new Date(now()).toISOString();
 		const said: Omit<Presence, "at"> = {
 			session: at.session,
 			addresses,
@@ -723,21 +768,29 @@ export function localPeer(at: Surroundings): Peer {
 			...(parked && wakeFile ? { wake: wakeFile } : {}),
 			...(ended ? { ended } : {}),
 			...(busy && since ? { since } : {}),
+			changed,
 			...(busy && step ? { step: stepName(step) } : {}),
 			...stepDetailOf(busy, step, longestStanding(personal())),
 			...(personal().length > 0 ? { wants: longestStanding(personal()) } : {}),
-			...(wanting.size > 0
+			// Its senses go after its wants, as the node reads them: each as
+			// it was said, with no word of the person, whom none waits on.
+			...(wanting.size + senses.size > 0
 				? {
-						wanting: [...wanting.values()]
-							.sort(
-								(one, other) => Date.parse(one.since) - Date.parse(other.since),
-							)
-							.map((want) => ({ ...want, forPerson: forPerson(want) })),
+						wanting: [
+							...[...wanting.values()]
+								.sort(
+									(one, other) =>
+										Date.parse(one.since) - Date.parse(other.since),
+								)
+								.map((want) => ({ ...want, forPerson: forPerson(want) })),
+							...senses.values(),
+						],
 					}
 				: {}),
 			...(usage ? { usage } : {}),
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
+			...(strip ? { strip } : {}),
 			...(landings.length > 0 ? { landings } : {}),
 			...(events.length > 0 ? { events } : {}),
 			...held(),
@@ -793,8 +846,12 @@ export function localPeer(at: Surroundings): Peer {
 		// which the host's peer, publishing only changes, never wrote over.
 		// Two writers still alive would take turns at it each refresh; the
 		// one-writer workflow ends a plain pi on a hosted log, so that's rare.
+		// One that reads as nobody, as a host part no reader can name does,
+		// or one swept away while this peer lives, is said again too, or the
+		// peer stays unseen until something else it says changes (round
+		// 000014 on #2803, B).
 		const onDisk = everyone.find((one) => one.session === at.session);
-		if (onDisk && !heldAsSaid(onDisk, at)) published = undefined;
+		if (!onDisk || !heldAsSaid(onDisk, at)) published = undefined;
 		const counted = at.live?.();
 		const live = counted
 			? everyone.filter((one) => counted.has(one.session))
@@ -805,7 +862,8 @@ export function localPeer(at: Surroundings): Peer {
 		yieldedTo = yieldsTo(
 			at.session,
 			signing,
-			signing !== undefined && addresses[0] === signing,
+			signing !== undefined &&
+				heldBy({ session: at.session, addresses }) === signing,
 			live,
 			heldSince,
 		);
@@ -818,6 +876,7 @@ export function localPeer(at: Surroundings): Peer {
 			new Set([...signaturesOfOthers(at.session, everyone), ...heldAway]),
 			yieldedTo !== undefined ||
 				(signing !== undefined && heldAway.has(signing.toUpperCase())),
+			new Set(signedAway.keys()),
 		);
 		signsSince = signingSince(signing, addresses, heldSince, now());
 		const work = workOf(at.session, at.cwd, at.records);
@@ -839,7 +898,12 @@ export function localPeer(at: Surroundings): Peer {
 			...(work.hears ? { hears: work.hears } : {}),
 		};
 		roles = withLiveSteward(
-			orchestrationRoles(work.orchestration, addresses[0]),
+			// By the address it holds, so one signing as itself for a node's
+			// word still says it orchestrates what is put to that address.
+			orchestrationRoles(
+				work.orchestration,
+				heldBy({ session: at.session, addresses }),
+			),
 			live,
 			at.session,
 		);
@@ -932,10 +996,14 @@ export function localPeer(at: Surroundings): Peer {
 			dropPending();
 		},
 		get listener() {
+			const unsigned = Object.fromEntries(
+				[...signedAway].filter(([address]) => addresses.includes(address)),
+			);
 			return {
 				addresses,
 				groups: groups(),
 				...(at.hosted ? { hosted: true } : {}),
+				...(Object.keys(unsigned).length > 0 ? { unsigned } : {}),
 			};
 		},
 		get receiver() {
@@ -974,6 +1042,9 @@ export function localPeer(at: Surroundings): Peer {
 		get wants() {
 			return longestStanding(personal());
 		},
+		get senses() {
+			return [...senses.values()];
+		},
 		get usage() {
 			return usage;
 		},
@@ -982,6 +1053,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setWaits(next) {
 			waits = waitsToSay(next);
+			publish();
+		},
+		setStrip(next) {
+			strip = stripToSay(next);
 			publish();
 		},
 		get yieldedTo() {
@@ -1021,6 +1096,15 @@ export function localPeer(at: Surroundings): Peer {
 			publish();
 			return true;
 		},
+		sense(sense) {
+			senses.set(sense.id, sense);
+			publish();
+		},
+		unsense(id) {
+			if (!senses.delete(id)) return false;
+			publish();
+			return true;
+		},
 		refresh,
 		heldElsewhere(address) {
 			const held = address.toUpperCase();
@@ -1030,14 +1114,26 @@ export function localPeer(at: Surroundings): Peer {
 			refresh();
 			return !answers();
 		},
+		signAsItself(address) {
+			const held = address.toUpperCase();
+			// Once said, it signs with it no longer, so a second word is no
+			// news; its own address it has nothing to sign with in place of.
+			if (addresses[0] !== held) return false;
+			if (held === sessionAddress(at.session)) return false;
+			signedAway.set(held, new Date(now()).toISOString());
+			refresh();
+			return true;
+		},
 		answerAgain(address) {
 			if (!heldAway.delete(address.toUpperCase())) return false;
 			refresh();
 			return true;
 		},
 		setBusy(running) {
-			if (running && !busy) since = new Date(now()).toISOString();
+			const stamp = new Date(now()).toISOString();
+			if (running && !busy) since = stamp;
 			if (!running) since = undefined;
+			if (running !== busy) changed = stamp;
 			step = undefined;
 			dropPending();
 			busy = running;

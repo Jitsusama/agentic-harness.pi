@@ -304,6 +304,168 @@ describe("the fence's arguments", () => {
 		}
 	});
 
+	it("keeps the login's runtime folder from being written where it isn't emptied, so no command forges the desk's mark there", () => {
+		const login = "/run/user/1000";
+		const roots = [`${login}/pi-compile`];
+		const everything: Disk = { kind: () => "folder", entries: () => [] };
+		const remounted = (given: string[]) =>
+			given.flatMap((arg, at) =>
+				arg === "--remount-ro" ? [given[at + 1]] : [],
+			);
+		const untold = { home: place.home, runtimeDir: undefined };
+		for (const runtimeDir of [undefined, "/srv/run", `${login}/own`]) {
+			const given = fenceArgs(
+				{ home: place.home, runtimeDir, compileRoots: roots },
+				everything,
+			);
+			const text = given.join(" ");
+			expect(
+				given.slice(-2),
+				`made read-only last of all, told of ${runtimeDir ?? "no folder"}`,
+			).toEqual(["--remount-ro", login]);
+			expect(
+				text.indexOf(`--bind ${login} ${login}`),
+				"a mount of its own, before the fence's own inside it",
+			).toBeGreaterThan(0);
+			expect(text.indexOf(`--bind ${login} ${login}`)).toBeLessThan(
+				text.indexOf(`--tmpfs ${login}/`),
+			);
+		}
+		expect(
+			fenceRefusesWrite(
+				`${login}/someone-at-the-machine`,
+				{ ...untold, compileRoots: roots },
+				everything,
+			),
+			"and pi's own file tools refuse a write there",
+		).toBe(true);
+		expect(
+			remounted(fenceArgs({ ...place, compileRoots: roots }, everything)),
+			"none where the fence empties it",
+		).not.toContain(login);
+		const planted: Disk = {
+			kind: (path) => (path === roots[0] ? "file" : "folder"),
+			entries: () => [],
+		};
+		const kept = fenceArgs({ ...untold, compileRoots: roots }, planted);
+		expect(
+			remounted(kept),
+			"none where it is kept read-only whole already",
+		).not.toContain(login);
+		expect(
+			kept.filter((arg, at) => arg === "--bind" && kept[at + 1] === login),
+			"nor is it laid again there, to be written over what keeps it",
+		).toEqual([]);
+		for (const grants of [
+			{ read: [], write: ["/run"] },
+			{ read: ["/run/user"], write: [] },
+			{ read: [], write: [login] },
+		]) {
+			expect(
+				remounted(
+					fenceArgs({ ...untold, compileRoots: roots, grants }, everything),
+				),
+				"none where a grant lies over it, which is then no mount of the fence's",
+			).not.toContain(login);
+		}
+		expect(
+			fenceArgs(
+				{
+					...untold,
+					compileRoots: roots,
+					grants: { read: [], write: [`${login}/bus`] },
+				},
+				everything,
+			).slice(-2),
+			"still where a grant lies inside it",
+		).toEqual(["--remount-ro", login]);
+		expect(
+			remounted(
+				fenceArgs(
+					{ ...untold, compileRoots: [...roots, `${login}/pi-compile-2`] },
+					everything,
+				),
+			).filter((to) => to === login),
+			"once, whatever compile roots it holds",
+		).toEqual([login]);
+		const inHome = `${place.home}/run`;
+		expect(
+			remounted(
+				fenceArgs(
+					{ ...untold, compileRoots: [`${inHome}/pi-compile`] },
+					everything,
+				),
+			),
+			"none where the home's own mount lies over it",
+		).not.toContain(inHome);
+		const noLogin: Disk = {
+			kind: (path) => (path.startsWith("/run/user") ? undefined : "folder"),
+			entries: () => [],
+		};
+		expect(
+			remounted(fenceArgs({ ...untold, compileRoots: roots }, noLogin)),
+			"none where it isn't made, which bubblewrap can't remount",
+		).not.toContain(login);
+		expect(
+			fenceRefusesWrite(
+				`${login}/someone-at-the-machine`,
+				{ ...untold, compileRoots: roots },
+				noLogin,
+			),
+			"and no write is refused for a folder that isn't there",
+		).toBe(false);
+	});
+
+	it("leaves a fenced writer the quest lock folder in a login's runtime folder it keeps unwritten", () => {
+		const login = "/run/user/1000";
+		const roots = [`${login}/pi-compile`];
+		const folder = `${login}/agentic-harness.pi/quest-locks`;
+		const holding = (ours: boolean): Disk => ({
+			kind: () => "folder",
+			entries: () => [],
+			questLocks: (run) => (run === login ? { folder, ours } : undefined),
+		});
+		for (const runtimeDir of [undefined, "/srv/run"]) {
+			const given = fenceArgs(
+				{ home: place.home, runtimeDir, compileRoots: roots },
+				holding(true),
+			);
+			const text = given.join(" ");
+			expect(
+				text,
+				`bound again straight after the login's own mount, told of ${runtimeDir ?? "no folder"}`,
+			).toContain(`--bind ${login} ${login} --bind ${folder} ${folder}`);
+			expect(
+				given.slice(-2),
+				"and the folder around it is still made read-only last of all",
+			).toEqual(["--remount-ro", login]);
+			expect(
+				fenceRefusesWrite(
+					`${folder}/planted`,
+					{ home: place.home, runtimeDir, compileRoots: roots },
+					holding(true),
+				),
+				"while pi's own file tools still refuse a write there",
+			).toBe(true);
+		}
+		const refused = fenceArgs(
+			{ home: place.home, runtimeDir: undefined, compileRoots: roots },
+			holding(false),
+		);
+		expect(
+			refused.filter((arg) => arg === folder),
+			"nothing laid over one that is a link, a file or another's, which is seen as it stands",
+		).toEqual([]);
+		const emptied = fenceArgs(
+			{ home: place.home, runtimeDir: login, compileRoots: roots },
+			holding(true),
+		);
+		expect(
+			emptied.filter((arg, at) => arg === folder && emptied[at - 1] === folder),
+			"once where the fence empties the login's folder, as before",
+		).toEqual([folder]);
+	});
+
 	it("binds back only the Nix daemon's door for sandboxes, the SSH agent's proxy, its folder, the jobs broker, the clipboard door's folder and the sandboxed display's in the runtime folder, each read-only", () => {
 		expect(
 			pairs("--bind").filter((path) => path?.startsWith(place.runtimeDir)),

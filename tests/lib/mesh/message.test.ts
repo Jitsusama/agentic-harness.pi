@@ -2,14 +2,20 @@
  * A message's envelope, read leniently, and who it reaches.
  */
 import { describe, expect, it } from "vitest";
+import { installHost } from "../../../lib/core/session/host.ts";
+import { takePidNamespaceAs } from "../../../lib/internal/process/pid-namespace.ts";
 import { ALL } from "../../../lib/mesh/group.ts";
 import {
 	asksEach,
 	clock,
 	isHomeTo,
+	isPutTo,
 	type Message,
 	messageFrom,
+	ownPid,
+	PUT_TO_MOST,
 	reaches,
+	senderIdentity,
 } from "../../../lib/mesh/message.ts";
 
 const message = (over: Partial<Message> = {}): Message => ({
@@ -106,6 +112,43 @@ describe("who a message reaches", () => {
 		).toBe(true);
 	});
 
+	// The peer stopped signing with its quest's address when a node it
+	// can't see said another session answers to it; where that is so, the
+	// other session's lines must still reach it.
+	it("is a peer that answers to the sender's address and stopped signing with it, for a line sent since", () => {
+		const unsigned = {
+			addresses: ["24B025FE", "7M6JKG"],
+			groups: [],
+			unsigned: { "7M6JKG": "2026-10-21T22:00:00.000Z" },
+		};
+		const line = (at: string) =>
+			reaches(message({ from: "7M6JKG", to: ["@24B025FE"], at }), unsigned, 2);
+
+		expect(line("2026-10-21T22:00:00.001Z"), "sent since: another's").toBe(
+			true,
+		);
+		expect(
+			line("2026-10-21T22:00:00.000Z"),
+			"sent as it stopped: its own",
+		).toBe(false);
+		expect(line("2026-10-21T21:59:59.000Z"), "sent before: its own").toBe(
+			false,
+		);
+		expect(line("no time"), "a time that can't be read: its own").toBe(false);
+		expect(
+			reaches(
+				message({
+					from: "24B025FE",
+					to: ["@24B025FE"],
+					at: "2026-10-21T23:00:00.000Z",
+				}),
+				unsigned,
+				2,
+			),
+			"what it signs with now is its own whenever sent",
+		).toBe(false);
+	});
+
 	it("is a peer, through any of its home groups", () => {
 		expect(
 			reaches(message({ to: ["@24B025FE"] }), listener, 2),
@@ -119,6 +162,20 @@ describe("who a message reaches", () => {
 			isHomeTo(message({ to: ["@7M6JKG"] }), listener.addresses),
 			"@7M6JKG is the peer's home group",
 		).toBe(true);
+	});
+
+	it("is put to a peer it names among a few addresses, groups beside or not", () => {
+		const others = ["@A", "@B", "@C", "@D", "@E"];
+		const put = (to: string[]) => isPutTo(message({ to }), listener.addresses);
+
+		expect(put(["@7M6JKG"]), "alone").toBe(true);
+		expect(
+			put(["@7M6JKG", ...others.slice(0, PUT_TO_MOST - 1), "#harness", ALL]),
+			"among five addresses, whatever groups it went to too",
+		).toBe(true);
+		expect(put(["@7M6JKG", ...others]), "among six").toBe(false);
+		expect(put(["@OVAE1I"]), "another peer's address").toBe(false);
+		expect(put(["#harness"]), "a group it is in").toBe(false);
 	});
 
 	it("is the members of a group it went to", () => {
@@ -198,6 +255,86 @@ describe("who a message reaches", () => {
 		expect(
 			reaches(message({ from: "7M6JKG", pid: 1 }), listener, 1),
 			"its own address still keeps its own message from it",
+		).toBe(false);
+	});
+});
+
+// On 4 December every room's pi was pid 2 under its launcher's reaper,
+// each in a pid namespace of its own, and none heard another's line.
+describe("a process in a pid namespace of its own", () => {
+	const listener = { addresses: ["7M6JKG"], groups: [] };
+
+	it("says the pid that names no one, and one in the machine's own says its own", () => {
+		expect(senderIdentity(true)).toEqual({ pid: 1 });
+		expect(senderIdentity(false)).toEqual({ pid: process.pid });
+	});
+
+	// What started it recorded its real pid, so a holder's record is
+	// never compared with the pid its messages carry (council 000010).
+	it("still knows its real pid, for whatever holds it by that", () => {
+		takePidNamespaceAs(true);
+
+		expect(senderIdentity()).toEqual({ pid: 1 });
+		expect(ownPid()).toBe(process.pid);
+	});
+
+	it("signs as its host does when it is a host's conversation, whose owner's pid is the host's own", () => {
+		takePidNamespaceAs(true);
+		const uninstall = installHost({
+			kind: "pi-durable",
+			key: "a-host-on-a-room",
+			owner: { pid: 101, startedAt: 1000, bootId: "boot", startTicks: 10 },
+			holds: () => "idle",
+			env: () => {
+				throw new Error("No case here reads the host's environment");
+			},
+			hints: () => ({}),
+			close: () => {},
+			stamp: () => {},
+		});
+		try {
+			expect(senderIdentity()).toEqual({ pid: 101, hosted: true });
+			expect(ownPid()).toBe(101);
+		} finally {
+			uninstall();
+		}
+	});
+
+	it("hears another room's pi, whose line carries the pid it has itself", () => {
+		const fromAnotherRoom = message({
+			from: "KP0L6A",
+			to: ["@7M6JKG"],
+			pid: 2,
+		});
+
+		expect(
+			reaches(fromAnotherRoom, listener, 2),
+			"as it was: taken for its own",
+		).toBe(false);
+		expect(
+			reaches(fromAnotherRoom, listener, senderIdentity(true).pid),
+			"heard, by a listener that says the pid naming no one",
+		).toBe(true);
+	});
+
+	it("is heard by a room still on the older install, which compares its own pid 2", () => {
+		const mended = message({
+			from: "KP0L6A",
+			to: ["@7M6JKG"],
+			...senderIdentity(true),
+		});
+
+		expect(reaches(mended, listener, 2), "pid 1 against the listener's 2").toBe(
+			true,
+		);
+	});
+
+	it("still never hears what it sent under its own address", () => {
+		const own = message({ from: "7M6JKG", to: ["@7M6JKG"], pid: 2 });
+
+		expect(
+			reaches(own, listener, senderIdentity(true).pid),
+			"its own address keeps it out",
 		).toBe(false);
 	});
 });

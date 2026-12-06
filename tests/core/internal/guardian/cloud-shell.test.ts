@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	callReadings,
 	ReadBudgetSpent,
+	type ShellCommand,
+	shellAsMain,
 	shellCommands,
 	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 /** What reading `script` leaves of a budget of `left`. */
 function spent(script: string, left = 1_000_000): number {
@@ -21,6 +25,154 @@ const readings = (script: string) =>
 /** The commands `script` runs in any reading, each as its words. */
 const commands = (script: string) => readings(script).flat();
 
+/** The commands `script` ran as the gate first read it, each as its words. */
+const asMain = (script: string) =>
+	shellAsMain(script).map((one) => one.words.map((w) => w.text).join(" "));
+
+describe("a text as the gate first read it", () => {
+	it("runs no trap's words", () => {
+		expect(asMain("trap 'bash t.sh' EXIT; bash b.sh")).toEqual([
+			"trap bash t.sh EXIT",
+			"bash b.sh",
+		]);
+	});
+
+	it("runs nothing inside `${`", () => {
+		expect(asMain(": ${A:-$(bash in.sh)}; bash b.sh")).toEqual([
+			": ${A:-$(bash in.sh)}",
+			"bash b.sh",
+		]);
+	});
+
+	it("ends `${` at the first `}`, a quote's own too", () => {
+		expect(asMain(": ${A:-'}'}\nbash b.sh\n: '\n")).toEqual([
+			": ${A:-'}}\nbash b.sh\n: ",
+		]);
+	});
+
+	it("takes a `${` nothing closes to the text's end", () => {
+		expect(asMain(": ${A\nbash b.sh")).toEqual([": ${A\nbash b.sh"]);
+	});
+
+	it("names a heredoc by one pair of quotes or none, and no further", () => {
+		expect(asMain('cat <<E"O"F\nbash a.sh\nE\nbash b.sh\nEOF\n')).toEqual([
+			"cat OF",
+			"bash b.sh",
+			"EOF",
+		]);
+		expect(asMain("bash <<\\EOF\nbash a.sh\nEOF\nbash b.sh\n")).toEqual([
+			"bash",
+			"bash a.sh",
+			"EOF",
+			"bash b.sh",
+		]);
+		expect(asMain("bash <<- 'EOF'\n\tbash a.sh\n\tEOF\nbash b.sh\n")).toEqual([
+			"bash",
+			"bash a.sh",
+			"bash b.sh",
+		]);
+	});
+
+	it("reads a heredoc a shell is fed once, as written", () => {
+		const script = "bash <<EOF\n: \\\\'; bash x.sh; : '\nEOF\nbash b.sh\n";
+
+		expect(asMain(script)).toEqual([
+			"bash",
+			": \\; bash x.sh; : ",
+			"bash b.sh",
+		]);
+		expect(commands(script)).toContain("bash x.sh");
+	});
+});
+
+// ACZWX5's probe: main ended a `${` at its first `}` and asked about
+// a call it read past it, in 215 scripts of a million.
+/** The readings as ever a command's calls are judged from, main's last. */
+function judgedFrom(script: string): ShellCommand[][] {
+	const { asEver, asMain } = callReadings(script);
+	return asMain === undefined ? asEver : [...asEver, asMain];
+}
+
+describe("the readings a command's calls are judged from", () => {
+	const PAST = "${ `${x}`run one";
+
+	it("holds main's reading too where a `${` ends past its first `}`", () => {
+		expect(commands(PAST)).not.toContain("run one");
+		expect(judgedFrom(PAST)).toEqual([
+			...shellReadings(PAST),
+			shellAsMain(PAST),
+		]);
+		expect(asMain(PAST)).toContain("run one");
+	});
+
+	it("holds main's reading after both where a quote tears a `${`", () => {
+		const script = "X=${X:-'}'}; run one";
+
+		expect(judgedFrom(script)).toEqual([
+			...shellReadings(script),
+			shellAsMain(script),
+		]);
+		expect(judgedFrom(script)).toHaveLength(3);
+	});
+
+	it("holds no more where each `${` ends at its first `}`", () => {
+		const script = "echo ${A:-b} ${C}; run one";
+
+		expect(judgedFrom(script)).toEqual(shellReadings(script));
+	});
+
+	it.each([
+		["by another name of its length", "cat <<\\EOF\nrun one\nEOF\n"],
+		["by its name, at another length", "cat <<EOF''\nrun one\nEOF\n"],
+	])("holds main's reading too where a heredoc is named %s", (_how, script) => {
+		expect(judgedFrom(script)).toEqual([
+			...shellReadings(script),
+			shellAsMain(script),
+		]);
+	});
+
+	it("holds no more where a heredoc is named as main named it", () => {
+		const script = "cat <<EOF\nrun one\nEOF\n";
+
+		expect(judgedFrom(script)).toEqual(shellReadings(script));
+	});
+
+	it("pays for main's reading from a sum of its own, as large", () => {
+		const left = { left: 1_000_000 };
+		callReadings(PAST, left);
+		const main = { left: 1_000_000 };
+		shellAsMain(PAST, main);
+
+		expect(1_000_000 - left.left).toBe(spent(PAST));
+		expect(main.left).toBeLessThan(left.left);
+		// Main's own sum can't buy its reading, though this one's could.
+		expect(() => callReadings(PAST, { left: spent(PAST) })).toThrow(
+			ReadBudgetSpent,
+		);
+	});
+});
+
+// ACZWX5's probe: bash 5.3 runs the first of these; main asked about
+// each, reading on from the first `}` or under the name it took.
+describe("a call only main's reading finds", () => {
+	const DELETE = "gcloud projects delete acme-prod";
+
+	it.each([
+		[DELETE, `\${ \`\${ }\`${DELETE}\n}`],
+		[
+			`echo \${V:-\${ echo a; } ${DELETE}`,
+			`echo \${V:-\${ echo a; } ${DELETE}; }}`,
+		],
+		[`< ${DELETE}: in x"`, `\\<<<"\${X:-"${DELETE}: in x\\""`],
+	])("is asked about still, as %s", (found, command) => {
+		const judged = judgeProductionCloud(command, {
+			projects: [{ id: "acme-prod", number: "111122223333" }],
+		});
+
+		expect(judged?.grave).toEqual([found]);
+	});
+});
+
 describe("what a trap runs", () => {
 	it.each([
 		["trap 'gcloud projects delete x' EXIT", "gcloud projects delete x"],
@@ -30,12 +182,48 @@ describe("what a trap runs", () => {
 		expect(commands(script)).toContain(ran);
 	});
 
+	it.each([
+		"if up; then trap 'bash t.sh' EXIT; fi",
+		"if up; then :; else trap 'bash t.sh' EXIT; fi",
+		"while up; do trap 'bash t.sh' INT; done",
+		"{ trap 'bash t.sh' EXIT; }",
+	])("is read behind a word of the shell's own: `%s`", (script) => {
+		expect(commands(script)).toContain("bash t.sh");
+	});
+
+	it.each(["grep -n trap ./deploy.sh", "git log -S trap -- scripts/deploy.sh"])(
+		"is nothing where `trap` is a word handed to a command: `%s`",
+		(script) => {
+			expect(commands(script)).toEqual([script]);
+		},
+	);
+
+	it.each([
+		"function arm { trap 'bash t.sh' EXIT; }",
+		"{ echo trap 'bash t.sh'; }",
+	])(
+		"isn't read where a word that isn't the shell's own stands before it: `%s`",
+		(script) => {
+			expect(commands(script)).not.toContain("bash t.sh");
+		},
+	);
+
 	it.each(["trap - EXIT", "trap -p", "trap '' INT", "trap"])(
 		"is nothing where the trap sets none: `%s`",
 		(script) => {
 			expect(commands(script)).toHaveLength(1);
 		},
 	);
+
+	it("is looked for without reading the words before each again", () => {
+		// Read again for each `trap`, thirty thousand braces before as
+		// many held a command half a minute.
+		const from = performance.now();
+
+		shellReadings(`${"{ ".repeat(30_000)}${"trap ".repeat(30_000)}`);
+
+		expect(performance.now() - from).toBeLessThan(4000);
+	});
 });
 
 describe("a reader's budget", () => {

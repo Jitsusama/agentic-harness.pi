@@ -39,7 +39,9 @@ that would wait for them.
 - **Approvals that block are held.** A Slack message, an email, or
   any approval you switched to block with `/guards` is not sent and
   opens no panel. The agent is told it is held as `#N`, to carry on
-  with other work, and not to look for a way round the gate.
+  with other work, and not to look for a way round the gate. A call
+  it no longer wants it takes back by that number (`away` with
+  `withdraw`), which takes it off what waits on you.
   Approvals that redirect (commits, PRs, the review tools by
   default) go ahead as they always do.
 - **Sign-ins are held too.** If Slack or Google needs signing in,
@@ -120,10 +122,65 @@ asking you something, or a panel left unanswered for five seconds.
 They are said on the bus as `session:wants:v1`
 (`lib/internal/session/wants.ts`), and the mesh writes the one
 waiting longest into the session's presence file. Each ends when you
-answer, type or come back. A run that ends `Done:` or `Waiting:` asks
+answer or type, and a held call when you come back; a `Blocked:`
+outlives the absence it was said in, as below. A run that ends
+`Done:` or `Waiting:` asks
 you nothing, even when its line ends in a question mark, and takes
 back a question an earlier run asked, since a session you have no
 window on would otherwise hold it for good.
+
+What counts as asking you, away or not (`here.ts`):
+
+- **A line marked `Needs you:`,** which the model is taught to end
+  on when a reply needs your go, choice or answer. It is read for
+  certain, whatever the reply's prose (`asking.ts`): in its last two
+  paragraphs, so a closing remark under it hides nothing, with what
+  it needs on that line, on the lines under it or in the paragraph
+  after it. A mark that says "nothing" asks nothing, and a quoted one
+  is not the reply's own.
+- **A question the reply ends on:** its last line, or the line its
+  closing list of choices stands under. A question with anything else
+  after it is taken as answered or rhetorical, and so are a quoted
+  line, a line that only ends by quoting a question and a heading
+  over a list, since a list that cries wolf is read by nobody. That
+  misses choices that each run past a line, and an ask made in plain
+  statements: on
+  4 December five of six replies that put a deploy's go to you ended
+  "say so, and I'll start it" or "Say go and I'll start.", and you
+  found out by asking where things were. The mark and the last bullet
+  here are what reach those.
+- **A run that ends `Blocked:`,** which was listed only while you
+  were away, though the machine's word of an absence stood wrong for
+  23 hours that week. It stands until you write to the session or a
+  later run ends `Done:` or `Waiting:`, past the end of the absence
+  it was said in: back at the machine, you have still not given it
+  what it needs. A later run that ends unmarked, as a reply to a
+  peer's line does, leaves it standing.
+- **A reply to a line you wrote, in a conversation no window shows**
+  (`answered.ts`). Nothing in it is read: you wrote, the next run to
+  end answered, and you were not looking, so it is listed as
+  "Answered you: ..." with the reply whole. A later reply nobody sees
+  is listed in its place, though never in place of a question the
+  session itself asked, and a run that ends with no words changes
+  nothing. A key or a click in its window takes it
+  back, since reading it is all it asked, and so does a reply a window
+  shows or one that says nothing is left. A plain pi and a
+  conversation a window views are left alone. Read in the launcher
+  alone, it stays listed until you write to it or open it.
+
+Your words from the launcher take these back as a typed line does,
+unless they were written before the want first stood.
+The question and the `Blocked:` are written to a file of the
+session's own as they are said and as they end (`kept-wants.ts`,
+`wants/<session>.json` beside the machine's word), and a session
+starting says again what stands there, dated from when it first did:
+a background conversation parks five minutes idle, and the process
+that woke it knew of none. A file, not the session's log, since a
+host shows its extensions the log plain pi would. It is scrubbed as
+a presence is, only its owner may read it, and one nothing wrote to
+in thirty days is removed. A session that rolls onto a fresh log
+hands what stands to the roll's record, and the session that starts
+on that log takes it up under its own name.
 
 ## When You Just Stop Answering
 
@@ -246,6 +303,49 @@ or the void. A session still away saying it again keeps the absence
 it has. The void, the session you talk to from the launcher, never
 goes away itself: leaving there sends every other session away, and
 lines typed there end nothing.
+
+Lines that prove more than one answer bring you back everywhere
+without your saying so (`lib/internal/away/evidence.ts`): a sitting
+of at least ten minutes at the desk. A sitting is lines typed, in
+whichever sessions, each within the hour of the one before, so two
+answers hours apart prove nothing, and a line typed within ten
+minutes of your saying you are leaving is a parting word and no part
+of one. The desk is known by the mark the desktop touches as a key or
+touch comes (`someone-at-the-machine` in the login's runtime folder,
+read only by a pi told of that folder in `XDG_RUNTIME_DIR`, which the
+fence empties for what a session runs): only a line
+that finds it touched within ten minutes is part of a sitting, so a
+line typed over ssh with nobody at the desk proves nothing and
+starts none, nor does one beside a mark whose keeper stopped. The
+notice that ends away in that session says that nothing marks you at
+the desk, or that the line couldn't be written down, so an absence
+that stands through a day of typing says why in each session as it
+comes back. A machine with a place for the mark that nothing keeps
+ends an absence only on your word, a Linux one with no login folder
+among them. So does a pi told of no runtime folder, or of a relative
+one, on a machine that makes its login one, as one started over ssh
+or from cron may be: the mark is then where its commands could touch
+it, so it reads no mark, says so in its notice, and typing into it
+at the desk brings you back in that session alone. What such a pi
+runs can still touch the mark the others read, until the fence
+covers it for that pi too. A machine with no place for the mark, a
+Mac among them, asks instead that the sitting has lines in two
+sessions. A record says that its
+lines were typed at the desk, and one that doesn't, as a session not
+yet reloaded writes, counts for nothing. A time in a record or on the mark
+that can't be read, or lies further ahead of the clock than its rule
+reaches behind, counts for nothing. Each session writes its sitting's
+times to `typed/<session>.json` beside the machine's word, under the
+time that word was last said, so saying you are leaving again starts
+the count again. Lines in the void, lines on a room, lines in a
+session with no window, a prompt pi was started with and your words
+from the launcher are no such evidence. Where the proof holds and
+the other sessions can't be told, the session you typed in comes
+back alone. On 4 December the machine's word stood for 23 hours
+while Joel typed into session after session, and every session he
+hadn't typed into held its asks for someone it took to be gone. The
+session says that it ended away mode everywhere and why, so say you
+are leaving again if you still are.
 
 You come back everywhere by running `/away off` (or `/away` while
 away), or by telling the agent you are back, which calls the `away`

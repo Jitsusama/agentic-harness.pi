@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-	judgeWithScripts,
-	scriptsRun,
-} from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
+import { scriptsRun } from "../../../../lib/core/internal/guardian/cloud-script-steps.ts";
+import { judgeWithScripts } from "../../../../lib/core/internal/guardian/cloud-scripts.ts";
 import type { CloudJudgement } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // A made-up production project, as the person's settings would name one.
@@ -13,12 +11,16 @@ const PROD: CloudJudgement = {
 const DELETE =
 	"gcloud compute instances delete cp-1 --project acme-prod --quiet";
 
-// What bare.sh runs where it is handed `cp-1` as its first word.
-const BARE = "gcloud compute instances delete cp-1";
+// What bare.sh runs handed `cp-1` as its first word, and as it stands.
+const BARE = [
+	"gcloud compute instances delete cp-1",
+	"gcloud compute instances delete $1",
+];
 
 /** What a program's script is said as, by what ran it and what it names. */
 const said = (by: string, names: string, path: string) =>
 	`script by ${by} naming ${names} in ${path} (a program's script, whose calls can't be read)`;
+const ASKED = said("bash", "gcloud", "deploy.sh");
 
 /** Script files by the path a command names them with. */
 const FILES: Record<string, string> = {
@@ -391,11 +393,11 @@ describe("a command that runs a shell script", () => {
 
 	it("holds a project the command names for a bare call in the file", () => {
 		expect(grave("bash bare.sh cp-1")).toEqual([]);
-		expect(grave("PROJECT=acme-prod bash bare.sh cp-1")).toEqual([BARE]);
+		expect(grave("PROJECT=acme-prod bash bare.sh cp-1")).toEqual(BARE);
 	});
 
 	it("holds a project one file names for a bare call in another", () => {
-		expect(grave("source names.sh && bash bare.sh cp-1")).toEqual([BARE]);
+		expect(grave("source names.sh && bash bare.sh cp-1")).toEqual(BARE);
 	});
 
 	it("holds a project a file names for a bare call in the command", () => {
@@ -412,7 +414,7 @@ describe("a command that runs a shell script", () => {
 		);
 
 		expect(found?.pointed).toEqual(["acme-prod"]);
-		expect(found?.grave).toEqual([BARE]);
+		expect(found?.grave).toEqual(BARE);
 	});
 
 	it.each([
@@ -548,16 +550,18 @@ describe("the limits on the script files read for one command", () => {
 		expect(none.fetched).toEqual(["gone.sh", "deploy.sh"]);
 	});
 
-	it("reads a file run with other words a hundred and twenty-eight times, and asks about each change it makes as it stands past that", () => {
+	it("reads a file run with other words a thousand and twenty-four times, and asks about each change it makes as it stands past that", () => {
 		const wrapper = 'kubectl --context acme-prod "$@"\n';
 		const runs = (count: number) =>
 			Array.from({ length: count }, (_, at) => `bash kc.sh get a${at}`).join(
 				"; ",
 			);
-		const within = fetchedBy(runs(128), () => wrapper);
-		const past = fetchedBy(runs(129), () => wrapper);
+		const within = fetchedBy(runs(1024), () => wrapper);
+		const past = fetchedBy(runs(1025), () => wrapper);
 
-		expect(within.found).toBeNull();
+		expect(within.found?.writes).toEqual(["kubectl --context acme-prod $@"]);
+		expect(within.found?.grave).toEqual([]);
+		expect(within.found?.unread).toEqual([]);
 		expect(past.fetched).toEqual(["kc.sh"]);
 		expect(past.found?.grave).toEqual(["kubectl --context acme-prod $@"]);
 		expect(past.found?.unread).toEqual(["kc.sh"]);
@@ -593,14 +597,14 @@ describe("the limits on the script files read for one command", () => {
 	});
 
 	it.each([
-		[40, "before its scripts are looked for"],
-		[250, "before it is judged"],
+		[40, "before its scripts are looked for", [ASKED]],
+		[250, "before it is judged", [DELETE, ASKED]], // from a sum of its own
 	])(
 		"asks about a shell script too long to read as a program's: %i characters, spent %s",
-		(reading) => {
+		(reading, _, grave) => {
 			const found = judgeWithScripts("bash deploy.sh", PROD, read, reading);
 
-			expect(found?.grave).toEqual([said("bash", "gcloud", "deploy.sh")]);
+			expect(found?.grave).toEqual(grave);
 		},
 	);
 

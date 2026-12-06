@@ -10,8 +10,8 @@
  * now opens the other way. A room asks only for a program listed
  * here, named bare, as the command itself or as the one plain command
  * of `sh -c` (room-ask-plain.ts), and every other is refused by name.
- * The rules that sought a spelling still stand before this one; those
- * the list leaves nothing to reach are the next change's to take out.
+ * The list is asked first (room-ask-command.ts), and the rules that
+ * sought a tool's or a shell's name by its spelling are gone.
  *
  * To let rooms ask for another program, add its name to
  * `MAY_BE_ASKED` with `{}`: one line, and no rule to write; it takes
@@ -57,47 +57,34 @@
  * Left off, each for its reason: git (its verbs take options that
  * name a program, it reads an option's name cut short, and nothing
  * run in an empty folder at home needs it), terraform, tofu and
- * pulumi (they run what a folder's files say).
+ * pulumi (they run what a folder's files say). A shell, `env` and
+ * a program that runs its words (`timeout`, `watch`, `xargs`, `ssh`)
+ * are off it for good (room-ask-plain.ts), and the answer to each is
+ * the call written bare. The count will name them all the same,
+ * since rooms ask for them, but for sh, bash and dash, which are
+ * counted never (room-ask-command.ts).
  *
- * What main already refuses is not said twice: wget's `--use-askpass`
- * and `-e`, and curl's `-K`, are room-ask-production.ts's.
+ * What the production reading refuses of a listed call is not said
+ * twice: wget's `--use-askpass` and `-e`, and curl's `-K`, are
+ * room-ask-production.ts's.
  */
 
+import { GCLOUD } from "./room-ask-gcloud.ts";
+import {
+	breaks,
+	HANDS_BACK,
+	OPENS,
+	READS_UNSAID,
+	RUNS,
+	SETS_UP,
+	verbsOf,
+} from "./room-ask-held.ts";
+import type { Listed } from "./room-ask-listed.ts";
 import { optionsOf, readCall, said, unreadSays } from "./room-ask-options.ts";
-import { type Reach, reaches } from "./room-ask-reaches.ts";
-
-/** Why a call is refused, said after what it would run. */
-const HANDS_BACK = "would hand a credential of Joel's back to the room";
-const SETS_UP = "would change how the program is set up at home";
-const RUNS = "would run a program at home that the command doesn't show";
-const OPENS =
-	"would open a port on this machine that anything here could reach as Joel";
-
-/** What a call may not be, where its words begin with `at`. */
-interface Held {
-	/** The words a call begins with for this to hold it; none holds every call. */
-	readonly at: readonly string[];
-	/** The only words that may follow them. */
-	readonly only?: readonly string[];
-	/** Words that may not follow them. */
-	readonly not?: readonly string[];
-	/**
-	 * Whether a word of `not` is refused wherever it stands after them:
-	 * for a program whose options may take the next word, so which word
-	 * is its verb's can't be told.
-	 */
-	readonly anywhere?: boolean;
-	/** Whether nothing may follow `--`. */
-	readonly endsAtDashes?: boolean;
-	readonly why: string;
-}
-
-/** What a listed program may be asked for. */
-interface Listed extends Reach {
-	/** The first words its call may have, where it is held to some. */
-	readonly verbs?: readonly string[];
-	readonly held?: readonly Held[];
-}
+import { namesOutside } from "./room-ask-outside.ts";
+import { addressesOf, reaches } from "./room-ask-reaches.ts";
+import { methodSent } from "./room-ask-sends.ts";
+import { dataOf, joined, joinedBare } from "./room-ask-sent-words.ts";
 
 /**
  * An image tool: what it does with a registry and nothing more, since
@@ -128,6 +115,9 @@ const REGISTRY: Listed = {
 
 /** docker, whose daemon is asked only for a registry listed for it (room-ask-reaches.ts). */
 const DAEMON: Listed = { ...REGISTRY, registries: "listed" };
+
+/** The options of kubectl's that have a command print more than its table. */
+const OUTPUT = ["--output", "-o", "--template", "--show-managed-fields"];
 
 /** curl and wget: each word that is no option is an address. */
 const FETCHES: Listed = { fetches: "every" };
@@ -167,119 +157,50 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 				why: RUNS,
 			},
 			{ at: ["issue"], not: ["develop"], anywhere: true, why: RUNS },
-		],
-	},
-	// gcloud's products, less those that run a program at home
-	// (`emulators`, `ai-platform`, `cloud-shell`, `docker`, `source`,
-	// `interactive`) or change it (`components`, `init`).
-	gcloud: {
-		verbs: [
-			"auth",
-			"config",
-			"projects",
-			"organizations",
-			"iam",
-			"services",
-			"compute",
-			"container",
-			"run",
-			"functions",
-			"app",
-			"storage",
-			"secrets",
-			"kms",
-			"sql",
-			"pubsub",
-			"logging",
-			"monitoring",
-			"artifacts",
-			"builds",
-			"deploy",
-			"dns",
-			"scheduler",
-			"tasks",
-			"redis",
-			"spanner",
-			"firestore",
-			"datastore",
-			"bigtable",
-			"dataflow",
-			"dataproc",
-			"composer",
-			"endpoints",
-			"api-gateway",
-			"certificate-manager",
-			"resource-manager",
-			"asset",
-			"billing",
-			"eventarc",
-			"workflows",
-			"batch",
-			"filestore",
-			"memcache",
-			"identity",
-			"network-connectivity",
-			"network-services",
-			"network-security",
-			"service-directory",
-			"recommender",
-			"scc",
-			"info",
-			"version",
-		],
-		held: [
-			{ at: ["auth"], only: ["list"], why: HANDS_BACK },
-			{ at: ["config"], not: ["config-helper"], why: HANDS_BACK },
+			// A key or an address put on Joel's own account signs in, or
+			// signs, as him wherever he may, names no repo and outlasts
+			// the ask: the write `gh ssh-key add` makes, which is on
+			// no list, made by `api` (HBZALA's ruling of 4 December).
+			// A call with no method and no field only lists them.
 			{
-				at: ["config"],
-				not: ["set", "unset", "configurations"],
-				why: SETS_UP,
-			},
-			// Wherever gcloud takes them: `get-credentials` writes the
-			// kubeconfig for a cluster of any kind, `config-ssh` writes
-			// ssh's settings, and the words past `--` are handed to the
-			// ssh or scp it runs (the round on #2758, C, D). `sql connect`
-			// runs the database's own client.
-			{
-				at: [],
-				not: ["get-credentials", "config-ssh"],
-				anywhere: true,
-				why: SETS_UP,
-			},
-			{ at: [], endsAtDashes: true, why: RUNS },
-			{ at: ["sql"], not: ["connect"], why: RUNS },
-			// Verbs that make a credential and print it (HBZALA's finding
-			// on #2766): a token of Joel's own account, a key or a
-			// signature of a service account's, a password.
-			{
-				at: [],
-				not: [
-					"generate-login-token",
-					"sign-jwt",
-					"sign-blob",
-					"reset-windows-password",
-					"get-auth-string",
+				at: ["api"],
+				naming:
+					/(?:^|\/)user\/(?:keys|gpg_keys|ssh_signing_keys|emails)(?:[/?#]|$)/i,
+				namedWith: [
+					"--method",
+					"-X",
+					"--field",
+					"-F",
+					"--raw-field",
+					"-f",
+					"--input",
 				],
-				anywhere: true,
 				why: HANDS_BACK,
 			},
+			// A token that registers a runner, or takes one away, is
+			// printed in the answer (the same ruling).
 			{
-				at: ["iam", "service-accounts", "keys"],
-				not: ["create"],
+				at: ["api"],
+				naming:
+					/(?:^|\/)actions\/runners\/(?:registration-token|remove-token|generate-jitconfig)(?:[/?#]|$)/i,
 				why: HANDS_BACK,
-			},
-			// A port opened at home is no use to a room, and is Joel's
-			// access for whatever else is here (the round on #2766, H).
-			{
-				at: [],
-				not: ["proxy", "start-iap-tunnel"],
-				anywhere: true,
-				why: OPENS,
 			},
 		],
 	},
-	gsutil: { held: [{ at: [], not: ["config"], why: SETS_UP }] },
-	bq: { held: [{ at: [], not: ["init"], why: SETS_UP }] },
+	gcloud: GCLOUD,
+	gsutil: {
+		held: [
+			{ at: [], not: ["config", "update"], why: SETS_UP },
+			{ at: ["hmac"], not: ["create"], why: HANDS_BACK },
+			{ at: [], not: ["signurl"], why: HANDS_BACK },
+		],
+	},
+	bq: {
+		held: [
+			{ at: [], not: ["init"], why: SETS_UP },
+			{ at: [], not: ["shell"], why: RUNS },
+		],
+	},
 	// kubectl's own commands: any other first word is a plugin it looks
 	// for on the path. `edit` and `edit-last-applied` run an editor,
 	// and `proxy` and `port-forward` open Joel's access to whatever
@@ -331,7 +252,43 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			},
 			{ at: [], not: ["edit-last-applied"], anywhere: true, why: RUNS },
 			{ at: ["create"], not: ["token"], why: HANDS_BACK },
+			// An approved request is a client certificate under Joel's
+			// rights (the round on #2771, D).
+			{ at: ["certificate"], not: ["approve"], why: HANDS_BACK },
+			// HBZALA's ruling on the same round. Joel's own cluster
+			// credentials, in a shape of the room's choosing.
+			{ at: ["config", "view"], given: OUTPUT, why: HANDS_BACK },
+			// What is read is named in a file, not in the command.
+			{ at: ["get"], given: ["--filename", "-f"], why: READS_UNSAID },
+			{ at: ["describe"], given: ["--filename", "-f"], why: READS_UNSAID },
+			{
+				at: ["apply", "view-last-applied"],
+				given: ["--filename", "-f"],
+				why: READS_UNSAID,
+			},
+			// Where a pod keeps its service account's token, as it is
+			// plainly written: a catch, not a wall, since a pattern or a
+			// folder above it names it too. What a program run in a pod
+			// reads is the pod's own road.
+			{ at: [], naming: /(?:^|[/:])run\/secrets(?:\/|$)/i, why: HANDS_BACK },
 		],
+		keeps: {
+			names: /(?:^|,)secrets?(?:[./,]|$)/i,
+			what: "a secret of the cluster's",
+			but: ["create", "delete"],
+			about: ["explain", "auth"],
+			lists: "get",
+			// A label is a place a value may have been copied to by an
+			// earlier ask (`patch` by a file), so its columns are held
+			// with the output options.
+			shown: [...OUTPUT, "--sort-by", "--label-columns", "-L", "--show-labels"],
+			unsaid: ["--filename", "-f"],
+			// `--list` prints a file's object's annotations, the last
+			// applied among them, which holds a secret's values.
+			printed: [...OUTPUT, "--list"],
+			plain: "name",
+			handsOn: ["exec", "run", "debug", "attach"],
+		},
 	},
 	// helm's own commands, less those that work on a folder's files:
 	// any other first word is a plugin's.
@@ -356,11 +313,37 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 			"upgrade",
 			"version",
 		],
-		held: [{ at: ["repo"], only: ["list", "ls"], why: SETS_UP }],
+		held: [
+			{ at: ["repo"], only: ["list", "ls"], why: SETS_UP },
+			// A release's Secret objects printed whole, as `kubectl get
+			// secret -o yaml` would. `values` stays: what a person typed
+			// at install, the grade of a deployment's settings (HBZALA's
+			// ruling of 4 December).
+			{
+				at: ["get"],
+				only: ["values", "notes", "metadata"],
+				why: HANDS_BACK,
+			},
+			// A chart of the room's own may `lookup` any Secret and print
+			// it with nothing deployed, where helm asks the cluster while
+			// rendering: by `--dry-run=server`, helm 3.13's. A bare
+			// `--dry-run` asks no cluster by helm's own page on lookup,
+			// which answers empty there; no helm was run to see it (the
+			// same ruling, and the round on #2801).
+			{ at: [], naming: /^--dry-run=.*server/i, why: HANDS_BACK },
+			// As json or yaml, `status` prints the release whole, its
+			// manifest and hooks among it; its table prints neither and
+			// is what it shows unasked (HBZALA's probe of #2801).
+			{ at: ["status"], given: ["--output", "-o"], why: HANDS_BACK },
+		],
 		registries: "oci",
 	},
 	crane: {
-		held: [{ at: [], not: ["auth"], why: HANDS_BACK }],
+		held: [
+			{ at: [], not: ["auth"], why: HANDS_BACK },
+			// `registry serve` is a registry on a port at home.
+			{ at: [], not: ["registry"], why: OPENS },
+		],
 		registries: "named",
 	},
 	skopeo: {
@@ -376,9 +359,6 @@ const MAY_BE_ASKED: Readonly<Record<string, Listed>> = {
 
 /** The programs a room may ask for, as a refusal lists them. */
 const LISTED = Object.keys(MAY_BE_ASKED).join(", ");
-
-/** gcloud's release tracks, which come before a product's name. */
-const TRACK = /^(alpha|beta|preview)$/;
 
 /** The most steps taken in reading a call's words every way. */
 const READ_MOST = 20_000;
@@ -430,68 +410,6 @@ function depthOf(program: string, listed: Listed): number {
 	return deepest + (program === "gcloud" ? 2 : 1);
 }
 
-/** The words a call's rules begin at: past gcloud's release track. */
-function verbsOf(program: string, path: readonly string[]): readonly string[] {
-	return program === "gcloud" && TRACK.test(path[0] ?? "")
-		? path.slice(1)
-		: path;
-}
-
-/**
- * Why `words`, a call of `program`'s read as beginning with `path`,
- * breaks `held`, or nothing.
- */
-function breaks(
-	program: string,
-	held: Held,
-	path: readonly string[],
-	words: readonly string[],
-): string | undefined {
-	const verbs = verbsOf(program, path);
-	if (!held.at.every((word, at) => verbs[at] === word)) return undefined;
-	const after = verbs.slice(held.at.length);
-	const next = after[0];
-	const begins = [program, ...held.at].join(" ");
-	if (held.only && !(next !== undefined && held.only.includes(next))) {
-		return `its command has ${begins} run ${next === undefined ? "with no word after it" : said(next)}, where only ${held.only.join(", ")} may be asked of it, and any other ${held.why}`;
-	}
-	const refused = (held.anywhere ? words : after.slice(0, 1)).find((word) =>
-		held.not?.includes(word),
-	);
-	if (refused !== undefined) {
-		return `its command has ${begins} run ${refused}, which ${held.why}`;
-	}
-	if (held.endsAtDashes && words.includes("--")) {
-		return `its command gives ${begins} words past --, which ${held.why}`;
-	}
-	return undefined;
-}
-
-/** `/dev/null` and `/dev/stdin`, where either is all a word or its value names. */
-const NOTHING_OF_HOMES = /(^|[=@]|^-[A-Za-z0-9#:]+)\/dev\/(?:null|stdin)$/;
-
-/**
- * How a word names a path outside the folder a command runs in: from
- * the root or a home folder, at the word's start, after `=` or `@`,
- * or after short options written against it (`-o/etc/x`, `-4o/x`:
- * until the round on #2758 only letters were read as such); after a
- * colon that begins no address (`dir:/x`, `pod:/x`); through a `..`
- * part; or as a `file:` address.
- */
-const OUTSIDE: readonly RegExp[] = [
-	/(?:^|[=@]|^-[A-Za-z0-9#:]+)\//,
-	/(?:^|[=@]|^-[A-Za-z0-9#:]+)~[A-Za-z0-9._-]*(?:\/|$)/,
-	/:\/(?!\/)/,
-	/(?:^|[/=@:]|^-[A-Za-z0-9#:]+)\.\.(?:\/|$)/,
-	/(?:^|[^A-Za-z])file:/i,
-];
-
-/** Whether `word` names a path outside the folder its command runs in. */
-function namesOutside(word: string): boolean {
-	const read = word.replace(NOTHING_OF_HOMES, "$1");
-	return OUTSIDE.some((outside) => outside.test(read));
-}
-
 /** Why a command isn't one a room may ask for, and the program where that is why. */
 export interface NotAsked {
 	readonly why: string;
@@ -508,6 +426,47 @@ const APART =
 
 /** A program's name as one is written: no path, no option, nothing to show oddly. */
 const NAMES_A_PROGRAM = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+
+/** What a fetching program's call sends, by this list's reading of it. */
+export interface Fetched {
+	readonly program: string;
+	/** Its method, or nothing where httpie or xh is written none. */
+	readonly method: string | undefined;
+	readonly addresses: readonly string[];
+	/**
+	 * curl's data as it joins it, a body or what `--get` puts in the
+	 * address: as written, and with a piece read from a file as nothing.
+	 */
+	readonly data: readonly string[];
+	/** Whether it is httpie or xh, which take one address. */
+	readonly one: boolean;
+}
+
+/**
+ * What `call` sends where its program is one that fetches and its
+ * options can be read, or nothing: the method by this list's own
+ * reading (`methodSent`, room-ask-sends.ts) and the addresses it is
+ * sent to, with curl's data as curl joins it.
+ */
+export function fetched(call: readonly string[]): Fetched | undefined {
+	const [program = "", ...words] = call;
+	const listed = Object.hasOwn(MAY_BE_ASKED, program)
+		? MAY_BE_ASKED[program]
+		: undefined;
+	if (listed?.fetches === undefined) return undefined;
+	const read = readCall(words, optionsOf(program));
+	if (!("words" in read)) return undefined;
+	return {
+		program,
+		method: methodSent(program, listed.fetches === "one", read),
+		addresses: addressesOf(listed, read),
+		data:
+			program === "curl"
+				? [joined(dataOf(read)), joinedBare(dataOf(read))]
+				: [],
+		one: listed.fetches === "one",
+	};
+}
 
 /**
  * Why `call`, the words of a command's one call, isn't what a room
@@ -555,11 +514,52 @@ export function notAsked(call: readonly string[]): NotAsked | undefined {
 			};
 		}
 		for (const held of listed.held ?? []) {
-			const why = breaks(program, held, path, words);
+			const why = breaks(program, held, path, words, read.given);
 			if (why !== undefined) {
 				return { why: path === asWritten ? why : `${why}${apart}` };
 			}
 		}
+	}
+	// Among the call's own words: those past the `--` that ended its
+	// options are a program's in the cluster only for a verb that
+	// hands them on, and are what the verb works on for every other
+	// (the round on #2777: `get -o yaml -- secret x` passed). A call is
+	// held by every reading of its first word.
+	const { keeps } = listed;
+	const handed = ways.every((path) =>
+		keeps?.handsOn.includes(verbsOf(program, path)[0] ?? ""),
+	);
+	const kept = read.words
+		.slice(0, read.words.length - (handed ? read.past : 0))
+		.find((word) => keeps?.names.test(word));
+	const shown = read.given.find((one) => keeps?.shown.includes(one.name));
+	const reads = ways
+		.map((path) => verbsOf(program, path)[0] ?? "")
+		.find(
+			(verb) =>
+				!(
+					keeps?.but.includes(verb) ||
+					keeps?.about.includes(verb) ||
+					(verb === keeps?.lists && shown === undefined)
+				),
+		);
+	// A file's object, a secret perhaps, printed whole by the verb
+	// that wrote it: the second `apply` of a token's secret prints
+	// the token.
+	const unsaid = read.given.find((one) => keeps?.unsaid.includes(one.name));
+	const printed = read.given.find(
+		(one) => keeps?.printed.includes(one.name) && one.value !== keeps.plain,
+	);
+	if (keeps && unsaid !== undefined && printed !== undefined) {
+		return {
+			why: `its command gives ${program} ${unsaid.name} with ${printed.name}, which ${READS_UNSAID}; what a file names is printed by its name alone (--output=${keeps.plain})`,
+		};
+	}
+	if (keeps && kept !== undefined && reads !== undefined) {
+		const how = reads === keeps.lists && shown ? ` with ${shown.name}` : "";
+		return {
+			why: `its command has ${program} ${said(reads)} ${keeps.what} (${said(kept)})${how}, which ${HANDS_BACK}; a room's ask may ${keeps.but.join(" or ")} one, or ${keeps.lists} one with no output option, and has ${program} print no value of one`,
+		};
 	}
 	const outside = words.find(namesOutside);
 	if (outside !== undefined) {

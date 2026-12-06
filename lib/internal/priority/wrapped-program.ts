@@ -11,6 +11,16 @@
  * (round 000020 on #2764, A).
  */
 
+import {
+	bwrapFolder,
+	bwrapInnerFolder,
+	bwrapWords,
+	type Standing,
+	standingAt,
+	TAKES_THREE,
+	TAKES_TWO,
+} from "./bwrap-folder.ts";
+
 /**
  * Programs known to run a later word here, whatever options of their own
  * they take. The list is closed: a program outside it, such as a script
@@ -184,29 +194,6 @@ const WORKING_DIRECTORY =
 	/^(?:-p|--pr[a-z]*=)?['"]?WorkingDirectory=(?<to>[^'"]+)['"]?$/;
 
 /**
- * bwrap's options naming a folder outside and where it is seen inside,
- * as `--bind X /src` does.
- */
-const BINDS: ReadonlySet<string> = new Set([
-	"--bind",
-	"--bind-try",
-	"--dev-bind",
-	"--dev-bind-try",
-	"--ro-bind",
-	"--ro-bind-try",
-]);
-
-/** bwrap's options taking two words, the binds and a few others. */
-const TAKES_TWO: ReadonlySet<string> = new Set([
-	...BINDS,
-	"--bind-data",
-	"--file",
-	"--ro-bind-data",
-	"--setenv",
-	"--symlink",
-]);
-
-/**
  * Wrappers whose first word past their options is their own, never a
  * program: the lock `flock` takes (round 000015 on #2768, C) and the
  * duration `timeout` takes, so `timeout --foreground ssh room tec build`
@@ -255,73 +242,68 @@ function mayBeValue(before: string | undefined, wrapper: string): boolean {
  * `--working-directory=X` and `direnv exec X` give. Nothing else moves
  * it: an assignment naming a folder, or the lock file `flock` is given,
  * leaves it where the shell stands (round 000001 on #2765, G). `here`
- * is where the shell stands, which a bwrap with no `--chdir` keeps.
+ * is where the shell stands and `home` its home, which a bwrap reads
+ * its mounts against, from wherever an earlier wrapper moved it (round
+ * 000001 on #2772, C). A folder a wrapper inside a bwrap moves to is
+ * inside it, and so is read through its mounts too (round 000005 on
+ * #2775, E).
  */
 export function movedFolders(
 	words: readonly string[],
 	here?: string,
+	home?: string,
 ): readonly string[] {
 	const folders: string[] = [];
+	let standing: Standing | undefined =
+		here === undefined ? undefined : { folder: here };
+	// The HOME a program is given, as `HOME=/h bwrap` and `env HOME=/h`
+	// set it (round 000013 on #2779, E). A word spelt so may be another's
+	// value, as flock's lock file, so the HOME it had is read beside it
+	// (round 000005 on #2779).
+	let given = home;
+	let bwrap:
+		| {
+				readonly words: readonly string[];
+				readonly ownTo: number;
+				readonly standing?: Standing;
+				readonly homes: readonly (string | undefined)[];
+		  }
+		| undefined;
 	for (const [index, word] of words.entries()) {
 		const name = nameOf(word);
-		if (name === "bwrap")
-			folders.push(...bwrapFolder(words.slice(index + 1), here));
+		given = /^HOME=(?<to>.*)$/.exec(word)?.groups?.to ?? given;
+		if (name === "bwrap") {
+			const after = words.slice(index + 1);
+			const homes = [...new Set([given, home])];
+			for (const inside of homes)
+				folders.push(...bwrapFolder(after, standing, home, inside));
+			bwrap = {
+				words: after,
+				ownTo: index + 1 + bwrapWords(after).programAt,
+				...(standing ? { standing } : {}),
+				homes,
+			};
+		}
 		if (name === "chroot")
 			folders.push(...chrootFolder(words.slice(index + 1)));
-		folders.push(...foldersAt(word, words[index - 1], words[index + 1]));
-	}
-	return folders;
-}
-
-/**
- * Where bwrap runs its program, outside: the folder its `--chdir` names,
- * through the bind that shows it inside, as `--bind X /src --chdir /src`
- * runs in X. A folder it only binds runs nothing there (round 000019 on
- * #2769, D). With no `--chdir` it runs at the caller's own path inside,
- * so a bind onto that path, as `--bind ~/world/x "$PWD"`, runs there
- * (1OGSE7 on #2769's fix).
- */
-function bwrapFolder(
-	words: readonly string[],
-	here: string | undefined,
-): readonly string[] {
-	const binds: [outside: string, inside: string][] = [];
-	let chdir: string | undefined;
-	for (const [index, word] of words.entries()) {
-		const outside = words[index + 1];
-		const inside = words[index + 2];
-		if (BINDS.has(word) && outside !== undefined && inside !== undefined) {
-			binds.push([outside, inside]);
+		for (const folder of foldersAt(word, words[index - 1], words[index + 1])) {
+			folders.push(folder);
+			// A folder a wrapper bwrap runs moves to is inside bwrap.
+			if (bwrap && index >= bwrap.ownTo)
+				for (const inside of bwrap.homes)
+					folders.push(
+						...bwrapInnerFolder(
+							bwrap.words,
+							folder,
+							bwrap.standing,
+							home,
+							inside,
+						),
+					);
+			standing = standingAt(folder, standing, home);
 		}
-		if (word === "--chdir") chdir = words[index + 1];
 	}
-	if (chdir === undefined) return callersThrough(binds, here);
-	const at = chdir;
-	const bind = binds
-		.filter(([, inside]) => at === inside || at.startsWith(`${inside}/`))
-		.at(-1);
-	return bind === undefined ? [at] : [`${bind[0]}${at.slice(bind[1].length)}`];
-}
-
-/** A word naming the caller's own folder, as `"$PWD"` and `$(pwd)` do. */
-const CALLERS_FOLDER = /^(["']?)(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)\1$/;
-
-/**
- * Where a bwrap with no `--chdir` runs, outside: the caller's folder,
- * `here`, through the last bind whose inside holds it, or nowhere moved
- * where no bind does.
- */
-function callersThrough(
-	binds: readonly (readonly [outside: string, inside: string])[],
-	here: string | undefined,
-): readonly string[] {
-	for (const [outside, inside] of [...binds].reverse()) {
-		if (CALLERS_FOLDER.test(inside)) return [outside];
-		if (here === undefined) continue;
-		if (here === inside || here.startsWith(`${inside}/`))
-			return [`${outside}${here.slice(inside.length)}`];
-	}
-	return [];
+	return [...new Set(folders)];
 }
 
 /**
@@ -403,7 +385,9 @@ export function wrappedPrograms(
 		const word = words[index] ?? "";
 		const value =
 			mayBeValue(words[index - 1], wrapper) ||
-			TAKES_TWO.has(words[index - 2] ?? "");
+			TAKES_TWO.has(words[index - 2] ?? "") ||
+			TAKES_THREE.has(words[index - 2] ?? "") ||
+			TAKES_THREE.has(words[index - 3] ?? "");
 		const bare = !word.startsWith("-");
 		if (own === "owed" && bare) {
 			own = value ? "maybe-read" : "read";
