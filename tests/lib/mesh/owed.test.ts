@@ -52,8 +52,21 @@ describe("whether a message owes its sender an answer", () => {
 		},
 	);
 
-	it("does as one a peer signed whose address only looks like the node's", () => {
-		expect(owesAnswer(question({ from: "MACHIN" })), "MACHIN").toBe(true);
+	it.each([
+		"MACHIN",
+		"machines",
+		"xmycelium@optimus",
+		"mycelium@optimus and more",
+		"mycelium@",
+	])(
+		"does as one signed %s, a name that only holds or looks like the node's",
+		(from) => {
+			expect(owesAnswer(question({ from })), from).toBe(true);
+		},
+	);
+
+	it("does as one signed node@optimus, which signs a carry the node chose and no question of its own", () => {
+		expect(owesAnswer(question({ from: "node@optimus" })), "node@").toBe(true);
 	});
 });
 
