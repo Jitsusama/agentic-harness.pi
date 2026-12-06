@@ -564,7 +564,11 @@ gets past. It also misses:
   (`--silent`, `--fail`, `--location`, `--compressed` and
   their like). An option that opens `--form` is a form, but
   for `--form-escape`, as a curl before 8.23 took a name cut
-  short. A body is the call's whole,
+  short. Each word past a `--` is an address, whatever it
+  opens with, and an option curl is told to expand takes the
+  next word where the option itself does, so `-- -X POST`
+  and `--expand-output -d` name no method and no body, as
+  curl 8.23 sent them. A body is the call's whole,
   though, so one before `--next` and a
   `-G` after it is a read; the path `--request-target` sends
   is unseen above every project. A host curl maps to Google's

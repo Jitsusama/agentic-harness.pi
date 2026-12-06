@@ -108,6 +108,23 @@ describe("a curl call whose options end before its words do", () => {
 		expect(judge(command)?.writes).toEqual([said(command)]);
 	});
 
+	// Main asked of each; curl 8.23 sent a GET, the words read as
+	// addresses or as the value of the option before them.
+	it.each([
+		["a method past the end of options", `curl -- -X POST ${project}`],
+		["a file to send past the end of options", `curl ${project} -- -T f`],
+		[
+			"a body's option taken by an option to expand",
+			`curl --expand-output -d a=b ${project}`,
+		],
+		[
+			"a method's option taken by an address to expand",
+			`curl --expand-url -X POST ${project}`,
+		],
+	])("is a read with %s", (_, command) => {
+		expect(judge(command)).toBeNull();
+	});
+
 	it("is a read with a method past a colon, which curl drops", () => {
 		expect(judge(`curl https://example.com/ -s:X PATCH ${project}`)).toBeNull();
 	});
