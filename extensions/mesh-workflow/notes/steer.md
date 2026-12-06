@@ -87,7 +87,9 @@ A steer may instead carry an act ([A Steer's Acts](steer-acts.md)),
 and one act comes from elsewhere ([An Ordered Carry](ordered-carry.md)).
 
 A parked session reads its inbox only as it wakes, and `close`,
-`carry`, `ordered-carry` and `move` wait on it running. So each session, as it looks
+`carry`, `ordered-carry`, `move` and `resume` wait on it running
+(a paused session that parked is paused still, and only a running
+one lifts that). So each session, as it looks
 about itself every minute, asks the holder of any parked peer
 whose inbox holds one to wake it, as a sender does for a message
 that would give it a turn ([`lib/mesh/parked.ts`](../../../lib/mesh/parked.ts)).

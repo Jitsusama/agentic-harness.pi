@@ -96,6 +96,39 @@ describe("a presence its host speaks for", () => {
 		expect(standing.present.map((one) => one.session)).toEqual(["c-crashed"]);
 	});
 
+	// A paused session is idle, so its host rests and wakes it like any
+	// other, and nobody but who paused it lifts the pause.
+	it("keeps a pause through a rest and the wake after it, with the cell that held it", () => {
+		const { since: _since, step: _step, ...quiet } = crashed;
+		const paused: Presence = {
+			...quiet,
+			busy: false,
+			state: "paused",
+			pausedBy: "WCJQSG",
+		};
+
+		const rested = parkedPresence(paused, WAKE, AT);
+		const woken = wokenPresence(rested ?? paused, AT);
+		const unpaused = wokenPresence(
+			parkedPresence({ ...paused, state: "listening" }, WAKE, AT) ?? paused,
+			AT,
+		);
+
+		expect(rested).toMatchObject({
+			state: "parked",
+			paused: true,
+			pausedBy: "WCJQSG",
+		});
+		expect(woken).toMatchObject({ state: "paused", pausedBy: "WCJQSG" });
+		expect(woken, "said only while parked").not.toHaveProperty("paused");
+		expect(
+			parkedPresence(rested ?? paused, "/run/other", AT),
+			"rested again where it stood parked",
+		).toMatchObject({ state: "parked", paused: true, pausedBy: "WCJQSG" });
+		expect(unpaused?.state).toBe("listening");
+		expect(unpaused).not.toHaveProperty("paused");
+	});
+
 	// A node tells a lane that moved between two looks by `changed`:
 	// a run that ended with its pi must not read as one still going.
 	it("says the run ended when it rests a child mid-run, and leaves an idle child's own time", () => {
