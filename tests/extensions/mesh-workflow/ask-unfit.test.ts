@@ -4,17 +4,15 @@
  * block the tools that exist.
  */
 
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	fixture,
 	noNode,
-	onQuest,
-	peer,
 	send,
 	startSession,
+	stewarded,
 } from "./support/mesh.ts";
 
 // No question the tool can be given makes a record that doesn't fit,
@@ -28,12 +26,7 @@ vi.mock("../../../extensions/mesh-workflow/tools/ask.ts", () => ({
 
 describe("a question to the person whose record doesn't fit", () => {
 	it("goes with its words whole and no record, and says why", async () => {
-		onQuest();
-		writeFileSync(
-			join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
-			"---\nid: QEST-20261021-5GV2AH\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\nsteward: true\n---\n# QEST-20261021-5GV2AH\n",
-		);
-		peer("session-s", ["5GV2AH"], []);
+		stewarded();
 		const { tools } = await startSession(noNode());
 		const asking = "May Joel touch the key? His acts: 1; the fewest: 1.";
 
