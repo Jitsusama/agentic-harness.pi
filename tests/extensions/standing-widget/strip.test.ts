@@ -4,7 +4,7 @@
  */
 
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	stripRows,
 	timeOf,
@@ -142,5 +142,59 @@ describe("the strip", () => {
 	it("reads a time against today", () => {
 		expect(timeOf(TUESDAY, TUESDAY)).toBe("22:41");
 		expect(timeOf(TUESDAY, WEDNESDAY)).toBe("Tue 22:41");
+	});
+});
+
+// A zone no machine of ours keeps, so the cases can't pass by the
+// machine's own clock.
+describe("the strip where its session's start names the person's zone", () => {
+	const there = { PI_PERSON_ZONE: "Asia/Tokyo" };
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("reads a time as a clock there does", () => {
+		const at = new Date("2026-12-06T13:16:00Z");
+
+		expect(timeOf(at, at, there)).toBe("22:16");
+	});
+
+	it("says the weekday of a time from another day there, whatever day it is here", () => {
+		// Saturday 23:00 there, and Sunday 01:00: one day by a clock in UTC.
+		const said = new Date("2026-12-05T14:00:00Z");
+		const now = new Date("2026-12-05T16:00:00Z");
+
+		expect(timeOf(said, now, there)).toBe("Sat 23:00");
+		expect(timeOf(said, said, there), "the same day there").toBe("23:00");
+	});
+
+	it("reads the machine's clock where the name is no zone, or none is named", () => {
+		for (const env of [
+			{ PI_PERSON_ZONE: "Nowhere/Never" },
+			{ PI_PERSON_ZONE: " " },
+			{},
+		]) {
+			const named = JSON.stringify(env);
+			expect(timeOf(TUESDAY, TUESDAY, env), named).toBe("22:41");
+			expect(timeOf(TUESDAY, WEDNESDAY, env), named).toBe("Tue 22:41");
+		}
+	});
+
+	it("shows each row's time as a clock there does", () => {
+		vi.stubEnv("PI_PERSON_ZONE", "Asia/Tokyo");
+
+		const rows = stripRows(
+			{
+				landed: {
+					text: "the fence fix",
+					at: Date.parse("2026-12-06T13:16:00Z"),
+				},
+			},
+			120,
+			plainTheme(),
+			new Date("2026-12-06T13:20:00Z"),
+		);
+
+		expect(rows).toEqual(["✓ Landed      22:16  the fence fix"]);
 	});
 });
