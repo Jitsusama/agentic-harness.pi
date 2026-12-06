@@ -96,7 +96,7 @@ export function createHanding(m: MeshState) {
 		}
 		const above = keptAbove(m.peer.orchestratedBy, m.hub)?.address;
 		// No hub found yet on a quest with no mark: kept until one is
-		// (start.ts), rather than counted told when nobody heard it.
+		// (start-hearing.ts), rather than counted told when nobody heard it.
 		if (above === undefined) {
 			m.onNoModelUntold = event;
 			return;
@@ -120,7 +120,7 @@ export function createHanding(m: MeshState) {
 	 * Tell this peer's orchestrator that a quest or document ended, with
 	 * what waited before it. On a quest with no mark and no hub kept yet,
 	 * as after the node was down, it waits until a find keeps one
-	 * (start.ts) rather than going nowhere; with no event, what waited is
+	 * (start-hearing.ts) rather than going nowhere; with no event, what waited is
 	 * told. Each is kept with the quest it ended under, and told only while
 	 * the session is still on it, since the hub of a quest it moved to
 	 * would hear of work that is not under it. It never throws: its caller

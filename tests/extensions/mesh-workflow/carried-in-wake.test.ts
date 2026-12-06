@@ -28,7 +28,7 @@ const asleep = {
 /** How long a wake has to land after its message does, in milliseconds. */
 const WAKE_WITHIN_MS = 5000;
 
-/** How far back a session with no read marker catches up, as start.ts. */
+/** How far back a session with no read marker catches up, as start-catch-up.ts. */
 const FIRST_CATCH_UP_MS = 60 * 60 * 1000;
 
 /** A day, in milliseconds. */

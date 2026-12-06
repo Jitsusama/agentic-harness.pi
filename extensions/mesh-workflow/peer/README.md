@@ -21,7 +21,17 @@ another in a circle.
   the attention it gets, and chasing what went unanswered.
 - `heavy.ts`: leasing the files, checkouts and heavy work a session's
   tool calls change and run.
-- `start.ts`: a session starting as a peer, and its catch-up.
+- `start.ts`: a session starting as a peer: what every start
+  resets, then each piece of a start in its order.
+- `start-presence.ts`: the presence a session starts with.
+- `start-kept.ts`: what a start picks up again of what the
+  session noted and kept before it.
+- `start-hearing.ts`: a start hearing afresh, its watch on the
+  transport and the hub its tells go to.
+- `start-looks.ts`: the clock a start sets over the person's
+  looks.
+- `start-catch-up.ts`: a start's catch-up, behind the steer
+  inbox's first look.
 - `runs.ts`: the session through its runs, and letting go as it
   shuts down.
 - `bus.ts`: what other extensions say over pi's bus that the peer
