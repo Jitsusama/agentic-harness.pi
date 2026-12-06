@@ -602,6 +602,14 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		now = deps.now?.() ?? Date.now();
 	}
 	try {
+		// Asked once its turn is won, before anything is asked, read or
+		// removed: a run that begins under an armed act does none of its
+		// work, the takes that ask nothing of its moment included.
+		const armed = deps.standsDownFor?.();
+		if (armed !== undefined) {
+			outcome.stoodDownFor = armed;
+			return outcome;
+		}
 		// Asked at once, before any wait, so a conversation that closes
 		// while the sweep runs has already said what its quests hold.
 		const ask = async () =>
@@ -1856,7 +1864,10 @@ async function sweepRepository(
 function leftForTheNextRun(tree: HeldTree, outcome: SweepOutcome): void {
 	outcome.kept.push({
 		path: tree.path,
-		why: "the run stopped judging to end inside its unit, so the next run judges it",
+		why:
+			outcome.stoodDownFor === undefined
+				? "the run stopped judging to end inside its unit, so the next run judges it"
+				: `the run stood down for ${outcome.stoodDownFor}, so the next run judges it`,
 	});
 	outcome.endedLeft = (outcome.endedLeft ?? 0) + 1;
 }

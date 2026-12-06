@@ -11,8 +11,11 @@
  * The file is `integration/armed` under the user's runtime folder, or
  * the one {@link ARMED_FILE} names. It counts while it stands and was
  * written within {@link ARMED_FOR_MS}, so one a crash left can't stop
- * the sweep for good. Its first line, `switch|take EPOCH WHY`, is read
- * only to say in the sweep's log what it stood down for.
+ * the sweep for good, and one dated past {@link AHEAD_MS} ahead counts
+ * for nothing, as a stamp from the future rests nobody. Its first
+ * line, `switch|take EPOCH WHY`, is read only to say in the sweep's log
+ * what it stood down for, and only from a plain file of a line's
+ * length: a sweep asks before every take, on a host's one thread.
  */
 
 import { readFileSync, statSync } from "node:fs";
@@ -23,6 +26,15 @@ export const ARMED_FILE = "PI_SWEEP_ARMED";
 
 /** How long after it was written an armed file counts. */
 export const ARMED_FOR_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * How far ahead of the clock a file's date may be and still count:
+ * two clocks drift apart by seconds, and a wrong date is no arming.
+ */
+const AHEAD_MS = 60_000;
+
+/** The most the file may hold and still be read for its line. */
+const LINE_BYTES = 4096;
 
 /** How much of the file's why a log line carries. */
 const WHY_CHARS = 80;
@@ -50,14 +62,19 @@ export function armedAct(
 ): string | undefined {
 	const path = armedPath(env);
 	if (path === undefined) return undefined;
+	let plain: boolean;
 	try {
-		if (now - statSync(path).mtimeMs >= ARMED_FOR_MS) return undefined;
+		const stands = statSync(path);
+		const age = now - stands.mtimeMs;
+		if (age >= ARMED_FOR_MS || age < -AHEAD_MS) return undefined;
+		plain = stands.isFile() && stands.size <= LINE_BYTES;
 	} catch {
 		// No file there, or a folder above it that can't be searched:
 		// nothing is armed that this sweep can know of.
 		return undefined;
 	}
-	const said = ARMED_LINE.exec(firstLine(path));
+	// What stands there is the sign; only a plain, short file is read.
+	const said = plain ? ARMED_LINE.exec(firstLine(path)) : null;
 	if (said === null) return "an armed act";
 	const why = (said[2] ?? "").replace(/[^ -~]/g, "").trim();
 	return why === ""

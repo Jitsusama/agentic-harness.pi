@@ -329,7 +329,7 @@ export async function sweepOutside({
 	const armed = armedAct(env, Date.now());
 	if (armed !== undefined) {
 		logSweep({ ms: 0, stoodDownFor: armed });
-		tell(`didn't sweep: stood down for ${armed}; the next run sweeps`);
+		tell(`didn't sweep: stood down for ${armed}; a run after it sweeps`);
 		return { end: "skipped", troubles };
 	}
 	const untrusted = await whyUntrusted();

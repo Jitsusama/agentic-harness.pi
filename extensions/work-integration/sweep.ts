@@ -377,8 +377,14 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...useSigns(),
 		});
 		// Only a sweep that asked saves: one that rested or found another
-		// running asked nothing, and its save would empty the memory.
-		if (outcome.rested === undefined && outcome.skipped === undefined) {
+		// running asked nothing, and its save would empty the memory. One
+		// that stood down asked of few trees or none, and its save would
+		// drop the rest, to be asked again by the run after the act.
+		if (
+			outcome.rested === undefined &&
+			outcome.skipped === undefined &&
+			outcome.stoodDownFor === undefined
+		) {
 			statuses.save(outcome.refused.map((tree) => tree.path));
 		}
 		// A sweep that rested did nothing, and the one before it said what
