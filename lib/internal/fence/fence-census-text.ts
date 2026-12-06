@@ -55,7 +55,7 @@ export function censusText(census: Census): string {
 	if (census.elsewhere > 0) {
 		const n = census.elsewhere;
 		lines.push(
-			`${count(n, "presence")} ${verb(n, "is of a session", "are of sessions")} on another machine, so ${verb(n, "it isn't", "they aren't")} judged here`,
+			`${count(n, "presence")} ${verb(n, "names", "name")} an owner on another machine, so ${verb(n, "it isn't", "they aren't")} judged here`,
 		);
 	}
 	// Each line as its codes where it could be forged: a process's name,
