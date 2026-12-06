@@ -18,6 +18,7 @@ import {
 	askAgain,
 	fromBeforeAgain,
 	laidElsewhere,
+	nameAgain,
 	takeBackAgain,
 } from "../../../../lib/internal/reload/laid.ts";
 import { until } from "../../../support/until.ts";
@@ -160,6 +161,17 @@ describe("asking a node to start a seat's hold again", () => {
 		expect(answer).toEqual({ ok: true, held: "hold-7" });
 		expect(heard.connections.map((on) => on.said)).toEqual([
 			[{ AgainOwn: { command, at_once: true } }],
+		]);
+	});
+
+	it("names the command for the hold's next wake, and no sooner, where asked so", async () => {
+		const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+
+		const answer = await nameAgain(socket(), command);
+
+		expect(answer).toEqual({ ok: true, held: "hold-7" });
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ AgainOwn: { command, at_once: false } }],
 		]);
 	});
 
