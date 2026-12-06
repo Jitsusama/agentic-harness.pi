@@ -30,6 +30,7 @@ import { takesUpCarried } from "../../lib/jobs/take-up.ts";
 import {
 	LOOK_KINDS,
 	type Look,
+	looksToWithdraw,
 	type Pointing,
 	pointAt,
 	refusalOf,
@@ -58,6 +59,7 @@ import {
 } from "./look-want.ts";
 import { refusedSection } from "./refusals.ts";
 import { sendDrawing } from "./send-drawing.ts";
+import { looksTakenBack, lookTold, waitTold } from "./tools/ask.ts";
 import { end } from "./tools/end.ts";
 import {
 	groupsText,
@@ -431,14 +433,14 @@ export function registerTools(
 				Type.Boolean({ description: "It no longer waits: settles the item" }),
 			),
 		}),
-		execute: using((at, params: Parameters<typeof waitOnPerson>[1]) => {
+		execute: using(async (at, params: Parameters<typeof waitOnPerson>[1]) => {
 			if (!at.waiting) {
 				return answer(
 					"Nothing was kept: this pi keeps no folder for what waits on the person.",
 				);
 			}
 			const outcome = waitOnPerson(at.waiting, params);
-			return answer(outcome.text, {
+			return answer(outcome.text + (await waitTold(at, outcome)), {
 				written: outcome.written,
 				items: outcome.items,
 			});
@@ -515,16 +517,18 @@ export function registerTools(
 			}
 			const quest = at.presences.of(at.peer.session)?.quest;
 			if (params.withdraw === true) {
-				const took = withdrawLook(
-					at.looks,
-					{ session: at.peer.session, ...(quest ? { quest } : {}) },
-					params.kind,
-					params.target,
-				);
+				const pointer = {
+					session: at.peer.session,
+					...(quest ? { quest } : {}),
+				};
+				const { kind, target } = params;
+				const standing = looksToWithdraw(at.looks, pointer, kind, target);
+				const took = withdrawLook(at.looks, pointer, kind, target);
 				lowerLook(params.kind, params.target);
+				const note = took ? await looksTakenBack(at, standing) : "";
 				return answer(
 					took
-						? "Taken back: it's off the person's look list."
+						? `Taken back: it's off the person's look list.${note}`
 						: "Nothing to take back: neither this session nor its quest has a look standing at that.",
 					{ withdrawn: took },
 				);
@@ -571,18 +575,25 @@ export function registerTools(
 				);
 				if (authored) return answer(`⊘ ${authored} Nothing was added.`);
 			}
-			const look = pointAt(at.looks, pointing, {
+			const now = new Date();
+			const pointer = {
 				session: at.peer.session,
 				address: at.peer.signature,
 				...(quest ? { quest } : {}),
-			});
+			};
+			// One that stood before this pointing is said again, not opened.
+			const { kind, target } = params;
+			const stood = looksToWithdraw(at.looks, pointer, kind, target);
+			const look = pointAt(at.looks, pointing, pointer, now);
+			const again = stood.some((one) => one.id === look.id);
+			const told = await lookTold(at, look, again, now);
 			if (looksCross()) {
 				tellLooksThrough(tellPick);
 				raiseLook(look, tellPick);
 			}
 			return answer(
-				`On the person's look list: ${look.title}. ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}`,
-				{ look },
+				`On the person's look list: ${look.title}. ${leavingOf(look)}${look.choices ? " What they pick comes back as a message." : ""}${told.note ? ` ${told.note}` : ""}`,
+				{ look, ...(told.record ? { ask: told.record } : {}) },
 			);
 		}),
 	});

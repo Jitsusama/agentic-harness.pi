@@ -378,6 +378,16 @@ export function onQuest() {
 	}
 }
 
+/** The fixture's quest under a steward's, whose session is there. */
+export function stewarded() {
+	onQuest();
+	writeFileSync(
+		join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
+		"---\nid: QEST-20261021-5GV2AH\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\nsteward: true\n---\n# QEST-20261021-5GV2AH\n",
+	);
+	peer("session-s", ["5GV2AH"], []);
+}
+
 /** Set or lift a stop through the tool, and hand back what it answered. */
 export async function stopping(
 	tools: Awaited<ReturnType<typeof startSession>>["tools"],

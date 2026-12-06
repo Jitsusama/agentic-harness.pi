@@ -3,6 +3,7 @@
  * and what follows a message it sends.
  */
 
+import { join } from "node:path";
 import {
 	askWakeForMessage,
 	isParked,
@@ -163,6 +164,7 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						}
 					},
 					...(m.paths.looks ? { looks: m.paths.looks } : {}),
+					asks: join(m.paths.mesh, "asks"),
 					...(m.waiting ? { waiting: m.waiting } : {}),
 				}
 			: undefined;

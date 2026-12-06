@@ -25,21 +25,12 @@ import {
 	peer,
 	send,
 	startSession,
+	stewarded,
 } from "./support/mesh.ts";
 
 useStandInNode();
 
 const ASKING = "May Joel touch the key at 02:00? His acts: 1; the fewest: 1.";
-
-/** The fixture's quest under a steward's, whose session is there. */
-function stewarded() {
-	onQuest();
-	writeFileSync(
-		join(fixture.paths.quests, "QEST-20261021-5GV2AH", "README.md"),
-		"---\nid: QEST-20261021-5GV2AH\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-10-21\nupdated: 2026-10-21\nsteward: true\n---\n# QEST-20261021-5GV2AH\n",
-	);
-	peer("session-s", ["5GV2AH"], []);
-}
 
 /** Every message kept in the fixture's folder, oldest first. */
 function kept(): Message[] {
