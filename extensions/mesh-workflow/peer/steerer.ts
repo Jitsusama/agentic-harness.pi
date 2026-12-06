@@ -209,7 +209,7 @@ export function createSteerer(m: MeshState) {
 					return;
 				}
 				// Its time, so a Pause written after it isn't taken as ended by it.
-				m.pausing.talked(one.at);
+				m.pausing.talked(one.at, one.from);
 				const idle = m.ctx?.isIdle?.() ?? true;
 				// Words that wait for the run to end are read as it ends, idle.
 				const said = steerText(one, {

@@ -62,7 +62,7 @@ function peerHearing(heard: Heard[]) {
 		pausing: {
 			act: (act: string, from?: string, at?: string) =>
 				heard.push(["act", act, from, at]),
-			talked: (at?: string) => heard.push(["talked", at]),
+			talked: (at?: string, from?: string) => heard.push(["talked", at, from]),
 		},
 		moving: { cancel: () => undefined },
 		talks: { opened: () => undefined },
@@ -166,7 +166,32 @@ describe("a steer the steerer takes", () => {
 
 		expect(heard).toEqual([
 			["act", "stop", "joel", stopAt],
-			["talked", talkAt],
+			["talked", talkAt, "joel"],
+		]);
+	});
+
+	it("tells pausing who signed a talk, so a cell's words lift no pause of the person's", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const heard: Heard[] = [];
+		const m = peerHearing(heard);
+		const at = "2026-12-06T07:00:00.000Z";
+		const later = "2026-12-06T07:00:05.000Z";
+		giveSteer(root, ADDRESS, { text: "look at X", from: "WCJQSG", at });
+		giveSteer(root, ADDRESS, {
+			text: "",
+			act: "pause",
+			from: "WCJQSG",
+			at: later,
+		});
+
+		createSteerer(m).steer(root);
+		await m.steering?.look();
+		m.steering?.stop();
+
+		expect(heard).toEqual([
+			["talked", at, "WCJQSG"],
+			["act", "pause", "WCJQSG", later],
 		]);
 	});
 });

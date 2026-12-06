@@ -35,8 +35,10 @@ it, or steers it a `pause` (hold once its turn ends) or a `resume`
 (wake and carry on) through the node ([`cell-command.ts`](../cell-command.ts),
 `lib/mesh/cell-steer.ts`). Those steers are signed with this
 session's address, never as the person, which the node refuses from
-an agent's process. Not yet: a session takes an act only from a
-steer naming the person or nobody ([A Steer's Acts](steer-acts.md)),
-so the session such a steer reaches sets it aside, and neither
-holds nor carries on for it; a resume wakes a cell parked on this
+an agent's process. The session one reaches takes it as a cell's
+([A Steer's Acts](steer-acts.md)): a hold holds it, and a wake lifts
+a hold a cell put, never a pause he put himself, which nothing sent
+from a session can prove he typed. So a wake for a cell whose
+presence says he paused it is not sent, and says to wake it from the
+launcher or talk to it. A resume wakes a cell parked on this
 machine.

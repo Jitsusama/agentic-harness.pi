@@ -130,8 +130,25 @@ In place of words ([Steer](steer.md)), a steer may carry an
   a `look`, with neither a `value` nor `other`, or with `other`
   for a look, is no act.
 
-Only the person may act: a steer from anyone else that carries
-an `act` is read for its text alone. The person here is whom a
-steer's `from` names: Joel, the person, or nobody. The inbox
-can't tell who wrote a file, and [Steer](steer.md) says what
-keeps a sandboxed command from writing one.
+Only the person may act, but for a cell's hold: a steer from
+anyone else that carries any other `act` is read for its text
+alone. The person here is whom a steer's `from` names: Joel, the
+person, or nobody. The inbox can't tell who wrote a file, and
+[Steer](steer.md) says what keeps a sandboxed command from
+writing one.
+
+A cell may hold another or wake it: a `pause` or a `resume`
+whose `from` is a cell's address, as `/cell` sends through the
+node, which passes it as it was said. So the address is whom the
+steer claims, and what it does is bounded where it lands
+([`pausing.ts`](../pausing.ts)). A cell's pause holds the session
+as the person's does, says who signed it in the window and in a
+host's journal, and presence names the cell as `pausedBy`; it
+adds nothing to a pause the person put. A cell's resume carries
+none of its words, lifts a hold a cell put, and has the session
+carry on under the harness's header, never as the person's words.
+Where the person paused the session it is left, saying why: only
+they lift that, from the launcher, by a talk or by typing in its
+window. Anyone else's words end a cell's hold and leave the
+person's pause standing, so the run those words would start is
+ended as it starts. A run a steer ends leaves away mode on.

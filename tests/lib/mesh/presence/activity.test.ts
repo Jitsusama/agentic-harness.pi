@@ -522,6 +522,48 @@ describe("this session's peer", () => {
 		expect(at.presences.of(session)?.state).toBe("listening");
 	});
 
+	it("says which cell's steer holds it paused, through a reload, until its person pauses it or it is resumed", () => {
+		const at = surroundings();
+		const peer = localPeer(at);
+		peer.setPaused(true, "85PKB2");
+		expect(at.presences.of(session)).toMatchObject({
+			state: "paused",
+			pausedBy: "85PKB2",
+		});
+
+		const reloaded = localPeer(at);
+		expect(reloaded.pausedBy, "the hold is the person's after a reload").toBe(
+			"85PKB2",
+		);
+		reloaded.setPaused(true);
+		expect(reloaded.pausedBy, "the person's pause is a cell's").toBeUndefined();
+		expect(at.presences.of(session)).not.toHaveProperty("pausedBy");
+
+		reloaded.setPaused(true, "85PKB2");
+		reloaded.setPaused(false, "85PKB2");
+		expect(reloaded.pausedBy, "a resumed peer is held").toBeUndefined();
+		expect(at.presences.of(session)).not.toHaveProperty("pausedBy");
+	});
+
+	it("reads who holds a presence only as an address, and only while it is paused", () => {
+		const dir = join(root, "presence");
+		mkdirSync(dir, { recursive: true });
+		const put = (name: string, over: Record<string, unknown>) =>
+			writeFileSync(
+				join(dir, presenceFileName(name)),
+				JSON.stringify({ ...presence({ session: name }), ...over }),
+			);
+		put("s-held", { state: "paused", pausedBy: "85pkb2" });
+		put("s-forged", { state: "paused", pausedBy: "the person, truly" });
+		put("s-busy", { state: "busy", pausedBy: "85PKB2" });
+
+		const presences = createPresences(dir);
+
+		expect(presences.of("s-held")?.pausedBy).toBe("85PKB2");
+		expect(presences.of("s-forged")).not.toHaveProperty("pausedBy");
+		expect(presences.of("s-busy")).not.toHaveProperty("pausedBy");
+	});
+
 	it("is waiting when idle with a want standing, and busy while it runs", () => {
 		const at = surroundings();
 		const peer = localPeer(at);

@@ -39,7 +39,8 @@
  * from the machine: an `answer` in words to a want that is a secret ask
  * sent home (`secret-ask@…`), since how such an ask ended is the home
  * node's to say; an answer to one naming the person or nobody is not
- * taken. Anything running
+ * taken. A cell may sign a `pause` or a `resume`, to hold a session or
+ * wake it, and no other act (`cellMay`). Anything running
  * as the person that reaches the inbox can write either, so the name says
  * whom the steer claims, not who wrote it. The
  * session going by that address takes it by renaming it again, so two
@@ -75,6 +76,7 @@ import {
 	type Here,
 	hereHeld,
 	hereOr,
+	isAddress,
 	isFromPerson,
 	nodeNamed,
 	type OrderedCarry,
@@ -111,6 +113,23 @@ export type SteerAct = (typeof STEER_ACTS)[number];
 
 function isSteerAct(value: unknown): value is SteerAct {
 	return (STEER_ACTS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Whether `act` is one a cell may ask of another in a steer `from`
+ * signs: to hold it or wake it, as `/cell` does through the node,
+ * which passes a steer naming a cell as it was said (Joel, 24 November: "any interface i'm in should be directly
+ * engagable to a meaningful level"). So `from` is whom the steer
+ * claims: what a cell's hold may do is bounded where it lands
+ * (extensions/mesh-workflow/pausing.ts), and it never lifts the
+ * person's own (HBZALA and KP0L6A, 6 December).
+ */
+function cellMay(act: SteerAct, from: string | undefined): boolean {
+	return (
+		(act === "pause" || act === "resume") &&
+		from !== undefined &&
+		isAddress(from)
+	);
 }
 
 /** A program's name as a machine steer's `by` may give it. */
@@ -311,14 +330,15 @@ export function steerFrom(
 			file,
 		};
 	}
-	// Only the person may pause, resume, stop, park, close, carry or move a
-	// session, and only the machine may say how a secret ask sent home ended.
+	// Only the person may stop, park, close, carry or move a session; a
+	// cell may hold or wake one, and only the machine may say how a secret
+	// ask sent home ended.
 	const asked =
 		"act" in parsed &&
 		isSteerAct(parsed.act) &&
 		(answersSecretAsk(parsed)
 			? endsSecretAsk(parsed, from)
-			: isFromPerson(from))
+			: isFromPerson(from) || cellMay(parsed.act, from))
 			? parsed.act
 			: undefined;
 	const goes = "to" in parsed ? parsed.to : undefined;
@@ -354,8 +374,12 @@ export function steerFrom(
 			(given === undefined || (want === undefined && look === undefined)))
 			? undefined
 			: asked;
-	// Words would start the run a pause, stop or close is ending.
-	const text = act && act !== "resume" && act !== "fill" ? "" : said;
+	// Words would start the run a pause, stop or close is ending, and a
+	// cell's resume with words would be a talk that ends the person's pause.
+	const wordless =
+		act !== undefined &&
+		((act !== "resume" && act !== "fill") || !isFromPerson(from));
+	const text = wordless ? "" : said;
 	if (!act && text === "") return undefined;
 	const at = "at" in parsed && typeof parsed.at === "string" ? parsed.at : "";
 	const id = "id" in parsed && isTalkId(parsed.id) ? parsed.id : undefined;

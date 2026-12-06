@@ -109,6 +109,7 @@ export function registerCommands(m: MeshState, f: Handing) {
 					m.peer?.signature,
 					m.peer ? [...m.peer.addresses, sessionAddress(m.peer.session)] : [],
 					hostname().split(".")[0] ?? "",
+					() => m.presences.all(),
 				),
 			),
 	});

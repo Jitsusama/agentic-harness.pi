@@ -107,7 +107,7 @@ import {
 	orderedHolds,
 	refuseInHandover,
 } from "../ordered-carry.ts";
-import { createPausing, NOTHING_WAKES } from "../pausing.ts";
+import { createPausing, NOTHING_WAKES, resumedBy } from "../pausing.ts";
 import { createTalks, talkUnwritten } from "../talks.ts";
 import type { HubTiming } from "../tools/above.ts";
 import { uncountedTelling } from "../uncounted-told.ts";
@@ -440,8 +440,9 @@ export function createState(
 			m.ctx.abort?.();
 		},
 		paused: () => m.peer?.paused ?? false,
-		setPaused: (paused) => m.peer?.setPaused(paused),
-		carryOn: () => pi.sendUserMessage(RESUMED_TEXT),
+		heldBy: () => m.peer?.pausedBy,
+		setPaused: (paused, by) => m.peer?.setPaused(paused, by),
+		carryOn: (by) => pi.sendUserMessage(by ? resumedBy(by) : RESUMED_TEXT),
 		tell: (text) => notify(text, "info"),
 		journal,
 		// Plain pi waits until it is idle, so the run just ended winds down
