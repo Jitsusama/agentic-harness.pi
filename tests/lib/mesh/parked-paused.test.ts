@@ -1,13 +1,18 @@
 /**
  * A parked session that parked paused: no message wakes it, since a
- * paused session ends any run a message starts and takes its words
- * without a turn, so a wake would start a process to do nothing.
+ * paused session takes a message with no turn, so a wake would start
+ * a process to do nothing. A steer that wakes a parked session still
+ * wakes it, or nothing could lift its pause.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
-import { wakeParked, wakes } from "../../../lib/mesh/parked.ts";
+import { wakeParked, wakeSteered, wakes } from "../../../lib/mesh/parked.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
+import { giveSteer } from "../../../lib/mesh/steer.ts";
 
 const parked: Presence = {
 	session: "s-parked",
@@ -79,5 +84,31 @@ describe("a parked session that parked paused", () => {
 		const paused: Presence = { ...byPerson, session: "s-paused" };
 
 		expect(wokenBy(message(), [other, awake, paused])).toEqual(["s-unpaused"]);
+	});
+
+	it("is still woken by a Resume or a talk left in its steer inbox, whoever paused it", async () => {
+		for (const steer of [
+			{ text: "", act: "resume", from: "joel" },
+			{ text: "carry on", from: "joel" },
+		] as const) {
+			for (const one of [byPerson, byCell]) {
+				const root = mkdtempSync(join(tmpdir(), "parked-paused-"));
+				try {
+					giveSteer(root, "85PKB2", steer);
+					const asked: string[] = [];
+					await wakeSteered(
+						[one],
+						root,
+						() => true,
+						(session) => asked.push(session),
+					);
+					expect(asked, JSON.stringify([steer, one.pausedBy])).toEqual([
+						"s-parked",
+					]);
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			}
+		}
 	});
 });

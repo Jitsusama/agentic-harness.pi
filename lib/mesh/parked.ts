@@ -158,10 +158,10 @@ function reachesParked(message: Message, listener: ParkedListener): boolean {
  * the message's own time unless said: a sender judges as it sends, and
  * a message carried in late is judged at the clock, so a hold that
  * lapsed on the way wakes nobody. None wakes a peer that parked
- * paused: once woken it would end the run the message started and take
- * its words without a turn, so the start would be for nothing, and it
- * reads them as it catches up once a Resume, a talk or its window
- * wakes it.
+ * paused: once woken it would take the message with no turn, so the
+ * start would be for nothing. It reads them as it catches up once a
+ * steer that wakes it or its window starts it, for as long as the mesh
+ * keeps a message and its read marker, which is a week.
  */
 export function wakes(
 	message: Message,

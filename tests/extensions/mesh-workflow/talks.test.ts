@@ -449,6 +449,43 @@ describe("a talk a session follows", () => {
 	});
 });
 
+describe("a talk handed to a session its person holds", () => {
+	it("says no reply is coming and why, and says no more of it whatever the session then reads or ends", () => {
+		const following = talks();
+		const steer = { text: "look at X", from: "wcjqsg", id: "t7", file: "f" };
+
+		following.opened(steer, inbox, said(steer));
+		following.held("t7");
+		following.heard(said(steer));
+		following.wrote("Here.");
+		following.settled(true);
+
+		expect(stages("t7").map((line) => line.stage)).toEqual([
+			"delivered",
+			"failed",
+		]);
+		expect(stages("t7")[1]).toEqual({
+			stage: "failed",
+			why: "its person paused this session, so it starts no run",
+		});
+	});
+
+	it("leaves a talk the session took, and one under another id, as they were", () => {
+		const following = talks();
+		const steer = { text: "look at X", from: "wcjqsg", id: "t8", file: "f" };
+		const other = { text: "and at Y", from: "wcjqsg", id: "t6", file: "g" };
+
+		following.opened(other, inbox, said(other));
+		take(following, steer);
+		following.held("t8");
+		following.held("t9");
+		following.held(undefined);
+
+		expect(stages("t8").map((line) => line.stage)).toEqual(["delivered"]);
+		expect(stages("t6").map((line) => line.stage)).toEqual(["delivered"]);
+	});
+});
+
 describe("a reply withheld after a talk had it", () => {
 	const ASK = "Please reboot optimus.";
 	const INSTEAD =

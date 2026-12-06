@@ -16,6 +16,7 @@ import { PARKING } from "../../../lib/internal/session/park.ts";
 import { sessionAddress } from "../../../lib/mesh/address.ts";
 import { createPresences } from "../../../lib/mesh/presence.ts";
 import { inboxOf } from "../../../lib/mesh/steer.ts";
+import { talkEvents } from "../../../lib/mesh/talk.ts";
 import { until } from "../../support/until.ts";
 import { fixture, session, startSession } from "./support/mesh.ts";
 
@@ -33,8 +34,8 @@ async function steeredSession() {
 			.filter(({ message }) => message.customType === HELD_TALK)
 			.map(({ message, options }) => [message.content, options]);
 	let written = 0;
+	const inbox = inboxOf(steer, sessionAddress(session));
 	const steered = (body: Record<string, string>) => {
-		const inbox = inboxOf(steer, sessionAddress(session));
 		mkdirSync(inbox, { recursive: true });
 		written += 1;
 		const name = join(inbox, `${Date.now()}-0a1${written}.json`);
@@ -50,6 +51,8 @@ async function steeredSession() {
 		restart,
 		held,
 		own: () => presences.of(session),
+		/** The stages a talk's file says, in order. */
+		talk: (id: string) => talkEvents(inbox, id).map((line) => line.stage),
 	};
 }
 
@@ -104,12 +107,12 @@ describe("a session a cell holds", () => {
 
 	// A paused session is idle, so it parks, and words for it start it
 	// again: until 6 December that start had lost the pause.
-	// any time: the inbox's first look, three seconds on, and three waits
+	// any time: the inbox's first look, three seconds on, and four waits
 	// of up to ten.
-	it("stays paused by its person through a park and the start that wakes it", {
-		timeout: 40_000,
+	it("stays paused by its person through a park and the start that wakes it, until the person's own words", {
+		timeout: 50_000,
 	}, async () => {
-		const { steered, said, fire, emit, restart, held, own } =
+		const { steered, said, fire, emit, restart, held, own, talk } =
 			await steeredSession();
 		steered({ act: "pause", from: "joel", at: new Date().toISOString() });
 		await until("the person's pause", () => own()?.state === "paused", 10_000);
@@ -123,6 +126,7 @@ describe("a session a cell holds", () => {
 		steered({
 			text: "look at X",
 			from: "wcjqsg",
+			id: "t-held",
 			at: new Date().toISOString(),
 		});
 		await until("the cell's words", () => held().length === 1, 10_000);
@@ -130,5 +134,35 @@ describe("a session a cell holds", () => {
 		expect(said, "no words of theirs as the person's own").toEqual([]);
 		expect(own()).toMatchObject({ state: "paused" });
 		expect(own()).not.toHaveProperty("pausedBy");
+		expect(talk("t-held"), "its talk says no reply is coming").toEqual([
+			"delivered",
+			"failed",
+		]);
+
+		steered({ text: "carry on", from: "joel", at: new Date().toISOString() });
+		await until("the person's words", () => said.length === 1, 10_000);
+		expect(said[0]).toContain("carry on");
+		expect(held(), "his own words are handed over as his").toHaveLength(1);
+		expect(own()?.state).not.toBe("paused");
+	});
+
+	// any time: the inbox's first look, three seconds on, and two waits
+	// of up to ten.
+	it("runs on another's words that end a cell's hold, as a user's message", {
+		timeout: 30_000,
+	}, async () => {
+		const { steered, said, held, own } = await steeredSession();
+		steered({ act: "pause", from: "wcjqsg", at: new Date().toISOString() });
+		await until("the cell's hold", () => own()?.state === "paused", 10_000);
+
+		steered({
+			text: "look at X",
+			from: "85PKB2",
+			at: new Date().toISOString(),
+		});
+		await until("the words that end it", () => said.length === 1, 10_000);
+		expect(said[0]).toContain("look at X");
+		expect(held(), "nothing handed over with no turn").toEqual([]);
+		expect(own()?.state).not.toBe("paused");
 	});
 });

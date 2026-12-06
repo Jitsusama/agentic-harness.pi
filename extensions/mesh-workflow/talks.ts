@@ -47,6 +47,8 @@ export const CAME_MS = 60 * 60 * 1000;
 /** Why a replied talk is over once a newer one is replied. */
 const NEWER = "a newer talk was answered";
 /** Why a replied talk is over once its session ends for good. */
+/** Why a talk handed to a session its person holds gets no reply. */
+const HELD = "its person paused this session, so it starts no run";
 const ENDED = "the session ended";
 
 /** What following talks needs from its session. */
@@ -73,6 +75,12 @@ export interface Talks {
 	 * carries an id.
 	 */
 	opened(steer: Steer, inbox: string, message: string): void;
+	/**
+	 * The talk just opened under this id was handed to a session its
+	 * person holds: it starts no run, so no reply is coming, and its
+	 * file says so rather than standing at delivered for good.
+	 */
+	held(id: string | undefined): void;
 	/** The person's message reached the conversation, with its text. */
 	heard(text: string): void;
 	/** The run began a step, such as a tool. */
@@ -241,6 +249,12 @@ export function createTalks(host: TalksHost): Talks {
 				...(steer.at ? { sentAt: steer.at } : {}),
 				...(steer.re ? { re: steer.re } : {}),
 			});
+		},
+		held(id) {
+			const talk = open.find((one) => one.id === id && !one.taken);
+			if (talk === undefined) return;
+			say(talk, { stage: "failed", why: HELD });
+			open = open.filter((one) => one !== talk);
 		},
 		heard(text) {
 			const said = text.trim();

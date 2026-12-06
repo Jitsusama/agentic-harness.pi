@@ -228,12 +228,15 @@ export function createSteerer(m: MeshState) {
 				m.talks.opened(one, inbox, said);
 				// Still paused after them: another's words, to a session its
 				// person holds. Handed over with no turn, to read once resumed,
-				// so the pause holds without a run started to be ended.
+				// so the pause holds without a run started to be ended. In a run
+				// still ending, pi appends them once the turn's tool results are
+				// in, so they outlast the run's end. Its talk gets no reply.
 				if (m.pausing.paused) {
 					m.pi.sendMessage(
 						{ customType: HELD_TALK, content: said, display: true },
 						{ triggerTurn: false },
 					);
+					m.talks.held(one.id);
 					return;
 				}
 				// The turn it starts, or the run it goes into, is one the person
