@@ -17,18 +17,39 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	fenceArgs,
 	fenceRefusesWrite,
 } from "../../../../lib/internal/fence/fence.ts";
 import type { BrokerTrees } from "../../../../lib/internal/fence/fence-broker-trees.ts";
 import type { Disk } from "../../../../lib/internal/fence/fence-disk.ts";
+import { MACHINE_DISK } from "../../../../lib/internal/paths.ts";
 import {
 	brokerTrees,
 	lanesOwn,
 } from "../../../../lib/internal/sandbox/sandbox-trees.ts";
 import { whenRefreshed } from "../../../../lib/internal/work-records.ts";
+
+/**
+ * These cases stand off a room unless one names a work folder of its
+ * own. A case that leaves it unsaid asks the machine, and on a cloud
+ * room the machine's disk holds the room's real work folder, so here
+ * the machine's disk is read as holding nothing of a room's.
+ */
+const reallyIsFolder = MACHINE_DISK.isFolder;
+const offARoom = () =>
+	vi
+		.spyOn(MACHINE_DISK, "isFolder")
+		.mockImplementation(
+			(path) => !path.startsWith("/world/") && reallyIsFolder(path),
+		);
+
+// Before each case, since one of them restores every mock as it ends.
+beforeEach(() => {
+	offARoom();
+});
+afterEach(() => vi.restoreAllMocks());
 
 const HOME = "/home/someone";
 const ROOT = `${HOME}/.local/state/pi/work/trees`;

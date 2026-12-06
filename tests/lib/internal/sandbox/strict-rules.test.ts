@@ -19,7 +19,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { MACHINE_DISK } from "../../../../lib/internal/paths.ts";
 import {
 	fileReach,
 	NIX_DOOR,
@@ -29,6 +38,24 @@ import {
 	strictRules,
 	writesOnRoom,
 } from "../../../../lib/internal/sandbox/strict-rules.ts";
+
+/**
+ * These cases stand off a room unless one names a work folder of its
+ * own. A case that leaves it unsaid asks the machine, and on a cloud
+ * room the machine's disk holds the room's real work folder, so here
+ * the machine's disk is read as holding nothing of a room's.
+ */
+const reallyIsFolder = MACHINE_DISK.isFolder;
+const offARoom = () =>
+	vi
+		.spyOn(MACHINE_DISK, "isFolder")
+		.mockImplementation(
+			(path) => !path.startsWith("/world/") && reallyIsFolder(path),
+		);
+
+// Before any case is declared, since some build their rules as they are.
+offARoom();
+afterAll(() => vi.restoreAllMocks());
 
 /** The session these cases run in, and the temporary folder it is given. */
 const SESSION = { PI_SESSION_ID: "0a1b-session" };
@@ -396,6 +423,9 @@ describe("the strict profile", () => {
 });
 
 describe("the strict profile on a machine that grants more", () => {
+	// A folder no machine has: one that is really there is read, and a
+	// room's `/world` holds a repository, which is granted in parts.
+	const GRANTED = "/granted-by-no-machine/work";
 	const place = {
 		home: "/home/worker",
 		runtimeDir: "/run/user/1001",
@@ -403,7 +433,7 @@ describe("the strict profile on a machine that grants more", () => {
 		env: SESSION,
 		grants: {
 			read: ["/run/worker-signing"],
-			write: ["/world", "/dev/kvm"],
+			write: [GRANTED, "/dev/kvm"],
 		},
 	};
 	const rules = strictRules(place);
@@ -415,7 +445,7 @@ describe("the strict profile on a machine that grants more", () => {
 	});
 
 	it("lets a granted folder be written and what is built there run", () => {
-		expect(flagsOf("/world"), "a granted folder").toEqual(["--rwx"]);
+		expect(flagsOf(GRANTED), "a granted folder").toEqual(["--rwx"]);
 	});
 
 	it("lets a granted device be written and never run", () => {
@@ -425,7 +455,7 @@ describe("the strict profile on a machine that grants more", () => {
 	it("lets pi's file tools reach a granted folder but no granted device", () => {
 		const writes = fileReach(place, "write");
 		const reads = fileReach(place, "read");
-		expect(writes, "file tools write a granted folder").toContain("/world");
+		expect(writes, "file tools write a granted folder").toContain(GRANTED);
 		expect(writes, "file tools write no device").not.toContain("/dev/kvm");
 		expect(reads, "file tools read a granted read").toContain(
 			"/run/worker-signing",
