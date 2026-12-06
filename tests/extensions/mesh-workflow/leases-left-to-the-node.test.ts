@@ -52,13 +52,19 @@ const room = () => ({
 	MYCELIUM_WORKER_SOCKET: join(dir, "worker.sock"),
 });
 
+/** A node from before it took leases. */
+const fromBefore: Answer = (asked, on) =>
+	"Leases" in asked
+		? ['{"Err":"not an ask of the worker socket: Leases"}']
+		: agreed()(asked, on);
+
 /** A session started on a room whose leases folder another account keeps. */
-async function startedOnARoom() {
+async function startedOnARoom(answer: Answer = keeping) {
 	vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
 	const folder = join(fixture.paths.mesh, "leases");
 	// The node's store stands before any session starts on a room.
 	mkdirSync(folder, { recursive: true });
-	const held = await node(keeping);
+	const held = await node(answer);
 	peer("other-session", ["KP0L6A"], []);
 	const started = await startSession(room());
 	await vi.waitFor(() =>
@@ -128,5 +134,71 @@ describe("a session on a room whose node keeps the leases folder", () => {
 			{ timeout: 5_000 },
 		);
 		expect(readdirSync(folder), "nothing of the hand's there").toEqual([]);
+
+		hands.hold({ session: hand, handOf: session, leases: [] });
+		hands.settle();
+
+		await vi.waitFor(
+			() => expect(lists(held).at(-1), "given up, and said so").toEqual([]),
+			// any time: the link says its leases a little over a second apart.
+			{ timeout: 5_000 },
+		);
+	});
+
+	// The round on #2885: the fixture ends the session after this file
+	// has put the account back, so its end ran in a folder of its own.
+	it("ends with nothing written in the folder", async () => {
+		const { folder, tools, fire } = await startedOnARoom();
+		await send(tools, "KP0L6A", "hold", "Hold your pushes while I reboot.");
+
+		await fire("session_shutdown");
+
+		expect(readdirSync(folder), "the node's write is the only one").toEqual([]);
+	});
+
+	// The round on #2885: a node from before it took leases keeps no
+	// list, and the session's leases were then written nowhere.
+	it("writes what it only held once its node answers that it takes no leases", async () => {
+		let asks = 0;
+		const once: Answer = (asked, on) => {
+			if (!("Leases" in asked)) return agreed()(asked, on);
+			asks += 1;
+			return [
+				asks === 1
+					? '{"Ok":"Leased"}'
+					: '{"Err":"not an ask of the worker socket: Leases"}',
+			];
+		};
+		const { folder, tools } = await startedOnARoom(once);
+
+		await send(tools, "KP0L6A", "hold", "Hold your pushes while I reboot.");
+
+		await vi.waitFor(
+			() =>
+				expect(
+					readdirSync(folder).filter((name) => name.endsWith(".json")),
+					"written as the node's answer comes",
+				).toHaveLength(1),
+			// any time: the link says its leases a little over a second apart.
+			{ timeout: 5_000 },
+		);
+	});
+
+	it("writes its own file where its node turns out to take no leases", async () => {
+		const { folder, tools } = await startedOnARoom(fromBefore);
+
+		await send(tools, "KP0L6A", "hold", "Hold your pushes while I reboot.");
+
+		await vi.waitFor(
+			() =>
+				expect(
+					createBoard(folder)
+						.of(session)
+						?.leases.map((lease) => lease.kind),
+					"as any pi writes it",
+				).toEqual(["hold"]),
+			// any time: the link says its leases a little over a second apart.
+			{ timeout: 5_000 },
+		);
 	});
 });

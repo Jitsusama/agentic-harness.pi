@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	carryLeases,
 	createBoard,
 	type Holding,
 	type Lease,
@@ -24,6 +25,8 @@ import {
 import {
 	HAND_LEASES,
 	handBoard,
+	handsApart,
+	isHandFileOf,
 	leasesLeftToNode,
 	saidWithHands,
 	watchHands,
@@ -172,13 +175,46 @@ describe("a worker's leases in a folder the node keeps", () => {
 		expect(board.of("sess-0")?.leases).toEqual([lease("qemu")]);
 	});
 
-	it("reads another session's leases from the node's file, a hand's it said among them", () => {
+	// The round on #2885: two readers pair a hand's session with the
+	// session it works for, which a hand's own file always gave.
+	it("reads another session's file with its hands' leases apart, each the hand's own holding", () => {
 		const { board } = kept(() => true);
 		const theirs = [lease("build"), lease("qemu", { hand: "sess-2.hand.r.a" })];
 		nodeWrites({ session: "sess-2", leases: theirs });
 
-		expect(board.of("sess-2")?.leases).toEqual(theirs);
-		expect(board.all()).toEqual([{ session: "sess-2", leases: theirs }]);
+		expect(board.of("sess-2")?.leases).toEqual([lease("build")]);
+		expect(board.all()).toEqual([
+			{ session: "sess-2", leases: [lease("build")] },
+			{ session: "sess-2.hand.r.a", handOf: "sess-2", leases: [lease("qemu")] },
+		]);
+	});
+
+	// The round on #2885: a log rolled over carries its leases on, and
+	// took up what the session before it had said for a hand.
+	it("carries on none of the leases the session before it said for a hand", () => {
+		const { board } = kept(() => true);
+		nodeWrites({
+			session: "sess-0",
+			leases: [lease("build"), lease("qemu", { hand: "sess-0.hand.r.a" })],
+		});
+
+		carryLeases(board, "sess-0", "sess-1");
+
+		expect(board.of("sess-1")?.leases).toEqual([lease("build")]);
+	});
+
+	it("reads no holding kept beside the folder for a session that is no hand of its own", () => {
+		const { board, hands } = kept(() => true);
+		hands.hold({ session: "sess-0", leases: [lease("forged")] });
+		hands.hold({
+			session: "sess-2.hand.r.a",
+			handOf: "sess-2",
+			leases: [lease("x")],
+		});
+		hands.settle();
+
+		expect(board.of("sess-0")).toBeUndefined();
+		expect(board.of("sess-2.hand.r.a")).toBeUndefined();
 	});
 
 	it("leaves what it said for a hand out of its own, read from the node's file", () => {
@@ -233,6 +269,43 @@ describe("a worker's leases in a folder the node keeps", () => {
 		expect(inFolder(handsFolder)).not.toContain(HAND_FILE);
 	});
 
+	// The round on #2885: a node from before it took leases keeps no
+	// list, and the session's leases were then written nowhere.
+	it("writes what it only held once the node turns out to keep none", () => {
+		let nodes = true;
+		const { board } = kept(() => nodes);
+		board.hold({ session: "sess-1", leases: [lease("held")] });
+		board.hold({ session: "sess-0", leases: [] });
+		board.writeHeld();
+		board.settle();
+		expect(inFolder(folder), "nothing while the node keeps it").toEqual([]);
+
+		nodes = false;
+		board.writeHeld();
+		board.settle();
+
+		expect(createBoard(folder).of("sess-1")?.leases).toEqual([lease("held")]);
+	});
+
+	it.each([
+		["of", (board: ReturnType<typeof kept>["board"]) => board.of("sess-9")],
+		["all", (board: ReturnType<typeof kept>["board"]) => board.all()],
+		["expire", (board: ReturnType<typeof kept>["board"]) => board.expire(NOW)],
+	])(
+		"writes what it only held at the next %s once the folder is written",
+		(_what, read) => {
+			let nodes = true;
+			const { board } = kept(() => nodes);
+			board.hold({ session: "sess-1", leases: [lease("held")] });
+
+			nodes = false;
+			read(board);
+			board.settle();
+
+			expect(createBoard(folder).of("sess-1")?.leases).toEqual([lease("held")]);
+		},
+	);
+
 	it("writes the folder again once it is the session's own", () => {
 		let nodes = true;
 		const { board } = kept(() => nodes);
@@ -250,6 +323,34 @@ describe("a worker's leases in a folder the node keeps", () => {
 			board.of("sess-1")?.leases,
 			"what it held before is forgotten",
 		).toEqual([lease("written")]);
+	});
+});
+
+describe("a session's file, read apart", () => {
+	it("is the holding itself where it said nothing for a hand", () => {
+		const whole = { session: "sess-1", leases: [lease("build")] };
+
+		expect(handsApart(whole)).toEqual([whole]);
+	});
+
+	it("is each hand's holding alone where the session holds nothing of its own", () => {
+		const apart = handsApart({
+			session: "sess-1",
+			leases: [
+				lease("a", { hand: "sess-1.hand.r.a" }),
+				lease("b", { hand: "sess-1.hand.r.b" }),
+				lease("c", { hand: "sess-1.hand.r.a" }),
+			],
+		});
+
+		expect(apart).toEqual([
+			{
+				session: "sess-1.hand.r.a",
+				handOf: "sess-1",
+				leases: [lease("a"), lease("c")],
+			},
+			{ session: "sess-1.hand.r.b", handOf: "sess-1", leases: [lease("b")] },
+		]);
 	});
 });
 
@@ -347,6 +448,40 @@ describe("a hand's board", () => {
 		expect(board.all().map((one) => one.session)).toEqual(["sess-2"]);
 	});
 
+	it("reads its session's file with the hands' leases apart, and its own once, as it keeps it", () => {
+		const board = hands(() => true);
+		board.hold(own);
+		nodeWrites({
+			session: "sess-1",
+			leases: [
+				lease("build"),
+				lease("stale", { hand: HAND }),
+				lease("x", { hand: "sess-1.hand.run-1.other" }),
+			],
+		});
+
+		expect(board.all()).toEqual([
+			{ session: "sess-1", leases: [lease("build")] },
+			{
+				session: "sess-1.hand.run-1.other",
+				handOf: "sess-1",
+				leases: [lease("x")],
+			},
+			own,
+		]);
+	});
+
+	it("reads the folder's files as they are where it is its account's own", () => {
+		const board = hands(() => false);
+		const marked = {
+			session: "sess-2",
+			leases: [lease("x", { hand: "sess-2.hand.r.a" })],
+		};
+		nodeWrites(marked);
+
+		expect(board.all()).toEqual([marked]);
+	});
+
 	it("reads nothing kept beside the folder where the leases folder is its account's own", () => {
 		const board = hands(() => false);
 		createBoard(handsFolder).hold({ ...own, leases: [lease("left")] });
@@ -385,6 +520,41 @@ describe("watching the hands' folder", () => {
 		// tells within this, as the first write above was told.
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(changed).not.toHaveBeenCalled();
+	});
+
+	// The round on #2885: the folder is the room's, and every session
+	// read it whole at each change of anybody's hand.
+	it("tells nothing of another session's hand, and of every file while its own session is unknown", async () => {
+		const changed = vi.fn();
+		const any = vi.fn();
+		const stop = watchHands(handsFolder, changed, () => "sess-1");
+		const stopAny = watchHands(handsFolder, any);
+		const hands = createBoard(handsFolder);
+
+		hands.hold({
+			session: "sess-2.hand.r.a",
+			handOf: "sess-2",
+			leases: [lease("x")],
+		});
+		hands.settle();
+		await vi.waitFor(() => expect(any).toHaveBeenCalled());
+		expect(changed, "another session's to say").not.toHaveBeenCalled();
+
+		hands.hold({ session: HAND, handOf: "sess-1", leases: [lease("qemu")] });
+		hands.settle();
+		await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+		stop();
+		stopAny();
+	});
+
+	it("knows a hand's file by its session's name, as a board writes it", () => {
+		expect(isHandFileOf(HAND_FILE, "sess-1"), "its hand's").toBe(true);
+		expect(isHandFileOf("sess-1.json", "sess-1"), "its own").toBe(false);
+		expect(isHandFileOf(HAND_FILE, "sess-10"), "another's").toBe(false);
+		expect(
+			isHandFileOf("sess-10_hand_run-1_lens.json", "sess-1"),
+			"one whose name only starts as its own",
+		).toBe(false);
 	});
 
 	it("makes the folder it watches", () => {

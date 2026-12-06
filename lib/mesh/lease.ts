@@ -37,7 +37,9 @@
  * its own leases, one file per session, so no two writers meet. A
  * subagent claims as its parent's hand (see hand.ts) in a file of its
  * own that names the peer it works for, and the board counts those
- * leases as that peer's.
+ * leases as that peer's. Where a node keeps the folder, as on a cloud
+ * room, a session writes no file there and its hands keep theirs
+ * beside it (worker-held-leases.ts).
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -393,6 +395,11 @@ export interface Board {
 	settle(): void;
 }
 
+/** The name a board keeps `session`'s file under, less its ending. */
+export function holdingFileStem(session: string): string {
+	return session.replace(/[^A-Za-z0-9-]/g, "_");
+}
+
 /**
  * The board kept in this folder. A host, whose conversations share one
  * thread, writes off it (`failed` is told once when a write can't land),
@@ -403,7 +410,7 @@ export function createBoard(
 	options: Pick<WholeWritesOptions, "failed" | "write"> = {},
 ): Board {
 	const file = (session: string) =>
-		join(dir, `${session.replace(/[^A-Za-z0-9-]/g, "_")}.json`);
+		join(dir, `${holdingFileStem(session)}.json`);
 	const writes = wholeWrites({ ...options, offThread: () => !!hosted() });
 	return {
 		of(session) {

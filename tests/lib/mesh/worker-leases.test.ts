@@ -424,6 +424,32 @@ describe("the sayer of a session's leases", () => {
 	/** The wait before the try after a list's `nth` refusal. */
 	const waitAfter = (nth: number) => SAID_AGAIN_FIRST_MS * 2 ** (nth - 1);
 
+	// The round on #2885: where the node keeps the folder the session
+	// writes no file, so one from before the ask kept its leases nowhere.
+	it("says its node takes no leases once it answers as one from before the ask, until the connection is gone", () => {
+		const untaken = vi.fn();
+		const sayer = createLeaseSayer({
+			leases: () => [lease("a.ts")],
+			ask: () => true,
+			present: () => {},
+			refused: () => {},
+			untaken,
+			spacedMs: 0,
+		});
+		sayer.opened();
+		expect(sayer.takes(), "until it says otherwise").toBe(true);
+
+		sayer.answered({
+			ok: false,
+			why: "not an ask of the worker socket: Leases",
+		});
+
+		expect(sayer.takes(), "one from before the ask").toBe(false);
+		expect(untaken).toHaveBeenCalledTimes(1);
+		sayer.dropped();
+		expect(sayer.takes(), "the next may be another").toBe(true);
+	});
+
 	it("has the presence said again two seconds after a refusal, and the list follows it", () => {
 		vi.useFakeTimers();
 		const { sayer, asked, refused, presents } = saying(() => [lease("a.ts")]);

@@ -1246,9 +1246,21 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   its hands inside its own list, marked `hand` with the hand's
   session, after its own and within the node's bounds (256
   leases, 4,096 bytes each, 65,536 in all), and its sweep lets
-  go of a hand's lapsed file. Other sessions read those in the
-  session's file as the session's, as a hand's leases always
-  counted; the session leaves the marked ones out of its own.
+  go of a hand's lapsed file. Whoever reads a session's file
+  reads the marked ones apart again, as that hand's holding for
+  the session, the shape a hand's own file gave: they count as
+  the session's, as a hand's leases always did, and a session
+  carrying on from it takes up none of them. The session watches
+  only its own hands' files. So a lease there is seen by others
+  once the node has written it, a hand's by way of its session,
+  and not while the link is down; a hand's lease past the node's
+  bounds is said by nobody. A node from before it took leases
+  keeps no list: the session then writes its own file as any pi
+  does, and its hands' holdings, beside the folder, are read by
+  the session alone. Anything laid in `hand-leases/` naming a
+  session as the one it works for is said by that session as a
+  hand's: the folder is the room's lanes' own, as the leases
+  folder was.
   What it says is what it holds in memory, never that file read
   back: the node writes the file, and takes it away as the
   connection closes wherever it holds the list the node last

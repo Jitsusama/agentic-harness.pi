@@ -26,15 +26,29 @@
  * same folder, which would now read as none. On a room a hand keeps
  * its holding in a folder beside the node's (`hand-leases`), which the
  * node never reads, and the session it works for says those leases
- * inside its own list, each marked with the hand it is of. Other
- * sessions read them in the session's file as the session's, which is
- * how a hand's leases always counted (`ownerOf`). The session itself
- * reads its hands' from their own files and leaves the marked ones out
- * of what it takes as its own at a start.
+ * inside its own list, each marked with the hand it is of. Whoever
+ * reads a session's file reads the marked ones apart again, as the
+ * holding of that hand working for the session, which is the shape a
+ * hand's own file gave ({@link handsApart}): a hand's leases count as
+ * its session's (`ownerOf`), and are never carried on as the
+ * session's own. The session itself reads its hands' from their own
+ * files.
+ *
+ * A node from before it took leases keeps no list said to it, and
+ * reads the folder's files as sessions wrote them. There the session
+ * writes its own file as it always did ({@link LeftBoard.writeHeld});
+ * its hands' holdings, kept beside the folder, are then read by the
+ * session alone.
  */
 
 import { mkdirSync, watch } from "node:fs";
-import { type Board, type Holding, isCurrent, type Lease } from "./lease.ts";
+import {
+	type Board,
+	type Holding,
+	holdingFileStem,
+	isCurrent,
+	type Lease,
+} from "./lease.ts";
 
 /** The folder beside the node's leases where a room's hands keep theirs. */
 export const HAND_LEASES = "hand-leases";
@@ -67,13 +81,46 @@ function lessHands(holding: Holding | undefined): Holding | undefined {
 }
 
 /**
+ * What a session's file says, read apart: its own holding, and one for
+ * each hand whose leases it said, as that hand's own file gave it.
+ */
+export function handsApart(holding: Holding): Holding[] {
+	const hands = new Map<string, Lease[]>();
+	for (const lease of holding.leases) {
+		if (lease.hand === undefined) continue;
+		const { hand, ...claimed } = lease;
+		hands.set(hand, [...(hands.get(hand) ?? []), claimed]);
+	}
+	if (hands.size === 0) return [holding];
+	const own = lessHands(holding);
+	return [
+		...(own ? [own] : []),
+		...[...hands].map(([session, leases]) => ({
+			session,
+			handOf: holding.session,
+			leases,
+		})),
+	];
+}
+
+/** A worker session's board, which can write what it only held. */
+export interface LeftBoard extends Board {
+	/**
+	 * Write what was held and never written, where the node no longer
+	 * keeps it: said once the node turns out to take no leases.
+	 */
+	writeHeld(): void;
+}
+
+/**
  * `board` as a worker session keeps it: while the node keeps the
  * folder, a holding is held in memory and never written, nothing is
  * expired from the folder, and the session reads its own as it holds
- * it and its hands' from where they keep them. Where the folder is the
- * session's own it is written as any pi writes it.
+ * it, its hands' from where they keep them, and another session's
+ * file with its hands' leases apart. Where the node doesn't keep it,
+ * it is written as any pi writes it, what was only held first.
  */
-export function leasesLeftToNode(board: Board, at: LeftToNode): Board {
+export function leasesLeftToNode(board: Board, at: LeftToNode): LeftBoard {
 	// What was held and never written, by its session: an empty one is a
 	// holding let go, whose file the node removes in its own time.
 	const held = new Map<string, Holding>();
@@ -82,28 +129,34 @@ export function leasesLeftToNode(board: Board, at: LeftToNode): Board {
 		if (own === undefined) return [];
 		return at.hands.all().filter((holding) => holding.handOf === own);
 	};
+	/** Whether the folder is written here, what was only held written first. */
+	const written = (): boolean => {
+		if (at.nodeKeeps()) return false;
+		for (const one of held.values()) board.hold(one);
+		held.clear();
+		return true;
+	};
 	return {
 		...board,
 		of(session) {
-			if (!at.nodeKeeps()) return board.of(session);
+			if (written()) return board.of(session);
 			const kept = held.get(session);
 			if (kept !== undefined) return kept.leases.length > 0 ? kept : undefined;
-			const there = board.of(session);
-			if (session === at.own()) return lessHands(there);
-			return there ?? at.hands.of(session);
+			// Its own leases only: what it said for a hand is that hand's,
+			// and a session carrying on from it must not take them up.
+			const there = lessHands(board.of(session));
+			const own = at.own();
+			if (there !== undefined || session === own) return there;
+			const hand = at.hands.of(session);
+			return own !== undefined && hand?.handOf === own ? hand : undefined;
 		},
 		hold(holding) {
-			if (at.nodeKeeps()) {
-				held.set(holding.session, holding);
-			} else {
-				// A folder that became this account's again is written again.
-				held.delete(holding.session);
-				board.hold(holding);
-			}
+			if (written()) board.hold(holding);
+			else held.set(holding.session, holding);
 		},
 		all() {
+			if (written()) return board.all();
 			const all = board.all();
-			if (!at.nodeKeeps()) return all;
 			const own = at.own();
 			const there = new Set(all.map((one) => one.session));
 			// The node removed a file let go: nothing of it is left to hide.
@@ -112,23 +165,31 @@ export function leasesLeftToNode(board: Board, at: LeftToNode): Board {
 					held.delete(session);
 				}
 			}
-			const read = (one: Holding): Holding | undefined =>
-				held.get(one.session) ?? (one.session === own ? lessHands(one) : one);
+			const read = (one: Holding): Holding[] => {
+				const kept = held.get(one.session);
+				if (kept !== undefined) return [kept];
+				// Its own hands' are read from where they keep them, below.
+				const apart = handsApart(one);
+				return one.session === own
+					? apart.filter((part) => part.session === own)
+					: apart;
+			};
 			return [
-				...all.map(read),
+				...all.flatMap(read),
 				...[...held.values()].filter((one) => !there.has(one.session)),
 				...ownHands(),
-			].filter(
-				(one): one is Holding => one !== undefined && one.leases.length > 0,
-			);
+			].filter((one) => one.leases.length > 0);
 		},
 		expire(now) {
-			if (at.nodeKeeps()) at.hands.expire(now);
-			else board.expire(now);
+			if (written()) board.expire(now);
+			else at.hands.expire(now);
 		},
 		settle() {
 			board.settle();
 			at.hands.settle();
+		},
+		writeHeld() {
+			written();
 		},
 	};
 }
@@ -184,9 +245,15 @@ export function handBoard(
 			else board.hold(holding);
 		},
 		all() {
-			const all = board.all();
-			const own = nodeKeeps() ? hands.of(session) : undefined;
-			return own === undefined ? all : [...all, own];
+			if (!nodeKeeps()) return board.all();
+			// Each session's file with its hands' leases apart, and its own
+			// from where it keeps it, never the copy its session said.
+			const others = board
+				.all()
+				.flatMap(handsApart)
+				.filter((one) => one.session !== session);
+			const own = hands.of(session);
+			return own === undefined ? others : [...others, own];
 		},
 		settle() {
 			board.settle();
@@ -195,16 +262,32 @@ export function handBoard(
 	};
 }
 
+/** Whether `file`, a name in the hands' folder, is of a hand of `session`. */
+export function isHandFileOf(file: string, session: string): boolean {
+	return file.startsWith(holdingFileStem(`${session}.hand.`));
+}
+
 /**
- * Tell `changed` whenever a file in the hands' folder at `dir` changes,
- * so the session says its list again as a hand takes or gives up a
- * lease. Answers how to stop. Where the folder can't be made or
- * watched, a hand's leases are said at the session's own next change.
+ * Tell `changed` whenever a file of one of `own`'s hands in the hands'
+ * folder at `dir` changes, so the session says its list again as a
+ * hand takes or gives up a lease; every file's change while `own` is
+ * not yet known, or the folder doesn't say which changed. Answers how
+ * to stop. Where the folder can't be made or watched, a hand's leases
+ * are said at the session's own next change.
  */
-export function watchHands(dir: string, changed: () => void): () => void {
+export function watchHands(
+	dir: string,
+	changed: () => void,
+	own: () => string | undefined = () => undefined,
+): () => void {
 	try {
 		mkdirSync(dir, { recursive: true });
-		const watcher = watch(dir, () => changed());
+		const watcher = watch(dir, (_event, file) => {
+			const session = own();
+			// The folder is the room's: another session's hands are not its to say.
+			if (file === null || session === undefined) return changed();
+			if (isHandFileOf(file, session)) changed();
+		});
 		// A folder taken away under the watch: nothing more is heard of it.
 		watcher.on("error", () => {});
 		watcher.unref();
