@@ -3,6 +3,7 @@ import {
 	FIRST_PROMPT_MS,
 	firstPromptPending,
 	givesFirstPrompt,
+	isStartWords,
 	runStarted,
 } from "../../../../lib/internal/session/first-prompt.ts";
 
@@ -13,6 +14,34 @@ beforeEach(() => {
 });
 
 describe("pi's first prompt", () => {
+	it("is told from a line typed since, by the words its command line gave", () => {
+		const args = ["--session", "01a1", "--", "Carry on", "Then stop"];
+		expect(
+			isStartWords("Carry on", args),
+			"the first words on the command line are start words",
+		).toBe(true);
+		expect(
+			isStartWords("a file's text\nCarry on", args),
+			"the first words after a file's text are start words",
+		).toBe(true);
+		expect(
+			isStartWords("Then stop", args),
+			"later words on the command line are start words",
+		).toBe(true);
+		expect(
+			isStartWords("And Then stop", args),
+			"later words are start words only whole",
+		).toBe(false);
+		expect(
+			isStartWords("Carry on with the next one", args),
+			"a line typed since is not start words",
+		).toBe(false);
+		expect(
+			isStartWords("Carry on", ["--session", "01a1"]),
+			"a command line with no words gives no start words",
+		).toBe(false);
+	});
+
 	it("is given by words on the command line, as pi's parser reads them", () => {
 		expect(
 			givesFirstPrompt(["--session", "01a1", "--", "Carry on"]),

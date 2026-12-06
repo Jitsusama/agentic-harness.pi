@@ -19,6 +19,7 @@ import {
 	actingOn,
 	type PostingFacts,
 	postingOn,
+	wordsToPost,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -195,6 +196,63 @@ describe("posting in the person's name on a change", () => {
 			may: false,
 			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is posted here. Read it, and write for the person alone: review_draft's render shows a draft as a document.",
 		});
+	});
+});
+
+describe("a word to post in what the person typed", () => {
+	const LINK = "https://github.com/Shopify/world/pull/31";
+
+	it("is a line holding one and naming a change, by its link or its owner, name and number", () => {
+		expect(
+			wordsToPost(`post your review on ${LINK}, and on Shopify/world#32.`),
+		).toEqual([
+			{
+				line: `post your review on ${LINK}, and on Shopify/world#32.`,
+				names: [LINK, "Shopify/world#32"],
+			},
+		]);
+	});
+
+	it.each([
+		"publish it on Shopify/world#31",
+		"submit the review to Shopify/world#31",
+		"comment on Shopify/world#31",
+		"reply on Shopify/world#31",
+		"respond to them on Shopify/world#31",
+		"approve Shopify/world#31",
+		"leave a quality review on Shopify/world#31",
+		"request changes on Shopify/world#31",
+	])("reads %j as one", (line) => {
+		expect(wordsToPost(line)).toEqual([{ line, names: ["Shopify/world#31"] }]);
+	});
+
+	it.each([
+		["names no change", "post your review when it is ready"],
+		["names one by a bare number", "post your review on #31"],
+		["asks only for a look", `review ${LINK} and tell me what you think`],
+		["says not to", `don't post anything on ${LINK}`],
+		["asks to be shown first", `before you post on ${LINK}, show me the draft`],
+		["says never", `never comment on ${LINK}`],
+		["is quoted from another", `> post your review on ${LINK}`],
+		[
+			"has its only such word inside the link",
+			"look at https://host.example/reply/31",
+		],
+		[
+			"runs past what a typed instruction does",
+			`post on ${LINK} ${"and ".repeat(120)}`,
+		],
+	])("is not a line that %s", (_why, line) => {
+		expect(wordsToPost(line)).toEqual([]);
+	});
+
+	it("takes the word and the name only together, on one line of several", () => {
+		expect(
+			wordsToPost(`Have a look at ${LINK}\nthen post what you found`),
+		).toEqual([]);
+		expect(
+			wordsToPost(`First read it.\nThen post your review on ${LINK}`),
+		).toEqual([{ line: `Then post your review on ${LINK}`, names: [LINK] }]);
 	});
 });
 
