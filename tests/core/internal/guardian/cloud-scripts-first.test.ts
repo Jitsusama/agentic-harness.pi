@@ -150,6 +150,10 @@ const FILES: Record<string, string> = {
 	"late.sh": `${padding(500)}${DELETE}\n`,
 	// And within main's one sum, where its reading as bash was made.
 	"part4.sh": `echo $'a\\'b'; ./led5.sh #'\n./calls.sh\ntrap '${EVALS}true' EXIT\n`,
+	// Past main's one sum, a text whose reading as bash alone finds
+	// its delete.
+	"part5.sh": `./quoted5.sh; ./big.sh\ntrap '${EVALS}true' EXIT\n`,
+	"quoted5.sh": `echo $'a\\'b'; ${DELETE} #'\n`,
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -528,6 +532,20 @@ describe("what main's reading as bash found, where the other readings spent thei
 
 		expect(found?.unread).toContain("./calls.sh");
 		expect(found?.grave).toContain(API_DELETE);
+	});
+
+	it("makes no reading as bash of a text judged past main's one sum, as main made none", () => {
+		// Main's sum was spent once `big.sh` was read, so `quoted5.sh`
+		// stopped at its own reading and is known by its words alone.
+		// Read as bash here all the same, each such text would spend
+		// that reading's sum anew: sixteen of them, thirteen times
+		// main's time.
+		const found = judged("bash part5.sh", 5_500);
+
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in ./quoted5.sh (a program's script, whose calls can't be read)",
+		]);
+		expect(judged("bash part5.sh", 7_000)?.grave).toEqual([DELETE]);
 	});
 
 	it("still charges the readings as bash for a file only they led to, past main's one sum", () => {
