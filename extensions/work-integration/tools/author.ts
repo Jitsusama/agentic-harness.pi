@@ -23,6 +23,8 @@ import {
 	refreshStart,
 } from "../../../lib/core/work/fresh-start.ts";
 import type { WorkHistory } from "../../../lib/core/work/history.ts";
+import { reportGuard } from "../../../lib/guardian/report.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { sessionGateDeps } from "../../../lib/internal/guardian/session-deps.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { repositoryKey } from "../../../lib/mesh/scope.ts";
@@ -75,6 +77,7 @@ export async function record(
 	// added later is a type error here instead of a silent skip.
 	const objection = runProseGate(sessionGateDeps(ctx, pi), proposed);
 	if (objection !== undefined && "block" in objection) {
+		countRefusal(GUARDS.prose.name, "Commit message prose", objection.reason);
 		return refuse(`${GLYPH.refused} ${objection.reason}`);
 	}
 
@@ -87,9 +90,9 @@ export async function record(
 	// a subject nobody had to accept in the first place.
 	const shape = complaintsAbout(proposed);
 	if (shape.length > 0) {
-		return refuse(
-			`${GLYPH.refused} That message does not meet the commit format: ${shape.join("; ")}.`,
-		);
+		const reason = `That message does not meet the commit format: ${shape.join("; ")}.`;
+		countRefusal(GUARDS.commit.name, "Commit format", reason);
+		return refuse(`${GLYPH.refused} ${reason}`);
 	}
 
 	const author = createGitAuthor({ exec });
@@ -134,6 +137,16 @@ export async function record(
 			recorded,
 		},
 	);
+}
+
+/**
+ * Counts a refusal of the message as the guard that holds the same form
+ * on the shell's road would, so `/guards` shows what the record path
+ * turns back. It is refused here whatever that guard's mode, since
+ * nobody looks at a panel; the count is the only thing that changes.
+ */
+function countRefusal(guard: string, title: string, reason: string): void {
+	reportGuard({ guard, kind: "refused", title, body: reason });
 }
 
 /** Make a branch in a tree and check it out, naming where it starts. */

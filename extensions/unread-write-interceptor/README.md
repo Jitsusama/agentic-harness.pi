@@ -27,8 +27,12 @@ Until 6 December a caught write was refused. In the week before, 628
 were, and 454 of them ended with the same content written again, each
 costing a turn and saving nothing. Where no copy can be made (the
 session can't be named, the folder can't be written), or the file
-tools may not read or write the file under the session's sandbox, no
-copy is made and the write is refused once, as before 6 December:
+tools may not read or write the file under the session's sandbox, or
+the agent fence hides it from a read (a key, a registry token) even
+in a session that runs unfenced, since the copy lands where fenced
+commands read, no copy is made and the write is refused once, as
+before 6 December (for a fence-hidden file the refusal says so, and
+not to read it, since that would put the secret in the context):
 the same write sent again goes, with nothing kept. A copy is taken
 back when the write then fails or another guard blocks it, so no
 copy names a write that never happened.
