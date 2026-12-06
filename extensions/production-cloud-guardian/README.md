@@ -497,7 +497,13 @@ gets past. It also misses:
   a file, whose text says what it is for; a header read from a
   file, `-H @file`, which may hold the override; an override
   whose name is split over two words curl joins under `-G`,
-  as `--json '%24httpMe' --json 'thod=DELETE'`; an address
+  as `--json '%24httpMe' --json 'thod=DELETE'`; a line's
+  end a variable or a `$(…)` of the shell's puts in a word
+  of curl's request head, which is seen only as written; a
+  file's text `-G` moves to the address (`-G -d @file`,
+  `--url-query @file`); an address whose scheme sends its
+  path as written (`gophers://`, which curl 8.23 refuses
+  with a line's end); an address
   held in a variable; what a body names, a batch's parts among
   it; Google's hosts for a workspace's licences and devices; a
   tag bound to a project's thing, which is read as that
@@ -567,19 +573,32 @@ gets past. It also misses:
   option cut short or for one that holds the next word; so
   does a file of options (`-K`), which curl alone reads:
   what the file names is unseen, so the call is asked about
-  only where its own words name production. So does
+  only where the command names production. So does
   `--next` or `-:` with no address before it, which curl
   8.23 refuses and a curl before it read on from; a `no-`
   before an option curl never turns (`--no-next`) or before
-  another `no-`; and a line's end in a word that goes in a
-  request's head, be it a method, a header, an agent, a
-  referrer, a cookie, a range, a token or a path, which curl
-  8.23 puts on the wire as written, so a second request may
-  ride behind the first. That last is held to reach every
-  production project wherever its host may be Google's; a
-  line's end in a body is the body's own. Each call so
-  unread is a grave change to the production projects it
-  names, a plain GET too. A body beside `-I` is a change,
+  another `no-`; and a call behind one of whose requests
+  a second may ride. That is a line's end in a word curl
+  8.23 was measured to put in a request's head as written:
+  an address, a header (a proxy's too), an agent, a
+  referrer, a cookie, a range, a method, a path said for
+  the address, a bearer token, and what `--aws-sigv4` and
+  `--haproxy-clientip` hold; one in a body `-G` moves to
+  the address; and a body's length said in a header beside
+  a body, a form or an upload, since curl 8.23 sent the
+  whole body behind `Content-Length: 0`, or its coding,
+  but for a plain `Transfer-Encoding: chunked`, which curl
+  chunks the body for. Such a call is
+  held to reach every production project wherever a word of
+  it may name a host of Google's, a piece of a word past a
+  blank or a line's end among them, since the second request
+  may say its own `Host`. A line's end in any other word,
+  a body's, a written format's (`-w`) or a file's name, is
+  that word's own and changes no reading. Each call so
+  unread is a grave change to the production projects the
+  command names, a plain GET too, and what is said of it,
+  to a session and at a room's door, ends with the option
+  it stopped at and why. A body beside `-I` is a change,
   though curl 8.23 refuses the two together.
   Each word past a `--` is an address, whatever it
   opens with, and an option curl is told to expand takes the
@@ -594,10 +613,13 @@ gets past. It also misses:
 - **Asked about for no cause:** a curl read with an option
   curl 8.23 doesn't have, as a name cut short that an older
   curl takes, which is written in full, or with `-K`, whose
-  options are written out, each where the call names a
+  options are written out, each where the command names a
   production project; a header or another word of the
   request's head that holds a line's end at a host of
-  Google's, which is written on one line; a curl read with
+  Google's, which is written on one line, or a body's
+  length or coding said beside the body, which curl says
+  itself; a
+  curl read with
   `-g` and
   brackets in its address that make more than sixty-four
   addresses as ranges (`[a-z][0-9]`), which is written with

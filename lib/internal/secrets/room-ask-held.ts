@@ -8,8 +8,6 @@
  * are and why.
  */
 
-import { curlUnread } from "../../core/internal/guardian/cloud-http.ts";
-import type { CloudCallFound } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { type Given, said } from "./room-ask-options.ts";
 
 /** Why a call is refused, said after what it would run. */
@@ -21,22 +19,6 @@ export const OPENS =
 	"would open a port on this machine that anything here could reach as Joel";
 export const ABOVE =
 	"would change what stands over every project, production among them";
-
-/**
- * What is said of the first call of curl's among `calls` that the guard
- * couldn't read, or nothing where it read each: the option it stopped
- * at, as far as its `=`, and never an address, which may hold a
- * sign-in name (the round on #2917, F2).
- */
-export function curlUnreadSaid(
-	calls: readonly CloudCallFound[],
-): string | undefined {
-	const [word] = calls.flatMap((call) =>
-		call.program === "curl" ? (curlUnread(call.words) ?? []) : [],
-	);
-	if (word === undefined) return undefined;
-	return `its command gives curl ${word}, which isn't read as curl takes it, so what it would do can't be read`;
-}
 
 /** What a call may not be, where its words begin with `at`. */
 export interface Held {

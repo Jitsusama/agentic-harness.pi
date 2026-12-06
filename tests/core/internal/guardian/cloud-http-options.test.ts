@@ -98,9 +98,11 @@ describe("a curl call with a word that may be an option's value", () => {
 			`curl --include ${project}`,
 		],
 		["a GET said in full", `curl --get -d q=1 ${project}`],
+		// Written `%0A` in the address; `--data` so is no read
+		// (cloud-curl.test.ts).
 		[
 			"a GET of data its option holds past a line's end",
-			`curl -G '--data=a\nb' ${project}`,
+			`curl -G '--data-urlencode=a\nb' ${project}`,
 		],
 		["a GET past a `#`", `curl -# -G -d q=1 ${project}`],
 		[

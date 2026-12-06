@@ -18,6 +18,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	curlUnread,
+	curlUnreadSaid,
 	isCurlRead,
 	isCurlUnread,
 } from "../../../../lib/core/internal/guardian/cloud-http.ts";
@@ -129,6 +130,9 @@ const SHORT_UNKNOWN = [
 	..."0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
 ].filter((one) => !(SHORT_HOLDS + SHORT_ALONE).includes(one));
 
+/** How many ways the names above are cut short to no name of theirs. */
+const CUTS = 1556;
+
 /** The names of `ALONE` that are said with their `no-`. */
 const SAID_TURNED = ALONE.filter((name) => name.startsWith("no-"));
 
@@ -143,14 +147,20 @@ const turns = (name: string) =>
 const past = (option: string) => `curl ${option} -G -d q=1 ${project}`;
 
 describe("an option curl 8.23 says holds a word", () => {
-	it("is one of 146, and a letter of 26", () => {
+	it("is one of 146 here, and a letter of 26, as curl answered", () => {
 		expect([new Set(HOLDS).size, new Set(SHORT_HOLDS).size]).toEqual([146, 26]);
 	});
 
+	// One the guard's own list lost would be held as well, as an
+	// option not known, so each is read for sure too: all but the
+	// file of options, which is said.
 	it.each(HOLDS)(
 		"takes the word after --%s, so a body past it is sent",
 		(name) => {
 			expect(judge(past(`--${name}`))?.projects).toEqual(["acme-prod"]);
+			expect(curlUnread([`--${name}`, "x", project])).toBe(
+				name === "config" ? "--config" : undefined,
+			);
 		},
 	);
 
@@ -158,12 +168,15 @@ describe("an option curl 8.23 says holds a word", () => {
 		"takes the word after -%s, so a body past it is sent",
 		(letter) => {
 			expect(judge(past(`-${letter}`))?.projects).toEqual(["acme-prod"]);
+			expect(curlUnread([`-${letter}`, "x", project])).toBe(
+				letter === "K" ? "-K" : undefined,
+			);
 		},
 	);
 });
 
 describe("an option curl 8.23 says stands alone", () => {
-	it("is one of 134, 21 of them never turned, and a letter of 33", () => {
+	it("is one of 134 here, 21 never turned, and a letter of 33, as curl answered", () => {
 		expect([
 			new Set(ALONE).size,
 			UNTURNED.filter((name) => ALONE.includes(name)).length,
@@ -205,6 +218,32 @@ describe("an option curl 8.23 says stands alone", () => {
 	);
 });
 
+// curl takes a name cut short where it opens no other, and which it
+// opens turns on the curl that runs, so the guard reads none.
+describe("an option of curl 8.23's cut short", () => {
+	const all = new Set([...HOLDS, ...ALONE]);
+	const whole = (cut: string) =>
+		all.has(cut) ||
+		all.has(`no-${cut}`) ||
+		(cut.startsWith("no-") && all.has(cut.slice(3)));
+	const cuts = [
+		...new Set(
+			[...all].flatMap((name) =>
+				Array.from({ length: name.length - 1 }, (_, at) =>
+					name.slice(0, at + 1),
+				),
+			),
+		),
+	].filter((cut) => !whole(cut));
+
+	it("isn't read, wherever it is cut", () => {
+		expect(cuts).toHaveLength(CUTS);
+		expect(
+			cuts.filter((cut) => curlUnread([`--${cut}`, project]) === undefined),
+		).toEqual([]);
+	});
+});
+
 describe("a letter curl 8.23 has no option for", () => {
 	it.each(SHORT_UNKNOWN)("isn't read: -%s", (letter) => {
 		expect(curlUnread([`-${letter}`, project])).toBe(`-${letter}`);
@@ -236,7 +275,7 @@ describe("a curl call that isn't read as curl takes it", () => {
 		(_, command, word) => {
 			const words = command.split(" ").slice(1);
 			expect(curlUnread(words)).toBe(word);
-			expect(isCurlUnread(words)).toBe(true);
+			expect(isCurlUnread(words), word).toBe(true);
 			expect(judge(command)?.grave).toEqual([command]);
 			expect(judge(command)?.projects).toEqual(["acme-prod"]);
 		},
@@ -247,12 +286,67 @@ describe("a curl call that isn't read as curl takes it", () => {
 		expect(judge(`curl --sile ${CRM}/v3/projects/acme-dev`)).toBeNull();
 	});
 
+	// The README says so of the command, not of the call's own words.
+	it("is one where another call of the command names production", () => {
+		const fetch = "curl -K f https://status.example.com/health";
+		expect(
+			judge(`kubectl --context acme-prod get pods && ${fetch}`)?.grave,
+		).toEqual([fetch]);
+	});
+
 	it("says the option as far as its `=`, and never an address", () => {
 		expect(curlUnread(["--sile=secret", project])).toBe("--sile");
 		expect(curlUnread(["https://joel:secret@example.com/a\nb"])).toBe(
 			"an address",
 		);
+		expect(curlUnread(["--", "-joel:secret@example.com/a\nb"])).toBe(
+			"an address",
+		);
 		expect(curlUnread(["-s", project])).toBeUndefined();
+	});
+
+	it("says no word run on to an option that holds one", () => {
+		expect(curlUnread(["--userjoel:hunter2", project])).toBe("--user");
+		expect(curlUnread(["--oauth2-bearerya29.secret", project])).toBe(
+			"--oauth2-bearer",
+		);
+		expect(curlUnread(["--proxy-usr", "joel:hunter2", project])).toBe(
+			"--proxy-usr",
+		);
+		// Of two that open it, the longer.
+		expect(curlUnread(["--socks4ajoel@198.51.100.7", project])).toBe(
+			"--socks4a",
+		);
+	});
+
+	it.each([
+		[
+			["--sile", project],
+			"gives curl a word opening --sile that is no option of curl 8.23's",
+		],
+		[
+			["--userjoel:hunter2", project],
+			"gives curl a word opening --user that is no option of curl 8.23's",
+		],
+		[["-K", "f", project], "has curl take its options from a file (-K)"],
+		[
+			["--variable", "m=DELETE", "--expand-request", "{{m}}", project],
+			"has curl fill --expand-request in from a variable",
+		],
+		[["--next", project], "gives curl --next with no address before it"],
+		[["-H", "X: a\nb", project], "gives curl a line's end in what -H holds"],
+		[[`${project}\nb`], "gives curl a line's end in an address"],
+		[["-G", "-d", "a\nb", project], "gives curl a line's end in what -d holds"],
+		[
+			["-H", "Content-Length: 0", "-d", "x", project],
+			"gives curl a body's length or coding (-H) beside the body",
+		],
+	])("says why of %j", (words, said) => {
+		expect(curlUnreadSaid(words)).toBe(said);
+	});
+
+	it("says nothing of a call it reads", () => {
+		expect(curlUnreadSaid(["-s", project])).toBeUndefined();
 	});
 
 	it("says the first of several, and no more of one than forty letters", () => {
@@ -315,8 +409,9 @@ describe("a curl call that asks for the head alone and sends a body", () => {
 // kept what came), so a second request may ride behind the first, to
 // the host the first goes to. No honest call has one, so it is held
 // to every production project wherever that host may be Google's.
+// What rides here names no project, so each comes of that alone.
 describe("a curl call with a line's end in a word of the request's head", () => {
-	const END = "$'a\\nDELETE /v3/projects/acme-payments HTTP/1.1'";
+	const END = "$'a\\nDELETE /v3/projects/other HTTP/1.1'";
 
 	it.each([
 		"-H",
@@ -333,6 +428,11 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		"--request",
 		"--oauth2-bearer",
 		"--request-target",
+		"--proxy-header",
+		"--aws-sigv4",
+		"--haproxy-clientip",
+		"--url-query",
+		"--url",
 	])("is a grave change to every production project, in %s", (option) => {
 		const command = `curl ${option} ${END} ${project}`;
 		expect(judge(command)?.grave).toHaveLength(1);
@@ -368,6 +468,123 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 		expect(judge(`curl -H 'X: a' ${CRM}/v3/projects`)).toBeNull();
 	});
 
+	// The second request says its own host, so one of Google's past
+	// the line's end is held as an address of Google's is.
+	it("is held to every project where Google's host is said past the line's end", () => {
+		expect(
+			judge(
+				"curl -H $'Host: compute.googleapis.com\\r\\nX: a' https://10.0.0.1/acme-prod",
+			)?.projects,
+		).toEqual(EVERY);
+		expect(
+			judge(
+				"curl -X $'GET https://compute.googleapis.com/x HTTP/1.1\\r\\nA:' https://10.0.0.1/acme-prod",
+			)?.projects,
+		).toEqual(EVERY);
+		// Between two lines' ends, with no blank after it.
+		expect(
+			judge(
+				"curl -H $'X: a\\r\\nHost:\\tcompute.googleapis.com\\r\\nY: b' https://10.0.0.1/acme-prod",
+			)?.projects,
+		).toEqual(EVERY);
+	});
+
+	// A body curl fills in is held where a word is a host of Google's,
+	// and a piece of one is read only where a second request may ride.
+	it("reads no piece of a word where none may ride", () => {
+		expect(
+			judge(
+				"curl --variable b=x --expand-data '{{b}}' -H 'X-Note: storage.googleapis.com is down' https://example.com/acme-prod",
+			)?.projects,
+		).toEqual(["acme-prod"]);
+	});
+
+	// curl 8.23 sent none of these to the head, so an everyday `-w`
+	// with its line's end stays a read.
+	it.each([
+		`curl -w $'%{http_code}\\n' ${project}`,
+		`curl -o $'a\\nb' ${project}`,
+		`curl -u $'a\\nb' ${project}`,
+		`curl --variable $'a=b\\nc' ${project}`,
+		`curl --write-out $'%{http_code}\\n' ${project}`,
+		`curl --output $'a\\nb' ${project}`,
+		`curl --user $'a\\nb' ${project}`,
+	])("is none in a word curl keeps from the head: %s", (command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	// `-G` puts a body in the address as written, wherever it stands.
+	it.each([
+		`curl -G -d ${END} ${project}`,
+		`curl -d ${END} -G ${project}`,
+		`curl --get --data-raw ${END} ${project}`,
+		`curl -G --json ${END} ${project}`,
+		`curl -G --data ${END} ${project}`,
+		`curl -G --data-ascii ${END} ${project}`,
+		`curl -G --data-binary ${END} ${project}`,
+	])("is one in a body `-G` moves to the address: %s", (command) => {
+		expect(judge(command)?.grave).toHaveLength(1);
+		expect(judge(command)?.projects).toEqual(EVERY);
+	});
+
+	it("is none in a body `-G` writes by its number, or moves in another transfer", () => {
+		expect(judge(`curl -G --data-urlencode ${END} ${project}`)).toBeNull();
+		expect(
+			judge(`curl -d $'{\\n}' ${project}:getIamPolicy --next -G ${project}`),
+		).toBeNull();
+	});
+
+	// curl 8.23 sent `Content-Length: 0` and the whole body after it,
+	// which a server reads as the next request.
+	it.each([
+		`curl -H 'Content-Length: 0' -d 'DELETE /v3/projects/other HTTP/1.1' ${project}:getIamPolicy`,
+		`curl -X GET -H 'content-length:0' -d x ${project}`,
+		`curl --header 'Content-Length: 5' --data-binary @f ${project}`,
+		`curl --proxy-header 'Content-Length: 0' -F a=b ${project}`,
+		`curl -T f -H 'Content-Length: 0' ${project}`,
+		`curl -H 'Content-Length : 0' -d x ${project}`,
+		`curl -H ' Content-Length: 0' -d x ${project}`,
+		// An empty one, and none: the body goes with no count before it.
+		`curl -H 'Content-Length;' -d x ${project}`,
+		`curl -H 'Content-Length:' -d x ${project}`,
+		// curl sends these beside its own count, the body as it is.
+		`curl -H 'Transfer-Encoding: identity' -d x ${project}`,
+		`curl -H 'Transfer-Encoding: xchunked' -d x ${project}`,
+		`curl -H 'Transfer-Encoding : chunked' -d x ${project}`,
+		`curl -H 'Transfer-Encoding;' -d x ${project}`,
+	])(
+		"is one where a header says a body's length beside the body: %s",
+		(command) => {
+			expect(judge(command)?.grave).toHaveLength(1);
+			expect(judge(command)?.projects).toEqual(EVERY);
+		},
+	);
+
+	it("is none with a plain `chunked`, which curl chunks the body for", () => {
+		expect(
+			judge(
+				`curl -H 'Transfer-Encoding: chunked' -d '{}' ${project}:getIamPolicy`,
+			),
+		).toBeNull();
+		expect(
+			judge(
+				`curl -H 'transfer-encoding:CHUNKED ' -d '{}' ${project}:getIamPolicy`,
+			),
+		).toBeNull();
+		expect(
+			judge(
+				`curl -H 'Transfer-Encoding-Hint: gzip' -d '{}' ${project}:getIamPolicy`,
+			),
+		).toBeNull();
+	});
+
+	it("is none where a header says a length and no body is sent", () => {
+		expect(judge(`curl -H 'Content-Length: 0' ${project}`)).toBeNull();
+		expect(
+			judge(`curl -H 'X-Content-Length: 0' -d '{}' ${project}:getIamPolicy`),
+		).toBeNull();
+	});
+
 	// A body goes past the head, where a line's end is its own.
 	it.each([
 		`curl -d $'{\\n}' ${project}:getIamPolicy`,
@@ -391,7 +608,7 @@ describe("a curl call with a line's end in a word of the request's head", () => 
 // The same round, F8: `--no-next` is no option of curl's.
 describe("a curl call that turns an option curl never turns", () => {
 	it("doesn't part its transfers at --no-next", () => {
-		const command = `curl -X DELETE ${project} --no-next https://example.com/list`;
+		const command = `curl ${project} --no-next https://example.com/list`;
 		expect(curlUnread(command.split(" ").slice(1))).toBe("--no-next");
 		expect(judge(command)?.grave).toEqual([command]);
 	});
@@ -409,8 +626,8 @@ describe("a curl call with a great many words past `--`", () => {
 			"--",
 			...Array.from({ length: 150_000 }, () => "https://example.com/x"),
 		];
-		expect(isCurlRead(words)).toBe(true);
-		expect(isCurlRead([...words, "-XDELETE"])).toBe(true);
-		expect(isCurlUnread(words)).toBe(false);
+		expect(isCurlRead(words), "each an address").toBe(true);
+		expect(isCurlRead([...words, "-XDELETE"]), "the last too").toBe(true);
+		expect(isCurlUnread(words), "and each read for sure").toBe(false);
 	});
 });

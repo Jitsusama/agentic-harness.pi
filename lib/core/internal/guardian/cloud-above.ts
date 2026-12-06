@@ -376,9 +376,11 @@ export function isHttpAbove(words: readonly string[]): boolean {
  * name any project there; and where an address it fills in, or a
  * word it makes more addresses of than are read, has a host that is
  * Google's, or holds before its path a `{` or a `[` with a `-`
- * before its `]`; and where a word of its request's head holds a
- * line's end and a word of the call has a host of Google's, since
- * the second request goes where the first does. Google's here are
+ * before its `]`; and where a second request may ride behind one
+ * of its own (`curlSplits`) and a word of the call has a host of
+ * Google's, or names one past a blank or a line's end, since the
+ * second request goes where the first does, or where its own
+ * `Host` line says. Google's here are
  * its own names and its registries',
  * where a path names a project too. What such a call does there
  * can't be said, so a change is held to reach every production
@@ -403,7 +405,13 @@ export function mayBeGoogles(words: readonly string[]): boolean {
 	if (bodies.length < options.length) return true;
 	// An option unknown here may hold an address past its `=`.
 	const held = (word: string) => /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
-	const sent = () => [...words, ...curlAddresses(words)];
+	// A second request says its own host past the line's end, as a
+	// `Host` line or in its first, so each piece of a word is read.
+	const sent = () => [
+		...words,
+		...curlAddresses(words),
+		...(splits ? words.flatMap((word) => word.split(/\s+/)) : []),
+	];
 	if (
 		(bodies.length > 0 || splits) &&
 		sent().some((word) => googles(hostWritten(held(word))))

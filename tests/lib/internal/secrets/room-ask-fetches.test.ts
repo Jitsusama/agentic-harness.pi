@@ -17,27 +17,58 @@ describe("a command whose fetching the guard can't read", () => {
 	// curl's it can't read is no read to it: held to every production
 	// project where curl fills in a method, and to each the call names
 	// where an option is one the guard doesn't take as curl does. The
-	// option it stopped at is said, as far as its `=`, and never an
-	// address, which may hold a sign-in name (the round on #2917, F2).
+	// option it stopped at is said with why, as far as its `=`, and
+	// never an address or a word run on to an option, either of which
+	// may hold a sign-in name (the round on #2917, F2).
 	const ADDRESS = "https://example.com/prod-project";
+	const unknown = (word: string) =>
+		`gives curl a word opening ${word} that is no option of curl 8.23's`;
 	it.each([
 		[
 			["curl", "--variable", "m=DELETE", "--expand-request", "{{m}}", "x"],
-			"--expand-request",
+			"has curl fill --expand-request in from a variable",
 		],
-		[["curl", "--config", "request.txt", ADDRESS], "--config"],
-		[["sh", "-c", `curl -K- ${ADDRESS}`], "-K"],
+		[
+			["curl", "--config", "request.txt", ADDRESS],
+			"has curl take its options from a file (--config)",
+		],
+		[
+			["sh", "-c", `curl -K- ${ADDRESS}`],
+			"has curl take its options from a file (-K)",
+		],
 		// Of several calls it can't read, the first one's word.
-		[["sh", "-c", `curl --sile ${ADDRESS}; curl --bogus ${ADDRESS}`], "--sile"],
-		[["curl", "--req", "DELETE", ADDRESS], "--req"],
+		[
+			["sh", "-c", `curl --sile ${ADDRESS}; curl --bogus ${ADDRESS}`],
+			unknown("--sile"),
+		],
+		[["curl", "--req", "DELETE", ADDRESS], unknown("--req")],
 		// An option curl doesn't know, long or short, with a method beside it.
-		[["curl", "--sile", "-X", "DELETE", ADDRESS], "--sile"],
-		[["curl", "-W", "-X", "DELETE", ADDRESS], "-W"],
-		[["curl", "--no-next", ADDRESS], "--no-next"],
-		[["curl", "--next", ADDRESS], "--next"],
-		[["curl", "--expand-request={{m}}", ADDRESS], "--expand-request"],
+		[["curl", "--sile", "-X", "DELETE", ADDRESS], unknown("--sile")],
+		[["curl", "-W", "-X", "DELETE", ADDRESS], unknown("-W")],
+		[["curl", "--no-next", ADDRESS], unknown("--no-next")],
+		// A password run on to its option is never said.
+		[["curl", "--userjoel:hunter2", ADDRESS], unknown("--user")],
+		[
+			["curl", "--next", ADDRESS],
+			"gives curl --next with no address before it",
+		],
+		[
+			["curl", "--expand-request={{m}}", ADDRESS],
+			"has curl fill --expand-request in from a variable",
+		],
 		// A header's line end, which curl sends as a line of its own.
-		[["curl", "-H", "X: a\nb", ADDRESS], "-H"],
+		[
+			["curl", "-H", "X: a\nb", ADDRESS],
+			"gives curl a line's end in what -H holds",
+		],
+		[
+			["curl", "https://joel:secret@example.com/prod-project\nx"],
+			"gives curl a line's end in an address",
+		],
+		[
+			["curl", "-H", "Content-Length: 0", "-d", "x", ADDRESS],
+			"gives curl a body's length or coding (-H) beside the body",
+		],
 		[
 			[
 				"curl",
@@ -46,13 +77,13 @@ describe("a command whose fetching the guard can't read", () => {
 				"https://joel:secret@example.com/prod-project",
 				"--sile",
 			],
-			"--sile",
+			unknown("--sile"),
 		],
 	])(
-		"is refused as a change where %j is one the guard can't read, and says %s",
-		(argv, word) => {
+		"is refused as a change where %j is one the guard can't read, and says it %s",
+		(argv, why) => {
 			expect(reachesProduction(argv, { projects })).toBe(
-				`its command would change a production project; its command gives curl ${word}, which isn't read as curl takes it, so what it would do can't be read`,
+				`its command would change a production project; its command ${why}, so what it would do can't be read`,
 			);
 		},
 	);

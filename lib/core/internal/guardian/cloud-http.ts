@@ -7,7 +7,7 @@
  * methods, bodies and URLs and none of the others'.
  */
 
-import { curlReading, type Filled } from "./cloud-curl.ts";
+import { curlReading, type Doubt, type Filled } from "./cloud-curl.ts";
 import { positionals } from "./cloud-shell.ts";
 
 /**
@@ -358,8 +358,9 @@ export function curlFilled(words: readonly string[]): Filled {
 }
 
 /**
- * Whether a curl call puts a line's end in a word of a request's
- * head, behind which a second request may ride (`curlReading`).
+ * Whether a second request may ride behind one of a curl call's: a
+ * word of a request's head holds a line's end, or the call says a
+ * body's length for curl (`curlReading`).
  */
 export function curlSplits(words: readonly string[]): boolean {
 	return curlReading(words).splits;
@@ -371,6 +372,26 @@ export function curlSplits(words: readonly string[]): boolean {
  */
 export function curlUnread(words: readonly string[]): string | undefined {
 	return curlReading(words).unread;
+}
+
+/**
+ * What a curl call does that leaves it not read for sure, said after
+ * `its command`, or nothing where each word is read: the word the
+ * reading stopped at (`curlUnread`) and why it did.
+ */
+export function curlUnreadSaid(words: readonly string[]): string | undefined {
+	const { unread, why } = curlReading(words);
+	if (unread === undefined || why === undefined) return undefined;
+	const held = unread === "an address" ? unread : `what ${unread} holds`;
+	const said: Record<Doubt, string> = {
+		unknown: `gives curl a word opening ${unread} that is no option of curl 8.23's`,
+		file: `has curl take its options from a file (${unread})`,
+		filled: `has curl fill ${unread} in from a variable`,
+		parted: `gives curl ${unread} with no address before it`,
+		line: `gives curl a line's end in ${held}`,
+		length: `gives curl a body's length or coding (${unread}) beside the body`,
+	};
+	return said[why];
 }
 
 /**
