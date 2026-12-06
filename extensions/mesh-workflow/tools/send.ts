@@ -820,16 +820,24 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	}
 	// Only news answers by default: a question of its own asks, and a
 	// hold puts off, so neither is taken for the answer it was not.
-	const taken =
+	const asked =
 		params.re === undefined &&
 		supersedes === undefined &&
 		(intent.intent === "fyi" || intent.intent === "finding")
 			? questionTaken(at, to)
 			: undefined;
+	// What the sender named, not what was left of it: news named for two
+	// seats is told to two, though one was stopped, gone or refused.
+	const toldToSeveral = (aimed ?? chosen).length > 1;
+	const taken = toldToSeveral ? undefined : asked;
 	const re = answersNamed ?? taken?.id;
 	if (taken) {
 		notes.push(
 			`It answers [${shortId(taken)}], the question this peer took up; name re to say it answers another.`,
+		);
+	} else if (asked) {
+		notes.push(
+			`It answers no question, since it was named for more than one place; send it with re [${shortId(asked)}] if it answers the question this peer took up.`,
 		);
 	}
 	const message = at.transport.send({
@@ -927,19 +935,22 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 
 /**
  * The question a message answers when its sender did not say: the one
- * question this peer took up in a turn that was asked by the peer it
- * goes to, or in the group it goes to. An answer that names nothing
+ * question this peer took up in a turn that was asked by a peer it
+ * goes to, or in a group it goes to. An answer that names nothing
  * reads to the asker as news, and to every other peer as no answer at
  * all, so each of them goes on to answer it too.
  *
- * Only a message going to one place is read so. News sent to seven
- * seats, the asker of an unrelated question among them, was taken for
- * that question's answer, and the question read as answered when it
- * wasn't (Z3U3FS, 495708c0, 6 December): what goes to several is told
- * to them, and answers a question only where `re` names it.
+ * Its caller takes it only for a message its sender named for one place
+ * at most. News sent to seven seats, the asker of an unrelated question
+ * among them, was taken for that question's answer, and the question
+ * read as answered when it wasn't (Z3U3FS, 495708c0, 6 December): what
+ * is named for several is told to them, and answers a question only
+ * where `re` names it.
+ *
+ * A peer the question was also put to is not its group: news to that
+ * peer alone never reaches the asker, so it answers nothing.
  */
 function questionTaken(at: Local, to: readonly string[]): Message | undefined {
-	if (to.length !== 1) return undefined;
 	const now = Date.now();
 	const meant = (at.board.of(at.peer.session)?.leases ?? [])
 		.filter((lease) => lease.kind === "answer" && isCurrent(lease, now))
@@ -948,7 +959,9 @@ function questionTaken(at: Local, to: readonly string[]): Message | undefined {
 			(asked): asked is Message =>
 				asked !== undefined &&
 				(to.includes(homeOf(asked.from)) ||
-					asked.to.some((group) => to.includes(group))),
+					asked.to.some(
+						(group) => group.startsWith("#") && to.includes(group),
+					)),
 		);
 	return meant.length === 1 ? meant[0] : undefined;
 }

@@ -83,7 +83,7 @@ describe("an answer", () => {
 		peer("session-w", ["WCJQSG"], []);
 		peer("session-k", ["KP0L6A"], []);
 		const { sent, tools } = await startSession({}, { isIdle: () => true });
-		fromElsewhere({
+		const asked = fromElsewhere({
 			intent: "question",
 			to: ["@7M6JKG"],
 			text: "which qemu?",
@@ -92,8 +92,66 @@ describe("an answer", () => {
 
 		const said = await send(tools, "WCJQSG, KP0L6A", "fyi", "main is green");
 
-		expect(sentOut().at(-1)?.re).toBeUndefined();
-		expect(said).not.toContain("the question this peer took up");
+		const news = sentOut().at(-1);
+		expect(news?.text).toBe("main is green");
+		expect(news?.to).toEqual(["@WCJQSG", "@KP0L6A"]);
+		expect(news).not.toHaveProperty("re");
+		expect(said).toContain(
+			`It answers no question, since it was named for more than one place; send it with re [${asked.id.slice(-8)}] if it answers the question this peer took up.`,
+		);
+	});
+
+	it("names no question for news named for two places that reaches one", async () => {
+		peer("session-w", ["WCJQSG"], []);
+		const { sent, tools } = await startSession({}, { isIdle: () => true });
+		fromElsewhere({
+			intent: "question",
+			to: ["@7M6JKG"],
+			text: "which qemu?",
+		});
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+		const said = await send(tools, "WCJQSG, KP0L6A", "finding", "it's green");
+
+		const news = sentOut().at(-1);
+		expect(news?.to).toEqual(["@WCJQSG"]);
+		expect(news).not.toHaveProperty("re");
+		expect(said).toContain("Not written to @KP0L6A");
+	});
+
+	it("names no question for news to a peer it was also put to", async () => {
+		peer("session-w", ["WCJQSG"], []);
+		peer("session-k", ["KP0L6A"], []);
+		const { sent, tools } = await startSession({}, { isIdle: () => true });
+		fromElsewhere({
+			from: "KP0L6A",
+			intent: "question",
+			to: ["@7M6JKG", "@WCJQSG"],
+			text: "which qemu?",
+		});
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+		await send(tools, "WCJQSG", "fyi", "the build is out");
+
+		const news = sentOut().at(-1);
+		expect(news?.to).toEqual(["@WCJQSG"]);
+		expect(news).not.toHaveProperty("re");
+	});
+
+	it("names the question asked in the one group its answer goes to", async () => {
+		peer("session-w", ["WCJQSG"], ["#harness"]);
+		const { sent, tools } = await startSession({}, { isIdle: () => true });
+		await tools.get("mesh_join")?.execute("call-1", { group: "#harness" });
+		const asked = fromElsewhere({
+			intent: "question",
+			to: ["#harness"],
+			text: "which qemu?",
+		});
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+		await send(tools, "#harness", "fyi", "9.1, from nixpkgs");
+
+		expect(sentOut().at(-1)?.re).toBe(asked.id);
 	});
 
 	it("takes a question of its own to the asker for no answer", async () => {
