@@ -198,6 +198,14 @@ const FILES: Record<string, string> = {
 	"twice8.sh": "cd d; cd ..; ./only8.sh; ./words8.sh\n",
 	"only8.sh": `curl https://example.com/${"b".repeat(75)}\n`.repeat(38),
 	"words8.sh": `# ${DELETE}\n`,
+	// One whose own reading runs a file that only as bash runs the delete,
+	// and whose reading as bash runs a file that runs a long one.
+	"order9.sh": "./hid9.sh\necho $'a\\'b'; ./runs9.sh #'\n",
+	"hid9.sh": "echo $'a\\'b'; ./led8.sh #'\n",
+	"runs9.sh": "./only8.sh\n",
+	// One file run under two spellings, that only as bash runs another.
+	"two9.sh": "./hidw9.sh; cd d; cd ..; ./hidw9.sh\n",
+	"hidw9.sh": "echo $'a\\'b'; ./words8.sh #'\n",
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -670,6 +678,23 @@ describe("what main's reading as bash found, where the other readings spent thei
 		const found = judged("bash py8.sh", 6_000);
 
 		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("reads what only the readings as bash found first in, first read", () => {
+		// Main read all that waited on its reading as bash before any file
+		// one of them runs: `led8.sh`, found a file deeper than `runs9.sh`,
+		// ahead of the long file that one runs, which then spent the sum.
+		const found = judged("bash order9.sh", 6_000);
+
+		expect(found?.grave).toEqual([API_DELETE]);
+	});
+
+	it("pays the reading as bash of a file each time it is followed", () => {
+		const found = judged("bash two9.sh", 280);
+
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in ./words8.sh (a program's script, whose calls can't be read)",
+		]);
 	});
 
 	it("judges a file once for each spelling main read it by", () => {

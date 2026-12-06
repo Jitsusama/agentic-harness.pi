@@ -181,63 +181,64 @@ function scriptsStanding(
 	const tried = new Set<number>();
 	let elsewhere = 0;
 	const followed = (starts: FirstRun[][], turn: 0 | 1 | 2): void => {
-		let level: FirstRun[] = [];
-		for (let depth = 1; depth <= DEEPEST; depth += 1) {
-			const next: FirstRun[] = [];
-			for (const one of level.concat(starts[depth] ?? [])) {
-				const { run, as, from } = one;
-				const later = waits[turnOf(one) - 1];
-				if (later !== undefined && turnOf(one) > turn) {
-					later[depth] ??= [];
-					later[depth]?.push(one);
-					continue;
-				}
-				if (tried.has(as)) continue;
-				// A file fetched before is followed from here too, and one
-				// not looked for yet is one more of the files read.
-				const known = found.texts.get(run.path);
-				const full =
-					tried.size >= MOST_TRIED ||
-					(known === undefined
-						? found.paths.length >= MOST_SCRIPTS
-						: elsewhere >= MOST_ELSEWHERE);
-				if (full) {
-					if (known === undefined) leftUnread(found.unread, run.path);
-					continue;
-				}
-				tried.add(as);
-				if (known !== undefined) elsewhere += 1;
-				const held =
-					known ??
-					(run.path.length > LONGEST_PATH ? undefined : read(run.path));
-				found.texts.set(run.path, held);
-				if (held === undefined) continue;
-				if (!found.paths.includes(run.path)) found.paths.push(run.path);
-				const shell = readsAsShell(run, held);
-				const within = shell
-					? withinBudget(() => runsOf(held, from, turn === 1))
-					: undefined;
-				// Kept by its path each way it is read, however often it is followed.
-				if (within === undefined) {
-					// One main's sum ran out on while it was read, main named unread.
-					if (shell) leftUnread(found.unread, run.path);
-					found.programs.set(run.path, { run, text: held });
-					continue;
-				}
-				found.reads.push([run.path, turn === 1]);
-				found.shell.set(run.path, { run, text: held });
-				const kept = namedBy(found.names, run.path);
-				for (const named of within) {
-					kept.add(named.run.path);
-					next.push(named);
-				}
+		// First in, first read, as main's queues were: all that waited,
+		// the shallowest first, and only then what each of them runs.
+		const queue = starts.flatMap((level, depth) =>
+			level.map((one): [FirstRun, number] => [one, depth]),
+		);
+		for (const [one, depth] of queue) {
+			const { run, as, from, beside: other } = one;
+			const later = waits[turnOf(one) - 1];
+			if (later !== undefined && turnOf(one) > turn) {
+				later[depth] ??= [];
+				later[depth]?.push(one);
+				continue;
 			}
-			level = next;
+			if (depth > DEEPEST) {
+				// What main's reading runs past the depth, main named unread.
+				if (!other && !tried.has(as) && found.texts.get(run.path) === undefined)
+					leftUnread(found.unread, run.path);
+				continue;
+			}
+			if (tried.has(as)) continue;
+			// A file fetched before is followed from here too, and one
+			// not looked for yet is one more of the files read.
+			const known = found.texts.get(run.path);
+			const full =
+				tried.size >= MOST_TRIED ||
+				(known === undefined
+					? found.paths.length >= MOST_SCRIPTS
+					: elsewhere >= MOST_ELSEWHERE);
+			if (full) {
+				if (known === undefined) leftUnread(found.unread, run.path);
+				continue;
+			}
+			tried.add(as);
+			if (known !== undefined) elsewhere += 1;
+			const held =
+				known ?? (run.path.length > LONGEST_PATH ? undefined : read(run.path));
+			found.texts.set(run.path, held);
+			if (held === undefined) continue;
+			if (!found.paths.includes(run.path)) found.paths.push(run.path);
+			const shell = readsAsShell(run, held);
+			const within = shell
+				? withinBudget(() => runsOf(held, from, turn === 1))
+				: undefined;
+			// Kept by its path each way it is read, however often it is followed.
+			if (within === undefined) {
+				// One main's sum ran out on while it was read, main named unread.
+				if (shell) leftUnread(found.unread, run.path);
+				found.programs.set(run.path, { run, text: held });
+				continue;
+			}
+			found.reads.push([run.path, turn === 1]);
+			found.shell.set(run.path, { run, text: held });
+			const kept = namedBy(found.names, run.path);
+			for (const named of within) {
+				kept.add(named.run.path);
+				queue.push([named, depth + 1]);
+			}
 		}
-		// What main's reading runs past the depth, main named unread.
-		for (const { run, as, beside: other } of level)
-			if (!other && !tried.has(as) && found.texts.get(run.path) === undefined)
-				leftUnread(found.unread, run.path);
 	};
 	followed([[], runs], 0);
 	followed(waits[0], 1);
