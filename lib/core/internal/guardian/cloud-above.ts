@@ -202,12 +202,14 @@ const ADDRESS =
 /**
  * A header that names the host a call is for, whatever its address
  * says: a word of its own, or held by the option that says it
- * (`-HHost:…`, `--header=Host: …`, `--expand-header=Host: …`), whatever letters, digits or
- * `#` of curl's are run together before the `H`. No `:` is among
- * them: curl drops what a run holds past one.
+ * (`-HHost:…`, `--header=Host: …`, `--expand-header=Host: …`),
+ * whatever letters, digits or `#` of curl's are run together
+ * before the `H`. No `:` is among them: curl drops what a run
+ * holds past one. Any long option that opens with `h` is taken
+ * for the header's: a curl before 8.23 took a name cut short.
  */
 const HOST_HEADER =
-	/^(?:-[a-z0-9#]*H|--(?:expand-)?header=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
+	/^(?:-[a-z0-9#]*H|--(?:expand-)?h[\w.-]*=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
 
 /** Google's hosts whose every write is over a project: the organization's groups, people and roles. */
 const HOSTS_ABOVE = /^(?:cloudidentity|admin)\.googleapis\.com$/;
@@ -310,6 +312,24 @@ function namesAbove(host: string, rest: string): boolean {
 }
 
 /**
+ * The hosts of Google's among those given that `namesAbove` may
+ * answer apart, the first of each kind: it asks of a host only
+ * whether it keeps objects and whether its every write is over a
+ * project. However many hosts a call's headers say, each of its
+ * addresses is then read at four at most, so the reading's cost
+ * grows with the call's length and not by its square.
+ */
+function apart(hosts: readonly string[]): string[] {
+	const first = new Map<string, string>();
+	for (const host of hosts.map(apiOf)) {
+		if (!/(?:^|\.)googleapis\.com$/.test(host)) continue;
+		const kind = `${KEEPS_OBJECTS.test(host)} ${HOSTS_ABOVE.test(host)}`;
+		if (!first.has(kind)) first.set(kind, host);
+	}
+	return [...first.values()];
+}
+
+/**
  * Whether a call of curl, wget, httpie or xh that is no read is to
  * an address of Google's that names what stands over every project.
  * Every word is looked at, and what an option holds past its `=`,
@@ -319,18 +339,16 @@ function namesAbove(host: string, rest: string): boolean {
  * one a header says.
  */
 export function isHttpAbove(words: readonly string[]): boolean {
-	const said = words.flatMap((word) => HOST_HEADER.exec(word)?.[1] ?? []);
+	const said = apart(
+		words.flatMap((word) => HOST_HEADER.exec(word)?.[1] ?? []),
+	);
 	return words.some((word) => {
 		const text = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
 		const parts = ADDRESS.exec(text);
 		if (!parts) return false;
-		return [unescaped(parts[1] ?? ""), ...said]
-			.map(apiOf)
-			.some(
-				(host) =>
-					/(?:^|\.)googleapis\.com$/.test(host) &&
-					namesAbove(host, parts[2] ?? ""),
-			);
+		return [...apart([unescaped(parts[1] ?? "")]), ...said].some((host) =>
+			namesAbove(host, parts[2] ?? ""),
+		);
 	});
 }
 
@@ -342,7 +360,8 @@ export function isHttpAbove(words: readonly string[]): boolean {
  * word of the call ends its host as Google's do, since the body may
  * name any project there; and where an address it fills in, or a
  * word it makes more addresses of than are read, has a host that is
- * Google's or that holds a list, a range or a fill. Google's here are its own names and its registries',
+ * Google's, or holds before its path a `{` or a `[` with a `-`
+ * before its `]`. Google's here are its own names and its registries',
  * where a path names a project too. What such a call does there
  * can't be said, so a change is held to reach every production
  * project.

@@ -359,14 +359,14 @@ export function curlFilled(words: readonly string[]): Filled {
 /**
  * Whether a call isn't read as curl sends it: it has a word of
  * `curlOverSpread` or a value or an option of `curlFilled`. A
- * change that isn't is held to the gravest it may be, and where
+ * change so unread is held to the gravest it may be, and where
  * it may go to Google's, to reach every production project
  * (`mayBeGoogles`, cloud-above.ts).
  */
 export function isCurlUnread(words: readonly string[]): boolean {
 	const { addresses, options } = curlFilled(words);
-	const unread = [...curlOverSpread(words), ...addresses, ...options];
-	return unread.length > 0;
+	if (addresses.length + options.length > 0) return true;
+	return curlOverSpread(words).length > 0;
 }
 
 /** Google's read RPCs that go as a POST, by how a URL ends. */

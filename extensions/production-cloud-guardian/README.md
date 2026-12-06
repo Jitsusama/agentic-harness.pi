@@ -61,7 +61,9 @@ back ask first, and records the rest without stopping the work.
   names one, or to its hosts for an organization's people and
   groups. An address is read at its own host and at each one a
   `Host` header says, a word of its own or held by its option
-  (`-HHost:…`, `--header=Host: …`), a host's `%XX` read as
+  (`-HHost:…`, `--header=Host: …`, `--expand-header=Host: …`,
+  or any long option that opens `--h`, as a curl before 8.23
+  took a name cut short), a host's `%XX` read as
   curl reads it, and its path as a server walks it, as curl
   does before it is sent, and as a server walks what curl
   sends, `..` taking back a project's name. A project made in a folder, a
@@ -583,8 +585,17 @@ gets past. It also misses:
   file's name (`--expand-output`), wherever it is sent, and
   one that fills in a body or an address at a host of
   Google's, whichever project it is for: each is written
-  with the value in full, or said yes to where the value is
-  a secret, which so written would show in the command; `gcloud apigee` with
+  with the value in full, or, where the value is a secret
+  that so written would show in the command, said yes to at
+  a panel by a person who knows where the value comes from
+  and that it is one line; with no panel, and at a room's
+  door, it is refused and the person runs it. A curl address
+  filled in, or spread past what is read, is asked about too
+  where its text before its path holds a brace behind a
+  backslash (`\{`) or brackets round a `-` that open no
+  range, the zone of a host by its numbers
+  (`[fe80::1%25br-lan]`), since that text is looked at as
+  written; `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a
   folder of the machine's own called `folders/5`, which is

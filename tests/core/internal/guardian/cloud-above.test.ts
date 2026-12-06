@@ -363,8 +363,20 @@ describe("a fetched change over every project", () => {
 			`curl -X DELETE -H "Host: example.com" -H "Host: cloudresourcemanager.googleapis.com" https://www.google.com/v3/folders/5`,
 		],
 		[
+			"a host a header names, an earlier header naming one that keeps objects",
+			`curl -X DELETE -H "Host: storage.googleapis.com" -H "Host: cloudresourcemanager.googleapis.com" https://www.google.com/v3/folders/5`,
+		],
+		[
+			"a host of people and groups a header names, after another of Google's",
+			`curl -X POST -d @g.json -H "Host: compute.googleapis.com" -H "Host: cloudidentity.googleapis.com" https://10.0.0.1/v1/things`,
+		],
+		[
 			"the address's own host, a header naming none of Google's",
 			`curl -X DELETE -H "Host: example.com" ${CRM}/v3/folders/5`,
+		],
+		[
+			"the address's own host, a header naming one that keeps objects",
+			`curl -X DELETE -H "Host: storage.googleapis.com" ${CRM}/v3/folders/5`,
 		],
 		[
 			"the same, the header's words held by another option",
@@ -551,5 +563,16 @@ describe("a fetched change over every project", () => {
 		],
 	])("is none: %s", (_, command) => {
 		expect(judge(command)).toBeNull();
+	});
+
+	// No clock of its own: each address read at each host a header
+	// names, as it was once, runs past the suite's limit.
+	it("is none with thousands of hosts its headers name and none above", () => {
+		const hosts = Array.from(
+			{ length: 4000 },
+			(_, nth) => `host:a${nth}.googleapis.com`,
+		);
+		const command = `curl -X POST ${hosts.join(" ")} ${"a ".repeat(16_000)}`;
+		expect(judge(command.trim())).toBeNull();
 	});
 });

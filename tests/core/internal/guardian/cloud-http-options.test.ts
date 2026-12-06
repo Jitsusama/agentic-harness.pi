@@ -228,6 +228,16 @@ describe("a curl call told to fill a word in", () => {
 			"an address filled in past a range in its host",
 			"curl -X DELETE --expand-url 'https://cloudresourcemanager.googleapis.co[m-m]/v3/folders/5?{{e}}'",
 		],
+		// Kept, each asked about for no cause: the text before the path
+		// is looked at as written, a backslash and a host's zone unread.
+		[
+			"an address with a brace behind a backslash before its path",
+			"curl -X DELETE --expand-url 'https://ex\\{ample.com/{{p}}'",
+		],
+		[
+			"an address at a host by its numbers whose zone holds a dash",
+			"curl -X DELETE --expand-url 'http://[fe80::1%25br-lan]:8080/items/{{x}}'",
+		],
 		[
 			"a body and a header",
 			"curl --expand-json '{{b}}' --expand-header 'X-A: {{h}}' https://example.com/x",
@@ -335,8 +345,8 @@ describe("a curl call told to fill a word in", () => {
 	});
 
 	it("says what it fills in by the option that holds it, never its spelling", () => {
-		expect(curlFilled(["--expand-url", "--expand-json{{X}}"])).toEqual({
-			addresses: ["--expand-json{{X}}"],
+		expect(curlFilled(["--expand-url", "--expand-data={{X}}"])).toEqual({
+			addresses: ["--expand-data={{X}}"],
 			options: [],
 		});
 		expect(
@@ -344,12 +354,26 @@ describe("a curl call told to fill a word in", () => {
 		).toEqual({ addresses: [], options: ["json", "header"] });
 	});
 
-	it.each<[string, string[], boolean]>([
-		["an address", ["--expand-url=https://example.com/{{x}}"], true],
-		["an option", ["--expand-header", "A: {{h}}"], true],
-		["nothing", ["--expand-url", "https://example.com/"], false],
-	])("is unread as curl sends it with %s filled in", (_, words, unread) => {
-		expect(isCurlUnread(words), words.join(" ")).toBe(unread);
+	it.each<[string, string[]]>([
+		["an address filled in", ["--expand-url=https://example.com/{{x}}"]],
+		["an option filled in", ["--expand-header", "A: {{h}}"]],
+		["a range past what is read", ["https://example.com/[1-65]"]],
+	])("is unread as curl sends it with %s", (_, words) => {
+		expect(isCurlUnread(words), words.join(" ")).toBe(true);
+	});
+
+	it("is read as curl sends it with nothing filled in or spread past", () => {
+		const words = ["--expand-url", "https://example.com/[1-64]"];
+		expect(isCurlUnread(words), words.join(" ")).toBe(false);
+	});
+
+	// No clock of its own: a search that grows by the square of the
+	// word, as taking each fill out did, runs past the suite's limit.
+	it("is none of production's with a long run of fills opened and none shut", () => {
+		const fills = "{{".repeat(400_000);
+		expect(
+			judge(`curl --expand-url 'https://example.com/${fills}'`),
+		).toBeNull();
 	});
 });
 
@@ -389,6 +413,21 @@ describe("a curl call with a form's option cut short", () => {
 		"is a grave change with a form sent as %s",
 		(option) => {
 			const command = `curl ${option} a=b ${CRM}/v3/folders/5`;
+			expect(judge(command)).toMatchObject({
+				projects: EVERY,
+				grave: [said(command)],
+			});
+		},
+	);
+});
+
+// A curl before 8.23 took a name cut short; whether it took a value
+// past `=` then went unmeasured, so the header is read as if it did.
+describe("a curl call with a header's option cut short", () => {
+	it.each(["--heade=", "--expand-heade=", "--h="])(
+		"is a grave change above every project by a Host header %s holds",
+		(option) => {
+			const command = `curl -X DELETE '${option}Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5`;
 			expect(judge(command)).toMatchObject({
 				projects: EVERY,
 				grave: [said(command)],
