@@ -32,9 +32,31 @@ export function closing(s: string, open: number, asBash = false): number {
 	return s.length;
 }
 
+/**
+ * {@link closing}'s end for a reading that ends a bracket where bash
+ * may end it sooner ({@link commandsEnd}): the script's end where
+ * bash's end comes first, which is all such a reading asks of it. A
+ * comment's bracket closes nothing to `closing`, so each bracket of
+ * a script of them would be walked to the script's end: here both
+ * ends are looked for in a stretch of the script twice as long each
+ * time, so neither is walked much past the nearer of the two.
+ */
+export function closingSoon(s: string, open: number, asBash = false): number {
+	for (let size = 256; open + size < s.length; size *= 2) {
+		const part = s.slice(0, open + size);
+		const shut = closing(part, open, asBash);
+		if (shut < part.length) return shut;
+		if (commandsEnd(part, open, asBash) < part.length) return s.length;
+	}
+	return closing(s, open, asBash);
+}
+
 /** A `case` or an `esac` that stands as a word of its own. */
 const CASE = /case(?=[ \t\n])/y;
 const ESAC = /esac(?![\w-])/y;
+
+/** The `${` of bash 5.3's `${ command; }` or `${| command; }`. */
+const BRACED = /\$\{[ \t\n|]/y;
 
 /**
  * Where bash, which reads the inside of the `$(` at `open` as
@@ -42,20 +64,33 @@ const ESAC = /esac(?![\w-])/y;
  * comment, or after a pattern of a `case`, closes nothing there
  * (measured on bash 5.3). Only a guess at it: any word `case` is
  * taken for one and any `#` after a blank for a comment's, outside a
- * backtick pair and a `${...}`, so what lies between the two ends is
- * read beside the rest and never in its place.
+ * backtick pair and a `${...}` that is no `${ command; }`, whose
+ * inside bash reads as commands too, so what lies between the two
+ * ends is read beside the rest and never in its place. With
+ * `asBash`, a `$'...'` and a `$$` are as {@link closing} has them.
+ * With `whole`, a `${ command; }` is stepped over as any `${...}`
+ * is, which is how far main's walk went.
  */
-export function commandsEnd(s: string, open: number): number {
+export function commandsEnd(
+	s: string,
+	open: number,
+	asBash = false,
+	whole = false,
+): number {
 	let deep = 0;
 	const cases: number[] = [];
 	for (let i = open; i < s.length; i++) {
 		const c = s[i];
 		const starts = /[\s;&|(]/.test(s[i - 1] ?? "");
 		if (c === "\\") i += 1;
+		else if (asBash && c === "$" && s[i + 1] === "$") i += 1;
+		else if (asBash && c === "$" && s[i + 1] === "'")
+			i = endOf(s, i + 1, "'", true);
 		else if (c === "'") i = endOf(s, i, "'");
 		else if (c === '"') i = endOf(s, i, '"');
 		else if (c === "`") i = backtickEnd(s, i);
-		else if (c === "$" && s[i + 1] === "{") i = parameterEnd(s, i);
+		else if (c === "$" && s[i + 1] === "{" && (whole || !at(BRACED, s, i)))
+			i = parameterEnd(s, i);
 		else if (c === "#" && starts) i = lineEnd(s, i);
 		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
 		else if (c === "e" && at(ESAC, s, i) && commandStarts(s, i)) cases.pop();
@@ -171,10 +206,34 @@ export const RUNNERS = new Set([
 
 /**
  * Where a heredoc is named: a dash that strips tabs, then its name,
- * which quotes and backslashes may hold in any mixture.
+ * which quotes and backslashes may hold in any mixture. Bash joins
+ * a line a lone backslash ends to the next before it reads either,
+ * so the name may stand on a line below, or on two.
  */
 const HEREDOC =
+	/<<(-?)(?:[ \t]|\\\n)*((?:(?:\\\n)*(?:'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|\\[^\n]|[^\s'"\\<>;&|()]))+)/y;
+
+/**
+ * How main named one, with no line joined and no backtick pair taken
+ * whole: where a backslash ends the line before the name it named
+ * none, and read on as the command's words.
+ */
+const HEREDOC_UNJOINED =
 	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
+
+/**
+ * Whether a backslash ends a line of `script` that holds a `<<`: a
+ * heredoc's name may be joined to the line below. Each line is looked
+ * at once, so a long one of `<` costs its length and not its square.
+ */
+export function mayJoin(script: string): boolean {
+	let at = script.indexOf("\\\n");
+	for (; at >= 0; at = script.indexOf("\\\n", at + 1)) {
+		const line = script.slice(script.lastIndexOf("\n", at) + 1, at);
+		if (line.includes("<<")) return true;
+	}
+	return false;
+}
 
 /** How a heredoc is named, and how much of the text names it. */
 export interface HeredocNaming {
@@ -184,7 +243,20 @@ export interface HeredocNaming {
 	readonly stripTabs: boolean;
 	/** Whether any of the name is quoted, so its body stands as written. */
 	readonly asWritten: boolean;
+	/** Whether bash may name it otherwise ({@link NAMED_OTHERWISE}). */
+	readonly unsure?: boolean;
 }
+
+/**
+ * What bash reads into a heredoc's name otherwise than it is read
+ * here: a `${`, a `$[` or a backtick pair may hold a blank and
+ * quotes that stay, and a dollar before a quote goes with it. A
+ * `$(` ends the name read here, and bash 5.3 looks for it as it
+ * writes the command out again, not as it stands (measured:
+ * `cat <<$( a` over a line `)` wants a line `$(a)`). Where the body
+ * then ends isn't known.
+ */
+const NAMED_OTHERWISE = /\$[{['"]|`/;
 
 /**
  * Where main named a heredoc: its name whole in one pair of quotes
@@ -194,12 +266,14 @@ const HEREDOC_AS_MAIN = /<<(-?)[ \t]*(['"]?)([^\s'"<>;&|()]+)\2/y;
 
 /**
  * The heredoc `text` names at `at`, where it names one; `asMain`, the
- * one main took it to name, whose body it read once, as written.
+ * one main took it to name, whose body it read once, as written;
+ * `unjoined`, with no line joined to the next before it is named.
  */
 export function heredocNamed(
 	text: string,
 	at: number,
 	asMain = false,
+	unjoined = false,
 ): HeredocNaming | undefined {
 	if (asMain) {
 		HEREDOC_AS_MAIN.lastIndex = at;
@@ -212,16 +286,20 @@ export function heredocNamed(
 			asWritten: true,
 		};
 	}
-	HEREDOC.lastIndex = at;
-	const found = HEREDOC.exec(text);
+	const names = unjoined ? HEREDOC_UNJOINED : HEREDOC;
+	names.lastIndex = at;
+	const found = names.exec(text);
 	if (found === null) return undefined;
-	const word = found[2] ?? "";
+	const word = (found[2] ?? "").replace(/\\\n/g, "");
 	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
+	const past = text[at + found[0].length];
+	const unsure = past === "(" || NAMED_OTHERWISE.test(word);
 	return {
 		length: found[0].length,
 		name,
 		stripTabs: found[1] === "-",
 		asWritten: name !== word,
+		unsure,
 	};
 }
 
