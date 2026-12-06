@@ -15,13 +15,14 @@
 
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, it } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import {
 	onHostPi,
 	ROUND_TRIP_MS,
 	turnEnded,
 	untilAnswered,
 } from "./support/hosted-case.ts";
+import { itOnlyOn, SCRIPT_REFUSES_A_SOCKET } from "./support/only-on.mts";
 import { SCRIPTED, STASH } from "./support/scripted-model.ts";
 import { type Seal, seal } from "./support/seal.ts";
 import { startTerminalPi, type TerminalPi } from "./support/terminal-pi.ts";
@@ -68,34 +69,39 @@ async function trustedFolder(): Promise<string> {
 	return cwd;
 }
 
-it("E33: a call a guard refused is counted on the first screen of /guards", async ({
-	skip,
-}) => {
-	await onHostPi(
-		skip,
-		() => plain?.errors() ?? "",
-		async (pi) => {
-			const started = await startTerminalPi({
-				seal: sealed,
-				packageDir: pi,
-				cwd: await trustedFolder(),
-			});
-			plain = started;
+/** Cases a Mac can't yet run, as BSD script there refuses its input. */
+const onLinux = itOnlyOn("linux", SCRIPT_REFUSES_A_SOCKET);
 
-			await started.prompt(STASH);
-			await untilAnswered("the turn the guard refused in ends", async () =>
-				turnEnded(started.file()),
-			);
-			started.type("/guards");
+onLinux(
+	"E33: a call a guard refused is counted on the first screen of /guards",
+	async ({ skip }) => {
+		await onHostPi(
+			skip,
+			() => plain?.errors() ?? "",
+			async (pi) => {
+				const started = await startTerminalPi({
+					seal: sealed,
+					packageDir: pi,
+					cwd: await trustedFolder(),
+				});
+				plain = started;
 
-			// Between the lines: their indent and the panel's scroll bar.
-			await started.shows(
-				/Every guard, in every session on this machine\W+24 h: 1 refused\W+7 d: 1 refused/,
-				ROUND_TRIP_MS,
-			);
-			await started.shows("Most reports in 7 d: stash 1");
-		},
-	);
-	// any time: a pi's start in its terminal, a turn and a panel, each
-	// within its own wait.
-}, 200_000);
+				await started.prompt(STASH);
+				await untilAnswered("the turn the guard refused in ends", async () =>
+					turnEnded(started.file()),
+				);
+				started.type("/guards");
+
+				// Between the lines: their indent and the panel's scroll bar.
+				await started.shows(
+					/Every guard, in every session on this machine\W+24 h: 1 refused\W+7 d: 1 refused/,
+					ROUND_TRIP_MS,
+				);
+				await started.shows("Most reports in 7 d: stash 1");
+			},
+		);
+		// any time: a pi's start in its terminal, a turn and a panel, each
+		// within its own wait.
+	},
+	200_000,
+);
