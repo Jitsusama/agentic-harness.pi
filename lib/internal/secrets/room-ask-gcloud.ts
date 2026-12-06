@@ -114,26 +114,30 @@ function isReadByARow(words: readonly string[]): boolean {
 }
 
 /**
- * The word of a gcloud call that names what stands over every
- * project, itself or as the value an option holds, or nothing where
- * none does or the call is no gcloud's. Whether the call changes it
- * is the production reading's to say (room-ask-production.ts): a
- * group the rows here don't hold may write there too
+ * Each name a gcloud call says of what stands over every project,
+ * a word of its own or the value an option holds, once and in the
+ * call's order; none where the call is no gcloud's. Whether the
+ * call changes it is the production reading's to say
+ * (room-ask-production.ts): a group the rows here don't hold may
+ * write there too
  * (`network-security security-profiles delete organizations/1/…`).
  * Nothing is named by a call a row here holds to a read, nor by the
  * role `--role` grants.
  */
-export function namedAbove(call: readonly string[]): string | undefined {
+export function eachNamedAbove(call: readonly string[]): string[] {
 	const [program, ...words] = call;
-	if (program !== "gcloud" || isReadByARow(words)) return undefined;
-	return words.find((word, at) => {
+	if (program !== "gcloud" || isReadByARow(words)) return [];
+	const names = words.flatMap((word, at) => {
 		const option = word.startsWith("-");
 		const name = option ? word.slice(word.indexOf("=") + 1) : word;
 		const granted = option
 			? word.startsWith("--role=")
 			: words[at - 1] === "--role";
-		return isAbove(name) && !(granted && ORGANIZATION_ROLE.test(name));
+		return isAbove(name) && !(granted && ORGANIZATION_ROLE.test(name))
+			? [name]
+			: [];
 	});
+	return [...new Set(names)];
 }
 
 /**
