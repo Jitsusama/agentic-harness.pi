@@ -756,6 +756,7 @@ describe("the fence's arguments", () => {
 			"/home/someone/.local/share/direnv",
 			"/home/someone/.local/state",
 			"/home/someone/.local/state/tec",
+			"/home/someone/.local/state/mission",
 			// Above the Mac grants' hidden folder, still writable for
 			// nix-offload's own records.
 			"/home/someone/.local/state/nix-offload",
@@ -1002,6 +1003,16 @@ describe("the fence's arguments", () => {
 		// Its claims and the fences it has seen, as the Mac's fence hides them.
 		expect(pairs("--ro-bind")).toContain(
 			join(place.home, ".local/state/mycelium"),
+		);
+	});
+
+	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
+		const waiting = join(place.home, ".local/state/mission/waiting");
+
+		expect(pairs("--ro-bind")).toContain(waiting);
+		expect(pairs("--bind")).not.toContain(waiting);
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			waiting,
 		);
 	});
 
