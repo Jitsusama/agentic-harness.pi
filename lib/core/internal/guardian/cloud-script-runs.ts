@@ -2,10 +2,13 @@
  * What is kept of the script files a command runs as they are read
  * into the production cloud gate's judgement: the words a sourced
  * file has, the paths shown as left unread, how a text is read
- * into the runs it names and filled with words.
+ * into the runs it names and filled with words, and whether a
+ * file's text is a shell's.
  */
 
-import type { ScriptRun } from "./cloud-script-steps.ts";
+import { MOST_CALL_CHARS } from "./cloud-script-programs.ts";
+import { type ScriptRun, SHELLS } from "./cloud-script-steps.ts";
+import { programName } from "./cloud-shell.ts";
 
 /**
  * The runs a text names from a folder, the text read once for all;
@@ -45,4 +48,36 @@ export function sourcedBy<Run extends { by?: string; args: readonly string[] }>(
 	return run.by === "source" && run.args.length === 0
 		? { ...run, args: by.args }
 		: run;
+}
+
+/** The program a script run by nix-shell says reads it: `-i bash`. */
+const NIX_SHELL_READS = /^#!\s*nix-shell\s[^\n]*?-i\s+(\S+)/m;
+
+/**
+ * Whether a script's text is a shell's: by what it is handed to, or for a file
+ * run by its path by its first line, where none is a shell's too, as the
+ * kernel hands such a file to `sh`. A first line that runs `env` names its
+ * program past env's flags and each `NAME=value`, and one that runs
+ * `nix-shell` names it on a line of nix-shell's own.
+ */
+export function readsAsShell(run: ScriptRun, text: string): boolean {
+	if (run.kind !== "named") return run.kind === "shell";
+	const line = /^#!\s*(.*)/.exec(text);
+	if (line === null) return true;
+	const words = (line[1] ?? "").split(/\s+/).filter((word) => word !== "");
+	const first = programName(words[0] ?? "");
+	const program =
+		first === "env"
+			? programName(
+					words
+						.slice(1)
+						.find(
+							(word) => !word.startsWith("-") && !/^[A-Za-z_]\w*=/.test(word),
+						) ?? "",
+				)
+			: first;
+	if (program !== "nix-shell") return SHELLS.has(program);
+	// Its own lines say which program reads the rest: `-i bash`.
+	const reads = NIX_SHELL_READS.exec(text.slice(0, MOST_CALL_CHARS));
+	return SHELLS.has(programName(reads?.[1] ?? ""));
 }

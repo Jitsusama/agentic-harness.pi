@@ -166,6 +166,18 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
+/** The readings that hold commands read beside a text's own. */
+const GUESSED = new WeakSet<readonly Step[]>();
+
+/**
+ * Whether `reading` holds commands read beside the text's own
+ * ({@link stepsApart}): a reading main never made, so what it alone
+ * runs is a guess, which takes no place of what the others run.
+ */
+export function guessed(reading: readonly Step[]): boolean {
+	return GUESSED.has(reading);
+}
+
 /**
  * The steps of `command`, which reading it is paid for from `budget`.
  * The text's own readings stand first, as they did. Where one holds
@@ -197,12 +209,12 @@ export function stepsApart(
 	const again = [...asEver, ...asBash].some((one) => one.again);
 	const known = again ? new WeakMap<ShellCommand, Step[]>() : undefined;
 	const steps = (readings: readonly ShellReading[]) => {
-		const whole = readings.filter((one) => one.all !== one.own);
-		const all = [
-			...readings.map((one) => one.own),
-			...whole.map((one) => one.all),
-		];
-		return all.map((reading) => stepsIn(reading, known));
+		const own = readings.map((one) => stepsIn(one.own, known));
+		const whole = readings
+			.filter((one) => one.all !== one.own)
+			.map((one) => stepsIn(one.all, known));
+		for (const one of whole) GUESSED.add(one);
+		return [...own, ...whole];
 	};
 	return { asEver: steps(asEver), asBash: steps(asBash) };
 }
@@ -267,15 +279,19 @@ function stepsFor(words: readonly ShellWord[]): Step[] {
  * them and this doesn't read where they close. Any other `cd` leaves
  * them as they were. Each step is paid for from `budget` by its
  * length and that of each folder it is placed in, since a file may
- * be all `cd`s.
+ * be all `cd`s. A run only a guess makes ({@link guessed}) is kept
+ * in `guesses` too.
  */
 export function placed(
 	steps: Steps,
 	folder: string,
 	budget?: ReadBudget,
+	guesses?: Set<ScriptRun>,
 ): ScriptRun[] {
 	const found = new Map<string, ScriptRun>();
+	const sure = new Set<string>();
 	for (const reading of steps) {
+		const guess = guessed(reading);
 		let places: readonly string[] = [folder];
 		for (const step of reading) {
 			const size = "run" in step ? sized(step.run) : (step.to?.length ?? 0);
@@ -288,10 +304,13 @@ export function placed(
 				const path = under(place, step.run.path);
 				if (path.length > LONGEST_PATH) continue;
 				const run = { ...step.run, path, folder: place };
-				found.set(`${place}\0${runKey(run)}`, run);
+				const key = `${place}\0${runKey(run)}`;
+				if (!guess) sure.add(key);
+				found.set(key, run);
 			}
 		}
 	}
+	for (const [key, run] of found) if (!sure.has(key)) guesses?.add(run);
 	return [...found.values()];
 }
 
@@ -366,7 +385,8 @@ export interface Place {
  * It is `beside` main's where the reading that found it is one main
  * didn't make, and found `asBash` where only main's reading as bash
  * has a dollar-quoted string found it: main read such a file after
- * all the rest, from that reading's sum.
+ * all the rest, from that reading's sum. It is a `guess` where only
+ * readings main never made run it ({@link guessed}).
  */
 export interface FirstRun {
 	readonly run: ScriptRun;
@@ -374,6 +394,7 @@ export interface FirstRun {
 	readonly from: Place;
 	readonly beside: boolean;
 	readonly asBash: boolean;
+	readonly guess: boolean;
 }
 
 /**
@@ -387,7 +408,8 @@ export interface FirstRun {
  * default runs, and loses a folder where main's kept it, is found
  * the same way after those and marked `beside`, so that it takes no
  * place of what main found. A path main wrote is found once, by the
- * first reading that runs it.
+ * first reading that runs it, those that guess ({@link guessed})
+ * after the rest: what they alone find is marked a `guess`.
  */
 export function placedAtFirst(
 	asMain: Steps[number],
@@ -401,9 +423,10 @@ export function placedAtFirst(
 	for (const reading of asBash)
 		for (const one of foundAsMain(reading, folder, spellings, seen, false))
 			found.push({ ...one, asBash: true });
-	for (const reading of steps)
-		for (const one of foundAsMain(reading, folder, spellings, seen, true))
-			found.push(one);
+	for (const guess of [false, true])
+		for (const reading of steps.filter((one) => guessed(one) === guess))
+			for (const one of foundAsMain(reading, folder, spellings, seen, true))
+				found.push({ ...one, guess });
 	return found;
 }
 
@@ -445,7 +468,7 @@ function foundAsMain(
 			if (found.length === MOST_PLACED) return found;
 			const path = under(place.at, step.run.path);
 			const run = { ...step.run, path, folder: place.at };
-			found.push({ run, as, from: place, beside, asBash: false });
+			found.push({ run, as, from: place, beside, asBash: false, guess: false });
 		}
 	}
 	return found;

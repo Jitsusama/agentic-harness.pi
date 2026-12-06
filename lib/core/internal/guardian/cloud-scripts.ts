@@ -39,12 +39,13 @@
  */
 
 import { cutShort, paidAsBash, paidEach } from "./cloud-read-budget.ts";
-import { MOST_CALL_CHARS, programFindings } from "./cloud-script-programs.ts";
+import { programFindings } from "./cloud-script-programs.ts";
 import {
 	type Fills,
 	leftUnread,
 	type RunsNone,
 	type RunsOf,
+	readsAsShell,
 	sourcedBy,
 } from "./cloud-script-runs.ts";
 import {
@@ -55,19 +56,13 @@ import {
 	placedAtFirst,
 	runKey,
 	type ScriptRun,
-	SHELLS,
 	Spellings,
 	type Steps,
 	stepsApart,
 	stepsOfMain,
 } from "./cloud-script-steps.ts";
 import { handed, wordsLength } from "./cloud-script-words.ts";
-import {
-	programName,
-	type ReadBudget,
-	spend,
-	withinBudget,
-} from "./cloud-shell.ts";
+import { type ReadBudget, spend, withinBudget } from "./cloud-shell.ts";
 import {
 	type CloudJudgement,
 	judgeProductionCloud,
@@ -112,9 +107,6 @@ const MOST_READ_AGAIN = 4096;
  */
 const MOST_READING = 16_000_000;
 
-/** The program a script run by nix-shell says reads it: `-i bash`. */
-const NIX_SHELL_READS = /^#!\s*nix-shell\s[^\n]*?-i\s+(\S+)/m;
-
 /** A script's text, with the run that had it read. */
 interface ScriptText {
 	readonly run: ScriptRun;
@@ -137,6 +129,8 @@ interface ScriptsStanding {
 	readonly unread: string[];
 	/** Each time main read a path as a shell's, in order: by its reading as bash, or not. */
 	readonly reads: [string, boolean][];
+	/** How many of the paths read, and of those looked for, only a guess found. */
+	readonly guessed: { paths: number; looked: number };
 }
 
 /**
@@ -153,8 +147,10 @@ interface ScriptsStanding {
  * string led to after that, paid for from that reading's sum as main paid, and
  * what is `beside` it only then, with all it leads to, among the paths and
  * followings left: nothing of it is looked for ahead of a path main looked
- * for. A file that can't be fetched, or whose path is longer than one may be,
- * spends none of the files read. Another program's file, and a shell's too
+ * for. What only a guess runs ({@link placedAtFirst}) is followed last of all,
+ * among what all of those left, and counted for {@link scriptsRead}. A file
+ * that can't be fetched, or whose path is longer than one may be, spends none
+ * of the files read. Another program's file, and a shell's too
  * long to read within the budget, is kept as a program's. A path main's
  * reading named past a limit, whose file wasn't fetched, is kept as unread, as
  * main kept it; what else is past one is left to {@link scriptsRead} to say.
@@ -172,15 +168,17 @@ function scriptsStanding(
 		names: new Map(),
 		unread: [],
 		reads: [],
+		guessed: { paths: 0, looked: 0 },
 	};
 	// What waits its turn, by how deep it was found: what only main's
-	// reading as bash found, and then what is beside main's.
-	const waits: [FirstRun[][], FirstRun[][]] = [[], []];
-	const turnOf = (one: FirstRun) => (one.beside ? 2 : one.asBash ? 1 : 0);
+	// reading as bash found, what is beside main's, and then guesses.
+	const waits: FirstRun[][][] = [[], [], []];
+	const turnOf = (one: FirstRun) =>
+		one.guess ? 3 : one.beside ? 2 : one.asBash ? 1 : 0;
 	// Each path looked for, as main wrote it.
 	const tried = new Set<number>();
 	let elsewhere = 0;
-	const followed = (starts: FirstRun[][], turn: 0 | 1 | 2): void => {
+	const followed = (starts: FirstRun[][] = [], turn = 0): void => {
 		// First in, first read, as main's queues were: all that waited,
 		// the shallowest first, and only then what each of them runs.
 		const queue = starts.flatMap((level, depth) =>
@@ -210,7 +208,8 @@ function scriptsStanding(
 					? found.paths.length >= MOST_SCRIPTS
 					: elsewhere >= MOST_ELSEWHERE);
 			if (full) {
-				if (known === undefined) leftUnread(found.unread, run.path);
+				// A guess left here may yet be read: `scriptsRead` says if not.
+				if (known === undefined && turn < 3) leftUnread(found.unread, run.path);
 				continue;
 			}
 			tried.add(as);
@@ -243,6 +242,11 @@ function scriptsStanding(
 	followed([[], runs], 0);
 	followed(waits[0], 1);
 	followed(waits[1], 2);
+	// What the guesses' turn reads and looks for is counted apart after.
+	const [paths, looked] = [found.paths.length, found.texts.size];
+	followed(waits[2], 3);
+	found.guessed.paths = found.paths.length - paths;
+	found.guessed.looked = found.texts.size - looked;
 	return found;
 }
 
@@ -289,7 +293,9 @@ interface ScriptsRead {
  * too, since a word filled in may hide one. Where
  * the budget runs out on a run's words the file is kept as unfilled,
  * and where it runs out on a file not read as it stands, as a
- * program's.
+ * program's. A run among `guesses`, which only a guess makes, and
+ * each run its file makes, is counted apart from the rest in every
+ * limit here, so that it keeps no file or reading from them.
  */
 function scriptsRead(
 	runs: ScriptRun[],
@@ -298,6 +304,7 @@ function scriptsRead(
 	runsOf: RunsOf,
 	runsNone: RunsNone,
 	first: ScriptsStanding,
+	guesses: Set<ScriptRun>,
 ): ScriptsRead {
 	const found: ScriptsRead = {
 		paths: [...first.paths],
@@ -321,12 +328,21 @@ function scriptsRead(
 	const standing = new Set<ScriptRun>();
 	const alone = new Set<string>();
 	const left = (path: string): void => leftUnread(found.unread, path);
-	let again = 0;
+	// The paths read and looked for, the readings and those past the
+	// depth: the guesses', and all the rest's.
+	const unsure = { ...first.guessed, read: 0, again: 0 };
+	const sure = {
+		paths: first.paths.length - unsure.paths,
+		looked: first.texts.size - unsure.looked,
+		read: 0,
+		again: 0,
+	};
 	let level = runs;
 	for (let depth = 1; level.length > 0; depth += 1) {
 		const next: ScriptRun[] = [];
 		const deep = depth > DEEPEST;
 		for (const run of level) {
+			const count = guesses.has(run) ? unsure : sure;
 			// A file read at first holds its place; one read here is known.
 			const placed = found.paths.includes(run.path);
 			const known = met.has(run.path);
@@ -340,25 +356,32 @@ function scriptsRead(
 			const gone = looked.has(run.path) && !texts.has(run.path);
 			const seen = tried.has(key) || alone.has(what) || alone.has(mere);
 			if (seen || gone) continue;
-			const full = deep ? again >= MOST_READ_AGAIN : tried.size >= MOST_READ;
+			const full = deep
+				? count.again >= MOST_READ_AGAIN
+				: count.read >= MOST_READ;
 			const past = known
 				? full
 				: deep ||
 					(!placed &&
-						(found.paths.length >= MOST_SCRIPTS || looked.size >= MOST_TRIED));
+						(count.paths >= MOST_SCRIPTS || count.looked >= MOST_TRIED));
 			if (past) {
 				left(run.path);
 				if (known) found.unfilled.add(run.path);
 				continue;
 			}
+			if (!looked.has(run.path)) count.looked += 1;
 			looked.add(run.path);
 			const stands = texts.get(run.path) ?? read(run.path);
 			if (stands === undefined) continue;
 			texts.set(run.path, stands);
 			tried.add(key);
+			count.read += 1;
 			met.add(run.path);
-			if (deep) again += 1;
-			if (!placed) found.paths.push(run.path);
+			if (deep) count.again += 1;
+			if (!placed) {
+				found.paths.push(run.path);
+				count.paths += 1;
+			}
 			const shell = readsAsShell(run, stands);
 			const made =
 				shell && !plain ? withinBudget(() => fills(stands, run.args)) : stands;
@@ -402,6 +425,7 @@ function scriptsRead(
 			// Past the depth what a reading runs isn't followed: a file
 			// not looked for yet is left unread, the rest are let go.
 			for (const one of within) {
+				if (count === unsure) guesses.add(one);
 				if (!deep) next.push(one);
 				else if (!looked.has(one.path)) left(one.path);
 			}
@@ -412,35 +436,6 @@ function scriptsRead(
 	for (const path of found.unfilled)
 		for (const named of names.get(path) ?? []) found.unfilled.add(named);
 	return found;
-}
-
-/**
- * Whether a script's text is a shell's: by what it is handed to, or for a file
- * run by its path by its first line, where none is a shell's too, as the
- * kernel hands such a file to `sh`. A first line that runs `env` names its
- * program past env's flags and each `NAME=value`, and one that runs
- * `nix-shell` names it on a line of nix-shell's own.
- */
-function readsAsShell(run: ScriptRun, text: string): boolean {
-	if (run.kind !== "named") return run.kind === "shell";
-	const line = /^#!\s*(.*)/.exec(text);
-	if (line === null) return true;
-	const words = (line[1] ?? "").split(/\s+/).filter((word) => word !== "");
-	const first = programName(words[0] ?? "");
-	const program =
-		first === "env"
-			? programName(
-					words
-						.slice(1)
-						.find(
-							(word) => !word.startsWith("-") && !/^[A-Za-z_]\w*=/.test(word),
-						) ?? "",
-				)
-			: first;
-	if (program !== "nix-shell") return SHELLS.has(program);
-	// Its own lines say which program reads the rest: `-i bash`.
-	const reads = NIX_SHELL_READS.exec(text.slice(0, MOST_CALL_CHARS));
-	return SHELLS.has(programName(reads?.[1] ?? ""));
 }
 
 /**
@@ -565,9 +560,12 @@ function judgedThrough(
 	// words of others have spent the reading.
 	const placing = { left: reading };
 	const spellings = new Spellings();
+	// The runs only a guess makes, which are counted apart.
+	const guesses = new Set<ScriptRun>();
 	const runsOf: RunsOf = (text, folder, by) =>
-		placed(steps(text), folder, placing).map((one) => {
+		placed(steps(text), folder, placing, guesses).map((one) => {
 			const run = by === undefined ? one : sourcedBy(by, one);
+			if (run !== one && guesses.has(one)) guesses.add(run);
 			// Words handed on to a sourced file are paid for as its own are.
 			if (run !== one) spend(placing, wordsLength(run.args));
 			return run;
@@ -692,7 +690,7 @@ function judgedThrough(
 			run.path,
 			programFindings(run, text, besideFirst, judgement, left),
 		);
-	const ownRuns = withinBudget(() => placed(typed, "", placing));
+	const ownRuns = withinBudget(() => placed(typed, "", placing, guesses));
 	// The steps asked about are those `runsOf` placed, read already.
 	const runsNone = (text: string): boolean =>
 		steps(text).every((reading) => reading.every((step) => !("run" in step)));
@@ -703,6 +701,7 @@ function judgedThrough(
 		runsOf,
 		runsNone,
 		first,
+		guesses,
 	);
 	// Past the sum the command's own runs aren't all placed, so no file
 	// is known by every word it is run with.
