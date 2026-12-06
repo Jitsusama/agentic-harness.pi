@@ -358,15 +358,31 @@ export function curlFilled(words: readonly string[]): Filled {
 }
 
 /**
+ * Whether a curl call puts a line's end in a word of a request's
+ * head, behind which a second request may ride (`curlReading`).
+ */
+export function curlSplits(words: readonly string[]): boolean {
+	return curlReading(words).splits;
+}
+
+/**
+ * The first word of a curl call that isn't read for sure, as
+ * `curlReading` says it, or nothing where each is.
+ */
+export function curlUnread(words: readonly string[]): string | undefined {
+	return curlReading(words).unread;
+}
+
+/**
  * Whether a call isn't read as curl sends it: it has a word of
- * `curlOverSpread` or a value or an option of `curlFilled`. A
- * change so unread is held to the gravest it may be, and where
- * it may go to Google's, to reach every production project
- * (`mayBeGoogles`, cloud-above.ts).
+ * `curlOverSpread`, or a word `curlReading` doesn't read for sure,
+ * a value or an option of `curlFilled` among them. A change so
+ * unread is held to the gravest it may be, and where it may go to
+ * Google's, to reach every production project (`mayBeGoogles`,
+ * cloud-above.ts).
  */
 export function isCurlUnread(words: readonly string[]): boolean {
-	const { addresses, options } = curlFilled(words);
-	if (addresses.length + options.length > 0) return true;
+	if (curlUnread(words) !== undefined) return true;
 	return curlOverSpread(words).length > 0;
 }
 
@@ -383,7 +399,7 @@ const HTTP_READ_RPC =
  * an address of it is one.
  */
 export function isCurlRead(words: readonly string[]): boolean {
-	const { transfers, sure } = curlReading(words);
+	const { transfers, unread } = curlReading(words);
 	// An override makes a call more than it was sent as, never less,
 	// and an address curl makes of a list may hold one.
 	const over = overridden([...words, ...curlAddresses(words)]);
@@ -392,7 +408,7 @@ export function isCurlRead(words: readonly string[]): boolean {
 			if (/^(GET|HEAD)$/i.test(verb)) return true;
 			return /^POST$/i.test(verb) && readRpc(urls.flatMap(eachMade));
 		});
-	return sure && transfers.every(reads);
+	return unread === undefined && transfers.every(reads);
 }
 
 /**

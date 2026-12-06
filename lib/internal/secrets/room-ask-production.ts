@@ -53,7 +53,7 @@ import {
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
 import { eachNamedAbove } from "./room-ask-gcloud.ts";
-import { ABOVE } from "./room-ask-held.ts";
+import { ABOVE, curlUnreadSaid } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
 	isReadPast,
@@ -554,9 +554,9 @@ function changeSaid(
 	given: string,
 ): string | undefined {
 	if (!changesProduction(argv, judged, given)) return undefined;
-	// A fetch the guard can't read is no read to it: the cause is said too.
-	const why = fetchUnread(argv);
-	if (why) return `${CHANGES}; ${why}, so what it would do can't be read`;
+	// The word of curl's the guard stopped at is said too, where one is.
+	const unread = curlUnreadSaid(cloudCallsFound(commandOf(argv)));
+	if (unread) return `${CHANGES}; ${unread}`;
 	const names = eachNamedAbove(oneCall(argv, given));
 	if (!names.every(mayBeAFile)) return CHANGES;
 	const asFiles = names.reduce(

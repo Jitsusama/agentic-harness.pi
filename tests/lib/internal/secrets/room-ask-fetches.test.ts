@@ -14,34 +14,62 @@ describe("a command whose fetching the guard can't read", () => {
 	const projects = [{ id: "prod-project", number: "123456789012" }];
 
 	// The guard is asked before the list reads the call, and a call of
-	// curl's it can't read is no read to it: a method curl fills in is
-	// held to every production project, and an option from a file or
-	// cut short to each the call names. The cause is said with it.
+	// curl's it can't read is no read to it: held to every production
+	// project where curl fills in a method, and to each the call names
+	// where an option is one the guard doesn't take as curl does. The
+	// option it stopped at is said, as far as its `=`, and never an
+	// address, which may hold a sign-in name (the round on #2917, F2).
+	const ADDRESS = "https://example.com/prod-project";
 	it.each([
 		[
 			["curl", "--variable", "m=DELETE", "--expand-request", "{{m}}", "x"],
-			"its command has curl make its options from variables",
+			"--expand-request",
 		],
+		[["curl", "--config", "request.txt", ADDRESS], "--config"],
+		[["sh", "-c", `curl -K- ${ADDRESS}`], "-K"],
+		// Of several calls it can't read, the first one's word.
+		[["sh", "-c", `curl --sile ${ADDRESS}; curl --bogus ${ADDRESS}`], "--sile"],
+		[["curl", "--req", "DELETE", ADDRESS], "--req"],
+		// An option curl doesn't know, long or short, with a method beside it.
+		[["curl", "--sile", "-X", "DELETE", ADDRESS], "--sile"],
+		[["curl", "-W", "-X", "DELETE", ADDRESS], "-W"],
+		[["curl", "--no-next", ADDRESS], "--no-next"],
+		[["curl", "--next", ADDRESS], "--next"],
+		[["curl", "--expand-request={{m}}", ADDRESS], "--expand-request"],
+		// A header's line end, which curl sends as a line of its own.
+		[["curl", "-H", "X: a\nb", ADDRESS], "-H"],
 		[
-			["curl", "--config", "request.txt", "https://example.com/prod-project"],
-			"its command has curl take its options from a file",
-		],
-		[
-			["sh", "-c", "curl -K- https://example.com/prod-project"],
-			"its command has curl take its options from a file",
-		],
-		[
-			["curl", "--req", "DELETE", "https://example.com/prod-project"],
-			"its command cuts an option of curl's short",
+			[
+				"curl",
+				"-X",
+				"DELETE",
+				"https://joel:secret@example.com/prod-project",
+				"--sile",
+			],
+			"--sile",
 		],
 	])(
-		"is refused as a change, with its cause, where %j is one the guard can't read",
-		(argv, why) => {
+		"is refused as a change where %j is one the guard can't read, and says %s",
+		(argv, word) => {
 			expect(reachesProduction(argv, { projects })).toBe(
-				`its command would change a production project; ${why}, so what it would do can't be read`,
+				`its command would change a production project; its command gives curl ${word}, which isn't read as curl takes it, so what it would do can't be read`,
 			);
 		},
 	);
+
+	// The same round, F10 and F15: a change the guard read is said as
+	// one and nothing more, whatever stands beside it that the list
+	// below would have a cause for.
+	it.each([
+		[["curl", "-X", "DELETE", ADDRESS]],
+		[["curl", "--request=DELETE", ADDRESS]],
+		[["curl", "--variable", "x=1", "-X", "DELETE", ADDRESS]],
+		[["curl", "-X", "DELETE", "-o", "out#1", ADDRESS]],
+	])("is refused as a change and no more where the guard read %j", (argv) => {
+		expect(reachesProduction(argv, { projects })).toBe(
+			"its command would change a production project",
+		);
+	});
 
 	// The round on #2730, F: a config file can set curl's method and address.
 	it.each([

@@ -22,6 +22,13 @@ const judge = (command: string) =>
 const CRM = "https://cloudresourcemanager.googleapis.com";
 const project = `${CRM}/v3/projects/acme-prod`;
 
+/**
+ * The limit of a case whose only clock is its limit, in milliseconds:
+ * the runner's own, said here so that changing the runner's can't
+ * loosen it.
+ */
+const COST_LIMIT_MS = 5_000;
+
 // The round on the fourth mend, each measured on curl 8.23.0. A word
 // after a long option that holds one was read as an option of its
 // own, where curl took it for that option's value and sent the change.
@@ -62,8 +69,14 @@ describe("a curl call with a word that may be an option's value", () => {
 			"a GET past the value an option holds",
 			`curl --stderr err -G -d a=b ${project}`,
 		],
-		// Asked about before curl's own list was read: each is a word
-		// curl takes for the value of the option before it.
+	])("is a read still with %s", (_, command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	// Asked about before curl's own list was read, and a read by it:
+	// each holds a word curl takes for the value of the option before
+	// it, or an option the list has standing alone.
+	it.each([
 		[
 			"a GET past a letter an option holds",
 			`curl --stderr -o -G -d a=b ${project}`,
@@ -98,7 +111,7 @@ describe("a curl call with a word that may be an option's value", () => {
 			"an option that holds the word after it",
 			`curl --output out -X POST ${project}:getIamPolicy`,
 		],
-	])("is a read still with %s", (_, command) => {
+	])("is a read by curl's own list with %s", (_, command) => {
 		expect(judge(command)).toBeNull();
 	});
 });
@@ -255,6 +268,10 @@ describe("a curl call whose options end before its words do", () => {
 			"a method's option taken by an address to expand",
 			`curl --expand-url -X POST ${project}`,
 		],
+		[
+			"a method's option taken by a header to expand",
+			`curl --expand-header -X DELETE ${project}`,
+		],
 	])("is a read with %s", (_, command) => {
 		expect(judge(command)).toBeNull();
 	});
@@ -371,6 +388,10 @@ describe("a curl call told to fill a word in", () => {
 		[
 			"an address at a host by its numbers whose zone holds a dash",
 			"curl -X DELETE --expand-url 'http://[fe80::1%25br-lan]:8080/items/{{x}}'",
+		],
+		[
+			"such an address spread past what is read, nothing filled in",
+			"curl -X DELETE 'http://[fe80::1%25br-lan]:8080/items/[1-65]'",
 		],
 		[
 			"a body and a header",
@@ -501,14 +522,19 @@ describe("a curl call told to fill a word in", () => {
 		expect(isCurlUnread(words), words.join(" ")).toBe(false);
 	});
 
-	// No clock of its own: a search that grows by the square of the
-	// word, as taking each fill out did, runs past the suite's limit.
-	it("is none of production's with a long run of fills opened and none shut", () => {
-		const fills = "{{".repeat(400_000);
-		expect(
-			judge(`curl --expand-url 'https://example.com/${fills}'`),
-		).toBeNull();
-	});
+	// Its limit is its clock: 6 ms on a room on 6 December. A search
+	// that grows by the square of the word, as taking each fill out
+	// did, runs past it.
+	it(
+		"is none of production's with a long run of fills opened and none shut",
+		() => {
+			const fills = "{{".repeat(400_000);
+			expect(
+				judge(`curl --expand-url 'https://example.com/${fills}'`),
+			).toBeNull();
+		},
+		COST_LIMIT_MS,
+	);
 });
 
 // The round on the fifth mend, each measured on curl 8.23.0.

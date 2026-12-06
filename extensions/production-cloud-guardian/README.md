@@ -565,7 +565,22 @@ gets past. It also misses:
   list doesn't have makes the call no read, whatever else
   it says, since another curl may take the name for an
   option cut short or for one that holds the next word; so
-  does a file of options (`-K`), which curl alone reads.
+  does a file of options (`-K`), which curl alone reads:
+  what the file names is unseen, so the call is asked about
+  only where its own words name production. So does
+  `--next` or `-:` with no address before it, which curl
+  8.23 refuses and a curl before it read on from; a `no-`
+  before an option curl never turns (`--no-next`) or before
+  another `no-`; and a line's end in a word that goes in a
+  request's head, be it a method, a header, an agent, a
+  referrer, a cookie, a range, a token or a path, which curl
+  8.23 puts on the wire as written, so a second request may
+  ride behind the first. That last is held to reach every
+  production project wherever its host may be Google's; a
+  line's end in a body is the body's own. Each call so
+  unread is a grave change to the production projects it
+  names, a plain GET too. A body beside `-I` is a change,
+  though curl 8.23 refuses the two together.
   Each word past a `--` is an address, whatever it
   opens with, and an option curl is told to expand takes the
   next word where the option itself does, so `-- -X POST`
@@ -579,7 +594,11 @@ gets past. It also misses:
 - **Asked about for no cause:** a curl read with an option
   curl 8.23 doesn't have, as a name cut short that an older
   curl takes, which is written in full, or with `-K`, whose
-  options are written out; a curl read with `-g` and
+  options are written out, each where the call names a
+  production project; a header or another word of the
+  request's head that holds a line's end at a host of
+  Google's, which is written on one line; a curl read with
+  `-g` and
   brackets in its address that make more than sixty-four
   addresses as ranges (`[a-z][0-9]`), which is written with
   `%5B` and `%5D`; a curl call that fills in any option but

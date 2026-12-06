@@ -43,13 +43,18 @@ const HOLDS = new Set(
 	).split(" "),
 );
 
-/** curl's long options that stand alone; one said with `=` drops what follows it. */
+/**
+ * curl's long options that stand alone; one said with `=` drops what
+ * follows it. `eprt` and `epsv` are in no help of curl's: its binary
+ * keeps each only as the end of `disable-eprt` and `disable-epsv`.
+ */
 const ALONE = new Set(
 	(
 		"anyauth append basic ca-native cert-status compressed " +
 		"compressed-ssh create-dirs crlf digest disable disable-eprt " +
 		"disable-epsv disallow-username-in-url doh-cert-status " +
-		"doh-insecure dump-ca-embed fail fail-early fail-with-body " +
+		"doh-insecure dump-ca-embed eprt epsv fail fail-early " +
+		"fail-with-body " +
 		"false-start follow form-escape ftp-create-dirs ftp-pasv " +
 		"ftp-pret ftp-skip-pasv-ip ftp-ssl ftp-ssl-ccc " +
 		"ftp-ssl-control ftp-ssl-reqd get globoff haproxy-protocol " +
@@ -78,6 +83,18 @@ const ALONE = new Set(
 	).split(" "),
 );
 
+/**
+ * curl's options that stand alone and take no `no-`: curl 8.23.0
+ * answered each so said that it can't be reversed, and sent nothing.
+ */
+const UNTURNED = new Set(
+	(
+		"anyauth dump-ca-embed ftp-pasv help http1.0 http1.1 http2 " +
+		"http2-prior-knowledge http3 http3-only ipv4 ipv6 next " +
+		"proxy-tlsv1 sslv2 sslv3 tlsv1 tlsv1.0 tlsv1.1 tlsv1.2 tlsv1.3"
+	).split(" "),
+);
+
 /** curl's one-letter options that hold a word: the rest of their run, or the next word. */
 const SHORT_HOLDS = "ACDEFHKPQTUXYbcdemortuwxyz";
 
@@ -97,8 +114,13 @@ interface CurlTransfer {
 interface CurlReading {
 	/** Each transfer the call makes, in the order said. */
 	readonly transfers: readonly CurlTransfer[];
-	/** Whether every word was read as curl 8.23 takes it. */
-	readonly sure: boolean;
+	/**
+	 * The first word not read as curl 8.23 takes it: an option as it
+	 * was said up to any `=`, or `an address`. None where each was.
+	 */
+	readonly unread: string | undefined;
+	/** Whether a word that goes in a request's head holds a line's end. */
+	readonly splits: boolean;
 	/** Every word curl takes for an address, whichever transfer's. */
 	readonly urls: readonly string[];
 	readonly filled: Filled;
@@ -111,6 +133,8 @@ interface Reading {
 	kept: string | undefined;
 	get: boolean;
 	urls: string[];
+	/** Whether a word of it is an address by itself or by `--url`. */
+	named: boolean;
 }
 
 const fresh = (): Reading => ({
@@ -119,6 +143,7 @@ const fresh = (): Reading => ({
 	kept: undefined,
 	get: false,
 	urls: [],
+	named: false,
 });
 
 /** How much a method may change: none said, a read, a POST, any other. */
@@ -130,12 +155,15 @@ function changes(verb: string | undefined): number {
 
 /** Whether curl takes `name` for an option that stands alone, said outright or turned by `no-`. */
 function stands(name: string): boolean {
+	if (ALONE.has(name) || ALONE.has(`no-${name}`)) return true;
+	const turned = name.startsWith("no-") ? name.slice(3) : "";
 	return (
-		ALONE.has(name) ||
-		ALONE.has(`no-${name}`) ||
-		(name.startsWith("no-") && ALONE.has(name.slice(3)))
+		ALONE.has(turned) && !UNTURNED.has(turned) && !turned.startsWith("no-")
 	);
 }
+
+/** The bodies curl sends: a line's end in one goes past the request's head. */
+const BODY = /^(data.*|json|form(-string)?)$/;
 
 /**
  * A curl call's transfers, each with the method it sends by its own
@@ -155,12 +183,36 @@ function stands(name: string): boolean {
  * that holds a `{{`, since what fills it may be a method, an
  * override or a body. The word after an option not known is read
  * as a word of its own, and so is the one after that where it is
- * an option that holds a word.
+ * an option that holds a word. Nor is it where `--next` or `-:`
+ * stands with no address before it: curl 8.23 sends nothing then,
+ * and a curl before it reads on in the same transfer. Nor where a
+ * word that goes in a request's head holds a line's end, be it a
+ * method, a header, an agent, a referrer, a cookie, a range, a
+ * token or a path: curl 8.23 puts it on the wire as written, so a
+ * second request may ride behind the first.
  */
 export function curlReading(words: readonly string[]): CurlReading {
 	let now = fresh();
 	const transfers = [now];
-	const parts = () => {
+	let unread: string | undefined;
+	let splits = false;
+	// An address is never said back: it may hold a name to sign in by.
+	const doubts = (word: string) => {
+		const option = /^-[^=\s]{1,40}/.exec(word)?.[0];
+		unread ??= option ?? "an address";
+	};
+	const breaks = (word: string, value: string | undefined) => {
+		if (!/[\r\n]/.test(value ?? "")) return;
+		splits = true;
+		doubts(word);
+	};
+	const names = (word: string) => {
+		now.urls.push(word);
+		now.named = true;
+		breaks(word, word);
+	};
+	const parts = (word: string) => {
+		if (!now.named) doubts(word);
 		now = fresh();
 		transfers.push(now);
 	};
@@ -168,7 +220,6 @@ export function curlReading(words: readonly string[]): CurlReading {
 		if (changes(verb) > changes(now.method)) now.method = verb;
 	};
 	const filled: Filled = { addresses: [], options: [] };
-	let sure = true;
 	// Whether the word read may be the value of the one before it.
 	let loose = false;
 	for (let i = 0; i < words.length; i++) {
@@ -177,7 +228,9 @@ export function curlReading(words: readonly string[]): CurlReading {
 		const firm = !loose;
 		loose = false;
 		if (word === "--") {
-			now.urls.push(...words.slice(i + 1));
+			// One at a time: a spread of them all is refused past some
+			// hundred thousand.
+			for (const each of words.slice(i + 1)) names(each);
 			break;
 		}
 		const long = /^--([^=]+)(?:=(.*))?$/s.exec(word);
@@ -186,9 +239,10 @@ export function curlReading(words: readonly string[]): CurlReading {
 			const name = said.replace(/^expand-/, "");
 			const holds = HOLDS.has(name);
 			const alone = name === said && stands(name);
-			if (!(holds || alone) || name === "config") sure = false;
+			if (!(holds || alone) || name === "config") doubts(word);
+			if (!BODY.test(name)) breaks(word, value ?? (holds ? next : undefined));
 			if (name !== said && (value ?? next ?? "").includes("{{")) {
-				sure = false;
+				doubts(word);
 				if (name === "url") filled.addresses.push(value ?? next ?? "");
 				else filled.options.push(name);
 			}
@@ -198,9 +252,10 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (name === "upload-file") now.kept = "PUT";
 			if (name === "no-get") now.get = false;
 			if (name === "get") now.get = true;
+			if (name === "url") now.named = true;
 			if (name === "url" || name === "request-target")
 				now.urls.push(value ?? next ?? "");
-			if (name === "next") parts();
+			if (name === "next") parts(word);
 			if (value !== undefined) continue;
 			if (!holds) loose = !alone;
 			else if (firm) i += 1;
@@ -208,20 +263,20 @@ export function curlReading(words: readonly string[]): CurlReading {
 			continue;
 		}
 		if (!word.startsWith("-")) {
-			now.urls.push(word);
+			names(word);
 			continue;
 		}
 		for (let at = 1; at < word.length; at++) {
 			const flag = word[at] ?? "";
 			// curl drops what a run holds past a `:`.
 			if (flag === ":") {
-				parts();
+				parts("-:");
 				break;
 			}
 			if (flag === "G") now.get = true;
 			if (SHORT_ALONE.includes(flag)) continue;
 			if (!SHORT_HOLDS.includes(flag)) {
-				sure = false;
+				doubts(`-${flag}`);
 				continue;
 			}
 			const attached = word.slice(at + 1);
@@ -232,7 +287,8 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (flag === "d") now.body = true;
 			if (flag === "F") now.kept = now.kept ?? "POST";
 			if (flag === "T") now.kept = "PUT";
-			if (flag === "K") sure = false;
+			if (flag === "K") doubts("-K");
+			if (!"dF".includes(flag)) breaks(`-${flag}`, value);
 			break;
 		}
 	}
@@ -241,7 +297,8 @@ export function curlReading(words: readonly string[]): CurlReading {
 			sent: one.method ?? one.kept ?? (one.body && !one.get ? "POST" : "GET"),
 			urls: one.urls,
 		})),
-		sure,
+		unread,
+		splits,
 		urls: transfers.flatMap((one) => one.urls),
 		filled,
 	};

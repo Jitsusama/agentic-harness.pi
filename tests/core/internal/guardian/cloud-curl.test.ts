@@ -1,0 +1,416 @@
+/**
+ * How the production cloud gate reads a curl call's words, held to
+ * curl's own word on each option, and the mends of the round on #2917.
+ *
+ * The lists here are curl 8.23.0's answers and not the guard's lists
+ * read back. Each name was asked alone with no address, so nothing was
+ * sent: `curl -q --NAME` answers "requires parameter" for an option
+ * that holds a word and "no URL specified" for one that stands alone,
+ * and `curl -q --no-NAME` answers that it "cannot be reversed" where
+ * it takes no `no-`. The names asked were every `--name` in `curl
+ * --help all`, every such string in the binary, and each tail of
+ * those, since the binary keeps a name that ends another only as that
+ * one's end (`eprt` in `disable-eprt`). Each letter was asked the
+ * same way. `--no-proxy-ntlm` answers that this build has no NTLM,
+ * which isn't that it can't be turned.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+	curlUnread,
+	isCurlRead,
+	isCurlUnread,
+} from "../../../../lib/core/internal/guardian/cloud-http.ts";
+import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
+
+// Made-up projects: which projects are production is the person's to
+// say, in their own settings, never in this package.
+const PROJECTS = [
+	{ id: "acme-prod", number: "111122223333" },
+	{ id: "acme-payments", number: "444455556666" },
+];
+const EVERY = ["acme-prod", "acme-payments"];
+
+const judge = (command: string) =>
+	judgeProductionCloud(command, { projects: PROJECTS });
+
+const CRM = "https://cloudresourcemanager.googleapis.com";
+const project = `${CRM}/v3/projects/acme-prod`;
+
+/**
+ * The limit of a case whose only clock is its limit, in milliseconds:
+ * the runner's own, said here so that changing the runner's can't
+ * loosen it.
+ */
+const COST_LIMIT_MS = 5_000;
+
+/** The long options curl 8.23.0 says hold a word: 146. */
+const HOLDS = (
+	("abstract-unix-socket alt-svc aws-sigv4 cacert capath cert " +
+		"cert-type ciphers config connect-timeout connect-to " +
+		"continue-at cookie cookie-jar create-file-mode crlfile " +
+		"curves data data-ascii data-binary data-raw data-urlencode " +
+		"delegation dns-interface dns-ipv4-addr dns-ipv6-addr " +
+		"dns-servers doh-url dump-header ech egd-file engine " +
+		"etag-compare etag-save expect100-timeout form form-string " +
+		"ftp-account ftp-alternative-to-user ftp-method ftp-port " +
+		"ftp-ssl-ccc-mode happy-eyeballs-timeout-ms " +
+		"haproxy-clientip header hostpubmd5 hostpubsha256 hsts " +
+		"interface ip-tos ipfs-gateway json keepalive-cnt " +
+		"keepalive-time key key-type knownhosts krb krb4 libcurl " +
+		"limit-rate local-port login-options mail-auth mail-from " +
+		"mail-rcpt max-filesize max-redirs max-time netrc-file " +
+		"noproxy oauth2-bearer output output-dir parallel-max " +
+		"parallel-max-host pass pinnedpubkey preproxy proto " +
+		"proto-default proto-redir proxy proxy-cacert proxy-capath " +
+		"proxy-cert proxy-cert-type proxy-ciphers proxy-crlfile " +
+		"proxy-header proxy-key proxy-key-type proxy-pass " +
+		"proxy-pinnedpubkey proxy-service-name proxy-tls13-ciphers " +
+		"proxy-tlsauthtype proxy-tlspassword proxy-tlsuser " +
+		"proxy-user proxy1.0 pubkey quote random-file range rate " +
+		"referer request request-target resolve retry retry-delay " +
+		"retry-max-time sasl-authzid service-name sigalgs socks4 " +
+		"socks4a socks5 socks5-gssapi-service socks5-hostname " +
+		"speed-limit speed-time ssl-sessions stderr telnet-option " +
+		"tftp-blksize time-cond tls-max tls13-ciphers tlsauthtype " +
+		"tlspassword tlsuser trace trace-ascii trace-config " +
+		"unix-socket upload-file upload-flags url url-query user " +
+		"user-agent variable vlan-priority write-out") as string
+).split(" ");
+
+/** The long options curl 8.23.0 says stand alone: 134. */
+const ALONE = (
+	("anyauth append basic ca-native cert-status compressed " +
+		"compressed-ssh create-dirs crlf digest disable " +
+		"disable-eprt disable-epsv disallow-username-in-url " +
+		"doh-cert-status doh-insecure dump-ca-embed eprt epsv fail " +
+		"fail-early fail-with-body false-start follow form-escape " +
+		"ftp-create-dirs ftp-pasv ftp-pret ftp-skip-pasv-ip ftp-ssl " +
+		"ftp-ssl-ccc ftp-ssl-control ftp-ssl-reqd get globoff " +
+		"haproxy-protocol head help http0.9 http1.0 http1.1 http2 " +
+		"http2-prior-knowledge http3 http3-only " +
+		"ignore-content-length include insecure ipv4 ipv6 " +
+		"junk-session-cookies list-only location location-trusted " +
+		"mail-rcpt-allowfails manual metalink mptcp negotiate netrc " +
+		"netrc-optional next no-alpn no-buffer no-clobber " +
+		"no-keepalive no-npn no-progress-meter no-sessionid ntlm " +
+		"ntlm-wb out-null parallel parallel-immediate path-as-is " +
+		"post301 post302 post303 progress-bar proxy-anyauth " +
+		"proxy-basic proxy-ca-native proxy-digest proxy-http2 " +
+		"proxy-http3 proxy-insecure proxy-negotiate proxy-ntlm " +
+		"proxy-ssl-allow-beast proxy-ssl-auto-client-cert " +
+		"proxy-tlsv1 proxytunnel raw remote-header-name remote-name " +
+		"remote-name-all remote-time remove-on-error " +
+		"retry-all-errors retry-connrefused sasl-ir show-error " +
+		"show-headers silent skip-existing socks5-basic " +
+		"socks5-gssapi socks5-gssapi-nec ssl ssl-allow-beast " +
+		"ssl-auto-client-cert ssl-no-revoke ssl-reqd " +
+		"ssl-revoke-best-effort sslv2 sslv3 styled-output " +
+		"suppress-connect-headers tcp-fastopen tcp-nodelay " +
+		"tftp-no-options tls-earlydata tlsv1 tlsv1.0 tlsv1.1 " +
+		"tlsv1.2 tlsv1.3 tr-encoding trace-ids trace-time use-ascii " +
+		"verbose version xattr") as string
+).split(" ");
+
+/** Those of `ALONE` curl 8.23.0 says can't be reversed by `no-`: 21. */
+const UNTURNED = (
+	("anyauth dump-ca-embed ftp-pasv help http1.0 http1.1 http2 " +
+		"http2-prior-knowledge http3 http3-only ipv4 ipv6 next " +
+		"proxy-tlsv1 sslv2 sslv3 tlsv1 tlsv1.0 tlsv1.1 tlsv1.2 " +
+		"tlsv1.3") as string
+).split(" ");
+
+/** The letters curl 8.23.0 says hold a word, and those that stand alone. */
+const SHORT_HOLDS = "ACDEFHKPQTUXYbcdemortuwxyz";
+const SHORT_ALONE = "#012346:BGIJLMNORSVZafghijklnpqsv";
+
+/** The letters and digits curl 8.23.0 says are no option. */
+const SHORT_UNKNOWN = [
+	..."0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+].filter((one) => !(SHORT_HOLDS + SHORT_ALONE).includes(one));
+
+/** The names of `ALONE` that are said with their `no-`. */
+const SAID_TURNED = ALONE.filter((name) => name.startsWith("no-"));
+
+/** Whether curl takes `--no-NAME` for the stander `name`. */
+const turns = (name: string) =>
+	!(UNTURNED.includes(name) || name.startsWith("no-"));
+
+// After the option stand `-G -d q=1` and a production project's
+// address. Where the option holds a word it takes the `-G`, and the
+// body goes as a POST; where it stands alone the `-G` makes the body
+// a query, and the call reads.
+const past = (option: string) => `curl ${option} -G -d q=1 ${project}`;
+
+describe("an option curl 8.23 says holds a word", () => {
+	it("is one of 146, and a letter of 26", () => {
+		expect([new Set(HOLDS).size, new Set(SHORT_HOLDS).size]).toEqual([146, 26]);
+	});
+
+	it.each(HOLDS)(
+		"takes the word after --%s, so a body past it is sent",
+		(name) => {
+			expect(judge(past(`--${name}`))?.projects).toEqual(["acme-prod"]);
+		},
+	);
+
+	it.each([...SHORT_HOLDS])(
+		"takes the word after -%s, so a body past it is sent",
+		(letter) => {
+			expect(judge(past(`-${letter}`))?.projects).toEqual(["acme-prod"]);
+		},
+	);
+});
+
+describe("an option curl 8.23 says stands alone", () => {
+	it("is one of 134, 21 of them never turned, and a letter of 33", () => {
+		expect([
+			new Set(ALONE).size,
+			UNTURNED.filter((name) => ALONE.includes(name)).length,
+			new Set(SHORT_ALONE).size,
+		]).toEqual([134, 21, 33]);
+	});
+
+	// `--next` and `-:` part a transfer from the next, and are below.
+	it.each(ALONE.filter((name) => name !== "next"))(
+		"leaves the word after --%s to be read as its own",
+		(name) => {
+			expect(judge(past(`--${name}`))).toBeNull();
+		},
+	);
+
+	it.each([...SHORT_ALONE].filter((letter) => letter !== ":"))(
+		"leaves the word after -%s to be read as its own",
+		(letter) => {
+			expect(judge(past(`-${letter}`))).toBeNull();
+		},
+	);
+
+	it.each(ALONE.filter(turns))("stands alone as --no-%s too", (name) => {
+		expect(judge(past(`--no-${name}`))).toBeNull();
+	});
+
+	it.each(SAID_TURNED)("stands alone without its `no-`, said --%s", (name) => {
+		expect(judge(past(`--${name.slice(3)}`))).toBeNull();
+	});
+
+	// curl 8.23 refuses each and sends nothing; a curl before it may
+	// take it for an option that holds the word after it.
+	it.each(ALONE.filter((name) => !turns(name)))(
+		"isn't read where it is said --no-%s, which curl refuses",
+		(name) => {
+			expect(curlUnread([`--no-${name}`, project])).toBe(`--no-${name}`);
+			expect(judge(past(`--no-${name}`))?.grave).toHaveLength(1);
+		},
+	);
+});
+
+describe("a letter curl 8.23 has no option for", () => {
+	it.each(SHORT_UNKNOWN)("isn't read: -%s", (letter) => {
+		expect(curlUnread([`-${letter}`, project])).toBe(`-${letter}`);
+		expect(judge(past(`-${letter}`))?.grave).toHaveLength(1);
+	});
+});
+
+// The round on #2917, F1: the README said such a call is asked about,
+// and it was only where its method was a change. Now a call that
+// isn't read for sure is held as a grave change wherever it names
+// production, as one curl fills in is.
+describe("a curl call that isn't read as curl takes it", () => {
+	it.each([
+		["a file of options", `curl -K request.txt ${project}`, "-K"],
+		[
+			"a file of options, said long",
+			`curl --config=r.txt ${project}`,
+			"--config",
+		],
+		["an option cut short", `curl --sile ${project}`, "--sile"],
+		[
+			"an option curl doesn't have",
+			`curl --frobnicate=1 ${project}`,
+			"--frobnicate",
+		],
+		["a `no-` said twice", `curl --no-no-alpn ${project}`, "--no-no-alpn"],
+	])(
+		"is a grave change to the project it names, with %s",
+		(_, command, word) => {
+			const words = command.split(" ").slice(1);
+			expect(curlUnread(words)).toBe(word);
+			expect(isCurlUnread(words)).toBe(true);
+			expect(judge(command)?.grave).toEqual([command]);
+			expect(judge(command)?.projects).toEqual(["acme-prod"]);
+		},
+	);
+
+	it("is none where it names no production project", () => {
+		expect(judge("curl -K request.txt https://example.com/list")).toBeNull();
+		expect(judge(`curl --sile ${CRM}/v3/projects/acme-dev`)).toBeNull();
+	});
+
+	it("says the option as far as its `=`, and never an address", () => {
+		expect(curlUnread(["--sile=secret", project])).toBe("--sile");
+		expect(curlUnread(["https://joel:secret@example.com/a\nb"])).toBe(
+			"an address",
+		);
+		expect(curlUnread(["-s", project])).toBeUndefined();
+	});
+
+	it("says the first of several, and no more of one than forty letters", () => {
+		expect(curlUnread(["--sile", "--bogus", project])).toBe("--sile");
+		expect(curlUnread(["--".padEnd(62, "x"), project])).toBe(
+			"--".padEnd(41, "x"),
+		);
+	});
+});
+
+// The same round, F3: curl 8.23 answers "missing URL before --next"
+// and sends nothing, and a curl before it read on in the same
+// transfer, so a method said past it went with the address.
+describe("a curl call that parts a transfer with no address before it", () => {
+	it.each([
+		["--next", `curl --next ${project}`, "--next"],
+		["-:", `curl -: ${project}`, "-:"],
+		["-: in a run of letters", `curl -s: ${project}`, "-:"],
+		[
+			"--next past a path to ask for",
+			`curl --request-target /v3/projects --next ${project}`,
+			"--next",
+		],
+		["a second --next", `curl ${project} --next --next ${project}`, "--next"],
+	])("isn't read: %s", (_, command, word) => {
+		expect(curlUnread(command.split(" ").slice(1))).toBe(word);
+		expect(judge(command)?.grave).toEqual([command]);
+	});
+
+	it.each([
+		["an address", `curl ${project} --next ${project}`],
+		["an address by --url", `curl --url ${project} --next ${project}`],
+		["an address by --url=", `curl --url=${project} -: ${project}`],
+		["an address, and none after", `curl ${project} --next`],
+	])("is read where %s stands before it", (_, command) => {
+		expect(curlUnread(command.split(" ").slice(1))).toBeUndefined();
+		expect(judge(command)).toBeNull();
+	});
+});
+
+// The same round, F4: curl 8.23 sends nothing where `-I` meets a
+// body, and a curl that sends one sends a change.
+describe("a curl call that asks for the head alone and sends a body", () => {
+	it.each([
+		`curl -I -d a=b ${project}`,
+		`curl --head --data a=b ${project}`,
+		`curl -d a=b -I ${project}`,
+	])("is a change: %s", (command) => {
+		expect(judge(command)?.writes).toEqual([command]);
+	});
+
+	it("is a read with no body, or with one `-G` makes a query", () => {
+		expect(judge(`curl -I ${project}`)).toBeNull();
+		expect(judge(`curl -I -G -d a=b ${project}`)).toBeNull();
+	});
+});
+
+// The same round, F5 and F6: curl 8.23 puts a line's end on the wire
+// as written from each of these (measured against a listener that
+// kept what came), so a second request may ride behind the first, to
+// the host the first goes to. No honest call has one, so it is held
+// to every production project wherever that host may be Google's.
+describe("a curl call with a line's end in a word of the request's head", () => {
+	const END = "$'a\\nDELETE /v3/projects/acme-payments HTTP/1.1'";
+
+	it.each([
+		"-H",
+		"-A",
+		"-e",
+		"-b",
+		"-r",
+		"-X",
+		"--header",
+		"--user-agent",
+		"--referer",
+		"--cookie",
+		"--range",
+		"--request",
+		"--oauth2-bearer",
+		"--request-target",
+	])("is a grave change to every production project, in %s", (option) => {
+		const command = `curl ${option} ${END} ${project}`;
+		expect(judge(command)?.grave).toHaveLength(1);
+		expect(judge(command)?.projects).toEqual(EVERY);
+	});
+
+	it.each([
+		["a return", `curl -H $'X: a\\rb' ${project}`],
+		["one past an `=`", `curl --header=$'X: a\\nb' ${project}`],
+		["one past the letter", `curl -H$'X: a\\nb' ${project}`],
+		["one in double quotes", `curl -H "X: a\nb" ${project}`],
+	])("is one with %s", (_, command) => {
+		expect(judge(command)?.projects).toEqual(EVERY);
+	});
+
+	it("is held to every project where Google's host names none", () => {
+		expect(judge(`curl -H $'X: a\\nb' ${CRM}/v3/projects`)?.projects).toEqual(
+			EVERY,
+		);
+		expect(
+			judge("curl -A $'a\\nb' https://storage.googleapis.com/b")?.projects,
+		).toEqual(EVERY);
+	});
+
+	it("is held to the project named alone at another's host, and to none where none is", () => {
+		expect(
+			judge("curl -H $'X: a\\nb' https://example.com/acme-prod")?.projects,
+		).toEqual(["acme-prod"]);
+		expect(judge("curl -H $'X: a\\nb' https://example.com/list")).toBeNull();
+	});
+
+	it("is none without the line's end", () => {
+		expect(judge(`curl -H 'X: a' ${CRM}/v3/projects`)).toBeNull();
+	});
+
+	// A body goes past the head, where a line's end is its own.
+	it.each([
+		`curl -d $'{\\n}' ${project}:getIamPolicy`,
+		`curl --compressed -d$'{\\n}' ${project}:getIamPolicy`,
+		`curl --json $'{\\n}' ${project}:getIamPolicy`,
+		`curl --data-raw $'{\\n}' ${project}:getIamPolicy`,
+	])("is none in a body, so a read RPC still reads: %s", (command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	it.each([
+		`curl -F $'a=b\\nc' ${project}`,
+		`curl --form $'a=b\\nc' ${project}`,
+		`curl -d $'a\\nb' ${project}`,
+	])("is none in a body, so a write stays a plain one: %s", (command) => {
+		expect(judge(command)?.grave).toEqual([]);
+		expect(judge(command)?.projects).toEqual(["acme-prod"]);
+	});
+});
+
+// The same round, F8: `--no-next` is no option of curl's.
+describe("a curl call that turns an option curl never turns", () => {
+	it("doesn't part its transfers at --no-next", () => {
+		const command = `curl -X DELETE ${project} --no-next https://example.com/list`;
+		expect(curlUnread(command.split(" ").slice(1))).toBe("--no-next");
+		expect(judge(command)?.grave).toEqual([command]);
+	});
+
+	it("reads `--get` said with an `=`, which curl takes as said alone", () => {
+		expect(judge(`curl --get=x -d q=1 ${project}`)).toBeNull();
+	});
+});
+
+// The same round, F12: every word past `--` was handed on at once,
+// which the language refuses past some hundred thousand.
+describe("a curl call with a great many words past `--`", () => {
+	it("is read, each word an address", { timeout: COST_LIMIT_MS }, () => {
+		const words = [
+			"--",
+			...Array.from({ length: 150_000 }, () => "https://example.com/x"),
+		];
+		expect(isCurlRead(words)).toBe(true);
+		expect(isCurlRead([...words, "-XDELETE"])).toBe(true);
+		expect(isCurlUnread(words)).toBe(false);
+	});
+});
