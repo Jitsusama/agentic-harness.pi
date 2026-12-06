@@ -194,7 +194,7 @@ export function meshWorkflow(
 			...sensing,
 		});
 		onRuns(m, { ...handing, ...hearing, ...heavy, ...sensing });
-		onBus(m, handing);
+		onBus(m, handing, hearing);
 		registerLocal(m, { ...waits, ...hearing });
 	};
 }

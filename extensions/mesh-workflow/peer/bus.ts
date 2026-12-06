@@ -60,6 +60,7 @@ import { ended } from "../talks.ts";
 import { tellAsker } from "../tells.ts";
 import { meshWakers, type Own } from "../wakers.ts";
 import type { Handing } from "./handing.ts";
+import type { Hearing } from "./hearing.ts";
 import { endLooksOfQuests, resolveLooksAt } from "./looks.ts";
 import { ledBy, type MeshState } from "./mesh.ts";
 
@@ -123,8 +124,15 @@ export function carryOwnChanges(
 	}
 }
 
+/** What refuses a park while a message heard is not yet handed over. */
+const STILL_HEARING = "a message it heard is not handed over yet";
+
 /** Hear what this session's other extensions say over the bus. */
-export function onBus(m: MeshState, f: Handing) {
+export function onBus(
+	m: MeshState,
+	f: Handing,
+	hearing: Pick<Hearing, "hearingNow">,
+) {
 	// What this session waits on its person for, as the session says it
 	// over the bus. Heard from load, since a reload with a panel still
 	// open says its wants again as the session starts, perhaps before
@@ -292,6 +300,12 @@ export function onBus(m: MeshState, f: Handing) {
 		// restart comes back: the findings and the hold wait in files it
 		// reads as it starts.
 		if (data.goesOn === true) return;
+		// A line heard and still being judged is handed over in a moment,
+		// and its turn is this session's to take: parked now, it would lie
+		// untaken with nothing to wake the session for it (VTE40Q, 6
+		// December: a node wakes for what landed after a seat's last busy
+		// word, and this landed before it).
+		if (hearing.hearingNow()) data.refusals.push(STILL_HEARING);
 		// An orchestrator with sessions at work under it has their findings
 		// coming, and passing them on is its work.
 		const working = ledAtWork(m.peer);
