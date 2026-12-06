@@ -282,15 +282,14 @@ const LEFT_OUT =
  * The flags a program looks for among its words before it reads them
  * as flags and values, each naming a file of more words: one that
  * stands where a flag's value would is still found by the program,
- * and reads here as that value. gcloud finds its own past a `--`
- * as well, where the reading says so (`actsOnMoreThanItsWords`),
- * so a grave call there stays grave. kubectl through 1.35 took any
- * word holding `--kuberc=` for it (`getExplicitKuberc`,
- * pkg/kuberc/kuberc.go), so one is looked for so.
+ * and reads here as that value. What main never stopped so is left
+ * to the reading (`actsOnMoreThanItsWords`), where a grave call
+ * stays grave: gcloud's own past a `--`, and a word that holds
+ * kubectl's in its middle.
  */
 const READ_FIRST: Readonly<Record<string, RegExp>> = {
 	gcloud: /^--flags-file(=|$)/,
-	kubectl: /^--kuberc$|--kuberc=/,
+	kubectl: /^--kuberc(=|$)/,
 	bq: /^--?(flagfile|bigqueryrc)(=|$)/,
 };
 
@@ -420,6 +419,7 @@ export function doorVerdict(
 	const judgement = {
 		projects: listed.projects,
 		ambient,
+		said: words,
 		budget: { left: MOST_READING },
 		laid:
 			yes === undefined
@@ -481,6 +481,7 @@ function readingVerdict(
 	judgement: {
 		readonly projects: readonly ProductionProject[];
 		readonly ambient: CloudAmbient;
+		readonly said: readonly string[];
 		readonly budget: ReadBudget;
 		readonly laid: Laid | undefined;
 	},
@@ -495,7 +496,7 @@ function readingVerdict(
 		);
 	}
 	const findings = judgeCloudArgv(words, judgement);
-	const more = actsOnMoreThanItsWords(reading);
+	const more = actsOnMoreThanItsWords(reading, judgement.said);
 	let granted: string | undefined;
 	if (findings !== null && findings.grave.length > 0) {
 		// A call that prints a token is kept in the record as that, and

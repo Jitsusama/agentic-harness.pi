@@ -294,7 +294,7 @@ describe("a reading that acts on more than its words", () => {
 	/** Why any reading of `call` does, the first found. */
 	const more = (call: string) =>
 		read(call)
-			.map((reading) => actsOnMoreThanItsWords(reading))
+			.map((reading) => actsOnMoreThanItsWords(reading, call.split(" ")))
 			.find((why) => why !== undefined);
 
 	it("is none of the usual calls", () => {
@@ -328,8 +328,20 @@ describe("a reading that acts on more than its words", () => {
 	it.each([
 		"gcloud compute ssh vm -- ls --configuration=prod",
 		"gcloud compute ssh vm -- ls --flags-file=f.yaml",
-	])("is found past a `--` where gcloud finds it there: %s", (call) => {
-		expect(more(call)).toContain("for its own past a `--` too");
+		"gcloud compute instances list --filter --configuration=prod",
+		"gcloud compute instances list --zone -- --filter --flags-file=f.yaml",
+	])(
+		"is found past a `--` or as a flag's value, where gcloud finds it: %s",
+		(call) => {
+			expect(more(call)).toContain("for its own wherever it stands");
+		},
+	);
+
+	it("is found in the middle of a word of kubectl's before its `--`, and not past it", () => {
+		expect(more("kubectl get pods -l a--kuberc=x")).toContain(
+			"holds `--kuberc=`",
+		);
+		expect(more("kubectl exec pod -- cat a--kuberc=x")).toBeUndefined();
 	});
 
 	it.each([
