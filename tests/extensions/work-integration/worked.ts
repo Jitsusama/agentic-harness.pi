@@ -52,6 +52,11 @@ let claimed: string[] = [];
 let claimedWhileWork: string[] = [];
 let whereTheToolCuts = false;
 
+/** Where the stub keeps a session entry: nowhere. */
+function keepsNothing(): void {
+	// Nothing here reads an entry back.
+}
+
 /** Cuts each tree as a copy of the test's repository, at what was asked. */
 const COPYING: TreeProvider = {
 	id: "copying",
@@ -82,6 +87,10 @@ beforeEach(async () => {
 	whereTheToolCuts = false;
 	repo = await freshRepo("worked");
 	const stub = activateWith(workIntegration);
+	// The prose gate keeps its signature as it blocks a commit message;
+	// without somewhere to keep it the block throws, and the tool answers
+	// with the throw. Kept nowhere, so the gate never relents here.
+	Object.assign(stub.pi, { appendEntry: keepsNothing });
 	claimed = [];
 	claimedWhileWork = [];
 	stub.pi.events.on(WORK_TREE_CLAIMS, (data) => {

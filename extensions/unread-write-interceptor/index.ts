@@ -15,7 +15,9 @@
  * state folder is one fenced commands may read; so no copy is made of a
  * file the conversation's own file tools would be refused to read or to
  * write, judged here by the sandbox-file interceptor's rule rather than
- * by which handler runs first. A copy for a write that then fails, or
+ * by which handler runs first, nor of one the agent fence hides from a
+ * read (a key, a registry token), even in a conversation that runs
+ * unfenced. A copy for a write that then fails, or
  * that another guard blocks, is taken back, since the file still holds
  * what it held. Where nothing can be kept, the write is refused as it
  * was before 6 December, and the same write sent again goes unkept.
@@ -43,6 +45,7 @@ import { keepAside } from "../../lib/internal/files/kept-aside.ts";
 import { toolPath } from "../../lib/internal/files/tool-path.ts";
 import {
 	editDelta,
+	hiddenWriteRefusal,
 	stampNow,
 	stampSize,
 	unreadWriteRefusal,
@@ -50,7 +53,10 @@ import {
 } from "../../lib/internal/files/unread-write.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { stateDir } from "../../lib/internal/paths.ts";
-import { sessionFileRefusal } from "../../lib/internal/sandbox/session-file-fence.ts";
+import {
+	fenceReadRefusal,
+	sessionFileRefusal,
+} from "../../lib/internal/sandbox/session-file-fence.ts";
 
 /** The state folder the old contents are kept in, a folder a session. */
 const KEPT = "unread-write";
@@ -96,7 +102,11 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 			before.set(event.toolCallId, stampNow(file));
 			return undefined;
 		}
-		const refused = unreadWriteRefusal(file, stampsOf(ctx)?.get(file)?.now);
+		const unseen = unreadWriteRefusal(file, stampsOf(ctx)?.get(file)?.now);
+		const refused =
+			unseen !== undefined && hiddenByFence(file, ctx)
+				? hiddenWriteRefusal(file)
+				: unseen;
 		let kept: string | undefined;
 		const verdict = mendUnder(
 			GUARDS.unreadWrite.name,
@@ -172,8 +182,9 @@ function seeResult(
  * Keep what `file` holds aside in this session's folder and say where,
  * or nothing when it can't be kept, and the write is refused instead.
  * Nothing is copied of a file the conversation's file tools may not
- * read or write, since the copy is made where no fence reaches and
- * lands where fenced commands read.
+ * read or write, since the copy is made where no fence reaches, nor of
+ * one the agent fence hides from a read, whatever sandbox the
+ * conversation asked, since the copy lands where fenced commands read.
  */
 function keepFor(file: string, ctx: ExtensionContext): string | undefined {
 	let session: string;
@@ -181,7 +192,8 @@ function keepFor(file: string, ctx: ExtensionContext): string | undefined {
 		session = ctx.sessionManager.getSessionId();
 		if (
 			sessionFileRefusal("read", file, ctx) !== undefined ||
-			sessionFileRefusal("write", file, ctx) !== undefined
+			sessionFileRefusal("write", file, ctx) !== undefined ||
+			fenceReadRefusal(file, ctx) !== undefined
 		) {
 			return undefined;
 		}
@@ -191,6 +203,20 @@ function keepFor(file: string, ctx: ExtensionContext): string | undefined {
 		return undefined;
 	}
 	return keepAside(file, stateDir(KEPT), session);
+}
+
+/**
+ * Whether the agent fence hides `file` from a read, so its refusal says
+ * not to read it. One that can't be judged reads as not hidden: the
+ * copy still asks the fence itself, and keeps nothing on a throw.
+ */
+function hiddenByFence(file: string, ctx: ExtensionContext): boolean {
+	try {
+		return fenceReadRefusal(file, ctx) !== undefined;
+	} catch {
+		// Judged again by keepFor, which keeps nothing when it throws.
+		return false;
+	}
 }
 
 /** The line a mended write's result ends with, saying where `kept` is. */
