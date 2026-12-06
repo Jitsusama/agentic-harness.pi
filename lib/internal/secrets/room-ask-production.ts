@@ -52,7 +52,7 @@ import {
 } from "../../core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../record.ts";
 import { madeFrom } from "./room-ask-built.ts";
-import { namedAbove } from "./room-ask-gcloud.ts";
+import { eachNamedAbove } from "./room-ask-gcloud.ts";
 import { ABOVE } from "./room-ask-held.ts";
 import { said } from "./room-ask-options.ts";
 import {
@@ -511,21 +511,83 @@ const PAST_CAPITALS =
 const CHANGES = "its command would change a production project";
 
 /**
+ * Whether a word that names what stands over every project may be a
+ * file's name, which the way out is said of: a list and an address
+ * are none (the round on #2808, F6).
+ */
+const mayBeAFile = (word: string) => !/,|\/\//.test(word);
+
+/** Names as a refusal says them in a row: `a`, `a and b`, `a, b and c`. */
+function inARow(names: readonly string[]): string {
+	const each = names.map(said);
+	const last = each.pop() ?? "";
+	return each.length === 0 ? last : `${each.join(", ")} and ${last}`;
+}
+
+/**
+ * `text` with `./` before `name` wherever it stands as a word of
+ * its own or as what an option holds, in a line handed to a shell
+ * too: never where a longer word only ends in it, which is another
+ * name or none.
+ */
+function asAFile(text: string, name: string): string {
+	const [head = "", ...rest] = text.split(name);
+	return rest.reduce((done, piece) => {
+		const own = /(?:^|[\s'"=])$/.test(done) ? "./" : "";
+		return `${done}${own}${name}${piece}`;
+	}, head);
+}
+
+/**
+ * What is said of a change to production the guard finds in `argv`,
+ * or nothing where it finds none. The guard reads a word of gcloud's
+ * such as `folders/5` as a folder over every project, so where the
+ * call holds one that may be a file's name the way out is said with
+ * it: a room copying a folder of its own is told how to say so. It
+ * is said of every such name the call holds, in a line handed to a
+ * shell too, and only where the names are why: with each written
+ * as a file's, the call changes nothing.
+ */
+function changeSaid(
+	argv: readonly string[],
+	judged: CloudJudgement,
+	given: string,
+): string | undefined {
+	if (!changesProduction(argv, judged, given)) return undefined;
+	const names = eachNamedAbove(oneCall(argv, given));
+	if (!names.every(mayBeAFile)) return CHANGES;
+	const asFiles = names.reduce(
+		(words, name) => words.map((each) => asAFile(each, name)),
+		argv,
+	);
+	if (changesProduction(asFiles, judged, given)) return CHANGES;
+	const each = inARow(names);
+	return names.length === 1
+		? `${CHANGES}; if ${each} is a file of its own, that is written with ./ before it`
+		: `${CHANGES}; if ${each} are files of their own, each is written with ./ before it`;
+}
+
+/**
  * Whether the guard finds a change to production in `argv`: as it is
  * written, or as a server reads it. A project named right after a
  * letter written by its number (`deploy%40prod-project`,
  * `projects%2Fprod-project`) is joined by that number's last digit
  * to a longer word, which names no project to the guard, and an
  * address needs those two escaped, so they are not refused where
- * it is written (room-ask-sends.ts; the first round on #2820).
+ * it is written (room-ask-sends.ts; the first round on #2820). A
+ * brace or a bracket a server reads from its number is no list or
+ * range to curl, and is handed to the guard as itself.
  */
 function changesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
 	given: string,
 ): boolean {
-	return [argv, ...asAServerReads(argv, given)].some(
-		(read) => judgeProductionCloud(commandOf(read), judged) !== null,
+	const read = asAServerReads(argv, given).map((words) =>
+		words.map((word) => word.replace(/[{}[\]]/g, "\\$&")),
+	);
+	return [argv, ...read].some(
+		(each) => judgeProductionCloud(commandOf(each), judged) !== null,
 	);
 }
 
@@ -590,7 +652,8 @@ export function saidAhead(
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
-	if (changesProduction(argv, judged, given)) return CHANGES;
+	const change = changeSaid(argv, judged, given);
+	if (change !== undefined) return change;
 	const line = lineUnread(argv, given);
 	return line === undefined
 		? undefined
@@ -646,7 +709,8 @@ export function reachesProduction(
 		return PAST_CAPITALS;
 	}
 	// A change the guard finds is said as one, whatever else is unread.
-	if (changesProduction(argv, judged, given)) return CHANGES;
+	const change = changeSaid(argv, judged, given);
+	if (change !== undefined) return change;
 	const sent = sentToProduction(
 		argv,
 		readings.map((each) => each.read),
@@ -658,19 +722,19 @@ export function reachesProduction(
 	// for the guard: a gcloud call the guard reads as no read, with a
 	// word that names an organization, a folder or a billing account
 	// (HBZALA's probe of #2804).
-	const above = namedAbove(oneCall(argv, given));
+	const above = eachNamedAbove(oneCall(argv, given));
 	if (
-		above !== undefined &&
+		above.length > 0 &&
 		cloudCallReads(command).some(
 			(call) => call.program === "gcloud" && !call.read,
 		)
 	) {
-		// The way out is said only of a word that may be a file's name:
-		// a list and an address are none (the round on #2808, F6).
-		const file = /,|\/\//.test(above)
-			? ""
-			: "; a file of that name is written with ./ before it";
-		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}${file}`;
+		// Each is named, so a room that mends one isn't refused for the next.
+		const name = above.length === 1 ? "that name" : "any of those names";
+		const file = above.every(mayBeAFile)
+			? `; a file of ${name} is written with ./ before it`
+			: "";
+		return `its command names ${inARow(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}${file}`;
 	}
 	const shell = shellUnread(argv, given);
 	if (shell) return `${shell}, so what it would do can't be read`;

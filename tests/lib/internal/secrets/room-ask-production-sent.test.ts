@@ -3,10 +3,11 @@
  * judged by the method the room's own list reads from its options,
  * which is the program's. The production guard reads a method from
  * the words by rules of its own, and most calls here that write are
- * ones it reads as a read: a cluster that opens with a digit, the
- * first of two methods, a value after an option it doesn't know, a
- * form beside `--get`, and a word of httpie's whose name it takes
- * for no field (the second to fourth rounds on #2820; curl 8.23 and
+ * ones it read as a read until 6 December, and the last still: a
+ * cluster that opens with a digit, the first of two methods, a
+ * value after an option it doesn't know, a form beside `--get`,
+ * and a word of httpie's whose name it takes for no field (the
+ * second to fourth rounds on #2820; curl 8.23 and
  * wget 1.25.0 sent the DELETE of `--output-dir -XGET -X DELETE`, of
  * `-4XDELETE` and of `--user-agent --method=GET --method=DELETE`
  * when measured). The rest it refuses itself, and they stand beside
@@ -258,6 +259,20 @@ describe("what a fetching program sends to a production project", () => {
 		expect(refusedUnseen(call, OPENS_AS_AN_ESCAPE, "SECRET")?.why).toBe(
 			unsaid("xh"),
 		);
+	});
+
+	// The guard says each of these first now, so the list's own
+	// reading of it is asked here.
+	it.each([
+		[["curl", "-d", "{}", "--output-dir", "-G", PROD], "POST"],
+		[["curl", "-4XDELETE", PROD], "DELETE"],
+		[[...WGET, "--method=GET", "--method=DELETE", PROD], "DELETE"],
+		[
+			[...WGET, "--user-agent", "--method=GET", "--method=DELETE", PROD],
+			"DELETE",
+		],
+	])("reads the method of %j by the list's own options", (call, method) => {
+		expect(fetched(call)?.method).toBe(method);
 	});
 
 	// The guard refuses a body of wget's wherever it is sent, so the

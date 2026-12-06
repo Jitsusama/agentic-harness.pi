@@ -14,7 +14,7 @@ import {
 	type Filing,
 	fileRoomAsk,
 } from "../../../../lib/internal/secrets/room-ask.ts";
-import { namedAbove } from "../../../../lib/internal/secrets/room-ask-gcloud.ts";
+import { eachNamedAbove } from "../../../../lib/internal/secrets/room-ask-gcloud.ts";
 
 /** What an ask is refused with once the guard has let it by: no daemon is here to answer. */
 const LET_BY =
@@ -47,21 +47,27 @@ function body(argv: readonly string[]): string {
 	});
 }
 
+/** A made-up production project, as the person's settings would name one. */
+const LISTED = [{ id: "prod-project", number: "123456789012" }];
+
 /** Where an ask is filed in these cases: nothing answers asks there. */
-function filing(): Filing {
+function filing(projects: Filing["projects"]): Filing {
 	return {
 		machine: "room-8",
 		session: "ABC123",
 		runtimeDir: runtime,
-		projects: [{ id: "prod-project", number: "123456789012" }],
+		projects,
 		signal: new AbortController().signal,
 		waitsMs: 5_000,
 	};
 }
 
 /** Why `argv` is refused before Joel sees it, the guard's own words. */
-async function refusal(argv: readonly string[]): Promise<string | undefined> {
-	return (await fileRoomAsk(body(argv), filing())).why;
+async function refusal(
+	argv: readonly string[],
+	projects: Filing["projects"] = LISTED,
+): Promise<string | undefined> {
+	return (await fileRoomAsk(body(argv), filing(projects))).why;
 }
 
 describe("a word that only names a cloud tool or a program that runs its words", () => {
@@ -246,6 +252,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 
 	// HBZALA's probe of #2804: a write to what stands over every
 	// project names no project for the guard, in a group no row holds.
+	// With no production project listed the guard has nothing to
+	// say, and this reading decides.
 	it.each([
 		[
 			[
@@ -273,7 +281,8 @@ describe("a word that only names a cloud tool or a program that runs its words",
 			["sh", "-c", "gcloud logging sinks delete folders/1/sinks/s"],
 			"folders/1/sinks/s",
 		],
-		// As the value of an option a room may write.
+		// As the value of an option a room may write: the name is
+		// said, since ./ goes before it and not before the option.
 		[
 			[
 				"gcloud",
@@ -283,7 +292,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"s",
 				"--description=folders/1/x",
 			],
-			"--description=folders/1/x",
+			"folders/1/x",
 		],
 		// Only a role is let by as --role's value, and only there.
 		[
@@ -295,7 +304,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"--member=user:a@b.c",
 				"--role=folders/1/roles/r",
 			],
-			"--role=folders/1/roles/r",
+			"folders/1/roles/r",
 		],
 		[
 			[
@@ -306,7 +315,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"--member=user:a@b.c",
 				"--role=organizations/1/roles/r/x",
 			],
-			"--role=organizations/1/roles/r/x",
+			"organizations/1/roles/r/x",
 		],
 		[
 			["gcloud", "logging", "sinks", "delete", "organizations/1/roles/r"],
@@ -321,7 +330,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 				"s",
 				"--description=organizations/1/roles/r",
 			],
-			"--description=organizations/1/roles/r",
+			"organizations/1/roles/r",
 		],
 		// A number, and then what ends a name.
 		[["gcloud", "logging", "sinks", "delete", "folders/5:x"], "folders/5:x"],
@@ -344,15 +353,134 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		// A folder of the room's own named by a number is written
 		// with ./ first.
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
-		[
-			["gcloud", "builds", "submit", "--source=folders/5"],
-			"--source=folders/5",
-		],
+		[["gcloud", "builds", "submit", "--source=folders/5"], "folders/5"],
 	])(
 		"is refused where %j names what stands over every project and is no read",
 		async (argv, word) => {
-			expect(await refusal(argv)).toContain(
+			expect(await refusal(argv, [])).toContain(
 				`its command names ${word} in a call of gcloud's that is no read, and a write there ${ABOVE}; a file of that name is written with ./ before it`,
+			);
+		},
+	);
+
+	// With one listed, the guard asks of a change above every project
+	// itself, and its words come first.
+	it.each([
+		[
+			[
+				"gcloud",
+				"network-security",
+				"security-profiles",
+				"delete",
+				"organizations/1/locations/global/securityProfiles/x",
+			],
+		],
+		[["gcloud", "beta", "iam", "policy-bindings", "delete", "folders/1/x/y"]],
+		[["gcloud", "logging", "sinks", "delete", "billingAccounts/1/sinks/s"]],
+		[["gcloud", "logging", "sinks", "delete", "ORGANIZATIONS/1/sinks/s"]],
+		[["sh", "-c", "gcloud logging sinks delete folders/1/sinks/s"]],
+		[["gcloud", "logging", "sinks", "update", "s", "--log-filter=folders/1/x"]],
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=folders/1/roles/r",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"projects",
+				"add-iam-policy-binding",
+				"dev-x",
+				"--member=user:a@b.c",
+				"--role=organizations/1/roles/r/x",
+			],
+		],
+		[["gcloud", "logging", "sinks", "delete", "organizations/1/roles/r"]],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=organizations/1/roles/r",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"scc",
+				"findings",
+				"update-marks",
+				"organizations/1/sources/2/findings/3",
+			],
+		],
+		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"]],
+		[["gcloud", "builds", "submit", "--source=folders/5"]],
+		[["gcloud", "logging", "sinks", "delete", "a,folders/1/sinks/s"]],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"update",
+				"s",
+				"--description=a,organizations/1",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"asset",
+				"feeds",
+				"delete",
+				"//cloudasset.googleapis.com/organizations/1/feeds/f",
+			],
+		],
+	])(
+		"is refused by the guard's words where a production project is listed: %j",
+		async (argv) => {
+			expect(await refusal(argv)).toContain(
+				"its command would change a production project",
+			);
+		},
+	);
+
+	// What the guard reads no name above in is still this reading's.
+	it.each([
+		[["gcloud", "logging", "sinks", "delete", "folders/5:x"]],
+		[["gcloud", "logging", "sinks", "delete", "organizations/1?x"]],
+		[["gcloud", "logging", "sinks", "delete", "organizations/1#x"]],
+		[["gcloud", "logging", "sinks", "delete", "organizations/1 "]],
+		[["gcloud", "logging", "sinks", "delete", "folders/1\n/sinks/s"]],
+		[
+			[
+				"gcloud",
+				"compute",
+				"things",
+				"delete",
+				"https://compute.googleapis.com/compute/v1/locations/global/firewallPolicies/1",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"logging",
+				"sinks",
+				"delete",
+				"https://logging.googleapis.com/v2/organizations/1/sinks/s",
+			],
+		],
+	])(
+		"is refused by its own reading with one listed, where the guard reads none: %j",
+		async (argv) => {
+			expect(await refusal(argv)).toContain(
+				`in a call of gcloud's that is no read, and a write there ${ABOVE}`,
 			);
 		},
 	);
@@ -453,7 +581,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 	])(
 		"refuses the gcloud write %j, and says no way out by a file's name",
 		async (argv) => {
-			expect(await refusal(argv)).toContain(
+			expect(await refusal(argv, [])).toContain(
 				`in a call of gcloud's that is no read, and a write there ${ABOVE}, and nothing that may reach production`,
 			);
 		},
@@ -467,30 +595,33 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		],
 		["https://logging.googleapis.com/v2/x\u2029/organizations/1/sinks/s"],
 	])("reads an address past a line's end in it: %j", (address) => {
-		expect(namedAbove(["gcloud", "x", "delete", address])).toBe(address);
+		expect(eachNamedAbove(["gcloud", "x", "delete", address])).toEqual([
+			address,
+		]);
 	});
 
-	// An address with no scheme at a word's start is refused by the
-	// list first, as a path outside the ask's folder; the reading
-	// for what stands above holds it all the same.
-	it("refuses an address above at a word's start as a path outside", async () => {
+	// An address with no scheme at a word's start is a path outside
+	// the ask's folder to the list. The guard reads a delete above
+	// every project in it first, so the room is told it tried a
+	// change; the reading for what stands above holds it all the same.
+	it("refuses an address above at a word's start as a change to production", async () => {
 		const address = "//cloudasset.googleapis.com/organizations/1/feeds/f";
 		const argv = ["gcloud", "asset", "feeds", "delete", address];
 		expect(await refusal(argv)).toContain(
-			`its command names a path outside its own folder (${address}), and a room has no files at home`,
+			"its command would change a production project, and nothing that may reach production is asked for from another machine",
 		);
-		expect(namedAbove(argv)).toBe(address);
+		expect(eachNamedAbove(argv)).toEqual([address]);
 	});
 
 	// The row refuses such a call itself, ahead of this reading.
 	it("takes a row's reads for no cover of the group's other words", () => {
 		const name = "organizations/1/sources/2/findings/3";
 		const marks = ["gcloud", "scc", "findings", "update-marks", name];
-		expect(namedAbove(marks)).toBe(name);
-		expect(namedAbove(["gcloud", "scc", "findings", name])).toBe(name);
+		expect(eachNamedAbove(marks)).toEqual([name]);
+		expect(eachNamedAbove(["gcloud", "scc", "findings", name])).toEqual([name]);
 		expect(
-			namedAbove(["gcloud", "scc", "findings", "list-marks", name]),
-		).toBeUndefined();
+			eachNamedAbove(["gcloud", "scc", "findings", "list-marks", name]),
+		).toEqual([]);
 	});
 
 	it("says an organization's role written apart from --role is an option apart", async () => {

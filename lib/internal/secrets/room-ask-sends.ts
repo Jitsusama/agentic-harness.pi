@@ -379,10 +379,10 @@ function writes(program: string, one: boolean, call: Call): boolean {
  * curl's upload is a PUT, whatever POST is written beside it; and
  * anything else a POST. The production check asks the guard of
  * this for a fetching program, beside the guard's own reading of
- * the words, which reads `-4XDELETE` as no option, wget's first of
- * two methods, a form beside `--get` as a GET, and a word of
- * httpie's with a space in its name as no body (the third and
- * fourth rounds on #2820).
+ * the words, which reads a word of httpie's with a space in its
+ * name as no body, and until 6 December read `-4XDELETE` as no
+ * option, wget's first of two methods and a form beside `--get` as
+ * a GET (the third and fourth rounds on #2820).
  */
 export function methodSent(
 	program: string,
@@ -438,7 +438,7 @@ export function sendsUnread(
 	}
 	const made = madeByCurl(program, call, addresses);
 	if (made !== undefined) {
-		return `its command gives curl a brace or a bracket in an address (${said(made)}), which curl may read as a list or a range and send other addresses than the one shown; a room's ask writes each address out, or has curl send one as written with --globoff`;
+		return `its command gives curl a brace or a bracket in an address (${said(made)}), which curl may read as a list or a range and send other addresses than the one shown; a room's ask writes each address out, and a brace or a bracket meant as itself by its number (%7B, %5B)`;
 	}
 	const added = namedByAFile(program, call, addresses);
 	if (added !== undefined) {
