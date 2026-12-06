@@ -204,7 +204,7 @@ describe("proposing with sections", () => {
 	});
 
 	it("counts a refused description among what the guards refused", async () => {
-		const { provider } = recordingProvider();
+		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
 		const reports: GuardReport[] = [];
 		setGuardReportSink((report) => reports.push(report));
@@ -215,6 +215,42 @@ describe("proposing with sections", () => {
 		expect(reports.filter((report) => report.kind === "refused")).toEqual([
 			{ guard: "sections", kind: "refused", title: proposing.title },
 		]);
+		expect(proposed, "the second went through").toHaveLength(1);
+	});
+
+	it("counts each refusal under the guard whose form was broken", async () => {
+		const { provider, proposed } = recordingProvider();
+		registerReviewProvider(provider);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+		const refusedUnder = () =>
+			reports.splice(0).map((report) => `${report.guard} ${report.kind}`);
+		const title = `${proposing.title} ${"and More ".repeat(12)}`.trim();
+		const problem = `${SECTIONS.problem} It failed \u2014 often.`;
+
+		await offer({ ...proposing, ...SECTIONS, title });
+		expect(refusedUnder(), "a title past its length").toEqual([
+			"titles refused",
+		]);
+
+		await offer({ ...proposing, ...SECTIONS, problem });
+		expect(refusedUnder(), "an emdash in a section").toEqual(["prose refused"]);
+
+		await offer({ ...proposing, ...SECTIONS, title, tldr: TOO_LONG });
+		expect(refusedUnder(), "a long title and a long TL;DR").toEqual([
+			"sections refused",
+			"titles refused",
+		]);
+
+		// The draft kept from the refusals above would fill the gap.
+		forgetRefusals();
+		const { validation: _, ...three } = SECTIONS;
+		await offer({ ...proposing, ...three });
+		expect(refusedUnder(), "a section left out").toEqual(["sections refused"]);
+
+		await offer({ ...proposing, ...SECTIONS, body: "And a body." });
+		expect(refusedUnder(), "sections and a body together").toEqual([]);
+		expect(proposed).toHaveLength(0);
 	});
 
 	it("says so when a refused description comes back unchanged", async () => {
