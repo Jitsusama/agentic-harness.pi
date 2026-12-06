@@ -437,20 +437,25 @@ gets past. It also misses:
   is read as the option itself. Its value is read as written,
   and where that holds a `{{`, which curl fills in from a
   variable or leaves empty, the call is no read. A body so
-  filled is a grave change where the call's addresses say.
-  Any other word so filled may name a host, a header or a
-  method among them (curl 8.23 sent the header a variable's
-  line break added), so the call is held to reach every
-  production project, as is an address filled in before its
-  path. A word after a long option this guard
+  filled is a grave change where the call's addresses say,
+  and to every production project where one of them is
+  Google's, since the body may name any. Any other option so
+  filled may name a host, a header or a method among them
+  (curl 8.23 sent the header a variable's line break added),
+  so the call is held to reach every production project
+  wherever it is sent, as is an address filled in before its
+  path, or one with a list or a range in its host, which
+  curl spreads once it is filled. A word after a long option this guard
   doesn't know may be that option's value or an option of its
   own: it is read for what makes the call more (a method, a
   body, a file to send) and never as `-G`, `-I` or an option
   that takes the next word, so a read written
-  `--retry-all-errors -G -d q=1` is recorded as a change;
+  `--tcp-nodelay -G -d q=1` is recorded as a change;
   the long options known to stand alone are the common ones
   (`--silent`, `--fail`, `--location`, `--compressed` and
-  their like). A body is the call's whole,
+  their like). An option that opens `--form` is a form, but
+  for `--form-escape`, as a curl before 8.23 took a name cut
+  short. A body is the call's whole,
   though, so one before `--next` and a
   `-G` after it is a read; the path `--request-target` sends
   is unseen above every project. A host curl maps to Google's
@@ -459,9 +464,13 @@ gets past. It also misses:
 - **Asked about for no cause:** a curl read with `-g` and
   brackets in its address that make more than sixty-four
   addresses as ranges (`[a-z][0-9]`), which is written with
-  `%5B` and `%5D`; a curl read that fills a token into a
-  header (`--expand-header 'Authorization: Bearer {{T}}'`),
-  wherever it is sent; `gcloud apigee` with
+  `%5B` and `%5D`; a curl call that fills in any option but
+  a body or an address, a token in a header
+  (`--expand-header 'Authorization: Bearer {{T}}'`) or a
+  file's name (`--expand-output`), wherever it is sent, and
+  one that fills in a body at a host of Google's, whichever
+  project it is for: each is written with the value in
+  full; `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a
   folder of the machine's own called `folders/5`, which is

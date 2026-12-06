@@ -600,14 +600,6 @@ function pointedAt(
 }
 
 /**
- * Whether curl makes of a call's words addresses that aren't read
- * here and may be Google's: what it does there can't be said, so the
- * call is no read, and reaches every production project.
- */
-const unreadAtGoogles = (words: readonly string[]) =>
-	mayBeGoogles(words, curlUnread(words));
-
-/**
  * Whether a call that isn't a read changes what stands over every
  * project, as an organization, a folder or a billing account: it
  * names no project, and is judged as reaching each one.
@@ -624,7 +616,7 @@ function standsAbove(call: CloudCall): boolean {
 		case "curl":
 			return (
 				isHttpAbove([...call.words, ...curlAddresses(call.words)]) ||
-				unreadAtGoogles(call.words)
+				mayBeGoogles(call.words)
 			);
 		case "wget":
 		case "xh":
@@ -643,7 +635,7 @@ function isRead(call: CloudCall): boolean {
 		case "gcloud":
 			return isGcloudRead(path);
 		case "curl":
-			return isCurlRead(call.words) && !unreadAtGoogles(call.words);
+			return isCurlRead(call.words) && !mayBeGoogles(call.words);
 		case "wget":
 			return isWgetRead(call.words);
 		case "xh":

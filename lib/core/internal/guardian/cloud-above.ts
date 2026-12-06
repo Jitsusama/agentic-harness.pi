@@ -9,7 +9,13 @@
  * reads only where it stands.
  */
 
-import { hostWritten, unescaped } from "./cloud-http.ts";
+import {
+	curlAddresses,
+	curlFilled,
+	curlOverSpread,
+	hostWritten,
+	unescaped,
+} from "./cloud-http.ts";
 
 /**
  * gcloud's groups whose every change is over a project: the words
@@ -328,36 +334,53 @@ export function isHttpAbove(words: readonly string[]): boolean {
 }
 
 /**
- * Whether an address curl makes of one of `unread`, words of a call
- * it makes more addresses of than are read, may be Google's: a
- * header of the call names a host of Google's, or the word's host is
- * one, or is itself made of a list or a range or holds a `{{` curl
- * fills in. Google's here are
- * its own names and its registries', where a path names a project
- * too. What such a call does there can't be said, so a change is
- * held to reach every production project.
+ * Whether a curl call that isn't read as curl sends it (`curlUnread`,
+ * cloud-http.ts) may go to Google's. It may where a header of the
+ * call names a host of Google's; where it fills in an option that
+ * is no body, which may name a host; where it fills in a body and a
+ * word of the call is an address of Google's, since the body may
+ * name any project there; and where an address it fills in, or a
+ * word it makes more addresses of than are read, has a host that is
+ * Google's, is made of a list or a range, or is filled in before
+ * its path. Google's here are its own names and its registries',
+ * where a path names a project too. What such a call does there
+ * can't be said, so a change is held to reach every production
+ * project.
  */
-export function mayBeGoogles(
-	words: readonly string[],
-	unread: readonly string[],
-): boolean {
-	if (unread.length === 0) return false;
-	const googles = (host: string) =>
+export function mayBeGoogles(words: readonly string[]): boolean {
+	const { addresses, options } = curlFilled(words);
+	const over = curlOverSpread(words);
+	if (addresses.length + options.length + over.length === 0) return false;
+	const googles = (host: string | undefined) =>
 		/(?:^|\.)(?:googleapis\.com|gcr\.io|pkg\.dev)$/.test(
-			apiOf(host.replace(/:\d*$/, "")),
+			apiOf((host ?? "").replace(/:\d*$/, "")),
 		);
-	if (words.some((word) => googles(HOST_HEADER.exec(word)?.[1] ?? "")))
+	if (words.some((word) => googles(HOST_HEADER.exec(word)?.[1]))) return true;
+	// A body curl fills in names no host. Any other option it fills in
+	// may: curl 8.23 sent the header a variable's line break added.
+	const bodies = options.filter((name) =>
+		/^(data[\w-]*|json|form|form-string)$/.test(name),
+	);
+	if (bodies.length < options.length) return true;
+	// An option unknown here may hold an address past its `=`.
+	const held = (word: string) => /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
+	const sent = [...words, ...curlAddresses(words)];
+	if (
+		bodies.length > 0 &&
+		sent.some((word) => googles(hostWritten(held(word))))
+	)
 		return true;
-	return unread.some((word) => {
-		// A body curl fills in names no host. Any other word it fills in
-		// may: curl 8.23 sent the header a variable's line break added.
-		const filled = /^--expand-([\w.-]+)/.exec(word)?.[1];
-		if (filled !== undefined && filled !== "url")
-			return !/^(data[\w-]*|json|form|form-string)$/.test(filled);
-		const value = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
-		const host = hostWritten(value);
+	const mayBe = (address: string) => {
+		const host = hostWritten(address);
 		// What fills a name to sign in by may end the host before the `@`.
-		const before = /^(?:[a-z][a-z0-9+.-]*:\/{1,3})?[^/?#]*/i.exec(value)?.[0];
+		const before = /^(?:[a-z][a-z0-9+.-]*:\/{1,3})?[^/?#]*/i.exec(address)?.[0];
 		return host === undefined || before?.includes("{{") || googles(host);
-	});
+	};
+	// curl fills an address in and then spreads it, so a list in its
+	// host is looked for with each `{{…}}` taken out as well.
+	const filled = addresses.flatMap((address) => [
+		address,
+		address.replace(/\{\{.*?\}\}/gs, ""),
+	]);
+	return [...over, ...filled].some((word) => mayBe(held(word)));
 }

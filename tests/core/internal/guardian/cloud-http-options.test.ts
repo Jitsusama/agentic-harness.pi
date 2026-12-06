@@ -143,6 +143,51 @@ describe("a curl call told to fill a word in", () => {
 			"an address past an option that stands alone",
 			"curl -X DELETE --form-escape --expand-url 'https://{{h}}/v3/folders/5'",
 		],
+		// The round on the sixth mend, each measured on curl 8.23.0. An
+		// address is one by the option that holds it, however it opens.
+		[
+			"an address that opens as an option holding a body does",
+			"curl -X DELETE --expand-url '--expand-json{{X}}'",
+		],
+		[
+			"an address that opens so, its host past a `=`",
+			"curl -X DELETE --expand-url '--expand-data=https://{{h}}/v3/folders/5'",
+		],
+		// curl fills the address in, then spreads its list.
+		[
+			"an address filled in past a list in its host",
+			"curl -X DELETE --expand-url 'https://{x,cloudresourcemanager.googleapis}.com/v3/folders/5?{{e}}'",
+		],
+		[
+			"a header filled in past a `/`",
+			"curl --expand-header 'Accept: application/json{{x}}' https://example.com/",
+		],
+		// A body may name any project, whichever its address names.
+		[
+			"a body at a host of Google's that names a project of no production",
+			`curl --expand-json 'query={{sql}}' https://bigquery.googleapis.com/bigquery/v2/projects/dev-x/queries`,
+		],
+		[
+			"a body at a host of Google's an option holds",
+			"curl --expand-json '{{b}}' --url=https://logging.googleapis.com/v2/entries:write",
+		],
+		[
+			"a body at a host of Google's a list makes",
+			"curl --expand-json '{{b}}' 'https://{logging,example}.googleapis.com/v2/entries:write'",
+		],
+		[
+			"a query under -G beside a file to send",
+			"curl -G --expand-data 'project={{p}}' -T b.json https://storage.googleapis.com/storage/v1/b",
+		],
+		[
+			"a query under -G at a production project",
+			`curl -G --expand-data 'a=/&$httpMethod={{m}}' ${project}`,
+		],
+		[
+			"a body at a read RPC",
+			`curl --expand-json '{{b}}' ${project}:getIamPolicy`,
+		],
+		["a body its option holds", `curl '--expand-data={{b}}' ${project}`],
 	])("is held to change every production project with %s", (_, command) => {
 		expect(judge(command)).toMatchObject({
 			projects: EVERY,
@@ -152,10 +197,6 @@ describe("a curl call told to fill a word in", () => {
 
 	it.each([
 		["a word with nothing to fill in", `curl --expand-url ${project}`],
-		[
-			"an address filled in past a host that is none of Google's",
-			"curl --expand-url 'https://example.com/{{p}}'",
-		],
 		[
 			"a `{{` in a word it isn't told to",
 			`curl -G --data 'q={{x}}' ${project}`,
@@ -169,27 +210,45 @@ describe("a curl call told to fill a word in", () => {
 	});
 
 	it.each([
+		["a body", "curl --expand-data 'q={{x}}' https://example.com/"],
+		["a JSON body", "curl --expand-json '{{b}}' https://example.com/x"],
+		["a form", "curl --expand-form 'a={{b}}' https://example.com/x"],
 		[
-			"a query under -G",
-			`curl -G --expand-data 'a=/&$httpMethod={{m}}' ${project}`,
+			"a form's text",
+			"curl --expand-form-string 'a={{b}}' https://example.com/x",
 		],
-		["a body", `curl --expand-json '{{b}}' ${project}:getIamPolicy`],
-		["a body its option holds", `curl '--expand-data={{b}}' ${project}`],
+		[
+			"an address, past its host",
+			"curl --expand-url 'https://example.com/{{p}}'",
+		],
 	])(
-		"is a grave change to the project it names with %s filled in",
+		"is none of production's with %s filled in at a host that is none of Google's",
 		(_, command) => {
-			expect(judge(command)).toMatchObject({
-				projects: ["acme-prod"],
-				grave: [said(command)],
-			});
+			expect(judge(command)).toBeNull();
 		},
 	);
 
-	it("is none of production's with a body filled in at a host that is none of Google's", () => {
-		expect(
-			judge("curl --expand-data 'q={{x}}' https://example.com/"),
-		).toBeNull();
-	});
+	it.each([
+		[
+			"an address filled in at a host that is none of Google's",
+			"curl --expand-url 'https://example.com/{{p}}' -H 'X-Note: acme-prod'",
+		],
+		[
+			"a body filled in at such a host",
+			"curl --expand-data 'q={{x}}' https://example.com/ -H 'X-Note: acme-prod'",
+		],
+		[
+			"an address filled in at such a host, beside one of Google's as written",
+			`curl -X DELETE --expand-url 'https://example.com/{{p}}' ${project}`,
+		],
+	])(
+		"is a grave change to the one project another word names with %s",
+		(_, command) => {
+			const judged = judge(command);
+			expect(judged?.projects).toEqual(["acme-prod"]);
+			expect(judged?.grave).toEqual([said(command)]);
+		},
+	);
 
 	it("is a grave change with a DELETE its option to expand holds", () => {
 		const command = `curl --expand-request=DELETE ${project}`;
@@ -216,7 +275,9 @@ describe("a curl call with a read's method that may be an option's value", () =>
 	it("is a read with a GET said over a body after no such option", () => {
 		expect(judge(`curl -s -XGET -d '{}' ${project}`)).toBeNull();
 	});
+});
 
+describe("a curl call with an option known to stand alone", () => {
 	it.each(
 		`no-progress-meter progress-bar remote-name remote-name-all create-dirs
 		no-buffer raw path-as-is no-clobber remove-on-error fail-early disable
@@ -229,6 +290,17 @@ describe("a curl call with a read's method that may be an option's value", () =>
 		expect(judge(`curl --${name} -G -d q=1 ${project}`)).toBeNull();
 	});
 
+	// curl 8.23.0 refuses a name cut short; one before it sent the form.
+	it("is a grave change with a form whose option's name is cut short", () => {
+		const command = `curl --form-s a=b ${CRM}/v3/folders/5`;
+		expect(judge(command)).toMatchObject({
+			projects: EVERY,
+			grave: [said(command)],
+		});
+	});
+});
+
+describe("a curl call to a host written by its numbers", () => {
 	it("is a grave change at a host of Google's with each dot written %2E", () => {
 		const command =
 			"curl -X POST iam%2Egoogleapis%2Ecom/v1/projects/acme-prod/serviceAccounts/a/keys";

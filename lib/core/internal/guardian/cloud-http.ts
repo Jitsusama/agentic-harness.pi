@@ -332,25 +332,40 @@ const isAddress = (word: string) =>
  * The words of a call that curl makes more addresses of than are
  * read here, so what the call does at the rest can't be said: each
  * that makes an address among those read, and each curl takes for an
- * address whatever it makes. A change that has one is held to the
- * gravest it may be, and where the rest may be Google's, to reach
- * every production project (`mayBeGoogles`, cloud-above.ts). With
- * them stands each value curl is told to expand that holds a `{{`,
- * or the option that holds it where the value is no address: curl
- * puts a variable there, or nothing, so the word sent isn't the
- * one read.
+ * address whatever it makes.
  * `--globoff` isn't looked for here either: a word after it, or one
  * the shell makes, may take it back, and which does isn't read here.
  */
-export function curlUnread(words: readonly string[]): string[] {
-	const { urls: taken, expanded } = curlReading(words);
-	const urls = new Set(taken);
+export function curlOverSpread(words: readonly string[]): string[] {
+	const urls = new Set(curlReading(words).urls);
 	return words.filter((word) => {
-		if (expanded.includes(word)) return true;
 		if (!/[{[]/.test(word)) return false;
 		const { made, whole } = spread(word);
 		return !whole && (urls.has(word) || made.some(isAddress));
 	});
+}
+
+/**
+ * What curl is told to expand that holds a `{{`: the value of each
+ * address, and the name of each other option without its `expand-`.
+ * curl puts a variable there, or nothing, so the word sent isn't
+ * the one read. Which of the two a value is, the option holding it
+ * says and never its spelling: an address may open as an option does.
+ */
+export function curlFilled(words: readonly string[]): Filled {
+	return curlReading(words).filled;
+}
+
+/**
+ * What of a call isn't read as curl sends it: each word of
+ * `curlOverSpread` and each value or option of `curlFilled`. A
+ * change that has one is held to the gravest it may be, and where
+ * it may go to Google's, to reach every production project
+ * (`mayBeGoogles`, cloud-above.ts).
+ */
+export function curlUnread(words: readonly string[]): string[] {
+	const { addresses, options } = curlFilled(words);
+	return [...curlOverSpread(words), ...addresses, ...options];
 }
 
 /** Google's read RPCs that go as a POST, by how a URL ends. */
@@ -403,6 +418,9 @@ export function hostWritten(word: string): string | undefined {
 	return unescaped(before.slice(before.lastIndexOf("@") + 1));
 }
 
+/** What curl fills in: each address's value, each other option's name. */
+type Filled = { addresses: string[]; options: string[] };
+
 /** How much a method may change: none said, a read, a POST, any other. */
 function changes(verb: string | undefined): number {
 	if (verb === undefined) return 0;
@@ -430,7 +448,7 @@ function changes(verb: string | undefined): number {
 function curlReading(words: readonly string[]): {
 	sent: string;
 	urls: string[];
-	expanded: string[];
+	filled: Filled;
 } {
 	let method: string | undefined;
 	const says = (verb: string | undefined, sure = true) => {
@@ -443,7 +461,7 @@ function curlReading(words: readonly string[]): {
 	// Whether the word read may be the value of the one before it.
 	let loose = false;
 	const urls: string[] = [];
-	const expanded: string[] = [];
+	const filled: Filled = { addresses: [], options: [] };
 	for (let i = 0; i < words.length; i++) {
 		const word = words[i] ?? "";
 		const next = words[i + 1];
@@ -461,13 +479,13 @@ function curlReading(words: readonly string[]): {
 			const name = said.replace(/^expand-/, "");
 			if (name !== said && (value ?? next ?? "").includes("{{")) {
 				says("{{");
-				expanded.push(
-					value === undefined && name === "url" ? (next ?? "") : word,
-				);
+				if (name === "url") filled.addresses.push(value ?? next ?? "");
+				else filled.options.push(name);
 			}
 			if (name === "request") says(value ?? next, sure);
 			if (/^(data.*|json)$/.test(name)) body = true;
-			if (/^form(-string)?$/.test(name)) kept = kept ?? "POST";
+			// A name cut short is a form to a curl that takes one.
+			if (/^form(?!-escape$)/.test(name)) kept = kept ?? "POST";
 			if (name === "upload-file") kept = "PUT";
 			if (name === "no-get") get = false;
 			if (name === "get" && sure) get = true;
@@ -503,7 +521,7 @@ function curlReading(words: readonly string[]): {
 	return {
 		sent: method ?? kept ?? (body && !get ? "POST" : "GET"),
 		urls,
-		expanded,
+		filled,
 	};
 }
 
