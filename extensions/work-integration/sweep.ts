@@ -41,6 +41,7 @@ import {
 	type SweepOutcome,
 	sweepEndedTrees,
 } from "../../lib/core/work/sweep.ts";
+import { armedAct } from "../../lib/core/work/sweep-armed.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
@@ -273,6 +274,12 @@ export interface SweepAsks {
 	 */
 	stopsJudgingAt?: number;
 	/**
+	 * Why the sweep should take nothing more now, asked before every take;
+	 * by default the act the machine has armed, read from this process's
+	 * environment (`sweep-armed.ts`).
+	 */
+	standsDownFor?: () => string | undefined;
+	/**
 	 * Waited on once between idle takes, before the next is judged or
 	 * taken; nothing by default.
 	 * Given, it marks a runner that paces its removals, the only one that
@@ -346,6 +353,8 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...(asks.stopsJudgingAt === undefined
 				? {}
 				: { stopsJudgingAt: asks.stopsJudgingAt }),
+			standsDownFor:
+				asks.standsDownFor ?? (() => armedAct(process.env, Date.now())),
 			...(asks.betweenIdleTakes === undefined
 				? {}
 				: { betweenIdleTakes: asks.betweenIdleTakes }),
@@ -850,6 +859,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 			? {}
 			: { endedLeft: outcome.endedLeft }),
 		...(outcome.idlePast ? { idlePast: true } : {}),
+		...(outcome.stoodDownFor === undefined
+			? {}
+			: { stoodDownFor: outcome.stoodDownFor }),
 		...(outcome.othersLeft === undefined
 			? {}
 			: { othersLeft: outcome.othersLeft }),

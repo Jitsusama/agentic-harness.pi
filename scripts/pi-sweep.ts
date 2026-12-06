@@ -93,6 +93,7 @@ import {
 	isTreeProvider,
 	registerTreeProvider,
 } from "../lib/core/work/register.ts";
+import { armedAct } from "../lib/core/work/sweep-armed.ts";
 import {
 	markSweptOutside,
 	OUTSIDE_SWEEP_HOLDS_MS,
@@ -322,6 +323,15 @@ export async function sweepOutside({
 		);
 		return { end: "failed", troubles };
 	};
+	// A switch or a node's take waits on a quiet disk, and this run would
+	// read it hard for most of an hour. Nothing is stamped, so the hosts
+	// sweep once the last stamp is old, and each of theirs asks the same.
+	const armed = armedAct(env, Date.now());
+	if (armed !== undefined) {
+		logSweep({ ms: 0, stoodDownFor: armed });
+		tell(`didn't sweep: stood down for ${armed}; the next run sweeps`);
+		return { end: "skipped", troubles };
+	}
 	const untrusted = await whyUntrusted();
 	if (untrusted !== undefined) return refused(untrusted);
 	let questsRoot: string;
@@ -349,6 +359,7 @@ export async function sweepOutside({
 		idleWithinMs: OUTSIDE_IDLE_WITHIN_MS,
 		othersFirstWithinMs: OUTSIDE_OTHERS_FIRST_WITHIN_MS,
 		stopsJudgingAt: OUTSIDE_STOPS_JUDGING_AT_MS,
+		standsDownFor: () => armedAct(env, Date.now()),
 		betweenIdleTakes: () => pauseBetweenIdleTakes(ioPressure),
 		lockWaitMs: OUTSIDE_LOCK_WAIT_MS,
 		listsMerged: true,

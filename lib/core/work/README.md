@@ -11,7 +11,7 @@ cuts one, and the commits, rebases and stacks worked on in them.
 
 Many entries because each is one verb or one sweep over the single
 tree record the broker keeps, and each changes for its own reason;
-the eleven sweep files, which share the most, are the first to go to
+the fifteen sweep files, which share the most, are the first to go to
 a folder of their own.
 
 ## Hosted Holders
