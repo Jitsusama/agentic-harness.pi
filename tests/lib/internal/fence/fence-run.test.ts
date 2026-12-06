@@ -394,6 +394,11 @@ describe("refusing to run where the fence can't hold", () => {
 		["ssh's folder spelled in other case", ".SSH", ["darwin"]],
 		["the Mac's mail", "Library/Mail", ["darwin"]],
 		["mycelium's state", ".local/state/mycelium/work", ["darwin"]],
+		[
+			"the to-dos put before the person",
+			".local/state/mission/waiting",
+			["linux", "darwin"],
+		],
 	] as const) {
 		for (const platform of platforms) {
 			it(`refuses a folder inside ${what}, on ${platform}`, () => {

@@ -27,6 +27,9 @@ import { workingBwrap } from "./support/working-bwrap.ts";
 
 const bwrap = workingBwrap();
 
+/** Where the to-dos put before the person lie, in a home folder. */
+const TO_DOS = ".local/state/mission/waiting";
+
 describe.skipIf(bwrap === undefined)(
 	"what a fenced command can move above what the fence closes",
 	() => {
@@ -61,6 +64,8 @@ describe.skipIf(bwrap === undefined)(
 			own = join(scratches, "QEST-20261119-AAAAAA");
 			mkdirSync(own, { recursive: true });
 			mkdirSync(join(home, ".cache/other"), { recursive: true });
+			mkdirSync(join(home, TO_DOS), { recursive: true });
+			writeFileSync(join(home, TO_DOS, "QEST-1.json"), "{}");
 		});
 
 		afterAll(() => {
@@ -75,6 +80,30 @@ describe.skipIf(bwrap === undefined)(
 				false,
 			);
 			expect(readFileSync(record, "utf8")).toBe("{}");
+		});
+
+		it("writes, removes and moves none of the to-dos put before the person, and still reads them", () => {
+			const waiting = join(home, TO_DOS);
+			const item = join(waiting, "QEST-1.json");
+			const mission = join(home, ".local/state/mission");
+
+			expect(fenced(`echo x > ${item}`), "an item written").toBe(false);
+			expect(fenced(`rm ${item}`), "an item removed").toBe(false);
+			expect(fenced(`touch ${waiting}/QEST-2.json`), "an item made").toBe(
+				false,
+			);
+			expect(fenced(`mv ${waiting} ${mission}/w2`), "the folder moved").toBe(
+				false,
+			);
+			expect(fenced(`mv ${mission} ${mission}-moved`), "its holder moved").toBe(
+				false,
+			);
+			expect(fenced(`cat ${item}`), "an item read").toBe(true);
+			expect(readFileSync(item, "utf8")).toBe("{}");
+			// An orchestrator writes what lies beside the folder by hand.
+			expect(fenced(`touch ${mission}/top.json`), "a file beside it").toBe(
+				true,
+			);
 		});
 
 		it("moves no folder above pi's state, so none stands in its place", () => {
