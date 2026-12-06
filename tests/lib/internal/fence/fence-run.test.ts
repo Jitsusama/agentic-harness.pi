@@ -171,6 +171,8 @@ const LAID = {
 	bwrap: "/run/current-system/sw/bin/bwrap",
 	landrun: "/run/current-system/sw/bin/landrun",
 	grants: () => ({ read: [], write: [] }),
+	// No room's gcloud door, whatever machine the cases run on.
+	gcloudDoors: { kind: () => undefined, entries: () => [] },
 } as const;
 
 describe("refusing to run where the fence can't hold", () => {

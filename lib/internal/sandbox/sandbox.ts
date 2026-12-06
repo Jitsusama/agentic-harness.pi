@@ -86,6 +86,7 @@ import {
 } from "../fence/fence-command.ts";
 import { fenceDevCopies, gitGlobalIn } from "../fence/fence-dev.ts";
 import { DIRENV_VARIABLE, fencedDirenv } from "../fence/fence-direnv.ts";
+import type { Disk } from "../fence/fence-disk.ts";
 import { dockerHoldsCredentials } from "../fence/fence-docker.ts";
 import { gcloudDoorLaid } from "../fence/fence-gcloud-door.ts";
 import {
@@ -515,6 +516,8 @@ export type Sandbox =
 			readonly githubDoor?: string;
 			/** Delta's token, minted outside, for dt and `devx ci`. */
 			readonly delta?: DeltaTokenSource;
+			/** The disk a room's gcloud door is judged on, unless the real one. */
+			readonly gcloudDoors?: Disk;
 			/** Said once in the session, when the fence wasn't what it asked. */
 			readonly note?: string;
 			/** Drawn for a language server, with nothing that acts as the person. */
@@ -1073,7 +1076,11 @@ export function wrapFor(
 				// The person's cloud login stays hidden (fence-hidden.ts), and
 				// gcloud gets an empty settings folder of its own and no token
 				// (`NO_CLOUD_IN_THE_FENCE`).
-				const { grant, passed } = fenceCloud(home, place.env);
+				const { grant, passed } = fenceCloud(
+					home,
+					place.env,
+					gcloudDoorLaid(sandbox.gcloudDoors),
+				);
 				// dt and `devx ci` read Delta's token from these, in place of
 				// any the person's shell names (`delta-token.ts`).
 				const delta = deltaVariables(sandbox.delta?.());
