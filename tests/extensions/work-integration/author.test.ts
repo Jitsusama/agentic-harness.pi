@@ -43,8 +43,9 @@ describe("record", () => {
 			const reports: GuardReport[] = [];
 			setGuardReportSink((report) => reports.push(report));
 
-			await work({ action: "record", subject: "Added notes." });
+			const answer = await work({ action: "record", subject: "Added notes." });
 
+			expect(answer.text).toContain("does not meet the commit format");
 			expect(reports).toMatchObject([
 				{
 					guard: "commit",
@@ -60,12 +61,15 @@ describe("record", () => {
 			const reports: GuardReport[] = [];
 			setGuardReportSink((report) => reports.push(report));
 
-			await work({
+			const answer = await work({
 				action: "record",
 				subject: "docs: add notes",
 				body: "It reads well \u2014 and that dash is the problem.",
 			});
 
+			expect(answer.text, "refused for the emdash").toMatch(
+				new RegExp(`^${GLYPH.refused} .*[Ee]mdash`, "s"),
+			);
 			expect(reports).toMatchObject([{ guard: "prose", kind: "refused" }]);
 		});
 
@@ -75,8 +79,12 @@ describe("record", () => {
 			const reports: GuardReport[] = [];
 			setGuardReportSink((report) => reports.push(report));
 
-			await work({ action: "record", subject: "docs: add notes" });
+			const answer = await work({
+				action: "record",
+				subject: "docs: add notes",
+			});
 
+			expect(answer.text).toContain("Recorded 1 path");
 			expect(reports).toEqual([]);
 		});
 	});

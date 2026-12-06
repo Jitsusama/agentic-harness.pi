@@ -90,6 +90,12 @@ export function stubPi(answers: ExecAnswers = {}) {
 		}) {
 			sent.push(message);
 		},
+		// What a gate keeps in the session, such as the prose gate's
+		// signature as it blocks. Kept nowhere: without it a block threw,
+		// and the tool answered with the throw rather than the refusal.
+		appendEntry() {
+			// Nothing reads it back here, so the gate never relents.
+		},
 		events: {
 			// Returns the unsubscribe pi's bus returns. Without it, a
 			// subscription that stacks on every session start looks
