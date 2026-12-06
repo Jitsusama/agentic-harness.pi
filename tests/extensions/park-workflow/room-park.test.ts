@@ -15,25 +15,35 @@ import {
 	noteNeverParks,
 	OWES_PARK,
 	type Parkable,
+	ROOM_KEEPS_NONE,
 	ROOM_PARKS_ASKED,
 	watch,
 } from "../../../extensions/park-workflow/watch.ts";
 import { installHost } from "../../../lib/core/session/index.ts";
 import {
 	isParking,
+	PARK_ASK,
 	PARK_NOW_ASK,
 	PARK_UNDONE,
 	PARKED_EXIT,
 	PARKING,
+	type ParkAsk,
 	type ParkNowAsk,
 	parkSwitch,
+	RESTART_ASK,
+	type RestartAsk,
 	readParked,
 } from "../../../lib/internal/session/park.ts";
+import { CALL_VARIABLE } from "../../../lib/internal/shell/reap.ts";
 import type { keepOwnHold } from "../../../lib/mesh/own-hold.ts";
-import { until } from "../../support/until.ts";
+import { quietFor, until } from "../../support/until.ts";
 
 const SESSION = "01a1af3c-26bc-7b80-990f-37848859ff67";
-const ROOM = { MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock" };
+/** A room whose launcher keeps a seat's conversation across a start. */
+const ROOM = {
+	MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock",
+	PI_ROOM_KEEPS_SESSIONS: "1",
+};
 /** What its node answers stands once the hold is named and marked. */
 const STANDS = "its hold here is marked parked and named";
 
@@ -251,6 +261,158 @@ describe("a room's seat parking as its person asks", () => {
 		expect(kept).toHaveLength(1);
 	});
 
+	it("waits, with a park owed, on what another extension refuses a park for", async () => {
+		let carrying = false;
+		events.on(PARK_ASK, (data) => {
+			if (carrying)
+				(data as ParkAsk).refusals.push("its work is being carried");
+		});
+		const watched = watching();
+		node = async () => {
+			carrying = true;
+			return STANDS;
+		};
+
+		ask();
+		await until(
+			"it to park or say why not yet",
+			() => said.length > 0 || exits.length > 0,
+		);
+
+		expect(said).toEqual([
+			`Not parked yet: its work is being carried; ${OWES_PARK}.`,
+		]);
+		expect(exits).toEqual([]);
+
+		carrying = false;
+		expect(watched.look()).toBeUndefined();
+		expect(exits).toEqual([PARKED_EXIT]);
+	});
+
+	it("parks at its person's next Park where its marker couldn't be written, not half an hour on", async () => {
+		const watched = watching();
+		node = async () => {
+			// A file where the marker's folder would be made.
+			writeFileSync(join(folder, "parked"), "");
+			return STANDS;
+		};
+		ask();
+		await until("it to say why it goes on", () => said.length > 0);
+		rmSync(join(folder, "parked"));
+
+		// The clock's look still waits out the failure; the park stays owed.
+		expect(watched.look()).toMatch(/^its last park failed/);
+		expect(exits).toEqual([]);
+
+		expect(ask()).toEqual({ session: SESSION, parked: true });
+		expect(exits).toEqual([PARKED_EXIT]);
+		// Its node marked the hold once, and is not asked again.
+		expect(kept).toHaveLength(1);
+	});
+
+	it("does nothing more where its watch was stopped while its node was asked", async () => {
+		let answer: (stands: string) => void = () => {};
+		node = () =>
+			new Promise((resolve) => {
+				answer = resolve;
+			});
+		const watched = watching();
+		ask();
+
+		watched.stop();
+		answer(STANDS);
+		await quietFor(5, 4);
+
+		expect(exits).toEqual([]);
+		expect(said).toEqual([]);
+		expect(readParked(SESSION, folder)).toBeUndefined();
+	});
+
+	it("says nothing of a refusal that comes once its watch was stopped", async () => {
+		let refuse: (why: Error) => void = () => {};
+		node = () =>
+			new Promise((_, reject) => {
+				refuse = reject;
+			});
+		const watched = watching();
+		ask();
+
+		watched.stop();
+		refuse(new Error("its hold here couldn't be marked parked: no hold"));
+		await quietFor(5, 4);
+
+		expect(said).toEqual([]);
+	});
+
+	it("keeps why its node refused in what it says of itself, until its person asks again", async () => {
+		node = async () => {
+			throw new Error("its hold here couldn't be marked parked: no hold");
+		};
+		const watched = watching();
+		ask();
+		await until("it to say why it goes on", () => said.length > 0);
+
+		expect(watched.look()).toBe(
+			`${ROOM_PARKS_ASKED}; its last wasn't made: its hold here couldn't be marked parked: no hold`,
+		);
+
+		node = async () => STANDS;
+		ask();
+		await until("it to exit as parked", () => exits.length > 0);
+	});
+
+	it("has its node end the hold where it quits while its node is still asked, whatever it then answers", async () => {
+		let answer: (stands: string) => void = () => {};
+		node = () =>
+			new Promise((resolve) => {
+				answer = resolve;
+			});
+		const watched = watching();
+		ask();
+
+		await watched.quitting();
+		watched.stop();
+		answer(STANDS);
+		await quietFor(5, 4);
+
+		expect(ended).toEqual([ROOM]);
+		expect(exits).toEqual([]);
+	});
+
+	it("leaves a quit alone where its node was asked to start it again at once, which that exit does", async () => {
+		const watched = watching();
+		node = async () => {
+			idle = false;
+			return STANDS;
+		};
+		ask();
+		await until("it to say it isn't parked yet", () => said.length > 0);
+		const restart: RestartAsk = {
+			session: SESSION,
+			sessionFile: join(folder, "session.jsonl"),
+			restarting: true,
+		};
+		events.emit(RESTART_ASK, restart);
+
+		await watched.quitting();
+		expect(ended).toEqual([]);
+
+		// It stayed up after all, as its follower says: a quit is a quit.
+		restart.restarting = false;
+		await watched.quitting();
+		expect(ended).toEqual([ROOM]);
+	});
+
+	it("asks no end as a park that was made exits", async () => {
+		const watched = watching();
+		ask();
+		await until("it to exit as parked", () => exits.length > 0);
+
+		await watched.quitting();
+
+		expect(ended).toEqual([]);
+	});
+
 	it("has its node end the hold where it quits with a park still owed, so that exit is an end", async () => {
 		const watched = watching();
 		node = async () => {
@@ -318,6 +480,18 @@ describe("a room's seat parking as its person asks", () => {
 		expect(kept).toEqual([]);
 	});
 
+	it("refuses on a room that keeps no conversation across a start, which a wake would open empty", () => {
+		watching({ MYCELIUM_WORKER_SOCKET: ROOM.MYCELIUM_WORKER_SOCKET });
+
+		expect(ask().why).toBe(ROOM_KEEPS_NONE);
+		expect(ask(true)).toEqual({
+			session: SESSION,
+			check: true,
+			why: ROOM_KEEPS_NONE,
+		});
+		expect(kept).toEqual([]);
+	});
+
 	it.each([
 		{ how: "its switch says off", env: ROOM, line: "off\n" },
 		{ how: "PI_PARK says off", env: { ...ROOM, PI_PARK: "off" }, line: "" },
@@ -369,6 +543,12 @@ describe("whether a session may ever park", () => {
 			"may not",
 		);
 		expect(may({ hasUI: false }, ROOM)).toBe("may not");
+	});
+
+	it("may not as a pi a seat's command started, whose park would mark the seat's hold", () => {
+		expect(may({ hasUI: true }, { ...ROOM, [CALL_VARIABLE]: "call" })).toBe(
+			"may not",
+		);
 	});
 
 	it("may not in a host that parks none of its conversations alone, on a room or off", () => {

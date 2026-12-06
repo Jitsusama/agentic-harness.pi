@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import parkWorkflow from "../../../extensions/park-workflow/index.ts";
 import { PARK_NOW_ASK, WAKE_ENV } from "../../../lib/internal/session/park.ts";
+import { CALL_VARIABLE } from "../../../lib/internal/shell/reap.ts";
 import { fakePi } from "../../support/fake-pi.ts";
 import { until } from "../../support/until.ts";
 import { dir, node, useStandInNode } from "../../support/worker-node.ts";
@@ -33,6 +34,10 @@ describe("park workflow on a room, as pi ends", () => {
 		vi.stubEnv("PATH", `${folder}:${process.env.PATH ?? ""}`);
 		vi.stubEnv(WAKE_ENV, "");
 		vi.stubEnv("MYCELIUM_WORKER_SOCKET", join(dir, "worker.sock"));
+		// Its launcher keeps its conversation across a start, and this pi
+		// is the hold's own program, not one a seat's command started.
+		vi.stubEnv("PI_ROOM_KEEPS_SESSIONS", "1");
+		vi.stubEnv(CALL_VARIABLE, "");
 		vi.stubEnv("XDG_STATE_HOME", join(folder, "state"));
 		vi.spyOn(process.stdout, "write").mockImplementation((line) => {
 			shown.push(String(line));
@@ -66,7 +71,11 @@ describe("park workflow on a room, as pi ends", () => {
 			isIdle: () => idle,
 			hasPendingMessages: () => false,
 			shutdown: () => undefined,
-			ui: { getEditorText: () => "" },
+			ui: {
+				getEditorText: () => "",
+				// Said in its window while pi runs on, not under its screen.
+				notify: (line: string) => shown.push(line),
+			},
 			sessionManager: {
 				getSessionId: () => SESSION,
 				getSessionFile: () => join(folder, "session.jsonl"),
