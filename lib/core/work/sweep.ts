@@ -346,7 +346,9 @@ const LOCK_WAIT_EVERY_MS = 10 * 1000;
  * Of those, `idleMayTake` names the ones a holder lets the idle rules
  * take: a worktree a day idle in its open session, clean and pushed, is
  * taken by them only when it is named there, and every other one held
- * until spent stays. A snapshot held until spent stays either way.
+ * until spent stays. A snapshot held until spent stays either way
+ * while a session that holds it is open; once its sessions have all
+ * ended, another provider's goes as that provider's other snapshots do.
  */
 export type SweepClaims =
 	| readonly string[]
@@ -532,8 +534,8 @@ export interface DroppedRoots {
  * have all ended and that reclaim's rules would take: clean, and merged
  * into trunk or, detached, at a commit some ref holds or a snapshot
  * still at the commit it was cut at. Then every other
- * provider's unshareable tree whose provider says it is spent, through
- * that provider. Says what it took, what was refused and what it kept,
+ * provider's tree whose provider says it is spent, a shareable one
+ * once nobody has asked for it in a day, through that provider. Says what it took, what was refused and what it kept,
  * tree by tree.
  */
 export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
@@ -1202,15 +1204,19 @@ async function releaseThroughProvider(
 	};
 	// Another provider's rules know nothing of a quest's claim, so a tree
 	// a live quest lists is held for good, as the one its session reopens
-	// in may be. A shareable one is not: it is pinned to a commit and cut
+	// in may be. A snapshot is not: it is pinned to a commit and cut
 	// again for the asking, a quest lists every one a review round of its
 	// cut, and on 6 December those lists alone kept 131 of one machine's
 	// 140 World snapshots, each as it was cut. So it is judged as any
 	// other is: by when it was asked for, and by what its provider says.
-	const held = tree.identity.shareable
-		? remembered
-		: [...remembered, ...untilSpent];
-	if (covered(resolved(tree.path), held)) {
+	// Every record of its folder must say so, as the idle rules ask of
+	// one: a record is a file anybody may edit, and one folder may be
+	// filed under two keys.
+	const questLists = covered(resolved(tree.path), untilSpent);
+	const pinned = listing
+		.filter((one) => one.path === tree.path)
+		.every((one) => pinnedCommit(one.identity) !== undefined);
+	if (covered(resolved(tree.path), remembered) || (questLists && !pinned)) {
 		keep("something still holds it");
 		return;
 	}
@@ -1289,6 +1295,20 @@ async function releaseThroughProvider(
 	if (why !== undefined) {
 		keep(why);
 		return;
+	}
+	// Its quest's list was all that kept a listed snapshot for a session
+	// its record names no more, as one resumed in a new process is, and
+	// the run's first reading of who works where may be many minutes old.
+	if (questLists) {
+		const again = await takenUpAgain(deps, tree);
+		if (again !== "left") {
+			keep(
+				again === "taken up"
+					? "a session or a process works in it"
+					: "the machine couldn't say whether a process works in it",
+			);
+			return;
+		}
 	}
 	// The listing can't know a record a session filed since under a new key
 	// and left as it ended, which no spent check refuses, so the hold judges

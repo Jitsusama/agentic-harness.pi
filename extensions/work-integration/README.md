@@ -573,13 +573,15 @@ A tree another provider cut, such as a World dev tree, goes through
 that provider's own release, and only once the provider says nothing
 would be lost. While it is removed, its record names the sweeping
 session, so no other session is handed it. One a live quest lists
-stays for as long as the quest is live, unless it is shareable: a
-snapshot is cut again for the asking, and a quest lists every one a
-review round of its cut, which alone kept 131 of one machine's 140
-World snapshots on 6 December. A tree whose provider can't judge it
-is kept, and so is a shareable one asked for within a day. So is one that moved within
-a day, its HEAD or, with no git, its folder, and its provider isn't
-asked: on 13 November a World tree, clean on its branch, was taken
+stays for as long as the quest is live, unless every record of it
+says it is a snapshot pinned to a commit: a snapshot is cut again for
+the asking, and a quest lists every one a review round of its cut,
+which alone kept 131 of one machine's 140 World snapshots on 6
+December. Such a one goes only once who works in it has been read
+again, and its quest then lists it no more. A tree whose provider
+can't judge it is kept, and so is a shareable one asked for within a
+day. So is one that moved within a day, its HEAD or, with no git, its
+folder, and its provider isn't asked: on 13 November a World tree, clean on its branch, was taken
 while the session working on it stood in another folder.
 
 ## Dev-Shell Roots Nobody Uses
