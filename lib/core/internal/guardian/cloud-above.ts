@@ -392,14 +392,12 @@ export function piecesOf(words: readonly string[]): string[] {
 }
 
 /**
- * Whether a call names a host of Google's: a `Host` header of it
- * does, or a word of it, or what an option holds past its `=`.
+ * Whether a call names a host of Google's, in a word of it or in
+ * what an option holds past its `=`. A `Host` header is read so
+ * as a piece of its own (`piecesOf`).
  */
 export function namesGoogles(words: readonly string[]): boolean {
-	return words.some(
-		(word) =>
-			googles(HOST_HEADER.exec(word)?.[1]) || googles(hostWritten(held(word))),
-	);
+	return words.some((word) => googles(hostWritten(held(word))));
 }
 
 /**

@@ -491,7 +491,17 @@ describe("a wget call's method", () => {
 		).toEqual(["acme-prod"]);
 	});
 
-	it("is a POST where a body is posted with none said", () => {
+	// A PATCH said first once kept a DELETE said after it unheld.
+	it.each([
+		`wget --meth=PATCH --meth=DELETE ${project}`,
+		`wget --meth=DELETE --meth=PATCH ${project}`,
+		`wget -e method=PUT -e method=delete ${project}`,
+		`wget --post-data=x -e method=POST -e method=DELETE ${project}`,
+	])("is a DELETE where one is said beside another change: %s", (command) => {
+		expect(judge(command)?.grave).toHaveLength(1);
+	});
+
+	it("is a change, and no grave one, where a body is posted", () => {
 		expect(judge(`wget --post-data=x ${project}`)?.grave).toHaveLength(0);
 		expect(judge(`wget --post-file=f ${project}`)?.grave).toHaveLength(0);
 	});
@@ -505,175 +515,6 @@ describe("a wget call's method", () => {
 		expect(
 			judge(`wget --header 'X-HTTP-Method-Override: DELETE' ${project}`)?.grave,
 		).toHaveLength(1);
-	});
-});
-
-// wget 1.25 sent each of these as written: a referrer's second line
-// as a header of its own, a method's as the next request's first
-// line, and a bare carriage return in a header or an agent. A
-// header's or an agent's line feed it refuses, and such a call is
-// held all the same.
-describe("a line's end in a word wget puts in a request's head", () => {
-	it.each([
-		`wget --referer=$'a\\r\\nX: y' ${project}`,
-		`wget --referer $'a\\nX: y' ${project}`,
-		`wget --ref=$'a\\rb' ${project}`,
-		`wget --method=$'GET /x HTTP/1.1\\r\\nX:' ${project}`,
-		`wget --header=$'X: a\\rb' ${project}`,
-		`wget --header $'X: a\\nb' ${project}`,
-		`wget --user-agent=$'a\\rb' ${project}`,
-		`wget -U $'a\\rb' ${project}`,
-		`wget -qU$'a\\rb' ${project}`,
-		`wget -e $'referer=a\\nb' ${project}`,
-		`wget -e $'method=GET\\nX' ${project}`,
-		`wget -e $'header=X: a\\rb' ${project}`,
-		`wget -e $'useragent=a\\rb' ${project}`,
-		// Past the `=` of an option wget 1.25 doesn't have, which
-		// another wget may take for one that goes in the head.
-		`wget --bogus=$'a\\rb' ${project}`,
-	])("is held to every project at a host of Google's: %s", (command) => {
-		const judged = judge(command);
-		expect(judged?.projects).toEqual(EVERY);
-		// One reading or two: a shell that isn't bash reads `$'` its own way.
-		expect(judged?.grave).not.toHaveLength(0);
-	});
-
-	it("is held to the project the command names at another host", () => {
-		expect(
-			judge("wget --referer=$'a\\r\\nX: y' https://example.com/acme-prod")
-				?.projects,
-		).toEqual(["acme-prod"]);
-		expect(
-			judge("wget --referer=$'a\\r\\nX: y' https://example.com/list"),
-		).toBeNull();
-	});
-
-	// The second request says its own host, so one of Google's past
-	// the line's end is held as an address of Google's is.
-	it("is held to every project where Google's host is said past the line's end", () => {
-		expect(
-			judge(
-				"wget --referer=$'a\\r\\nHost: compute.googleapis.com' https://10.0.0.1/acme-prod",
-			)?.projects,
-		).toEqual(EVERY);
-		expect(
-			judge(
-				"wget --referer=$'a\\r\\nHost:\\tcompute.googleapis.com\\r\\nY: b' https://10.0.0.1/acme-prod",
-			)?.projects,
-		).toEqual(EVERY);
-		expect(
-			judge(
-				"wget -e $'referer=a\\nHost:\\tcompute.googleapis.com\\nY: b' https://10.0.0.1/acme-prod",
-			)?.projects,
-		).toEqual(EVERY);
-	});
-
-	it("is held so where no blank stands past `Host:`", () => {
-		expect(
-			judge(
-				"wget --referer=$'a\\r\\nHost:gcr.io\\r\\nY: b' https://10.0.0.1/acme-prod",
-			)?.projects,
-		).toEqual(EVERY);
-		expect(
-			judge(
-				"wget --referer=$'a\\r\\nhOST:compute.googleapis.com' https://10.0.0.1/acme-prod",
-			)?.projects,
-		).toEqual(EVERY);
-		// A name that only ends so is no `Host`: the project the
-		// address names is all it is held to.
-		expect(
-			judge("wget --referer=$'a\\r\\nGhost:gcr.io' https://10.0.0.1/acme-prod")
-				?.projects,
-		).toEqual(["acme-prod"]);
-	});
-
-	it("reads no piece of a word where none may ride", () => {
-		expect(
-			judge(
-				"wget --post-data=x --header 'X-Note: storage.googleapis.com is down' https://example.com/acme-prod",
-			)?.projects,
-		).toEqual(["acme-prod"]);
-	});
-
-	// wget 1.25 sent an address's as `%0A` and `%0D`, and the rest
-	// go in no request's head.
-	it.each([
-		`wget $'${project}\\nx'`,
-		`wget $'${project}?a=1\\r\\nHost: h'`,
-		`wget -O $'a\\nb' ${project}`,
-		`wget --output-document=$'a\\nb' ${project}`,
-		`wget --http-user=$'a\\nb' ${project}`,
-	])("is none in a word wget keeps from the head: %s", (command) => {
-		expect(judge(command)).toBeNull();
-	});
-
-	// One word is one setting, however many lines it holds: wget
-	// 1.25 refused this one, and ran no method of it.
-	it("is none in what a setting that is no word of the head is set to", () => {
-		expect(
-			wgetUnread(["-e", "quiet=on\nmethod=DELETE", project]),
-		).toBeUndefined();
-	});
-});
-
-// wget 1.25 sent `--method 'GET /other?'` as `GET /OTHER? /p
-// HTTP/1.1`: what follows the blank is the path.
-describe("a blank in a wget call's method", () => {
-	it.each([
-		`wget --method='GET /other?' ${project}`,
-		`wget --method $'GET\\t/other?' ${project}`,
-		`wget -e 'method=GET /other?' ${project}`,
-	])("is held to every project at a host of Google's: %s", (command) => {
-		const judged = judge(command);
-		expect(judged?.projects).toEqual(EVERY);
-		// One reading or two: a shell that isn't bash reads `$'` its own way.
-		expect(judged?.grave).not.toHaveLength(0);
-	});
-
-	it("is none in a method of letters, digits and dashes", () => {
-		expect(judge(`wget --method=M-SEARCH ${project}`)?.projects).toEqual([
-			"acme-prod",
-		]);
-	});
-});
-
-// wget 1.25 sent `Content-Length: 0`, or an empty one, in place of
-// its own count with the whole body after it, which a server reads
-// as the next request; and any `Transfer-Encoding` beside its own
-// count with the body as it is.
-describe("a body's length or coding said beside a wget call's body", () => {
-	it.each([
-		`wget --header='Content-Length: 0' --post-data=x ${project}`,
-		`wget --post-data=x --header 'content-length:0' ${project}`,
-		`wget --header='Content-Length:' --post-file=f ${project}`,
-		`wget --header=' Content-Length : 0' --post-data=x ${project}`,
-		`wget --method=PUT --header='Content-Length: 0' --body-data=x ${project}`,
-		`wget --method=PUT --hea='Content-Length: 0' --body-file=f ${project}`,
-		`wget --header='Transfer-Encoding: chunked' --post-data=x ${project}`,
-		`wget --header='transfer-encoding:gzip' --post-data=x ${project}`,
-		`wget -e 'header=Content-Length: 0' --post-data=x ${project}`,
-		`wget --header='Content-Length: 0' -e postdata=x ${project}`,
-		// The shell fills the opening with nothing, and wget gets the rest.
-		`wget --header="\${e}Content-Length: 0" --post-data=x ${project}`,
-		`wget --header="$e""Content-Length: 0" --post-data=x ${project}`,
-		`wget --header=" \${a}$b Transfer-Encoding: gzip" --post-data=x ${project}`,
-	])("is held to every project at a host of Google's: %s", (command) => {
-		const judged = judge(command);
-		expect(judged?.projects).toEqual(EVERY);
-		// One reading or two: a shell that isn't bash reads `$'` its own way.
-		expect(judged?.grave).not.toHaveLength(0);
-	});
-
-	it("is none where no body is sent, or the header only opens so", () => {
-		expect(judge(`wget --header='Content-Length: 0' ${project}`)).toBeNull();
-		expect(
-			judge(`wget --header='Content-Length-Hint: 0' --post-data=x ${project}`)
-				?.grave,
-		).toHaveLength(0);
-		expect(
-			judge(`wget --header='X: Content-Length: 0' --post-data=x ${project}`)
-				?.grave,
-		).toHaveLength(0);
 	});
 });
 

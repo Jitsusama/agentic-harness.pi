@@ -147,18 +147,17 @@ const SETTINGS = new Set(
 );
 
 /**
- * What the reading heeds of an option or a setting: a method, a body
- * with the POST it makes or with none, a header, another word of a
- * request's head, or a file wget reads more options or addresses
- * from.
+ * What the reading heeds of an option or a setting: a method, a
+ * body, a header, another word of a request's head, or a file wget
+ * reads more options or addresses from.
  */
-type Heeded = "method" | "posts" | "body" | "header" | "head" | "file";
+type Heeded = "method" | "body" | "header" | "head" | "file";
 
 /** The long options the reading heeds. */
 const OPTIONS: Readonly<Record<string, Heeded>> = {
 	method: "method",
-	"post-data": "posts",
-	"post-file": "posts",
+	"post-data": "body",
+	"post-file": "body",
 	"body-data": "body",
 	"body-file": "body",
 	header: "header",
@@ -171,8 +170,8 @@ const OPTIONS: Readonly<Record<string, Heeded>> = {
 /** The settings it heeds, which `-e` runs. */
 const SET: Readonly<Record<string, Heeded>> = {
 	method: "method",
-	postdata: "posts",
-	postfile: "posts",
+	postdata: "body",
+	postfile: "body",
 	bodydata: "body",
 	bodyfile: "body",
 	header: "header",
@@ -203,7 +202,7 @@ type WgetDoubt = "unknown" | "setting" | "file" | "line" | "method" | "length";
 
 /** A wget call as it is read. */
 interface WgetReading {
-	/** The method said that may change most, or the one wget sends with none said. */
+	/** The method said that may change most, or GET with none said. */
 	readonly sent: string;
 	/** Whether it sends a body. */
 	readonly body: boolean;
@@ -224,11 +223,11 @@ interface WgetReading {
 	readonly splits: boolean;
 }
 
-/** How much a method may change: none said, a read, a POST, any other. */
+/** How much a method may change: none said, a read, a change, a DELETE. */
 function changes(verb: string | undefined): number {
 	if (verb === undefined) return 0;
 	if (/^(GET|HEAD)$/i.test(verb)) return 1;
-	return /^POST$/i.test(verb) ? 2 : 3;
+	return /^DELETE$/i.test(verb) ? 3 : 2;
 }
 
 /**
@@ -244,14 +243,15 @@ function named(said: string): string | undefined {
 
 /**
  * A wget call's method, body and headers by its own words. Of
- * several methods said, the one that may change most: wget sends
- * the last, and which is last of a setting and an option isn't
- * worth the telling. `--post-data` and `--post-file` make a POST
- * with none said. A long option is read by the name wget takes it
- * for, cut short or not, and `-e`, `--execute` and each start of
- * that by the setting it runs, whose name wget reads in any case
- * with its `-` and `_` dropped. Past `--` every word is an
- * address.
+ * several methods said, the one that may change most, a DELETE
+ * over any other: wget sends the last, and which is last of a
+ * setting and an option isn't worth the telling. A body is a
+ * change under any method, so the POST `--post-data` makes with
+ * none said isn't told. A long option is read by the name wget
+ * takes it for, cut short or not, and `-e`, `--execute` and each
+ * start of that by the setting it runs, whose name wget reads in
+ * any case with its `-` and `_` dropped. Past `--` every word is
+ * an address.
  *
  * The call isn't read for sure where wget alone knows what it
  * sends: an option wget 1.25 doesn't have or takes for several, a
@@ -270,7 +270,6 @@ function named(said: string): string | undefined {
  */
 function wgetReading(words: readonly string[]): WgetReading {
 	let method: string | undefined;
-	let posts = false;
 	let body = false;
 	const headers: string[] = [];
 	let unread: string | undefined;
@@ -295,8 +294,7 @@ function wgetReading(words: readonly string[]): WgetReading {
 	};
 	const heeds = (word: string, what: Heeded | undefined, value?: string) => {
 		if (what === "method" && changes(value) > changes(method)) method = value;
-		if (what === "posts") posts = true;
-		if (what === "posts" || what === "body") body = true;
+		if (what === "body") body = true;
 		if (what === "header") headers.push(value ?? "");
 		if (what === "header" && LENGTH.test(value ?? "")) length ??= word;
 		if (what === "file") doubts(word, "file");
@@ -355,8 +353,7 @@ function wgetReading(words: readonly string[]): WgetReading {
 		splits = true;
 		doubts(length, "length");
 	}
-	// wget sends a method in capitals, however it is said.
-	const sent = (method ?? (posts ? "POST" : "GET")).toUpperCase();
+	const sent = method ?? "GET";
 	return { sent, body, headers, unread, why, splits };
 }
 
