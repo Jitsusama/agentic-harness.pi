@@ -85,7 +85,7 @@ describe("a cell's hold on a session", () => {
 		paused.pausing.talked(undefined, "machine");
 		expect(paused.pausing.paused, "the person's pause").toBe(true);
 		const stands =
-			"Words from outside its window, steered by machine, came while the person holds this session: the run they start is ended as it starts.";
+			"Words from outside its window, steered by machine, came while the person holds this session: they start no run, and wait to be read once the person resumes it.";
 		expect(paused.told.at(-1)).toBe(stands);
 		expect(paused.journal).toHaveLength(2);
 		expect(paused.journal.at(-1)).toBe(stands);
