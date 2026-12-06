@@ -263,6 +263,9 @@ export function createHanding(m: MeshState) {
 		const putOff = turn && (firstPromptPending() || putOffTurn());
 		if (turn) m.turnAsked = true;
 		else m.handedNow += messages.length;
+		// What asked a turn and got none, for a pause: asked again where
+		// the pause turns out to hold nothing (readWhatWasHeld).
+		if (asked && !turn) m.turnHeld = true;
 		m.pi.sendMessage(
 			{
 				customType: NOTED,
@@ -405,13 +408,15 @@ export function createHanding(m: MeshState) {
 	/**
 	 * Once a start's first look has found no pause to hold it, a turn
 	 * over what the start handed over without one while a pause waited
-	 * in its inbox. A Pause taken back before the look, or taken by
-	 * another session of its address, held the turn of the message that
-	 * woke the session and nothing asked it again: the session sat idle
-	 * on a question and parked with it unanswered (the round on #2911).
+	 * in its inbox, where any of it asked a turn: news that asks none
+	 * starts none here either. A Pause taken back before the look, or
+	 * taken by another session of its address, held the turn of the
+	 * message that woke the session and nothing asked it again: the
+	 * session sat idle on a question and parked with it unanswered (the
+	 * round on #2911).
 	 */
 	const readWhatWasHeld = () => {
-		askToRead(HELD_TO_READ);
+		if (m.turnHeld) askToRead(HELD_TO_READ);
 	};
 
 	/** A turn, said in `words`, over what was handed over since the last. */

@@ -402,6 +402,75 @@ describe("what a start catches up on, while steers wait in its inbox", () => {
 		expect(turnsAsked(handed)).toEqual([]);
 	});
 
+	// any time: as above, the first look comes three seconds in.
+	it("asks no turn beside the one his talk starts at that look", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		// Written in the three seconds before the look, which takes both.
+		left({ text: "go on", from: "joel" });
+
+		await until("his talk's turn", () => handed.said.length > 0, 10_000);
+
+		await quietFor(50, 6);
+		expect(handed.said).toHaveLength(1);
+		expect(turnsAsked(handed)).toEqual([]);
+	});
+
+	// any time: as above, the first look comes three seconds in.
+	it("asks the turn it held where a Resume at that look found no pause to lift", {
+		timeout: 20_000,
+	}, async () => {
+		left({ act: "pause", from: "joel" });
+		asked();
+		const handed = await started();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+		const inbox = itsInbox();
+		for (const name of readdirSync(inbox)) rmSync(join(inbox, name));
+		left({ act: "resume", from: "joel" });
+
+		await until("the held turn", () => turnsAsked(handed).length > 0, 10_000);
+
+		expect(handed.said, "a Resume with no pause to lift says nothing").toEqual(
+			[],
+		);
+		expect(turnsAsked(handed)).toEqual([
+			[
+				expect.stringContaining("No pause holds this session"),
+				{ triggerTurn: true },
+			],
+		]);
+	});
+
+	// any time: two starts' first looks, three seconds each.
+	it("asks the turn a start held though his talk started one in the start before", {
+		timeout: 30_000,
+	}, async () => {
+		// Named before the start, so the session has inboxes to look in.
+		itsInbox();
+		const handed = await started();
+		left({ text: "go on", from: "joel" });
+		await until("his talk's turn", () => handed.said.length > 0, 10_000);
+		await handed.fire("session_shutdown");
+		left({ act: "pause", from: "joel" });
+		asked();
+		await handed.restart();
+		await vi.waitFor(() => expect(handed()).toEqual(question(false)));
+
+		await pauseTakenBack();
+
+		await until("the held turn", () => turnsAsked(handed).length > 0, 10_000);
+		expect(turnsAsked(handed)).toEqual([
+			[
+				expect.stringContaining("No pause holds this session"),
+				{ triggerTurn: true },
+			],
+		]);
+	});
+
 	// any time: the look reads nothing here, so nothing says it is over;
 	// it is waited out past its three seconds.
 	it.skipIf(process.getuid?.() === 0)(

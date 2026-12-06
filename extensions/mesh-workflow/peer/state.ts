@@ -694,6 +694,7 @@ export function createState(
 		startCaughtUp: false,
 		turnAsked: false,
 		handedNow: 0,
+		turnHeld: false,
 		call: undefined,
 		hideWants: undefined,
 		settleClock: undefined,
