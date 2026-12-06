@@ -6,7 +6,7 @@
  */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { ResolvedGuard } from "../../lib/guardian/policy.ts";
 import {
 	type GuardReport,
@@ -177,7 +177,18 @@ function countLines(counts: GuardCounts, theme: Theme, width: number) {
 	return [
 		`24 h: ${countedWords(counts.day)}`,
 		`7 d: ${countedWords(counts.week)}`,
-	].map((line) => truncateToWidth(`    ${theme.fg("muted", line)}`, width));
+	].flatMap((line) => wrapped("    ", theme.fg("muted", line), width));
+}
+
+/**
+ * `text` after `indent`, on as many lines as `width` needs. What the
+ * counts say is wrapped, never cut: a count that ends in an ellipsis
+ * reads as a smaller one.
+ */
+function wrapped(indent: string, text: string, width: number): string[] {
+	return wrapTextWithAnsi(text, Math.max(1, width - indent.length)).map(
+		(line) => `${indent}${line}`,
+	);
 }
 
 /** The kinds of `more` added onto `sum`. */
@@ -200,8 +211,9 @@ const reportsIn = (counted: Counted) =>
 /**
  * What the panel opens on: every guard's counts together, those this
  * session declares none of among them, the first day counted where
- * `state` says the week isn't whole, the guards that reported most in
- * the week, and a tally this session can't write. It comes before the
+ * `state` says the week isn't whole, the guards that made most reports
+ * in the week, of any kind, with how many more guards it leaves out,
+ * and a tally this session can't write. It comes before the
  * table because the table runs past a hundred lines, and a sum drawn
  * after it was never on the screen the panel opens with.
  */
@@ -237,9 +249,13 @@ function openingLines(
 			.sort((a, b) => b.many - a.many || a.name.localeCompare(b.name))
 			.slice(0, MOST_NAMED)
 			.map(({ name, many }) => `${name} ${many}`);
+		if (counts.size > MOST_NAMED) {
+			most.push(`and ${counts.size - MOST_NAMED} more`);
+		}
 		lines.push(
-			truncateToWidth(
-				`    ${theme.fg("muted", `Most in 7 d: ${most.join(", ")}`)}`,
+			...wrapped(
+				"    ",
+				theme.fg("muted", `Most reports in 7 d: ${most.join(", ")}`),
 				width,
 			),
 			"",
@@ -247,8 +263,12 @@ function openingLines(
 	}
 	if (state.unwritable !== undefined) {
 		lines.push(
-			truncateToWidth(
-				`  ${theme.fg("warning", `The tally can't be written here (${state.unwritable}), so what this session's guards do is not counted.`)}`,
+			...wrapped(
+				"  ",
+				theme.fg(
+					"warning",
+					`The tally can't be written here (${state.unwritable}), so what this session's guards do is not counted.`,
+				),
 				width,
 			),
 			"",
