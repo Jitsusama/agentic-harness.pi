@@ -43,6 +43,9 @@ import { createPresences } from "../../lib/mesh/presence.ts";
 import { heedingNoReceptor } from "../../lib/mesh/receptor.ts";
 import { toldIn } from "../../lib/mesh/told.ts";
 import { folderTransport } from "../../lib/mesh/transport.ts";
+import { HAND_LEASES, handBoard } from "../../lib/mesh/worker-held-leases.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
+import { keptByAnother } from "../../lib/mesh/worker-tidies.ts";
 import { NOTED } from "./delivery.ts";
 import { type MeshPaths, machinePaths, registerHands } from "./index.ts";
 import {
@@ -73,7 +76,15 @@ export function meshHand(
 			folderTransport(join(paths.mesh, "messages")),
 		);
 		const presences = createPresences(join(paths.mesh, "presence"));
-		const board = createBoard(join(paths.mesh, "leases"));
+		// On a room the leases folder is the node's: a hand keeps its own
+		// beside it, for its peer to say (lib/mesh/worker-held-leases.ts).
+		const leasesDir = join(paths.mesh, "leases");
+		const board = handBoard(
+			createBoard(leasesDir),
+			createBoard(join(paths.mesh, HAND_LEASES)),
+			hand.session,
+			() => workerSocket(env) !== undefined && keptByAnother(leasesDir),
+		);
 		let own: OwnLeases | undefined;
 
 		/** The parent, as leasing stands it in for this hand. */

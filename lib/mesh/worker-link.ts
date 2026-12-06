@@ -149,6 +149,8 @@ export interface WorkerLinkOptions {
 	readonly reachedAgain?: () => void;
 	/** What the session holds now, said to the node (worker-leases.ts). */
 	readonly leases?: LeaseSayerOptions["leases"];
+	/** Tell the session its node is one from before it took leases. */
+	readonly leasesUntaken?: () => void;
 	/** How far apart its leases are said; tests shorten it. */
 	readonly leasesSpacedMs?: number;
 	/** The wait after a list of leases is first refused; tests shorten it. */
@@ -173,6 +175,8 @@ export interface WorkerLink {
 	relay(message: Message): void;
 	/** Say the session's leases to the node, where they have changed. */
 	leasesChanged(): void;
+	/** Whether the node takes the session's leases, as far as it has answered. */
+	leasesTaken(): boolean;
 	/**
 	 * What the session was last told of groups the node doesn't count,
 	 * as its log says, so a reload tells it nothing it has been told:
@@ -287,6 +291,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			if (presence !== undefined) presentOn(held, presence);
 		},
 		refused: (why) => refuse({ what: "leases", why }),
+		untaken: () => options.leasesUntaken?.(),
 		...(options.leasesSpacedMs === undefined
 			? {}
 			: { spacedMs: options.leasesSpacedMs }),
@@ -573,6 +578,7 @@ export function createWorkerLink(options: WorkerLinkOptions): WorkerLink {
 			toldUncounted = words;
 		},
 		leasesChanged: leases.changed,
+		leasesTaken: leases.takes,
 		relay(message) {
 			if (closed) {
 				refuse({
