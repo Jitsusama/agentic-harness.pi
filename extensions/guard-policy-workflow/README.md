@@ -75,7 +75,19 @@ otherwise, since a chain no panel will read needs no splitting.
 lands in, which is all its refusal ever asked for.
 
 `/guards` lists every guard with its class, mode, where the mode
-came from and what it last did.
+came from and what it last did. Under a guard that reported in the
+last week it says how often it refused, fixed, was overridden or
+let a call through, over the last 24 hours and the last seven days,
+and a last line says the same for every guard together. Those
+counts are of every session on the machine, not only the one
+asked: each report is also added, as it is made, to a tally kept
+a file a day under the package's state folder
+(`guard-policy-workflow/tally`), holding the guard, what became of
+the call, the mode the guard was under, the session and the time,
+never the call itself. A day's file goes after thirty days. A
+refusal that makes no report is not counted: the word counts in
+`review_offer` and the commit subject's length in `work record`
+still refuse that way.
 
 In a shared host, overrides, redirect memory, reports and last outcomes
 belong to the conversation. Turning guards off in one does not change

@@ -97,6 +97,11 @@ export function reportGuard(report: GuardReport): void {
 	sinkOf().get()?.(report);
 }
 
+/** Whether `value` names what became of an action a guard looked at. */
+export function isGuardReportKind(value: unknown): value is GuardReportKind {
+	return (REPORT_KINDS as readonly unknown[]).includes(value);
+}
+
 /** Whether a stored entry's data reads as a report. */
 export function isGuardReport(value: unknown): value is GuardReport {
 	if (typeof value !== "object" || value === null) return false;
@@ -104,7 +109,6 @@ export function isGuardReport(value: unknown): value is GuardReport {
 	return (
 		typeof record.guard === "string" &&
 		typeof record.title === "string" &&
-		typeof record.kind === "string" &&
-		(REPORT_KINDS as readonly string[]).includes(record.kind)
+		isGuardReportKind(record.kind)
 	);
 }

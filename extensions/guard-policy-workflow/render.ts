@@ -9,6 +9,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ResolvedGuard } from "../../lib/guardian/policy.ts";
 import { type GuardReport, isGuardReport } from "../../lib/guardian/report.ts";
+import type { Counted, GuardCounts } from "../../lib/guardian/tally.ts";
 import type { GuardianOutcome } from "../../lib/internal/guardian/registry.ts";
 import { renderMarkdown } from "../../lib/ui/content-renderer.ts";
 import { footerMark, type MarkTheme } from "../../lib/ui/footer-mark.ts";
@@ -132,15 +133,54 @@ const MODE_COLOUR = {
 	block: "warning",
 } as const;
 
+/** Each kind as a count names it, in the order a count says them. */
+const COUNT_WORDS: readonly (readonly [GuardReport["kind"], string])[] = [
+	["refused", "refused"],
+	["fixed", "fixed"],
+	["overridden", "overridden"],
+	["waved", "let through"],
+	["shown", "shown"],
+	["held", "held"],
+	["unanswered", "unanswered"],
+];
+
+/** What was counted, as words: "3 refused, 1 fixed", or "nothing". */
+function countedWords(counted: Counted): string {
+	const said = COUNT_WORDS.flatMap(([kind, word]) => {
+		const many = counted[kind] ?? 0;
+		return many > 0 ? [`${many} ${word}`] : [];
+	});
+	return said.length > 0 ? said.join(", ") : "nothing";
+}
+
+/** One guard's counts as a line: the last day, then the last week. */
+function countsLine(counts: GuardCounts): string {
+	return `24 h: ${countedWords(counts.day)} · 7 d: ${countedWords(counts.week)}`;
+}
+
+/** The kinds of `more` added onto `sum`. */
+function added(sum: Counted, more: Counted): Counted {
+	const total: Counted = { ...sum };
+	for (const [kind] of COUNT_WORDS) {
+		const many = (sum[kind] ?? 0) + (more[kind] ?? 0);
+		if (many > 0) total[kind] = many;
+	}
+	return total;
+}
+
 /**
  * Every guard as one row: name, class, mode and where the mode came
- * from, then what it last did when the pipeline records that.
+ * from, then what it last did when the pipeline records that. Under a
+ * guard that reported in the last week, how often it did what, in
+ * every session on this machine; and at the end the same for every
+ * guard together, those this session declares none of among them.
  */
 export function guardTableLines(
 	guards: readonly ResolvedGuard[],
 	outcomes: ReadonlyMap<string, GuardianOutcome | undefined>,
 	theme: Theme,
 	width: number,
+	counts: ReadonlyMap<string, GuardCounts> = new Map(),
 ): string[] {
 	if (guards.length === 0) {
 		return ["", theme.fg("muted", "  No guards declared."), ""];
@@ -167,6 +207,28 @@ export function guardTableLines(
 				),
 			);
 		}
+		const counted = counts.get(name);
+		if (counted) {
+			lines.push(
+				truncateToWidth(
+					`  ${" ".repeat(nameWidth)}  ${theme.fg("muted", countsLine(counted))}`,
+					width,
+				),
+			);
+		}
+	}
+	if (counts.size > 0) {
+		let all: GuardCounts = { day: {}, week: {} };
+		for (const one of counts.values()) {
+			all = { day: added(all.day, one.day), week: added(all.week, one.week) };
+		}
+		lines.push(
+			"",
+			truncateToWidth(
+				`  ${theme.fg("text", "Every guard, in every session on this machine")}  ${theme.fg("muted", countsLine(all))}`,
+				width,
+			),
+		);
 	}
 	lines.push(
 		"",
