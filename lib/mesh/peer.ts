@@ -551,8 +551,13 @@ export function localPeer(at: Surroundings): Peer {
 	// The trees it holds, read again at each publish (scope.ts), those it
 	// said before standing until the process has read the records.
 	const held = heldTreesOf(at.session, at.records.trees, before?.trees);
-	// A pause outlasts a reload, as its person left it.
-	let paused = before?.state === "paused";
+	// A pause outlasts a reload, as its person left it, and a park: a
+	// paused session is idle, so it parks, and the wake after it is no
+	// resume. Until 6 December a park lost the pause, since a parked
+	// presence says `parked` for its state.
+	let paused =
+		before?.state === "paused" ||
+		(before?.state === "parked" && before.paused === true);
 	let pausedBy = paused ? before?.pausedBy : undefined;
 	// A move outlasts a reload, in the same process; the conversation that
 	// takes the moved file up runs in another, and must not move again.
@@ -768,6 +773,7 @@ export function localPeer(at: Surroundings): Peer {
 			...(quest ? { quest } : {}),
 			busy,
 			state: stateOf(busy, personal().length > 0, paused, parked),
+			...(paused && parked ? { paused: true as const } : {}),
 			...(paused && pausedBy !== undefined ? { pausedBy } : {}),
 			...(parked && wakeFile ? { wake: wakeFile } : {}),
 			...(ended ? { ended } : {}),

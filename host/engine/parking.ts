@@ -10,7 +10,7 @@
  * While it rests the host also watches its steer inboxes, under the
  * addresses its park marker names, and wakes it the same way as soon as
  * a steer lands that waits on it running (watchWakingSteers in lib/mesh/parked.ts): a talk, a
- * close, a carry, a move or a fill. The mesh's once-a-minute pass stays
+ * close, a carry, a move, a fill or a resume. The mesh's once-a-minute pass stays
  * as the backstop.
  *
  * Where the host keeps a carried bash call alive (`carries`), a park
