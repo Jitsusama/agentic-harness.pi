@@ -17,6 +17,16 @@
  * agent's word). What a reader needs to draw a row is held here, as
  * the launcher's For You asked it (Y2YBTS 459e4bab): an id, the asker's
  * address, when it opened, and a title or the words.
+ *
+ * A look and a to-do open one too, from what show_person and
+ * mesh_wait were given (FZ9MFJ 135c5d5a). A to-do is an `unblock`,
+ * which says what the person does: its title, why it is his, and its
+ * steps, with how long it takes, when in words, where his hands must
+ * be and the time it is due by where it has them.
+ *
+ * What becomes of an ask afterwards is said by a later message `re`
+ * the one that opened it, with one name in its `omni`: `withdraws`
+ * where it no longer applies, `settles` where nothing more is wanted.
  */
 
 import { randomBytes } from "node:crypto";
@@ -67,6 +77,16 @@ export interface AskRecord {
 	readonly choices?: readonly string[];
 	readonly follows?: readonly string[];
 	readonly target?: { readonly kind: string; readonly url: string };
+	/** What the person does, step by step: a to-do's. */
+	readonly steps?: readonly string[];
+	/** How many minutes it takes him. */
+	readonly minutes?: number;
+	/** When he can do it, in words; a time it is due by is `due`. */
+	readonly when?: string;
+	/** The machine his hands must be at, where it is one. */
+	readonly where?: string;
+	/** When it stops being worth doing, as an ISO time. */
+	readonly due?: string;
 	readonly thread: string;
 	readonly state: "open";
 	readonly at: { readonly opened: string };
@@ -178,6 +198,23 @@ export function askRefusal(record: AskRecord): string | undefined {
 	if (!(says(record.title) || says(record.words))) {
 		return "the ask has neither a title nor the asker's words";
 	}
+	const steps = record.steps ?? [];
+	if (
+		record.kind === "unblock" &&
+		!(says(record.title) && says(record.matters) && steps.length > 0)
+	) {
+		return "the ask is a to-do with no title, no word on why it is his, or no steps";
+	}
+	if (!steps.every(says)) return "one of the ask's steps says nothing";
+	if (
+		record.minutes !== undefined &&
+		!(Number.isInteger(record.minutes) && record.minutes >= 0)
+	) {
+		return "the ask's minutes aren't a whole number of minutes";
+	}
+	if (record.due !== undefined && Number.isNaN(Date.parse(record.due))) {
+		return "the ask's due isn't a time";
+	}
 	const choices = record.choices ?? [];
 	if (choices.length > ASK_CHOICES_MOST) {
 		return `the ask offers ${choices.length} choices, and a face offers at most ${ASK_CHOICES_MOST}`;
@@ -191,8 +228,35 @@ export function asOmni(record: AskRecord): Omni {
 	return { ask: record };
 }
 
+/**
+ * The `omni` of the message that takes an ask back, sent `re` the one
+ * that opened it: why, and the id of the ask said in its place where
+ * it was said again, so a reader that folds no thread still counts
+ * one (FZ9MFJ 135c5d5a).
+ */
+export function askWithdrawn(why: string, by?: string): Omni {
+	return { withdraws: { why, ...(by !== undefined ? { by } : {}) } };
+}
+
+/** The `omni` of the message that settles an ask, sent `re` the one that opened it. */
+export function askSettled(): Omni {
+	return { settles: true };
+}
+
 /** The text names of a record a reader takes, each as text or not at all. */
-const TEXTS = ["title", "words", "happened", "matters", "act"] as const;
+const TEXTS = [
+	"title",
+	"words",
+	"happened",
+	"matters",
+	"act",
+	"when",
+	"where",
+	"due",
+] as const;
+
+/** The names of a record that hold a list of text. */
+const LISTS = ["choices", "follows", "steps"] as const;
 
 /** The text names of an asker a reader takes beside its address. */
 const FROM_TEXTS = ["name", "hypha", "machine"] as const;
@@ -244,10 +308,15 @@ export function askOf(
 		if (typeof value !== "string") return undefined;
 		texts[name] = value;
 	}
-	const choices = textsIn(said.choices);
-	const follows = textsIn(said.follows);
-	if (said.choices !== undefined && choices === undefined) return undefined;
-	if (said.follows !== undefined && follows === undefined) return undefined;
+	const lists: { [name in (typeof LISTS)[number]]?: readonly string[] } = {};
+	for (const name of LISTS) {
+		if (said[name] === undefined) continue;
+		const list = textsIn(said[name]);
+		if (list === undefined) return undefined;
+		lists[name] = list;
+	}
+	const { minutes } = said;
+	if (minutes !== undefined && typeof minutes !== "number") return undefined;
 	if (target !== undefined && !isRecord(target)) return undefined;
 	const { kind: opens, url } = target ?? {};
 	if (
@@ -262,8 +331,8 @@ export function askOf(
 		kind,
 		from: asker,
 		...texts,
-		...(choices ? { choices } : {}),
-		...(follows ? { follows } : {}),
+		...lists,
+		...(minutes !== undefined ? { minutes } : {}),
 		...(typeof opens === "string" && typeof url === "string"
 			? { target: { kind: opens, url } }
 			: {}),

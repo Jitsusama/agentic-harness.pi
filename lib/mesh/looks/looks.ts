@@ -720,14 +720,24 @@ export function withdrawLook(
 	target: string,
 	now: Date = new Date(),
 ): boolean {
+	const taken = looksToWithdraw(dir, pointer, kind, target);
+	return resolveEach(dir, taken, "taken back", now) > 0;
+}
+
+/** The standing looks {@link withdrawLook} would take back, for a caller that says of each that it went. */
+export function looksToWithdraw(
+	dir: string,
+	pointer: Pointer,
+	kind: LookKind,
+	target: string,
+): Look[] {
 	const fold = foldOf(kind, target);
-	const taken = looksIn(dir).filter(
+	return looksIn(dir).filter(
 		(one) =>
 			stands(one) &&
 			heldBy(one, pointer) &&
 			foldOf(one.kind, one.target) === fold,
 	);
-	return resolveEach(dir, taken, "taken back", now) > 0;
 }
 
 /**
