@@ -635,7 +635,7 @@ function readyOf(names: string[]): string[] {
  * leads because an `at` may come from another machine's clock, as the
  * node brings steers; it decides only a tie.
  */
-function inWrittenOrder(steers: readonly Steer[]): Steer[] {
+export function inWrittenOrder(steers: readonly Steer[]): Steer[] {
 	return steers
 		.map((steer) => ({ steer, ...writtenAt(steer) }))
 		.sort((a, b) => a.put - b.put || a.said - b.said)

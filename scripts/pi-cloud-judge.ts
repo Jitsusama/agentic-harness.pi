@@ -5,8 +5,8 @@
  * (extensions/production-cloud-guardian/door.ts says the whole of it):
  *
  *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
- *     scripts/pi-cloud-judge.ts --list FILE --record FILE [--caller NAME]
- *     -- PROGRAM [ARGUMENT...]
+ *     scripts/pi-cloud-judge.ts --list FILE --record FILE [--granted FILE]
+ *     [--caller NAME] -- PROGRAM [ARGUMENT...]
  *
  * It exits 0 when the program may run, 1 when the call deletes, or
  * changes access or keys, in a production project, or would replace
@@ -66,7 +66,14 @@ function judged(words: readonly string[]): Answer {
 			stderr: `Not run: the record at ${asked.record} can't be opened to read its end and add a line (${closed}), so no cloud call passes here.`,
 		};
 	}
-	const verdict = doorVerdict(asked.argv, asked.list, readCloudAmbient());
+	const verdict = doorVerdict(
+		asked.argv,
+		asked.list,
+		readCloudAmbient(),
+		asked.granted === undefined
+			? undefined
+			: { granted: asked.granted, now: new Date() },
+	);
 	const line = doorRecordLine(verdict, asked.argv, new Date(), asked.caller);
 	const kept = line === undefined || keepInRecord(asked.record, line);
 	if (!verdict.run) {
@@ -85,7 +92,14 @@ function judged(words: readonly string[]): Answer {
 	}
 	if (verdict.recorded === undefined) return { status: 0 };
 	return kept
-		? { status: 0, stderr: recordedLine(verdict.recorded, verdict.call ?? "") }
+		? {
+				status: 0,
+				stderr: recordedLine(
+					verdict.recorded,
+					verdict.call ?? "",
+					verdict.granted,
+				),
+			}
 		: {
 				status: UNJUDGED,
 				stderr: `Not run: this changes production cloud project ${verdict.recorded.projects.join(", ")}, and the record of it at ${asked.record} can't be written.`,

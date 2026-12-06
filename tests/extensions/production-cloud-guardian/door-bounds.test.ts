@@ -87,6 +87,81 @@ describe("a call that acts on more than its words", () => {
 		},
 	);
 
+	// The round on the granted list's eleventh mend: gcloud looks for
+	// these two in every word before it reads any, so past a `--` each
+	// still pointed the call, or added to its words, and the call ran.
+	it.each([
+		"gcloud compute instances delete -- old-1 --configuration=prod",
+		"gcloud compute instances delete -- old-1 --configuration prod",
+		"gcloud compute instances delete -- old-1 --flags-file=f.yaml",
+		"gcloud compute instances delete -- old-1 --flags-file f.yaml",
+		// The round on the thirteenth: a flag before takes the `--`.
+		"gcloud compute instances list --zone -- --filter --flags-file=f.yaml",
+		"gcloud compute instances list --filter -- --zone --configuration=prod",
+		"gcloud auth print-access-token --format -- --zone --flags-file=f",
+	])(
+		"isn't run where gcloud finds a flag of its own past a `--`: %s",
+		(call) => {
+			const answer = verdict(call);
+			expect(answer).toMatchObject({ run: false, stop: "words" });
+			if (answer.run) throw new Error("run");
+			expect(answer.why).toContain("for its own wherever it stands");
+		},
+	);
+
+	it("isn't run where a word holds kubectl's file of more words in its middle, which its builds through 1.35 took", () => {
+		const answer = verdict("kubectl get pods -l a--kuberc=x");
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		if (answer.run) throw new Error("run");
+		expect(answer.why).toContain("write that word without it");
+	});
+
+	// The rounds on the twelfth and thirteenth mends: looked for as a
+	// file of more words, each was refused lighter than main refused it.
+	it.each([
+		[
+			"grave",
+			"gcloud compute instances delete old-1 --project=acme-prod -- --flags-file=f.yaml",
+		],
+		[
+			"grave",
+			"gcloud compute instances delete old-1 --project=acme-prod --zone -- --filter --flags-file=f.yaml",
+		],
+		["grave", `kubectl --context ${PROD_CONTEXT} delete pods -l a--kuberc=x`],
+		["sign-in", "gcloud compute ssh vm --project=dev-x -- --flags-file=f.yaml"],
+	])(
+		"is refused as %s still where such a flag is left to the reading: %s",
+		(stop, call) => {
+			expect(outcome(call)).toBe(stop);
+		},
+	);
+
+	it.each([
+		"gcloud compute ssh vm --project=dev-x -- ls -l",
+		"gcloud compute ssh vm -- app --configuration-dir=x",
+		"gcloud compute ssh vm -- app --flags-filex",
+		"kubectl --context=dev exec pod -- cat a--kuberc=rc.yaml",
+	])(
+		"still runs a call whose words past its `--` only look like such a flag: %s",
+		(call) => {
+			expect(verdict(call)).toMatchObject({ run: true });
+		},
+	);
+
+	it("still runs a remote command that says such a flag, written as one quoted word, the way out a refusal names", () => {
+		const split = verdict(
+			"gcloud compute ssh vm -- dotnet build --configuration Release",
+		);
+		expect(split).toMatchObject({ run: false, stop: "words" });
+		if (split.run) throw new Error("run");
+		expect(split.why).toContain("write that command as one quoted word");
+		const words = [
+			..."gcloud compute ssh vm --".split(" "),
+			"dotnet build --configuration Release",
+		];
+		expect(doorVerdict(words, list, {})).toMatchObject({ run: true });
+	});
+
 	it("still runs a call that says such a flag's name past its `--`, where it is the command's own word", () => {
 		expect(
 			outcome("kubectl --context=dev exec pod -- cat --kuberc=rc.yaml"),

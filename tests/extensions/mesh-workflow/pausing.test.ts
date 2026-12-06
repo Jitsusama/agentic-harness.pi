@@ -81,6 +81,36 @@ function written(ms: number): string {
 	return new Date(ms).toISOString();
 }
 
+describe("a pause that waits in its inbox as it starts", () => {
+	it("counts it as paused, though nothing has paused it yet", () => {
+		const one = session(true);
+
+		one.pausing.ahead(true);
+
+		expect(one.pausing.paused, "it counts as running").toBe(true);
+		expect(one.heldBy(), "a hold was put").toBeUndefined();
+		expect(one.told, "something was said").toEqual([]);
+	});
+
+	it("counts it as running again once its first look has taken the inbox", () => {
+		const one = session(true);
+		one.pausing.ahead(true);
+
+		one.pausing.ahead(false);
+
+		expect(one.pausing.paused, "it still counts as paused").toBe(false);
+	});
+
+	it("counts it as running again once words reach it", () => {
+		const one = session(true);
+		one.pausing.ahead(true);
+
+		one.pausing.talked(written(1_000), "joel");
+
+		expect(one.pausing.paused, "it still counts as paused").toBe(false);
+	});
+});
+
 describe("a stop or pause written before what it would end", () => {
 	// A conversation that parks takes its inbox only as it starts again,
 	// so a Stop pressed on a row still showing it under way was read on
