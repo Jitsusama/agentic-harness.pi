@@ -26,7 +26,8 @@
 import { isGcloudAbove, isHttpAbove } from "./cloud-above.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
-	curlWords,
+	curlAddresses,
+	curlMakesMore,
 	isCurlRead,
 	isHttpGrave,
 	isHttpieRead,
@@ -299,7 +300,7 @@ export function judgeProductionCloud(
 	if (calls.length === 0) return null;
 	// An address curl makes of a list or a range names what it holds.
 	const spread = calls.flatMap((call) =>
-		call.program === "curl" ? curlWords(call.words) : [],
+		call.program === "curl" ? curlAddresses(call.words) : [],
 	);
 	const said = [command, ...spread].join("\n");
 	const named = [
@@ -571,7 +572,7 @@ function standsAbove(call: CloudCall): boolean {
 			return isGcloudAbove(call.words, path.slice(track));
 		}
 		case "curl":
-			return isHttpAbove(curlWords(call.words));
+			return isHttpAbove([...call.words, ...curlAddresses(call.words)]);
 		case "wget":
 		case "xh":
 		case "http":
@@ -589,7 +590,7 @@ function isRead(call: CloudCall): boolean {
 		case "gcloud":
 			return isGcloudRead(path);
 		case "curl":
-			return isCurlRead(curlWords(call.words));
+			return isCurlRead(call.words);
 		case "wget":
 			return isWgetRead(call.words);
 		case "xh":
@@ -657,7 +658,10 @@ function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 		case "skopeo":
 			return verb === "delete";
 		case "curl":
-			return isHttpGrave(curlWords(call.words));
+			return (
+				isHttpGrave([...call.words, ...curlAddresses(call.words)]) ||
+				curlMakesMore(call.words)
+			);
 		case "wget":
 		case "xh":
 		case "http":

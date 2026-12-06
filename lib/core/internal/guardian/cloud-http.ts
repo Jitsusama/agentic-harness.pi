@@ -78,13 +78,19 @@ export function isHttpGrave(words: readonly string[]): boolean {
 /** The most addresses curl's lists and ranges in one word are read as. */
 const MOST_SPREAD = 64;
 
+/** What a list or a range of curl's stands for, and whether that is all of it. */
+interface Each {
+	readonly each: readonly string[];
+	readonly whole: boolean;
+}
+
 /**
  * The steps of a range of curl's, `1-3`, `01-10:2` or `a-e`, the
  * first number's width kept where it opens with a nought: past
- * {@link MOST_SPREAD} its first steps and its last. Nothing where the
- * text is no range, which curl sends as written.
+ * {@link MOST_SPREAD} its first steps and its last, and so not whole.
+ * Nothing where the text is no range, which curl refuses.
  */
-function ranged(text: string): string[] | undefined {
+function ranged(text: string): Each | undefined {
 	const found = /^(?:(\d+)-(\d+)|([a-z])-([a-z]))(?::(\d+))?$/i.exec(text);
 	if (!found) return undefined;
 	const [, low, high, from, to, by] = found;
@@ -92,57 +98,160 @@ function ranged(text: string): string[] | undefined {
 	const letters = low === undefined;
 	const first = letters ? (from ?? "").charCodeAt(0) : Number(low);
 	const last = letters ? (to ?? "").charCodeAt(0) : Number(high);
+	if (!(last >= first)) return undefined;
 	const width = !letters && /^0\d/.test(low ?? "") ? (low ?? "").length : 0;
 	const said = (at: number) =>
 		letters ? String.fromCharCode(at) : String(at).padStart(width, "0");
-	const steps: string[] = [];
-	for (let at = first; at <= last && steps.length < MOST_SPREAD - 1; at += step)
-		steps.push(said(at));
-	if (last > first && !steps.includes(said(last))) steps.push(said(last));
-	return steps;
+	const each: string[] = [];
+	let at = first;
+	for (; at <= last && each.length < MOST_SPREAD; at += step)
+		each.push(said(at));
+	const whole = at > last;
+	if (!whole) each[each.length - 1] = said(last);
+	return { each, whole };
+}
+
+/**
+ * A word of curl's in its parts: text sent as written, and each
+ * `{a,b}` list and `[1-3]` range. A backslash before a brace or a
+ * bracket, and before anything inside a list, leaves the character
+ * after it as itself. Nothing where curl refuses the word: a list
+ * left open or holding another. Brackets that hold no range, as an
+ * IPv6 host's do, are text.
+ */
+function partsOf(word: string): (string | Each)[] | undefined {
+	const parts: (string | Each)[] = [];
+	let text = "";
+	for (let at = 0; at < word.length; at++) {
+		const char = word[at] ?? "";
+		if (char === "\\" && /[{}[\]]/.test(word[at + 1] ?? "")) {
+			at += 1;
+			text += word[at];
+			continue;
+		}
+		if (char === "{") {
+			const items = [""];
+			let shut = false;
+			for (at += 1; at < word.length; at++) {
+				const inner = word[at] ?? "";
+				if (inner === "}") {
+					shut = true;
+					break;
+				}
+				if (inner === "{" || inner === "[") return undefined;
+				if (inner === ",") {
+					items.push("");
+					continue;
+				}
+				if (inner === "\\" && at + 1 < word.length) at += 1;
+				items[items.length - 1] += word[at] ?? "";
+			}
+			if (!shut) return undefined;
+			const whole = items.length <= MOST_SPREAD;
+			const each = whole
+				? items
+				: [...items.slice(0, MOST_SPREAD - 1), items.at(-1) ?? ""];
+			parts.push(text, { each, whole });
+			text = "";
+			continue;
+		}
+		if (char === "[") {
+			const end = word.indexOf("]", at);
+			const range = end < 0 ? undefined : ranged(word.slice(at + 1, end));
+			if (range !== undefined) {
+				parts.push(text, range);
+				text = "";
+				at = end;
+				continue;
+			}
+		}
+		text += char;
+	}
+	parts.push(text);
+	return parts;
 }
 
 /**
  * The addresses curl makes of `word`: one for each item of a
  * `{a,b}` list and each step of a `[1-3]` range, a list of one
- * included, so `acme-{prod}` is `acme-prod`. No more than `left`
- * are made; past them the word is read as written.
+ * included, so `acme-{prod}` is `acme-prod`. No more than
+ * {@link MOST_SPREAD} are made in order; past them each list's every
+ * item kept is read beside the others' first, and the last of all,
+ * and what is made isn't whole. A word curl refuses is read as
+ * written.
  */
-function spread(word: string, left: { most: number }, from = 0): string[] {
-	const glob = /\{([^{}]*)\}|\[([^[\]]*)\]/g;
-	glob.lastIndex = from;
-	const found = glob.exec(word);
-	if (!found || left.most <= 0) return [word];
-	const past = found.index + found[0].length;
-	const items =
-		found[1] === undefined ? ranged(found[2] ?? "") : found[1].split(",");
-	if (items === undefined) return spread(word, left, past);
-	left.most -= items.length;
-	const head = word.slice(0, found.index);
-	return items.flatMap((item) =>
-		spread(head + item + word.slice(past), left, head.length + item.length),
-	);
+function spread(word: string): { made: string[]; whole: boolean } {
+	const parts = partsOf(word);
+	if (parts === undefined) return { made: [word], whole: true };
+	const lists = parts.filter((part): part is Each => typeof part !== "string");
+	const said = (pick: (list: Each, nth: number) => string) => {
+		let nth = 0;
+		return parts
+			.map((part) => (typeof part === "string" ? part : pick(part, nth++)))
+			.join("");
+	};
+	let count = 1;
+	for (const list of lists)
+		count = Math.min(count * list.each.length, MOST_SPREAD + 1);
+	const whole = count <= MOST_SPREAD && lists.every((list) => list.whole);
+	const made = new Set<string>();
+	const at = lists.map(() => 0);
+	for (let n = 0; n < Math.min(count, MOST_SPREAD); n++) {
+		made.add(said((list, nth) => list.each[at[nth] ?? 0] ?? ""));
+		for (let k = lists.length - 1; k >= 0; k--) {
+			at[k] = (at[k] ?? 0) + 1;
+			if ((at[k] ?? 0) < (lists[k]?.each.length ?? 0)) break;
+			at[k] = 0;
+		}
+	}
+	if (!whole) {
+		for (const [k, list] of lists.slice(0, MOST_SPREAD).entries())
+			for (const item of list.each)
+				made.add(
+					said((other, nth) => (nth === k ? item : (other.each[0] ?? ""))),
+				);
+		made.add(said((list) => list.each.at(-1) ?? ""));
+	}
+	return { made: [...made], whole };
 }
 
 /**
- * A call of curl's as curl reads it: each word that is an address
- * once its lists and ranges are spread, or an option that holds one
- * as `--url=` does, stands as the addresses curl makes of it. `--globoff` isn't looked for: with it the word goes
- * as written, to no address a server keeps, and reading it spread
- * asks about no more than a call that would have failed.
+ * The addresses curl makes of a call's words that are lists or
+ * ranges: for each word that has one and, spread, makes an address
+ * (or an option that holds one, as `--url=` does), everything curl
+ * makes of it. They are read beside the words as written, never in
+ * their place: an item of a list is an address to curl, whatever it
+ * looks like. `--globoff` isn't looked for: with it the word goes as
+ * written, and reading it spread too asks about no less.
  */
-export function curlWords(words: readonly string[]): string[] {
+export function curlAddresses(words: readonly string[]): string[] {
 	return words.flatMap((word) => {
-		if (!/[{[]/.test(word)) return [word];
-		const made = spread(word, { most: MOST_SPREAD });
-		const first = (made[0] ?? "").replace(/^--[a-z-]+=/, "");
-		return URL_WORD.test(first) ? made : [word];
+		if (!/[{[\\]/.test(word)) return [];
+		const { made } = spread(word);
+		return made.some(isAddress) ? made.filter((one) => one !== word) : [];
+	});
+}
+
+/** Whether a word made by curl is an address, or an option holding one. */
+const isAddress = (word: string) =>
+	URL_WORD.test(word.replace(/^--[a-z-]+=/, ""));
+
+/**
+ * Whether curl makes more addresses of one of a call's words than
+ * are read here, so what the call does at the rest can't be said:
+ * a change that does is held to the gravest it may be.
+ */
+export function curlMakesMore(words: readonly string[]): boolean {
+	return words.some((word) => {
+		if (!/[{[]/.test(word)) return false;
+		const { made, whole } = spread(word);
+		return !whole && made.some(isAddress);
 	});
 }
 
 /** Google's read RPCs that go as a POST, by how a URL ends. */
 const HTTP_READ_RPC =
-	/(:testIamPermissions|:getIamPolicy|:search[A-Za-z]*|\/entries:list)$/;
+	/(:testIamPermissions|:getIamPolicy|:search[A-Za-z]*|\/entries:list|:getEffectiveOrgPolicy|:getOrgPolicy|:listOrgPolicies|:listAvailableOrgPolicyConstraints|\/(?:findings|assets):group)$/;
 
 /** curl's short flags that take a value, the rest of the cluster or the next word. */
 const CURL_VALUED = new Set("AbcCdDeEFHKmoPQrTtuUwxXYyz".split(""));
@@ -199,9 +308,22 @@ export function isCurlRead(words: readonly string[]): boolean {
 		}
 	}
 	const sent = method ?? kept ?? (body && !get ? "POST" : "GET");
-	const verb = (overridden(words) ?? sent).toUpperCase();
-	if (verb === "GET" || verb === "HEAD") return true;
-	return verb === "POST" && readRpc(urls);
+	// An override makes a call more than it was sent as, never less,
+	// and an address curl makes of a list may hold one.
+	const taken = overridden([...words, ...curlAddresses(words)]) ?? sent;
+	return [sent, taken].every((verb) => {
+		if (/^(GET|HEAD)$/i.test(verb)) return true;
+		return /^POST$/i.test(verb) && readRpc(urls.flatMap(eachMade));
+	});
+}
+
+/**
+ * Each address curl makes of a URL of its own. Where more are made
+ * than are read, one that is no read stands for the rest.
+ */
+function eachMade(url: string): string[] {
+	const all = spread(url);
+	return all.whole ? all.made : [...all.made, ""];
 }
 
 /** Whether every URL of a call, and it has one, is a read RPC of Google's. */
@@ -284,8 +406,10 @@ export function isHttpieRead(
 		items.some((w) => HTTPIE_LATER_ITEM.test(w));
 	const stdin = piped && !words.some((w) => /^(-I|--ignore-stdin)$/.test(w));
 	const sent = said?.toUpperCase() ?? (data || stdin ? "POST" : "GET");
-	const method = overridden(words) ?? sent;
-	if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
 	const urls = [url, ...open.filter((w) => URL_WORD.test(w))];
-	return method === "POST" && readRpc(urls);
+	// An override makes a call more than it was sent as, never less.
+	return [sent, overridden(words) ?? sent].every((method) => {
+		if (/^(GET|HEAD|OPTIONS)$/.test(method)) return true;
+		return method === "POST" && readRpc(urls);
+	});
 }

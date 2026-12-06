@@ -511,6 +511,31 @@ const PAST_CAPITALS =
 const CHANGES = "its command would change a production project";
 
 /**
+ * Whether a word that names what stands over every project may be a
+ * file's name, which the way out is said of: a list and an address
+ * are none (the round on #2808, F6).
+ */
+const mayBeAFile = (word: string) => !/,|\/\//.test(word);
+
+/**
+ * What is said of a change to production the guard finds in `argv`,
+ * or nothing where it finds none. The guard reads a word of gcloud's
+ * such as `folders/5` as a folder over every project, so where the
+ * call holds one that may be a file's name the way out is said with
+ * it: a room copying a folder of its own is told how to say so.
+ */
+function changeSaid(
+	argv: readonly string[],
+	judged: CloudJudgement,
+	given: string,
+): string | undefined {
+	if (!changesProduction(argv, judged, given)) return undefined;
+	const above = namedAbove(oneCall(argv, given));
+	if (above === undefined || !mayBeAFile(above)) return CHANGES;
+	return `${CHANGES}; if ${said(above)} is a file of its own, that is written with ./ before it`;
+}
+
+/**
  * Whether the guard finds a change to production in `argv`: as it is
  * written, or as a server reads it. A project named right after a
  * letter written by its number (`deploy%40prod-project`,
@@ -590,7 +615,8 @@ export function saidAhead(
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
-	if (changesProduction(argv, judged, given)) return CHANGES;
+	const change = changeSaid(argv, judged, given);
+	if (change !== undefined) return change;
 	const line = lineUnread(argv, given);
 	return line === undefined
 		? undefined
@@ -646,7 +672,8 @@ export function reachesProduction(
 		return PAST_CAPITALS;
 	}
 	// A change the guard finds is said as one, whatever else is unread.
-	if (changesProduction(argv, judged, given)) return CHANGES;
+	const change = changeSaid(argv, judged, given);
+	if (change !== undefined) return change;
 	const sent = sentToProduction(
 		argv,
 		readings.map((each) => each.read),
@@ -665,11 +692,9 @@ export function reachesProduction(
 			(call) => call.program === "gcloud" && !call.read,
 		)
 	) {
-		// The way out is said only of a word that may be a file's name:
-		// a list and an address are none (the round on #2808, F6).
-		const file = /,|\/\//.test(above)
-			? ""
-			: "; a file of that name is written with ./ before it";
+		const file = mayBeAFile(above)
+			? "; a file of that name is written with ./ before it"
+			: "";
 		return `its command names ${said(above)} in a call of gcloud's that is no read, and a write there ${ABOVE}${file}`;
 	}
 	const shell = shellUnread(argv, given);

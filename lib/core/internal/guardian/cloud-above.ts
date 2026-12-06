@@ -25,18 +25,21 @@ const GCLOUD_GROUPS_ABOVE: readonly (readonly string[])[] = [
 	["compute", "org-security-policies"],
 ];
 
+/** How a call says a tag it changes is one project's own. */
+const PARENT_IS_A_PROJECT = /^--parent=(?:.*\/)?projects\/[^/]/;
+
 /**
  * Those whose change is over a project unless the call says the
- * project it is kept in: Security Command Center's by `--project`, a
- * tag's by a `--parent` that names one.
+ * project it is kept in, and how it says so: Security Command
+ * Center's by `--project` or a `--parent` that names one, a tag's
+ * by such a `--parent` alone, since `--project` there only says
+ * whose quota the call counts against.
  */
-const GCLOUD_GROUPS_EITHER: readonly (readonly string[])[] = [
-	["scc"],
-	["resource-manager", "tags"],
-];
-
-/** How a call says its change is one project's own. */
-const IN_ONE_PROJECT = /^--project=.|^--parent=(?:.*\/)?projects\/[^/]/;
+const GCLOUD_GROUPS_EITHER: readonly (readonly [readonly string[], RegExp])[] =
+	[
+		[["scc"], /^--project=.|^--parent=(?:.*\/)?projects\/[^/]/],
+		[["resource-manager", "tags"], PARENT_IS_A_PROJECT],
+	];
 
 /**
  * gcloud's groups that name an organization, a folder or a billing
@@ -67,6 +70,25 @@ const GCLOUD_READS_ABOVE: readonly (readonly [
 	[["scc", "findings"], ["group"]],
 	[["scc", "assets"], ["group"]],
 	[["iam", "workforce-pools", "providers", "keys", "operations"], ["describe"]],
+	[["policy-intelligence"], ["query-activity"]],
+	[["policy-troubleshoot"], ["iam"]],
+	[["asset"], ["query"]],
+	[["essential-contacts"], ["compute"]],
+	[["pam", "entitlements"], ["search"]],
+	[["pam", "grants"], ["search"]],
+	[
+		["scc", "custom-modules", "sha"],
+		["simulate", "validate"],
+	],
+	[["scc", "custom-modules", "etd"], ["validate"]],
+	[
+		["scc", "manage", "custom-modules", "sha"],
+		["simulate", "validate", "describe-effective"],
+	],
+	[
+		["scc", "manage", "custom-modules", "etd"],
+		["validate", "describe-effective"],
+	],
 ];
 
 /** The options by which a gcloud call says what over a project it changes. */
@@ -116,13 +138,19 @@ export function isGcloudAbove(
 	verbs: readonly string[],
 ): boolean {
 	if (readsAbove(verbs)) return false;
+	// A call that asks for its own help does nothing else.
+	const end = words.indexOf("--");
+	const options = end < 0 ? words : words.slice(0, end);
+	if (options.some((word) => word === "--help" || word === "-h")) return false;
 	if (within(verbs, GCLOUD_GROUPS_ABOVE)) return true;
-	if (within(verbs, GCLOUD_GROUPS_EITHER)) {
+	const either = GCLOUD_GROUPS_EITHER.find(([group]) => within(verbs, [group]));
+	if (either !== undefined) {
+		const [, inOneProject] = either;
 		const own = words.some(
 			(word, at) =>
-				IN_ONE_PROJECT.test(word) ||
+				inOneProject.test(word) ||
 				(/^--(?:project|parent)$/.test(word) &&
-					IN_ONE_PROJECT.test(`${word}=${words[at + 1] ?? ""}`)),
+					inOneProject.test(`${word}=${words[at + 1] ?? ""}`)),
 		);
 		if (!own) return true;
 	}
@@ -168,7 +196,7 @@ const PROJECTS_OWN = /^\/admin\/v\d\w*\/projects\/[^/]/i;
  * or in what follows it (`?parent=organizations/1`).
  */
 const NAMES_ABOVE =
-	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|tagBindings|tagHolds|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
+	/(?:^|[/=:,])(?:organizations|folders|billingAccounts|tagKeys|tagValues|tagBindings|workforcePools|accessPolicies)(?:[/:?#&,]|$)/i;
 
 /**
  * The rules compute keeps for an organization or a folder, which its
@@ -224,8 +252,10 @@ function namesAbove(host: string, rest: string): boolean {
 	if (DIRECTORY.test(flat) && !PROJECTS_OWN.test(flat)) return true;
 	const own = IN_A_PROJECT.exec(named);
 	if (NAMES_ABOVE.test(own ? named.slice(0, own.index) : named)) return true;
+	// A path's `..` takes back what came before it, a project's name too.
 	const inside = IN_A_PROJECT.exec(flat);
-	return RULES_ABOVE.test(inside ? flat.slice(0, inside.index) : flat);
+	const walked = inside ? flat.slice(0, inside.index) : flat;
+	return NAMES_ABOVE.test(walked) || RULES_ABOVE.test(walked);
 }
 
 /**
@@ -233,19 +263,22 @@ function namesAbove(host: string, rest: string): boolean {
  * an address of Google's that names what stands over every project.
  * Every word is looked at, and what an option holds past its `=`,
  * since an option unknown here may hold the address; a `Host` header
- * names the host for every address of the call, as Google's front
- * answers by it.
+ * may name the host for every address of the call, as Google's front
+ * answers by it, so an address is read at its own host and at each
+ * one a header says.
  */
 export function isHttpAbove(words: readonly string[]): boolean {
-	const said = words
-		.map((word) => HOST_HEADER.exec(word)?.[1])
-		.find((host) => host !== undefined);
+	const said = words.flatMap((word) => HOST_HEADER.exec(word)?.[1] ?? []);
 	return words.some((word) => {
 		const text = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
 		const parts = ADDRESS.exec(text);
 		if (!parts) return false;
-		const host = apiOf(said ?? parts[1] ?? "");
-		if (!/(?:^|\.)googleapis\.com$/.test(host)) return false;
-		return namesAbove(host, parts[2] ?? "");
+		return [parts[1] ?? "", ...said]
+			.map(apiOf)
+			.some(
+				(host) =>
+					/(?:^|\.)googleapis\.com$/.test(host) &&
+					namesAbove(host, parts[2] ?? ""),
+			);
 	});
 }

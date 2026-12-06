@@ -1,0 +1,84 @@
+/**
+ * An ask from another machine that the cloud guard reads as a change
+ * over every project, for a word that may be a file of the room's
+ * own: `folders/5` is a folder of Google's to the guard, and a
+ * room copying its own folder of that name is told how to say so.
+ */
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fileRoomAsk } from "../../../../lib/internal/secrets/room-ask.ts";
+
+let runtime: string;
+beforeEach(() => {
+	runtime = mkdtempSync(join(tmpdir(), "room-ask-way-out-"));
+});
+afterEach(() => {
+	rmSync(runtime, { recursive: true, force: true });
+});
+
+/** Why `argv` is refused before Joel sees it, with a made-up production project listed. */
+async function refusal(argv: readonly string[]): Promise<string | undefined> {
+	const body = JSON.stringify({
+		kind: "secret-ask",
+		item: "op://Work/Registry/token",
+		argv,
+		why: "To read the registry's list.",
+		given: "TOKEN",
+		minutes: 2,
+	});
+	const filed = await fileRoomAsk(body, {
+		machine: "room-8",
+		session: "ABC123",
+		runtimeDir: runtime,
+		projects: [{ id: "prod-project", number: "123456789012" }],
+		signal: new AbortController().signal,
+		waitsMs: 5_000,
+	});
+	return filed.why;
+}
+
+const CHANGES = "its command would change a production project";
+const NOT_FROM_AWAY =
+	", and nothing that may reach production is asked for from another machine";
+
+describe("an ask the guard reads as a change over every project", () => {
+	it.each([
+		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
+		[
+			["gcloud", "builds", "submit", "--source=folders/5"],
+			"--source=folders/5",
+		],
+	])("says the way out where %j may name a file", async (argv, word) => {
+		expect(await refusal(argv)).toContain(
+			`${CHANGES}; if ${word} is a file of its own, that is written with ./ before it${NOT_FROM_AWAY}`,
+		);
+	});
+
+	it.each([
+		[["gcloud", "logging", "sinks", "delete", "a,folders/1/sinks/s"]],
+		[
+			[
+				"gcloud",
+				"asset",
+				"feeds",
+				"delete",
+				"//cloudasset.googleapis.com/organizations/1/feeds/f",
+			],
+		],
+		[["gcloud", "projects", "delete", "prod-project"]],
+	])("says no way out where %j names no file", async (argv) => {
+		expect(await refusal(argv)).toContain(`${CHANGES}${NOT_FROM_AWAY}`);
+	});
+
+	it.each([
+		[["gcloud", "storage", "cp", "./folders/5", "gs://bucket/x"]],
+		[["gcloud", "builds", "submit", "--source=./folders/5"]],
+	])("lets %j by, its folder said as the room's own", async (argv) => {
+		expect(await refusal(argv)).toBe(
+			"refused before it reached Joel: nothing answers asks on the machine it was sent to",
+		);
+	});
+});

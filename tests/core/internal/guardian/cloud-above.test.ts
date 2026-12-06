@@ -92,6 +92,15 @@ describe("a gcloud change over every project", () => {
 			"a tag's, kept by an organization",
 			"gcloud resource-manager tags keys create env --parent=organizations/1",
 		],
+		// `--project` on a tag only says whose quota the call counts against.
+		[
+			"a tag's, by its key, a project said for the quota",
+			"gcloud resource-manager tags keys delete tagKeys/123 --project=acme-dev",
+		],
+		[
+			"a tag's, kept by an organization, a project said for the quota",
+			"gcloud resource-manager tags keys create env --parent=organizations/1 --project acme-dev",
+		],
 	])("is one where the group may be: %s", (_, command) => {
 		expect(judge(command)?.grave).toEqual([said(command)]);
 	});
@@ -106,8 +115,16 @@ describe("a gcloud change over every project", () => {
 			"gcloud scc muteconfigs create m --project acme-dev --filter=x",
 		],
 		[
+			"Security Command Center's, kept by a project",
+			"gcloud scc muteconfigs create m --parent=projects/acme-dev --filter=x",
+		],
+		[
 			"a tag's key, kept by a project",
 			"gcloud resource-manager tags keys create env --parent=projects/acme-dev",
+		],
+		[
+			"the same, the project a word of its own",
+			"gcloud resource-manager tags keys create env --parent projects/acme-dev",
 		],
 		[
 			"a tag bound to a project's machine",
@@ -175,6 +192,20 @@ describe("a gcloud change over every project", () => {
 		"gcloud identity groups preview --customer=c --query=q",
 		"gcloud identity groups memberships check-transitive-membership --group-email=g@x.com --member-email=a@b.c",
 		"gcloud iam workforce-pools providers keys operations describe o --location=global",
+		"gcloud policy-intelligence query-activity --organization=1 --activity-type=serviceAccountLastAuthentication",
+		"gcloud policy-troubleshoot iam //cloudresourcemanager.googleapis.com/organizations/1 --principal-email=a@b.c --permission=p",
+		"gcloud asset query --organization=1 --statement=s",
+		"gcloud essential-contacts compute --organization=1 --notification-categories=security",
+		"gcloud pam entitlements search --organization=1 --location=global --caller-access-type=grant-requester",
+		"gcloud pam grants search --organization=1 --location=global --entitlement=e --caller-relationship=had-created",
+		"gcloud scc custom-modules sha simulate --organization=1 --custom-config-from-file=f --resource-from-file=r",
+		"gcloud scc custom-modules sha validate --organization=1 --custom-config-from-file=f",
+		"gcloud scc custom-modules etd validate --organization=1 --custom-config-from-file=f",
+		"gcloud scc manage custom-modules sha simulate --organization=1 --custom-config-from-file=f",
+		"gcloud scc manage custom-modules sha validate --organization=1 --custom-config-from-file=f",
+		"gcloud scc manage custom-modules sha describe-effective m --organization=1",
+		"gcloud scc manage custom-modules etd validate --organization=1 --custom-config-file=f",
+		"gcloud scc manage custom-modules etd describe-effective m --organization=1",
 	])("is none where the call only reads there: `%s`", (command) => {
 		expect(judge(command)).toBeNull();
 	});
@@ -189,6 +220,19 @@ describe("a gcloud change over every project", () => {
 			expect(judge(command)?.projects).toEqual(EVERY);
 		},
 	);
+
+	it.each([
+		"gcloud organizations add-iam-policy-binding 1 --member=user:a@b.c --role=r --help",
+		"gcloud resource-manager folders delete -h",
+	])("is none where the call asks for its own help: `%s`", (command) => {
+		expect(judge(command)).toBeNull();
+	});
+
+	it("is one still where --help is a word past the --", () => {
+		const command =
+			"gcloud organizations add-iam-policy-binding 1 --member=user:a@b.c --role=r -- --help";
+		expect(judge(command)?.projects).toEqual(EVERY);
+	});
 
 	it("keeps the project a call names first among those it reaches", () => {
 		const found = judge(
@@ -255,7 +299,56 @@ describe("a fetched change over every project", () => {
 			"curl -X DELETE https://cloudresourcemanager.clients6.google.com/v3/folders/5",
 		],
 		["a name written with an escape", `curl -X DELETE ${CRM}/v3/%66olders/5`],
-		["a path that walks back", `curl -X DELETE ${CRM}/v3/x/../folders/5`],
+		[
+			"a path that walks back over a project",
+			`curl -X DELETE ${CRM}/v3/projects/x/../../folders/5`,
+		],
+		[
+			"the same, its dots written with escapes",
+			`curl -X DELETE ${CRM}/v3/projects/x/%2e%2e/%2E%2E/organizations/5`,
+		],
+		[
+			"a host in capitals",
+			"curl -X DELETE https://CloudResourceManager.GoogleAPIs.com/v3/folders/5",
+		],
+		[
+			"a host that ends with a dot",
+			"curl -X DELETE https://cloudresourcemanager.googleapis.com./v3/folders/5",
+		],
+		["a tag's key", `curl -X DELETE ${CRM}/v3/tagKeys/1`],
+		["a tag's value", `curl -X DELETE ${CRM}/v3/tagValues/1`],
+		[
+			"a tag's hold, by the value that keeps it",
+			`curl -X DELETE ${CRM}/v3/tagValues/1/tagHolds/h`,
+		],
+		[
+			"a pool of the organization's people",
+			"curl -X DELETE https://iam.googleapis.com/v1/locations/global/workforcePools/p",
+		],
+		[
+			"an item of curl's list",
+			`curl -X DELETE '{https://example.com/x,${CRM}/v3/folders/5}'`,
+		],
+		[
+			"an item of curl's list past an escape",
+			`curl -X DELETE '${CRM}/v3/{fol\\ders}/5'`,
+		],
+		[
+			"a host a header names, another header naming none of Google's",
+			`curl -X DELETE -H "Host: example.com" -H "Host: cloudresourcemanager.googleapis.com" https://www.google.com/v3/folders/5`,
+		],
+		[
+			"the address's own host, a header naming none of Google's",
+			`curl -X DELETE -H "Host: example.com" ${CRM}/v3/folders/5`,
+		],
+		[
+			"the same, the header's words held by another option",
+			`curl -X DELETE -A "Host: example.com" ${CRM}/v3/folders/5`,
+		],
+		[
+			"braces wget sends as written",
+			`wget --method=DELETE '${CRM}/v3/{folders}/5'`,
+		],
 		["a name in curl's braces", `curl -X DELETE '${CRM}/v3/{folders}/5'`],
 		[
 			"a host in curl's list",
@@ -284,6 +377,34 @@ describe("a fetched change over every project", () => {
 		[
 			"a read that goes as a POST",
 			`curl -X POST ${CRM}/v3/organizations/1:getIamPolicy`,
+		],
+		[
+			"a read of the policy in force, a POST with a body",
+			`curl -X POST -d @c.json ${CRM}/v1/organizations/1:getEffectiveOrgPolicy`,
+		],
+		[
+			"a read of one policy",
+			`curl -X POST -d @c.json ${CRM}/v1/folders/5:getOrgPolicy`,
+		],
+		[
+			"a read of each policy",
+			`curl -X POST -d {} ${CRM}/v1/organizations/1:listOrgPolicies`,
+		],
+		[
+			"a read of what may be constrained",
+			`curl -X POST -d {} ${CRM}/v1/organizations/1:listAvailableOrgPolicyConstraints`,
+		],
+		[
+			"findings counted by a field",
+			"curl -X POST -d @g.json https://securitycenter.googleapis.com/v1/organizations/1/sources/-/findings:group",
+		],
+		[
+			"assets counted by a field",
+			"curl -X POST -d @g.json https://securitycenter.googleapis.com/v1/organizations/1/assets:group",
+		],
+		[
+			"a path that walks back to a thing of a project's",
+			`curl -X DELETE ${CRM}/v3/projects/x/../folders/5`,
 		],
 		[
 			"a project that is none of production's",

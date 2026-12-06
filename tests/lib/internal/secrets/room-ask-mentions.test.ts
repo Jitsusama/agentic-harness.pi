@@ -448,7 +448,7 @@ describe("a word that only names a cloud tool or a program that runs its words",
 		"is refused by the guard's words where a production project is listed: %j",
 		async (argv) => {
 			expect(await refusal(argv)).toContain(
-				"its command would change a production project, and nothing that may reach production",
+				"its command would change a production project",
 			);
 		},
 	);

@@ -18,9 +18,12 @@ back ask first, and records the rest without stopping the work.
   `DELETE` or `:setIamPolicy`, and a terraform, tofu or pulumi
   apply, which may do either. A GET is the method Google takes
   it for where it carries the header `X-HTTP-Method-Override`
-  or `$httpMethod` in its address. An address of curl's is read
-  as curl makes it: `acme-{prod}`, `{a,b}` and `[1-3]` stand
-  for each address they are spread into, sixty-four at most. A
+  or `$httpMethod` in its address; a call sent as a change
+  stays one whatever it is overridden to. An address of curl's
+  is read as curl makes it, beside the word as written:
+  `acme-{prod}`, `{a,b}` and `[1-3]` stand for each address
+  they are spread into, and an item of a list is an address,
+  never an option. A
   form or a file to send stays a POST or a PUT under curl's
   `-G`, which moves only `-d` data into the address. A cloud call is found inside another
   program's words, as `kubectl exec ... -- gcloud`, in `$( )`,
@@ -47,20 +50,34 @@ back ask first, and records the rest without stopping the work.
   `organizations`, `resource-manager folders`,
   `access-context-manager`, `billing accounts` and `budgets`,
   `identity`, `iam workforce-pools`, `compute
-  firewall-policies` and `org-security-policies`; its `scc` and
-  `resource-manager tags` unless the call says the project that
-  keeps the thing; any gcloud change with `--organization`,
+  firewall-policies` and `org-security-policies`; its `scc`
+  unless `--project` or a `--parent` names the project that
+  keeps the thing, and its `resource-manager tags` unless a
+  `--parent` does (`--project` there says only whose quota is
+  counted); any gcloud change with `--organization`,
   `--folder` or `--billing-account`, or a word that begins
   `organizations/N`, `folders/N` or `billingAccounts/X`; and a
   curl, wget, httpie or xh change to an address of Google's that
   names one, or to its hosts for an organization's people and
-  groups. A project made in a folder, a project's bill linked and
-  an organization's role granted on a project are that project's
-  own. Six reads there whose words the guard takes for no read
-  elsewhere ask nothing: `scc findings group`, `scc assets
-  group`, `identity groups search` and `preview`, `identity
-  groups memberships check-transitive-membership` and `iam
-  workforce-pools providers keys operations describe`.
+  groups. An address is read at its own host and at each one a
+  `Host` header says, and its path as a server walks it, `..`
+  taking back a project's name. A project made in a folder, a
+  project's bill linked and an organization's role granted on a
+  project are that project's own. Reads there whose words the
+  guard takes for no read elsewhere ask nothing: `scc findings
+  group`, `scc assets group`, `identity groups search` and
+  `preview`, `identity groups memberships
+  check-transitive-membership`, `iam workforce-pools providers
+  keys operations describe`, `policy-intelligence
+  query-activity`, `policy-troubleshoot iam`, `asset query`,
+  `essential-contacts compute`, `pam entitlements search` and
+  `grants search`, a custom module's `simulate`, `validate`
+  and `describe-effective` under `scc`, and a POST that ends
+  `:getEffectiveOrgPolicy`, `:getOrgPolicy`,
+  `:listOrgPolicies`, `:listAvailableOrgPolicyConstraints`,
+  `findings:group` or `assets:group`. A gcloud call there
+  that asks for its own help, `--help` or `-h` before any
+  `--`, asks nothing.
 - **Reads the script a command runs:** `bash deploy.sh`,
   `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
   path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the
@@ -365,12 +382,27 @@ gets past. It also misses:
   held in a variable; what a body names, a batch's parts among
   it; Google's hosts for a workspace's licences and devices; a
   tag bound to a project's thing, which is read as that
-  project's.
-- **A list or range of curl's** past sixty-four addresses is
-  read at its first steps and its last, and where several in
-  one address multiply past that many, the rest are read as
+  project's; a deny policy named by `--attachment-point`, whose
+  value is an address with no `//` before it. A change above every
+  project is asked about as a change to each production project,
+  and isn't counted apart from one.
+- **A list or range of curl's** is read whole to sixty-four
+  items or steps; one of more is read at its first sixty-three
+  and its last. Where several in one address multiply past
+  sixty-four addresses, the first sixty-four are read in curl's
+  order, then each list's items beside the others' first, and
+  the last address of all: a project's name made across two
+  lists past that is unseen. A change at more addresses than are
+  read is held to be grave, and a POST there is no read. A
+  backslash leaves a brace or a bracket as itself; a word curl
+  refuses (a list left open, a list in a list) is read as
   written. One given with `--globoff` is read spread all the
   same, and may be asked about though it goes as written.
+- **Asked about for no cause:** `gcloud apigee` with
+  `--organization`, which names Apigee's own organization and
+  a project's; `gcloud storage` or `builds submit` given a
+  folder of the machine's own called `folders/5`, which is
+  written `./folders/5`.
 - **Scripts it can't find:** a path with a variable or a
   substitution in it, but for a leading `$HOME` or `$PWD`; a
   folder changed to other than by a plain `cd DIR`, or the ninth
