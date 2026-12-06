@@ -129,6 +129,20 @@ describe("a curl call told to fill a word in", () => {
 			"a header, which may name a host",
 			`curl --expand-header '{{h}}' https://example.com/`,
 		],
+		// The round on the fifth mend, each measured on curl 8.23.0: a
+		// line break in what fills a header adds a header of its own.
+		[
+			"a token in a header",
+			"curl --expand-header 'Authorization: Bearer {{T}}' https://api.github.com/user",
+		],
+		[
+			"a name to sign in by, which may end the host",
+			"curl -X DELETE --expand-url 'https://{{x}}@example.com/'",
+		],
+		[
+			"an address past an option that stands alone",
+			"curl -X DELETE --form-escape --expand-url 'https://{{h}}/v3/folders/5'",
+		],
 	])("is held to change every production project with %s", (_, command) => {
 		expect(judge(command)).toMatchObject({
 			projects: EVERY,
@@ -154,9 +168,71 @@ describe("a curl call told to fill a word in", () => {
 		expect(judge(command)).toBeNull();
 	});
 
+	it.each([
+		[
+			"a query under -G",
+			`curl -G --expand-data 'a=/&$httpMethod={{m}}' ${project}`,
+		],
+		["a body", `curl --expand-json '{{b}}' ${project}:getIamPolicy`],
+		["a body its option holds", `curl '--expand-data={{b}}' ${project}`],
+	])(
+		"is a grave change to the project it names with %s filled in",
+		(_, command) => {
+			expect(judge(command)).toMatchObject({
+				projects: ["acme-prod"],
+				grave: [said(command)],
+			});
+		},
+	);
+
+	it("is none of production's with a body filled in at a host that is none of Google's", () => {
+		expect(
+			judge("curl --expand-data 'q={{x}}' https://example.com/"),
+		).toBeNull();
+	});
+
+	it("is a grave change with a DELETE its option to expand holds", () => {
+		const command = `curl --expand-request=DELETE ${project}`;
+		expect(judge(command)?.grave).toEqual([said(command)]);
+	});
+
 	it("is a change with a file to send, the option to expand", () => {
 		const command = `curl --expand-upload-file f ${project}:getIamPolicy`;
 		expect(judge(command)?.writes).toEqual([said(command)]);
+	});
+});
+
+// The round on the fifth mend, each measured on curl 8.23.0.
+describe("a curl call with a read's method that may be an option's value", () => {
+	it.each([
+		["run on a letter", `curl --output-dir -XGET -d '{}' ${project}`],
+		["after a letter", `curl --stderr -X GET -d '{}' ${project}`],
+		["after an option", `curl --stderr --request GET -d '{}' ${project}`],
+		["a HEAD", `curl --stderr -XHEAD -d '{}' ${project}`],
+	])("is a change with its body, the method %s", (_, command) => {
+		expect(judge(command)?.writes).toEqual([said(command)]);
+	});
+
+	it("is a read with a GET said over a body after no such option", () => {
+		expect(judge(`curl -s -XGET -d '{}' ${project}`)).toBeNull();
+	});
+
+	it.each(
+		`no-progress-meter progress-bar remote-name remote-name-all create-dirs
+		no-buffer raw path-as-is no-clobber remove-on-error fail-early disable
+		basic retry-all-errors retry-connrefused tlsv1.2 tlsv1.3 show-headers
+		form-escape location-trusted http1.0 http3 no-keepalive`.split(/\s+/),
+	)("is a read past --%s, which stands alone", (name) => {
+		expect(
+			judge(`curl --${name} -X POST -d '{}' ${project}:getIamPolicy`),
+		).toBeNull();
+		expect(judge(`curl --${name} -G -d q=1 ${project}`)).toBeNull();
+	});
+
+	it("is a grave change at a host of Google's with each dot written %2E", () => {
+		const command =
+			"curl -X POST iam%2Egoogleapis%2Ecom/v1/projects/acme-prod/serviceAccounts/a/keys";
+		expect(judge(command)?.grave).toEqual([said(command)]);
 	});
 });
 

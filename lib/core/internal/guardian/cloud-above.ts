@@ -349,7 +349,15 @@ export function mayBeGoogles(
 	if (words.some((word) => googles(HOST_HEADER.exec(word)?.[1] ?? "")))
 		return true;
 	return unread.some((word) => {
-		const host = hostWritten(/^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word);
-		return host === undefined || host.includes("{{") || googles(host);
+		// A body curl fills in names no host. Any other word it fills in
+		// may: curl 8.23 sent the header a variable's line break added.
+		const filled = /^--expand-([\w.-]+)/.exec(word)?.[1];
+		if (filled !== undefined && filled !== "url")
+			return !/^(data[\w-]*|json|form|form-string)$/.test(filled);
+		const value = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
+		const host = hostWritten(value);
+		// What fills a name to sign in by may end the host before the `@`.
+		const before = /^(?:[a-z][a-z0-9+.-]*:\/{1,3})?[^/?#]*/i.exec(value)?.[0];
+		return host === undefined || before?.includes("{{") || googles(host);
 	});
 }

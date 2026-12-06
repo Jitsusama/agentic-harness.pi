@@ -13,6 +13,22 @@ import { reachesProduction } from "../../../../lib/internal/secrets/room-ask-pro
 describe("a command whose fetching the guard can't read", () => {
 	const projects = [{ id: "prod-project", number: "123456789012" }];
 
+	// The guard holds a method curl fills in to reach every production
+	// project, and is asked before the list reads the call.
+	it("is refused as a change where curl fills its method in from a variable", () => {
+		const argv = [
+			"curl",
+			"--variable",
+			"m=DELETE",
+			"--expand-request",
+			"{{m}}",
+			"x",
+		];
+		expect(reachesProduction(argv, { projects })).toContain(
+			"would change a production project",
+		);
+	});
+
 	// The round on #2730, F: a config file can set curl's method and address.
 	it.each([
 		[["curl", "-K", "request.txt"]],

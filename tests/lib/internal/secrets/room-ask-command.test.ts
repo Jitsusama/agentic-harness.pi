@@ -42,6 +42,13 @@ describe("the order a room's ask is refused in", () => {
 		).toBe(CHANGES);
 	});
 
+	it("lets by a read with braces written by their numbers", () => {
+		const items = Array.from({ length: 70 }, (_, at) => `a${at}`).join(",");
+		const read = `https://logging.googleapis.com/v2/projects/dev-x/logs?filter=%7B${items}%7D`;
+
+		expect(unseen(["curl", read])).toBeUndefined();
+	});
+
 	// Each was refused until 5 December for a word that may run the
 	// others as a script, a cloud tool the guard read no call of, or a
 	// cloud program run as more than the command's one call.

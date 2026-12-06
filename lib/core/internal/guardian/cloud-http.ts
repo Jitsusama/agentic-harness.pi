@@ -22,12 +22,13 @@ const HTTP_GRAVE_PATH = /\/keys(?:[/:]|$)/;
 /**
  * A word that is a URL: one that says a scheme in either case, with
  * as few slashes as curl takes, or httpie's `://host`, or a host with
- * a dot in it and a path, behind a user's name or not, the host
- * standing past the last `@`, a `%XX` in it or a dot at its end,
- * and a colon ending it with or without a port, as curl has them.
+ * a dot in it, written as itself or as `%2E`, and a path, behind a
+ * user's name or not, the host standing past the last `@`, a `%XX`
+ * in it or a dot at its end, and a colon ending it with or without
+ * a port, as curl has them.
  */
 const URL_WORD =
-	/^(?:(?:[a-z][a-z0-9+.-]*)?:\/|(?:[^\s/?#]*@)?[a-z0-9%-]+(?:\.[a-z0-9%-]+)+\.?(?::\d*)?\/)/i;
+	/^(?:(?:[a-z][a-z0-9+.-]*)?:\/|(?:[^\s/?#]*@)?(?=[a-z0-9%-]*?(?:\.|%2e))[a-z0-9%-]+(?:\.[a-z0-9%-]+)*\.?(?::\d*)?\/)/i;
 
 /**
  * How a call has Google take another method than the one it sends:
@@ -74,7 +75,9 @@ export function overridden(words: readonly string[]): string | undefined {
 export function isHttpGrave(words: readonly string[]): boolean {
 	const said = words.some(
 		(w, i) =>
-			/^(-[A-Za-z0-9#]*XDELETE|--request=DELETE|--method=DELETE)$/i.test(w) ||
+			/^(-[A-Za-z0-9#]*XDELETE|--(expand-)?request=DELETE|--method=DELETE)$/i.test(
+				w,
+			) ||
 			(/^(-X|--request|--method)$/.test(w) &&
 				/^DELETE$/i.test(words[i + 1] ?? "")) ||
 			/^DELETE$/i.test(w),
@@ -332,9 +335,10 @@ const isAddress = (word: string) =>
  * address whatever it makes. A change that has one is held to the
  * gravest it may be, and where the rest may be Google's, to reach
  * every production project (`mayBeGoogles`, cloud-above.ts). With
- * them stands each value curl is told to expand that holds a `{{`:
- * curl puts a variable there, or nothing, so the word sent isn't
- * the one read.
+ * them stands each value curl is told to expand that holds a `{{`,
+ * or the option that holds it where the value is no address: curl
+ * puts a variable there, or nothing, so the word sent isn't the
+ * one read.
  * `--globoff` isn't looked for here either: a word after it, or one
  * the shell makes, may take it back, and which does isn't read here.
  */
@@ -358,11 +362,11 @@ const CURL_VALUED = new Set("AbcCdDeEFHKmoPQrTtuUwxXYyz".split(""));
 
 /** curl's long flags that stand alone, of those often written. */
 const CURL_LONG_ALONE =
-	/^(silent|show-error|fail|fail-with-body|location|compressed|insecure|verbose|include|head|get|no-get|globoff|next|ipv4|ipv6|http1\.1|http2)$/;
+	/^(silent|show-error|fail|fail-with-body|fail-early|location|location-trusted|compressed|insecure|verbose|include|show-headers|head|get|no-get|globoff|next|ipv4|ipv6|http1\.0|http1\.1|http2|http3|tlsv1\.2|tlsv1\.3|no-progress-meter|progress-bar|remote-name|remote-name-all|create-dirs|no-buffer|no-keepalive|raw|path-as-is|no-clobber|remove-on-error|disable|basic|retry-all-errors|retry-connrefused|form-escape)$/;
 
 /** curl's long flags that take the next word, of those often written. */
 const CURL_LONG_VALUED =
-	/^(request|data.*|json|form.*|upload-file|header|output|user|url|cacert|capath|cert|key|proxy|proxy-user|user-agent|referer|cookie|cookie-jar|config|write-out|dump-header|max-time|connect-timeout|retry|retry-delay|retry-max-time|resolve|connect-to|oauth2-bearer|range|limit-rate|interface)$/;
+	/^(request|data.*|json|form|form-string|upload-file|header|output|user|url|cacert|capath|cert|key|proxy|proxy-user|user-agent|referer|cookie|cookie-jar|config|write-out|dump-header|max-time|connect-timeout|retry|retry-delay|retry-max-time|resolve|connect-to|oauth2-bearer|range|limit-rate|interface)$/;
 
 /**
  * A curl read: no method but GET or HEAD, and no body unless `-G` makes
@@ -409,7 +413,9 @@ function changes(verb: string | undefined): number {
 /**
  * The method a curl call sends by its own words, each word it takes
  * for an address, and each value it is told to expand that holds a
- * `{{`. Of several methods said, the one that may change most: curl
+ * `{{`, which makes the call no read: what fills it may be a method,
+ * an override or a body. Of several methods said, the one that may
+ * change most: curl
  * sends the last, but past `--next` each is another call's, and
  * which word ends a call isn't read here. An option said as
  * `--expand-NAME` is read as NAME. Past `--` every word is an
@@ -417,9 +423,9 @@ function changes(verb: string | undefined): number {
  *
  * A word after a long option unknown here may be that option's
  * value or an option of its own, and curl alone knows which. It is
- * read for what makes the call more, and neither as a `-G` or an
- * `-I` nor as holding the word after it, which is then read the
- * same way.
+ * read for what makes the call more, and neither as a `-G`, an
+ * `-I` or a read's method over a body, nor as holding the word
+ * after it, which is then read the same way.
  */
 function curlReading(words: readonly string[]): {
 	sent: string;
@@ -427,7 +433,8 @@ function curlReading(words: readonly string[]): {
 	expanded: string[];
 } {
 	let method: string | undefined;
-	const says = (verb: string | undefined) => {
+	const says = (verb: string | undefined, sure = true) => {
+		if (!sure && changes(verb) < 2) return;
 		if (changes(verb) > changes(method)) method = verb;
 	};
 	let body = false;
@@ -452,11 +459,15 @@ function curlReading(words: readonly string[]): {
 		if (long) {
 			const [, said = "", value] = long;
 			const name = said.replace(/^expand-/, "");
-			if (name !== said && (value ?? next ?? "").includes("{{"))
-				expanded.push(value === undefined ? (next ?? "") : word);
-			if (name === "request") says(value ?? next);
+			if (name !== said && (value ?? next ?? "").includes("{{")) {
+				says("{{");
+				expanded.push(
+					value === undefined && name === "url" ? (next ?? "") : word,
+				);
+			}
+			if (name === "request") says(value ?? next, sure);
 			if (/^(data.*|json)$/.test(name)) body = true;
-			if (/^form/.test(name)) kept = kept ?? "POST";
+			if (/^form(-string)?$/.test(name)) kept = kept ?? "POST";
 			if (name === "upload-file") kept = "PUT";
 			if (name === "no-get") get = false;
 			if (name === "get" && sure) get = true;
@@ -482,7 +493,7 @@ function curlReading(words: readonly string[]): {
 			const value = attached === "" ? next : attached;
 			if (attached === "" && sure) i += 1;
 			if (attached === "" && !sure) loose = true;
-			if (flag === "X") says(value);
+			if (flag === "X") says(value, sure);
 			if (flag === "d") body = true;
 			if (flag === "F") kept = kept ?? "POST";
 			if (flag === "T") kept = "PUT";

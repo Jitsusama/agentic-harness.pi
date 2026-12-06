@@ -261,6 +261,20 @@ describe("what a fetching program sends to a production project", () => {
 		);
 	});
 
+	// The guard says each of these first now, so the list's own
+	// reading of it is asked here.
+	it.each([
+		[["curl", "-d", "{}", "--output-dir", "-G", PROD], "POST"],
+		[["curl", "-4XDELETE", PROD], "DELETE"],
+		[[...WGET, "--method=GET", "--method=DELETE", PROD], "DELETE"],
+		[
+			[...WGET, "--user-agent", "--method=GET", "--method=DELETE", PROD],
+			"DELETE",
+		],
+	])("reads the method of %j by the list's own options", (call, method) => {
+		expect(fetched(call)?.method).toBe(method);
+	});
+
 	// The guard refuses a body of wget's wherever it is sent, so the
 	// method is read from the list's own answer.
 	it("takes wget's -T for how long it waits, and no upload", () => {

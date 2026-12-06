@@ -436,8 +436,13 @@ gets past. It also misses:
   and an option curl is told to expand (`--expand-request`)
   is read as the option itself. Its value is read as written,
   and where that holds a `{{`, which curl fills in from a
-  variable or leaves empty, the call is held as one with an
-  address unread. A word after a long option this guard
+  variable or leaves empty, the call is no read. A body so
+  filled is a grave change where the call's addresses say.
+  Any other word so filled may name a host, a header or a
+  method among them (curl 8.23 sent the header a variable's
+  line break added), so the call is held to reach every
+  production project, as is an address filled in before its
+  path. A word after a long option this guard
   doesn't know may be that option's value or an option of its
   own: it is read for what makes the call more (a method, a
   body, a file to send) and never as `-G`, `-I` or an option
@@ -452,8 +457,11 @@ gets past. It also misses:
   before it looks it up, `googleapis。com` or one in
   full-width letters, is nobody's of Google's here.
 - **Asked about for no cause:** a curl read with `-g` and
-  brackets in its address that make a range (`[a-z]`), which
-  is written with `%5B` and `%5D`; `gcloud apigee` with
+  brackets in its address that make more than sixty-four
+  addresses as ranges (`[a-z][0-9]`), which is written with
+  `%5B` and `%5D`; a curl read that fills a token into a
+  header (`--expand-header 'Authorization: Bearer {{T}}'`),
+  wherever it is sent; `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a
   folder of the machine's own called `folders/5`, which is
