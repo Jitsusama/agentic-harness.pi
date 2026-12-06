@@ -337,7 +337,7 @@ describe("a reading that acts on more than its words", () => {
 		},
 	);
 
-	it("says of a flag gcloud reads as its own what that flag does", () => {
+	it("says what the flag does where the reading holds it among gcloud's flags", () => {
 		expect(
 			more("gcloud compute instances list --configuration=prod"),
 		).toContain("points the call by settings");

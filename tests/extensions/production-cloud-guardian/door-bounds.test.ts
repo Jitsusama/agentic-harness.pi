@@ -149,6 +149,12 @@ describe("a call that acts on more than its words", () => {
 	);
 
 	it("still runs a remote command that says such a flag, written as one quoted word, the way out a refusal names", () => {
+		const split = verdict(
+			"gcloud compute ssh vm -- dotnet build --configuration Release",
+		);
+		expect(split).toMatchObject({ run: false, stop: "words" });
+		if (split.run) throw new Error("run");
+		expect(split.why).toContain("write that command as one quoted word");
 		const words = [
 			..."gcloud compute ssh vm --".split(" "),
 			"dotnet build --configuration Release",
