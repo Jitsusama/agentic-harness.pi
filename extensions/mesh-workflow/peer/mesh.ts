@@ -294,6 +294,9 @@ export interface MeshState {
 	// The node's worker socket, on a machine that names one; none, and the
 	// folder of messages is the mesh (lib/mesh/worker-link.ts).
 	readonly workerLink: WorkerLink | undefined;
+	// Says what this session's hands laid for it to say, on a room
+	// (lib/mesh/hand-lines.ts); nothing where no node is linked.
+	readonly sayHandLines: () => void;
 	readonly glances: ReturnType<typeof createGlances>;
 	readonly damper: ReturnType<typeof createDamper>;
 	readonly board: ReturnType<typeof createBoard>;
