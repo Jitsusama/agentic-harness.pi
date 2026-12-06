@@ -82,8 +82,9 @@ each on a line of its own. The panel opens, before the first guard,
 on the same for every guard together and on the five guards that
 made most reports in the week, of any kind, those this session
 declares none of among them, with how many more guards it leaves
-out. What the counts say is wrapped at the panel's width, never cut. Where the tally began inside that week it says the first
-day counted, and where this session can't write the tally, as a pi
+out. What the counts say is wrapped at the panel's width, never
+cut. Where the tally began inside that week it says the first day
+counted, and where this session can't write the tally, as a pi
 started inside the fence can't, it says that its guards are not
 counted. Those
 counts are of every session on the machine, not only the one
