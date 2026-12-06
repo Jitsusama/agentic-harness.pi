@@ -20,6 +20,7 @@ import {
 	cell,
 	FIRST,
 	holding,
+	QUIET,
 	record,
 	taken,
 	UNIT,
@@ -584,6 +585,8 @@ describe("mesh_sense where watches' senses crowd the cell", () => {
 
 	it("ends a wait at once where its own wants can change no more, whatever a watch's record says", async () => {
 		const { peer, call, finished } = cell({
+			// Refused after the want was said, as a node judging late does.
+			reads: [QUIET],
 			read: holding(
 				record({ state: "refused", told: [], why: "no such unit" }),
 				watchRecord(5),

@@ -48,7 +48,10 @@ it("asks the node as the session whose call it is, over what pi inherited", asyn
 		);
 
 	expect(readFileSync(asked, "utf8")).toMatch(
-		new RegExp(`^${session} sensed --cell [A-Z0-9]{6,8}$`),
+		// Its last ask, the wait for the node's word on the want.
+		new RegExp(
+			`^${session} sensed --cell [A-Z0-9]{6,8}( --wait \\d+ --after \\d+)?$`,
+		),
 	);
 });
 
@@ -66,6 +69,7 @@ it("names a change's and Slack's units and fields in its own words, each a line 
 		"changes/HOST/OWNER/NAME/NUMBER",
 		"changes/HOST/OWNER/NAME",
 		"changes/HOST/OWNER/NAME/12 on=checks,state checks=passing,failing",
+		"changes/delta/shop/world/NUMBER",
 		"slack/WORKSPACE/channels/CHANNEL/THREAD",
 		"slack/WORKSPACE/channels/CHANNEL",
 		"slack/WORKSPACE/mentions/USER",
