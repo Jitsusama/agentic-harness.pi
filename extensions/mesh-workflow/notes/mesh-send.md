@@ -2,7 +2,7 @@
 
 `mesh_send`: send a message with an intent to the groups
 named in `to`, or, with `to` left out, to those routing
-picks (see Routing). It says which peers the message goes
+picks (see [Routing](routing.md)). It says which peers the message goes
 to, which addressed peers have ended or wait on their
 person, and which named groups nobody else is in yet. An
 address no session in this realm goes by, there or ended,
@@ -10,7 +10,7 @@ is left out and said, and a send left with nowhere to go is
 refused, since realms are kept apart and nobody would read
 it; an answer still goes to whoever wrote what it answers.
 With `realm`, it goes into that realm through the node
-instead, if the node has a flow there (see Flow): refused
+instead, if the node has a flow there (see Flow in [the map](../README.md)): refused
 here, naming the realms it may send to, when it has none,
 and refused with the node's why when the node won't carry
 it. A peer
@@ -32,7 +32,7 @@ question too. A send is not refused
 for a field that doesn't hold: an id nobody has, another
 peer's message to replace, or what cannot be a group is left
 out and said. Five sends are refused for what they say: one to the home of a
-peer that stopped this one (see Stop), and a question to the
+peer that stopped this one (see [Stop](stop.md)), and a question to the
 orchestrator that asks for the person's hands (a touch, a
 paste, a sign-in, a sitting) without a line "his acts: N;
 the fewest: M", with a reason when N is more
@@ -86,6 +86,6 @@ shown what it would have refused. So every message's text goes to the
 classifier's provider, one to a single peer's address or
 into another realm too, which the peer hearing it never
 judges; `PI_MESH_CLASSIFIER=off` stops that, with the
-judging (see Attention, Never None). On 20 November an untested cause went
+judging (see [Attention, Never None](attention.md)). On 20 November an untested cause went
 from a cell to the orchestrator to the person, who knew it
 was wrong.

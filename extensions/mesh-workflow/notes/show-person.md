@@ -52,15 +52,15 @@ or, from any session, within a minute. A look that asks nothing
 back resolves as "seen" within a minute of the person opening it,
 and carries an `expiresAt` a day after it was pointed at: past it,
 a session of its own or of its quest marks it `expired` and tells
-its agent which went (`looks-clock.ts`). A look that asks for a word back names its `choices`, at
+its agent which went ([`looks-clock.ts`](../looks-clock.ts)). A look that asks for a word back names its `choices`, at
 most four short labels, kept as `choices: [{value, label}]`; the
-launcher answers it with the steer act `answer` (see A Steer's Acts), and the
+launcher answers it with the steer act `answer` (see [A Steer's Acts](steer-acts.md)), and the
 session resolves it ("answered: <label>", with `answer` and
 `answeredAt`) and tells its agent what he picked. On a machine
 whose node names a worker socket, as a cloud room's does, no
 launcher reads its look list, so each look is also raised as an
 approval want with its choices, or one saying it was seen, and so
-crosses in presence to Needs You (`look-want.ts`). His pick comes
+crosses in presence to Needs You ([`look-want.ts`](../look-want.ts)). His pick comes
 back as a steer answering the want, which is lowered, and the
 session is told what he picked; taking the look back lowers it.
 One want stands per kind, so such a look and a gate's approval

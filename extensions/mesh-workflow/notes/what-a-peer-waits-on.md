@@ -54,7 +54,7 @@ panel still open says its wants again as the session starts.
 A session about to rest an unattended run blocked asks what will
 wake it (`session:wakers-ask:v1`, see
 `lib/internal/session/wakers.ts`), and the mesh names what of its
-own is out (`wakers.ts`): a hold it waits on, a question it asked
+own is out ([`wakers.ts`](../wakers.ts)): a hold it waits on, a question it asked
 in the last two hours that a peer it named has yet to answer, and
 a Needs You item it filed that is not yet settled. Away mode sends
 a blocked run with none of these, and no job of its own, back once.
@@ -97,7 +97,7 @@ A change merged is also told, once, by the mesh itself, to its
 repository's network: `agentic-harness.pi#920` goes to
 `#repo/agentic-harness-pi` as one fyi naming the change, what it
 is, the `person` line and the `url`, signed by the session that
-merged it (`landing-notes.ts`). The sessions working in that
+merged it ([`landing-notes.ts`](../landing-notes.ts)). The sessions working in that
 repository are the ones who rebase over it, so they hear it,
 rather than an orchestrator above them all; the person reads it
 in the launcher's Landed. A ref already in presence tells nobody

@@ -44,7 +44,7 @@ Where a node keeps the tray and can't yet wait on it (a wait
 refused beside a read that answers), the wait reads again every
 quarter minute until there is word or its time passes.
 A watch another extension runs, as of a change's checks, asks
-through the session's sense watcher (`peer/sensing.ts`,
+through the session's sense watcher ([`peer/sensing.ts`](../peer/sensing.ts),
 `lib/mesh/sense-watch.ts`), which says a sense of its own, marked
 as a watch's, and holds one wait on the tray for every such watch.
 The watcher ends with its load: as the session shuts down or

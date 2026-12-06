@@ -2,7 +2,7 @@
 
 A message never keeps a finished run going, and starts a turn
 only for what an idle peer has to do something about (see
-Act and Turn in Attention, Never None), since otherwise its sender waits until
+Act and Turn in [Attention, Never None](attention.md)), since otherwise its sender waits until
 the person next speaks. While the agent works, pi holds what arrives and
 appends it once the current step's tool results are in, so the
 model reads it at its next call and carries on. While the

@@ -1,6 +1,7 @@
 # An Ordered Carry
 
-One act comes from elsewhere: `ordered-carry`, which the
+Besides the person's acts ([A Steer's Acts](steer-acts.md)), one
+act comes from elsewhere: `ordered-carry`, which the
 mycelium node writes once its own record shows the session
 asking orchestrates this one's quest, with `by` and `from` both
 stamped as that orchestrator's address, `to` a machine and `why`
