@@ -11,6 +11,7 @@ import {
 	type ShellReading,
 	type ShellWord,
 	spend,
+	withinBudget,
 } from "./cloud-shell.ts";
 import {
 	callReadings,
@@ -166,6 +167,18 @@ type Step =
 /** A command's steps in each reading of it, whatever folder it runs in. */
 export type Steps = readonly (readonly Step[])[];
 
+/** The readings that hold commands read beside a text's own. */
+const GUESSED = new WeakSet<readonly Step[]>();
+
+/**
+ * Whether `reading` holds commands read beside the text's own
+ * ({@link stepsApart}): a reading main never made, so what it alone
+ * runs is a guess, which takes no place or sum of what the others run.
+ */
+export function guessed(reading: readonly Step[]): boolean {
+	return GUESSED.has(reading);
+}
+
 /**
  * The steps of `command`, which reading it is paid for from `budget`.
  * The text's own readings stand first, as they did. Where one holds
@@ -197,12 +210,12 @@ export function stepsApart(
 	const again = [...asEver, ...asBash].some((one) => one.again);
 	const known = again ? new WeakMap<ShellCommand, Step[]>() : undefined;
 	const steps = (readings: readonly ShellReading[]) => {
-		const whole = readings.filter((one) => one.all !== one.own);
-		const all = [
-			...readings.map((one) => one.own),
-			...whole.map((one) => one.all),
-		];
-		return all.map((reading) => stepsIn(reading, known));
+		const own = readings.map((one) => stepsIn(one.own, known));
+		const whole = readings
+			.filter((one) => one.all !== one.own)
+			.map((one) => stepsIn(one.all, known));
+		for (const one of whole) GUESSED.add(one);
+		return [...own, ...whole];
 	};
 	return { asEver: steps(asEver), asBash: steps(asBash) };
 }
@@ -267,32 +280,56 @@ function stepsFor(words: readonly ShellWord[]): Step[] {
  * them and this doesn't read where they close. Any other `cd` leaves
  * them as they were. Each step is paid for from `budget` by its
  * length and that of each folder it is placed in, since a file may
- * be all `cd`s.
+ * be all `cd`s. A reading that guesses ({@link guessed}) is paid for
+ * from `beside` and left where that runs out, so it costs the rest
+ * nothing, and a run only such a reading makes is kept in `guesses`.
  */
 export function placed(
 	steps: Steps,
 	folder: string,
 	budget?: ReadBudget,
+	guesses?: Set<ScriptRun>,
+	beside?: ReadBudget,
 ): ScriptRun[] {
 	const found = new Map<string, ScriptRun>();
+	const sure = new Set<string>();
 	for (const reading of steps) {
-		let places: readonly string[] = [folder];
-		for (const step of reading) {
-			const size = "run" in step ? sized(step.run) : (step.to?.length ?? 0);
-			for (const place of places) spend(budget, place.length + size + 1);
-			if (!("run" in step)) {
-				if (step.to !== undefined) places = reached(places, step.to, folder);
-				continue;
-			}
-			for (const place of places) {
-				const path = under(place, step.run.path);
-				if (path.length > LONGEST_PATH) continue;
-				const run = { ...step.run, path, folder: place };
-				found.set(`${place}\0${runKey(run)}`, run);
-			}
+		const guess = guessed(reading);
+		const runs = guess
+			? withinBudget(() => placedIn(reading, folder, beside))
+			: placedIn(reading, folder, budget);
+		for (const [key, run] of runs ?? []) {
+			if (!guess) sure.add(key);
+			found.set(key, run);
 		}
 	}
+	for (const [key, run] of found) if (!sure.has(key)) guesses?.add(run);
 	return [...found.values()];
+}
+
+/** The files one `reading` runs from `folder`, each by its place and words. */
+function placedIn(
+	reading: readonly Step[],
+	folder: string,
+	budget?: ReadBudget,
+): [string, ScriptRun][] {
+	const found: [string, ScriptRun][] = [];
+	let places: readonly string[] = [folder];
+	for (const step of reading) {
+		const size = "run" in step ? sized(step.run) : (step.to?.length ?? 0);
+		for (const place of places) spend(budget, place.length + size + 1);
+		if (!("run" in step)) {
+			if (step.to !== undefined) places = reached(places, step.to, folder);
+			continue;
+		}
+		for (const place of places) {
+			const path = under(place, step.run.path);
+			if (path.length > LONGEST_PATH) continue;
+			const run = { ...step.run, path, folder: place };
+			found.push([`${place}\0${runKey(run)}`, run]);
+		}
+	}
+	return found;
 }
 
 /** How long a run is: its path and each word it is run with. */

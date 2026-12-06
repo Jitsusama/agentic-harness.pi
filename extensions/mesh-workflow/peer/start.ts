@@ -303,6 +303,8 @@ export function onSessionStart(
 		for (const event of m.undone.splice(0)) m.peer.did(event);
 		const proposed = m.unproposed.splice(0);
 		if (proposed.length > 0) keepOwnChanges(m, proposed);
+		// A line a hand laid before anything watched its folder.
+		m.sayHandLines();
 		if (m.onNoModelUntold) f.tellNoModel(m.onNoModelUntold);
 		if (m.waiting) {
 			settleFromVerdicts(m.waiting);
@@ -435,6 +437,9 @@ export function onSessionStart(
 				).catch(() => {
 					// The looks unreadable now: kept again on the next tick.
 				});
+				// An ask follows what it is of: closed once that left his
+				// list, opened where it stands with none said.
+				void m.asksTrue?.(ended);
 				// Asks a session of this quest left as it ended come here, so
 				// Needs You sends the person to one that runs.
 				if (m.waiting) {

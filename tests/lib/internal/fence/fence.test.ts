@@ -398,6 +398,8 @@ describe("a command in the fence, through stand-ins", () => {
 				CLOUDSDK_AUTH_ACCESS_TOKEN: "ya29.the-person's",
 				CLOUDSDK_CORE_PROJECT: "the-person-s-project",
 			},
+			// A machine that lays no gcloud door, whichever one runs this.
+			{ ...sandbox, gcloudDoors: { kind: () => undefined, entries: () => [] } },
 		);
 		const [given, project, settings] = result.stdout.trim().split(" ");
 		expect(given, "a token was handed in").toBe("none");
@@ -411,6 +413,29 @@ describe("a command in the fence, through stand-ins", () => {
 		expect(run("echo plain").stderr, "a plain command was noted").not.toContain(
 			"pi: gcloud",
 		);
+	});
+
+	it("is told nothing of a token where the machine lays the gcloud door, which serves gcloud", () => {
+		const laid = {
+			...sandbox,
+			gcloudDoors: {
+				kind: (path: string) =>
+					path === "/run/gcloud-door/socket" ? ("file" as const) : undefined,
+				entries: () => [],
+			},
+		};
+		const result = run(
+			'command -v gcloud >/dev/null; echo "$CLOUDSDK_CONFIG"',
+			{ PI_SESSION_ID: "s-door" },
+			laid,
+		);
+		expect(result.stderr, "gcloud was told it has no token").not.toContain(
+			"pi: gcloud",
+		);
+		expect(
+			result.stdout.trim(),
+			"gcloud's settings aren't the fence's",
+		).toMatch(new RegExp(`^${join(home, ".cache/pi-fence/gcloud")}/`));
 	});
 
 	it("is handed Delta's token and host in place of the person's, on no command line of bubblewrap's or landrun's", () => {

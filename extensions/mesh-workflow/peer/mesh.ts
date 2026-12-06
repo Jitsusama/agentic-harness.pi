@@ -255,6 +255,12 @@ export interface MeshState {
 	// Asking GitHub about the person's looks at pull requests, a turn
 	// across every session (lib/mesh/looks/github.ts).
 	looksClock: ReturnType<typeof setInterval> | undefined;
+	/**
+	 * Hold this peer's asks true to the looks and to-dos they are of
+	 * (tools/asks-true.ts), run on the looks clock; `ended` says
+	 * whether a quest has. It never rejects.
+	 */
+	asksTrue?: (ended: (quest: string) => boolean) => Promise<void>;
 	steering: Steering | undefined;
 	/** Where the steer inboxes are, once the mesh says. */
 	steerRoot: string | undefined;
@@ -288,6 +294,9 @@ export interface MeshState {
 	// The node's worker socket, on a machine that names one; none, and the
 	// folder of messages is the mesh (lib/mesh/worker-link.ts).
 	readonly workerLink: WorkerLink | undefined;
+	// Says what this session's hands laid for it to say, on a room
+	// (lib/mesh/hand-lines.ts); nothing where no node is linked.
+	readonly sayHandLines: () => void;
 	readonly glances: ReturnType<typeof createGlances>;
 	readonly damper: ReturnType<typeof createDamper>;
 	readonly board: ReturnType<typeof createBoard>;
