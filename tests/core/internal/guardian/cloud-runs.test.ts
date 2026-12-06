@@ -446,10 +446,15 @@ describe("what a substitution holds past a bracket that closes nothing", () => {
 		expect(commands(script)).toContain(DELETE);
 	});
 
+	// Once in each reading: the first, and the one that holds the
+	// inner bracket as far as bash does.
 	it("is read once past two comments' brackets, one inside the other", () => {
 		const script = `echo "$(: # x)\n$(: # y)\n${DELETE}\n)\n)"`;
+		const found = shellReadings(script).map((reading) =>
+			reading.all.filter((one) => one.words.length === 4),
+		);
 
-		expect(commands(script).filter((one) => one === DELETE)).toHaveLength(1);
+		expect(found.map((deletes) => deletes.length)).toEqual([1, 1]);
 	});
 });
 

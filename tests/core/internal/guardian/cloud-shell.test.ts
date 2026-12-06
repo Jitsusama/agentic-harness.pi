@@ -523,15 +523,17 @@ describe("a process substitution in a command's words", () => {
 // a+(b) -X DELETE` prints those five words. Without it the line is
 // refused whole, but for `!(true)`, which runs `true`.
 describe("a pattern's list in a word", () => {
-	it("stays in its word, and the command goes on past it", () => {
+	it("stays in its word, runs none of its words, and the command goes on", () => {
 		expect(
 			commands("shopt -s extglob\ncurl -H @(x|y) a+(b) -X DELETE u"),
-		).toEqual([
-			"shopt -s extglob",
-			"x",
-			"y",
-			"b",
-			"curl -H @(x|y) a+(b) -X DELETE u",
+		).toEqual(["shopt -s extglob", "curl -H @(x|y) a+(b) -X DELETE u"]);
+	});
+
+	it("runs what a `$( )` or a `<( )` inside it runs", () => {
+		expect(commands("ls @(a|$(b c)|<(d e)) f")).toEqual([
+			"b c",
+			"d e",
+			"ls @(a|$(b c)|<(d e)) f",
 		]);
 	});
 

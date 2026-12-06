@@ -196,11 +196,13 @@ describe("where bash may end a bracket", () => {
 	});
 
 	// Bash ran the delete: a `)` in a comment closes nothing. Main
-	// read on to the bracket that does, which is read so still.
+	// read on to the bracket that does, which the first reading does
+	// still: the one that holds each bracket as far as bash may reads
+	// what stands past eight of them inside the eighth, and no deeper.
 	it("is still looked for as far as main's walk went", () => {
 		const held = `echo "$(echo a # )\n${DELETE}\n)"\n`;
 
-		expect(read(quoted.repeat(200) + held).said).toContain(DELETE);
+		expect(commands(quoted.repeat(200) + held)).toContain(DELETE);
 	});
 
 	// Bash ran the delete, past the bracket its comment's quote
