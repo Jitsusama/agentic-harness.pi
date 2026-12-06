@@ -103,9 +103,10 @@ back ask first, and records the rest without stopping the work.
   A `${` ends at the `}` that closes it, past the ones inside,
   where the guard once ended it at the first `}` and read what
   stood past that as commands. Where the two part, or a heredoc
-  is named another way than it was then, the command is read
-  that way as well, so a call asked about before is asked about
-  still; it too may count a call again.
+  is named another way than it was then, or a line of its body
+  ends in a lone backslash, which was once joined to nothing, the
+  command is read that way as well, so a call asked about before
+  is asked about still; it too may count a call again.
 - **Lets through:** reads such as `list`, `describe`,
   `get-iam-policy`, `test-iam-permissions`, `logging read`, and
   every command that reaches no production project or runs no
@@ -505,9 +506,65 @@ gets past. It also misses:
 - **A deploy's identity:** `--service-account` on a deploy or a
   create is recorded, not asked.
 - **Odd quoting:** a heredoc holding an apostrophe inside `$( )`
-  may hide what follows it on that line, and a `$( )` in single
-  quotes in a heredoc a shell is fed is not read, though the shell that
-  feeds it runs it. A `<<` whose name ends no later line is
+  may hide what follows it on that line. What the shell that
+  writes a heredoc runs itself is read whatever the heredoc is
+  fed to: each `$( )`, backtick pair and default in a body
+  whose name is unquoted, in the body's quotes and after a `#`
+  in it too, put before the command the heredoc feeds. A body
+  under a quoted or backslashed name, and a `\$( )`, are not,
+  since the shell runs neither. The body ends where bash ends
+  it, a line a lone backslash ends joined to the next first.
+  What a substitution prints into a body a shell is fed is not
+  read, though that shell runs it. What the writing shell runs
+  is left out where the fed shell's reading says each call of
+  it in the same order, and else stands whole. An opener
+  nothing closes, a lone backtick or a `$(`, has the rest of
+  the body read as commands, though bash runs none of it. A
+  backtick pair is read as it stands, and beside that as bash
+  hands its inside on, outside double quotes and inside them,
+  so one pair holds another. Three more readings stand beside
+  the rest, since where each ends is a guess: in double quotes,
+  a default or a body, what a `$( )` holds past a bracket that
+  closes nothing to bash, in a comment or after a `case`
+  pattern; the commands of bash 5.3's `${ command; }`; and
+  what a `$` runs that a backslash joins to the bracket or
+  brace a line below. The text is read on from where it always
+  was and its own reading stands whole, so a wrong guess
+  reads a call no shell runs or counts one twice, and hides
+  nothing the text's own reading finds. A reading beside
+  is left out only where the first says each of its commands
+  in the same order. Where one was found, the text's own
+  reading is judged alone as well, so a variable, a folder or
+  a file a guess made up takes the place of none the text
+  set, and the scripts its own reading runs are followed
+  before any a guess runs. What is read beside is paid for
+  from a sum of its own, as large as what was left to read
+  with, and is left out where that runs out, so the text's
+  own reading costs what it did. In one reading of a text a stretch
+  is read beside once from each depth, so a guess that ran on
+  over a later one's place leaves the later one unread beside.
+  A body, a pair's inside or a script a command hands on,
+  worded as one read before from the same depth for the same
+  reader, is said again as that one was read: met from
+  another depth, or by a body's writer where a fed shell read
+  it, it is read anew. A script a command hands on is read
+  with its readings beside by the first reader alone, which
+  each command a reader finds comes to; one that a handed
+  script hands on in turn, as the inner of
+  `bash -c 'bash -c "..."'`, is read as it always was, with
+  nothing beside. In a `${ command; }` no brace inside a
+  `case` that starts its command is taken for a group's,
+  since one may be a pattern there; inside a `case` that
+  follows `then`, `do`, `else`, `{` or `!`, or whose `in`
+  stands past an empty line, one still is.
+  Inside a `$( )` a bracket in a
+  heredoc's body, or after an apostrophe in a comment or in
+  `$'\''`, still ends it sooner than bash does. A heredoc
+  named inside brackets that close on its own line, as
+  `(cat <<EOF)`, has the lines below read as commands and not
+  as its body, and one whose name a backslash breaks over two
+  lines is read under the wrong name: both as they were.
+  A `<<` whose name ends no later line is
   read as a shift inside arithmetic and as a heredoc to the
   file's end outside it, by brackets a quote in a heredoc
   above may lead astray. A command is read with each quote
