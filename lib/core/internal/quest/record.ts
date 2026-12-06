@@ -51,6 +51,15 @@ export const SHARED_NOTES_ATTACHMENT =
 export const SHARED_RUNS_ATTACHMENT =
 	/^attachments\/runs-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
 
+/**
+ * A machine's own sessions of a quest, by its quest-relative path
+ * (`lib/internal/quest/sessions/seat-sessions.ts`). A room writes one
+ * in place of its README's front matter, and no document need cite it:
+ * it is the quest's own account of who worked on it there.
+ */
+export const SEAT_SESSIONS_ATTACHMENT =
+	/^attachments\/sessions-from-[A-Za-z0-9.][A-Za-z0-9.-]*\.json$/;
+
 /** The file a quest's Journey lived in whole, beside its README. */
 export const JOURNEY_FILE_NAME = "JOURNEY.md";
 

@@ -15,6 +15,7 @@ import {
 } from "../../../lib/core/tree/index.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
 import { parseQuestFrontMatter } from "../../../lib/internal/quest/documents/frontmatter.ts";
+import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import {
 	canonicalPath,
@@ -84,7 +85,8 @@ function readSessionsFromQuest(state: QuestState): QuestSession[] {
 		const readme = join(state.questDir, "README.md");
 		const text = readFileSync(readme, "utf8");
 		const parsed = parseQuestFrontMatter(text);
-		return parsed?.frontMatter.sessions ?? [];
+		// A room's own sessions lie beside the README (seat-sessions.ts).
+		return sessionsRead(state.questDir, parsed?.frontMatter.sessions ?? []);
 	} catch {
 		// Quest README missing or unreadable; treat as no
 		// sessions so we don't accidentally block pruning.

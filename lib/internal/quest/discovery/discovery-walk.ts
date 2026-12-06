@@ -17,12 +17,19 @@ import {
 	sep,
 } from "node:path";
 import type { QuestDoc, QuestDocumentDoc } from "../../../quest/types.ts";
+import { thisMachine } from "../../machine/machine.ts";
 import { isId, prefixOf } from "../creation/id.ts";
 import {
 	explainDocumentFrontMatter,
 	parseDocumentFrontMatter,
 } from "../documents/frontmatter.ts";
 import { extractTitle, parseQuestDoc } from "../documents/quest-doc.ts";
+import {
+	type SeatSessions,
+	seatKeepsSessions,
+	seatSessionsIfRead,
+	withSeatSessions,
+} from "../sessions/seat-sessions.ts";
 import type {
 	DiscoveryError,
 	DiscoveryResult,
@@ -238,6 +245,27 @@ export function walkNamed(
 	return walkEntries(questsRoot, entries, pass, new Set());
 }
 
+/**
+ * A quest's record with a room's own sessions laid over its README's
+ * (seat-sessions.ts), its body still read from the file when asked for,
+ * as `kept` leaves it: copied here, every body would be held again.
+ */
+function withSeat(doc: QuestDoc, seat: SeatSessions | undefined): QuestDoc {
+	if (!seat) return doc;
+	const laid = {
+		frontMatter: {
+			...doc.frontMatter,
+			sessions: withSeatSessions(doc.frontMatter.sessions, seat),
+		},
+		title: doc.title,
+	};
+	Object.defineProperty(laid, "body", {
+		enumerable: true,
+		get: () => doc.body,
+	});
+	return laid as QuestDoc;
+}
+
 /** What a walk asks of a root entry. */
 type RootEntry = Pick<Dirent, "name" | "isDirectory" | "isSymbolicLink">;
 
@@ -264,6 +292,8 @@ function walkEntries(
 	const quests = new Map<string, QuestEntry>();
 	const children = new Map<string, string[]>();
 	const errors: DiscoveryError[] = [];
+	// Named once a walk: its node's record is read from disk each asking.
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
 
 	function scanDocuments(questDir: string): QuestDocumentEntry[] {
 		const documents: QuestDocumentEntry[] = [];
@@ -358,7 +388,12 @@ function walkEntries(
 			errors.push({ path: readmePath, message: FRONT_MATTER_INVALID });
 			return;
 		}
-		const { doc } = reading;
+		// A room's own sessions lie beside the README (seat-sessions.ts):
+		// laid over its list here, every reader of the index has them.
+		const doc =
+			machine === undefined
+				? reading.doc
+				: withSeat(reading.doc, seatSessionsIfRead(full, machine));
 		if (doc.frontMatter.id !== name) {
 			errors.push({
 				path: readmePath,
