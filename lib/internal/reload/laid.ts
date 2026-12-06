@@ -17,7 +17,8 @@
  * again on the command that resumes its conversation, and then quits
  * as parked. A seat that asked and then stays asks the node to take
  * the naming back (`UnnameOwn`). This file holds the halves that touch
- * the machine: where the link leads, the two asks, and the command.
+ * the machine: where the link leads, the asks of a seat's own hold
+ * (the ask to end it among them, `EndOwn`), and the command.
  */
 
 import { existsSync, realpathSync } from "node:fs";
@@ -157,14 +158,34 @@ export function takeBackAgain(
 	return asked(socket, { UnnameOwn: {} }, "Unnamed", withinMs);
 }
 
+/** What the node answered an ask to end the hold a process runs in. */
+export type EndAnswer =
+	| { readonly ok: true }
+	| { readonly ok: false; readonly why: string };
+
+/**
+ * Ask the node at `socket` to end the hold this process runs in, which
+ * it answers `{"Ok": "Ending"}` before it begins. For a seat that
+ * quits for good after its hold was marked parked: nothing takes that
+ * mark back, and an exit after an end was asked is an end all the same.
+ */
+export async function endOwn(
+	socket: string,
+	withinMs: number = ANSWERS_WITHIN_MS,
+): Promise<EndAnswer> {
+	const answer = await asked(socket, { EndOwn: {} }, "Ending", withinMs);
+	return answer.ok ? { ok: true } : answer;
+}
+
 /**
  * One ask on a connection of its own, its only line, answered in one:
- * the hold's id under `{"Ok": {<ok>: {"held": id}}}`, or why not.
+ * the hold's id under `{"Ok": {<ok>: {"held": id}}}`, an ending as
+ * `{"Ok": "Ending"}` with no id, or why not.
  */
 function asked(
 	socket: string,
 	ask: Record<string, unknown>,
-	ok: "Named" | "Unnamed",
+	ok: "Named" | "Unnamed" | "Ending",
 	withinMs: number,
 ): Promise<AgainAnswer> {
 	return new Promise((resolve) => {
@@ -208,14 +229,19 @@ function asked(
 }
 
 /** One line of the node's, read as an answer to the ask. */
-function answered(line: string, ok: "Named" | "Unnamed"): AgainAnswer {
+function answered(
+	line: string,
+	ok: "Named" | "Unnamed" | "Ending",
+): AgainAnswer {
 	let said: unknown;
 	try {
 		said = JSON.parse(line);
 	} catch {
 		return { ok: false, why: "its node answered what doesn't read" };
 	}
-	const held = field(field(field(said, "Ok"), ok), "held");
+	const done = field(said, "Ok");
+	if (ok === "Ending" && done === ok) return { ok: true, held: "" };
+	const held = ok === "Ending" ? undefined : field(field(done, ok), "held");
 	if (typeof held === "string") return { ok: true, held };
 	const why = field(said, "Err");
 	return {

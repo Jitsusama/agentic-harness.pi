@@ -166,10 +166,19 @@ only then says `parked`, writes its marker and exits
 presence name no wake file: the node wakes the hold itself when a
 steer comes for it. Where the node refuses either, a naming made is
 taken back, nothing says it parked, and the session goes on, saying
-why in its window. A turn or a typed line begun while the node was
-asked holds it too, and its line says the hold stays marked: its
-next exit parks it. Only the switch's `off` and `PI_PARK=off` refuse
+why in its window. Only the switch's `off` and `PI_PARK=off` refuse
 the person there, and a log not yet written.
+
+Nothing takes the node's mark back, and a marked hold is parked by
+its next exit whatever the code. So a turn or a typed line begun
+while the node was asked only puts the park off: it says nothing as
+parked, says in its window that it isn't parked yet, and parks at
+the first look that finds nothing holding it, asking its node
+nothing more. Should pi quit for good before then, it asks its node
+to end the hold first (`EndOwn`), so that the quit is an end and not
+a parked hold nothing lists. A reload in place or a switch to
+another session in that moment loses the owed park: the hold stays
+marked until the process next exits.
 
 A conversation in a multi-session host parks by the same rule, five
 minutes at most in a background host (bar one while a window views

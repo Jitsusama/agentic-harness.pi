@@ -18,12 +18,17 @@
  * program next exits. So what stands by then is answered, for a caller
  * whose own next step fails to say.
  *
+ * A session that then quits for good, rather than parks, asks its node
+ * to end the hold first (`EndOwn`): an exit after an end was asked is
+ * an end, where the mark alone would keep the hold parked with no
+ * presence to list it.
+ *
  * Only a room has a worker socket to ask through; anywhere else nothing
  * is asked.
  */
 
 import { messageOf } from "../internal/carry/message.ts";
-import { nameAgain, takeBackAgain } from "../internal/reload/laid.ts";
+import { endOwn, nameAgain, takeBackAgain } from "../internal/reload/laid.ts";
 import { type RunProgram, runProgram } from "./sprout.ts";
 import { workerSocket } from "./worker-socket.ts";
 
@@ -71,6 +76,22 @@ function unmarked(ran: Awaited<ReturnType<RunProgram>>, cwd: string): string {
 	return said === undefined
 		? `mycelium said nothing (${exit})`
 		: `mycelium said (${exit}): ${said}`;
+}
+
+/**
+ * Ask this room's node to end the hold this process runs in, so that an
+ * exit after the hold was marked parked is an end. Answers why it
+ * wasn't, or nothing: once it is ending, and where `env` names no
+ * worker socket.
+ */
+export async function endOwnHold(
+	env: NodeJS.ProcessEnv,
+	end: typeof endOwn = endOwn,
+): Promise<string | undefined> {
+	const socket = workerSocket(env);
+	if (socket === undefined) return undefined;
+	const answer = await end(socket);
+	return answer.ok ? undefined : answer.why;
 }
 
 /** What stands of a hold once it is named and marked, whatever follows. */

@@ -89,7 +89,11 @@ import {
 } from "../../lib/internal/shell/carried.ts";
 import { writeWhole } from "../../lib/internal/write-whole.ts";
 import { findJobHost, type JobHost } from "../../lib/jobs/host.ts";
-import { keepOwnHold } from "../../lib/mesh/own-hold.ts";
+import {
+	endOwnHold,
+	HELD_FOR_WAKE,
+	keepOwnHold,
+} from "../../lib/mesh/own-hold.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { awakeNote } from "./awake.ts";
 import { answerParkNow } from "./park-now.ts";
@@ -234,6 +238,13 @@ export const ROOM_PARKS_ASKED =
 	"on a room only its person's Park parks it, since no message would wake it there yet";
 
 /**
+ * What holds a park its room's node already marked the hold for: said
+ * after what holds it, until the first moment nothing does.
+ */
+export const OWES_PARK =
+	"its hold is marked parked, so it parks once nothing holds it";
+
+/**
  * Whether its room's node keeps this session's hold, where no holder
  * named a wake file: a room tells its sessions a worker socket, and
  * its node names what a wake starts and marks the hold parked when
@@ -361,6 +372,12 @@ export interface Watch {
 	 */
 	endedItsProcess(): boolean;
 	/**
+	 * pi quits for good. Where its room's node marked its hold parked and
+	 * the park is still owed, the node is asked to end the hold first, so
+	 * the exit is an end rather than a park nothing lists.
+	 */
+	quitting(): Promise<void>;
+	/**
 	 * Stop watching, as the session ends. An ask to park soon stays: a
 	 * host's stop and a reload both go on as the same conversation, and an
 	 * ask nobody answers lapses on its own.
@@ -410,6 +427,8 @@ export interface WatchOptions {
 	readonly say?: (line: string) => void;
 	/** Keeps a room seat's own hold for a wake; `keepOwnHold` unless given. */
 	readonly keepOwn?: typeof keepOwnHold;
+	/** Has a room's node end the seat's hold; `endOwnHold` unless given. */
+	readonly endOwn?: (env: NodeJS.ProcessEnv) => Promise<string | undefined>;
 	/**
 	 * The desktop its window is closed through as it parks, under niri;
 	 * this machine's unless given.
@@ -550,6 +569,10 @@ export function watch(
 	// Ended pi's own process, as a host's conversation never does.
 	let endedProcess = false;
 	let failed: FailedPark | undefined;
+	// A park its room's node marked the hold for, not yet made.
+	let owed:
+		| { afterMs: number | undefined; sessionFile: string; stands: string }
+		| undefined;
 	// The windows the park under way closed, for a take-back to say.
 	let closedWindows = 0;
 	// Its person was last at its window, as far as this process saw.
@@ -716,16 +739,12 @@ export function watch(
 		)(line);
 	// A park its room's node keeps: the node names what a wake starts and
 	// marks the hold before anything says it parks, so a refusal leaves
-	// nothing said and the session goes on. What the node did stands
-	// whatever fails after it, and is said with that. What began while
-	// the node was asked, a turn or a line typed, holds it as it would
-	// have: an exit would cut the one and lose the other.
+	// nothing said and the session goes on.
 	const throughNode = async (
 		afterMs: number | undefined,
 		sessionFile: string,
 	): Promise<void> => {
 		let stands: string | undefined;
-		let said = false;
 		try {
 			stands = await (options.keepOwn ?? keepOwnHold)({
 				env,
@@ -735,26 +754,48 @@ export function watch(
 					restartCommand(session, args, "pi").slice(3),
 				),
 			});
-			const held = whatHolds(holding());
-			if (held !== undefined) throw new Error(held);
-			said = true;
-			judge(true, afterMs);
-			mark(false, afterMs, sessionFile, []);
-			end();
 		} catch (error) {
-			let thrown = error;
 			parked = false;
-			if (said) {
-				try {
-					takeBack(error);
-				} catch (after) {
-					thrown = after;
-				}
-			}
-			failed = { at: now(), error: thrown };
-			const left = stands === undefined ? "" : `; ${stands}`;
-			say(`It wasn't parked, and goes on here: ${messageOf(thrown)}${left}.`);
+			failed = { at: now(), error };
+			say(`It wasn't parked, and goes on here: ${messageOf(error)}.`);
 			note(heldByFailure(failed, now()));
+			return;
+		}
+		parked = false;
+		failed = undefined;
+		owed = { afterMs, sessionFile, stands: stands ?? HELD_FOR_WAKE };
+		const why = settle();
+		if (why === undefined) return;
+		say(`Not parked yet: ${why}.`);
+		note(why);
+	};
+	// Its node marked its hold, and nothing takes that mark back: its
+	// next exit parks it, whatever the code and however far off (VTE40Q,
+	// 6 December). So it parks at the first moment nothing holds it, a
+	// turn or a typed line begun while the node was asked, and says
+	// nothing as parked until then. Answers what holds it.
+	const settle = (): string | undefined => {
+		const owing = owed;
+		if (owing === undefined) return undefined;
+		const stuck = heldByFailure(failed, now());
+		if (stuck !== undefined) return stuck;
+		const held = whatHolds(holding());
+		if (held !== undefined) return `${held}; ${OWES_PARK}`;
+		owed = undefined;
+		try {
+			judge(true, owing.afterMs);
+			mark(false, owing.afterMs, owing.sessionFile, []);
+			end();
+			return undefined;
+		} catch (error) {
+			owed = owing;
+			let thrown = error;
+			try {
+				takeBack(error);
+			} catch (after) {
+				thrown = after;
+			}
+			return `${messageOf(thrown)}; ${owing.stands}`;
 		}
 	};
 	// A check answers what would refuse a park once the run settles, and
@@ -765,6 +806,8 @@ export function watch(
 		check = false,
 	): string | undefined => {
 		if (parked) return "parking already";
+		// Its hold is marked already: nothing is asked again, of anyone.
+		if (owed !== undefined) return check ? undefined : settle();
 		if (room && !asked) return ROOM_PARKS_ASKED;
 		// A drain or a roll waits on this park to restart its host, so a
 		// failure holds only the clock's own tries.
@@ -1099,6 +1142,15 @@ export function watch(
 		restartInto,
 		parkNow,
 		endedItsProcess: () => endedProcess,
+		async quitting() {
+			if (owed === undefined) return;
+			owed = undefined;
+			const why = await (options.endOwn ?? endOwnHold)(env);
+			if (why === undefined) return;
+			say(
+				`Its hold is marked parked and its node wouldn't end it (${why}), so this exit parks it and a wake starts this session again.`,
+			);
+		},
 		stop() {
 			unasked();
 			unparked();
