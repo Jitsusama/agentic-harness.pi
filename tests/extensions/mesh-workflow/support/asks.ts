@@ -7,6 +7,12 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, vi } from "vitest";
+import { askOpened, asOmni } from "../../../../lib/mesh/ask.ts";
+import {
+	askOfLook,
+	type KeptAsk,
+	keepAsk,
+} from "../../../../lib/mesh/asks-kept.ts";
 import {
 	type Look,
 	looksIn,
@@ -15,7 +21,13 @@ import {
 import type { Message } from "../../../../lib/mesh/message.ts";
 import { createPresences } from "../../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../../lib/mesh/transport.ts";
-import { fixture, noNode, session, startSession } from "./mesh.ts";
+import {
+	fixture,
+	fromElsewhere,
+	noNode,
+	session,
+	startSession,
+} from "./mesh.ts";
 import { passes } from "./passes.ts";
 
 /** Hand the clock back and forget the passes begun, after each case. */
@@ -133,6 +145,41 @@ export const longStanding = (title = PAGE.title, target = PAGE.target) =>
 		POINTER,
 		new Date(Date.now() - 10 * 60_000),
 	);
+
+/**
+ * The ask of `look`, which is nowhere to be read now, as `from`
+ * opened and kept it before this session began: the line that opened
+ * it, its record on it, and the file kept for it, `over` what that
+ * file says.
+ */
+export function keptBefore(
+	from: string,
+	over: Partial<KeptAsk> = {},
+	look = "gone-look",
+): Message {
+	const record = askOpened({
+		kind: "look",
+		from: { cell: from },
+		title: "The old bar",
+		thread: look,
+	});
+	const opened = fromElsewhere({
+		from,
+		to: ["@5GV2AH"],
+		text: "For the person, a look: The old bar",
+		omni: asOmni(record),
+	});
+	keepAsk(join(fixture.paths.mesh, "asks"), {
+		of: askOfLook(look),
+		ask: record.id,
+		message: opened.id,
+		from,
+		at: new Date().toISOString(),
+		said: "0".repeat(32),
+		...over,
+	});
+	return opened;
+}
 
 /** The steward, having stopped the session, or stopping it no longer. */
 export function steward(stops: boolean): void {

@@ -5,13 +5,7 @@
  * nothing is told.
  */
 
-import {
-	chmodSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -21,15 +15,14 @@ import {
 import { askOf } from "../../../lib/mesh/ask.ts";
 import { clearLook, looksIn, pointAt } from "../../../lib/mesh/looks/looks.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	agreed,
 	dir,
-	type Node,
 	node,
+	sends,
 	useStandInNode,
 } from "../../support/worker-node.ts";
+import { asksKept, kept, MARK, steward, TO_DO } from "./support/asks.ts";
 import {
 	fixture,
 	fromElsewhere,
@@ -41,9 +34,6 @@ import {
 } from "./support/mesh.ts";
 
 useStandInNode();
-
-/** How a line a tool sends in the session's name opens (tells.ts). */
-const MARK = "7M6JKG, said by the mesh: ";
 
 const PAGE = {
 	kind: "page",
@@ -61,27 +51,6 @@ const CHOICES = {
 	follows: ["It stays as it is.", "I put the old bar back tonight."],
 };
 
-const TO_DO = {
-	id: "eero-login",
-	title: "Log in to eero",
-	why: "Only Joel has the account",
-	minutes: 2,
-	doneWhen: { by: "person" },
-	steps: ["Open the app", "Sign in"],
-};
-
-/** Every message kept in the fixture's folder, oldest first. */
-function kept(): Message[] {
-	const transport = folderTransport(join(fixture.paths.mesh, "messages"));
-	return transport.ids().flatMap((id) => transport.read(id) ?? []);
-}
-
-/** The files of the asks kept until closed. */
-const asksKept = () =>
-	readdirSync(join(fixture.paths.mesh, "asks")).filter((name) =>
-		name.endsWith(".json"),
-	);
-
 /** A session with somewhere to keep looks and to-dos, and its two tools. */
 async function telling(env: NodeJS.ProcessEnv = noNode()) {
 	fixture.paths = {
@@ -96,30 +65,6 @@ async function telling(env: NodeJS.ProcessEnv = noNode()) {
 	};
 	return { show: call("show_person"), raise: call("mesh_wait") };
 }
-
-/** The steward's presence, having stopped the fixture's session. */
-function stewardStopsUs(): void {
-	createPresences(join(fixture.paths.mesh, "presence")).publish({
-		session: "session-s",
-		addresses: ["5GV2AH"],
-		groups: [],
-		worksOn: "",
-		owns: [],
-		busy: false,
-		stops: [{ address: "7M6JKG", at: new Date().toISOString() }],
-		at: new Date().toISOString(),
-	});
-}
-
-function isSend(said: unknown): said is { Send: { message: Message } } {
-	return typeof said === "object" && said !== null && "Send" in said;
-}
-
-/** Every message the node was asked to send, in order. */
-const sends = (held: Node) =>
-	held.connections.flatMap((on) =>
-		on.said.filter(isSend).map((one) => one.Send.message),
-	);
 
 describe("a look told to the person's steward", () => {
 	it("goes as one line saying it whole, with its record", async () => {
@@ -249,7 +194,7 @@ describe("a look told to the person's steward", () => {
 		stewarded();
 		const { show } = await telling();
 		await show(PAGE);
-		stewardStopsUs();
+		steward(true);
 
 		await show({ ...PAGE, title: "The status bar, again" });
 
@@ -262,7 +207,7 @@ describe("a look told to the person's steward", () => {
 		stewarded();
 		const { show } = await telling();
 		await show(PAGE);
-		stewardStopsUs();
+		steward(true);
 
 		const took = await show({
 			kind: PAGE.kind,
@@ -581,7 +526,7 @@ describe("what tells nobody", () => {
 
 	it("is a session whose steward stopped it, which is the steward's to lift", async () => {
 		stewarded();
-		stewardStopsUs();
+		steward(true);
 		const { show, raise } = await telling();
 
 		const shown = await show(PAGE);

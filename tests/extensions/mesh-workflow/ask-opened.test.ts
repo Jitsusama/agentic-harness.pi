@@ -9,15 +9,14 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { askOf as askRead } from "../../../lib/mesh/ask.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
-import { createPresences } from "../../../lib/mesh/presence.ts";
-import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	agreed,
 	dir,
-	type Node,
 	node,
+	sends,
 	useStandInNode,
 } from "../../support/worker-node.ts";
+import { kept, steward } from "./support/asks.ts";
 import {
 	fixture,
 	noNode,
@@ -32,12 +31,6 @@ useStandInNode();
 
 const ASKING = "May Joel touch the key at 02:00? His acts: 1; the fewest: 1.";
 
-/** Every message kept in the fixture's folder, oldest first. */
-function kept(): Message[] {
-	const transport = folderTransport(join(fixture.paths.mesh, "messages"));
-	return transport.ids().flatMap((id) => transport.read(id) ?? []);
-}
-
 /** The ask a message carries, as a reader takes it, if it carries one. */
 const askOf = (message: Message | undefined) =>
 	message === undefined ? undefined : askRead(message);
@@ -51,16 +44,6 @@ function orchestrated() {
 	);
 	peer("session-o", ["5GV2AH"], []);
 }
-
-function isSend(said: unknown): said is { Send: { message: Message } } {
-	return typeof said === "object" && said !== null && "Send" in said;
-}
-
-/** Every message the node was asked to send, in order. */
-const sends = (held: Node) =>
-	held.connections.flatMap((on) =>
-		on.said.filter(isSend).map((one) => one.Send.message),
-	);
 
 describe("a question to the person", () => {
 	it("carries the ask's record in its omni, with the question's own words and no title", async () => {
@@ -130,16 +113,7 @@ describe("what opens no ask", () => {
 	it("is a question whose steward stopped this peer, sent on to another", async () => {
 		stewarded();
 		peer("session-p", ["P9R1KI"], []);
-		createPresences(join(fixture.paths.mesh, "presence")).publish({
-			session: "session-s",
-			addresses: ["5GV2AH"],
-			groups: [],
-			worksOn: "",
-			owns: [],
-			busy: false,
-			stops: [{ address: "7M6JKG", at: new Date().toISOString() }],
-			at: new Date().toISOString(),
-		});
+		steward(true);
 		const { tools } = await startSession(noNode());
 
 		const said = await send(tools, "person, p9r1ki", "question", ASKING);

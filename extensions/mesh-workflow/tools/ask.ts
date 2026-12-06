@@ -28,6 +28,7 @@ import {
 	type AskFrom,
 	type AskRecord,
 	type AskSaid,
+	askOf,
 	askOpened,
 	askRefusal,
 	askSettled,
@@ -42,6 +43,8 @@ import {
 	askRenews,
 	dropAsk,
 	keepAsk,
+	lookOfAsk,
+	toDoOfAsk,
 } from "../../../lib/mesh/asks-kept.ts";
 import { homeOf } from "../../../lib/mesh/group.ts";
 import type { Look } from "../../../lib/mesh/looks/looks.ts";
@@ -274,14 +277,26 @@ function saidAs(said: Said): string {
 
 /**
  * The ask kept in `dir` under `of` that a later word may answer: one
- * whose opening message still stands and is a line of news. The
- * folder is every session's on the machine, so what a file there
- * names is read before a word goes `re` it: a word `re` a hold would
- * end it, and one `re` a question would answer it.
+ * whose opening message still stands, is a line of news, and is what
+ * the file says of it. The folder is every session's on the machine,
+ * so what a file there names is read before a word goes `re` it: a
+ * word `re` a hold would end it, and one `re` a question would answer
+ * it. A file is held to the message it names (#2898's round, F26): its
+ * sender, the ask it opened, and the thread of the look or to-do `of`
+ * names, so a file can't have this peer close an ask of something else.
  */
 function standingAsk(at: Local, dir: string, of: string, now?: number) {
 	const kept = askKept(dir, of, now);
-	return kept && at.transport.read(kept.message)?.intent === "fyi"
+	if (kept === undefined) return undefined;
+	const message = at.transport.read(kept.message);
+	if (message?.intent !== "fyi" || message.from !== kept.from) {
+		return undefined;
+	}
+	const record = askOf(message);
+	const named = lookOfAsk(of) ?? toDoOfAsk(of)?.id;
+	return record?.id === kept.ask &&
+		named !== undefined &&
+		record.thread === `thread-${message.from}-${named.trim()}`
 		? kept
 		: undefined;
 }
