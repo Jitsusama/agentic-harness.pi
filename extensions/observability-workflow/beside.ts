@@ -244,7 +244,12 @@ export function createBeside(deps: BesideDeps = {}): Beside {
 	return {
 		keep(run, ctx) {
 			if (ctx === null) return Promise.resolve();
-			waiting.push({ run, at: questOf(ctx) });
+			// Only a worker's rows name the change a round read: its ledger
+			// goes nowhere, so the row is all home has. A table written
+			// where a person sits rides out to the quest's rooms, and says
+			// of no repository that it was reviewed (the round on #2916).
+			const { change: _change, ...unnamed } = run;
+			waiting.push({ run: worker() ? run : unnamed, at: questOf(ctx) });
 			keeping = keeping.then(keepWaiting).catch(() => {
 				// Telemetry: a run that didn't reach the record is still in
 				// this machine's own table, and no run waits on it.

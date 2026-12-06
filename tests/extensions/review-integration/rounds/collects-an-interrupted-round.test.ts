@@ -280,20 +280,27 @@ describe("collecting a round the session did not live to finish", () => {
 			warnings: [],
 			sessionIds: ["01a0c4d2-0000-7000-8000-000000000001"],
 		};
+		const read = {
+			provider: "github",
+			repo: { key: "github:acme/widgets" },
+			id: "42",
+			label: "acme/widgets#42",
+		};
 
-		expect(collectedRun(run, "hawk", result)).toEqual({
+		expect(collectedRun(run, "hawk", result, read)).toEqual({
 			runId: RUN,
 			participantId: "hawk",
 			model: "anthropic/claude-opus-5-5",
 			thinkingLevel: "xhigh",
 			startedAt: Date.parse("2026-08-06T12:00:00.000Z"),
 			result,
+			change: { repo: "github:acme/widgets", id: "42" },
 		});
 		// Left to inherit pi's default, which nothing here can see.
-		expect(collectedRun(run, "owl", result)).toMatchObject({
+		expect(collectedRun(run, "owl", result, read)).toMatchObject({
 			thinkingLevel: null,
 		});
-		expect(collectedRun(run, "owl", result)).not.toHaveProperty("model");
+		expect(collectedRun(run, "owl", result, read)).not.toHaveProperty("model");
 	});
 
 	it("keeps what a reviewer wrote down when its answer never came", async () => {
