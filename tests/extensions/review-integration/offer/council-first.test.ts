@@ -18,7 +18,7 @@ import {
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
 import { composePrBody } from "../../../../lib/core/sections/index.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
 	HEADLESS,
@@ -84,6 +84,7 @@ function recordingProvider(options: { fetches?: boolean } = {}) {
 		}),
 		capabilities: { authoring: CAN_DO_IT_ALL },
 		facets: {
+			conversation: signedInAs("joel"),
 			...(options.fetches === false
 				? {}
 				: {
@@ -322,7 +323,9 @@ describe("waiting for our own council", () => {
 		expect(did).toEqual(["ask someone"]);
 	});
 
-	it("holds it when the backend can't say what the change's commits are", async () => {
+	// Refused a step sooner than the council's hold since whose change
+	// it is can't be read either: nothing is done to it in his name.
+	it("holds it when the backend can't read the change at all", async () => {
 		const { provider, did } = recordingProvider({ fetches: false });
 		registerReviewProvider(provider);
 
@@ -330,6 +333,6 @@ describe("waiting for our own council", () => {
 
 		expect(did).toEqual([]);
 		expect(asked).toEqual([]);
-		expect(text).toContain("can't say what its commits are");
+		expect(text).toContain("This change couldn't be read");
 	});
 });

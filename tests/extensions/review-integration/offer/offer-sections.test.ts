@@ -24,7 +24,7 @@ import {
 	readPrFields,
 } from "../../../../lib/core/sections/index.ts";
 import { resultSession } from "../../../support/result-session.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
 	type ExecAnswers,
@@ -94,6 +94,7 @@ function recordingProvider(
 		}),
 		capabilities: { authoring: CAN_AUTHOR },
 		facets: {
+			conversation: signedInAs("joel.gerber"),
 			changes: {
 				fetch: async () => existing,
 				diff: unused("diff a change"),

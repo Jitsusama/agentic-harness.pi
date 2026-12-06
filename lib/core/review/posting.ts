@@ -18,6 +18,9 @@
  * asked where a read or a draft begins, so that no review is written
  * toward a publish that will be refused, and again by each tool that
  * would post (extensions/review-integration/posting.ts).
+ *
+ * Acting on such a change beyond its conversation, as `review_offer`
+ * does, is refused for every author but the person: {@link actingOn}.
  */
 
 /** An author whose changes the person lets his sessions post on. */
@@ -92,6 +95,53 @@ const SHORT = {
 	unjudged: "and this one shows no paths to judge it by",
 } as const;
 
+/** What is known of whose change it is. */
+type Whose = Pick<PostingFacts, "author" | "signedIn" | "unsaid">;
+
+/**
+ * Whether the change is the signed-in person's own, or why that can't
+ * be told, said as far as "so it can't be told from the person's own".
+ */
+function whose(facts: Whose): "own" | "another's" | { untold: string } {
+	if (facts.signedIn === undefined) {
+		return {
+			untold: `This change's host didn't say who is signed in${facts.unsaid ? ` (${facts.unsaid})` : ""}, so it can't be told from the person's own`,
+		};
+	}
+	if (facts.author.trim() === "") {
+		return {
+			untold:
+				"This change's host didn't say who wrote it, so it can't be told from the person's own",
+		};
+	}
+	return same(facts.author, facts.signedIn) ? "own" : "another's";
+}
+
+/** What is left where a change may not be acted on in the person's name. */
+const BY_HAND =
+	"Its title and body, its state, its reviewers, its checks and its merge are the person's to do by hand.";
+
+/**
+ * Whether a session may act on a change in the person's name beyond
+ * its conversation: edit it, move it between draft and ready, close or
+ * reopen it, run its checks again, ask reviewers, merge it. Only on the
+ * person's own change, whatever the list says. Joel gave the list for
+ * reviewing ("surma or christian in regards to aquifer should be
+ * reviewed automatically", 6 December), and a merge or a close is a
+ * larger act than a review, so it is not read wider than he said it.
+ */
+export function actingOn(facts: Whose): Posting {
+	const is = whose(facts);
+	if (is === "own") return { may: true };
+	return {
+		may: false,
+		why:
+			is === "another's"
+				? `${facts.author} wrote this change, so nothing is done to it in the person's name, whatever the list of authors whose changes are posted on says. ${BY_HAND}`
+				: `${is.untold}, and nothing is done to it here. ${BY_HAND}`,
+	};
+}
+
 /**
  * Whether a session may post in the person's name on the change these
  * facts are of, by the list the person keeps.
@@ -100,19 +150,14 @@ export async function postingOn(
 	facts: PostingFacts,
 	listed: readonly ListedAuthor[],
 ): Promise<Posting> {
-	if (facts.signedIn === undefined) {
+	const is = whose(facts);
+	if (is === "own") return { may: true };
+	if (is !== "another's") {
 		return {
 			may: false,
-			why: `This change's host didn't say who is signed in${facts.unsaid ? ` (${facts.unsaid})` : ""}, so it can't be told from the person's own, and nothing is posted here. ${FOR_THE_PERSON}`,
+			why: `${is.untold}, and nothing is posted here. ${FOR_THE_PERSON}`,
 		};
 	}
-	if (facts.author.trim() === "") {
-		return {
-			may: false,
-			why: `This change's host didn't say who wrote it, so it can't be told from the person's own, and nothing is posted here. ${FOR_THE_PERSON}`,
-		};
-	}
-	if (same(facts.author, facts.signedIn)) return { may: true };
 	let short: keyof typeof SHORT | undefined;
 	let touched: readonly string[] | undefined;
 	for (const entry of listed) {

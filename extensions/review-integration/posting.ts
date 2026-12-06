@@ -20,7 +20,11 @@
  */
 
 import type { BoundTarget, Change } from "../../lib/core/review/index.ts";
-import { type Posting, postingOn } from "../../lib/core/review/posting.ts";
+import {
+	actingOn,
+	type Posting,
+	postingOn,
+} from "../../lib/core/review/posting.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { messageOf } from "./tools/shared.ts";
@@ -85,6 +89,29 @@ export async function postingFor(
 		may: false,
 		why: `${posting.why} The list didn't read whole: ${unread.join(" ")}`,
 	};
+}
+
+/**
+ * Whether a session may act on the hosted change `bound` names beyond
+ * its conversation, as `review_offer` does: only where it is the
+ * signed-in person's own, the list not asked.
+ */
+export async function actingFor(bound: BoundTarget): Promise<Posting> {
+	const [proposal, who] = await Promise.all([
+		bound.proposal(),
+		signedInTo(bound),
+	]);
+	if (!proposal) {
+		return {
+			may: false,
+			why: "This change couldn't be read, so who wrote it can't be told, and nothing is done to it here.",
+		};
+	}
+	return actingOn({
+		author: proposal.author.id,
+		signedIn: who.id,
+		...(who.unsaid === undefined ? {} : { unsaid: who.unsaid }),
+	});
 }
 
 /**

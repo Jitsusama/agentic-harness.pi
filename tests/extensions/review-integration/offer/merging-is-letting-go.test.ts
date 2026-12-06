@@ -26,7 +26,7 @@ import {
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
 import { SESSION_LANDED } from "../../../../lib/internal/session/landings.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
 	HEADLESS,
@@ -106,6 +106,7 @@ function backend(outcome: {
 		}),
 		capabilities: { authoring: CAN_MERGE },
 		facets: {
+			conversation: signedInAs("Jitsusama"),
 			changes: {
 				fetch: async () => ({ ...proposal, ...outcome.readBack }),
 				diff:
