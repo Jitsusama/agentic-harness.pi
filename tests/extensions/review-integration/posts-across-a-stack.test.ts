@@ -129,6 +129,9 @@ describe("publishing across a stack", () => {
 		const refused = await call({ action: "publish-stack", change: "stk#1" });
 
 		expect(refused).toMatch(/^⊘ topic-2: morgan wrote this change/);
+		expect(refused).toContain(
+			"Publish the stack's other changes one at a time",
+		);
 		expect(posted).toEqual([]);
 	});
 

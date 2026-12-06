@@ -11,7 +11,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { packageConfigPath } from "../../../lib/internal/paths.ts";
-import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
+import {
+	activate,
+	type ExecAnswers,
+	HEADLESS,
+	toolNamed,
+} from "../support/review-extension.ts";
 
 const URL = "https://github.com/Shopify/world/pull/31";
 
@@ -47,16 +52,35 @@ const listing = (authors: unknown) => {
 
 afterEach(() => rmSync(packageConfigPath(), { force: true }));
 
+/** A context whose every gate would be drawn, and throws if one is. */
+const GATED = {
+	...HEADLESS,
+	hasUI: true,
+	ui: new Proxy(
+		{},
+		{
+			get: () => {
+				throw new Error("a gate was drawn");
+			},
+		},
+	),
+};
+
+/** The change's diff, as its host answers it. */
+const diff = (text: string): ExecAnswers => ({
+	"pr diff 31": { stdout: text },
+});
+
 /** The tools over one change, and what each call answered as text. */
-const over = (author: string, signedIn?: string) => {
-	const stub = activate(answers(author, signedIn));
-	const call = async (tool: string, params: object) => {
+const over = (author: string, signedIn?: string, more: ExecAnswers = {}) => {
+	const stub = activate({ ...answers(author, signedIn), ...more });
+	const call = async (tool: string, params: object, ctx: object = HEADLESS) => {
 		const answer = (await toolNamed(stub, tool).execute(
 			"x",
 			{ change: URL, ...params },
 			undefined,
 			undefined,
-			HEADLESS,
+			ctx,
 		)) as { content: { text: string }[] };
 		return answer.content.map((part) => part.text).join("\n");
 	};
@@ -95,8 +119,38 @@ describe("a change the person did not write, by an author not on his list", () =
 		expect(posts()).toBe(0);
 	});
 
+	it.each([
+		{ first: "finding", pull: "32", path: "a.ts", body: "This sinks." },
+		{ first: "verdict", pull: "33", verdict: "approve", body: "Fine." },
+	])(
+		"says so with a draft's first words, a $first written without opening it, and not with its next",
+		async ({ first, pull, ...words }) => {
+			// A change of its own, since a draft outlives the case that filled it.
+			const { call } = over("morgan", "joel", {
+				[`Shopify/world/pulls/${pull}`]:
+					answers("morgan")["Shopify/world/pulls/31"],
+			});
+			const change = URL.replace("/31", `/${pull}`);
+
+			const begun = await call("review_draft", {
+				action: first,
+				change,
+				...words,
+			});
+			const next = await call("review_draft", {
+				action: "finding",
+				change,
+				path: "b.ts",
+				body: "And floats where it is shallow.",
+			});
+
+			expect(begun).toContain(NOT_POSTED);
+			expect(next).not.toContain(NOT_POSTED);
+		},
+	);
+
 	it.each(["plan", "publish"])(
-		"refuses a draft's %s before any gate, sending nothing and keeping the draft",
+		"refuses a draft's %s before any gate is drawn, sending nothing and keeping the draft",
 		async (action) => {
 			const { call, posts } = over("morgan");
 			await call("review_draft", {
@@ -105,7 +159,7 @@ describe("a change the person did not write, by an author not on his list", () =
 				body: "Looks fine overall.",
 			});
 
-			const refused = await call("review_draft", { action });
+			const refused = await call("review_draft", { action }, GATED);
 
 			expect(refused).toMatch(/^⊘ morgan wrote this change/);
 			expect(refused).toContain(NOT_POSTED);
@@ -116,20 +170,40 @@ describe("a change the person did not write, by an author not on his list", () =
 		},
 	);
 
-	it("refuses a comment said outright, and a reaction", async () => {
-		const { call, posts } = over("morgan");
+	it.each([
+		{ action: "comment", body: "Thanks for this." },
+		{ action: "reply", thread: 1, body: "Agreed." },
+		{ action: "resolve", thread: 1 },
+		{ action: "unresolve", thread: 1 },
+		{ action: "react", comment: "C1", reaction: "rocket" },
+		{ action: "annotate", path: "a.ts", line: 3, body: "This sinks." },
+	])(
+		"refuses a $action said outright, before any gate is drawn",
+		async (item) => {
+			const { call, posts } = over("morgan");
 
-		const comment = await call("review_say", {
+			const alone = await call("review_say", item, GATED);
+			const batched = await call("review_say", { items: [item] }, GATED);
+
+			expect(alone).toMatch(/^⊘ morgan wrote this change/);
+			expect(batched).toMatch(/^⊘ morgan wrote this change/);
+			expect(posts()).toBe(0);
+		},
+	);
+
+	it("says with the refusal which of the list's entries didn't read, so a dropped one is heard of", async () => {
+		listing([{ author: "morgan", repo: ["Shopify/world"] }]);
+		const { call } = over("morgan");
+
+		const refused = await call("review_say", {
 			action: "comment",
 			body: "Thanks for this.",
 		});
-		const batch = await call("review_say", {
-			items: [{ action: "comment", body: "Thanks for this." }],
-		});
 
-		expect(comment).toMatch(/^⊘ morgan wrote this change/);
-		expect(batch).toMatch(/^⊘ morgan wrote this change/);
-		expect(posts()).toBe(0);
+		expect(refused).toMatch(/^⊘ morgan wrote this change/);
+		expect(refused).toContain(
+			'The list didn\'t read whole: review.posting.authors[0] has "repo"',
+		);
 	});
 });
 
@@ -146,6 +220,22 @@ describe("a change his sessions may post on", () => {
 		expect(seen).not.toContain(NOT_POSTED);
 		expect(said).not.toContain(NOT_POSTED);
 		expect(posts()).toBe(1);
+	});
+
+	it("is his own, its draft begun with one line and no other said after it", async () => {
+		const { call } = over("Joel", "joel", {
+			"Shopify/world/pulls/34": answers("Joel")["Shopify/world/pulls/31"],
+		});
+
+		const begun = await call("review_draft", {
+			action: "finding",
+			change: URL.replace("/31", "/34"),
+			path: "a.ts",
+			body: "This sinks.",
+		});
+
+		expect(begun.split("\n")).toHaveLength(1);
+		expect(begun).not.toContain("⊘");
 	});
 
 	it("posts the refusal's own words said as a fact, since no words are read to decide it", async () => {
@@ -169,6 +259,76 @@ describe("a change his sessions may post on", () => {
 
 		expect(seen).not.toContain(NOT_POSTED);
 		expect(posts()).toBe(1);
+	});
+});
+
+describe("a listed author's change, its entry scoped to paths", () => {
+	const PROJECT = "areas/platforms/their-project";
+	const scoped = () => listing([{ author: "sasha", paths: [PROJECT] }]);
+	const comment = { action: "comment", body: "Thanks for this." };
+
+	it("is posted on where the one file it adds lies inside them", async () => {
+		scoped();
+		const { call, posts } = over(
+			"sasha",
+			"joel",
+			diff(
+				[
+					`diff --git a/${PROJECT}/y.rb b/${PROJECT}/y.rb`,
+					"new file mode 100644",
+					"index 0000000..3333333",
+					"--- /dev/null",
+					`+++ b/${PROJECT}/y.rb`,
+					"@@ -0,0 +1 @@",
+					"+floats",
+					"",
+				].join("\n"),
+			),
+		);
+
+		expect(await call("review_say", comment)).not.toMatch(/^⊘/);
+		expect(posts()).toBe(1);
+	});
+
+	it("is not where it moves a file in from outside them, which it also touches", async () => {
+		scoped();
+		const { call, posts } = over(
+			"sasha",
+			"joel",
+			diff(
+				[
+					`diff --git a/areas/core/x.rb b/${PROJECT}/x.rb`,
+					"similarity index 100%",
+					"rename from areas/core/x.rb",
+					`rename to ${PROJECT}/x.rb`,
+					"",
+				].join("\n"),
+			),
+		);
+
+		expect(await call("review_say", comment)).toMatch(
+			/^⊘ sasha wrote this change, and their entry .* which this one doesn't/,
+		);
+		expect(posts()).toBe(0);
+	});
+});
+
+describe("a host that fails to say who is signed in", () => {
+	it("is named with its reason in the refusal, so a passing fault isn't read as the rule", async () => {
+		const { call, posts } = over("joel", "joel", {
+			"api user": { code: 1, stderr: "gh: Bad credentials (HTTP 401)" },
+		});
+
+		const said = await call("review_say", {
+			action: "comment",
+			body: "Rebased onto main.",
+		});
+
+		expect(said).toMatch(
+			/^⊘ This change's host didn't say who is signed in \(/,
+		);
+		expect(said).toContain("HTTP 401");
+		expect(posts()).toBe(0);
 	});
 });
 

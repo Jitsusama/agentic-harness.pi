@@ -84,6 +84,27 @@ describe("posting in the person's name on a change", () => {
 		);
 	});
 
+	it("says, of a listed author's change outside its entry's paths, that it strays", async () => {
+		const listed = [{ author: "sasha", paths: [PROJECT] }];
+
+		expect(
+			await postingOn(change("sasha", ["areas/core/shop/app.rb"]), listed),
+		).toEqual({
+			may: false,
+			why: "sasha wrote this change, and their entry in the list of authors whose changes are posted on (review.posting.authors) holds only for changes that stay inside its paths, which this one doesn't, so nothing is posted here: no verdict, finding, reply or reaction. Read it, and write for the person alone: review_draft's render shows a draft as a document.",
+		});
+	});
+
+	it("says so where a scoped entry's change shows no paths to judge it by, its diff unread", async () => {
+		const listed = [{ author: "sasha", paths: [PROJECT] }];
+		const unread = change("sasha", []);
+
+		expect(await postingOn(unread, listed)).toEqual({
+			may: false,
+			why: "sasha wrote this change, and their entry in the list of authors whose changes are posted on (review.posting.authors) holds only for changes that stay inside its paths, and this one shows no paths to judge it by, so nothing is posted here: no verdict, finding, reply or reaction. Read it, and write for the person alone: review_draft's render shows a draft as a document.",
+		});
+	});
+
 	it("may where an entry names the one file a change touches", async () => {
 		const listed = [{ author: "sasha", paths: [`${PROJECT}/README.md`] }];
 
@@ -106,6 +127,21 @@ describe("posting in the person's name on a change", () => {
 
 		expect((await postingOn(elsewhere, listed)).may, "elsewhere").toBe(false);
 		expect((await postingOn(change("sasha"), listed)).may, "in it").toBe(true);
+	});
+
+	it("reads an entry's repository as the whole of one, in any case, never as part of another's name", async () => {
+		const short = [{ author: "sasha", repos: ["shop/world"] }];
+		const whole = [{ author: "sasha", repos: ["delta:shop/world"] }];
+		const inRepo = (repo: string, listed: typeof short) =>
+			postingOn(change("sasha", [], { repo }), listed).then(({ may }) =>
+				may ? "may" : "may not",
+			);
+
+		expect(await inRepo("DELTA:Shop/World", short)).toBe("may");
+		expect(await inRepo("delta:shop/world-tools", short)).toBe("may not");
+		expect(await inRepo("delta:workshop/world", short)).toBe("may not");
+		expect(await inRepo("delta:shop/world", whole)).toBe("may");
+		expect(await inRepo("github:shop/world", whole)).toBe("may not");
 	});
 
 	it("reads no paths for an entry that names none, or an author it doesn't name", async () => {
@@ -145,6 +181,18 @@ describe("posting in the person's name on a change", () => {
 		expect(posting).toEqual({
 			may: false,
 			why: "This change's host didn't say who is signed in, so it can't be told from the person's own, and nothing is posted here. Read it, and write for the person alone: review_draft's render shows a draft as a document.",
+		});
+	});
+
+	it("says why its host didn't say who is signed in, where the host gave a reason", async () => {
+		const posting = await postingOn(
+			change("joel", [], { signedIn: undefined, unsaid: "HTTP 401" }),
+			[],
+		);
+
+		expect(posting).toEqual({
+			may: false,
+			why: "This change's host didn't say who is signed in (HTTP 401), so it can't be told from the person's own, and nothing is posted here. Read it, and write for the person alone: review_draft's render shows a draft as a document.",
 		});
 	});
 });
@@ -203,6 +251,20 @@ describe("reading the authors whose changes are posted on", () => {
 			'review.posting.authors[0] has "paths" that is not a list of non-empty strings, so the entry is dropped rather than read as any path.',
 			'review.posting.authors[1] has "repos" that is not a list of non-empty strings, so the entry is dropped rather than read as any repository.',
 			'review.posting.authors[2] has "paths" that is not a list of non-empty strings, so the entry is dropped rather than read as any path.',
+		]);
+	});
+
+	it("drops an entry that names a key it doesn't take, rather than reading it without it", () => {
+		const { config, problems } = read([
+			{ author: "sasha", repo: ["shop/world"] },
+			{ author: "jules", Paths: ["areas/platforms/their-project"] },
+			{ author: "robin" },
+		]);
+
+		expect(config.posting).toEqual([{ author: "robin" }]);
+		expect(problems).toEqual([
+			'review.posting.authors[0] has "repo", which is no key an entry takes (author, repos, paths), so the entry is dropped rather than read without it.',
+			'review.posting.authors[1] has "Paths", which is no key an entry takes (author, repos, paths), so the entry is dropped rather than read without it.',
 		]);
 	});
 
