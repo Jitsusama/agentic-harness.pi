@@ -24,13 +24,17 @@
  * and when ready: a check to run, a signal such as a boot or a switch,
  * or the person saying so where nothing else can tell. A daemon of the
  * desktop's runs the checks and hears the signals, and writes its
- * verdicts to `verdicts.json` beside the folder, which it alone writes;
+ * verdicts to `verdicts.json` in a folder of its own beside this one,
+ * `verdicts`, which the fence keeps read-only, and to `verdicts.json`
+ * beside it, which a daemon from before 6 December wrote alone and
+ * anything running as the account may write;
  * the session's side settles an item done there and marks one ready.
  * An item written before this says nothing of how, and is read as the
  * person's to say.
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -164,9 +168,16 @@ export function waitingFolder(
 	);
 }
 
-/** Where the daemon keeps its verdicts: beside the folder of files. */
+/**
+ * Where the daemon's verdicts are read: in its own folder beside the
+ * folder of files, once it keeps them there, since a fence binds that
+ * folder read-only and a fenced command can write the file beside it,
+ * which settled an item on that command's word. That file is read only
+ * while the daemon's own holds none, as under a daemon that keeps none.
+ */
 export function verdictsFile(folder: string): string {
-	return join(dirname(folder), "verdicts.json");
+	const own = join(dirname(folder), "verdicts", "verdicts.json");
+	return existsSync(own) ? own : join(dirname(folder), "verdicts.json");
 }
 
 /** The daemon's verdicts, by `<quest>:<id>`, or none while it has none. */

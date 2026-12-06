@@ -381,8 +381,24 @@ describe("the desktop's verdicts", () => {
 		});
 	});
 
-	it("sit beside the folder of quests' files", () => {
-		expect(verdictsFile("/s/mission/waiting")).toBe("/s/mission/verdicts.json");
+	// The file beside the folder is replaced whole at each write, so no
+	// fence can close it; the daemon's own folder a fence binds read-only.
+	it("are read from the daemon's own folder once it keeps them there, whatever the file beside the quests' files says", () => {
+		const waiting = join(folder, "mission", "waiting");
+		const beside = join(folder, "mission", "verdicts.json");
+		const own = join(folder, "mission", "verdicts", "verdicts.json");
+		const done = { state: "done", at: "2026-12-06T04:00:00.000Z" };
+		mkdirSync(waiting, { recursive: true });
+		writeFileSync(beside, JSON.stringify({ items: { [`${QUEST}:x`]: done } }));
+
+		expect(verdictsFile(waiting), "a daemon that keeps none").toBe(beside);
+		mkdirSync(join(folder, "mission", "verdicts"));
+		expect(verdictsFile(waiting), "its folder made and empty").toBe(beside);
+		expect(verdictsIn(verdictsFile(waiting)).size).toBe(1);
+		writeFileSync(own, JSON.stringify({ items: {} }));
+
+		expect(verdictsFile(waiting)).toBe(own);
+		expect(verdictsIn(verdictsFile(waiting)).size).toBe(0);
 	});
 });
 

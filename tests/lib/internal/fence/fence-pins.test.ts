@@ -66,6 +66,11 @@ describe.skipIf(bwrap === undefined)(
 			mkdirSync(join(home, ".cache/other"), { recursive: true });
 			mkdirSync(join(home, TO_DOS), { recursive: true });
 			writeFileSync(join(home, TO_DOS, "QEST-1.json"), "{}");
+			mkdirSync(join(home, ".local/state/mission/verdicts"));
+			writeFileSync(
+				join(home, ".local/state/mission/verdicts/verdicts.json"),
+				"{}",
+			);
 		});
 
 		afterAll(() => {
@@ -104,6 +109,22 @@ describe.skipIf(bwrap === undefined)(
 			expect(fenced(`touch ${mission}/top.json`), "a file beside it").toBe(
 				true,
 			);
+		});
+
+		it("writes, replaces and moves none of the desktop daemon's verdicts, and still reads them", () => {
+			const mission = join(home, ".local/state/mission");
+			const kept = join(mission, "verdicts/verdicts.json");
+
+			expect(fenced(`echo x > ${kept}`), "written").toBe(false);
+			expect(
+				fenced(`echo x > ${kept}.writing && mv ${kept}.writing ${kept}`),
+				"replaced whole, as the daemon writes it",
+			).toBe(false);
+			expect(fenced(`mv ${mission}/verdicts ${mission}/v2`), "moved").toBe(
+				false,
+			);
+			expect(fenced(`cat ${kept}`), "read").toBe(true);
+			expect(readFileSync(kept, "utf8")).toBe("{}");
 		});
 
 		it("moves no folder above pi's state, so none stands in its place", () => {
