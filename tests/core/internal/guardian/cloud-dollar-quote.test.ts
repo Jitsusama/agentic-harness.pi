@@ -187,16 +187,19 @@ describe("a `$'...'`, read once more as bash has it", () => {
 	});
 
 	it.each(["echo $'a b'", 'echo $"a b"'])(
-		"stands beside the reading it had, which is kept: %s",
+		"stands beside the reading it had, whose `$` is one written: %s",
 		(script) => {
-			expect(said(script)).toEqual([["echo $a b"], ["echo a b"]]);
+			expect(said(script)).toEqual([["echo \\$a b"], ["echo a b"]]);
 		},
 	);
 
 	it("is no quote to the reading it had, where a bracket's end is sought", () => {
 		const script = String.raw`echo $(echo $'\')'; ${DELETE})`;
 
-		expect(said(script)[0]).toEqual(["echo $\\", `echo $(\u2026); ${DELETE})`]);
+		expect(said(script)[0]).toEqual([
+			"echo \\$\\",
+			`echo $(\u2026); ${DELETE})`,
+		]);
 	});
 
 	// Bash refuses this, and the first reading finds what it found.

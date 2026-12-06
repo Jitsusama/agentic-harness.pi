@@ -30,11 +30,11 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["curl", "--config", "request.txt", ADDRESS],
-			"has curl take its options from a file (--config)",
+			"has curl take options or headers from a file (--config)",
 		],
 		[
 			["sh", "-c", `curl -K- ${ADDRESS}`],
-			"has curl take its options from a file (-K)",
+			"has curl take options or headers from a file (-K)",
 		],
 		// Of several calls it can't read, the first one's word.
 		[
@@ -67,7 +67,7 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["curl", "-H", "Content-Length: 0", "-d", "x", ADDRESS],
-			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
+			"gives curl a body's length or coding (-H) that isn't curl's own count",
 		],
 		[
 			[

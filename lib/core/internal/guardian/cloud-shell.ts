@@ -153,6 +153,8 @@ class Reader {
 	private text = "";
 	private quoted = false;
 	private inWord = false;
+	/** Where in the word's text the `$` of a name the shell fills in stands. */
+	private fills = -1;
 	private heredocs: Heredoc[] = [];
 	private at = 0;
 	/** Where this line's commands start, to tell whether it pipes into a shell. */
@@ -254,12 +256,15 @@ class Reader {
 	}
 
 	/**
-	 * A quote or a backslash ends the name of a `$name` before it, so
-	 * it is written `${name}` and no letter after it reads as the
-	 * name's.
+	 * A quote or a backslash ends the name of a `$name` the shell
+	 * fills in before it, so it is written `${name}` and no letter
+	 * after it reads as the name's. A `$` a quote or a backslash
+	 * keeps as written fills nothing in, and stays as it is.
 	 */
 	private named(): void {
-		this.text = this.text.replace(/\$(\w+)$/, (_, name) => `\${${name}}`);
+		const name = this.fills < 0 ? "" : this.text.slice(this.fills + 1);
+		if (/^\w+$/.test(name))
+			this.text = `${this.text.slice(0, this.fills)}\${${name}}`;
 	}
 
 	private add(text: string, length: number): void {
@@ -297,6 +302,7 @@ class Reader {
 		}
 		if (this.inWord) this.target = undefined;
 		this.text = "";
+		this.fills = -1;
 		this.quoted = false;
 		this.inWord = false;
 	}
@@ -364,11 +370,12 @@ class Reader {
 	/**
 	 * A `$'...'`, which bash takes whole for its text, or a `$"..."`,
 	 * which it takes without its `$`: read so in a reading made for
-	 * it, and as a `$` before a quote in any other.
+	 * it, and as a `$` behind a backslash before a quote in any other
+	 * but the gate's first, since a bare one would read as a name's.
 	 */
 	private dollarQuoted(quote: string): void {
 		this.reading.met = true;
-		if (!this.reading.asBash) this.add("$", 1);
+		if (!this.reading.asBash) this.add(this.reading.asMain ? "$" : "\\$", 1);
 		else if (quote === '"') this.at += 1;
 		else {
 			const { end, text } = dollarQuote(this.script, this.at + 1);
@@ -394,11 +401,12 @@ class Reader {
 				this.text += "$(…)";
 				i = end + 1;
 			} else {
+				if (s[i] === "$") this.fills = this.text.length;
 				this.text += s[i];
 				i += 1;
 			}
 		}
-		if (/\w/.test(s[i + 1] ?? "")) this.named();
+		if (/\w/.test(s[pastJoins(s, i + 1)] ?? "")) this.named();
 		this.quoted = true;
 		this.inWord = true;
 		this.at = i + 1;
@@ -429,6 +437,7 @@ class Reader {
 			// A backslash ends the line: bash joins the `$` to what is
 			// below, which is read beside the words it was taken for.
 			if (next === "\\") this.ran(s, this.at, this.past);
+			this.fills = this.text.length;
 			this.add("$", 1);
 		}
 	}

@@ -298,6 +298,33 @@ describe("a curl call a second request may ride behind", () => {
 		`curl -H "Content-Length $e: 0" -d x ${project}`,
 		`curl -H "Content-Length$rest" -d x ${project}`,
 		`curl -H "Content-Length$colon 0" -d x ${project}`,
+		// A fill may hold what ends the name, whatever is written past it.
+		`curl -H "Content-Length$c 0;" -d x ${project}`,
+		`curl -H "Transfer-Encoding\${c:-:} gzip;q=1" -d x ${project}`,
+		`curl -H "Content-\${KIND}Type: $TYPE" -d x ${project}`,
+		// A fill is read as far as it may reach: past each fill inside
+		// it, and to the word's last `}` where a quote or a backslash
+		// may have kept one.
+		`curl -H "\${e:+\${e}x}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${a:+\${b}:}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${x:+"}"x}Content-Length: 0" -d x ${project}`,
+		// The header's letters written in a default or a list are
+		// written, however whole the fill is.
+		`curl -H "\${x:-Content-Length: 0}" -d x ${project}`,
+		`curl -H "\${x:-CONTENT-LENGTH: 0}" -d x ${project}`,
+		// A fill nothing closes is read to the word's end.
+		`curl -H '[xContent-Length: 0' -d x ${project}`,
+		`curl -H '{xContent-Length: 0' -d x ${project}`,
+		`curl -H '\${x:-xContent-Length: 0' -d x ${project}`,
+		`curl -H {Content-Length,x}:0 -d x ${project}`,
+		`curl -H "\${a:-Content}-\${b:-Length}: 0" -d x ${project}`,
+		`curl -H [C]ontent-Length:0 -d x ${project}`,
+		// A positional is one digit, and the letters after it are the header's.
+		`curl -H "$1Content-$2Length: 0" -d x ${project}`,
+		`curl -H "$e"h:0 -d x ${project}`,
+		`curl -H "$e"\\\nContent-"$e"\\\nLength:0 -d x ${project}`,
+		// As bash takes a `$'…'`.
+		`curl -H $'Content-Length: 0' -d x ${project}`,
 		`curl -H "$eContent-Length: 0" -d x ${project}`,
 		`curl -H "$@Content-Length: 0" -d x ${project}`,
 		`curl -H "$#Content-Length: 0" -d x ${project}`,
@@ -336,12 +363,47 @@ describe("a curl call a second request may ride behind", () => {
 		},
 	);
 
-	// A shell that isn't bash takes a `$'…'` as a `$` before a quoted
-	// word, and that `$` is read as any other the shell fills in.
-	it("is one for a `$'…'` header in the reading that isn't bash's", () => {
-		expect(judge(`curl -H $'Content-Length: 0' ${project}`)?.grave).toEqual([
-			`curl -H $Content-Length: 0 ${project}`,
-		]);
+	// Each is read more ways than one, and is one in each.
+	it.each([
+		`curl -H \${x:+'}'x'{'}Content-Length:0 -d x ${project}`,
+		`curl -H \${x:+"}"x"{"}Content-Length:0 -d x ${project}`,
+		`curl -H \${x:+\\}x\\{}Content-Length:0 -d x ${project}`,
+		`curl -X $'DELETE\\n/v3/folders/5?' ${project}`,
+	])(
+		"is one where a quote or a backslash keeps a `}` or a line's end: %s",
+		(command) => {
+			expect(judge(command)?.projects).toEqual(EVERY);
+		},
+	);
+
+	// A shell that isn't bash takes a `$'…'` as a `$` written before a
+	// quoted word, which fills nothing in and spells neither name.
+	it.each([
+		`$'Accept-Encoding: gzip'`,
+		`$'Content-Encoding: gzip'`,
+		`$'X-Upload-Content-Length: 5'`,
+		`$'Transfer-Encoding:\\tchunked'`,
+		`$'Content-Length: 0'`,
+	])("is none for an everyday `$'…'` header: %s", (header) => {
+		expect(judge(`curl -H ${header} ${project}`)).toBeNull();
+	});
+
+	it("reads a `[` no farther than its `]`, and a `{` than its `}`", () => {
+		expect(judge(`curl -H '[a]ccept: {x}' ${project}`)).toBeNull();
+		expect(judge(`curl -H '{a}ccept: [x]' ${project}`)).toBeNull();
+	});
+
+	// A name a quote ends is handed on in braces, which curl spreads.
+	it("is a grave change where a variable may spell the override's name", () => {
+		expect(
+			judge(`curl -X POST "${project}?$httpMethod"'=DELETE'`)?.grave,
+		).toHaveLength(1);
+	});
+
+	it("is one for a file of headers, which may hold any", () => {
+		expect(judge(`curl -H @headers.txt ${project}`)?.grave).toHaveLength(1);
+		expect(judge(`curl --proxy-header=@h ${project}`)?.grave).toHaveLength(1);
+		expect(judge(`curl -H 'X: @h' ${project}`)).toBeNull();
 	});
 
 	it("is one however deep a fill is nested, read once", () => {
@@ -398,8 +460,20 @@ describe("a curl call a second request may ride behind", () => {
 		`"$NAME: 0"`,
 		`"\${PREFIX}-Id: $ID"`,
 		`"$FIRST-$SECOND: 0"`,
-		`"Content-\${KIND}Type: $TYPE"`,
+		`"X-\${KIND}Type: $TYPE"`,
 		`"X-Trace-$REST"`,
+		// A fill with no letter written in it past its name is as plain.
+		`"\${AUTH:?}"`,
+		`"\${!NAME}"`,
+		`"\${#NAME}"`,
+		`"\${NAME}: \${VALUE}"`,
+		`"\${AUTH:-}"`,
+		`"\${AUTH:0:64}"`,
+		`"\${HEADERS[0]}"`,
+		`"$10"`,
+		`"$NAME: \\"\${VALUE}\\""`,
+		`"Authorization: Bearer \${TOKEN:-none}"`,
+		`'X-Json: {"Content-Length": 0}'`,
 		`'Content-Len: 0'`,
 		`"X-$eContent-Length: 0"`,
 		`"Content-Type: $TYPE"`,
@@ -424,6 +498,12 @@ describe("a curl call a second request may ride behind", () => {
 		// A blank the shell may fill in beside the letters written.
 		`curl -X "DELETE\${IFS:0:1}/v3/folders/5?" ${CRM}/v3/projects/acme-dev`,
 		`curl -X "GET$rest" ${CRM}/v3/projects/acme-dev`,
+		// One written in what the shell fills in or spreads.
+		`curl -X "\${x:-DELETE /v3/folders/5?}" ${CRM}/v3/projects/acme-dev`,
+		`curl -X {'DELETE /v3/folders/5?',GET} ${CRM}/v3/projects/acme-dev`,
+		`curl -X "\${METHOD:-GET }" ${CRM}/v3/projects/acme-dev`,
+		// A line's end is one.
+		`curl -X 'GET\n' ${CRM}/v3/projects/acme-dev`,
 		`curl -sX 'GET x' ${CRM}/v3/projects/acme-dev`,
 		`curl ${CRM}/v3/projects/acme-dev --next --expand-request 'GET x' ${CRM}/v3/projects/acme-dev`,
 	])(
@@ -435,7 +515,7 @@ describe("a curl call a second request may ride behind", () => {
 	);
 
 	// A method the shell fills in whole is anyone's, as a header is.
-	it.each([`"$METHOD"`, `"\${METHOD:-GET }"`])(
+	it.each([`"$METHOD"`, `"\${METHOD:-PATCH}"`, `"$A$B"`, "{PUT,PATCH}"])(
 		"is a plain change with a method the shell fills in whole: %s",
 		(method) => {
 			expect(judge(`curl -X ${method} ${project}`)?.grave).toEqual([]);

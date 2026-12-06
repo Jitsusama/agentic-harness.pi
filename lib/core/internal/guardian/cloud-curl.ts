@@ -115,9 +115,9 @@ interface CurlTransfer {
  * such option; it names a file of options; curl fills it in from a
  * variable; it parts a transfer with no address before it; it puts
  * a line's end in a request's head; it puts a blank in a method,
- * or the shell may, which curl sends as written; or it says a
- * body's length or coding for curl, or the shell may fill it in
- * to.
+ * or the shell may, which curl sends as written; it says a body's
+ * length or coding for curl; or the shell may fill it in to say
+ * one (`made`).
  */
 export type Doubt =
 	| "unknown"
@@ -126,7 +126,8 @@ export type Doubt =
 	| "parted"
 	| "line"
 	| "method"
-	| "length";
+	| "length"
+	| "made";
 
 /** A curl call as it is read. */
 interface CurlReading {
@@ -164,6 +165,8 @@ interface Reading {
 	raw: string | undefined;
 	/** The option of a header of it that says a body's length or coding. */
 	length: string | undefined;
+	/** The option of one the shell may fill in to say either. */
+	made: string | undefined;
 	/** The option of one that says there is no body, which is so where it sends none. */
 	empty: string | undefined;
 }
@@ -177,6 +180,7 @@ const fresh = (): Reading => ({
 	named: false,
 	raw: undefined,
 	length: undefined,
+	made: undefined,
 	empty: undefined,
 });
 
@@ -242,40 +246,89 @@ function queryRaw(query = ""): string {
 	return query.startsWith("+") ? query : leftRaw("data-urlencode", query);
 }
 
-/** What the shell fills in or spreads, among a word's letters (`pieces`). */
-const ANY = "";
+/**
+ * What the shell fills in or spreads among a word's letters
+ * (`pieces`): any letters or none. `letters` where letters are
+ * written in it past a variable's name, as a default's or a
+ * list's are, and `blank` where a blank is.
+ */
+interface Fill {
+	readonly letters: boolean;
+	readonly blank: boolean;
+}
+
+/** A fill with nothing written in it: a variable, or what a command says. */
+const PLAIN: Fill = { letters: false, blank: false };
+
+const isFill = (piece: string | Fill): piece is Fill =>
+	typeof piece !== "string";
+
+/** The last `}` of `text` that closes no `{` before it, each `{` counted. */
+function loneClose(text: string): number {
+	let depth = 0;
+	let lone = -1;
+	for (let at = 0; at < text.length; at++) {
+		if (text[at] === "{") depth += 1;
+		else if (text[at] === "}" && depth > 0) depth -= 1;
+		else if (text[at] === "}") lone = at;
+	}
+	return lone;
+}
+
+/** Where `mark` next stands in `text` from `at` on, or the text's end. */
+function nextOf(text: string, mark: string, at: number): number {
+	const found = text.indexOf(mark, at);
+	return found < 0 ? text.length : found;
+}
 
 /**
  * `text` as the shell may make it, read once from its start: each
- * letter written, and `ANY` where the shell fills in or spreads,
- * which stands for any letters or none. That is a `$(…)`, as the
- * shell's reader hands on what a command fills in; a `{` or a `[`
- * as far as the first `}` or `]` after it, and alone where none
- * is; a `$` with the mark or the name after it, which the reader
- * hands on as `${…}` wherever a quote ends the name; and a `}`, a
- * `]`, a `*` or a `?` alone, since no backslash is handed on to
- * say which `}` ends a fill.
+ * letter written, and a fill where the shell fills in or spreads,
+ * read as far as it may reach and never short. That is a `$(…)`,
+ * as the shell's reader hands on what a command fills in; a `$`
+ * with the name after it, or the one digit or mark, which the
+ * reader hands on as `${…}` wherever a quote ends the name; a
+ * `{`, with a `$` before it or none, as far as the first `}`
+ * after it, and as far as the word's last `}` where a `{`, a
+ * quote or a backslash stands before that first one or a `}` is
+ * left over after it, since the reader hands on no word of which
+ * `}` a quote kept; a `[` as far as the first `]` after it; either
+ * as far as the word's end where nothing closes it; and a `*` or
+ * a `?` alone.
  */
-function pieces(text: string): string[] {
-	const made: string[] = [];
-	const last = { "}": text.lastIndexOf("}"), "]": text.lastIndexOf("]") };
+function pieces(text: string): (string | Fill)[] {
+	const made: (string | Fill)[] = [];
+	const lone = loneClose(text);
+	const last = text.lastIndexOf("}");
+	// A name's letters are the variable's, and none written.
+	const fill = (inside: string) =>
+		made.push({
+			letters: /[a-z]/i.test(inside.replace(/^[#!]?\w*/, "")),
+			blank: /\s/.test(inside),
+		});
 	let at = 0;
 	while (at < text.length) {
 		const c = text[at] ?? "";
 		if (text.startsWith("$(…)", at)) {
-			made.push(ANY);
+			made.push(PLAIN);
 			at += 4;
-		} else if (c === "{" || c === "[") {
-			const close = c === "[" ? "]" : "}";
-			made.push(ANY);
-			at = (at < last[close] ? text.indexOf(close, at) : at) + 1;
+		} else if (c === "{") {
+			const first = nextOf(text, "}", at);
+			const torn = /[{'"\\]/.test(text.slice(at + 1, first));
+			const end = torn || lone > first ? Math.max(first, last) : first;
+			fill(text.slice(at + 1, end));
+			at = end + 1;
+		} else if (c === "[") {
+			const end = nextOf(text, "]", at);
+			fill(text.slice(at + 1, end));
+			at = end + 1;
 		} else if (c === "$") {
-			made.push(ANY);
+			made.push(PLAIN);
 			at += 1;
-			if ("@#!-".includes(text[at] ?? " ")) at += 1;
+			if (/[\d@#!-]/.test(text[at] ?? "")) at += 1;
 			else while (/\w/.test(text[at] ?? "")) at += 1;
 		} else {
-			made.push("}]*?".includes(c) ? ANY : c);
+			made.push("*?".includes(c) ? PLAIN : c);
 			at += 1;
 		}
 	}
@@ -283,31 +336,31 @@ function pieces(text: string): string[] {
 }
 
 /**
- * Whether `made` may spell `name`: the whole of it, or where it
- * isn't `whole`, as nothing written ends it, its start as far as
- * a fill, which may hold the rest and what ends the name. A blank
- * written spells nothing. Only where a letter is written: a name
- * the shell fills in whole is anyone's, and is read as it stands.
+ * Whether `made` may spell `name` where a header's name stands:
+ * before its first `:` or `;` written, or as far as a fill, which
+ * may hold the rest of it and what ends it. A blank written spells
+ * nothing. Only where a letter is written, in the name or in a
+ * fill of it: a name plain variables fill in whole is anyone's,
+ * and is read as it stands. `name` is one of `LENGTHS`, so each
+ * of its letters has a bit of the thirty-two.
  */
-function maySpell(
-	made: readonly string[],
-	name: string,
-	whole: boolean,
-): boolean {
+function maySpell(made: readonly (string | Fill)[], name: string): boolean {
 	// Bit n is set where the pieces so far may spell n letters of it.
 	let reach = 1;
 	let written = false;
-	for (const c of made) {
-		if (c === ANY) {
-			if (!whole && written && reach !== 0) return true;
+	for (const piece of made) {
+		if (piece === ":" || piece === ";") break;
+		if (isFill(piece)) {
+			written ||= piece.letters;
+			if (written && reach !== 0) return true;
 			reach = ~((reach & -reach) - 1);
-		} else if (!/\s/.test(c)) {
+		} else if (!/\s/.test(piece)) {
 			let next = 0;
 			for (let n = 0; n < name.length; n++)
-				if (reach & (1 << n) && name[n] === c.toLowerCase())
+				if (reach & (1 << n) && name[n] === piece.toLowerCase())
 					next |= 1 << (n + 1);
 			reach = next;
-			written ||= /[a-z]/i.test(c);
+			written ||= /[a-z]/i.test(piece);
 		}
 	}
 	return written && (reach & (1 << name.length)) !== 0;
@@ -324,16 +377,17 @@ const LENGTHS = ["content-length", "transfer-encoding"];
 
 /**
  * Whether a method may hold a blank where curl gets it: one
- * written, or one in what the shell fills in beside letters
- * written (`DELETE${IFS:0:1}/other?`). A method the shell fills in
- * whole is read as it stands.
+ * written, by itself or in what the shell fills in or spreads
+ * (`${x:-DELETE /other?}`), or one in what the shell fills in
+ * beside letters written (`DELETE${IFS:0:1}/other?`). A method
+ * plain variables fill in whole is read as it stands.
  */
 function mayBlank(method: string): boolean {
 	const made = pieces(method);
-	const written = made.filter((c) => c !== ANY);
+	const fills = made.filter(isFill);
 	return (
-		written.some((c) => /\s/.test(c)) ||
-		(written.length > 0 && made.includes(ANY))
+		made.some((piece) => (isFill(piece) ? piece.blank : /\s/.test(piece))) ||
+		(fills.length > 0 && fills.length < made.length)
 	);
 }
 
@@ -351,20 +405,17 @@ const CHUNKED = /^transfer-encoding:[ \t]*chunked[ \t]*$/i;
 
 /**
  * What a header says of a body's length or coding: nothing, that
- * there is no body (`empty`), or some other. Its name is what
- * stands before its first `:` or `;` written, read as the shell
- * may make it (`pieces`), since a fill that holds nothing leaves
- * the name whole (`Content-${e}Length`); with neither written, a
- * fill may hold one.
+ * there is no body (`empty`), some other, or that the shell may
+ * fill it in to say one (`may`). Its name is read as the shell
+ * may make it (`maySpell`), since a fill that holds nothing leaves
+ * the name whole (`Content-${e}Length`) and one may hold what
+ * ends it.
  */
-function lengthSaid(header: string): "none" | "empty" | "some" {
+function lengthSaid(header: string): "none" | "empty" | "some" | "may" {
 	if (NO_BODY.test(header)) return "empty";
 	const made = pieces(header);
-	const end = made.findIndex((c) => c === ":" || c === ";");
-	const name = end < 0 ? made : made.slice(0, end);
-	return LENGTHS.some((length) => maySpell(name, length, end >= 0))
-		? "some"
-		: "none";
+	if (!LENGTHS.some((length) => maySpell(made, length))) return "none";
+	return made.some(isFill) ? "may" : "some";
 }
 
 /** The same of `header` said by the option `name`, but for the coding curl keeps. */
@@ -459,8 +510,11 @@ export function curlReading(words: readonly string[]): CurlReading {
 		splits = true;
 		doubts(said, "method");
 	};
-	const sized = (said: string, size: ReturnType<typeof sizes>) => {
+	const heads = (said: string, name: string, header = "") => {
+		const size = sizes(name, header);
+		if (header.startsWith("@")) doubts(said, "file");
 		if (size === "some") now.length ??= said;
+		if (size === "may") now.made ??= said;
 		if (size === "empty") now.empty ??= said;
 	};
 	const names = (word: string) => {
@@ -506,7 +560,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 				breaks(word, name === "url-query" ? queryRaw(held) : held);
 			if (name === "request") blanks(word, held);
 			if (ends(leftRaw(name, held))) now.raw ??= word;
-			if (/^(proxy-)?header$/.test(name)) sized(word, sizes(name, held));
+			if (/^(proxy-)?header$/.test(name)) heads(word, name, held);
 			if (name !== said && (value ?? next ?? "").includes("{{")) {
 				doubts(word, "filled");
 				if (name === "url") filled.addresses.push(value ?? next ?? "");
@@ -557,7 +611,7 @@ export function curlReading(words: readonly string[]): CurlReading {
 			if (SHORT_HEAD.includes(flag)) breaks(`-${flag}`, value);
 			if (flag === "X") blanks("-X", value);
 			if (flag === "d" && ends(value)) now.raw ??= "-d";
-			if (flag === "H") sized("-H", sizes("header", value));
+			if (flag === "H") heads("-H", "header", value);
 			break;
 		}
 	}
@@ -570,10 +624,9 @@ export function curlReading(words: readonly string[]): CurlReading {
 			doubts(one.raw, "line");
 		}
 		const length = one.length ?? (sends ? one.empty : undefined);
-		if (length !== undefined) {
-			splits = true;
-			doubts(length, "length");
-		}
+		if (length !== undefined || one.made !== undefined) splits = true;
+		if (length !== undefined) doubts(length, "length");
+		if (one.made !== undefined) doubts(one.made, "made");
 	}
 	return {
 		transfers: transfers.map((one) => ({

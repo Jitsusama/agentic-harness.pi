@@ -576,7 +576,8 @@ gets past. It also misses:
   list doesn't have makes the call no read, whatever else
   it says, since another curl may take the name for an
   option cut short or for one that holds the next word; so
-  does a file of options (`-K`), which curl alone reads:
+  does a file of options (`-K`) or of headers (`-H @file`),
+  which curl alone reads:
   what the file names is unseen, so the call is asked about
   only where the command names production. So does
   `--next` or `-:` with no address before it, which curl
@@ -593,8 +594,9 @@ gets past. It also misses:
   before its first `=` or `@`, which curl leaves as
   written, and of `--url-query`'s only there or past a
   `+`; one past the `=` of an option the list doesn't
-  have; a blank in a method, written or one the shell may
-  fill in beside its letters (`DELETE${IFS:0:1}/other?`),
+  have; a blank in a method, written, inside what the shell
+  fills in (`${x:-DELETE /other?}`) or one it may fill in
+  beside its letters (`DELETE${IFS:0:1}/other?`),
   since curl 8.23 sent what follows it as the path
   (`-X 'GET /other?'` asked for `/other?`); and a body's
   length said in a header:
@@ -610,17 +612,26 @@ gets past. It also misses:
   the request does): with a blank before the name, or
   said to a proxy, curl 8.23 sent it beside its own
   count. What the shell fills in or spreads in such a
-  header stands for any letters or none
-  (`Content-${e}Length`, `$(:)Content-Length`,
-  `C{o..o}ntent-Length`, `Content-$rest`, a `$e` that
-  quotes part from the name), so it is held wherever the
-  letters written may lie in one of the two names; a
-  header or a method the shell fills in whole (`-H
-  "$AUTH"`, `-X "$METHOD"`) is read as it stands. A
-  `$'…'` header is read as bash has it and as a `$`
-  before a quoted word, which other shells make of it,
-  so `-H $'Content-Length: 0'` is held where the plain
-  quotes aren't. Such a call is
+  header stands for any letters or none, and for what
+  ends the name too (`Content-${e}Length`,
+  `$(:)Content-Length`, `C{o..o}ntent-Length`,
+  `Content-$rest`, `Transfer-Encoding${c:-:} gzip`, a
+  `$e` that quotes part from the name), so it is held
+  wherever the letters written, in the name or inside
+  what fills it (`${x:-Content-Length: 0}`), may lie in
+  one of the two names, and says so apart from a length
+  written. What fills is read as far as it may reach,
+  to the word's end where nothing closes it, and never
+  short, so a header beside one (`Content-${KIND}Type`)
+  is held too. A header whose name plain variables fill
+  in whole (`-H "$AUTH"`, `-H "$a$b"`) is read as it
+  stands, and so is a method filled in whole
+  (`-X "$METHOD"`, `-X "${METHOD:-PATCH}"`). A
+  `$'…'` header is read as bash has it and, as other
+  shells make of it, as a written `$` before a quoted
+  word, which fills nothing in, so
+  `-H $'Accept-Encoding: gzip'` reads as the plain
+  quotes do. Such a call is
   held to reach every production project wherever a word of
   it may name a host of Google's, a piece of a word past a
   blank or a line's end among them, since the second request

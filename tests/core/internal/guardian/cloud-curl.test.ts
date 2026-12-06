@@ -358,7 +358,11 @@ describe("a curl call that isn't read as curl takes it", () => {
 			["--userjoel:hunter2", project],
 			"gives curl a word opening --user that is no option of curl 8.23's",
 		],
-		[["-K", "f", project], "has curl take its options from a file (-K)"],
+		[["-K", "f", project], "has curl take options or headers from a file (-K)"],
+		[
+			["-H", "@headers.txt", project],
+			"has curl take options or headers from a file (-H)",
+		],
 		[
 			["--variable", "m=DELETE", "--expand-request", "{{m}}", project],
 			"has curl fill --expand-request in from a variable",
@@ -369,11 +373,19 @@ describe("a curl call that isn't read as curl takes it", () => {
 		[["-G", "-d", "a\nb", project], "gives curl a line's end in what -d holds"],
 		[
 			["-H", "Content-Length: 0", "-d", "x", project],
-			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
+			"gives curl a body's length or coding (-H) that isn't curl's own count",
 		],
 		[
 			["-H", "Content-Length: 5", project],
-			"gives curl a body's length or coding (-H) that isn't curl's own count, or a header the shell may fill in to say one",
+			"gives curl a body's length or coding (-H) that isn't curl's own count",
+		],
+		[
+			["--header", "Content-${e}Length: 5", project],
+			"gives curl a header (--header) the shell may fill in to say a body's length or coding",
+		],
+		[
+			["-H", "Content-Length: $n", "-H", "Content-Length: 5", project],
+			"gives curl a body's length or coding (-H) that isn't curl's own count",
 		],
 		[
 			["-X", "GET /o?", project],
@@ -385,7 +397,7 @@ describe("a curl call that isn't read as curl takes it", () => {
 		],
 		[
 			["--expand-header", "Content-Length: 0", "-d", "x", project],
-			"gives curl a body's length or coding (--expand-header) that isn't curl's own count, or a header the shell may fill in to say one",
+			"gives curl a body's length or coding (--expand-header) that isn't curl's own count",
 		],
 		[
 			["-G", "--data-urlencode", "a\nb=c", project],

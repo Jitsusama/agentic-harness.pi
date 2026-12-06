@@ -25,7 +25,7 @@ describe("what is said of a call that isn't read for sure", () => {
 
 	it("is said of the first such call, past each that is read", () => {
 		expect(said(`curl -s ${ZONES}; curl -K f ${ZONES}; curl --sile x`)).toBe(
-			clause("has curl take its options from a file (-K)"),
+			clause("has curl take options or headers from a file (-K)"),
 		);
 	});
 
