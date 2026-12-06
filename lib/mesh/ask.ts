@@ -153,6 +153,14 @@ function askId(opened: Date, chance: string): string {
 }
 
 /**
+ * The thread an asker's own `label` names: under its address, so two
+ * cells' labels never meet.
+ */
+export function askThread(cell: string, label: string): string {
+	return `thread-${cell}-${label.trim()}`;
+}
+
+/**
  * The record of an ask opening at `opened`, from what its tool `said`.
  * Its thread is the asker's own label under its address, else the
  * ask's id, so every later line of the ask names the same one.
@@ -177,7 +185,7 @@ export function askOpened(
 		...(words !== undefined ? { words: wordsWithin(words) } : {}),
 		thread:
 			thread !== undefined && thread.trim() !== ""
-				? `thread-${said.from.cell}-${thread.trim()}`
+				? askThread(said.from.cell, thread)
 				: `thread-${id}`,
 		state: "open",
 		at: { opened: opened.toISOString() },

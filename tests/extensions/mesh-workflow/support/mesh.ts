@@ -161,6 +161,8 @@ export async function startSession(
 		env.XDG_RUNTIME_DIR = join(fixture.root, "no-node");
 	}
 	const sent: Sent[] = [];
+	// What the extension said to the session as its user's own message.
+	const said: string[] = [];
 	const emitted: [string, unknown][] = [];
 	const bus = new Map<string, ((data: unknown) => void)[]>();
 	const entries: { type: string; data: unknown }[] = [];
@@ -191,6 +193,7 @@ export async function startSession(
 			tools.set(tool.name, tool as never),
 		sendMessage: (message: Sent["message"], options?: unknown) =>
 			sent.push({ message, options }),
+		sendUserMessage: (text: string) => said.push(text),
 		appendEntry: (type: string, data: unknown) =>
 			type.endsWith(LEDGER)
 				? ledgers.push({ type: "custom", customType: type, data })
@@ -253,6 +256,7 @@ export async function startSession(
 		lifecycle.get("session_start")?.({ reason: "startup" }, started);
 	return {
 		sent,
+		said,
 		tools,
 		entries,
 		fire,

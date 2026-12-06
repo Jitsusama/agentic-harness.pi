@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HAND_LINES, layLine } from "../../../lib/mesh/hand-lines.ts";
 import { createBoard, type Lease } from "../../../lib/mesh/lease.ts";
-import type { Message } from "../../../lib/mesh/message.ts";
 import { HAND_LEASES } from "../../../lib/mesh/worker-held-leases.ts";
 import {
 	type Answer,
@@ -19,6 +18,7 @@ import {
 	dir,
 	type Node,
 	node,
+	sends,
 	useStandInNode,
 } from "../../support/worker-node.ts";
 import {
@@ -35,16 +35,6 @@ useStandInNode();
 afterEach(() => {
 	vi.restoreAllMocks();
 });
-
-function isSend(said: unknown): said is { Send: { message: Message } } {
-	return typeof said === "object" && said !== null && "Send" in said;
-}
-
-/** Every message the node was asked to send, in order. */
-const sends = (held: Node) =>
-	held.connections.flatMap((on) =>
-		on.said.filter(isSend).map((one) => one.Send.message),
-	);
 
 function isLeases(said: unknown): said is { Leases: { leases: Lease[] } } {
 	return typeof said === "object" && said !== null && "Leases" in said;

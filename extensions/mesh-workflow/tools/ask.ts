@@ -16,9 +16,10 @@
  * It is told beside the file, never in its place: a look or a to-do
  * is kept whether or not its line went, and a line that can't be sent
  * is said in the tool's answer. What is told is what the tool was
- * just given, so a look or a to-do raised while no steward could be
- * told, and one that leaves by another path than the tool, is not
- * said yet (the extension's README lists them).
+ * just given. A look or a to-do raised while no steward could be told,
+ * and one that leaves by another path than the tool, is said by the
+ * session's own pass (asks-true.ts); notes/ask.md lists what is not
+ * said yet.
  */
 
 import { createHash } from "node:crypto";
@@ -27,9 +28,11 @@ import {
 	type AskFrom,
 	type AskRecord,
 	type AskSaid,
+	askOf,
 	askOpened,
 	askRefusal,
 	askSettled,
+	askThread,
 	askWithdrawn,
 	asOmni,
 	wordsWithin,
@@ -41,6 +44,8 @@ import {
 	askRenews,
 	dropAsk,
 	keepAsk,
+	lookOfAsk,
+	toDoOfAsk,
 } from "../../../lib/mesh/asks-kept.ts";
 import { homeOf } from "../../../lib/mesh/group.ts";
 import type { Look } from "../../../lib/mesh/looks/looks.ts";
@@ -273,16 +278,42 @@ function saidAs(said: Said): string {
 
 /**
  * The ask kept in `dir` under `of` that a later word may answer: one
- * whose opening message still stands and is a line of news. The
- * folder is every session's on the machine, so what a file there
- * names is read before a word goes `re` it: a word `re` a hold would
- * end it, and one `re` a question would answer it.
+ * whose opening message still stands, is a line of news, and is what
+ * the file says of it. The folder is every session's on the machine,
+ * so what a file there names is read before a word goes `re` it: a
+ * word `re` a hold would end it, and one `re` a question would answer
+ * it. A file is held to the message it names (#2898's round, F26): its
+ * sender, the ask it opened, and that ask being of what `of` names
+ * ({@link askIsOf}), so a file can't have this peer close an ask of
+ * something else.
  */
 function standingAsk(at: Local, dir: string, of: string, now?: number) {
 	const kept = askKept(dir, of, now);
-	return kept && at.transport.read(kept.message)?.intent === "fyi"
-		? kept
-		: undefined;
+	if (kept === undefined) return undefined;
+	const message = at.transport.read(kept.message);
+	if (message?.intent !== "fyi" || message.from !== kept.from) {
+		return undefined;
+	}
+	const record = askOf(message);
+	return record?.id === kept.ask && askIsOf(record, of) ? kept : undefined;
+}
+
+/**
+ * Whether `record` is the ask of what `of` names, as its opener wrote
+ * both: a look's by its id as the thread's label and a kind a look
+ * opens; a to-do's by its name, the kind a to-do opens, and its quest
+ * where the record names its asker's. The label is held to the letter,
+ * so a name that only trims to another's is not it.
+ */
+function askIsOf(record: AskRecord, of: string): boolean {
+	const look = lookOfAsk(of);
+	const toDo = toDoOfAsk(of);
+	const named = look ?? toDo?.id;
+	if (named === undefined || named !== named.trim()) return false;
+	if (record.thread !== askThread(record.from.cell, named)) return false;
+	if (toDo === undefined) return record.kind !== "unblock";
+	const { hypha } = record.from;
+	return record.kind === "unblock" && (!hypha || hypha === toDo.quest);
 }
 
 /**

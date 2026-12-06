@@ -94,6 +94,7 @@ that would give it a turn ([`lib/mesh/parked.ts`](../../../lib/mesh/parked.ts)).
 A pause or stop waits for its next start, since a parked session
 has no run to end.
 
-An ended run ends away mode on every session, so a Stop, or a
-Pause landing mid-run, ends it too: pressing either says the
-person is at the desk.
+A run a steer ends, by a Stop or by a Pause landing mid-run,
+leaves away mode on: the session marks the stop as from outside its
+window (`stoppingFromOutside` in `lib/internal/away/state.ts`), so
+it is not taken for the person pressing Escape.

@@ -8,8 +8,9 @@ desktop in one word: `listening` when idle, `busy` mid-run
 (with `since`, when the run began, and `step`, the tool it
 runs, said at most every 30 seconds so the watched folder
 is not woken on every call), `waiting` when idle with a
-want standing, or `paused` when its person paused it, over
-all the rest but `parked`: ended idle to hold no memory
+want standing, or `paused` when its person paused it, or a
+cell's steer did (then `pausedBy` names the cell the steer
+claimed), over all the rest but `parked`: ended idle to hold no memory
 (park-workflow). Its `changed` is when it last went from
 idle to a run or back, or when its peer was made, at a
 process's start or a reload; nothing else stamps it, so a

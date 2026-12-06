@@ -124,8 +124,10 @@ export interface Peer {
 	readonly receiver: Receiver;
 	/** Whether it is in the middle of a run. */
 	readonly busy: boolean;
-	/** Whether its person paused it, until they resume it or talk to it. */
+	/** Whether it is paused, until a resume or a talk that may lift it. */
 	readonly paused: boolean;
+	/** The cell whose steer holds it paused; nothing while its person does. */
+	readonly pausedBy: string | undefined;
 	/** The move its person asked, while it waits for the session to be free. */
 	readonly moving: Moving | undefined;
 	/** Whether a person has written in its session (driven.ts). */
@@ -226,8 +228,8 @@ export interface Peer {
 	answerAgain(address: string): boolean;
 	/** Say whether it is in the middle of a run. */
 	setBusy(busy: boolean): void;
-	/** Say whether its person paused it. */
-	setPaused(paused: boolean): void;
+	/** Say whether it is paused, and by which cell's steer where not its person's. */
+	setPaused(paused: boolean, by?: string): void;
 	/**
 	 * Say the move it waits to make and what holds it, or that none waits;
 	 * a move asked passes over why the last was called off.
@@ -551,6 +553,7 @@ export function localPeer(at: Surroundings): Peer {
 	const held = heldTreesOf(at.session, at.records.trees, before?.trees);
 	// A pause outlasts a reload, as its person left it.
 	let paused = before?.state === "paused";
+	let pausedBy = paused ? before?.pausedBy : undefined;
 	// A move outlasts a reload, in the same process; the conversation that
 	// takes the moved file up runs in another, and must not move again.
 	let moving =
@@ -765,6 +768,7 @@ export function localPeer(at: Surroundings): Peer {
 			...(quest ? { quest } : {}),
 			busy,
 			state: stateOf(busy, personal().length > 0, paused, parked),
+			...(paused && pausedBy !== undefined ? { pausedBy } : {}),
 			...(parked && wakeFile ? { wake: wakeFile } : {}),
 			...(ended ? { ended } : {}),
 			...(busy && since ? { since } : {}),
@@ -1015,6 +1019,9 @@ export function localPeer(at: Surroundings): Peer {
 		get paused() {
 			return paused;
 		},
+		get pausedBy() {
+			return pausedBy;
+		},
 		get moving() {
 			return moving;
 		},
@@ -1139,9 +1146,11 @@ export function localPeer(at: Surroundings): Peer {
 			busy = running;
 			publish();
 		},
-		setPaused(now) {
-			if (paused === now) return;
+		setPaused(now, by) {
+			const cell = now ? by : undefined;
+			if (paused === now && pausedBy === cell) return;
 			paused = now;
+			pausedBy = cell;
 			publish();
 		},
 		setMoving(now) {
