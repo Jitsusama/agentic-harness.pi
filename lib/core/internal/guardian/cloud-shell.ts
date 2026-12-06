@@ -119,11 +119,14 @@ export interface Reading {
 	unsure?: boolean;
 	/** How far past brackets' ends it looked for where bash may end them. */
 	held?: number;
+	/** How much it read, where that is counted: reading the lines below. */
+	work?: number;
 }
 
-/** The most read below a name line by line, and looked past brackets' ends. */
+/** The most read line by line below a name, past a bracket, and inside. */
 const MOST_BELOW = 25_000;
 const MOST_HELD = 100_000;
+const MOST_WORK = 250_000;
 
 /** A reading that has met nothing yet. */
 export const UNREAD = {
@@ -142,7 +145,9 @@ export function shellCommands(
 	past: Past = nonePast(),
 	starts?: Set<number>,
 ): ShellCommand[] {
-	if (depth > DEEPEST) return [];
+	// A reading of the lines below a name reads no text inside past this.
+	const spent = !starts && (reading.work ?? 0) > MOST_WORK;
+	if (depth > DEEPEST || spent) return [];
 	// A text read from this depth before is said as it was read then,
 	// and paid for by its commands. Main read it anew, so its reading
 	// pays what that cost the first time.
@@ -153,6 +158,7 @@ export function shellCommands(
 	spend(budget, cost);
 	reading.again ||= before !== undefined;
 	if (before) return before;
+	if (reading.work !== undefined) reading.work += script.length;
 	const reader = new Reader(script, depth, budget, reading, past);
 	reader.starts = starts;
 	reader.read();
@@ -195,8 +201,7 @@ class Reader {
 	private lineStrings: string[] = [];
 	/**
 	 * What becomes of the word after a redirection: a file's name is
-	 * dropped, and a here-string is read as a script when a shell is fed
-	 * it.
+	 * dropped, a here-string read as a script when a shell is fed it.
 	 */
 	private target: "file" | "string" | undefined;
 
@@ -456,13 +461,12 @@ class Reader {
 	}
 
 	/**
-	 * Reads what the `$` at `at` of `text` runs, and says where a
-	 * `$(...)` ends, so the text is read on from where it always
-	 * was. What bash would still hold past a comment's or a `case`
-	 * pattern's bracket, and a `${ command; }` past `skip`, are read
-	 * beside that, each stretch once: `past` holds how far each got.
-	 * A `$` a backslash joins to its bracket was never taken for
-	 * one, so all it runs is read beside and no end is said.
+	 * Reads what the `$` at `at` of `text` runs, and says where a `$(...)` ends,
+	 * so the text is read on from where it always was. What bash would still
+	 * hold past a comment's or a `case` pattern's bracket, and a `${ command; }`
+	 * past `skip`, are read beside that, each stretch once: `past` holds how far
+	 * each got. A `$` a backslash joins to its bracket was never taken for one,
+	 * so all it runs is read beside and no end is said.
 	 */
 	private ran(
 		text: string,
@@ -556,11 +560,10 @@ class Reader {
 	}
 
 	/**
-	 * What `read` adds, taken off again: nothing where what was found
-	 * since `from` says each of them in the same order, and else the
-	 * whole, since a command may mean what it does by where it stands.
-	 * What `kept` holds from this depth is taken for it, unread, and
-	 * paid for by its commands.
+	 * What `read` adds, taken off again: nothing where what was found since
+	 * `from` says each of them in the same order, and else the whole, since a
+	 * command may mean what it does by where it stands. What `kept` holds from
+	 * this depth is taken for it, unread, and paid for by its commands.
 	 */
 	private beside(from: number, read: () => void, kept: ShellCommand[][] = []) {
 		const start = this.commands.length;
@@ -599,11 +602,10 @@ class Reader {
 	}
 
 	/**
-	 * Reads a bracket's inside, and reads on past its end. In a
-	 * `${ command; }` bash may hold it past a pattern of a `case`,
-	 * where a brace closes nothing, so what stands on to there is
-	 * read beside: that end is a guess, and the reader keeps its
-	 * place.
+	 * Reads a bracket's inside, and reads on past its end. In a `${ command; }`
+	 * bash may hold it past a pattern of a `case`, where a brace closes nothing,
+	 * so what stands on to there is read beside: that end is a guess, and the
+	 * reader keeps its place.
 	 */
 	private subshell(): void {
 		const { script, at } = this;
@@ -693,15 +695,14 @@ class Reader {
 	}
 
 	/**
-	 * Reads a heredoc's body as a script when a shell is fed it, or its
-	 * line pipes into one, and gives what the shell that writes it
-	 * runs itself, whatever is fed it (`cat <<EOF` with a line
-	 * `$(gcloud projects delete x)` runs the delete before cat reads a
-	 * word): each `$(...)` and backtick pair no backslash keeps, and
-	 * what a `${...}` default runs, inside the body's quotes and after
-	 * a `#` in it too, neither being a quote or a comment to that
-	 * shell (measured on bash 5: `bash <<EOF` with `# $(id)` runs id):
-	 * left out where the body read as a script says each in order.
+	 * Reads a heredoc's body as a script when a shell is fed it, or its line
+	 * pipes into one, and gives what the shell that writes it runs itself,
+	 * whatever is fed it (`cat <<EOF` with a line `$(gcloud projects delete x)`
+	 * runs the delete before cat reads a word): each `$(...)` and backtick pair
+	 * no backslash keeps, and what a `${...}` default runs, inside the body's
+	 * quotes and after a `#` in it too, neither being a quote or a comment to
+	 * that shell (measured on bash 5: `bash <<EOF` with `# $(id)` runs id): left
+	 * out where the body read as a script says each in order.
 	 */
 	private heredocBody(heredoc: Heredoc, piped: boolean): ShellCommand[] {
 		const { lines, end, joined } = bodyLines(this.script, this.at, heredoc);
@@ -728,13 +729,12 @@ class Reader {
 	}
 
 	/**
-	 * Reads what stands below a name bash may read otherwise: bash
-	 * ends the body at a line not known here and reads on from the
-	 * next as commands, so it is read from each line that no reading
-	 * of it before came to between two commands, the first with it.
-	 * Past {@link MOST_BELOW}, by what reading each cost, only the
-	 * whole is read. Below a name inside it nothing is read so again:
-	 * each line there is one of these.
+	 * Reads what stands below a name bash may read otherwise: bash ends the body
+	 * at a line not known here and reads on from the next as commands, so it is
+	 * read from each line that no reading of it before came to between two
+	 * commands, the first with it. Past {@link MOST_BELOW}, by what reading each
+	 * cost, only the whole is read. Below a name inside it nothing is read so
+	 * again: each line there is one of these.
 	 */
 	private below(body: string): void {
 		const starts = new Set<number>();
@@ -743,10 +743,10 @@ class Reader {
 		for (let at = 0; at >= 0; at = body.indexOf("\n", at) + 1 || -1) {
 			const size = body.length - at;
 			if (starts.has(at) || (at > 0 && sum + size > MOST_BELOW)) continue;
-			const left = this.budget?.left ?? 0;
+			const did = this.reading.work ?? 0;
 			const came = new Set<number>();
 			this.inner(body.slice(at), undefined, came);
-			sum += Math.max(size, left - (this.budget?.left ?? 0));
+			sum += (this.reading.work ?? 0) - did;
 			for (const one of came) starts.add(at + one);
 		}
 		this.reading.below = sum;

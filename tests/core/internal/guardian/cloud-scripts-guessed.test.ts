@@ -551,6 +551,18 @@ describe("files the lines below a name bash may read otherwise run", () => {
 		expect(judged("bash f1.sh; bash f2.sh\n", over)?.grave).toEqual([DELETE]);
 	});
 
+	// Main asked: only a guess, read as bash, names the delete's
+	// file. Judged in that guess's turn, the sixteen of the first
+	// file, come to sooner, took every place a guess's files have.
+	it("take no place from one a later file's guess runs", () => {
+		const over = {
+			"f1.sh": `cat <<$[1]\n${runs}\n`,
+			"f2.sh": `${guess("bash $'del.sh'")}\n`,
+		};
+
+		expect(judged("bash f1.sh; bash f2.sh\n", over)?.grave).toEqual([DELETE]);
+	});
+
 	it("have nothing judged once more where no name is such a one", () => {
 		const read: string[] = [];
 		judgeWithScripts("cat <<EOF\n$(bash del.sh)\nEOF\n", PROD, (path) => {
@@ -567,9 +579,11 @@ describe("files the lines below a name bash may read otherwise run", () => {
 		expect(judged(text)?.grave).toEqual([DELETE]);
 	});
 
-	// The file run is `del\.sh`, which only a reading as bash names.
+	// Bash ran the delete: the file run is `del\.sh`, which only a
+	// reading as bash names, and only the lines hold what has the
+	// text read so.
 	it("take none from one the text's own runs as bash names it", () => {
-		const text = `cat <<\`a\`\n${runs}\n\`a\`\nbash "del\\.sh"\n`;
+		const text = `cat <<\`a\`\necho $'a'; ${runs}\n\`a\`\nbash "del\\.sh"\n`;
 		const over = { "del.sh": "echo hi\n", "del\\.sh": `${DELETE}\n` };
 
 		expect(judged(text, over)?.grave).toEqual([DELETE]);

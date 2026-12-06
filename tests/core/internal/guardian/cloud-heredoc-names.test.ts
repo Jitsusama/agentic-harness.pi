@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ReadBudget } from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
 import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
@@ -197,9 +198,38 @@ describe("a heredoc bash may name otherwise", () => {
 				.map((one) => one.own.length);
 
 		expect([owns(), owns({ left: 0, cut: 0 })]).toEqual([
-			[0, 0, 0],
-			[0, 3, 0],
+			[0, 0],
+			[0, 3],
 		]);
+	});
+
+	// A sum of its own for the readings as bash, one cut short there,
+	// and a sum for the one that ends a bracket sooner.
+	const SUMS = `echo $'a' "$(echo a # (\n)"\ncat <<$(x)\nbody\n$(x)\n`;
+	const cut = () => ({ left: 100_000, asBash: { left: 0, cut: 0 } });
+
+	it.each([
+		["a budget alone", (): ReadBudget => ({ left: 100_000 })],
+		["a sum that cuts one short", cut],
+		[
+			"a sum one is paid from",
+			() => ({ ...cut(), asBash: { left: 50_000, cut: 0 } }),
+		],
+	])("leaves %s as the first reading of the text left it", (_what, budget) => {
+		const [first, again] = [budget(), budget()];
+		shellReadings(SUMS, first);
+		shellReadings(SUMS, again);
+
+		expect(again).toEqual(first);
+	});
+
+	it("leaves a sum the budget holds in its place", () => {
+		const again = cut();
+		const sum = again.asBash;
+		shellReadings(SUMS, cut());
+		shellReadings(SUMS, again);
+
+		expect(again.asBash).toBe(sum);
 	});
 
 	it("is kept for no more than eight texts", () => {
@@ -301,16 +331,59 @@ describe("the lines below a name bash may read otherwise", () => {
 	});
 
 	// A text's own is read as bash once: where it or a guess beside
-	// it holds a dollar-quoted string, and else beside these lines.
+	// it holds a dollar-quoted string, and beside these lines where
+	// only they hold one. Where nothing does, main read it so no more.
 	it.each([
-		["it holds none", ""],
-		["it holds one", "echo $'a'\n"],
-		["a guess beside it holds one", "cat <<E\n$(echo $'a')\nE\n"],
-	])("have the text's own read as bash once, where %s", (_what, text) => {
-		const script = `${text}cat <<\`a\`\necho hi\n\`a\`\n`;
-		const own = shellReadings(script).filter((one) => one.own.length > 0);
+		["nothing holds a dollar-quoted string", "", "echo hi", 1],
+		["it holds one", "echo $'a'\n", "echo hi", 2],
+		["a guess beside it holds one", "cat <<E\n$(echo $'a')\nE\n", "echo hi", 2],
+		["only the lines hold one", "", "echo $'a'", 2],
+	])(
+		"have the text's own read as bash once, where %s",
+		(_what, text, line, count) => {
+			const script = `${text}cat <<\`a\`\n${line}\n\`a\`\n`;
+			const own = shellReadings(script).filter((one) => one.own.length > 0);
 
-		expect(own).toHaveLength(2);
+			expect(own).toHaveLength(count);
+		},
+	);
+
+	// As the text's own are: one more as bash where the first met a
+	// dollar-quoted string, and one more where a bracket may end sooner.
+	it.each([
+		["once, where they hold neither", "echo hi", 1],
+		["as bash too, where they hold a dollar-quoted string", "echo $'a'", 2],
+		["ended sooner too, where a bracket may", 'echo "$(echo a # (\n)"', 2],
+	])("are read %s", (_what, line, count) => {
+		const script = `cat <<$(x)\n${line}\n`;
+
+		expect(shellReadings(script).filter((one) => one.lines)).toHaveLength(
+			count,
+		);
+	});
+
+	/** A text inside a line of `pads` substitutions, each ten thousand long. */
+	const inside = (pads: number, rest: string) =>
+		`cat <<$[1]\n${Array.from({ length: pads }, (_, at) => `: $(: ${at}${"x".repeat(10_000)})\n`).join("")}${rest}`;
+
+	// What a reading of the lines reads inside itself is counted, and
+	// past a quarter of a million characters it reads no text inside.
+	it("read a text inside a line", () => {
+		const script = inside(2, `bash -c '${DELETE}'\n`);
+
+		expect(said(script, "all", true)).toContain(DELETE);
+	});
+
+	it("read none past a quarter of a million characters read", () => {
+		const script = inside(26, `bash -c '${DELETE}'\n`);
+
+		expect(said(script, "all", true)).not.toContain(DELETE);
+	});
+
+	it("are still read whole below the next name past that", () => {
+		const script = inside(26, "$[1]\ncat <<$[2]\necho second\n$[2]\n");
+
+		expect(said(script, "all", true)).toContain("echo second");
 	});
 
 	// Bash ran the delete once, the quote in braces being one.
@@ -329,6 +402,21 @@ describe("the lines below a name bash may read otherwise", () => {
 
 		expect(commands(script)).toContain(DELETE);
 	});
+
+	// Bash ran each delete once. Read as ever, a comment's bracket or
+	// a dollar-quoted string's apostrophe holds the name in a quoted
+	// word: only one reading more comes to it.
+	it.each([
+		["ends a bracket sooner", 'echo "$(echo a # (\n)"'],
+		["is made as bash", "echo $'it\\'s'"],
+	])(
+		"are read where only the reading that %s meets the name",
+		(_what, line) => {
+			const script = `${line}\ncat <<$(x)\nbody\n$(x)\n${DELETE}\n`;
+
+			expect(commands(script)).toContain(DELETE);
+		},
+	);
 
 	it("are the text's own where a shell is fed them, read whole", () => {
 		const script = `bash <<\`a\`\n${DELETE}\n\`a\`\n`;

@@ -99,37 +99,50 @@ export function callReadings(
 	return { asEver: found, asMain, asBash: [...more, ...asBash, ...sooner] };
 }
 
-/** The readings of the lines below a name, by what they were made of. */
-const LINES = new Map<string, ShellReading[]>();
-
-/**
- * What `reads` made of `key` the last time, or makes now: each
- * judgement of a text asks for the same readings of its lines, which
- * spend no sum but their own, and they are the dearest there are.
- */
-function keptLines(key: string, reads: () => ShellReading[]): ShellReading[] {
-	const kept = LINES.get(key) ?? reads();
-	if (LINES.size >= 8) LINES.clear();
-	LINES.set(key, kept);
-	return kept;
-}
-
 /**
  * The readings of {@link shellReadings}, and whether one made as ever
  * `parted` from main's, or the one made as bash did from main's so
  * read. Those in `sooner` stand last: one only a guess asked for as
  * bash, the one that ends a bracket sooner, and that for a guess.
  */
-function readingsOf(
-	script: string,
-	budget?: ReadBudget,
-): {
+interface Readings {
 	found: ShellReading[];
 	asBash: ShellReading[];
 	sooner: ShellReading[];
 	parted: boolean;
 	partedAsBash: boolean;
-} {
+}
+
+/** A text's readings and what they left of its budget, by what that was. */
+const READ = new Map<string, { made: Readings; left?: ReadBudget }>();
+
+/** `budget`, or one made, left as `was` in itself and each sum it holds. */
+function leftAs<Sum extends ReadBudget>(was: Sum, budget?: Sum): Sum {
+	const { asBash, sooner, ...own } = was;
+	const left = Object.assign(budget ?? {}, own) as Sum;
+	if (asBash) left.asBash = leftAs(asBash, left.asBash);
+	if (sooner) left.sooner = leftAs(sooner, left.sooner);
+	return left;
+}
+
+/**
+ * The readings of `script` ({@link readingsMade}), said again where
+ * they were made before of a budget that stood as this one, which
+ * is left as that was: each judgement of a command reads its text
+ * anew for its steps and for its calls, and reads the same.
+ */
+function readingsOf(script: string, budget?: ReadBudget): Readings {
+	const key = `${JSON.stringify(budget)} ${script}`;
+	const kept = READ.get(key);
+	if (kept?.left) leftAs(kept.left, budget);
+	if (kept) return kept.made;
+	const made = readingsMade(script, budget);
+	if (READ.size >= 8) READ.clear();
+	READ.set(key, { made, left: structuredClone(budget) });
+	return made;
+}
+
+function readingsMade(script: string, budget?: ReadBudget): Readings {
 	// Asked for before a reading spends, to be as large as they may be.
 	sumAsBash(budget);
 	const came = budget && { left: budget.left };
@@ -172,8 +185,8 @@ function readingsOf(
 		const alone = (sum?: ReadBudget) =>
 			shellCommands(script, 0, sum, { ...how }, nonePast(true));
 		const text = own ? aside(came, alone).found : undefined;
-		const { again, soon } = reading;
-		return [{ all: found, own: text ?? [], again, guess: { soon } }];
+		const { again, soon, met } = reading;
+		return [{ all: found, own: text ?? [], again, guess: { soon, met } }];
 	};
 	const first = read({ ...UNREAD });
 	const more: Reading = { ...UNREAD, asBash: true };
@@ -194,15 +207,16 @@ function readingsOf(
 	// main made. With none made as bash, the text's own is read so
 	// beside them. There a quote is one, as in any script.
 	const lines = (how: Reading, own = false) =>
-		beside({ ...how, below: 0 }, own).map((one) => ({ ...one, lines: true }));
+		beside({ ...how, below: 0, work: 0 }, own).map((one) => ({
+			...one,
+			lines: true,
+		}));
 	const made = asBash.length + guessAsBash.length > 0;
-	const below = !first.unsure
-		? []
-		: keptLines(`${made} ${came?.left} ${script}`, () => [
-				...lines({ ...UNREAD }),
-				...lines(more, !made),
-				...lines({ ...more, sooner: true }),
-			]);
+	const unsure = [first, ...asBash, ended].some((one) => one?.unsure);
+	const below = unsure ? lines({ ...UNREAD }) : [];
+	if (below.some((one) => one.guess.met)) below.push(...lines(more, !made));
+	if (below.some((one) => one.guess.soon))
+		below.push(...lines({ ...more, sooner: true }));
 	const sooner = [
 		...guessAsBash,
 		...(ended ? [ended] : []),

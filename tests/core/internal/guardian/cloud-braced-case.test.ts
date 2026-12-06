@@ -195,6 +195,8 @@ describe("where bash may end a bracket", () => {
 	it("is still seen where bash may end it sooner", () => {
 		const sooner = `echo "$(echo a # '\n)"; ${DELETE}; echo "' )"\n`;
 
-		expect(read(quoted.repeat(200) + sooner).reading.soon).toBe(true);
+		expect(read(quoted.repeat(200) + sooner).reading).toMatchObject({
+			soon: true,
+		});
 	});
 });
