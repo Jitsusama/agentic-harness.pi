@@ -1,0 +1,127 @@
+# Presence
+
+**Presence:** what a peer publishes about itself: its
+addresses, its groups, what it works on and what it owns,
+whether it is mid-run, what it waits on its person for, and
+the process holding it. Its `state` says the same for the
+desktop in one word: `listening` when idle, `busy` mid-run
+(with `since`, when the run began, and `step`, the tool it
+runs, said at most every 30 seconds so the watched folder
+is not woken on every call), `waiting` when idle with a
+want standing, or `paused` when its person paused it, over
+all the rest but `parked`: ended idle to hold no memory
+(park-workflow). Its `changed` is when it last went from
+idle to a run or back, or when its peer was made, at a
+process's start or a reload; nothing else stamps it, so a
+node can tell a lane that moved between two looks from one
+that only said a step. A host that rests a child parked
+whose pi never ended its run stamps it for that end. Its
+`strip` is the three lines above its session's input (what
+landed, what it does now, what it waits on), each with when
+it was said, as the standing widget says them over the bus
+(`lib/mesh/presence-strip.ts`): a reader holds each to one
+line of 200 characters, with the mark of a cut after a longer
+one, and a time with its zone. A line's secrets are scrubbed
+as it is said, and a strip said for another session is not
+taken.
+A parked peer is taken as there while its
+marker stands, so what is sent to it waits on disk, and a
+message that would give it a turn wakes it through its
+holder. Its presence names that holder's `wake` file, so
+a mycelium node steering it can wake it with no live
+session on the machine. A session ending for good (put
+down or switched away from, never reloaded or parked)
+stamps `ended` with the time as its last word, so the
+presence it leaves for a day reads apart from a crashed
+one's. A pi host that refused its last
+wake keeps why beside that file until it next starts, and
+mesh_send, mesh_groups and the unanswered list say so
+([`refusals.ts`](../refusals.ts)), reading it again only once
+it changes. The process holding a presence also holds its
+session's log open, read-only, while it owns it (a host for
+each it hosts), so the node believes a claim to a session
+only where its owner holds that log
+([`held-log.ts`](../held-log.ts)). That says the process owns
+it, never proves it: any of the person's processes could
+open the log.
+
+A quest whose README says `stands-at-top: {name, keywords}`
+puts `standsAtTop` in its session's presence, so the launcher's
+Agents shows that session at its top under the name, never
+folded, found by the keywords; an optional `what`, a sentence,
+says in its drawer what it is for. Presence leaves the key out
+otherwise.
+
+## The Presence Folder
+
+`presence/`: one file per peer, by session id, so its groups
+survive a reload and a restore. It is written when something
+in it changes (the quest, the groups, a run starting or
+ending), never on a clock. Where a worker socket is named and
+another account keeps this folder, as the node does on a cloud
+room, a session writes nothing in it: it says each presence to
+the node, whose write is the only one, answers its own from
+memory, alone and in every listing, reads one it forgets as gone
+at once, and leaves removing and sweeping to the node, which
+removes a session's file as its connection closes
+(`lib/mesh/worker-presences.ts`). A reload closes it, so there
+the session leaves the presence it last said in its log as its
+runtime ends (`mesh-presence-kept`), and its next start takes
+its groups, stops and the rest from that where the folder holds
+no file of it; said to nobody, it is listed nowhere until the
+session says itself again. It is kept as the end would have
+left a file: as said through a reload or a park, saying it ended
+where a plain pi ended, and not at all where a hosted
+conversation closed. It counts on the machine that kept it, for
+a day, or a week where it holds stops, and once: a start marks
+what it found taken, so a process that dies without ending its
+session comes back from nothing, never from a shutdown before
+it. A log rolling over keeps nothing so. On a room
+the node answers a
+presence with the groups it counts the session out of and why
+(`lib/mesh/worker-uncounted.ts`), and the session is shown
+them without a turn when the words differ from what it was
+last shown, which its log keeps through a reload
+(`uncounted-told.ts`): a lane in a group beyond a worker's
+reach, as its repository's is, heard nothing sent there and
+was told nothing. A reply that names none after one that named
+some is shown as that, not as every group counting, since an
+older node answers the same bare word. Its `title` is the exact window
+title pi sets, so the desktop finds a peer's window by it
+rather than by parsing the title, which carries no address.
+Its `questInfo` is the loaded quest as the launcher draws it
+(`id`, `title`, `short` and `status`), beside `quest`, which
+stays the id alone; `cwd` is its folder and `repo` the
+repository that folder is a checkout of. The launcher reads
+these rather than the quest's README or the session's log.
+Its `doing` is what quest-workflow last said the session is
+doing (`plan`, the next `item` and its text as `next`, the
+newest Journey line as `chose`, and `at`), read from
+quest-workflow's `doing/` folder at each publish and left
+out with no focused plan, so a map shows what each part is
+deciding without reading every plan.
+While a run goes on, `step` stays the bare tool name, or
+`thinking`, and `stepDetail` says it in full: `kind` is
+`tool`, `thinking` or `waiting` (on its person, mid-run),
+`name` the tool or the want's kind, `detail` what the call is
+about (a command's first line, a path, a query) cut to 80
+characters, and `since` when the step began. A command's
+detail is shared wherever presence is, so it is cut short
+rather than said whole. `usage` is what its model calls took,
+under OpenTelemetry's `gen_ai` names: the models and provider,
+the tokens of the `last` call and of `today`, the `context` in
+use and its limit, the `turns` made today and the last one's
+timing, and `pi.cost.usd` at pi's list prices. Today is the
+local `day`; it carries across a reload, a restart and a
+rollover, and a session with none for today counts its own
+log from midnight. Usage is said with the next write, never
+one of its own, so it is at most 30 seconds old while a run
+goes on and current once it ends. `waits` is the jobs it has
+running, each its `job` id, `label`, `since` and, for a
+command with a time limit, `until`, as job-workflow's running
+note names them; it is said as soon as the note changes, and
+left out while none runs, so a node judging whether a lane is
+idle sees what it waits on, across a link too. At most 12 are
+said, each label with its credentials scrubbed, on one line
+and cut to 80 characters, since a command's label is the
+command as typed; an ended session says none.

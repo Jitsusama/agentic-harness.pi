@@ -1,0 +1,68 @@
+# `show_person`
+
+`show_person`: point the person at something to look at (a pull
+request, a page, a file, a diff, a terminal) rather than open it.
+Each look is a file of its own in
+`~/.local/state/pi/agentic-harness.pi/looks/` (`lib/mesh/looks/looks.ts`),
+naming its session, what it is, what happened, why it matters to
+him, the act on his button, and what follows each choice, which
+the launcher shows and marks opened or cleared. The record keeps
+version 1's why and ask too, made from those, for readers that
+read only them. A look is refused that names a message's or
+quest's id, a session's address, a path or code, or runs past its
+limits, since he reads it hours later without the agents' context.
+A look of any kind at a change the session or its quest proposed
+is refused too, since he reviews no change his sessions put up
+(24 November). What was proposed is read from the session's log and
+from a record kept per quest beside the looks, written as
+review_offer says each proposal on the bus, so a rollover, a /tree
+or a codemode proposal is still caught; URLs are compared by case,
+scheme, `www.` and `.diff` or `.patch` alike
+(`lib/mesh/looks/own-changes.ts`). Since a hosted conversation
+keeps only what came after its last compaction, the change's host
+is asked too, over the bus (`lib/internal/session/authored.ts`),
+answered by the review integration: a look at a web address is
+refused when the account signed in to its host wrote the change,
+which every session proposes under, so one opened with
+`gh pr create` is caught as well. It is refused when the host can't
+say who wrote it, and a pull request look is refused when nothing
+answers within 20 seconds. Nothing here removes a look. A look
+says whether it `asks` for
+something back: it does when it has choices, wants his own words,
+or has an act other than Just See, and a look kept without the
+field counts as asking. Each names its `cell`, its session's own
+address, which no other session on its quest shares, for the
+launcher to read the cell it leads to rather than search every
+session, which it doesn't yet; the cell stays once that session
+ends, and the launcher's agents daemon is to lead an ended cell to
+its quest's own session. Pointing again at the same
+thing, from the session or another on its quest, replaces the look
+in its place, naming the cell of the session that pointed last,
+the older one's id and time kept: a pull request's tabs, a diff of
+it and a fragment fold to the pull request, a page's fragment to
+the page, and looks given the same `thread` fold whatever they
+open; titles never fold, and any other look folded resolves as
+"replaced". A look standing, waiting or opened, at a change
+resolves itself, with `how` and `resolvedAt`, when a session
+merges or closes that change through `review_offer`; its session,
+or a later one on its quest, takes it back with `withdraw` once it
+no longer applies ("taken back"); and it goes when its quest
+concludes or retires ("its quest ended"), as that session ends it
+or, from any session, within a minute. A look that asks nothing
+back resolves as "seen" within a minute of the person opening it,
+and carries an `expiresAt` a day after it was pointed at: past it,
+a session of its own or of its quest marks it `expired` and tells
+its agent which went (`looks-clock.ts`). A look that asks for a word back names its `choices`, at
+most four short labels, kept as `choices: [{value, label}]`; the
+launcher answers it with the steer act `answer` (see A Steer's Acts), and the
+session resolves it ("answered: <label>", with `answer` and
+`answeredAt`) and tells its agent what he picked. On a machine
+whose node names a worker socket, as a cloud room's does, no
+launcher reads its look list, so each look is also raised as an
+approval want with its choices, or one saying it was seen, and so
+crosses in presence to Needs You (`look-want.ts`). His pick comes
+back as a steer answering the want, which is lowered, and the
+session is told what he picked; taking the look back lowers it.
+One want stands per kind, so such a look and a gate's approval
+waiting beside it say the newer of the two; once that is answered
+or lowered, the want says the other again, its choices with it.
