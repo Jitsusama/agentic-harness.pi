@@ -324,6 +324,19 @@ describe("the table home's node took from a worker", () => {
 		});
 	});
 
+	it("says which change a round's rows read, as the worker wrote it", async () => {
+		const row = run("council-1", {
+			kind: "council",
+			change: { repo: "github:acme/widgets", id: "42" },
+		});
+		expect(isPlain(row), "a row naming its change is plain").toBe(true);
+		taken("room-4", tableText("room-4", [row]));
+
+		const view = await atHome();
+
+		expect(view.from.map(({ runs }) => runs)).toEqual([[row]]);
+	});
+
 	it("is read nowhere but at home, where the quest's scratch is given", async () => {
 		taken("room-4", tableText("room-4", [run("fleet-1")]));
 

@@ -16,9 +16,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { recordReviewerRun } from "../../../../extensions/review-integration/run-record.ts";
+import {
+	collectedRun,
+	recordReviewerRun,
+} from "../../../../extensions/review-integration/run-record.ts";
 import type { RunRecord } from "../../../../lib/core/observability/index.ts";
 import { registerRunRecorder } from "../../../../lib/core/observability/index.ts";
+import type { AskRun, ChangeRef } from "../../../../lib/core/review/index.ts";
 import type { RunReviewerResult } from "../../../../lib/subagent/index.ts";
 import { askSource } from "./ask-source.ts";
 
@@ -97,6 +101,43 @@ describe("what a round spends", () => {
 			"01a0cff2-4244-75ad-b91b-7bdc1bc970b7",
 			"01a0cff9-7f1e-7c2a-9d3e-2a1b8e0c4f51",
 		]);
+	});
+
+	it("names the change the round read, as its ledger names it", () => {
+		// What ties a round to a merge where the ledger itself never
+		// leaves the machine: a room's rounds reach home only as rows.
+		const kept = recorded(() => {
+			recordReviewerRun({
+				runId: "council-20260808T000000000-000001",
+				participantId: "hawk",
+				thinkingLevel: null,
+				startedAt: 1_700_000_000_000,
+				result: ran(),
+				change: { repo: "github:acme/widgets", id: "42" },
+			});
+		});
+
+		expect(kept[0]?.change).toEqual({ repo: "github:acme/widgets", id: "42" });
+	});
+
+	it("names the change of a round collected after its session ended", () => {
+		const held: AskRun = {
+			id: "council-20260808T000000000-000001",
+			round: "council",
+			startedAt: "2026-08-08T00:00:00.000Z",
+			participants: [{ id: "hawk", role: "reviewer" }],
+			outcomes: [],
+		};
+		const change: ChangeRef = {
+			provider: "github",
+			repo: { key: "github:acme/widgets", localPath: "/src/widgets" },
+			id: "42",
+			label: "acme/widgets#42",
+		};
+
+		const run = collectedRun(held, "hawk", ran(), change);
+
+		expect(run.change).toEqual({ repo: "github:acme/widgets", id: "42" });
 	});
 
 	it("publishes a reviewer that died, since it was still billed", () => {
@@ -223,8 +264,8 @@ describe("what a round spends", () => {
 		expect(
 			settling,
 			"a collected round counts each reviewer's spend",
-		).toContain(
-			"recordReviewerRun(collectedRun(held, participant.id, left.result))",
-		);
+		).toContain("collectedRun(held, participant.id, left.result, change)");
+		// Each names the change it read, on the live path as on that one.
+		expect(source).toContain("change: changeRead(change),");
 	});
 });
