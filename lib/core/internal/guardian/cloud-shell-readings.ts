@@ -124,7 +124,6 @@ const READ = new Map<string, { made: Readings; left?: ReadBudget }>();
 
 /** The most characters the texts kept there have in all, each with its budget. */
 const MOST_KEPT = 64_000;
-let keptIn = 0;
 
 /** `budget`, or one made, left as `was` in itself and each sum it holds. */
 function leftAs<Sum extends ReadBudget>(was: Sum, budget?: Sum): Sum {
@@ -154,11 +153,12 @@ function readingsOf(script: string, budget?: ReadBudget): Readings {
 		return kept.made;
 	}
 	const made = readingsMade(script, budget);
-	keptIn += key.length;
+	let size = key.length;
+	for (const old of READ.keys()) size += old.length;
 	for (const old of READ.keys()) {
-		if (keptIn <= MOST_KEPT) break;
+		if (size <= MOST_KEPT) break;
 		READ.delete(old);
-		keptIn -= old.length;
+		size -= old.length;
 	}
 	READ.set(key, { made, left: structuredClone(budget) });
 	return made;
