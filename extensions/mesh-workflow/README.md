@@ -156,7 +156,51 @@ and can answer a question or a gate left open on screen.
   reads nothing in its `omni`, so a record's own word for who
   asks is nobody's. Nothing shows the
   record yet: the launcher's For You reads it once the node
-  serves it. show_person and mesh_wait write none yet.
+  serves it.
+  A look and a to-do open one too, beside the file each is kept
+  in, which the launcher reads today (`tools/ask.ts`).
+  show_person and mesh_wait each tell the person's steward one
+  `fyi` carrying the record: a look as an `answer` where it
+  offers choices, a `look` where it asks him to act and a
+  `read` where it is only to see, with show_person's fields as
+  given; a to-do as an `unblock` with its title, why it is his,
+  its steps and minutes, and `when`, `where` and `due` where
+  it has them. The line's text says what the steward's session
+  must hear, since it reads only that: a look's title, what
+  happened, why it matters and its act, and a to-do's title,
+  minutes, machine, why and steps, each no longer than the
+  record carries it; a look's choices and target, and a to-do's
+  `when` and `due`, are in the record alone. It opens with the mesh's mark
+  (`ADDRESS, said by the mesh: `), as every line a tool sends in
+  a peer's name does, so it never counts as this peer writing
+  about, or answering, a question the steward put to it. Said
+  again while its ask still stands, a look or a to-do first
+  withdraws the earlier one, with an `fyi` `re` the message that
+  opened it carrying
+  `omni: {"withdraws": {"why": "said again", "by": NEW_ID}}` and
+  saying that the next line takes its place, then opens a new
+  ask on the same thread, so a reader that folds no thread
+  counts one; said again with nothing new of it, it sends
+  nothing. A look taken back says `withdraws` with why, and a
+  to-do settled through mesh_wait says `omni: {"settles": true}`,
+  each `re` the message that opened the ask, whose id is kept
+  under the mesh's `asks` folder (`lib/mesh/asks-kept.ts`)
+  until that closing line went. The folder is every session's
+  on the machine, so a later word goes only `re` a kept message
+  that still stands as an `fyi`. It is signed by the session
+  that says it, which may be another of the quest's than the
+  one that opened the ask, under its own address: whose later
+  word counts is a reader's rule. Only a steward is told, and
+  its own session tells nobody; a line that can't be sent, or
+  an ask that can't be kept, is said in the tool's answer, and
+  the look or to-do is kept all the same. Not said yet: a look
+  or a to-do raised while no session of the steward's was live,
+  or while it had stopped this peer, until it is said again,
+  and a close made then; a look that expires, is cleared,
+  resolves with its change or gives its place to another on its
+  thread; a to-do the desktop's daemon settles; one that stands
+  past the week its message is kept; and that an answer was
+  heard.
 - **Joined:** the groups a peer chose, kept across a reload.
 - **Presence:** what a peer publishes about itself: its
   addresses, its groups, what it works on and what it owns,
