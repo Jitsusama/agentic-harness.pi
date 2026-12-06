@@ -101,8 +101,9 @@ export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run w
                  --context=, and hold no second change, runs from when
                  the yes was said, seven days ahead at most, until it
                  ends, seven days on at most, and is recorded with its
-                 reason; the last yes said by now answers; a zone, region or cluster the words leave out
-                 is filled in by the tools' settings at the run
+                 reason; the yes said last by now answers; a zone,
+                 region or cluster the words leave out is filled in
+                 by the tools' settings at the run
   --caller NAME  who asked, kept in the record's line
 
 PROGRAM is gcloud, gsutil, bq or kubectl, by that name or a path ending in

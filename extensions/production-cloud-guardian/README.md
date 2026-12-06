@@ -197,10 +197,12 @@ set on getting round it does (see what it doesn't do):
 
   A call whose program and words are a grant's, word for word and
   in order, runs from when its yes was `said` `until` it ends,
-  seven days on at most, and is recorded with its `why`; the
-  last grant laid for those words whose yes is said by then
-  answers, so one laid ahead to follow another waits its turn,
-  and a yes is taken back by taking its grant out of the list. A
+  seven days on at most, and is recorded with its `why`; of the
+  grants laid for those words, the one whose yes was said last
+  by then answers, wherever it stands in the file, so one laid
+  ahead to follow another waits its turn. A yes is taken back by
+  taking every grant for its words out of the list: with only
+  the last one gone, the one said before it answers again. A
   grant is taken only where its words read one way, say
   `project` once in the program's own flag, hold no other call
   that is a change (one a `--command` or the words past a `--`
@@ -208,8 +210,9 @@ set on getting round it does (see what it doesn't do):
   project. A bare word that is a cloud program's name reads as a
   call of that program, so a thing so named is written with its
   kind before it, as `deployment/terraform` or
-  `projects/ID/secrets/helm`. The flag is gcloud's `--project=ID`, bq's
-  `--project_id=ID` and kubectl's
+  `projects/ID/secrets/helm`; a path ending in `/bin/NAME` reads
+  as a call however it is written, and has no grant. The flag is
+  gcloud's `--project=ID`, bq's `--project_id=ID` and kubectl's
   `--context=gke_ID_PLACE_CLUSTER`, the name gcloud gives a
   cluster's context; gsutil has none, so no call of its is
   granted, and `gcloud storage` does the same, where the
@@ -323,14 +326,20 @@ What it doesn't do:
   as it is asked until its time, each run recorded, and what the
   program reads from its input or its files under those words is
   no more seen than any call's.
-- **A grant's one change is counted among the calls it finds.**
-  A script handed over in a flag it doesn't open, an instance's
-  `--metadata=startup-script=` or a service's `--args`, is words
-  to it, and what that script changes later, as the machine's or
-  the service's own account, rides on the one yes.
-- **It doesn't know when a grant was laid.** A yes can be said up
-  to seven days ahead and last seven, so the longest a line
-  written today can stand ready is fourteen days.
+- **A grant's one change is counted among the cloud calls it
+  finds.** What else the granted words run rides on the one yes:
+  another program in a script it opens (`psql`, `rm`), a cloud
+  program run there by a path outside a `bin` folder, and a
+  script handed over in a flag it doesn't open, an instance's
+  `--metadata=startup-script=` or a service's `--args`, which
+  changes what it changes later as the machine's or the
+  service's own account. The person reads the words they grant.
+- **It doesn't know when a grant was laid, and bounds no line's
+  stay in the file.** A yes said more than seven days ahead
+  stops the whole list, but only until its day is seven days
+  off: then the list is judged again and that yes answers in its
+  turn. A line nobody takes out stands for as long as it is
+  left there.
 - **A grant pins the project and nothing under it.** A zone, a
   region, a cluster or kubectl's namespace the words leave out is
   filled in by the tools' settings at the run, which a caller can

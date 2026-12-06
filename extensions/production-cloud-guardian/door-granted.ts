@@ -201,9 +201,11 @@ export type Laid = { readonly grant: Grant } | { readonly note: string };
 /**
  * The grant the list at `path` lays for a program run with `argv`,
  * its own name first, at `now`; a note where one is laid and can't be
- * taken, or the list can't be read; nothing where none is laid. The
- * last grant with the call's words whose yes is said by `now` answers,
- * so a fresh yes is added after an ended one and one to come waits. `readings` is how many ways the words read.
+ * taken, or the list can't be read; nothing where none is laid. Of
+ * the grants with the call's words, the one whose yes was said last
+ * by `now` answers, wherever it stands in the file, so a fresh yes is
+ * added beside an ended one and one to come waits. `readings` is how
+ * many ways the words read.
  */
 export function laidFor(
 	argv: readonly string[],
@@ -235,15 +237,20 @@ export function laidFor(
 			one.words.length === words.length &&
 			one.words.every((word, at) => word === words[at]),
 	);
-	// The last one said by now answers, so a yes laid ahead to follow
+	// The one said last by now answers, so a yes laid ahead to follow
 	// another doesn't stop the one it follows. Of those to come the
-	// first is the one the call waits for.
+	// first is the one the call waits for. Both go by when each was
+	// said, never by where it stands in the file; of two said at one
+	// moment the later line answers.
+	const bySaid = (one: Grant, other: Grant) =>
+		one.said.getTime() - other.said.getTime();
 	const grant = laid
 		.filter((one) => one.said.getTime() <= now.getTime())
+		.sort(bySaid)
 		.at(-1);
 	const [next] = laid
 		.filter((one) => one.said.getTime() > now.getTime())
-		.sort((one, other) => one.said.getTime() - other.said.getTime());
+		.sort(bySaid);
 	const coming =
 		next === undefined
 			? undefined
@@ -332,7 +339,7 @@ export function yesTo(
 	if (found.changes() !== 1) {
 		return {
 			notes: [
-				"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too.",
+				"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A path ending in bin/NAME reads as a call however it is written.",
 			],
 		};
 	}

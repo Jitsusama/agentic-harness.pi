@@ -36,7 +36,7 @@ import {
 	kubeHidden,
 	kubeResource,
 } from "./cloud-kubectl.ts";
-import { readAsBash } from "./cloud-read-budget.ts";
+import { cutShort, ReadBudgetSpent, readAsBash } from "./cloud-read-budget.ts";
 import {
 	callReadings,
 	lengthOf,
@@ -368,8 +368,13 @@ export function cloudCallReads(
  * holds. A door that takes a yes for one change asks this: the calls
  * this gate finds are said once for each way the command reads, and a
  * call read two ways is still one.
+ *
+ * @throws ReadBudgetSpent where `budget` runs out, a reading as bash
+ * left out for it too: a reading nobody made may hold a change, so
+ * no count is said of the rest.
  */
 export function mostCloudChanges(command: string, budget?: ReadBudget): number {
+	const cut = cutShort(budget);
 	const { asEver, asMain, asBash } = callReadings(command, budget);
 	const changes = (reading: readonly ShellCommand[], sum?: ReadBudget) =>
 		callsIn(reading, sum, true).filter((call) => !isRead(call)).length;
@@ -377,11 +382,13 @@ export function mostCloudChanges(command: string, budget?: ReadBudget): number {
 	const more = readAsBash(budget, (sum) =>
 		asBash.map((reading) => changes(reading, sum)),
 	);
-	return Math.max(
+	const most = Math.max(
 		0,
 		...ever.map((reading) => changes(reading, budget)),
 		...(more ?? []),
 	);
+	if (cutShort(budget) > cut) throw new ReadBudgetSpent("cut short");
+	return most;
 }
 
 /**

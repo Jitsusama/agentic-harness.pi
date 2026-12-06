@@ -40,7 +40,7 @@ const INNER = [
 
 /** What the door says of a yes laid for words that hold more than one change. */
 const ONE_CHANGE =
-	"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too.";
+	"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A path ending in bin/NAME reads as a call however it is written.";
 
 /** The grant of `call`, its words split at spaces, changed by `over`. */
 const grant = (call: string, over: Record<string, unknown> = {}) => {
@@ -350,6 +350,27 @@ describe("a grave call the person said yes to ahead", () => {
 		);
 	});
 
+	it("answers by the yes said last by now, wherever it stands in the file", () => {
+		const first = {
+			said: "2026-12-04T00:00:00Z",
+			until: "2026-12-06T00:00:00Z",
+		};
+		const last = {
+			said: "2026-12-05T10:00:00Z",
+			until: "2026-12-05T11:00:00Z",
+		};
+		// The later yes has ended: the earlier one doesn't answer for it.
+		lay(grant(DELETE, last), grant(DELETE, first));
+		expect(outcome(DELETE)).toBe("grave");
+
+		// The later yes holds, and the earlier one, laid after it, has ended.
+		lay(
+			grant(DELETE, { ...last, until: "2026-12-06T00:00:00Z" }),
+			grant(DELETE, { ...first, until: "2026-12-05T11:00:00Z" }),
+		);
+		expect(outcome(DELETE)).toBe("granted");
+	});
+
 	it("is refused once the last grant laid for its words has ended, an earlier one aside", () => {
 		lay(grant(DELETE, { until: "2026-12-05T11:00:00Z" }), grant(DELETE));
 		expect(outcome(DELETE)).toBe("granted");
@@ -385,12 +406,17 @@ describe("a grave call the person said yes to ahead", () => {
 			said: "2026-12-07T12:00:00Z",
 			until: "2026-12-08T12:00:00Z",
 		});
-		lay(later, sooner);
-		expect(untaken(DELETE)).toBe(
-			"The yes laid for these words is said at 2026-12-07T12:00:00.000Z, which is yet to come.",
-		);
+		const soon = "is said at 2026-12-07T12:00:00.000Z, which is yet to come.";
+		// Whichever is laid first: it goes by when each is said.
+		for (const laid of [
+			[later, sooner],
+			[sooner, later],
+		]) {
+			lay(...laid);
+			expect(untaken(DELETE)).toBe(`The yes laid for these words ${soon}`);
+		}
 
-		lay(grant(DELETE, { until: "2026-12-05T11:00:00Z" }), later, sooner);
+		lay(sooner, grant(DELETE, { until: "2026-12-05T11:00:00Z" }), later);
 		expect(untaken(DELETE)).toBe(
 			"The yes laid for these words ended at 2026-12-05T11:00:00.000Z, and the next is said at 2026-12-07T12:00:00.000Z, which is yet to come.",
 		);
@@ -550,6 +576,7 @@ describe("a grave call the person said yes to ahead", () => {
 		// Bash ends the dollar-quoted string at its second quote.
 		["as bash reads it", [`--command=echo $'\\'' ; ${INNER.join(" ")} #'`]],
 		["as a plain word", INNER.slice(0, -1)],
+		["as a path ending in a bin folder", ["gs://acme-tools/bin/kubectl"]],
 	])("is refused where a second change stands %s", (_where, more) => {
 		const argv = [...DELETE.split(" "), ...more];
 		lay(grant(DELETE, { words: argv.slice(1) }));
