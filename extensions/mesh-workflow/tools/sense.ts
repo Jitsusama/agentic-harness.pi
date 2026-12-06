@@ -54,7 +54,6 @@
  * says it, and then outlives the watch.
  */
 
-import { setTimeout as delay } from "node:timers/promises";
 import type { CarriedWork, Job, JobCarry } from "../../../lib/jobs/index.ts";
 import type { Taking } from "../../../lib/jobs/take-up.ts";
 import {
@@ -77,7 +76,12 @@ import {
 } from "../../../lib/mesh/sensed.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { type Answer, answer, type Local } from "./local.ts";
-import { CHANGE_UNITS, judged } from "./sense-judged.ts";
+import {
+	CHANGE_UNITS,
+	judged,
+	letPass,
+	READ_AGAIN_MS,
+} from "./sense-judged.ts";
 
 /** What mesh_sense is called with. */
 export interface SenseParams {
@@ -107,6 +111,12 @@ export interface SenseState {
 	 * a version before this carried in, every record is told.
 	 */
 	own?: ReadonlySet<string>;
+	/**
+	 * The ids of the wants whose own answers still wait for the node's
+	 * word. A wait under way asks past their records, so a refusal is
+	 * said once, at its want, and ends no wait on the others.
+	 */
+	judging?: Set<string>;
 }
 
 /** What a wait runs through: the tray, the session's state and the clock. */
@@ -132,7 +142,7 @@ export interface Sensing extends Waiting {
 	readonly watched?: (id: string) => boolean;
 	/**
 	 * How many seconds a want's answer waits for its node's word on it;
-	 * 45 where none is said. A test of something else passes none.
+	 * 45 where none is said. A test of something else passes 0.
 	 */
 	readonly judgedWithin?: number;
 }
@@ -168,9 +178,6 @@ const AWAY_MS = 60_000;
 /** The most times one wait asks again of a node that stopped answering. */
 const AWAY_MOST = 5;
 
-/** How long a wait leaves a node that can't wait before it reads again. */
-const READ_AGAIN_MS = 15_000;
-
 /** The most reads one wait makes in a node's place: an hour's, and the failed ones. */
 const READS_MOST =
 	Math.ceil((WAIT_MOST_SECONDS * 1000) / READ_AGAIN_MS) + AWAY_MOST + 1;
@@ -202,10 +209,12 @@ function keepOwn(at: Local, state: SenseState): void {
 
 /** The records among `records` of senses the conversation said itself. */
 function ofOwn(state: SenseState, records: readonly Sensed[]): Sensed[] {
-	const { own } = state;
-	return own === undefined
-		? [...records]
-		: records.filter((one) => own.has(one.want));
+	const { own, judging } = state;
+	return records.filter(
+		(one) =>
+			(own === undefined || own.has(one.want)) &&
+			judging?.has(one.want) !== true,
+	);
 }
 
 /** What is said of the senses a cell holds for this harness's own watches. */
@@ -317,27 +326,44 @@ async function want(
 			{ sense: made, records: stood },
 		);
 	}
-	const record = await judged(sensing, made.id, tray, signal);
-	if (record?.state === "refused") {
-		// Said here, at the want, and lowered: refused, it is told nothing
-		// more and would only count against what the cell may hold.
-		at.peer.unsense(made.id);
-		keepOwn(at, sensing.state);
-		const change = made.said.startsWith("changes/") ? ` ${CHANGE_UNITS}` : "";
-		return refused(
-			`Not taken: the node refused ${made.said}${record.why ? `: ${record.why}` : ""}. Nothing is wanted of it now.${change}`,
-		);
-	}
-	if (record !== undefined) {
+	// Its record is this answer's to say until the answer is made: a
+	// wait under way wakes on the same record, and asks past it.
+	sensing.state.judging ??= new Set();
+	const { judging } = sensing.state;
+	judging.add(made.id);
+	try {
+		const { record, unwaited } = await judged(sensing, made.id, tray, signal);
+		if (record !== undefined && record.state !== "taken") {
+			// Said here, at the want, and lowered: refused or ended, it is
+			// told nothing more and would only count against what the cell
+			// may hold.
+			at.peer.unsense(made.id);
+			keepOwn(at, sensing.state);
+			const why = record.why ? `: ${record.why}` : "";
+			const units = made.said.startsWith("changes/") ? ` ${CHANGE_UNITS}` : "";
+			return refused(
+				record.state === "refused"
+					? `Not taken: the node refused ${made.said}${why}. Nothing is wanted of it now.${units}`
+					: `Not taken: the node has ended ${made.said}${why}, so it says no more of it. Nothing is wanted of it now.`,
+			);
+		}
+		if (record !== undefined) {
+			return answer(
+				`${said} The node took it. Action wait hands this session the word when it changes, so look at nothing meanwhile.`,
+				{ sense: made, records: [record] },
+			);
+		}
+		const judgedNot =
+			unwaited === undefined
+				? "The node hasn't yet said whether it takes it, which action read shows"
+				: `The node's word on it wasn't waited for (${unwaited}), so whether it takes it is what action read shows`;
 		return answer(
-			`${said} The node took it. Action wait hands this session the word when it changes, so look at nothing meanwhile.`,
-			{ sense: made, records: [record] },
+			`${said} ${judgedNot}: a refusal would come as the first word of a wait. Action wait hands this session the word when it changes.`,
+			{ sense: made },
 		);
+	} finally {
+		judging.delete(made.id);
 	}
-	return answer(
-		`${said} The node hasn't yet said whether it takes it, which action read shows: a refusal would come as the first word of a wait. Action wait hands this session the word when it changes.`,
-		{ sense: made },
-	);
 }
 
 function drop(at: Local, params: SenseParams, sensing: Sensing): Answer {
@@ -524,12 +550,7 @@ async function wordBy(
 	signal: AbortSignal,
 ): Promise<Outcome | undefined> {
 	const { tray, state } = waiting;
-	const pause =
-		waiting.pause ??
-		((ms, stop) =>
-			delay(ms, undefined, { signal: stop, ref: false }).catch(() => {
-				// Stopped by its signal, which the wait reads for itself next.
-			}));
+	const pause = waiting.pause ?? letPass;
 	const left = () => Math.ceil((until - clock(waiting).getTime()) / 1000);
 	const seconds = Math.max(1, left());
 	const standing = await tray.read(undefined, signal);
