@@ -71,6 +71,7 @@ import {
 } from "./offer-request.ts";
 import { proposeStack, retargetStack } from "./offer-stack.ts";
 import {
+	countRefused,
 	keepRefusedDraft,
 	RESUBMIT_ONLY_CHANGES,
 	sayRefusal,
@@ -174,7 +175,10 @@ export async function runOffer(
 		}
 		if (params.action === "propose" || params.action === "edit") {
 			const sections = sectionsOf(params.action, params);
-			if (sections.kind === "refuse") return refuse(sections.reason);
+			if (sections.kind === "refuse") {
+				if (sections.lacks) countRefused("sections", params.title);
+				return refuse(sections.reason);
+			}
 			const asSections =
 				sections.kind === "body" ? sectionsGiven(params) : undefined;
 			if (sections.kind === "body") params = { ...params, body: sections.body };

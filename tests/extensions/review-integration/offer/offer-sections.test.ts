@@ -23,6 +23,10 @@ import {
 	PR_SECTIONS,
 	readPrFields,
 } from "../../../../lib/core/sections/index.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../../lib/guardian/report.ts";
 import { resultSession } from "../../../support/result-session.ts";
 import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
@@ -147,6 +151,7 @@ afterEach(() => {
 	clearReviewProviders();
 	clearTargetBindings();
 	forgetRefusals();
+	setGuardReportSink(undefined);
 });
 
 describe("proposing with sections", () => {
@@ -195,6 +200,56 @@ describe("proposing with sections", () => {
 		);
 
 		expect(answer).toContain("TL;DR is 60 words");
+		expect(proposed).toHaveLength(0);
+	});
+
+	it("counts a refused description among what the guards refused", async () => {
+		const { provider, proposed } = recordingProvider();
+		registerReviewProvider(provider);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+
+		await offer({ ...proposing, ...SECTIONS, tldr: TOO_LONG });
+		await offer({ ...proposing, ...SECTIONS });
+
+		expect(reports.filter((report) => report.kind === "refused")).toEqual([
+			{ guard: "sections", kind: "refused", title: proposing.title },
+		]);
+		expect(proposed, "the second went through").toHaveLength(1);
+	});
+
+	it("counts each refusal under the guard whose form was broken", async () => {
+		const { provider, proposed } = recordingProvider();
+		registerReviewProvider(provider);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+		const refusedUnder = () =>
+			reports.splice(0).map((report) => `${report.guard} ${report.kind}`);
+		const title = `${proposing.title} ${"and More ".repeat(12)}`.trim();
+		const problem = `${SECTIONS.problem} It failed \u2014 often.`;
+
+		await offer({ ...proposing, ...SECTIONS, title });
+		expect(refusedUnder(), "a title past its length").toEqual([
+			"titles refused",
+		]);
+
+		await offer({ ...proposing, ...SECTIONS, problem });
+		expect(refusedUnder(), "an emdash in a section").toEqual(["prose refused"]);
+
+		await offer({ ...proposing, ...SECTIONS, title, tldr: TOO_LONG });
+		expect(refusedUnder(), "a long title and a long TL;DR").toEqual([
+			"sections refused",
+			"titles refused",
+		]);
+
+		// The draft kept from the refusals above would fill the gap.
+		forgetRefusals();
+		const { validation: _, ...three } = SECTIONS;
+		await offer({ ...proposing, ...three });
+		expect(refusedUnder(), "a section left out").toEqual(["sections refused"]);
+
+		await offer({ ...proposing, ...SECTIONS, body: "And a body." });
+		expect(refusedUnder(), "sections and a body together").toEqual([]);
 		expect(proposed).toHaveLength(0);
 	});
 
