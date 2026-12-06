@@ -34,10 +34,6 @@ export function catchUpAtStart(
 	const since =
 		m.transport.lastRead(peer.addresses) ?? `${Date.now() - FIRST_CATCH_UP_MS}`;
 	m.caughtUpFrom = since;
-	// Only the days a message after `since` can rest in: listing every
-	// day's folder took 325 ms of a wake on 15 November, for ids then
-	// passed by as read. What rests in the days before is never taken,
-	// since a watcher and the minute's look list only the top.
 	const front = m.front;
 	// Started again or ended meanwhile, this start has nothing more to say.
 	const standing = () => m.front === front && m.peer === peer;
@@ -46,6 +42,10 @@ export function catchUpAtStart(
 	// a run on a session its person paused.
 	f.steer(m.paths.steer, f.readWhatWasHeld);
 	const left = f.pauseLeft();
+	// Only the days a message after `since` can rest in: listing every
+	// day's folder took 325 ms of a wake on 15 November, for ids then
+	// passed by as read. What rests in the days before is never taken,
+	// since a watcher and the minute's look list only the top.
 	void f
 		.catchUp(since)
 		// Routed whole before the start counts as caught up, as on the

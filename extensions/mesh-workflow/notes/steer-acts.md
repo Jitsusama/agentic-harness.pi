@@ -138,8 +138,9 @@ writing one.
 
 A cell may hold another or wake it: a `pause` or a `resume`
 whose `from` is a cell's address, as `/cell` sends through the
-node. [Pause](pause.md) says how far each reaches, and what
-wakes a session so held once it is parked.
+node, which passes it as it was said, so the address is only whom
+the steer claims. [Pause](pause.md) says how far each reaches,
+and what wakes a session so held once it is parked.
 
 A run a steer ends leaves away mode on.
 A steer naming nobody is read as the person's, and the node refuses

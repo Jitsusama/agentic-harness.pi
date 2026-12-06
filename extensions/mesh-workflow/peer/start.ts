@@ -128,6 +128,9 @@ export function onSessionStart(
 		// Watches other extensions run may ask this load's watcher from
 		// here on (sensing.ts).
 		f.startSensing();
+		// In the handler's order, which the pieces lean on: what is picked
+		// up again is said before the hearing forgets what was seen and
+		// keeps a hub anew.
 		pickUpKept(m, f, started, branch, peer);
 		hearAfresh(m, f, started, branch);
 		keepLooksClock(m, peer);
