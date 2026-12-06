@@ -1022,8 +1022,9 @@ export function heldWords(
 }
 
 /**
- * The address of the cell a spawn is asked by: the one the spawning
- * session signs with, its loaded quest's, else its own; none where
+ * The address of the cell a spawn is asked by, where no mesh says what
+ * the spawning session signs with: its loaded quest's, which it signs
+ * with unless another live session holds it, else its own; none where
  * neither is known.
  */
 export function askingCellOf(
