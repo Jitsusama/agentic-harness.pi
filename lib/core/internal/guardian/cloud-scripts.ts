@@ -135,32 +135,29 @@ interface ScriptsStanding {
 	readonly names: Map<string, Set<string>>;
 	/** Paths main's reading named and didn't look for, past a limit. */
 	readonly unread: string[];
-	/** The paths only main's reading as bash led to, read after the rest. */
-	readonly asBash: Set<string>;
+	/** The paths main's reading as bash led to: alone, or with `false` read anew. */
+	readonly asBash: Map<string, boolean>;
 }
 
 /**
- * Every script a command runs, and each a shell script among them
- * runs, the command's own `runs` first, as far as {@link DEEPEST}
- * and {@link MOST_SCRIPTS} files go: each file as it stands, with no
- * word it is run with filled in, found as main found files
- * ({@link placedAtFirst}). A path is looked for once as main wrote
- * it, {@link MOST_TRIED} of them at most, and what its file runs is
- * followed from the folder it was first run in; one main wrote
- * otherwise is the same file fetched once and followed from its own
- * folder too, as main read it anew, {@link MOST_ELSEWHERE} times at
- * most, which is more than main read files again. What main's
- * reading found is followed through first, what only its reading
- * as bash has a dollar-quoted string led to after that, paid for
- * from that reading's sum as main paid, and what is `beside` it
- * only then, with all it leads to, among the paths and followings
- * left: nothing of it is looked for ahead of a path main looked
- * for. A file that can't be fetched, or whose path is longer than
- * one may be, spends none of the files read. Another program's
- * file, and a shell's too long to read within the budget, is kept
- * as a program's. A path main's reading named past a limit, whose
- * file wasn't fetched, is kept as unread, as main kept it; what
- * else is past one is left to {@link scriptsRead} to say.
+ * Every script a command runs, and each a shell script among them runs, the
+ * command's own `runs` first, as far as {@link DEEPEST} and {@link
+ * MOST_SCRIPTS} files go: each file as it stands, with no word it is run with
+ * filled in, found as main found files ({@link placedAtFirst}). A path is
+ * looked for once as main wrote it, {@link MOST_TRIED} of them at most, and
+ * what its file runs is followed from the folder it was first run in; one main
+ * wrote otherwise is the same file fetched once and followed from its own
+ * folder too, as main read it anew, {@link MOST_ELSEWHERE} times at most,
+ * which is more than main read files again. What main's reading found is
+ * followed through first, what only its reading as bash has a dollar-quoted
+ * string led to after that, paid for from that reading's sum as main paid, and
+ * what is `beside` it only then, with all it leads to, among the paths and
+ * followings left: nothing of it is looked for ahead of a path main looked
+ * for. A file that can't be fetched, or whose path is longer than one may be,
+ * spends none of the files read. Another program's file, and a shell's too
+ * long to read within the budget, is kept as a program's. A path main's
+ * reading named past a limit, whose file wasn't fetched, is kept as unread, as
+ * main kept it; what else is past one is left to {@link scriptsRead} to say.
  */
 function scriptsStanding(
 	runs: FirstRun[],
@@ -174,7 +171,7 @@ function scriptsStanding(
 		texts: new Map(),
 		names: new Map(),
 		unread: [],
-		asBash: new Set(),
+		asBash: new Map(),
 	};
 	// What waits its turn, by how deep it was found: what only main's
 	// reading as bash found, and then what is beside main's.
@@ -216,7 +213,8 @@ function scriptsStanding(
 				found.texts.set(run.path, held);
 				if (held === undefined) continue;
 				if (!found.paths.includes(run.path)) found.paths.push(run.path);
-				if (turn === 1) found.asBash.add(run.path);
+				const anew = found.asBash.get(run.path) ?? known === undefined;
+				if (turn === 1) found.asBash.set(run.path, anew);
 				const shell = readsAsShell(run, held);
 				const within = shell
 					? withinBudget(() => runsOf(held, from, turn === 1))
@@ -417,12 +415,11 @@ function scriptsRead(
 }
 
 /**
- * Whether a script's text is a shell's: by what it is handed to, or
- * for a file run by its path by its first line, where none is a
- * shell's too, as the kernel hands such a file to `sh`. A first line
- * that runs `env` names its program past env's flags and each
- * `NAME=value`, and one that runs `nix-shell` names it on a line of
- * nix-shell's own.
+ * Whether a script's text is a shell's: by what it is handed to, or for a file
+ * run by its path by its first line, where none is a shell's too, as the
+ * kernel hands such a file to `sh`. A first line that runs `env` names its
+ * program past env's flags and each `NAME=value`, and one that runs
+ * `nix-shell` names it on a line of nix-shell's own.
  */
 function readsAsShell(run: ScriptRun, text: string): boolean {
 	if (run.kind !== "named") return run.kind === "shell";
@@ -473,12 +470,11 @@ function readsAsShell(run: ScriptRun, text: string): boolean {
  * program's, and so too is one a reading as bash of which was cut
  * short. Null as the gate's is.
  *
- * All of that is judged as ever first, following no file that only
- * a reading as bash runs, so that none takes a place, a sum or a
- * turn from the files the readings made as ever find. Where such a
- * reading runs a file by steps none of those takes, all of it is
- * judged once more from sums of its own with those files too, read
- * in main's order, and what that finds is added.
+ * All of that is judged as ever first, following no file that only a reading
+ * as bash runs, so that none takes a place, a sum or a turn from the files the
+ * readings made as ever find. Where such a reading runs a file by steps none
+ * of those takes, all of it is judged once more from sums of its own with
+ * those files too, read in main's order, and what that finds is added.
  */
 export function judgeWithScripts(
 	command: string,
@@ -642,9 +638,8 @@ function judgedThrough(
 		),
 		judgement.projects,
 	);
-	// Main judged each by its own readings alone. Each is judged so
-	// here, from a sum as large that pays for nothing else: main's
-	// had paid for reading the files too, so it had no more than this.
+	// Main judged each by its own readings alone: so here, from a sum as
+	// large that pays nothing else. Main's had paid for the files too.
 	const mains: ReadBudget = { left: reading };
 	const mainsAsBash = paidAsBash(mains);
 	let past = mainsAsBash.left;
@@ -656,10 +651,9 @@ function judgedThrough(
 				besideFirst,
 			),
 		);
-	// Main's one sum paid for reading the files and then for judging
-	// each. What reading and judging them as main leave of it is no
-	// more than main had, so a file it ran out on is named unread and
-	// judged by its words too, whatever another sum finds in it.
+	// Main's one sum paid for reading the files, then for judging each.
+	// What both leave of it here is no more than main had, so a file it ran
+	// out on is named unread and judged by its words too, whatever is found.
 	const mainsLeft = () => asMain.left - (reading - mains.left);
 	// Its readings as bash had one sum likewise: what the files' steps
 	// left of it, less the judging's. One read so past it was cut on main.
@@ -668,15 +662,18 @@ function judgedThrough(
 	const stood = new Map<string, ProductionFindings | null>();
 	// What main found in each as it stands, under each name it is read by.
 	const mainsFound = new Map<string, ProductionFindings[]>();
+	const kept = (text: string, one?: ProductionFindings | null) =>
+		one && mainsFound.set(text, [...(mainsFound.get(text) ?? []), one]);
+	// One main read anew as bash it judged anew in that turn, all from this.
+	const anew = { ...mainsAsBash };
 	for (const [path, { text }] of first.shell) {
 		const paid = mainsAsBash.left;
-		const led = first.asBash.has(path);
+		const led = first.asBash.get(path);
 		// `past` pays every reading as bash, as main's one sum did; a
 		// led file pays one that those past main's sum cost nothing.
 		if (!led) mainsAsBash.left = past;
 		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
-		const others = mainsFound.get(text) ?? [];
-		if (mainsOwn) mainsFound.set(text, [...others, mainsOwn]);
+		kept(text, mainsOwn);
 		past -= (led ? paid : past) - mainsAsBash.left;
 		if (!led && mainsLeft() < 0) mainsAsBash.left = paid;
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
@@ -685,8 +682,11 @@ function judgedThrough(
 		const judged = judge(text, besideFirst) ?? mainsOwn;
 		if (judged !== undefined) stood.set(text, judged);
 	}
-	// A program's file among them is judged here too, with what that
-	// left, and what is found in it stands whatever is read after.
+	for (const [path, led] of first.asBash) {
+		const text = led ? undefined : first.shell.get(path)?.text;
+		if (text !== undefined) kept(text, asMainJudged(text, anew));
+	}
+	// A program's file among them is judged here from what that left, and stands.
 	const left = { left: mainsLeft() };
 	const early = new Map<string, ProductionFindings[]>();
 	for (const { run, text } of first.programs.values())
