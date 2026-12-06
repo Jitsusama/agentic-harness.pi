@@ -45,6 +45,7 @@ import { findJobHost } from "../../../lib/jobs/host.ts";
 import { loadedQuest } from "../../../lib/mesh/address.ts";
 import type { Crossings } from "../../../lib/mesh/crossing.ts";
 import { createDamper } from "../../../lib/mesh/damping.ts";
+import { HAND_LINES, takeLines } from "../../../lib/mesh/hand-lines.ts";
 import { releaseThroughHost } from "../../../lib/mesh/host-close.ts";
 import { createBoard, type LeaseEvent } from "../../../lib/mesh/lease.ts";
 import { ownPid, senderIdentity } from "../../../lib/mesh/message.ts";
@@ -188,8 +189,33 @@ export function createState(
 	// A hand's lease taken or given up is said as it happens: the folder
 	// its hands keep theirs in is watched for as long as the link holds,
 	// whoever keeps the lease folder now, since that is asked at each say.
+	// What a hand would say to a peer its work overlaps is laid beside
+	// the node's messages for this session to say, as its folder changes
+	// (lib/mesh/hand-lines.ts).
+	const linesDir = join(paths.mesh, HAND_LINES);
+	const sayHandLines = () => {
+		const peer = m.peer;
+		if (!peer) return;
+		for (const line of takeLines(linesDir, peer.session)) {
+			try {
+				const said = transport.send({
+					from: peer.signature,
+					to: [line.to],
+					intent: "fyi",
+					text: line.text,
+					...senderIdentity(),
+				});
+				seen.add(said.id);
+			} catch {
+				// A line the node won't take is news lost, never a turn's failure.
+			}
+		}
+	};
 	const unwatchHands = linked
 		? watchHands(handsDir, linked.leasesChanged, () => m.peer?.session)
+		: undefined;
+	const unwatchLines = linked
+		? watchHands(linesDir, sayHandLines, () => m.peer?.session)
 		: undefined;
 	const workerLink: WorkerLink | undefined =
 		linked && unwatchHands
@@ -197,6 +223,7 @@ export function createState(
 					...linked,
 					close() {
 						unwatchHands();
+						unwatchLines?.();
 						linked.close();
 					},
 				}

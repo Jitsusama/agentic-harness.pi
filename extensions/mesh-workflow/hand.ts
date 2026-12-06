@@ -7,7 +7,9 @@
  * heavy work it runs, and tells it of the holds that reach its parent:
  * as it starts, as each hold begins and ends, and once more before any
  * heavy command while one stands. It gives the subagent no tool, no
- * address and no messages of its own.
+ * address and no messages of its own: the one line it says, to a peer
+ * its work overlaps, is its parent's, and on a room it is laid for
+ * the parent to say (lib/mesh/hand-lines.ts).
  */
 
 import { join } from "node:path";
@@ -31,6 +33,7 @@ import {
 	holdsReaching,
 	type StandingHold,
 } from "../../lib/mesh/hand.ts";
+import { HAND_LINES, layLine } from "../../lib/mesh/hand-lines.ts";
 import {
 	createBoard,
 	LEASE_KINDS,
@@ -42,7 +45,11 @@ import { clock, shortId } from "../../lib/mesh/message.ts";
 import { createPresences } from "../../lib/mesh/presence.ts";
 import { heedingNoReceptor } from "../../lib/mesh/receptor.ts";
 import { toldIn } from "../../lib/mesh/told.ts";
-import { folderTransport } from "../../lib/mesh/transport.ts";
+import {
+	folderTransport,
+	stamped,
+	type Transport,
+} from "../../lib/mesh/transport.ts";
 import { HAND_LEASES, handBoard } from "../../lib/mesh/worker-held-leases.ts";
 import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { keptByAnother } from "../../lib/mesh/worker-tidies.ts";
@@ -72,9 +79,20 @@ export function meshHand(
 		registerHands(pi.events);
 		// A hand never asks the node, so a message under a receptor's name,
 		// a planted hold above all, reads to it as nothing.
-		const { transport } = heedingNoReceptor(
-			folderTransport(join(paths.mesh, "messages")),
-		);
+		const messagesDir = join(paths.mesh, "messages");
+		const { transport: kept } = heedingNoReceptor(folderTransport(messagesDir));
+		// On a room the messages folder is the node's: what a hand would
+		// say is laid beside it, for its peer to say on its own connection.
+		const transport: Transport = {
+			...kept,
+			send(draft) {
+				if (!(workerSocket(env) !== undefined && keptByAnother(messagesDir))) {
+					return kept.send(draft);
+				}
+				layLine(join(paths.mesh, HAND_LINES), hand.session, draft);
+				return stamped(draft);
+			},
+		};
 		const presences = createPresences(join(paths.mesh, "presence"));
 		// On a room the leases folder is the node's: a hand keeps its own
 		// beside it, for its peer to say (lib/mesh/worker-held-leases.ts).

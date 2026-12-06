@@ -14,6 +14,7 @@ import {
 	type MeshPaths,
 } from "../../../extensions/mesh-workflow/index.ts";
 import { ALL, homeOf } from "../../../lib/mesh/group.ts";
+import { HAND_LINES, takeLines } from "../../../lib/mesh/hand-lines.ts";
 import {
 	changeSubject,
 	createBoard,
@@ -206,6 +207,59 @@ describe("a peer's hand", () => {
 		await fire("tool_result", { toolCallId: "1", content: [] });
 		await settle();
 		expect(beside(), "given back").toBeUndefined();
+	});
+
+	// EBA482F1, b990b903, 5 December: a room's messages are the node's
+	// write of what a session said, so a file a hand laid there was one
+	// the node took from another account on its word for who sent it.
+	it("lays what it would tell another peer for its own to say, on a room whose node keeps the messages", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		mkdirSync(join(paths.mesh, "leases"), { recursive: true });
+		mkdirSync(join(paths.mesh, "messages"), { recursive: true });
+		othersLease("heavy", "build");
+		const { said, bash } = await startHand({
+			...fleet,
+			MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock",
+		});
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(transport().ids(), "nothing in the node's folder").toEqual([]);
+		const laid = takeLines(join(paths.mesh, HAND_LINES), "parent");
+		expect(laid).toMatchObject([{ to: homeOf("OTHERS") }]);
+		expect(laid[0]?.text).toContain("PARENT");
+		expect(said.join("\n"), "and it is still told to say so itself").toContain(
+			"say so in your answer, for the session that started you",
+		);
+	});
+
+	it("writes what it tells another peer in a messages folder its own account keeps, a worker socket named or not", async () => {
+		othersLease("heavy", "build");
+		const { bash } = await startHand({
+			...fleet,
+			MYCELIUM_WORKER_SOCKET: "/run/mycelium/worker.sock",
+		});
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(transport().ids()).toHaveLength(1);
+		expect(takeLines(join(paths.mesh, HAND_LINES), "parent")).toEqual([]);
+	});
+
+	it("writes what it tells another peer in the messages folder where no worker socket is named", async () => {
+		vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+		mkdirSync(join(paths.mesh, "leases"), { recursive: true });
+		mkdirSync(join(paths.mesh, "messages"), { recursive: true });
+		othersLease("heavy", "build");
+		const { bash } = await startHand();
+
+		expect(await bash("1", "nix build .#x")).toBeUndefined();
+		await settle();
+
+		expect(transport().ids()).toHaveLength(1);
+		expect(takeLines(join(paths.mesh, HAND_LINES), "parent")).toEqual([]);
 	});
 
 	it("writes its claim in a leases folder its own account keeps, a worker socket named or not", async () => {

@@ -9,7 +9,9 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HAND_LINES, layLine } from "../../../lib/mesh/hand-lines.ts";
 import { createBoard, type Lease } from "../../../lib/mesh/lease.ts";
+import type { Message } from "../../../lib/mesh/message.ts";
 import { HAND_LEASES } from "../../../lib/mesh/worker-held-leases.ts";
 import {
 	type Answer,
@@ -33,6 +35,16 @@ useStandInNode();
 afterEach(() => {
 	vi.restoreAllMocks();
 });
+
+function isSend(said: unknown): said is { Send: { message: Message } } {
+	return typeof said === "object" && said !== null && "Send" in said;
+}
+
+/** Every message the node was asked to send, in order. */
+const sends = (held: Node) =>
+	held.connections.flatMap((on) =>
+		on.said.filter(isSend).map((one) => one.Send.message),
+	);
 
 function isLeases(said: unknown): said is { Leases: { leases: Lease[] } } {
 	return typeof said === "object" && said !== null && "Leases" in said;
@@ -91,6 +103,33 @@ describe("a session on a room whose node keeps the leases folder", () => {
 			{ timeout: 5_000 },
 		);
 		expect(readdirSync(folder), "the node's write is the only one").toEqual([]);
+	});
+
+	// EBA482F1, b990b903: what a hand would say is the session's to say
+	// on its own connection, so the node takes no file of another account.
+	it("says what its hand laid for another peer, in its own name, once", async () => {
+		const { held } = await startedOnARoom();
+		const lines = join(fixture.paths.mesh, HAND_LINES);
+		const text = "7M6JKG runs a build too: say which goes first.";
+
+		layLine(lines, `${session}.hand.run-1.lens`, { to: ["@KP0L6A"], text });
+		// Another session's hand, which is that session's to say.
+		layLine(lines, "other-session.hand.run-1.lens", {
+			to: ["@KP0L6A"],
+			text: "Not this session's.",
+		});
+
+		await vi.waitFor(() => expect(sends(held)).toHaveLength(1));
+		expect(sends(held)[0]).toMatchObject({
+			from: "7M6JKG",
+			to: ["@KP0L6A"],
+			intent: "fyi",
+			text,
+		});
+		expect(
+			readdirSync(lines).filter((name) => name.endsWith(".json")),
+			"only the other session's is left",
+		).toHaveLength(1);
 	});
 
 	it("says a hand's lease inside its own list as the hand takes it", async () => {

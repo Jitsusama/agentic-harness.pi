@@ -1292,6 +1292,18 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   session as the one it works for is said by that session as a
   hand's: the folder is the room's lanes' own, as the leases
   folder was.
+  What a hand says is kept from the node's folders the same way
+  (`lib/mesh/hand-lines.ts`). The one line a hand sends, to a
+  peer whose work its own overlaps, it wrote as a message file
+  of its own in its session's name; where another account keeps
+  the messages folder it lays the line in `hand-lines/` beside
+  it, and the session it works for, watching that folder, says
+  it on its own connection: an `fyi` to the one address the
+  line names, signed by the session whatever the file says,
+  within the hour it was laid and 4,096 bytes, and said once,
+  the file removed as it is read. A line for a group, or laid
+  for a session that ended, is said by nobody and removed after
+  its hour by whoever reads the folder next.
   What it says is what it holds in memory, never that file read
   back: the node writes the file, and takes it away as the
   connection closes wherever it holds the list the node last
