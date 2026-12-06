@@ -16,9 +16,10 @@
  * It is told beside the file, never in its place: a look or a to-do
  * is kept whether or not its line went, and a line that can't be sent
  * is said in the tool's answer. What is told is what the tool was
- * just given, so a look or a to-do raised while no steward could be
- * told, and one that leaves by another path than the tool, is not
- * said yet (the extension's README lists them).
+ * just given. A look or a to-do raised while no steward could be told,
+ * and one that leaves by another path than the tool, is said by the
+ * session's own pass (asks-true.ts); notes/ask.md lists what is not
+ * said yet.
  */
 
 import { createHash } from "node:crypto";
