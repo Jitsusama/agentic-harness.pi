@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-	callReadings,
 	ReadBudgetSpent,
-	type ShellCommand,
-	shellAsMain,
+	type ShellReading,
 	shellCommands,
-	shellReadings,
 } from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+import {
+	callReadings,
+	readingAsMain,
+	shellAsMain,
+	shellReadings,
+} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 /** What reading `script` leaves of a budget of `left`. */
@@ -19,7 +22,7 @@ function spent(script: string, left = 1_000_000): number {
 /** Each reading of `script`: the commands it runs, each as its words. */
 const readings = (script: string) =>
 	shellReadings(script).map((reading) =>
-		reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 	);
 
 /** The commands `script` runs in any reading, each as its words. */
@@ -88,7 +91,7 @@ describe("a text as the gate first read it", () => {
 // ACZWX5's probe: main ended a `${` at its first `}` and asked about
 // a call it read past it, in 215 scripts of a million.
 /** The readings as ever a command's calls are judged from, main's last. */
-function judgedFrom(script: string): ShellCommand[][] {
+function judgedFrom(script: string): ShellReading[] {
 	const { asEver, asMain } = callReadings(script);
 	return asMain === undefined ? asEver : [...asEver, asMain];
 }
@@ -100,7 +103,7 @@ describe("the readings a command's calls are judged from", () => {
 		expect(commands(PAST)).not.toContain("run one");
 		expect(judgedFrom(PAST)).toEqual([
 			...shellReadings(PAST),
-			shellAsMain(PAST),
+			readingAsMain(PAST),
 		]);
 		expect(asMain(PAST)).toContain("run one");
 	});
@@ -110,7 +113,7 @@ describe("the readings a command's calls are judged from", () => {
 
 		expect(judgedFrom(script)).toEqual([
 			...shellReadings(script),
-			shellAsMain(script),
+			readingAsMain(script),
 		]);
 		expect(judgedFrom(script)).toHaveLength(3);
 	});
@@ -127,7 +130,7 @@ describe("the readings a command's calls are judged from", () => {
 	])("holds main's reading too where a heredoc is named %s", (_how, script) => {
 		expect(judgedFrom(script)).toEqual([
 			...shellReadings(script),
-			shellAsMain(script),
+			readingAsMain(script),
 		]);
 	});
 
@@ -140,15 +143,17 @@ describe("the readings a command's calls are judged from", () => {
 	it("pays for main's reading from a sum of its own, as large", () => {
 		const left = { left: 1_000_000 };
 		callReadings(PAST, left);
+		const alone = { left: 1_000_000 };
+		shellReadings(PAST, alone);
 		const main = { left: 1_000_000 };
 		shellAsMain(PAST, main);
 
-		expect(1_000_000 - left.left).toBe(spent(PAST));
+		expect(left.left).toBe(alone.left);
 		expect(main.left).toBeLessThan(left.left);
 		// Main's own sum can't buy its reading, though this one's could.
-		expect(() => callReadings(PAST, { left: spent(PAST) })).toThrow(
-			ReadBudgetSpent,
-		);
+		const cost = 1_000_000 - alone.left;
+		expect(() => callReadings(PAST, { left: cost })).toThrow(ReadBudgetSpent);
+		expect(shellReadings(PAST, { left: cost })).toHaveLength(1);
 	});
 });
 

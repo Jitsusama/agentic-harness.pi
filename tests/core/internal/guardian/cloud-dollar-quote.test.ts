@@ -16,7 +16,7 @@ import {
 	callReadings,
 	mainReadings,
 	shellReadings,
-} from "../../../../lib/core/internal/guardian/cloud-shell.ts";
+} from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
@@ -32,7 +32,7 @@ const BOTH = {
 /** Each reading's commands, each as its words. */
 const said = (script: string, budget?: ReadBudget) =>
 	shellReadings(script, budget).map((reading) =>
-		reading.map((one) => one.words.map((w) => w.text).join(" ")),
+		reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 	);
 
 /** The commands `script` runs in any reading. */
@@ -270,7 +270,7 @@ describe("main's reading, made once more as bash has it", () => {
 	it("is among the readings as bash where a reading parts from main's", () => {
 		const { asEver, asMain, asBash } = callReadings(past(DELETE));
 		const found = (reading: typeof asMain) =>
-			reading?.map((one) => one.words.map((w) => w.text).join(" "));
+			reading?.all.map((one) => one.words.map((w) => w.text).join(" "));
 
 		expect(asEver.flatMap(found)).not.toContain(DELETE);
 		expect(found(asMain)).not.toContain(DELETE);
@@ -287,7 +287,7 @@ describe("main's reading, made once more as bash has it", () => {
 		const script = `echo $'a\\'b' \${X:-'}; ${DELETE} #'}`;
 		const { asMain, asBash } = callReadings(script);
 		const found = asBash.map((reading) =>
-			reading.map((one) => one.words.map((w) => w.text).join(" ")),
+			reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 		);
 
 		expect(asMain).toBeUndefined();
@@ -334,7 +334,7 @@ describe("main's reading, made once more as bash has it", () => {
 describe("main's readings of a text", () => {
 	const texts = (script: string, budget?: ReadBudget) =>
 		mainReadings(script, budget).map((reading) =>
-			reading.map((one) => one.words.map((w) => w.text).join(" ")),
+			reading.all.map((one) => one.words.map((w) => w.text).join(" ")),
 		);
 	const script = String.raw`echo $'it\'s'; ${DELETE}`;
 	const each = script.length + 1;

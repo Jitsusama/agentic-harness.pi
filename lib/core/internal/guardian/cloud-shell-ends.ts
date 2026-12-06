@@ -1,7 +1,9 @@
 /**
  * Where a part of a shell script ends, for the reader in
  * `cloud-shell.ts`: a bracket's, a brace's, a backtick's and a
- * quote's close, and what a `$'...'` is for bash.
+ * quote's close, what bash joins or takes off before it reads on,
+ * where a heredoc's naming and its body end, and what a `$'...'` is
+ * for bash.
  */
 
 import { ansiDecoded } from "../../../internal/pineapple/ansi-escapes.ts";
@@ -30,6 +32,61 @@ export function closing(s: string, open: number, asBash = false): number {
 	return s.length;
 }
 
+/** A `case` or an `esac` that stands as a word of its own. */
+const CASE = /case(?=[ \t\n])/y;
+const ESAC = /esac(?![\w-])/y;
+
+/**
+ * Where bash, which reads the inside of the `$(` at `open` as
+ * commands, may close it later than {@link closing} does: a `)` in a
+ * comment, or after a pattern of a `case`, closes nothing there
+ * (measured on bash 5.3). Only a guess at it: any word `case` is
+ * taken for one and any `#` after a blank for a comment's, outside a
+ * backtick pair and a `${...}`, so what lies between the two ends is
+ * read beside the rest and never in its place.
+ */
+export function commandsEnd(s: string, open: number): number {
+	let deep = 0;
+	const cases: number[] = [];
+	for (let i = open; i < s.length; i++) {
+		const c = s[i];
+		const starts = /[\s;&|(]/.test(s[i - 1] ?? "");
+		if (c === "\\") i += 1;
+		else if (c === "'") i = endOf(s, i, "'");
+		else if (c === '"') i = endOf(s, i, '"');
+		else if (c === "`") i = backtickEnd(s, i);
+		else if (c === "$" && s[i + 1] === "{") i = parameterEnd(s, i);
+		else if (c === "#" && starts) i = lineEnd(s, i);
+		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
+		else if (c === "e" && at(ESAC, s, i) && commandStarts(s, i)) cases.pop();
+		else if (c === "(") deep += 1;
+		else if (c === ")" && cases.at(-1) !== deep) {
+			deep -= 1;
+			if (deep === 0) return i;
+		}
+	}
+	return s.length;
+}
+
+/** Whether a command could start at `i`, where a word after one is its argument. */
+function commandStarts(s: string, i: number): boolean {
+	let before = i - 1;
+	while (s[before] === " " || s[before] === "\t") before -= 1;
+	return ";&|\n(".includes(s[before] ?? ";");
+}
+
+/** Whether `pattern`, a sticky one, matches `s` at `i`. */
+function at(pattern: RegExp, s: string, i: number): boolean {
+	pattern.lastIndex = i;
+	return pattern.test(s);
+}
+
+/** Where the line `i` stands in ends: its newline, or the script's end. */
+function lineEnd(s: string, i: number): number {
+	const end = s.indexOf("\n", i);
+	return end < 0 ? s.length : end;
+}
+
 /**
  * Where the `}` that closes the `${` at `open` is, past the ones
  * inside it, escapes and, where `quotes` are read, each quote that
@@ -55,13 +112,33 @@ export function parameterEnd(s: string, open: number, quotes = true): number {
 	return s.length;
 }
 
+/**
+ * Where `s` goes on from `at`, past each line a backslash ends there:
+ * bash joins such a line to the next before it reads either.
+ */
+export function pastJoins(s: string, at: number): number {
+	let i = at;
+	while (s[i] === "\\" && s[i + 1] === "\n") i += 2;
+	return i;
+}
+
+/**
+ * What a backtick pair runs of its `inside`: bash takes a backslash
+ * off a backslash, a `$` and a backtick there, and off a double quote
+ * too where the pair stands in double quotes, so one pair holds
+ * another.
+ */
+export function ticked(inside: string, quoted = false): string {
+	return inside.replace(quoted ? /\\([\\$`"])/g : /\\([\\$`])/g, "$1");
+}
+
 /** Where the backtick that closes the one at `open` is. */
 export function backtickEnd(s: string, open: number): number {
 	return endOf(s, open, "`");
 }
 
 /** Where the `quote` that closes the one at `open` is, past escapes. */
-export function endOf(
+function endOf(
 	s: string,
 	open: number,
 	quote: string,
@@ -72,6 +149,125 @@ export function endOf(
 		else if (s[i] === quote) return i;
 	}
 	return s.length;
+}
+
+/**
+ * Runners that take a command as one quoted word and run it: `watch
+ * 'gcloud ...'`, `parallel`, `su -c`, `flock`, `script -c`, `entr`,
+ * `nix-shell --run`, and `ssh host '...'`, which runs it on another of
+ * the person's machines.
+ */
+export const RUNNERS = new Set([
+	"ssh",
+	"watch",
+	"parallel",
+	"su",
+	"runuser",
+	"flock",
+	"script",
+	"entr",
+	"nix-shell",
+]);
+
+/**
+ * Where a heredoc is named: a dash that strips tabs, then its name,
+ * which quotes and backslashes may hold in any mixture.
+ */
+const HEREDOC =
+	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
+
+/** How a heredoc is named, and how much of the text names it. */
+export interface HeredocNaming {
+	readonly length: number;
+	/** The line that ends its body: the name without its quoting. */
+	readonly name: string;
+	readonly stripTabs: boolean;
+	/** Whether any of the name is quoted, so its body stands as written. */
+	readonly asWritten: boolean;
+}
+
+/**
+ * Where main named a heredoc: its name whole in one pair of quotes
+ * or in none, and no further.
+ */
+const HEREDOC_AS_MAIN = /<<(-?)[ \t]*(['"]?)([^\s'"<>;&|()]+)\2/y;
+
+/**
+ * The heredoc `text` names at `at`, where it names one; `asMain`, the
+ * one main took it to name, whose body it read once, as written.
+ */
+export function heredocNamed(
+	text: string,
+	at: number,
+	asMain = false,
+): HeredocNaming | undefined {
+	if (asMain) {
+		HEREDOC_AS_MAIN.lastIndex = at;
+		const found = HEREDOC_AS_MAIN.exec(text);
+		if (found === null) return undefined;
+		return {
+			length: found[0].length,
+			name: found[3] ?? "",
+			stripTabs: found[1] === "-",
+			asWritten: true,
+		};
+	}
+	HEREDOC.lastIndex = at;
+	const found = HEREDOC.exec(text);
+	if (found === null) return undefined;
+	const word = found[2] ?? "";
+	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
+	return {
+		length: found[0].length,
+		name,
+		stripTabs: found[1] === "-",
+		asWritten: name !== word,
+	};
+}
+
+/** A line a lone backslash ends, which bash joins to the next. */
+export const JOINED = /(?:^|[^\\])(?:\\\\)*\\$/;
+
+/**
+ * The lines of the body of `heredoc`, which starts at `at` of
+ * `script`, to the one that is its name, and where the script goes
+ * on. Under an unquoted name bash first joins a line a lone
+ * backslash ends to the next, and looks for the name, and for the
+ * tabs a dash strips, in the line so joined (measured on bash 5.3:
+ * `x \` above the name's line ends no body, and `EO\` above `F`
+ * ends one). Whether any line was `joined` is said too: main joined
+ * none, so it read such a body, and maybe its end, otherwise.
+ */
+export function bodyLines(
+	script: string,
+	at: number,
+	heredoc: Pick<HeredocNaming, "name" | "stripTabs" | "asWritten">,
+): { readonly lines: string[]; readonly end: number; joined: boolean } {
+	const lines: string[] = [];
+	let joined = false;
+	let end = at;
+	const next = () => {
+		const stop = script.indexOf("\n", end);
+		const line = script.slice(end, stop < 0 ? script.length : stop);
+		end = (stop < 0 ? script.length : stop) + 1;
+		return line;
+	};
+	while (end < script.length) {
+		const parts = [next()];
+		// Each part alone: what is joined ends in no lone backslash.
+		while (!heredoc.asWritten && end < script.length) {
+			const last = parts.at(-1) ?? "";
+			if (!JOINED.test(last)) break;
+			parts[parts.length - 1] = last.slice(0, -1);
+			parts.push(next());
+		}
+		const line = parts.join("");
+		joined ||= parts.length > 1;
+		const bare = heredoc.stripTabs ? line.replace(/^\t+/, "") : line;
+		if (bare === heredoc.name) break;
+		lines.push(bare);
+	}
+	return { lines, end, joined };
 }
 
 /**

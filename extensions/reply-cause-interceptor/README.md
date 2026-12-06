@@ -8,7 +8,7 @@ telling the model to say which it is.
 
 A cause told as fact is passed on as fact. The mesh refuses a
 message that states one before it goes
-([`mesh-workflow`](../mesh-workflow/README.md)); this does the
+([`mesh_send`](../mesh-workflow/notes/mesh-send.md)); this does the
 same job for what an agent tells the person directly.
 
 A reply streams to the person as it is written, so by the time

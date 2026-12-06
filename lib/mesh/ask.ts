@@ -87,6 +87,12 @@ export interface AskRecord {
 	readonly where?: string;
 	/** When it stops being worth doing, as an ISO time. */
 	readonly due?: string;
+	/**
+	 * Said of what already stood on his list when its ask opened, so no
+	 * door puts it to him as new; its `at.opened` is when it was first
+	 * raised (FZ9MFJ bfa87cf8).
+	 */
+	readonly restates?: true;
 	readonly thread: string;
 	readonly state: "open";
 	readonly at: { readonly opened: string };
@@ -238,9 +244,17 @@ export function askWithdrawn(why: string, by?: string): Omni {
 	return { withdraws: { why, ...(by !== undefined ? { by } : {}) } };
 }
 
-/** The `omni` of the message that settles an ask, sent `re` the one that opened it. */
-export function askSettled(): Omni {
-	return { settles: true };
+/**
+ * The `omni` of the message that settles an ask, sent `re` the one
+ * that opened it: said only where the person acted or a to-do's check
+ * passed, since every door reads settled as his act. It carries his
+ * own `words` where he answered in them.
+ */
+export function askSettled(words?: string): Omni {
+	return {
+		settles: true,
+		...(words !== undefined ? { words: wordsWithin(words) } : {}),
+	};
 }
 
 /** The text names of a record a reader takes, each as text or not at all. */
@@ -315,8 +329,9 @@ export function askOf(
 		if (list === undefined) return undefined;
 		lists[name] = list;
 	}
-	const { minutes } = said;
+	const { minutes, restates } = said;
 	if (minutes !== undefined && typeof minutes !== "number") return undefined;
+	if (restates !== undefined && restates !== true) return undefined;
 	if (target !== undefined && !isRecord(target)) return undefined;
 	const { kind: opens, url } = target ?? {};
 	if (
@@ -333,6 +348,7 @@ export function askOf(
 		...texts,
 		...lists,
 		...(minutes !== undefined ? { minutes } : {}),
+		...(restates === true ? { restates } : {}),
 		...(typeof opens === "string" && typeof url === "string"
 			? { target: { kind: opens, url } }
 			: {}),
