@@ -36,7 +36,7 @@ it, or steers it a `pause` (hold once its turn ends) or a `resume`
 `lib/mesh/cell-steer.ts`). Those steers are signed with this
 session's address, never as the person, which the node refuses from
 an agent's process. The session one reaches takes it as a cell's
-([A Steer's Acts](steer-acts.md)): a hold holds it, and a wake lifts
+([Pause](pause.md)): a hold holds it, and a wake lifts
 a hold a cell put, never a pause he put himself, which nothing sent
 from a session can prove he typed. The wake is sent all the same,
 and the cell says in its own window why it left one; where its

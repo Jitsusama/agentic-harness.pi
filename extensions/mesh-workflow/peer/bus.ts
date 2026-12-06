@@ -195,7 +195,7 @@ export function onBus(m: MeshState, f: Handing) {
 
 	// The jobs it has running, as its job host notes them, said in its
 	// presence for a node judging whether it is idle. Before the peer is
-	// made nothing is kept: its start asks for them (start.ts).
+	// made nothing is kept: its start asks for them (start-kept.ts).
 	if (m.pi.events) {
 		onWaits(m.pi.events, ({ session, waits }) => {
 			if (m.peer && session === m.peer.session) m.peer.setWaits(waits);

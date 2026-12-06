@@ -8,7 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { SET_ASIDE } from "../../../extensions/mesh-workflow/peer/start.ts";
+import { SET_ASIDE } from "../../../extensions/mesh-workflow/peer/start-presence.ts";
 import {
 	listable,
 	peersText,
