@@ -604,7 +604,8 @@ it, and the harness does the half only it knows how to: what each
 session holds, and putting it back on the other side.
 
 Each of the quest's sessions with a pi running or parked is steered
-to `carry` (the mesh workflow's README says how it takes that). The
+to `carry` ([A Steer's Acts](../mesh-workflow/notes/steer-acts.md) says how
+it takes that). The
 rest goes by `pi-carry`, which mycelium runs once those have
 carried:
 
