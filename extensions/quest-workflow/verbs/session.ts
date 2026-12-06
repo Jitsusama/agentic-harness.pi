@@ -89,6 +89,7 @@ import {
 import {
 	agentCommand,
 	askAgents,
+	askingCellOf,
 	type HeldSpawnOutcome,
 	isThisMachine,
 	type LeftIdle,
@@ -321,6 +322,7 @@ async function spawnNaming(
 	// The session to resume, not the spawning one: a live one, else the
 	// newest idle; several live start a fresh pi and say the choice.
 	const currentId = currentSessionId(ctx, undefined);
+	const askingCell = askingCellOf(state.questId, currentId);
 	// History stays on its machine, so a session elsewhere starts fresh.
 	// A machine or needs the call names replace the quest's needs.
 	const named = params.machine?.trim() || undefined;
@@ -692,6 +694,7 @@ async function spawnNaming(
 			questId: questIdForSpawn,
 			...(token ? { firstWords: token } : {}),
 			...(!local && firstWords ? { firstText: firstWords } : {}),
+			...(askingCell !== undefined ? { madeBy: askingCell } : {}),
 			...(read.layout ? { layout: read.layout } : {}),
 			options: read.options,
 		});

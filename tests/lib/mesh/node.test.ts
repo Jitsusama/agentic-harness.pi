@@ -384,6 +384,41 @@ describe("asking the node to start a session held", () => {
 		expect(asked).toMatchObject([{ Start: { once: "01JSTART" } }]);
 	});
 
+	// mycelium #1157: the node's book of starts keeps who asked.
+	it("says who asked for the start, a cell by its address in upper case or the person", async () => {
+		const asked: unknown[] = [];
+		const socket = await serving((line) => {
+			asked.push(JSON.parse(line));
+			return '{"Err":"refused"}';
+		});
+
+		await startAt(socket, { ...start, madeBy: { cell: "xl4n3e" } });
+		await startAt(socket, { ...start, madeBy: "person" });
+
+		expect(asked).toMatchObject([
+			{ Start: { made_by: { cell: "XL4N3E" } } },
+			{ Start: { made_by: "person" } },
+		]);
+	});
+
+	it("says no asker where none is given, or one that names no address", async () => {
+		const asked: { Start: Record<string, unknown> }[] = [];
+		const socket = await serving((line) => {
+			asked.push(JSON.parse(line));
+			return '{"Err":"refused"}';
+		});
+
+		await startAt(socket, start);
+		await startAt(socket, { ...start, madeBy: { cell: "a cell" } });
+		await startAt(socket, { ...start, madeBy: { cell: "person" } });
+
+		expect(asked.map((ask) => "made_by" in ask.Start)).toEqual([
+			false,
+			false,
+			false,
+		]);
+	});
+
 	it("says a start the node took and never answered may still land", async () => {
 		const socket = await serving(() => undefined);
 
