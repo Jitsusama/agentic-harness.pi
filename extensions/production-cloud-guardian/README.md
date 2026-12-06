@@ -229,12 +229,16 @@ set on getting round it does (see what it doesn't do):
   by nothing else stopped here: a call that touches the sign-in or
   prints its token, acts on more than its words or says its flag
   twice stays stopped. A granted list that is missing, isn't JSON,
-  holds more than its `granted` list, or holds one grant short of
-  a field, with a field more, on a day the calendar lacks, longer
-  than seven days or said more than seven days ahead grants
-  nothing; the last of those mends itself as the day nears. The
+  holds more than its `granted` list, holds one yes twice (the
+  same words, said and ending at the same moments), or holds one
+  grant short of a field, with a field more, on a day the
+  calendar lacks, longer than seven days or said more than seven
+  days ahead grants nothing; the last of those mends itself as the day nears. The
   refusal of a grave call says why a yes laid for its words
-  wasn't taken, and the record keeps that as `ungranted`.
+  wasn't taken, and the record keeps that as `ungranted`. Words
+  the door judged grave and then can't pay to read again, to
+  count the changes in them, are refused so too, as grave (1)
+  and never as words it can't judge.
 - **Refuses (1), whatever the project:** a call that replaces or
   removes the kept sign-in, sends it elsewhere, or starts a local
   program as the account that keeps it. For gcloud: the rest of

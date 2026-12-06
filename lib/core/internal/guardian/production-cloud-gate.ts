@@ -38,8 +38,8 @@ import {
 } from "./cloud-kubectl.ts";
 import {
 	aside,
-	cutShort,
 	readAsBash,
+	tallied,
 	withinBudget,
 } from "./cloud-read-budget.ts";
 import {
@@ -375,16 +375,15 @@ export function cloudCallReads(
  * this gate finds are said once for each way the command reads, and a
  * call read two ways is still one.
  *
- * Nothing where `budget` runs out, a reading as bash left out for it
- * too: a reading nobody made may hold a change, so no count is said
- * of the rest.
+ * Nothing where any reading under it ran out of its sum, one paid
+ * aside or as bash and left out too: a reading nobody made may hold
+ * a change, so no count is said of the rest.
  */
 export function mostCloudChanges(
 	command: string,
 	budget?: ReadBudget,
 ): number | undefined {
-	const cut = cutShort(budget);
-	const most = withinBudget(() => {
+	const reads = () => {
 		const { asEver, asMain, asBash } = callReadings(command, budget);
 		const changes = (reading: ShellReading, sum?: ReadBudget) =>
 			callsOf(reading, sum, true).filter((call) => !isRead(call)).length;
@@ -397,8 +396,9 @@ export function mostCloudChanges(
 			...ever.map((reading) => changes(reading, budget)),
 			...(more ?? []),
 		);
-	});
-	return cutShort(budget) > cut ? undefined : most;
+	};
+	const { found, ranOut } = tallied(() => withinBudget(reads));
+	return ranOut > 0 ? undefined : found;
 }
 
 /**

@@ -4,6 +4,7 @@
  * readings made as bash has a dollar-quoted string are paid from.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { ShellWord } from "./cloud-shell.ts";
 
 /**
@@ -29,14 +30,49 @@ interface AsBashBudget extends ReadBudget {
 /** A reader's budget ran out before its script was read whole. */
 export class ReadBudgetSpent extends Error {}
 
-/** What `reads` finds, or nothing where its budget ran out first. */
+/** How many readings ran out of their sum under one caller. */
+interface Tally {
+	ranOut: number;
+}
+
+/**
+ * The tally of the caller reading now, where one keeps one
+ * ({@link tallied}): its own for as long as its reading runs, and
+ * nobody's after, so no two callers share a count.
+ */
+const TALLIES = new AsyncLocalStorage<Tally>();
+
+/**
+ * What `reads` finds, or nothing where its budget ran out first,
+ * which a caller that keeps a tally then hears of.
+ */
 export function withinBudget<Found>(reads: () => Found): Found | undefined {
 	try {
 		return reads();
 	} catch (error) {
-		if (error instanceof ReadBudgetSpent) return undefined;
-		throw error;
+		if (!(error instanceof ReadBudgetSpent)) throw error;
+		const tally = TALLIES.getStore();
+		if (tally !== undefined) tally.ranOut += 1;
+		return undefined;
 	}
+}
+
+/**
+ * What `reads` finds, and how many readings under it ran out of
+ * their sum, whichever budget each was paid from. Most are left out
+ * where they stand and said nowhere ({@link aside}), so a caller
+ * that must know nothing was left out of what it read reads so. A
+ * tally kept within another's counts for both.
+ */
+export function tallied<Found>(reads: () => Found): {
+	found: Found;
+	ranOut: number;
+} {
+	const outer = TALLIES.getStore();
+	const tally = { ranOut: 0 };
+	const found = TALLIES.run(tally, reads);
+	if (outer !== undefined) outer.ranOut += tally.ranOut;
+	return { found, ranOut: tally.ranOut };
 }
 
 /**

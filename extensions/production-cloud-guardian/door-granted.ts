@@ -164,7 +164,8 @@ function grantOf(entry: unknown): Grant | string {
  * The grants the file at `path` holds, when it reads whole: the file
  * is there and is JSON, its `granted` is a list, and every grant in
  * it has its program, words, project, two times and reason, and no
- * field more. One grant short of that leaves the whole list granting
+ * field more, and no two are one yes laid twice. One grant short of
+ * that leaves the whole list granting
  * nothing, as a list of
  * projects short of an entry stops every call: what was meant by a
  * file half right isn't the door's to guess.
@@ -182,11 +183,23 @@ export function listedGrants(path: string): ListedGrants {
 		};
 	}
 	const grants: Grant[] = [];
+	const first = new Map<string, number>();
 	for (const [at, entry] of entries.entries()) {
 		const grant = grantOf(entry);
 		if (typeof grant === "string") {
 			return { unread: `its grant ${at + 1} ${grant}` };
 		}
+		// Of one yes laid twice neither was said last, and which of
+		// their reasons is kept would rest on where each stands.
+		const { program, words, said, until } = grant;
+		const yes = JSON.stringify([program, words, said, until]);
+		const twin = first.get(yes);
+		if (twin !== undefined) {
+			return {
+				unread: `its grants ${twin + 1} and ${at + 1} are one yes laid twice: the same words, said and ending at the same moments`,
+			};
+		}
+		first.set(yes, at);
 		grants.push(grant);
 	}
 	return { grants };
@@ -345,14 +358,14 @@ export function yesTo(
 	if (changes === undefined) {
 		return {
 			notes: [
-				"A yes is laid for these words, but they cost more to read than the door reads, so the changes in them can't be counted, and a yes is taken for one.",
+				"A yes is laid for these words, but they cost more to read than the door reads, so the changes in them can't be counted, and a yes is taken for one. Scripts within scripts, and cloud programs named over and over, cost the most: lay the yes for plainer words.",
 			],
 		};
 	}
 	if (changes !== 1) {
 		return {
 			notes: [
-				"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A path ending in bin/NAME reads as a call however it is written.",
+				"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A plain path ending in bin/NAME reads as a call of NAME.",
 			],
 		};
 	}

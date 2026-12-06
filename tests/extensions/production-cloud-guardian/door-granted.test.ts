@@ -35,7 +35,7 @@ const INNER = "gcloud compute instances delete y --project=acme-prod".split(
 
 /** What the door says of a yes laid for words that hold more than one change. */
 const ONE_CHANGE =
-	"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A path ending in bin/NAME reads as a call however it is written.";
+	"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A plain path ending in bin/NAME reads as a call of NAME.";
 
 /** The grant of `call`, its words split at spaces, changed by `over`. */
 const grant = (call: string, over: Record<string, unknown> = {}) => {
@@ -380,7 +380,7 @@ describe("a grave call the person said yes to ahead", () => {
 		const pair = [ended, grant(DELETE)];
 		for (const laid of [pair, [...pair].reverse()]) {
 			lay(...laid);
-			expect(outcome(DELETE)).toBe("grave");
+			expect(untaken(DELETE)).toContain("ended at 2026-12-05T11:00:00.000Z");
 		}
 	});
 
