@@ -151,7 +151,8 @@ program is about to get, whatever started it:
 
 ```sh
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/pi-cloud-judge.ts \
-  --list FILE --record FILE --caller NAME -- gcloud compute instances delete x
+  --list FILE --record FILE --granted FILE --caller NAME \
+  -- gcloud compute instances delete x
 ```
 
 It exits 0 when the program may run, 1 when it mustn't and 2 when
@@ -180,7 +181,29 @@ set on getting round it does (see what it doesn't do):
   wants it: the record says who asked.
 - **Refuses (1):** a delete or a change to access or keys in
   production, by the guard's own lists of such words. Nobody can
-  approve one here: the person runs such a call themselves.
+  approve one here: the person runs such a call themselves, or
+  says yes to it ahead.
+- **Runs a grave call the person said yes to ahead,** where
+  `--granted FILE` names a list of them:
+
+  ```json
+  {"granted": [{"program": "gcloud",
+    "words": ["compute", "instances", "delete", "x", "--project=ID"],
+    "project": "ID", "until": "2026-01-31T17:00:00Z",
+    "why": "retiring x, said on 30 January"}]}
+  ```
+
+  A call whose program and words are a grant's, word for word and
+  in order, runs until the grant's time and is recorded with its
+  `why`; the last grant laid for those words answers. A grant is
+  taken only where its words read one way, name their project
+  themselves and not by where the tools point, reach `project`
+  and no other production project, and end within seven days. It
+  lets by nothing else stopped here: a call that touches the
+  sign-in or prints its token, acts on more than its words or says
+  its flag twice stays stopped. A granted list that is missing,
+  isn't JSON or holds one grant short of a field grants nothing,
+  and the refusal of a grave call says so.
 - **Refuses (1), whatever the project:** a call that replaces or
   removes the kept sign-in, sends it elsewhere, or starts a local
   program as the account that keeps it. For gcloud: the rest of
@@ -252,8 +275,10 @@ What the wrapper keeps, since the judge can't:
   its caller's: with no pager named, gcloud and gsutil show their
   help through `less`, which starts a shell. The judge runs in the
   environment the program will get, to read where the tools point.
-- **The list and the record,** in folders the callers can't write,
-  and the record's size: nothing here rotates it.
+- **The list, the granted list and the record,** in folders the
+  callers can't write, and the record's size: nothing here rotates
+  it. A granted list is a yes in the person's name, so whoever can
+  write it can have any grave call run.
 - **Paths.** The judge sees a file's name and never the file, and
   the program reads and writes as the account that keeps the
   sign-in. So the wrapper refuses an argument that could name that
@@ -272,6 +297,10 @@ What it doesn't do:
   so any caller can have it and use it past this door. What the
   door adds is that a tool's own slip is stopped and the rest is
   written down.
+- **It counts no uses of a grant.** A granted call runs as often
+  as it is asked until its time, each run recorded, and what the
+  program reads from its input or its files under those words is
+  no more seen than any call's.
 - **It is lists of known words.** What hands the sign-in over,
   what is a read and what is grave are each a list. A flag or a
   verb none of them names that sends the token elsewhere, runs

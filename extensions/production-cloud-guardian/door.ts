@@ -43,14 +43,7 @@
  * request itself and never runs the program with the sign-in.
  */
 
-import {
-	closeSync,
-	fstatSync,
-	openSync,
-	readFileSync,
-	readSync,
-	writeSync,
-} from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, writeSync } from "node:fs";
 import {
 	judgeCloudArgv,
 	shellTextOf,
@@ -83,12 +76,14 @@ import {
 } from "../../lib/core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { PRODUCTION_CLOUD_SLUG, parseProductionProjects } from "./config.ts";
+import { jsonFile, type Laid, laidFor, yesTo } from "./door-granted.ts";
 
 /** How the door is asked, said on `--help`. */
 export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run with the arguments it is about to get.
 
   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/pi-cloud-judge.ts \\
-    --list FILE --record FILE [--caller NAME] -- PROGRAM [ARGUMENT...]
+    --list FILE --record FILE [--granted FILE] [--caller NAME] \\
+    -- PROGRAM [ARGUMENT...]
 
   --list FILE    the settings file naming the production projects, each by
                  id and number (sections["production-cloud"].projects)
@@ -97,6 +92,11 @@ export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run w
                  recorded, one JSON line each, in a folder that is
                  already there; a call that can't be judged the same way
                  twice running is kept once
+  --granted FILE the calls the person said yes to ahead, as
+                 {"granted": [{"program", "words", "project", "until",
+                 "why"}]}: a delete, or a change to access or keys, whose
+                 words are a grant's, word for word, runs until the
+                 grant's time and is recorded with its reason
   --caller NAME  who asked, kept in the record's line
 
 PROGRAM is gcloud, gsutil, bq or kubectl, by that name or a path ending in
@@ -128,11 +128,12 @@ export type DoorAsked =
 			readonly argv: readonly string[];
 			readonly list: string;
 			readonly record: string;
+			readonly granted?: string;
 			readonly caller?: string;
 	  };
 
 /** The options the door takes before `--`, each with a value. */
-const OPTIONS = new Set(["--list", "--record", "--caller"]);
+const OPTIONS = new Set(["--list", "--record", "--granted", "--caller"]);
 
 /** A caller's name as the record keeps it: one plain word. */
 const CALLER_NAME = /^[A-Za-z0-9._@-]{1,64}$/;
@@ -172,13 +173,20 @@ export function doorAsked(words: readonly string[]): DoorAsked {
 	}
 	const list = said.get("--list");
 	const record = said.get("--record");
+	const granted = said.get("--granted");
 	const caller = said.get("--caller");
 	if (list === undefined) return { wrong: "--list is needed" };
 	if (record === undefined) return { wrong: "--record is needed" };
 	if (caller !== undefined && !CALLER_NAME.test(caller)) {
 		return { wrong: "--caller takes one plain word" };
 	}
-	return { argv, list, record, ...(caller === undefined ? {} : { caller }) };
+	return {
+		argv,
+		list,
+		record,
+		...(granted === undefined ? {} : { granted }),
+		...(caller === undefined ? {} : { caller }),
+	};
 }
 
 /** The projects a list names, or why it can't be judged by. */
@@ -195,22 +203,9 @@ export type ListedProjects =
  * its id, so a list short of one would pass the project by that name.
  */
 export function listedProjects(path: string): ListedProjects {
-	let text: string;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		const code =
-			isRecord(error) && typeof error.code === "string" ? error.code : "";
-		return { unread: `it can't be read${code === "" ? "" : `, ${code}`}` };
-	}
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(text);
-	} catch {
-		// A half-saved file reads as no list, never as an empty one.
-		return { unread: "it isn't JSON" };
-	}
-	const sections = isRecord(parsed) ? parsed.sections : undefined;
+	const file = jsonFile(path);
+	if ("unread" in file) return file;
+	const sections = isRecord(file.parsed) ? file.parsed.sections : undefined;
 	const section = isRecord(sections)
 		? sections[PRODUCTION_CLOUD_SLUG]
 		: undefined;
@@ -286,6 +281,8 @@ export type DoorVerdict =
 			/** The call prints a token of the sign-in's to its caller. */
 			readonly handed?: true;
 			readonly call?: string;
+			/** Why the person said yes ahead to this grave call. */
+			readonly granted?: string;
 	  }
 	| {
 			readonly run: false;
@@ -331,12 +328,14 @@ function weight(verdict: DoorVerdict): number {
 /**
  * Whether a program run with `argv`, its own name first, may run,
  * judged against the list at `list` and where `ambient` says gcloud
- * and kubectl point.
+ * and kubectl point. A grave call runs only by a grant in the list
+ * `yes` names, taken as it stands at `yes.now` (door-granted.ts).
  */
 export function doorVerdict(
 	argv: readonly string[],
 	list: string,
 	ambient: CloudAmbient,
+	yes?: { readonly granted: string; readonly now: Date },
 ): DoorVerdict {
 	const listed = listedProjects(list);
 	if ("unread" in listed) {
@@ -386,6 +385,10 @@ export function doorVerdict(
 		projects: listed.projects,
 		ambient,
 		budget: { left: MOST_READING },
+		laid:
+			yes === undefined
+				? undefined
+				: laidFor(argv, asked, read.readings.length, yes.granted, yes.now),
 	};
 	const verdicts: DoorVerdict[] = [];
 	const heavier = (worst: DoorVerdict, verdict: DoorVerdict) =>
@@ -435,6 +438,7 @@ function readingVerdict(
 		readonly projects: readonly ProductionProject[];
 		readonly ambient: CloudAmbient;
 		readonly budget: ReadBudget;
+		readonly laid: Laid | undefined;
 	},
 ): DoorVerdict {
 	const words = reading.words;
@@ -447,13 +451,26 @@ function readingVerdict(
 		);
 	}
 	const findings = judgeCloudArgv(words, judgement);
+	let granted: string | undefined;
 	if (findings !== null && findings.grave.length > 0) {
-		return stopped(
-			"grave",
-			`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here; the person runs it themselves. If you only need to look, use ${READ_EXAMPLE}.`,
-			reading,
-			findings.projects,
+		// A call that prints a token is kept in the record as that, and
+		// a grant would have it kept as a change.
+		const yes = yesTo(
+			printsSignIn(words) ? undefined : judgement.laid,
+			findings,
 		);
+		if ("notes" in yes) {
+			return stopped(
+				"grave",
+				[
+					`this deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, and nobody can approve it here; the person runs it themselves. If you only need to look, use ${READ_EXAMPLE}.`,
+					...yes.notes,
+				].join(" "),
+				reading,
+				findings.projects,
+			);
+		}
+		granted = yes.why;
 	}
 	const more = actsOnMoreThanItsWords(reading);
 	if (more !== undefined) return stopped("words", `${more}.`, reading);
@@ -471,15 +488,21 @@ function readingVerdict(
 	}
 	return findings === null
 		? { run: true }
-		: { run: true, recorded: findings, call: readingName(reading) };
+		: {
+				run: true,
+				recorded: findings,
+				call: readingName(reading),
+				...(granted === undefined ? {} : { granted }),
+			};
 }
 
 /** The line that says a production change ran and was recorded. */
 export function recordedLine(
 	findings: ProductionFindings,
 	call: string,
+	granted?: string,
 ): string {
-	return `Recorded: a change in production cloud project ${findings.projects.join(", ")} (${call}).`;
+	return `Recorded: a change in production cloud project ${findings.projects.join(", ")} (${call})${granted === undefined ? "" : `, granted ahead: ${granted}`}.`;
 }
 
 /** How many words name what a call does, its program's among them. */
@@ -551,6 +574,7 @@ export function doorRecordLine(
 		projects: verdict.recorded.projects,
 		pointed: verdict.recorded.pointed,
 		changes: [call],
+		...(verdict.granted === undefined ? {} : { granted: verdict.granted }),
 	});
 }
 
