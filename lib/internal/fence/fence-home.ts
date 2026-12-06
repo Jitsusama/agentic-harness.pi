@@ -113,10 +113,16 @@ export const READ_ONLY = [
 	// quest tool's seal and sweep and eero's daemon write them, all from
 	// outside the fence; on 6 December nothing inside one did on optimus
 	// (85PKB2, bd2f7caf). Still writable beside it, since an orchestrator
-	// writes there by hand: the daemon's verdicts, which settle an item,
-	// and what the person put on top. As every entry here, it is the
-	// folder under the home's own state, wherever XDG_STATE_HOME points.
+	// writes there by hand: what the person put on top. As every entry
+	// here, it is the folder under the home's own state, wherever
+	// XDG_STATE_HOME points.
 	".local/state/mission/waiting",
+	// The desktop daemon's verdicts, which settle a to-do: the folder it
+	// alone writes (core.nix's to-do daemon, `--own`), the only place
+	// they are read from (mesh/waiting.ts's `verdictsFile`). The file
+	// the daemon also writes beside it is replaced whole at each write,
+	// so no bind closes it, and nothing settles by it.
+	".local/state/mission/verdicts",
 	".pi/agent",
 	".node_modules",
 	".node_libraries",

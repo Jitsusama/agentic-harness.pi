@@ -2,7 +2,7 @@
  * What the quests have waiting on the person, as person_needs reads it:
  * what Needs You shows once swept, ready first.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,8 +49,9 @@ describe("what the quests have waiting on the person", () => {
 		);
 		addWaiting(folder, item({ id: "found done" }));
 		addWaiting(folder, item({ quest: DONE, id: "of an ended quest" }));
+		mkdirSync(join(root, "verdicts"));
 		writeFileSync(
-			join(root, "verdicts.json"),
+			join(root, "verdicts", "verdicts.json"),
 			JSON.stringify({
 				v: 1,
 				items: { [`${LIVE}:found done`]: { state: "done", at: "t" } },

@@ -411,6 +411,25 @@ describe("the fence on a Mac", () => {
 		}
 	});
 
+	it("writes and moves none of the desktop daemon's verdicts, and still reads them", () => {
+		const mission = join(home, ".local/state/mission");
+		const kept = join(mission, "verdicts/verdicts.json");
+		mkdirSync(join(mission, "verdicts"), { recursive: true });
+
+		const text = onMac("fence");
+
+		expect(deciding(text, kept, "file-write*"), "written").toMatch(/^\(deny /);
+		expect(deciding(text, kept, "file-read*"), "read").toMatch(/^\(allow /);
+		expect(
+			deciding(text, join(mission, "verdicts"), "file-write-unlink"),
+			"the folder moved",
+		).toMatch(/^\(deny /);
+		expect(
+			deciding(text, mission, "file-write-unlink"),
+			"its holder moved",
+		).toMatch(/^\(deny /);
+	});
+
 	it("writes nothing in the home but its folder when strict, so nothing it plants runs later", () => {
 		const text = onMac("strict");
 		for (const planted of [

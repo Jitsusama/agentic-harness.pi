@@ -99,8 +99,9 @@ describe("what waits on the person", () => {
 		await raise("router-look", "Look at the router");
 		// Settled by this session itself: nothing to tell it.
 		await wait({ id: "router-look", done: true });
+		mkdirSync(join(fixture.root, "verdicts"), { recursive: true });
 		writeFileSync(
-			join(fixture.root, "verdicts.json"),
+			join(fixture.root, "verdicts", "verdicts.json"),
 			JSON.stringify({
 				v: 1,
 				updated: new Date().toISOString(),

@@ -3,9 +3,15 @@
  * settling it: read off the host's thread on its clock, as on it.
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createWaits,
@@ -56,7 +62,8 @@ const waitingOn = (quest: () => string | undefined = () => QUEST): Waiting => ({
 	owner: () => OWNER,
 });
 
-const found = (states: Record<string, "done" | "ready">) =>
+const found = (states: Record<string, "done" | "ready">) => {
+	mkdirSync(dirname(verdictsFile(folder)), { recursive: true });
 	writeFileSync(
 		verdictsFile(folder),
 		JSON.stringify({
@@ -70,6 +77,7 @@ const found = (states: Record<string, "done" | "ready">) =>
 			),
 		}),
 	);
+};
 
 const idsOf = (items: readonly WaitingItem[]) => items.map((one) => one.id);
 

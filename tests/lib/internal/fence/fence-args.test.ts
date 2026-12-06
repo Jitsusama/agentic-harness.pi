@@ -1006,6 +1006,20 @@ describe("the fence's arguments", () => {
 		);
 	});
 
+	it("keeps the folder of the desktop daemon's verdicts read-only, since a to-do is settled by them", () => {
+		const verdicts = join(place.home, ".local/state/mission/verdicts");
+
+		expect(pairs("--ro-bind")).toContain(verdicts);
+		expect(pairs("--bind")).not.toContain(verdicts);
+		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
+			verdicts,
+		);
+		expect(
+			fenceRefusesWrite(join(verdicts, "verdicts.json"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
+	});
+
 	it("keeps the to-dos put before the person read-only, since they are shown and said as written", () => {
 		const waiting = join(place.home, ".local/state/mission/waiting");
 

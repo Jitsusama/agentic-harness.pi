@@ -399,6 +399,11 @@ describe("refusing to run where the fence can't hold", () => {
 			".local/state/mission/waiting",
 			["linux", "darwin"],
 		],
+		[
+			"the desktop daemon's verdicts",
+			".local/state/mission/verdicts",
+			["linux", "darwin"],
+		],
 	] as const) {
 		for (const platform of platforms) {
 			it(`refuses a folder inside ${what}, on ${platform}`, () => {
