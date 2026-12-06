@@ -2,17 +2,19 @@
  * A parked session that parked paused: no message wakes it, since a
  * paused session takes a message with no turn, so a wake would start
  * a process to do nothing. A steer that wakes a parked session still
- * wakes it, or nothing could lift its pause.
+ * wakes it, or nothing could lift its pause; but where its person
+ * paused it, another's words or resume start nothing there either, so
+ * they wake nothing and wait in its inbox.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
 import { wakeParked, wakeSteered, wakes } from "../../../lib/mesh/parked.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
-import { giveSteer } from "../../../lib/mesh/steer.ts";
+import { giveSteer, inboxOf } from "../../../lib/mesh/steer.ts";
 
 const parked: Presence = {
 	session: "s-parked",
@@ -40,6 +42,26 @@ function message(over: Partial<Message> = {}): Message {
 }
 
 const nothing = () => undefined;
+
+/** The sessions asked a wake for `steer`, as written, left in `one`'s inbox. */
+async function wokenBySteer(one: Presence, steer: object): Promise<string[]> {
+	const root = mkdtempSync(join(tmpdir(), "parked-paused-"));
+	try {
+		const inbox = inboxOf(root, "85PKB2");
+		mkdirSync(inbox, { recursive: true });
+		writeFileSync(join(inbox, "1-0a1b.json"), JSON.stringify(steer));
+		const asked: string[] = [];
+		await wakeSteered(
+			[one],
+			root,
+			() => true,
+			(session) => asked.push(session),
+		);
+		return asked;
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+}
 
 /** The sessions a message has woken, of `everyone`, all still parked. */
 function wokenBy(one: Message, everyone: readonly Presence[]): string[] {
@@ -84,6 +106,41 @@ describe("a parked session that parked paused", () => {
 		const paused: Presence = { ...byPerson, session: "s-paused" };
 
 		expect(wokenBy(message(), [other, awake, paused])).toEqual(["s-unpaused"]);
+	});
+
+	it("is woken by none of another's words or resume where its person paused it", async () => {
+		for (const steer of [
+			{ text: "carry on", from: "WCJQSG" },
+			{ text: "", act: "resume", from: "WCJQSG" },
+			{ text: "go on", act: "resume", from: "85PKB2" },
+		] as const) {
+			expect(
+				await wokenBySteer(byPerson, steer),
+				JSON.stringify(steer),
+			).toEqual([]);
+		}
+	});
+
+	it("is woken by another's words or resume where a cell paused it, which they end", async () => {
+		for (const steer of [
+			{ text: "carry on", from: "85PKB2" },
+			{ text: "", act: "resume", from: "85PKB2" },
+		] as const) {
+			expect(await wokenBySteer(byCell, steer), JSON.stringify(steer)).toEqual([
+				"s-parked",
+			]);
+		}
+	});
+
+	it("is woken by the machine's answer to a secret ask, though its person paused it", async () => {
+		const answer = {
+			act: "answer",
+			want: "secret-ask@2026-12-06T12:00:00Z",
+			other: "released",
+			from: "machine",
+		};
+
+		expect(await wokenBySteer(byPerson, answer)).toEqual(["s-parked"]);
 	});
 
 	it("is still woken by a Resume or a talk left in its steer inbox, whoever paused it", async () => {
