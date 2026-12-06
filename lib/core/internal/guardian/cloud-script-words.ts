@@ -24,8 +24,8 @@
  * function's own words aren't read.
  */
 
-import { heredocNamed, type ReadBudget, spend } from "./cloud-shell.ts";
-import { parameterEnd } from "./cloud-shell-ends.ts";
+import { type ReadBudget, spend } from "./cloud-shell.ts";
+import { heredocNamed, JOINED, parameterEnd } from "./cloud-shell-ends.ts";
 
 /** How many characters `words` hold, with a space after each. */
 export function wordsLength(words: readonly string[]): number {
@@ -34,6 +34,9 @@ export function wordsLength(words: readonly string[]): number {
 
 /** How long a script may be, once its words are filled in. */
 export const MOST_HANDED = 1_000_000;
+
+/** What stands for joined lines no name starts with: a name holds no newline. */
+const NEVER = "\n";
 
 /** How deep commands inside quoted strings are followed. */
 export const MOST_NESTED = 32;
@@ -496,16 +499,27 @@ class Filler {
 		return line.split("((").length > line.split("))").length;
 	}
 
-	/** The bodies of the heredocs named on the line that ends here. */
+	/**
+	 * The bodies of the heredocs named on the line that ends here,
+	 * each as far as bash has it: under an unquoted name a line a
+	 * lone backslash ends is joined to the next before the name is
+	 * looked for. What was joined is kept past its tabs, and only
+	 * while the name may still start so, so a body of such lines
+	 * costs its length and no more.
+	 */
 	private heredocBodies(): void {
 		this.copy(1);
 		for (const heredoc of this.waiting.splice(0)) {
+			let joined = "";
 			while (this.more()) {
 				const end = this.text.indexOf("\n", this.at);
 				const line = this.text.slice(this.at, end < 0 ? undefined : end);
-				const ends =
-					(heredoc.stripTabs ? line.replace(/^\t+/, "") : line) ===
-					heredoc.name;
+				const whole = joined + line;
+				const bare = heredoc.stripTabs ? whole.replace(/^\t+/, "") : whole;
+				const goes = !heredoc.asWritten && JOINED.test(line);
+				const rest = bare.slice(0, -1);
+				joined = goes ? (heredoc.name.startsWith(rest) ? rest : NEVER) : "";
+				const ends = bare === heredoc.name;
 				if (ends || heredoc.asWritten) this.copy(line.length);
 				else this.bodyLine(this.at + line.length);
 				if (end >= 0) this.copy(1);

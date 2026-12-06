@@ -1,0 +1,214 @@
+/**
+ * The readings of a shell script the production cloud gate judges
+ * from: each way the reader in `cloud-shell.ts` takes it, main's
+ * beside them, and each once more as bash has a dollar-quoted string.
+ */
+
+import {
+	aside,
+	type ReadBudget,
+	readAsBash,
+	spend,
+	sumAsBash,
+} from "./cloud-read-budget.ts";
+import {
+	type Reading,
+	type ShellCommand,
+	shellCommands,
+	UNREAD,
+} from "./cloud-shell.ts";
+import { nonePast, type ShellReading } from "./cloud-shell-beside.ts";
+
+/** Main's, that has met nothing yet ({@link shellAsMain}). */
+const AS_MAIN = { ...UNREAD, quotes: false, asMain: true };
+
+/**
+ * Each way `script` is read. A quote inside `${...}` is one in a
+ * script and a character in double quotes or a heredoc's body, and
+ * which of them a part was isn't known. So where a quote alone keeps
+ * one from ending sooner, however deep, the whole is read a second
+ * time with every such quote a character. Each reading stands
+ * alone: a folder changed to or a variable set counts for the
+ * commands after it in that reading and in no other. A call found
+ * and not run only asks. Where anything is read beside the text's
+ * own reading, the whole is paid for from a sum of its own
+ * ({@link aside}) and the text's own from `budget`, which it costs
+ * what it did; a whole that sum can't pay for is left out.
+ *
+ * Bash takes a `$'...'` whole for its text and a `$"..."` without
+ * its `$`, and these read each as a `$` before a quote. So where one
+ * is met the whole is read once more as bash has it
+ * ({@link asBashToo}).
+ */
+export function shellReadings(
+	script: string,
+	budget?: ReadBudget,
+): ShellReading[] {
+	const { found, asBash } = readingsOf(script, budget);
+	return [...found, ...asBash];
+}
+
+/** The readings a command's calls are judged from ({@link callReadings}). */
+export interface CallReadings {
+	/** Those made as ever ({@link shellReadings}'s, but for the last). */
+	readonly asEver: ShellReading[];
+	/** Main's, where one of those parted from it. */
+	readonly asMain?: ShellReading | undefined;
+	/** Each made once more as bash has a dollar-quoted string, main's too. */
+	readonly asBash: ShellReading[];
+}
+
+/**
+ * Each reading a command's calls are judged from: those of
+ * {@link shellReadings} and, where one parted from main's, main's
+ * too ({@link readingAsMain}). Main ended a `${` at its first `}` and
+ * read what stood past it as script, so a call it found there is
+ * found still, beside what is read now. Its reading is paid as main
+ * paid for it, from a sum of its own as large as `budget` came, so
+ * the readings made now are paid no less for it. Main reads a
+ * command that holds a dollar-quoted string once more as bash has
+ * it, and so is its reading here: where a reading parted from it,
+ * or with `always` wherever one was read as bash, and before the
+ * others so read.
+ */
+export function callReadings(
+	script: string,
+	budget?: ReadBudget,
+	always = false,
+): CallReadings {
+	const came = budget && { left: budget.left };
+	const { found, asBash, parted, partedAsBash } = readingsOf(script, budget);
+	const asMainToo = parted || partedAsBash || (always && asBash.length > 0);
+	if (!asMainToo) return { asEver: found, asBash };
+	// Where only the reading as bash parted, main's is the first, which
+	// met what that was made for.
+	const main: Reading = { ...AS_MAIN };
+	const asMain = parted ? readAsMain(script, came, main) : undefined;
+	const more = mainAsBash(script, budget, parted ? main.met : true);
+	return { asEver: found, asMain, asBash: [...more, ...asBash] };
+}
+
+/**
+ * The readings of {@link shellReadings}, and whether one made as ever
+ * `parted` from main's, or the one made as bash did from main's so
+ * read.
+ */
+function readingsOf(
+	script: string,
+	budget?: ReadBudget,
+): {
+	found: ShellReading[];
+	asBash: ShellReading[];
+	parted: boolean;
+	partedAsBash: boolean;
+} {
+	// Asked for before a reading spends, to be as large as they may be.
+	sumAsBash(budget);
+	const read = (how: Reading, sum = budget) => {
+		const reading: Reading = { ...how };
+		const whole = (apart?: ReadBudget) =>
+			shellCommands(script, 0, apart, reading);
+		const { found, cost } = aside(sum, whole);
+		how.parted ||= reading.parted;
+		if (found !== undefined && !reading.guessed) {
+			spend(sum, cost);
+			return { all: found, own: found, ...reading };
+		}
+		const alone: Reading = { ...how };
+		const own = shellCommands(script, 0, sum, alone, nonePast(true));
+		how.parted ||= alone.parted;
+		const again = reading.again || alone.again;
+		const torn = reading.torn || alone.torn;
+		const met = reading.met || alone.met;
+		return { all: found ?? own, own, again, torn, parted: how.parted, met };
+	};
+	const first = read({ ...UNREAD });
+	const more: Reading = { ...UNREAD, asBash: true };
+	const asBash = asBashToo(budget, first.met, (sum) => read(more, sum));
+	const partedAsBash = more.parted === true;
+	const parted = first.parted === true;
+	if (!first.torn) return { found: [first], asBash, parted, partedAsBash };
+	// A quote kept one from ending at its first `}`.
+	const second = read({ ...UNREAD, quotes: false });
+	return { found: [first, second], asBash, parted: true, partedAsBash };
+}
+
+/**
+ * What `reads` finds where the reading before `met` a `$'...'` or a
+ * `$"..."`: the script read once more as bash has it, a `$'...'`
+ * ended past an apostrophe a backslash stands before and taken for
+ * its text, a `$"..."` without its `$`, a `$$` whole, and a
+ * backslash inside double quotes kept where bash keeps it; as the
+ * reading before was in all else. That one stands as it was, so
+ * this only adds. It is paid for from the sum every reading as bash
+ * under `budget` is ({@link sumAsBash}), and left out and counted
+ * where that runs out ({@link readAsBash}).
+ */
+function asBashToo(
+	budget: ReadBudget | undefined,
+	met: boolean | undefined,
+	reads: (sum: ReadBudget | undefined) => ShellReading,
+): ShellReading[] {
+	if (!met) return [];
+	const found = readAsBash(budget, reads);
+	return found ? [found] : [];
+}
+
+/**
+ * The simple commands of `script` as main read it, before the gate
+ * read a file with its words: a `${` ended at the first `}` and
+ * nothing inside it was run, a `trap`'s word was no script, a
+ * heredoc was named by one pair of quotes at most, and its body was
+ * read once. What the gate found then is found by this, so that no
+ * reading since takes its place.
+ */
+export function shellAsMain(
+	script: string,
+	budget?: ReadBudget,
+): ShellCommand[] {
+	return readingAsMain(script, budget).all;
+}
+
+/** That reading ({@link shellAsMain}), and whether a text was said again. */
+export function readingAsMain(
+	script: string,
+	budget?: ReadBudget,
+): ShellReading {
+	return readAsMain(script, budget, { ...AS_MAIN });
+}
+
+/** Main's reading of `script`, which `reading` is told of. */
+function readAsMain(
+	script: string,
+	budget: ReadBudget | undefined,
+	reading: Reading,
+): ShellReading {
+	const all = shellCommands(script, 0, budget, reading, nonePast(true));
+	return { all, own: all, again: reading.again };
+}
+
+/** Main's reading once more as bash has it, where main's `met` cause. */
+function mainAsBash(
+	script: string,
+	budget: ReadBudget | undefined,
+	met: boolean | undefined,
+): ShellReading[] {
+	return asBashToo(budget, met, (sum) =>
+		readAsMain(script, sum, { ...AS_MAIN, asBash: true }),
+	);
+}
+
+/**
+ * The readings main makes of `script`: its own ({@link shellAsMain})
+ * and, where that meets a dollar-quoted string, the same once more
+ * as bash has one, paid for and counted as {@link asBashToo} says.
+ */
+export function mainReadings(
+	script: string,
+	budget?: ReadBudget,
+): [ShellReading, ...ShellReading[]] {
+	sumAsBash(budget);
+	const main: Reading = { ...AS_MAIN };
+	const first = readAsMain(script, budget, main);
+	return [first, ...mainAsBash(script, budget, main.met)];
+}
