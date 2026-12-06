@@ -115,7 +115,9 @@ export interface Census {
 	readonly ownerless: number;
 	/**
 	 * Presences of sessions on another machine that name an owner all
-	 * the same: its pid is one of that machine's, never judged here.
+	 * the same: its pid is one of that machine's, never judged here. One
+	 * whose owner is shown to run on this boot is judged as this
+	 * machine's instead, whatever machine it names.
 	 */
 	readonly elsewhere: number;
 	/**
@@ -208,11 +210,23 @@ export function fenceCensus(place: CensusPlace): Census {
 		// this machine's sessions alone, and what a session elsewhere
 		// says of its fence, or leaves unsaid, is never read as a claim
 		// (HBZALA, 4dfe3b90: an absent fence there is never `none`).
-		if (presence.machine !== undefined) {
+		// What the machine shows outweighs what the presence says, though:
+		// an owner that names this boot and a process running since the
+		// tick it names is a session here, and a word in its presence
+		// can't take it out of the census (#2888's round, F12). Another
+		// machine's boot is never this one's, so none of its sessions is
+		// judged by it.
+		const running = processes.get(owner.pid);
+		const shownHere =
+			running !== undefined &&
+			owner.bootId !== undefined &&
+			owner.bootId === boot &&
+			owner.startTicks !== undefined &&
+			owner.startTicks === running.startTicks;
+		if (presence.machine !== undefined && !shownHere) {
 			elsewhere += 1;
 			continue;
 		}
-		const running = processes.get(owner.pid);
 		// An owner that names no boot or no start is believed live while its
 		// pid runs: a session wrongly counted can only make the census fail,
 		// and one wrongly left out could let it pass.
