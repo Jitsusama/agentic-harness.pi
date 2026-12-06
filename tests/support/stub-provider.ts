@@ -3,6 +3,7 @@ import type {
 	Capabilities,
 	ChangeRef,
 	ChangesFacet,
+	ConversationFacet,
 	RepoLocator,
 	RepoProbe,
 	ReviewProvider,
@@ -62,6 +63,28 @@ export const ownChanges: ChangesFacet = {
 	}),
 	diff: async () => "",
 };
+
+/**
+ * A conversation that says only who is signed in. `review_offer` acts
+ * on a hosted change only where it is the signed-in person's own, so a
+ * stub host whose test acts on one, and is about something else, says
+ * with this that its change's author is who is signed in.
+ */
+export function signedInAs(id: string): ConversationFacet {
+	const unused = async (): Promise<never> => {
+		throw new Error("this stub's conversation says only who is signed in");
+	};
+	return {
+		reviews: unused,
+		threads: unused,
+		messages: unused,
+		postReview: unused,
+		reply: unused,
+		resolve: unused,
+		comment: unused,
+		viewer: async () => ({ id }),
+	};
+}
 
 /** A provider that claims any reference for one repo. */
 export function claimingProvider(

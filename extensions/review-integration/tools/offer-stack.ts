@@ -22,6 +22,7 @@ import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayProposed } from "../../../lib/internal/session/landings.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
+import { actingForEach } from "../posting.ts";
 import { GLYPH, proposalLine } from "../render.ts";
 import { councilFirst } from "../reviewed-first.ts";
 import { checkoutSize } from "./change-size.ts";
@@ -308,6 +309,18 @@ export async function retargetStack(
 			].join("\n"),
 			{ ok: true, moved: 0 },
 		);
+	}
+
+	// Asked of each change it would move, before anything is gated: a
+	// stack's changes can be by different authors, and the one the call
+	// names being the person's own says nothing of the rest.
+	const moving = plan.moves.flatMap((move) => {
+		const ref = stack.nodes.find((node) => node.ref === move.ref)?.change?.ref;
+		return ref === undefined ? [] : [ref];
+	});
+	const acting = await actingForEach(bound, moving);
+	if (!acting.may) {
+		return refuse(`${acting.why} No change in the stack was moved.`);
 	}
 
 	const decision = await confirmWrite(

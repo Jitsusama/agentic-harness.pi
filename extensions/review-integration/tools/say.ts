@@ -25,7 +25,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { BoundTarget } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
-import { postingFor } from "../posting.ts";
+import { actingFor, postingFor } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
@@ -84,6 +84,15 @@ export async function saySomething(
 		const items = (params.items as SayItem[] | undefined) ?? [
 			params as SayItem,
 		];
+
+		// The comment that queues a merge is no review: it lands the change,
+		// which is done on the person's own alone, whatever list they keep
+		// for reviews. Only the command itself is read, as the queue reads
+		// it; the same words spoken of in a comment are a comment.
+		if (items.some(asksToMerge)) {
+			const acting = await actingFor(bound);
+			if (!acting.may) return refuse(acting.why);
+		}
 
 		// One read of the conversation for the whole call, so [T26] cannot
 		// mean two different threads inside one gate. Skipped entirely
