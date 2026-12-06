@@ -11,7 +11,11 @@ In place of words ([Steer](steer.md)), a steer may carry an
   in the window, any other run that starts is ended as it
   starts, whatever started it, and mesh messages arrive
   without a turn. Presence says `paused`, and a reload or a
-  park keeps it.
+  park keeps it. One left for a session that isn't running
+  waits in its inbox, which a session first takes three
+  seconds after it starts; its start reads what waits there
+  before it hands anything over, so a message that woke it
+  starts no run either.
 - `resume` clears the pause and has the session carry on
   where it left off; with text, the text is the turn instead.
 - `park` (`{"act": "park", "at": "<ISO time>"}`) ends the session's process now
