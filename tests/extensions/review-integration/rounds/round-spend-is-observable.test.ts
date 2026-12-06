@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+	changeRead,
 	collectedRun,
 	recordReviewerRun,
 } from "../../../../extensions/review-integration/run-record.ts";
@@ -138,6 +139,32 @@ describe("what a round spends", () => {
 		const run = collectedRun(held, "hawk", ran(), change);
 
 		expect(run.change).toEqual({ repo: "github:acme/widgets", id: "42" });
+	});
+
+	it("names no change for a round on a checkout no host claims", () => {
+		// Such a checkout's key is its folder on this machine, which a row
+		// never says and nothing at home could tie to a merge.
+		const local: ChangeRef = {
+			provider: "git",
+			repo: {
+				key: "local:/home/joel/src/widgets",
+				localPath: "/home/joel/src/widgets",
+			},
+			id: "main..topic",
+			label: "main..topic",
+		};
+		const held: AskRun = {
+			id: "council-20260808T000000000-000001",
+			round: "council",
+			startedAt: "2026-08-08T00:00:00.000Z",
+			participants: [{ id: "hawk", role: "reviewer" }],
+			outcomes: [],
+		};
+
+		expect(changeRead(local)).toBeUndefined();
+		expect(collectedRun(held, "hawk", ran(), local)).not.toHaveProperty(
+			"change",
+		);
 	});
 
 	it("publishes a reviewer that died, since it was still billed", () => {
@@ -266,6 +293,6 @@ describe("what a round spends", () => {
 			"a collected round counts each reviewer's spend",
 		).toContain("collectedRun(held, participant.id, left.result, change)");
 		// Each names the change it read, on the live path as on that one.
-		expect(source).toContain("change: changeRead(change),");
+		expect(source).toContain("...changeOf(change),");
 	});
 });
