@@ -90,6 +90,22 @@ export interface RunRecord {
 	readonly repo?: string | null;
 	/** When the run's record was written, epoch milliseconds. */
 	readonly endedAt?: number | null;
+	/**
+	 * The change a review round read, where the run is a reviewer's.
+	 * Kept in a quest's run table (`lib/internal/carry/shared-runs.ts`),
+	 * which is how a round on another machine is tied to its change at
+	 * home; this machine's own store holds none of it, since its
+	 * review ledger already names the change of every round.
+	 */
+	readonly change?: RunChange;
+}
+
+/** A change as a review ledger names it: its repository's key and its id. */
+export interface RunChange {
+	/** The repository's stable key, e.g. `github:acme/widgets`. */
+	readonly repo: string;
+	/** The change's id within its provider, e.g. a pull request's number. */
+	readonly id: string;
 }
 
 /** Aggregate view of one run across its subagents. */

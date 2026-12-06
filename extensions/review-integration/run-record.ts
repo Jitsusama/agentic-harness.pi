@@ -7,7 +7,8 @@ import {
 	recordRunEverywhere,
 	runRecordFrom,
 } from "../../lib/core/observability/recorder.ts";
-import type { AskRun } from "../../lib/core/review/index.ts";
+import type { RunChange } from "../../lib/core/observability/types.ts";
+import type { AskRun, ChangeRef } from "../../lib/core/review/index.ts";
 import type { RunReviewerResult } from "../../lib/subagent/index.ts";
 
 /** What a settled reviewer is worth telling the rest of the harness. */
@@ -19,6 +20,17 @@ export interface ReviewerRun {
 	thinkingLevel: string | null;
 	startedAt: number;
 	result: RunReviewerResult;
+	/** The change the round read, as its ledger names it. */
+	change?: RunChange;
+}
+
+/**
+ * The change a round read, as its ledger names it: the repository's
+ * key and the change's id. Never its label or its checkout's path,
+ * which are free text and a place on this machine.
+ */
+export function changeRead(change: ChangeRef): RunChange {
+	return { repo: change.repo.key, id: change.id };
 }
 
 /**
@@ -60,6 +72,7 @@ export function recordReviewerRun(run: ReviewerRun): void {
 			persona: run.participantId,
 			thinkingLevel: run.thinkingLevel,
 			startedAt: run.startedAt,
+			...(run.change === undefined ? {} : { change: run.change }),
 			// Passed through rather than projected by hand, which dropped
 			// the verification the run table's health columns read.
 			result: { ...run.result, warnings: run.result.warnings ?? [] },
@@ -72,12 +85,14 @@ export function recordReviewerRun(run: ReviewerRun): void {
  *
  * The model and level are the ones the ledger wrote down before the
  * round asked anybody. A started round launches every reviewer in the
- * same moment, so the round's start is each one's.
+ * same moment, so the round's start is each one's. The change is
+ * the one the round is collected for, which is the one it read.
  */
 export function collectedRun(
 	held: AskRun,
 	participantId: string,
 	result: RunReviewerResult,
+	change: ChangeRef,
 ): ReviewerRun {
 	const participant = held.participants.find((one) => one.id === participantId);
 	return {
@@ -89,6 +104,7 @@ export function collectedRun(
 		thinkingLevel: participant?.thinkingLevel ?? null,
 		startedAt: Date.parse(held.startedAt),
 		result,
+		change: changeRead(change),
 	};
 }
 

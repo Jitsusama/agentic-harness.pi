@@ -56,7 +56,11 @@ from real data rather than by re-parsing CLI args.
   it is, and lists what the other machines keep after its own
   digest, in none of its figures: a file is what its writer
   says. A row says how a run did and what it cost, never the
-  folder, the repository or the subagents' sessions. A file
+  folder or the repository it ran in, or the subagents'
+  sessions. A review round's row also names the change it
+  read, by its repository's key and its id in those same
+  letters, so a round run on another machine can be tied to
+  its change at home. A file
   holds 2,000 rows at most, the oldest dropped and counted,
   and one that isn't a machine's table for the quest is left
   out whole and named; what one reading takes no more of (64

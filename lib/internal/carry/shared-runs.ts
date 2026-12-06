@@ -21,10 +21,17 @@
  * model, a persona) are said only in a tool's answer, each on one line.
  *
  * A row says how a run did and what it cost: no folder it ran in, no
- * repository, and none of its subagents' sessions, which name places
- * on the machine that wrote it and are nothing another machine can
- * open. A run's id is the one word of a row said back to a reader, so
- * it is held to the letters an id is made of.
+ * repository it ran in, and none of its subagents' sessions, which
+ * name places on the machine that wrote it and are nothing another
+ * machine can open. A run's id is the one word of a row said back to
+ * a reader, so it is held to the letters an id is made of.
+ *
+ * A review round's row says one thing more, the change it read, by
+ * its repository's key and its id as the round's ledger holds them.
+ * The ledger itself never leaves its machine, so this is what ties a
+ * round run elsewhere to its change at home. Both are held to the
+ * letters a table sent home may hold, and one said any other way is
+ * left off its row.
  *
  * A machine reads its own file more kindly than another's: a row that
  * is a run is kept whatever else the file says, and the count of rows
