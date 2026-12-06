@@ -180,10 +180,12 @@ export const RUNNERS = new Set([
 
 /**
  * Where a heredoc is named: a dash that strips tabs, then its name,
- * which quotes and backslashes may hold in any mixture.
+ * which quotes and backslashes may hold in any mixture. Bash joins
+ * a line a lone backslash ends to the next before it reads either,
+ * so the name may stand on a line below, or on two.
  */
 const HEREDOC =
-	/<<(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()])+)/y;
+	/<<(-?)(?:[ \t]|\\\n)*((?:(?:\\\n)*(?:'[^'\n]*'|"[^"\n]*"|\\[^\n]|[^\s'"\\<>;&|()]))+)/y;
 
 /** How a heredoc is named, and how much of the text names it. */
 export interface HeredocNaming {
@@ -237,7 +239,7 @@ export function heredocNamed(
 	HEREDOC.lastIndex = at;
 	const found = HEREDOC.exec(text);
 	if (found === null) return undefined;
-	const word = found[2] ?? "";
+	const word = (found[2] ?? "").replace(/\\\n/g, "");
 	const name = word.replace(/'([^']*)'|"([^"]*)"|\\(.)/g, "$1$2$3");
 	const past = text[at + found[0].length];
 	const unsure = past === "(" || NAMED_OTHERWISE.test(word);

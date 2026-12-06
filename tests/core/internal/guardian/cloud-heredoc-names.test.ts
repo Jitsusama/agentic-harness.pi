@@ -120,3 +120,30 @@ describe("a heredoc bash may name otherwise", () => {
 		expect(commands(script)).toContain(DELETE);
 	});
 });
+
+// Bash joins a line a lone backslash ends to the next before it
+// reads a heredoc's name, so the name may stand on the line below.
+// Each row was run under bash 5.3.20 with a stand-in for gcloud.
+describe("a heredoc named past a line a backslash ends", () => {
+	// Bash ran the delete once: in the body as it wrote it, or below.
+	it.each([
+		["on the line below", `cat <<\\\nEOF\nit's $(${DELETE})\nEOF\n`],
+		["below a dash", `cat <<-\\\nEOF\n\t$(${DELETE})\n\tEOF\n`],
+		["below a blank", `cat << \\\nEOF\nit's\nEOF\n${DELETE} # '\n`],
+		["below, past a blank", `cat <<\\\n  EOF\nit's\nEOF\n${DELETE} # '\n`],
+		["two lines below", `cat <<\\\n\\\nEOF\nit's\nEOF\n${DELETE} # '\n`],
+		["on two lines", `cat <<E\\\nOF\nit's\nEOF\n${DELETE} # '\n`],
+		["on two lines, its body", `cat <<E\\\nOF\n$(${DELETE})\nEOF\n`],
+	])("is read as bash names it, %s", (_what, script) => {
+		expect(commands(script)).toContain(DELETE);
+	});
+
+	// Bash ran nothing: the delete is a line of the body, and under
+	// a quoted name the body stands as written.
+	it.each([
+		["a plain name", `cat <<\\\nEOF\n${DELETE}\nEOF\n`],
+		["a quoted name", `cat <<\\\n'EOF'\n$(${DELETE})\nEOF\n`],
+	])("leaves its body no command under %s", (_what, script) => {
+		expect(commands(script)).not.toContain(DELETE);
+	});
+});

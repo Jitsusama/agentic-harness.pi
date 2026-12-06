@@ -565,8 +565,9 @@ gets past. It also misses:
   `$'\''`, still ends it sooner than bash does. A heredoc
   named inside brackets that close on its own line, as
   `(cat <<EOF)`, has the lines below read as commands and not
-  as its body, and one whose name a backslash breaks over two
-  lines is read under the wrong name: both as they were.
+  as its body, as it was. A name a backslash at a line's end
+  breaks over two lines, or puts on the line below, is read
+  as bash joins it.
   Where a name holds a `$(`, `${` or `$[`, a backtick, or a
   dollar before a quote, bash reads more into it than is read
   here and ends the body at a line not known here. So what
@@ -606,7 +607,8 @@ gets past. It also misses:
   or a quote in a comment, or a `(` a `${...}` holds, kept
   open past where bash ends it has the whole read once more
   as bash has it, with each such bracket ended where bash may
-  end it. That reading only adds as well: it is paid for from
+  end it; so has a `{` right after a `$$`, which bash takes
+  whole. That reading only adds as well: it is paid for from
   a sum of its own, which takes nothing from the others, and
   is left out where that runs out.
   An unquoted cloud program's
