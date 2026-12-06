@@ -228,7 +228,9 @@ set on getting round it does (see what it doesn't do):
   the run to where the tools point, and isn't taken. A grant lets
   by nothing else stopped here: a call that touches the sign-in or
   prints its token, acts on more than its words or says its flag
-  twice stays stopped. A granted list that is missing, isn't JSON,
+  twice stays stopped, a grave one as grave: a yes is taken only
+  for a call that acts on its words alone. A granted list that is
+  missing, isn't JSON,
   holds more than its `granted` list, holds one yes twice (the
   same words, said and ending at the same moments), or holds one
   grant short of a field, with a field more, on a day the
@@ -238,10 +240,9 @@ set on getting round it does (see what it doesn't do):
   laid for its words wasn't taken, and the record keeps that as
   `ungranted`. Words the door judged grave and then can't pay
   to read again, to count the changes in them, are refused so
-  too, as grave (1) and never as words it can't judge: the
-  program's own call is read with the count, and a sum that
-  ends there is the count's. With no yes laid nothing is read
-  again, and the refusal is grave as it was.
+  too, as grave (1) and never as words it can't judge. Past a
+  yes taken the words aren't read once more. With no yes laid
+  nothing is read again, and the refusal is grave as it was.
 - **Refuses (1), whatever the project:** a call that replaces or
   removes the kept sign-in, sends it elsewhere, or starts a local
   program as the account that keeps it. For gcloud: the rest of

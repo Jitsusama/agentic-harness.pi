@@ -51,7 +51,6 @@ import {
 import {
 	cutShort,
 	tallied,
-	withinBudget,
 } from "../../lib/core/internal/guardian/cloud-read-budget.ts";
 import {
 	actsOnMoreThanItsWords,
@@ -81,7 +80,13 @@ import {
 } from "../../lib/core/internal/guardian/production-cloud-gate.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 import { PRODUCTION_CLOUD_SLUG, parseProductionProjects } from "./config.ts";
-import { jsonFile, type Laid, laidFor, yesTo } from "./door-granted.ts";
+import {
+	jsonFile,
+	type Laid,
+	laidFor,
+	type Yes,
+	yesTo,
+} from "./door-granted.ts";
 
 /** How the door is asked, said on `--help`. */
 export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run with the arguments it is about to get.
@@ -486,33 +491,31 @@ function readingVerdict(
 		);
 	}
 	const findings = judgeCloudArgv(words, judgement);
-	// The program's own call is the first the guard finds in its
-	// words, which are read for it once.
-	let calls: ReturnType<typeof cloudCallReads> | undefined;
-	const ownCalls = () => {
-		calls ??= cloudCallReads(shellTextOf(words), judgement.budget);
-		return calls;
-	};
+	const more = actsOnMoreThanItsWords(reading);
 	let granted: string | undefined;
 	if (findings !== null && findings.grave.length > 0) {
 		// A call that prints a token is kept in the record as that, and
 		// a grant would have it kept as a change.
-		const yes = yesTo(printsSignIn(words) ? undefined : judgement.laid, words, {
-			projects: findings.projects,
-			pointed: findings.pointed,
-			changes: () => {
-				const most = mostCloudChanges(shellTextOf(words), judgement.budget);
-				// A yes taken was lost, as words nobody judged, where the
-				// words couldn't then be read once more for the program's
-				// own call. They are read for it here, and a sum that ends
-				// there, a reading left out where it stands too, is the
-				// count's: no yes is taken, and the refusal is grave and
-				// says why. Any count but one takes no yes as it is.
-				if (most !== 1) return most;
-				const { ranOut } = tallied(() => withinBudget(ownCalls));
-				return ranOut > 0 ? undefined : most;
+		const answer = yesTo(
+			printsSignIn(words) ? undefined : judgement.laid,
+			words,
+			{
+				projects: findings.projects,
+				pointed: findings.pointed,
+				changes: () => mostCloudChanges(shellTextOf(words), judgement.budget),
 			},
-		});
+		);
+		// A yes covers what the words say. Taken for a call that acts
+		// on more, it was lost as words nobody judged: a lighter
+		// refusal than the same call's with no yes laid.
+		const yes: Yes =
+			"why" in answer && more !== undefined
+				? {
+						notes: [
+							`A yes is laid for these words, but ${more}, and a yes is taken only for a call that acts on its words alone.`,
+						],
+					}
+				: answer;
 		if ("notes" in yes) {
 			return stopped(
 				"grave",
@@ -527,12 +530,18 @@ function readingVerdict(
 		}
 		granted = yes.why;
 	}
-	const more = actsOnMoreThanItsWords(reading);
 	if (more !== undefined) return stopped("words", `${more}.`, reading);
 	if (printsSignIn(words)) {
 		return { run: true, handed: true, call: readingName(reading) };
 	}
-	const [own] = ownCalls();
+	// The program's own call is the first the guard finds in its
+	// words. With a yes they aren't read for it: a yes is taken only
+	// where the flag is said once, and a sum that ended on that read
+	// lost the yes as words nobody judged.
+	const [own] =
+		granted === undefined
+			? cloudCallReads(shellTextOf(words), judgement.budget)
+			: [];
 	if (own?.read !== true && namesTwice(words)) {
 		return stopped(
 			"words",

@@ -204,8 +204,11 @@ describe("a call the door can't pay to read every way", () => {
 		]),
 	];
 
-	it("takes a yes where its words can be read once for the count and once for its own call", () => {
-		const argv = padded(145);
+	// The round on the ninth mend: past a yes the words were read once
+	// more for the program's own call, which a yes has no use for, and
+	// a sum that ended there lost the yes.
+	it("takes a yes where its words can be read for the count and not once more", () => {
+		const argv = padded(160);
 		lay({ ...GRANT, words: argv.slice(1) });
 
 		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
@@ -214,20 +217,7 @@ describe("a call the door can't pay to read every way", () => {
 		});
 	});
 
-	it("is refused as grave where a yes is laid and the count and its own call can't both be paid", () => {
-		const argv = padded(160);
-		lay({ ...GRANT, words: argv.slice(1) });
-
-		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
-			run: false,
-			stop: "grave",
-			ungranted: UNCOUNTED,
-		});
-	});
-
-	// The round on the eighth mend: the count said two and the own
-	// call's read then ended the sum, so the yes was said uncountable.
-	it("says the changes it counted where they are more than one and its own call can't be paid", () => {
+	it("says the changes it counted where they are more than one", () => {
 		const argv = [...padded(160), "kubectl", "delete", "pods/a"];
 		lay({ ...GRANT, words: argv.slice(1) });
 
@@ -238,9 +228,7 @@ describe("a call the door can't pay to read every way", () => {
 		});
 	});
 
-	// The same round: the own call's read left its reading as bash
-	// out and threw nothing, so the yes was taken and then lost.
-	it("is refused as grave where a yes is laid and its own call's reading as bash was left out", () => {
+	it("takes a yes where a read of its own call would leave a reading out, and none where the count does", () => {
 		const argv = (reads: number) => [
 			"gcloud",
 			"compute",
@@ -255,8 +243,13 @@ describe("a call the door can't pay to read every way", () => {
 			granted: GRANT.why,
 		});
 		lay({ ...GRANT, words: argv(350).slice(1) });
-
 		expect(doorVerdict(argv(350), list, {}, { granted, now })).toMatchObject({
+			run: true,
+			granted: GRANT.why,
+		});
+		lay({ ...GRANT, words: argv(420).slice(1) });
+
+		expect(doorVerdict(argv(420), list, {}, { granted, now })).toMatchObject({
 			run: false,
 			stop: "grave",
 			ungranted: UNCOUNTED,
