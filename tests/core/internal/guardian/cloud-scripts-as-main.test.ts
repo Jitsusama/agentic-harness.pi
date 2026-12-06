@@ -461,6 +461,19 @@ describe("a path main's reading left unread, past a limit", () => {
 		expect(unreadOf(`${DELETE}; bash s1.sh`, files)?.[0]).toBe("y.sh");
 	});
 
+	it("is not named for a trap that runs it past the depth, where it is read nearer", () => {
+		const files: Record<string, string> = {
+			"s1.sh": "bash s2.sh\ntrap 'bash w.sh' EXIT\n",
+			"s2.sh": "bash s3.sh\n",
+			"s3.sh": "bash s4.sh\n",
+			"s4.sh": "trap 'bash z.sh' EXIT\n",
+			"w.sh": "bash z.sh\n",
+			"z.sh": "echo\n",
+		};
+
+		expect(unreadOf(`${DELETE}; bash s1.sh`, files)).toEqual([]);
+	});
+
 	it("names no file fetched before that is come to by one more path than it is followed by", () => {
 		const files: Record<string, string> = {
 			"hips18.sh": lines(18, (at) => `cd h${at}\nbash ../hip.sh\ncd ..`),
