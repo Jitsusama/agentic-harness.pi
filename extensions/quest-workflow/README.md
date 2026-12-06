@@ -461,9 +461,11 @@ shipped and tested.
   checkout the room may not hold. One that can't be made
   leaves the start in `/world/trees`, said in the answer, and
   the lane is told to make its own. Its quest is shared to the
-  room with `mycelium share --write`, so what the lane writes
-  of its record comes home; a mycelium that doesn't know the
-  word shares it to read alone, and the answer says so.
+  room with `mycelium share --seat`, so what the lane writes
+  of its record comes home and no more than a read share's
+  files go out; a mycelium that doesn't know the word shares
+  it to read alone, and the answer says so. It is never asked
+  for `--write`, which sends the quest's whole scratch.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what
@@ -669,7 +671,10 @@ while it waits its turn leaves without running.
   shown this way by that document's id. Nothing is laid on the
   room's disk and no verb that edits takes such an id; `load`
   keeps its own refusal and says where such a quest is read,
-  asking nothing. The ask is made after the tool's shared
+  asking nothing, and names word for word the share that lets
+  a session work on it there (`mycelium share ID --to MACHINE
+  --seat`), since a share without `--seat` gives it to read
+  only. The ask is made after the tool's shared
   turn, since a node may wait a minute and three quarters on
   the machine it hangs from, and a stopped call ends it. A
   refusal says the node's own words, on one line; a node from

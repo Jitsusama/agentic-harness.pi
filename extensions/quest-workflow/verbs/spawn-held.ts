@@ -38,6 +38,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, posix, relative, resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { type Exec, spawnExec } from "../../../lib/core/exec/index.ts";
 import { shellQuote } from "../../../lib/core/internal/terminal/drivers/shared.ts";
 import {
@@ -292,23 +293,35 @@ const askToStart: PlaceOnNode = (needs, fence) =>
 /**
  * How a spawn shares its quest with the machines this one links with,
  * giving it to `machine`, the one it starts on: a worker room is served
- * only a quest it was given. With `written`, it is given to write as
- * well as read, as a room's lane writes its own record home (WCJQSG
- * [5e2254ac], 4 December): before, a room's journal reached home only
- * relayed by hand. `readOnly` says a mycelium from before `share
- * --write` gave it to read alone.
+ * only a quest it was given. With `seated`, it is given as a seat's
+ * own: to write as well as read, as a room's lane writes its own record
+ * home (WCJQSG [5e2254ac], 4 December), with the files a read share
+ * sends and no more. Before, a room's journal reached home only relayed
+ * by hand; and `share --write`, which this asked until 5 December,
+ * sends the quest's whole scratch handover with the grant, 133 MB over
+ * the home line for one seat that day (KP0L6A [c85a3cbc]). `readOnly`
+ * says a mycelium from before `share --seat` gave it to read alone,
+ * or, on a share that failed, that only such a share could be asked.
  */
 export type ShareQuest = (
 	questId: string,
 	machine: string,
-	written?: boolean,
+	seated?: boolean,
 ) => Promise<
 	| { readonly ok: true; readonly readOnly?: true }
-	| { readonly ok: false; reason: string }
+	| { readonly ok: false; reason: string; readonly readOnly?: true }
 >;
 
-/** What a mycelium from before `share --write` says of the word. */
-const WRITE_UNKNOWN = /unexpected argument '--write'/;
+/**
+ * What a mycelium from before `share --seat` says of the word, as a
+ * room's mycelium said it on 5 December, exiting 64. Read with its
+ * exit, never from a version: the word is what is asked for.
+ */
+const SEAT_UNKNOWN = /unexpected argument '--seat'/;
+
+/** What a session is told whose quest reached its room to read only. */
+const READ_ONLY_TOLD =
+	"Your quest is shared with this room to read only, since the machine that started you has a mycelium from before share --seat. What you write of its record here, a tick or a journal line, stays on this room and reaches no other machine.";
 
 /** The most characters quoted of why a quest couldn't be shared. */
 const MOST_SHARE_SAID = 200;
@@ -352,7 +365,7 @@ function stillLanding(stdout: string): boolean {
 
 /** Shares `questId` through mycelium, saying why when it couldn't. */
 export function shareThrough(exec: Exec): ShareQuest {
-	return async (questId, machine, written = false) => {
+	return async (questId, machine, seated = false) => {
 		const words = [
 			"share",
 			questId,
@@ -362,14 +375,14 @@ export function shareThrough(exec: Exec): ShareQuest {
 			"--within",
 			String(SHARE_LANDING_S),
 		];
-		let answer = await exec(
-			"mycelium",
-			written ? [...words, "--write"] : words,
-		);
+		let answer = await exec("mycelium", seated ? [...words, "--seat"] : words);
 		// A mycelium that doesn't know the word gives the quest to read, as
-		// every share did before it, rather than not at all.
+		// every share did before it, rather than not at all. It is not
+		// asked for `--write` in its place, which sends the whole scratch.
 		const readOnly =
-			written && answer.code !== 0 && WRITE_UNKNOWN.test(answer.stderr);
+			seated &&
+			answer.code !== 0 &&
+			SEAT_UNKNOWN.test(stripVTControlCharacters(answer.stderr));
 		if (readOnly) answer = await exec("mycelium", words);
 		const { code, stdout, stderr } = answer;
 		if (code === 0 || stillLanding(stdout)) {
@@ -381,10 +394,13 @@ export function shareThrough(exec: Exec): ShareQuest {
 		const said =
 			shownLines(stderr, MOST_SHARE_SAID) ||
 			shownLines(stdout, MOST_SHARE_SAID);
-		if (said) return { ok: false, reason: said };
+		// A failed share's hint names the share this mycelium can run.
+		const asked = readOnly ? { readOnly } : {};
+		if (said) return { ok: false, reason: said, ...asked };
 		const wrote = stderr.trim() || stdout.trim();
 		return {
 			ok: false,
+			...asked,
 			reason: wrote
 				? `mycelium share exited ${code} and said ${NOTHING_SHOWN}`
 				: `mycelium share exited ${code}`,
@@ -1044,7 +1060,7 @@ export async function spawnHeld(
 		: (begins ?? "its home");
 	const window = here;
 	// A room's lane writes its own quest's record, which comes home.
-	const writing = onRoom ? " --write" : "";
+	const writing = onRoom ? " --seat" : "";
 	if (asked.options.dryRun) {
 		const sharing = here
 			? ""
@@ -1088,9 +1104,9 @@ export async function spawnHeld(
 		: await share(asked.questId, asked.machine, onRoom);
 	const unshared = shared.ok
 		? shared.readOnly
-			? ` Its quest was shared there to read only, since this machine's mycelium has no share --write, so what the session writes of its record stays on ${asked.machine}.`
+			? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
 			: ""
-		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${writing} to give it one.`;
+		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.`;
 	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
 			command,
@@ -1151,10 +1167,16 @@ export async function spawnHeld(
 			? ""
 			: ` Its folder ${lane} couldn't be made there (${made.reason}), so it begins in ${ROOM_TREES} and is told to make its own.`;
 	const folder = lane !== undefined && unmade === "" ? lane : begins;
-	const told =
+	const begun =
 		unmade === "" || asked.firstText === undefined
 			? asked.firstText
 			: `${asked.firstText}\n\nNo folder of your own could be made on this room before you started. As your first act make one under ${ROOM_TREES} (mkdir ${lane}), work only in it, and name it in your hello.`;
+	// A session given first words is told itself where its quest came to
+	// read only: its ticks and journal lines would stay on the room unsaid.
+	const told =
+		begun !== undefined && shared.ok && shared.readOnly
+			? `${begun}\n\n${READ_ONLY_TOLD}`
+			: begun;
 	const starting = {
 		...alike,
 		...(folder !== undefined ? { folder } : {}),

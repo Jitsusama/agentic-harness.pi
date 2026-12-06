@@ -18,7 +18,9 @@
  * refuses the next with how long to wait, so asks are spaced, and a
  * refusal that names a wait is waited out. A node from before the ask
  * answers that it is no ask of the worker socket: it is asked no more
- * on that connection, and nothing is told.
+ * on that connection, and nothing is told but to the session's board
+ * ({@link LeaseSayerOptions.untaken}), which writes its file itself
+ * where such a node would otherwise leave its leases kept nowhere.
  *
  * Any other refusal is tried again before it is told. The node judges
  * each ask by the session's presence as it finds it that moment, and a
@@ -35,9 +37,12 @@
  * times at most; refused that often it is told to the session, once,
  * and said no more until it changes. A list the node keeps on a later
  * try is never told as refused. Nothing is read from a refusal's words
- * but the two sentences above. Either way the session's own write of
- * its file stands, which it makes as before (`lease.ts`): the node's is
- * one more, of the same list.
+ * but the two sentences above. Where the folder is the session's own
+ * account's, its own write of its file stands either way, which it
+ * makes as before (`lease.ts`): the node's is one more, of the same
+ * list. Where the node keeps the folder the session writes none
+ * (`worker-held-leases.ts`), so a list refused to the end is held by
+ * the session alone, which it is told.
  *
  * What is said is what the session holds in memory, never the file read
  * back: the node writes that file too, and takes it away as the
@@ -92,6 +97,8 @@ export interface LeaseSayerOptions {
 	readonly present: () => void;
 	/** Tell the session the node refused its leases, and why. */
 	readonly refused: (why: string) => void;
+	/** Tell the session its node is one from before the ask, and keeps no list. */
+	readonly untaken?: () => void;
 	/** How far apart asks are said; tests shorten it. */
 	readonly spacedMs?: number;
 	/** The wait after a list's first refusal; tests shorten it. */
@@ -108,6 +115,11 @@ export interface LeaseSayer {
 	changed(): void;
 	/** The node answered the ask in flight. */
 	answered(reply: { ok: true } | { ok: false; why: string }): void;
+	/**
+	 * Whether the connection's node takes the ask, as far as it has
+	 * answered: not one from before it, until the connection is gone.
+	 */
+	takes(): boolean;
 	/** The connection is gone, an ask in flight with it. */
 	dropped(): void;
 	/** Say no more. */
@@ -233,6 +245,7 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			if (ms !== undefined) return wait(ms);
 			if (!reply.ok && fromBefore(reply.why)) {
 				knows = false;
+				options.untaken?.();
 				return;
 			}
 			settled = said;
@@ -249,6 +262,7 @@ export function createLeaseSayer(options: LeaseSayerOptions): LeaseSayer {
 			}
 			say();
 		},
+		takes: () => knows,
 		dropped() {
 			// The next connection's node may be another, and holds nothing.
 			open = false;
@@ -326,7 +340,7 @@ function leasesOf(data: unknown): unknown {
  * The leases of `session` as it starts again where a node keeps its
  * file: what `board` holds for it, or, where that holds nothing since
  * the node took the file away with the session's last connection, what
- * its log says it `kept`. Held from its log alone, they are written
+ * its log says it `kept`. Held from its log alone, they are held
  * again, which says them to its node.
  */
 export function heldAgain(
