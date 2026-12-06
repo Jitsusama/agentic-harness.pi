@@ -22,6 +22,7 @@ import {
 	localProcessDeps,
 	probeProcess,
 } from "../quest/sessions/process-liveness.ts";
+import { sessionsRead } from "../quest/sessions/seat-sessions.ts";
 import { indexSessionFiles } from "../quest/sessions/session-liveness.ts";
 import {
 	parseSessionRecord,
@@ -88,11 +89,13 @@ export function questHere(
 ): QuestHere {
 	const records = readRecords(stores.registry);
 	const readme = readReadme(stores.quests, quest);
+	// A room's own sessions lie beside the README (seat-sessions.ts).
+	const listed = readme
+		? sessionsRead(join(stores.quests, quest), readme.sessions)
+		: [];
 	const files = indexSessionFiles(stores.sessionStore);
 	const titles = new Map(
-		(readme?.sessions ?? []).flatMap((one) =>
-			one.name ? [[one.id, one.name]] : [],
-		),
+		listed.flatMap((one) => (one.name ? [[one.id, one.name]] : [])),
 	);
 	const continued = continuedSessions(files);
 	const resting = records
@@ -119,7 +122,7 @@ export function questHere(
 				(record) => record.quest === quest || record.previousQuests?.[quest],
 			)
 			.map((record) => record.sessionId),
-		...(readme?.sessions ?? []).map((one) => one.id),
+		...listed.map((one) => one.id),
 	]);
 	return {
 		quest,

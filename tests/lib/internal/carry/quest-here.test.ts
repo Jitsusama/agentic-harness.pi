@@ -7,13 +7,17 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTreeMemory } from "../../../../lib/core/work/memory.ts";
 import {
 	questHere,
 	type Stores,
 } from "../../../../lib/internal/carry/quest-here.ts";
 import { serializeQuestFrontMatter } from "../../../../lib/internal/quest/documents/frontmatter.ts";
+import {
+	keepSeatSessions,
+	readSeatSessions,
+} from "../../../../lib/internal/quest/sessions/seat-sessions.ts";
 import type { SessionRecord } from "../../../../lib/internal/quest/sessions/session-registry.ts";
 
 const QUEST = "QEST-20261107-CARRY1";
@@ -314,5 +318,61 @@ describe("what a quest has on this machine", () => {
 			found.trees,
 			"a World tree by its src, and a tree with a git of its own or none at all as named",
 		).toEqual([join(world, "src"), own, bare]);
+	});
+});
+
+describe("what a quest has on a room, whose sessions lie beside the README", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	// The round on #2882: read from the README alone, a room's own
+	// sessions were carried untitled and the ones only attached not at all.
+	it("titles a resting session and counts an attached one from the room's own file", () => {
+		vi.stubEnv("MYCELIUM_WORKER_SOCKET", "/run/mycelium/worker.sock");
+		const at = stores();
+		record(at, "s-rest");
+		const folder = join(at.sessionStore, "--world-trees-s-rest--");
+		mkdirSync(folder);
+		writeFileSync(
+			join(folder, "2026-11-07T20-00-00-000Z_s-rest.jsonl"),
+			"{}\n",
+		);
+		const questDir = join(at.quests, QUEST);
+		mkdirSync(questDir);
+		writeFileSync(
+			join(questDir, "README.md"),
+			`${serializeQuestFrontMatter({
+				id: QUEST,
+				kind: "quest",
+				parent: null,
+				status: "active",
+				priority: "active",
+				rank: 1,
+				started: "2026-11-07",
+				updated: "2026-11-07",
+				aliases: [],
+				sessions: [{ id: "s-home" }, { id: "s-left" }],
+			})}\n# Carry\n`,
+		);
+		keepSeatSessions(questDir, {
+			sessions: [{ id: "s-rest", name: "Resting" }, { id: "s-attached" }],
+			gone: ["s-left"],
+		});
+		expect(readSeatSessions(questDir)?.sessions, "kept").toHaveLength(2);
+
+		const here = questHere(QUEST, at, {
+			runs: () => false,
+			parked: () => false,
+		});
+
+		expect(here.resting.map((one) => [one.id, one.title])).toEqual([
+			["s-rest", "Resting"],
+		]);
+		expect([...here.sessions].sort()).toEqual([
+			"s-attached",
+			"s-home",
+			"s-rest",
+		]);
 	});
 });

@@ -20,6 +20,7 @@ import {
 	type JournalChange,
 	recordStructuralOp,
 } from "../../../lib/internal/quest/fields/structural-journal.ts";
+import { sessionsRead } from "../../../lib/internal/quest/sessions/seat-sessions.ts";
 import { isSealedStatus } from "../../../lib/internal/quest/status.ts";
 import { isWithin } from "../../../lib/internal/quest/workspace/git-signals.ts";
 import { reapQuestScratchDir } from "../../../lib/internal/quest/workspace/scratch.ts";
@@ -98,7 +99,8 @@ function readSessionsFromQuest(state: QuestState): QuestSession[] {
 		const readme = join(state.questDir, "README.md");
 		const text = readFileSync(readme, "utf8");
 		const parsed = parseQuestFrontMatter(text);
-		return parsed?.frontMatter.sessions ?? [];
+		// A room's own sessions lie beside the README (seat-sessions.ts).
+		return sessionsRead(state.questDir, parsed?.frontMatter.sessions ?? []);
 	} catch {
 		// Quest README missing or unreadable; treat as no
 		// sessions so we don't accidentally block pruning.

@@ -21,8 +21,13 @@ import {
 import { join } from "node:path";
 import type { QuestDoc, QuestDocumentDoc } from "../../../quest/types.ts";
 import { errnoOf } from "../../files/errno.ts";
+import { thisMachine } from "../../machine/machine.ts";
 import { isId, prefixOf } from "../creation/id.ts";
 import { splitFrontMatter } from "../documents/frontmatter.ts";
+import {
+	seatKeepsSessions,
+	seatSessionsPath,
+} from "../sessions/seat-sessions.ts";
 import type { JournalMark } from "../write-journal.ts";
 import type { DiscoveryResult } from "./discovery.ts";
 
@@ -343,6 +348,8 @@ export function discoverySignature(questsRoot: string, pass: Pass): string {
 	// other is walked again rather than answered from the first.
 	if (!rootEntries) return `absent:${unlistedRoot(questsRoot)}`;
 	parts.push(`root:${layout(rootEntries)}`);
+	// Named once: its node's record is read from disk at each asking.
+	const machine = seatKeepsSessions() ? thisMachine() : undefined;
 	for (const entry of rootEntries) {
 		if (!entry.isDirectory()) continue;
 		if (!isId(entry.name) || prefixOf(entry.name) !== "QEST") continue;
@@ -350,6 +357,11 @@ export function discoverySignature(questsRoot: string, pass: Pass): string {
 		const questEntries = readEntries(questDir, pass);
 		if (questEntries) parts.push(`${entry.name}:${layout(questEntries)}`);
 		stampContent(join(questDir, "README.md"));
+		// A room's sessions lie beside the README and are read with it.
+		if (machine !== undefined) {
+			const seat = seatStamp(seatSessionsPath(questDir, machine));
+			if (seat !== undefined) parts.push(seat);
+		}
 		for (const subdir of CANONICAL_DOCUMENT_DIRS) {
 			const scanDir = join(questDir, subdir);
 			const docEntries = kindEntries(questDir, subdir, pass);
@@ -398,6 +410,23 @@ function contentHash(path: string, pass: Pass): string {
 		return vouched;
 	}
 	return hashRead(path, st, readFileSync(path), pass);
+}
+
+/**
+ * What a signature holds of a room's sessions file at `path`: its stat
+ * alone, taken without following a link or opening anything, since a
+ * fenced command can write a quest's attachments and a pipe planted
+ * under the name would hold every signing that read it. Nothing where
+ * there is none; what is there and is no regular file signs as that.
+ */
+function seatStamp(path: string): string | undefined {
+	try {
+		const st = lstatSync(path, { bigint: true });
+		return `${path}:${st.isFile() ? statKey(st) : "no file"}`;
+	} catch {
+		// None kept: its absence is itself a change from a signature that had it.
+		return undefined;
+	}
 }
 
 /** A file's stat as a stamp keeps it. */

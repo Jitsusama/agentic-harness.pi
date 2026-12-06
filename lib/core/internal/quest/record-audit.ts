@@ -27,6 +27,7 @@ import {
 	attachmentCitations,
 	attachmentProblem,
 	questRecordPath,
+	SEAT_SESSIONS_ATTACHMENT,
 	SHARED_NOTES_ATTACHMENT,
 	SHARED_RUNS_ATTACHMENT,
 } from "./record.ts";
@@ -123,7 +124,8 @@ export function auditQuestRecord(questDir: string): RecordAudit {
 				(rel) =>
 					!cited.has(rel) &&
 					!SHARED_NOTES_ATTACHMENT.test(rel) &&
-					!SHARED_RUNS_ATTACHMENT.test(rel),
+					!SHARED_RUNS_ATTACHMENT.test(rel) &&
+					!SEAT_SESSIONS_ATTACHMENT.test(rel),
 			)
 			.sort(),
 	};
