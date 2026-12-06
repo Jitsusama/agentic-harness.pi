@@ -103,13 +103,19 @@ export const READ_ONLY = [
 	// A machine's node judges each carry by its claims and the fences it
 	// has seen, kept here, which the Mac's fence hides outright.
 	".local/state/mycelium",
-	// The to-dos put before the person, one file a quest. The launcher's
-	// Needs You shows each as written, and a session opens an ask for one
-	// in its own name (mesh-workflow's asks-true.ts), so a command that
-	// could write one could put its own words before him under another
-	// session's address. pi's mesh_wait, the quest tool's seal and sweep
-	// and eero's daemon write them, all from outside the fence; on 6
-	// December nothing inside one did on optimus (85PKB2, bd2f7caf).
+	// The to-dos put before the person, one file a quest. An item may
+	// carry a check, which the desktop's daemon runs as the person unless
+	// the item's owner is marked fenced, and that mark lies in the same
+	// file (mesh-workflow's notes/mesh-wait.md), so a command that could
+	// write one had a way out of the fence. The launcher's Needs You also
+	// shows each item as written, and a session opens an ask for one in
+	// its own name (mesh-workflow's asks-true.ts). pi's mesh_wait, the
+	// quest tool's seal and sweep and eero's daemon write them, all from
+	// outside the fence; on 6 December nothing inside one did on optimus
+	// (85PKB2, bd2f7caf). Still writable beside it, since an orchestrator
+	// writes there by hand: the daemon's verdicts, which settle an item,
+	// and what the person put on top. As every entry here, it is the
+	// folder under the home's own state, wherever XDG_STATE_HOME points.
 	".local/state/mission/waiting",
 	".pi/agent",
 	".node_modules",

@@ -1014,6 +1014,10 @@ describe("the fence's arguments", () => {
 		expect(foldersMadeFirst(place.home), "made before the fence").toContain(
 			waiting,
 		);
+		expect(
+			fenceRefusesWrite(join(waiting, "QEST-1.json"), place),
+			"pi's own write tool is let in",
+		).toBe(true);
 	});
 
 	it("keeps every quest's scratch folder read-only but the session's own, over the home's binds", () => {
