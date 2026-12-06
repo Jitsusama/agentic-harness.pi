@@ -305,6 +305,49 @@ describe("the guard table", () => {
 		);
 	});
 
+	it("opens on every guard's sum and the guards that did most", () => {
+		const lines = guardTableLines(
+			[guard("commit", "redirect"), guard("slack", "block")],
+			new Map(),
+			theme,
+			100,
+			new Map([
+				["slack", { day: {}, week: { unanswered: 1 } }],
+				["commit", { day: { refused: 1 }, week: { refused: 12, fixed: 2 } }],
+				["gone", { day: {}, week: { held: 3, shown: 4 } }],
+				["sections", { day: {}, week: { refused: 40 } }],
+				["titles", { day: {}, week: { refused: 7 } }],
+				["prose", { day: {}, week: { refused: 7 } }],
+			]),
+			{ since: "2026-12-05", unwritable: "EROFS" },
+		).map((line) => line.trim());
+
+		const first = lines.findIndex((line) => line.startsWith("commit"));
+		expect(lines.slice(0, first)).toEqual([
+			"",
+			"Every guard, in every session on this machine",
+			"24 h: 1 refused",
+			"7 d: 66 refused, 2 fixed, 4 shown, 3 held, 1 unanswered",
+			"Counted since 2026-12-05 (UTC).",
+			"Most in 7 d: sections 40, commit 14, gone 7, prose 7, titles 7",
+			"",
+			"The tally can't be written here (EROFS), so what this session's guards do is not counted.",
+			"",
+		]);
+	});
+
+	it("opens on the table itself where nothing was counted", () => {
+		const lines = guardTableLines(
+			[guard("commit", "redirect")],
+			new Map(),
+			theme,
+			100,
+		).map((line) => line.trim());
+
+		expect(lines[0]).toBe("");
+		expect(lines[1]).toMatch(/^commit\s/);
+	});
+
 	it("says nothing of counts where no guard reported", () => {
 		const lines = guardTableLines(
 			[guard("commit", "redirect")],
