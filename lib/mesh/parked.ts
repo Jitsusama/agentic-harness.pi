@@ -40,6 +40,12 @@
  * rather than a copy of its own; that rule says nothing of who paused
  * the peer, so such a holder still wakes one its person paused for
  * another's words.
+ *
+ * A steer passed over that way would leave no trace, and its sender
+ * couldn't tell a held session from an inbox nobody reads. So the
+ * watch says each it passes ({@link passedOver}), once, for its holder
+ * to journal ({@link passedOverLine}) and to say in the steer's talk
+ * ({@link sayPassedOver}).
  */
 
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
@@ -50,6 +56,7 @@ import type { Presence } from "./presence.ts";
 import { inboxOf, inWrittenOrder, type Steer, waitingSteers } from "./steer.ts";
 import { type HeldBy, heldAfter } from "./steer-held.ts";
 import { isFromPerson, ORDERED_CARRY } from "./steer-who.ts";
+import { sayTalk, talkEvents } from "./talk.ts";
 import { answers, answersQuestion, type Reader } from "./thread.ts";
 
 /** Whether a presence says its session is parked. */
@@ -299,6 +306,59 @@ export function wakingSteers(waiting: readonly Steer[], held: HeldBy): Steer[] {
 	return waking;
 }
 
+/**
+ * The steers of `waiting` passed over for a parked peer held by `held`
+ * as it parked: those that would wake it were its person not holding
+ * it as its start reached them. One that wakes nobody either way, as
+ * another's pause, is none.
+ */
+export function passedOver(waiting: readonly Steer[], held: HeldBy): Steer[] {
+	const passed: Steer[] = [];
+	let by = held;
+	for (const steer of waiting) {
+		if (by === "person" && steerWakes(steer) && !steerWakes(steer, true)) {
+			passed.push(steer);
+		}
+		by = heldAfter(steer, by);
+	}
+	return passed;
+}
+
+/**
+ * Why the talk of a steer passed over has no reply yet. It says the
+ * words wait, or a sender reading `failed` takes them for lost.
+ */
+export const PASSED_OVER =
+	"its person paused this session and it is parked, so nothing starts for these words; they wait in its inbox for its next start";
+
+/**
+ * Say in the talk a passed-over steer opens, under `inbox`, why no
+ * reply is coming yet, where it opens one and its talk doesn't say so
+ * already, as after a holder that started again passes it once more.
+ * Once the session takes the steer its talk goes on from there, with
+ * `delivered`. Throws where the talk can't be written.
+ */
+export function sayPassedOver(
+	inbox: string,
+	steer: Pick<Steer, "id">,
+	at: Date = new Date(),
+): void {
+	if (steer.id === undefined) return;
+	const said = talkEvents(inbox, steer.id).some(
+		(line) => line.stage === "failed" && line.why === PASSED_OVER,
+	);
+	if (!said)
+		sayTalk(inbox, steer.id, { stage: "failed", why: PASSED_OVER }, at);
+}
+
+/** What a holder's journal says of a steer passed over, after the session's name. */
+export function passedOverLine(steer: Pick<Steer, "act" | "from">): string {
+	const signed = `signed ${steer.from}`;
+	return steer.act === "resume"
+		? `a resume ${signed} waits in its inbox, since its person holds it: it lifts no pause of theirs`
+		: `words ${signed} wait in its inbox, since its person holds it: nothing starts for them before its next start`;
+}
+
 /** Whether who holds the peer changes which of `waiting` wake it. */
 function asksWhoHolds(waiting: readonly Steer[]): boolean {
 	return waiting.some((steer) => !steer.ordered && !isFromPerson(steer.from));
@@ -467,6 +527,10 @@ export interface SteerWatch {
  * own steers never wait on it. Where it can't say, that is reported
  * and the steer wakes: a start for nothing costs less than words
  * nobody reads.
+ *
+ * `passed` is told each steer passed over for its person's hold, once,
+ * with the address whose inbox it waits in. One it throws for is
+ * reported, and the look goes on.
  */
 export function watchWakingSteers(options: {
 	readonly root: string;
@@ -474,11 +538,13 @@ export function watchWakingSteers(options: {
 	readonly waking: (file: string) => void;
 	readonly report: (error: unknown) => void;
 	readonly held?: () => Promise<HeldBy>;
+	readonly passed?: (steer: Steer, address: string) => void;
 }): SteerWatch {
 	const { root, report } = options;
 	const addresses = new Set(options.addresses.map((one) => one.toUpperCase()));
 	const inboxes = new Map<string, FSWatcher>();
 	const asked = new Set<string>();
+	const told = new Set<string>();
 	let closed = false;
 	let rootWatch: FSWatcher | undefined;
 
@@ -490,6 +556,15 @@ export function watchWakingSteers(options: {
 		if (closed) return;
 		const held = asksWhoHolds(waiting) ? await heldNow() : undefined;
 		if (closed) return;
+		for (const steer of passedOver(waiting, held)) {
+			if (told.has(steer.file)) continue;
+			told.add(steer.file);
+			try {
+				options.passed?.(steer, address);
+			} catch (error) {
+				report(error);
+			}
+		}
 		const fresh = wakingSteers(waiting, held).filter(
 			(steer) => !asked.has(steer.file),
 		);
