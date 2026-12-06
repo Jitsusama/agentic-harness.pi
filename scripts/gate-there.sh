@@ -58,6 +58,20 @@ source "$here/gate-objects.sh"
 GATE_THERE_LASTS=90m
 # What `mycelium run` ends with when the command couldn't run at all.
 COULD_NOT_RUN=255
+# What it ends with when the room it reached turned the gate away, its
+# cores taken (the room's door, through gate-there-run.sh; sysexits'
+# EX_TEMPFAIL, which mycelium itself ends a run with that names its
+# cores and finds none free). Nothing judged the commit, and a later
+# asking may find a room free, so it is asked again: GATE_THERE_ASKS
+# times in all, GATE_THERE_ASKS_AFTER seconds apart, about ten minutes
+# of the ninety the entry names. Until 6 December a 75 read as a gate
+# that refused the commit. The run names no cores to the node yet: on
+# that day one room of 49 said its runs in hand, and a node sends a
+# cores run only to a room that does (KP0L6A).
+TURNED_AWAY=75
+GATE_THERE_ASKS=10
+pause=${GATE_THERE_ASKS_AFTER:-60}
+[[ $pause =~ ^[0-9]+$ ]] || pause=60
 # Where a session on such a machine merges instead, said with each refusal.
 road="Merge it from a session on a cloud room, where the gate runs its checks itself"
 # Where the harness is, as a room reads it: over HTTPS, signed in to no
@@ -103,19 +117,32 @@ echo "gate-there: this machine is no cloud room, so one judges $sha from $url" >
 echo "gate-there: that takes 7 to 30 minutes, so this machine's review.merge.gates entry for the harness needs \"minutes\": 90" >&2
 said=$(mktemp)
 trap 'rm -f "$said"' EXIT
-# A line at a time, so what the room says shows as it says it and a run
-# stopped part-way has shown what came before.
-set +e
-mycelium --realm "$realm" run --need cloud --lasts "$GATE_THERE_LASTS" \
-  --folder /tmp -- bash -c "$program" gate-there-run "$url" "$sha" ${more[@]+"${more[@]}"} < /dev/null 2>&1 |
-  while IFS= read -r line || [[ -n $line ]]; do
-    # A link that ends its lines as a terminal does still says the word.
-    line=${line%$'\r'}
-    printf '%s\n' "$line" >> "$said"
-    printf '%s\n' "$line" | shown >&2
-  done
-status=${PIPESTATUS[0]}
-set -e
+asking=1
+while true; do
+  : > "$said"
+  # A line at a time, so what the room says shows as it says it and a
+  # run stopped part-way has shown what came before.
+  set +e
+  mycelium --realm "$realm" run --need cloud --lasts "$GATE_THERE_LASTS" \
+    --folder /tmp -- bash -c "$program" gate-there-run "$url" "$sha" ${more[@]+"${more[@]}"} < /dev/null 2>&1 |
+    while IFS= read -r line || [[ -n $line ]]; do
+      # A link that ends its lines as a terminal does still says the word.
+      line=${line%$'\r'}
+      printf '%s\n' "$line" >> "$said"
+      printf '%s\n' "$line" | shown >&2
+    done
+  status=${PIPESTATUS[0]}
+  set -e
+  [[ $status == "$TURNED_AWAY" ]] || break
+  if ((asking >= GATE_THERE_ASKS)); then
+    echo "gate-there: no room had the cores for a gate in $asking askings (mycelium run ended $status each time), so nothing judged $sha." >&2
+    echo "Ask again once a room has cores free. $road." >&2
+    exit 1
+  fi
+  echo "gate-there: the room asked has no cores free for a gate now (mycelium run ended $status), so nothing has judged $sha yet. Asking again in $pause s: asking $asking of $GATE_THERE_ASKS was turned away." >&2
+  sleep "$pause"
+  asking=$((asking + 1))
+done
 if [[ $status == 0 ]]; then
   if grep -qxF "gate-there-run: main's gate passed $sha" "$said"; then
     echo "gate-there: a room's gate passed $sha" >&2

@@ -54,6 +54,30 @@ if [[ -z ${GATE_THERE_INSIDE:-} ]] &&
     nixpkgs#nodejs_24 nixpkgs#pnpm nixpkgs#gcc nixpkgs#git -c "${again[@]}" "$url" "$sha" ${runtime:+"$runtime"}
 fi
 
+# The room's door for heavy starts, where the room has one (pick-room,
+# laid on a room by hand, so not on every one): a run goes through it
+# saying its cores and starts only where they fit, or is turned away
+# with 75. A gate runs four unit files at once, or eight host files
+# (vitest.config.ts), so it says eight. Asked first, starting nothing,
+# so a full room answers before anything is fetched; and the gate is
+# then started through it, since the room may have filled meanwhile.
+# Turned away, nothing judged the commit, and this ends 75 as the door
+# did, which the asking machine reads as a room to ask again
+# (gate-there.sh). A room with no door runs the gate as before.
+# GATE_THERE_DOOR names another only for a test's stand-in.
+GATE_CORES=8
+TURNED_AWAY=75
+door=${GATE_THERE_DOOR:-/world/trees/.room/bin/pick-room}
+turned_away() {
+  echo "gate-there-run: $name has no $GATE_CORES cores free for a gate now, as its door said, so nothing judged $sha." >&2
+  exit "$TURNED_AWAY"
+}
+if [[ -x $door ]]; then
+  fits=0
+  "$door" --cores "$GATE_CORES" --check >&2 || fits=$?
+  ((fits != TURNED_AWAY)) || turned_away
+fi
+
 echo "gate-there-run: judging $sha on $name"
 # What a run killed outright left, three hours on, as gate-here.sh
 # sweeps its own.
@@ -107,12 +131,19 @@ fi
 # GATE_THERE_JUDGING is said to the gate, so one that finds itself on no
 # room after all refuses rather than asks for a room again, and again
 # from there.
+gate=(bash "$tree/gate/scripts/merge-gate.sh" "$sha")
+if [[ -x $door ]]; then
+  gate=("$door" --cores "$GATE_CORES" --name "gate-there-${sha:0:12}" -- "${gate[@]}")
+fi
 ended=0
-XDG_STATE_HOME="$tree/state" GATE_THERE_JUDGING=1 \
-  bash "$tree/gate/scripts/merge-gate.sh" "$sha" || ended=$?
+XDG_STATE_HOME="$tree/state" GATE_THERE_JUDGING=1 "${gate[@]}" || ended=$?
 if ((ended == 0)); then
   echo "gate-there-run: main's gate passed $sha"
   exit 0
+fi
+# The door's own end: main's gate names no 75 of its own.
+if [[ -x $door ]] && ((ended == TURNED_AWAY)); then
+  turned_away
 fi
 # What the checks said goes with the folder, so what failed is said
 # last, where a refused merge shows it: each test that failed, and how
