@@ -7,11 +7,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parkedPresence, wokenPresence } from "../../../../lib/mesh/parked.ts";
 import { localPeer, STEP_MS } from "../../../../lib/mesh/peer.ts";
 import {
 	createPresences,
 	type Presence,
 	presenceFileName,
+	rewritePresence,
 } from "../../../../lib/mesh/presence.ts";
 import { localDay, noUsage } from "../../../../lib/mesh/usage.ts";
 import { wantId } from "../../../../lib/mesh/want.ts";
@@ -573,6 +575,34 @@ describe("this session's peer", () => {
 			localPeer(at).paused,
 			"a parked peer nobody paused woke paused",
 		).toBe(false);
+	});
+
+	// A host speaks for its conversation's presence as it wakes it, before
+	// the woken pi reads it, and rests one whose pi ended without parking:
+	// the first run of #2906's council found the pause lost at both.
+	it("is still paused once its host woke it from a park, and once its host rested it", () => {
+		const at = surroundings();
+		const dir = join(root, "presence");
+		const peer = localPeer(at);
+		peer.setPaused(true, "85PKB2");
+		peer.park("/run/wake");
+
+		rewritePresence(dir, session, (parked) =>
+			wokenPresence(parked, new Date()),
+		);
+		const woken = localPeer(at);
+
+		expect(woken.paused, "woken by its host, the peer is paused").toBe(true);
+		expect(woken.pausedBy).toBe("85PKB2");
+		rewritePresence(dir, session, (left) =>
+			parkedPresence(left, "/run/other", new Date()),
+		);
+		expect(at.presences.of(session)).toMatchObject({
+			state: "parked",
+			paused: true,
+			pausedBy: "85PKB2",
+		});
+		expect(localPeer(at).paused, "rested by its host").toBe(true);
 	});
 
 	it("reads a pause in a presence only as said whole, and only of a parked one", () => {
