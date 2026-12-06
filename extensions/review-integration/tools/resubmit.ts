@@ -16,6 +16,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { reportGuard } from "../../../lib/guardian/report.ts";
 
 /** How many refused descriptions are remembered, newest kept. */
 const REMEMBERED = 32;
@@ -26,6 +27,10 @@ const refused = new Map<string, number>();
 /**
  * The complaint as it should be said: with a note in front when this
  * exact title and body were refused before in this conversation.
+ *
+ * Each is counted as a refusal of the `sections` guard, whose form this
+ * is, so `/guards` says how often a description was turned back. No
+ * mode of that guard lets one through: the shape is the tool's own.
  */
 export function sayRefusal(
 	session: string,
@@ -34,6 +39,11 @@ export function sayRefusal(
 	body: string | undefined,
 	now: number = Date.now(),
 ): string {
+	reportGuard({
+		guard: "sections",
+		kind: "refused",
+		title: title ?? "A change's description",
+	});
 	const key = createHash("sha1")
 		.update(`${session}\0${title ?? ""}\0${body ?? ""}`)
 		.digest("hex");

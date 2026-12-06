@@ -85,9 +85,10 @@ a file a day under the package's state folder
 (`guard-policy-workflow/tally`), holding the guard, what became of
 the call, the mode the guard was under, the session and the time,
 never the call itself. A day's file goes after thirty days. A
-refusal that makes no report is not counted: the word counts in
-`review_offer` and the commit subject's length in `work record`
-still refuse that way.
+refusal that makes no report is not counted: the commit subject's
+length in `work record` still refuses that way. A description
+`review_offer` turns back for its shape is counted under
+`sections`, whatever that guard's mode.
 
 In a shared host, overrides, redirect memory, reports and last outcomes
 belong to the conversation. Turning guards off in one does not change
