@@ -12,6 +12,8 @@ import {
 	askOfLook,
 	type KeptAsk,
 	keepAsk,
+	lookOfAsk,
+	toDoOfAsk,
 } from "../../../../lib/mesh/asks-kept.ts";
 import {
 	type Look,
@@ -147,22 +149,34 @@ export const longStanding = (title = PAGE.title, target = PAGE.target) =>
 	);
 
 /**
- * The ask of `look`, which is nowhere to be read now, as `from`
- * opened and kept it before this session began: the line that opened
- * it, its record on it, and the file kept for it, `over` what that
- * file says.
+ * The ask of the look or to-do `of` names, which is nowhere to be
+ * read now, as `from` opened and kept it before this session began:
+ * the line that opened it, its record on it, and the file kept for
+ * it, `over` what that file says.
  */
 export function keptBefore(
 	from: string,
 	over: Partial<KeptAsk> = {},
-	look = "gone-look",
+	of = askOfLook("gone-look"),
 ): Message {
-	const record = askOpened({
-		kind: "look",
-		from: { cell: from },
-		title: "The old bar",
-		thread: look,
-	});
+	const toDo = toDoOfAsk(of);
+	const record = askOpened(
+		toDo
+			? {
+					kind: "unblock",
+					from: { cell: from, hypha: toDo.quest },
+					title: TO_DO.title,
+					matters: TO_DO.why,
+					steps: TO_DO.steps,
+					thread: toDo.id,
+				}
+			: {
+					kind: "look",
+					from: { cell: from },
+					title: "The old bar",
+					thread: lookOfAsk(of) ?? "",
+				},
+	);
 	const opened = fromElsewhere({
 		from,
 		to: ["@5GV2AH"],
@@ -170,7 +184,7 @@ export function keptBefore(
 		omni: asOmni(record),
 	});
 	keepAsk(join(fixture.paths.mesh, "asks"), {
-		of: askOfLook(look),
+		of,
 		ask: record.id,
 		message: opened.id,
 		from,

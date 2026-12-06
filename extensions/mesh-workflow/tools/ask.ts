@@ -32,6 +32,7 @@ import {
 	askOpened,
 	askRefusal,
 	askSettled,
+	askThread,
 	askWithdrawn,
 	asOmni,
 	wordsWithin,
@@ -282,8 +283,9 @@ function saidAs(said: Said): string {
  * so what a file there names is read before a word goes `re` it: a
  * word `re` a hold would end it, and one `re` a question would answer
  * it. A file is held to the message it names (#2898's round, F26): its
- * sender, the ask it opened, and the thread of the look or to-do `of`
- * names, so a file can't have this peer close an ask of something else.
+ * sender, the ask it opened, and that ask being of what `of` names
+ * ({@link askIsOf}), so a file can't have this peer close an ask of
+ * something else.
  */
 function standingAsk(at: Local, dir: string, of: string, now?: number) {
 	const kept = askKept(dir, of, now);
@@ -293,12 +295,25 @@ function standingAsk(at: Local, dir: string, of: string, now?: number) {
 		return undefined;
 	}
 	const record = askOf(message);
-	const named = lookOfAsk(of) ?? toDoOfAsk(of)?.id;
-	return record?.id === kept.ask &&
-		named !== undefined &&
-		record.thread === `thread-${message.from}-${named.trim()}`
-		? kept
-		: undefined;
+	return record?.id === kept.ask && askIsOf(record, of) ? kept : undefined;
+}
+
+/**
+ * Whether `record` is the ask of what `of` names, as its opener wrote
+ * both: a look's by its id as the thread's label and a kind a look
+ * opens; a to-do's by its name, the kind a to-do opens, and its quest
+ * where the record names its asker's. The label is held to the letter,
+ * so a name that only trims to another's is not it.
+ */
+function askIsOf(record: AskRecord, of: string): boolean {
+	const look = lookOfAsk(of);
+	const toDo = toDoOfAsk(of);
+	const named = look ?? toDo?.id;
+	if (named === undefined || named !== named.trim()) return false;
+	if (record.thread !== askThread(record.from.cell, named)) return false;
+	if (toDo === undefined) return record.kind !== "unblock";
+	const { hypha } = record.from;
+	return record.kind === "unblock" && (!hypha || hypha === toDo.quest);
 }
 
 /**

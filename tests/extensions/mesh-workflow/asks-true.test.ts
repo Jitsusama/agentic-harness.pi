@@ -15,6 +15,7 @@ import {
 	type Look,
 	looksIn,
 } from "../../../lib/mesh/looks/looks.ts";
+import type { Message } from "../../../lib/mesh/message.ts";
 import { settleWaiting, waitingFile } from "../../../lib/mesh/waiting.ts";
 import { useStandInNode } from "../../support/worker-node.ts";
 import {
@@ -320,20 +321,11 @@ describe("an ask whose look or to-do left the person's list", () => {
 	it("closes nothing for a to-do whose quest has no README to say whether it ended", async () => {
 		stewarded();
 		const { pass } = await telling();
-		const opened = fromElsewhere({
-			from: "7M6JKG",
-			to: ["@5GV2AH"],
-			text: "For the person, a to-do: raised for a quest since gone.",
-		});
-		keepAsk(join(fixture.paths.mesh, "asks"), {
-			of: askOfToDo("QEST-20261021-G0NE00", TO_DO.id),
-			ask: "ask-20261206T0100-cccc",
-			message: opened.id,
-			from: "7M6JKG",
-			session,
-			at: new Date().toISOString(),
-			said: "0".repeat(32),
-		});
+		keptBefore(
+			"7M6JKG",
+			{ session },
+			askOfToDo("QEST-20261021-G0NE00", TO_DO.id),
+		);
 
 		await pass(1);
 
@@ -407,14 +399,10 @@ describe("an ask whose look or to-do left the person's list", () => {
 
 	// #2898's round, F26: the asks folder is every session's, so a file
 	// there is held to the message it names before a word goes re it.
-	it("is left open by a file that names it for a look it was never of", async () => {
-		stewarded();
-		const { show, pass } = await telling();
-		await show(PAGE);
-		const [opened] = kept();
-		const real = asksKept();
+	/** A file kept under `of` that names the ask `opened` opened. */
+	const forged = (of: string, opened: Message | undefined) =>
 		keepAsk(join(fixture.paths.mesh, "asks"), {
-			of: askOfLook("gone-look"),
+			of,
 			ask: askOf(opened ?? { from: "", omni: {} })?.id ?? "",
 			message: opened?.id ?? "",
 			from: "7M6JKG",
@@ -423,9 +411,52 @@ describe("an ask whose look or to-do left the person's list", () => {
 			said: "0".repeat(32),
 		});
 
+	it("is left open by a file that names a look's ask for a look or a to-do it was never of", async () => {
+		stewarded();
+		const { show, pass } = await telling();
+		await show(PAGE);
+		const [opened] = kept();
+		const [look] = looksIn(looks());
+		forged(askOfLook("gone-look"), opened);
+		// A name that only trims to the look's own, and the look's own
+		// name as a to-do's of the session's quest, which stands.
+		forged(askOfLook(`${look?.id} `), opened);
+		forged(askOfToDo(QUEST, look?.id ?? ""), opened);
+
 		await pass(1);
 
-		expect(asksKept()).toEqual(expect.arrayContaining(real));
+		expect(kept(), "nothing said of it").toHaveLength(1);
+		expect(asksKept()).toHaveLength(4);
+	});
+
+	it("is left open by a file that names a to-do's ask for another quest's to-do or a look", async () => {
+		stewarded();
+		const { raise, pass } = await telling();
+		await raise(TO_DO);
+		const [opened] = kept();
+		// Under the steward's quest, which stands and holds no such to-do.
+		forged(askOfToDo("QEST-20261021-5GV2AH", TO_DO.id), opened);
+		forged(askOfLook(TO_DO.id), opened);
+
+		await pass(1);
+
+		expect(kept(), "nothing said of it").toHaveLength(1);
+		expect(asksKept()).toHaveLength(3);
+	});
+
+	it("is left kept, never closed, where the line that opened it carries no record", async () => {
+		stewarded();
+		const { pass } = await telling();
+		const opened = fromElsewhere({
+			from: "7M6JKG",
+			to: ["@5GV2AH"],
+			text: "For the person, a look: said with no record.",
+		});
+		forged(askOfLook("gone-look"), opened);
+
+		await pass(1);
+
+		expect(asksKept()).toHaveLength(1);
 	});
 
 	it("is left open by a file whose message another cell sent, or that names another ask", async () => {
@@ -435,7 +466,7 @@ describe("an ask whose look or to-do left the person's list", () => {
 		const own = keptBefore(
 			"7M6JKG",
 			{ ask: "ask-20261206T0100-aaaa" },
-			"another-gone-look",
+			askOfLook("another-gone-look"),
 		);
 
 		await pass(2);

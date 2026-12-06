@@ -56,7 +56,9 @@ each `re` the message that opened the ask, whose id is kept
 under the mesh's `asks` folder (`lib/mesh/asks-kept.ts`)
 until that closing line went. The folder is every session's
 on the machine, so a later word goes only `re` a kept message
-that still stands as an `fyi`. It is signed by the session
+that still stands as an `fyi` and is what its file says: sent by
+whom the file names, opening the ask it names, and that ask being
+of the look or to-do the file is kept under. It is signed by the session
 that says it, which may be another of the quest's than the
 one that opened the ask, under its own address: whose later
 word counts is a reader's rule. Only a steward is told, and
