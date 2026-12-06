@@ -189,19 +189,15 @@ const FILES: Record<string, string> = {
 	"led8.sh": `${API_DELETE}\n`,
 	"turn8.sh":
 		"./long8.sh; ./led8.sh\necho $'a\\'b'; cd d; cd ..; ./led8.sh; ./long8.sh #'\n",
-	// One whose delete only a reading as bash finds, past main's sum once
-	// `long8.sh` is read and `burn8.sh` spent those readings', and run
-	// again under another spelling.
-	"anew2.sh":
-		"./long8.sh; ./burn8.sh; ./api8.sh\necho $'a\\'b'; cd d; cd ..; ./api8.sh #'\n",
-	"burn8.sh": `echo $'a\\'b'; ${"eval ".repeat(20)}curl https://example.com/${"a".repeat(14)} #'\n`,
-	"api8.sh": `echo $'a\\'b'; ${API_DELETE} #'\n`,
-	// One run again as bash under another spelling, ahead of a long file
-	// only that reading leads to.
-	"sum8.sh":
-		"./long8.sh; ./last8.sh\necho $'a\\'b'; cd d; cd ..; ./last8.sh; ./only8.sh #'\n",
-	"last8.sh": `${`curl https://example.com/${"a".repeat(75)}\n`.repeat(12)}${API_DELETE}\n`,
+	// The long file run again as bash by another program, and the file
+	// with the delete after it, both under another spelling.
+	"py8.sh":
+		"./long8.sh; ./led8.sh\necho $'a\\'b'; cd d; cd ..; python3 ./long8.sh; ./led8.sh #'\n",
+	// Two files main looks for under two spellings each, the second naming
+	// a delete in a comment alone.
+	"twice8.sh": "cd d; cd ..; ./only8.sh; ./words8.sh\n",
 	"only8.sh": `curl https://example.com/${"b".repeat(75)}\n`.repeat(38),
+	"words8.sh": `# ${DELETE}\n`,
 };
 
 const read = (path: string) => FILES[path.replace(/^\.\//, "")];
@@ -667,25 +663,25 @@ describe("what main's reading as bash found, where the other readings spent thei
 		expect(found?.grave).toEqual([API_DELETE]);
 	});
 
-	it("judges a file read anew as bash from a sum no file only that reading led to has spent", () => {
-		// `last8.sh` is run again under another spelling, ahead of `only8.sh`,
-		// which only the reading as bash leads to and which spends that
-		// reading's sum. Main judged them in that order; the files read anew
-		// are judged here after the rest, so from a sum the rest spent none of.
-		const found = judged("bash sum8.sh", 8_000);
+	it("judges no file as a shell's again that the reading as bash hands another program", () => {
+		// The reading as bash runs `long8.sh` again by `python3`, which main
+		// read by its words and charged that reading's sum no judging for:
+		// so `led8.sh`, run again after it, is judged anew from that sum.
+		const found = judged("bash py8.sh", 6_000);
 
 		expect(found?.grave).toEqual([API_DELETE]);
 	});
 
-	it("judges a file read anew as bash again, from a sum as large as those readings had", () => {
-		// Main's own sum is spent once `long8.sh` is read, and `burn8.sh`
-		// spends the sum for readings as bash past it. `api8.sh` is run
-		// again under another spelling, and main judged such a file anew
-		// from its readings' one sum: so it is here, from one as large that
-		// what was read before spent nothing of.
-		const found = judged("bash anew2.sh", 10_000);
+	it("judges a file once for each spelling main read it by", () => {
+		// Past a `cd` main looked for each file under two spellings, and
+		// read and judged `only8.sh` under both: its sum ran out there, so
+		// it named `words8.sh` unread and asked about it by its words.
+		const found = judged("bash twice8.sh", 20_000);
 
-		expect(found?.grave).toEqual([API_DELETE]);
+		expect(found?.grave).toEqual([
+			"script by path naming kubectl in ./words8.sh (a program's script, whose calls can't be read)",
+		]);
+		expect(found?.unread).toEqual(["./only8.sh", "./words8.sh"]);
 	});
 
 	it("still charges the readings as bash for a file only they led to, past main's one sum", () => {
