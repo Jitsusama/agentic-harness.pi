@@ -10,7 +10,10 @@ import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MeshState } from "../../../extensions/mesh-workflow/peer/mesh.ts";
-import { createSteerer } from "../../../extensions/mesh-workflow/peer/steerer.ts";
+import {
+	createSteerer,
+	HELD_TALK,
+} from "../../../extensions/mesh-workflow/peer/steerer.ts";
 import {
 	PERSON_TALKED,
 	talkedAt,
@@ -361,6 +364,39 @@ describe("a talk the steerer hands a session", () => {
 				expect(steered, `${from}, now ${now}`).toBe(0);
 				expect(steerWaiting(bus), `${from}, now ${now}`).toBe(false);
 			}
+		}
+	});
+
+	// A Pause pressed mid-run holds from then, the run ending with its
+	// turn: words that come before it ends are handed over the same way,
+	// which pi appends once the turn's tool results are in.
+	it("hands another's words to a held session with no turn, in a run still ending or idle, and says its talk is held", async () => {
+		for (const idle of [false, true]) {
+			const root = mkdtempSync(join(tmpdir(), "steerer-"));
+			roots.push(root);
+			const sent: Sent[] = [];
+			const lives: Lives = new Map();
+			const m = sessionAt(idle, sent, [], lives);
+			const handedOver: unknown[] = [];
+			const held: unknown[] = [];
+			Object.assign(m.pausing, { paused: true });
+			Object.assign(m.talks, { held: (id: unknown) => held.push(id) });
+			Object.assign(m.pi, {
+				sendMessage: (message: { customType: string }, options: unknown) =>
+					handedOver.push([message.customType, options]),
+			});
+			giveSteer(root, ADDRESS, { text: "look at X", from: "ABC123", id: "t1" });
+
+			createSteerer(m).steer(root);
+			tell(lives, "session_start");
+			await m.steering?.look();
+			m.steering?.stop();
+
+			expect(handedOver, `idle ${idle}`).toEqual([
+				[HELD_TALK, { triggerTurn: false }],
+			]);
+			expect(sent, `idle ${idle}: none as a user's message`).toEqual([]);
+			expect(held, `idle ${idle}`).toEqual(["t1"]);
 		}
 	});
 
