@@ -9,7 +9,12 @@
  * - `delivered`: the session took it, with the person's words;
  * - `reading`: the session is working on it, and on which step;
  * - `replying`: the reply so far, while it is written;
- * - `replied`: the whole reply, or `failed` with why there is none;
+ * - `replied`: the whole reply, or `failed` with why there is none.
+ *   One `failed` is not the talk's last word: where the session is
+ *   parked and its person holds it, its holder says `failed` before
+ *   any `delivered`, with why the words wait (lib/mesh/parked.ts), and
+ *   the talk goes on from `delivered` once the session takes them. A
+ *   reader takes the latest of these stages as where the talk stands;
  * - `came`: what came of it later, such as a plan concluded;
  * - `read`: the person has read the reply, appended by the desktop
  *   (the agents daemon, for the launcher) with who read it as `by`;
@@ -27,7 +32,8 @@
  * ever added, never renamed or given another type; a field not said
  * is left out rather than null; and a reader passes over a stage or
  * field it doesn't know. The file is only ever
- * appended to, by the session and by the desktop's `read`.
+ * appended to, by the session, by the holder of a parked session and
+ * by the desktop's `read`.
  *
  * Talks are kept for RETAIN_DAYS or the newest RETAIN_TALKS of an
  * inbox, whichever keeps more, and pruned when a talk is opened.
