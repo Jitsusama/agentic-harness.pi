@@ -27,8 +27,10 @@ back ask first, and records the rest without stopping the work.
   form or a file to send stays a POST or a PUT under curl's
   `-G`, which moves only `-d` data into the address. A cloud call is found inside another
   program's words, as `kubectl exec ... -- gcloud`, in `$( )`,
-  subshells and loops, in a script handed to a shell, and in
-  `gcloud compute ssh --command`.
+  `<( )` and `>( )`, subshells and loops, in a script handed to
+  a shell, and in `gcloud compute ssh --command`; and a command
+  goes on past a `<( )`, a `>( )` or a pattern's list
+  (`@(a|b)`) in its words.
 - **Records:** any other call that does more than read, with
   gcloud, gsutil, bq, terraform, tofu, pulumi, kubectl, helm,
   curl, wget, httpie, xh, an image push with docker, podman,

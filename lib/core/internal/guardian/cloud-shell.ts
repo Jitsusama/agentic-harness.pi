@@ -4,7 +4,8 @@
  *
  * The gate asks only where a cloud program runs, so it has to find every
  * command a script runs, and only those. Commands inside `$( )`,
- * backticks and `( )` subshells run as surely as the rest, as do those
+ * backticks, `( )` subshells and `<( )` or `>( )` run as surely as the
+ * rest, and the command such a one stands in goes on past it, as do those
  * after a lone `&`, a line continued with a backslash, a script handed to
  * `bash -c`, `eval`, `trap` or a shell's heredoc, a quoted command handed to a
  * runner such as `watch` or to `gcloud compute ssh --command`, and every
@@ -213,6 +214,9 @@ class Reader {
 				this.dollarQuoted(next);
 			else if (c === "$") this.dollar(next);
 			else if (c === "`") this.backticks();
+			else if (c === "(" && this.listed()) this.within(this.at);
+			else if ("<>".includes(c) && next === "(" && !this.reading.asMain)
+				this.within(this.at + 1, "$(…)");
 			else if (c === "(" && !this.inWord) this.subshell();
 			else if (c === "#" && !this.inWord) this.comment();
 			else if (c === " " || c === "\t") this.space();
@@ -581,6 +585,25 @@ class Reader {
 		if (may > end && !this.reading.less)
 			this.inner(script.slice(end + 1, may), within(this.past, end + 1));
 		this.at = end + 1;
+	}
+
+	/** Whether a `(` here opens a pattern's list: `@(a|b)`, after any of `?*+@!`. */
+	private listed(): boolean {
+		const before = this.script[this.at - 1] ?? " ";
+		return !this.reading.asMain && "?*+@!".includes(before);
+	}
+
+	/**
+	 * Reads the inside of the bracket at `open` beside, and leaves the
+	 * word it stands in, and so its command, going on past it: a
+	 * `<(...)` or `>(...)`, where bash puts a file's name (`put`), and
+	 * a pattern's list, kept as written, which bash runs after a `!`
+	 * where it takes no such list.
+	 */
+	private within(open: number, put?: string): void {
+		const end = closing(this.script, open, this.reading.asBash);
+		this.inner(this.script.slice(open + 1, end), within(this.past, open + 1));
+		this.add(put ?? this.script.slice(open, end + 1), end + 1 - this.at);
 	}
 
 	/**
