@@ -1372,7 +1372,8 @@ export function askWake(
 	booted: Booted = machineBooted,
 ): boolean {
 	const parked = readParked(session, folder, booted);
-	if (!parked) return false;
+	// A room's seat names no wake file: its node wakes its hold itself.
+	if (!parked || parked.wake === "") return false;
 	// A file created and then written could be read empty between the two.
 	writeWhole(
 		parked.wake,
@@ -1394,7 +1395,7 @@ export function askWakeForMessage(
 	now: Date = new Date(),
 ): boolean {
 	const parked = readParked(session, folder, machineBooted);
-	if (!parked) return false;
+	if (!parked || parked.wake === "") return false;
 	writeWhole(
 		parked.wake,
 		`${JSON.stringify({ session, messageId, byMessage: true, at: now.toISOString() })}\n`,

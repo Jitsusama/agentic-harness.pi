@@ -32,6 +32,7 @@ import {
 	dependenciesAsked,
 	workingsComplaint,
 } from "../in-his-name.ts";
+import { postingFor } from "../posting.ts";
 import {
 	bodiesIn,
 	GLYPH,
@@ -60,6 +61,10 @@ export async function planOrPublish(
 			"Planning needs the target's provider, and this draft's target could not be found again. Name the change on this call.",
 		);
 	}
+	// Before the plan is read or anything gated: what may not be posted
+	// is not planned either, and the draft stays whole for a render.
+	const posting = await postingFor(bound);
+	if (!posting.may) return refuse(posting.why);
 	const diff = await bound.diffModel().catch(() => undefined);
 	const plan = draft.plan({
 		capabilities: bound.capabilities,
@@ -240,6 +245,14 @@ export async function publishStack(
 		if (plan.ops.length === 0) {
 			skipped.push(node.ref);
 			continue;
+		}
+		// Asked of each change with something to send, before any is
+		// gated or sent: a stack's changes can be by different authors.
+		const posting = await postingFor(at);
+		if (!posting.may) {
+			return refuse(
+				`${node.ref}: ${posting.why} Publish the stack's other changes one at a time.`,
+			);
 		}
 		// Handed over with its plan, so what lands leaves the draft and
 		// publishing the stack again sends only what is left.

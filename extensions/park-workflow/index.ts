@@ -94,6 +94,8 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 		watching = mayPark(ctx)
 			? watch(ctx, pi.events, {
 					judged: (at) => pi.appendEntry(PERSON_SPOKE, judgedEntry(at)),
+					// Said in its window while pi runs on, not under its screen.
+					tell: (line) => ctx.ui.notify(line, "warning"),
 				})
 			: undefined;
 		if (!watching && noteNeverParks(ctx)) {
@@ -131,7 +133,9 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 	pi.on("agent_end", async () => stirred());
 	pi.on("ui_prompt_start", async () => watching?.prompting(true));
 	pi.on("ui_prompt_end", async () => watching?.prompting(false));
-	pi.on("session_shutdown", async () => {
+	pi.on("session_shutdown", async (event) => {
+		// A park its room's node marked the hold for must not outlive a quit.
+		if (event.reason === "quit") await watching?.quitting();
 		unlisten?.();
 		unlisten = undefined;
 		unlistenTalk?.();

@@ -1,6 +1,8 @@
 import type {
+	Actor,
 	Capabilities,
 	ChangeRef,
+	ChangesFacet,
 	RepoLocator,
 	RepoProbe,
 	ReviewProvider,
@@ -36,6 +38,30 @@ export function stubProvider(options: StubOptions): ReviewProvider {
 		...options.facets,
 	};
 }
+
+/** Who a stub host says is signed in. */
+export const SIGNED_IN: Actor = { id: "joel" };
+
+/**
+ * Changes read back as the signed-in person's own. A session posts on
+ * another's change only where its author is on the person's list, so a
+ * stub host whose test posts, and is about something else, says the
+ * change is theirs: these, and `viewer: async () => SIGNED_IN` on its
+ * conversation.
+ */
+export const ownChanges: ChangesFacet = {
+	fetch: async (ref) => ({
+		ref,
+		title: "A change of their own",
+		body: "",
+		state: "open",
+		draft: false,
+		author: SIGNED_IN,
+		base: "main",
+		head: "topic",
+	}),
+	diff: async () => "",
+};
 
 /** A provider that claims any reference for one repo. */
 export function claimingProvider(

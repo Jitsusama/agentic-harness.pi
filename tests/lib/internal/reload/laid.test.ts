@@ -16,8 +16,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	againCommand,
 	askAgain,
+	endOwn,
 	fromBeforeAgain,
 	laidElsewhere,
+	nameAgain,
 	takeBackAgain,
 } from "../../../../lib/internal/reload/laid.ts";
 import { until } from "../../../support/until.ts";
@@ -160,6 +162,17 @@ describe("asking a node to start a seat's hold again", () => {
 		expect(answer).toEqual({ ok: true, held: "hold-7" });
 		expect(heard.connections.map((on) => on.said)).toEqual([
 			[{ AgainOwn: { command, at_once: true } }],
+		]);
+	});
+
+	it("names the command for the hold's next wake, and no sooner, where asked so", async () => {
+		const heard = await node(() => ['{"Ok":{"Named":{"held":"hold-7"}}}']);
+
+		const answer = await nameAgain(socket(), command);
+
+		expect(answer).toEqual({ ok: true, held: "hold-7" });
+		expect(heard.connections.map((on) => on.said)).toEqual([
+			[{ AgainOwn: { command, at_once: false } }],
 		]);
 	});
 
@@ -307,6 +320,32 @@ describe("asking a node to start a seat's hold again", () => {
 		expect(await askAgain(socket(), command)).toEqual({
 			ok: false,
 			why: "its node answered what doesn't read",
+		});
+	});
+
+	it("asks a node to end the seat's hold, and reads its ending as done", async () => {
+		const heard = await node(() => ['{"Ok":"Ending"}']);
+
+		const answer = await endOwn(socket());
+
+		expect(answer).toEqual({ ok: true });
+		expect(heard.connections.map((on) => on.said)).toEqual([[{ EndOwn: {} }]]);
+	});
+
+	it("reads no naming as an ending, and says an end's refusal in its node's words", async () => {
+		const answers = [
+			'{"Ok":{"Named":{"held":"hold-7"}}}',
+			'{"Err":"this process runs in no hold here"}',
+		];
+		await node(() => [answers.shift() ?? ""]);
+
+		expect(await endOwn(socket())).toEqual({
+			ok: false,
+			why: "its node answered what doesn't read",
+		});
+		expect(await endOwn(socket())).toEqual({
+			ok: false,
+			why: "this process runs in no hold here",
 		});
 	});
 
