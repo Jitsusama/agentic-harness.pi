@@ -51,6 +51,95 @@ describe("saying and dropping what a cell wants word of", () => {
 		expect(said).toMatch(/Action wait hands this session the word/);
 	});
 
+	it("says the node took it where its record already stands", async () => {
+		const { peer, call, waited } = cell({ read: holding(taken(1)) }, {}, 45);
+
+		const said = await call({ action: "want", said: UNIT });
+
+		expect(said).toMatch(/The node took it\./);
+		expect(peer.senses).toHaveLength(1);
+		expect(waited(), "nothing to wait for").toEqual([]);
+	});
+
+	// J181AW, 5161fc90: a want with its host misspelt was told as said,
+	// taken for taken, and refused a minute on as a wait's result.
+	it("waits for the node's word and says a refusal at the want, lowering it", async () => {
+		const why =
+			"changes/delta.shopify.io/shop/world/12 isn't open on this machine to a cell that runs unfenced";
+		const { peer, call, waited } = cell(
+			{ waits: [holding(record({ state: "refused", told: [], why }))] },
+			{},
+			45,
+		);
+
+		const said = await call({ action: "want", said: UNIT });
+
+		expect(said).toMatch(/^⊘ Not taken: the node refused /);
+		expect(said).toContain(why);
+		expect(said, "how a change's unit is spelt").toContain(
+			"changes/delta/shop/world/NUMBER",
+		);
+		expect(peer.senses, "lowered again").toEqual([]);
+		expect(waited()).toEqual([["wait", 45, 0]]);
+	});
+
+	it("says a refusal of a Slack want without a change's spelling", async () => {
+		const { call } = cell(
+			{
+				read: holding(
+					record({ state: "refused", told: [], why: "no such workspace" }),
+				),
+			},
+			{},
+			45,
+		);
+
+		const said = await call({
+			action: "want",
+			said: "slack/acme/channels/C0123ABCD",
+		});
+
+		expect(said).toMatch(/^⊘ Not taken: .*no such workspace/);
+		expect(said).not.toContain("changes/");
+	});
+
+	it("asks past other wants' records, and says the node hasn't said where it says nothing in time", async () => {
+		const other = (seq: number) =>
+			holding(record({ want: "sense@another", seq, told: [] }));
+		const { peer, call, waited } = cell(
+			{ read: other(2), waits: [other(3), other(4)] },
+			{},
+			45,
+		);
+
+		const said = await call({ action: "want", said: UNIT });
+
+		expect(said).toMatch(/hasn't yet said whether it takes it/);
+		expect(said).not.toMatch(/look at nothing meanwhile/);
+		expect(peer.senses, "still wanted").toHaveLength(1);
+		expect(waited(), "the last answers nothing: the time passed").toEqual([
+			["wait", 45, 2],
+			["wait", 45, 3],
+			["wait", 45, 4],
+		]);
+	});
+
+	it("keeps to its seconds across its asks, by the cell's own clock", async () => {
+		const { wait, change } = later();
+		const { call, waited, pass } = cell({ waits: [wait] }, {}, 45);
+
+		const said = call({ action: "want", said: UNIT });
+		await settled();
+		pass(30);
+		change(holding(record({ want: "sense@another", seq: 3, told: [] })));
+
+		expect(await said).toMatch(/hasn't yet said whether it takes it/);
+		expect(waited().slice(0, 2)).toEqual([
+			["wait", 45, 0],
+			["wait", 15, 3],
+		]);
+	});
+
 	it("refuses a line the node wouldn't take, saying what is wrong with it", async () => {
 		const { peer, call } = cell();
 

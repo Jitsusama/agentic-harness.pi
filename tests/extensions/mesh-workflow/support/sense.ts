@@ -95,7 +95,11 @@ function jobsOf() {
 }
 
 /** A cell on the mesh, and its tool called with `params`. */
-export function cell(answers: Answers = {}, state: SenseState = {}) {
+export function cell(
+	answers: Answers = {},
+	state: SenseState = {},
+	judgedWithin = 0,
+) {
 	const peer = localPeer(surroundingsAt(root));
 	const { tray, asked, signals } = trayOf(answers);
 	const jobs = jobsOf();
@@ -106,6 +110,7 @@ export function cell(answers: Answers = {}, state: SenseState = {}) {
 	let now = Date.parse("2026-12-04T23:40:00.000Z");
 	const sensing: Sensing = {
 		tray,
+		judgedWithin,
 		now: () => new Date(now),
 		pause: async (ms) => {
 			paused.push(ms);
@@ -119,8 +124,13 @@ export function cell(answers: Answers = {}, state: SenseState = {}) {
 			return jobs.start();
 		},
 	};
-	const call = async (params: SenseParams) => {
-		const answered = await sense({ peer } as unknown as Local, params, sensing);
+	const call = async (params: SenseParams, signal?: AbortSignal) => {
+		const answered = await sense(
+			{ peer } as unknown as Local,
+			params,
+			sensing,
+			signal,
+		);
 		return answered.content[0]?.text ?? "";
 	};
 	/** The waits the tray was asked for, as seconds and the number asked past. */

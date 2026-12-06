@@ -228,10 +228,15 @@ and can answer a question or a gate left open on screen.
   not hear joins it, so the answers reach it. `re` names the
   message it answers and `supersedes` one of this peer's own
   it replaces, each by its id or short id. With `re` left out,
-  a message other than a hold answers the one question this
-  peer's run took up that was asked by a peer it goes to, or
-  in a group it goes to, and says so; with two such questions
-  it answers neither. An answer that names nothing reads to
+  an fyi or a finding answers the one question this peer's run
+  took up that was asked by the peer it goes to, or in the
+  group it goes to, and says so; with two such questions it
+  answers neither. Named for more than one place it answers
+  none either, whatever became of the places, since news told
+  to several seats is no answer to a question one of them
+  happened to ask, and it says which question `re` would
+  name. A send that names no place, which routing places, is
+  judged by where it goes. An answer that names nothing reads to
   every other peer as no answer, so each goes on to answer the
   question too. A send is not refused
   for a field that doesn't hold: an id nobody has, another
@@ -365,7 +370,20 @@ and can answer a question or a gate left open on screen.
   (`changes/HOST/OWNER/NAME/NUMBER`) and Slack (a channel, a
   thread or one person's mentions, with the fields `latest`,
   `replies` and `where`, which the node holds to pointers: it
-  tells no message's text, author or channel's name). The words
+  tells no message's text, author or channel's name). A unit is
+  matched letter for letter against what the machine's node
+  senses, so the words say a change's host as the node knows it
+  (`github.com`, and `delta` for World). The node judges a
+  want at its next gathering, so `want` waits up to 45 seconds
+  for its record: one the node refused or ended is said at the
+  want, with why, and lowered again, where it once came only as
+  a later wait's result (a host misspelt on 6 December read as
+  taken for a minute); one it says nothing of in time is said as
+  not yet judged, and a wait that failed is said with why. A
+  node that keeps the tray and can't wait on it is read in the
+  wait's place, a quarter minute apart. A wait already under way
+  asks past the record meanwhile, so a refusal is said once, at
+  its want. The words
   a session reads before it loads the tool name Slack too: the
   description's first sentence, and `mesh_send`'s line. A
   sense waits on no person, so it is never the presence's `wants`,
