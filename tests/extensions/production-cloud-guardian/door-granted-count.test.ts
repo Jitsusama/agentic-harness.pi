@@ -116,8 +116,11 @@ describe("a yes laid for words whose changes are counted", () => {
 });
 
 // The round on the sixth mend: a reading left out for its cost was
-// heard by the count alone, so a call it held ran with no yes, and
-// a yes taken was lost where the words couldn't be read once more.
+// heard by the count alone, so a call it held ran with no yes (the
+// first cases), and a yes taken was lost where the words couldn't
+// be read once more for the program's own call (the yes cases). The
+// round on the seventh: reading for that call first lost the grave
+// refusal of a call with no yes laid (the case between).
 describe("a call the door can't pay to read every way", () => {
 	const DELETE = "gcloud compute instances delete y --project=acme-prod";
 	const SSH = ["gcloud", "compute", "ssh", "db-1", "--project=acme-prod"];
@@ -150,19 +153,62 @@ describe("a call the door can't pay to read every way", () => {
 		const argv = (many: number) => [...SSH, `--command=${script(many)}`];
 
 		expect(doorVerdict(argv(1), list, {})).toMatchObject({ stop: "grave" });
-		expect(doorVerdict(argv(names), list, {})).toMatchObject({
+		const answer = doorVerdict(argv(names), list, {});
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		// Its own sentence: no way of writing a flag mends a script.
+		expect(JSON.stringify(answer)).toContain("was left unread");
+		expect(JSON.stringify(answer)).not.toContain("--flag=value");
+	});
+
+	it("says as before where it was the reading as bash that was cut short", () => {
+		const script = `echo $'\\'' ; ${"kubectl ".repeat(900)}; ${DELETE} #'`;
+
+		const answer = doorVerdict([...SSH, `--command=${script}`], list, {});
+
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		expect(JSON.stringify(answer)).toContain("--flag=value");
+	});
+
+	it("is refused as grave, as before, where no yes is laid and its words can't be read again", () => {
+		const filler = Array.from({ length: 230 }).flatMap(() => [
+			"kubectl",
+			`pods/${"a".repeat(120)}`,
+		]);
+		const argv = ["gcloud", ...WORDS, ...filler];
+
+		expect(doorVerdict(argv, list, {})).toMatchObject({
 			run: false,
-			stop: "words",
+			stop: "grave",
+		});
+		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
+			run: false,
+			stop: "grave",
 		});
 	});
 
-	it("is refused as grave where a yes is laid and the count can't be paid after its own call", () => {
-		const filler = Array.from({ length: 160 }).flatMap(() => [
+	/** `WORDS` with `many` more calls after them, each a read. */
+	const padded = (many: number) => [
+		"gcloud",
+		...WORDS,
+		...Array.from({ length: many }).flatMap(() => [
 			"kubectl",
 			"get",
 			`pods/${"a".repeat(145)}`,
-		]);
-		const argv = ["gcloud", ...WORDS, ...filler];
+		]),
+	];
+
+	it("takes a yes where its words can be read once for the count and once for its own call", () => {
+		const argv = padded(145);
+		lay({ ...GRANT, words: argv.slice(1) });
+
+		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
+			run: true,
+			granted: GRANT.why,
+		});
+	});
+
+	it("is refused as grave where a yes is laid and the count and its own call can't both be paid", () => {
+		const argv = padded(160);
 		lay({ ...GRANT, words: argv.slice(1) });
 
 		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({

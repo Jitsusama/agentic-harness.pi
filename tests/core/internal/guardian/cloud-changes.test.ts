@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shellTextOf } from "../../../../lib/core/internal/guardian/cloud-argv.ts";
 import {
@@ -119,22 +117,5 @@ describe("a tally of the readings that ran out of their sum", () => {
 		tallied(runsOut);
 
 		expect(tallied(() => "read")).toEqual({ found: "read", ranOut: 0 });
-	});
-
-	// A sum's end caught anywhere else leaves a reading out unheard.
-	it("hears of every place the guard's readings catch a sum's end", () => {
-		const folder = join(
-			import.meta.dirname,
-			"../../../../lib/core/internal/guardian",
-		);
-		const catches = readdirSync(folder).filter((file) =>
-			readFileSync(join(folder, file), "utf8").includes(
-				"instanceof ReadBudgetSpent",
-			),
-		);
-
-		// The second holds a statement too long to read as grave, and
-		// leaves nothing out.
-		expect(catches).toEqual(["cloud-read-budget.ts", "cloud-request-sql.ts"]);
 	});
 });

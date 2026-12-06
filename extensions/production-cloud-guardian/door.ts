@@ -51,6 +51,7 @@ import {
 import {
 	cutShort,
 	tallied,
+	withinBudget,
 } from "../../lib/core/internal/guardian/cloud-read-budget.ts";
 import {
 	actsOnMoreThanItsWords,
@@ -260,6 +261,18 @@ const MOST_CHARACTERS = 32_768;
  */
 const MOST_READING = 6_000_000;
 
+/** What a refusal says of words that cost more than that to read. */
+const COSTS_MORE =
+	"its words cost more to read, every way its flags read, than is read here. Write each flag's value as --flag=value; scripts within scripts, and cloud programs named over and over, cost the most.";
+
+/**
+ * What a refusal says of words read whole as they stand, with a
+ * reading beside that left out for its cost: no way of writing a
+ * flag mends that, so it names what does.
+ */
+const LEFT_OUT =
+	"a script in its words costs more to read every way than is read here, so a part of it was left unread: what a brace, a here-document or a quoted stretch in it may run. Shorten the script, or name fewer cloud programs in it.";
+
 /**
  * The flags a program looks for among its words before it reads them
  * as flags and values, each naming a file of more words: one that
@@ -407,7 +420,10 @@ export function doorVerdict(
 	const verdicts: DoorVerdict[] = [];
 	const heavier = (worst: DoorVerdict, verdict: DoorVerdict) =>
 		weight(verdict) > weight(worst) ? verdict : worst;
+	let spent: string | undefined;
 	try {
+		// Every pass over the words is heard by the one tally, the one
+		// that only asks what the program's own call is too.
 		const { ranOut } = tallied(() => {
 			for (const reading of read.readings) {
 				verdicts.push(readingVerdict(reading, judgement));
@@ -416,19 +432,19 @@ export function doorVerdict(
 		// A reading as bash cut short left words nobody read, and so
 		// did one left out where its sum ran out: either may hold the
 		// very call a yes would be asked for.
-		if (cutShort(judgement.budget) > 0 || ranOut > 0)
-			throw new ReadBudgetSpent("cut short");
+		if (cutShort(judgement.budget) > 0) spent = COSTS_MORE;
+		else if (ranOut > 0) spent = LEFT_OUT;
 	} catch (error) {
 		if (!(error instanceof ReadBudgetSpent)) throw error;
+		spent = COSTS_MORE;
+	}
+	if (spent !== undefined) {
 		// A refusal already found stands: the call isn't run either way,
 		// and the record keeps the graver word for it.
 		const refusals = verdicts.filter((found) => !found.run && found.refused);
 		const [refusal, ...others] = refusals;
 		if (refusal !== undefined) return others.reduce(heavier, refusal);
-		return stopped(
-			"words",
-			"its words cost more to read, every way its flags read, than is read here. Write each flag's value as --flag=value; scripts within scripts, and cloud programs named over and over, cost the most.",
-		);
+		return stopped("words", spent);
 	}
 	const gravest = verdicts.reduce(heavier);
 	const agree = verdicts.every(
@@ -471,11 +487,12 @@ function readingVerdict(
 	}
 	const findings = judgeCloudArgv(words, judgement);
 	// The program's own call is the first the guard finds in its
-	// words. They are read for it before a yes is asked for, from
-	// the one sum, so no yes is taken and then lost where the words
-	// can't be read once more: the count runs out instead, and the
-	// refusal is grave and says why the yes wasn't taken.
-	const [own] = cloudCallReads(shellTextOf(words), judgement.budget);
+	// words, which are read for it once.
+	let calls: ReturnType<typeof cloudCallReads> | undefined;
+	const ownCalls = () => {
+		calls ??= cloudCallReads(shellTextOf(words), judgement.budget);
+		return calls;
+	};
 	let granted: string | undefined;
 	if (findings !== null && findings.grave.length > 0) {
 		// A call that prints a token is kept in the record as that, and
@@ -483,7 +500,15 @@ function readingVerdict(
 		const yes = yesTo(printsSignIn(words) ? undefined : judgement.laid, words, {
 			projects: findings.projects,
 			pointed: findings.pointed,
-			changes: () => mostCloudChanges(shellTextOf(words), judgement.budget),
+			changes: () => {
+				const most = mostCloudChanges(shellTextOf(words), judgement.budget);
+				// A yes taken was lost, as words nobody judged, where the
+				// words couldn't then be read once more for the program's
+				// own call. They are read for it here, and a sum that ends
+				// there is the count's: no yes is taken, and the refusal
+				// is grave and says why.
+				return withinBudget(ownCalls) && most;
+			},
 		});
 		if ("notes" in yes) {
 			return stopped(
@@ -504,6 +529,7 @@ function readingVerdict(
 	if (printsSignIn(words)) {
 		return { run: true, handed: true, call: readingName(reading) };
 	}
+	const [own] = ownCalls();
 	if (own?.read !== true && namesTwice(words)) {
 		return stopped(
 			"words",
