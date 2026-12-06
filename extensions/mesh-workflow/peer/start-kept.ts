@@ -74,7 +74,8 @@ export function pickUpKept(
 	m.damper.recover(saidIn(branch));
 	m.acts?.stop();
 	m.acts = createActs(peer.session, m.settling, (waiting) => {
-		void f.settled(waiting);
+		// Counted as heard and not yet handed over until it is (handing.ts).
+		void f.under(() => f.settled(waiting));
 	});
 	m.resumes?.stop();
 	m.resumes = createActs(peer.session, m.settling, f.resumed);

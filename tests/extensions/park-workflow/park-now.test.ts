@@ -184,6 +184,23 @@ describe("parking now, as the person asked", () => {
 		expect(existsSync(join(folder, "held.wake")), "nothing woken").toBe(false);
 	});
 
+	// What holds a park only for a moment, as a message the mesh heard
+	// and has yet to hand over, refuses a park and no check.
+	it("tells the other extensions a check from a park", () => {
+		watching();
+		idle = false;
+		const asks: object[] = [];
+		events.on(PARK_ASK, (data) => asks.push({ ...(data as object) }));
+
+		ask(SESSION, true);
+		ask();
+
+		expect(asks).toEqual([
+			{ session: SESSION, refusals: [], check: true },
+			{ session: SESSION, refusals: [] },
+		]);
+	});
+
 	it("checks mid-run what would still hold it once its run settles", () => {
 		watching();
 		idle = false;
