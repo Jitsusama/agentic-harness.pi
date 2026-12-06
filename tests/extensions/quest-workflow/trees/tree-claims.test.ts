@@ -913,6 +913,45 @@ describe("hearing that a sweep took a tree", () => {
 		}, FORGETS_WITHIN);
 	});
 
+	it("drops a tree the sweep took from a quest that lists the checkout inside it", async () => {
+		// Another provider's record names the folder, and the quest the
+		// checkout it was adopted at.
+		const root = questsRootHolding(
+			"/src/world/trees/s-spent/src",
+			"/src/repo/.worktrees/working",
+		);
+		const pi = bus();
+		answerTreeClaims(pi as never, root);
+		forgetSweptTrees(pi as never, root);
+
+		const swept: SweptTrees = { paths: ["/src/world/trees/s-spent"] };
+		pi.events.emit(WORK_TREES_SWEPT, swept);
+
+		await vi.waitFor(() => {
+			const claims: TreeClaims = { paths: [] };
+			pi.events.emit(WORK_TREE_CLAIMS, claims);
+			expect(claims.paths, "what the quest lists after the sweep").toEqual([
+				"/src/repo/.worktrees/working",
+			]);
+		}, FORGETS_WITHIN);
+	});
+
+	it("keeps a tree whose path only begins as a taken one's does", async () => {
+		const root = questsRootHolding(
+			"/src/world/trees/s-spent-too",
+			"/src/world/trees/s-spent",
+		);
+		const pi = bus();
+		answerTreeClaims(pi as never, root);
+		forgetSweptTrees(pi as never, root);
+
+		const swept: SweptTrees = { paths: ["/src/world/trees/s-spent"] };
+		pi.events.emit(WORK_TREES_SWEPT, swept);
+
+		const listed = await listedOnceGone(pi, "/src/world/trees/s-spent");
+		expect(listed).toEqual(["/src/world/trees/s-spent-too"]);
+	});
+
 	/**
 	 * Whether a quest still names `open-change` as its branch once a sweep
 	 * took the tree on it, saying it deleted `gone`, or saying nothing of

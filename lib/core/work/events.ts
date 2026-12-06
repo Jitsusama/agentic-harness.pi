@@ -76,7 +76,9 @@ export interface TreeClaims {
 	 * Trees a holder keeps only while they are still work, which an
 	 * unattended sweep may take by reclaim's rules once every session
 	 * that used one has ended: clean, and in trunk or pushed and left
-	 * alone a day. Offered by an asker that does that; a holder finding
+	 * alone a day. Another provider's snapshot, pinned to a commit, goes
+	 * by that provider's word instead, once its sessions have ended and
+	 * nobody has asked for it in a day. Offered by an asker that does that; a holder finding
 	 * it missing writes into {@link paths} instead, so an asker that
 	 * never heard of it holds them for good.
 	 */
