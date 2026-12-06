@@ -42,7 +42,11 @@ import {
 } from "../../../../lib/mesh/sense-watch.ts";
 import type { Sensed } from "../../../../lib/mesh/sensed.ts";
 import { fakeExec } from "../../../support/fake-exec.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import {
+	ownChanges,
+	SIGNED_IN,
+	stubProvider,
+} from "../../../support/stub-provider.ts";
 import { until } from "../../../support/until.ts";
 import {
 	activate,
@@ -218,6 +222,7 @@ describe("what sends a change to the queue", () => {
 				said.push(body);
 				return {};
 			},
+			viewer: async () => SIGNED_IN,
 		};
 		registerReviewProvider(
 			stubProvider({
@@ -227,7 +232,7 @@ describe("what sends a change to the queue", () => {
 					const id = /\/pull\/(\d+)$/.exec(input)?.[1];
 					return id === undefined ? null : change(id);
 				},
-				facets: { conversation },
+				facets: { changes: ownChanges, conversation },
 			}),
 		);
 	}

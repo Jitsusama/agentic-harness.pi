@@ -39,6 +39,9 @@ export const OVERRIDE_HINT =
  * - fixed: the guard made the change itself and let it through.
  * - held: an approval kept for the person's return, since they are away.
  * - unanswered: an approval nobody answered, refused and kept nowhere.
+ * - refused: the guard refused the action; the tool's result says why,
+ *   so this is drawn nowhere and kept only to count what each guard
+ *   stopped.
  */
 export type GuardReportKind = (typeof REPORT_KINDS)[number];
 
@@ -53,6 +56,7 @@ const REPORT_KINDS = [
 	"fixed",
 	"held",
 	"unanswered",
+	"refused",
 ] as const;
 
 /** One guard's report, as stored. */

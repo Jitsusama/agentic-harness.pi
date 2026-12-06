@@ -49,7 +49,7 @@ import {
 	fileToolFence,
 	fileToolRefusal,
 } from "../../lib/internal/sandbox/sandbox-files.ts";
-import { offeredShellEnvironment } from "../../lib/internal/shell/environment.ts";
+import { sessionFileEnv } from "../../lib/internal/sandbox/session-file-fence.ts";
 
 /** Wires the fence onto each call to pi's file tools. */
 export default function sandboxFileInterceptor(pi: ExtensionAPI) {
@@ -62,11 +62,7 @@ export default function sandboxFileInterceptor(pi: ExtensionAPI) {
 	});
 	// The session is the conversation calling, as the shell names it to
 	// its commands (see below).
-	const callEnv = (ctx: ExtensionContext) => ({
-		...process.env,
-		...offeredShellEnvironment(),
-		PI_SESSION_ID: sessionKeyOf(ctx),
-	});
+	const callEnv = (ctx: ExtensionContext) => sessionFileEnv(ctx);
 	// Said to a host as the runner starts, since its record names a fence
 	// only once this guard stands before pi's file tools; a runner that
 	// failed to load it leaves them unfenced.

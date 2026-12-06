@@ -11,7 +11,9 @@
  * listed 21 questions, most settled by an answer to a follow-up. One
  * the asker withdrew (`supersedes`) or moved on from, by asking again in
  * answer to it, is closed. One that crossed from another realm waits on
- * nobody, since no answer reaches back there. A reply that only
+ * nobody, since no answer reaches back there, and so does one a
+ * machine's node signed, which no cell answers to (`owesAnswer`). A
+ * reply that only
  * proposes an answer (`proposes`) answers nothing, so an ask to the
  * person stays open until the person's own answer comes.
  *
@@ -53,6 +55,7 @@
 
 import { sessionAddress } from "./address.ts";
 import { type Message, shortId } from "./message.ts";
+import { owesAnswer } from "./owed.ts";
 import { MOST_THREAD_DEPTH } from "./thread.ts";
 
 /** How far back a question is still listed as open. */
@@ -271,13 +274,7 @@ export function unanswered(
 		);
 	const open: Open[] = [];
 	for (const message of recent) {
-		if (
-			message.intent !== "question" ||
-			message.fromRealm !== undefined ||
-			withdrawn.has(message.id)
-		) {
-			continue;
-		}
+		if (!owesAnswer(message) || withdrawn.has(message.id)) continue;
 		const by = answeredBy.get(message.id) ?? new Set<string>();
 		const waitingOn = message.to
 			.filter((group) => group.startsWith("@"))

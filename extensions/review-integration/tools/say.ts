@@ -25,6 +25,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { BoundTarget } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
+import { postingFor } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
@@ -66,6 +67,11 @@ export async function saySomething(
 				"Nothing hosts this target, so it has no conversation. Compose a review with review_draft and render it as a document.",
 			);
 		}
+
+		// Before anything is read or gated: on a change the person did not
+		// write, by an author not on their list, nothing is said at all.
+		const posting = await postingFor(bound);
+		if (!posting.may) return refuse(posting.why);
 
 		const cannot = batchRefusal(params as Record<string, unknown>);
 		if (cannot) return refuse(cannot);

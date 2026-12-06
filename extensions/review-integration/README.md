@@ -33,6 +33,40 @@ whether an intent is possible before it asks the network,
 because authoring has no graceful degradation the way an
 unanchorable comment does.
 
+## Whose Change It Is Decides What Is Posted
+
+Every session posts under the person's own account, so what it
+says on a colleague's change reads as the person's word. On a
+change the person did not write, nothing is posted at all, no
+verdict, finding, reply, reaction or comment, unless its author
+is on a list the person keeps (`review.posting.authors`, under
+Configuration), within the repository and paths the entry names.
+With no list kept, that is every change but their own.
+
+Reading such a change and drafting a review of it stay as they
+were, and `review_draft render` shows the draft as a document
+for the person alone. So that no review is written toward a
+publish that will be refused, `review_see change`, a draft's
+`open` and the first words written into a draft say it in one
+line, with the change. The refusal itself
+is made by the tools that post, before they read, gate or send
+anything (`posting.ts`): `review_say`, and `review_draft`'s
+`plan`, `publish` and `publish-stack`, which asks of each
+change with something to send. Nothing reads what a session
+wrote to decide it: the same words post on the person's own
+change. Where a host won't say who is signed in, or who wrote
+the change, it can't be told from the person's own and nothing
+is posted; the refusal carries the host's own reason, so a
+passing fault isn't read as the rule.
+
+Not asked this yet: `review_offer`, which also acts in the
+person's name on anybody's change (`close` with its comment,
+`merge`, `edit`, `ready` and `unready`), and a shell command
+that posts. And the rule holds a session to the list as it is
+written, not the list to the person: where a session can write
+the package config, nothing here stops it adding an author, so
+keep the list where sessions can't write it.
+
 ## Every Write Asks First
 
 Anything that changes someone else's change opens a confirmation
@@ -235,7 +269,17 @@ The `review` section of
           "pattern": "^cr/(?<repo>[^/]+)/(?<id>\\d+)$",
           "provider": "meteorite"
         }
-      ]
+      ],
+      "posting": {
+        "authors": [
+          { "author": "a-colleague" },
+          {
+            "author": "another",
+            "repos": ["shop/world"],
+            "paths": ["areas/platforms/their-project"]
+          }
+        ]
+      }
     }
   }
 }
@@ -247,6 +291,20 @@ before the provider ships. `references` teaches the substrate a
 URL or short form no provider recognizes. Neither is required,
 and nothing defaults: an unrecognized reference comes back as a
 refusal naming the knob that would fix it.
+
+`posting.authors` lists the authors whose changes a session may
+post on in the person's name; nobody's but their own where it is
+left out. `author` is as the host names them (a login on
+GitHub), in any case. `repos` narrows an entry to the
+repositories it names, each by its whole key
+(`github:owner/name`) or by `owner/name` alone, in any case,
+and `paths` to changes whose every touched path, a moved file's
+old place too, lies in or under one of its folders; a change
+that strays outside, or shows no paths, is not covered, and its
+refusal says so. An entry that doesn't read, or that names a
+key other than these three, is reported and dropped, never read
+as wider than it was written, and a refusal names what was
+dropped.
 
 ### What a Repo Says Before a Merge
 

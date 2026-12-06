@@ -143,7 +143,7 @@ describe("a quest document read from the shell", () => {
 			"`quest show` with id PLAN-20261025-QR647O",
 		);
 		expect(again).toBeUndefined();
-		expect(reports.map((r) => r.kind)).toEqual(["overridden"]);
+		expect(reports.map((r) => r.kind)).toEqual(["refused", "overridden"]);
 	});
 
 	it("goes through when a script makes it, since only what the script returns reaches the context", async () => {
