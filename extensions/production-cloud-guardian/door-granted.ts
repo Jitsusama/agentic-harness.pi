@@ -6,24 +6,36 @@
  * the person has said yes to one such call, whoever keeps the door
  * lays that yes beside its list as a grant: the call's program and
  * its words, each as the program will get them, the one production
- * project it reaches, a time the yes ends at, and a line saying why.
- * The door then runs the call whose words are a grant's, word for
- * word, and no other, and keeps the grant's reason in its record.
+ * project it reaches, when the yes was said and when it ends, and a
+ * line saying why. The door then runs the call whose words are a
+ * grant's, word for word, and no other, and keeps the grant's reason
+ * in its record.
  *
  * A grant is taken narrowly, since it stands in for a person looking
- * at the call. Its words read one way only; it names its project
- * itself, where one left to the tools' settings could move between
- * the judging and the run; the door finds it reaching that project
- * and no other; and it ends within seven days. It lets by nothing
- * else a door stops: a call that touches the sign-in, one that acts
- * on more than its words and one that names its project twice stay
- * stopped. A list that doesn't read whole grants nothing.
+ * at the call. Its words read one way only. They name the project
+ * themselves, once, in the program's own flag: a project named only
+ * in a label or a path leaves the run to the tools' settings, which
+ * can move between the judging and the run. The door finds the call
+ * reaching that project and no other. And the yes ends within seven
+ * days of being said. It lets by nothing else a door stops: a call
+ * that touches the sign-in, one that acts on more than its words and
+ * one that names its project twice stay stopped. A list that doesn't
+ * read whole grants nothing.
+ *
+ * Only the project is pinned. A zone, a region or a cluster the words
+ * leave out is the settings' to fill in at the run, so a grant's words
+ * say each one.
  *
  * The file is a yes in the person's name, so it is kept where the
  * program's callers can't write, as the list and the record are.
  */
 
 import { readFileSync } from "node:fs";
+import {
+	namedOnce,
+	namingFlag,
+} from "../../lib/core/internal/guardian/cloud-readings.ts";
+import { programName } from "../../lib/core/internal/guardian/cloud-shell.ts";
 import { isRecord } from "../../lib/internal/record.ts";
 
 /** A file's JSON, or why it can't be read as that. */
@@ -57,6 +69,8 @@ export interface Grant {
 	readonly words: readonly string[];
 	/** The one production project the call reaches, by id. */
 	readonly project: string;
+	/** When the person said yes. */
+	readonly said: Date;
 	/** When the yes ends. */
 	readonly until: Date;
 	/** Why it was given, in one line, for the record. */
@@ -72,14 +86,44 @@ export type ListedGrants =
 const PROGRAM = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 /** A time as a grant gives it: a date and a time of day, in UTC. */
-const UNTIL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
+
+/** How a grant's time is written, said where one isn't. */
+const TIME_EXAMPLE = "2026-01-31T17:00:00Z";
+
+/** How long after a yes is said it may end, at most. */
+const LONGEST_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The fields a grant has. */
+const FIELDS = new Set(["program", "words", "project", "said", "until", "why"]);
+
+/**
+ * The moment `text` names, where it is a time as a grant gives one on
+ * a day the calendar has. The clock reads 31 February on into March,
+ * and a yes laid for a day that never comes was laid for no day.
+ */
+function momentOf(text: unknown): Date | undefined {
+	if (typeof text !== "string" || !TIME.test(text)) return undefined;
+	const moment = new Date(text);
+	if (Number.isNaN(moment.getTime())) return undefined;
+	const minute = "2026-01-31T17:00".length;
+	return moment.toISOString().slice(0, minute) === text.slice(0, minute)
+		? moment
+		: undefined;
+}
 
 /** A grant's reason: one line the record can keep. */
 const WHY = /^\P{Cc}{1,200}$/u;
 
 /** The grant `entry` is, or what it is short of. */
 function grantOf(entry: unknown): Grant | string {
-	const { program, words, project, until, why } = isRecord(entry) ? entry : {};
+	const fields = isRecord(entry) ? entry : {};
+	// A field the door doesn't know may narrow the yes in a way it
+	// can't hold the call to, a zone say.
+	if (Object.keys(fields).some((field) => !FIELDS.has(field))) {
+		return `has a field that is none of a grant's (${[...FIELDS].join(", ")})`;
+	}
+	const { program, words, project, said, until, why } = fields;
 	if (typeof program !== "string" || !PROGRAM.test(program)) {
 		return "names no program by its name alone";
 	}
@@ -90,23 +134,29 @@ function grantOf(entry: unknown): Grant | string {
 		return "has words that aren't a list of words";
 	}
 	if (typeof project !== "string" || project === "") return "names no project";
-	const ends = new Date(
-		typeof until === "string" && UNTIL.test(until) ? until : Number.NaN,
-	);
-	if (Number.isNaN(ends.getTime())) {
-		return "has no time it ends at, as 2026-01-31T17:00:00Z";
+	const given = momentOf(said);
+	if (given === undefined) {
+		return `has no time the yes was said at, as ${TIME_EXAMPLE}`;
+	}
+	const ends = momentOf(until);
+	if (ends === undefined) return `has no time it ends at, as ${TIME_EXAMPLE}`;
+	const lasts = ends.getTime() - given.getTime();
+	if (lasts <= 0) return "ends no later than its yes was said";
+	if (lasts > LONGEST_MS) {
+		return "ends more than seven days after its yes was said, which is longer than one is taken for";
 	}
 	if (typeof why !== "string" || !WHY.test(why)) {
 		return "doesn't say why in one line";
 	}
-	return { program, words, project, until: ends, why };
+	return { program, words, project, said: given, until: ends, why };
 }
 
 /**
  * The grants the file at `path` holds, when it reads whole: the file
  * is there and is JSON, its `granted` is a list, and every grant in
- * it has its program, words, project, end and reason. One grant short
- * of a field leaves the whole list granting nothing, as a list of
+ * it has its program, words, project, two times and reason, and no
+ * field more. One grant short of that leaves the whole list granting
+ * nothing, as a list of
  * projects short of an entry stops every call: what was meant by a
  * file half right isn't the door's to guess.
  */
@@ -125,9 +175,6 @@ export function listedGrants(path: string): ListedGrants {
 	}
 	return { grants };
 }
-
-/** How far ahead a grant may end and still be taken. */
-const MOST_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * What a granted list says of one call: the grant laid for its words,
@@ -165,15 +212,14 @@ export function laidFor(
 		)
 		.at(-1);
 	if (grant === undefined) return undefined;
-	const left = grant.until.getTime() - now.getTime();
-	if (left <= 0) {
+	if (now.getTime() >= grant.until.getTime()) {
 		return {
 			note: `The yes laid for these words ended at ${grant.until.toISOString()}.`,
 		};
 	}
-	if (left > MOST_AHEAD_MS) {
+	if (now.getTime() < grant.said.getTime()) {
 		return {
-			note: "The yes laid for these words ends more than seven days from now, which is longer than one is taken for.",
+			note: `The yes laid for these words is said at ${grant.said.toISOString()}, which is yet to come.`,
 		};
 	}
 	if (readings !== 1) {
@@ -190,11 +236,29 @@ export type Yes =
 	| { readonly notes: readonly string[] };
 
 /**
- * The yes `laid` gives a grave call found reaching `projects`, those
- * in `pointed` only by where the tools point.
+ * What `program`'s naming flag holds where it names `project`.
+ * kubectl names a cluster's context, and the one gcloud writes for a
+ * cluster holds its project: gke, the project, the place, the cluster.
+ */
+function namingOf(program: string, project: string): string {
+	return program === "kubectl" ? `gke_${project}_PLACE_CLUSTER` : project;
+}
+
+/** Whether `held`, a naming flag's value, names `project` for `program`. */
+function names(program: string, held: string, project: string): boolean {
+	if (program !== "kubectl") return held === project;
+	const parts = held.split("_");
+	return parts.length === 4 && parts[0] === "gke" && parts[1] === project;
+}
+
+/**
+ * The yes `laid` gives a grave call, read as `reading` and found
+ * reaching `projects`, those in `pointed` only by where the tools
+ * point.
  */
 export function yesTo(
 	laid: Laid | undefined,
+	reading: readonly string[],
 	found: {
 		readonly projects: readonly string[];
 		readonly pointed: readonly string[];
@@ -202,14 +266,30 @@ export function yesTo(
 ): Yes {
 	if (laid === undefined) return { notes: [] };
 	if ("note" in laid) return { notes: [laid.note] };
-	if (found.pointed.length > 0) {
+	const { project, why } = laid.grant;
+	const program = programName(reading[0] ?? "");
+	const flag = namingFlag(program);
+	if (flag === undefined) {
 		return {
 			notes: [
-				"A yes is laid for these words, but they leave their project to where the tools point, which can move before the run: name it in the call, and in the grant.",
+				`A yes is laid for these words, but ${program} has no flag that names its project, so no call of its is granted: \`gcloud storage\` does the same and takes --project.`,
 			],
 		};
 	}
-	const { project, why } = laid.grant;
+	if (!names(program, namedOnce(reading) ?? "", project)) {
+		return {
+			notes: [
+				`A yes is laid for these words in ${project}, but they don't say ${flag}=${namingOf(program, project)} once among the program's own words, and a call that doesn't is run wherever the tools point by then: say it in the call, and in the grant.`,
+			],
+		};
+	}
+	if (found.pointed.length > 0) {
+		return {
+			notes: [
+				"A yes is laid for these words, but a call within them leaves its project to where the tools point, which can move before the run: name it there, and in the grant.",
+			],
+		};
+	}
 	if (found.projects.length !== 1 || found.projects[0] !== project) {
 		return {
 			notes: [

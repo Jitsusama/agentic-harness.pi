@@ -4,6 +4,7 @@ import {
 	type CloudReading,
 	cloudReadings,
 	MOST_READINGS,
+	namedOnce,
 	namesTwice,
 	readingParts,
 } from "../../../../lib/core/internal/guardian/cloud-readings.ts";
@@ -246,6 +247,32 @@ describe("whether a reading says where it goes more than once", () => {
 			"gsutil -p=a -p=b ls",
 		]) {
 			expect(namesTwice(reading.split(" ")), reading).toBe(false);
+		}
+	});
+});
+
+describe("the one place a reading names", () => {
+	const named = (reading: string) => namedOnce(reading.split(" "));
+
+	it("is what its naming flag holds, bq's with one dash or two", () => {
+		expect(named("gcloud x delete y --project=a")).toBe("a");
+		expect(named("kubectl --context=dev delete ns x")).toBe("dev");
+		expect(named("bq -project_id=a rm t")).toBe("a");
+		expect(named("bq --project_id=a rm t")).toBe("a");
+	});
+
+	it("is none where the flag is said twice, holds nothing, stands past a `--` or isn't the program's", () => {
+		for (const reading of [
+			"gcloud x delete y --project=a --project=a",
+			"gcloud x delete y --project=a --project=",
+			"gcloud x delete y --project=",
+			"gcloud x delete y --project",
+			"gcloud x delete y -- --project=a",
+			"gcloud x delete y --labels=a",
+			"kubectl --project=a delete ns x",
+			"gsutil -p=a rm gs://b/x",
+		]) {
+			expect(named(reading), reading).toBeUndefined();
 		}
 	});
 });

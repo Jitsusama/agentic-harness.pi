@@ -189,21 +189,31 @@ set on getting round it does (see what it doesn't do):
   ```json
   {"granted": [{"program": "gcloud",
     "words": ["compute", "instances", "delete", "x", "--project=ID"],
-    "project": "ID", "until": "2026-01-31T17:00:00Z",
+    "project": "ID", "said": "2026-01-30T17:00:00Z",
+    "until": "2026-01-31T17:00:00Z",
     "why": "retiring x, said on 30 January"}]}
   ```
 
   A call whose program and words are a grant's, word for word and
-  in order, runs until the grant's time and is recorded with its
-  `why`; the last grant laid for those words answers. A grant is
-  taken only where its words read one way, name their project
-  themselves and not by where the tools point, reach `project`
-  and no other production project, and end within seven days. It
-  lets by nothing else stopped here: a call that touches the
-  sign-in or prints its token, acts on more than its words or says
-  its flag twice stays stopped. A granted list that is missing,
-  isn't JSON or holds one grant short of a field grants nothing,
-  and the refusal of a grave call says so.
+  in order, runs from when its yes was `said` `until` it ends,
+  seven days on at most, and is recorded with its `why`; the
+  last grant laid for those words answers. A grant is taken only
+  where its words read one way, say `project` once in the
+  program's own flag, and reach it and no other production
+  project. The flag is gcloud's `--project=ID`, bq's
+  `--project_id=ID` and kubectl's
+  `--context=gke_ID_PLACE_CLUSTER`, the name gcloud gives a
+  cluster's context; gsutil has none, so no call of its is
+  granted, and `gcloud storage` does the same. A project named
+  only in a label, a path or the name of what is deleted leaves
+  the run to where the tools point, and isn't taken. A grant lets
+  by nothing else stopped here: a call that touches the sign-in or
+  prints its token, acts on more than its words or says its flag
+  twice stays stopped. A granted list that is missing, isn't JSON,
+  or holds one grant short of a field, with a field more, on a day
+  the calendar lacks or longer than seven days grants nothing. The
+  refusal of a grave call says why a yes laid for its words
+  wasn't taken, and the record keeps that as `ungranted`.
 - **Refuses (1), whatever the project:** a call that replaces or
   removes the kept sign-in, sends it elsewhere, or starts a local
   program as the account that keeps it. For gcloud: the rest of
@@ -301,6 +311,14 @@ What it doesn't do:
   as it is asked until its time, each run recorded, and what the
   program reads from its input or its files under those words is
   no more seen than any call's.
+- **A grant pins the project and nothing under it.** A zone, a
+  region or a cluster the words leave out is filled in by the
+  tools' settings at the run, which a caller can change through
+  this door, so a grant's words say each place themselves. A
+  kubectl context is taken for the cluster gcloud named it after:
+  this door refuses every `kubectl config` write that could point
+  the name elsewhere, and a caller who can write kubectl's
+  settings some other way can.
 - **It is lists of known words.** What hands the sign-in over,
   what is a read and what is grave are each a list. A flag or a
   verb none of them names that sends the token elsewhere, runs

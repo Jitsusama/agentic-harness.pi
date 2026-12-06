@@ -120,6 +120,7 @@ describe("pi-cloud-judge", { timeout: RUN_WITHIN_MS }, () => {
 			program,
 			words,
 			project: "acme-prod",
+			said: new Date(Date.now() - 60_000).toISOString(),
 			until: new Date(Date.now() + 3_600_000).toISOString(),
 			why: "retiring x",
 		};

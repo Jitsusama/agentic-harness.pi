@@ -35,6 +35,7 @@ const grant = (call: string, over: Record<string, unknown> = {}) => {
 		program,
 		words,
 		project: "acme-prod",
+		said: "2026-12-05T09:00:00Z",
 		until: "2026-12-06T00:00:00Z",
 		why: "retiring old-1, said on 5 December",
 		...over,
@@ -73,6 +74,17 @@ afterEach(() => {
 const verdict = (call: string, ambient: CloudAmbient = {}, at = NOW) =>
 	doorVerdict(call.split(" "), list, ambient, { granted, now: at });
 
+/** What the door says of a yes laid for `call` that it doesn't take. */
+function untaken(call: string, ambient: CloudAmbient = {}, at = NOW): string {
+	const answer = verdict(call, ambient, at);
+	if (answer.run) throw new Error(`${call} runs`);
+	if (answer.stop !== "grave") throw new Error(`stopped as ${answer.stop}`);
+	const note = answer.ungranted ?? "";
+	// What the record keeps is what the caller is told.
+	if (!answer.why.endsWith(note)) throw new Error(`${note} isn't told`);
+	return note;
+}
+
 /** What stopped `call`, or `run`, or `recorded`, or `granted`. */
 function outcome(call: string, ambient: CloudAmbient = {}, at = NOW): string {
 	const answer = verdict(call, ambient, at);
@@ -82,7 +94,7 @@ function outcome(call: string, ambient: CloudAmbient = {}, at = NOW): string {
 }
 
 describe("a granted list", () => {
-	it("is read whole: each grant's program, words, project, end and reason", () => {
+	it("is read whole: each grant's program, words, project, two times and reason", () => {
 		lay(grant(DELETE));
 
 		expect(listedGrants(granted)).toEqual({
@@ -97,6 +109,7 @@ describe("a granted list", () => {
 						"--project=acme-prod",
 					],
 					project: "acme-prod",
+					said: new Date("2026-12-05T09:00:00Z"),
 					until: new Date("2026-12-06T00:00:00Z"),
 					why: "retiring old-1, said on 5 December",
 				},
@@ -129,8 +142,40 @@ describe("a granted list", () => {
 		["words", ["delete", 1], "has words that aren't a list of words"],
 		["project", "", "names no project"],
 		["project", 7, "names no project"],
+		[
+			"said",
+			undefined,
+			"has no time the yes was said at, as 2026-01-31T17:00:00Z",
+		],
+		[
+			"said",
+			"2026-12-04T24:00:00Z",
+			"has no time the yes was said at, as 2026-01-31T17:00:00Z",
+		],
+		["said", "2026-12-06T00:00:00Z", "ends no later than its yes was said"],
+		[
+			"said",
+			"2026-11-28T23:59:59.999Z",
+			"ends more than seven days after its yes was said, which is longer than one is taken for",
+		],
+		[
+			"zone",
+			"us-east1-b",
+			"has a field that is none of a grant's (program, words, project, said, until, why)",
+		],
 		["until", undefined, "has no time it ends at, as 2026-01-31T17:00:00Z"],
+		// The clock reads 31 November on into December.
+		[
+			"until",
+			"2026-11-31T12:00:00Z",
+			"has no time it ends at, as 2026-01-31T17:00:00Z",
+		],
 		["until", "2026-12-06", "has no time it ends at, as 2026-01-31T17:00:00Z"],
+		[
+			"until",
+			"2026-12-06T00:00:00+00:00",
+			"has no time it ends at, as 2026-01-31T17:00:00Z",
+		],
 		[
 			"until",
 			"2026-13-45T00:00:00Z",
@@ -162,6 +207,12 @@ describe("a granted list", () => {
 				{ until: new Date("2026-12-06T00:00:00.500Z") },
 			],
 		});
+	});
+
+	it("takes a yes that ends seven days after it was said, to the moment", () => {
+		lay(grant(DELETE, { said: "2026-11-29T00:00:00Z" }));
+
+		expect(outcome(DELETE)).toBe("granted");
 	});
 });
 
@@ -205,6 +256,16 @@ describe("a grave call the person said yes to ahead", () => {
 		expect(outcome(call)).toBe("grave");
 	});
 
+	it("is refused where two of its words are one word of the grant's", () => {
+		lay(
+			grant(DELETE, {
+				words: ["compute", "instances", "delete", "old-1 --project=acme-prod"],
+			}),
+		);
+
+		expect(outcome(DELETE)).toBe("grave");
+	});
+
 	it("is refused where the grant names another program", () => {
 		const call = `kubectl delete ns x --context=${PROD_CONTEXT}`;
 		lay(grant(call));
@@ -235,27 +296,126 @@ describe("a grave call the person said yes to ahead", () => {
 		expect(outcome(DELETE)).toBe("grave");
 	});
 
-	it("is refused where the grant ends more than seven days on", () => {
-		lay(grant(DELETE, { until: "2026-12-12T12:00:00Z" }));
-		expect(outcome(DELETE)).toBe("granted");
+	it("is refused until its yes is said, however far off that is put", () => {
+		// A yes dated ahead would else lie ready for weeks.
+		lay(
+			grant(DELETE, {
+				said: "2026-12-28T12:00:00Z",
+				until: "2027-01-04T12:00:00Z",
+			}),
+		);
+		const said = new Date("2026-12-28T12:00:00Z");
 
-		lay(grant(DELETE, { until: "2026-12-12T12:00:00.001Z" }));
-		const answer = verdict(DELETE);
-		expect(answer).toMatchObject({ run: false, stop: "grave" });
-		if (answer.run) throw new Error("run");
-		expect(answer.why).toContain(
-			"The yes laid for these words ends more than seven days from now, which is longer than one is taken for.",
+		expect(untaken(DELETE)).toBe(
+			"The yes laid for these words is said at 2026-12-28T12:00:00.000Z, which is yet to come.",
+		);
+		expect(untaken(DELETE, {}, new Date(said.getTime() - 1))).toContain(
+			"yet to come",
+		);
+		expect(outcome(DELETE, {}, said)).toBe("granted");
+	});
+
+	it.each([
+		["a label", "gcloud compute instances delete old-1 --labels=acme-prod"],
+		[
+			"the name of what it deletes",
+			"gcloud compute instances delete acme-prod",
+		],
+		[
+			"a path",
+			"gcloud compute instances delete projects/acme-prod/zones/z/instances/x",
+		],
+		[
+			"a word past the `--`, which is the command's own",
+			"gcloud compute instances delete old-1 --labels=acme-prod -- --project=acme-prod",
+		],
+		[
+			"a label, its flag naming another production project",
+			"gcloud compute instances delete old-1 --labels=acme-prod --project=acme-prod-eu",
+		],
+		[
+			"a label, its flag naming a project that isn't production",
+			"gcloud compute instances delete old-1 --labels=acme-prod --project=dev-1",
+		],
+		[
+			"its number",
+			"gcloud compute instances delete old-1 --project=111122223333",
+		],
+	])(
+		"is refused where it names the grant's project only in %s",
+		(_where, call) => {
+			// Such a call runs wherever gcloud points, which may be elsewhere.
+			lay(grant(call));
+
+			expect(untaken(call)).toBe(
+				"A yes is laid for these words in acme-prod, but they don't say --project=acme-prod once among the program's own words, and a call that doesn't is run wherever the tools point by then: say it in the call, and in the grant.",
+			);
+		},
+	);
+
+	it("runs where its flag and the word after it name the grant's project", () => {
+		const call = "gcloud compute instances delete old-1 --project acme-prod";
+		lay(grant(call));
+
+		expect(outcome(call)).toBe("granted");
+	});
+
+	it.each([
+		["another name", "acme-prod"],
+		["another project's cluster", "gke_acme-prod-eu_us-east1_main"],
+		["a part more", `${PROD_CONTEXT}_x`],
+		["another start", "eks_acme-prod_us-east1_main"],
+	])(
+		"is refused where kubectl's context has %s than gcloud gives the project's cluster",
+		(_what, context) => {
+			const call = `kubectl delete ns x --selector=p=acme-prod --context=${context}`;
+			lay(grant(call));
+
+			expect(untaken(call)).toContain(
+				"they don't say --context=gke_acme-prod_PLACE_CLUSTER once among the program's own words",
+			);
+		},
+	);
+
+	it("runs where bq names the grant's project in its own flag, and not by a table's name", () => {
+		const named = "bq --project_id=acme-prod rm ds.t";
+		lay(grant(named));
+		expect(outcome(named)).toBe("granted");
+
+		const unnamed = "bq rm acme-prod:ds.t";
+		lay(grant(unnamed));
+		expect(untaken(unnamed)).toContain(
+			"they don't say --project_id=acme-prod once",
 		);
 	});
 
-	it("is refused where the grant names another project than the call reaches", () => {
+	it("is refused for gsutil, which has no flag to name a project by", () => {
+		const call = "gsutil rm gs://acme-prod/x";
+		lay(grant(call));
+
+		expect(untaken(call)).toBe(
+			"A yes is laid for these words, but gsutil has no flag that names its project, so no call of its is granted: `gcloud storage` does the same and takes --project.",
+		);
+		const storage = "gcloud storage rm gs://acme-prod/x --project=acme-prod";
+		lay(grant(storage));
+		expect(outcome(storage)).toBe("granted");
+	});
+
+	it("is refused where the grant names another project than the call says", () => {
 		lay(grant(DELETE, { project: "acme-prod-eu" }));
 
-		const answer = verdict(DELETE);
-		expect(answer).toMatchObject({ run: false, stop: "grave" });
-		if (answer.run) throw new Error("run");
-		expect(answer.why).toContain(
-			"A yes is laid for these words in acme-prod-eu, and they reach acme-prod.",
+		expect(untaken(DELETE)).toContain(
+			"A yes is laid for these words in acme-prod-eu, but they don't say --project=acme-prod-eu once",
+		);
+	});
+
+	it("is refused where it says the grant's project and is found reaching another", () => {
+		const call =
+			"gcloud compute instances delete old-1 --labels=acme-prod --project=dev-1";
+		lay(grant(call, { project: "dev-1" }));
+
+		expect(untaken(call)).toBe(
+			"A yes is laid for these words in dev-1, and they reach acme-prod.",
 		);
 	});
 
@@ -269,16 +429,28 @@ describe("a grave call the person said yes to ahead", () => {
 		});
 	});
 
-	it("is refused where it leaves its project to where the tools point", () => {
-		const unsaid = "gcloud compute instances delete old-1";
-		lay(grant(unsaid));
+	it("is refused where a call within its words leaves its project to where the tools point", () => {
+		const within =
+			"gcloud compute ssh old-1 --project=acme-prod --command=gcloud_compute_instances_delete_y".replace(
+				/_/g,
+				"\u0020",
+			);
+		const [program, ...rest] = within.split(" ");
+		const words = [...rest.slice(0, 4), rest.slice(4).join(" ")];
+		lay(grant(DELETE, { program, words }));
 
-		const answer = verdict(unsaid, { gcloudProject: "acme-prod" });
-		expect(answer).toMatchObject({ run: false, stop: "grave" });
-		if (answer.run) throw new Error("run");
-		expect(answer.why).toContain(
-			"A yes is laid for these words, but they leave their project to where the tools point, which can move before the run: name it in the call, and in the grant.",
+		const answer = doorVerdict(
+			[program ?? "", ...words],
+			list,
+			{ gcloudProject: "acme-prod-eu" },
+			{ granted, now: NOW },
 		);
+		expect(answer).toMatchObject({
+			run: false,
+			stop: "grave",
+			ungranted:
+				"A yes is laid for these words, but a call within them leaves its project to where the tools point, which can move before the run: name it there, and in the grant.",
+		});
 	});
 
 	it("is refused where its words read more than one way, saying how to write them", () => {
@@ -318,6 +490,7 @@ describe("a grave call the person said yes to ahead", () => {
 		if (answer.run) throw new Error("run");
 		expect(answer.why).toMatch(/use .*\.$/);
 		expect(answer.why).not.toContain("yes");
+		expect(answer).not.toHaveProperty("ungranted");
 	});
 });
 
@@ -343,11 +516,11 @@ describe("what no grant lets by", () => {
 		expect(outcome(elsewhere)).toBe("words");
 	});
 
-	it("is a grave call that names its project twice", () => {
+	it("is a grave call that names its project twice, which takes no grant", () => {
 		const twice = `${DELETE} --project=acme-prod`;
 		lay(grant(twice));
 
-		expect(outcome(twice)).toBe("words");
+		expect(outcome(twice)).toBe("grave");
 	});
 
 	it("is a call that isn't grave, which runs and is recorded as any other", () => {
@@ -381,6 +554,26 @@ describe("a granted call's lines", () => {
 		).toBe(
 			"Recorded: a change in production cloud project acme-prod (gcloud compute instances delete old-1), granted ahead: retiring old-1, said on 5 December.",
 		);
+	});
+
+	it("keep why a laid yes wasn't taken in the record of the refusal", () => {
+		lay(grant(DELETE));
+		const late = new Date("2026-12-06T00:00:00Z");
+		const answer = verdict(DELETE, {}, late);
+
+		expect(
+			JSON.parse(
+				doorRecordLine(answer, DELETE.split(" "), late, "lane-1") ?? "",
+			),
+		).toEqual({
+			at: "2026-12-06T00:00:00.000Z",
+			caller: "lane-1",
+			refused: "grave",
+			call: "gcloud compute instances delete old-1",
+			projects: ["acme-prod"],
+			ungranted:
+				"The yes laid for these words ended at 2026-12-06T00:00:00.000Z.",
+		});
 	});
 
 	it("are asked for by naming the granted list before the `--`", () => {

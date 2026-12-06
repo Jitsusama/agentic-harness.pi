@@ -66,14 +66,15 @@ function judged(words: readonly string[]): Answer {
 			stderr: `Not run: the record at ${asked.record} can't be opened to read its end and add a line (${closed}), so no cloud call passes here.`,
 		};
 	}
-	const now = new Date();
 	const verdict = doorVerdict(
 		asked.argv,
 		asked.list,
 		readCloudAmbient(),
-		asked.granted === undefined ? undefined : { granted: asked.granted, now },
+		asked.granted === undefined
+			? undefined
+			: { granted: asked.granted, now: new Date() },
 	);
-	const line = doorRecordLine(verdict, asked.argv, now, asked.caller);
+	const line = doorRecordLine(verdict, asked.argv, new Date(), asked.caller);
 	const kept = line === undefined || keepInRecord(asked.record, line);
 	if (!verdict.run) {
 		return {

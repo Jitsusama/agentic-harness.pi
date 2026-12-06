@@ -214,6 +214,16 @@ export function namesTwice(reading: readonly string[]): boolean {
 }
 
 /**
+ * What a reading's naming flag holds, where the flag is said once
+ * among the program's own words and holds something: the one place
+ * the call goes whatever the program's settings point at.
+ */
+export function namedOnce(reading: readonly string[]): string | undefined {
+	const [held, ...more] = namings(reading);
+	return more.length === 0 && held !== "" ? held : undefined;
+}
+
+/**
  * Every reading of `argv`, a program's name and its arguments. In a
  * reading a flag that holds a value is written `--flag=value`, and one
  * that stands alone with a word after it is moved to the end of the

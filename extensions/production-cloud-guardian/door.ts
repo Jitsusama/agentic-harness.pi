@@ -93,10 +93,14 @@ export const DOOR_HELP = `pi-cloud-judge: says whether a cloud program may run w
                  already there; a call that can't be judged the same way
                  twice running is kept once
   --granted FILE the calls the person said yes to ahead, as
-                 {"granted": [{"program", "words", "project", "until",
-                 "why"}]}: a delete, or a change to access or keys, whose
-                 words are a grant's, word for word, runs until the
-                 grant's time and is recorded with its reason
+                 {"granted": [{"program", "words", "project", "said",
+                 "until", "why"}]}: a delete, or a change to access or
+                 keys, whose words are a grant's, word for word, and say
+                 the grant's project in --project=, --project_id= or
+                 --context=, runs from when the yes was said until it
+                 ends, seven days on at most, and is recorded with its
+                 reason; a zone, region or cluster the words leave out
+                 is filled in by the tools' settings at the run
   --caller NAME  who asked, kept in the record's line
 
 PROGRAM is gcloud, gsutil, bq or kubectl, by that name or a path ending in
@@ -292,6 +296,8 @@ export type DoorVerdict =
 			readonly projects?: readonly string[];
 			/** The call by the reading that stopped it, for the record. */
 			readonly call?: string;
+			/** Why a yes laid for a grave call's words wasn't taken. */
+			readonly ungranted?: string;
 	  };
 
 /** A verdict that doesn't run, its line kept to one line. */
@@ -300,6 +306,7 @@ function stopped(
 	why: string,
 	reading?: CloudReading,
 	projects?: readonly string[],
+	ungranted?: string,
 ): DoorVerdict {
 	return {
 		run: false,
@@ -309,6 +316,7 @@ function stopped(
 		why: `Not run: ${why}`.replace(/\p{Cc}+/gu, " "),
 		...(projects === undefined ? {} : { projects }),
 		...(reading === undefined ? {} : { call: readingName(reading) }),
+		...(ungranted === undefined ? {} : { ungranted }),
 	};
 }
 
@@ -457,6 +465,7 @@ function readingVerdict(
 		// a grant would have it kept as a change.
 		const yes = yesTo(
 			printsSignIn(words) ? undefined : judgement.laid,
+			words,
 			findings,
 		);
 		if ("notes" in yes) {
@@ -468,6 +477,7 @@ function readingVerdict(
 				].join(" "),
 				reading,
 				findings.projects,
+				yes.notes.length === 0 ? undefined : yes.notes.join(" "),
 			);
 		}
 		granted = yes.why;
@@ -537,7 +547,9 @@ function readingName(reading: CloudReading): string {
  * by the reading that decided it, or by its leading words where none
  * did. A call that doesn't run is kept by why, so the person the
  * record is for sees an attempt on the sign-in, and a list that
- * stopped every call, without a caller choosing to say so. A token
+ * stopped every call, without a caller choosing to say so; a yes laid
+ * for a grave call's words and not taken is kept with why, so a grant
+ * that never works is found by who laid it. A token
  * printed is kept by who asked for it. A line for a call that runs is
  * written before the program does: it says the call was given leave,
  * not that it ran.
@@ -557,6 +569,9 @@ export function doorRecordLine(
 			[verdict.refused ? "refused" : "unjudged"]: verdict.stop,
 			call,
 			...(verdict.projects === undefined ? {} : { projects: verdict.projects }),
+			...(verdict.ungranted === undefined
+				? {}
+				: { ungranted: verdict.ungranted }),
 		});
 	}
 	if (verdict.handed === true) {
