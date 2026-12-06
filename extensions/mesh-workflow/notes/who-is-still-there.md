@@ -18,7 +18,7 @@ which holds it, cannot be judged and counts as there, since
 telling a sender a peer is gone when it is not costs the
 message, and the reverse a line. Ended peers are left out of
 `mesh_groups` and of who a message goes to, and named when
-addressed; their presence is kept for a day (see Retention), so
+addressed; their presence is kept for a day (see [Retention](retention.md)), so
 a session restored by then is back in its groups.
 
 A session on a linked machine that has gone leaves no presence,

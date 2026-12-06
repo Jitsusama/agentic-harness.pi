@@ -54,6 +54,10 @@ otherwise.
 
 ## The Presence Folder
 
+Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`,
+beside the folders [the map](../README.md) lists under Where the
+Mesh Lives:
+
 `presence/`: one file per peer, by session id, so its groups
 survive a reload and a restore. It is written when something
 in it changes (the quest, the groups, a run starting or
@@ -82,7 +86,7 @@ presence with the groups it counts the session out of and why
 (`lib/mesh/worker-uncounted.ts`), and the session is shown
 them without a turn when the words differ from what it was
 last shown, which its log keeps through a reload
-(`uncounted-told.ts`): a lane in a group beyond a worker's
+([`uncounted-told.ts`](../uncounted-told.ts)): a lane in a group beyond a worker's
 reach, as its repository's is, heard nothing sent there and
 was told nothing. A reply that names none after one that named
 some is shown as that, not as every group counting, since an

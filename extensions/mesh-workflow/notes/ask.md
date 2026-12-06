@@ -27,7 +27,7 @@ asks is nobody's. Nothing shows the
 record yet: the launcher's For You reads it once the node
 serves it.
 A look and a to-do open one too, beside the file each is kept
-in, which the launcher reads today (`tools/ask.ts`).
+in, which the launcher reads today ([`tools/ask.ts`](../tools/ask.ts)).
 show_person and mesh_wait each tell the person's steward one
 `fyi` carrying the record: a look as an `answer` where it
 offers choices, a `look` where it asks him to act and a
@@ -67,7 +67,7 @@ the look or to-do is kept all the same.
 A look leaves his list by ways no tool of its session sees,
 and a to-do is found done by the desktop's daemon, so each
 minute, on the looks clock, a pass holds this peer's asks true
-(`tools/asks-true.ts`). It closes each ask its session
+([`tools/asks-true.ts`](../tools/asks-true.ts)). It closes each ask its session
 opened whose look or to-do no longer stands, a close that
 couldn't go before included. It closes only on what it read:
 a look's or a to-do's file it can't read this minute, or a

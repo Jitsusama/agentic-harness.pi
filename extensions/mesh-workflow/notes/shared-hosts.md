@@ -40,7 +40,7 @@ inbox taker remains a process id: each peer has its own address directory,
 so it identifies a process taking one inbox, not a conversation.
 
 A session moves between plain pi and a host by the steer act `move`
-(see Steer), keeping its session id, its log and so its addresses.
+([A Steer's Acts](steer-acts.md)), keeping its session id, its log and so its addresses.
 `scripts/host-cutover.ts` tells every live pi to move into the realm's
 host and adopts each file as its pi ends; `scripts/host-release.ts`
 tells hosted conversations to move back, and the launcher opens each

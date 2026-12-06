@@ -7,8 +7,8 @@ and can answer a question or a gate left open on screen.
 
 This note is the map: the language, the tools, the intents and
 where the mesh lives. Each longer piece has a note of its own
-under `notes/`, named under The Pieces, so a change to one piece
-touches that piece's note.
+under `notes/`, linked from its entry here or listed under The
+Pieces, so a change to one piece touches that piece's note.
 
 ## The Language
 
@@ -183,6 +183,7 @@ touches that piece's note.
   Loaded on demand.
 - `mesh_sense`: ask for word of something outside the machine
   rather than polling it ([`mesh_sense`](notes/mesh-sense.md)).
+  Loaded on demand.
 - `mesh_wait`: say that this session's quest has something
   waiting on the person that only they can do, or with `done`
   that it no longer waits ([`mesh_wait`](notes/mesh-wait.md)).
@@ -212,8 +213,10 @@ acknowledgements and thanks are not.
 
 ## The Pieces
 
-- `notes/`: a note for each longer piece of the mesh, beside the
-  ones The Language and Tools name:
+- `notes/`: a note for each longer piece of the mesh. The
+  Language, Tools and Where the Mesh Lives link the notes of
+  their own entries, and every other note is listed after this
+  line.
 
 - [Context, Not a Prompt](notes/context.md): a message never
   keeps a finished run going, and starts a turn only for what an
@@ -244,7 +247,8 @@ acknowledgements and thanks are not.
 - [A Steer's Acts](notes/steer-acts.md): stop, pause, resume,
   park, close, carry, fill, move and answer.
 - [An Ordered Carry](notes/ordered-carry.md): the one act that
-  comes from elsewhere, written by the mycelium node.
+  comes from elsewhere than the person: a carry its steer says
+  an orchestrator, or this machine's node, ordered.
 - [A Quest's Shared Folder](notes/shared-folder.md): the folder
   a quest's sessions share, and how presence says it.
 - [Retention](notes/retention.md): how long the mesh keeps what
@@ -253,9 +257,14 @@ acknowledgements and thanks are not.
   peer is still there, asked of the machine through the process
   its presence names.
 - [What a Peer Waits On](notes/what-a-peer-waits-on.md): what a
-  peer waits on its person for, said in its presence as `wants`.
+  peer waits on its person for, said in its presence as `wants`;
+  with what wakes a resting session, the address a spawn signs
+  with, the `landings` presence carries and the landing note
+  the mesh sends to its repository's network.
 - [Shared Hosts](notes/shared-hosts.md): each conversation in a
-  shared host publishes its own presence.
+  shared host publishes its own presence; with how `mesh_end`
+  closes one, the move between plain pi and a host, and the
+  `/host` command.
 
 ## Where the Mesh Lives
 

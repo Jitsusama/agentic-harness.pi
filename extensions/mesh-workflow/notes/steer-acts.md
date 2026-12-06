@@ -1,6 +1,7 @@
 # A Steer's Acts
 
-A steer may instead carry an `act`, with no text needed
+In place of words ([Steer](steer.md)), a steer may carry an
+`act`, with no text needed
 ([`pausing.ts`](../pausing.ts)):
 
 - `stop` ends the run in progress at once; the session stays
@@ -130,4 +131,7 @@ A steer may instead carry an `act`, with no text needed
   for a look, is no act.
 
 Only the person may act: a steer from anyone else that carries
-an `act` is read for its text alone.
+an `act` is read for its text alone. The person here is whom a
+steer's `from` names: Joel, the person, or nobody. The inbox
+can't tell who wrote a file, and [Steer](steer.md) says what
+keeps a sandboxed command from writing one.

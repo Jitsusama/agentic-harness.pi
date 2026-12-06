@@ -129,10 +129,14 @@ doing only when it is the easy thing:
   a claim says only that a command started.
 
 Every lease also lapses when its holder is gone, which is asked
-of the machine (see Who Is Still There). Holds and waits
+of the machine (see [Who Is Still There](who-is-still-there.md)). Holds and waits
 outlive a reload; what a run claimed does not.
 
 ## The Leases Folder
+
+Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`,
+beside the folders [the map](../README.md) lists under Where the
+Mesh Lives, and not the source folder of the same name:
 
 `leases/`: one file per peer, by session id, holding its
 current leases, so each peer writes only its own. It is

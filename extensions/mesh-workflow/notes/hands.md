@@ -25,7 +25,7 @@ cores. So a subagent is its parent's hands:
 
 A peer names its session in its environment
 (`PI_MESH_SESSION`), which the fleet passes to every subagent,
-nested ones included. The mesh registers `hand.ts` with the
+nested ones included. The mesh registers [`hand.ts`](../hand.ts) with the
 fleet (`subagent:register-default-extension:v1`, or through
 `subagent:ready:v1` when the fleet loaded first), so isolated
 subagents load it too. A subagent's claims are not tied to a
