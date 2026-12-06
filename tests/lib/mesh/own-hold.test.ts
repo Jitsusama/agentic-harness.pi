@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgainAnswer } from "../../../lib/internal/reload/laid.ts";
 import {
+	endOwnHold,
 	HELD_FOR_WAKE,
 	keepOwnHold,
 	PARK_OWN_PATIENCE_MS,
@@ -136,6 +137,41 @@ describe("asking the node to mark a session's own hold parked", () => {
 			});
 		},
 	);
+});
+
+describe("asking the node to end a session's own hold", () => {
+	it("asks nothing where no worker socket is named", async () => {
+		const sockets: string[] = [];
+
+		const why = await endOwnHold({}, async (socket) => {
+			sockets.push(socket);
+			return { ok: true };
+		});
+
+		expect(why).toBeUndefined();
+		expect(sockets).toEqual([]);
+	});
+
+	it("asks its node, and answers nothing once the hold is ending", async () => {
+		const sockets: string[] = [];
+
+		const why = await endOwnHold(ROOM, async (socket) => {
+			sockets.push(socket);
+			return { ok: true };
+		});
+
+		expect(why).toBeUndefined();
+		expect(sockets).toEqual([SOCKET]);
+	});
+
+	it("answers why where its node won't end it", async () => {
+		const why = await endOwnHold(ROOM, async () => ({
+			ok: false,
+			why: "this process runs in no hold here",
+		}));
+
+		expect(why).toBe("this process runs in no hold here");
+	});
 });
 
 describe("keeping a session's own hold for a wake", () => {

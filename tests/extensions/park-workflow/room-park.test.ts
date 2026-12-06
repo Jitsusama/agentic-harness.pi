@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	mayPark,
 	noteNeverParks,
+	OWES_PARK,
 	type Parkable,
 	ROOM_PARKS_ASKED,
 	watch,
@@ -42,6 +43,9 @@ let exits: number[];
 let said: string[];
 let typed: string;
 let idle: boolean;
+/** Each ask of the node to end the hold, and why it answers it won't. */
+let ended: NodeJS.ProcessEnv[];
+let endWhy: string | undefined;
 /** What the node is asked, in order, with what stood as it was. */
 let kept: { command: readonly string[]; cwd: string; marked: boolean }[];
 /** What the node answers: what stands, or why it refuses. */
@@ -54,6 +58,8 @@ beforeEach(() => {
 	said = [];
 	typed = "";
 	idle = true;
+	ended = [];
+	endWhy = undefined;
 	kept = [];
 	node = async () => STANDS;
 	writeFileSync(join(folder, "session.jsonl"), "");
@@ -99,7 +105,15 @@ const watching = (
 		clock: false,
 		say: (line) => said.push(line),
 		keepOwn,
+		endOwn: async (env) => {
+			ended.push(env);
+			return endWhy;
+		},
 	});
+
+/** Whether a session may park, in words a failure can say. */
+const may = (...of: Parameters<typeof mayPark>) =>
+	mayPark(...of) ? "may park" : "may not";
 
 /** Ask on the bus, as the mesh's pausing does, answering what came back. */
 const ask = (check = false): ParkNowAsk => {
@@ -204,30 +218,78 @@ describe("a room's seat parking as its person asks", () => {
 		// What it said as it parked is taken back, so the mesh reads it awake.
 		expect(undone).toEqual([{ session: SESSION }]);
 		expect(said).toHaveLength(1);
-		expect(said[0]).toMatch(
-			new RegExp(`^It wasn't parked, and goes on here: .*; ${STANDS}\\.$`),
-		);
+		expect(said[0]).toMatch(new RegExp(`^Not parked yet: .*; ${STANDS}\\.$`));
 		expect(exits).toEqual([]);
 	});
 
-	it("goes on where a turn began while its node was asked, saying its hold stands marked", async () => {
+	it("parks once the turn that began while its node was asked has ended, saying nothing as parked before", async () => {
 		const parking: unknown[] = [];
 		events.on(PARKING, (data) => parking.push(data));
-		watching();
+		const watched = watching();
 		node = async () => {
 			idle = false;
 			return STANDS;
 		};
 
 		ask();
-		await until("it to say why it goes on", () => said.length > 0);
+		await until("it to say it isn't parked yet", () => said.length > 0);
 
-		expect(said).toEqual([
-			`It wasn't parked, and goes on here: a run is under way; ${STANDS}.`,
-		]);
+		expect(said).toEqual([`Not parked yet: a run is under way; ${OWES_PARK}.`]);
+		expect(watched.look()).toBe(`a run is under way; ${OWES_PARK}`);
+		expect(ask(true)).toEqual({ session: SESSION, check: true, ready: true });
 		expect(parking).toEqual([]);
 		expect(exits).toEqual([]);
 		expect(readParked(SESSION, folder)).toBeUndefined();
+
+		idle = true;
+		expect(watched.look()).toBeUndefined();
+
+		expect(exits).toEqual([PARKED_EXIT]);
+		expect(parking).toHaveLength(1);
+		expect(readParked(SESSION, folder)?.session).toBe(SESSION);
+		// Its node marked the hold once, and is not asked again.
+		expect(kept).toHaveLength(1);
+	});
+
+	it("has its node end the hold where it quits with a park still owed, so that exit is an end", async () => {
+		const watched = watching();
+		node = async () => {
+			idle = false;
+			return STANDS;
+		};
+		ask();
+		await until("it to say it isn't parked yet", () => said.length > 0);
+
+		await watched.quitting();
+		await watched.quitting();
+
+		expect(ended).toEqual([ROOM]);
+		expect(said).toHaveLength(1);
+	});
+
+	it("says that its exit parks it where its node won't end a hold it marked", async () => {
+		const watched = watching();
+		endWhy = "its node didn't answer in 10 s";
+		node = async () => {
+			idle = false;
+			return STANDS;
+		};
+		ask();
+		await until("it to say it isn't parked yet", () => said.length > 0);
+
+		await watched.quitting();
+
+		expect(said[1]).toBe(
+			"Its hold is marked parked and its node wouldn't end it (its node didn't answer in 10 s), so this exit parks it and a wake starts this session again.",
+		);
+	});
+
+	it("asks its node to end nothing at a quit with no park owed", async () => {
+		const watched = watching();
+
+		await watched.quitting();
+
+		expect(ended).toEqual([]);
 	});
 
 	it("keeps to its holder where one named it a wake file, asking its node nothing", () => {
@@ -291,7 +353,7 @@ describe("a room's seat parking as its person asks", () => {
 
 describe("whether a session may ever park", () => {
 	it("may on a room with no wake file named, its node keeping its hold", () => {
-		expect(mayPark({ hasUI: true }, ROOM)).toBe(true);
+		expect(may({ hasUI: true }, ROOM)).toBe("may park");
 	});
 
 	it("says no awake note that it never parks, on a room", () => {
@@ -299,14 +361,14 @@ describe("whether a session may ever park", () => {
 	});
 
 	it("may not with neither a wake file nor a worker socket", () => {
-		expect(mayPark({ hasUI: true }, {})).toBe(false);
+		expect(may({ hasUI: true }, {})).toBe("may not");
 	});
 
 	it("may not as a subagent on a room", () => {
-		expect(mayPark({ hasUI: true }, { ...ROOM, SUBAGENT_RUN_ID: "run" })).toBe(
-			false,
+		expect(may({ hasUI: true }, { ...ROOM, SUBAGENT_RUN_ID: "run" })).toBe(
+			"may not",
 		);
-		expect(mayPark({ hasUI: false }, ROOM)).toBe(false);
+		expect(may({ hasUI: false }, ROOM)).toBe("may not");
 	});
 
 	it("may not in a host that parks none of its conversations alone, on a room or off", () => {
@@ -324,7 +386,7 @@ describe("whether a session may ever park", () => {
 		});
 
 		try {
-			expect(mayPark({ hasUI: true }, ROOM)).toBe(false);
+			expect(may({ hasUI: true }, ROOM)).toBe("may not");
 		} finally {
 			uninstall();
 		}
@@ -346,7 +408,7 @@ describe("whether a session may ever park", () => {
 		});
 
 		try {
-			expect(mayPark({ hasUI: true }, ROOM)).toBe(false);
+			expect(may({ hasUI: true }, ROOM)).toBe("may not");
 		} finally {
 			uninstall();
 		}
