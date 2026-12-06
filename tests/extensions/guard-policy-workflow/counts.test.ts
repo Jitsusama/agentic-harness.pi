@@ -1,4 +1,10 @@
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type {
 	ExtensionCommandContext,
@@ -96,8 +102,15 @@ describe("what each guard did, counted for /guards", () => {
 
 		reportGuard({ guard: "tallied", kind: "refused", title: "A commit" });
 
-		await vi.waitFor(() => expect(readdirSync(folder())).toHaveLength(1));
+		await vi.waitFor(async () =>
+			expect(await tallied(folder(), Date.now())).toHaveLength(1),
+		);
 		const rows = await tallied(folder(), Date.now());
+		const [day = ""] = readdirSync(folder());
+		expect(
+			readFileSync(join(folder(), day), "utf8"),
+			"nothing of the call itself",
+		).not.toContain("A commit");
 		expect(rows).toEqual([
 			{
 				at: expect.any(String),
@@ -126,11 +139,36 @@ describe("what each guard did, counted for /guards", () => {
 		await guards.handler("", ctx);
 
 		const lines = (await drawn()).map((line) => line.trim());
-		expect(lines).toContain(
-			"24 h: 2 refused, 1 fixed · 7 d: 2 refused, 1 fixed",
-		);
-		expect(lines).toContain(
-			"Every guard, in every session on this machine  24 h: 2 refused, 1 fixed, 1 let through · 7 d: 2 refused, 1 fixed, 1 let through",
+		const at = lines.findIndex((line) => line.startsWith("tallied"));
+		expect(lines.slice(at + 2, at + 4)).toEqual([
+			"24 h: 2 refused, 1 fixed",
+			"7 d: 2 refused, 1 fixed",
+		]);
+		const sum = lines.indexOf("Every guard, in every session on this machine");
+		expect(lines.slice(sum + 1, sum + 4)).toEqual([
+			"24 h: 2 refused, 1 fixed, 1 let through",
+			"7 d: 2 refused, 1 fixed, 1 let through",
+			`Counted since ${new Date().toISOString().slice(0, 10)} (UTC).`,
+		]);
+	});
+
+	it("takes a report and says so in /guards where no tally can be kept", async () => {
+		const { pi, guards, ctx, drawn } = await started();
+		mkdirSync(join(folder(), ".."), { recursive: true });
+		writeFileSync(folder(), "a file where the tally's folder would be");
+
+		reportGuard({ guard: "tallied", kind: "refused", title: "A commit" });
+		await guards.handler("", ctx);
+
+		expect(pi.recorded.entries).toContainEqual({
+			customType: "guard-report",
+			data: { guard: "tallied", kind: "refused", title: "A commit" },
+		});
+		const lines = (await drawn()).map((line) => line.trim());
+		expect(lines).toContainEqual(
+			expect.stringMatching(
+				/^The tally can't be written here \(E[A-Z]+\), so what this session's guards do is not counted\.$/,
+			),
 		);
 	});
 
