@@ -27,10 +27,20 @@ export interface ReviewerRun {
 /**
  * The change a round read, as its ledger names it: the repository's
  * key and the change's id. Never its label or its checkout's path,
- * which are free text and a place on this machine.
+ * which are free text and a place on this machine. So none for a
+ * checkout no host claims, whose key is `local:` and its folder: a
+ * row says no folder, and nothing at home could tie one to a merge
+ * (the round on #2916).
  */
-export function changeRead(change: ChangeRef): RunChange {
+export function changeRead(change: ChangeRef): RunChange | undefined {
+	if (change.repo.key.startsWith("local:")) return undefined;
 	return { repo: change.repo.key, id: change.id };
+}
+
+/** The change a round read as a run's field, left out where it has none. */
+export function changeOf(change: ChangeRef): { change?: RunChange } {
+	const read = changeRead(change);
+	return read === undefined ? {} : { change: read };
 }
 
 /**
@@ -104,7 +114,7 @@ export function collectedRun(
 		thinkingLevel: participant?.thinkingLevel ?? null,
 		startedAt: Date.parse(held.startedAt),
 		result,
-		change: changeRead(change),
+		...changeOf(change),
 	};
 }
 

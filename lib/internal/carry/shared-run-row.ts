@@ -90,12 +90,15 @@ function amountsIn(value: unknown): RunTokens | RunCost | undefined {
  * The change `value` names, its repository's key and its id and no
  * more, or undefined where it names none in the letters a table sent
  * home may hold. A row is a run with or without one, so a change said
- * any other way costs the row only its change.
+ * any other way costs the row only its change. So does one whose
+ * repository is keyed `local:`, which is a folder on its writer: a
+ * row says no folder, whoever wrote it.
  */
 function changeIn(value: unknown): RunChange | undefined {
 	if (!isRecord(value)) return undefined;
 	const { repo, id } = value;
-	return isPlainName(repo) && isPlainName(id) ? { repo, id } : undefined;
+	if (!isPlainName(repo) || !isPlainName(id)) return undefined;
+	return repo.startsWith("local:") ? undefined : { repo, id };
 }
 
 /**

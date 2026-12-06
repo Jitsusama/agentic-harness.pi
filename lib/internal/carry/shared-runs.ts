@@ -26,12 +26,14 @@
  * machine can open. A run's id is the one word of a row said back to
  * a reader, so it is held to the letters an id is made of.
  *
- * A review round's row says one thing more, the change it read, by
- * its repository's key and its id as the round's ledger holds them.
- * The ledger itself never leaves its machine, so this is what ties a
- * round run elsewhere to its change at home. Both are held to the
- * letters a table sent home may hold, and one said any other way is
- * left off its row.
+ * A review round's row from a worker says one thing more, the change
+ * it read, by its repository's key and its id as the round's ledger
+ * holds them. A worker's ledger never leaves it, so this is what ties
+ * its round to the change at home; a machine a person sits at writes
+ * none, since its table rides out to the quest's rooms. Both words
+ * are held to the letters a table sent home may hold, and one said
+ * any other way, or keyed by a folder as a checkout no host claims
+ * is, is left off its row.
  *
  * A machine reads its own file more kindly than another's: a row that
  * is a run is kept whatever else the file says, and the count of rows

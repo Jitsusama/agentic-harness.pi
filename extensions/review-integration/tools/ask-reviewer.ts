@@ -67,7 +67,7 @@ import {
 } from "../engine.ts";
 import type { RoundWatch } from "../progress.ts";
 import { answerFromReviewer, keepAnswer, reviewerRunner } from "../reviewer.ts";
-import { changeRead, recordReviewerRun } from "../run-record.ts";
+import { changeOf, recordReviewerRun } from "../run-record.ts";
 import { askedInRound, roundOpened } from "../run-records.ts";
 import { settlingHere } from "../settling.ts";
 
@@ -531,7 +531,7 @@ export function deps(
 			thinkingLevel: participant.thinkingLevel ?? null,
 			startedAt,
 			result,
-			change: changeRead(change),
+			...changeOf(change),
 		});
 		// Told what it was allowed, so a stop records the clock it ran
 		// out of rather than only that one did. A retry cannot

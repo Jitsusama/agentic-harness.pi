@@ -57,10 +57,13 @@ from real data rather than by re-parsing CLI args.
   digest, in none of its figures: a file is what its writer
   says. A row says how a run did and what it cost, never the
   folder or the repository it ran in, or the subagents'
-  sessions. A review round's row also names the change it
-  read, by its repository's key and its id in those same
-  letters, so a round run on another machine can be tied to
-  its change at home. A file
+  sessions. A review round's row from a worker also names the
+  change it read, by its repository's key and its id in those
+  same letters, so a round run on a room can be tied to its
+  change at home; a checkout no host claims is keyed by its
+  folder, so its rounds name none, and a machine a person
+  sits at writes none, since its table goes out to rooms. A
+  file
   holds 2,000 rows at most, the oldest dropped and counted,
   and one that isn't a machine's table for the quest is left
   out whole and named; what one reading takes no more of (64

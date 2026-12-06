@@ -91,11 +91,12 @@ export interface RunRecord {
 	/** When the run's record was written, epoch milliseconds. */
 	readonly endedAt?: number | null;
 	/**
-	 * The change a review round read, where the run is a reviewer's.
-	 * Kept in a quest's run table (`lib/internal/carry/shared-runs.ts`),
-	 * which is how a round on another machine is tied to its change at
-	 * home; this machine's own store holds none of it, since its
-	 * review ledger already names the change of every round.
+	 * The change a review round read, where the run is a reviewer's
+	 * and a host claims the checkout. Kept in a worker's table of a
+	 * quest's runs (`lib/internal/carry/shared-runs.ts`), which is how
+	 * a round on a room is tied to its change at home; this machine's
+	 * own store holds none of it, since its review ledger already
+	 * names the change of every round.
 	 */
 	readonly change?: RunChange;
 }
