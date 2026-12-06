@@ -103,6 +103,22 @@ function firstLine(body: string): string {
 	return opener.length > 60 ? `${opener.slice(0, 59)}\u2026` : opener;
 }
 
+/** Whether nothing has been written into `draft` yet. */
+function isEmpty(draft: ReviewDraft): boolean {
+	return draft.state.items.length === 0 && draft.state.verdict === undefined;
+}
+
+/** `answer`, with the line that nothing is posted on its change after it. */
+function withLine(answer: Answer, unposted: string): Answer {
+	return {
+		...answer,
+		content: [
+			...answer.content,
+			{ type: "text", text: `${GLYPH.refused} ${unposted}` },
+		],
+	};
+}
+
 /** Do what a `review_draft` call asks, once the tool is first called. */
 export async function runDraft(
 	pi: ExtensionAPI,
@@ -149,7 +165,13 @@ export async function runDraft(
 			if (!reopened) {
 				return refuse(`There is no draft called ${params.draft}.`);
 			}
-			return act(reopened);
+			// Said with a draft's first words too, for a review begun
+			// without opening it: once, since after them it isn't empty.
+			const begun = isEmpty(reopened);
+			const answer = await act(reopened);
+			if (!begun || isEmpty(reopened)) return answer;
+			const unposted = await notPosted(bound);
+			return unposted ? withLine(answer, unposted) : answer;
 		});
 	} catch (error) {
 		return refuseFailure(error, bound);

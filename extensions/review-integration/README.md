@@ -46,8 +46,9 @@ With no list kept, that is every change but their own.
 Reading such a change and drafting a review of it stay as they
 were, and `review_draft render` shows the draft as a document
 for the person alone. So that no review is written toward a
-publish that will be refused, `review_see change` and a draft's
-`open` say it in one line, with the change. The refusal itself
+publish that will be refused, `review_see change`, a draft's
+`open` and the first words written into a draft say it in one
+line, with the change. The refusal itself
 is made by the tools that post, before they read, gate or send
 anything (`posting.ts`): `review_say`, and `review_draft`'s
 `plan`, `publish` and `publish-stack`, which asks of each
@@ -55,8 +56,16 @@ change with something to send. Nothing reads what a session
 wrote to decide it: the same words post on the person's own
 change. Where a host won't say who is signed in, or who wrote
 the change, it can't be told from the person's own and nothing
-is posted. `review_offer` acts on a change's branch rather than
-posting in its conversation, and is not covered here.
+is posted; the refusal carries the host's own reason, so a
+passing fault isn't read as the rule.
+
+Not asked this yet: `review_offer`, which also acts in the
+person's name on anybody's change (`close` with its comment,
+`merge`, `edit`, `ready` and `unready`), and a shell command
+that posts. And the rule holds a session to the list as it is
+written, not the list to the person: where a session can write
+the package config, nothing here stops it adding an author, so
+keep the list where sessions can't write it.
 
 ## Every Write Asks First
 
@@ -286,12 +295,16 @@ refusal naming the knob that would fix it.
 `posting.authors` lists the authors whose changes a session may
 post on in the person's name; nobody's but their own where it is
 left out. `author` is as the host names them (a login on
-GitHub), in any case. `repos` narrows an entry to repositories
-whose key holds one of its strings, and `paths` to changes whose
-every touched path lies in or under one of its folders; a change
-that strays outside, or shows no paths, is not covered. An entry
-that doesn't read is reported and dropped, never read as wider
-than it was written.
+GitHub), in any case. `repos` narrows an entry to the
+repositories it names, each by its whole key
+(`github:owner/name`) or by `owner/name` alone, in any case,
+and `paths` to changes whose every touched path, a moved file's
+old place too, lies in or under one of its folders; a change
+that strays outside, or shows no paths, is not covered, and its
+refusal says so. An entry that doesn't read, or that names a
+key other than these three, is reported and dropped, never read
+as wider than it was written, and a refusal names what was
+dropped.
 
 ### What a Repo Says Before a Merge
 

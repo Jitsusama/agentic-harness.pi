@@ -190,6 +190,9 @@ function readScope(value: unknown): string[] | undefined | false {
 }
 
 /** The list of authors whose changes are posted on, as the section says it. */
+/** The keys an entry of the posting list takes. */
+const ENTRY_KEYS = ["author", "repos", "paths"];
+
 function readPosting(value: unknown, problems: string[]): ListedAuthor[] {
 	if (value === undefined) return [];
 	if (!isRecord(value)) {
@@ -212,6 +215,15 @@ function readPosting(value: unknown, problems: string[]): ListedAuthor[] {
 			entry.author.trim().length === 0
 		) {
 			problems.push(`${at} needs a non-empty "author" string.`);
+			continue;
+		}
+		// A scope misspelt is a scope meant: `repo` for `repos` must not
+		// leave the entry holding everywhere.
+		const stray = Object.keys(entry).find((key) => !ENTRY_KEYS.includes(key));
+		if (stray !== undefined) {
+			problems.push(
+				`${at} has "${stray}", which is no key an entry takes (${ENTRY_KEYS.join(", ")}), so the entry is dropped rather than read without it.`,
+			);
 			continue;
 		}
 		const repos = readScope(entry.repos);

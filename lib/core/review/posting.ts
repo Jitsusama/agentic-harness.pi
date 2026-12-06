@@ -25,15 +25,16 @@ export interface ListedAuthor {
 	/** As the host names them: a login, or an address. Any case. */
 	author: string;
 	/**
-	 * Where the entry holds: each matched as a substring of the
-	 * repository's key, as a repo mapping's `match` is. Anywhere when
-	 * left out.
+	 * Where the entry holds: each the whole of a repository's key
+	 * (`github:owner/name`) or what follows its provider's prefix
+	 * (`owner/name`), in any case, never a part of another's name.
+	 * Anywhere when left out.
 	 */
 	repos?: string[];
 	/**
 	 * The folders a change must stay inside for the entry to hold: every
-	 * path it touches lies in or under one of them. Any path when left
-	 * out.
+	 * path it touches, a moved file's old place too, lies in or under
+	 * one of them. Any path when left out.
 	 */
 	paths?: string[];
 }
@@ -44,9 +45,14 @@ export interface PostingFacts {
 	author: string;
 	/** Who is signed in to its host, where the host says. */
 	signedIn: string | undefined;
+	/** Why the host didn't say who is signed in, where it gave a reason. */
+	unsaid?: string;
 	/** Its repository's key, such as `github:Shopify/world`. */
 	repo: string;
-	/** The paths it touches, read only where an entry's scope asks. */
+	/**
+	 * The paths it touches, both places of a file it moves, read only
+	 * where an entry's scope asks.
+	 */
 	paths: () => Promise<readonly string[]>;
 }
 
@@ -71,6 +77,22 @@ function within(path: string, folder: string): boolean {
 }
 
 /**
+ * Whether an entry's `named` repository is the one `key` names: the
+ * whole key, or what follows its provider's prefix.
+ */
+function isRepo(key: string, named: string): boolean {
+	const whole = key.trim().toLowerCase();
+	const one = named.trim().toLowerCase();
+	return one === whole || one === whole.slice(whole.indexOf(":") + 1);
+}
+
+/** How a change falls short of an entry that names its author and repository. */
+const SHORT = {
+	strays: "which this one doesn't",
+	unjudged: "and this one shows no paths to judge it by",
+} as const;
+
+/**
  * Whether a session may post in the person's name on the change these
  * facts are of, by the list the person keeps.
  */
@@ -81,7 +103,7 @@ export async function postingOn(
 	if (facts.signedIn === undefined) {
 		return {
 			may: false,
-			why: `This change's host didn't say who is signed in, so it can't be told from the person's own, and nothing is posted here. ${FOR_THE_PERSON}`,
+			why: `This change's host didn't say who is signed in${facts.unsaid ? ` (${facts.unsaid})` : ""}, so it can't be told from the person's own, and nothing is posted here. ${FOR_THE_PERSON}`,
 		};
 	}
 	if (facts.author.trim() === "") {
@@ -91,18 +113,32 @@ export async function postingOn(
 		};
 	}
 	if (same(facts.author, facts.signedIn)) return { may: true };
+	let short: keyof typeof SHORT | undefined;
+	let touched: readonly string[] | undefined;
 	for (const entry of listed) {
 		if (!same(entry.author, facts.author)) continue;
-		const repo = facts.repo.toLowerCase();
-		const here = entry.repos?.some((one) => repo.includes(one.toLowerCase()));
+		const here = entry.repos?.some((one) => isRepo(facts.repo, one));
 		if (here === false) continue;
 		const folders = entry.paths;
 		if (folders === undefined) return { may: true };
-		// A change that shows no paths can't be judged to stay inside.
-		const touched = await facts.paths();
+		touched ??= await facts.paths();
 		const inside = (path: string) =>
 			folders.some((folder) => within(path, folder));
-		if (touched.length > 0 && touched.every(inside)) return { may: true };
+		// A change that shows no paths can't be judged to stay inside.
+		if (touched.length === 0) {
+			short ??= "unjudged";
+		} else if (touched.every(inside)) {
+			return { may: true };
+		} else {
+			short = "strays";
+		}
+	}
+	if (short) {
+		// Its author is listed here, so the list is not what to mend.
+		return {
+			may: false,
+			why: `${facts.author} wrote this change, and their entry in the list of authors whose changes are posted on (review.posting.authors) holds only for changes that stay inside its paths, ${SHORT[short]}, so nothing is posted here: no verdict, finding, reply or reaction. ${FOR_THE_PERSON}`,
+		};
 	}
 	return {
 		may: false,

@@ -249,7 +249,11 @@ export async function publishStack(
 		// Asked of each change with something to send, before any is
 		// gated or sent: a stack's changes can be by different authors.
 		const posting = await postingFor(at);
-		if (!posting.may) return refuse(`${node.ref}: ${posting.why}`);
+		if (!posting.may) {
+			return refuse(
+				`${node.ref}: ${posting.why} Publish the stack's other changes one at a time.`,
+			);
+		}
 		// Handed over with its plan, so what lands leaves the draft and
 		// publishing the stack again sends only what is left.
 		entries.push({ ref: node.ref, change, plan, draft: one });
