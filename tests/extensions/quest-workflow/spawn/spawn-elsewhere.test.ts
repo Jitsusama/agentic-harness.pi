@@ -12,6 +12,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	askingCellOf,
 	heldWords,
 	machineByDefault,
 	machineFor,
@@ -288,8 +289,10 @@ describe("what spawn asks the machine's node", () => {
 /** A node that starts everything on equilibrius, keeping what it ran. */
 function node() {
 	const commands: (readonly string[])[] = [];
+	const makers: unknown[] = [];
 	const start: StartOnNode = async (one) => {
 		commands.push(one.command);
+		makers.push(one.madeBy);
 		return {
 			ok: true,
 			started: {
@@ -308,7 +311,7 @@ function node() {
 			},
 		};
 	};
-	return { commands, start };
+	return { commands, makers, start };
 }
 
 /** Sharing that answers `answer`, keeping each quest it shared and where to. */
@@ -448,6 +451,23 @@ describe("a spawn on another machine", () => {
 		expect(commands[0]).toContain(
 			`${FIRST_TEXT_VARIABLE}=Carry on with QEST-1.`,
 		);
+	});
+
+	it("says the cell that asked with the start, and no asker where none is known", async () => {
+		const kitty = fakeDriver("kitty");
+		const { makers, start } = node();
+		const asked = spawnOn("equilibrius", kitty);
+
+		await spawnHeld({ ...asked, madeBy: "85PKB2" }, start, sharing().share);
+		await spawnHeld(asked, start, sharing().share);
+
+		expect(makers).toEqual([{ cell: "85PKB2" }, undefined]);
+	});
+
+	it("names the asking cell by its loaded quest, else by its own session", () => {
+		expect(askingCellOf("QEST-20261205-XL4N3E", "0a1b-asking")).toBe("XL4N3E");
+		expect(askingCellOf(null, "0a1b-asking")).toBe("1BASKING");
+		expect(askingCellOf(undefined, undefined)).toBeUndefined();
 	});
 
 	it("opens no window, though a tab was asked, and says how to join it", async () => {

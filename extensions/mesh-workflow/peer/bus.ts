@@ -27,6 +27,10 @@ import {
 	RESTART_ASK,
 	SESSION_WOKEN,
 } from "../../../lib/internal/session/park.ts";
+import {
+	isSigningAsk,
+	SIGNING_ASK,
+} from "../../../lib/internal/session/signing.ts";
 import { onStrip } from "../../../lib/internal/session/strip.ts";
 import {
 	isWakersAsk,
@@ -304,6 +308,14 @@ export function onBus(m: MeshState, f: Handing) {
 				return hold !== undefined && sentBy(hold, self);
 			});
 		if (held) data.refusals.push("peers wait on a hold it sent");
+	});
+	// A spawn asks what this session signs with, to tell the node which
+	// cell asked for a start: read afresh, as a sprout's is.
+	m.pi.events?.on(SIGNING_ASK, (data: unknown) => {
+		if (!isSigningAsk(data) || !m.peer || data.session !== m.peer.session)
+			return;
+		m.peer.refresh();
+		data.signs = m.peer.signature;
 	});
 	// A session about to rest blocked asks what of its own will wake it.
 	m.pi.events?.on(WAKERS_ASK, (data: unknown) => {

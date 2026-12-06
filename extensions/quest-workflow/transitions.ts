@@ -31,6 +31,7 @@ import {
 import { sayConcluded } from "../../lib/internal/quest/fields/concluded.ts";
 import { setJournalSession } from "../../lib/internal/quest/fields/structural-journal.ts";
 import { sayLanded, sayUnlanded } from "../../lib/internal/session/landings.ts";
+import { askSigning } from "../../lib/internal/session/signing.ts";
 import type { QuestPriority } from "../../lib/quest/index.ts";
 import { isQuestAction, suggestAction } from "./actions.ts";
 import { refuseIgnoredDryRun, refuseUndoElsewhere } from "./dry-run.ts";
@@ -500,7 +501,9 @@ async function dispatch(
 		case "spawn-tab":
 		case "spawn-pane":
 		case "spawn-window":
-			return spawn(state, ctx, params);
+			return spawn(state, ctx, params, (session) =>
+				askSigning(pi.events, session),
+			);
 		case "find":
 			return find(state, params);
 		case "who":
