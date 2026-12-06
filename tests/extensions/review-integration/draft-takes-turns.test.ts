@@ -29,6 +29,9 @@ const CHANGE = {
 			updated_at: "2026-08-02T00:00:00Z",
 		}),
 	},
+	// Signed in as the change's author: these cases post, and are not
+	// about whose change it is.
+	"api user": { stdout: JSON.stringify({ login: "someone" }) },
 };
 
 /** The item count a show reports, read out of the answer's details. */
