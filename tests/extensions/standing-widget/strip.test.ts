@@ -4,8 +4,9 @@
  */
 
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
+	personZone,
 	stripRows,
 	timeOf,
 } from "../../../extensions/standing-widget/strip.ts";
@@ -147,16 +148,13 @@ describe("the strip", () => {
 
 // A zone no machine of ours keeps, so the cases can't pass by the
 // machine's own clock.
-describe("the strip where its session's start names the person's zone", () => {
-	const there = { PI_PERSON_ZONE: "Asia/Tokyo" };
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
+const THERE = "Asia/Tokyo";
 
+describe("the strip in the person's zone", () => {
 	it("reads a time as a clock there does", () => {
 		const at = new Date("2026-12-06T13:16:00Z");
 
-		expect(timeOf(at, at, there)).toBe("22:16");
+		expect(timeOf(at, at, THERE)).toBe("22:16");
 	});
 
 	it("says the weekday of a time from another day there, whatever day it is here", () => {
@@ -164,36 +162,30 @@ describe("the strip where its session's start names the person's zone", () => {
 		const said = new Date("2026-12-05T14:00:00Z");
 		const now = new Date("2026-12-05T16:00:00Z");
 
-		expect(timeOf(said, now, there)).toBe("Sat 23:00");
-		expect(timeOf(said, said, there), "the same day there").toBe("23:00");
+		expect(timeOf(said, now, THERE)).toBe("Sat 23:00");
+		expect(timeOf(said, said, THERE), "the same day there").toBe("23:00");
+	});
+
+	it("says the weekday as the zone has it, and midnight as 00", () => {
+		// Sunday's first minute there, on a Saturday by a clock in UTC.
+		const said = new Date("2026-12-05T15:00:00Z");
+		const now = new Date("2026-12-07T03:00:00Z");
+
+		expect(timeOf(said, now, THERE)).toBe("Sun 00:00");
 	});
 
 	it("says the weekday of the same day of another month or year", () => {
 		const now = new Date("2026-12-06T13:00:00Z");
 
-		expect(timeOf(new Date("2026-11-06T13:00:00Z"), now, there)).toBe(
+		expect(timeOf(new Date("2026-11-06T13:00:00Z"), now, THERE)).toBe(
 			"Fri 22:00",
 		);
-		expect(timeOf(new Date("2025-12-06T13:00:00Z"), now, there)).toBe(
+		expect(timeOf(new Date("2025-12-06T13:00:00Z"), now, THERE)).toBe(
 			"Sat 22:00",
 		);
 	});
 
-	it("reads the machine's clock where the name is no zone, or none is named", () => {
-		for (const env of [
-			{ PI_PERSON_ZONE: "Nowhere/Never" },
-			{ PI_PERSON_ZONE: " " },
-			{},
-		]) {
-			const named = JSON.stringify(env);
-			expect(timeOf(TUESDAY, TUESDAY, env), named).toBe("22:41");
-			expect(timeOf(TUESDAY, WEDNESDAY, env), named).toBe("Tue 22:41");
-		}
-	});
-
 	it("shows each row's time as a clock there does", () => {
-		vi.stubEnv("PI_PERSON_ZONE", "Asia/Tokyo");
-
 		const rows = stripRows(
 			{
 				landed: {
@@ -204,8 +196,43 @@ describe("the strip where its session's start names the person's zone", () => {
 			120,
 			plainTheme(),
 			new Date("2026-12-06T13:20:00Z"),
+			undefined,
+			THERE,
 		);
 
 		expect(rows).toEqual(["✓ Landed      22:16  the fence fix"]);
+	});
+
+	it("draws a row whose time no clock can read", () => {
+		// A number no date holds, as a kept line's may be.
+		const rows = stripRows(
+			{ landed: { text: "the fence fix", at: 9e15 } },
+			120,
+			plainTheme(),
+			TUESDAY,
+			undefined,
+			THERE,
+		);
+
+		expect(rows).toEqual(["✓ Landed      --:--  the fence fix"]);
+		expect(timeOf(TUESDAY, new Date(Number.NaN))).toBe("--:--");
+	});
+});
+
+describe("the person's zone a session's start names", () => {
+	it("is the zone named, less the space around it", () => {
+		expect(personZone({ PI_PERSON_ZONE: "Asia/Tokyo" })).toBe("Asia/Tokyo");
+		expect(personZone({ PI_PERSON_ZONE: " Asia/Tokyo\n" })).toBe("Asia/Tokyo");
+	});
+
+	it("is none where the name is no zone, or none is named", () => {
+		for (const env of [
+			{ PI_PERSON_ZONE: "Nowhere/Never" },
+			{ PI_PERSON_ZONE: " " },
+			{ PI_PERSON_ZONE: "" },
+			{},
+		]) {
+			expect(personZone(env), JSON.stringify(env)).toBeUndefined();
+		}
 	});
 });

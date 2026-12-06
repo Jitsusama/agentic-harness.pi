@@ -34,7 +34,8 @@ const NAME_WIDTH = Math.max(
  * The strip's rows for `standing` at `width`, times read against
  * `today`: a time from another day says its weekday too. `passed` is
  * what the strip says of work that has passed the Now line, when
- * enough has.
+ * enough has. `zone` is the person's, where the session's start named
+ * one ({@link personZone}); with none the machine's clock is read.
  */
 export function stripRows(
 	standing: Standing,
@@ -42,10 +43,14 @@ export function stripRows(
 	theme: RenderTheme,
 	today: Date = new Date(),
 	passed?: string,
+	zone?: string,
 ): string[] {
+	const clock = clockIn(zone);
 	const said = STANDING_PARTS.flatMap((part) => {
 		const line = standing[part];
-		return line ? [{ part, line, time: timeOf(new Date(line.at), today) }] : [];
+		return line
+			? [{ part, line, time: timeBy(clock, new Date(line.at), today) }]
+			: [];
 	});
 	// Times line up too, though one from another day is longer.
 	const timeWidth = Math.max(0, ...said.map((one) => one.time.length));
@@ -70,14 +75,25 @@ export function stripRows(
  * session there is read through the person's one window as if it ran
  * at home, so on 6 December every time on a room's strip read five
  * hours out. The harness sets no other machine's environment, so the
- * start names it. Only what the person reads goes by it, never a
- * command the session runs, which is why it is no `TZ`.
+ * start names it. Only the strip the person reads goes by it: what a
+ * session is told of its lines' times stays on the machine's clock, as
+ * every other time in its context is, and so does every command it
+ * runs, which is why it is no `TZ`.
  */
 export const PERSON_ZONE = "PI_PERSON_ZONE";
 
+/** What stands for a time no clock can read, as a kept line's may be. */
+const NO_TIME = "--:--";
+
 /** What a clock reads of a moment: its day, weekday, hour and minute. */
-function readOf(at: Date, zone: string | undefined): Record<string, string> {
-	const parts = new Intl.DateTimeFormat("en-GB", {
+type Clock = (at: Date) => Record<string, string>;
+
+/**
+ * A clock in `zone`, or the machine's with none. Throws for a name
+ * that is no zone the runtime knows.
+ */
+function clockIn(zone: string | undefined): Clock {
+	const format = new Intl.DateTimeFormat("en-GB", {
 		...(zone === undefined ? {} : { timeZone: zone }),
 		hourCycle: "h23",
 		hour: "2-digit",
@@ -86,36 +102,52 @@ function readOf(at: Date, zone: string | undefined): Record<string, string> {
 		year: "numeric",
 		month: "2-digit",
 		day: "2-digit",
-	}).formatToParts(at);
-	return Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+	});
+	return (at) =>
+		Object.fromEntries(
+			format.formatToParts(at).map(({ type, value }) => [type, value]),
+		);
+}
+
+/**
+ * The zone `env` names as the person's ({@link PERSON_ZONE}), when it
+ * is one the runtime knows, and none otherwise, so the machine's clock
+ * is read.
+ */
+export function personZone(
+	env: Record<string, string | undefined>,
+): string | undefined {
+	const named = env[PERSON_ZONE]?.trim();
+	if (!named) return undefined;
+	try {
+		clockIn(named);
+		return named;
+	} catch {
+		// No zone the runtime knows: the machine's clock, as with none named.
+		return undefined;
+	}
+}
+
+/** `at` as `clock` reads it against `today`. */
+function timeBy(clock: Clock, at: Date, today: Date): string {
+	// A kept line's time may be a number no date holds, which a clock
+	// refuses to read: the row is still drawn.
+	if (Number.isNaN(at.getTime()) || Number.isNaN(today.getTime())) {
+		return NO_TIME;
+	}
+	const said = clock(at);
+	const now = clock(today);
+	const time = `${said.hour}:${said.minute}`;
+	const sameDay = ["year", "month", "day"].every(
+		(part) => said[part] === now[part],
+	);
+	return sameDay ? time : `${said.weekday} ${time}`;
 }
 
 /**
  * A line's time: its hour and minute, with its weekday when not
- * today's, as a clock in the person's zone reads them where `env`
- * names one ({@link PERSON_ZONE}), and as the machine's does where it
- * names none, or no zone the runtime knows.
+ * today's, as a clock in `zone` reads them, or the machine's with none.
  */
-export function timeOf(
-	at: Date,
-	today: Date,
-	env: Record<string, string | undefined> = process.env,
-): string {
-	const named = env[PERSON_ZONE];
-	const read = (zone: string | undefined) => {
-		const said = readOf(at, zone);
-		const now = readOf(today, zone);
-		const clock = `${said.hour}:${said.minute}`;
-		const sameDay = ["year", "month", "day"].every(
-			(part) => said[part] === now[part],
-		);
-		return sameDay ? clock : `${said.weekday} ${clock}`;
-	};
-	if (!named) return read(undefined);
-	try {
-		return read(named);
-	} catch {
-		// No zone the runtime knows: the machine's clock, as with none named.
-		return read(undefined);
-	}
+export function timeOf(at: Date, today: Date, zone?: string): string {
+	return timeBy(clockIn(zone), at, today);
 }
