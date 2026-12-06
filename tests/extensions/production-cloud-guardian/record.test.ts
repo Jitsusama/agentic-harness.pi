@@ -53,6 +53,34 @@ describe("the record of changes let through", () => {
 		expect(line).not.toContain("s3cret");
 	});
 
+	// The round on #2759: a script's loop made one line of thousands
+	// of the same change.
+	it("keeps a change once however often it is made", () => {
+		const writes = Array.from({ length: 3 }, () => FINDINGS.writes[0] ?? "");
+		const line = recordLine({ ...FINDINGS, writes }, new Date(0));
+
+		expect(JSON.parse(line).changes).toEqual([
+			"gcloud run services update api",
+		]);
+		expect(JSON.parse(line)).not.toHaveProperty("more");
+	});
+
+	it("keeps fifty changes and counts the rest", () => {
+		const writes = Array.from(
+			{ length: 53 },
+			(_, at) => `gcloud run services update api${at} --project acme-prod`,
+		);
+		const line = JSON.parse(recordLine({ ...FINDINGS, writes }, new Date(0)));
+		const fifty = JSON.parse(
+			recordLine({ ...FINDINGS, writes: writes.slice(0, 50) }, new Date(0)),
+		);
+
+		expect(line.changes).toHaveLength(50);
+		expect(line.more).toBe(3);
+		expect(fifty.changes).toHaveLength(50);
+		expect(fifty).not.toHaveProperty("more");
+	});
+
 	it("adds a line each, making the folder it needs", () => {
 		const dir = mkdtempSync(join(tmpdir(), "cloud-record-"));
 		dirs.push(dir);
