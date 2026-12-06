@@ -142,12 +142,13 @@ export async function spawn(
 	state: QuestState,
 	ctx: ExtensionContext,
 	params: QuestToolParams,
+	signing?: Signing,
 ): Promise<QuestResult> {
 	const said: SpawnSaid = {};
 	const result = withModel(
 		withLeftIdle(
 			withFence(
-				await spawnNaming(state, ctx, params, said),
+				await spawnNaming(state, ctx, params, said, signing),
 				said.fence,
 				said.handed,
 			),
@@ -250,11 +251,15 @@ function withLeftIdle(
 	};
 }
 
+/** The address a session signs with on the mesh, where one is known. */
+type Signing = (session: string) => string | undefined;
+
 async function spawnNaming(
 	state: QuestState,
 	ctx: ExtensionContext,
 	params: QuestToolParams,
 	said: SpawnSaid,
+	signing?: Signing,
 ): Promise<QuestResult> {
 	// A suffixed verb names its layout; a bare spawn leaves it to the
 	// terminal settings unless the call gives one.
@@ -322,7 +327,11 @@ async function spawnNaming(
 	// The session to resume, not the spawning one: a live one, else the
 	// newest idle; several live start a fresh pi and say the choice.
 	const currentId = currentSessionId(ctx, undefined);
-	const askingCell = askingCellOf(state.questId, currentId);
+	// The cell that asks is the one this session signs as, which only
+	// the mesh knows; where none answers, what it would sign with alone.
+	const askingCell =
+		(currentId ? signing?.(currentId) : undefined) ??
+		askingCellOf(state.questId, currentId);
 	// History stays on its machine, so a session elsewhere starts fresh.
 	// A machine or needs the call names replace the quest's needs.
 	const named = params.machine?.trim() || undefined;

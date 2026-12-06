@@ -117,10 +117,9 @@ describe("saying and dropping what a cell wants word of", () => {
 		expect(said).toMatch(/hasn't yet said whether it takes it/);
 		expect(said).not.toMatch(/look at nothing meanwhile/);
 		expect(peer.senses, "still wanted").toHaveLength(1);
-		expect(waited()).toEqual([
+		expect(waited(), "the last answers nothing: the time passed").toEqual([
 			["wait", 45, 2],
 			["wait", 45, 3],
-			["wait", 45, 4],
 			["wait", 45, 4],
 		]);
 	});
@@ -139,19 +138,6 @@ describe("saying and dropping what a cell wants word of", () => {
 			["wait", 45, 0],
 			["wait", 15, 3],
 		]);
-	});
-
-	it("waits no longer where the node can't be waited on", async () => {
-		const { call, waited } = cell(
-			{ waits: [{ unanswered: "this node waits on no tray", noTray: true }] },
-			{},
-			45,
-		);
-
-		const said = await call({ action: "want", said: UNIT });
-
-		expect(said).toMatch(/hasn't yet said whether it takes it/);
-		expect(waited()).toHaveLength(1);
 	});
 
 	it("refuses a line the node wouldn't take, saying what is wrong with it", async () => {

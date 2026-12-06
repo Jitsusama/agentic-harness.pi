@@ -401,11 +401,15 @@ and can answer a question or a gate left open on screen.
   senses, so the words say a change's host as the node knows it
   (`github.com`, and `delta` for World). The node judges a
   want at its next gathering, so `want` waits up to 45 seconds
-  for its record: one the node refused is said at the want, with
-  why, and lowered again, where it once came only as a later
-  wait's result (a host misspelt on 6 December read as taken for
-  a minute); one it says nothing of in time is said as not yet
-  judged. The words
+  for its record: one the node refused or ended is said at the
+  want, with why, and lowered again, where it once came only as
+  a later wait's result (a host misspelt on 6 December read as
+  taken for a minute); one it says nothing of in time is said as
+  not yet judged, and a wait that failed is said with why. A
+  node that keeps the tray and can't wait on it is read in the
+  wait's place, a quarter minute apart. A wait already under way
+  asks past the record meanwhile, so a refusal is said once, at
+  its want. The words
   a session reads before it loads the tool name Slack too: the
   description's first sentence, and `mesh_send`'s line. A
   sense waits on no person, so it is never the presence's `wants`,
@@ -1886,6 +1890,14 @@ own is out (`wakers.ts`): a hold it waits on, a question it asked
 in the last two hours that a peer it named has yet to answer, and
 a Needs You item it filed that is not yet settled. Away mode sends
 a blocked run with none of these, and no job of its own, back once.
+
+A spawn that has its machine's node start a session tells the node
+which cell asked, by the address the spawning session signs with.
+Only the mesh knows that address, so the spawn asks for it
+(`session:signing-ask:v1`, see `lib/internal/session/signing.ts`)
+and the mesh says its peer's, read afresh, before the ask returns:
+its quest's while it holds it, and its own where another live
+session of the quest does.
 
 What a session lands is its status, so presence keeps it
 rather than leaving it to be sent. Each change merged through
