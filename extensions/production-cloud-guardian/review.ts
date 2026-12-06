@@ -17,10 +17,10 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { runsScripts } from "../../lib/core/internal/guardian/cloud-script-steps.ts";
 import {
 	judgeWithScripts,
 	type ScriptedFindings,
-	scriptsRun,
 } from "../../lib/core/internal/guardian/cloud-scripts.ts";
 import {
 	type CloudJudgement,
@@ -53,16 +53,25 @@ const RECORDED = "Production Cloud Change, Recorded";
 const MOST_NAMED = 3;
 
 /**
+ * How many calls the person is shown, of however many were found. A
+ * command with more grave ones is refused and not asked about.
+ */
+const MOST_SHOWN = 20;
+
+/**
  * The one line an agent is told when the change isn't made. Where the
  * change was found in a script file the command runs, the line names
- * the files read, since the command's own words show no such change.
+ * the files it was found in, or failing those the files read, since
+ * the command's own words show no such change.
  */
 export function refusalLine(
 	findings: ProductionFindings & Partial<ScriptedFindings>,
 ): string {
 	// A path is a file's own words where a script names it: only a
 	// plain one is said in the guard's voice.
-	const scripts = (findings.scripts ?? []).map((path) =>
+	const found = findings.graveIn ?? [];
+	const read = found.length === 0 ? (findings.scripts ?? []) : found;
+	const scripts = read.map((path) =>
 		/^[\w./~+@-]{1,200}$/.test(path) ? path : "a file with no plain name",
 	);
 	const more = scripts.length > MOST_NAMED ? " and others" : "";
@@ -74,8 +83,9 @@ export function refusalLine(
 }
 
 /**
- * What the person is shown: the projects, the calls that write, the
- * command. The command's own text goes in fences longer than any run of
+ * What the person is shown: the projects, the calls that write, as
+ * many as {@link MOST_SHOWN} with a count of the rest, the command.
+ * The command's own text goes in fences longer than any run of
  * backticks in it, so a command can't close a fence and draw its own
  * panel.
  */
@@ -89,6 +99,7 @@ export function explain(
 					`Reached through the active gcloud configuration or kubectl context: ${findings.pointed.join(", ")}`,
 					"",
 				];
+	const calls = findings.grave.length === 0 ? findings.writes : findings.grave;
 	return [
 		`**${TITLE}**`,
 		"",
@@ -99,9 +110,12 @@ export function explain(
 			? ["Not a read, recorded:"]
 			: ["Deletes, or changes access or keys:"]),
 		"",
-		...(findings.grave.length === 0 ? findings.writes : findings.grave).flatMap(
-			(w) => [...fenced(w.slice(0, 200), ""), ""],
-		),
+		...calls
+			.slice(0, MOST_SHOWN)
+			.flatMap((w) => [...fenced(w.slice(0, 200), ""), ""]),
+		...(calls.length > MOST_SHOWN
+			? [`And ${calls.length - MOST_SHOWN} more, not shown.`, ""]
+			: []),
 		"The whole command:",
 		"",
 		...fenced(findings.command, "bash"),
@@ -147,8 +161,7 @@ export function createProductionCloudGuardian(
 			const now = judgement();
 			if (now.projects.length === 0) return false;
 			return (
-				judgeProductionCloud(command, now) !== null ||
-				scriptsRun(command).length > 0
+				judgeProductionCloud(command, now) !== null || runsScripts(command)
 			);
 		},
 
@@ -170,6 +183,20 @@ export function createProductionCloudGuardian(
 					body: explain(parsed),
 				});
 				return ALLOW;
+			}
+			// Enter approves the whole command, so nothing is asked of the
+			// person that holds a call they aren't shown.
+			if (parsed.grave.length > MOST_SHOWN) {
+				reportGuard({
+					guard: GUARDS.productionCloud.name,
+					kind: "unanswered",
+					title: TITLE,
+					body: `Not asked: it holds more grave calls than a person is shown.\n${explain(parsed)}`,
+				});
+				return {
+					block: true,
+					reason: `${refusalLine(parsed)}\nIt holds ${parsed.grave.length} such calls, more than the ${MOST_SHOWN} a person is shown at once, so the person isn't asked: make them in commands or script files of fewer, or leave it to the person to run.`,
+				};
 			}
 			const approval = approvalUnder(GUARDS.productionCloud.name, TITLE, () =>
 				explain(parsed),

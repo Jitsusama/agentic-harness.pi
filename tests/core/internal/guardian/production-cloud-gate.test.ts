@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type CloudAmbient,
+	cloudCallReads,
 	judgeProductionCloud,
 	namedProjects,
 } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
@@ -21,6 +22,100 @@ const writes = (command: string, ambient?: CloudAmbient) =>
 	judge(command, ambient)?.writes;
 const grave = (command: string, ambient?: CloudAmbient) =>
 	judge(command, ambient)?.grave;
+
+// The round on #2759: a program held in a variable ran unread.
+describe("a cloud program held in a variable", () => {
+	it.each([
+		[
+			'K="kubectl --context acme-prod"; $K delete ns x',
+			"its call, flags and all",
+		],
+		['K="kubectl --context acme-prod"; ${K} delete ns x', "in braces"],
+		['K="kubectl --context acme-prod"; "$K" delete ns x', "in quotes"],
+		["export K='kubectl --context acme-prod'; $K delete ns x", "exported"],
+		[
+			"KUBECTL=kubectl; $KUBECTL --context acme-prod delete ns x",
+			"its name alone",
+		],
+	])("is read as the call it stands for: `%s`, %s", (command) => {
+		expect(grave(command)).toEqual(["kubectl --context acme-prod delete ns x"]);
+	});
+
+	it("is read by its path where it is set to one", () => {
+		expect(
+			grave("K=/usr/bin/kubectl; $K --context acme-prod delete ns x"),
+		).toEqual(["/usr/bin/kubectl --context acme-prod delete ns x"]);
+	});
+
+	it("finds nothing where what it stands for only reads", () => {
+		const command = "K='kubectl --context acme-prod' && $K get ns";
+
+		expect(judge(command)).toBeNull();
+		expect(cloudCallReads(command)).toEqual([
+			{ program: "kubectl", read: true },
+		]);
+	});
+
+	it("is read where the program stands past another word of what it holds", () => {
+		expect(
+			grave('K="sudo kubectl --context acme-prod"; $K delete ns x'),
+		).toEqual(["sudo kubectl --context acme-prod delete ns x"]);
+	});
+
+	it.each([
+		["the first", 'K="kubectl --context acme-prod"; [ -n "$N" ] && K=curl'],
+		["a later one", 'K=curl; [ -n "$N" ] && K="kubectl --context acme-prod"'],
+	])("is read as each call it was set to, %s among them", (_which, sets) => {
+		expect(grave(`${sets}; $K delete ns x`)).toEqual([
+			"kubectl --context acme-prod delete ns x",
+		]);
+	});
+
+	it("is read as no more than thirty-two calls: the first thirty-one and the newest", () => {
+		const first = Array.from({ length: 31 }, (_, at) => at + 1);
+		const sets = [...first, 32, 33, 3]
+			.map((at) => `K="kubectl --context a${at}"`)
+			.join("; ");
+
+		expect(grave(`${sets}; $K --context acme-prod delete ns x`)).toEqual(
+			[...first, 33].map(
+				(at) => `kubectl --context a${at} --context acme-prod delete ns x`,
+			),
+		);
+	});
+
+	// Stated limits: set after its use in the text, or from outside.
+	it("isn't followed where it is set after it is used, or nowhere", () => {
+		expect(judge('$K delete ns x; K="kubectl --context acme-prod"')).toBeNull();
+		expect(judge("$KUBECTL --context acme-prod delete ns x")).toBeNull();
+	});
+
+	it("is read beside another that was set to fewer calls", () => {
+		const sets = 'K="kubectl --context acme-prod"; P=gcloud; P=kubectl';
+
+		expect(grave(`${sets}; $K delete ns $P`)).toEqual([
+			"kubectl --context acme-prod delete ns gcloud",
+			"kubectl --context acme-prod delete ns kubectl",
+		]);
+	});
+
+	it("is kept for no more than sixty-four names", () => {
+		const set = (count: number) =>
+			Array.from(
+				{ length: count },
+				(_, at) => `V${at}="kubectl --context acme-prod"`,
+			).join("; ");
+
+		expect(grave(`${set(64)}; $V63 delete ns x`)).toHaveLength(1);
+		expect(judge(`${set(65)}; $V64 delete ns x`)).toBeNull();
+		expect(
+			grave(
+				`${set(64)}; V0="kubectl --context acme-payments"; $V0 delete ns x`,
+			),
+			"a name kept before is set again",
+		).toHaveLength(2);
+	});
+});
 
 describe("naming a production project", () => {
 	it("finds a project by its id or its number", () => {

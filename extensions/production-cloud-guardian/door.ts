@@ -55,6 +55,7 @@ import {
 	judgeCloudArgv,
 	shellTextOf,
 } from "../../lib/core/internal/guardian/cloud-argv.ts";
+import { cutShort } from "../../lib/core/internal/guardian/cloud-read-budget.ts";
 import {
 	actsOnMoreThanItsWords,
 	type CloudReading,
@@ -65,7 +66,6 @@ import {
 	readingParts,
 } from "../../lib/core/internal/guardian/cloud-readings.ts";
 import {
-	cutShort,
 	programName,
 	type ReadBudget,
 	ReadBudgetSpent,
