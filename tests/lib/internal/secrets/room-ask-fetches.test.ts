@@ -67,7 +67,7 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["curl", "-H", "Content-Length: 0", "-d", "x", ADDRESS],
-			"gives curl a body's length or coding (-H) beside the body",
+			"gives curl a body's length or coding (-H) that isn't curl's own count",
 		],
 		[
 			[
@@ -82,7 +82,7 @@ describe("a command whose fetching the guard can't read", () => {
 		// wget's, read as wget 1.25 takes each: an option it takes for
 		// several or for none, a setting it doesn't have, a file it
 		// reads addresses from, a line's end in a referrer, a blank in
-		// a method and a body's length beside the body.
+		// a method and a body's length that isn't wget's own count.
 		[
 			["wget", "--pro", ADDRESS],
 			"gives wget a word opening --pro that is no one option of wget 1.25's",
@@ -113,7 +113,7 @@ describe("a command whose fetching the guard can't read", () => {
 		],
 		[
 			["wget", "--header=Content-Length: 0", "--post-data=x", ADDRESS],
-			"gives wget a body's length or coding (--header) beside the body",
+			"gives wget a body's length or coding (--header) that isn't wget's own count",
 		],
 		// A password run on to its option is never said.
 		[

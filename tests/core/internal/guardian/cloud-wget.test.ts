@@ -593,7 +593,7 @@ describe("what is said of a wget call that isn't read for sure", () => {
 		],
 		[
 			["--header=Content-Length: 0", "--post-data=x", project],
-			"gives wget a body's length or coding (--header) beside the body",
+			"gives wget a body's length or coding (--header) that isn't wget's own count",
 		],
 	])("says of %j that its command %s", (words, said) => {
 		expect(wgetUnreadSaid(words)).toBe(said);

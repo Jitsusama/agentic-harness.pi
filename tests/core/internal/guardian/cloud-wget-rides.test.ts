@@ -2,7 +2,7 @@
  * How the production cloud gate holds a wget call a second request
  * may ride behind: a line's end in a word wget puts in a request's
  * head, a blank in a method, and a body's length or coding that
- * isn't wget's own count. Each was read on loopback with wget
+ * isn't wget's own count, with a body or with none. Each was read on loopback with wget
  * 1.25.0, by a listener that keeps what came. The options' own
  * lists are read in cloud-wget.test.ts.
  */
@@ -172,8 +172,9 @@ describe("a blank in a wget call's method", () => {
 // wget 1.25 sent `Content-Length: 0`, or an empty one, in place of
 // its own count with the whole body after it, which a server reads
 // as the next request; and any `Transfer-Encoding` beside its own
-// count with the body as it is.
-describe("a body's length or coding said beside a wget call's body", () => {
+// count with the body as it is. With no body it sent each as
+// written too, where only a plain `Content-Length: 0` is so.
+describe("a body's length or coding that isn't a wget call's own count", () => {
 	it.each([
 		`wget --header='Content-Length: 0' --post-data=x ${project}`,
 		`wget --post-data=x --header 'content-length:0' ${project}`,
@@ -189,6 +190,14 @@ describe("a body's length or coding said beside a wget call's body", () => {
 		`wget --header="\${e}Content-Length: 0" --post-data=x ${project}`,
 		`wget --header="$e""Content-Length: 0" --post-data=x ${project}`,
 		`wget --header=" \${a}$b Transfer-Encoding: gzip" --post-data=x ${project}`,
+		`wget --header="Content-$(true)Length: 0" --post-data=x ${project}`,
+		// With no body: the next request's opening is read as this one's body.
+		`wget --header='Content-Length: 5' ${project}`,
+		`wget --header='Content-Length:' ${project}`,
+		`wget --header='Content-Length: 00' ${project}`,
+		`wget --header='Transfer-Encoding: chunked' ${project}`,
+		`wget -e 'header=Content-Length: 5' ${project}`,
+		`wget --method=DELETE --header='Content-Length: 5' ${project}`,
 	])("is held to every project at a host of Google's: %s", (command) => {
 		const judged = judge(command);
 		expect(judged?.projects).toEqual(EVERY);
@@ -196,8 +205,13 @@ describe("a body's length or coding said beside a wget call's body", () => {
 		expect(judged?.grave).not.toHaveLength(0);
 	});
 
-	it("is none where no body is sent, or the header only opens so", () => {
+	it("is none in a plain `Content-Length: 0` with no body, or where the header only opens so", () => {
 		expect(judge(`wget --header='Content-Length: 0' ${project}`)).toBeNull();
+		expect(judge(`wget --header='content-length:0' ${project}`)).toBeNull();
+		expect(
+			judge(`wget --method=DELETE --header='Content-Length: 0' ${project}`)
+				?.grave,
+		).toHaveLength(1);
 		expect(
 			judge(`wget --header='Content-Length-Hint: 0' --post-data=x ${project}`)
 				?.grave,

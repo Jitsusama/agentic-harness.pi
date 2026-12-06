@@ -12,7 +12,7 @@
  */
 
 import { isHttpAbove, namesGoogles, piecesOf } from "./cloud-above.ts";
-import { nameSaid } from "./cloud-curl.ts";
+import { lengthSaid, nameSaid } from "./cloud-curl.ts";
 import { isHttpGrave, overridden } from "./cloud-http.ts";
 
 /** wget's long options that hold a word: `--NAME` alone is refused for want of one. */
@@ -182,15 +182,6 @@ const SET: Readonly<Record<string, Heeded>> = {
 };
 
 /**
- * A header that says a body's length or its coding for wget. wget
- * 1.25 sent `Content-Length: 0`, or an empty one, in place of its
- * own count with the whole body after it, and any
- * `Transfer-Encoding` beside its count with the body as it is.
- */
-const LENGTH =
-	/^(?:\s|\$\{[^}]*\}|\$\w+)*(content-length|transfer-encoding)\s*:/i;
-
-/**
  * Why a word of a wget call isn't read for sure: wget 1.25 has no
  * such option, or takes it for several; `-e` runs a line that is no
  * setting of its; it names a file of options or addresses; it puts
@@ -218,7 +209,8 @@ interface WgetReading {
 	/**
 	 * Whether a second request may ride behind the first: a word that
 	 * goes in a request's head holds a line's end, a method holds a
-	 * blank, or a header says a body's length or coding beside a body.
+	 * blank, or a header says a body's length or coding that isn't
+	 * wget's own count.
 	 */
 	readonly splits: boolean;
 }
@@ -265,8 +257,12 @@ function named(said: string): string | undefined {
  * method holds a blank, which wget sends as written, so what
  * follows it is the path (`--method 'GET /other?'` sent
  * `GET /OTHER? /p`). Nor where a header says a body's length or
- * coding beside a body (`LENGTH`). An address's line's end is no
- * such word: wget sent it as `%0A`.
+ * its coding for wget (`lengthSaid`): wget 1.25 sent
+ * `Content-Length: 0`, or an empty one, in place of its own count
+ * with the whole body after it, any `Transfer-Encoding` beside its
+ * count with the body as it is, and each of them as written with
+ * no body at all, where only a plain `Content-Length: 0` is so. An
+ * address's line's end is no such word: wget sent it as `%0A`.
  */
 function wgetReading(words: readonly string[]): WgetReading {
 	let method: string | undefined;
@@ -275,8 +271,10 @@ function wgetReading(words: readonly string[]): WgetReading {
 	let unread: string | undefined;
 	let why: WgetDoubt | undefined;
 	let splits = false;
-	// The option of a header that says a body's length or coding.
+	// The option of a header that says a body's length or coding,
+	// and of one that says there is no body.
 	let length: string | undefined;
+	let empty: string | undefined;
 	// A long word is said back as far as its `=`, never its value,
 	// and no further than `nameSaid` has it past a `no-`, which
 	// wget takes before a name: `--no` holds a word itself.
@@ -296,7 +294,9 @@ function wgetReading(words: readonly string[]): WgetReading {
 		if (what === "method" && changes(value) > changes(method)) method = value;
 		if (what === "body") body = true;
 		if (what === "header") headers.push(value ?? "");
-		if (what === "header" && LENGTH.test(value ?? "")) length ??= word;
+		const size = what === "header" ? lengthSaid(value ?? "") : "none";
+		if (size === "some") length ??= word;
+		if (size === "empty") empty ??= word;
 		if (what === "file") doubts(word, "file");
 		if (what === "method" || what === "header" || what === "head")
 			breaks(word, value);
@@ -349,9 +349,10 @@ function wgetReading(words: readonly string[]): WgetReading {
 			break;
 		}
 	}
-	if (body && length !== undefined) {
+	const sized = length ?? (body ? empty : undefined);
+	if (sized !== undefined) {
 		splits = true;
-		doubts(length, "length");
+		doubts(sized, "length");
 	}
 	const sent = method ?? "GET";
 	return { sent, body, headers, unread, why, splits };
@@ -379,7 +380,7 @@ export function wgetUnreadSaid(words: readonly string[]): string | undefined {
 		file: `has wget take its options or addresses from a file (${unread})`,
 		line: `gives wget a line's end in what ${unread} holds`,
 		method: `gives wget a blank in a method (${unread}), which wget sends as written`,
-		length: `gives wget a body's length or coding (${unread}) beside the body`,
+		length: `gives wget a body's length or coding (${unread}) that isn't wget's own count`,
 	};
 	return said[why];
 }
