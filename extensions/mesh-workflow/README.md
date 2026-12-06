@@ -131,6 +131,24 @@ and can answer a question or a gate left open on screen.
   session ends the path: it tells the person in its reply,
   its questions stay in the launcher, `person` from it names
   nobody, and stewards nested do not chain.
+- **Ask:** what needs the person, written once as an
+  `omni.ask/1` record (`lib/mesh/ask.ts`), so every face that
+  shows what waits on him reads one shape. A question sent
+  `to: person`, answering and replacing nothing, opens one: its
+  record rides on that message as `omni: {"ask": RECORD}`, the
+  one field of a harness's own a node carries
+  (`lib/mesh/omni.ts`), and holds the asker's address, its
+  quest's title and id, its machine, when it opened and the
+  question's own words, cut to 4,096 bytes. No title or act is
+  made up for it, since the tool was given none; the message's
+  text still says the question whole, which is all a seat on an
+  older harness reads. An `omni` is held on every machine to
+  what a room's node takes, 8 KiB as written and eight deep,
+  before anything is sent, since home judges no bound and a
+  room refuses the message whole. A question whose record
+  doesn't fit goes with none and says so. Nothing shows the
+  record yet: the launcher's For You reads it once the node
+  serves it. show_person and mesh_wait write none yet.
 - **Joined:** the groups a peer chose, kept across a reload.
 - **Presence:** what a peer publishes about itself: its
   addresses, its groups, what it works on and what it owns,

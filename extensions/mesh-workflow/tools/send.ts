@@ -58,6 +58,7 @@ import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import { untestedCauseReason } from "../../../lib/prose/claims.ts";
 import { handsRefusal } from "../joels-hands.ts";
 import { type Found, findAbove, orKept } from "./above.ts";
+import { questionAsk } from "./ask.ts";
 import { type Answer, answer, type Local, peers } from "./local.ts";
 import { needRead } from "./need.ts";
 import { peersNamed, reach, unheardOf } from "./reach.ts";
@@ -463,6 +464,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		);
 	}
 	const written = personNamed(rest, steward);
+	const asksPerson = written !== rest;
 	const fresh = namesOrchestrator(written) ? await findAbove(at) : undefined;
 	if (fresh?.settled === true) at.nodeAnswered?.();
 	const found = fresh === undefined ? undefined : orKept(fresh, at.keptHub);
@@ -832,12 +834,28 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 			`It answers [${shortId(taken)}], the question this peer took up; name re to say it answers another.`,
 		);
 	}
+	// A question to the person opens an ask, whose record rides on the
+	// message for every face that shows what waits on the person. One
+	// that answers or replaces another message opens none.
+	const asking =
+		asksPerson &&
+		intent.intent === "question" &&
+		re === undefined &&
+		supersedes === undefined
+			? questionAsk(at, params.text)
+			: undefined;
+	if (asking !== undefined && "unfit" in asking) {
+		notes.push(
+			`It carries no record of the ask, since ${asking.unfit}; its words go as they are.`,
+		);
+	}
 	const message = at.transport.send({
 		from: at.peer.signature,
 		to,
 		intent: intent.intent,
 		text: params.text,
 		...senderIdentity(),
+		...(asking !== undefined && "omni" in asking ? { omni: asking.omni } : {}),
 		...(re ? { re } : {}),
 		...(supersedes ? { supersedes } : {}),
 		...(ended.hold && re === ended.hold.id ? { endsHold: true as const } : {}),

@@ -73,6 +73,45 @@ describe("the folder transport", () => {
 		expect(readdirSync(join(dir, "messages", WRITING))).toEqual([]);
 	});
 
+	it("writes a message's omni as said, and reads it back", () => {
+		const transport = folderTransport(dir);
+		const omni = { ask: { id: "ask-1", words: "May I?" } };
+
+		const sent = transport.send(draft({ intent: "question", omni }));
+
+		expect(sent.omni).toEqual(omni);
+		expect(transport.read(sent.id)?.omni).toEqual(omni);
+		expect(transport.send(draft({})), "none said").not.toHaveProperty("omni");
+	});
+
+	// A room's node refuses the message whole, so it is stopped here on
+	// every machine rather than sent from home and refused from a room.
+	it("sends no message whose omni no node would carry, and writes nothing", () => {
+		const transport = folderTransport(dir);
+
+		expect(() =>
+			transport.send(draft({ omni: { words: "a".repeat(9000) } })),
+		).toThrow(/wasn't sent: its omni is \d+ bytes/);
+		expect(() => transport.send(draft({ omni: {} }))).toThrow(
+			/its omni holds nothing/,
+		);
+		expect(transport.ids()).toEqual([]);
+	});
+
+	it("reads a kept message's omni only where a node would have carried it", () => {
+		const transport = folderTransport(dir);
+		const sent = transport.send(draft({ omni: { heard: true } }));
+		const file = join(dir, `${sent.id}.json`);
+		const written = JSON.parse(readFileSync(file, "utf8"));
+
+		writeFileSync(file, JSON.stringify({ ...written, omni: "heard" }));
+
+		expect(transport.read(sent.id), "still a message").toMatchObject({
+			id: sent.id,
+		});
+		expect(transport.read(sent.id)).not.toHaveProperty("omni");
+	});
+
 	it("writes a proposal only beside the ask it answers", () => {
 		const transport = folderTransport(dir);
 

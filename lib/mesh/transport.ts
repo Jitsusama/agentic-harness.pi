@@ -42,6 +42,7 @@ import { join } from "node:path";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
 import { type Draft, ENVELOPE, type Message, messageFrom } from "./message.ts";
+import { omniRefusal } from "./omni.ts";
 import { sentBy } from "./thread.ts";
 import type { TidyKind } from "./worker-tidies.ts";
 
@@ -471,8 +472,15 @@ async function readOffEither(
  * time that id carries, to the millisecond, as a mycelium node holds a
  * message sent through it to (mycelium#421). A proposal is only ever
  * beside the ask it is for, as it is read.
+ *
+ * Throws on a draft whose `omni` no node would carry (omni.ts): a
+ * sender judges it first and refuses in its own words, so one that
+ * reaches here unjudged is stopped rather than sent short of what
+ * its text counts on, or sent whole to be refused by a room's node.
  */
 export function stamped(draft: Draft): Message {
+	const unfit = draft.omni === undefined ? undefined : omniRefusal(draft.omni);
+	if (unfit !== undefined) throw new Error(`A message wasn't sent: ${unfit}.`);
 	const id = stampId(draft);
 	const { proposes, ...rest } = draft;
 	return {
