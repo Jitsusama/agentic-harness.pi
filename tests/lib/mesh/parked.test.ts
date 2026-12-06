@@ -514,6 +514,8 @@ describe("waking a parked peer for a steer", () => {
 		for (const said of [
 			{ text: "put the void's card on top", id: "talk-1" },
 			{ act: "resume", text: "carry on, and say where it went" },
+			// A paused session that parked is paused still (#2906).
+			{ act: "resume" },
 		]) {
 			const root = mkdtempSync(join(tmpdir(), "steer-wake-"));
 			steer(root, "85PKB2", said);
@@ -559,8 +561,8 @@ describe("waking a parked peer for a steer", () => {
 		}
 	});
 
-	it("lets a pause, a stop or a bare resume wait for its next start, as each does nothing parked", async () => {
-		for (const act of ["pause", "stop", "resume"]) {
+	it("lets a pause or a stop wait for its next start, as each does nothing parked", async () => {
+		for (const act of ["pause", "stop"]) {
 			const root = mkdtempSync(join(tmpdir(), "steer-wake-"));
 			steer(root, "85PKB2", { act });
 
@@ -779,7 +781,7 @@ describe("telling a holder in another language which steers wake", () => {
 	// would leave a parked peer asleep without anyone choosing it.
 	it("judges every act the mesh knows on purpose", () => {
 		// A Park left for a parked peer has done what it asks already.
-		const leftParked = ["pause", "resume", "stop", "park"];
+		const leftParked = ["pause", "stop", "park"];
 
 		expect([...WAKING_STEERS.acts, ...leftParked].sort()).toEqual(
 			[...STEER_ACTS, ORDERED_CARRY].sort(),
