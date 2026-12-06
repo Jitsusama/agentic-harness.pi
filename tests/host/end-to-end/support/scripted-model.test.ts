@@ -33,6 +33,8 @@ import {
 	NAP,
 	NECROMASS_LINE,
 	SCRIPTED,
+	STASH,
+	STASHING,
 	STORE,
 	scriptedCore,
 	WHOAMI,
@@ -176,6 +178,12 @@ describe("the scripted model", () => {
 	it("runs the carried command when told to carry", async () => {
 		expect(await callsTo([told])).toEqual([
 			{ name: "bash", arguments: { command: CARRYING, background: true } },
+		]);
+	});
+
+	it("asks bash to stash when told to stash", async () => {
+		expect(await callsTo([{ role: "user", content: STASH }])).toEqual([
+			{ name: "bash", arguments: { command: STASHING } },
 		]);
 	});
 

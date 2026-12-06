@@ -56,6 +56,8 @@ export interface TerminalPi {
 	ended(): boolean;
 	/** Stop it, waiting until it has gone. */
 	stop(): Promise<void>;
+	/** Wait until its terminal shows `wanted`, failing with what it shows instead. */
+	shows(wanted: string | RegExp, ms?: number): Promise<void>;
 	/** What its terminal shows and what script(1) wrote, for a failure. */
 	errors(): string;
 }
@@ -187,6 +189,7 @@ export async function startTerminalPi(
 			await exited;
 			clearTimeout(timer);
 		},
+		shows: (wanted, ms) => started.drawing.shows(wanted, ms),
 		errors,
 	};
 }
