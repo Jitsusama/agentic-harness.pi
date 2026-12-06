@@ -302,7 +302,14 @@ describe("where pi's compile cache is kept", () => {
 				...unfenced,
 				compileRoots: roots,
 			}),
-			"the rest of a runtime folder the fence leaves unfenced",
+			"the rest of the login's runtime folder, which the fence leaves unfenced and keeps from being written",
+		).toBe(true);
+		expect(
+			fenceRefusesWrite(join(dir, "other", "entry"), {
+				...unfenced,
+				compileRoots: roots,
+			}),
+			"a folder beside it",
 		).toBe(false);
 		expect(
 			fenceRefusesWrite(cached, { ...unfenced, compileRoots: [] }),

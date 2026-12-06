@@ -73,11 +73,11 @@ import { saidAsHeld } from "../../../lib/mesh/worker-leases.ts";
 import {
 	createWorkerLink,
 	keptIn,
-	presentedPresences,
 	REACHED_AGAIN,
 	refusalText,
 	type WorkerLink,
 } from "../../../lib/mesh/worker-link.ts";
+import { presentedPresences } from "../../../lib/mesh/worker-presences.ts";
 import {
 	createWorkerSends,
 	type WorkerSends,
@@ -170,7 +170,12 @@ export function createState(
 	// written again.
 	const failed = sayWriteFailed((type, data) => pi.appendEntry(type, data));
 	const kept = createPresences(join(paths.mesh, "presence"), { failed });
-	const presences = workerLink ? presentedPresences(kept, workerLink) : kept;
+	// On a room the presence folder is the node's own store, where the
+	// node's write is the only one (worker-presences.ts).
+	const presenceDir = join(paths.mesh, "presence");
+	const presences = workerLink
+		? presentedPresences(kept, workerLink, () => keptByAnother(presenceDir))
+		: kept;
 	const glances = createGlances();
 	const damper = createDamper();
 	// Where a node carries the mesh it keeps the session's lease file

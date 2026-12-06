@@ -1,12 +1,10 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createPresences, type Presence } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import {
 	FIRST_RECENT,
 	keptIn,
-	presentedPresences,
 	refusalText,
 } from "../../../lib/mesh/worker-link.ts";
 import {
@@ -575,20 +573,6 @@ describe("what the link keeps and says", () => {
 			isBareId("9999999999999999-KP0L6A-7-aa"),
 			"a stamp past time reads as none",
 		).toBe(false);
-	});
-
-	it("says each presence it publishes to the node too", () => {
-		const said: Presence[] = [];
-		const presences = presentedPresences(
-			createPresences(join(dir, "presence")),
-			{ present: (one) => said.push(one) },
-		);
-
-		presences.publish(presence());
-		presences.settle();
-
-		expect(said).toEqual([presence()]);
-		expect(presences.of("sess-1")?.addresses).toEqual(["W0RK3R"]);
 	});
 
 	it("names the message a refused send was, and what each refusal costs", () => {
