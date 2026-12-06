@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shellReadings } from "../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
+import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 const DELETE = "gcloud projects delete acme-prod";
 
@@ -168,5 +169,52 @@ describe("a heredoc named by a backtick pair", () => {
 		["a pipe, a brace above", '<<-`|$"$`\n}\n`\n`|$"$`', DELETE],
 	])("ends its body where bash does, around %s", (_what, heredoc, below) => {
 		expect(commands(`cat ${heredoc}\n${below}\n`)).toContain(DELETE);
+	});
+});
+
+// The council on #2904: what is read below such a name is a guess at
+// where bash ends the body, so it is no reading of the text's own
+// and keeps no limit from what the text runs. Sixty-four names a
+// command may hold: the lines below took them, and the name the
+// delete is run by was not held. Each row was run under bash 5.3.20
+// with a stand-in for gcloud, which ran the delete once; main asked.
+describe("the lines below a name bash may read otherwise", () => {
+	const PROD = { projects: [{ id: "acme-prod", number: "111122223333" }] };
+	const sets = Array.from({ length: 64 }, (_, at) => `A${at}=gcloud`);
+	const said = (script: string, which: "all" | "own") =>
+		shellReadings(script)[0]?.[which].map((one) =>
+			one.words.map((word) => word.text).join(" "),
+		);
+
+	it.each([
+		["a backtick pair", "`a`"],
+		["braces", ["$", "{x}"].join("")],
+		["square brackets", "$[1]"],
+	])("keep no name from what the text runs, under %s", (_what, name) => {
+		const body = `${sets.join("\n")}\n${name}`;
+		const script = `cat <<${name}\n${body}\nK=gcloud; $K projects delete acme-prod\n`;
+
+		expect(judgeProductionCloud(script, PROD)?.grave).toEqual([DELETE]);
+	});
+
+	it("are read beside the text's own, never as it", () => {
+		const script = "cat <<`a`\necho hi\n`a`\n";
+
+		expect(said(script, "all")).toContain("echo hi");
+		expect(said(script, "own")).toEqual(["cat"]);
+	});
+
+	it("are the text's own where a shell is fed them, read whole", () => {
+		const script = `bash <<\`a\`\n${DELETE}\n\`a\`\n`;
+
+		expect(said(script, "own")).toEqual(["bash", DELETE]);
+	});
+
+	it("are no guess where none is a command", () => {
+		const script = "cat <<`a`\n# a note\n`a`\necho hi\n";
+
+		const [first] = shellReadings(script);
+
+		expect(first?.all).toBe(first?.own);
 	});
 });

@@ -701,8 +701,11 @@ class Reader {
 		const from = this.commands.length;
 		// As a script, both as written and as the fed shell gets it, a
 		// backslash taken off what it keeps.
-		if (heredoc.unsure) this.below(body);
-		else if (shell) this.inner(body);
+		// What stands below an unsure name is a guess, never the text's.
+		if (heredoc.unsure && !this.past.alone) {
+			this.below(body);
+			if (this.commands.length > from) this.reading.guessed = true;
+		} else if (shell) this.inner(body);
 		if (heredoc.asWritten) return [];
 		const fed = body.replace(/\\([\\$`])/g, "$1");
 		if (shell && fed !== body) this.inner(fed);

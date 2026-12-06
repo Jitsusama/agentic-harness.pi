@@ -86,6 +86,10 @@ describe("files only a guess runs", () => {
 			"a heredoc whose writer runs them",
 			`cat <<EOF\n$(${many(16, (at) => `bash a${at}.sh`)})\nEOF\nbash run.sh\n`,
 		],
+		[
+			"a heredoc that holds it, named as bash may read otherwise",
+			`cat <<\`x\`\n${many(16, (at) => `bash a${at}.sh`)}\n\`x\`\nbash run.sh\n`,
+		],
 	])("take no place from a trap's script run on %s", (_, text) => {
 		expect(judged(text)?.grave).toEqual([DELETE]);
 		const asFile = judged("bash e.sh", { "e.sh": text });
