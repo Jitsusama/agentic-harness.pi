@@ -135,8 +135,8 @@ interface ScriptsStanding {
 	readonly names: Map<string, Set<string>>;
 	/** Paths main's reading named and didn't look for, past a limit. */
 	readonly unread: string[];
-	/** The paths main's reading as bash led to: alone, or with `false` read anew. */
-	readonly asBash: Map<string, boolean>;
+	/** Each time main read a path as a shell's, in order: by its reading as bash, or not. */
+	readonly reads: [string, boolean][];
 }
 
 /**
@@ -171,7 +171,7 @@ function scriptsStanding(
 		texts: new Map(),
 		names: new Map(),
 		unread: [],
-		asBash: new Map(),
+		reads: [],
 	};
 	// What waits its turn, by how deep it was found: what only main's
 	// reading as bash found, and then what is beside main's.
@@ -213,8 +213,6 @@ function scriptsStanding(
 				found.texts.set(run.path, held);
 				if (held === undefined) continue;
 				if (!found.paths.includes(run.path)) found.paths.push(run.path);
-				const anew = found.asBash.get(run.path) ?? known === undefined;
-				if (turn === 1) found.asBash.set(run.path, anew);
 				const shell = readsAsShell(run, held);
 				const within = shell
 					? withinBudget(() => runsOf(held, from, turn === 1))
@@ -226,6 +224,7 @@ function scriptsStanding(
 					found.programs.set(run.path, { run, text: held });
 					continue;
 				}
+				found.reads.push([run.path, turn === 1]);
 				found.shell.set(run.path, { run, text: held });
 				const kept = namedBy(found.names, run.path);
 				for (const named of within) {
@@ -664,13 +663,13 @@ function judgedThrough(
 	const mainsFound = new Map<string, ProductionFindings[]>();
 	const kept = (text: string, one?: ProductionFindings | null) =>
 		one && mainsFound.set(text, [...(mainsFound.get(text) ?? []), one]);
-	// One main read anew as bash it judged anew in that turn, all from this.
-	const anew = { ...mainsAsBash };
-	for (const [path, { text }] of first.shell) {
+	// Main judged a file each time it read it, under each spelling and in
+	// each reading's turn: so here, a reading as bash's from that one's sum.
+	const judgedHere = new Set<string>();
+	for (const [path, led] of first.reads) {
+		const text = first.shell.get(path)?.text ?? "";
 		const paid = mainsAsBash.left;
-		const led = first.asBash.get(path);
-		// `past` pays every reading as bash, as main's one sum did; a
-		// led file pays one that those past main's sum cost nothing.
+		// `past` pays each reading as bash; a led file, one those past main's sum left whole.
 		if (!led) mainsAsBash.left = past;
 		const mainsOwn = asMainJudged(text, led ? mainsAsBash : mains);
 		kept(text, mainsOwn);
@@ -679,12 +678,10 @@ function judgedThrough(
 		const cut = mainsAsBash.left < paid && mainsLeftAsBash() < 0;
 		if (mainsLeft() < 0) spentIn.add(text);
 		if (spentIn.has(text) || cut) cutIn.add(text);
+		if (judgedHere.has(path)) continue;
+		judgedHere.add(path);
 		const judged = judge(text, besideFirst) ?? mainsOwn;
 		if (judged !== undefined) stood.set(text, judged);
-	}
-	for (const [path, led] of first.asBash) {
-		const text = led ? undefined : first.shell.get(path)?.text;
-		if (text !== undefined) kept(text, asMainJudged(text, anew));
 	}
 	// A program's file among them is judged here from what that left, and stands.
 	const left = { left: mainsLeft() };
