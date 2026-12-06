@@ -27,11 +27,11 @@ import { installHost } from "../../../../lib/core/session/index.ts";
 import {
 	type CensusPlace,
 	censusHolds,
-	censusText,
 	fenceCensus,
 	SIGHTING_LASTS_MS,
 	stageCensus,
 } from "../../../../lib/internal/fence/fence-census.ts";
+import { censusText } from "../../../../lib/internal/fence/fence-census-text.ts";
 import {
 	GCLOUD_KEY,
 	KEY_STAND_IN,
@@ -1217,6 +1217,39 @@ describe("the fence's census", () => {
 			"1 presence names no owner, so it isn't counted",
 			"",
 		]);
+	});
+
+	// HBZALA, 4dfe3b90: a reader of another machine's session must never
+	// take an absent fence as `none`. The census reads no such session.
+	it("judges no session of another machine, though its presence names a pid that runs here unfenced", () => {
+		piWithCommand(100, ONE, "fenced");
+		idlePi(200, "off");
+		const census = fenceCensus(
+			place([
+				presence(ONE, 100, { fence: "fence" }),
+				presence(TWO, 200, { machine: "room-1" }),
+				presence(THREE, 200, { machine: "room-2", fence: "none" }),
+			]),
+		);
+
+		expect(census.rows.map((row) => row.session)).toEqual([ONE]);
+		expect(censusText(census).split("\n")).toEqual([
+			"1 live session: 1 proven fenced, 0 claimed, 0 unfenced",
+			"2 presences are of sessions on another machine, so they aren't judged here",
+			"",
+		]);
+		expect(censusHolds(census), "what runs here is all fenced").toBe(true);
+	});
+
+	it("says one session elsewhere as one", () => {
+		piWithCommand(100, ONE, "fenced");
+		const census = fenceCensus(
+			place([presence(ONE, 100), presence(TWO, 100, { machine: "room-1" })]),
+		);
+
+		expect(censusText(census).split("\n")[1]).toBe(
+			"1 presence is of a session on another machine, so it isn't judged here",
+		);
 	});
 
 	it("says one live session as one", () => {
