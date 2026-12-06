@@ -17,10 +17,11 @@ refused until something writes
 writes what it found in `~/.local/state/mission/verdicts.json`,
 and in `verdicts.json` in a folder it alone writes,
 `~/.local/state/mission/verdicts`, which the fence keeps
-read-only. A session reads the folder's file where there is one,
-and the file beside it only under a daemon that keeps none, since
-a fenced command can write that one. It applies what it read as it
-starts and as each run ends, so an item clears itself. Sealing a quest removes its file. An item
+read-only. A session reads the folder's file alone, and never the
+file beside it, since a fenced command can write that one; under a
+daemon that keeps no such folder nothing clears by itself. It
+applies what it read as it starts and as each run ends, so an item
+clears itself. Sealing a quest removes its file. An item
 needs its why and its steps, since it opens in a drawer of its
 own rather than in the session (Joel, 8 November: "I have no
 clue what to act on or even how"). It carries `checkedAt`, when

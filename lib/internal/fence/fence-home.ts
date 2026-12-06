@@ -118,10 +118,10 @@ export const READ_ONLY = [
 	// XDG_STATE_HOME points.
 	".local/state/mission/waiting",
 	// The desktop daemon's verdicts, which settle a to-do: the folder it
-	// alone writes (core.nix's to-do daemon, `--own`), read before the
-	// file beside it (mesh/waiting.ts's `verdictsFile`). That file the
-	// daemon replaces whole at each write, so no bind closes it, and it
-	// settles nothing once the folder holds the daemon's own.
+	// alone writes (core.nix's to-do daemon, `--own`), the only place
+	// they are read from (mesh/waiting.ts's `verdictsFile`). The file
+	// the daemon also writes beside it is replaced whole at each write,
+	// so no bind closes it, and nothing settles by it.
 	".local/state/mission/verdicts",
 	".pi/agent",
 	".node_modules",

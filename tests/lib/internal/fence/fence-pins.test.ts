@@ -116,10 +116,13 @@ describe.skipIf(bwrap === undefined)(
 			const kept = join(mission, "verdicts/verdicts.json");
 
 			expect(fenced(`echo x > ${kept}`), "written").toBe(false);
+			// Written beside the folder, where a fenced command may write.
 			expect(
-				fenced(`echo x > ${kept}.writing && mv ${kept}.writing ${kept}`),
+				fenced(`echo x > ${mission}/new && mv ${mission}/new ${kept}`),
 				"replaced whole, as the daemon writes it",
 			).toBe(false);
+			expect(fenced(`rm ${kept}`), "removed").toBe(false);
+			expect(fenced(`touch ${mission}/verdicts/more`), "added to").toBe(false);
 			expect(fenced(`mv ${mission}/verdicts ${mission}/v2`), "moved").toBe(
 				false,
 			);
