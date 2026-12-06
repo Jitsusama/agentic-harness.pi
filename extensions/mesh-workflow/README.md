@@ -1232,16 +1232,31 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   refusal the session's presence is said to the node again, 2,
   4 and 8 seconds on, and the list once the node has taken it;
   refused a fourth time it is told to the session, once, and
-  said no more until it changes. The session still writes its own file
-  there, the same list, until the store is no longer its to write.
+  said no more until it changes. Where the folder is its own
+  account's, the session still writes its own file there, the
+  same list. Where another account keeps the folder, as the node
+  does on a cloud room, it writes and removes nothing there
+  (`lib/mesh/worker-held-leases.ts`): it holds each holding in
+  memory, reads its own from there and everyone else's from the
+  node's files, and leaves expiring them to the node. A hand
+  has no connection
+  of its own, so there it keeps its holding in `hand-leases/`
+  beside this folder, which the node never reads; the session it
+  works for watches that folder and says each current lease of
+  its hands inside its own list, marked `hand` with the hand's
+  session, after its own and within the node's bounds (256
+  leases, 4,096 bytes each, 65,536 in all), and its sweep lets
+  go of a hand's lapsed file. Other sessions read those in the
+  session's file as the session's, as a hand's leases always
+  counted; the session leaves the marked ones out of its own.
   What it says is what it holds in memory, never that file read
-  back: the node writes the file too, and takes it away as the
+  back: the node writes the file, and takes it away as the
   connection closes wherever it holds the list the node last
   kept. So a session there also leaves what it still holds in its
   log as its runtime ends (`mesh-leases-kept`), and its next
-  start holds that again, and writes it again, where the file is
-  gone. A log rolling over and a process that dies without
-  ending its session keep nothing so.
+  start holds that again where the file is gone. A log rolling
+  over and a process that dies without ending its session keep
+  nothing so.
 - `runs/`: one file per fleet or review round, written by the
   session that started it (through subagent-workflow and
   review-integration, not this extension), so the launcher

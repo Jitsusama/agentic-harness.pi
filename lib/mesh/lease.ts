@@ -83,6 +83,11 @@ export interface Lease {
 	readonly why?: string;
 	/** The checkout a change is in, by its path, when it is in one. */
 	readonly checkout?: string;
+	/**
+	 * The hand it is of, where a session says a hand's lease inside its
+	 * own list to a node that keeps the folder (worker-held-leases.ts).
+	 */
+	readonly hand?: string;
 }
 
 /**
@@ -500,6 +505,9 @@ function leaseFrom(value: unknown): Lease[] {
 			...(typeof one.why === "string" ? { why: one.why } : {}),
 			...(typeof one.checkout === "string" && one.checkout !== ""
 				? { checkout: one.checkout }
+				: {}),
+			...(typeof one.hand === "string" && one.hand !== ""
+				? { hand: one.hand }
 				: {}),
 		},
 	];
