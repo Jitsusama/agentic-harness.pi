@@ -186,7 +186,7 @@ PR description structure and narrative.
 | Descriptive Title Case title (not conventional commit) | Title | 🟢 | core `title/detect.ts` flags the conventional-commit form; the gate runs in `pr-guardian` |
 | Title Case enforcement | Title (via `github-cli-convention`) | 🟢 | core `title/detect.ts` flags sentence case when lowercase major words number at least two and outnumber the capitalized ones; gated in `pr-guardian`, including title-only edits with no body. `review_offer` rewrites such a title with `toTitleCase` rather than refusing it, and its gate shows the result. A title made mostly of lowercase proper nouns can still false-positive, bounded by the gate relenting on the identical resubmission; over-capitalized minor words stay judgment, skill-only. |
 | Closed four-section body set (💡 TL;DR / 🧩 Problem / 🔧 Solution / 🔬 Validation) | Body Structure | 🟢 | core `sections/detect.ts` against `PR_SECTIONS`, bound to the skill by `tests/core/sections/sanctioned.test.ts`. On the tool path the sections are `review_offer` fields and the tool writes the headings, so no guard mode can let a wrong skeleton through |
-| TL;DR of at most 40 words and two sentences, with no code, links or bullets | Body Structure | 🟢 | core `sections/shape.ts` against `PR_SHAPE`, in the `pr-guardian` section gate and in `proposalComplaint`, which `review_offer` applies whatever the guard policy |
+| TL;DR of at most 40 words and two sentences, with no code, links or bullets | Body Structure | 🟢 | core `sections/shape.ts` against `PR_SHAPE`, in the `pr-guardian` section gate and in `proposalComplaint`, which `review_offer` applies whatever the guard policy. `proposalComplaint` lets a count of words, sentences, code spans or a sentence's words through up to a quarter over its ceiling (2,576 refusals in the week to 6 December, none of which saved a reader anything) |
 | Problem in prose, at most 120 words and 3 code spans | Body Structure | 🟢 | Same detector, `words`, `codeSpans` and `bullets` rules |
 | Solution at most 200 words, 8 code spans and 5 bullets, and never a list of artifacts (Docs:, Tests:, Files:) | Body Structure | 🟢 | Same detector, with `artifactLists` matching a bullet labelled Docs, Tests, Files, Changelog or README. A Dependency or Config label is allowed, since that is the must-act item the skill asks for |
 | Validation at most 100 words and 5 bullets | Body Structure | 🟢 | Same detector |
@@ -236,7 +236,7 @@ Commit message structure.
 | Rule | Section in skill | Status | Enforced by |
 | --- | --- | --- | --- |
 | Conventional-commit subject (`type(scope): subject`) | Format / Subject Line | 📋 | core `internal/guardian/commit-format.ts` `conventionalOk`, shown as a `✓ conventional` / `⚠ not conventional` indicator. Not blocked. |
-| Subject ≤ 50 characters | Subject Line | 📋 | Same module, `subjectOk` indicator |
+| Subject ≤ 50 characters | Subject Line | 📋 | Same module, `subjectOk` indicator. `work record` refuses past 62, a quarter over, through `complaintsAbout` (324 refusals in the week to 6 December, most a few characters over) |
 | Body line wrap ≤ 72 characters | Body | 📋 | Same module, `bodyWrapOk` indicator |
 | Type from the allowed list | Types | ⚪ | The conventional-commit regex accepts any lowercase word as a type; choosing the right one is judgment. |
 | Body says why, not what | Body | ⚪ | Judgment. |

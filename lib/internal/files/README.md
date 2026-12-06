@@ -19,6 +19,10 @@ without being led out of it.
   of its conversations; fed instead by what already follows the folder
   once for every process, where its kind names one, as presence names
   the mycelium node.
+- **`kept-aside.ts`**: a file's content copied, mode 0600, into its
+  session's own state folder before a write replaces it unread, for
+  `unread-write-interceptor`; a session keeps its newest 32, and a
+  folder untouched for 14 days goes.
 - **`move-file.ts`**: a file or a link moved whole, by rename, or by a
   copy renamed in beside its new place where a rename can't cross, as
   from outside a btrfs subvolume into it, so a carry's staging reaches a

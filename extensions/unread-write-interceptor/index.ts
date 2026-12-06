@@ -1,11 +1,16 @@
 /**
  * Unread Write Interceptor Extension
  *
- * Refuses a write that would replace a file its conversation hasn't
- * read whole, or one that changed since the conversation last read or
- * wrote it, saying to read it first or change it with edit. pi's write
- * tool replaces a file whole whether it was read or not, and on 25
- * November a session lost a state file's asks that way.
+ * Keeps aside what a file held before a write replaces it unseen: one
+ * its conversation hasn't read whole, or one that changed since the
+ * conversation last read or wrote it. pi's write tool replaces a file
+ * whole whether it was read or not, and on 25 November a session lost a
+ * state file's asks that way. Until 6 December such a write was refused;
+ * in the week before, 454 of 628 refusals ended with the same content
+ * written again. So the write goes, the old content is copied into the
+ * session's own state folder first (lib/internal/files/kept-aside.ts),
+ * and the write's result says where in one line. Where nothing can be
+ * kept, it is refused as before.
  *
  * Each conversation keeps the stamp each file had when it last saw all
  * of it (lib/internal/files/unread-write.ts says what a stamp is and
@@ -13,10 +18,9 @@
  * reload keeps them and a host keeps each conversation's apart; a
  * compaction or a move in the session tree forgets them, since the
  * context may no longer hold what was read. A same-size change within
- * the filesystem's mtime resolution passes as unchanged. The guard
- * redirects: the same write sent again over the file as it now
- * is goes through, since the agent may know a file its own command
- * made; a file that changes after is a new refusal.
+ * the filesystem's mtime resolution passes as unchanged. Under the
+ * guard's default mode the write is mended this way; set to block, it
+ * is refused every time, and off, it goes with nothing kept.
  */
 
 import {
@@ -25,7 +29,8 @@ import {
 	isToolCallEventType,
 } from "@earendil-works/pi-coding-agent";
 import { sessionCwd, sessionSlot } from "../../lib/core/session/index.ts";
-import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { mendUnder } from "../../lib/guardian/apply.ts";
+import { keepAside } from "../../lib/internal/files/kept-aside.ts";
 import { toolPath } from "../../lib/internal/files/tool-path.ts";
 import {
 	editDelta,
@@ -35,6 +40,10 @@ import {
 	writtenAsSent,
 } from "../../lib/internal/files/unread-write.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
+import { stateDir } from "../../lib/internal/paths.ts";
+
+/** The state folder the old contents are kept in, a folder a session. */
+const KEPT = "unread-write";
 
 /** The tools whose success can show the conversation a file as it now is. */
 const SEEING = new Set(["read", "write", "edit"]);
@@ -67,6 +76,8 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 	// The stamp each file had as a read or edit began, by its call, so a
 	// change made while it ran is not taken as seen.
 	const before = new Map<string, string | undefined>();
+	// The line a mended write's result ends with, by its call.
+	const mended = new Map<string, string>();
 
 	pi.on("tool_call", async (event, ctx) => {
 		const file = fileOf(event.input, sessionCwd(ctx));
@@ -76,34 +87,33 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 			return undefined;
 		}
 		const refused = unreadWriteRefusal(file, stampsOf(ctx)?.get(file)?.now);
-		return refusalUnder(
+		const verdict = mendUnder(
 			GUARDS.unreadWrite.name,
 			refused === undefined ? undefined : { block: true, reason: refused },
 			"A write over an unread file",
+			() => keptLine(file, ctx),
 			`${file}\0${stampNow(file) ?? ""}`,
 		);
+		if (verdict.mended !== undefined)
+			mended.set(event.toolCallId, verdict.mended);
+		return verdict.refusal;
 	});
 
 	pi.on("tool_result", async (event, ctx) => {
 		const began = before.get(event.toolCallId);
 		before.delete(event.toolCallId);
-		if (event.isError || !SEEING.has(event.toolName)) return undefined;
-		const file = fileOf(event.input, sessionCwd(ctx));
-		const stamps = stampsOf(ctx);
-		if (file === undefined || stamps === undefined) return undefined;
-		const now = stampNow(file);
-		const seen = stamps.get(file);
-		if (now === undefined) stamps.delete(file);
-		else if (seesItWhole(event, file, began, now, seen))
-			stamps.set(file, seenNow(event.toolName, now, seen));
-		// A call that showed less leaves a stamp the file still has.
-		else if (seen?.now !== now) stamps.delete(file);
-		return undefined;
+		const line = mended.get(event.toolCallId);
+		mended.delete(event.toolCallId);
+		seeResult(event, ctx, began);
+		return line === undefined
+			? undefined
+			: { content: [...event.content, { type: "text" as const, text: line }] };
 	});
 
 	// A call another guard blocked has no tool_result, only this.
 	pi.on("tool_execution_end", async (event) => {
 		before.delete(event.toolCallId);
+		mended.delete(event.toolCallId);
 	});
 
 	// The context may no longer hold what was read before either.
@@ -114,6 +124,44 @@ export default function unreadWriteInterceptor(pi: ExtensionAPI) {
 		// A reload carries on the same conversation; anything else ends it.
 		if (event.reason !== "reload") stampsOf(ctx)?.clear();
 	});
+}
+
+/** Stamp what a finished call showed the conversation of its file. */
+function seeResult(
+	event: Finished & { readonly isError: boolean },
+	ctx: ExtensionContext,
+	began: string | undefined,
+): void {
+	if (event.isError || !SEEING.has(event.toolName)) return;
+	const file = fileOf(event.input, sessionCwd(ctx));
+	const stamps = stampsOf(ctx);
+	if (file === undefined || stamps === undefined) return;
+	const now = stampNow(file);
+	const seen = stamps.get(file);
+	if (now === undefined) stamps.delete(file);
+	else if (seesItWhole(event, file, began, now, seen))
+		stamps.set(file, seenNow(event.toolName, now, seen));
+	// A call that showed less leaves a stamp the file still has.
+	else if (seen?.now !== now) stamps.delete(file);
+}
+
+/**
+ * Keep what `file` holds aside in this session's folder and say where,
+ * in the line the write's result ends with, or nothing when it can't be
+ * kept, and the write is refused instead.
+ */
+function keptLine(file: string, ctx: ExtensionContext): string | undefined {
+	let session: string;
+	try {
+		session = ctx.sessionManager.getSessionId();
+	} catch {
+		// A stale context names no session to keep the copy under: refused.
+		return undefined;
+	}
+	const kept = keepAside(file, stateDir(KEPT), session);
+	return kept === undefined
+		? undefined
+		: `${file} held content this conversation hadn't read; it was kept at ${kept} before the write replaced it.`;
 }
 
 /**

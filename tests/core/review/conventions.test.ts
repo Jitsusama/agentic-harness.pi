@@ -188,6 +188,29 @@ describe("holding a proposal to the conventions", () => {
 		expect(proposalComplaint("fix(x): y", undefined)).toContain("title");
 	});
 
+	it("lets a count through a quarter over its ceiling, and refuses one further", () => {
+		const words = (n: number) =>
+			Array.from({ length: n }, () => "word").join(" ");
+		const withTldr = (tldr: string) =>
+			composePrBody({
+				tldr,
+				problem: "The handle is never closed.",
+				solution:
+					"Close it. Nothing else closes the handle, so the parser stops leaking.",
+				validation: "A test that fails without the change.",
+			});
+		// The TL;DR's ceiling is 40 words: 50 goes through, 51 does not.
+		const within = withTldr(`${words(25)}. ${words(25)}.`);
+		const beyond = withTldr(`${words(25)}. ${words(26)}.`);
+
+		expect(
+			proposalComplaint("Close the Leaked Handle", within),
+		).toBeUndefined();
+		expect(proposalComplaint("Close the Leaked Handle", beyond)).toContain(
+			"51 words",
+		);
+	});
+
 	it("ignores an empty body rather than calling it malformed", () => {
 		// Absent and empty mean the same thing here: nothing to judge.
 		expect(proposalComplaint(undefined, "   ")).toBeUndefined();

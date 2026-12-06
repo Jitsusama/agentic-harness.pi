@@ -26,6 +26,7 @@ const KIND_VERB: Record<GuardReport["kind"], string> = {
 	fixed: "fixed",
 	held: "held for your return",
 	unanswered: "refused, nobody answering",
+	refused: "refused",
 };
 
 /**

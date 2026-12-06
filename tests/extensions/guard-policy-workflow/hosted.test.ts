@@ -110,6 +110,32 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
+describe("a guard's report in the transcript", () => {
+	type Render = (entry: unknown, options: unknown, theme: unknown) => unknown;
+
+	it("draws nothing for a refusal, which the tool's result already shows", () => {
+		const renderers = new Map<string, Render>();
+		guardPolicyWorkflow(
+			fakePi({
+				registerEntryRenderer: (type: string, render: Render) =>
+					renderers.set(type, render),
+				registerMessageRenderer() {},
+			}),
+		);
+		const render = renderers.get(GUARD_REPORT_ENTRY);
+		const entry = (kind: string) => ({
+			data: { guard: "test", kind, title: "Test", body: "Not right" },
+		});
+
+		expect(render?.(entry("refused"), { expanded: false }, plainTheme())).toBe(
+			undefined,
+		);
+		expect(
+			render?.(entry("waved"), { expanded: false }, plainTheme()),
+		).toBeDefined();
+	});
+});
+
 describe("guards in two conversations sharing a host", () => {
 	it("keeps command overrides and saved modes in their conversation", async () => {
 		const a = start();
@@ -147,7 +173,16 @@ describe("guards in two conversations sharing a host", () => {
 			);
 		expect(withSession("a", refused)).toMatchObject({ block: true });
 		expect(withSession("b", refused)).toMatchObject({ block: true });
-		expect(b.recorded.entries).toEqual([]);
+		const counted = {
+			customType: GUARD_REPORT_ENTRY,
+			data: {
+				guard: "test",
+				kind: "refused",
+				title: "Test",
+				body: "Not right",
+			},
+		};
+		expect(b.recorded.entries, "B's own refusal, counted").toEqual([counted]);
 		expect(withSession("b", refused)).toBeUndefined();
 		expect(b.recorded.entries).toContainEqual({
 			customType: GUARD_REPORT_ENTRY,
@@ -158,7 +193,7 @@ describe("guards in two conversations sharing a host", () => {
 				body: "Not right",
 			},
 		});
-		expect(a.recorded.entries).toEqual([]);
+		expect(a.recorded.entries, "A's own refusal alone").toEqual([counted]);
 		await dispatch(a, "session_shutdown", "a");
 		withSession("b", () =>
 			reportGuard({ guard: "test", kind: "fixed", title: "Still B" }),
@@ -167,7 +202,7 @@ describe("guards in two conversations sharing a host", () => {
 		withSession("a", () =>
 			reportGuard({ guard: "test", kind: "fixed", title: "Closed" }),
 		);
-		expect(a.recorded.entries).toEqual([]);
+		expect(a.recorded.entries).toEqual([counted]);
 	});
 
 	it("shows each conversation's last guard outcome, not its sibling's", () => {

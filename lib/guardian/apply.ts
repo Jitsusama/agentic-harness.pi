@@ -55,6 +55,10 @@ function signature(guard: string, reason: string, subject = ""): string {
  *   then, so the same mistake made later is said again.
  * - off: the refusal is reported to the person and the call goes ahead.
  *
+ * Every refusal returned leaves a report of kind refused, drawn nowhere
+ * since the tool's result already says it, so each guard's log counts
+ * what it stopped beside what it let through.
+ *
  * Anything that is not a refusal passes through untouched. The title
  * names what was refused in the report. The subject is the call itself,
  * such as the command, so that a changed call is a new one even when
@@ -72,7 +76,10 @@ export function refusalUnder<R extends GuardianResult>(
 ): R | undefined {
 	if (!verdict || !("block" in verdict)) return verdict;
 	const mode = guardMode(guard);
-	if (mode === "block") return verdict;
+	if (mode === "block") {
+		countRefusal(guard, title, verdict.reason);
+		return verdict;
+	}
 	if (mode === "off") {
 		reportGuard({ guard, kind: "waved", title, body: verdict.reason });
 		return undefined;
@@ -88,7 +95,48 @@ export function refusalUnder<R extends GuardianResult>(
 		const oldest = said.values().next().value;
 		if (oldest !== undefined) said.delete(oldest);
 	}
+	countRefusal(guard, title, verdict.reason);
 	return { ...verdict, reason: `${verdict.reason}\n\n${OVERRIDE_HINT}` };
+}
+
+/** Count a refusal about to be returned in the guard's report. */
+function countRefusal(guard: string, title: string, reason: string): void {
+	reportGuard({ guard, kind: "refused", title, body: reason });
+}
+
+/**
+ * A gate's verdict under the named guard's mode, for a guard that can
+ * make the call safe itself rather than refuse it: `mend` does so and
+ * says what it did in a line, or answers nothing when it can't.
+ *
+ * - redirect: the call is mended and goes, the person shown what was
+ *   fixed; one that can't be mended is refused as `refusalUnder` would.
+ * - block: the refusal is returned as it is, every time.
+ * - off: the refusal is reported to the person and the call goes ahead
+ *   unmended.
+ *
+ * What it answers is the refusal to return, if any, and the line the
+ * mend said, for the tool's result.
+ */
+export function mendUnder<R extends GuardianResult>(
+	guard: string,
+	verdict: R,
+	title: string,
+	mend: () => string | undefined,
+	subject?: string,
+): { readonly refusal?: R; readonly mended?: string } {
+	if (!verdict || !("block" in verdict)) return {};
+	if (guardMode(guard) !== "redirect") {
+		const refusal = refusalUnder(guard, verdict, title, subject);
+		return refusal === undefined ? {} : { refusal };
+	}
+	const mended = mend();
+	if (mended === undefined) {
+		const refusal = refusalUnder(guard, verdict, title, subject);
+		return refusal === undefined ? {} : { refusal };
+	}
+	reportGuard({ guard, kind: "fixed", title, body: mended });
+	return { mended };
 }
 
 /**

@@ -10,14 +10,19 @@
  * saves the rest, so the pipe only held the output back, and the
  * command's own exit status is what comes back instead of tail's.
  *
- * `stash` refuses git stash saving work, `sleep` a sleep of ten
- * seconds or more in a call that holds the session (one already sent
- * to the background holds nothing, and is what the refusal asks for)
- * or a pause that spins a core wherever it runs, and `shell-edit` a redirect, `tee`, `sed -i` or
- * `perl -i` onto a file git tracks, each naming what to do instead.
- * `mixed-turn` refuses VM work chained after a build in one call, which
- * would hold a VM slot through the build, printing the call split in
- * two. All four redirect, so a repeat of the same command goes ahead.
+ * `sleep` sends a call that sleeps ten seconds or more to the
+ * background, where it holds nothing, and says so in its result: until
+ * 6 December it refused such a call, and of 546 refusals in the week
+ * before, 436 came back with the sleep dropped and 71 sent to the
+ * background, each a turn spent on what the guard could do itself. A
+ * pause that spins a core is still refused wherever it runs.
+ *
+ * `stash` refuses git stash saving work, and `shell-edit` a redirect,
+ * `tee`, `sed -i` or `perl -i` onto a file git tracks, each naming what
+ * to do instead. `mixed-turn` refuses VM work chained after a build in
+ * one call, which would hold a VM slot through the build, printing the
+ * call split in two. These redirect, so a repeat of the same command
+ * goes ahead.
  */
 
 import { homedir } from "node:os";
@@ -27,7 +32,7 @@ import {
 	isToolCallEventType,
 	type ToolCallEventResult,
 } from "@earendil-works/pi-coding-agent";
-import { refusalUnder } from "../../lib/guardian/apply.ts";
+import { mendUnder, refusalUnder } from "../../lib/guardian/apply.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import {
 	mixedTurnRefusal,
@@ -40,8 +45,14 @@ import {
 } from "../../lib/internal/shell/shell-habits.ts";
 import { stripHeredocBodies, stripShellData } from "../../lib/shell/index.ts";
 
+/** What a call sent to the background for its sleep says in its result. */
+const SENT_BACK =
+	"It sleeps ten seconds or more, so it was sent to the background rather than hold the session; its result arrives as a message of its own.";
+
 export default function shellHabitInterceptor(pi: ExtensionAPI) {
 	declareGuards(GUARDS.stash, GUARDS.sleep, GUARDS.shellEdit, GUARDS.mixedTurn);
+	// The calls sent to the background for their sleep, by id.
+	const sentBack = new Set<string>();
 	pi.on(
 		"tool_call",
 		async (event, ctx): Promise<ToolCallEventResult | undefined> => {
@@ -58,17 +69,33 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 					command,
 				);
 			}
-			const sleep =
-				spinningPauseRefusal(stripped) ??
-				(inBackground(event.input) ? undefined : sleepRefusal(stripped));
-			if (sleep) {
+			const spinning = spinningPauseRefusal(stripped);
+			if (spinning) {
 				const refused = refusalUnder(
 					GUARDS.sleep.name,
-					{ block: true, reason: sleep },
-					"A long or spinning pause",
+					{ block: true, reason: spinning },
+					"A spinning pause",
 					command,
 				);
 				if (refused) return refused;
+			}
+			const sleep = inBackground(event.input)
+				? undefined
+				: sleepRefusal(stripped);
+			if (sleep) {
+				const input = event.input;
+				const verdict = mendUnder(
+					GUARDS.sleep.name,
+					{ block: true, reason: sleep },
+					"A long sleep",
+					() => {
+						Object.assign(input, { background: true });
+						return SENT_BACK;
+					},
+					command,
+				);
+				if (verdict.refusal) return verdict.refusal;
+				if (verdict.mended) sentBack.add(event.toolCallId);
 			}
 			const mixed = mixedTurnRefusal(command);
 			if (mixed) {
@@ -101,6 +128,18 @@ export default function shellHabitInterceptor(pi: ExtensionAPI) {
 			return undefined;
 		},
 	);
+
+	pi.on("tool_result", async (event) => {
+		if (!sentBack.delete(event.toolCallId)) return undefined;
+		return {
+			content: [...event.content, { type: "text" as const, text: SENT_BACK }],
+		};
+	});
+
+	// A call another guard blocked has no tool_result, only this.
+	pi.on("tool_execution_end", async (event) => {
+		sentBack.delete(event.toolCallId);
+	});
 }
 
 /**

@@ -144,7 +144,7 @@ export const GUARDS = {
 		name: "sleep",
 		class: "form",
 		description:
-			"Refuses a sleep of ten seconds or more, pointing at background work, and a pause that spins a core",
+			"Sends a call that sleeps ten seconds or more to the background, and refuses a pause that spins a core",
 		defaultMode: "redirect",
 		groups: ["shell"],
 	}),
@@ -376,7 +376,7 @@ export const GUARDS = {
 		name: "unread-write",
 		class: "safety",
 		description:
-			"Refuses a write over a file the conversation hasn't read whole, or that changed since it did",
+			"Keeps aside what a file held before a write replaces it unread, or changed since it was read; refuses where nothing can be kept",
 		defaultMode: "redirect",
 		groups: ["files"],
 	}),

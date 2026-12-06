@@ -39,7 +39,9 @@ export default function guardPolicyWorkflow(pi: ExtensionAPI) {
 
 	pi.registerEntryRenderer(GUARD_REPORT_ENTRY, (entry, options, theme) => {
 		const report = entry.data;
-		if (!isGuardReport(report)) return undefined;
+		// A refusal is already in the tool's result the person sees; its
+		// report is kept only to count what each guard stopped.
+		if (!isGuardReport(report) || report.kind === "refused") return undefined;
 		return expandable(entry, options.expanded, (width, expanded) =>
 			guardReportLines(report, theme, width, expanded),
 		);

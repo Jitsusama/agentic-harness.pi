@@ -240,8 +240,11 @@ Prose asks only in the form of an ask: an imperative ("Reboot
 optimus", also after "if the mic is dead," or a dash, or as "try
 logging out"), a request or hedge followed by the act as a verb
 ("could you reboot", "you might need to log out", "can we restart",
-"feel free to reboot", "may I"), a need ("needs a reboot") or the act
-first, then a step ("once you log out, pair the card"). What would
+"feel free to reboot", "may I"), a recommendation ("I recommend a
+reboot") or the act first, then a step ("once you log out, pair the
+card"). A need ("equilibrius needs a reboot for the kernel") is a fact
+of the work and asks nothing, and so is a label that says what happens
+("Production restarts then"). What would
 follow one ("if you reboot, five sessions end", "when you reboot,
 niri restores the windows", "until we can reboot") asks nothing,
 and nor does a reboot that happened, one a change waits for, or one
