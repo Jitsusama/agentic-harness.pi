@@ -85,7 +85,25 @@ describe("an armed act", () => {
 		armed(`switch 1 a\u001b[31m red ${"long ".repeat(40)}`);
 		const said = armedAct({ [ARMED_FILE]: file }, NOW) ?? "";
 		expect(said).toMatch(/^an armed switch \(a\[31m red long /);
-		expect(said.length, "cut to a line a log holds").toBeLessThanOrEqual(110);
+		expect(said.length, "cut to a line a log holds").toBeLessThanOrEqual(98);
+	});
+
+	// A wrong date must not outlast the two hours a right one has.
+	it("is none where its file is dated more than a minute ahead", () => {
+		armed("switch 1796598316 a clock set forward", -2 * 60_000);
+		expect(armedAct({ [ARMED_FILE]: file }, NOW)).toBeUndefined();
+
+		armed("switch 1796598316 a clock a little apart", -30_000);
+		expect(armedAct({ [ARMED_FILE]: file }, NOW)).toBe(
+			"an armed switch (a clock a little apart)",
+		);
+	});
+
+	// Asked before every take, so no more is read than a line's worth.
+	it("is armed, its line unread, where its file is past a line's length", () => {
+		armed(`switch 1796598316 a page\n${"x".repeat(5000)}`);
+
+		expect(armedAct({ [ARMED_FILE]: file }, NOW)).toBe("an armed act");
 	});
 
 	// A folder there reads as no file does, for anyone, root included.

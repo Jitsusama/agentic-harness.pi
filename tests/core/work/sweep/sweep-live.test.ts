@@ -652,9 +652,40 @@ describe("sweeping the trees whose sessions have ended", () => {
 			"an armed switch",
 		);
 		expect(
+			outcome.kept.map((one) => one.why),
+			"why each was left",
+		).toEqual([
+			"the run stood down for an armed switch, so the next run judges it",
+			"the run stood down for an armed switch, so the next run judges it",
+		]);
+		expect(
 			trees.filter((tree) => existsSync(tree)),
 			"the trees left for the next run",
 		).toHaveLength(2);
+	});
+
+	it("begins nothing where an act is armed before it starts", async () => {
+		const { cut, sweep } = await setUp();
+		const tree = await landed(cut, "unpushed-seven");
+		await git(tree, "commit", "-q", "--allow-empty", "-m", "only here");
+		await settle(tree);
+		let asked = 0;
+		const claims = async (): Promise<readonly string[]> => {
+			asked += 1;
+			return [];
+		};
+
+		const outcome = await sweep(claims, undefined, {
+			standsDownFor: () => "an armed take",
+			betweenIdleTakes: async () => {},
+		});
+
+		expect(outcome.stoodDownFor, "what it stood down for").toBe(
+			"an armed take",
+		);
+		expect(asked, "how often it asked what is claimed").toBe(0);
+		expect(outcome.kept, "what it judged").toEqual([]);
+		expect(existsSync(tree), "the tree is left").toBe(true);
 	});
 
 	it("stays stood down though the act is over before the run ends", async () => {

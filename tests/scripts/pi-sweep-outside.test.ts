@@ -757,7 +757,7 @@ it("doesn't sweep while an act is armed, saying which, and leaves no stamp", asy
 		said.mock.calls.map(([line]) => String(line)),
 		"what it said",
 	).toEqual([
-		"pi-sweep: didn't sweep: stood down for an armed switch (the day's fixes); the next run sweeps\n",
+		"pi-sweep: didn't sweep: stood down for an armed switch (the day's fixes); a run after it sweeps\n",
 	]);
 });
 
