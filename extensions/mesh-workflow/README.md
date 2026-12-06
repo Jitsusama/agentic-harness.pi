@@ -1164,7 +1164,14 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
 - `presence/`: one file per peer, by session id, so its groups
   survive a reload and a restore. It is written when something
   in it changes (the quest, the groups, a run starting or
-  ending), never on a clock. On a room the node answers a
+  ending), never on a clock. Where a worker socket is named and
+  another account keeps this folder, as the node does on a cloud
+  room, a session writes nothing in it: it says each presence to
+  the node, whose write is the only one, answers its own from
+  memory, alone and in every listing, reads one it forgets as gone
+  at once, and leaves removing and sweeping to the node, which
+  removes a session's file as its connection closes
+  (`lib/mesh/worker-presences.ts`). On a room the node answers a
   presence with the groups it counts the session out of and why
   (`lib/mesh/worker-uncounted.ts`), and the session is shown
   them without a turn when the words differ from what it was
