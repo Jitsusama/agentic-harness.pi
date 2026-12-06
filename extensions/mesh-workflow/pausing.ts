@@ -241,7 +241,11 @@ export function createPausing(host: PausingHost): Pausing {
 		at: string | undefined,
 		why: string,
 	) => {
-		const line = `${what} ${steeredBy(from)}, written at ${at ?? "no time"}, was dropped: ${why}.`;
+		// Said as a time and nothing else, since the steer's own word for
+		// it is whatever its writer put there.
+		const said = writtenAt(at);
+		const when = Number.isNaN(said) ? "no time" : new Date(said).toISOString();
+		const line = `${what} ${steeredBy(from)}, written at ${when}, was dropped: ${why}.`;
 		host.tell(line);
 		host.journal(line);
 	};
@@ -287,7 +291,9 @@ export function createPausing(host: PausingHost): Pausing {
 		host.setPaused(false);
 		host.tell(`Resumed from outside this window by a steer ${cell} signed.`);
 		sayAnyway(() => host.journal(`Resumed ${steeredBy(from)}.`));
-		host.carryOn(cell);
+		// A hold that hadn't landed stopped nothing, so its run goes on
+		// with nothing to carry on from.
+		if (host.idle()) host.carryOn(cell);
 	};
 	return {
 		get paused() {
@@ -389,9 +395,23 @@ export function createPausing(host: PausingHost): Pausing {
 		},
 		talked(at, from) {
 			if (cellOf(from) !== undefined) {
-				// Anyone else's words: they end a hold a cell put, and leave the
-				// person's pause, and when they last talked, as they were.
-				if (host.heldBy() !== undefined) host.setPaused(false);
+				// Anyone else's words leave the person's pause, and when they
+				// last talked, as they were. The run those words start is ended
+				// as it starts, so a Park the person asked stays asked too.
+				if (host.paused() && host.heldBy() === undefined) {
+					const line = `Words ${steeredBy(from)}, came while the person holds this session: the run they start is ended as it starts.`;
+					host.tell(line);
+					sayAnyway(() => host.journal(line));
+					return;
+				}
+				// They end a hold a cell put, which is said as its start was.
+				const holder = host.heldBy();
+				if (holder !== undefined) {
+					host.setPaused(false);
+					const line = `The hold a steer ${holder} signed put is ended by words ${steeredBy(from)}.`;
+					host.tell(line);
+					sayAnyway(() => host.journal(line));
+				}
 				callOffPark("words came for this session from outside its window");
 				return;
 			}

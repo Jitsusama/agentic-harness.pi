@@ -555,12 +555,16 @@ describe("this session's peer", () => {
 			);
 		put("s-held", { state: "paused", pausedBy: "85pkb2" });
 		put("s-forged", { state: "paused", pausedBy: "the person, truly" });
+		put("s-person", { state: "paused", pausedBy: "person" });
+		put("s-machine", { state: "paused", pausedBy: "machine" });
 		put("s-busy", { state: "busy", pausedBy: "85PKB2" });
 
 		const presences = createPresences(dir);
 
 		expect(presences.of("s-held")?.pausedBy).toBe("85PKB2");
 		expect(presences.of("s-forged")).not.toHaveProperty("pausedBy");
+		expect(presences.of("s-person")).not.toHaveProperty("pausedBy");
+		expect(presences.of("s-machine")).not.toHaveProperty("pausedBy");
 		expect(presences.of("s-busy")).not.toHaveProperty("pausedBy");
 	});
 

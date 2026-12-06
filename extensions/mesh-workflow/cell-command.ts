@@ -11,8 +11,11 @@
  * the person's word from no agent's process. So the cell it reaches
  * takes them as a cell's (pausing.ts): a hold holds it, and a wake lifts
  * a cell's hold, never a pause the person put, which nothing sent from
- * here can prove they typed. A wake for one they paused is not sent, and
- * says where they wake it.
+ * here can prove they typed. A wake is sent all the same: the cell it
+ * reaches is the one that knows who holds it, and says in its own window
+ * why it left one. Where its presence here names no cell as holding it,
+ * this window adds that the wake is left if they paused it themselves,
+ * and where they wake it.
  */
 
 import type {
@@ -44,26 +47,35 @@ const OFFERED: readonly (readonly [CellAct | "go", string])[] = [
 	["wake", "Wake it, carrying on where it left off"],
 ];
 
-/** Who holds a cell the person paused themselves. */
-export const HELD_BY_PERSON = "person";
+/** Who holds a paused cell whose presence names no cell as holding it. */
+export const NO_CELL_SAID = "no cell said";
+
+/** Said after a wake for a cell whose presence names no cell as holding it. */
+const WAKE_MAY_BE_LEFT =
+	" Its presence names no session as holding it: if you paused it yourself it leaves this wake, since nothing sent from a session proves you typed it, so wake it from the launcher or talk to it.";
 
 /**
- * Who holds the cell `address` paused, as `presences` say: the cell
- * whose steer does, `HELD_BY_PERSON` where no cell's does, or nothing
- * where it isn't paused or no live presence here goes by it.
+ * Who holds the cell `address` paused, as the newest live presence
+ * going by it says: the cell whose steer does, `NO_CELL_SAID` where it
+ * names none, or nothing where it isn't paused or no live presence
+ * here goes by it. One that names none may be the person's pause, or
+ * a presence a node passed on without the name, as it passes a session
+ * past its other links on as a stub.
  */
 export function holderOf(
 	presences: readonly Presence[],
 	address: string,
 ): string | undefined {
 	const wanted = address.toUpperCase();
-	const paused = presences.find(
-		(one) =>
-			one.ended === undefined &&
-			one.state === "paused" &&
-			one.addresses.some((own) => own.toUpperCase() === wanted),
-	);
-	return paused === undefined ? undefined : (paused.pausedBy ?? HELD_BY_PERSON);
+	const [newest] = presences
+		.filter(
+			(one) =>
+				one.ended === undefined &&
+				one.addresses.some((own) => own.toUpperCase() === wanted),
+		)
+		.sort((one, other) => (one.at < other.at ? 1 : -1));
+	if (newest?.state !== "paused") return undefined;
+	return newest.pausedBy ?? NO_CELL_SAID;
 }
 
 /** What /cell acts through. */
@@ -121,20 +133,16 @@ export async function cellCommand(args: string, deps: CellDeps): Promise<void> {
 		);
 		return;
 	}
-	if (act === "wake" && deps.heldBy(typed.address) === HELD_BY_PERSON) {
-		deps.ui.notify(
-			`${typed.address} is paused by you, not by a session, and a wake sent from a session can't lift that, since nothing proves you typed it: wake it from the launcher, or talk to it.`,
-			"info",
-		);
-		return;
-	}
+	// Read before the wake goes, which may change what its presence says.
+	const mayBeLeft =
+		act === "wake" && deps.heldBy(typed.address) === NO_CELL_SAID;
 	const steered = await deps.steer(typed.address, act, {
 		from: deps.from,
 		own: deps.own,
 	});
 	deps.ui.notify(
 		steered.ok
-			? `${typed.address} on ${steered.machine} was told to ${act === "hold" ? "hold once its turn ends" : "wake and carry on"}, as ${deps.from} asked.`
+			? `${typed.address} on ${steered.machine} was told to ${act === "hold" ? "hold once its turn ends" : "wake and carry on"}, as ${deps.from} asked.${mayBeLeft ? WAKE_MAY_BE_LEFT : ""}`
 			: `${typed.address} wasn't told: ${steered.reason}`,
 		steered.ok ? "info" : "warning",
 	);

@@ -64,7 +64,7 @@ function peerHearing(heard: Heard[]) {
 				heard.push(["act", act, from, at]),
 			talked: (at?: string, from?: string) => heard.push(["talked", at, from]),
 		},
-		moving: { cancel: () => undefined },
+		moving: { cancel: () => heard.push(["move called off"]) },
 		talks: { opened: () => undefined },
 		pi: {
 			sendUserMessage: () => undefined,
@@ -166,6 +166,7 @@ describe("a steer the steerer takes", () => {
 
 		expect(heard).toEqual([
 			["act", "stop", "joel", stopAt],
+			["move called off"],
 			["talked", talkAt, "joel"],
 		]);
 	});
@@ -190,8 +191,37 @@ describe("a steer the steerer takes", () => {
 		m.steering?.stop();
 
 		expect(heard).toEqual([
+			["move called off"],
 			["talked", at, "WCJQSG"],
 			["act", "pause", "WCJQSG", later],
+		]);
+	});
+
+	// #2902's round: a cell's resume reached the line that says the
+	// person is at the desk, and called off a move they had asked.
+	it("calls off a move for the person's resume, never for a cell's", async () => {
+		const root = mkdtempSync(join(tmpdir(), "steerer-"));
+		roots.push(root);
+		const heard: Heard[] = [];
+		const m = peerHearing(heard);
+		const at = "2026-12-06T07:00:00.000Z";
+		const later = "2026-12-06T07:00:05.000Z";
+		giveSteer(root, ADDRESS, { text: "", act: "resume", from: "WCJQSG", at });
+		giveSteer(root, ADDRESS, {
+			text: "",
+			act: "resume",
+			from: "joel",
+			at: later,
+		});
+
+		createSteerer(m).steer(root);
+		await m.steering?.look();
+		m.steering?.stop();
+
+		expect(heard).toEqual([
+			["act", "resume", "WCJQSG", at],
+			["move called off"],
+			["act", "resume", "joel", later],
 		]);
 	});
 });
