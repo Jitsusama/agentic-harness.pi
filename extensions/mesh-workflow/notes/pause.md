@@ -60,8 +60,11 @@ says `failed` with why, since no reply is coming, and that the
 words are kept, and a Park the person asked stays asked.
 
 Parked, such a session is not woken by another's words or
-resume: they wait in its inbox, and their talk says nothing
-until it next starts. The person's own steers wake it, as do a
+resume: they wait in its inbox. Its host's journal says each
+once for as long as it rests there, and a talk the words came as
+says `failed` with why and that they wait, until its next start
+takes them and the talk goes on. The person's own steers wake
+it, as do a
 carry an orchestrator ordered or this machine's node chose and
 the machine's answer to a secret ask. What waits in the inbox
 counts in the order written: behind the person's own Stop
