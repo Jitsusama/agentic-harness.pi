@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ReadBudgetSpent } from "../../../../lib/core/internal/guardian/cloud-read-budget.ts";
 import { mostCloudChanges } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 const SSH = "gcloud compute ssh db-1 --project=acme-prod";
@@ -27,20 +26,21 @@ describe("the most changes any one reading of a command holds", () => {
 		expect(mostCloudChanges(command)).toBeGreaterThan(1);
 	});
 
-	it("counts no fewer where its sum runs out: it stops there", () => {
+	it("says no count, and never fewer, where its sum runs out", () => {
 		const command = `${SSH} --command="echo $'\\\\'' ; ${INNER} #'"`;
 		const whole = mostCloudChanges(command);
-		const counted = new Set<number>();
-		let stopped = 0;
-		for (let left = 0; left <= 600; left += 5) {
-			try {
-				counted.add(mostCloudChanges(command, { left }));
-			} catch (error) {
-				if (!(error instanceof ReadBudgetSpent)) throw error;
-				stopped += 1;
-			}
+		const said = new Set<number | undefined>();
+		for (let left = 0; left <= 600; left += 1) {
+			said.add(mostCloudChanges(command, { left }));
 		}
-		expect([...counted]).toEqual([whole]);
-		expect(stopped).toBeGreaterThan(20);
+		expect([...said].sort()).toEqual([whole, undefined]);
+	});
+
+	it("says no count where only its reading as bash was cut short", () => {
+		const spent = () => ({ left: 1_000_000, asBash: { left: 0, cut: 0 } });
+		const command = `${SSH} --command="echo $'\\\\'' ; ${INNER} #'"`;
+		expect(mostCloudChanges(command, spent())).toBeUndefined();
+		// Words no reading as bash is made of are counted all the same.
+		expect(mostCloudChanges(`${SSH} --command='${INNER}'`, spent())).toBe(2);
 	});
 });

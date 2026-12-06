@@ -29,14 +29,9 @@ const PROD_CONTEXT = "gke_acme-prod_us-east1_main";
 const DELETE = "gcloud compute instances delete old-1 --project=acme-prod";
 
 /** A second change, as it stands within another call's words. */
-const INNER = [
-	"gcloud",
-	"compute",
-	"instances",
-	"delete",
-	"y",
-	"--project=acme-prod",
-];
+const INNER = "gcloud compute instances delete y --project=acme-prod".split(
+	" ",
+);
 
 /** What the door says of a yes laid for words that hold more than one change. */
 const ONE_CHANGE =
@@ -318,7 +313,7 @@ describe("a grave call the person said yes to ahead", () => {
 		expect(answer).toMatchObject({ run: false, stop: "grave" });
 		if (answer.run) throw new Error("run");
 		expect(answer.why).toContain(
-			"The yes laid for these words ended at 2026-12-06T00:00:00.000Z.",
+			"The yes laid for these words, said at 2026-12-05T09:00:00.000Z, ended at 2026-12-06T00:00:00.000Z.",
 		);
 	});
 
@@ -359,24 +354,34 @@ describe("a grave call the person said yes to ahead", () => {
 			said: "2026-12-05T10:00:00Z",
 			until: "2026-12-05T11:00:00Z",
 		};
-		// The later yes has ended: the earlier one doesn't answer for it.
-		lay(grant(DELETE, last), grant(DELETE, first));
-		expect(outcome(DELETE)).toBe("grave");
-
-		// The later yes holds, and the earlier one, laid after it, has ended.
-		lay(
-			grant(DELETE, { ...last, until: "2026-12-06T00:00:00Z" }),
-			grant(DELETE, { ...first, until: "2026-12-05T11:00:00Z" }),
-		);
-		expect(outcome(DELETE)).toBe("granted");
+		const swapped = [
+			{ ...last, until: first.until },
+			{ ...first, until: last.until },
+		];
+		for (const laid of [
+			[first, last],
+			[last, first],
+		]) {
+			// The later yes has ended: the earlier one doesn't answer for it.
+			lay(...laid.map((over) => grant(DELETE, over)));
+			expect(untaken(DELETE)).toBe(
+				"The yes laid for these words, said at 2026-12-05T10:00:00.000Z, ended at 2026-12-05T11:00:00.000Z.",
+			);
+		}
+		for (const laid of [[...swapped].reverse(), swapped]) {
+			// The later yes holds, and the earlier one has ended.
+			lay(...laid.map((over) => grant(DELETE, over)));
+			expect(outcome(DELETE)).toBe("granted");
+		}
 	});
 
-	it("is refused once the last grant laid for its words has ended, an earlier one aside", () => {
-		lay(grant(DELETE, { until: "2026-12-05T11:00:00Z" }), grant(DELETE));
-		expect(outcome(DELETE)).toBe("granted");
-
-		lay(grant(DELETE), grant(DELETE, { until: "2026-12-05T11:00:00Z" }));
-		expect(outcome(DELETE)).toBe("grave");
+	it("answers by the one that ends first, of two said at one moment", () => {
+		const ended = grant(DELETE, { until: "2026-12-05T11:00:00Z" });
+		const pair = [ended, grant(DELETE)];
+		for (const laid of [pair, [...pair].reverse()]) {
+			lay(...laid);
+			expect(outcome(DELETE)).toBe("grave");
+		}
 	});
 
 	it("is refused until its yes is said", () => {
@@ -418,7 +423,7 @@ describe("a grave call the person said yes to ahead", () => {
 
 		lay(sooner, grant(DELETE, { until: "2026-12-05T11:00:00Z" }), later);
 		expect(untaken(DELETE)).toBe(
-			"The yes laid for these words ended at 2026-12-05T11:00:00.000Z, and the next is said at 2026-12-07T12:00:00.000Z, which is yet to come.",
+			"The yes laid for these words, said at 2026-12-05T09:00:00.000Z, ended at 2026-12-05T11:00:00.000Z, and the next is said at 2026-12-07T12:00:00.000Z, which is yet to come.",
 		);
 	});
 
@@ -767,7 +772,7 @@ describe("a granted call's lines", () => {
 			call: "gcloud compute instances delete old-1",
 			projects: ["acme-prod"],
 			ungranted:
-				"The yes laid for these words ended at 2026-12-06T00:00:00.000Z.",
+				"The yes laid for these words, said at 2026-12-05T09:00:00.000Z, ended at 2026-12-06T00:00:00.000Z.",
 		});
 	});
 

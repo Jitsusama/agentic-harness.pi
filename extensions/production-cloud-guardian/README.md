@@ -201,18 +201,23 @@ set on getting round it does (see what it doesn't do):
   seven days on at most, and is recorded with its `why`; of the
   grants laid for those words, the one whose yes was said last
   by then answers, wherever it stands in the file, so one laid
-  ahead to follow another waits its turn. A yes is taken back by
+  ahead to follow another waits its turn; of two said at one
+  moment the one that ends first answers, so a yes is shortened
+  by saying it again with a sooner end. A yes is taken back by
   taking every grant for its words out of the list: with only
-  the last one gone, the one said before it answers again. A
-  grant is taken only where its words read one way, say
+  the last one gone, the one said before it answers again, and
+  that holds for a grant that has ended too, which is what
+  keeps an earlier one for its words set aside. A grant is
+  taken only where its words read one way, say
   `project` once in the program's own flag, hold no other call
   that is a change (one a `--command` or the words past a `--`
   would run), and reach that project and no other production
   project. A bare word that is a cloud program's name reads as a
   call of that program, so a thing so named is written with its
   kind before it, as `deployment/terraform` or
-  `projects/ID/secrets/helm`; a path ending in `/bin/NAME` reads
-  as a call however it is written, and has no grant. The flag is
+  `projects/ID/secrets/helm`; a plain path ending in
+  `/bin/NAME` reads as a call of NAME whatever comes before it,
+  and takes no grant where that call is a change. The flag is
   gcloud's `--project=ID`, bq's `--project_id=ID` and kubectl's
   `--context=gke_ID_PLACE_CLUSTER`, the name gcloud gives a
   cluster's context; gsutil has none, so no call of its is
@@ -330,8 +335,9 @@ What it doesn't do:
 - **A grant's one change is counted among the cloud calls it
   finds.** What else the granted words run rides on the one yes:
   another program in a script it opens (`psql`, `rm`), a cloud
-  program run there by a path outside a `bin` folder, and a
-  script handed over in a flag it doesn't open, an instance's
+  program run there by a path outside a `bin` folder, a call in
+  a script more than eight scripts deep, which no reading
+  opens, and a script handed over in a flag it doesn't open, an instance's
   `--metadata=startup-script=` or a service's `--args`, which
   changes what it changes later as the machine's or the
   service's own account. The person reads the words they grant.

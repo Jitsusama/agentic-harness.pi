@@ -39,8 +39,8 @@ import {
 import {
 	aside,
 	cutShort,
-	ReadBudgetSpent,
 	readAsBash,
+	withinBudget,
 } from "./cloud-read-budget.ts";
 import {
 	lengthOf,
@@ -375,26 +375,30 @@ export function cloudCallReads(
  * this gate finds are said once for each way the command reads, and a
  * call read two ways is still one.
  *
- * @throws ReadBudgetSpent where `budget` runs out, a reading as bash
- * left out for it too: a reading nobody made may hold a change, so
- * no count is said of the rest.
+ * Nothing where `budget` runs out, a reading as bash left out for it
+ * too: a reading nobody made may hold a change, so no count is said
+ * of the rest.
  */
-export function mostCloudChanges(command: string, budget?: ReadBudget): number {
+export function mostCloudChanges(
+	command: string,
+	budget?: ReadBudget,
+): number | undefined {
 	const cut = cutShort(budget);
-	const { asEver, asMain, asBash } = callReadings(command, budget);
-	const changes = (reading: ShellReading, sum?: ReadBudget) =>
-		callsOf(reading, sum, true).filter((call) => !isRead(call)).length;
-	const ever = asMain === undefined ? asEver : [...asEver, asMain];
-	const more = readAsBash(budget, (sum) =>
-		asBash.map((reading) => changes(reading, sum)),
-	);
-	const most = Math.max(
-		0,
-		...ever.map((reading) => changes(reading, budget)),
-		...(more ?? []),
-	);
-	if (cutShort(budget) > cut) throw new ReadBudgetSpent("cut short");
-	return most;
+	const most = withinBudget(() => {
+		const { asEver, asMain, asBash } = callReadings(command, budget);
+		const changes = (reading: ShellReading, sum?: ReadBudget) =>
+			callsOf(reading, sum, true).filter((call) => !isRead(call)).length;
+		const ever = asMain === undefined ? asEver : [...asEver, asMain];
+		const more = readAsBash(budget, (sum) =>
+			asBash.map((reading) => changes(reading, sum)),
+		);
+		return Math.max(
+			0,
+			...ever.map((reading) => changes(reading, budget)),
+			...(more ?? []),
+		);
+	});
+	return cutShort(budget) > cut ? undefined : most;
 }
 
 /**

@@ -240,10 +240,12 @@ export function laidFor(
 	// The one said last by now answers, so a yes laid ahead to follow
 	// another doesn't stop the one it follows. Of those to come the
 	// first is the one the call waits for. Both go by when each was
-	// said, never by where it stands in the file; of two said at one
-	// moment the later line answers.
+	// said, never by where it stands in the file: of two said at one
+	// moment the one that ends first answers, so a line that says a
+	// yes again with a sooner end shortens it.
 	const bySaid = (one: Grant, other: Grant) =>
-		one.said.getTime() - other.said.getTime();
+		one.said.getTime() - other.said.getTime() ||
+		other.until.getTime() - one.until.getTime();
 	const grant = laid
 		.filter((one) => one.said.getTime() <= now.getTime())
 		.sort(bySaid)
@@ -262,7 +264,7 @@ export function laidFor(
 	}
 	if (now.getTime() >= grant.until.getTime()) {
 		return {
-			note: `The yes laid for these words ended at ${grant.until.toISOString()}${coming === undefined ? "" : `, and the next ${coming}`}.`,
+			note: `The yes laid for these words, said at ${grant.said.toISOString()}, ended at ${grant.until.toISOString()}${coming === undefined ? "" : `, and the next ${coming}`}.`,
 		};
 	}
 	if (readings !== 1) {
@@ -305,8 +307,11 @@ export function yesTo(
 	found: {
 		readonly projects: readonly string[];
 		readonly pointed: readonly string[];
-		/** The most calls that are no read in any one reading of the words. */
-		readonly changes: () => number;
+		/**
+		 * The most calls that are no read in any one reading of the
+		 * words, or nothing where they cost more to read than is read.
+		 */
+		readonly changes: () => number | undefined;
 	},
 ): Yes {
 	if (laid === undefined) return { notes: [] };
@@ -336,7 +341,15 @@ export function yesTo(
 			],
 		};
 	}
-	if (found.changes() !== 1) {
+	const changes = found.changes();
+	if (changes === undefined) {
+		return {
+			notes: [
+				"A yes is laid for these words, but they cost more to read than the door reads, so the changes in them can't be counted, and a yes is taken for one.",
+			],
+		};
+	}
+	if (changes !== 1) {
 		return {
 			notes: [
 				"A yes is laid for these words, but the door reads more than one change in them, and a yes is taken for one. A call within a call that is no read is run for itself. A thing named as a cloud program is, `terraform` say, reads as a call of that program: write its kind before its name, as deployment/NAME or projects/ID/secrets/NAME, in the grant too. A path ending in bin/NAME reads as a call however it is written.",
