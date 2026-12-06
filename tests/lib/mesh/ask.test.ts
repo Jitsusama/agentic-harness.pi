@@ -8,6 +8,8 @@ import {
 	askOf,
 	askOpened,
 	askRefusal,
+	askSettled,
+	askWithdrawn,
 	asOmni,
 	wordsWithin,
 } from "../../../lib/mesh/ask.ts";
@@ -191,10 +193,63 @@ describe("an ask that isn't sent", () => {
 		);
 	});
 
+	// FZ9MFJ 135c5d5a: a to-do says what he does, and nothing is made
+	// up for what it wasn't given.
+	it("is a to-do with no title, no word on why it is his, or no steps", () => {
+		const toDo = question({
+			kind: "unblock",
+			title: "Log in to eero",
+			matters: "Only Joel has the account",
+			steps: ["Open the app", "Sign in"],
+		});
+		const unfit =
+			"the ask is a to-do with no title, no word on why it is his, or no steps";
+
+		expect(askRefusal(toDo)).toBeUndefined();
+		expect(askRefusal({ ...toDo, title: " " })).toBe(unfit);
+		expect(askRefusal({ ...toDo, matters: " " })).toBe(unfit);
+		expect(askRefusal({ ...toDo, steps: [] })).toBe(unfit);
+		expect(askRefusal({ ...toDo, steps: ["Open the app", " "] })).toBe(
+			"one of the ask's steps says nothing",
+		);
+		expect(askRefusal(question({ kind: "look" }))).toBeUndefined();
+	});
+
+	it("is one whose minutes aren't a whole number, or whose due isn't a time", () => {
+		expect(askRefusal(question({ minutes: 0 }))).toBeUndefined();
+		expect(askRefusal(question({ minutes: 1.5 }))).toBe(
+			"the ask's minutes aren't a whole number of minutes",
+		);
+		expect(askRefusal(question({ minutes: -1 }))).toBe(
+			"the ask's minutes aren't a whole number of minutes",
+		);
+		expect(
+			askRefusal(question({ due: "2026-12-07T09:00:00-05:00" })),
+		).toBeUndefined();
+		expect(askRefusal(question({ due: "tonight" }))).toBe(
+			"the ask's due isn't a time",
+		);
+	});
+
 	it("rides as the omni's ask", () => {
 		const record = question();
 
 		expect(asOmni(record)).toEqual({ ask: record });
+	});
+});
+
+describe("what becomes of an ask, said against the message that opened it", () => {
+	it("is withdrawn with why, naming the ask said in its place where there is one", () => {
+		expect(askWithdrawn("taken back")).toEqual({
+			withdraws: { why: "taken back" },
+		});
+		expect(askWithdrawn("said again", "ask-20261128T1959-9c1d")).toEqual({
+			withdraws: { why: "said again", by: "ask-20261128T1959-9c1d" },
+		});
+	});
+
+	it("is settled in one word", () => {
+		expect(askSettled()).toEqual({ settles: true });
 	});
 });
 
@@ -268,6 +323,42 @@ describe("an ask as a reader takes it off a message", () => {
 		]) {
 			expect(
 				askOf(carrying({ ...whole, ...wrong })),
+				JSON.stringify(wrong),
+			).toBeUndefined();
+		}
+	});
+
+	it("is a to-do's record whole, with what the person does and when", () => {
+		const toDo = askOpened(
+			{
+				kind: "unblock",
+				from: FROM,
+				title: "Log in to eero",
+				matters: "Only Joel has the account",
+				steps: ["Open the app", "Sign in"],
+				minutes: 2,
+				when: "before the next switch",
+				where: "the Mac",
+				due: "2026-12-07T09:00:00-05:00",
+				thread: "eero-login",
+			},
+			OPENED,
+			"3f2a",
+		);
+
+		expect(askOf(carrying(toDo))).toEqual(toDo);
+		for (const wrong of [
+			{ steps: "Open the app" },
+			{ steps: [7] },
+			{ minutes: "2" },
+			{ when: 7 },
+			{ where: 7 },
+			{ due: 7 },
+			{ due: "tonight" },
+			{ steps: [] },
+		]) {
+			expect(
+				askOf(carrying({ ...toDo, ...wrong })),
 				JSON.stringify(wrong),
 			).toBeUndefined();
 		}
