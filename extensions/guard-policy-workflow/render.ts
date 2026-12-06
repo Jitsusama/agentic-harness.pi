@@ -6,7 +6,7 @@
  */
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { ResolvedGuard } from "../../lib/guardian/policy.ts";
 import {
 	type GuardReport,
@@ -177,7 +177,18 @@ function countLines(counts: GuardCounts, theme: Theme, width: number) {
 	return [
 		`24 h: ${countedWords(counts.day)}`,
 		`7 d: ${countedWords(counts.week)}`,
-	].map((line) => truncateToWidth(`    ${theme.fg("muted", line)}`, width));
+	].flatMap((line) => wrapped("    ", theme.fg("muted", line), width));
+}
+
+/**
+ * `text` after `indent`, on as many lines as `width` needs. What the
+ * counts say is wrapped, never cut: a count that ends in an ellipsis
+ * reads as a smaller one.
+ */
+function wrapped(indent: string, text: string, width: number): string[] {
+	return wrapTextWithAnsi(text, Math.max(1, width - indent.length)).map(
+		(line) => `${indent}${line}`,
+	);
 }
 
 /** The kinds of `more` added onto `sum`. */
@@ -190,14 +201,87 @@ function added(sum: Counted, more: Counted): Counted {
 	return total;
 }
 
+/** How many guards the opening names as having reported most. */
+const MOST_NAMED = 5;
+
+/** How many reports of any kind were counted. */
+const reportsIn = (counted: Counted) =>
+	COUNT_KINDS.reduce((sum, kind) => sum + (counted[kind] ?? 0), 0);
+
 /**
- * Every guard as one row: name, class, mode and where the mode came
- * from, then what it last did when the pipeline records that. Under a
- * guard that reported in the last week, how often it did what, in
- * every session on this machine; and at the end the same for every
- * guard together, those this session declares none of among them,
- * with what `state` says keeps those counts from being a whole week
- * or from holding this session.
+ * What the panel opens on: every guard's counts together, those this
+ * session declares none of among them, the first day counted where
+ * `state` says the week isn't whole, the guards that made most reports
+ * in the week, of any kind, with how many more guards it leaves out,
+ * and a tally this session can't write. It comes before the
+ * table because the table runs past a hundred lines, and a sum drawn
+ * after it was never on the screen the panel opens with.
+ */
+function openingLines(
+	counts: ReadonlyMap<string, GuardCounts>,
+	state: TallyState,
+	theme: Theme,
+	width: number,
+): string[] {
+	const lines: string[] = [];
+	if (counts.size > 0) {
+		let all: GuardCounts = { day: {}, week: {} };
+		for (const one of counts.values()) {
+			all = { day: added(all.day, one.day), week: added(all.week, one.week) };
+		}
+		lines.push(
+			truncateToWidth(
+				`  ${theme.fg("text", "Every guard, in every session on this machine")}`,
+				width,
+			),
+			...countLines(all, theme, width),
+		);
+		if (state.since !== undefined) {
+			lines.push(
+				truncateToWidth(
+					`    ${theme.fg("dim", `Counted since ${state.since} (UTC).`)}`,
+					width,
+				),
+			);
+		}
+		const most = [...counts]
+			.map(([name, one]) => ({ name, many: reportsIn(one.week) }))
+			.sort((a, b) => b.many - a.many || a.name.localeCompare(b.name))
+			.slice(0, MOST_NAMED)
+			.map(({ name, many }) => `${name} ${many}`);
+		if (counts.size > MOST_NAMED) {
+			most.push(`and ${counts.size - MOST_NAMED} more`);
+		}
+		lines.push(
+			...wrapped(
+				"    ",
+				theme.fg("muted", `Most reports in 7 d: ${most.join(", ")}`),
+				width,
+			),
+			"",
+		);
+	}
+	if (state.unwritable !== undefined) {
+		lines.push(
+			...wrapped(
+				"  ",
+				theme.fg(
+					"warning",
+					`The tally can't be written here (${state.unwritable}), so what this session's guards do is not counted.`,
+				),
+				width,
+			),
+			"",
+		);
+	}
+	return lines;
+}
+
+/**
+ * What the counts open on, then every guard as one row: name, class,
+ * mode and where the mode came from, then what it last did when the
+ * pipeline records that. Under a guard that reported in the last week,
+ * how often it did what, in every session on this machine.
  */
 export function guardTableLines(
 	guards: readonly ResolvedGuard[],
@@ -212,7 +296,7 @@ export function guardTableLines(
 	}
 	const nameWidth = Math.max(...guards.map((g) => g.declaration.name.length));
 	const classWidth = Math.max(...guards.map((g) => g.declaration.class.length));
-	const lines = [""];
+	const lines = ["", ...openingLines(counts, state, theme, width)];
 	for (const guard of guards) {
 		const { name, description } = guard.declaration;
 		const mode = theme.fg(MODE_COLOUR[guard.mode], guard.mode.padEnd(8));
@@ -234,37 +318,6 @@ export function guardTableLines(
 		}
 		const counted = counts.get(name);
 		if (counted) lines.push(...countLines(counted, theme, width));
-	}
-	if (counts.size > 0) {
-		let all: GuardCounts = { day: {}, week: {} };
-		for (const one of counts.values()) {
-			all = { day: added(all.day, one.day), week: added(all.week, one.week) };
-		}
-		lines.push(
-			"",
-			truncateToWidth(
-				`  ${theme.fg("text", "Every guard, in every session on this machine")}`,
-				width,
-			),
-			...countLines(all, theme, width),
-		);
-		if (state.since !== undefined) {
-			lines.push(
-				truncateToWidth(
-					`    ${theme.fg("dim", `Counted since ${state.since} (UTC).`)}`,
-					width,
-				),
-			);
-		}
-	}
-	if (state.unwritable !== undefined) {
-		lines.push(
-			"",
-			truncateToWidth(
-				`  ${theme.fg("warning", `The tally can't be written here (${state.unwritable}), so what this session's guards do is not counted.`)}`,
-				width,
-			),
-		);
 	}
 	lines.push(
 		"",

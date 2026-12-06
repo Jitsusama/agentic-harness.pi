@@ -88,6 +88,13 @@ export async function tally(folder: string, row: Tallied): Promise<void> {
 	}
 }
 
+/**
+ * What a guard's name may be made of. A name read from the tally is
+ * drawn in the person's terminal, so one holding anything else, an
+ * escape or a line feed, is no report.
+ */
+const GUARD_NAME = /^[\w.:-]{1,80}$/;
+
 /** A line of a day's file as a report, or nothing where it isn't one. */
 function rowOf(line: string): Tallied | undefined {
 	let read: unknown;
@@ -102,6 +109,7 @@ function rowOf(line: string): Tallied | undefined {
 	if (typeof guard !== "string" || typeof session !== "string") {
 		return undefined;
 	}
+	if (!GUARD_NAME.test(guard)) return undefined;
 	if (!isGuardReportKind(kind) || !isGuardMode(mode)) return undefined;
 	return { at, guard, kind, mode, session };
 }
