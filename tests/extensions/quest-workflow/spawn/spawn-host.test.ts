@@ -30,6 +30,11 @@ import {
 } from "../../../../lib/internal/fence/fence-stage.ts";
 import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import { openRecord } from "../../../../lib/internal/quest/sessions/session-registry.ts";
+import {
+	isSigningAsk,
+	SIGNING_ASK,
+} from "../../../../lib/internal/session/signing.ts";
+import { questAddress } from "../../../../lib/mesh/address.ts";
 import { HostClientUnloaded } from "../../../../lib/mesh/host-control.ts";
 import { fakePi } from "../../../support/fake-pi.ts";
 import { installTestHost } from "../../../support/session-host.ts";
@@ -1292,6 +1297,73 @@ describe("spawn into a host", () => {
 				JSON.stringify(node.asked),
 				"the quest's needs went to the node",
 			).toMatch(/reach.{0,6}home/);
+		} finally {
+			await node.close();
+		}
+	});
+
+	/** The `Start` frames a stand-in node was asked. */
+	const starts = (node: { asked: unknown[] }) =>
+		node.asked.filter(
+			(ask) => typeof ask === "object" && ask !== null && "Start" in ask,
+		);
+
+	// mycelium #1157: a start says who asked for its cell. With no mesh
+	// to say what the spawner signs with, that is its loaded quest's
+	// address, never the address of the quest it spawns.
+	it("tells the node the spawner's loaded quest asked, not the quest spawned", async () => {
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const { state, id: loaded } = await questNamed("Alpha");
+		const { id: spawned } = await questNamed("Beta");
+		try {
+			await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id: spawned,
+			});
+			expect(questAddress(spawned)).not.toBe(questAddress(loaded));
+			expect(starts(node)).toMatchObject([
+				{ Start: { made_by: { cell: questAddress(loaded) } } },
+			]);
+		} finally {
+			await node.close();
+		}
+	});
+
+	it("tells the node the spawning session asked where it has no quest loaded", async () => {
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const { id } = await questNamed("Alpha");
+		const fresh = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		try {
+			await handle(fresh, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+			});
+			expect(starts(node)).toMatchObject([
+				{ Start: { made_by: { cell: "SPAWNER" } } },
+			]);
+		} finally {
+			await node.close();
+		}
+	});
+
+	// EBA482F1, 5109f216: the map draws a cell under the address its
+	// session signs with, so a second lane says its own, as the mesh
+	// keeps it, and not its quest's, which another session holds.
+	it("tells the node the address the mesh says the spawner signs with", async () => {
+		const node = await serveNode(hostname().split(".")[0] ?? "");
+		const { state, id } = await questNamed("Alpha");
+		const pi = fakePi();
+		const asked: unknown[] = [];
+		pi.events.on(SIGNING_ASK, (data) => {
+			asked.push(data);
+			if (isSigningAsk(data)) data.signs = "2NDLANE1";
+		});
+		try {
+			await handle(state, pi, fakeCtx("spawner"), { action: "spawn", id });
+			expect(asked).toMatchObject([{ session: "spawner" }]);
+			expect(starts(node)).toMatchObject([
+				{ Start: { made_by: { cell: "2NDLANE1" } } },
+			]);
 		} finally {
 			await node.close();
 		}

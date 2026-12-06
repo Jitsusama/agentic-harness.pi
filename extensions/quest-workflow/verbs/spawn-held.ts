@@ -54,6 +54,7 @@ import {
 } from "../../../lib/internal/quest/sessions/first-words.ts";
 import type { SessionView } from "../../../lib/internal/quest/sessions/session-liveness.ts";
 import { uuidv7 } from "../../../lib/internal/session/uuidv7.ts";
+import { questAddress, sessionAddress } from "../../../lib/mesh/address.ts";
 import {
 	agentIsPi,
 	agentsAt,
@@ -131,6 +132,12 @@ export interface HeldSpawn {
 	 * no file this machine left can reach it.
 	 */
 	readonly firstText?: string;
+	/**
+	 * The address of the cell that asked for the session, said to the
+	 * node with the start; the spawning session's own, where it asks for
+	 * itself.
+	 */
+	readonly madeBy?: string;
 	readonly layout?: TerminalLayout;
 	readonly options: OpenOptions;
 }
@@ -1014,6 +1021,20 @@ export function heldWords(
 	];
 }
 
+/**
+ * The address of the cell a spawn is asked by, where no mesh says what
+ * the spawning session signs with: its loaded quest's, which it signs
+ * with unless another live session holds it, else its own; none where
+ * neither is known.
+ */
+export function askingCellOf(
+	loaded: string | null | undefined,
+	session: string | undefined,
+): string | undefined {
+	if (loaded) return questAddress(loaded);
+	return session ? sessionAddress(session) : undefined;
+}
+
 /** The node's attach words as a line a login shell runs as given. */
 export function joinLine(attach: readonly string[]): string {
 	return attach.map(shellQuote).join(" ");
@@ -1186,6 +1207,7 @@ export async function spawnHeld(
 		...starting,
 		...(named ? { command: words(named.command, told) } : {}),
 		once,
+		...(asked.madeBy !== undefined ? { madeBy: { cell: asked.madeBy } } : {}),
 	});
 	names.heard(once, answer);
 	if (!(answer.ok || answer.nothingStarted)) {
