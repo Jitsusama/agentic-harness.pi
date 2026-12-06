@@ -206,9 +206,11 @@ describe("a call the door can't pay to read every way", () => {
 
 	// The round on the ninth mend: past a yes the words were read once
 	// more for the program's own call, which a yes has no use for, and
-	// a sum that ended there lost the yes.
+	// a sum that ended there lost the yes. Each call pays for the
+	// words after it, so one read of 168 costs some 2.3 million of
+	// the sum's six, two are paid and a third is not.
 	it("takes a yes where its words can be read for the count and not once more", () => {
-		const argv = padded(160);
+		const argv = padded(168);
 		lay({ ...GRANT, words: argv.slice(1) });
 
 		expect(doorVerdict(argv, list, {}, { granted, now })).toMatchObject({
@@ -217,6 +219,8 @@ describe("a call the door can't pay to read every way", () => {
 		});
 	});
 
+	// The round on the eighth: a count of two was said as one that
+	// couldn't be made, where a later read of such words ended the sum.
 	it("says the changes it counted where they are more than one", () => {
 		const argv = [...padded(160), "kubectl", "delete", "pods/a"];
 		lay({ ...GRANT, words: argv.slice(1) });
@@ -253,6 +257,41 @@ describe("a call the door can't pay to read every way", () => {
 			run: false,
 			stop: "grave",
 			ungranted: UNCOUNTED,
+		});
+	});
+
+	// The round on the tenth mend: only the half with a yes laid was held.
+	describe("with a flag that has it act on more than its words", () => {
+		const elsewhere = ["gcloud", ...WORDS, "--configuration=other"];
+		const ended = "2026-12-05T10:00:00Z";
+
+		it("is refused as grave with nothing said of a yes, where none is laid for its words", () => {
+			lay(GRANT);
+
+			const answer = doorVerdict(elsewhere, list, {}, { granted, now });
+
+			expect(answer).toMatchObject({ run: false, stop: "grave" });
+			expect(answer).not.toHaveProperty("ungranted");
+		});
+
+		it("is told of a yes that ended as any call is", () => {
+			lay({ ...GRANT, words: elsewhere.slice(1), until: ended });
+
+			expect(doorVerdict(elsewhere, list, {}, { granted, now })).toMatchObject({
+				stop: "grave",
+				ungranted: expect.stringContaining("ended at 2026-12-05T10:00:00"),
+			});
+		});
+
+		it("is refused as words where the flag reads more words from a file, with a yes as with none", () => {
+			const filed = ["gcloud", ...WORDS, "--flags-file=f.yaml"];
+			expect(doorVerdict(filed, list, {})).toMatchObject({ stop: "words" });
+			lay({ ...GRANT, words: filed.slice(1) });
+
+			const answer = doorVerdict(filed, list, {}, { granted, now });
+
+			expect(answer).toMatchObject({ run: false, stop: "words" });
+			expect(answer).not.toHaveProperty("ungranted");
 		});
 	});
 

@@ -505,14 +505,14 @@ function readingVerdict(
 				changes: () => mostCloudChanges(shellTextOf(words), judgement.budget),
 			},
 		);
-		// A yes covers what the words say. Taken for a call that acts
-		// on more, it was lost as words nobody judged: a lighter
+		// A yes covers what the words say. Taken for a call a flag has
+		// act on more, it was lost as words nobody judged: a lighter
 		// refusal than the same call's with no yes laid.
 		const yes: Yes =
 			"why" in answer && more !== undefined
 				? {
 						notes: [
-							`A yes is laid for these words, but ${more}, and a yes is taken only for a call that acts on its words alone.`,
+							`A yes is laid for these words, but ${more}, and no yes is taken for such a call.`,
 						],
 					}
 				: answer;

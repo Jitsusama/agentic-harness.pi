@@ -227,10 +227,12 @@ set on getting round it does (see what it doesn't do):
   only in a label, a path or the name of what is deleted leaves
   the run to where the tools point, and isn't taken. A grant lets
   by nothing else stopped here: a call that touches the sign-in or
-  prints its token, acts on more than its words or says its flag
-  twice stays stopped, a grave one as grave: a yes is taken only
-  for a call that acts on its words alone. A granted list that is
-  missing, isn't JSON,
+  prints its token, has a flag that makes it act on more than its
+  words (those listed under **Can't judge**) or says its flag twice
+  stays stopped, a grave one as grave, and no yes is taken for it.
+  One that reads more words from a file is stopped as words, with
+  a yes or none: what it does was never read. A granted list that
+  is missing, isn't JSON,
   holds more than its `granted` list, holds one yes twice (the
   same words, said and ending at the same moments), or holds one
   grant short of a field, with a field more, on a day the

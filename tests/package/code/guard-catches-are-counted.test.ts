@@ -21,7 +21,9 @@
  * What nothing here sees: a try widened over a reading, a catch
  * taken out of a file where another is put in, and an error taken
  * some way that is no catch. The source is read as text, so a catch
- * written in a comment or a string is counted with the rest.
+ * written in a comment or a string is counted with the rest, and
+ * a block with the word `throw` anywhere in it, a comment's too,
+ * reads as one that throws on.
  */
 
 import { readFileSync } from "node:fs";

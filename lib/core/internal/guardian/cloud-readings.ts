@@ -316,7 +316,7 @@ export function actsOnMoreThanItsWords(
 			return "`--flags-file` reads more flags from a file, which aren't seen here";
 		}
 		if (hasFlag(flags, "--configuration")) {
-			return "`--configuration` points the call by settings that aren't read here; name its project with --project=ID";
+			return "`--configuration` points the call by settings that aren't read here; leave it out and name its project with --project=ID";
 		}
 	}
 	if (program === "kubectl") {
