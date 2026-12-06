@@ -729,6 +729,18 @@ export function writtenAlike(a: QuestSession, b: QuestSession): boolean {
 	);
 }
 
+/** Sessions as plain values, as front matter writes them, for a file kept beside it. */
+export function sessionsToPlain(
+	sessions: readonly QuestSession[],
+): Record<string, unknown>[] {
+	return sessions.map(sessionToPlain);
+}
+
+/** Sessions read from plain values as front matter's are: one naming no id is left out. */
+export function sessionsFromPlain(raw: unknown): QuestSession[] {
+	return parseSessions(raw);
+}
+
 function sessionToPlain(session: QuestSession): Record<string, unknown> {
 	const out: Record<string, unknown> = { id: session.id };
 	if (session.name !== undefined) out.name = session.name;

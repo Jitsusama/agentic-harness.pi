@@ -461,9 +461,11 @@ shipped and tested.
   checkout the room may not hold. One that can't be made
   leaves the start in `/world/trees`, said in the answer, and
   the lane is told to make its own. Its quest is shared to the
-  room with `mycelium share --write`, so what the lane writes
-  of its record comes home; a mycelium that doesn't know the
-  word shares it to read alone, and the answer says so.
+  room with `mycelium share --seat`, so what the lane writes
+  of its record comes home and no more than a read share's
+  files go out; a mycelium that doesn't know the word shares
+  it to read alone, and the answer says so. It is never asked
+  for `--write`, which sends the quest's whole scratch.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what
@@ -669,7 +671,10 @@ while it waits its turn leaves without running.
   shown this way by that document's id. Nothing is laid on the
   room's disk and no verb that edits takes such an id; `load`
   keeps its own refusal and says where such a quest is read,
-  asking nothing. The ask is made after the tool's shared
+  asking nothing, and names word for word the share that lets
+  a session work on it there (`mycelium share ID --to MACHINE
+  --seat`), since a share without `--seat` gives it to read
+  only. The ask is made after the tool's shared
   turn, since a node may wait a minute and three quarters on
   the machine it hangs from, and a stopped call ends it. A
   refusal says the node's own words, on one line; a node from
@@ -788,3 +793,32 @@ a line in the journal saying why.
 ```json
 { "sections": { "quest-workflow": { "spawnHost": "background", "startHost": "attended", "budgetWhenCapped": "worldtree" } } }
 ```
+
+### A Room's Sessions Lie Beside the README
+
+On a room (a machine whose environment names mycelium's worker
+socket) a quest is a copy shared from the machine that holds it,
+and a file changed on both ends is kept aside rather than taken
+(mycelium's PROTOCOL.md). A seat that attached itself in the
+README's `sessions:` changed its copy in its first minute, while
+home's moves on all day, so the node kept the room's copy aside
+and the ticks and sections a seat wrote never showed at home
+(seen on 5 December). So on a room
+the sessions a seat attaches, renames or detaches are written to
+`attachments/sessions-from-<machine>.json` in the quest's folder
+(`lib/internal/quest/sessions/seat-sessions.ts`), and the README is
+written only when something else in it changes, with the sessions
+it already held. The file holds the room's `sessions`, in the
+README's own shape, and `gone`, the ids the README names that the
+room took out. Every read lays it over the README's list: the
+index, which feeds the record the node reads for which quest a
+session is on, the tree verbs' own read, `pi-carry`'s read of what
+a quest has here, and the mesh's search for the quests a session
+answered to before. The file is opened as any machine's file beside
+a record is (`lib/internal/carry/beside-record.ts`): a link or a
+pipe under its name reads as none kept, and nothing is written
+through an `attachments` that is a link. One that is there and
+can't be opened refuses the write, README and all, since writing
+would replace the sessions it holds. A transform that changes
+nothing still stamps the README's `updated`, as it does at home. A
+machine that is no room writes the README as before.

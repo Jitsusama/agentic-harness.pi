@@ -177,7 +177,10 @@ export class LeftUnread extends Error {
  * and read as nothing there it was written over between a look that
  * found none and the write (the round on #2755).
  */
-function textNow(path: string, unopened: "over" | "left"): string | undefined {
+export function textNow(
+	path: string,
+	unopened: "over" | "left",
+): string | undefined {
 	let file: number;
 	try {
 		file = openSync(path, READ_AS_FILE);
