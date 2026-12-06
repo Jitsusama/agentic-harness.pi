@@ -62,6 +62,12 @@ const SECTIONS = {
 	tldr: "Merging with a short commit id now works the first time.",
 };
 
+/**
+ * A TL;DR the tool refuses: past a quarter over its 40 words, since a
+ * count a little over goes through.
+ */
+const TOO_LONG = `${Array.from({ length: 60 }, () => "words").join(" ")}.`;
+
 /** A provider that records what it is asked to open and to edit. */
 function recordingProvider(
 	current: string = composePrBody(SECTIONS),
@@ -182,19 +188,20 @@ describe("proposing with sections", () => {
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
 
-		const tldr = `${Array.from({ length: 50 }, () => "word").join(" ")}.`;
+		// Past a quarter over the 40, since a count a little over goes through.
+		const tldr = `${Array.from({ length: 60 }, () => "word").join(" ")}.`;
 		const answer = JSON.stringify(
 			await offer({ ...proposing, ...SECTIONS, tldr }),
 		);
 
-		expect(answer).toContain("TL;DR is 50 words");
+		expect(answer).toContain("TL;DR is 60 words");
 		expect(proposed).toHaveLength(0);
 	});
 
 	it("says so when a refused description comes back unchanged", async () => {
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const tldr = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const tldr = TOO_LONG;
 
 		const first = JSON.stringify(
 			await offer({ ...proposing, ...SECTIONS, tldr }),
@@ -208,7 +215,7 @@ describe("proposing with sections", () => {
 
 		expect(first).not.toContain("word for word");
 		expect(again).toContain("word for word the description refused");
-		expect(again).toContain("TL;DR is 45 words");
+		expect(again).toContain("TL;DR is 60 words");
 		expect(changed).not.toContain("word for word");
 		expect(proposed).toHaveLength(0);
 	});
@@ -218,7 +225,7 @@ describe("proposing with sections", () => {
 		// description written out again to change one section.
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const long = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const long = TOO_LONG;
 
 		const refused = JSON.stringify(
 			await offer({ ...proposing, ...SECTIONS, tldr: long }),
@@ -253,7 +260,7 @@ describe("proposing with sections", () => {
 		// left out, was every conversation's.
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const long = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const long = TOO_LONG;
 		const other = { ...resultSession(), cwd: process.cwd(), hasUI: false };
 
 		try {
@@ -272,7 +279,7 @@ describe("proposing with sections", () => {
 	it("keeps nothing from another branch's refused draft", async () => {
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const long = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const long = TOO_LONG;
 
 		await offer({ ...proposing, ...SECTIONS, tldr: long });
 		const answer = JSON.stringify(

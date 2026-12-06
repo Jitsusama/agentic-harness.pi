@@ -157,7 +157,7 @@ export function meshWorkflow(
 		}
 		registerHands(pi.events);
 		holdSessionLog(pi);
-		declareGuards(GUARDS.meshEndHold, GUARDS.untestedCause);
+		declareGuards(GUARDS.meshEndHold);
 		const m = createState(
 			pi,
 			paths,

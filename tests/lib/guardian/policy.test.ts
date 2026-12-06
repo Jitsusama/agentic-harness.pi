@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { forgetRedirects, refusalUnder } from "../../../lib/guardian/apply.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	forgetRedirects,
+	mendUnder,
+	refusalUnder,
+} from "../../../lib/guardian/apply.ts";
 import {
 	declareGuard,
 	guardMode,
@@ -287,6 +291,12 @@ describe("a refusal under the policy", () => {
 		expect(seen).toEqual([
 			{
 				guard: "t-prose",
+				kind: "refused",
+				title: "Prose",
+				body: "say it plainer",
+			},
+			{
+				guard: "t-prose",
 				kind: "overridden",
 				title: "Prose",
 				body: "say it plainer",
@@ -337,6 +347,19 @@ describe("a refusal under the policy", () => {
 		expect(refusalUnder("t-prose", refusal, "Prose", "same")).toBeDefined();
 	});
 
+	it("counts each refusal it returns, under block and under redirect", () => {
+		// What a guard stopped is counted beside what it let through, so a
+		// guard that fires and saves nothing shows in its own log.
+		const seen: GuardReport[] = [];
+		setGuardReportSink((report) => seen.push(report));
+
+		refusalUnder("t-prose", refusal, "Prose", "blocked");
+		setSessionMode("t-prose", "redirect");
+		refusalUnder("t-prose", refusal, "Prose", "redirected");
+
+		expect(seen.map((report) => report.kind)).toEqual(["refused", "refused"]);
+	});
+
 	it("never lets a blocking guard's refusal through on a retry", () => {
 		refusalUnder("t-prose", refusal, "Prose", "same");
 
@@ -359,6 +382,54 @@ describe("a refusal under the policy", () => {
 				body: "say it plainer",
 			},
 		]);
+	});
+});
+
+describe("a guard that can mend the call itself", () => {
+	const refusal = { block: true as const, reason: "unread" };
+
+	beforeEach(() => {
+		declareGuard({
+			name: "t-mend",
+			class: "safety",
+			description: "mends what it can",
+			defaultMode: "redirect",
+		});
+	});
+
+	it("mends under redirect, reporting what it fixed and refusing nothing", () => {
+		const seen: GuardReport[] = [];
+		setGuardReportSink((report) => seen.push(report));
+
+		expect(mendUnder("t-mend", refusal, "Write", () => "kept a copy")).toEqual({
+			mended: "kept a copy",
+		});
+		expect(seen).toEqual([
+			{ guard: "t-mend", kind: "fixed", title: "Write", body: "kept a copy" },
+		]);
+	});
+
+	it("refuses under redirect when it can't mend", () => {
+		const verdict = mendUnder("t-mend", refusal, "Write", () => undefined);
+
+		expect(verdict.mended).toBeUndefined();
+		expect(verdict.refusal?.reason).toMatch(/^unread\n\n/);
+	});
+
+	it("refuses under block without trying, and mends nothing off", () => {
+		const mend = vi.fn(() => "kept a copy");
+		setSessionMode("t-mend", "block");
+		expect(mendUnder("t-mend", refusal, "Write", mend)).toEqual({ refusal });
+		setSessionMode("t-mend", "off");
+		expect(mendUnder("t-mend", refusal, "Write", mend)).toEqual({});
+		expect(mend).not.toHaveBeenCalled();
+	});
+
+	it("passes a call with nothing to refuse untouched", () => {
+		const mend = vi.fn(() => "kept a copy");
+
+		expect(mendUnder("t-mend", undefined, "Write", mend)).toEqual({});
+		expect(mend).not.toHaveBeenCalled();
 	});
 });
 

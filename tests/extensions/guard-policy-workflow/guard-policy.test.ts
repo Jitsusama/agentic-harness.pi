@@ -10,6 +10,7 @@ import {
 } from "../../../extensions/guard-policy-workflow/lifecycle.ts";
 import {
 	COLLAPSED_BODY_LINES,
+	drawnReport,
 	guardReportLines,
 	guardTableLines,
 } from "../../../extensions/guard-policy-workflow/render.ts";
@@ -93,6 +94,18 @@ describe("saved session overrides", () => {
 describe("a guard report in the transcript", () => {
 	const theme = plainTheme();
 	const long = Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n\n");
+
+	it("draws nothing for a refusal, which the tool's result already shows", () => {
+		const report = (kind: string) => ({
+			guard: "test",
+			kind,
+			title: "Test",
+			body: "Not right",
+		});
+		expect(drawnReport(report("refused"))).toBeUndefined();
+		expect(drawnReport(report("waved"))).toMatchObject({ kind: "waved" });
+		expect(drawnReport("nonsense")).toBeUndefined();
+	});
 
 	it("names the guard and what it did", () => {
 		const [header] = guardReportLines(

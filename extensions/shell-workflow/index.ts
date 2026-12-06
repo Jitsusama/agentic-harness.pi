@@ -73,11 +73,7 @@ import {
 } from "../../lib/internal/sandbox/strict-said.ts";
 import { sweepKeptNowAndThen } from "../../lib/internal/shell/kept.ts";
 import { watchSshGuard } from "../../lib/internal/shell/ssh-guard.ts";
-import {
-	endsWithItsPrompts,
-	HAND_OFF_MS,
-	spoken,
-} from "../../lib/jobs/hand-off.ts";
+import { HAND_OFF_MS, runsNested, spoken } from "../../lib/jobs/hand-off.ts";
 import { type AgentBash, agentBash, type ShellSettings } from "./agent-bash.ts";
 import { askNothingOnScreen } from "./environment.ts";
 import { runOrHandOff } from "./hand-off.ts";
@@ -336,8 +332,7 @@ export default function shellWorkflow(pi: ExtensionAPI) {
 				...(params.background !== undefined
 					? { background: params.background }
 					: {}),
-				// pi numbers a script's calls under the call that ran it.
-				nested: toolCallId.includes("/") || endsWithItsPrompts(ctx.mode),
+				nested: runsNested(toolCallId, ctx.mode),
 				signal,
 				onUpdate,
 				bus: pi.events,

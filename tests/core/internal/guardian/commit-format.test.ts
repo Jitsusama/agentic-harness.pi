@@ -63,6 +63,13 @@ describe("what it says to a caller with no panel", () => {
 		]);
 	});
 
+	it("lets a subject through a quarter past the limit, and refuses one further", () => {
+		expect(complaintsAbout(`feat: ${"x".repeat(56)}`)).toEqual([]);
+		expect(complaintsAbout(`feat: ${"x".repeat(57)}`)).toEqual([
+			"the subject is 63 characters and the limit is 50",
+		]);
+	});
+
 	it("points at the offending body line by number", () => {
 		const message = `${GOOD}\n\nshort\n${"y".repeat(80)}`;
 
@@ -72,7 +79,7 @@ describe("what it says to a caller with no panel", () => {
 	});
 
 	it("reports every complaint at once, not the first", () => {
-		const message = `not conventional and also far too long to fit in fifty\n\n${"y".repeat(
+		const message = `not conventional and also far too long to fit in fifty or sixty\n\n${"y".repeat(
 			80,
 		)}`;
 
