@@ -61,14 +61,20 @@ passing fault isn't read as the rule.
 
 `review_offer` acts in the person's name beyond a change's
 conversation: its `edit`, `ready`, `unready`, `close`, `reopen`,
-`rerun`, `merge` and `reviewers`. Those are refused on every
-change the person did not write, the list not asked: the list
-was given for reviewing, and a merge or a close is a larger act
-than a review. The refusal is made once the change is found and
-before anything is gated or sent; proposing a branch is the
-person's own work and is untouched. A change a service account
-opened reads as another's, since nothing on it says whom it was
-opened for.
+`rerun`, `merge`, `reviewers` and `retarget-stack`. Those are
+refused on every change the person did not write, the list not
+asked: the list was given for reviewing, and a merge or a close
+is a larger act than a review. So is a `review_say` comment of
+`/merge`, which queues a change to land where a host reads it;
+the command spoken of inside a longer comment is a comment. The
+refusal is made once the change is found and before anything is
+gated or sent. Retargeting a stack asks of each change it would
+move, and moves none where one is another's. Proposing a branch
+is the person's own work and is untouched. A change a service
+account opened reads as another's, since nothing on it says whom
+it was opened for. A host that failed to say who is signed in
+refuses the act until it answers; a provider with no way to say
+it refuses every one, and says so.
 
 Not asked either question yet: a shell command that posts or
 merges. And the rule holds a session to the list as it is

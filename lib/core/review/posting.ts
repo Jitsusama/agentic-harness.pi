@@ -124,8 +124,11 @@ const BY_HAND =
 /**
  * Whether a session may act on a change in the person's name beyond
  * its conversation: edit it, move it between draft and ready, close or
- * reopen it, run its checks again, ask reviewers, merge it. Only on the
- * person's own change, whatever the list says. Joel gave the list for
+ * reopen it, run its checks again, ask reviewers, merge it, or move it
+ * in a stack. Only on the person's own change, whatever the list says.
+ * A host that failed to say who is signed in is asked again, not left
+ * to the person's hands, since its next answer mends it. Joel gave the
+ * list for
  * reviewing ("surma or christian in regards to aquifer should be
  * reviewed automatically", 6 December), and a merge or a close is a
  * larger act than a review, so it is not read wider than he said it.
@@ -138,7 +141,7 @@ export function actingOn(facts: Whose): Posting {
 		why:
 			is === "another's"
 				? `${facts.author} wrote this change, so nothing is done to it in the person's name, whatever the list of authors whose changes are posted on says. ${BY_HAND}`
-				: `${is.untold}, and nothing is done to it here. ${BY_HAND}`,
+				: `${is.untold}, and nothing is done to it here${facts.signedIn === undefined ? " until it does." : `. ${BY_HAND}`}`,
 	};
 }
 
