@@ -230,9 +230,10 @@ set on getting round it does (see what it doesn't do):
   prints its token, has a flag that makes it act on more than its
   words (those listed under **Can't judge**) or says its flag twice
   stays stopped, a grave one as grave, and no yes is taken for it.
-  One that reads more words from a file is stopped as words, with
-  a yes or none: what it does was never read. A granted list that
-  is missing, isn't JSON,
+  One told to read more words from a file (`--flags-file`,
+  `--kuberc`, bq's `--flagfile` and `--bigqueryrc`) is stopped as
+  words, with a yes or none: what it does was never read. A
+  granted list that is missing, isn't JSON,
   holds more than its `granted` list, holds one yes twice (the
   same words, said and ending at the same moments), or holds one
   grant short of a field, with a field more, on a day the
@@ -298,7 +299,9 @@ set on getting round it does (see what it doesn't do):
   `--kubeconfig`, `--kuberc`, `bq shell`, any flag of gsutil's
   own but `-m` and `-q`, any of bq's own before its command but
   the few that say where a call goes and how its answer is shown),
-  a file of more words among them wherever it stands; a run of
+  a file of more words among them wherever it stands, and
+  gcloud's `--flags-file` and `--configuration` past a `--` too,
+  where gcloud still finds them; a run of
   kubectl's short flags that may end in `-s`.
 - **Records** each production change given leave to run, each
   token printed, and each call it refused or couldn't judge by

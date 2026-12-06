@@ -305,17 +305,20 @@ const KUBE_SHORT_ALONE = /^-[itAwRqpfh]+s/;
  * on, or nothing where they are: a flag that reads more flags from a
  * file, picks settings other than the ones a door reads, or sends the
  * call somewhere else. A door can't judge what such a call does, and
- * doesn't run it.
+ * doesn't run it. gcloud's two are found past a `--` too, where it
+ * looks for them before it reads a word (`_ApplyFlagsFile`,
+ * calliope/cli.py, and `_FindFlagValue`, named_configs.py, read in
+ * SDK 593).
  */
 export function actsOnMoreThanItsWords(
 	reading: CloudReading,
 ): string | undefined {
 	const { program, flags, path } = readingParts(reading.words);
 	if (program === "gcloud") {
-		if (hasFlag(flags, "--flags-file")) {
+		if (hasFlag(reading.words, "--flags-file")) {
 			return "`--flags-file` reads more flags from a file, which aren't seen here";
 		}
-		if (hasFlag(flags, "--configuration")) {
+		if (hasFlag(reading.words, "--configuration")) {
 			return "`--configuration` points the call by settings that aren't read here; leave it out and name its project with --project=ID";
 		}
 	}

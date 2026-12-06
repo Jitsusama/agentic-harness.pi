@@ -87,6 +87,19 @@ describe("a call that acts on more than its words", () => {
 		},
 	);
 
+	// The round on the granted list's eleventh mend: gcloud looks for
+	// these two in every word before it reads any, so past a `--` each
+	// still pointed the call, or added to its words, and the call ran.
+	it.each([
+		"gcloud compute instances delete -- old-1 --configuration=prod",
+		"gcloud compute instances delete -- old-1 --configuration prod",
+		// Grave by its words, and still stopped for the words unread.
+		"gcloud compute instances delete old-1 --project=acme-prod -- --flags-file=f.yaml",
+		"gcloud compute instances delete -- old-1 --flags-file f.yaml",
+	])("isn't run where gcloud finds a flag past its `--`: %s", (call) => {
+		expect(verdict(call)).toMatchObject({ run: false, stop: "words" });
+	});
+
 	it("still runs a call that says such a flag's name past its `--`, where it is the command's own word", () => {
 		expect(
 			outcome("kubectl --context=dev exec pod -- cat --kuberc=rc.yaml"),

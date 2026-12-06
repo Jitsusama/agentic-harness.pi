@@ -326,6 +326,13 @@ describe("a reading that acts on more than its words", () => {
 	});
 
 	it.each([
+		"gcloud compute ssh vm -- ls --configuration=prod",
+		"gcloud compute ssh vm -- ls --flags-file=f.yaml",
+	])("is found past a `--` where gcloud finds it there: %s", (call) => {
+		expect(more(call)).toBeDefined();
+	});
+
+	it.each([
 		"gcloud compute instances list --flags-file=f.yaml",
 		"gcloud compute instances list --configuration=other",
 		"kubectl get pods --kubeconfig=k",

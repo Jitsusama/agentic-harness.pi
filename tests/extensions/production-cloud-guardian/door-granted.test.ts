@@ -713,7 +713,7 @@ describe("what no grant lets by", () => {
 		const elsewhere = `${DELETE} --configuration=other`;
 		lay(grant(elsewhere));
 
-		expect(untaken(elsewhere)).toContain("no yes is taken for such a call");
+		expect(untaken(elsewhere)).toMatch(/leave it out.*written without it/);
 	});
 
 	it("is a grave call that names its project twice, which takes no grant", () => {

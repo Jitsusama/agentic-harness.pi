@@ -115,6 +115,52 @@ describe("a yes laid for words whose changes are counted", () => {
 	});
 });
 
+// The round on the tenth mend: only the half with a yes laid was held.
+describe("a grave call with a flag that has it act on more than its words", () => {
+	const elsewhere = ["gcloud", ...WORDS, "--configuration=other"];
+	const ended = "2026-12-05T10:00:00Z";
+	const now = new Date("2026-12-05T12:00:00Z");
+	let list = "";
+
+	beforeEach(() => {
+		list = join(folder, "config.json");
+		const projects = [{ id: "acme-prod", number: 111122223333 }];
+		writeFileSync(
+			list,
+			JSON.stringify({ sections: { "production-cloud": { projects } } }),
+		);
+	});
+
+	it("is refused as grave with nothing said of a yes, where none is laid for its words", () => {
+		lay(GRANT);
+
+		const answer = doorVerdict(elsewhere, list, {}, { granted, now });
+
+		expect(answer).toMatchObject({ run: false, stop: "grave" });
+		expect(answer).not.toHaveProperty("ungranted");
+	});
+
+	it("is told of a yes that ended as any call is", () => {
+		lay({ ...GRANT, words: elsewhere.slice(1), until: ended });
+
+		expect(doorVerdict(elsewhere, list, {}, { granted, now })).toMatchObject({
+			stop: "grave",
+			ungranted: expect.stringContaining("ended at 2026-12-05T10:00:00"),
+		});
+	});
+
+	it("is refused as words where the flag reads more words from a file, with a yes as with none", () => {
+		const filed = ["gcloud", ...WORDS, "--flags-file=f.yaml"];
+		expect(doorVerdict(filed, list, {})).toMatchObject({ stop: "words" });
+		lay({ ...GRANT, words: filed.slice(1) });
+
+		const answer = doorVerdict(filed, list, {}, { granted, now });
+
+		expect(answer).toMatchObject({ run: false, stop: "words" });
+		expect(answer).not.toHaveProperty("ungranted");
+	});
+});
+
 // The round on the sixth mend: a reading left out for its cost was
 // heard by the count alone, so a call it held ran with no yes (the
 // first cases), and a yes taken was lost where the words couldn't
@@ -257,41 +303,6 @@ describe("a call the door can't pay to read every way", () => {
 			run: false,
 			stop: "grave",
 			ungranted: UNCOUNTED,
-		});
-	});
-
-	// The round on the tenth mend: only the half with a yes laid was held.
-	describe("with a flag that has it act on more than its words", () => {
-		const elsewhere = ["gcloud", ...WORDS, "--configuration=other"];
-		const ended = "2026-12-05T10:00:00Z";
-
-		it("is refused as grave with nothing said of a yes, where none is laid for its words", () => {
-			lay(GRANT);
-
-			const answer = doorVerdict(elsewhere, list, {}, { granted, now });
-
-			expect(answer).toMatchObject({ run: false, stop: "grave" });
-			expect(answer).not.toHaveProperty("ungranted");
-		});
-
-		it("is told of a yes that ended as any call is", () => {
-			lay({ ...GRANT, words: elsewhere.slice(1), until: ended });
-
-			expect(doorVerdict(elsewhere, list, {}, { granted, now })).toMatchObject({
-				stop: "grave",
-				ungranted: expect.stringContaining("ended at 2026-12-05T10:00:00"),
-			});
-		});
-
-		it("is refused as words where the flag reads more words from a file, with a yes as with none", () => {
-			const filed = ["gcloud", ...WORDS, "--flags-file=f.yaml"];
-			expect(doorVerdict(filed, list, {})).toMatchObject({ stop: "words" });
-			lay({ ...GRANT, words: filed.slice(1) });
-
-			const answer = doorVerdict(filed, list, {}, { granted, now });
-
-			expect(answer).toMatchObject({ run: false, stop: "words" });
-			expect(answer).not.toHaveProperty("ungranted");
 		});
 	});
 
