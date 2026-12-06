@@ -30,13 +30,21 @@ const URL_WORD =
 /**
  * How a call has Google take another method than the one it sends:
  * the header `X-HTTP-Method-Override`, or `$httpMethod` in the
- * address, its `$` written out or as `%24`. Google answers both
+ * address, any of it written as itself or as its `%XX` (`%24` for
+ * the `$`, `%44ELETE`). Google answers both
  * (measured on 4 December against a discovery document, which a GET
  * with either was refused as a DELETE of); the other names such a
  * header and query have gone by it does not take.
  */
 const OVERRIDE =
 	/(?:x-http-method-override\s*[:;=]\s*|(?:\$|%24)httpMethod=+)([a-z]+)/gi;
+
+/** `text` as a server reads it: each `%XX` as its character, where it is one. */
+export function unescaped(text: string): string {
+	return text.replace(/%[0-9a-f]{2}/gi, (code) =>
+		String.fromCharCode(Number.parseInt(code.slice(1), 16)),
+	);
+}
 
 /**
  * The method a call's override names, looked for in every word, since
@@ -45,9 +53,14 @@ const OVERRIDE =
  * call has none.
  */
 export function overridden(words: readonly string[]): string | undefined {
-	const named = words.flatMap((word) =>
-		[...word.matchAll(OVERRIDE)].map((found) => (found[1] ?? "").toUpperCase()),
-	);
+	// As written, and as a server reads what is written `%XX`.
+	const named = words
+		.flatMap((word) => (word.includes("%") ? [word, unescaped(word)] : [word]))
+		.flatMap((word) =>
+			[...word.matchAll(OVERRIDE)].map((found) =>
+				(found[1] ?? "").toUpperCase(),
+			),
+		);
 	return (
 		named.find((method) => method === "DELETE") ??
 		named.find((method) => !/^(GET|HEAD)$/.test(method)) ??
@@ -85,23 +98,15 @@ interface Each {
 }
 
 /**
- * The steps of a range of curl's, `1-3`, `01-10:2` or `a-e`, the
- * first number's width kept where it opens with a nought: past
+ * The steps from `first` to `last` by `step`, each as `said`: past
  * {@link MOST_SPREAD} its first steps and its last, and so not whole.
- * Nothing where the text is no range, which curl refuses.
  */
-function ranged(text: string): Each | undefined {
-	const found = /^(?:(\d+)-(\d+)|([a-z])-([a-z]))(?::(\d+))?$/i.exec(text);
-	if (!found) return undefined;
-	const [, low, high, from, to, by] = found;
-	const step = Math.max(1, Number(by ?? 1));
-	const letters = low === undefined;
-	const first = letters ? (from ?? "").charCodeAt(0) : Number(low);
-	const last = letters ? (to ?? "").charCodeAt(0) : Number(high);
-	if (!(last >= first)) return undefined;
-	const width = !letters && /^0\d/.test(low ?? "") ? (low ?? "").length : 0;
-	const said = (at: number) =>
-		letters ? String.fromCharCode(at) : String(at).padStart(width, "0");
+function stepped(
+	first: number,
+	last: number,
+	step: number,
+	said: (at: number) => string,
+): Each {
 	const each: string[] = [];
 	let at = first;
 	for (; at <= last && each.length < MOST_SPREAD; at += step)
@@ -109,6 +114,50 @@ function ranged(text: string): Each | undefined {
 	const whole = at > last;
 	if (!whole) each[each.length - 1] = said(last);
 	return { each, whole };
+}
+
+/** Whether curl takes a range from `first` to `last` by `step`. */
+const steps = (first: number, last: number, step: number) =>
+	step >= 1 &&
+	(first === last ? step === 1 : first < last && step <= last - first);
+
+/**
+ * The range of curl's that opens at `at` in `word`, a `[`, and where
+ * its `]` stands, as curl 8.23 reads one (measured against it on 6
+ * December): `[1-3]`, `[01-10:2]`, the first number's width kept
+ * where it opens with a nought and blanks let by before the second;
+ * or `[a-e]`, which opens with a letter and ends at any character
+ * no more than twenty-five past it, a `}` or a `]` too. Nothing
+ * where the text is no range, which curl refuses. Numbers too long
+ * to count with are read at both ends alone.
+ */
+function rangeAt(
+	word: string,
+	at: number,
+): { range: Each; end: number } | undefined {
+	if (/[a-z]/i.test(word[at + 1] ?? "")) {
+		const low = word.charCodeAt(at + 1);
+		const high = word.charCodeAt(at + 3);
+		const shut = /^(?:\]|:(\d{1,9})\])/.exec(word.slice(at + 4));
+		if (word[at + 2] !== "-" || !shut) return undefined;
+		const step = Number(shut[1] ?? 1);
+		if (!steps(low, high, step) || high - low > 25) return undefined;
+		return {
+			range: stepped(low, high, step, (code) => String.fromCharCode(code)),
+			end: at + 3 + shut[0].length,
+		};
+	}
+	const found = /^(\d+)-[ \t]*(\d+)(?::(\d{1,15}))?\]/.exec(word.slice(at + 1));
+	if (!found) return undefined;
+	const [all, low = "", high = "", by] = found;
+	const end = at + all.length;
+	if (low.length > 15 || high.length > 15)
+		return { range: { each: [low, high], whole: false }, end };
+	const step = Number(by ?? 1);
+	if (!steps(Number(low), Number(high), step)) return undefined;
+	const width = low.startsWith("0") ? low.length : 0;
+	const said = (count: number) => String(count).padStart(width, "0");
+	return { range: stepped(Number(low), Number(high), step, said), end };
 }
 
 /**
@@ -156,12 +205,11 @@ function partsOf(word: string): (string | Each)[] | undefined {
 			continue;
 		}
 		if (char === "[") {
-			const end = word.indexOf("]", at);
-			const range = end < 0 ? undefined : ranged(word.slice(at + 1, end));
-			if (range !== undefined) {
-				parts.push(text, range);
+			const found = rangeAt(word, at);
+			if (found !== undefined) {
+				parts.push(text, found.range);
 				text = "";
-				at = end;
+				at = found.end;
 				continue;
 			}
 		}
@@ -171,16 +219,39 @@ function partsOf(word: string): (string | Each)[] | undefined {
 	return parts;
 }
 
+/** What curl makes of a word, and whether that is all of it. */
+interface Spread {
+	readonly made: readonly string[];
+	readonly whole: boolean;
+}
+
+/** The most characters of addresses one word is spread into. */
+const MOST_SPREAD_CHARS = 1 << 20;
+
+/** The words last spread, since one call's are asked of several times. */
+const SPREADS = new Map<string, Spread>();
+
 /**
  * The addresses curl makes of `word`: one for each item of a
  * `{a,b}` list and each step of a `[1-3]` range, a list of one
  * included, so `acme-{prod}` is `acme-prod`. No more than
- * {@link MOST_SPREAD} are made in order; past them each list's every
- * item kept is read beside the others' first, and the last of all,
- * and what is made isn't whole. A word curl refuses is read as
- * written.
+ * {@link MOST_SPREAD} are made in order; past them each item kept of
+ * each list is read beside the others' first, and the last address
+ * of all, and what is made isn't whole.
+ * Nor is it past {@link MOST_SPREAD_CHARS} characters of addresses,
+ * where the making stops. A word curl refuses is read as written.
  */
-function spread(word: string): { made: string[]; whole: boolean } {
+function spread(word: string): Spread {
+	const known = SPREADS.get(word);
+	if (known !== undefined) return known;
+	const found = spreadAfresh(word);
+	if (SPREADS.size >= MOST_SPREAD) SPREADS.clear();
+	SPREADS.set(word, found);
+	return found;
+}
+
+/** {@link spread}, made anew. */
+function spreadAfresh(word: string): Spread {
 	const parts = partsOf(word);
 	if (parts === undefined) return { made: [word], whole: true };
 	const lists = parts.filter((part): part is Each => typeof part !== "string");
@@ -193,11 +264,22 @@ function spread(word: string): { made: string[]; whole: boolean } {
 	let count = 1;
 	for (const list of lists)
 		count = Math.min(count * list.each.length, MOST_SPREAD + 1);
-	const whole = count <= MOST_SPREAD && lists.every((list) => list.whole);
 	const made = new Set<string>();
+	let chars = 0;
+	// Whether there was room for one more address, which is then kept.
+	const kept = (one: string) => {
+		if (chars > MOST_SPREAD_CHARS) return false;
+		made.add(one);
+		chars += one.length;
+		return true;
+	};
+	let whole = count <= MOST_SPREAD && lists.every((list) => list.whole);
 	const at = lists.map(() => 0);
 	for (let n = 0; n < Math.min(count, MOST_SPREAD); n++) {
-		made.add(said((list, nth) => list.each[at[nth] ?? 0] ?? ""));
+		if (!kept(said((list, nth) => list.each[at[nth] ?? 0] ?? ""))) {
+			whole = false;
+			break;
+		}
 		for (let k = lists.length - 1; k >= 0; k--) {
 			at[k] = (at[k] ?? 0) + 1;
 			if ((at[k] ?? 0) < (lists[k]?.each.length ?? 0)) break;
@@ -205,12 +287,15 @@ function spread(word: string): { made: string[]; whole: boolean } {
 		}
 	}
 	if (!whole) {
-		for (const [k, list] of lists.slice(0, MOST_SPREAD).entries())
-			for (const item of list.each)
-				made.add(
-					said((other, nth) => (nth === k ? item : (other.each[0] ?? ""))),
-				);
-		made.add(said((list) => list.each.at(-1) ?? ""));
+		const beside = lists.flatMap((list, k) =>
+			list.each.map((item) => ({ item, k })),
+		);
+		for (const { item, k } of beside)
+			if (
+				!kept(said((other, nth) => (nth === k ? item : (other.each[0] ?? ""))))
+			)
+				break;
+		kept(said((list) => list.each.at(-1) ?? ""));
 	}
 	return { made: [...made], whole };
 }
@@ -237,15 +322,19 @@ const isAddress = (word: string) =>
 	URL_WORD.test(word.replace(/^--[a-z-]+=/, ""));
 
 /**
- * Whether curl makes more addresses of one of a call's words than
- * are read here, so what the call does at the rest can't be said:
- * a change that does is held to the gravest it may be.
+ * The words of a call that curl makes more addresses of than are
+ * read here, so what the call does at the rest can't be said: each
+ * that makes an address among those read, and each curl takes for an
+ * address whatever it makes. A change that has one is held to the
+ * gravest it may be, and where the rest may be Google's, to reach
+ * every production project (`mayBeGoogles`, cloud-above.ts).
  */
-export function curlMakesMore(words: readonly string[]): boolean {
-	return words.some((word) => {
+export function curlUnread(words: readonly string[]): string[] {
+	const urls = new Set(curlReading(words).urls);
+	return words.filter((word) => {
 		if (!/[{[]/.test(word)) return false;
 		const { made, whole } = spread(word);
-		return !whole && made.some(isAddress);
+		return !whole && (urls.has(word) || made.some(isAddress));
 	});
 }
 
@@ -268,6 +357,21 @@ const CURL_LONG_VALUED =
  * holds, so one a flag unknown here holds makes the call no read.
  */
 export function isCurlRead(words: readonly string[]): boolean {
+	const { sent, urls } = curlReading(words);
+	// An override makes a call more than it was sent as, never less,
+	// and an address curl makes of a list may hold one.
+	const taken = overridden([...words, ...curlAddresses(words)]) ?? sent;
+	return [sent, taken].every((verb) => {
+		if (/^(GET|HEAD)$/i.test(verb)) return true;
+		return /^POST$/i.test(verb) && readRpc(urls.flatMap(eachMade));
+	});
+}
+
+/** The method a curl call sends by its own words, and each word it takes for an address. */
+function curlReading(words: readonly string[]): {
+	sent: string;
+	urls: string[];
+} {
 	let method: string | undefined;
 	let body = false;
 	let kept: string | undefined;
@@ -307,21 +411,14 @@ export function isCurlRead(words: readonly string[]): boolean {
 			break;
 		}
 	}
-	const sent = method ?? kept ?? (body && !get ? "POST" : "GET");
-	// An override makes a call more than it was sent as, never less,
-	// and an address curl makes of a list may hold one.
-	const taken = overridden([...words, ...curlAddresses(words)]) ?? sent;
-	return [sent, taken].every((verb) => {
-		if (/^(GET|HEAD)$/i.test(verb)) return true;
-		return /^POST$/i.test(verb) && readRpc(urls.flatMap(eachMade));
-	});
+	return { sent: method ?? kept ?? (body && !get ? "POST" : "GET"), urls };
 }
 
 /**
  * Each address curl makes of a URL of its own. Where more are made
  * than are read, one that is no read stands for the rest.
  */
-function eachMade(url: string): string[] {
+function eachMade(url: string): readonly string[] {
 	const all = spread(url);
 	return all.whole ? all.made : [...all.made, ""];
 }

@@ -532,7 +532,15 @@ function changeSaid(
 	if (!changesProduction(argv, judged, given)) return undefined;
 	const above = namedAbove(oneCall(argv, given));
 	if (above === undefined || !mayBeAFile(above)) return CHANGES;
-	return `${CHANGES}; if ${said(above)} is a file of its own, that is written with ./ before it`;
+	// The name itself, past the option that holds it, and only where
+	// it is why: written as a file's, the call changes nothing.
+	const name = above.startsWith("-")
+		? above.slice(above.indexOf("=") + 1)
+		: above;
+	const own = `${above.slice(0, above.length - name.length)}./${name}`;
+	const asAFile = argv.map((word) => (word === above ? own : word));
+	if (changesProduction(asAFile, judged, given)) return CHANGES;
+	return `${CHANGES}; if ${said(name)} is a file of its own, that is written with ./ before it`;
 }
 
 /**

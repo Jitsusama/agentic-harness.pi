@@ -47,10 +47,7 @@ const NOT_FROM_AWAY =
 describe("an ask the guard reads as a change over every project", () => {
 	it.each([
 		[["gcloud", "storage", "cp", "folders/5", "gs://bucket/x"], "folders/5"],
-		[
-			["gcloud", "builds", "submit", "--source=folders/5"],
-			"--source=folders/5",
-		],
+		[["gcloud", "builds", "submit", "--source=folders/5"], "folders/5"],
 	])("says the way out where %j may name a file", async (argv, word) => {
 		expect(await refusal(argv)).toContain(
 			`${CHANGES}; if ${word} is a file of its own, that is written with ./ before it${NOT_FROM_AWAY}`,
@@ -70,6 +67,35 @@ describe("an ask the guard reads as a change over every project", () => {
 		],
 		[["gcloud", "projects", "delete", "prod-project"]],
 	])("says no way out where %j names no file", async (argv) => {
+		expect(await refusal(argv)).toContain(`${CHANGES}${NOT_FROM_AWAY}`);
+	});
+
+	// Written as a file's, each is a change over every project still:
+	// the name is not why.
+	it.each([
+		[["gcloud", "organizations", "delete", "1", "--log-file=folders/5"]],
+		[
+			[
+				"gcloud",
+				"scc",
+				"findings",
+				"update-marks",
+				"organizations/1/sources/2/findings/3",
+				"--security-marks=a=b",
+			],
+		],
+		[
+			[
+				"gcloud",
+				"iam",
+				"roles",
+				"delete",
+				"r",
+				"--organization=1",
+				"--description=organizations/1/roles/r",
+			],
+		],
+	])("says no way out where the name in %j is not why", async (argv) => {
 		expect(await refusal(argv)).toContain(`${CHANGES}${NOT_FROM_AWAY}`);
 	});
 

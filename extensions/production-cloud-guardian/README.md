@@ -60,7 +60,9 @@ back ask first, and records the rest without stopping the work.
   curl, wget, httpie or xh change to an address of Google's that
   names one, or to its hosts for an organization's people and
   groups. An address is read at its own host and at each one a
-  `Host` header says, and its path as a server walks it, `..`
+  `Host` header says, a word of its own or held by its option
+  (`-HHost:…`, `--header=Host: …`), and its path both as a
+  server walks it and as curl does before it is sent, `..`
   taking back a project's name. A project made in a folder, a
   project's bill linked and an organization's role granted on a
   project are that project's own. Reads there whose words the
@@ -75,9 +77,13 @@ back ask first, and records the rest without stopping the work.
   and `describe-effective` under `scc`, and a POST that ends
   `:getEffectiveOrgPolicy`, `:getOrgPolicy`,
   `:listOrgPolicies`, `:listAvailableOrgPolicyConstraints`,
-  `findings:group` or `assets:group`. A gcloud call there
-  that asks for its own help, `--help` or `-h` before any
-  `--`, asks nothing.
+  `findings:group` or `assets:group`. An `asset query` told to
+  write its answer to a table (`--bigquery-table`,
+  `--write-disposition`) is no read. A gcloud call there that
+  starts its command and asks for its own help, `--help` or
+  `-h` before any `--`, asks nothing; one found among another
+  program's words (`sudo`, `find -exec`, `ssh`) is asked about
+  whatever `-h` stands near it.
 - **Reads the script a command runs:** `bash deploy.sh`,
   `sh -eu FILE`, `source FILE`, `. FILE` and a file run by its
   path, `./deploy.sh`, past `sudo`, `env`, `timeout` and the
@@ -387,17 +393,26 @@ gets past. It also misses:
   project is asked about as a change to each production project,
   and isn't counted apart from one.
 - **A list or range of curl's** is read whole to sixty-four
-  items or steps; one of more is read at its first sixty-three
-  and its last. Where several in one address multiply past
+  items or steps, a range as curl 8.23 takes it (a step after
+  `:`, a letter range by its codes, one that runs down
+  refused); one of more is read at its first sixty-three and
+  its last. Where several in one address multiply past
   sixty-four addresses, the first sixty-four are read in curl's
   order, then each list's items beside the others' first, and
-  the last address of all: a project's name made across two
-  lists past that is unseen. A change at more addresses than are
-  read is held to be grave, and a POST there is no read. A
-  backslash leaves a brace or a bracket as itself; a word curl
-  refuses (a list left open, a list in a list) is read as
-  written. One given with `--globoff` is read spread all the
-  same, and may be asked about though it goes as written.
+  the last address of all, while a million characters of
+  addresses last. A call with addresses left unread
+  that may be Google's (the word's host is one of Google's or
+  is itself made of a list or range, or a `Host` header names
+  one) is held to be a grave change to every production
+  project, a plain GET too: what it names or overrides there
+  can't be said. At any other host the reading is best effort:
+  a project's name made across two lists past what is read is
+  unseen, and a change there is held to be grave where a
+  production project is named. A backslash leaves a brace or a
+  bracket as itself; a word curl refuses (a list left open, a
+  list in a list) is read as written. One given with
+  `--globoff` is read spread all the same, and may be asked
+  about though it goes as written.
 - **Asked about for no cause:** `gcloud apigee` with
   `--organization`, which names Apigee's own organization and
   a project's; `gcloud storage` or `builds submit` given a

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { curlAddresses } from "../../../../lib/core/internal/guardian/cloud-http.ts";
+import {
+	curlAddresses,
+	curlUnread,
+} from "../../../../lib/core/internal/guardian/cloud-http.ts";
 import { judgeProductionCloud } from "../../../../lib/core/internal/guardian/production-cloud-gate.ts";
 
 // Made-up projects: which projects are production is the person's to
@@ -49,6 +52,14 @@ describe("a call that has Google take another method", () => {
 		],
 		["httpie's header", `http GET ${project} X-HTTP-Method-Override:DELETE`],
 		["httpie's address", `http GET ${project} '$httpMethod==DELETE'`],
+		[
+			"the address, a letter of the method written by its code",
+			`curl '${project}?$httpMethod=%44ELETE'`,
+		],
+		[
+			"the address, a letter of the name written by its code",
+			`curl '${project}?$http%4Dethod=DELETE'`,
+		],
 		["xh's header", `xh GET ${project} X-HTTP-Method-Override:DELETE`],
 	])("is a delete by %s", (_, command) => {
 		expect(judge(command)?.grave).toEqual([said(command)]);
@@ -147,6 +158,7 @@ describe("a call that has Google take another method", () => {
 // of a list or range in it, and -G leaves a form or a file a body.
 describe("an address curl makes of a list or a range", () => {
 	const projects = `${CRM}/v3/projects`;
+	const OTHER = "https://proxy.example.com/v3/projects";
 
 	it.each([
 		["a list of one", `curl -X DELETE '${projects}/acme-{prod}'`],
@@ -157,17 +169,25 @@ describe("an address curl makes of a list or a range", () => {
 		["a list of two", `curl -X DELETE '${projects}/{acme-dev,acme-prod}'`],
 		["two lists", `curl -X DELETE '${projects}/{acme}-{prod}'`],
 		["two lists of two", `curl -X DELETE '${projects}/{x,acme}-{y,prod}'`],
-		[
-			"the last item of a list of more items than are read",
-			`curl -X DELETE '${projects}/acme-{${"x,".repeat(70)}prod}'`,
-		],
 		["a range of one letter", `curl -X DELETE '${projects}/acme-pro[d-d]'`],
+		[
+			"a range of letters that ends past them",
+			`curl -X DELETE '${projects}/acme-pro[d-}]'`,
+		],
+		[
+			"a range with a space before its end",
+			`curl -X DELETE '${projects}/11112222333[3- 3]'`,
+		],
+		[
+			"a range taken in steps",
+			`curl -X DELETE '${projects}/11112222333[1-5:2]'`,
+		],
 		["a range of letters", `curl -X DELETE '${projects}/acme-pro[a-z]'`],
 		[
 			"a range that ends a number",
 			`curl -X DELETE '${projects}/11112222333[0-9]'`,
 		],
-		["a range kept two wide", `curl -X DELETE '${projects}/1111222233[01-99]'`],
+		["a range kept two wide", `curl -X DELETE '${projects}/1111222233[01-40]'`],
 		[
 			"an option that holds the address",
 			`curl -X DELETE --url='${projects}/acme-{prod}'`,
@@ -206,6 +226,36 @@ describe("an address curl makes of a list or a range", () => {
 			`curl -X DELETE '${projects}/acme-{[1-3],prod}'`,
 		],
 		["a list left open", `curl -X DELETE '${projects}/acme-{prod'`],
+		["a range that runs down", `curl -X DELETE '${projects}/acme-pro[e-a]'`],
+		[
+			"a range from a capital to a small letter",
+			`curl -X DELETE '${projects}/acme-pro[A-d]'`,
+		],
+		[
+			"a range with a space before its step",
+			`curl -X DELETE '${projects}/11112222333[1-5: 2]'`,
+		],
+		[
+			"a range whose step is wider than it is",
+			`curl -X DELETE '${projects}/11112222333[3-3:5]'`,
+		],
+		// Not whole, at a host that is nobody's of Google's.
+		[
+			"a range of more steps than are read, at another host",
+			`curl -X DELETE '${OTHER}/11112222[0000-9999]'`,
+		],
+		[
+			"a name made across two lists past what is read in order, at another host",
+			`curl -X DELETE '${OTHER}/{a,b,c,d,e,f,g,h,acme-,z}{a,b,c,d,e,f,g,h,prod,z}'`,
+		],
+		[
+			"a read of a range of more steps than are read, at another host",
+			`curl -O '${OTHER}/acme-dev/things/[1-300]'`,
+		],
+		[
+			"a body of more items than a list is read to",
+			`curl -X POST -d '{${"x,".repeat(70)}y}' ${projects}/acme-prod:getIamPolicy`,
+		],
 		[
 			"an option in a list, which curl takes for an address",
 			`curl '{${projects}/acme-prod,-XDELETE}'`,
@@ -214,35 +264,99 @@ describe("an address curl makes of a list or a range", () => {
 		expect(judge(command)).toBeNull();
 	});
 
-	// Stated in the README: the reading is bounded, and what is past
-	// the bound is read as written.
+	// Stated in the README: the reading is bounded, and a call whose
+	// addresses aren't all read, where one may be Google's, is held to
+	// change every production project, a read too.
 	it.each([
 		[
 			"a range of more steps than are read",
 			`curl -X DELETE '${projects}/11112222[0000-9999]'`,
 		],
 		[
+			"a range one step longer than is read",
+			`curl -X DELETE '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
 			"ranges that multiply past what is read",
 			`curl -X DELETE '${projects}/111122223[0-9][0-9][0-9]'`,
 		],
-	])("misses the production project in %s", (_, command) => {
-		expect(judge(command)).toBeNull();
+		[
+			"a name made across two lists past what is read in order",
+			`curl -X DELETE '${projects}/{a,b,c,d,e,f,g,h,acme-,z}{a,b,c,d,e,f,g,h,prod,z}'`,
+		],
+		[
+			"a name in the middle of a list of more items than are read",
+			`curl -X DELETE '${projects}/{${"x,".repeat(35)}acme-payments,${"x,".repeat(35)}y}'`,
+		],
+		[
+			"a read whose override is an item unread",
+			`curl '${projects}/acme-dev?{${"x,".repeat(35)}$httpMethod=DELETE,${"x,".repeat(35)}y}'`,
+		],
+		[
+			"a read of a range of more steps than are read",
+			`curl '${projects}/acme-dev/things/[1-65]'`,
+		],
+		[
+			"a host made of a list, another address unread",
+			`curl -X DELETE 'https://{a,b}.example.com/v3/projects/x[1-65]'`,
+		],
+		[
+			"a header that names a host of Google's, the address another's",
+			`curl -H 'Host: compute.googleapis.com' 'https://10.0.0.1/x[1-65]'`,
+		],
+		[
+			"an option that holds the address",
+			`curl -X DELETE --url='${projects}/acme-dev/things/[1-65]'`,
+		],
+	])("is held to change every production project by %s", (_, command) => {
+		const found = judge(command);
+		expect([...(found?.projects ?? [])].sort()).toEqual([...EVERY].sort());
+		expect(found?.grave).toEqual([said(command)]);
 	});
 
-	// Stated in the README: past what is read in order, each list's
+	const items = (many: number) =>
+		Array.from({ length: many }, (_, nth) => `i${nth}`).join(",");
+
+	it.each([
+		["a range all of whose steps are read", "[1-64]", 64, 0],
+		["a range one step longer", "[1-65]", 64, 1],
+		["a list all of whose items are read", `{${items(64)}}`, 64, 0],
+		["a list one item longer", `{${items(65)}}`, 64, 1],
+		["a range that ends past the letters", "[X-]]", 6, 0],
+		["a range in steps", "[a-e:2]", 3, 0],
+		["a range that runs down", "[3-1]", 0, 0],
+		["a range of letters that runs down", "[e-a]", 0, 0],
+		["a range of letters stepped past its end", "[a-e:9]", 0, 0],
+	])(
+		"makes of %s as many addresses as curl does, up to its bound",
+		(_, part, made, unread) => {
+			const word = `https://example.com/a${part}`;
+			expect(curlAddresses([word])).toHaveLength(made);
+			expect(curlUnread([word])).toHaveLength(unread);
+		},
+	);
+
+	// Stated in the README: at a host that is nobody's of Google's the
+	// reading is best effort. Past what is read in order, each list's
 	// items are read beside the others' first, and the last of all.
-	it("misses a name made across two lists past what is read in order", () => {
-		const command = `curl -X DELETE '${projects}/{a,b,c,d,e,f,g,h,acme-,z}{a,b,c,d,e,f,g,h,prod,z}'`;
-		expect(judge(command)).toBeNull();
-	});
-
-	it("reads each item of a list beside the others' first, past what is read in order", () => {
-		const command = `curl -X DELETE '${projects}/{x,acme-}{,b,c,d,e,f,g,h}{,b,c,d,e,f,g,h}{prod,b}'`;
-		expect(judge(command)?.projects).toEqual(["acme-prod"]);
-	});
-
-	it("reads the last address of lists that multiply past what is read", () => {
-		const command = `curl -X DELETE '${projects}/{a,b,c,d,e,f,g,h,acme-}{a,b,c,d,e,f,g,h,prod}'`;
+	it.each([
+		[
+			"the last item of a list of more items than are read",
+			`curl -X DELETE '${OTHER}/acme-{${"x,".repeat(70)}prod}'`,
+		],
+		[
+			"each item of a list beside the others' first",
+			`curl -X DELETE '${OTHER}/{x,acme-}{,b,c,d,e,f,g,h}{,b,c,d,e,f,g,h}{prod,b}'`,
+		],
+		[
+			"the last address of lists that multiply",
+			`curl -X DELETE '${OTHER}/{a,b,c,d,e,f,g,h,acme-}{a,b,c,d,e,f,g,h,prod}'`,
+		],
+		[
+			"the last step of a range of more steps than are read",
+			`curl -X DELETE '${OTHER}/11112222[0000-3333]'`,
+		],
+	])("reads, past what is read in order at another host, %s", (_, command) => {
 		expect(judge(command)?.projects).toEqual(["acme-prod"]);
 	});
 
@@ -258,10 +372,62 @@ describe("an address curl makes of a list or a range", () => {
 		];
 		for (const word of words) {
 			const made = curlAddresses([`https://example.com/${word}`]);
-			// Sixty-four in order, each of sixty-four lists' sixty-four
-			// items, and the last.
+			// Sixty-four in order, each list's items while a million
+			// characters of addresses last, and the last.
 			expect(made.length).toBeLessThanOrEqual(64 + 64 * 64 + 1);
 		}
+	});
+
+	it("stops making addresses of a word past a million characters of them", () => {
+		const sixtyFour = "{a,b}".repeat(6);
+		const word = (tail: number) =>
+			`https://example.com/${sixtyFour}/${"p".repeat(tail)}`;
+		expect(curlUnread([word(2_000)])).toEqual([]);
+		expect(curlUnread([word(20_000)])).toEqual([word(20_000)]);
+	});
+
+	it("keeps what it made of a word, so asking again costs next to nothing", () => {
+		const word = `https://example.com/${"{a,b}".repeat(40)}/${"p".repeat(12_000)}`;
+		const timed = (asks: number) => {
+			const from = performance.now();
+			for (let ask = 0; ask < asks; ask++) curlUnread([word]);
+			return performance.now() - from;
+		};
+		const first = timed(1);
+		expect(timed(2_000)).toBeLessThan(first * 100);
+	});
+
+	it("reads a range of numbers too long to count at its two ends alone", () => {
+		const at = (end: string) => `https://example.com/${end}`;
+		const word = at("[11112222333344445555-11112222333344445557]");
+		expect(curlAddresses([word])).toEqual([
+			at("11112222333344445555"),
+			at("11112222333344445557"),
+		]);
+		expect(curlUnread([word])).toEqual([word]);
+	});
+
+	it("holds unread a word curl takes for an address, whatever it makes of it", () => {
+		expect(curlUnread(["-X", "DELETE", "acme[1-65]"])).toEqual(["acme[1-65]"]);
+		expect(curlUnread(["-d", "acme[1-65]", "https://example.com/a"])).toEqual(
+			[],
+		);
+	});
+
+	it("is a grave change where addresses go unread at another host", () => {
+		const command = `curl -X POST '${OTHER}/acme-prod/things/[1-65]'`;
+		expect(judge(command)?.grave).toEqual([said(command)]);
+	});
+
+	it("is no read of a read RPC where addresses go unread at another host", () => {
+		const command = `curl -X POST '${OTHER}/acme-prod/things/[1-65]:getIamPolicy'`;
+		expect(judge(command)?.projects).toEqual(["acme-prod"]);
+	});
+
+	it("is a read still by a header that names a host of Google's, nothing unread", () => {
+		const command =
+			"curl -H 'Host: compute.googleapis.com' https://10.0.0.1/compute/v1/projects/acme-prod/zones";
+		expect(judge(command)).toBeNull();
 	});
 
 	it.each([
@@ -354,11 +520,6 @@ describe("an address curl makes of a list or a range", () => {
 		const found = judge(command);
 		expect(found?.writes).toEqual([said(command)]);
 		expect(found?.grave).toEqual([]);
-	});
-
-	it("reads the last step of a range of more steps than are read", () => {
-		const command = `curl -X DELETE '${projects}/11112222[0000-3333]'`;
-		expect(judge(command)?.projects).toEqual(["acme-prod"]);
 	});
 
 	it("keeps a range's noughts as wide as its first number", () => {

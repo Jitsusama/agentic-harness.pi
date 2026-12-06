@@ -98,6 +98,10 @@ describe("a gcloud change over every project", () => {
 			"gcloud resource-manager tags keys delete tagKeys/123 --project=acme-dev",
 		],
 		[
+			"a tag's, by its key, the project a word apart",
+			"gcloud resource-manager tags keys delete tagKeys/123 --project acme-dev",
+		],
+		[
 			"a tag's, kept by an organization, a project said for the quota",
 			"gcloud resource-manager tags keys create env --parent=organizations/1 --project acme-dev",
 		],
@@ -183,8 +187,9 @@ describe("a gcloud change over every project", () => {
 		expect(judge(command)).toBeNull();
 	});
 
-	// The room's door knows each for a read (room-ask-gcloud.ts);
-	// the gate's verbs alone would take them for changes.
+	// Each only reads; the gate's verbs alone would take them for
+	// changes. The room's door keeps a list of its own.
+
 	it.each([
 		"gcloud scc findings group organizations/1 --filter=x",
 		"gcloud beta scc assets group folders/5",
@@ -214,6 +219,8 @@ describe("a gcloud change over every project", () => {
 		"gcloud scc findings update-marks organizations/1/sources/2/findings/3 --security-marks=a=b",
 		"gcloud identity groups delete search",
 		"gcloud scc sources group organizations/1",
+		"gcloud asset query --organization=1 --statement=s --bigquery-table=projects/p/datasets/d/tables/t",
+		"gcloud asset query --organization=1 --statement=s --write-disposition WRITE_TRUNCATE",
 	])(
 		"is one still where a word beside such a read is none: `%s`",
 		(command) => {
@@ -227,6 +234,19 @@ describe("a gcloud change over every project", () => {
 	])("is none where the call asks for its own help: `%s`", (command) => {
 		expect(judge(command)).toBeNull();
 	});
+
+	// A call found among another program's words: the `-h` may be that
+	// program's, and gcloud is run without it.
+	it.each([
+		"find . -maxdepth 0 -exec gcloud organizations delete 1 --quiet \\; -name -h",
+		"ssh bastion gcloud organizations delete 1 '&&' df -h",
+		"sudo gcloud resource-manager folders delete 5 --help",
+	])(
+		"is one still where the call doesn't start its command: `%s`",
+		(command) => {
+			expect(judge(command)?.projects).toEqual(EVERY);
+		},
+	);
 
 	it("is one still where --help is a word past the --", () => {
 		const command =
@@ -362,6 +382,44 @@ describe("a fetched change over every project", () => {
 		[
 			"a host a header names",
 			`curl -X DELETE -H "Host: cloudresourcemanager.googleapis.com" https://www.google.com/v3/folders/5`,
+		],
+		[
+			"a host a header names, the header run on to its option",
+			"curl -X DELETE -HHost:cloudresourcemanager.googleapis.com https://10.0.0.1/v3/folders/5",
+		],
+		[
+			"a host a header names, the header held by its option",
+			"curl -X DELETE '--header=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5",
+		],
+		[
+			"a host wget's header names",
+			"wget --method=DELETE '--header=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5",
+		],
+		// curl walks a path's dots before it sends it, and reads no
+		// `%XX` but a dot's: measured against curl 8.23 on 6 December.
+		[
+			"a name curl's walk leaves, an escaped slash parting nothing",
+			`curl -X DELETE ${CRM}/v3/projects/x%2Fy/../../folders/5`,
+		],
+		[
+			"a name curl's walk leaves, a part with nothing in it taken back",
+			`curl -X DELETE '${CRM}/v3/projects/x/../../folders//../5'`,
+		],
+		[
+			"a name curl's walk leaves, a project's only past an escape",
+			`curl -X DELETE '${CRM}/v3/a%2Fprojects%2Fx/../folders/5'`,
+		],
+		[
+			"a name curl's walk leaves, its dots escaped",
+			`curl -X DELETE ${CRM}/v3/projects/x%2Fy/%2e%2E/%2E%2e/folders/5`,
+		],
+		[
+			"a name in what is asked, escaped",
+			`curl -X DELETE '${CRM}/v3/projects?parent=%6Frganizations%2F5'`,
+		],
+		[
+			"a name curl's walk leaves, an escaped question mark ending nothing",
+			`curl -X DELETE '${CRM}/v3/projects/x%3F/../../folders/5'`,
 		],
 		["wget", `wget --method=DELETE ${CRM}/v3/folders/5`],
 		["httpie", `http DELETE ${CRM}/v3/folders/5`],

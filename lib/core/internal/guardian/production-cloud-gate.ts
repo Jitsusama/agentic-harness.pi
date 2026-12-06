@@ -23,11 +23,11 @@
  * file, or a program it doesn't know, it doesn't claim to.
  */
 
-import { isGcloudAbove, isHttpAbove } from "./cloud-above.ts";
+import { isGcloudAbove, isHttpAbove, mayBeGoogles } from "./cloud-above.ts";
 import { type HeldCalls, withHeldPrograms } from "./cloud-held.ts";
 import {
 	curlAddresses,
-	curlMakesMore,
+	curlUnread,
 	isCurlRead,
 	isHttpGrave,
 	isHttpieRead,
@@ -558,6 +558,14 @@ function pointedAt(
 }
 
 /**
+ * Whether curl makes of a call's words addresses that aren't read
+ * here and may be Google's: what it does there can't be said, so the
+ * call is no read, and reaches every production project.
+ */
+const unreadAtGoogles = (words: readonly string[]) =>
+	mayBeGoogles(words, curlUnread(words));
+
+/**
  * Whether a call that isn't a read changes what stands over every
  * project, as an organization, a folder or a billing account: it
  * names no project, and is judged as reaching each one.
@@ -569,10 +577,13 @@ function standsAbove(call: CloudCall): boolean {
 			// A track is the first word alone: `identity groups preview`
 			// is a read by its last.
 			const track = GCLOUD_TRACK.test(path[0] ?? "") ? 1 : 0;
-			return isGcloudAbove(call.words, path.slice(track));
+			return isGcloudAbove(call.words, path.slice(track), call.starts);
 		}
 		case "curl":
-			return isHttpAbove([...call.words, ...curlAddresses(call.words)]);
+			return (
+				isHttpAbove([...call.words, ...curlAddresses(call.words)]) ||
+				unreadAtGoogles(call.words)
+			);
 		case "wget":
 		case "xh":
 		case "http":
@@ -590,7 +601,7 @@ function isRead(call: CloudCall): boolean {
 		case "gcloud":
 			return isGcloudRead(path);
 		case "curl":
-			return isCurlRead(call.words);
+			return isCurlRead(call.words) && !unreadAtGoogles(call.words);
 		case "wget":
 			return isWgetRead(call.words);
 		case "xh":
@@ -660,7 +671,7 @@ function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 		case "curl":
 			return (
 				isHttpGrave([...call.words, ...curlAddresses(call.words)]) ||
-				curlMakesMore(call.words)
+				curlUnread(call.words).length > 0
 			);
 		case "wget":
 		case "xh":
