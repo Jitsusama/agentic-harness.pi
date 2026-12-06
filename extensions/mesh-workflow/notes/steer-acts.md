@@ -10,8 +10,8 @@ In place of words ([Steer](steer.md)), a steer may carry an
   all, then ends it. Until Resume, a talk or the person typing
   in the window, any other run that starts is ended as it
   starts, whatever started it, and mesh messages arrive
-  without a turn. Presence says `paused`, and a reload keeps
-  it.
+  without a turn. Presence says `paused`, and a reload or a
+  park keeps it.
 - `resume` clears the pause and has the session carry on
   where it left off; with text, the text is the turn instead.
 - `park` (`{"act": "park", "at": "<ISO time>"}`) ends the session's process now

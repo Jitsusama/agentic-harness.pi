@@ -545,6 +545,59 @@ describe("this session's peer", () => {
 		expect(at.presences.of(session)).not.toHaveProperty("pausedBy");
 	});
 
+	// A session parks once idle, and a paused one is idle: the pause is
+	// its person's to lift, never a park's and the wake after it.
+	it("is still paused once woken from a park, by its person or by the cell that held it", () => {
+		const at = surroundings();
+		const peer = localPeer(at);
+		peer.setPaused(true);
+		peer.park("/run/wake");
+		expect(at.presences.of(session)).toMatchObject({
+			state: "parked",
+			paused: true,
+		});
+		expect(at.presences.of(session)).not.toHaveProperty("pausedBy");
+
+		const woken = localPeer(at);
+		expect(woken.paused, "the peer woke paused").toBe(true);
+		expect(woken.pausedBy, "its person's pause is a cell's").toBeUndefined();
+		woken.setPaused(true, "85PKB2");
+		woken.park("/run/wake");
+
+		const again = localPeer(at);
+		expect(again.pausedBy).toBe("85PKB2");
+		again.setPaused(false);
+		again.park("/run/wake");
+		expect(at.presences.of(session)).not.toHaveProperty("paused");
+		expect(
+			localPeer(at).paused,
+			"a parked peer nobody paused woke paused",
+		).toBe(false);
+	});
+
+	it("reads a pause in a presence only as said whole, and only of a parked one", () => {
+		const dir = join(root, "presence");
+		mkdirSync(dir, { recursive: true });
+		const put = (name: string, over: Record<string, unknown>) =>
+			writeFileSync(
+				join(dir, presenceFileName(name)),
+				JSON.stringify({ ...presence({ session: name }), ...over }),
+			);
+		put("s-parked", { state: "parked", paused: true, pausedBy: "85pkb2" });
+		put("s-odd", { state: "parked", paused: "yes", pausedBy: "85PKB2" });
+		put("s-busy", { state: "busy", paused: true });
+
+		const presences = createPresences(dir);
+
+		expect(presences.of("s-parked")).toMatchObject({
+			paused: true,
+			pausedBy: "85PKB2",
+		});
+		expect(presences.of("s-odd")).not.toHaveProperty("paused");
+		expect(presences.of("s-odd")).not.toHaveProperty("pausedBy");
+		expect(presences.of("s-busy")).not.toHaveProperty("paused");
+	});
+
 	it("reads who holds a presence only as an address, and only while it is paused", () => {
 		const dir = join(root, "presence");
 		mkdirSync(dir, { recursive: true });
