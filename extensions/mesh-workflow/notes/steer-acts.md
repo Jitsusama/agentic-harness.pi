@@ -149,6 +149,11 @@ none of its words, lifts a hold a cell put, and has the session
 carry on under the harness's header, never as the person's words.
 Where the person paused the session it is left, saying why: only
 they lift that, from the launcher, by a talk or by typing in its
-window. Anyone else's words end a cell's hold and leave the
-person's pause standing, so the run those words would start is
-ended as it starts. A run a steer ends leaves away mode on.
+window. A cell's resume calls off no move the person asked. Anyone
+else's words end a cell's hold, saying so, and leave the person's
+pause standing: the run those words would start is ended as it
+starts, which the window and a host's journal say, and a Park the
+person asked stays asked. A run a steer ends leaves away mode on.
+A steer naming nobody is read as the person's, and the node refuses
+that from an agent's process as it does one naming them
+(`claims_the_person` in mycelium's `src/steer.rs`).

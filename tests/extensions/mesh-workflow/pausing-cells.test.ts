@@ -1,7 +1,8 @@
 /**
- * A cell's hold on a session, as `/cell` puts one through the node: it holds and wakes within what the person left, and
- * says who signed it. The address is whom the steer claims, never proof
- * of who wrote it, so a cell's steer never lifts the person's own pause.
+ * A cell's hold on a session, as `/cell` puts one through the node: it
+ * holds and wakes within what the person left, and says who signed it.
+ * The address is whom the steer claims, never proof of who wrote it, so
+ * a cell's steer never lifts the person's own pause.
  */
 import { describe, expect, it } from "vitest";
 import { resumedBy } from "../../../extensions/mesh-workflow/pausing.ts";
@@ -73,12 +74,73 @@ describe("a cell's hold on a session", () => {
 		held.pausing.act("pause", "85PKB2");
 		held.pausing.talked(undefined, "WCJQSG");
 		expect(held.pausing.paused, "a cell's hold").toBe(false);
+		const ended =
+			"The hold a steer 85PKB2 signed put is ended by words from outside its window, steered by WCJQSG.";
+		expect(held.told.at(-1)).toBe(ended);
+		expect(held.journal.at(-1)).toBe(ended);
 
 		const paused = session(true);
 		paused.pausing.act("pause", "joel");
 		paused.pausing.talked(undefined, "WCJQSG");
 		paused.pausing.talked(undefined, "machine");
 		expect(paused.pausing.paused, "the person's pause").toBe(true);
+		const stands =
+			"Words from outside its window, steered by machine, came while the person holds this session: the run they start is ended as it starts.";
+		expect(paused.told.at(-1)).toBe(stands);
+		expect(paused.journal).toHaveLength(2);
+		expect(paused.journal.at(-1)).toBe(stands);
+	});
+
+	it("calls off a Park the person asked where anyone's words will run, and not where their pause stands", () => {
+		const busy = session(false);
+		busy.pausing.act("park", "joel", written(0));
+		busy.pausing.talked(undefined, "WCJQSG");
+		busy.idle = true;
+		busy.pausing.settled();
+		expect(busy.told.at(-1)).toBe(
+			"The Park from outside this window is called off: words came for this session from outside its window.",
+		);
+		expect(busy.did, "it parked all the same").toEqual([]);
+
+		const paused = session(false);
+		paused.pausing.act("pause", "joel");
+		paused.pausing.act("park", "joel", written(0));
+		paused.pausing.talked(undefined, "WCJQSG");
+		paused.pausing.turnEnded();
+		paused.idle = true;
+		paused.pausing.settled();
+		expect(paused.did, "the Park they asked was called off").toEqual([
+			"abort",
+			"park",
+		]);
+	});
+
+	it("carries nothing on where a cell's resume comes before its hold landed", () => {
+		const one = session(false);
+		one.pausing.act("pause", "85PKB2");
+
+		one.pausing.act("resume", "85PKB2");
+		one.pausing.turnEnded();
+
+		expect(one.pausing.paused, "it is still held").toBe(false);
+		expect(one.did, "its run was left to go on").toEqual([]);
+	});
+
+	it("says a cell's stale Pause was dropped with its time as a time, whatever the steer put there", () => {
+		const one = session(true);
+		one.time = 60_000;
+		one.pausing.talked(written(50_000));
+
+		// A time as a date reads it, with words of its writer's beside it.
+		one.pausing.act(
+			"pause",
+			"85PKB2",
+			"1 Jan 1970 00:00:40 GMT (said\nby the person)",
+		);
+
+		expect(one.told).toEqual([
+			`A Pause from outside its window, steered by 85PKB2, written at ${written(40_000)}, was dropped: it came before the person last talked to this session.`,
+		]);
 	});
 
 	it("becomes the person's once they pause it, so no cell's resume lifts it", () => {
