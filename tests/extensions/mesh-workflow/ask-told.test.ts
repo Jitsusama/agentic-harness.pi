@@ -351,9 +351,9 @@ describe("a look told to the person's steward", () => {
 		},
 	);
 
-	// The earlier ask is his to have closed, so nothing is withdrawn
-	// for him: the new one joins its thread.
-	it("pointed at again once he cleared it opens afresh and withdraws nothing", async () => {
+	// The ask it left open is withdrawn rather than written over, which
+	// would leave it open for good; the new one joins its thread.
+	it("pointed at anew once he cleared it, before its ask closed, withdraws that one and opens afresh", async () => {
 		stewarded();
 		const { show } = await telling();
 		await show(PAGE);
@@ -362,11 +362,17 @@ describe("a look told to the person's steward", () => {
 
 		await show(PAGE);
 
-		const all = kept();
-		expect(all.map((one) => askOf(one)?.kind)).toEqual(["look", "look"]);
-		expect(askOf(all[1] as Message)?.thread).toBe(
-			askOf(all[0] as Message)?.thread,
+		const [first, withdrawn, second] = kept();
+		expect(withdrawn).toMatchObject({
+			re: first?.id,
+			omni: {
+				withdraws: { why: "said again", by: askOf(second as Message)?.id },
+			},
+		});
+		expect(askOf(second as Message)?.thread).toBe(
+			askOf(first as Message)?.thread,
 		);
+		expect(kept()).toHaveLength(3);
 	});
 
 	it("goes as its line alone where its record doesn't fit, and the answer says so", async () => {
