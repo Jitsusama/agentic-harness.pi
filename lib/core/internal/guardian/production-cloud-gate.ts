@@ -31,7 +31,6 @@ import {
 	isCurlUnread,
 	isHttpGrave,
 	isHttpieRead,
-	isWgetRead,
 } from "./cloud-http.ts";
 import {
 	isKubeGrave,
@@ -59,6 +58,7 @@ import {
 import { unsaid } from "./cloud-shell-beside.ts";
 import { callReadings, mainReadings } from "./cloud-shell-readings.ts";
 import { isGraveSql } from "./cloud-sql.ts";
+import { isWgetAbove, isWgetGrave, isWgetRead } from "./cloud-wget.ts";
 
 /** A production project, by the two names a command may call it. */
 export interface ProductionProject {
@@ -622,6 +622,7 @@ function standsAbove(call: CloudCall): boolean {
 				mayBeGoogles(call.words)
 			);
 		case "wget":
+			return isWgetAbove(call.words);
 		case "xh":
 		case "http":
 		case "https":
@@ -711,6 +712,7 @@ function changesGravely(call: CloudCall, budget?: ReadBudget): boolean {
 				isCurlUnread(call.words)
 			);
 		case "wget":
+			return isWgetGrave(call.words);
 		case "xh":
 		case "http":
 		case "https":

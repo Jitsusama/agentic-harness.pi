@@ -79,6 +79,51 @@ describe("a command whose fetching the guard can't read", () => {
 			],
 			unknown("--sile"),
 		],
+		// wget's, read as wget 1.25 takes each: an option it takes for
+		// several or for none, a setting it doesn't have, a file it
+		// reads addresses from, a line's end in a referrer, a blank in
+		// a method and a body's length beside the body.
+		[
+			["wget", "--pro", ADDRESS],
+			"gives wget a word opening --pro that is no one option of wget 1.25's",
+		],
+		[
+			["wget", "--bogus", ADDRESS],
+			"gives wget a word opening --bogus that is no one option of wget 1.25's",
+		],
+		[
+			["wget", "-e", "bogus=1", ADDRESS],
+			"has wget run a line (-e) that is no setting of wget 1.25's",
+		],
+		[
+			["wget", "--exec=bogus=1", ADDRESS],
+			"has wget run a line (--exec) that is no setting of wget 1.25's",
+		],
+		[
+			["wget", "--inp=urls.txt", ADDRESS],
+			"has wget take its options or addresses from a file (--inp)",
+		],
+		[
+			["wget", "--referer=a\r\nX: y", ADDRESS],
+			"gives wget a line's end in what --referer holds",
+		],
+		[
+			["wget", "--method=GET /other?", ADDRESS],
+			"gives wget a blank in a method (--method), which wget sends as written",
+		],
+		[
+			["wget", "--header=Content-Length: 0", "--post-data=x", ADDRESS],
+			"gives wget a body's length or coding (--header) beside the body",
+		],
+		// A password run on to its option is never said.
+		[
+			[
+				"wget",
+				"--bogus=hunter2",
+				"https://joel:secret@example.com/prod-project",
+			],
+			"gives wget a word opening --bogus that is no one option of wget 1.25's",
+		],
 	])(
 		"is refused as a change where %j is one the guard can't read, and says it %s",
 		(argv, why) => {
@@ -96,6 +141,11 @@ describe("a command whose fetching the guard can't read", () => {
 		[["curl", "--request=DELETE", ADDRESS]],
 		[["curl", "--variable", "x=1", "-X", "DELETE", ADDRESS]],
 		[["curl", "-X", "DELETE", "-o", "out#1", ADDRESS]],
+		// wget's method by a setting or an option cut short, read since
+		// 6 December as wget takes it.
+		[["wget", "-e", "method=DELETE", ADDRESS]],
+		[["wget", "--meth=DELETE", ADDRESS]],
+		[["wget", "--post-d=x", ADDRESS]],
 	])("is refused as a change and no more where the guard read %j", (argv) => {
 		expect(reachesProduction(argv, { projects })).toBe(
 			"its command would change a production project",
@@ -140,7 +190,7 @@ describe("a command whose fetching the guard can't read", () => {
 			"its command has curl make its options from variables",
 		],
 		[
-			["wget", "-e", "method=DELETE", "https://example.com/prod-project"],
+			["wget", "-e", "method=DELETE", "https://example.com/list"],
 			"its command has wget run a line of its settings",
 		],
 		[
@@ -160,11 +210,11 @@ describe("a command whose fetching the guard can't read", () => {
 			"its command cuts an option of curl's short",
 		],
 		[
-			["wget", "--meth=DELETE", "https://example.com/prod-project"],
+			["wget", "--meth=DELETE", "https://example.com/list"],
 			"its command cuts an option of wget's short",
 		],
 		[
-			["wget", "--post-d=x", "https://example.com/prod-project"],
+			["wget", "--post-d=x", "https://example.com/list"],
 			"its command cuts an option of wget's short",
 		],
 		// The round on #2738, C: xh and httpie are read as curl is.

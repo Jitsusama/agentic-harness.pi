@@ -4,7 +4,8 @@
  * DELETE or one of Google's RPCs that change who may reach a resource
  * or use its keys. Split from `production-cloud-gate.ts`, which reads
  * every other program's call, since these four share one grammar of
- * methods, bodies and URLs and none of the others'.
+ * methods, bodies and URLs and none of the others'. wget's own
+ * words are read in `cloud-wget.ts`.
  */
 
 import { curlReading, type Doubt, type Filled } from "./cloud-curl.ts";
@@ -464,20 +465,6 @@ function readRpc(urls: readonly string[]): boolean {
 		urls.length > 0 &&
 		urls.every((url) => HTTP_READ_RPC.test(url.split(/[?#]/)[0] ?? ""))
 	);
-}
-
-/**
- * A wget read: no body and no method but GET or HEAD. Of several
- * methods said wget sends the last, and each here must be a read.
- */
-export function isWgetRead(words: readonly string[]): boolean {
-	if (words.some((w) => /^--(post|body)-(data|file)\b/.test(w))) return false;
-	if (!/^(GET|HEAD)$/.test(overridden(words) ?? "GET")) return false;
-	return words.every((said, at) => {
-		if (!/^--method\b/.test(said)) return true;
-		const method = said.includes("=") ? said.split("=")[1] : words[at + 1];
-		return /^(GET|HEAD)$/i.test(method ?? "");
-	});
 }
 
 /** httpie's flags that stand alone, of those that come before a method. */

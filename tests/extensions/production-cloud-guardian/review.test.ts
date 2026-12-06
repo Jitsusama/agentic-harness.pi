@@ -252,6 +252,16 @@ describe("a call that isn't read for sure", () => {
 		expect(shown.slice(4, 6)).toEqual([UNSURE, ""]);
 	});
 
+	it("is said of a call of wget's as wget takes it", () => {
+		const line = refusalLine(parsed(`wget --bogus ${ZONES}`));
+		expect(
+			line.endsWith(
+				" One call isn't read for sure: its command gives wget a word opening --bogus that is no one option of wget 1.25's, so what it would do can't be read.",
+			),
+			line,
+		).toBe(true);
+	});
+
 	it("says nothing where each call is read", () => {
 		expect(refusalLine(parsed(DELETE))).not.toContain("read for sure");
 		expect(explain(parsed(DELETE))).not.toContain("read for sure");

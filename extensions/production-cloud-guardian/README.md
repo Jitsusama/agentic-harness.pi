@@ -610,6 +610,44 @@ gets past. It also misses:
   above every project. A host curl maps to Google's
   before it looks it up, `googleapis。com` or one in
   full-width letters, is nobody's of Google's here.
+- **A wget call read as wget 1.25 takes it:** options are
+  read by wget 1.25's own list, each name asked of wget in
+  turn: which hold the word after them, which stand alone,
+  and which take `no-`. A name cut short is read as the one
+  name it opens, as wget takes it, so `--meth=DELETE` is a
+  DELETE and `--post-d=x` a POST; one that opens several
+  names or none makes the call no read. `-e` and
+  `--execute` are read by the setting they run, whose name
+  wget reads in any case with each `-` and `_` dropped, so
+  `-e method=DELETE` is a DELETE, `-e postdata=x` a POST,
+  and a header set so names its host; a line that is no
+  setting of wget 1.25's makes the call no read, as does a
+  file wget reads options or addresses from (`--config`,
+  `--input-file`, `-i`, and the settings of both), whose
+  text is unseen. Of several methods said the one that may
+  change most is held, whichever wget sends. A call behind
+  whose request a second may ride is no read either: a
+  line's end in a method, a header, a referrer or an agent,
+  which wget 1.25 was measured to send as written (a
+  header's or an agent's line feed it refuses, and the call
+  is held all the same); a blank in a method, since
+  `--method 'GET /other?'` was sent as `GET /OTHER? /p`;
+  and a body's length or coding said in a header beside a
+  body, since wget 1.25 sent the whole body behind
+  `Content-Length: 0` and a `Transfer-Encoding` beside
+  its own count. Such a call is held to reach every
+  production project where a word of it, or a piece of one
+  past a blank or a line's end, names a host of Google's.
+  An address's line's end is sent as `%0A` and changes no
+  reading. Each call so unread is a grave change to the
+  production projects the command names, a plain GET too,
+  and what is said of it, to a session and at a room's
+  door, ends with the option it stopped at and why. Unseen:
+  what a settings file wget finds by itself says
+  (`.wgetrc`, `WGETRC`), and a proxy a setting or the
+  environment names. `--spider` isn't looked for, under
+  which wget sends a HEAD whatever method is said, so a
+  change said beside it is asked about for no cause.
 - **Asked about for no cause:** a curl read with an option
   curl 8.23 doesn't have, as a name cut short that an older
   curl takes, which is written in full, or with `-K`, whose

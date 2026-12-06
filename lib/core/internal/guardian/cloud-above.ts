@@ -367,6 +367,38 @@ export function isHttpAbove(words: readonly string[]): boolean {
 	});
 }
 
+/** Whether a host is Google's: one of its own names or its registries'. */
+function googles(host: string | undefined): boolean {
+	return /(?:^|\.)(?:googleapis\.com|gcr\.io|pkg\.dev)$/.test(
+		apiOf((host ?? "").replace(/:\d*$/, "")),
+	);
+}
+
+/** What an option unknown here may hold past its `=`, or the word itself. */
+function held(word: string): string {
+	return /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
+}
+
+/**
+ * Each piece of each word, parted at its blanks and its lines' ends.
+ * A second request says its own host past a line's end, as a `Host`
+ * line or in its first, so each piece is read for one.
+ */
+export function piecesOf(words: readonly string[]): string[] {
+	return words.flatMap((word) => word.split(/\s+/));
+}
+
+/**
+ * Whether a call names a host of Google's: a `Host` header of it
+ * does, or a word of it, or what an option holds past its `=`.
+ */
+export function namesGoogles(words: readonly string[]): boolean {
+	return words.some(
+		(word) =>
+			googles(HOST_HEADER.exec(word)?.[1]) || googles(hostWritten(held(word))),
+	);
+}
+
 /**
  * Whether a curl call that isn't read as curl sends it (`isCurlUnread`,
  * cloud-http.ts) may go to Google's. It may where a header of the
@@ -392,10 +424,6 @@ export function mayBeGoogles(words: readonly string[]): boolean {
 	const splits = curlSplits(words);
 	if (addresses.length + options.length + over.length === 0 && !splits)
 		return false;
-	const googles = (host: string | undefined) =>
-		/(?:^|\.)(?:googleapis\.com|gcr\.io|pkg\.dev)$/.test(
-			apiOf((host ?? "").replace(/:\d*$/, "")),
-		);
 	if (words.some((word) => googles(HOST_HEADER.exec(word)?.[1]))) return true;
 	// A body curl fills in names no host. Any other option it fills in
 	// may: curl 8.23 sent the header a variable's line break added.
@@ -403,14 +431,10 @@ export function mayBeGoogles(words: readonly string[]): boolean {
 		/^(data[\w-]*|json|form|form-string)$/.test(name),
 	);
 	if (bodies.length < options.length) return true;
-	// An option unknown here may hold an address past its `=`.
-	const held = (word: string) => /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
-	// A second request says its own host past the line's end, as a
-	// `Host` line or in its first, so each piece of a word is read.
 	const sent = () => [
 		...words,
 		...curlAddresses(words),
-		...(splits ? words.flatMap((word) => word.split(/\s+/)) : []),
+		...(splits ? piecesOf(words) : []),
 	];
 	if (
 		(bodies.length > 0 || splits) &&
