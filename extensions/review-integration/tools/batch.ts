@@ -181,6 +181,14 @@ interface Resolved {
  * one call, and so a batch that cannot run is refused before any of it
  * has been posted.
  */
+/** What a batch tells of its sends: each as it is tried, and as it lands. */
+export interface SendsTold {
+	sending(): void;
+	sent(): void;
+}
+
+const UNTOLD: SendsTold = { sending: () => {}, sent: () => {} };
+
 export async function runBatch(
 	ctx: ExtensionContext,
 	bound: BoundTarget,
@@ -188,7 +196,7 @@ export async function runBatch(
 	change: ChangeRef,
 	threads: Thread[],
 	items: SayItem[],
-	sent: () => void = () => {},
+	told: SendsTold = UNTOLD,
 ): Promise<Answer> {
 	// A remark goes out in the person's name as a review does, so it is
 	// held to the same: none of our workings, before anything resolves.
@@ -244,8 +252,9 @@ export async function runBatch(
 			continue;
 		}
 		try {
+			told.sending();
 			lines.push(await one.perform());
-			sent();
+			told.sent();
 		} catch (error) {
 			// The ones before it have already been posted, so this reports
 			// rather than throws: a batch that half landed has to say which

@@ -27,6 +27,7 @@ import type {
 	BoundTarget,
 	Change,
 	ChangeRef,
+	Verdict,
 } from "../../lib/core/review/index.ts";
 import {
 	actingOn,
@@ -38,7 +39,7 @@ import { reportGuard } from "../../lib/guardian/report.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
-import { type TypedGrant, typedGrant } from "./typed.ts";
+import { type TypedGrant, typedGrant, typedStands } from "./typed.ts";
 
 /** Whether a session may post on a change here, and what let it. */
 export type PostingHere =
@@ -61,6 +62,25 @@ export function postRefused(guard: string, label: string, why: string): Answer {
 		body: why,
 	});
 	return refuse(why);
+}
+
+/** `answer`, with what a typed word says back after it, where it does. */
+export function withWord(answer: Answer, word: string | undefined): Answer {
+	if (word === undefined) return answer;
+	return {
+		...answer,
+		content: [...answer.content, { type: "text", text: word }],
+	};
+}
+
+/** What a call asks {@link postingFor} for. */
+export interface Asking {
+	/** The change as the caller already read it, which saves asking again. */
+	read?: Change;
+	/** The call would post now, so a typed word is claimed for it. */
+	posts?: boolean;
+	/** The verdict of the review it would post, where it posts one. */
+	verdict?: Verdict;
 }
 
 /** The most of a host's own failure a refusal passes on. */
@@ -92,41 +112,55 @@ async function signedInTo(
 
 /**
  * Whether `session` may post on what `bound` names. A target nothing
- * hosts has nowhere to post, so there is nothing to refuse. `read` is
- * the change as the caller already read it, which saves asking again.
+ * hosts has nowhere to post, so there is nothing to refuse. A change
+ * that can't be read is posted on by nobody, whatever was typed.
  */
 export async function postingFor(
 	bound: BoundTarget,
 	session: SessionRef,
-	read?: Change,
+	asking: Asking = {},
 ): Promise<PostingHere> {
 	if (bound.target.kind !== "change" || !bound.conversation) {
 		return { may: true };
 	}
-	const listed = await byTheList(bound, read);
-	if (listed.may) return listed;
-	const change = bound.target.change;
-	const granted = typedGrant(session, bound.provider, change);
-	if (granted) return { may: true, granted };
-	return {
-		may: false,
-		why: `${listed.why} Or the person types, in this session, a line naming it (${change.label} or its link) with a word to post: one post then goes here on their word.`,
-	};
-}
-
-/** {@link postingFor}'s answer by whose change it is and the list alone. */
-async function byTheList(bound: BoundTarget, read?: Change): Promise<Posting> {
-	const [proposal, who, loaded] = await Promise.all([
-		read ?? bound.proposal(),
-		signedInTo(bound),
-		loadReviewConfig(),
-	]);
+	const proposal = asking.read ?? (await bound.proposal());
 	if (!proposal) {
 		return {
 			may: false,
 			why: "This change couldn't be read, so who wrote it can't be told, and nothing is posted here.",
 		};
 	}
+	const listed = await byTheList(bound, proposal);
+	if (listed.may) return listed;
+	const change = bound.target.change;
+	// Claimed only by a call that posts, and at once, with nothing
+	// awaited between the asking and the claim.
+	const typed = asking.posts
+		? typedGrant(session, bound.provider, change, asking.verdict)
+		: typedStands(session, bound.provider, change, asking.verdict);
+	if (typed === true) return { may: true };
+	if (typed !== false && typed !== undefined) {
+		if ("done" in typed) return { may: true, granted: typed };
+		return {
+			may: false,
+			why: `${listed.why} The line the person typed for it doesn't say to ${typed.lacks}: publish it with another verdict, or they type a line that does.`,
+		};
+	}
+	return {
+		may: false,
+		why: `${listed.why} Or the person types, in this session, a line that asks for it by name, as \`post on ${change.label}\`: one post then goes here on their word.`,
+	};
+}
+
+/** {@link postingFor}'s answer by whose change it is and the list alone. */
+async function byTheList(
+	bound: BoundTarget,
+	proposal: Change,
+): Promise<Posting> {
+	const [who, loaded] = await Promise.all([
+		signedInTo(bound),
+		loadReviewConfig(),
+	]);
 	const posting = await postingOn(
 		{
 			author: proposal.author.id,
@@ -214,7 +248,7 @@ export async function notPosted(
 ): Promise<string | undefined> {
 	if (!bound) return undefined;
 	try {
-		const posting = await postingFor(bound, session, read);
+		const posting = await postingFor(bound, session, read ? { read } : {});
 		return posting.may ? undefined : posting.why;
 	} catch {
 		// Unjudged, the read says what it always said.

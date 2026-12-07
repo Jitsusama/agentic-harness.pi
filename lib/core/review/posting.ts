@@ -25,56 +25,102 @@
  * One more thing opens a post: the person's own typed word. Joel, the
  * same day, asked a session for "a quality review on each" of two
  * changes by a colleague he would not list, and the rule refused them.
- * {@link wordsToPost} reads what a person typed for a line that names a
- * change with a word to post; what is done with it, and whose typing
+ * {@link typedWords} reads what a person typed for a line that asks for
+ * a post on a change it names; what is done with it, and whose typing
  * counts, is the caller's (extensions/review-integration/typed.ts).
  */
 
-/** A line the person typed that is a word to post, and what it names. */
+/** A line the person typed about posting on what it names. */
 export interface TypedWord {
 	/** The line, as typed, less the space around it. */
 	readonly line: string;
 	/** What in it may name a change, for a provider to claim or not. */
 	readonly names: readonly string[];
+	/** Whether it asks for a post there, or takes an earlier ask back. */
+	readonly says: "post" | "stop";
+	/** Whether it asks to approve, which asking for a post doesn't. */
+	readonly approves: boolean;
+	/** Whether it asks to request changes. */
+	readonly requestsChanges: boolean;
 }
 
 /**
- * The longest line read as a word to post. An instruction is short,
- * and a page pasted on one line is not one.
+ * The longest line read. An instruction is short, and a page pasted on
+ * one line is not one.
  */
 const LINE_MOST = 400;
 
 /** What in a typed line may name a change: a link, or owner/name#N. */
 const NAMES = /https?:\/\/[^\s<>()"']+|[\w.-]+\/[\w.-]+#\d+/g;
 
-/** A word to post, as the person would type it to a session. */
-const POSTS =
-	/\b(?:post|publish|submit|comment|reply|respond|approve)\b|\bleave\b.{0,40}\b(?:reviews?|comments?|repl(?:y|ies)|verdicts?)\b|\brequest changes\b/i;
+/** Where one clause of a line ends and the next begins. */
+const CLAUSE_ENDS = /[,;:.!]|\band\b|\bthen\b/i;
 
-/** A word that may turn a line against posting, or put it off. */
+/** What may stand in a clause before the word that asks. */
+const LEADS =
+	/^(?:(?:please|now|so|ok|okay|yes|sure|also|just|kindly|go ahead|feel free to|you can|you may|you should|i want you to|i would like you to|i'd like you to)\b\s*)+/i;
+
+/** A clause that asks for a post: it opens with the word. */
+const ASKS =
+	/^(?:post|publish|submit|comment|reply|respond|approve)\b(?![-'\u2019])|^leave\b.{0,40}\b(?:reviews?|comments?|repl(?:y|ies)|verdicts?)\b|^request changes\b/i;
+
+/** A clause that takes an ask back: it opens by saying not to. */
+const STOPS = /^(?:don['\u2019]?t|do not|never|stop|hold|wait|cancel)\b/i;
+
+/** A word that turns a line against posting, puts it off or hangs it on something. */
 const TURNS =
-	/\b(?:not|never|no|nothing|without|unless|until|before|dont|cant|wont)\b|n['\u2019]t\b/i;
+	/\b(?:not|never|no|nothing|none|without|unless|until|before|after|once|when|if|only|first|later|yet|cannot|wait|hold|skip|stop|dont|cant|wont|didnt|doesnt|isnt|shouldnt|wouldnt|couldnt|mustnt|havent|hasnt)\b|n['\u2019]t\b/i;
 
 /**
- * The words to post in what the person typed: each line of it that
- * holds one, {@link POSTS}, and names something that may be a change.
- * Read narrowly, since it stands for the person's yes to a post in
- * their name. The word and the name share a line. A quoted line, one
- * past {@link LINE_MOST} and one holding a word of {@link TURNS} are
- * no word to post, however they were meant: the person types again,
- * plainly. The names themselves are never read for either kind of
- * word, since a link may spell one.
+ * What the person typed about posting: each line of it that names
+ * something that may be a change and either asks for a post there or
+ * takes one back. Read narrowly and by form, never by meaning, since
+ * it stands for the person's yes to a post in their name:
+ *
+ * - the asking and the name share a line, and the names themselves
+ *   are never read for words, since a link may spell one;
+ * - a clause asks only where it opens with the word, after no more
+ *   than a "please" or a "go ahead": "comment on it" asks, while "the
+ *   comment on it", "I'll comment on it" and "did you comment on it"
+ *   don't;
+ * - a line that ends as a question, holds a word of {@link TURNS},
+ *   is quoted or runs past {@link LINE_MOST} asks nothing, however it
+ *   was meant, so a post hung on a condition is typed again once the
+ *   condition is met;
+ * - a line with a clause that opens by saying not to takes back what
+ *   was asked of every change it names.
  */
-export function wordsToPost(typed: string): TypedWord[] {
-	return typed.split("\n").flatMap((raw) => {
+export function typedWords(typed: string): TypedWord[] {
+	return typed.split("\n").flatMap((raw): TypedWord[] => {
 		const line = raw.trim();
 		if (line.length > LINE_MOST || line.startsWith(">")) return [];
-		const said = line.replace(NAMES, " ");
-		if (!POSTS.test(said) || TURNS.test(said)) return [];
 		const names = [...line.matchAll(NAMES)].map(([name]) =>
 			name.replace(/[.,;:!?]+$/, ""),
 		);
-		return names.length === 0 ? [] : [{ line, names }];
+		if (names.length === 0) return [];
+		const said = line.replace(NAMES, " ");
+		const clauses = said
+			.split(CLAUSE_ENDS)
+			.map((clause) => clause.trim().replace(LEADS, ""));
+		const neither = { approves: false, requestsChanges: false };
+		if (clauses.some((clause) => STOPS.test(clause))) {
+			return [{ line, names, says: "stop", ...neither }];
+		}
+		const asking = clauses.filter((clause) => ASKS.test(clause));
+		if (asking.length === 0 || line.endsWith("?") || TURNS.test(said)) {
+			return [];
+		}
+		return [
+			{
+				line,
+				names,
+				says: "post",
+				approves: asking.some((clause) => /^approve\b/i.test(clause)),
+				requestsChanges: asking.some((clause) =>
+					/^request changes\b/i.test(clause),
+				),
+			},
+		];
 	});
 }
 
