@@ -16,7 +16,8 @@
 
 import { nodeGroupOf } from "./flow.ts";
 import type { Message } from "./message.ts";
-import { isUnread, type Transport, type Unread } from "./transport.ts";
+import { isUnread, type Unread } from "./message-file.ts";
+import type { Transport } from "./transport.ts";
 
 /**
  * The most letters a source's name has, as mycelium's `LONGEST_SOURCE`

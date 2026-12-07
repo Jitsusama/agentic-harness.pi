@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { noted } from "../../../extensions/mesh-workflow/delivery.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
+import type { Unread } from "../../../lib/mesh/message-file.ts";
 import { servedFrom } from "../../../lib/mesh/node.ts";
 import {
 	heedingNoReceptor,
@@ -11,7 +12,7 @@ import {
 	unvouched,
 	vouchedOnly,
 } from "../../../lib/mesh/receptor.ts";
-import type { Transport, Unread } from "../../../lib/mesh/transport.ts";
+import type { Transport } from "../../../lib/mesh/transport.ts";
 
 /** What a receptor says, as its node words it. */
 const SIGNAL = "github: 3 asked of you, up from 1; 5 today";

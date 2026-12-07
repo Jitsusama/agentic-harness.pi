@@ -28,12 +28,13 @@ import type {
 	OwnLeases,
 } from "../../../lib/mesh/lease.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
+import type { Unread } from "../../../lib/mesh/message-file.ts";
 import type { createAwaiting, createOwing } from "../../../lib/mesh/owed.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
 import type { createPresences, Presence } from "../../../lib/mesh/presence.ts";
 import type { createReadFront } from "../../../lib/mesh/reading.ts";
 import type { sweeper } from "../../../lib/mesh/retention.ts";
-import type { Transport, Unread } from "../../../lib/mesh/transport.ts";
+import type { Transport } from "../../../lib/mesh/transport.ts";
 import type { Want, WantKind } from "../../../lib/mesh/want.ts";
 import type { WorkerLink } from "../../../lib/mesh/worker-link.ts";
 import type { Acts, Settling } from "../acts.ts";

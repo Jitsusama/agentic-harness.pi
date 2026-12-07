@@ -53,6 +53,7 @@ import {
 	senderIdentity,
 	shortId,
 } from "../../../lib/mesh/message.ts";
+import { isUnread, type Unread } from "../../../lib/mesh/message-file.ts";
 import { answeredByName, namedAmong } from "../../../lib/mesh/named-answer.ts";
 import { nodeSocket, servedAt } from "../../../lib/mesh/node.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
@@ -87,12 +88,7 @@ import {
 	type Self,
 	sentBy,
 } from "../../../lib/mesh/thread.ts";
-import {
-	dayOf,
-	isUnread,
-	readEachOff,
-	type Unread,
-} from "../../../lib/mesh/transport.ts";
+import { dayOf, readEachOff } from "../../../lib/mesh/transport.ts";
 import {
 	CATCH_UP_FAILED,
 	HELD_ELSEWHERE,
