@@ -2,6 +2,9 @@
  * A commit whose index changes files the sparse tree doesn't hold is
  * one no edit there made: the index stands behind the branch, and is
  * brought up to it where that keeps every edit.
+ *
+ * Long because each refusal's words, and each call git is asked,
+ * are pinned here against a git that answers as told.
  */
 
 import {
@@ -39,10 +42,14 @@ const staged = (...paths: string[]) => ({
 	stdout: paths.map((path) => `${path}\0`).join(""),
 });
 
+/** One entry as `git ls-files -t -s -z` lists it: a file's. */
+const entry = (mark: string, path: string) =>
+	`${mark} 100644 ${"0".repeat(40)} 0\t${path}\0`;
+
 /** The tree holds (`H`) or skips (`S`) each path. */
 const listed = (...marks: [string, string][]) => ({
 	when: ["ls-files"],
-	stdout: marks.map(([mark, path]) => `${mark} ${path}\0`).join(""),
+	stdout: marks.map(([mark, path]) => entry(mark, path)).join(""),
 });
 
 /** The tree's top is `top`, and its git folder is `gitDir`. */
@@ -69,8 +76,15 @@ const commits = (...pairs: [string, string][]) => ({
 	stdout: pairs.map(([commit, tree]) => `${commit} ${tree}\n`).join(""),
 });
 
+/**
+ * No file is only meant to be added. Put before what is staged,
+ * which answers any diff of the index.
+ */
+const noneMeant = { when: ["--diff-filter=D"] };
+
 /** An index two commits behind a branch whose commits are b, c and a. */
 const twoBehind = [
+	noneMeant,
 	staged("out/theirs.ts"),
 	idle,
 	listed(["S", "out/theirs.ts"]),
@@ -142,6 +156,103 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		);
 	});
 
+	// Read as text it is another name, which git lists nothing
+	// under: it is asked for by a pattern, and what reads alike
+	// answers for it.
+	it("lets by a staged name that isn't text which the tree holds", async () => {
+		const { exec, calls } = fakeExec([
+			staged("in/caf\ufffd[1].txt"),
+			idle,
+			{
+				when: ["ls-files", ":(glob)"],
+				stdout: `${entry("H", "in/caf\ufffd[1].txt")}${entry("S", "in/cafe[1].txt")}`,
+			},
+			{ when: ["ls-files"] },
+		]);
+
+		expect(await indexBehind(exec, "/trees/one")).toBeUndefined();
+		expect(asked(calls, ":(glob)in/caf*\\[1].txt")).toEqual([
+			[
+				"-C",
+				"/trees/one",
+				"--no-literal-pathspecs",
+				"ls-files",
+				"-t",
+				"-s",
+				"-z",
+				"--",
+				":(glob)in/caf*\\[1].txt",
+			],
+		]);
+		// A setting can hide a submodule from a diff, and git holds
+		// nothing against what stands at one.
+		expect(asked(calls, "--cached")).toEqual([
+			[
+				"-C",
+				"/trees/one",
+				"diff",
+				"--cached",
+				"--name-only",
+				"--no-renames",
+				"--no-relative",
+				"--ignore-submodules=dirty",
+				"-z",
+				"HEAD",
+			],
+		]);
+	});
+
+	it("counts a staged name that isn't text which the sparse tree skips", async () => {
+		const { exec } = fakeExec([
+			staged("out/caf\ufffd.txt"),
+			idle,
+			{
+				when: ["ls-files", ":(glob)"],
+				stdout: entry("S", "out/caf\ufffd.txt"),
+			},
+			{ when: ["ls-files"] },
+			written(object("9")),
+			commits([object("b"), object("3")], [object("a"), object("1")]),
+		]);
+
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			'changes 1 file this sparse tree doesn\'t hold ("out/caf\ufffd.txt"), and no edit',
+		);
+	});
+
+	// A name may hold the mark itself, and is then listed under its
+	// own name as well.
+	it("counts once a skipped name that is listed by its own name and by the pattern", async () => {
+		const { exec } = fakeExec([
+			staged("out/caf\ufffd.txt"),
+			idle,
+			listed(["S", "out/caf\ufffd.txt"]),
+			written(object("9")),
+			commits([object("b"), object("3")], [object("a"), object("1")]),
+		]);
+
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			'changes 1 file this sparse tree doesn\'t hold ("out/caf\ufffd.txt"), and no edit',
+		);
+	});
+
+	it("throws where git can't list what a name that isn't text may be", async () => {
+		const { exec } = fakeExec([
+			staged("out/caf\ufffd.txt"),
+			idle,
+			{ when: ["ls-files", ":(glob)"], code: 128, stderr: "fatal: bad index" },
+			{ when: ["ls-files"] },
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			"Couldn't read which files are held of /trees/one (git exit 128: fatal: bad index)",
+		);
+	});
+
 	it("says a name as data: quoted, its odd characters escaped, a long one cut", async () => {
 		const odd = 'out/a "b"\nc.ts';
 		const long = `out/${"x".repeat(300)}.ts`;
@@ -163,6 +274,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				"--literal-pathspecs",
 				"ls-files",
 				"-t",
+				"-s",
 				"-z",
 				"--",
 				odd,
@@ -353,7 +465,8 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			idle,
 			...[0, 200, 400].map((first) => ({
 				when: ["ls-files", ` out/f${first}.ts`],
-				stdout: `S out/f${first}.ts\0H out/f${first + 1}.ts\0`,
+				stdout:
+					entry("S", `out/f${first}.ts`) + entry("H", `out/f${first + 1}.ts`),
 			})),
 		]);
 
@@ -371,7 +484,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		const { exec, calls } = fakeExec([...twoBehind, { when: ["read-tree"] }]);
 
 		expect(broughtUp(await indexBehind(exec, "/trees/one"))).toBe(
-			`The index of /trees/one stood 2 commits behind its branch, at aaaaaaaaaaaa, as when a branch is started from a ref a fetch moved meanwhile, so a commit would have undone what the branch has in 1 file this sparse tree doesn't hold ("out/theirs.ts"). It was brought up to the branch before anything was staged (\`git read-tree -m -u ${object("a")} HEAD\`), and every edit here was kept as it was.`,
+			`The index of /trees/one stood 2 commits behind its branch, at aaaaaaaaaaaa, as when a branch is started from a ref a fetch moved meanwhile, so a commit would have undone what the branch has in 1 file this sparse tree doesn't hold ("out/theirs.ts"). It was brought up to the branch before anything was staged (\`git read-tree -m -u --no-recurse-submodules ${object("a")} HEAD\`), and every edit here was kept as it was.`,
 		);
 		// Git is told to look at the files again first, so one only
 		// touched since doesn't read as edited.
@@ -381,7 +494,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				.filter(([verb]) => verb === "update-index" || verb === "read-tree"),
 		).toEqual([
 			["update-index", "-q", "--refresh"],
-			["read-tree", "-m", "-u", object("a"), "HEAD"],
+			["read-tree", "-m", "-u", "--no-recurse-submodules", object("a"), "HEAD"],
 		]);
 		expect(asked(calls, "log")).toEqual([
 			[
@@ -399,6 +512,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 	it("takes the newest commit whose tree the index is", async () => {
 		const { exec } = fakeExec([
+			noneMeant,
 			staged("out/theirs.ts"),
 			idle,
 			listed(["S", "out/theirs.ts"]),
@@ -451,6 +565,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		added: string[],
 		has: string[] = held,
 	) => [
+		noneMeant,
 		staged("out/theirs.ts", ...held, ...added),
 		stands(top),
 		listed(
@@ -550,9 +665,133 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			{ when: ["read-tree"] },
 		]);
 
-		broughtUp(await indexBehind(exec, "/trees/one"));
+		const said = broughtUp(await indexBehind(exec, "/trees/one"));
 
 		expect(asked(calls, "read-tree")).toHaveLength(1);
+		// Our own council: a file taken away here that the branch moved
+		// comes back under its new name, which "every edit was kept"
+		// passed over.
+		expect(said).toContain(
+			'1 file gone from this tree is gone from the branch as well ("in/a.ts"); where the branch moved one, it stands here again under its new name.',
+		);
+	});
+
+	// Our own council found this refused though git loses nothing
+	// there: tried against git 2.56, it takes such a folder away for
+	// the branch's file.
+	it("leaves to git a folder the tree holds files in, which the branch made a file", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in", "dir", "deep"), { recursive: true });
+		writeFileSync(join(made, "in", "dir", "deep", "a.ts"), "held\n");
+		const { exec, calls } = fakeExec([
+			...oneBehind(made, ["in/dir/deep/a.ts"], ["in/dir"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		broughtUp(await indexBehind(exec, made));
+
+		expect(asked(calls, "read-tree")).toHaveLength(1);
+	});
+
+	// Git's names and the folder's are each read as text, and two
+	// names that aren't text read alike.
+	it("refuses a folder holding a name that may not be the one git has", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in", "dir"), { recursive: true });
+		writeFileSync(join(made, "in", "dir", "\ufffd.ts"), "mine\n");
+		const { exec, calls } = fakeExec([
+			...oneBehind(made, ["in/dir/\ufffd.ts"], ["in/dir"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain('one of its own ("in/dir/\ufffd.ts")');
+		expect(said).toContain(
+			'has an entry of this index below its name ("in/dir")',
+		);
+		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
+	it("brings nothing up where the branch changed a name that isn't text", async () => {
+		const { exec, calls } = fakeExec([
+			...oneBehind("/trees/one", [], ["in/caf\ufffd.txt"]),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			"1 file the branch changed has a name that isn't text (\"in/caf\ufffd.txt\"), so what stands there can't be looked at.",
+		);
+		expect(said).toContain(
+			"Cut a fresh tree at the branch and make your edits again there.",
+		);
+		expect(said).not.toContain("Then record again");
+		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
+	// Git lists a file only meant to be added as one it holds, and
+	// holds nothing of it: a diff against the branch reads it as no
+	// entry, whatever stands at it and whatever git was told of it.
+	it("refuses a file only meant to be added that stands where the branch has one", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in"));
+		writeFileSync(join(made, "in", "a.ts"), "mine\n");
+		const { exec, calls } = fakeExec([
+			{ when: ["--diff-filter=D"], stdout: "in/a.ts\0" },
+			...oneBehind(made, ["in/a.ts"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain(
+			'1 file of the branch\'s is only meant to be added in this index ("in/a.ts")',
+		);
+		expect(asked(calls, "--diff-filter=D")).toEqual([
+			[
+				"-C",
+				made,
+				"diff",
+				"--cached",
+				"--name-only",
+				"--no-renames",
+				"--no-relative",
+				"--ignore-submodules=dirty",
+				"--ita-invisible-in-index",
+				"--diff-filter=D",
+				"-z",
+				"HEAD",
+			],
+		]);
+		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
+	it("throws where git can't say which files are only meant to be added", async () => {
+		const { exec } = fakeExec([
+			{ when: ["--diff-filter=D"], code: 128, stderr: "fatal: bad index" },
+			...oneBehind("/trees/one", [], []),
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			"Couldn't read which files are only meant to be added of /trees/one (git exit 128: fatal: bad index)",
+		);
+	});
+
+	it("throws where git can't say what the branch has where a submodule is", async () => {
+		const { exec } = fakeExec([
+			{ when: ["ls-tree", "-z"], code: 128, stderr: "fatal: bad tree" },
+			{
+				when: ["ls-files"],
+				stdout: `${entry("S", "out/theirs.ts")}H 160000 ${"1".repeat(40)} 0\tin/mod\0`,
+			},
+			...oneBehind("/trees/one", ["in/mod"], []),
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			"Couldn't read what the branch has where a submodule is of /trees/one (git exit 128: fatal: bad tree)",
+		);
 	});
 
 	it("throws where git can't say what the branch has of the files that are gone", async () => {
@@ -595,7 +834,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			"git diff-files -p --binary > PATCH",
 			"git apply -R PATCH",
 			"git update-index -q --refresh",
-			`git read-tree -m -u ${object("a")} HEAD`,
+			`git read-tree -m -u --no-recurse-submodules ${object("a")} HEAD`,
 			"git apply --3way PATCH",
 		]);
 	});
@@ -611,6 +850,34 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			said: "fatal: unable to write file in/a.txt: No space left on device",
 		},
 		{ how: "git was killed", code: 137, stderr: "", said: "git exit 137" },
+		{
+			how: "a file's name holds git's words for a refusal",
+			code: 128,
+			stderr:
+				"fatal: cannot create 'in/error: Updating 'x' would lose untracked files in it\n",
+			said: "fatal: cannot create 'in/error: Updating 'x' would lose untracked files in it",
+		},
+		{
+			how: "git refused and then died",
+			code: 128,
+			stderr:
+				"error: Entry 'in/a.txt' not uptodate. Cannot merge.\nfatal: unable to write new index file\n",
+			said: "error: Entry 'in/a.txt' not uptodate. Cannot merge. / fatal: unable to write new index file",
+		},
+		{
+			how: "a line goes on past git's words for a refusal",
+			code: 128,
+			stderr:
+				"error: Updating 'in/deep' would lose untracked files in it: Input/output error\n",
+			said: "error: Updating 'in/deep' would lose untracked files in it: Input/output error",
+		},
+		{
+			how: "another line of git's holds the word a warning opens with",
+			code: 128,
+			stderr:
+				"error: Entry 'in/a.txt' not uptodate. Cannot merge.\nfatal: unable to write 'in/warning: no'\n",
+			said: "error: Entry 'in/a.txt' not uptodate. Cannot merge. / fatal: unable to write 'in/warning: no'",
+		},
 	])(
 		"says it may stand part way where $how, and names no way out",
 		async ({ code, stderr, said: gitSaid }) => {
@@ -624,7 +891,11 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			expect(said).toContain(
 				`Git ended while bringing it up (${gitSaid}), so the tree may stand part way between the two`,
 			);
-			expect(said).toContain("Read `git status` there before anything else.");
+			// Our own council: a tree whose index stands behind never
+			// shows the seat's edits alone, so no way on is named by it.
+			expect(said).toContain(
+				"Read `git status` there before anything else. Nothing was staged",
+			);
 			expect(said).toContain("Nothing was staged or committed by this record.");
 			expect(said).not.toContain("Nothing was changed");
 			expect(commandsIn(said)).toEqual(["git status"]);
@@ -637,6 +908,8 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		"error: Updating 'in/deep' would lose untracked files in it",
 		"error: Entry 'in/a.txt' not uptodate. Cannot update sparse checkout.",
 		"error: Working tree file 'in/a.txt' would be removed by sparse checkout update.",
+		// A warning or a hint of git's beside its refusal is no other end.
+		"warning: unable to rmdir 'in/old': Directory not empty\nhint: a hint\nerror: Entry 'in/a.txt' not uptodate. Cannot merge.",
 	])("reads %s as git changing nothing", async (stderr) => {
 		const { exec } = fakeExec([
 			...twoBehind,

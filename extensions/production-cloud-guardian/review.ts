@@ -17,6 +17,11 @@
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import {
+	MOST_OWN_READING,
+	readWithin,
+	type Within,
+} from "../../lib/core/internal/guardian/cloud-read-budget.ts";
 import { runsScripts } from "../../lib/core/internal/guardian/cloud-script-steps.ts";
 import {
 	judgeWithScripts,
@@ -66,8 +71,53 @@ const MOST_SHOWN = 20;
  * gravest it may be, so the judgement alone doesn't say what it is.
  */
 function unsure(command: string): string | undefined {
-	const unread = unreadSaid(cloudCallsFound(command));
+	const calls = readWithin(MOST_OWN_READING, (budget) =>
+		cloudCallsFound(command, budget),
+	);
+	if ("unread" in calls) return NOT_WHOLE;
+	const unread = unreadSaid(calls.found);
 	return unread && `One call isn't read for sure: ${unread}.`;
+}
+
+/** What is said of a command whose own words weren't read whole. */
+const NOT_WHOLE =
+	"It isn't read whole: its words nest to more reading than this guard does, so it is held to the gravest it may be.";
+
+/** What stands for the calls of a command not read whole. */
+const UNREAD_CALL =
+	"(not read whole: its words nest to more reading than this guard does)";
+
+/**
+ * What the gate finds in `command`'s own words within what a guard
+ * reads of them ({@link MOST_OWN_READING}), or that it didn't read
+ * them whole: with none to stop it, a row of `eval` a few dozen long
+ * is read until the session's host ends.
+ */
+function ownWords(
+	command: string,
+	now: CloudJudgement,
+): Within<ProductionFindings | null> {
+	return readWithin(MOST_OWN_READING, (budget) =>
+		judgeProductionCloud(command, { ...now, budget }),
+	);
+}
+
+/**
+ * What a command not read whole is held to: a grave change in every
+ * production project, so the person is asked and nothing is let by
+ * for its cost.
+ */
+function heldGrave(command: string, now: CloudJudgement): ScriptedFindings {
+	return {
+		command,
+		projects: now.projects.map((one) => one.id),
+		pointed: [],
+		writes: [UNREAD_CALL],
+		grave: [UNREAD_CALL],
+		scripts: [],
+		unread: [],
+		graveIn: [],
+	};
 }
 
 /**
@@ -176,14 +226,17 @@ export function createProductionCloudGuardian(
 		detect(command) {
 			const now = judgement();
 			if (now.projects.length === 0) return false;
-			return (
-				judgeProductionCloud(command, now) !== null || runsScripts(command)
-			);
+			// Its own words first, within what is read of them: where they
+			// cost more, nothing else is asked of them here.
+			const own = ownWords(command, now);
+			return "unread" in own || own.found !== null || runsScripts(command);
 		},
 
 		parse(command, ctx) {
+			const now = judgement();
+			if ("unread" in ownWords(command, now)) return heldGrave(command, now);
 			const read = ctx?.cwd ? scriptReader(ctx.cwd) : () => undefined;
-			return judgeWithScripts(command, judgement(), read);
+			return judgeWithScripts(command, now, read);
 		},
 
 		async review(

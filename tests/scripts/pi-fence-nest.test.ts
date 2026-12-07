@@ -27,6 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NEVER_THROUGH } from "../../lib/internal/fence/fence.ts";
 import { NEST_SOCKET_VARIABLE } from "../../lib/internal/fence/fence-nest.ts";
 import { steeringLess } from "../../lib/internal/fence/fence-nest-serve.ts";
+import { ROOM_NIX_DOOR } from "../../lib/internal/fence/fence-nix-door.ts";
 import { fenceRunText } from "../../lib/internal/fence/fence-run.ts";
 import { sandboxFor } from "../../lib/internal/sandbox/sandbox.ts";
 import { quoted } from "../../lib/internal/sandbox/sandbox-shell.ts";
@@ -381,6 +382,8 @@ describe("what a nested program is handed of its asker's variables", () => {
  */
 const HIDDEN_HERE = [
 	"/nix/var/nix/daemon-socket/socket",
+	// A cloud room's door to Nix, which stands where the gate runs.
+	ROOM_NIX_DOOR,
 	...NEVER_THROUGH.filter((name) => name.startsWith("/")),
 ].filter((path) => {
 	try {

@@ -13,6 +13,10 @@
  *
  * Its git runs outside any sandbox, so it is held to the folders whose
  * git a sandboxed command couldn't have set (`tree-git.ts`).
+ *
+ * Its git says its own English words whatever the person's language,
+ * since what runs through it reads them: the work tool tells a refusal
+ * of git's from a git that died by what it said.
  */
 
 import type {
@@ -41,6 +45,12 @@ import { guardedExec } from "./tree-git.ts";
 export const UNATTENDED_LIMIT_MS = 10 * 60 * 1000;
 
 /**
+ * What has git say its own words: a language it has no translation
+ * for, which changes nothing else of the person's locale.
+ */
+const GIT_IN_ENGLISH: Readonly<Record<string, string>> = { LANGUAGE: "en" };
+
+/**
  * The library's exec seam, run unattended: stopped by `signal` when one is
  * given, and by the unattended clock either way. With `fenced`, its git
  * holds to the fence's guard in every repository, as a fenced session's
@@ -55,6 +65,7 @@ export function unattendedExec(
 		spawnExec({
 			...(signal ? { signal } : {}),
 			timeoutMs: UNATTENDED_LIMIT_MS,
+			env: GIT_IN_ENGLISH,
 		}),
 		fenced ? () => ({ ...gitRules(), fenced: true }) : gitRules,
 	);
@@ -71,6 +82,7 @@ export async function execUnattended(
 			...(options.signal ? { signal: options.signal } : {}),
 			...(options.cwd ? { cwd: options.cwd } : {}),
 			timeoutMs: options.timeout ?? UNATTENDED_LIMIT_MS,
+			env: GIT_IN_ENGLISH,
 		}),
 		gitRules,
 		options.cwd,

@@ -39,6 +39,21 @@ describe("execUnattended", () => {
 		expect(said.stdout.trim()).toBe("0 1");
 	});
 
+	// What runs through it reads git's words, as the work tool's look at
+	// a stale index tells a refusal of git's from a git that died.
+	it("has git say its own English words, whatever the person's language", async () => {
+		vi.stubEnv("LANGUAGE", "de");
+		try {
+			const told = await execUnattended("sh", ["-c", 'echo "$LANGUAGE"']);
+			const seam = await unattendedExec()("sh", ["-c", 'echo "$LANGUAGE"']);
+
+			expect(told.stdout.trim()).toBe("en");
+			expect(seam.stdout.trim()).toBe("en");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("leads a process group of its own, away from pi's terminal", async () => {
 		const said = await execUnattended("sh", [
 			"-c",

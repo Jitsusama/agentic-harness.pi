@@ -28,7 +28,8 @@
  * Landlock kept a socket shut, the bubblewrap of a run laying the nest
  * hides it too (`hidden`): each absolute `NEVER_THROUGH` socket and the
  * Nix daemon's own, which on optimus show through the whole disk's bind
- * (#2569's round, C). Abstract sockets and signals beyond the fence's
+ * (#2569's round, C), and on a cloud room its gcloud door and the
+ * folder of its door to Nix, the last unless the run took that door. Abstract sockets and signals beyond the fence's
  * pids are Landlock's alone, so a nested program reaches them.
  */
 
@@ -41,6 +42,7 @@ import { quoted } from "../sandbox/sandbox-shell.ts";
 import type { Rule } from "../sandbox/strict-rules.ts";
 import { NEVER_THROUGH } from "./fence.ts";
 import { GCLOUD_DOOR } from "./fence-gcloud-door.ts";
+import { ROOM_NIX_DOOR } from "./fence-nix-door.ts";
 
 /**
  * The folder the socket lies in, in the fence's runtime folder: one of
@@ -65,12 +67,16 @@ const NIX_DAEMON_FOLDER = "/nix/var/nix/daemon-socket";
  * What only Landlock keeps shut inside the fence's bubblewrap, which a
  * run laying the nest hides there too: a room's gcloud door among them,
  * which the ordinary fence reaches and a nested program never may
- * (`fence-gcloud-door.ts`).
+ * (`fence-gcloud-door.ts`), and the folder of a room's door to Nix,
+ * which a strict run reaches only where its launcher asked for it
+ * (`fence-nix-door.ts`): a run that took that door is handed it, and
+ * its nest leaves the folder unhidden (`layNest`).
  */
 export const NEST_HIDES: readonly string[] = [
 	...NEVER_THROUGH.filter((name) => name.startsWith("/")),
 	NIX_DAEMON_FOLDER,
 	GCLOUD_DOOR,
+	dirname(ROOM_NIX_DOOR),
 ];
 
 /** The socket the nest listens on, in the fence's runtime folder. */
@@ -95,8 +101,10 @@ export interface Nest {
 /**
  * The nest a strict run lays, when the machine's grants ask for it and
  * the run has a runtime folder to lay its socket in; nothing otherwise,
- * or why it can't be laid. `journal` is where its runs are journalled,
- * `store` where its programs must lie and `hide` what it hides, in a test.
+ * or why it can't be laid. `nixDoor` is the door to Nix the run took,
+ * whose folder its nested programs see as the run does. `journal` is
+ * where its runs are journalled, `store` where its programs must lie,
+ * `hide` what it hides and `standing` what stands at a path, in a test.
  */
 export function layNest(
 	grants: MachineGrants,
@@ -105,9 +113,18 @@ export function layNest(
 		readonly journal?: string;
 		readonly store?: string;
 		readonly hide?: readonly string[];
+		readonly nixDoor?: string;
+		readonly standing?: (path: string) => Standing;
 	} = {},
 ): Nest | { readonly refused: string } | undefined {
-	const { journal = nestJournal(), store, hide = NEST_HIDES } = given;
+	const {
+		journal = nestJournal(),
+		store,
+		hide = NEST_HIDES,
+		nixDoor,
+		standing = standingAt,
+	} = given;
+	const taken = nixDoor === undefined ? undefined : dirname(nixDoor);
 	if (grants.nest !== true || runtimeDir === undefined) return undefined;
 	try {
 		mkdirSync(dirname(journal), { recursive: true, mode: 0o700 });
@@ -122,8 +139,23 @@ export function layNest(
 		journal,
 		served: (inner) =>
 			`exec ${nestServeWords(socket, ["bash", "-c", inner], store).map(quoted).join(" ")}`,
-		hidden: hide.flatMap(hiding),
+		hidden: hide
+			.filter((path) => path !== taken)
+			.flatMap((path) => hiding(path, standing(path))),
 	};
+}
+
+/** What stands at a path to hide: a folder, something else, or nothing. */
+type Standing = "folder" | "other" | undefined;
+
+/** What stands at `path`, a link there not followed. */
+function standingAt(path: string): Standing {
+	try {
+		return lstatSync(path).isDirectory() ? "folder" : "other";
+	} catch {
+		// Nothing there to hide.
+		return undefined;
+	}
 }
 
 /**
@@ -131,15 +163,11 @@ export function layNest(
  * null device over anything else, and nothing where nothing lies, since
  * bubblewrap can't make a mount point on the read-only disk.
  */
-function hiding(path: string): string[] {
-	try {
-		return lstatSync(path).isDirectory()
-			? ["--tmpfs", path]
-			: ["--ro-bind", "/dev/null", path];
-	} catch {
-		// Nothing there to hide.
-		return [];
-	}
+function hiding(path: string, there: Standing): string[] {
+	if (there === undefined) return [];
+	return there === "folder"
+		? ["--tmpfs", path]
+		: ["--ro-bind", "/dev/null", path];
 }
 
 /** The file each nested run is journalled in, outside the fence. */
