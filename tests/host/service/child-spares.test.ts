@@ -391,6 +391,36 @@ describe("a warm spare", () => {
 		expect(units.started).toEqual([spare]);
 	});
 
+	it("is started by no host about to restart, which says why once, and again once it isn't", async () => {
+		let held: string | undefined =
+			"it restarts once settled, as the install's two changes the host's own code";
+		superviseAgain({
+			clocks: {
+				spares: () => true,
+				spareAfterMs: SPARE_AFTER_MS,
+				spareCheckMs: SPARE_CHECK_MS,
+				spareHeld: async () => held,
+			},
+		});
+		await supervisor.adopt();
+		// A fixed wait: nothing starting is the claim, so no event marks its
+		// end; past several spare checks, a spare kept would have started.
+		await pause(SETTLED_MS);
+
+		expect(units.started).toEqual([]);
+		expect(
+			said.filter((line) => line.includes("starts no warm spare")),
+			"what the host said of the spare it didn't start",
+		).toEqual([
+			`${key}: starts no warm spare for now, since it restarts once settled, as the install's two changes the host's own code`,
+		]);
+
+		held = undefined;
+
+		await vi.waitFor(() => expect(units.started).toHaveLength(1));
+		expect(reported).toEqual([]);
+	});
+
 	it("left untaken is stopped as its host stops, since no next host wants it", async () => {
 		keepingSpares();
 		await supervisor.adopt();
