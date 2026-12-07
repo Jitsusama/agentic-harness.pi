@@ -235,6 +235,29 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 /** Parse a `review` section holding just this list. */
 const read = (authors: unknown) => parseReviewSection({ posting: { authors } });
 
+describe("reading the repositories the person lists as their own", () => {
+	it("keeps each name, and none where the section names none", () => {
+		expect(
+			parseReviewSection({ own: ["Jitsusama/widgets", "github:shop/world"] }),
+		).toEqual({
+			config: { own: ["Jitsusama/widgets", "github:shop/world"] },
+			problems: [],
+		});
+		expect(parseReviewSection({})).toEqual({ config: {}, problems: [] });
+	});
+
+	it("refuses a list that is none, or holds what is no name, rather than reading part of it", () => {
+		expect(parseReviewSection({ own: "shop/world" })).toEqual({
+			config: {},
+			problems: ["review.own should be a list of repository names."],
+		});
+		expect(parseReviewSection({ own: ["shop/world", ""] })).toEqual({
+			config: {},
+			problems: ["review.own should be a list of repository names."],
+		});
+	});
+});
+
 describe("reading the authors whose changes are posted on", () => {
 	it("keeps an author alone, and one scoped to a repository and paths", () => {
 		const { config, problems } = read([
