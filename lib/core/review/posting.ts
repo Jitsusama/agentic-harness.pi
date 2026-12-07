@@ -98,7 +98,7 @@ function same(one: string, other: string): boolean {
 }
 
 /** Whether `path` is `folder` or lies under it. */
-function within(path: string, folder: string): boolean {
+export function within(path: string, folder: string): boolean {
 	const base = folder.replace(/\/+$/, "");
 	return path === base || path.startsWith(`${base}/`);
 }

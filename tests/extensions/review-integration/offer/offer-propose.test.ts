@@ -392,6 +392,30 @@ describe("proposing before our own council has read it", () => {
 		expect(asked.map((request) => request.draft)).toEqual([false]);
 	});
 
+	it("holds it where the list keeps the repository to some paths, which only a change put up can be read against", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({
+				sections: {
+					review: { own: [{ repo: "shop/world", paths: ["home/corner"] }] },
+				},
+			}),
+		);
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider(provider);
+
+		let held: unknown;
+		try {
+			held = await offerJudged({ ...proposal, draft: false }, false);
+		} finally {
+			rmSync(packageConfigPath(), { force: true });
+		}
+
+		expect(asked).toHaveLength(0);
+		expect(JSON.stringify(held)).toContain("No council of ours has read");
+	});
+
 	it("holds it there too where it names reviewers, which asks other people", async () => {
 		mkdirSync(dirname(packageConfigPath()), { recursive: true });
 		writeFileSync(

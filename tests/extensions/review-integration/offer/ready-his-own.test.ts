@@ -53,8 +53,8 @@ const listing = (own: unknown) => {
 afterEach(() => rmSync(packageConfigPath(), { force: true }));
 
 /** review_offer over one change in `repo` that no council of ours has read. */
-const unread = (repo: string) => {
-	const stub = activate(answers(repo));
+const unread = (repo: string, more: ExecAnswers = {}) => {
+	const stub = activate({ ...more, ...answers(repo) });
 	witnessCouncilsWith(async () => false);
 	const offer = async (params: object) => {
 		const answer = (await toolNamed(stub, "review_offer").execute(
@@ -70,6 +70,27 @@ const unread = (repo: string) => {
 };
 
 const HELD = "No council of ours has read";
+
+/** The change's diff as its host answers it: one file edited at each path. */
+const touching = (...paths: string[]): ExecAnswers => ({
+	"pr diff 31": {
+		stdout: paths
+			.flatMap((path) => [
+				`diff --git a/${path} b/${path}`,
+				"index 1111111..2222222 100644",
+				`--- a/${path}`,
+				`+++ b/${path}`,
+				"@@ -1 +1 @@",
+				"-sinks",
+				"+floats",
+			])
+			.concat("")
+			.join("\n"),
+	},
+});
+
+/** The person's own corner of a repository an organisation holds. */
+const CORNER = [{ repo: "shopify/world", paths: ["home/their-corner/"] }];
 
 describe("marking a change ready that no council of ours has read", () => {
 	it("goes ahead in a repository the host says is the signed-in person's", async () => {
@@ -104,5 +125,70 @@ describe("marking a change ready that no council of ours has read", () => {
 		expect(
 			await offer({ action: "reviewers", reviewers: ["robin"] }),
 		).toContain(HELD);
+	});
+});
+
+describe("marking ready, unread, in a repository listed as their own under some paths", () => {
+	it("goes ahead where every file the change touches lies under them", async () => {
+		listing(CORNER);
+		const { offer } = unread(
+			"Shopify/world",
+			touching("home/their-corner/a.nix", "home/their-corner/deep/b.nix"),
+		);
+
+		expect(await offer({ action: "ready" })).not.toContain(HELD);
+	});
+
+	it("waits where one file lies outside them, since that part asks other people", async () => {
+		listing(CORNER);
+		const { offer } = unread(
+			"Shopify/world",
+			touching("home/their-corner/a.nix", "areas/core/x.rb"),
+		);
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("waits where a folder only begins with their corner's name", async () => {
+		listing(CORNER);
+		const { offer } = unread(
+			"Shopify/world",
+			touching("home/their-corner-too/a.nix"),
+		);
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("waits where the change moves a file out from under them", async () => {
+		listing(CORNER);
+		const { offer } = unread("Shopify/world", {
+			"pr diff 31": {
+				stdout: [
+					"diff --git a/home/their-corner/x.rb b/areas/core/x.rb",
+					"similarity index 100%",
+					"rename from home/their-corner/x.rb",
+					"rename to areas/core/x.rb",
+					"",
+				].join("\n"),
+			},
+		});
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("waits where the change's files can't be read, or it touches none", async () => {
+		listing(CORNER);
+		const { offer } = unread("Shopify/world", {
+			"pr diff 31": { code: 1, stderr: "the diff is too big" },
+		});
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("goes ahead for a file outside them where another entry lists the whole repository", async () => {
+		listing([...CORNER, "Shopify/world"]);
+		const { offer } = unread("Shopify/world", touching("areas/core/x.rb"));
+
+		expect(await offer({ action: "ready" })).not.toContain(HELD);
 	});
 });

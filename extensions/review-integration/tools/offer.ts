@@ -42,6 +42,7 @@ import { PR_SHAPE } from "../../../lib/core/sections/sanctioned.ts";
 import { usesDepth } from "../../../lib/core/sections/shape.ts";
 import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayClosed } from "../../../lib/internal/session/landings.ts";
+import { touchedPaths } from "../changed-paths.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
 import { gateRunner } from "../merge-gate.ts";
 import { isOwnRepository } from "../own.ts";
@@ -401,8 +402,11 @@ export async function runOffer(
 			case "ready":
 			case "unready": {
 				const wanted = params.action === "unready";
-				// In the person's own repository nobody else is asked to look.
-				if (!wanted && !(await isOwnRepository(bound))) {
+				// In the person's own repository, or their own corner of one,
+				// nobody else is asked to look.
+				const here = bound;
+				const own = () => isOwnRepository(here, () => touchedPaths(here));
+				if (!wanted && !(await own())) {
 					const waits = await heldForCouncil(
 						bound,
 						change,
