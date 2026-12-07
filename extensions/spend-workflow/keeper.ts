@@ -233,6 +233,12 @@ export function claimLease(
 				}
 				throw error;
 			}
+			// By its number and by whose pid it holds: some filesystems hand a
+			// file made just after one was removed the same inode, so on one a
+			// lease taken over read as ours by its number alone, and its old
+			// holder renewed it and then removed it.
+			const ours = (): boolean =>
+				statSync(path).ino === ino && readFileSync(path, "utf8") === mine;
 			const claimed = Date.now();
 			const renewing = setInterval(() => {
 				if (Date.now() - claimed >= holdMs) {
@@ -241,7 +247,7 @@ export function claimLease(
 					return;
 				}
 				try {
-					if (statSync(path).ino !== ino) {
+					if (!ours()) {
 						clearInterval(renewing);
 						lost();
 						return;
@@ -259,7 +265,7 @@ export function claimLease(
 			return () => {
 				clearInterval(renewing);
 				try {
-					if (statSync(path).ino === ino) rmSync(path);
+					if (ours()) rmSync(path);
 				} catch {
 					// Taken over and removed already: nothing of ours is left.
 				}
