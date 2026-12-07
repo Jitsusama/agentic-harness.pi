@@ -430,6 +430,35 @@ describe("what is no ask of theirs for a review of this change", () => {
 		expect(posts()).toBe(0);
 	});
 
+	it.each(["don't post it yet", "I don't want you to post them"])(
+		"is an ask they took the posting back from: %s",
+		async (line) => {
+			const { hears, reviews, posts } = session([241]);
+			hears(`review ${link(241)}`);
+			hears(line);
+
+			expect(await reviews(241)).toMatch(REFUSED);
+			expect(posts()).toBe(0);
+		},
+	);
+
+	it("is no ask where the line that asks says not to post it yet", async () => {
+		const { hears, reviews, posts } = session([242]);
+		hears(`review ${link(242)}, but don't post it yet`);
+
+		expect(await reviews(242)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("stands where a later line only says what to leave out", async () => {
+		const { hears, reviews, posts } = session([243]);
+		hears(`review ${link(243)}`);
+		hears("don't review the generated files");
+
+		expect(await reviews(243)).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
 	it("stands again once they ask anew after taking one back", async () => {
 		const { hears, reviews, posts } = session([229]);
 		hears(`review ${link(229)}`);

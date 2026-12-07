@@ -239,6 +239,23 @@ describe("whether what the person typed says to post", () => {
 		"don't go ahead",
 		"do not just submit it",
 		"post the first.\ndon't post the second",
+		"I don't want you to post them yet",
+		"I don't think you should send that",
+		"do not under any circumstances whatsoever post them",
+		"do not, under any circumstances, post it",
+		"post them. Actually don't.",
+		"please don't\npost them yet",
+		"let's not post them yet",
+		"not ready to send those",
+		"you shouldn't post that",
+		"I didn't say to post",
+		"can't ship this yet",
+		"we cannot publish that",
+		"don`t post them",
+		"don;t post them",
+		"do *not* post them",
+		"do not re-send it",
+		"don't auto-publish",
 	])("hears %j as saying not to", (typed) => {
 		expect(asksToPost(typed), typed).toBe(false);
 	});
@@ -246,6 +263,17 @@ describe("whether what the person typed says to post", () => {
 	it.each([
 		"don't wait, post them",
 		"post them, and don't worry about the nits",
+		"don't forget to post them",
+		"don't hesitate to send those",
+		"don't wait to post them",
+		"why don't you just post it",
+		"why not post them now",
+		"never mind, just send it",
+		"never mind go ahead",
+		"I don't care, just post them",
+		"don't be shy, post them",
+		"I wasn't going to say much: post them",
+		"do not ask me again and again and again, just go ahead and post",
 	])(
 		"hears %j as saying to, the turning down being of something else",
 		(typed) => {
@@ -475,6 +503,54 @@ describe("reading a line that says not to review and holds a word that asks besi
 		expect(reviewsTakenBack(line)).toEqual(back);
 	});
 
+	it.each([
+		[
+			"says not to post it yet",
+			"review Shopify/world#1, but don't post it yet",
+			[one],
+		],
+		[
+			"says not to post the review",
+			"review Shopify/world#1 but do not post the review until I have read it",
+			[one],
+		],
+		[
+			"says they don't want it posted",
+			"feedback on Shopify/world#1 please, I don't want you to post it",
+			[one],
+		],
+		[
+			"says what to leave out and not to send it",
+			"review Shopify/world#1, but don't review the generated files, and don't send it yet",
+			[one],
+		],
+	])(
+		"asks for no review it could post where a line that asks also %s",
+		(_what, line, back) => {
+			expect(reviewsAskedFor(line)).toEqual([]);
+			expect(reviewsTakenBack(line)).toEqual(back);
+		},
+	);
+
+	it("still asks where it says not to wait or forget to post it", () => {
+		const line = "review Shopify/world#1, and don't forget to post it";
+
+		expect(reviewsAskedFor(line)).toEqual([one]);
+	});
+
+	it.each([
+		"don't review the generated files",
+		"no need to review the lock file",
+		"don't post a review of the vendored half",
+	])(
+		"neither asks nor takes anything back where a line of its own only says what to leave out: %s",
+		(line) => {
+			expect(takesEveryReviewBack(line), line).toBe(false);
+			expect(reviewsAskedFor(`review Shopify/world#1\n${line}`)).toEqual([one]);
+			expect(reviewsTakenBack(`review Shopify/world#1\n${line}`)).toEqual([]);
+		},
+	);
+
 	it("takes nothing back where it names no change, asks first and only says what to leave out", () => {
 		const line = "review it, but don't review the generated files";
 
@@ -502,6 +578,9 @@ describe("telling whether a typed line takes back every review asked for", () =>
 		"don't review it after all",
 		"never mind the review, I will do it myself",
 		"hold off on that feedback",
+		"don't post them yet",
+		"do not send it until I say",
+		"don't review Shopify/world#12\nstop the review",
 	])("does where it turns a review down and names no change: %s", (line) => {
 		expect(takesEveryReviewBack(line), line).toBe(true);
 	});
