@@ -47,6 +47,10 @@ describe("a text as the gate first read it", () => {
 		]);
 	});
 
+	it("reads a `$'...'` as a `$` before a quote, with no backslash", () => {
+		expect(asMain("echo $'a' b")).toEqual(["echo $a b"]);
+	});
+
 	it("ends `${` at the first `}`, a quote's own too", () => {
 		expect(asMain(": ${A:-'}'}\nbash b.sh\n: '\n")).toEqual([
 			": ${A:-'}}\nbash b.sh\n: ",
@@ -440,6 +444,48 @@ describe("a parameter in braces", () => {
 	});
 });
 
+describe("a `$name` a quote or a backslash ends", () => {
+	it("is handed on in braces before a letter, which isn't the name's", () => {
+		expect(
+			commands(`echo "$name""s" $a"b" $a'b' $a\\b "$a"b $a$'b' $a$"b"`),
+		).toEqual([
+			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}\\$b ${a}\\$b",
+			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}b ${a}b",
+		]);
+	});
+
+	it("is handed on in braces past a line a backslash joins", () => {
+		expect(commands(`echo "$a"\\\nb "$a"\\\n\\\nb`)).toEqual([
+			"echo ${a}b ${a}b",
+		]);
+	});
+
+	// A `$` a quote or a backslash keeps fills nothing in.
+	it("is left as written where its `$` is kept as written", () => {
+		expect(
+			commands(`echo '$a'"b" "\\$a"b \\$a'b' "$a \\$b"c '$a'\\b $a-'b'`),
+		).toEqual(["echo $ab $ab $ab $a $bc $ab $a-b"]);
+	});
+
+	it("is the word's own, and no letters of the word after it", () => {
+		expect(commands(`echo a$b cd'e' "$f" g'h'`)).toEqual([
+			"echo a$b cde $f gh",
+		]);
+	});
+
+	it("is ended once, however many quotes follow", () => {
+		const long = commands(`echo $a${"'b'".repeat(60000)}`);
+
+		expect(long[0]?.slice(0, 12)).toBe("echo ${a}bbb");
+	});
+
+	it("is handed on as written where no letter follows, or a line goes on", () => {
+		expect(commands(`echo "$a" "$a"/b "$a"-b $a\\\nb "a$"b`)).toEqual([
+			"echo $a $a/b $a-b $ab a$b",
+		]);
+	});
+});
+
 describe("a heredoc's name", () => {
 	it("ends the body past its tabs where a dash says so", () => {
 		const script = "cat <<-EOF\n\trm x\n\tEOF\ngcloud projects delete x";
@@ -564,6 +610,8 @@ describe("a pattern's list in a word", () => {
 		);
 
 		expect(judged?.projects).toEqual(["acme-prod"]);
-		expect(judged?.grave).toHaveLength(1);
+		expect(judged?.grave).toContain(
+			"curl -H @(x) -X DELETE https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod",
+		);
 	});
 });

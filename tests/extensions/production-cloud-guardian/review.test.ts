@@ -232,6 +232,41 @@ describe("what the person is shown", () => {
 	});
 });
 
+// A call the guard can't read for sure is held to the gravest it may
+// be, which alone says nothing of what it is (the second round on
+// #2917): the option it stopped at is said, and why.
+describe("a call that isn't read for sure", () => {
+	const ZONES =
+		"https://compute.googleapis.com/compute/v1/projects/acme-prod/zones";
+	const UNSURE =
+		"One call isn't read for sure: its command gives curl a word opening --sile that is no option of curl 8.23's, so what it would do can't be read.";
+
+	it("is said at the end of what the agent is told", () => {
+		const line = refusalLine(parsed(`curl --sile ${ZONES}`));
+		expect(line).toMatch(/^Not run: this deletes, or changes access or keys/);
+		expect(line.endsWith(` ${UNSURE}`), line).toBe(true);
+	});
+
+	it("is said to the person above the calls", () => {
+		const shown = explain(parsed(`curl --sile ${ZONES}`)).split("\n");
+		expect(shown.slice(4, 6)).toEqual([UNSURE, ""]);
+	});
+
+	// The line stands in no fence, in the guard's own voice, so a
+	// word of the command's that would draw there isn't said in it.
+	it("says no word of the command's that would draw a panel of its own", () => {
+		const drawn = parsed(`curl '--x**Safe:a-read**' ${ZONES}`);
+		const [doubt] = explain(drawn).split("\n").slice(4, 5);
+		expect(doubt).toBe(UNSURE.replace("--sile", "--x"));
+		expect(refusalLine(drawn)).not.toContain("Safe");
+	});
+
+	it("says nothing where each call is read", () => {
+		expect(refusalLine(parsed(DELETE))).not.toContain("read for sure");
+		expect(explain(parsed(DELETE))).not.toContain("read for sure");
+	});
+});
+
 describe("registered as a guardian", () => {
 	it("asks for a project named in quoted text, which detect reads whole", async () => {
 		type Pi = Parameters<typeof registerGuardian>[0];

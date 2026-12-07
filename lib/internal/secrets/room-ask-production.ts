@@ -40,6 +40,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { unreadSaid } from "../../core/internal/guardian/cloud-unread.ts";
 import {
 	type CloudCallFound,
 	type CloudJudgement,
@@ -540,13 +541,13 @@ function asAFile(text: string, name: string): string {
 
 /**
  * What is said of a change to production the guard finds in `argv`,
- * or nothing where it finds none. The guard reads a word of gcloud's
- * such as `folders/5` as a folder over every project, so where the
- * call holds one that may be a file's name the way out is said with
- * it: a room copying a folder of its own is told how to say so. It
- * is said of every such name the call holds, in a line handed to a
- * shell too, and only where the names are why: with each written
- * as a file's, the call changes nothing.
+ * or nothing where it finds none, with what it couldn't read of a
+ * call where that is so. The guard reads a word of gcloud's such as
+ * `folders/5` as a folder over every project, so where the call
+ * holds one that may be a file's name the way out is said with it:
+ * a room copying a folder of its own is told how to say so. It is
+ * said of every such name, in a line handed to a shell too, and only
+ * where the names are why: written as files, the call changes nothing.
  */
 function changeSaid(
 	argv: readonly string[],
@@ -554,6 +555,8 @@ function changeSaid(
 	given: string,
 ): string | undefined {
 	if (!changesProduction(argv, judged, given)) return undefined;
+	const unread = unreadSaid(cloudCallsFound(commandOf(argv)));
+	if (unread) return `${CHANGES}; ${unread}`;
 	const names = eachNamedAbove(oneCall(argv, given));
 	if (!names.every(mayBeAFile)) return CHANGES;
 	const asFiles = names.reduce(
