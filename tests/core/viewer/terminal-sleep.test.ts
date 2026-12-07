@@ -354,6 +354,29 @@ describe("a window coming back to a parked conversation", () => {
 		expect(terminal.returning(undefined), "dropped again").toBe(true);
 	});
 
+	it("forgets one past its minute, so a stale one never stands in for a fresh one", () => {
+		clockAt(DROPPED);
+		const { terminal } = parkable();
+		// Two windows dropped, and only one dialled again.
+		for (const window of [terminal.attach(named()), terminal.attach(named())]) {
+			window.leave("restarting");
+			window.detach();
+		}
+		const stayed = terminal.attach(named());
+		park(terminal);
+
+		// Past the minute a second restart drops it, and it dials again.
+		vi.setSystemTime(DROPPED + 60_001);
+		stayed.leave("restarting");
+		stayed.detach();
+		terminal.attach(named());
+
+		expect(
+			terminal.returning(undefined),
+			"the one that came back was the one that just dropped",
+		).toBe(false);
+	});
+
 	it("remembers the last 32 that dropped, and no more", () => {
 		const { terminal } = parkable();
 		for (let n = 0; n <= 32; n += 1) dropped(terminal, `w${n}`);
