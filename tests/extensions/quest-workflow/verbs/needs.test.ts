@@ -845,6 +845,21 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		).not.toContain("gives that machine quest");
 	});
 
+	it("starts another quest on this machine from inside a sandbox, where nothing is given away", async () => {
+		const mine = await quest("Alpha");
+		const other = await quest("Beta");
+		process.env.PI_SANDBOX = "fence";
+
+		const result = refused(
+			await mine.run({ action: "spawn-tab", id: other.id, machine: here }),
+		);
+
+		expect(
+			result.guidance,
+			"refused by the node, not the sandbox",
+		).not.toContain("gives that machine quest");
+	});
+
 	it("gives another machine any quest from a session in no sandbox", async () => {
 		const mine = await quest("Alpha");
 		const other = await quest("Beta");
