@@ -206,3 +206,81 @@ describe("a parked conversation's terminal", () => {
 		expect(terminal.isAsleep(), "a closed terminal is not parked").toBe(false);
 	});
 });
+
+// On 7 December a host's restart dropped the windows viewing three
+// parked conversations, each dialled again at once, and each attach
+// woke its conversation as a person opening it would: three whole
+// runtimes built in one fifteen seconds for nobody.
+describe("a window coming back to a parked conversation", () => {
+	const named = (window?: string) => ({
+		...viewer(),
+		...(window === undefined ? {} : { window }),
+	});
+
+	it("is one that left with no word that its person closed it, before the park or during it", () => {
+		const { terminal } = parkable();
+		terminal.attach(named("before")).detach();
+		const during = terminal.attach(named("during"));
+		park(terminal);
+		during.detach();
+
+		expect(terminal.returning("before"), "dropped before it parked").toBe(true);
+		expect(terminal.returning("during"), "dropped while it was parked").toBe(
+			true,
+		);
+		expect(terminal.returning("other"), "a window it never saw").toBe(false);
+		expect(terminal.returning(undefined), "a window naming none").toBe(false);
+	});
+
+	it("is not one its person closed", () => {
+		const { terminal } = parkable();
+		const one = terminal.attach(named("w1"));
+		one.leave("closed");
+		one.detach();
+		park(terminal);
+
+		expect(
+			terminal.returning("w1"),
+			"its person closed it, so opening it again asks for the conversation",
+		).toBe(false);
+	});
+
+	it("is none while the conversation runs, where a join wakes nothing", () => {
+		const { terminal } = parkable();
+		terminal.attach(named("w1")).detach();
+
+		expect(terminal.returning("w1"), "nothing is parked").toBe(false);
+	});
+
+	it("is known until it joins again, and again once it drops again", () => {
+		const { terminal } = parkable();
+		terminal.attach(named("w1")).detach();
+		park(terminal);
+
+		const back = terminal.attach(named("w1"));
+		expect(terminal.returning("w1"), "joined, it is here").toBe(false);
+		back.detach();
+		expect(terminal.returning("w1"), "dropped again").toBe(true);
+	});
+
+	it("takes a window naming none for one that named none", () => {
+		const { terminal } = parkable();
+		terminal.attach(named()).detach();
+		park(terminal);
+
+		expect(terminal.returning(undefined), "one naming none left").toBe(true);
+		expect(terminal.returning("w1"), "a named one never did").toBe(false);
+	});
+
+	it("remembers the last 32 that left, and no more", () => {
+		const { terminal } = parkable();
+		for (let n = 0; n <= 32; n += 1) terminal.attach(named(`w${n}`)).detach();
+		park(terminal);
+
+		expect(terminal.returning("w0"), "the first of 33 is forgotten").toBe(
+			false,
+		);
+		expect(terminal.returning("w1"), "the second is kept").toBe(true);
+		expect(terminal.returning("w32"), "the last is kept").toBe(true);
+	});
+});
