@@ -71,7 +71,7 @@ describe("finding history commands", () => {
 
 		const commands = commandsIn(refusal(await indexBehind(exec, "/trees/one")));
 
-		expect(commands).toHaveLength(4);
+		expect(commands).toHaveLength(5);
 		expect(commands.flatMap((command) => findHistoryMatches(command))).toEqual(
 			[],
 		);

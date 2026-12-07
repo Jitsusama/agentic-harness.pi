@@ -10,6 +10,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -111,18 +112,28 @@ describe("a sparse tree whose branch moved under its index", () => {
 		return dir;
 	}
 
-	/** Walks the way out a refusal names, and answers how its last step ended. */
+	/** A day long past, for a file written at another time than its index entry. */
+	const LONG_AGO = new Date("2020-01-01T00:00:00Z");
+
+	/**
+	 * Walks the way out a refusal names, and answers how its last step
+	 * ended. The file the edit was taken out of is given another time
+	 * than the index has for it, as it has whenever the walk isn't
+	 * made within the second the tree was checked out in.
+	 */
 	async function walk(dir: string, said: string) {
 		const patch = join(dir, "..", `${Date.now()}-mine.patch`);
-		const [save, takeOut, bringUp, putBack] = commandsIn(said).map((command) =>
-			command.replace("PATCH", patch).split(" ").slice(1),
+		const [save, takeOut, lookAgain, bringUp, putBack] = commandsIn(said).map(
+			(command) => command.replace("PATCH", patch).split(" ").slice(1),
 		);
-		if (!(save && takeOut && bringUp && putBack)) {
-			throw new Error(`four commands were looked for in: ${said}`);
+		if (!(save && takeOut && lookAgain && bringUp && putBack)) {
+			throw new Error(`five commands were looked for in: ${said}`);
 		}
 		const saved = await real("git", ["-C", dir, ...save.slice(0, -2)]);
 		writeFileSync(patch, saved.stdout);
 		await git(dir, ...takeOut);
+		utimesSync(join(dir, "in", "a.txt"), LONG_AGO, LONG_AGO);
+		await git(dir, ...lookAgain);
 		await git(dir, ...bringUp);
 		const put = await real("git", ["-C", dir, ...putBack]);
 		rmSync(patch, { force: true });
@@ -148,6 +159,21 @@ describe("a sparse tree whose branch moved under its index", () => {
 		expect(readdirSync(dir)).not.toContain("out");
 		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
 		expect(await indexBehind(real, dir)).toBeUndefined();
+	});
+
+	// A file written again with the words it had, by an editor or a
+	// formatter, has another time than the index holds for it, and git
+	// takes that for an edit until it is told to look again.
+	it("brings it up where a file the branch changed was only touched, its words the same", async () => {
+		const dir = await sparse(true);
+		utimesSync(join(dir, "in", "a.txt"), LONG_AGO, LONG_AGO);
+
+		broughtUp(await indexBehind(real, dir));
+
+		expect(readFileSync(join(dir, "in", "a.txt"), "utf8")).toBe(
+			"one\ntwo\nTHREE\n",
+		);
+		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
 	});
 
 	it("does the same asked from a folder below the tree's top", async () => {

@@ -367,8 +367,15 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		expect(broughtUp(await indexBehind(exec, "/trees/one"))).toBe(
 			`The index of /trees/one stood 2 commits behind its branch, at aaaaaaaaaaaa, as when a branch is started from a ref a fetch moved meanwhile, so a commit would have undone what the branch has in 1 file this sparse tree doesn't hold ("out/theirs.ts"). It was brought up to the branch before anything was staged (\`git read-tree -m -u ${object("a")} HEAD\`), and every edit here was kept as it was.`,
 		);
-		expect(asked(calls, "read-tree")).toEqual([
-			["-C", "/trees/one", "read-tree", "-m", "-u", object("a"), "HEAD"],
+		// Git is told to look at the files again first, so one only
+		// touched since doesn't read as edited.
+		expect(
+			calls
+				.map((call) => call.args.slice(2))
+				.filter(([verb]) => verb === "update-index" || verb === "read-tree"),
+		).toEqual([
+			["update-index", "-q", "--refresh"],
+			["read-tree", "-m", "-u", object("a"), "HEAD"],
 		]);
 		expect(asked(calls, "log")).toEqual([
 			[
@@ -444,6 +451,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		expect(commandsIn(said)).toEqual([
 			"git diff-files -p --binary > PATCH",
 			"git apply -R PATCH",
+			"git update-index -q --refresh",
 			`git read-tree -m -u ${object("a")} HEAD`,
 			"git apply --3way PATCH",
 		]);
