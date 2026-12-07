@@ -72,7 +72,11 @@ and on which line of theirs, and the tool's answer says the same.
 What the program holds to is small, so the person types what they
 would say to a person. The draft was rendered by the tool, in a
 window a person has, and has not changed since: one changed is
-shown again first. The line is the last thing they typed here,
+shown again first, as is one on a change that has taken commits
+since, where its host says its head. The render says first, above
+the document, what a publish sends that the document leaves out: the
+verdict, and each thread it resolves or reopens and each reaction
+(`renderSends`). The line is the last thing they typed here,
 came after the showing and holds a word that says to post (post,
 send, publish, submit, ship, go ahead), outside a quoted line. A
 later line of theirs without one closes it. Whether a line that

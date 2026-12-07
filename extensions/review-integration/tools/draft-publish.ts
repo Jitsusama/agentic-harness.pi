@@ -40,7 +40,7 @@ import {
 	planNarration,
 	proseComplaint,
 } from "../render.ts";
-import { asItStands, type TypedGrant } from "../typed.ts";
+import type { TypedGrant } from "../typed.ts";
 import { publishTabs } from "./publish-gate.ts";
 import { type Answer, hostedChange, refuse, say } from "./shared.ts";
 
@@ -67,9 +67,7 @@ export async function planOrPublish(
 	// A plan asks as a publish does, and tries no send, so it leaves the
 	// person's word whole; only a publish refused is counted.
 	const posts = action !== "plan";
-	const posting = await postingFor(bound, ctx, {
-		draft: asItStands(draft.state),
-	});
+	const posting = await postingFor(bound, ctx, { draft: draft.state });
 	if (!posting.may) {
 		return posts
 			? postRefused(
@@ -320,9 +318,7 @@ async function publishEach(
 		}
 		// Asked of each change with something to send, before any is
 		// gated or sent: a stack's changes can be by different authors.
-		const posting = await postingFor(at, ctx, {
-			draft: asItStands(one.state),
-		});
+		const posting = await postingFor(at, ctx, { draft: one.state });
 		if (!posting.may) {
 			return postRefused(
 				GUARDS.reviewPublish.name,
