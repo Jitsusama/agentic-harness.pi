@@ -59,13 +59,17 @@ function pointed(name: string, minutes: number): Look {
 const fileOf = (look: Look): string => join(dir, `${look.id}.json`);
 
 /**
- * Date every look file a minute back, as a folder nothing has written
- * lately holds them.
+ * Date each look file written lately a minute back, as a folder nothing
+ * has written for a while holds it; one dated back already is left as
+ * it is, since a new time would say it changed.
  */
 function leftAlone(): void {
+	const lately = Date.now() - 30_000;
 	const then = new Date(Date.now() - 60_000);
 	for (const name of readdirSync(dir)) {
-		if (name.endsWith(".json")) utimesSync(join(dir, name), then, then);
+		const path = join(dir, name);
+		if (name.endsWith(".json") && statSync(path).mtimeMs > lately)
+			utimesSync(path, then, then);
 	}
 }
 

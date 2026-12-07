@@ -36,7 +36,9 @@ without being led out of it.
 - **`stamped-read.ts`**: a file's parse kept while its inode, mtime
   and size say it is the same file, read on the thread or off it, for
   the mesh's presence listings, and the stamp that says so, which the
-  unread-write guard keeps too.
+  unread-write guard keeps too; and a parse kept only once its file has
+  stood two seconds unwritten, for the person's looks, which nothing
+  writes again by a clock.
 - **`tool-path.ts`**: the file a read, write or edit names, as pi's
   file tools read its path, for the interceptors that look first.
 - **`unread-write.ts`**: whether a write would replace a file its

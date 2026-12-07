@@ -53,6 +53,10 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import {
+	readSettledOff,
+	type Stamped,
+} from "../../internal/files/stamped-read.ts";
 import type { GivenAnswer } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
@@ -1094,10 +1098,26 @@ export function looksIn(dir: string): Look[] {
 }
 
 /**
+ * Each folder's look files as a listing off the thread last parsed
+ * them, by path, each kept while its file is the one it was read from.
+ * Kept for the life of the module, as a mirror's listing is: one
+ * small parse a look, and a folder gone forgets its own.
+ */
+const listedLooks = new Map<string, Map<string, Stamped<Look>>>();
+
+/**
  * Every look in `dir` as `looksIn` answers them, read off the thread,
  * for the looks clock: a host runs every conversation's on one thread,
  * and a disk that stalls holds them all for as long as a synchronous
  * read waits.
+ *
+ * Every session's clock lists them each minute, and a look is written
+ * a few times in its life, so a file is read only when it is new or
+ * has changed since it was last read, as its inode, time and size say
+ * (`readSettledOff`): the folder is listed and each file's stat asked,
+ * and no more. On 7 December 69 sessions at home read 1,061 look files
+ * 1,218 times a second, and none had been written. A file whose read
+ * fails is read again at the next listing, as it always was.
  */
 export async function looksListed(dir: string): Promise<Look[]> {
 	let names: string[];
@@ -1105,17 +1125,29 @@ export async function looksListed(dir: string): Promise<Look[]> {
 		names = (await readdir(dir)).filter((name) => name.endsWith(".json"));
 	} catch {
 		// No folder yet is no looks yet.
+		listedLooks.delete(dir);
 		return [];
 	}
+	const kept = listedLooks.get(dir) ?? new Map<string, Stamped<Look>>();
+	listedLooks.set(dir, kept);
+	const paths = names.map((name) => join(dir, name));
 	const read = await Promise.all(
-		names.map((name) =>
-			readFile(join(dir, name), "utf8").then(lookFrom, () => {
+		paths.map((path) =>
+			readSettledOff(kept, path, lookRead).catch(() => {
 				// A file being replaced is read on the next look.
 				return undefined;
 			}),
 		),
 	);
+	// A file gone takes its parse with it, so the map holds the folder.
+	const listed = new Set(paths);
+	for (const path of kept.keys()) if (!listed.has(path)) kept.delete(path);
 	return newestFirst(read);
+}
+
+/** The look the file at `path` holds, read off the thread; it throws when unread. */
+async function lookRead(path: string): Promise<Look | undefined> {
+	return lookFrom(await readFile(path, "utf8"));
 }
 
 /**
