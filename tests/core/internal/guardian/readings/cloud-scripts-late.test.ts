@@ -192,10 +192,12 @@ describe("a bracket held farther than main held it", () => {
 		["as bash too", `${BRACED} "; echo $'it\\'s'; echo in; "\n`, 3],
 		["as bash once, main read so too", `echo $'a'; ${BRACED} "; echo in"\n`, 4],
 		["sooner once, main read so too", `${SOON}; ${BRACED} "; echo in"\n`, 4],
+		// One more: its bracket stands outside the text's own quotes,
+		// so the text itself is read with it ended sooner too.
 		[
 			"as bash and then ended sooner",
 			`${BRACED} "; echo $'it\\'s'; ${SOON}; echo in; "\n`,
-			4,
+			5,
 		],
 	])("is read %s where it is held farther", (_what, script, readings) => {
 		expect(shellReadings(script)).toHaveLength(readings);
