@@ -69,7 +69,6 @@ let events: EventBus;
 let handlers: Map<string, Handler[]>;
 let command: Command | undefined;
 let sent: string[];
-let appended: { type: string; data: unknown }[];
 let spend: number;
 const saved = process.env[ROLLOVER_ENV];
 
@@ -79,7 +78,6 @@ beforeEach(() => {
 	handlers = new Map();
 	command = undefined;
 	sent = [];
-	appended = [];
 	spend = 0;
 	process.env[ROLLOVER_ENV] = "on";
 	const pi = {
@@ -91,9 +89,6 @@ beforeEach(() => {
 			if (name === COMMAND) command = definition;
 		},
 		registerTool: () => {},
-		appendEntry: (type: string, data: unknown) => {
-			appended.push({ type, data });
-		},
 		getThinkingLevel: () => "high",
 		setThinkingLevel: () => {},
 		setModel: async () => true,
@@ -159,6 +154,17 @@ function compacted(): SessionManager {
 	manager.appendMessage(assistant(2));
 	manager.appendCompaction("early work", kept, 100);
 	return manager;
+}
+
+/** What a log on disk says of a roll that kept its process, each in turn. */
+function keptProcess(path: string | undefined): unknown[] {
+	return SessionManager.open(path ?? "")
+		.getEntries()
+		.filter(
+			(entry) =>
+				entry.type === "custom" && entry.customType === ROLLED_IN_PROCESS,
+		)
+		.map((entry) => (entry.type === "custom" ? entry.data : undefined));
 }
 
 /** Make the log read as large without writing that much. */
@@ -437,7 +443,8 @@ describe("the command", () => {
 		expect(rolledFrom(fresh.getBranch())?.carried).toEqual({
 			"cost-workflow": { spend: 3 },
 		});
-		expect(appended).toEqual([]);
+		expect(keptProcess(asked[0]?.sessionFile)).toEqual([]);
+		expect(keptProcess(manager.getSessionFile())).toEqual([]);
 	});
 
 	it("switches in this process when nothing will start it again", async () => {
@@ -461,15 +468,21 @@ describe("the command", () => {
 
 		await command?.handler("", ctx);
 
-		expect(appended).toEqual([
-			{
-				type: ROLLED_IN_PROCESS,
-				data: {
-					fresh: switched[0]?.getSessionFile(),
-					why: "background jobs are out",
-				},
-			},
-		]);
+		const fresh = switched[0]?.getSessionFile();
+		expect(keptProcess(fresh)).toEqual([{ why: "background jobs are out" }]);
+		expect(
+			SessionManager.open(fresh ?? "")
+				.getEntries()
+				.at(-1),
+			"the last entry of the fresh log, after its record",
+		).toMatchObject({ type: "custom", customType: ROLLED_IN_PROCESS });
+		expect(
+			rolledFrom(SessionManager.open(fresh ?? "").getBranch())?.parentSession,
+		).toBe(manager.getSessionFile());
+		expect(
+			keptProcess(manager.getSessionFile()),
+			"nothing written to the log left, which would make it the newest",
+		).toEqual([]);
 		expect(notices).toEqual([
 			expect.stringMatching(
 				/^Rolled this session .* This process carries on: background jobs are out\.$/,
@@ -477,16 +490,61 @@ describe("the command", () => {
 		]);
 	});
 
-	it("says that nothing answered, where nothing could start it again", async () => {
+	it("says a reason on one line of bounded length, whatever answered", async () => {
 		const manager = compacted();
-		const { ctx, notices } = commandContext(manager);
+		events.on(RESTART_ASK, (data) => {
+			if (isRestartAsk(data)) {
+				data.why = `jobs are out: j1: sleep\r\n\u001b[2Jforged ${"x".repeat(400)}`;
+			}
+		});
+		const { ctx, switched, notices } = commandContext(manager);
 
 		await command?.handler("", ctx);
 
-		expect(appended.map((entry) => entry.data)).toEqual([
-			expect.objectContaining({
-				why: "nothing answered that could start it again",
-			}),
+		const [said] = keptProcess(switched[0]?.getSessionFile()) as [
+			{ why: string },
+		];
+		expect(said.why).toMatch(/^jobs are out: j1: sleep \[2Jforged x+/);
+		expect(said.why.length).toBeLessThanOrEqual(200);
+		expect(notices[0]).toContain(said.why);
+		expect(
+			[..."\r\n\u001b"].filter((code) => notices[0]?.includes(code)),
+			"no break or escape reaches the screen",
+		).toEqual([]);
+	});
+
+	it("says that nothing answered, where what answered gave no words", async () => {
+		const manager = compacted();
+		events.on(RESTART_ASK, (data) => {
+			if (isRestartAsk(data)) Object.assign(data, { why: 7 });
+		});
+		const { ctx, switched } = commandContext(manager);
+
+		await command?.handler("", ctx);
+
+		expect(keptProcess(switched[0]?.getSessionFile())).toEqual([
+			{ why: "nothing answered that could start it again" },
+		]);
+	});
+
+	it("leaves no word of it in the log a called-off switch stays in", async () => {
+		const manager = compacted();
+		const { ctx } = commandContext(manager);
+		ctx.switchSession = async () => ({ cancelled: true });
+
+		await command?.handler("", ctx);
+
+		expect(keptProcess(manager.getSessionFile())).toEqual([]);
+	});
+
+	it("says that nothing answered, where nothing could start it again", async () => {
+		const manager = compacted();
+		const { ctx, switched, notices } = commandContext(manager);
+
+		await command?.handler("", ctx);
+
+		expect(keptProcess(switched[0]?.getSessionFile())).toEqual([
+			{ why: "nothing answered that could start it again" },
 		]);
 		expect(notices[0]).toMatch(
 			/This process carries on: nothing answered that could start it again\.$/,
