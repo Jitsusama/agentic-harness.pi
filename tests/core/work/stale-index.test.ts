@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { EXIT_ABORTED } from "../../../lib/core/exec/index.ts";
 import { indexBehind } from "../../../lib/core/work/stale-index.ts";
 import { fakeExec } from "../../support/fake-exec.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
@@ -48,6 +49,30 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		expect(said).not.toContain("in/mine.ts");
 		expect(said).toContain("Nothing was committed");
 		expect(said).toContain("git reset --hard HEAD");
+	});
+
+	it("names five as five, with no count after", async () => {
+		const skipped = ["a", "b", "c", "d", "e"].map((name) => `out/${name}.ts`);
+		const { exec } = fakeExec([
+			staged(...skipped),
+			listed(...skipped.map((path): [string, string] => ["S", path])),
+			idle,
+		]);
+
+		expect(await indexBehind(exec, "/trees/one")).toContain(
+			"(out/a.ts, out/b.ts, out/c.ts, out/d.ts, out/e.ts)",
+		);
+	});
+
+	it("throws where git was stopped, rather than letting the commit by", async () => {
+		const { exec } = fakeExec([
+			{ when: ["diff", "--cached"], code: EXIT_ABORTED },
+			idle,
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			/Stopped while reading what .* would commit; nothing was committed/,
+		);
 	});
 
 	it("says nothing where the tree holds every file staged", async () => {
