@@ -40,6 +40,7 @@ import {
 	paidAt,
 	putBefore,
 	type Reading,
+	readFlat,
 	saidIn,
 	UNREAD,
 	unread,
@@ -105,9 +106,8 @@ export function shellCommands(
 	fed?: "pipe" | "shell",
 ): ShellCommand[] {
 	const ends = begun(reading, past, script, depth, starts);
-	if (!ends) return [];
-	// A text read from this depth before is said as it was read then, for
-	// its commands' cost; main read it anew, so pays what that first cost.
+	if (!ends) return depth > DEEPEST ? readFlat(script, budget) : [];
+	// A text read here before is said as it was; main pays what that first cost.
 	const before = keptAt(past, depth);
 	const came = budget?.left ?? 0;
 	let cost = script.length + 1;
