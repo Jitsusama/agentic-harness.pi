@@ -46,6 +46,14 @@ export function validate(message: string): CommitValidation {
 	};
 }
 
+/**
+ * The longest subject a caller with no panel is refused for: the limit
+ * and a quarter. In the week to 6 December the 50 refused 324 subjects,
+ * most a character or three over, and each cost a turn for a subject
+ * that read as well; the limit stays 50, so a writer still aims under.
+ */
+const SUBJECT_REFUSED_PAST = 62;
+
 /** The widest a body line may be. */
 const BODY_WIDTH = 72;
 
@@ -130,6 +138,8 @@ function fill(text: string, first: string, rest: string): string {
  * Each complaint names the measurement rather than the rule, because
  * "subject is 63 characters, and the limit is 50" can be acted on and
  * "subject too long" sends the reader to go and count.
+ *
+ * A subject no more than a quarter past the limit goes through.
  */
 export function complaintsAbout(message: string): string[] {
 	const checked = validate(message);
@@ -140,7 +150,7 @@ export function complaintsAbout(message: string): string[] {
 				"with the scope optional and the type lower case",
 		);
 	}
-	if (!checked.subjectOk) {
+	if (checked.subjectLength > SUBJECT_REFUSED_PAST) {
 		said.push(
 			`the subject is ${checked.subjectLength} characters and the limit is 50`,
 		);

@@ -39,7 +39,7 @@ import {
 } from "../../lib/core/web/reader.ts";
 import { webSearch as doSearch } from "../../lib/core/web/search.ts";
 import { processGlobal } from "../../lib/internal/process/process-global.ts";
-import { endsWithItsPrompts, runOrHandOff } from "../../lib/jobs/hand-off.ts";
+import { runOrHandOff, runsNested } from "../../lib/jobs/hand-off.ts";
 import { count } from "../../lib/ui/count.ts";
 import { asText, drawInto, renderToolCall } from "../../lib/ui/tool-call.ts";
 import { formatManifest } from "./manifest.ts";
@@ -359,7 +359,7 @@ export default function webSearch(pi: ExtensionAPI) {
 				session,
 				// A codemode script's call, whose id carries its script's, waits
 				// for the manifest as a script's bash does (council 000196, C).
-				nested: toolCallId.includes("/") || endsWithItsPrompts(ctx.mode),
+				nested: runsNested(toolCallId, ctx.mode),
 				signal,
 				onUpdate,
 				bus: pi.events,

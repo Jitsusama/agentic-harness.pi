@@ -7,6 +7,10 @@
  */
 
 import { ansiDecoded } from "../../../internal/pineapple/ansi-escapes.ts";
+import type { Reading } from "./cloud-shell-beside.ts";
+
+/** The most looked through past brackets' ends in one reading. */
+const MOST_HELD = 100_000;
 
 /**
  * Where the `)` that closes the `(` at `open` is, past nested pairs and
@@ -61,7 +65,8 @@ const BRACED = /\$\{[ \t\n|]/y;
 /**
  * Where bash, which reads the inside of the `$(` at `open` as
  * commands, may close it later than {@link closing} does: a `)` in a
- * comment, or after a pattern of a `case`, closes nothing there
+ * comment, in a heredoc's body or after a pattern of a `case`,
+ * closes nothing there, and neither does a quote in the first two
  * (measured on bash 5.3). Only a guess at it: any word `case` is
  * taken for one and any `#` after a blank for a comment's, outside a
  * backtick pair and a `${...}` that is no `${ command; }`, whose
@@ -69,7 +74,8 @@ const BRACED = /\$\{[ \t\n|]/y;
  * ends is read beside the rest and never in its place. With
  * `asBash`, a `$'...'` and a `$$` are as {@link closing} has them.
  * With `whole`, a `${ command; }` is stepped over as any `${...}`
- * is, which is how far main's walk went.
+ * is and a heredoc's body is walked as commands, which is how far
+ * main's walk went.
  */
 export function commandsEnd(
 	s: string,
@@ -79,10 +85,21 @@ export function commandsEnd(
 ): number {
 	let deep = 0;
 	const cases: number[] = [];
+	// The heredocs the line names, whose bodies stand below it.
+	let named: HeredocNaming[] = [];
 	for (let i = open; i < s.length; i++) {
 		const c = s[i];
 		const starts = /[\s;&|(]/.test(s[i - 1] ?? "");
-		if (c === "\\") i += 1;
+		if (c === "\n") {
+			let below = i + 1;
+			for (const one of named) below = bodyLines(s, below, one).end;
+			named = [];
+			i = below - 1;
+		} else if (!whole && c === "<" && s[i + 1] === "<") {
+			const one = heredocNamed(s, i);
+			if (one) named.push(one);
+			i += 1;
+		} else if (c === "\\") i += 1;
 		else if (asBash && c === "$" && s[i + 1] === "$") i += 1;
 		else if (asBash && c === "$" && s[i + 1] === "'")
 			i = endOf(s, i + 1, "'", true);
@@ -91,7 +108,7 @@ export function commandsEnd(
 		else if (c === "`") i = backtickEnd(s, i);
 		else if (c === "$" && s[i + 1] === "{" && (whole || !at(BRACED, s, i)))
 			i = parameterEnd(s, i);
-		else if (c === "#" && starts) i = lineEnd(s, i);
+		else if (c === "#" && starts) i = lineEnd(s, i) - 1;
 		else if (c === "c" && starts && at(CASE, s, i)) cases.push(deep);
 		else if (c === "e" && at(ESAC, s, i) && commandStarts(s, i)) cases.pop();
 		else if (c === "(") deep += 1;
@@ -101,6 +118,58 @@ export function commandsEnd(
 		}
 	}
 	return s.length;
+}
+
+/**
+ * Where bash may end the bracket at `open` of `text`, {@link closing}
+ * ending it at `shut`: looked for past `shut` {@link MOST_HELD} far
+ * in all, a `reading` through, as each may be held to the text's end.
+ */
+export function mayEnd(
+	reading: Reading,
+	text: string,
+	open: number,
+	shut: number,
+): number {
+	const held = reading.held ?? 0;
+	const most = held < MOST_HELD ? text : text.slice(0, shut);
+	const may = commandsEnd(most, open, reading.asBash);
+	if (may > shut) reading.held = held + may - shut;
+	return may;
+}
+
+/**
+ * Where the bracket at `open` of a line of commands ends, the word
+ * it stands in going on past it: where {@link closing} ends it, as
+ * main did, in each reading made first and in one read `alone`, as
+ * main's is. Where bash may end it sooner or later
+ * ({@link commandsEnd}) that is said of `reading`, and the reading
+ * made for it ends it there: the one that ends each `sooner`, or
+ * the one that holds each farther, which is not held `less`.
+ */
+export function bracketEnd(
+	text: string,
+	open: number,
+	reading: Reading,
+	alone: boolean,
+): number {
+	const { asBash, sooner } = reading;
+	const shut = closing(text, open, asBash);
+	const may = mayEnd(reading, text, open, shut);
+	if (may < shut) reading.soon = true;
+	if (may < shut) return sooner ? may : shut;
+	if (may > shut) reading.more = true;
+	if (may > shut) reading.guessed = true;
+	return reading.less || alone ? shut : may;
+}
+
+/**
+ * What a backslash before `next` leaves inside double quotes: `next`
+ * alone, or as bash has it, which keeps the backslash before all but
+ * these.
+ */
+export function backslashed(next: string, asBash?: boolean): string {
+	return !asBash || '$`"\\'.includes(next) ? next : `\\${next}`;
 }
 
 /** Whether a command could start at `i`, where a word after one is its argument. */
@@ -155,6 +224,16 @@ export function pastJoins(s: string, at: number): number {
 	let i = at;
 	while (s[i] === "\\" && s[i + 1] === "\n") i += 2;
 	return i;
+}
+
+/**
+ * The character before `at` of `s`, back past each line a lone
+ * backslash ends there, which bash joins to the next.
+ */
+export function beforeJoins(s: string, at: number): string {
+	let i = at - 1;
+	while (s[i] === "\n" && s[i - 1] === "\\") i -= 2;
+	return s[i] ?? " ";
 }
 
 /**

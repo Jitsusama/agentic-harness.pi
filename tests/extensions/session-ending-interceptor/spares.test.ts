@@ -87,8 +87,28 @@ const handler = (event: string) => {
 	return one;
 };
 
-const reply = (said: string) =>
-	handler("message_end")(
+let asks = 0;
+
+/** An ask of the person whose prompt is `said`, and its verdict. */
+const ask = (said: string) => {
+	asks += 1;
+	return handler("tool_call")(
+		{
+			type: "tool_call",
+			toolName: "ask",
+			toolCallId: `a${asks}`,
+			input: { questions: [{ id: "q", prompt: said, options: [] }] },
+		},
+		ctx,
+	);
+};
+
+/**
+ * A reply saying `said`, which goes as it was and is read beside what
+ * follows, then an ask saying the same, whose verdict this is.
+ */
+const reply = async (said: string) => {
+	const noted = await handler("message_end")(
 		{
 			type: "message_end",
 			message: {
@@ -99,6 +119,9 @@ const reply = (said: string) =>
 		},
 		ctx,
 	);
+	expect(noted, "a reply is never withheld").toBeUndefined();
+	return ask(said);
+};
 
 /** A reply making `calls`, with `said` as its text, or none. */
 const replyCalling = (
@@ -174,7 +197,7 @@ describe("what spares this machine's sessions", () => {
 		expect(asked).toBe(1);
 	});
 
-	it("withholds a log-out whose command, said after it, ends the hosts too", async () => {
+	it("refuses a log-out whose command, said after it, ends the hosts too", async () => {
 		interceptorOver([hosted("busy"), me], answering(true));
 
 		expect(
@@ -238,7 +261,7 @@ describe("what spares this machine's sessions", () => {
 		},
 	);
 
-	it("still withholds a reboot of hosted sessions", async () => {
+	it("still refuses a reboot of hosted sessions", async () => {
 		interceptorOver([hosted("busy"), me], answering(true));
 
 		expect(await reply("Please reboot optimus.")).toBeDefined();
@@ -459,18 +482,18 @@ describe("what a spare leaves in the session's log", () => {
 		await replyCalling("If it hangs, `sudo kexec -e` brings it back.", [
 			{ name: "read", arguments: { path: "notes.md" } },
 		]);
-		const withheld = await reply("Please reboot optimus.");
+		const refused = await reply("Please reboot optimus.");
 
-		expect(withheld, "the later reply is withheld").toBeDefined();
+		expect(refused, "the later ask is refused").toBeDefined();
 		expect(traces()).toMatchObject([
 			{ data: { outcome: "not plain", shown: "sudo kexec -e" } },
 		]);
 	});
 
-	it("reads a reply's ask beside the calls it makes", async () => {
+	it("reads an ask beside the calls the reply making it makes", async () => {
 		interceptorOver([hosted("idle"), me], answering(false, ["hosted"]));
 
-		const withheld = await replyCalling("Please reboot optimus.", [
+		await replyCalling("Please reboot optimus.", [
 			{
 				name: "show_person",
 				arguments: {
@@ -481,8 +504,9 @@ describe("what a spare leaves in the session's log", () => {
 				},
 			},
 		]);
+		const refused = await ask("Please reboot optimus.");
 
-		expect(withheld, "the reply is withheld").toBeDefined();
+		expect(refused, "the ask is refused").toBeDefined();
 		expect(traces()).toMatchObject([
 			{ data: { outcome: "not plain", shown: "sudo kexec -e" } },
 		]);

@@ -17,11 +17,21 @@ import type {
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 /**
- * The environment variable naming the classifier that judges prose,
- * the mesh's messages and the replies to the person alike, as
- * `provider/model`, or `off` so no text goes to a classifier's provider.
+ * The environment variable naming the classifier that judges prose and
+ * the mesh's messages alike, as `provider/model`, or `off` so no text
+ * goes to a classifier's provider.
  */
 export const PROSE_CLASSIFIER_ENV = "PI_MESH_CLASSIFIER";
+
+/**
+ * How long one judgement may take, and finding the classifier may take.
+ * Jev answers in well under half a second; this is for the network
+ * having gone. A session's own lookup is held to it from its start too.
+ */
+export const JUDGE_MS = 2500;
+
+/** Why no classifier was found, when finding one took too long. */
+export const SLOW_LOOKUP = `finding the classifier took over ${JUDGE_MS} ms`;
 
 /** Jev as pi's catalog lists it, in the order one is preferred. */
 export const JEV_MODELS: readonly string[] = [

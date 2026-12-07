@@ -26,10 +26,46 @@
  */
 
 import { detectProseViolations, formatProseBlock } from "../../prose/index.ts";
-import { detectBodyViolations, formatBodyBlock } from "../sections/gate.ts";
+import {
+	type BodyViolation,
+	detectBodyViolations,
+	formatBodyBlock,
+} from "../sections/gate.ts";
 import { PR_SECTIONS, PR_SHAPE } from "../sections/sanctioned.ts";
 import type { ChangeSize } from "../sections/shape.ts";
 import { detectTitleViolations, formatTitleBlock } from "../title/index.ts";
+
+/** A form a proposal is held to, named as the guard that holds it. */
+export type ProposalForm = "sections" | "titles" | "prose";
+
+/** What to fix about a proposal, and which forms it broke. */
+export interface ProposalComplaint {
+	readonly text: string;
+	/** The forms broken, in the guardian's order. */
+	readonly broke: readonly ProposalForm[];
+}
+
+/** The counts a proposal may run over by a little before it is refused. */
+const COUNTED = new Set(["words", "sentences", "codeSpans", "sentenceWords"]);
+
+/** How far over a ceiling a count may run: a quarter. */
+const SLACK = 1.25;
+
+/**
+ * Whether a violation is a count a little over its ceiling, which goes
+ * through. In the week to 6 December the counts refused 2,576
+ * proposals and saved none: a description a few words over reads as
+ * well as one at the line, and each refusal cost a whole rewrite. The
+ * ceilings stay what the skill says, so a writer aims under them.
+ */
+function slightlyOver(violation: BodyViolation): boolean {
+	return (
+		violation.kind === "shape" &&
+		COUNTED.has(violation.rule) &&
+		violation.limit > 0 &&
+		violation.actual <= Math.ceil(violation.limit * SLACK)
+	);
+}
 
 /**
  * A refusal naming what to fix about a proposal, or nothing.
@@ -42,12 +78,14 @@ import { detectTitleViolations, formatTitleBlock } from "../title/index.ts";
  * The size is the change's, as the caller measured it from the checkout
  * or the backend. It is what lets a large change go deeper inside its
  * sections; left out, the body is held to the ordinary shape.
+ *
+ * A count no more than a quarter over its ceiling is let through.
  */
 export function proposalComplaint(
 	title: string | undefined,
 	body: string | undefined,
 	size?: ChangeSize,
-): string | undefined {
+): ProposalComplaint | undefined {
 	const written = body !== undefined && body.trim() !== "";
 	const named = title !== undefined && title.trim() !== "";
 
@@ -56,28 +94,41 @@ export function proposalComplaint(
 	// sections, then for its title, then for an emdash, and every round
 	// trip through the tool was another chance for something else to go
 	// wrong. One refusal that says everything costs one rewrite.
-	const blocks = [
-		written
-			? formatBodyBlock(
-					detectBodyViolations(
-						body,
-						{ sanctioned: PR_SECTIONS, shape: PR_SHAPE },
-						size,
-					),
-					"pull request",
-					"github-pr-format",
-				)
-			: "",
-		named
-			? formatTitleBlock(
-					detectTitleViolations(title),
-					"pull request",
-					"github-pr-format",
-				)
-			: "",
-		written ? formatProseBlock(detectProseViolations(body)) : "",
-	].filter((block) => block !== "");
+	const blocks: readonly (readonly [ProposalForm, string])[] = [
+		[
+			"sections",
+			written
+				? formatBodyBlock(
+						detectBodyViolations(
+							body,
+							{ sanctioned: PR_SECTIONS, shape: PR_SHAPE },
+							size,
+						).filter((violation) => !slightlyOver(violation)),
+						"pull request",
+						"github-pr-format",
+					)
+				: "",
+		],
+		[
+			"titles",
+			named
+				? formatTitleBlock(
+						detectTitleViolations(title),
+						"pull request",
+						"github-pr-format",
+					)
+				: "",
+		],
+		["prose", written ? formatProseBlock(detectProseViolations(body)) : ""],
+	];
+	const broken = blocks.filter(([, block]) => block !== "");
 
-	if (blocks.length === 0) return undefined;
-	return blocks.join("\n").trimEnd();
+	if (broken.length === 0) return undefined;
+	return {
+		text: broken
+			.map(([, block]) => block)
+			.join("\n")
+			.trimEnd(),
+		broke: broken.map(([form]) => form),
+	};
 }

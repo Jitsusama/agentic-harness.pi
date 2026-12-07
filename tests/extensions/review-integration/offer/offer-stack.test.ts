@@ -12,7 +12,10 @@
  * body would put the wrong text on a change nobody reread.
  */
 
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { witnessCouncilsWith } from "../../../../extensions/review-integration/reviewed-first.ts";
 import {
 	type AuthoringCapabilities,
 	type Change,
@@ -23,6 +26,7 @@ import {
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
 import { composePrBody } from "../../../../lib/core/sections/index.ts";
+import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import { SESSION_PROPOSED_CHANGES } from "../../../../lib/internal/session/landings.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
 import {
@@ -342,5 +346,46 @@ describe("proposing a stack with bodies", () => {
 
 		expect(asked).toHaveLength(1);
 		expect(asked[0]).toHaveLength(2);
+	});
+});
+
+describe("proposing a stack for review that no council of ours has read", () => {
+	afterEach(() => rmSync(packageConfigPath(), { force: true }));
+
+	/** Offer as `offer` does, with no council having read anything. */
+	async function offerUnread(params: Record<string, unknown>) {
+		const stub = activate({
+			"log -1 --format=%s": { stdout: "A Tip Subject" },
+		});
+		witnessCouncilsWith(async () => false);
+		const tool = toolNamed(stub, "review_offer");
+		return await tool.execute("1", params, undefined, undefined, HEADLESS);
+	}
+
+	it("holds it where the repository is another's", async () => {
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider(provider);
+
+		const held = await offerUnread({ ...stack, draft: false });
+
+		expect(asked).toHaveLength(0);
+		expect(JSON.stringify(held)).toContain("No council of ours has read");
+	});
+
+	it("opens it in a repository the person lists as their own", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({
+				sections: { review: { own: ["meteorite:shop/world"] } },
+			}),
+		);
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider(provider);
+
+		await offerUnread({ ...stack, draft: false });
+
+		expect(asked).toHaveLength(1);
+		expect(asked[0]?.map((draft) => draft.draft)).toEqual([false, false]);
 	});
 });

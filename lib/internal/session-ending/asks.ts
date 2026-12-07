@@ -294,7 +294,9 @@ function sentenceAsks(
 	const asks =
 		reading === "prose"
 			? readsAsAsk(plain, words)
-			: LABEL_ACT.test(read) || DO_NOUN.test(read) || UI_ASK.test(read);
+			: (LABEL_ACT.test(read) && !onlyStated(read)) ||
+				DO_NOUN.test(read) ||
+				UI_ASK.test(read);
 	const nouns = UI_ASK.test(read)
 		? "named"
 		: reading === "label" || DO_NOUN.test(read);
@@ -851,6 +853,40 @@ const LABEL_ACT = new RegExp(
 	`(?<!\\b(?:after|before|since|until|till|during|from|following)\\s+(?:(?:the|a|an|that|this|your|my|its|our|each|every)\\s+)?(?:(?:last|next|previous|recent|latest|first)\\s+)?|\\b(?:last|next|previous|recent|latest)\\s+)\\b(?:${ACT_WORDS})\\b${QUALIFIES}`,
 );
 
+/** The acts said as what something does or did: "restarts", "logged out". */
+const STATED_ACT =
+	"re-?boot(?:s|ed)|restart(?:s|ed)|shuts\\s*down|power(?:s|ed)\\s*(?:off|down)|log(?:s|ged)[\\s-]*(?:out|off)|sign(?:s|ed)[\\s-]*out|switch(?:es|ed)\\s+(?:the\\s+)?users?";
+
+/**
+ * Words that make the act the person's even said as a statement: the
+ * person as its subject ("Joel reboots optimus"), or a verb that has it
+ * done ("Get optimus rebooted", "Have equilibrius restarted").
+ */
+const PERSON_OR_HAVING =
+	"joel|you|your|i|we|me|us|the\\s+person|the\\s+user|person|user|someone|somebody|get|have|let|make|keep|need|want|go|please";
+
+/**
+ * A label that says what happens, its subject a word or two that is a
+ * thing, not a person, and then the act as what it does: a wait's step
+ * "Production restarts then" is a fact of the work, not the person's to
+ * do. A label opening with a step's verb ("Approve restarts"), a
+ * decline, a person or a verb that has the act done still reads as
+ * before, and so does any act said after the stated one.
+ */
+const STATED = new RegExp(
+	`^(?!(?:${STEP_VERBS}|${PERSON_OR_HAVING}|do|schedule|plan|ok(?:ay)?|yes|no|not|skip|don't|never|cancel|postpone|defer|delay|without)\\b)[\\w'-]+(?:\\s+[\\w'-]+)?\\s+(?:${STATED_ACT})\\b`,
+);
+
+/**
+ * Whether a label only states its act as a fact: it opens as STATED
+ * says, and no act follows the stated one ("Service restarted, now
+ * reboot equilibrius" asks for the reboot).
+ */
+function onlyStated(read: string): boolean {
+	const head = STATED.exec(read);
+	return head !== null && !LABEL_ACT.test(read.slice(head[0].length));
+}
+
 /** Words that make a sentence a request of the person, when an act follows. */
 const REQUEST =
 	/\b(?:please|pls|kindly|could\s+you|can\s+you|would\s+you|will\s+you|you\s+(?:can|could)|(?:you|we)(?:'ll|\s+will|'d|\s+would)?(?:\s+(?:may|might|probably|likely|also|just|really|still))?\s+(?:need|have|want)\s+to|(?:can|could|should)\s+we|(?<!\b(?:until|till|unless|if|before|after|when|once|whether|because|since|than)\s+)we\s+(?:should|could|can|must)|feel\s+free\s+to|you\s+must|you\s+should|you\s+ought\s+to|need\s+you\s+to|i(?:'m|\s+am)?\s+ask(?:ing)?\s+(?:you|joel)\s+to|i'?d\s+like\s+you\s+to|want\s+you\s+to|time\s+to|ready\s+to|go\s+ahead\s+and|do\s+you\s+want\s+to|shall\s+(?:we|i)|may\s+i|can\s+i|could\s+i|ok(?:ay)?\s+to|fine\s+to|safe\s+to|best\s+to|is\s+it\s+(?:ok|okay|alright|fine)\s+to|let\s+me\s+know\s+(?:when|once|after|as\s+soon\s+as)\s+you|let's|let\s+us|make\s+sure(?:\s+(?:you|to))?|be\s+sure\s+to|remember\s+to|don't\s+forget\s+to|don't\s+(?:hesitate|wait)\s+to|(?:i'?d\s+|i\s+)?(?:suggest|recommend|advise)|(?:^|would\s+you\s+|do\s+you\s+)mind|consider)\b/;
@@ -967,9 +1003,15 @@ function doneFirstNow(plain: string, words: string): boolean {
 /** Words that hand a command over to be typed. */
 const RUN = "(?:run|type|paste|execute|enter)\\b";
 
-/** A need for an act, which asks for it as plainly. */
-const NEED = new RegExp(
-	`${NOT_BEFORE}(?:\\b(?:needs?|requires?|wants?|calls?\\s+for|due\\s+for|takes?|recommend|suggest|propose|advise)\\s+(?:a|another|one\\s+more)\\s+(?:(?:quick|full)\\s+)?(?:${SOFT})?(?:re-?boot|restart|log[\\s-]*out|logout|shutdown)\\b|\\b(?:re-?boot|restart|log[\\s-]*out|logout)\\s+(?:is|'s)\\s+(?:needed|required|due|recommended)\\b|\\bneeds?\\s+(?:to\\s+be\\s+)?(?:${SOFT})?(?:re-?boot(?:ed|ing)|restart(?:ed|ing)|shut\\s*down|powered\\s+(?:off|down)))`,
+/**
+ * An act put forward, which asks for it as plainly: "I recommend a
+ * reboot". A need for one ("equilibrius needs a reboot for the
+ * kernel") is a fact of the work, not an ask, and goes through: until
+ * 6 December it was read as one, and every reply it withheld was a
+ * false alarm.
+ */
+const PUT_FORWARD = new RegExp(
+	`${NOT_BEFORE}\\b(?:recommend|suggest|propose|advise)\\s+(?:a|another|one\\s+more)\\s+(?:(?:quick|full)\\s+)?(?:${SOFT})?(?:re-?boot|restart|log[\\s-]*out|logout|shutdown)\\b`,
 );
 
 /**
@@ -1056,7 +1098,7 @@ function readsAsAsk(plain: string, words: string): boolean {
 		REQUESTED.test(plain) ||
 		DONE_FIRST.test(plain) ||
 		doneFirstNow(plain, words) ||
-		NEED.test(plain)
+		PUT_FORWARD.test(plain)
 	);
 }
 

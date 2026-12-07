@@ -178,7 +178,7 @@ describe("a send into another realm", () => {
 		expect(node.sends).toEqual([]);
 	});
 
-	it("refuses a cause told as fact before it crosses, and lets it cross sent again or as a hold, as a send here is", async () => {
+	it("lets a cause told as fact cross whole on its first send, as a send here goes", async () => {
 		const node = await realmNode(flowing("work"));
 		const sure = {
 			modelRegistry: {
@@ -204,49 +204,8 @@ describe("a send into another realm", () => {
 		} as const;
 		const { text } = await sendWith(tools, cause);
 
-		expect(text).toContain("Not sent: This states why");
-		expect(node.sends).toEqual([]);
-
-		const again = await sendWith(tools, cause);
-
-		expect(again.text).toContain("Sent to the work realm");
+		expect(text).toContain("Sent to the work realm");
 		expect(node.sends).toHaveLength(1);
-
-		// A hold must arrive on time, so it crosses unjudged the first time.
-		const held = await sendWith(tools, { ...cause, intent: "hold" });
-
-		expect(held.text).toContain("Sent to the work realm");
-		expect(node.sends).toHaveLength(2);
-	});
-
-	it("refuses a cause told as fact again when sent unchanged into another realm", async () => {
-		const node = await realmNode(flowing("work", "lab"));
-		const sure = {
-			modelRegistry: {
-				getAvailableOfType: async () => [
-					{ provider: "typesafe", id: "jev-latest" },
-				],
-				classify: async (_model: unknown, context: { questions: object }) => ({
-					stopReason: "stop",
-					answers:
-						"cause" in context.questions
-							? { cause: { probabilities: { untested_cause: 0.97 } } }
-							: {},
-				}),
-			},
-		};
-		const { tools } = await startSession(node.env, sure);
-		const cause = {
-			to: "4uhc5q",
-			intent: "finding",
-			text: "The builder failed because its disk filled up.",
-		} as const;
-
-		await sendWith(tools, { ...cause, realm: "work" });
-		const elsewhere = await sendWith(tools, { ...cause, realm: "lab" });
-
-		expect(elsewhere.text).toContain("Not sent: This states why");
-		expect(node.sends).toEqual([]);
 	});
 
 	it("hands the node's refusal back to the sender with its why", async () => {

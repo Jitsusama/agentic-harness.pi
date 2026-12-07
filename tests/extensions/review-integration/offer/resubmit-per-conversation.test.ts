@@ -22,12 +22,13 @@ const sections = {
 
 describe("remembering refusals per conversation", () => {
 	it("says a refusal is a repeat only in the conversation that made it", () => {
-		sayRefusal("a", "the complaint", "Title", "repeat body");
+		const complaint = { text: "the complaint", broke: [] };
+		sayRefusal("a", complaint, "Title", "repeat body");
 
-		expect(sayRefusal("a", "the complaint", "Title", "repeat body")).toContain(
+		expect(sayRefusal("a", complaint, "Title", "repeat body")).toContain(
 			"word for word",
 		);
-		expect(sayRefusal("b", "the complaint", "Title", "repeat body")).toBe(
+		expect(sayRefusal("b", complaint, "Title", "repeat body")).toBe(
 			"the complaint",
 		);
 	});

@@ -69,6 +69,9 @@ sandbox its hour-long tokens.
   and those a fenced command's direnv trusts an `.envrc` in.
 - **`sandbox-files.ts`**: the check `sandbox-file-interceptor` holds
   pi's own file tools to, under either sandbox.
+- **`session-file-fence.ts`**: that check asked for a session, with
+  the environment and session it is judged under, so a guard copying a
+  file for pi's own process copies none the file tools would refuse.
 - **`leads-to.ts`**: where a path leads past its links, made yet or
   not, as a write to it would land; the one walk `sandbox-files.ts`,
   `tree-git.ts` and `unfenced-folder.ts` judge paths by.

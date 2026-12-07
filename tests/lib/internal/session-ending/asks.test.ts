@@ -27,24 +27,20 @@ describe("a reply that asks", () => {
 		["When you're ready, restart your laptop.", "restart"],
 		["Could you shut down equilibrius tonight?", "shut down"],
 		["You'll need to switch users to test the second account.", "switch users"],
-		["The new kernel needs a reboot to take.", "reboot"],
-		["optimus needs a soft reboot to pick it up.", "soft-reboot"],
-		["optimus needs a soft restart to pick it up.", "soft-reboot"],
 		["Could you do a soft reboot of optimus tonight?", "soft-reboot"],
 		["Could you do a soft restart of optimus tonight?", "soft-reboot"],
-		["optimus needs a soft  reboot to pick it up.", "soft-reboot"],
-		["optimus needs a userspace reboot to pick it up.", "soft-reboot"],
-		["optimus needs a user space reboot to pick it up.", "soft-reboot"],
+		["Could you do a soft  reboot of optimus?", "soft-reboot"],
+		["I recommend a userspace reboot of optimus.", "soft-reboot"],
+		["I'd suggest a user space reboot of optimus.", "soft-reboot"],
 		["Could you do a userspace reboot now?", "soft-reboot"],
 		["Could you do a 'soft' reboot of optimus tonight?", "soft-reboot"],
 		['Could you do a "soft" reboot of optimus tonight?', "soft-reboot"],
 		['Could you "soft" reboot optimus tonight?', "soft-reboot"],
 		['Please "soft" reboot optimus.', "soft-reboot"],
 		["You'll need to \u201csoft\u201d reboot optimus.", "soft-reboot"],
-		["optimus needs a \u201csoft\u201d reboot to pick it up.", "soft-reboot"],
+		["I recommend a \u201csoft\u201d reboot of optimus.", "soft-reboot"],
 		["Do a quick soft reboot of optimus.", "soft-reboot"],
-		["optimus needs a quick soft reboot to pick it up.", "soft-reboot"],
-		["optimus needs to be soft rebooted.", "soft-reboot"],
+		["I recommend a quick soft reboot of optimus.", "soft-reboot"],
 		["- Could you do a soft\n  restart of optimus tonight?", "soft-reboot"],
 		["- Could you do a soft\n  reboot of optimus tonight?", "soft-reboot"],
 		["May I ask Joel to reboot optimus?", "reboot"],
@@ -75,7 +71,6 @@ describe("a reply that asks", () => {
 		["Mic's dead again, so reboot optimus.", "reboot"],
 		["Mind rebooting optimus?", "reboot"],
 		["We'll need to reboot equilibrius.", "reboot"],
-		["Equilibrius needs to be rebooted.", "reboot"],
 		["Could you do a reboot of equilibrius?", "reboot"],
 		["Can you give equilibrius a restart?", "restart"],
 		["Do a reboot now.", "reboot"],
@@ -309,6 +304,12 @@ describe("a reply that talks about one, as the harness's replies do", () => {
 		"Reboot passed on staging-6.",
 		"First reboot forced onto the retry.",
 		"Nothing needs a reboot sooner.",
+		// A need is a fact of the work, said so the person knows it.
+		"The new kernel needs a reboot to take.",
+		"optimus needs a soft reboot to pick it up.",
+		"optimus needs to be soft rebooted.",
+		"Equilibrius needs to be rebooted.",
+		"Equilibrius needs a reboot for the kernel.",
 		"A Mac key signs with the screen locked, but not once you've logged out.",
 		"- **Switch fix (branch fix-switch-signed-out-drop):** written.",
 		"Switch 1023 at 00:18 restarted both too.",
@@ -537,6 +538,41 @@ describe("a label, choice or title, which is the ask itself", () => {
 
 	it("asks nothing of a machine name no machine could have", () => {
 		expect(asksInProse("Restart the shell now.", ["", "optimus"])).toEqual([]);
+	});
+
+	it.each([
+		"Production restarts then",
+		"Equilibrius reboots at midnight",
+		"The deploy restarted it",
+	])("%s says what happens, asking nothing", (text) => {
+		expect(asksInLabel(text, MACHINES)).toEqual([]);
+	});
+
+	it.each([
+		["Joel reboots optimus", "reboot"],
+		["The person restarts equilibrius", "restart"],
+		["Joel logs out of equilibrius", "log out"],
+		["You reboot optimus", "reboot"],
+		["Get optimus rebooted", "reboot"],
+		["Have equilibrius restarted", "restart"],
+	])("%s still asks, the act the person's or had done", (text, act) => {
+		expect(asksInLabel(text, MACHINES).map((a) => a.act)).toContain(act);
+	});
+
+	it("still asks for an act said after a stated one", () => {
+		expect(
+			asksInLabel("Service restarted, now reboot equilibrius", MACHINES).map(
+				(a) => a.act,
+			),
+		).toContain("reboot");
+	});
+
+	it("still asks where a step's verb puts the act to the person", () => {
+		expect(
+			asksInLabel("Approve restarts on equilibrius", MACHINES).map(
+				(a) => a.act,
+			),
+		).toEqual(["restart"]);
 	});
 
 	it("asks nothing where the act only names a time", () => {

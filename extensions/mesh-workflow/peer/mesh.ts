@@ -51,8 +51,7 @@ import type { Waiting, watchSettling } from "../wait.ts";
 
 /**
  * The environment variable naming the classifier that judges messages
- * as `provider/model`, or `off` to note everything. Replies to the
- * person are judged by the one it names too (`reply-cause-interceptor`).
+ * as `provider/model`, or `off` to note everything.
  */
 export const MESH_CLASSIFIER_ENV = PROSE_CLASSIFIER_ENV;
 
@@ -263,6 +262,12 @@ export interface MeshState {
 	 * whether a quest has. It never rejects.
 	 */
 	asksTrue?: (ended: (quest: string) => boolean) => Promise<void>;
+	/**
+	 * Settles as work on what this peer heard next ends, or answers
+	 * nothing where none is under way (handing.ts); a Park steered in
+	 * waits on it, asking again until it answers nothing.
+	 */
+	heard?: () => Promise<void> | undefined;
 	steering: Steering | undefined;
 	/** Where the steer inboxes are, once the mesh says. */
 	steerRoot: string | undefined;
@@ -326,8 +331,6 @@ export interface MeshState {
 	/** What this session proposed before its peer was made, kept once it is. */
 	readonly unproposed: string[];
 	readonly seen: Set<string>;
-	// Why the claim check judged nothing, each said once a session.
-	readonly unjudgedSaid: Set<string>;
 	readonly holdTurn: ReturnType<typeof createReloadHold>;
 	readonly talks: ReturnType<typeof createTalks>;
 	readonly pausing: ReturnType<typeof createPausing>;

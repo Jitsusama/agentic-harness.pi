@@ -52,14 +52,6 @@ export const HELD_ELSEWHERE = "mesh-held-elsewhere";
 export const CATCH_UP_FAILED = "mesh-catch-up-failed";
 
 /**
- * The customType of the log entry saying the claim check judged a send
- * wholly or partly unjudged, and why: once a session for each kind of
- * reason, until a send is judged in full, so a check that stopped
- * judging is seen to without a line a send.
- */
-export const UNJUDGED = "mesh-unjudged";
-
-/**
  * The customType of the entry saying the node behind a worker socket
  * refused a message, the presence or the watch (lib/mesh/worker-link.ts),
  * shown without a turn so the next one reads it; it also carries the word

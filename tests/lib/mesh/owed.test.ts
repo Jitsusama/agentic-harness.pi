@@ -11,6 +11,7 @@ import {
 	MOST_ASKED_AGAIN,
 	MOST_TAKEN_BACK,
 	OWED_FOR_MS,
+	owesAnswer,
 } from "../../../lib/mesh/owed.ts";
 
 const asked = Date.parse("2026-10-25T23:37:00.000Z");
@@ -28,6 +29,46 @@ function question(over: Partial<Message> = {}): Message {
 		...over,
 	};
 }
+
+describe("whether a message owes its sender an answer", () => {
+	it("does as a question a peer put", () => {
+		expect(owesAnswer(question()), "a peer's question").toBe(true);
+	});
+
+	it("doesn't as anything but a question", () => {
+		expect(owesAnswer(question({ intent: "fyi" })), "an fyi").toBe(false);
+	});
+
+	it("doesn't as one that crossed from another realm, where no answer reaches", () => {
+		expect(owesAnswer(question({ fromRealm: "personal" })), "crossed").toBe(
+			false,
+		);
+	});
+
+	it.each(["mycelium@optimus", "MYCELIUM@room_7", "machine"])(
+		"doesn't as one its machine's node signed as %s, which no cell goes by",
+		(from) => {
+			expect(owesAnswer(question({ from })), from).toBe(false);
+		},
+	);
+
+	it.each([
+		"MACHIN",
+		"machines",
+		"xmycelium@optimus",
+		"mycelium@optimus and more",
+		"mycelium@",
+	])(
+		"does as one signed %s, a name that only holds or looks like the node's",
+		(from) => {
+			expect(owesAnswer(question({ from })), from).toBe(true);
+		},
+	);
+
+	it("does as one signed node@optimus, which signs a carry the node chose and no question of its own", () => {
+		expect(owesAnswer(question({ from: "node@optimus" })), "node@").toBe(true);
+	});
+});
 
 describe("answers owed", () => {
 	it("asks again once the question has waited, and no sooner", () => {

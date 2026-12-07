@@ -23,8 +23,12 @@ import {
 	PR_SECTIONS,
 	readPrFields,
 } from "../../../../lib/core/sections/index.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../../lib/guardian/report.ts";
 import { resultSession } from "../../../support/result-session.ts";
-import { stubProvider } from "../../../support/stub-provider.ts";
+import { signedInAs, stubProvider } from "../../../support/stub-provider.ts";
 import {
 	activate,
 	type ExecAnswers,
@@ -62,6 +66,12 @@ const SECTIONS = {
 	tldr: "Merging with a short commit id now works the first time.",
 };
 
+/**
+ * A TL;DR the tool refuses: past a quarter over its 40 words, since a
+ * count a little over goes through.
+ */
+const TOO_LONG = `${Array.from({ length: 60 }, () => "words").join(" ")}.`;
+
 /** A provider that records what it is asked to open and to edit. */
 function recordingProvider(
 	current: string = composePrBody(SECTIONS),
@@ -94,6 +104,7 @@ function recordingProvider(
 		}),
 		capabilities: { authoring: CAN_AUTHOR },
 		facets: {
+			conversation: signedInAs("joel.gerber"),
 			changes: {
 				fetch: async () => existing,
 				diff: unused("diff a change"),
@@ -140,6 +151,7 @@ afterEach(() => {
 	clearReviewProviders();
 	clearTargetBindings();
 	forgetRefusals();
+	setGuardReportSink(undefined);
 });
 
 describe("proposing with sections", () => {
@@ -181,19 +193,70 @@ describe("proposing with sections", () => {
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
 
-		const tldr = `${Array.from({ length: 50 }, () => "word").join(" ")}.`;
+		// Past a quarter over the 40, since a count a little over goes through.
+		const tldr = `${Array.from({ length: 60 }, () => "word").join(" ")}.`;
 		const answer = JSON.stringify(
 			await offer({ ...proposing, ...SECTIONS, tldr }),
 		);
 
-		expect(answer).toContain("TL;DR is 50 words");
+		expect(answer).toContain("TL;DR is 60 words");
+		expect(proposed).toHaveLength(0);
+	});
+
+	it("counts a refused description among what the guards refused", async () => {
+		const { provider, proposed } = recordingProvider();
+		registerReviewProvider(provider);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+
+		await offer({ ...proposing, ...SECTIONS, tldr: TOO_LONG });
+		await offer({ ...proposing, ...SECTIONS });
+
+		expect(reports.filter((report) => report.kind === "refused")).toEqual([
+			{ guard: "sections", kind: "refused", title: proposing.title },
+		]);
+		expect(proposed, "the second went through").toHaveLength(1);
+	});
+
+	it("counts each refusal under the guard whose form was broken", async () => {
+		const { provider, proposed } = recordingProvider();
+		registerReviewProvider(provider);
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+		const refusedUnder = () =>
+			reports.splice(0).map((report) => `${report.guard} ${report.kind}`);
+		const title = `${proposing.title} ${"and More ".repeat(12)}`.trim();
+		const problem = `${SECTIONS.problem} It failed \u2014 often.`;
+
+		await offer({ ...proposing, ...SECTIONS, title });
+		expect(refusedUnder(), "a title past its length").toEqual([
+			"titles refused",
+		]);
+
+		await offer({ ...proposing, ...SECTIONS, problem });
+		expect(refusedUnder(), "an emdash in a section").toEqual(["prose refused"]);
+
+		await offer({ ...proposing, ...SECTIONS, title, tldr: TOO_LONG });
+		expect(refusedUnder(), "a long title and a long TL;DR").toEqual([
+			"sections refused",
+			"titles refused",
+		]);
+
+		// The draft kept from the refusals above would fill the gap.
+		forgetRefusals();
+		const { validation: _, ...three } = SECTIONS;
+		await offer({ ...proposing, ...three });
+		expect(refusedUnder(), "a section left out").toEqual(["sections refused"]);
+
+		await offer({ ...proposing, ...SECTIONS, body: "And a body." });
+		expect(refusedUnder(), "sections and a body together").toEqual([]);
 		expect(proposed).toHaveLength(0);
 	});
 
 	it("says so when a refused description comes back unchanged", async () => {
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const tldr = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const tldr = TOO_LONG;
 
 		const first = JSON.stringify(
 			await offer({ ...proposing, ...SECTIONS, tldr }),
@@ -207,7 +270,7 @@ describe("proposing with sections", () => {
 
 		expect(first).not.toContain("word for word");
 		expect(again).toContain("word for word the description refused");
-		expect(again).toContain("TL;DR is 45 words");
+		expect(again).toContain("TL;DR is 60 words");
 		expect(changed).not.toContain("word for word");
 		expect(proposed).toHaveLength(0);
 	});
@@ -217,7 +280,7 @@ describe("proposing with sections", () => {
 		// description written out again to change one section.
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const long = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const long = TOO_LONG;
 
 		const refused = JSON.stringify(
 			await offer({ ...proposing, ...SECTIONS, tldr: long }),
@@ -252,7 +315,7 @@ describe("proposing with sections", () => {
 		// left out, was every conversation's.
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const long = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const long = TOO_LONG;
 		const other = { ...resultSession(), cwd: process.cwd(), hasUI: false };
 
 		try {
@@ -271,7 +334,7 @@ describe("proposing with sections", () => {
 	it("keeps nothing from another branch's refused draft", async () => {
 		const { provider, proposed } = recordingProvider();
 		registerReviewProvider(provider);
-		const long = `${Array.from({ length: 45 }, () => "words").join(" ")}.`;
+		const long = TOO_LONG;
 
 		await offer({ ...proposing, ...SECTIONS, tldr: long });
 		const answer = JSON.stringify(

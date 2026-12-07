@@ -5,8 +5,12 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { GLYPH } from "../../../extensions/work-integration/render.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
 import { git } from "../../support/git-fixture.ts";
 import { cut, work } from "./worked.ts";
 
@@ -28,6 +32,61 @@ describe("record", () => {
 			),
 		);
 		expect(await git(path, "status", "--porcelain")).toContain("notes.txt");
+	});
+
+	describe("counting what it refuses", () => {
+		afterEach(() => setGuardReportSink(undefined));
+
+		it("counts a subject outside the commit format as the commit guard's refusal", async () => {
+			const { path } = await cut();
+			writeFileSync(join(path, "notes.txt"), "work\n");
+			const reports: GuardReport[] = [];
+			setGuardReportSink((report) => reports.push(report));
+
+			const answer = await work({ action: "record", subject: "Added notes." });
+
+			expect(answer.text).toContain("does not meet the commit format");
+			expect(reports).toMatchObject([
+				{
+					guard: "commit",
+					kind: "refused",
+					body: expect.stringContaining("does not meet the commit format"),
+				},
+			]);
+		});
+
+		it("counts a body the prose standard refuses as the prose guard's refusal", async () => {
+			const { path } = await cut();
+			writeFileSync(join(path, "notes.txt"), "work\n");
+			const reports: GuardReport[] = [];
+			setGuardReportSink((report) => reports.push(report));
+
+			const answer = await work({
+				action: "record",
+				subject: "docs: add notes",
+				body: "It reads well \u2014 and that dash is the problem.",
+			});
+
+			expect(answer.text, "refused for the emdash").toMatch(
+				new RegExp(`^${GLYPH.refused} .*[Ee]mdash`, "s"),
+			);
+			expect(reports).toMatchObject([{ guard: "prose", kind: "refused" }]);
+		});
+
+		it("counts nothing for a commit it records", async () => {
+			const { path } = await cut();
+			writeFileSync(join(path, "notes.txt"), "work\n");
+			const reports: GuardReport[] = [];
+			setGuardReportSink((report) => reports.push(report));
+
+			const answer = await work({
+				action: "record",
+				subject: "docs: add notes",
+			});
+
+			expect(answer.text).toContain("Recorded 1 path");
+			expect(reports).toEqual([]);
+		});
 	});
 
 	it("refuses to record a clean tree", async () => {

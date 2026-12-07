@@ -109,6 +109,13 @@ describe("questions still unanswered", () => {
 		expect(unanswered([crossed], aliases, now)).toEqual([]);
 	});
 
+	it("waits on nobody for a question the machine's node signed, which starts a turn and owes no answer", () => {
+		// J181AW, 6 December: a desk cell's turn is started by such a
+		// question, and it was listed as stuck on the cell for two hours.
+		const nodes = message({ from: "mycelium@optimus", to: ["@5FWIUS"] });
+		expect(unanswered([nodes], aliases, now)).toEqual([]);
+	});
+
 	it("counts an answer from any address the peer goes by", () => {
 		const asked = message({ from: "5FWIUS", to: ["@P9R1KI"] });
 		const answer = message({ from: "WCJQSG", intent: "fyi", re: asked.id });

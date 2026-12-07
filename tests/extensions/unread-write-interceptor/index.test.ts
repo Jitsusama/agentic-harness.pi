@@ -1,16 +1,21 @@
 /**
  * A write over a file the conversation hasn't wholly read, or that
- * changed since it did, is refused; the same write sent again over the
- * same file goes through; a file it read whole or wrote, or a new one,
- * is written; and the reads it saw last through a reload, not a new
- * conversation.
+ * changed since it did, goes with the file's old content kept aside in
+ * the session's own state folder, its result saying where; one that
+ * can't be kept is refused as before. Which writes are caught is read
+ * with the guard set to block, where each caught write is refused: a
+ * file it read whole or wrote, or a new one, is written, and the reads
+ * it saw last through a reload, not a new conversation.
  */
 
 import {
 	appendFileSync,
+	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +25,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installHost } from "../../../lib/core/session/host.ts";
 import { withSession } from "../../../lib/core/session/identity.ts";
 import { forgetRedirects } from "../../../lib/guardian/apply.ts";
+import { setConfiguredModes } from "../../../lib/guardian/policy.ts";
+import {
+	type GuardReport,
+	setGuardReportSink,
+} from "../../../lib/guardian/report.ts";
 
 type Handler = (event: unknown, ctx: unknown) => Promise<unknown>;
 
@@ -59,8 +69,25 @@ const send = (name: string, event: object, ctx: object = conversation()) =>
 /** The conversation ending, as pi says it. */
 const shutdown = (reason: string) => send("session_shutdown", { reason });
 
+let stateHome: string | undefined;
+let home: string | undefined;
+let sandbox: string | undefined;
+
+/** Put an environment variable back as it was, or unset. */
+const restore = (name: string, value: string | undefined) => {
+	if (value === undefined) delete process.env[name];
+	else process.env[name] = value;
+};
+
 beforeEach(async () => {
 	dir = mkdtempSync(join(tmpdir(), "unread-write-"));
+	home = process.env.HOME;
+	sandbox = process.env.PI_SANDBOX;
+	// No sandbox but where a case asks for one, whatever stage the
+	// machine running the tests is in.
+	process.env.PI_SANDBOX = "off";
+	stateHome = process.env.XDG_STATE_HOME;
+	process.env.XDG_STATE_HOME = join(dir, ".state");
 	speaking = "s1";
 	forgetRedirects();
 	await load();
@@ -70,8 +97,30 @@ afterEach(async () => {
 	speaking = "s1";
 	await shutdown("quit");
 	withSession(speaking, forgetRedirects);
+	setConfiguredModes({});
+	setGuardReportSink(undefined);
+	restore("XDG_STATE_HOME", stateHome);
+	restore("HOME", home);
+	restore("PI_SANDBOX", sandbox);
 	rmSync(dir, { recursive: true, force: true });
 });
+
+/** Where the session `id`'s kept contents go. */
+/** The permission bits of a file's mode. */
+const PERMISSIONS = 0o777;
+
+const keptFolder = (id = speaking) =>
+	join(dir, ".state", "pi", "agentic-harness.pi", "unread-write", id);
+
+/** The kept contents of the session `id`, oldest first. */
+const keptFiles = (id = speaking): string[] => {
+	try {
+		return readdirSync(keptFolder(id)).sort();
+	} catch {
+		// No folder yet: nothing kept.
+		return [];
+	}
+};
 
 /** What the guard answers a write of `path`, with content of its own each time. */
 const write = (path: string, ctx: object = conversation()) => {
@@ -141,24 +190,181 @@ const refused = (pattern: RegExp) => ({
 	reason: expect.stringMatching(pattern),
 });
 
-describe("a write over a file", () => {
-	it("is refused when the conversation never read it, and goes through sent again", async () => {
+describe("a write over an unread file, under the guard's default", () => {
+	it("goes, with the old content kept for the owner alone and the result saying where", async () => {
 		writeFileSync(join(dir, "asks.jsonl"), '{"ask":1}\n');
-		const same = {
-			type: "tool_call",
-			toolCallId: "w",
+		const reports: GuardReport[] = [];
+		setGuardReportSink((report) => reports.push(report));
+
+		const finish = await called(
+			"write",
+			"asks.jsonl",
+			wrote("asks.jsonl", "{}\n"),
+		);
+		const [kept] = keptFiles();
+
+		expect(kept, "one copy kept").toMatch(/-asks\.jsonl$/);
+		const copy = join(keptFolder(), kept ?? "");
+		expect(readFileSync(copy, "utf8"), "what the file held").toBe(
+			'{"ask":1}\n',
+		);
+		expect(statSync(copy).mode & PERMISSIONS, "read by its owner alone").toBe(
+			0o600,
+		);
+		expect(reports).toMatchObject([{ guard: "unread-write", kind: "fixed" }]);
+
+		const result = await send("tool_result", {
+			toolCallId: `r${calls}`,
 			toolName: "write",
 			input: { path: "asks.jsonl", content: "{}\n" },
+			content: [{ type: "text", text: "Wrote asks.jsonl" }],
+			isError: false,
+		});
+		expect(result, "one line naming the copy").toEqual({
+			content: [
+				{ type: "text", text: "Wrote asks.jsonl" },
+				{ type: "text", text: expect.stringContaining(`kept at ${copy}`) },
+			],
+		});
+		await finish();
+	});
+
+	it("says nothing in the result of a write it had no need to keep", async () => {
+		const result = await send("tool_result", {
+			toolCallId: "plain",
+			toolName: "write",
+			input: { path: "new.md", content: "new\n" },
+			content: [{ type: "text", text: "Wrote new.md" }],
+			isError: false,
+		});
+
+		expect(result).toBeUndefined();
+		expect(keptFiles()).toEqual([]);
+	});
+
+	it("is refused as before when nothing can be kept, as from a stale context", async () => {
+		writeFileSync(join(dir, "notes.md"), "kept\n");
+		const stale = {
+			cwd: dir,
+			sessionManager: {
+				getSessionId: () => {
+					throw new Error("this context's session was replaced");
+				},
+			},
 		};
 
+		expect(await write("notes.md", stale)).toMatchObject(
+			refused(/hasn't read it/),
+		);
+	});
+
+	it("takes the copy back when the write then fails, saying nothing", async () => {
+		writeFileSync(join(dir, "notes.md"), "kept\n");
+
+		const finish = await called("write", "notes.md", {
+			input: { content: "new\n" },
+			isError: true,
+		});
+		expect(keptFiles(), "kept as the write began").toHaveLength(1);
+		await finish();
+
+		expect(keptFiles(), "the file still holds it").toEqual([]);
+	});
+
+	it("takes the copy back when another guard blocks the write", async () => {
+		writeFileSync(join(dir, "notes.md"), "kept\n");
+
+		expect(await write("notes.md")).toBeUndefined();
+		expect(keptFiles(), "kept as the write began").toHaveLength(1);
+		await send("tool_execution_end", {
+			toolCallId: `w${calls}`,
+			toolName: "write",
+		});
+
+		expect(keptFiles(), "no write replaced it").toEqual([]);
+	});
+
+	it("copies nothing of a file the session's fence won't let it read, refusing the write", async () => {
+		// The copy is made in pi's own unfenced process and lands where
+		// fenced commands read, so it asks the fence itself, whichever
+		// handler runs first.
+		const home = join(dir, "home");
+		const work = join(dir, "work");
+		mkdirSync(home);
+		mkdirSync(work);
+		const token = join(home, ".npmrc");
+		writeFileSync(token, "the-token\n");
+		process.env.HOME = home;
+		process.env.PI_SANDBOX = "strict";
+		const fenced = { ...conversation(), cwd: work };
+
+		expect(await write(token, fenced)).toMatchObject(
+			refused(/keeps out of reach/),
+		);
+		expect(keptFiles(), "nothing of the token kept").toEqual([]);
+	});
+
+	it("copies nothing the agent fence hides, even in an unfenced session", async () => {
+		// The copy lands where fenced commands read, so a session running
+		// with no sandbox would otherwise hand them a key it wrote over.
+		const home = join(dir, "home");
+		const work = join(dir, "work");
+		mkdirSync(home);
+		mkdirSync(work);
+		const notes = join(home, "notes.md");
+		writeFileSync(notes, "kept\n");
+		const token = join(home, ".npmrc");
+		writeFileSync(token, "the-token\n");
+		process.env.HOME = home;
+		process.env.PI_SANDBOX = "off";
+		const unfenced = { ...conversation(), cwd: work };
+
+		// The control: a file the fence doesn't hide, in the same home and
+		// the same conversation, is kept, so what follows is the fence's
+		// hiding and not a judgement that refuses everything.
 		expect(
-			await on.get("tool_call")?.(same, conversation()),
+			await write(notes, unfenced),
+			"an ordinary file goes",
+		).toBeUndefined();
+		expect(keptFiles(), "an ordinary file is kept").toHaveLength(1);
+
+		const first = await write(token, unfenced);
+		expect(first, "says the fence hides it").toMatchObject(
+			refused(/keeps out of reach/),
+		);
+		expect(first, "and never to read it").not.toMatchObject(
+			refused(/Read it first/),
+		);
+		expect(keptFiles(), "nothing of the token kept").toHaveLength(1);
+
+		// Sent again unchanged, it replaces the token, still keeping nothing.
+		expect(
+			await write(token, unfenced),
+			"goes when sent again",
+		).toBeUndefined();
+		expect(keptFiles(), "still nothing of the token kept").toHaveLength(1);
+	});
+
+	it("keeps nothing with the guard off, and lets the write go", async () => {
+		setConfiguredModes({ "unread-write": "off" });
+		writeFileSync(join(dir, "notes.md"), "kept\n");
+
+		expect(await write("notes.md")).toBeUndefined();
+		expect(keptFiles()).toEqual([]);
+	});
+});
+
+describe("a write over a file", () => {
+	// Under block each write caught is refused, which shows which are.
+	beforeEach(() => setConfiguredModes({ "unread-write": "block" }));
+
+	it("is caught when the conversation never read it", async () => {
+		writeFileSync(join(dir, "asks.jsonl"), '{"ask":1}\n');
+
+		expect(
+			await write("asks.jsonl"),
 			"refused, saying to read it first",
 		).toMatchObject(refused(/hasn't read it/));
-		expect(
-			await on.get("tool_call")?.(same, conversation()),
-			"the same write again is the agent's override",
-		).toBeUndefined();
 	});
 
 	it("goes ahead once the conversation has read it whole", async () => {
@@ -393,6 +599,7 @@ describe("a write in a host", () => {
 			close: () => {},
 			stamp: () => {},
 		});
+		setConfiguredModes({ "unread-write": "block" });
 	});
 
 	it("goes ahead only in the conversation that read the file", async () => {

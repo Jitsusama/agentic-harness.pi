@@ -50,7 +50,10 @@ function seconds(ms: number): string {
 	return `${Math.round(ms / 1000)} s`;
 }
 
-/** What a run its moment stopped left for the next, or nothing. */
+/**
+ * What a run its moment stopped, or one that stood down for an armed
+ * act, left for the next; nothing for a run that did neither.
+ */
 function stopped(outcome: SweepOutcome): string[] {
 	const left = [
 		...(outcome.endedLeft === undefined
@@ -61,9 +64,11 @@ function stopped(outcome: SweepOutcome): string[] {
 			: [`${count(outcome.othersLeft, "folder")} of other providers' trees`]),
 		...(outcome.idlePast ? ["its idle phase"] : []),
 	];
-	return left.length === 0
-		? []
-		: [`stopped judging at its moment, leaving ${left.join(", ")}`];
+	const leaving = left.length === 0 ? "" : `, leaving ${left.join(", ")}`;
+	if (outcome.stoodDownFor !== undefined) {
+		return [`stood down for ${reason(outcome.stoodDownFor)}${leaving}`];
+	}
+	return left.length === 0 ? [] : [`stopped judging at its moment${leaving}`];
 }
 
 /** What a sweep that had its turn did: counts, or why it stood down. */

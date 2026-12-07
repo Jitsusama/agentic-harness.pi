@@ -17,7 +17,11 @@ import {
 	clearTargetBindings,
 	registerReviewProvider,
 } from "../../../lib/core/review/index.ts";
-import { stubProvider } from "../../support/stub-provider.ts";
+import {
+	ownChanges,
+	SIGNED_IN,
+	stubProvider,
+} from "../../support/stub-provider.ts";
 import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
 
 const URL = "https://delta.example/shop/world/pull/2373695";
@@ -39,6 +43,7 @@ function conversation(id: string, said: string[]): ConversationFacet {
 			said.push(`${id}: ${body}`);
 			return {};
 		},
+		viewer: async () => SIGNED_IN,
 	};
 }
 
@@ -67,7 +72,10 @@ function twoHosts(said: string[]): void {
 							label: `shop/world#${id}`,
 						};
 			},
-			facets: { conversation: conversation("delta", said) },
+			facets: {
+				changes: ownChanges,
+				conversation: conversation("delta", said),
+			},
 		}),
 	);
 	registerReviewProvider(
@@ -85,7 +93,10 @@ function twoHosts(said: string[]): void {
 							label: `shop/world#${id}`,
 						};
 			},
-			facets: { conversation: conversation("github", said) },
+			facets: {
+				changes: ownChanges,
+				conversation: conversation("github", said),
+			},
 		}),
 	);
 }

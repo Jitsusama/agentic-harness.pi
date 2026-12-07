@@ -123,6 +123,9 @@ export function carryOwnChanges(
 	}
 }
 
+/** What refuses a park while a message heard is not yet handed over. */
+const STILL_HEARING = "a message it heard is not handed over yet";
+
 /** Hear what this session's other extensions say over the bus. */
 export function onBus(m: MeshState, f: Handing) {
 	// What this session waits on its person for, as the session says it
@@ -292,6 +295,17 @@ export function onBus(m: MeshState, f: Handing) {
 		// restart comes back: the findings and the hold wait in files it
 		// reads as it starts.
 		if (data.goesOn === true) return;
+		// A line heard and not yet handed over is this session's to take,
+		// within seconds: parked now, it would lie untaken with nothing to
+		// wake the session for it (VTE40Q, 6 December: a node wakes for
+		// what landed after a seat's last busy word, and this landed
+		// before it). A check asks of a park that may come once a run
+		// settles, by when the line is long handed over, so it is not
+		// refused for it; and a Park steered in waits for the line instead
+		// of asking (pausing.ts).
+		if (data.check !== true && f.hearingNow()) {
+			data.refusals.push(STILL_HEARING);
+		}
 		// An orchestrator with sessions at work under it has their findings
 		// coming, and passing them on is its work.
 		const working = ledAtWork(m.peer);
