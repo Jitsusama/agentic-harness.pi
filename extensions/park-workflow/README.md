@@ -162,6 +162,15 @@ no flag that restart would drop, such as `-e`. And the holder's
 record has to name this very process, since a pi run through a shell
 would exit to the shell's prompt rather than to its holder.
 
+A start again in place, asked when a session's extension links moved
+or its log rolled over, is no park: it is back at once and nothing has
+to wake it. So it goes where the switch or the default leaves parking
+off, held by all else that holds a park's holder and by its person
+being at its window. On 7 December 19 sessions on one machine kept
+code whose links had moved because parking was off there. Only
+`PI_PARK=off` keeps such a session as it runs, as through a drain,
+and not once its person asks for the start by hand.
+
 A seat on a room has no such holder: its node holds it and tells it
 a worker socket (`MYCELIUM_WORKER_SOCKET`). Its hold may name a wake
 file all the same, and runs the seat through the room's fence program

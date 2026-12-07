@@ -280,7 +280,8 @@ looks into a note that never showed; nothing reads it.
 chose, so it goes even while they are at the window: the one way an
 orchestrator they always watch takes such an install. It is still
 refused mid-turn, with background jobs out or with no holder, and
-says why. An orchestrator's sessions at work don't hold a restart
+says why. Neither restart waits for parking to be on; `PI_PARK=off`
+holds the one nobody asked for, and not this one. An orchestrator's sessions at work don't hold a restart
 back as they hold a park: it comes back in seconds as the same peer,
 and what they send meanwhile waits in files it reads as it starts.
 
