@@ -59,6 +59,72 @@ the change, it can't be told from the person's own and nothing
 is posted; the refusal carries the host's own reason, so a
 passing fault isn't read as the rule.
 
+The rule is there to stop a session posting with no word from the
+person, so their own ask for a review is that word (`asked.ts`). A
+line they type in the session's window that names a change, by its
+link or as `owner/name#12`, and asks for a review of it ("review",
+"feedback") lets that session publish its review of that change
+when it is ready: any verdict, no showing first and no second word.
+They are told in their window what is going and, after, the
+verdict, how many remarks and the link. The program holds it to
+the change named and no other; to one review for each ask, so a
+remark sent with `review_say` still goes on none; and to the head
+the session read, so a review posts only once `review_see diff`
+has read the change at the head it still has, and after a push the
+session reads again, which asks nothing of them. The ask is one the
+process heard itself, never one read from the session's log, and
+it lapses after a day. The words a session was started with count
+the same way, outside a subagent: a cell started for a review the
+person asked for elsewhere has only those, and what posts then
+tells the session to tell them.
+
+For a review they did not ask for by name, one thing more lets it
+go there: the person's own typed word (`typed.ts`). Once
+`review_draft` has rendered a draft in the
+session's window, a line the person then types there that says to
+post, as "post them", "yes post it", "send those" or "go ahead",
+lets that draft be published as it was shown, with the verdict it
+was shown with, once. They name no change and no verdict. One line
+reaches every draft shown before it. As each review goes they are
+told in their window which change it goes on, with which verdict
+and on which line of theirs, and the tool's answer says the same.
+
+What the program holds to is small, so the person types what they
+would say to a person. The draft was rendered by the tool, in a
+window a person has, and has not changed since: one changed is
+shown again first, as is one on a change that has taken commits
+since, where its host says its head. The render says first, above
+the document, what a publish sends that the document leaves out: the
+verdict, and each thread it resolves or reopens and each reaction
+(`renderSends`). The line is the last thing they typed here,
+came after the showing and holds a word that says to post (post,
+send, publish, submit, ship, go ahead), outside a quoted line. A
+later line of theirs without one closes it. Whether a line that
+holds one is a question, or says not to, is the session's to read
+as a person would: no list of words turns a line down. A remark
+sent with `review_say` was shown to nobody and goes on no line;
+its refusal says to put it in a draft and show that.
+
+Only a line typed into the session's own window counts. A mesh
+message, a steer, a relay and a host's first words are marked by
+pi as not typed; the first input of a pi started with a message
+or a file is what its command line gave it, until a run has
+started in that process; a command opening with a slash or a bang
+is said to pi; and nothing is heard in a session with no window,
+in a subagent, under the harness's header or in another's steer.
+What a session writes itself is never read. A program that types
+into the session's terminal, or fills the prompt for the person
+to send, is not told from their hand, and neither is a line they
+paste from someone else.
+
+The word is used for a draft once the call it lets through tries
+a send, since a send that failed may have landed; a call that
+tried none, as a plan, leaves it whole. It lapses after twelve
+hours, and a session that becomes another, or a pi started again,
+has heard and shown nothing. A change that can't be read is
+posted on by nobody, and the comment that queues a merge stays
+refused.
+
 `review_offer` acts in the person's name beyond a change's
 conversation: its `edit`, `ready`, `unready`, `close`, `reopen`,
 `rerun`, `merge`, `reviewers` and `retarget-stack`. Those are
@@ -307,6 +373,15 @@ URL or short form no provider recognizes. Neither is required,
 and nothing defaults: an unrecognized reference comes back as a
 refusal naming the knob that would fix it.
 
+`own` lists the repositories that are the person's own beyond
+those their account owns, each as `owner/name` or as its whole
+key (`github:owner/name`), in any case: a change there is opened
+for review or marked ready with no council of ours started. An
+entry written `{ "repo": "owner/name", "paths": ["a/folder/"] }`
+keeps that to changes wholly under those paths, and to `ready`.
+A list with an entry that doesn't read, as one with a key
+misspelt or with no paths, is read as none.
+
 `posting.authors` lists the authors whose changes a session may
 post on in the person's name; nobody's but their own where it is
 left out. `author` is as the host names them (a login on
@@ -394,6 +469,28 @@ say it, and today that is `delta` alone. On any other the gate is
 refused as unreadable when a merge is asked, since the base its
 gate read may be the one the change lands on. A queued change that
 names no base is still refused.
+
+### The Person's Own Repositories
+
+The wait for a council of ours is about asking other people to
+look. In a repository of the person's own nobody else is asked,
+so there `propose` without `draft`, `propose-stack` and `ready`
+wait for none: the writer merges once its checks pass, and a
+council reads the change after, its findings the next change
+(`own.ts`). A repository is the person's own when its owner is
+the account signed in to its host, or when `review.own` lists it.
+Naming reviewers, there too, asks other people and still waits.
+
+An entry of `review.own` may keep a repository to paths, for the
+person's own corner of one an organisation holds. Then `ready`
+waits for no council only where every file the change touches, a
+moved file's old place too, lies under them; a change that
+touches anything else asks other people and waits, as does one
+whose files can't all be read: a diff refused or late, or a file
+that shows no path. A list that doesn't read lifts nothing, and
+the wait then says so. Proposing there still waits unless it
+is a draft, since only a change already put up is read against
+paths.
 
 ### Councils Mirrored From Another Machine
 

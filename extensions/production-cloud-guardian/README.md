@@ -502,7 +502,18 @@ gets past. It also misses:
   a file, whose text says what it is for; a header read from a
   file, `-H @file`, which may hold the override; an override
   whose name is split over two words curl joins under `-G`,
-  as `--json '%24httpMe' --json 'thod=DELETE'`; an address
+  as `--json '%24httpMe' --json 'thod=DELETE'`; a line's
+  end a variable or a `$(…)` of the shell's puts in a word
+  of curl's request head, which is seen only as written; a
+  file's text `-G` moves to the address (`-G -d @file`,
+  `--url-query @file`); an address whose scheme sends its
+  path as written (`gophers://`, which curl 8.23 refuses
+  with a line's end, one written `%0D%0A` too); a header a
+  variable holds whole, or whose name one opens, which may
+  say a body's length; the `Host` of a second request in a
+  body curl reads from a file (`-d @file`) behind such a
+  length, at an address by its numbers; an
+  address
   held in a variable; what a body names, a batch's parts among
   it; Google's hosts for a workspace's licences and devices; a
   tag bound to a project's thing, which is read as that
@@ -544,9 +555,12 @@ gets past. It also misses:
   its number (`%5B`, `%7B`) is sent as itself and read as
   itself, with `-g` or without; a backslash does that only
   without `-g`, which sends the backslash too.
-- **A curl call read as one:** of several methods said the
-  one that may change most is the call's (any other over a
-  POST, a POST over a GET or a HEAD), whichever curl sends,
+- **A curl call read past what curl sends:** each transfer
+  is read by itself, parted at `--next` or `-:`, and a call
+  is a read where every one of them is. Of several methods
+  said in a transfer the one that may change most is that
+  transfer's (any other over a POST, a POST over a GET or a
+  HEAD), whichever curl sends,
   and an option curl is told to expand (`--expand-request`)
   is read as the option itself. Its value is read as written,
   and where that holds a `{{`, which curl fills in from a
@@ -561,27 +575,178 @@ gets past. It also misses:
   wherever it is sent, as is an address filled in at a host
   of Google's, or before its path, or one whose host opens
   a list or a range, which curl spreads once it is filled
-  and which what fills it may shut. A word after a long option this guard
-  doesn't know may be that option's value or an option of its
-  own: it is read for what makes the call more (a method, a
-  body, a file to send) and never as `-G`, `-I` or an option
-  that takes the next word, so a read written
-  `--tcp-nodelay -G -d q=1` is recorded as a change;
-  the long options known to stand alone are the common ones
-  (`--silent`, `--fail`, `--location`, `--compressed` and
-  their like). An option that opens `--form` is a form, but
-  for `--form-escape`, as a curl before 8.23 took a name cut
-  short. Each word past a `--` is an address, whatever it
+  and which what fills it may shut. Options are read by curl
+  8.23's own list, each name asked of curl in turn: which
+  hold the word after them and which stand alone. One the
+  list doesn't have makes the call no read, whatever else
+  it says, since another curl may take the name for an
+  option cut short or for one that holds the next word; so
+  does a file of options (`-K`) or of headers (`-H @file`),
+  which curl alone reads:
+  what the file names is unseen, so the call is asked about
+  only where the command names production. So does
+  `--next` or `-:` with no address before it, which curl
+  8.23 refuses and a curl before it read on from; a `no-`
+  before an option curl never turns (`--no-next`) or before
+  another `no-`; and a call behind one of whose requests
+  a second may ride. That is a line's end in a word curl
+  8.23 was measured to put in a request's head as written:
+  an address, a header (a proxy's too), an agent, a
+  referrer, a cookie, a range, a method, a path said for
+  the address, a bearer token, and what `--aws-sigv4` and
+  `--haproxy-clientip` hold; one in a body `-G` moves to
+  the address, of `--data-urlencode`'s only in the name
+  before its first `=` or `@`, which curl leaves as
+  written, and of `--url-query`'s only there or past a
+  `+`; one past the `=` of an option the list doesn't
+  have; a blank in a method, written, inside what the shell
+  fills in (`${x:-DELETE /other?}`) or one it may fill in
+  beside its letters (`DELETE${IFS:0:1}/other?`),
+  since curl 8.23 sent what follows it as the path
+  (`-X 'GET /other?'` asked for `/other?`); and a body's
+  length said in a header:
+  beside a body, a form or an upload, since curl 8.23
+  sent the whole body behind `Content-Length: 0`, and
+  with none of them where it is no plain
+  `Content-Length: 0`, since curl 8.23 sent the next
+  request on the same connection, whose head a server may
+  count as that body; or its coding, but for a plain
+  `Transfer-Encoding: chunked` said by `-H` with nothing
+  before its name, which curl chunks the body for (with
+  no body it sent an empty chunked one, which ends where
+  the request does): with a blank before the name, or
+  said to a proxy, curl 8.23 sent it beside its own
+  count. What the shell fills in or spreads in such a
+  header stands for any letters or none, and for what
+  ends the name too (`Content-${e}Length`,
+  `$(:)Content-Length`, `C{o..o}ntent-Length`,
+  `Content-$rest`, `Transfer-Encoding${c:-:} gzip`, a
+  `$e` that quotes part from the name), so it is held
+  wherever the letters written, in the name or inside
+  what fills it (`${x:-Content-Length: 0}`), may lie in
+  one of the two names, and says so apart from a length
+  written. What fills is read as far as it may reach:
+  a `}` may close any `{` before it, since a quote may
+  have kept one as written, and a `${` nothing closes
+  is held whatever is written, since bash reads on past
+  the word's end for its `}`
+  (`"${x:+"a b"}Content-Length: 0"`); so a header beside
+  one (`Content-${KIND}Type`) is held too, and a `[` or
+  a `{` nothing closes is a letter as written. A header
+  that may open with an `@` the shell leaves first
+  (`"$e@headers"`, `${x:-@headers}`) is held as a file
+  of headers. A header whose name plain variables fill
+  in whole (`-H "$AUTH"`, `-H "$a$b"`) is read as it
+  stands, and so is a method filled in whole
+  (`-X "$METHOD"`, `-X "${METHOD:-PATCH}"`). A
+  `$'…'` header is read as bash has it and, as other
+  shells make of it, as a written `$` before a quoted
+  word, which fills nothing in, so
+  `-H $'Accept-Encoding: gzip'` reads as the plain
+  quotes do. A list or a default the shell makes words
+  of, one of which may open with a `-` (`{-X,DELETE}`,
+  which bash hands curl as `-X DELETE`;
+  `${x:--XDELETE}`; `-H {a,-XDELETE}`), is asked about
+  as a word that is no option of curl's is, since the
+  words curl gets aren't the ones written: so is a `-`
+  past a default that ends in a blank
+  (`a${x:-b }-XDELETE`, which bash parts there), and one
+  a `$` stands before inside a `${`, where a `$"..."`
+  is read with its quotes gone; a `-` past a
+  plain variable (`"$HOST-internal"`) is read as it
+  stands. Such a call is
+  held to reach every production project wherever a word of
+  it may name a host of Google's, a piece of a word past a
+  blank or a line's end among them, since the second request
+  may say its own `Host`. A line's end in any other word,
+  a body's, a written format's (`-w`), a file's name or a
+  name to sign in by (`-u`, which curl 8.23 wrote
+  `%0D%0A` beside `--aws-sigv4` and `--digest` too), is
+  that word's own and changes no reading. Each call so
+  unread is a grave change to the production projects the
+  command names, a plain GET too, and what is said of it,
+  to a session and at a room's door, ends with the option
+  it stopped at and why: of an option the list doesn't
+  have, only as much as opens a name of curl's where a
+  word may be run on to it, past a `no-` or an `expand-`
+  too, and of a word that makes more
+  addresses than are read, the cause alone. That is said
+  of a call in the command's own words; one in a script
+  file the command runs is told by the file's name. A body
+  beside `-I` is a change,
+  though curl 8.23 refuses the two together.
+  Each word past a `--` is an address, whatever it
   opens with, and an option curl is told to expand takes the
   next word where the option itself does, so `-- -X POST`
   and `--expand-output -d` name no method and no body, as
-  curl 8.23 sent them. A body is the call's whole,
-  though, so one before `--next` and a
-  `-G` after it is a read; the path `--request-target` sends
-  is unseen above every project. A host curl maps to Google's
+  curl 8.23 sent them. The path `--request-target` sends
+  is read with the address it stands in for, so a POST
+  reads only where both are a read RPC's, but it is unseen
+  above every project. A host curl maps to Google's
   before it looks it up, `googleapis。com` or one in
   full-width letters, is nobody's of Google's here.
-- **Asked about for no cause:** a curl read with `-g` and
+- **A wget call read as wget 1.25 takes it:** options are
+  read by wget 1.25's own list, each name asked of wget in
+  turn: which hold the word after them, which stand alone,
+  and which take `no-`. A name cut short is read as the one
+  name it opens, as wget takes it, so `--meth=DELETE` is a
+  DELETE and `--post-d=x` a POST; one that opens several
+  names or none makes the call no read. `-e` and
+  `--execute` are read by the setting they run, whose name
+  wget reads in any case with each `-` and `_` dropped, so
+  `-e method=DELETE` is a DELETE, `-e postdata=x` a POST,
+  and a header set so names its host; a line that is no
+  setting of wget 1.25's makes the call no read, as does a
+  file wget reads options or addresses from (`--config`,
+  `--input-file`, `-i`, and the settings of both), whose
+  text is unseen. Of several methods said the one that may
+  change most is held, a DELETE over any other, whichever
+  wget sends. A call behind
+  whose request a second may ride is no read either: a
+  line's end in a method, a header, a referrer or an agent,
+  which wget 1.25 was measured to send as written (a
+  header's or an agent's line feed it refuses, and the call
+  is held all the same); a blank in a method, or one the
+  shell may fill in beside its letters, since
+  `--method 'GET /other?'` was sent as `GET /OTHER? /p`;
+  and a body's length or coding said in a header: beside a
+  body, since wget 1.25 sent the whole body behind
+  `Content-Length: 0` and a `Transfer-Encoding` beside
+  its own count; and with no body where it is no plain
+  `Content-Length: 0`, since wget 1.25 sent each as
+  written, and a server may count the next request's head
+  as that body. What the shell fills in or spreads in such
+  a header's name stands for any letters, as in a curl
+  call's, and a list or a default the shell makes words
+  of, one of which may open with a `-`
+  (`{--method=DELETE,x}`), is asked about as in a curl
+  call's. Such a
+  call is held to reach every
+  production project where a word of it, or a piece of one
+  past a blank or a line's end, names a host of Google's.
+  An address's line's end is sent as `%0A` and changes no
+  reading. Each call so unread is a grave change to the
+  production projects the command names, a plain GET too,
+  and what is said of it, to a session and at a room's
+  door, ends with the option it stopped at and why. Unseen:
+  what a settings file wget finds by itself says
+  (`.wgetrc`, `WGETRC`), and a proxy a setting or the
+  environment names. `--spider` isn't looked for, under
+  which wget sends a HEAD whatever method is said, so a
+  change said beside it is asked about for no cause.
+- **Asked about for no cause:** a curl read with an option
+  curl 8.23 doesn't have, as a name cut short that an older
+  curl takes, which is written in full, or with `-K`, whose
+  options are written out, each where the command names a
+  production project; a header or another word of the
+  request's head that holds a line's end at a host of
+  Google's, which is written on one line, or a body's
+  length or coding said in a header, which is left out,
+  since curl says it itself (an upload in parts needs its
+  `Content-Range` alone), or a method with a blank in it;
+  a
+  curl read with
+  `-g` and
   brackets in its address that make more than sixty-four
   addresses as ranges (`[a-z][0-9]`), which is written with
   `%5B` and `%5D`; a curl call that fills in any option but

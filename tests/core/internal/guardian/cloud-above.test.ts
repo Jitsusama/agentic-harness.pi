@@ -17,6 +17,13 @@ const judge = (command: string) =>
 
 const CRM = "https://cloudresourcemanager.googleapis.com";
 
+/**
+ * The limit of a case whose only clock is its limit, in milliseconds:
+ * the runner's own, said here so that changing the runner's can't
+ * loosen it.
+ */
+const COST_LIMIT_MS = 5_000;
+
 describe("a gcloud change over every project", () => {
 	it.each([
 		"gcloud organizations add-iam-policy-binding 123 --member=user:a@b.c --role=roles/owner",
@@ -432,6 +439,12 @@ describe("a fetched change over every project", () => {
 			"a host wget's header names",
 			"wget --method=DELETE '--header=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5",
 		],
+		// wget 1.25 takes an option's name cut short: measured, it sent
+		// the host `--hea=Host:` names.
+		[
+			"a host wget's header names, its option cut short",
+			"wget --method=DELETE '--hea=Host: cloudresourcemanager.googleapis.com' https://10.0.0.1/v3/folders/5",
+		],
 		// curl walks a path's dots before it sends it, and reads no
 		// `%XX` but a dot's: measured against curl 8.23 on 6 December.
 		[
@@ -565,14 +578,19 @@ describe("a fetched change over every project", () => {
 		expect(judge(command)).toBeNull();
 	});
 
-	// No clock of its own: each address read at each host a header
-	// names, as it was once, runs past the suite's limit.
-	it("is none with thousands of hosts its headers name and none above", () => {
-		const hosts = Array.from(
-			{ length: 4000 },
-			(_, nth) => `host:a${nth}.googleapis.com`,
-		);
-		const command = `curl -X POST ${hosts.join(" ")} ${"a ".repeat(16_000)}`;
-		expect(judge(command.trim())).toBeNull();
-	});
+	// Its limit is its clock: 90 ms on a room on 6 December. Each
+	// address read at each host a header names, as it was once, runs
+	// past it.
+	it(
+		"is none with thousands of hosts its headers name and none above",
+		() => {
+			const hosts = Array.from(
+				{ length: 4000 },
+				(_, nth) => `host:a${nth}.googleapis.com`,
+			);
+			const command = `curl -X POST ${hosts.join(" ")} ${"a ".repeat(16_000)}`;
+			expect(judge(command.trim())).toBeNull();
+		},
+		COST_LIMIT_MS,
+	);
 });

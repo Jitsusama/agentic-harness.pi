@@ -32,7 +32,7 @@ import {
 	dependenciesAsked,
 	workingsComplaint,
 } from "../in-his-name.ts";
-import { postingFor } from "../posting.ts";
+import { postingFor, postRefused, withWord } from "../posting.ts";
 import {
 	bodiesIn,
 	GLYPH,
@@ -40,6 +40,7 @@ import {
 	planNarration,
 	proseComplaint,
 } from "../render.ts";
+import type { TypedGrant } from "../typed.ts";
 import { publishTabs } from "./publish-gate.ts";
 import { type Answer, hostedChange, refuse, say } from "./shared.ts";
 
@@ -63,8 +64,56 @@ export async function planOrPublish(
 	}
 	// Before the plan is read or anything gated: what may not be posted
 	// is not planned either, and the draft stays whole for a render.
-	const posting = await postingFor(bound);
-	if (!posting.may) return refuse(posting.why);
+	// A plan asks as a publish does, and tries no send, so it leaves the
+	// person's word whole; only a publish refused is counted.
+	const posts = action !== "plan";
+	const posting = await postingFor(bound, ctx, { draft: draft.state });
+	if (!posting.may) {
+		return posts
+			? postRefused(
+					GUARDS.reviewPublish.name,
+					hostedChange(bound)?.label ?? "this target",
+					posting.why,
+				)
+			: refuse(posting.why);
+	}
+	const granted = posting.granted;
+	if (!granted) return planned(bound, draft, action, ctx, signal, UNTOLD);
+	// The typed word is held from the asking until the publish is over,
+	// however it ends, and said back where a send was tried on it.
+	let landed = 0;
+	let word: string | undefined;
+	let answer: Answer;
+	try {
+		answer = await planned(bound, draft, action, ctx, signal, {
+			sending: () => granted.sending(),
+			landed: (count) => {
+				landed = count;
+			},
+		});
+	} finally {
+		word = granted.done(GUARDS.reviewPublish.name, landed);
+	}
+	return withWord(answer, word);
+}
+
+/** What a publish tells of its send: as it is tried, and what landed. */
+interface SendTold {
+	sending(): void;
+	landed(count: number): void;
+}
+
+const UNTOLD: SendTold = { sending: () => {}, landed: () => {} };
+
+/** {@link planOrPublish}, once the change may be posted on. */
+async function planned(
+	bound: BoundTarget,
+	draft: ReviewDraft,
+	action: string,
+	ctx: ExtensionToolContext,
+	signal: AbortSignal | undefined,
+	told: SendTold,
+): Promise<Answer> {
 	const diff = await bound.diffModel().catch(() => undefined);
 	const plan = draft.plan({
 		capabilities: bound.capabilities,
@@ -130,6 +179,7 @@ export async function planOrPublish(
 	}
 	// Stopped between operations, it sends nothing more, and what
 	// it did not send stays in the draft.
+	told.sending();
 	const outcome = await draft.publish(
 		sending,
 		bound.provider,
@@ -140,10 +190,9 @@ export async function planOrPublish(
 	// before: a review that failed to land is not a review of anything,
 	// and claiming otherwise would mark work as seen that nobody said.
 	if (outcome.ok) await noteVisit(bound);
-	return say(outcomeNarration(outcome), {
-		ok: outcome.ok,
-		landed: outcome.outcomes.filter((entry) => entry.ok).length,
-	});
+	const landed = outcome.outcomes.filter((entry) => entry.ok).length;
+	told.landed(landed);
+	return say(outcomeNarration(outcome), { ok: outcome.ok, landed });
 }
 
 /**
@@ -207,8 +256,29 @@ export async function publishStack(
 	pi: ExtensionAPI,
 	bound: BoundTarget,
 	store: DraftStore,
-	ctx: Parameters<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>[4],
+	ctx: ExtensionToolContext,
 	signal: AbortSignal | undefined,
+): Promise<Answer> {
+	// The typed word that lets each change's review go, where only that
+	// does, held until its change is settled or the call is over.
+	const granted = new Map<string, TypedGrant>();
+	try {
+		return await publishEach(pi, bound, store, ctx, signal, granted);
+	} finally {
+		for (const word of granted.values()) {
+			word.done(GUARDS.reviewPublish.name, 0);
+		}
+	}
+}
+
+/** {@link publishStack}, keeping in `granted` each typed word it goes on. */
+async function publishEach(
+	pi: ExtensionAPI,
+	bound: BoundTarget,
+	store: DraftStore,
+	ctx: ExtensionToolContext,
+	signal: AbortSignal | undefined,
+	granted: Map<string, TypedGrant>,
 ): Promise<Answer> {
 	const stack = await bound.stack();
 	if (!stack) {
@@ -248,12 +318,15 @@ export async function publishStack(
 		}
 		// Asked of each change with something to send, before any is
 		// gated or sent: a stack's changes can be by different authors.
-		const posting = await postingFor(at);
+		const posting = await postingFor(at, ctx, { draft: one.state });
 		if (!posting.may) {
-			return refuse(
+			return postRefused(
+				GUARDS.reviewPublish.name,
+				change.label,
 				`${node.ref}: ${posting.why} Publish the stack's other changes one at a time.`,
 			);
 		}
+		if (posting.granted) granted.set(node.ref, posting.granted);
 		// Handed over with its plan, so what lands leaves the draft and
 		// publishing the stack again sends only what is left.
 		entries.push({ ref: node.ref, change, plan, draft: one });
@@ -320,6 +393,7 @@ export async function publishStack(
 		return say("Every change was dropped at the gate. Nothing was sent.");
 	}
 
+	for (const entry of sending) granted.get(entry.ref)?.sending();
 	const outcome = await publishAcross(
 		sending,
 		bound.provider,
@@ -327,9 +401,19 @@ export async function publishStack(
 	);
 	return say(
 		[
-			...outcome.changes.map(
-				(one) => `${one.ref}: ${outcomeNarration(one.outcome)}`,
-			),
+			...outcome.changes.flatMap((one) => {
+				const word = granted
+					.get(one.ref)
+					?.done(
+						GUARDS.reviewPublish.name,
+						one.outcome.outcomes.filter((entry) => entry.ok).length,
+					);
+				granted.delete(one.ref);
+				return [
+					`${one.ref}: ${outcomeNarration(one.outcome)}`,
+					...(word === undefined ? [] : [word]),
+				];
+			}),
 			...(skipped.length === 0
 				? []
 				: [

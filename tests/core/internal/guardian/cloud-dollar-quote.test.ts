@@ -187,21 +187,33 @@ describe("a `$'...'`, read once more as bash has it", () => {
 	});
 
 	it.each(["echo $'a b'", 'echo $"a b"'])(
-		"stands beside the reading it had, which is kept: %s",
+		"stands beside the reading it had, whose `$` is one written: %s",
 		(script) => {
-			expect(said(script)).toEqual([["echo $a b"], ["echo a b"]]);
+			expect(said(script)).toEqual([["echo \\$a b"], ["echo a b"]]);
 		},
 	);
 
 	it("is no quote to the reading it had, where a bracket's end is sought", () => {
 		const script = String.raw`echo $(echo $'\')'; ${DELETE})`;
 
-		expect(said(script)[0]).toEqual(["echo $\\", `echo $(\u2026); ${DELETE})`]);
+		expect(said(script)[0]).toEqual([
+			"echo \\$\\",
+			`echo $(\u2026); ${DELETE})`,
+		]);
 	});
 
 	// Bash refuses this, and the first reading finds what it found.
 	it("leaves a `$$` to the reading it had", () => {
 		expect(commands(`echo $$(${DELETE})`)).toContain(DELETE);
+	});
+
+	// A quote ends a variable's name once: a `$` a quote kept as
+	// written names none, however many quotes follow it.
+	it("ends a name at the quote after it, and names none for a `$` alone", () => {
+		const words = commands(`echo "$"'ab''c' "$a"'b''c'`);
+
+		expect(words).toContain("echo $abc ${a}bc");
+		expect(words.join()).not.toContain("${ab}");
 	});
 
 	// Bash says `aAbA`.

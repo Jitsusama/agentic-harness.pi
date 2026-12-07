@@ -15,6 +15,8 @@
  * itself because a headless context has nothing to draw on.
  */
 
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { witnessCouncilsWith } from "../../../../extensions/review-integration/reviewed-first.ts";
 import {
@@ -26,6 +28,7 @@ import {
 	registerReviewProvider,
 } from "../../../../lib/core/review/index.ts";
 import { composePrBody } from "../../../../lib/core/sections/index.ts";
+import { packageConfigPath } from "../../../../lib/internal/paths.ts";
 import { SESSION_PROPOSED_CHANGES } from "../../../../lib/internal/session/landings.ts";
 import { stubProvider } from "../../../support/stub-provider.ts";
 import {
@@ -90,13 +93,13 @@ type ProposeRequest = {
  * A provider that maps any checkout onto one hosted repo and records
  * every propose it is asked for.
  */
-function recordingProvider() {
+function recordingProvider(can: Partial<AuthoringCapabilities> = {}) {
 	const asked: ProposeRequest[] = [];
 	const provider = stubProvider({
 		id: "meteorite",
 		priority: 50,
 		claimRepo: () => world,
-		capabilities: { authoring: CAN_ONLY_PROPOSE },
+		capabilities: { authoring: { ...CAN_ONLY_PROPOSE, ...can } },
 		facets: {
 			authoring: {
 				edit: unused("edit a change"),
@@ -366,6 +369,73 @@ describe("proposing before our own council has read it", () => {
 		registerReviewProvider(provider);
 
 		const held = await offerJudged({ ...proposal, draft: false }, false);
+
+		expect(asked).toHaveLength(0);
+		expect(JSON.stringify(held)).toContain("No council of ours has read");
+	});
+
+	it("opens it unread in a repository the person lists as their own", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({ sections: { review: { own: ["shop/world"] } } }),
+		);
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider(provider);
+
+		try {
+			await offerJudged({ ...proposal, draft: false }, false);
+		} finally {
+			rmSync(packageConfigPath(), { force: true });
+		}
+
+		expect(asked.map((request) => request.draft)).toEqual([false]);
+	});
+
+	it("holds it where the list keeps the repository to some paths, which only a change put up can be read against", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({
+				sections: {
+					review: { own: [{ repo: "shop/world", paths: ["home/corner"] }] },
+				},
+			}),
+		);
+		const { provider, asked } = recordingProvider();
+		registerReviewProvider(provider);
+
+		let held: unknown;
+		try {
+			held = await offerJudged({ ...proposal, draft: false }, false);
+		} finally {
+			rmSync(packageConfigPath(), { force: true });
+		}
+
+		expect(asked).toHaveLength(0);
+		expect(JSON.stringify(held)).toContain("No council of ours has read");
+	});
+
+	it("holds it there too where it names reviewers, which asks other people", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({ sections: { review: { own: ["shop/world"] } } }),
+		);
+		const { provider, asked } = recordingProvider({
+			reviewersAt: "creation",
+		});
+		registerReviewProvider(provider);
+
+		let held: unknown;
+		try {
+			held = await offerJudged(
+				{ ...proposal, draft: false, reviewers: ["robin@example.com"] },
+				false,
+			);
+		} finally {
+			rmSync(packageConfigPath(), { force: true });
+		}
 
 		expect(asked).toHaveLength(0);
 		expect(JSON.stringify(held)).toContain("No council of ours has read");

@@ -22,6 +22,7 @@ import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayProposed } from "../../../lib/internal/session/landings.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
+import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { actingForEach } from "../posting.ts";
 import { GLYPH, proposalLine } from "../render.ts";
 import { councilFirst } from "../reviewed-first.ts";
@@ -141,8 +142,9 @@ export async function proposeStack(
 	// Each change waits for a council of ours, as one proposed alone does.
 	// Each is judged by its own commits, as ready judges it later: a
 	// council of the tip may have read only the top change, and a stack
-	// round records a witness for every change it read.
-	if (!params.draft) {
+	// round records a witness for every change it read. In the person's
+	// own repository nobody else is asked to look, so none waits.
+	if (!params.draft && !(await isOwnRepository(bound))) {
 		for (const [at, head] of heads.entries()) {
 			const waits = await councilFirst(
 				reviewExec,
@@ -154,7 +156,7 @@ export async function proposeStack(
 				},
 				"proposed for review",
 			);
-			if (waits) return refuse(waits);
+			if (waits) return refuse(await withOwnListUnread(waits));
 		}
 	}
 

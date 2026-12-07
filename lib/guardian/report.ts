@@ -34,7 +34,8 @@ export const OVERRIDE_HINT =
  * What became of the action the guard looked at.
  *
  * - shown: an approval that would have asked, and went ahead.
- * - waved: a refusal from a guard that is off, and the action went ahead.
+ * - waved: a refusal from a guard that is off, or one the person's own
+ *   typed word lifted, and the action went ahead.
  * - overridden: a redirect the agent made again unchanged, so it went ahead.
  * - fixed: the guard made the change itself and let it through.
  * - held: an approval kept for the person's return, since they are away.

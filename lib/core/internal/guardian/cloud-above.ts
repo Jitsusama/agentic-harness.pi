@@ -13,6 +13,7 @@ import {
 	curlAddresses,
 	curlFilled,
 	curlOverSpread,
+	curlSplits,
 	hostWritten,
 	unescaped,
 } from "./cloud-http.ts";
@@ -206,7 +207,8 @@ const ADDRESS =
  * whatever letters, digits or `#` of curl's are run together
  * before the `H`. No `:` is among them: curl drops what a run
  * holds past one. Any long option that opens with `h` is taken
- * for the header's: a curl before 8.23 took a name cut short.
+ * for the header's: a curl before 8.23 took a name cut short, and
+ * wget 1.25 does (`--hea=Host: …` sent that host, measured).
  */
 const HOST_HEADER =
 	/^(?:-[a-z0-9#]*H|--(?:expand-)?h[\w.-]*=)?\s*host\s*:\s*([a-z0-9.-]+)/i;
@@ -283,10 +285,25 @@ function sentByCurl(path: string): string {
 	return `/${parts.join("/")}`;
 }
 
-/** Whether what follows a Google host in an address names what stands over every project. */
-function namesAbove(host: string, rest: string): boolean {
-	if (KEEPS_OBJECTS.test(host)) return false;
-	if (HOSTS_ABOVE.test(host)) return true;
+/**
+ * What `namesAbove` asks of a host of Google's, and nothing else of
+ * it: whether it keeps objects, whether its every write is over a
+ * project, or neither. A rule for another host goes here alone, so
+ * the hosts a call's headers say are still told apart by it.
+ */
+type HostKind = "objects" | "above" | "other";
+
+/** The kind of a host of Google's, by the name its calls have. */
+function kindOf(host: string): HostKind {
+	if (KEEPS_OBJECTS.test(host)) return "objects";
+	if (HOSTS_ABOVE.test(host)) return "above";
+	return "other";
+}
+
+/** Whether what follows a Google host of this kind in an address names what stands over every project. */
+function namesAbove(kind: HostKind, rest: string): boolean {
+	if (kind === "objects") return false;
+	if (kind === "above") return true;
 	// The braces and brackets of curl's lists and ranges, which name
 	// each address the call makes, are read as nothing.
 	const written = rest.replace(/[{}[\]]/g, "");
@@ -312,21 +329,19 @@ function namesAbove(host: string, rest: string): boolean {
 }
 
 /**
- * The hosts of Google's among those given that `namesAbove` may
- * answer apart, the first of each kind: it asks of a host only
- * whether it keeps objects and whether its every write is over a
- * project. However many hosts a call's headers say, each of its
- * addresses is then read at four at most, so the reading's cost
- * grows with the call's length and not by its square.
+ * The kinds of the hosts of Google's among those given, each once:
+ * all `namesAbove` asks of a host. However many hosts a call's
+ * headers say, each of its addresses is then read at four at most,
+ * its own host's kind and the three there are, so the reading's
+ * cost grows with the call's length and not by its square.
  */
-function apart(hosts: readonly string[]): string[] {
-	const first = new Map<string, string>();
+function apart(hosts: readonly string[]): HostKind[] {
+	const kinds = new Set<HostKind>();
 	for (const host of hosts.map(apiOf)) {
 		if (!/(?:^|\.)googleapis\.com$/.test(host)) continue;
-		const kind = `${KEEPS_OBJECTS.test(host)} ${HOSTS_ABOVE.test(host)}`;
-		if (!first.has(kind)) first.set(kind, host);
+		kinds.add(kindOf(host));
 	}
-	return [...first.values()];
+	return [...kinds];
 }
 
 /**
@@ -346,10 +361,43 @@ export function isHttpAbove(words: readonly string[]): boolean {
 		const text = /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
 		const parts = ADDRESS.exec(text);
 		if (!parts) return false;
-		return [...apart([unescaped(parts[1] ?? "")]), ...said].some((host) =>
-			namesAbove(host, parts[2] ?? ""),
+		return [...apart([unescaped(parts[1] ?? "")]), ...said].some((kind) =>
+			namesAbove(kind, parts[2] ?? ""),
 		);
 	});
+}
+
+/** Whether a host is Google's: one of its own names or its registries'. */
+function googles(host: string | undefined): boolean {
+	return /(?:^|\.)(?:googleapis\.com|gcr\.io|pkg\.dev)$/.test(
+		apiOf((host ?? "").replace(/:\d*$/, "")),
+	);
+}
+
+/** What an option unknown here may hold past its `=`, or the word itself. */
+function held(word: string): string {
+	return /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
+}
+
+/**
+ * Each piece of each word, parted at its blanks and its lines' ends.
+ * A second request says its own host past a line's end, as a `Host`
+ * line or in its first, so each piece is read for one, and one that
+ * opens `Host:` by what stands after that.
+ */
+export function piecesOf(words: readonly string[]): string[] {
+	return words.flatMap((word) =>
+		word.split(/\s+/).map((piece) => piece.replace(/^host:/i, "")),
+	);
+}
+
+/**
+ * Whether a call names a host of Google's, in a word of it or in
+ * what an option holds past its `=`. A `Host` header is read so
+ * as a piece of its own (`piecesOf`).
+ */
+export function namesGoogles(words: readonly string[]): boolean {
+	return words.some((word) => googles(hostWritten(held(word))));
 }
 
 /**
@@ -361,7 +409,13 @@ export function isHttpAbove(words: readonly string[]): boolean {
  * name any project there; and where an address it fills in, or a
  * word it makes more addresses of than are read, has a host that is
  * Google's, or holds before its path a `{` or a `[` with a `-`
- * before its `]`. Google's here are its own names and its registries',
+ * before its `]`; and where a second request may ride behind one
+ * of its own (`curlSplits`: a line's end, a blank in a method or
+ * a body's length said for curl) and a word of the call has a host of
+ * Google's, or names one past a blank or a line's end, since the
+ * second request goes where the first does, or where its own
+ * `Host` line says. Google's here are
+ * its own names and its registries',
  * where a path names a project too. What such a call does there
  * can't be said, so a change is held to reach every production
  * project.
@@ -369,11 +423,9 @@ export function isHttpAbove(words: readonly string[]): boolean {
 export function mayBeGoogles(words: readonly string[]): boolean {
 	const { addresses, options } = curlFilled(words);
 	const over = curlOverSpread(words);
-	if (addresses.length + options.length + over.length === 0) return false;
-	const googles = (host: string | undefined) =>
-		/(?:^|\.)(?:googleapis\.com|gcr\.io|pkg\.dev)$/.test(
-			apiOf((host ?? "").replace(/:\d*$/, "")),
-		);
+	const splits = curlSplits(words);
+	if (addresses.length + options.length + over.length === 0 && !splits)
+		return false;
 	if (words.some((word) => googles(HOST_HEADER.exec(word)?.[1]))) return true;
 	// A body curl fills in names no host. Any other option it fills in
 	// may: curl 8.23 sent the header a variable's line break added.
@@ -381,11 +433,13 @@ export function mayBeGoogles(words: readonly string[]): boolean {
 		/^(data[\w-]*|json|form|form-string)$/.test(name),
 	);
 	if (bodies.length < options.length) return true;
-	// An option unknown here may hold an address past its `=`.
-	const held = (word: string) => /^--[\w-]+=(.*)$/s.exec(word)?.[1] ?? word;
-	const sent = () => [...words, ...curlAddresses(words)];
+	const sent = () => [
+		...words,
+		...curlAddresses(words),
+		...(splits ? piecesOf(words) : []),
+	];
 	if (
-		bodies.length > 0 &&
+		(bodies.length > 0 || splits) &&
 		sent().some((word) => googles(hostWritten(held(word))))
 	)
 		return true;

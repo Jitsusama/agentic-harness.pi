@@ -29,6 +29,7 @@ import {
 	type Reaction,
 	type ReviewDraft,
 	type ReviewTarget,
+	renderSends,
 	resumeDraft,
 	targetKey,
 	type Verdict,
@@ -37,6 +38,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
 import { notPosted } from "../posting.ts";
 import { anchorLabel, GLYPH } from "../render.ts";
+import { asItStands, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
 import { planOrPublish, publishStack } from "./draft-publish.ts";
@@ -170,7 +172,7 @@ export async function runDraft(
 			const begun = isEmpty(reopened);
 			const answer = await act(reopened);
 			if (!begun || isEmpty(reopened)) return answer;
-			const unposted = await notPosted(bound);
+			const unposted = await notPosted(bound, ctx);
 			return unposted ? withLine(answer, unposted) : answer;
 		});
 	} catch (error) {
@@ -182,7 +184,7 @@ export async function runDraft(
 			if (params.action === "open" || params.action === "show") {
 				// Said as the draft opens, so it is written for the person
 				// alone from its first line, not toward a publish.
-				const unposted = await notPosted(bound);
+				const unposted = await notPosted(bound, ctx);
 				const lines = draftLines(draft);
 				return say(
 					unposted ? `${lines}\n${GLYPH.refused} ${unposted}` : lines,
@@ -292,7 +294,15 @@ export async function runDraft(
 
 			if (params.action === "render") {
 				const document = draft.render();
-				return say(`${GLYPH.document} ${document.markdown}`);
+				// What the person's word to post reaches is what was shown:
+				// what a publish sends, first, where a window that paints
+				// only the top of a long answer still holds it; the document;
+				// and the head it was shown against.
+				const read = await bound?.proposal().catch(() => null);
+				noteShown(ctx, asItStands(draft.state, read?.headCommit));
+				return say(
+					`${GLYPH.document} ${renderSends(draft.state)}\n\n${document.markdown}`,
+				);
 			}
 
 			if (

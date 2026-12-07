@@ -25,7 +25,8 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { BoundTarget } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
-import { actingFor, postingFor } from "../posting.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
+import { actingFor, postingFor, postRefused } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
@@ -69,9 +70,12 @@ export async function saySomething(
 		}
 
 		// Before anything is read or gated: on a change the person did not
-		// write, by an author not on their list, nothing is said at all.
-		const posting = await postingFor(bound);
-		if (!posting.may) return refuse(posting.why);
+		// write, by an author not on their list, nothing is said at all:
+		// their typed word reaches only a draft they were shown.
+		const posting = await postingFor(bound, ctx);
+		if (!posting.may) {
+			return postRefused(GUARDS.reviewSay.name, change.label, posting.why);
+		}
 
 		const cannot = batchRefusal(params as Record<string, unknown>);
 		if (cannot) return refuse(cannot);

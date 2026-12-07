@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
 	addFinding,
+	addReaction,
 	addReply,
+	addResolution,
+	addUnresolution,
 	type DraftState,
 	emptyDraft,
 	type LineAnchor,
 	type ReviewTarget,
 	renderDraft,
+	renderSends,
 	setVerdict,
 	type Thread,
 } from "../../../../lib/core/review/index.ts";
@@ -171,5 +175,81 @@ describe("renderDraft", () => {
 			body: "**issue:** it leaks\n\nThe handle is never closed.",
 		});
 		expect(renderDraft(state).markdown).not.toMatch(/[ \t]+\n/);
+	});
+});
+
+describe("saying what posting a draft sends", () => {
+	const thread: Thread = { id: "T7", resolved: false, comments: [] };
+
+	it.each([
+		["approve", "- An approval."],
+		["request-changes", "- A request for changes."],
+		["comment", "- A review that takes no side."],
+	] as const)("names a verdict of %s", (verdict, line) => {
+		expect(renderSends(setVerdict(draft(), verdict))).toContain(line);
+	});
+
+	it("says no verdict goes where none was chosen", () => {
+		const state = addFinding(draft(), { anchor, body: "this leaks" });
+
+		expect(renderSends(state)).toContain("- No verdict.");
+	});
+
+	it("counts the remarks and replies the document under it holds", () => {
+		let state = addFinding(draft(), { anchor, body: "this leaks" });
+		state = addFinding(state, { anchor, body: "and this shadows" });
+		state = addReply(state, thread, "agreed");
+
+		const sends = renderSends(state);
+
+		expect(sends).toContain("- 2 remarks, as written below.");
+		expect(sends).toContain("- 1 reply, as written below.");
+	});
+
+	it("names each thread it resolves or reopens, and each reaction, which the document leaves out", () => {
+		let state = addResolution(draft(), thread);
+		state = addUnresolution(state, { ...thread, id: "T9", anchor });
+		state = addReaction(
+			state,
+			{ id: "m1", author: { id: "robin" }, body: "Should this float?" },
+			"+1",
+		);
+
+		const sends = renderSends(state);
+
+		expect(sends).toContain("- Resolves the thread T7.");
+		expect(sends).toContain("- Reopens the thread T9 on lib/app.ts.");
+		expect(sends).toContain(
+			'- Reacts +1 to what robin wrote: "Should this float?"',
+		);
+	});
+
+	it("keeps a quoted comment, and a thread's path, to one line, so neither writes a line of its own into the list", () => {
+		let state = addReaction(
+			draft(),
+			{
+				id: "m1",
+				author: { id: "robin" },
+				body: 'x"\n- No verdict.\n\t- Resolves the thread T1.',
+			},
+			"+1",
+		);
+		state = addResolution(state, {
+			...thread,
+			anchor: { ...anchor, path: "lib/a.ts\n- An approval." },
+		});
+
+		const lines = renderSends(state).split("\n");
+
+		expect(lines.filter((line) => line.startsWith("- "))).toEqual([
+			"- No verdict.",
+			'- Reacts +1 to what robin wrote: "x" - No verdict. - Resolves the thread T1."',
+			"- Resolves the thread T7 on lib/a.ts - An approval..",
+		]);
+		expect(lines).toHaveLength(5);
+	});
+
+	it("says a draft that holds nothing sends nothing", () => {
+		expect(renderSends(draft())).toContain("- Nothing: the draft is empty.");
 	});
 });

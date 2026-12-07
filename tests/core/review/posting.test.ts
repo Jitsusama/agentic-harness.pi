@@ -17,8 +17,11 @@ import { describe, expect, it } from "vitest";
 import { parseReviewSection } from "../../../lib/core/review/config.ts";
 import {
 	actingOn,
+	asksToPost,
+	isNamed,
 	type PostingFacts,
 	postingOn,
+	reviewsAskedFor,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -198,6 +201,34 @@ describe("posting in the person's name on a change", () => {
 	});
 });
 
+describe("whether what the person typed says to post", () => {
+	it.each([
+		"post them",
+		"yes post it",
+		"send those",
+		"go ahead and post",
+		"Go ahead.",
+		"PUBLISH them",
+		"ok, submit",
+		"ship it",
+		"thanks for both.\nplease post them now",
+	])("hears %j as saying to", (typed) => {
+		expect(asksToPost(typed), typed).toBe(true);
+	});
+
+	it.each([
+		"",
+		"looks good to me",
+		"what would you say on the first one?",
+		"I posted the letter, and the postman is sending more",
+		"the shipment is ahead of the going rate",
+		"> post them",
+		"they wrote:\n> go ahead and send it\nthoughts?",
+	])("hears no word to post in %j", (typed) => {
+		expect(asksToPost(typed), typed).toBe(false);
+	});
+});
+
 describe("whether a change may be acted on in the person's name, beyond its conversation", () => {
 	const BY_HAND =
 		"Its title and body, its state, its reviewers, its checks and its merge are the person's to do by hand.";
@@ -234,6 +265,168 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 
 /** Parse a `review` section holding just this list. */
 const read = (authors: unknown) => parseReviewSection({ posting: { authors } });
+
+describe("reading which changes a typed line asks a review of", () => {
+	const world = (number: string, host = "github.com") => ({
+		host,
+		repo: "shopify/world",
+		number,
+	});
+
+	it("takes a change by its link, whatever follows the number", () => {
+		expect(
+			reviewsAskedFor(
+				"leave a quality review on https://github.com/Shopify/world/pull/12/files#diff-1",
+			),
+		).toEqual([world("12")]);
+	});
+
+	it("takes a change as its host labels it, with no host to hold it to", () => {
+		expect(reviewsAskedFor("Review Shopify/world#12, please.")).toEqual([
+			{ repo: "shopify/world", number: "12" },
+		]);
+	});
+
+	it("takes each change the lines name, once, where any line asks for a review", () => {
+		expect(
+			reviewsAskedFor(
+				[
+					"give me feedback on each:",
+					"https://github.com/Shopify/world/pull/12",
+					"https://delta.example/shop/world/pull/2634735",
+					"https://github.com/Shopify/world/pull/12",
+				].join("\n"),
+			),
+		).toEqual([
+			world("12"),
+			{ host: "delta.example", repo: "shop/world", number: "2634735" },
+		]);
+	});
+
+	it.each([
+		["names a change and asks for no review", "see Shopify/world#12"],
+		["asks for a review and names no change", "review it"],
+		["asks and names only in a quoted line", "> review Shopify/world#12"],
+		["holds review only inside another word", "preview Shopify/world#12"],
+		[
+			"names an issue, which is no change",
+			"review https://github.com/Shopify/world/issues/12",
+		],
+		[
+			"holds the word only in a link's own letters",
+			"see https://github.com/Shopify/review/pull/12",
+		],
+	])("takes none from a line that %s", (_what, line) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+	});
+
+	it("leaves a quoted line's change out of an ask made outside it", () => {
+		expect(
+			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
+		).toEqual([{ repo: "shopify/world", number: "13" }]);
+	});
+});
+
+describe("telling whether a change is the one a line named", () => {
+	const named = { host: "github.com", repo: "shopify/world", number: "12" };
+	const change = {
+		label: "Shopify/world#12",
+		url: "https://github.com/Shopify/world/pull/12",
+	};
+
+	it("is, by its label in any case and its host", () => {
+		expect(isNamed(named, change), "the same change").toBe(true);
+	});
+
+	it.each([
+		["another number", { ...change, label: "Shopify/world#13" }],
+		["another repository", { ...change, label: "Shopify/else#12" }],
+		[
+			"another host",
+			{ ...change, url: "https://example.test/Shopify/world/pull/12" },
+		],
+	])("is not, with %s", (_what, other) => {
+		expect(isNamed(named, other), "another change").toBe(false);
+	});
+
+	it("is, with no host on either side to compare", () => {
+		const { host: _host, ...bare } = named;
+
+		expect(isNamed(bare, change), "named by label").toBe(true);
+		expect(isNamed(named, { label: change.label }), "no page").toBe(true);
+	});
+
+	it("is, by its page where its label is in no such form", () => {
+		expect(
+			isNamed(named, { label: "change 12", url: change.url }),
+			"read from the page",
+		).toBe(true);
+		expect(isNamed(named, { label: "change 12" }), "nothing to go on").toBe(
+			false,
+		);
+	});
+});
+
+const OWN_UNREAD =
+	'review.own should be a list of repositories, each a name or { "repo", "paths" } with paths to keep it to.';
+
+describe("reading the repositories the person lists as their own", () => {
+	it("keeps each name, and none where the section names none", () => {
+		expect(
+			parseReviewSection({ own: ["Jitsusama/widgets", "github:shop/world"] }),
+		).toEqual({
+			config: {
+				own: [{ repo: "Jitsusama/widgets" }, { repo: "github:shop/world" }],
+			},
+			problems: [],
+		});
+		expect(parseReviewSection({})).toEqual({ config: {}, problems: [] });
+	});
+
+	it("keeps one narrowed to paths, beside one listed whole", () => {
+		expect(
+			parseReviewSection({
+				own: [{ repo: "shop/world", paths: ["home/corner/"] }, "me/mine"],
+			}),
+		).toEqual({
+			config: {
+				own: [
+					{ repo: "shop/world", paths: ["home/corner/"] },
+					{ repo: "me/mine" },
+				],
+			},
+			problems: [],
+		});
+	});
+
+	it.each([
+		["no repository", { paths: ["home/corner"] }],
+		["no paths, which would be the whole of it unsaid", { repo: "shop/world" }],
+		["an empty list of paths", { repo: "shop/world", paths: [] }],
+		["a path that is no name", { repo: "shop/world", paths: ["home", ""] }],
+		["a key it doesn't take", { repo: "shop/world", path: ["home/corner"] }],
+		[
+			"a key it doesn't take beside its paths",
+			{ repo: "shop/world", paths: ["home/corner"], branches: ["main"] },
+		],
+	])("reads no list at all where an entry has %s", (_what, entry) => {
+		expect(parseReviewSection({ own: ["me/mine", entry] })).toEqual({
+			config: {},
+			problems: [OWN_UNREAD],
+		});
+	});
+
+	it("refuses a list that is none, or holds what is no name, rather than reading part of it", () => {
+		expect(parseReviewSection({ own: "shop/world" })).toEqual({
+			config: {},
+			problems: [OWN_UNREAD],
+		});
+		expect(parseReviewSection({ own: ["shop/world", ""] })).toEqual({
+			config: {},
+			problems: [OWN_UNREAD],
+		});
+	});
+});
 
 describe("reading the authors whose changes are posted on", () => {
 	it("keeps an author alone, and one scoped to a repository and paths", () => {

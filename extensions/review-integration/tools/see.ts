@@ -45,6 +45,7 @@ import {
 	tallyReceptions,
 } from "../../../lib/core/review/index.ts";
 import { count } from "../../../lib/ui/count.ts";
+import { noteRead } from "../asked.ts";
 import {
 	CHECKS_POLL_MS,
 	type ChecksReading,
@@ -173,7 +174,7 @@ async function readFrom(
 	mine: boolean,
 	ctx: ExtensionContext,
 ): Promise<Answer> {
-	if (action === "change") return seeChange(bound);
+	if (action === "change") return seeChange(bound, ctx);
 	if (action === "diff") return seeDiff(bound, ctx);
 	if (action === "checks") return seeChecks(bound);
 	if (action === "stack") return seeStack(bound);
@@ -182,7 +183,10 @@ async function readFrom(
 }
 
 /** The change itself, with its body. */
-async function seeChange(bound: BoundTarget): Promise<Answer> {
+async function seeChange(
+	bound: BoundTarget,
+	ctx: ExtensionContext,
+): Promise<Answer> {
 	const proposal = await bound.proposal();
 	if (!proposal) {
 		return say(
@@ -203,7 +207,7 @@ async function seeChange(bound: BoundTarget): Promise<Answer> {
 			: `${visited.kind === "moved" ? GLYPH.finding : GLYPH.lands} ${describeVisit(visited)}`;
 	// Said with the change, before its body: on one the person did not
 	// write, by an author not on their list, a review is for them alone.
-	const unposted = await notPosted(bound, proposal);
+	const unposted = await notPosted(bound, ctx, proposal);
 	return say(
 		[
 			proposalLine(proposal),
@@ -221,6 +225,12 @@ async function seeDiff(
 	bound: BoundTarget,
 	ctx: ExtensionContext,
 ): Promise<Answer> {
+	// The head first, so a push while the diff is fetched leaves the
+	// session having read an older head than it holds, never a newer.
+	if (bound.target.kind === "change") {
+		const read = await bound.proposal().catch(() => null);
+		noteRead(ctx, bound.target.change, read?.headCommit);
+	}
 	const diff = await bound.diff();
 	const model = await bound.diffModel();
 	return say(

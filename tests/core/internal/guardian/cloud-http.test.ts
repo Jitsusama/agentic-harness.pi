@@ -294,10 +294,6 @@ describe("an address curl makes of a list or a range", () => {
 			"a body of more items than a list is read to",
 			`curl -X POST -d '{${"x,".repeat(70)}y}' ${projects}/acme-prod:getIamPolicy`,
 		],
-		[
-			"an option in a list, which curl takes for an address",
-			`curl '{${projects}/acme-prod,-XDELETE}'`,
-		],
 	])("asks nothing of %s", (_, command) => {
 		expect(judge(command)).toBeNull();
 	});
@@ -700,6 +696,7 @@ describe("a curl call told to send a GET", () => {
 	it.each([
 		["a form", `curl -G -F a=b ${project}`],
 		["a form's string", `curl --get --form-string a=b ${project}`],
+		["a form said in full", `curl --get --form a=b ${project}`],
 		["a form, its letters run together", `curl -GF a=b ${project}`],
 		["a file to send", `curl -G -T notes.txt ${project}`],
 		[

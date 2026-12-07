@@ -16,6 +16,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { sayProposed } from "../../../lib/internal/session/landings.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
+import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { GLYPH, proposalLine } from "../render.ts";
 import { councilFirst } from "../reviewed-first.ts";
 import { checkoutFacts } from "./offer-checkout.ts";
@@ -59,8 +60,12 @@ export async function propose(
 	if ("refusal" in filled) return refuse(filled.refusal);
 	const { base, head, title, body, guessed, warnings } = filled.fill;
 
-	// A draft asks nobody to look, unless it names reviewers.
-	if (!params.draft || (params.reviewers?.length ?? 0) > 0) {
+	// A draft asks nobody to look, unless it names reviewers; nor does
+	// a change opened in the person's own repository, unless it names them.
+	const asksPeople =
+		(params.reviewers?.length ?? 0) > 0 ||
+		(!params.draft && !(await isOwnRepository(bound)));
+	if (asksPeople) {
 		const waits = await councilFirst(
 			reviewExec,
 			{
@@ -71,7 +76,7 @@ export async function propose(
 			},
 			"proposed for review",
 		);
-		if (waits) return refuse(waits);
+		if (waits) return refuse(await withOwnListUnread(waits));
 	}
 
 	const decision = await confirmWrite(

@@ -22,8 +22,10 @@ import {
 	judgeWithScripts,
 	type ScriptedFindings,
 } from "../../lib/core/internal/guardian/cloud-scripts.ts";
+import { unreadSaid } from "../../lib/core/internal/guardian/cloud-unread.ts";
 import {
 	type CloudJudgement,
+	cloudCallsFound,
 	judgeProductionCloud,
 	type ProductionFindings,
 	READ_EXAMPLE,
@@ -59,10 +61,21 @@ const MOST_NAMED = 3;
 const MOST_SHOWN = 20;
 
 /**
+ * What is said of a call in `command` the guard couldn't read for
+ * sure, or nothing where it read each: such a call is held to the
+ * gravest it may be, so the judgement alone doesn't say what it is.
+ */
+function unsure(command: string): string | undefined {
+	const unread = unreadSaid(cloudCallsFound(command));
+	return unread && `One call isn't read for sure: ${unread}.`;
+}
+
+/**
  * The one line an agent is told when the change isn't made. Where the
  * change was found in a script file the command runs, the line names
  * the files it was found in, or failing those the files read, since
- * the command's own words show no such change.
+ * the command's own words show no such change. Where a call of the
+ * command's isn't read for sure, the line ends by saying which.
  */
 export function refusalLine(
 	findings: ProductionFindings & Partial<ScriptedFindings>,
@@ -79,7 +92,8 @@ export function refusalLine(
 		scripts.length === 0
 			? "this"
 			: `this, or a script file it runs (${scripts.slice(0, MOST_NAMED).join(", ")}${more}),`;
-	return `Not run: ${where} deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.`;
+	const doubt = unsure(findings.command);
+	return `Not run: ${where} deletes, or changes access or keys, in production cloud project ${findings.projects.join(", ")} as the person's own account, which only the person may approve; if you only need to look, use ${READ_EXAMPLE}.${doubt ? ` ${doubt}` : ""}`;
 }
 
 /**
@@ -100,12 +114,14 @@ export function explain(
 					"",
 				];
 	const calls = findings.grave.length === 0 ? findings.writes : findings.grave;
+	const doubt = unsure(findings.command);
 	return [
 		`**${TITLE}**`,
 		"",
 		`Reaches production: ${findings.projects.join(", ")}`,
 		"",
 		...pointed,
+		...(doubt ? [doubt, ""] : []),
 		...(findings.grave.length === 0
 			? ["Not a read, recorded:"]
 			: ["Deletes, or changes access or keys:"]),
