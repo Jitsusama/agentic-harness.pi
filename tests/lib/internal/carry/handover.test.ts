@@ -214,19 +214,24 @@ describe("a handover", () => {
 });
 
 describe("a done file's sizes", () => {
-	it("leaves a file it can't look at unsized, and still sizes the rest", () => {
-		const stage = mkdtempSync(join(tmpdir(), "handover-sizes-"));
-		writeFileSync(join(stage, "session.jsonl"), "12345");
-		mkdirSync(join(stage, "shut"));
-		writeFileSync(join(stage, "shut", "tree.bundle"), "1");
-		chmodSync(join(stage, "shut"), 0o000);
+	// A folder shut to its owner can't be had as root; the builders and
+	// CI run it as a user.
+	it.skipIf(process.getuid?.() === 0)(
+		"leaves a file it can't look at unsized, and still sizes the rest",
+		() => {
+			const stage = mkdtempSync(join(tmpdir(), "handover-sizes-"));
+			writeFileSync(join(stage, "session.jsonl"), "12345");
+			mkdirSync(join(stage, "shut"));
+			writeFileSync(join(stage, "shut", "tree.bundle"), "1");
+			chmodSync(join(stage, "shut"), 0o000);
 
-		try {
-			expect(
-				sizesIn(stage, ["session.jsonl", "shut/tree.bundle", "never.patch"]),
-			).toEqual({ sizes: { "session.jsonl": 5 } });
-		} finally {
-			chmodSync(join(stage, "shut"), 0o700);
-		}
-	});
+			try {
+				expect(
+					sizesIn(stage, ["session.jsonl", "shut/tree.bundle", "never.patch"]),
+				).toEqual({ sizes: { "session.jsonl": 5 } });
+			} finally {
+				chmodSync(join(stage, "shut"), 0o700);
+			}
+		},
+	);
 });

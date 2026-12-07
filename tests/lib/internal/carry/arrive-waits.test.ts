@@ -243,8 +243,11 @@ describe("how long an arrival waits for what its done file names", () => {
 		).toEqual([]);
 	});
 
-	it("gives up by what the done file last named where it never reads again, lacking it first", async () => {
-		const { from, bundle, take } = await owing(({ bundle }) => ({
+	// The swap a second carry makes lasts seconds, and a carry taken back
+	// takes its done file for good: waited on by its sizes, that one held
+	// a start for up to four hours where it had ended within ten minutes.
+	it("stands by a done file that stopped reading for a minute, then gives up as an arrival with none", async () => {
+		const { from, take } = await owing(({ bundle }) => ({
 			[bundle]: 20 * MIB,
 		}));
 		const clock = fakeClock((now) => {
@@ -260,8 +263,48 @@ describe("how long an arrival waits for what its done file names", () => {
 		expect(whole, "an arrival with no done file is not whole").toBe(false);
 		expect(said.at(-1)).toEqual({
 			kind: "failed",
-			why: `No file came to ${from} in 25 minutes, with 20.0 MiB still to come; still lacking ${join(from, DONE)}, ${join(from, bundle)}.`,
+			why: `Nothing whole came to ${join(from, DONE)} in 13 minutes; still lacking ${join(from, DONE)}.`,
 		});
+	});
+
+	it("goes on by the done file a second carry wrote, where that names another file", async () => {
+		const { from, bundle, take } = await owing(({ bundle }) => ({
+			[bundle]: 20 * MIB,
+		}));
+		const first = JSON.parse(readFileSync(join(from, DONE), "utf8"));
+		const second = {
+			...first,
+			trees: [
+				{ ...first.trees[0], bundle: "second.bundle" },
+				...first.trees.slice(1),
+			],
+			sizes: { "second.bundle": 20 * MIB },
+		};
+		const clock = fakeClock((now) => {
+			if (now === 12 * MINUTE) take(DONE);
+			if (now === 12 * MINUTE + 2000) {
+				writeFileSync(join(from, DONE), JSON.stringify(second));
+			}
+			if (now === 20 * MINUTE) {
+				renameSync(join(from, "..", bundle), join(from, "second.bundle"));
+			}
+		});
+
+		const { whole, said } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			clock,
+		);
+
+		expect(whole, "it came whole by the second done file").toBe(true);
+		expect(
+			said.flatMap((line) => (line.kind === "waiting" ? [line.lacking] : [])),
+			"it waited for the file the second one named",
+		).toContainEqual([join(from, "second.bundle")]);
+		expect(
+			said.filter((line) => line.kind === "failed"),
+			"no look gave up",
+		).toEqual([]);
 	});
 
 	it("never comes whole on a done file that is gone, though every file it named came", async () => {
