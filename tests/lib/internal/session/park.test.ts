@@ -40,6 +40,7 @@ import {
 	type Parked,
 	parkAfterMs,
 	parkedPath,
+	parkedSessions,
 	parkSwitch,
 	promptIn,
 	readParked,
@@ -386,6 +387,32 @@ describe("a parked session's marker and wake", () => {
 			askWake("s-1", "2-80ECO2-1-aaaa", folder),
 			"waking s-1, which is not parked, asks nothing",
 		).toBe(false);
+	});
+});
+
+describe("the sessions a park marker names", () => {
+	const marker = (session: string): Parked => ({
+		session,
+		sessionFile: "/logs/one.jsonl",
+		cwd: "/work",
+		addresses: ["85PKB2"],
+		parkedAt: "2026-12-07T16:00:00.000Z",
+		pid: 7,
+		wake: "/wakes/one.wake",
+	});
+
+	it("are none where no marker was ever written", () => {
+		expect(parkedSessions(folder)).toEqual([]);
+	});
+
+	// Whatever boot wrote it: a caller that asks whether one is parked
+	// asks that of each, and this only says whom to ask it of.
+	it("are every one a marker stands for, and nothing else in the folder", () => {
+		writeParked(marker("s-2"), folder);
+		writeParked(marker("s-1"), folder);
+		writeFileSync(join(dirname(parkedPath("s-1", folder)), "s-3.json.tmp"), "");
+
+		expect(parkedSessions(folder).sort()).toEqual(["s-1", "s-2"]);
 	});
 });
 

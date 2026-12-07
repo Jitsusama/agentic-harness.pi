@@ -55,7 +55,7 @@ import type { HolderSteers, WakingSteers } from "../internal/session/park.ts";
 import { isAddressShaped } from "./address.ts";
 import { attend } from "./attention.ts";
 import { asksEach, type Message, reaches } from "./message.ts";
-import type { Presence } from "./presence.ts";
+import type { Presence, Presences } from "./presence.ts";
 import { inboxOf, inWrittenOrder, type Steer, waitingSteers } from "./steer.ts";
 import { type HeldBy, heldAfter } from "./steer-held.ts";
 import { isFromPerson, ORDERED_CARRY } from "./steer-who.ts";
@@ -476,6 +476,26 @@ export function wakeParked(
 }
 
 /**
+ * The presences a landing is judged against before every one is read
+ * (`wakeForCarriedIn`): those of the sessions `markers` names, a
+ * stat each, where reading all costs the disk. Where every presence
+ * is answered from memory, as a host's are, no `markers` are given
+ * and all are taken: a listing there would be a read of the disk on
+ * the thread every conversation shares, to save nothing. A marker is
+ * named for its session as a presence file is, so one finds the other.
+ */
+export function parkedAmong(
+	presences: Pick<Presences, "of" | "all">,
+	markers: (() => readonly string[]) | undefined,
+): readonly Presence[] {
+	if (markers === undefined) return presences.all();
+	return markers().flatMap((session) => {
+		const one = presences.of(session);
+		return one === undefined ? [] : [one];
+	});
+}
+
+/**
  * Wake, as its sender would, every parked peer a message carried in from
  * another machine gives a turn; answers the sessions asked for.
  *
@@ -492,22 +512,35 @@ export function wakeParked(
  * only for a parked peer the message would wake, since each costs a
  * read on the thread. It is judged at the clock, not the message's
  * time, since a carried message can land long after it was sent.
+ *
+ * Every running peer judges every message that lands, so `everyone`
+ * is asked for only where the message reaches one of `parked`, the
+ * presences of the sessions a park marker names: reading every
+ * presence is a stat of each and a parse of each one rewritten since,
+ * and on 7 December that, for each landing, was the most an idle
+ * session did. A peer this would wake has a marker, so none is missed.
  */
 export function wakeForCarriedIn(
 	message: Message,
-	everyone: readonly Presence[],
+	parked: readonly Presence[],
+	everyone: () => readonly Presence[],
 	read: Reader,
 	isParked: (session: string) => boolean,
 	askWake: (session: string, messageId: string) => void,
 	handed: (addresses: readonly string[]) => string | undefined,
 ): string[] {
-	const sender = everyone.find((one) => one.addresses.includes(message.from));
+	const reached = parked.some(
+		(one) => saysParked(one) && reachesParked(message, listenerOf(one)),
+	);
+	if (!reached) return [];
+	const all = everyone();
+	const sender = all.find((one) => one.addresses.includes(message.from));
 	if (sender !== undefined && sender.machine === undefined) return [];
 	const unhanded = (one: Presence) => {
 		const last = handed(one.addresses);
 		return last === undefined || last < message.id;
 	};
-	return wakeParked(message, everyone, read, isParked, askWake, {
+	return wakeParked(message, all, read, isParked, askWake, {
 		now: Date.now(),
 		still: unhanded,
 	});
