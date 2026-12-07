@@ -95,7 +95,7 @@ const STILL = {
 const UNSAID_MOST = 200;
 
 /** Who is signed in to the change's host, or why the host didn't say. */
-async function signedInTo(
+export async function signedInTo(
 	bound: BoundTarget,
 ): Promise<{ id?: string; unsaid?: string }> {
 	const viewer = bound.conversation?.viewer;

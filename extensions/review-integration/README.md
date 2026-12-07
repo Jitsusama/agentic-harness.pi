@@ -349,6 +349,12 @@ URL or short form no provider recognizes. Neither is required,
 and nothing defaults: an unrecognized reference comes back as a
 refusal naming the knob that would fix it.
 
+`own` lists the repositories that are the person's own beyond
+those their account owns, each as `owner/name` or as its whole
+key (`github:owner/name`), in any case: a change there is opened
+for review or marked ready with no council of ours started. A
+list that holds anything but names is read as none.
+
 `posting.authors` lists the authors whose changes a session may
 post on in the person's name; nobody's but their own where it is
 left out. `author` is as the host names them (a login on
@@ -436,6 +442,17 @@ say it, and today that is `delta` alone. On any other the gate is
 refused as unreadable when a merge is asked, since the base its
 gate read may be the one the change lands on. A queued change that
 names no base is still refused.
+
+### The Person's Own Repositories
+
+The wait for a council of ours is about asking other people to
+look. In a repository of the person's own nobody else is asked,
+so there `propose` without `draft`, `propose-stack` and `ready`
+wait for none: the writer merges once its checks pass, and a
+council reads the change after, its findings the next change
+(`own.ts`). A repository is the person's own when its owner is
+the account signed in to its host, or when `review.own` lists it.
+Naming reviewers, there too, asks other people and still waits.
 
 ### Councils Mirrored From Another Machine
 
