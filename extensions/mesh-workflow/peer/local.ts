@@ -5,6 +5,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	askWakeForMessage,
 	isParked,
@@ -31,6 +32,9 @@ import { type Local, registerTools } from "../tools.ts";
 import type { Hearing } from "./hearing.ts";
 import type { MeshState } from "./mesh.ts";
 import type { Waits } from "./waits.ts";
+
+/** How long a send waits before it reads the folder again for an address no presence names. */
+const BLINK_WAIT_MS = 300;
 
 /** Register the mesh tools over this peer. */
 export function registerLocal(m: MeshState, f: Waits & Hearing) {
@@ -84,6 +88,9 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						const claims = m.paths.claims;
 						return claims ? goneElsewhere(address, claims) : undefined;
 					},
+					...(m.nodeKeepsPresence()
+						? { blinkWait: () => delay(BLINK_WAIT_MS) }
+						: {}),
 					refused: (id) => m.owing.refused(id),
 					asWrittenOff: m.asWrittenOff,
 					sent: (message) => {

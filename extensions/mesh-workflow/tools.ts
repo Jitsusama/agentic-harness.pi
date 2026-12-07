@@ -80,7 +80,12 @@ import {
 	whatWaitsText,
 } from "./tools/person.ts";
 import { MOST_READ, read } from "./tools/read.ts";
-import { type SendParams, send, sendAcross } from "./tools/send.ts";
+import {
+	type SendParams,
+	send,
+	sendAcross,
+	unsentIsAnError,
+} from "./tools/send.ts";
 import {
 	carriedCell,
 	SENSE_WAIT_WORK,
@@ -223,8 +228,12 @@ export function registerTools(
 				}),
 			),
 		}),
-		execute: using((at, params: SendParams) =>
-			params.realm?.trim() ? sendAcross(at, params) : send(at, params),
+		execute: using(async (at, params: SendParams) =>
+			unsentIsAnError(
+				await (params.realm?.trim()
+					? sendAcross(at, params)
+					: send(at, params)),
+			),
 		),
 		// Under /mesh quiet the session's own sends leave the screen too.
 		...sendDrawing(quiet),
