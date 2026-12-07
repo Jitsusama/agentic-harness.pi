@@ -16,23 +16,44 @@
 import type { Reading } from "./cloud-shell-beside.ts";
 import { parameterEnd, pastJoins } from "./cloud-shell-ends.ts";
 
+/** The most `${` in double quotes one reading looks for the end of in vain. */
+const MOST_OPEN = 16;
+
+/** Whether the `$` at `at` ends a `$$`, which bash takes whole: no `${`. */
+function endsOwnNumber(text: string, at: number): boolean {
+	let from = at;
+	while (text[from - 1] === "$") from -= 1;
+	let slashes = from;
+	while (text[slashes - 1] === "\\") slashes -= 1;
+	return (at - from - ((from - slashes) % 2)) % 2 === 1;
+}
+
 /**
- * Where the `${` at `at` of `text` ends, double quotes holding it,
- * as `reading` has a quote: bash matches each quote written inside
- * one, so a `"` there ends no word, and a script after the word is
- * run. -1 where it opens none or nothing closes it, and for main's
- * reading, each read as it always was: to the next `"`. Where a `"`
- * stands before the end found the reading is torn, so the whole is
- * read once more with each quote a letter, and as main read it, and
- * no end is guessed: a quote that a backtick pair or a `$(...)`
- * inside holds is not the word's, and is taken for one here.
+ * Where the `${` at `at` of `text` ends, double quotes holding it:
+ * bash matches each quote written inside one, so a `"` there ends no
+ * word, and a script after the word is run. Which `"` bash matches
+ * can't be told here (a backtick pair, a `$(...)` or a comment inside
+ * has quotes of its own), so no reading made before is ended by it:
+ * each ends the word at its next `"` as ever, and only says in
+ * `seen` that a `"` stands before an end, with a quote read as one
+ * or as a letter. The whole is then read again `kept`, beside them,
+ * the `"` held to that end as the reading has a quote. -1 where it
+ * opens none or nothing closes it, and past {@link MOST_OPEN} found
+ * unclosed, the text's end being looked for each time.
  */
 export function heldTo(reading: Reading, text: string, at: number): number {
-	if (reading.asMain || text[at + 1] !== "{") return -1;
-	const end = parameterEnd(text, at, reading.quotes);
-	if (end >= text.length) return -1;
-	if (text.slice(at, end).includes('"')) reading.torn = true;
-	return end;
+	const seen = reading.seen;
+	if (!seen || text[at + 1] !== "{" || endsOwnNumber(text, at)) return -1;
+	if ((reading.open ?? 0) >= MOST_OPEN) return -1;
+	const ends = (reading.kept ? [reading.quotes] : [false, true]).map((quotes) =>
+		parameterEnd(text, at, quotes),
+	);
+	const closed = ends.filter((end) => end < text.length);
+	if (closed.some((end) => text.slice(at, end).includes('"'))) seen.held = true;
+	// Past the nearer end no `${` inside is looked through again.
+	if (closed.length === ends.length) return Math.min(...closed);
+	reading.open = (reading.open ?? 0) + 1;
+	return -1;
 }
 
 /**
