@@ -514,11 +514,13 @@ export async function indexBehind(
 						]
 					: []),
 				...(risk.below.length > 0
-					? ["`git ls-files -- NAME/` lists what the index holds below a NAME."]
-					: []),
-				...(risk.below.length > 0 || risk.meant.length > 0
 					? [
-							"`git rm --cached --sparse -- FILE` takes a FILE out of the index and leaves it standing.",
+							"`git ls-files -s -- NAME/` lists what the index holds below a NAME. One only meant to be added there, `git rm --cached --sparse -- FILE` takes out of the index and leaves standing; past a submodule's entry (mode 160000) or a name that isn't text, cut a fresh tree at the branch and make your edits again there.",
+						]
+					: []),
+				...(risk.meant.length > 0
+					? [
+							"`git rm --cached --sparse -- FILE` takes a FILE only meant to be added out of the index and leaves it standing; move it out of the tree too, and hold it against the branch's own file after the record.",
 						]
 					: []),
 				...(risk.filled.length > 0
