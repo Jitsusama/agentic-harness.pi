@@ -113,8 +113,8 @@ export const RESTARTING_NOW =
  * while the extension links have moved, since a reload would load their
  * extensions half from where they pointed first. The park watch still
  * refuses mid-turn, with jobs running, or with no holder; only its
- * person's being at the window and `PI_PARK=off` are waived, since
- * they chose the moment.
+ * person's being at the window, `PI_PARK=off` and the park switch's
+ * `stay` are waived, since they chose the moment.
  * Answers whether it is starting again, and the line that says so or
  * why not.
  */

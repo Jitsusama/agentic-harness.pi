@@ -167,9 +167,14 @@ or its log rolled over, is no park: it is back at once and nothing has
 to wake it. So it goes where the switch or the default leaves parking
 off, held by all else that holds a park's holder and by its person
 being at its window. On 7 December 19 sessions on one machine kept
-code whose links had moved because parking was off there. Only
+code whose links had moved because parking was off there.
 `PI_PARK=off` keeps such a session as it runs, as through a drain,
-and not once its person asks for the start by hand.
+and so does a line `stay` in the switch, which can be written while
+sessions run and turns no park on or off; a switch that stands and
+can't be read counts as saying it. Neither holds a start its person
+asks for by hand. A rollover asks the same start again, so it too now
+ends the process where parking is off, rather than switching logs
+within it.
 
 A seat on a room has no such holder: its node holds it and tells it
 a worker socket (`MYCELIUM_WORKER_SOCKET`). Its hold may name a wake
