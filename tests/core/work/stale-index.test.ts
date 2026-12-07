@@ -39,10 +39,14 @@ const staged = (...paths: string[]) => ({
 	stdout: paths.map((path) => `${path}\0`).join(""),
 });
 
+/** One entry as `git ls-files -t -s -z` lists it: a file's. */
+const entry = (mark: string, path: string) =>
+	`${mark} 100644 ${"0".repeat(40)} 0\t${path}\0`;
+
 /** The tree holds (`H`) or skips (`S`) each path. */
 const listed = (...marks: [string, string][]) => ({
 	when: ["ls-files"],
-	stdout: marks.map(([mark, path]) => `${mark} ${path}\0`).join(""),
+	stdout: marks.map(([mark, path]) => entry(mark, path)).join(""),
 });
 
 /** The tree's top is `top`, and its git folder is `gitDir`. */
@@ -163,6 +167,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				"--literal-pathspecs",
 				"ls-files",
 				"-t",
+				"-s",
 				"-z",
 				"--",
 				odd,
@@ -353,7 +358,8 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			idle,
 			...[0, 200, 400].map((first) => ({
 				when: ["ls-files", ` out/f${first}.ts`],
-				stdout: `S out/f${first}.ts\0H out/f${first + 1}.ts\0`,
+				stdout:
+					entry("S", `out/f${first}.ts`) + entry("H", `out/f${first + 1}.ts`),
 			})),
 		]);
 
@@ -591,7 +597,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 		const said = refusal(await indexBehind(exec, made));
 
-		expect(said).toContain('one of its own ("in/dir")');
+		expect(said).toContain('one of its own ("in/dir/\ufffd.ts", "in/dir")');
 		expect(asked(calls, "read-tree")).toEqual([]);
 	});
 

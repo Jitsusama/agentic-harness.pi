@@ -119,6 +119,12 @@ function gitChangedNothing(stderr: string): boolean {
 	return lines.length > 0 && lines.every((line) => GIT_REFUSED.test(line));
 }
 
+/** The mode git lists a submodule's entry with. */
+const A_SUBMODULE = "160000";
+
+/** The mark a name is read with where its bytes aren't text. */
+const NOT_TEXT = "\ufffd";
+
 /** A tree's or a commit's name as git prints one. */
 const AN_OBJECT = /^[0-9a-f]{40,64}$/;
 
@@ -210,6 +216,16 @@ function linkAbove(
  * and leaves what it pointed at, and refuses a link that isn't the
  * one the index has.
  *
+ * Only what git is `sure` to hold against the tree counts as held
+ * for those: a file or a link of the index that differs from the
+ * branch by its own name. Git lists more as held and holds none of
+ * it against what stands there (each tried against git 2.56): at a
+ * submodule's entry it looks at nothing, and takes a file or a link
+ * standing there away at exit 0; a file only meant to be added has
+ * no words in the index, and git keeps its folder and leaves the
+ * branch's file out, so a commit would take that file away. A name
+ * that isn't text reads alike for two files, so it is never sure.
+ *
  * A file the sparse checkout skips is looked at as any other: a skip
  * bit set by hand on a file the patterns take in is cleared as the
  * index is brought up, and git then writes the file, taking a link
@@ -226,13 +242,14 @@ function atRisk(
 	top: string,
 	differing: readonly string[],
 	held: ReadonlySet<string>,
+	sure: ReadonlySet<string>,
 ): { gone: string[]; turned: string[]; inTheWay: string[]; links: string[] } {
 	const holdsOnlyHeld = (path: string): boolean => {
 		try {
 			return readdirSync(resolve(top, path), { withFileTypes: true }).every(
 				(entry) => {
 					const below = `${path}/${entry.name}`;
-					return entry.isDirectory() ? holdsOnlyHeld(below) : held.has(below);
+					return entry.isDirectory() ? holdsOnlyHeld(below) : sure.has(below);
 				},
 			);
 		} catch {
@@ -248,13 +265,14 @@ function atRisk(
 	for (const path of differing) {
 		const link = linkAbove(top, path, known);
 		if (link !== undefined) {
-			if (!held.has(link)) links.add(link);
+			if (!sure.has(link)) links.add(link);
 			continue;
 		}
 		const there = standing(resolve(top, path));
 		if (held.has(path)) {
 			if (there === "folder") turned.push(path);
 			else if (there !== "other") gone.push(path);
+			else if (!sure.has(path)) inTheWay.push(path);
 		} else if (there === "under a file") {
 			let above = dirname(path);
 			while (
@@ -263,7 +281,7 @@ function atRisk(
 			) {
 				above = dirname(above);
 			}
-			if (!held.has(above)) inTheWay.push(path);
+			if (!sure.has(above)) inTheWay.push(path);
 		} else if (there === "folder") {
 			if (!holdsOnlyHeld(path)) inTheWay.push(path);
 		} else if (there === "other") inTheWay.push(path);
@@ -361,23 +379,42 @@ export async function indexBehind(
 	}
 	const unheld: string[] = [];
 	const held = new Set<string>();
+	// What git holds against the tree before it writes there (atRisk).
+	const sure = new Set<string>();
+	const differing = new Set(staged);
 	for (let at = 0; at < staged.length; at += AT_ONCE) {
 		// NUL-separated and literal, so a name git would quote, or one
-		// with a pathspec's magic in it, reads as itself. `S` marks a
-		// file the sparse checkout skips.
+		// with a pathspec's magic in it, reads as itself. Each entry is
+		// its mark, mode, object and stage, a tab and its name: `S`
+		// marks a file the sparse checkout skips. A folder's name
+		// lists every entry below it, those the diff never named too.
 		const listed = await git(
 			top,
 			"--literal-pathspecs",
 			"ls-files",
 			"-t",
+			"-s",
 			"-z",
 			"--",
 			...staged.slice(at, at + AT_ONCE),
 		);
 		if (listed.code !== 0) throw unread("which files are held", listed);
 		for (const entry of listed.stdout.split("\0")) {
-			if (entry.startsWith("S ")) unheld.push(entry.slice(2));
-			else if (entry.startsWith("H ")) held.add(entry.slice(2));
+			const tab = entry.indexOf("\t");
+			if (tab < 0) continue;
+			const [mark, mode] = entry.slice(0, tab).split(" ");
+			const path = entry.slice(tab + 1);
+			if (mark === "S") unheld.push(path);
+			else if (mark === "H") {
+				held.add(path);
+				if (
+					mode !== A_SUBMODULE &&
+					differing.has(path) &&
+					!path.includes(NOT_TEXT)
+				) {
+					sure.add(path);
+				}
+			}
 		}
 	}
 	if (unheld.length === 0) return undefined;
@@ -407,7 +444,7 @@ export async function indexBehind(
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
 	const bring = `git read-tree -m -u ${at.commit} HEAD`;
-	const risk = atRisk(top, staged, held);
+	const risk = atRisk(top, staged, held, sure);
 	const is = (paths: readonly string[]) => (paths.length === 1 ? "is" : "are");
 	// A file the branch takes away as well comes back to nothing.
 	const takenAway =

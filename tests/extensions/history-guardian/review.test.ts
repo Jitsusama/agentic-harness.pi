@@ -60,7 +60,10 @@ describe("finding history commands", () => {
 		const { exec } = fakeExec([
 			{ when: ["diff", "--cached"], stdout: "out/theirs.ts\0" },
 			{ when: ["rev-parse", "--show-toplevel"], stdout: "/trees/one\n" },
-			{ when: ["ls-files"], stdout: "S out/theirs.ts\0" },
+			{
+				when: ["ls-files"],
+				stdout: `S 100644 ${one} 0\tout/theirs.ts\0`,
+			},
 			{ when: ["write-tree"], stdout: `${one}\n` },
 			{
 				when: ["log", "--first-parent"],
@@ -86,7 +89,10 @@ describe("finding history commands", () => {
 		const { exec } = fakeExec([
 			{ when: ["diff", "--cached"], stdout: "out/theirs.ts\0in/gone.ts\0" },
 			{ when: ["rev-parse", "--show-toplevel"], stdout: "/trees/one\n" },
-			{ when: ["ls-files"], stdout: "S out/theirs.ts\0H in/gone.ts\0" },
+			{
+				when: ["ls-files"],
+				stdout: `S 100644 ${one} 0\tout/theirs.ts\0H 100644 ${one} 0\tin/gone.ts\0`,
+			},
 			{ when: ["write-tree"], stdout: `${one}\n` },
 			{
 				when: ["log", "--first-parent"],

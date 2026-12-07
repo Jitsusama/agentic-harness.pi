@@ -1,6 +1,10 @@
 /**
  * A sparse tree whose branch moved under its index, against git
  * itself: what is brought up, what is refused, and what is let by.
+ *
+ * Long because every case stands on one fixture, a repository of two
+ * commits built to hold each shape the look meets, and each claim
+ * about what git keeps or takes away is pinned here against git.
  */
 
 import { execFile, execFileSync } from "node:child_process";
@@ -435,7 +439,7 @@ describe("a sparse tree whose branch moved under its index", () => {
 
 			const said = await refusedUntouched(dir);
 
-			expect(said).toContain('one of its own ("in/nest")');
+			expect(said).toContain('one of its own ("in/nest", "in/nest/sub")');
 			expect(readFileSync(mine, "utf8")).toBe("mine\n");
 		});
 
@@ -461,6 +465,18 @@ describe("a sparse tree whose branch moved under its index", () => {
 			} finally {
 				rmSync(aside, { recursive: true, force: true });
 			}
+		});
+
+		it("writes over no file standing where the tree holds a submodule, which the branch made a folder", async () => {
+			const dir = await sparse(true, "apart", "in/sub");
+			const mine = join(dir, "in", "sub");
+			rmdirSync(mine);
+			writeFileSync(mine, "mine\n");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain('one of its own ("in/sub", "in/sub/a.c")');
+			expect(readFileSync(mine, "utf8")).toBe("mine\n");
 		});
 
 		// Git's to judge, and it refuses: an edit to a file the tree
