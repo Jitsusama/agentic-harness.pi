@@ -208,13 +208,16 @@ describe("a reload after the install moved", () => {
 		expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
 	});
 
-	it("says so while its reload is handed on, before it is asked for", async () => {
-		const { follower } = await behind();
+	it("says so while its reload is handed on, until it is asked for", async () => {
+		const { follower, prompted } = await behind();
 
 		follower?.consider(true);
 
 		expect(reloadSlot().request, "not asked for yet").toBeUndefined();
 		expect(reloadSlot()).toMatchObject({ awaitingTurn: true });
+		// Asked for within the case, so the next starts with none in flight.
+		await until("the reload is asked for", () => prompted.length > 0);
+		expect(reloadSlot().awaitingTurn, "once asked for").toBeUndefined();
 	});
 
 	it("says so no longer once its reload is asked for", async () => {
