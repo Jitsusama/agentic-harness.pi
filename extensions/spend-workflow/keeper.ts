@@ -11,6 +11,7 @@
  * the stamp old or failed knows not to trust the figures.
  */
 
+import { randomUUID } from "node:crypto";
 import {
 	closeSync,
 	openSync,
@@ -209,15 +210,15 @@ export function claimLease(
 	lost: () => void = () => undefined,
 ): (() => void) | undefined {
 	const path = join(dir, LEASE_NAME);
-	const mine = String(process.pid);
+	// Its pid, which says whether its holder still runs, then a word this
+	// claim alone wrote, which says whose it is.
+	const mine = `${process.pid}\n${randomUUID()}`;
 	for (let attempt = 0; attempt < 2; attempt += 1) {
 		try {
 			const fd = openSync(path, "wx");
-			let ino: number;
 			try {
 				try {
 					writeSync(fd, mine);
-					ino = statSync(path).ino;
 				} finally {
 					closeSync(fd);
 				}
@@ -233,6 +234,12 @@ export function claimLease(
 				}
 				throw error;
 			}
+			// By the word it wrote, not its file's number or its pid: some
+			// filesystems hand a file made just after one was removed the same
+			// inode, and a session's tool and its keeper claim under one pid, so
+			// on one a lease taken over read as ours by either, and its old
+			// holder renewed it and then removed it.
+			const ours = (): boolean => readFileSync(path, "utf8") === mine;
 			const claimed = Date.now();
 			const renewing = setInterval(() => {
 				if (Date.now() - claimed >= holdMs) {
@@ -241,7 +248,7 @@ export function claimLease(
 					return;
 				}
 				try {
-					if (statSync(path).ino !== ino) {
+					if (!ours()) {
 						clearInterval(renewing);
 						lost();
 						return;
@@ -249,8 +256,9 @@ export function claimLease(
 					const at = new Date();
 					utimesSync(path, at, at);
 				} catch {
-					// Gone, so taken over and released: nothing of ours to renew,
-					// and the pass no longer holds the ledger.
+					// Gone, so taken over and released, or not to be read: either
+					// way it can't be told ours, so nothing is renewed and the pass
+					// stops rather than write beside one that may hold the ledger.
 					clearInterval(renewing);
 					lost();
 				}
@@ -259,9 +267,10 @@ export function claimLease(
 			return () => {
 				clearInterval(renewing);
 				try {
-					if (statSync(path).ino === ino) rmSync(path);
+					if (ours()) rmSync(path);
 				} catch {
-					// Taken over and removed already: nothing of ours is left.
+					// Taken over and removed already, or not to be read: one that
+					// can't be told ours is left for staleness to free.
 				}
 			};
 		} catch (error) {

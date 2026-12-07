@@ -76,7 +76,8 @@ interface Row {
 /**
  * The texts a click at cell (`x`, `y`) may be read in, the likeliest
  * first: the word broken across rows when the click is in one, then
- * the clicked row alone. Nothing when the cell is blank.
+ * the clicked row alone, then the row as the last of a word the rows
+ * above began. Nothing when the cell is blank.
  */
 export function textsAtClick(
 	screen: readonly string[],
@@ -101,43 +102,73 @@ export function textsAtClick(
 	const alone: ClickedText = { text: clicked.text, index, joined: "row" };
 	if (index < clicked.lead || index >= clicked.firstEnd) return [alone];
 
-	// Every row of a broken word but its last is full, so each ends in
-	// the same column, give or take a wide character that didn't fit.
-	let full: number | undefined;
-	const isFull = (row: Row): boolean => {
-		full ??= row.endColumn;
-		return Math.abs(row.endColumn - full) <= 1;
-	};
-	let edge = true;
-	let bottom = y;
-	while (bottom - y < MOST_ROWS) {
-		const here = rowAt(bottom);
-		const below = rowAt(bottom + 1);
-		if (!here || !below || !continues(here, below) || !isFull(here)) break;
-		edge &&= reachesEdge(here, columns);
-		bottom++;
+	// The clicked row read as a full row of a broken word, or as its
+	// last where nothing below carries it on; then alone.
+	const texts: ClickedText[] = [];
+	const asFull = broken(undefined);
+	if (asFull) texts.push(asFull);
+	texts.push(alone);
+	// And as its last row where a word below starts in its column and
+	// the row above runs further: the short row is no full one then.
+	// Read last, so a row that names a place by itself opens as that.
+	const before = rowAt(y - 1);
+	const after = rowAt(y + 1);
+	if (
+		before &&
+		after &&
+		continues(clicked, after) &&
+		before.endColumn > clicked.endColumn + 1
+	) {
+		const asLast = broken(before.endColumn);
+		if (asLast) texts.push(asLast);
 	}
-	let top = y;
-	while (y - top < MOST_ROWS) {
-		const above = rowAt(top - 1);
-		const here = rowAt(top);
-		if (!above || !here || !continues(above, here) || !isFull(above)) break;
-		edge &&= reachesEdge(above, columns);
-		top--;
-	}
-	if (top === bottom) return [alone];
+	return texts;
 
-	let text = "";
-	let clickedAt = 0;
-	for (let at = top; at <= bottom; at++) {
-		const row = rowAt(at);
-		if (!row) break;
-		const from = at === top ? 0 : row.lead;
-		const to = at === bottom ? row.end : row.firstEnd;
-		if (at === y) clickedAt = text.length + index - from;
-		text += row.text.slice(from, to);
+	/**
+	 * The word broken across the rows around the click, each full row
+	 * of it ending at `column`, or where the first row asked about ends
+	 * when that isn't known. A clicked row that ends short of it is the
+	 * word's last, and nothing below is joined to it.
+	 */
+	function broken(column: number | undefined): ClickedText | undefined {
+		// Every row of a broken word but its last is full, so each ends in
+		// the same column, give or take a wide character that didn't fit.
+		let full = column;
+		const isFull = (row: Row): boolean => {
+			full ??= row.endColumn;
+			return Math.abs(row.endColumn - full) <= 1;
+		};
+		let edge = true;
+		let bottom = y;
+		while (bottom - y < MOST_ROWS) {
+			const here = rowAt(bottom);
+			const below = rowAt(bottom + 1);
+			if (!here || !below || !continues(here, below) || !isFull(here)) break;
+			edge &&= reachesEdge(here, columns);
+			bottom++;
+		}
+		let top = y;
+		while (y - top < MOST_ROWS) {
+			const above = rowAt(top - 1);
+			const here = rowAt(top);
+			if (!above || !here || !continues(above, here) || !isFull(above)) break;
+			edge &&= reachesEdge(above, columns);
+			top--;
+		}
+		if (top === bottom) return undefined;
+
+		let text = "";
+		let clickedAt = 0;
+		for (let at = top; at <= bottom; at++) {
+			const row = rowAt(at);
+			if (!row) break;
+			const from = at === top ? 0 : row.lead;
+			const to = at === bottom ? row.end : row.firstEnd;
+			if (at === y) clickedAt = text.length + alone.index - from;
+			text += row.text.slice(from, to);
+		}
+		return { text, index: clickedAt, joined: edge ? "edge" : "column" };
 	}
-	return [{ text, index: clickedAt, joined: edge ? "edge" : "column" }, alone];
 }
 
 /**
