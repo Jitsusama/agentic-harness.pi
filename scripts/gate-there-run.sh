@@ -129,7 +129,7 @@ if [[ $runtime =~ ^/nix/store/[a-z0-9]{32}-[A-Za-z0-9._+-]+$ ]]; then
     # (Landlock's "Permission denied", or no socket at all) reads apart
     # from a path no cache it reads holds.
     tail -n 5 "$tree/runtime.log" >&2
-    echo "gate-there-run: this room couldn't bring $runtime, so a change pi hosts run can't be tested here. Where Nix said it couldn't connect, the room's harness lays a fence with no door to Nix: ask again, and a room on a newer one may take it." >&2
+    echo "gate-there-run: this room couldn't bring $runtime, so a change pi hosts run can't be tested here. Where Nix said it couldn't connect, the room's launcher laid a fence with no door to Nix, as a strict run's is unless the launcher asks for one: ask again, and a room whose launcher does may take it." >&2
   fi
 fi
 # The gate keeps its store and its checkouts under pi's state folder,

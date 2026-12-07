@@ -13,10 +13,17 @@
  * So a fenced command there reached no Nix at all, and nothing the node
  * ran on a room could bring a store path: on 5 December the first merge
  * gate asked of a room from optimus couldn't bring the runtime a change
- * pi hosts run is tested on. A room's door is let through as the
- * agents' door is, where no agents' door stands, since a room is where
- * builds are meant to run. The names here still say `agents` for
- * either: the machine's own door, in place of the sandboxes'.
+ * pi hosts run is tested on. A room's door is let through where no
+ * agents' door stands, since a room is where builds are meant to run:
+ * through the fence a session there lays, and through a strict fence
+ * only where what started pi-fence asked for it (`--nix-door`, before
+ * the `--` a run's own words follow). From 5 to 7 December it went
+ * through every strict fence by its kind, a strict session's own
+ * commands among them; the security desk ruled that day that a room's
+ * door comes down for a run a room's launcher sends to build there,
+ * and never for a strict session. So each caller says whether it
+ * takes a room's. The names here still say `agents` for either: the
+ * machine's own door, in place of the sandboxes'.
  *
  * What answers behind a room's door, read on one that day: systemd's
  * `nix-untrusted-worker.socket` hands each connection to a
@@ -113,19 +120,29 @@ function foldersAbove(path: string): string[] {
 	return above === path ? [] : [above, ...foldersAbove(above)];
 }
 
+/** Which of the machine's own doors a caller takes. */
+export interface NixDoorsTaken {
+	/** Whether a cloud room's door is taken where no agents' door stands. */
+	readonly room: boolean;
+}
+
 /**
  * The door a fenced or strict command reaches Nix through in place of
- * the sandboxes': the agents' door, else a room's, or none where the
- * machine has neither, something else stands at its path, or a folder
- * above a room's door is anybody's but root's to write. Read where
- * root's folders show as root's: inside a fence that maps no root, a
- * room's door is never taken, and the sandboxes' door stays.
+ * the sandboxes': the agents' door, else a room's for a caller that
+ * `take`s one, or none where the machine has neither, something else
+ * stands at its path, or a folder above a room's door is anybody's
+ * but root's to write. Read where root's folders show as root's:
+ * inside a fence that maps no root, a room's door is never taken, and
+ * the sandboxes' door stays. With none `given`, the disk as it is.
  */
 export function agentsNixDoor(
-	disk: NixDoorDisk = NIX_DOOR_DISK,
+	given: NixDoorDisk | undefined,
+	take: NixDoorsTaken,
 ): string | undefined {
+	const disk = given ?? NIX_DOOR_DISK;
 	if (disk.ownSocket(AGENTS_NIX_DOOR)) return AGENTS_NIX_DOOR;
-	return disk.ownSocket(ROOM_NIX_DOOR) &&
+	return take.room &&
+		disk.ownSocket(ROOM_NIX_DOOR) &&
 		foldersAbove(ROOM_NIX_DOOR).every((folder) => disk.rootsAlone(folder))
 		? ROOM_NIX_DOOR
 		: undefined;

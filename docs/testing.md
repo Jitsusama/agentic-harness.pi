@@ -220,8 +220,10 @@ judges Biome and the counts itself; the check and `test:host` it then
 runs are the head's own files, run as the room's account, so the run
 holds what a room's own gate holds, below, and no more. A change pi
 hosts run is tested on the runtime the asking machine's hosts are
-proven on, which the room brings through its own door to Nix; a room
-whose harness lays a fence with no such door brings nothing, shows
+proven on, which the room brings through its own door to Nix, let
+through a strict run only where the room's launcher asks for it
+(`pi-fence --kind strict --nix-door`); a room
+whose launcher lays a fence with no such door brings nothing, shows
 what Nix said, and refuses such a change; asked again, the node may
 place it on a room that has one.
 `bash scripts/lent-check.sh` asks the same of the commit checked out,
