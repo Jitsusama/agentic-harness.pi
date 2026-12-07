@@ -27,8 +27,8 @@ import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
 
 const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
 
-/** One open change by morgan, as its host answers it. */
-const answered = (pull: number) => ({
+/** One open change by morgan, as its host answers it, its head at `sha`. */
+const answered = (pull: number, sha = "abc1234") => ({
 	[`Shopify/world/pulls/${pull}`]: {
 		stdout: JSON.stringify({
 			number: pull,
@@ -39,7 +39,7 @@ const answered = (pull: number) => ({
 			merged_at: null,
 			user: { login: "morgan" },
 			base: { ref: "main" },
-			head: { ref: "topic", sha: "abc1234" },
+			head: { ref: "topic", sha },
 			html_url: link(pull),
 			created_at: "2026-08-01T00:00:00Z",
 			updated_at: "2026-08-02T00:00:00Z",
@@ -115,6 +115,7 @@ beforeEach(() => {
 	// just started with no words on its command line.
 	for (const kept of [
 		"pi:review-typed-words",
+		"pi:review-shown-and-typed",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
@@ -317,6 +318,85 @@ describe("what his line does not reach", () => {
 		);
 		expect(reshown).toContain("the person has typed nothing since");
 		expect(posted).toContain("Posted an approval on Shopify/world#72");
+		expect(posts()).toBe(1);
+	});
+
+	it("is a draft whose remarks changed since it was shown", async () => {
+		const { hears, call, drafts, shows, publishes, posts } = session([85]);
+		await drafts(85);
+		await shows(85);
+		hears("post them");
+		await call("review_draft", 85, {
+			action: "finding",
+			path: "lib/pool.rb",
+			body: "And this one was never shown.",
+		});
+
+		expect(await publishes(85)).toContain("show it again");
+		expect(posts()).toBe(0);
+	});
+
+	it("is a draft whose summary changed since it was shown", async () => {
+		const { hears, call, drafts, shows, publishes, posts } = session([86]);
+		await drafts(86, "comment");
+		await shows(86);
+		hears("post them");
+		await call("review_draft", 86, {
+			action: "verdict",
+			verdict: "comment",
+			body: "Sinks like a stone, in words never shown.",
+		});
+
+		expect(await publishes(86)).toContain("show it again");
+		expect(posts()).toBe(0);
+	});
+
+	it("is a draft on a change that took new commits since it was shown", async () => {
+		const own = answered(87);
+		const { hears, drafts, shows, publishes, posts } = session([], own);
+		await drafts(87);
+		await shows(87);
+		hears("post them");
+		// The host answers from the same record, which now has a new head.
+		for (const [key, pushed] of Object.entries(answered(87, "def5678"))) {
+			(own[key] as { stdout: string }).stdout = pushed.stdout;
+		}
+
+		const moved = await publishes(87);
+		await shows(87);
+		hears("post them");
+		const posted = await publishes(87);
+
+		expect(moved).toMatch(REFUSED);
+		expect(moved).toContain(
+			"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+		);
+		expect(posted).toContain(POSTED);
+		expect(posts()).toBe(1);
+	});
+
+	it("is shown with its verdict, which the remarks alone don't say", async () => {
+		const { drafts, shows } = session([88]);
+		await drafts(88, "request-changes");
+
+		const shown = await shows(88);
+
+		expect(shown).toContain("Looks fine in the shallow end.");
+		expect(shown).toContain("## What Posting This Sends");
+		expect(shown).toContain("- A request for changes.");
+	});
+
+	it("is shown and posted in a session reloaded from the build before, whose record under the old name has another shape", async () => {
+		(globalThis as Record<symbol, unknown>)[
+			Symbol.for("pi:review-typed-words")
+		] = { words: [], claimed: new Set() };
+		const { hears, drafts, shows, publishes, posts } = session([89]);
+		await drafts(89);
+
+		await shows(89);
+		hears("post them");
+
+		expect(await publishes(89)).toContain(POSTED);
 		expect(posts()).toBe(1);
 	});
 
