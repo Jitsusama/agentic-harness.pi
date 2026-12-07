@@ -270,28 +270,65 @@ describe("the machine's own Nix door", () => {
 		// Our own council: a launcher that said the word and wasn't
 		// given the door was told nothing, and its build failed minutes
 		// later on a socket a room lacks.
+		/** A room's door whose folder `open` doesn't read as root's alone. */
+		const openAt = (open: string): NixDoorDisk => ({
+			...doorAt(ROOM_NIX_DOOR),
+			rootsAlone: (folder) => folder !== open,
+		});
+		const NO_SOCKET = `no socket of this account's stands at ${ROOM_NIX_DOOR}`;
+		const NOT_ROOTS =
+			"doesn't read here as root's alone to write, as no folder does from inside a sandbox";
 		it.each([
+			["no socket of this account's stands there", none, NO_SOCKET],
 			[
-				"no socket of this account's stands there",
-				none,
-				`no socket of this account's stands at ${ROOM_NIX_DOOR}`,
+				"neither the socket nor its folder stands, as on most machines",
+				{ ownSocket: () => false, rootsAlone: () => false },
+				NO_SOCKET,
 			],
 			[
-				"a folder above it is not root's alone",
-				{
-					...doorAt(ROOM_NIX_DOOR),
-					rootsAlone: (folder: string) => folder !== "/run/nix-untrusted",
-				},
-				"/run/nix-untrusted is not root's alone to write",
+				"the folder it stands in is not root's alone",
+				openAt("/run/nix-untrusted"),
+				`/run/nix-untrusted ${NOT_ROOTS}`,
+			],
+			[
+				"a folder further above it is not root's alone",
+				openAt("/run"),
+				`/run ${NOT_ROOTS}`,
 			],
 		])(
 			"from pi-fence says that the door asked for was not taken where %s",
 			(_where, nixDoors, why) => {
 				expect(noted(nixDoors)).toBe(
-					`--nix-door was asked for and no door to Nix was taken: ${why}. The run has the sandboxes' door alone, which a cloud room lacks.`,
+					`--nix-door was asked for and no door of the machine's to Nix was taken: ${why}. The run goes on by the sandboxes' door alone; where the machine has none, as a cloud room has none, a build in it fails.`,
 				);
 			},
 		);
+
+		// Our own council: the note is said of the door this run took,
+		// never of the disk read a second time.
+		it("from pi-fence says nothing of a door it took that is gone a moment later", () => {
+			let reads = 0;
+			const gone: NixDoorDisk = {
+				ownSocket: (path) => path === ROOM_NIX_DOOR && ++reads === 1,
+				rootsAlone: () => true,
+			};
+
+			expect(fenceRun(gone, true)).toContain(ROOM_NIX_DOOR);
+			reads = 0;
+			expect(noted(gone)).toBeUndefined();
+		});
+
+		it("from pi-fence says so of a door it didn't take whose checks pass a moment later", () => {
+			let reads = 0;
+			const late: NixDoorDisk = {
+				...doorAt(ROOM_NIX_DOOR),
+				rootsAlone: () => ++reads > 1,
+			};
+
+			expect(noted(late)).toContain(
+				`was taken: the checks of ${ROOM_NIX_DOOR} pass now and didn't as the run was laid. The run`,
+			);
+		});
 
 		it("from pi-fence says nothing where a door was taken, or none was asked for", () => {
 			expect(noted(doorAt(ROOM_NIX_DOOR))).toBeUndefined();
