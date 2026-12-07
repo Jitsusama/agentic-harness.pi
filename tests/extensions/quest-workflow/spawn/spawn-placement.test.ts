@@ -258,6 +258,7 @@ describe("sharing a quest through mycelium", () => {
 			'"2026-12-07T06:00:00Z and more"',
 			'"2026-12-07T06:00:00Z\\u001b[2J"',
 			'"2026-12-07 06:00"',
+			'"2026-12T06:00:00Z"',
 		];
 		for (const time of times) {
 			const share = shareThrough(async () => ({

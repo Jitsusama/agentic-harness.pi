@@ -483,7 +483,7 @@ describe("a spawn on another machine", () => {
 		const noted =
 			"Starting a session on equilibrius shared this quest there, which lifted the taking back of it from equilibrius made at 2026-12-07T06:00:00Z: equilibrius is served it again.";
 		const told =
-			" Sharing it lifted the taking back of QEST-1 from equilibrius made at 2026-12-07T06:00:00Z, so equilibrius is served it again.";
+			" Sharing it lifted the taking back of QEST-20261013-4UHC5Q from equilibrius made at 2026-12-07T06:00:00Z, so equilibrius is served it again.";
 
 		expect(started.ok && started.message).toContain(told);
 		expect(unshared.ok && unshared.message).toContain(
@@ -509,7 +509,7 @@ describe("a spawn on another machine", () => {
 		);
 
 		expect(outcome.ok && outcome.message).toContain(
-			"lifted the taking back of QEST-1 from equilibrius",
+			"lifted the taking back of QEST-20261013-4UHC5Q from equilibrius",
 		);
 	});
 
@@ -553,7 +553,7 @@ describe("a spawn on another machine", () => {
 
 		expect(lifted.ok, "nothing started").toBe(false);
 		expect(!lifted.ok && lifted.refusal).toContain(
-			"lifted the taking back of QEST-1 from equilibrius",
+			"lifted the taking back of QEST-20261013-4UHC5Q from equilibrius",
 		);
 		expect(journal, "noted though nothing started").toHaveLength(1);
 		expect(!said.ok && said.refusal).toContain(

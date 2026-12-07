@@ -23,6 +23,7 @@ import {
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
 import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
 import { discoverQuests } from "../../../lib/internal/quest/discovery/discovery.ts";
+import { appendJourneyByPath } from "../../../lib/internal/quest/documents/append-journey.ts";
 import {
 	ancestorTreesOf,
 	type CwdSource,
@@ -738,6 +739,9 @@ async function spawnNaming(
 			...(token ? { firstWords: token } : {}),
 			...(!local && firstWords ? { firstText: firstWords } : {}),
 			...(askingCell !== undefined ? { madeBy: askingCell } : {}),
+			journal: (line) => {
+				appendJourneyByPath(entry.dir, line);
+			},
 			...(read.layout ? { layout: read.layout } : {}),
 			options: read.options,
 		});
