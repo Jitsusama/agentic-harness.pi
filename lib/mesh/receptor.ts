@@ -239,17 +239,16 @@ export function unvouched(from: string, id: string, why: Unvouched): string {
 /**
  * `transport` for every reader that doesn't ask the node: a message
  * under a receptor's name reads as nothing, as one no node vouched for
- * must, on the thread or off it. `asWritten` reads it as it lies, for
- * the readers that vouch for what they show (delivery, and mesh_read
- * off the thread as `asWrittenOff`); `asWrittenOffNow` reads it so off
- * the thread too, or says why its file couldn't be read now, for a
- * start's catch-up, which holds what it couldn't read, and
- * `asWrittenNow` on the thread, for the minute's look, which keeps
- * what it read as no message.
+ * must, on the thread or off it. `asWrittenOff` reads it as it lies,
+ * for a reader that vouches for what it shows, as mesh_read does off
+ * the thread; `asWrittenOffNow` reads it so too, or says why its file
+ * couldn't be read now, for a start's catch-up, which holds what it
+ * couldn't read, and `asWrittenNow` on the thread, for delivery: a
+ * message as it lands and the minute's look, which keeps what it read
+ * as no message and lets go what it held unread.
  */
 export function heedingNoReceptor(transport: Transport): {
 	readonly transport: Transport;
-	readonly asWritten: (id: string) => Message | undefined;
 	readonly asWrittenOff: (id: string) => Promise<Message | undefined>;
 	readonly asWrittenOffNow: (
 		id: string,
@@ -277,7 +276,6 @@ export function heedingNoReceptor(transport: Transport): {
 				return isUnread(read) ? read : heeded(read);
 			},
 		},
-		asWritten: (id) => underItsName(transport.read(id), id),
 		asWrittenOff: async (id) => underItsName(await transport.readOff(id), id),
 		asWrittenOffNow: async (id) => {
 			const read = await transport.readOffNow(id);

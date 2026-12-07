@@ -219,7 +219,7 @@ export function createState(
 			: linked;
 	// Everything here reads a receptor's name as nothing, but delivery and
 	// mesh_read, which ask the node to vouch for it (lib/mesh/receptor.ts).
-	const { transport, asWritten, asWrittenOff, asWrittenOffNow, asWrittenNow } =
+	const { transport, asWrittenOff, asWrittenOffNow, asWrittenNow } =
 		heedingNoReceptor(workerLink ? sends.over(workerLink) : local);
 	// A host writes presence and leases off its thread; one that can't
 	// land is said once in the session's log and the host's journal, and
@@ -645,7 +645,6 @@ export function createState(
 		lookAgainMs,
 		hubTiming,
 		transport,
-		asWritten,
 		asWrittenOff,
 		asWrittenOffNow,
 		asWrittenNow,

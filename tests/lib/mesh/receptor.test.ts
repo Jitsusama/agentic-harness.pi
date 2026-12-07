@@ -387,8 +387,11 @@ describe("heedingNoReceptor", () => {
 			["1-signal", from("github@kestrel", "1-signal")],
 			["2-plain", from("WCJQSG", "2-plain")],
 		]);
-		const folder = { read: (id: string) => held.get(id) } as Transport;
-		const { transport, asWritten } = heedingNoReceptor(folder);
+		const folder = {
+			read: (id: string) => held.get(id),
+			readNow: (id: string) => held.get(id),
+		} as Transport;
+		const { transport, asWrittenNow } = heedingNoReceptor(folder);
 		expect(
 			transport.read("1-signal"),
 			"a plain read took a receptor's name",
@@ -396,20 +399,20 @@ describe("heedingNoReceptor", () => {
 		expect(transport.read("2-plain")?.id, "a plain message went").toBe(
 			"2-plain",
 		);
-		expect(asWritten("1-signal")?.id, "the vouching read lost it").toBe(
-			"1-signal",
+		expect(asWrittenNow("1-signal"), "the vouching read lost it").toEqual(
+			held.get("1-signal"),
 		);
 	});
 
 	it("reads a receptor's name under its file's name, whatever id it says", () => {
 		const copied = from("github@kestrel", "1-signal");
 		const folder = {
-			read: (id: string) => (id === "9-copy" ? copied : undefined),
+			readNow: (id: string) => (id === "9-copy" ? copied : undefined),
 		} as Transport;
 		expect(
-			heedingNoReceptor(folder).asWritten("9-copy")?.id,
+			heedingNoReceptor(folder).asWrittenNow("9-copy"),
 			"a copy of a real signal was read under the id it claims",
-		).toBe("9-copy");
+		).toEqual({ ...copied, id: "9-copy" });
 	});
 
 	it("reads the same off the thread as on it", async () => {

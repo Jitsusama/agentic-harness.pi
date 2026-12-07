@@ -87,7 +87,12 @@ import {
 	type Self,
 	sentBy,
 } from "../../../lib/mesh/thread.ts";
-import { dayOf, isUnread, readEachOff } from "../../../lib/mesh/transport.ts";
+import {
+	dayOf,
+	isUnread,
+	readEachOff,
+	type Unread,
+} from "../../../lib/mesh/transport.ts";
 import {
 	CATCH_UP_FAILED,
 	HELD_ELSEWHERE,
@@ -614,16 +619,18 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * A message as it lands, read on the thread, as one alone is, or by
 	 * `how`, as a look reads it.
 	 */
-	const take = (id: string, how = m.asWritten): Message | undefined => {
+	const take = (id: string, how = m.asWrittenNow): Message | undefined => {
 		if (!claim(id)) return undefined;
 		// As it lies, since route asks the node to vouch for one under a
 		// receptor's name; until then it ends no hold and answers nothing.
 		const read = how(id);
-		const one = taken(id, read);
+		const one = taken(id, isUnread(read) ? undefined : read);
 		// Held on the front by the catch-up while its file couldn't be read:
-		// read at last and not this peer's, it is let go, or it would keep
-		// the marker behind it for the rest of the session.
-		if (read !== undefined && heldUnread.delete(id) && one === undefined) {
+		// read at last, and not this peer's or no message, its file gone
+		// since, it is let go as the catch-up lets such a one go, or it
+		// would keep the marker behind it, and be asked after at every
+		// look, for the rest of the session. Unread still, it stays held.
+		if (!isUnread(read) && heldUnread.delete(id) && one === undefined) {
 			letGo([id]);
 		}
 		return one;
@@ -638,7 +645,7 @@ export function createHearing(m: MeshState, f: Handing) {
 	const takeHolding = (
 		id: string,
 		untaken: Untaken[],
-		how = m.asWritten,
+		how = m.asWrittenNow,
 	): Message | undefined => {
 		try {
 			return take(id, how);
@@ -650,7 +657,7 @@ export function createHearing(m: MeshState, f: Handing) {
 	};
 
 	// What the catch-up holds on the front as couldn't be read now, until
-	// a look reads it.
+	// it is read, as a message or as none.
 	let heldUnread = new Set<string>();
 
 	// A look asked for while the start caught up, owed once it is done.
@@ -658,11 +665,11 @@ export function createHearing(m: MeshState, f: Handing) {
 
 	// What a look read as no message, by id, with how it was filed then.
 	// Such an id is unseen again, so that one caught half written is
-	// taken once it is whole; but one torn for good, waiting to cross to
-	// another realm, or held unread and gone since stays so, and every
-	// session read each again at every look: 12,300 files in 20 s on a
-	// host on 7 December, against 31 new. Kept across a start in this
-	// runtime, since it says what a file holds, whoever reads it.
+	// taken once it is whole; but one torn for good or waiting to cross
+	// to another realm stays so, and every session read each again at
+	// every look: 12,300 files in 20 s on a host on 7 December, against
+	// 31 new. Kept across a start in this runtime, since it says what a
+	// file holds, whoever reads it.
 	const noMessage = new Map<string, string>();
 
 	/** Whether a look read this id as no message, filed then as it is now. */
@@ -678,11 +685,11 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * next look reads it again. One that couldn't be read now, for a
 	 * passing reason, says nothing of its file and is never kept so.
 	 */
-	const readByALook = (id: string): Message | undefined => {
+	const readByALook = (id: string): Message | Unread | undefined => {
 		const filed = m.transport.filedAs(id);
 		const read = m.asWrittenNow(id);
 		if (read === undefined && filed !== undefined) noMessage.set(id, filed);
-		return isUnread(read) ? undefined : read;
+		return read;
 	};
 
 	/**
@@ -1206,6 +1213,9 @@ export function createHearing(m: MeshState, f: Handing) {
 	const looking = singleFlight<string, void>();
 	// Settled once the newest look has ended, however it ended.
 	let lastLook: Promise<void> = Promise.resolve();
+	// When the newest look ended, by the clock that never runs back: long
+	// ago, until one has.
+	let lookEnded = Number.NEGATIVE_INFINITY;
 
 	/** What a minute changed that nothing said, looked at again. */
 	const lookAgain = () => {
@@ -1216,9 +1226,24 @@ export function createHearing(m: MeshState, f: Handing) {
 			// Both end before the next tick may look: one failing leaves the
 			// other to finish rather than run beside its next.
 			await Promise.allSettled([lookAround(), lookForMissed()]);
+			lookEnded = performance.now();
 		}).catch(() => {
 			// Unread now: the next tick looks again.
 		});
+	};
+
+	/**
+	 * The clock's look, passed over when a look ended within half the
+	 * clock's interval before it. A tick that comes due while a look
+	 * holds the thread, as one taking thousands of messages does, is met
+	 * the moment that look ends: looking then, a look longer than its
+	 * minute began the next as it ended, and the thread was never let
+	 * go. Passed over, the next tick is a whole interval on. A look
+	 * asked for as a run ends is made all the same.
+	 */
+	const lookOnTheClock = () => {
+		if (performance.now() - lookEnded < m.lookAgainMs / 2) return;
+		lookAgain();
 	};
 
 	return {
@@ -1239,6 +1264,7 @@ export function createHearing(m: MeshState, f: Handing) {
 		named,
 		chase,
 		lookAgain,
+		lookOnTheClock,
 	};
 }
 

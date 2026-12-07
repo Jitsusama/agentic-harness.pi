@@ -285,17 +285,17 @@ export interface MeshState {
 	hostKey: string | undefined;
 	// Reads a message under a receptor's name as nothing.
 	readonly transport: Transport;
-	// Reads one as it lies, for the readers that ask the node to vouch.
-	readonly asWritten: (id: string) => Message | undefined;
-	// The same, read off the thread, for mesh_read.
+	// Reads one as it lies, off the thread, for mesh_read, which asks the
+	// node to vouch.
 	readonly asWrittenOff: (id: string) => Promise<Message | undefined>;
 	// The same off the thread, or why it couldn't be read now, for a
 	// start's catch-up, which holds what it couldn't read.
 	readonly asWrittenOffNow: (
 		id: string,
 	) => Promise<Message | Unread | undefined>;
-	// The same on the thread, for the minute's look, which keeps what it
-	// read as no message and never one it couldn't read.
+	// The same on the thread, for a message as it lands and the minute's
+	// look, which keeps what it read as no message and never one it
+	// couldn't read.
 	readonly asWrittenNow: (id: string) => Message | Unread | undefined;
 	readonly presences: ReturnType<typeof createPresences>;
 	// Whether the machine's node keeps the presence folder, so a session

@@ -39,7 +39,6 @@ import {
 } from "node:fs";
 import { type FileHandle, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
-import { stampOf } from "../internal/files/stamped-read.ts";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
 import { type Draft, ENVELOPE, type Message, messageFrom } from "./message.ts";
@@ -101,12 +100,14 @@ export interface Transport {
 	 */
 	readNow(id: string): Message | Unread | undefined;
 	/**
-	 * How an id is filed now: the inode, mtime and size of its file at
+	 * How an id is filed now: the inode, ctime and size of its file at
 	 * the top or, with none there, in its day's folder, empty where
 	 * neither holds one, or nothing when that can't be told now. A file
-	 * renamed into place has another inode, and one written on another
-	 * mtime or size, so a reader that looks again on a clock reads again
-	 * only an id filed otherwise than it was. Asked before the read it
+	 * renamed into place has another inode, and one written on, or
+	 * whose mode or owner changed, which lets a file refused before be
+	 * read, another ctime or size, so a reader that looks again on a
+	 * clock reads again only an id filed otherwise than it was. Asked
+	 * before the read it
 	 * is kept beside, never after: a file written on between the two is
 	 * then filed otherwise than kept, and read again. The day's folder
 	 * is not asked after beside a file at the top, which halves what a
@@ -468,13 +469,19 @@ function readEither(dir: string, id: string): Message | Unread | undefined {
 }
 
 /**
- * How one path is filed: its file's inode, mtime and size, empty where
- * no file lies there, or nothing when that can't be told now.
+ * How one path is filed: its file's inode, ctime and size, empty where
+ * no file lies there, or nothing when that can't be told now. The
+ * ctime rather than the mtime, which every write moves it with: it is
+ * all a change of mode or owner moves, and without it a file refused
+ * as it was read, and let be read since, would be filed as it was.
+ * The size beside it, since two writes within one tick of the
+ * kernel's clock leave one ctime.
  */
 function filedAt(path: string): string | undefined {
 	try {
 		const found = statSync(path, { throwIfNoEntry: false });
-		return found === undefined ? "" : stampOf(found);
+		if (found === undefined) return "";
+		return `${found.ino}:${found.ctimeMs}:${found.size}`;
 	} catch {
 		// Untold, its reader reads the file rather than pass it by.
 		return undefined;

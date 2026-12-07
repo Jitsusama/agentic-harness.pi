@@ -78,6 +78,8 @@ const reading = vi.hoisted(() => ({
 	closing: undefined as { name: string; after: () => void } | undefined,
 	// The descriptor that file was opened as, while it is read.
 	closingAs: undefined as number | undefined,
+	// A file that can't be asked after, by name, while set.
+	untold: undefined as string | undefined,
 	// A file whose first open on the thread holds the thread this long,
 	// and when that ended, by the clock that never runs back.
 	slow: undefined as
@@ -148,6 +150,13 @@ vi.mock("node:fs", async (importOriginal) => {
 			}
 			return opened;
 		}) as typeof fs.openSync,
+		statSync: ((...args: Parameters<typeof fs.statSync>) => {
+			const path = String(args[0]);
+			if (reading.untold !== undefined && path.endsWith(reading.untold)) {
+				throw Object.assign(new Error(`EACCES: ${path}`), { code: "EACCES" });
+			}
+			return fs.statSync(...args);
+		}) as typeof fs.statSync,
 		closeSync: ((...args: Parameters<typeof fs.closeSync>) => {
 			fs.closeSync(...args);
 			const closing = reading.closing;
@@ -334,6 +343,7 @@ beforeEach(() => {
 	reading.closed = undefined;
 	reading.closing = undefined;
 	reading.closingAs = undefined;
+	reading.untold = undefined;
 	reading.slow = undefined;
 	holding.names = undefined;
 	holding.path = undefined;
@@ -1859,6 +1869,28 @@ describe("a message never lost", () => {
 				floor,
 			),
 		);
+	});
+
+	it("is read again at the next look when how its file is filed couldn't be told", async () => {
+		// Kept as no message with nothing to tell its file by, one could
+		// never be seen to change.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const torn = `${Date.now() - 1000}-TESTER-1-c0ffee00.json`;
+		writeFileSync(join(fixture.paths.mesh, "messages", torn), '{"v":1,"id":');
+		reading.untold = torn;
+		const first = await readByALook(started, "first look?");
+		reading.untold = undefined;
+
+		const second = await readByALook(started, "second look?");
+		const third = await readByALook(started, "third look?");
+
+		expect(
+			[first, second, third].map((read) => read.includes(torn)),
+			"read by each look, until one could tell how it was filed",
+		).toEqual([true, true, false]);
 	});
 
 	it("is read by the next look once a change of its mode alone lets it be read", async () => {
