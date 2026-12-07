@@ -13,7 +13,11 @@
  * the same system prompt a typed message would.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+	createEventBus,
+	type EventBus,
+	type ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import compactionWorkflow from "../../../extensions/compaction-workflow/index.ts";
 import {
@@ -24,6 +28,11 @@ import {
 	SETTLED_ENTRY,
 	WAITING_TEXT,
 } from "../../../lib/compaction/resume.ts";
+import {
+	isStillMoment,
+	STILL_MOMENT,
+	STILL_RETURNED,
+} from "../../../lib/internal/session/still.ts";
 import { endTurn } from "../../support/turn-end.ts";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
@@ -44,6 +53,7 @@ const STALE =
 function activate(
 	stale = { now: false },
 	broken: { append?: Error } = {},
+	bus?: EventBus,
 ): {
 	handlers: Map<string, Handler>;
 	calls: Recorded;
@@ -62,7 +72,7 @@ function activate(
 			act(...args);
 		};
 	const pi = {
-		events: {
+		events: bus ?? {
 			on: () => () => {},
 			emit: live(() => {}),
 		},
@@ -105,6 +115,7 @@ function context(
 		compact: outcome,
 		sessionManager: {
 			getBranch: branch,
+			getHeader: (): { parentSession?: string } | null => null,
 			getLeafId: () => null,
 			getSessionId: () => "s1",
 		},
@@ -124,8 +135,9 @@ async function runUntilCompaction(
 	branch?: () => unknown[],
 	toolResults: unknown[] = [{}],
 	overrides: object = {},
+	bus?: EventBus,
 ): Promise<Recorded> {
-	const { handlers, calls } = activate();
+	const { handlers, calls } = activate({ now: false }, {}, bus);
 	let size = 60_000;
 	let compacted = false;
 	const ctx = {
@@ -649,6 +661,153 @@ describe("resuming the run a compaction interrupted", () => {
 	});
 });
 
+describe("the still moment at a compaction's own end", () => {
+	/** A bus on which a listener takes each moment said, or leaves it. */
+	const listened = (take: boolean) => {
+		const bus = createEventBus();
+		const said: unknown[] = [];
+		bus.on(STILL_MOMENT, (data) => {
+			said.push(structuredClone(data));
+			if (take && isStillMoment(data)) data.taken = "a rollover";
+		});
+		return { bus, said };
+	};
+
+	/** A compaction that lands on a run it cut, as the log then reads. */
+	const cut =
+		(entries: unknown[]) => (options: { onComplete?: () => void }) => {
+			const now = Date.now();
+			entries.push(
+				askEntry(now - 300, { at: now - 300, resume: true }),
+				aborted(now - 200),
+				compactionEntry(now - 100),
+			);
+			options.onComplete?.();
+		};
+
+	it("is said before the run is resumed, and left alone the run resumes", async () => {
+		const { bus, said } = listened(false);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[{}],
+			{},
+			bus,
+		);
+
+		expect(said).toEqual([{ session: "s1" }]);
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("taken, sends no resume and settles nothing, so the run stays owed in the log", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[{}],
+			{},
+			bus,
+		);
+
+		expect(said).toEqual([{ session: "s1" }]);
+		expect(calls.sendUserMessage).toEqual([]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([]);
+	});
+
+	it("returned, resumes the run from the log, once", async () => {
+		const { bus } = listened(true);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+		expect(calls.order, "settled before the send").toEqual([
+			ASKED_ENTRY,
+			SETTLED_ENTRY,
+			"send",
+		]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([
+			expect.objectContaining({ resumed: true, by: "asker" }),
+		]);
+	});
+
+	it("returned for another session, resumes nothing", async () => {
+		const { bus } = listened(true);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+
+		bus.emit(STILL_RETURNED, { session: "s2" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+
+	it("returned though nothing took one, resumes nothing more", async () => {
+		const { bus } = listened(false);
+		const entries: unknown[] = [];
+		const calls = await runUntilCompaction(
+			cut(entries),
+			() => entries,
+			[{}],
+			{},
+			bus,
+		);
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toHaveLength(1);
+	});
+
+	it("is not said while messages wait to go, which a runtime replaced now would drop", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[{}],
+			{ hasPendingMessages: () => true },
+			bus,
+		);
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("is not said where the compaction cut no run", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{},
+			bus,
+		);
+		await settles();
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+});
+
 describe("resuming from the log a run another runtime owed", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
@@ -667,6 +826,7 @@ describe("resuming from the log a run another runtime owed", () => {
 		reason = "reload",
 		changes: Record<string, unknown> = {},
 		broken: { append?: Error } = {},
+		start: Record<string, unknown> = {},
 	) => {
 		const { handlers, calls } = activate({ now: false }, broken);
 		const ctx = {
@@ -677,7 +837,7 @@ describe("resuming from the log a run another runtime owed", () => {
 			),
 			...changes,
 		};
-		await handlers.get("session_start")?.({ reason }, ctx);
+		await handlers.get("session_start")?.({ reason, ...start }, ctx);
 		const duringStart = calls.sendUserMessage.length;
 		await handlers.get("resources_discover")?.({ reason }, ctx);
 		await nextTurn();
@@ -715,6 +875,40 @@ describe("resuming from the log a run another runtime owed", () => {
 			expect(calls.sendUserMessage).toEqual([]);
 		},
 	);
+
+	/** A session whose log names `parent` as the log it was rolled from. */
+	const rolledFrom = (parent: string) => ({
+		sessionManager: {
+			getBranch: () => owing(),
+			getHeader: () => ({ parentSession: parent }),
+			getLeafId: () => null,
+			getSessionId: () => "s1",
+		},
+	});
+
+	it("resumes on the switch a rollover made from the log it rolled", async () => {
+		const { calls } = await startOn(
+			owing(),
+			"resume",
+			rolledFrom("/logs/parent.jsonl"),
+			{},
+			{ previousSessionFile: "/logs/parent.jsonl" },
+		);
+
+		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
+	});
+
+	it("starts nothing on a resume chosen from another log than its parent", async () => {
+		const { calls } = await startOn(
+			owing(),
+			"resume",
+			rolledFrom("/logs/parent.jsonl"),
+			{},
+			{ previousSessionFile: "/logs/another.jsonl" },
+		);
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
 
 	it("reads the ask the asking runtime wrote", async () => {
 		// The asker's compaction never ends here, as when a reload replaced
