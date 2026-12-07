@@ -22,6 +22,7 @@ move is tested beside that step, pause or move.
 | `lineage.test.ts`       | the cell its quest split from, as the node reads it     |
 | `signs-as-itself.test.ts` | what it signs with and holds on a far node's word     |
 | `strip.test.ts`         | the strip its session says, held and read strictly      |
+| `kept-home.test.ts`     | a quest that keeps its documents home saying its id alone |
 
 - `support/`: what they share, this session's id, a peer's presence and
   the surroundings its own peer runs in.

@@ -222,6 +222,21 @@ describe("shownReadme", () => {
 		expect(opening.endsWith("..."), opening).toBe(true);
 	});
 
+	it("says its id alone for a README that keeps its documents home", () => {
+		const shown = shownReadme(
+			SAMPLE_README.replace(
+				"kind: sidequest",
+				"kind: sidequest\ndocuments: home",
+			),
+		);
+
+		expect(shown).toMatchObject({
+			title: "QEST-20260603-AAA111",
+			worksOn: "QEST-20260603-AAA111",
+			home: true,
+		});
+	});
+
 	it("says nothing of a README with no front matter", () => {
 		expect(shownReadme("# Just a heading\n")).toBeUndefined();
 	});
