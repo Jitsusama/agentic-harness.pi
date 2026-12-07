@@ -13,6 +13,12 @@
  * hosted conversation kept the code it started with until something
  * asked it to reload, where plain pi moved on by itself.
  *
+ * One session on the machine reloads at a time (see
+ * lib/internal/reload/turn.ts). A session whose moment has come and
+ * whose turn has not keeps the code it runs and asks again shortly,
+ * and at its next run's end; the runtime a reload starts keeps the
+ * turn a moment more, then gives it back.
+ *
  * A plain pi whose extension links moved onto other code since it
  * started is started again through its holder rather than reloaded,
  * since a reload would resolve those extensions through their first
@@ -70,6 +76,12 @@ import {
 	sourceOf,
 } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
+import {
+	giveTurnBack,
+	SETTLE_MS,
+	TURN_RETRY_MS,
+	takeTurn,
+} from "../../lib/internal/reload/turn.ts";
 import { moveWaiting } from "../../lib/internal/session/move-waiting.ts";
 import {
 	RESTART_ASK,
@@ -198,6 +210,8 @@ export async function follow(
 		spreadMs = SPREAD_MS,
 		extensions = join(getAgentDir(), "extensions"),
 		startedAt = performance.timeOrigin,
+		settleMs = SETTLE_MS,
+		turnRetryMs = TURN_RETRY_MS,
 	}: {
 		env?: NodeJS.ProcessEnv;
 		quietMs?: number;
@@ -206,6 +220,10 @@ export async function follow(
 		extensions?: string;
 		/** When this process started, epoch ms. */
 		startedAt?: number;
+		/** How long a runtime a reload started keeps its session's turn. */
+		settleMs?: number;
+		/** How soon a session refused its turn asks again. */
+		turnRetryMs?: number;
 	} = {},
 ): Promise<Follower | undefined> {
 	const inHost = hosted() !== undefined;
@@ -246,8 +264,33 @@ export async function follow(
 			return undefined;
 		}
 	})();
+	/** Who this session is to the spread and to the machine's turns. */
+	const holder = sessionId ?? String(process.pid);
 	/** This session's place in the spread, fixed by its id. */
-	const place = spreadOf(sessionId ?? String(process.pid), spreadMs);
+	const place = spreadOf(holder, spreadMs);
+	// A runtime a reload started keeps its session's turn through its
+	// first moments, which cost the most, then gives it back; one that
+	// holds none gives nothing back.
+	const settle = () => {
+		const settling = setTimeout(() => giveTurnBack(holder), settleMs);
+		settling.unref?.();
+	};
+	settle();
+	/**
+	 * Take this session's turn to reload, or say once that another
+	 * session has it and look again shortly.
+	 */
+	const turnTaken = (): boolean => {
+		if (takeTurn(holder)) return true;
+		sayWhy("another session on this machine is reloading");
+		if (recheck) clearTimeout(recheck);
+		recheck = setTimeout(
+			() => consider(),
+			turnRetryMs + spreadOf(holder, turnRetryMs),
+		);
+		recheck.unref?.();
+		return false;
+	};
 
 	// Read once, as the runtime starts: links made after the process
 	// started mean a reload brought it up on them. In a host no holder
@@ -330,16 +373,40 @@ export async function follow(
 					sayWhy(MOVE_TOOK_HOSTS, { to, why });
 					return true;
 				};
+				if (!turnTaken()) return;
 				const reloaded = await reloadThroughHost(
 					ctx,
 					{ reason, by: "self" },
 					undefined,
 					underMove,
 				);
+				// Reloaded, the runtime it started gives the turn back, and so
+				// does this one, in case that one follows nothing.
+				if (reloaded) settle();
+				else giveTurnBack(holder);
 				if (!(reloaded || carried() || moveNow() !== undefined))
 					retryAt = Date.now() + HELD_MS;
 				return;
 			}
+			if (!turnTaken()) return;
+			// Kept only by a reload or a start that was truly handed on.
+			let handed = false;
+			try {
+				handed = handOn(reason);
+			} finally {
+				if (!handed) giveTurnBack(holder);
+			}
+		} finally {
+			dispatching = false;
+		}
+	};
+
+	/**
+	 * Hand a plain pi's reload to its own prompt, or its start to its
+	 * holder; whether either was handed on.
+	 */
+	const handOn = (reason: string): boolean => {
+		{
 			// A link made again onto the same store folder loads the same
 			// code through a reload, but not what it imports from outside its
 			// folder, so the session starts again where its holder can and
@@ -347,10 +414,13 @@ export async function follow(
 			const changes = linkChanges(extensions, startedAt);
 			if (changes.length > 0) {
 				const same = changes.every((change) => change.verdict === "same");
-				if (restartOver(changes, reason, { orReload: same })) return;
+				startingAgain = false;
+				if (restartOver(changes, reason, { orReload: same })) {
+					return startingAgain;
+				}
 			}
 			const slot = reloadSlot();
-			if (slot.request !== undefined) return;
+			if (slot.request !== undefined) return false;
 			slot.request = { reason, by: "self" };
 			slot.dispatched = true;
 			slot.dispatchedAt = Date.now();
@@ -358,14 +428,16 @@ export async function follow(
 				pi.sendUserMessage(`/${COMMAND} ${RELOAD_ARG}`, {
 					expandPromptTemplates: true,
 				});
+				return true;
 			} catch {
 				slot.request = undefined;
 				slot.dispatched = false;
+				return false;
 			}
-		} finally {
-			dispatching = false;
 		}
 	};
+	// Whether the holder said it starts this session again.
+	let startingAgain = false;
 
 	/**
 	 * Have the holder start this session again on its own log, since a
@@ -414,6 +486,7 @@ export async function follow(
 		}
 		pi.events.emit(RESTART_ASK, ask);
 		if (ask.restarting === true) {
+			startingAgain = true;
 			try {
 				pi.appendEntry(RESTARTING_ENTRY, {
 					links,
