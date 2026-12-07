@@ -271,7 +271,7 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 		).toBe(0);
 	});
 
-	it("expects a compaction after a wake to count what the wake said, and no more", () => {
+	it("expects a compaction straight after a wake to count what the wake said, and no more", () => {
 		const woke = {
 			type: "custom_message",
 			customType: "park-woke",
@@ -283,34 +283,65 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 			tokensBefore,
 			details: { contributions: { selection: { untagged } } },
 		});
-		const plain = [counted(110, 27)];
+		const turn = [
+			entry("user", "soak c0-t13 echo, please", 0),
+			entry("assistant", "heard, ack c0-t13.", 1),
+		];
+		const steer = entry("user", "soak c0-t14 abort, please", 2);
+		const plain = [...turn, counted(110, 27)];
+		const unexpected = (
+			hosted: readonly Record<string, unknown>[],
+			against: readonly Record<string, unknown>[] = plain,
+		) => parityOf(hosted, against, roots).unexpected;
 
 		expect(
-			parityOf([woke, counted(147, 28)], plain, roots).unexpected,
-			"a wake's 145 letters, 37 tokens, and its one message",
+			unexpected([...turn, woke, counted(147, 28)]),
+			"the wake's 145 letters, 37 tokens, and the answer kept from it dropped",
 		).toBe(0);
 		expect(
-			parityOf([woke, counted(147, 28)], plain, roots, true).unexpected,
+			parityOf([...turn, woke, counted(147, 28)], plain, roots, true)
+				.unexpected,
 			"after a restart cut it",
 		).toBe(0);
 		expect(
-			parityOf(
-				[counted(110, 27), woke, counted(147, 28)],
+			unexpected(
+				[...plain, ...turn, woke, counted(147, 28)],
 				[...plain, ...plain],
-				roots,
-			).unexpected,
-			"the second compaction, the wake before it alone",
+			),
+			"the second compaction, found past the entries before it",
 		).toBe(0);
 		expect(
-			parityOf([counted(147, 28), woke], plain, roots).unexpected,
+			unexpected(
+				[...turn, woke, steer, aborted("Operation aborted"), counted(147, 27)],
+				[...turn, steer, aborted("Request aborted"), counted(110, 27)],
+			),
+			"a wake before an answer cut off, which no provider counted",
+		).toBe(0);
+		expect(
+			unexpected([woke, ...turn, counted(147, 28)]),
+			"a wake an answer came after",
+		).toBe(2);
+		expect(
+			unexpected(
+				[...turn, woke, counted(110, 27), ...turn, counted(147, 28)],
+				[...plain, ...plain],
+			),
+			"a wake before an earlier compaction and an answer since",
+		).toBe(2);
+		expect(
+			unexpected([...turn, counted(147, 28), woke]),
 			"a wake said after it",
 		).toBe(2);
 		expect(
-			parityOf([woke, counted(148, 29)], plain, roots).unexpected,
+			unexpected([...turn, woke, counted(120, 28)]),
+			"part of what the wake said",
+		).toBe(1);
+		expect(
+			unexpected([...turn, woke, counted(148, 29)]),
 			"more than the wake said",
 		).toBe(2);
 		expect(
-			parityOf([woke, counted(109, 26)], plain, roots).unexpected,
+			unexpected([...turn, woke, counted(109, 26)]),
 			"fewer than plain pi's",
 		).toBe(2);
 	});
