@@ -1,12 +1,30 @@
 /**
- * What a command hands on, for the reader in `cloud-shell.ts`: the
- * program a word names, the shells a script may be fed to, and the
- * scripts a command's words hand to another shell.
+ * A command as the reader in `cloud-shell.ts` hands it over, and what
+ * it hands on: the program a word names, the shells a script may be
+ * fed to, and the scripts a command's words hand to another shell.
  */
 
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
-import type { ShellCommand, ShellWord } from "./cloud-shell.ts";
-import { RUNNERS } from "./cloud-shell-ends.ts";
+import { type HeredocNaming, RUNNERS } from "./cloud-shell-ends.ts";
+
+/** One word of a command, as the shell would hand it over. */
+export interface ShellWord {
+	readonly text: string;
+	/** Whether any part of it was quoted, so it can't name a program. */
+	readonly quoted: boolean;
+}
+
+/** One simple command: its words, and whether a pipe feeds it. */
+export interface ShellCommand {
+	readonly words: readonly ShellWord[];
+	readonly piped: boolean;
+}
+
+/** A heredoc waiting for its body, which starts at the next line. */
+export interface Heredoc extends HeredocNaming {
+	/** The command the heredoc feeds, filled in as it is read. */
+	readonly owner: ShellWord[];
+}
 
 /** Shells whose `-c` string, heredoc or here-string is a script. */
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
@@ -19,6 +37,15 @@ export function programName(word: string): string {
 /** Whether a heredoc's command is a shell, which runs its body. */
 export function feedsAShell(owner: readonly ShellWord[]): boolean {
 	return owner.some((w) => !w.quoted && SHELLS.has(programName(w.text)));
+}
+
+/**
+ * Whether a command runs what a file among its words holds, as a
+ * shell does, and `source` or `.`: a `<( )` there writes its script.
+ */
+export function runsItsFile(words: readonly ShellWord[]): boolean {
+	const runs = (w: ShellWord) => !w.quoted && /^(source|\.)$/.test(w.text);
+	return feedsAShell(words) || words.some(runs);
 }
 
 /**
@@ -84,4 +111,28 @@ export function scriptsWithin(
 		if (RUNNERS.has(name)) runner = true;
 	}
 	return found;
+}
+
+/**
+ * A call's words that aren't flags or a flag's value: a flag written
+ * with `=`, or one `bare` names, holds no next word; any other holds
+ * the next word unless it is a flag itself. After `--` every word is
+ * the command's own.
+ */
+export function positionals(
+	words: readonly string[],
+	bare: ReadonlySet<string> = new Set(),
+): string[] {
+	const kept: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (word === "--") return [...kept, ...words.slice(i + 1)];
+		if (!word.startsWith("-") || word === "-") {
+			kept.push(word);
+			continue;
+		}
+		if (word.includes("=") || bare.has(word)) continue;
+		if (!(words[i + 1] ?? "-").startsWith("-")) i += 1;
+	}
+	return kept;
 }

@@ -96,6 +96,30 @@ describe("sweepLine", () => {
 		);
 	});
 
+	// A run that stood down for a switch ended early on purpose: its
+	// line says for what, so it isn't read as the clock's stop.
+	it("says what it stood down for, and what that left for the next run", () => {
+		expect(
+			sweepLine(
+				outcome(1, 0, {
+					endedLeft: 2,
+					idlePast: true,
+					stoodDownFor: "an armed switch (the day's fixes)",
+				}),
+				{ end: "ran", ms: 0 },
+			),
+		).toBe(
+			"ran in 0 s: took 1 tree, kept 0, stood down for an armed switch (the day's fixes), leaving 2 ended trees, its idle phase",
+		);
+		expect(
+			sweepLine(outcome(0, 0, { stoodDownFor: "an armed take" }), {
+				end: "ran",
+				ms: 0,
+			}),
+			"with nothing left",
+		).toBe("ran in 0 s: took 0 trees, kept 0, stood down for an armed take");
+	});
+
 	// The outside runner waits up to half an hour for the lock, and its
 	// own time leaves the wait out.
 	it("says how long it waited its turn, beside the turn's own time", () => {

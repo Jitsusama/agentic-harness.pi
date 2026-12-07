@@ -1,11 +1,19 @@
 /** Two conversations in one host each keep their own tree sweeps. */
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { registerTreeSweeps } from "../../../extensions/work-integration/sweep.ts";
 import { ambientSession } from "../../../lib/core/session/index.ts";
+import { stateDir } from "../../../lib/internal/paths.ts";
 import { installTestHost } from "../../support/session-host.ts";
 
 /** Which conversation each sweep ran as. */
@@ -14,15 +22,28 @@ const sweptAs: (string | undefined)[] = [];
 /** How far past its start, on the awake clock, each sweep stops judging. */
 const judgesFor: (number | undefined)[] = [];
 
+/** What each sweep was told to stand down for, asked as it ran. */
+const stoodDownFor: (string | undefined)[] = [];
+
 vi.mock("../../../lib/core/work/sweep.ts", () => ({
-	sweepEndedTrees: async (deps: { stopsJudgingAt?: number }) => {
+	sweepEndedTrees: async (deps: {
+		stopsJudgingAt?: number;
+		standsDownFor?: () => string | undefined;
+	}) => {
 		sweptAs.push(ambientSession());
+		const armed = deps.standsDownFor?.();
+		stoodDownFor.push(armed);
 		judgesFor.push(
 			deps.stopsJudgingAt === undefined
 				? undefined
 				: deps.stopsJudgingAt - performance.now(),
 		);
-		return { taken: [], refused: [], kept: [] };
+		return {
+			taken: [],
+			refused: [],
+			kept: [],
+			...(armed === undefined ? {} : { stoodDownFor: armed }),
+		};
 	},
 }));
 
@@ -54,6 +75,12 @@ function loaded() {
 	};
 }
 
+/** Lay the armed file, dated by the clock the sweeps read. */
+function layArmed(file: string): void {
+	writeFileSync(file, "switch 1796598316 the day's fixes\n");
+	utimesSync(file, Date.now() / 1000, Date.now() / 1000);
+}
+
 /** Let the timers fire and each sweep's log line be written. */
 async function after(ms: number): Promise<void> {
 	await vi.advanceTimersByTimeAsync(ms);
@@ -66,6 +93,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	sweptAs.length = 0;
 	judgesFor.length = 0;
+	stoodDownFor.length = 0;
 	host = installTestHost();
 });
 afterEach(() => {
@@ -87,6 +115,41 @@ it("sweeps each conversation as itself, B's start and close leaving A's", async 
 	await after(SWEEP_EVERY_MS);
 
 	expect(sweptAs).toEqual(["a"]);
+});
+
+it("has a host's sweep stand down for an act the machine has armed", async () => {
+	const armed = join(root, "armed");
+	vi.stubEnv("PI_SWEEP_ARMED", armed);
+	const hook = loaded();
+	hook("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+	layArmed(armed);
+	await after(SWEEP_EVERY_MS);
+
+	expect(stoodDownFor, "the first sweep and the hourly one").toEqual([
+		undefined,
+		"an armed switch (the day's fixes)",
+	]);
+});
+
+it("keeps the statuses it remembered where a host's sweep stood down", async () => {
+	const armed = join(root, "armed");
+	vi.stubEnv("PI_SWEEP_ARMED", armed);
+	layArmed(armed);
+	const remembered = join(stateDir("work"), "sweep-status.json");
+	const dirty = JSON.stringify({
+		"/trees/one": { seen: "1:2", at: "2026-12-06T22:00:00.000Z", out: " M a" },
+	});
+	mkdirSync(stateDir("work"), { recursive: true });
+	writeFileSync(remembered, dirty);
+	const hook = loaded();
+	hook("session_start", "a");
+	await after(FIRST_SWEEP_MS);
+
+	expect(stoodDownFor, "the first sweep").toEqual([
+		"an armed switch (the day's fixes)",
+	]);
+	expect(readFileSync(remembered, "utf8"), "what it remembered").toBe(dirty);
 });
 
 it("bounds each of a host's sweeps from its own start, inside the outside run's wait", async () => {

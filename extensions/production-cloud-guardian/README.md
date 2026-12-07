@@ -27,8 +27,13 @@ back ask first, and records the rest without stopping the work.
   form or a file to send stays a POST or a PUT under curl's
   `-G`, which moves only `-d` data into the address. A cloud call is found inside another
   program's words, as `kubectl exec ... -- gcloud`, in `$( )`,
-  subshells and loops, in a script handed to a shell, and in
-  `gcloud compute ssh --command`.
+  `<( )`, `>( )` and zsh's `=( )`, subshells and loops, in a
+  script handed to a shell, in what a `<( )` hands a shell,
+  `source` or `.` for its script, in what is written into a
+  `>( )` that runs a shell, and in
+  `gcloud compute ssh --command`; and a command goes on past a
+  `<( )`, a `>( )`, an `=( )` or a pattern's list (`@(a|b)`)
+  in its words.
 - **Records:** any other call that does more than read, with
   gcloud, gsutil, bq, terraform, tofu, pulumi, kubectl, helm,
   curl, wget, httpie, xh, an image push with docker, podman,
@@ -829,9 +834,21 @@ gets past. It also misses:
   after `then`, `do` or `!`, and its `in` may stand past
   empty lines. A bracket's inside there is read as far as
   bash may hold it past a pattern of a `case`.
-  Inside a `$( )` a bracket in a
-  heredoc's body, or after an apostrophe in a comment or in
-  `$'\''`, still ends it sooner than bash does. A heredoc
+  A `$( )`, a `<( )`, a `>( )` or an `=( )` among a command's
+  words ends where the guard always ended a `$( )`, at the
+  bracket that closes it outside quotes. Bash may end it
+  sooner or later than that, for a bracket or a quote in a
+  comment or in a heredoc's body, or a bracket after a pattern
+  of a `case`: the command is then read again with each ended
+  where bash may end it, and as it was read before, so a call
+  either reading finds is asked about and may count twice. A
+  `>|` writes a file and pipes nothing, though what stands
+  past it is read as piped into as well, as it was. Still as
+  they were: a `( )` subshell ends at the first bracket
+  outside quotes, a comment's too; a `<( )` in a default or in
+  a pattern's list is read for what it runs and feeds no
+  shell; and after an apostrophe in `$'\''` a bracket ends
+  where it did. A heredoc
   named inside brackets that close on its own line, as
   `(cat <<EOF)`, has the lines below read as commands and not
   as its body, as it was. A name a backslash at a line's end
