@@ -295,6 +295,24 @@ describe("a sparse tree whose branch moved under its index", () => {
 			);
 		});
 
+		// Tried against git 2.56: it won't take the folder away ("would
+		// lose untracked files in it"), and names no way to go on.
+		it("says the same of a folder in the place of a file the branch took away", async () => {
+			const dir = await sparse(true);
+			rmSync(join(dir, "in", "dropped.txt"));
+			mkdirSync(join(dir, "in", "dropped.txt"));
+			writeFileSync(join(dir, "in", "dropped.txt", "note"), "mine\n");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain(
+				'has a folder standing in its place ("in/dropped.txt")',
+			);
+			rmSync(join(dir, "in", "dropped.txt"), { recursive: true });
+			broughtUp(await indexBehind(real, dir));
+			expect(existsSync(join(dir, "in", "dropped.txt"))).toEqual(false);
+		});
+
 		// Git names one side of a file it reads as moved, the index's,
 		// unless told to read no moves: the name the branch moved it to
 		// is the one it writes. Our own council found the look blind to

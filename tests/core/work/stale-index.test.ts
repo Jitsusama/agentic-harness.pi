@@ -4,7 +4,13 @@
  * brought up to it where that keeps every edit.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -513,6 +519,29 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		expect(said).not.toContain("checkout-index");
 		expect(said).not.toContain("gone from this tree");
 		expect(asked(calls, "ls-tree"), "nothing gone to ask of").toEqual([]);
+	});
+
+	it("names a link once, however far above the files it stands, and says nothing else of them", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "aside"));
+		symlinkSync(join(made, "aside"), join(made, "far"));
+		const { exec, calls } = fakeExec([
+			...oneBehind(
+				made,
+				["far/deep/held.ts"],
+				["far/a/b/new.ts", "far/a/c.ts"],
+			),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain(
+			'1 link stands here on the way to a file the branch changed ("far") and would have been taken away',
+		);
+		expect(said).not.toContain("gone from this tree");
+		expect(said).not.toContain("checkout-index");
+		expect(asked(calls, "read-tree")).toEqual([]);
 	});
 
 	it("brings it up where every file that is gone is one the branch took away", async () => {
