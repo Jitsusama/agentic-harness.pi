@@ -277,7 +277,11 @@ It prints a line a checkpoint and the report as one JSON line after
   answer by), and `first` names those before the rest. A conversation
   `--restart-mid` cut is `customsLeftOut`: the host keeps its own records
   of the restart and of the turn it carried on, which plain pi has none
-  of, so its messages alone are compared. Under `--real`, each entry is
+  of, so its messages alone are compared. What a hosted conversation
+  says as it wakes from a checkpoint's park, which plain pi, never
+  parked, has none of, is left out of the hosted side and counted in
+  `wakesSaid`, as the record of a steer it typed is in `typedLines`.
+  Under `--real`, each entry is
   compared by its shape alone: its type, who said it, how it stopped,
   its parts and the tools it called. Both sides run with
   `PI_MESH_CLASSIFIER=off`: the reply check writes its records once pi
