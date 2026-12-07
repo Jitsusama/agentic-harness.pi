@@ -445,6 +445,8 @@ describe("a sparse tree whose branch moved under its index", () => {
 			expect(said).toContain(
 				'has an entry of this index below its name ("in/nest")',
 			);
+			// Taking a submodule's entry out leaves an index no commit has.
+			expect(said).toContain("cut a fresh tree at the branch");
 			expect(readFileSync(mine, "utf8")).toBe("mine\n");
 		});
 

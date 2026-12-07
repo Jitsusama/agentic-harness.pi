@@ -211,6 +211,17 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 			expect(existsSync(mine), "the seat's file is as it was left").toBe(
 				stands,
 			);
+			// The way it names, taken: a file still standing is in the
+			// way of the branch's own, so it is moved out too.
+			expect(said).toContain("move it out of the tree too");
+			await git(dir, "rm", "--cached", "--sparse", "--", "in/blank.txt");
+			if (stands) rmSync(mine);
+			expect(broughtUp(await indexBehind(real, dir))).toContain(
+				"brought up to the branch",
+			);
+			expect(await git(dir, "diff", "--cached", "--name-only", "HEAD")).toBe(
+				"",
+			);
 		},
 	);
 
@@ -336,9 +347,16 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 			'1 file of the branch\'s has an entry of this index below its name ("in/nest")',
 		);
 		expect(said).toContain("`git rm --cached --sparse -- FILE`");
+		expect(said).toContain("One only meant to be added there");
 		expect(readFileSync(join(dir, "in", "nest", "deep", "n.txt"), "utf8")).toBe(
 			"nested\n",
 		);
+		// The way it names, taken.
+		await git(dir, "rm", "--cached", "--sparse", "--", "in/nest/deep/own.txt");
+		expect(broughtUp(await indexBehind(real, dir))).toContain(
+			"brought up to the branch",
+		);
+		expect(readFileSync(join(dir, "in", "nest"), "utf8")).toBe("a file now\n");
 	});
 
 	// Our own council, tried against git 2.56: what git does with
