@@ -12,14 +12,18 @@
  * one fifteen seconds, a core each, for windows that had left before
  * they were answered.
  *
- * So an attach inside the minute after a window's link to this
- * conversation's terminal ended, with no word that its person closed
- * it, which finds it parked in this process, is answered here: the
- * window views it parked, as it did before it dropped, and a key or a
- * message wakes it as ever. Nothing is asked of the backend, so
- * nothing wakes. The minute is the proof, since the client names no
- * window and says no close: past it an attach is a person's, and
- * wakes. Only the process that parked it knows its windows
+ * So a host that restarts says so to the child for each window it
+ * passed on (restarting-tail.ts), and an attach inside the minute
+ * after, which finds the conversation parked in this process, is
+ * answered here: the window views it parked, as it did before it
+ * dropped, and a key or a message wakes it as ever. Nothing is asked
+ * of the backend, so nothing wakes. The host's word is the proof,
+ * since the client names no window and says no close: a window shut
+ * and one opened after it read alike, and an attach after a link that
+ * ended with no word is a person's, and wakes. A host and a child
+ * must both have loaded this: a child on older code refuses the
+ * word, and one under an older host hears none, and either wakes as
+ * before. Only the process that parked it knows its windows
  * (lib/core/viewer/terminal.ts), so a conversation resting with no
  * process, as after a reboot or once a child alone for thirty seconds
  * has ended, is still woken by its window's attach, through the gate
@@ -46,7 +50,7 @@ export function windowsComeBack(
 			if (request.op !== "attach" || viewer.returning?.(request) !== true)
 				return backend.execute(request);
 			say?.(
-				`${sessionAddress(request.sessionId)} (${request.sessionId}): its window dialled again inside a minute of its link ending, so it joins it as it stands and nothing wakes; a key wakes one parked`,
+				`${sessionAddress(request.sessionId)} (${request.sessionId}): its window came back inside a minute of its host saying it restarts, so it joins it as it stands and nothing wakes; a key wakes one parked`,
 			);
 			return { sessionId: request.sessionId };
 		},

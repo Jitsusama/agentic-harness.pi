@@ -337,8 +337,10 @@ describe("a window coming back to a parked conversation", () => {
 
 	it("is one for each that dropped and no more, each join taking one", () => {
 		const { terminal } = parkable();
-		dropped(terminal);
-		dropped(terminal);
+		for (const window of [terminal.attach(named()), terminal.attach(named())]) {
+			window.leave("restarting");
+			window.detach();
+		}
 		park(terminal);
 
 		terminal.attach(named());

@@ -324,11 +324,12 @@ input pipeline or screen. No unit or running host is installed yet.
   parser, and tells the engine of each key and resize a viewer sends,
   so the quiet collection waits 30 s after one.
 - window-back.ts: windowsComeBack, which answers an attach inside
-  the minute after a window's link ended, on a conversation parked in
+  the minute after a restarting host said, for a window it passed on,
+  that it restarts (restarting-tail.ts), on a conversation parked in
   this process, without asking the backend, so the window views it
-  parked as it left it and nothing wakes: a window dials again by
-  itself when its host restarts or its link drops, and that is no
-  person asking. Past the minute an attach wakes it as ever.
+  parked as it left it and nothing wakes: such a window dials again
+  by itself, and that is no person asking. Any other attach wakes it
+  as ever.
 - protocol.ts: strict v1 control requests, replies and viewer input.
   A close, release, drain or heap snapshot may name its caller (`by`),
   for the journal.

@@ -18,13 +18,12 @@ const MAX_PENDING_INPUT_BYTES = 1024 * 1024;
 const ESCAPE_TIMEOUT_MS = 50;
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
-/** How many windows whose links ended with no word of a close a terminal remembers. */
+/** How many windows a restarting host dropped a terminal remembers. */
 const MOST_LEFT = 32;
 /**
- * How long after its link ended a window dialling again is one coming
- * back: longer than a child alone keeps a parked conversation, and far
- * shorter than a person takes to shut a window and open it again on a
- * conversation that parked meanwhile.
+ * How long after its host said it restarts a window dialling again is
+ * one coming back: longer than a child alone keeps a parked
+ * conversation, so a window that never dials again is soon forgotten.
  */
 const BACK_WITHIN_MS = 60_000;
 /** The largest draft sent to edit, as JSON, well inside a 1 MiB frame. */
@@ -99,10 +98,12 @@ export interface Attachment {
 	 */
 	edited(id: string, text?: string): void;
 	/**
-	 * Its client says it is about to go because the person closed its
-	 * window, so its leaving, if it leaves none behind, is a close.
+	 * Why it is about to go. "closed": its client says the person closed
+	 * its window, so its leaving, if it leaves none behind, is a close.
+	 * "restarting": the host that passed it on restarts, so the window
+	 * dials again by itself and is one coming back.
 	 */
-	leave(why: "closed"): void;
+	leave(why: "closed" | "restarting"): void;
 	detach(): void;
 }
 
@@ -118,6 +119,8 @@ interface JoinedViewer {
 	quitting: ((holds: boolean) => void) | undefined;
 	/** Set once its client said its window was closed, before it went. */
 	closing: boolean;
+	/** Whether its host said it restarts, so its window is coming back. */
+	back: boolean;
 	/** Which viewer of this terminal it is, counting from one, and when it joined. */
 	readonly number: number;
 	readonly joined: Date;
@@ -206,13 +209,13 @@ export class ViewerTerminal implements Terminal {
 	/** While its conversation is parked: who to tell of a key, and the keys held for its next screen. */
 	private sleeping: Sleeping | undefined;
 	/**
-	 * When the link of each window ended with no word that its person
-	 * closed it, as a dropped link or a host stopping ends one, by the
-	 * name each gave ("" for none, as the client gives), newest last,
-	 * until one by that name joins or is closed. Never one the host let
-	 * go itself: its person brings that one back.
+	 * The windows whose host said it restarts as each went, with the
+	 * name each gave ("" for none, as the client gives) and when, oldest
+	 * first: one for each that dropped, until a join by that name takes
+	 * one or a window by it is closed. Never one whose link ended with
+	 * no word, as a shut window's does: one opened after is a person's.
 	 */
-	private readonly left = new Map<string, number>();
+	private left: { readonly window: string; readonly ended: number }[] = [];
 
 	private currentSession: string;
 	private readonly repaint: () => void;
@@ -273,6 +276,7 @@ export class ViewerTerminal implements Terminal {
 			editing: undefined,
 			quitting: undefined,
 			closing: false,
+			back: false,
 			number: ++this.joins,
 			joined: new Date(),
 		};
@@ -302,7 +306,10 @@ export class ViewerTerminal implements Terminal {
 			throw new Error("Viewer output failed", { cause: error });
 		}
 		this.viewers.add(viewer);
-		this.left.delete(sink.window ?? "");
+		const back = this.left.findIndex(
+			(one) => one.window === (sink.window ?? ""),
+		);
+		if (back >= 0) this.left.splice(back, 1);
 		this.viewed?.(this.viewers.size);
 		this.saidClosed(false);
 		this.redraw();
@@ -327,10 +334,11 @@ export class ViewerTerminal implements Terminal {
 				this.redraw();
 			},
 			edited: (id, text) => this.edited(viewer, id, text),
-			leave: () => {
-				viewer.closing = true;
+			leave: (why) => {
+				if (why === "closed") viewer.closing = true;
+				else viewer.back = true;
 			},
-			detach: () => this.remove(viewer, true),
+			detach: () => this.remove(viewer),
 		};
 	}
 
@@ -568,19 +576,18 @@ export class ViewerTerminal implements Terminal {
 
 	/**
 	 * Whether `window` is one coming back to a parked conversation: its
-	 * link ended with no word that its person closed it, inside the last
-	 * minute, and it hasn't joined since, so its attach is its client
-	 * dialling again, not its person asking for the conversation. A name
-	 * proves no more than that: the client gives none, so any window
-	 * opened inside that minute reads as the one that went. Never while
-	 * the conversation runs, where a join wakes nothing.
+	 * host said it restarts as the window went, inside the last minute,
+	 * and it hasn't joined since, so its attach is its client dialling
+	 * again, not its person asking for the conversation. Never while the
+	 * conversation runs, where a join wakes nothing.
 	 */
 	returning(window: string | undefined): boolean {
-		const ended = this.left.get(window ?? "");
+		const since = Date.now() - BACK_WITHIN_MS;
 		return (
 			this.sleeping !== undefined &&
-			ended !== undefined &&
-			Date.now() - ended <= BACK_WITHIN_MS
+			this.left.some(
+				(one) => one.window === (window ?? "") && one.ended >= since,
+			)
 		);
 	}
 
@@ -718,13 +725,14 @@ export class ViewerTerminal implements Terminal {
 		}
 	}
 
-	/** Lets `viewer` go, `dropped` where its link ended and the host didn't choose it. */
-	private remove(viewer: JoinedViewer, dropped = false): void {
+	private remove(viewer: JoinedViewer): void {
 		if (!this.viewers.delete(viewer)) return;
 		this.viewed?.(this.viewers.size);
 		if (this.viewers.size === 0 && viewer.closing) this.saidClosed(true);
-		if (viewer.closing) this.left.delete(viewer.sink.window ?? "");
-		else if (dropped) this.leftUnsaid(viewer.sink.window ?? "");
+		const window = viewer.sink.window ?? "";
+		if (viewer.closing)
+			this.left = this.left.filter((one) => one.window !== window);
+		else if (viewer.back) this.comingBack(window);
 		if (this.lastTyped === viewer) this.lastTyped = undefined;
 		viewer.stdin.destroy();
 		this.cancelEdit(viewer);
@@ -732,13 +740,10 @@ export class ViewerTerminal implements Terminal {
 		this.redraw();
 	}
 
-	// The oldest is forgotten past the bound; a join took its own name out.
-	private leftUnsaid(window: string): void {
-		this.left.delete(window);
-		this.left.set(window, Date.now());
-		const [oldest] = this.left.keys();
-		if (this.left.size > MOST_LEFT && oldest !== undefined)
-			this.left.delete(oldest);
+	// The oldest is forgotten past the bound.
+	private comingBack(window: string): void {
+		this.left.push({ window, ended: Date.now() });
+		if (this.left.length > MOST_LEFT) this.left.shift();
 	}
 
 	// Tell the close listener only what changed, so a host that writes it
