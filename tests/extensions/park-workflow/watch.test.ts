@@ -1178,6 +1178,72 @@ describe("starting again on a fresh log", () => {
 		expect(shutdowns).toBe(1);
 	});
 
+	it.each([
+		{ how: "no switch stands", line: undefined },
+		{ how: "the switch says off", line: "off\n" },
+	])(
+		"starts again where its person asked and parking is off, since $how",
+		({ line }) => {
+			rmSync(parkSwitch(folder));
+			if (line !== undefined) writeFileSync(parkSwitch(folder), line);
+			const watched = restarting();
+			watched.present();
+
+			expect(asked(true)).toMatchObject({ restarting: true });
+			expect(restarts).toEqual([fresh()]);
+		},
+	);
+
+	// Our own council, 7 December: PI_PARK is fixed as a process starts,
+	// so with the switch no longer read nothing a person could write
+	// while sessions ran held one on the code it ran.
+	it.each([
+		{
+			how: "says stay",
+			write: () => writeFileSync(parkSwitch(folder), "stay\n"),
+		},
+		{
+			how: "says stay beside what else it says",
+			write: () => writeFileSync(parkSwitch(folder), "on\n stay \noff\n"),
+		},
+		{
+			how: "stands and can't be read",
+			write: () => {
+				rmSync(parkSwitch(folder));
+				mkdirSync(parkSwitch(folder));
+			},
+		},
+	])(
+		"stays where the switch $how, written while it runs, until its person asks",
+		({ write }) => {
+			restarting();
+			write();
+
+			expect(asked()).toMatchObject({
+				why: "the park switch holds every start again nobody asked for by hand",
+			});
+			expect(restarts).toEqual([]);
+			expect(shutdowns).toBe(0);
+			expect(asked(true), "the one they asked for goes").toMatchObject({
+				restarting: true,
+			});
+		},
+	);
+
+	it("stays in a host with parking off, which ends none of its conversations", () => {
+		rmSync(parkSwitch(folder));
+		restarting();
+		const host = installTestHost();
+		try {
+			expect(asked()).toMatchObject({ why: HOST_PARKS });
+			expect(asked(true)).toMatchObject({ why: HOST_PARKS });
+			expect(restarts).toEqual([]);
+			expect(shutdowns).toBe(0);
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("stays where PI_PARK says off, as it stays through a drain, until its person asks", () => {
 		restarting({ ...holder(), PI_PARK: "off" });
 
