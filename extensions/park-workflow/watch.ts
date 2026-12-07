@@ -1047,8 +1047,10 @@ export function watch(
 			...(room ? {} : { wake }),
 		};
 		bus.emit(PARKING, parking);
-		// A host watches its conversations' inboxes itself (host/engine).
-		if (!parkingHost()) tellSteers(env[STEERS_ENV] ?? "", parking);
+		// A host watches its conversations' inboxes itself (host/engine),
+		// and a room's node wakes its hold for a steer itself: the file its
+		// hold names lies in the node's own folder, which a seat can't write.
+		if (!parkingHost() && !room) tellSteers(env[STEERS_ENV] ?? "", parking);
 		const marker: Parked = {
 			session,
 			sessionFile,

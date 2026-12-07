@@ -177,9 +177,14 @@ only then says `parked`, writes its marker and exits
 ([`own-hold.ts`](../../lib/mesh/own-hold.ts)). Its marker and its
 presence name no wake file: the node wakes the hold itself when a
 steer comes for it, and a sender that reads such a marker asks no
-wake of it. Where the node refuses either, a naming made is taken
+wake of it. For the same reason it writes none of the files its hold
+names: no steers file, and no again file, so a restart asked of such
+a seat is refused, since its holder would start it on the log it
+left. Where the node refuses either, a naming made is taken
 back, nothing says it parked, and the session goes on, saying why in
-its window and, until its person asks again, in its awake note. Only
+its window and in its awake note. A refusal holds the clock's next
+try for half an hour, as any failed park does, and never its
+person's next Park. Only
 the switch's `off` and `PI_PARK=off` refuse the person there, a log
 not yet written, and a room whose launcher keeps no conversation
 across a start (`PI_ROOM_KEEPS_SESSIONS`), where a wake would open
