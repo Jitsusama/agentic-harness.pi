@@ -37,7 +37,9 @@ describe("a bridge to a conversation's terminal", () => {
 			edit: () => {},
 			suspend: () => {},
 		};
-		bridge.attach(attach, sink).detach();
+		const window = bridge.attach(attach, sink);
+		window.leave?.("restarting");
+		window.detach();
 		terminal.sleep(() => Promise.resolve());
 		terminal.stop();
 

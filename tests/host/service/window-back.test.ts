@@ -59,7 +59,7 @@ describe("a window's attach, before the backend hears it", () => {
 			"nothing asked the backend to wake it",
 		).not.toHaveBeenCalled();
 		expect(said).toEqual([
-			`${sessionAddress(S)} (${S}): its window dialled again inside a minute of its link ending, so it joins it as it stands and nothing wakes; a key wakes one parked`,
+			`${sessionAddress(S)} (${S}): its window came back inside a minute of its host saying it restarts, so it joins it as it stands and nothing wakes; a key wakes one parked`,
 		]);
 	});
 
@@ -157,8 +157,8 @@ describe("a window coming back over the host's socket", () => {
 
 		const first = await join_("w1");
 		expect(attaches(), "its first attach is the backend's").toBe(1);
-		// Its host stops: the window's connection drops with no word of a close.
-		first.destroy();
+		// Its host stops: it says so for the window, whose connection ends.
+		first.end(`${JSON.stringify({ type: "leave", why: "restarting" })}\n`);
 		await until("its viewer to have gone", () => !terminal.isViewed());
 		const wake = vi.fn(() => Promise.resolve());
 		terminal.sleep(wake);
@@ -175,8 +175,14 @@ describe("a window coming back over the host's socket", () => {
 			() => wake.mock.calls.length > 0,
 		);
 
+		// A window shut says nothing, and one opened after it is a person's.
+		back.destroy();
+		await until("its viewer to have gone again", () => !terminal.isViewed());
+		await join_("w1");
+		expect(attaches(), "a window opened after one was shut").toBe(2);
+
 		await join_("w2");
-		expect(attaches(), "another window's attach is the backend's").toBe(2);
+		expect(attaches(), "another window's attach is the backend's").toBe(3);
 		terminal.dispose();
 	});
 });
