@@ -151,6 +151,45 @@ describe("a command handed to the background", () => {
 		expect(events).toEqual([]);
 	});
 
+	// 7 December: a seat that read this code's own source held two
+	// claims for two hours, one named for a pattern, since a job
+	// that never was never ends.
+	it.each([
+		[
+			"the pattern it is known by",
+			"41:const HANDED_OFF = /in the background as job (\\S+)|as background command (\\S+)/;",
+		],
+		["a hand-off quoted further on", `384:\ttext: "${BACKGROUND}"`],
+		["a hand-off after its first line", `total 0\n${BACKGROUND}`],
+	])(
+		"claims nothing for a command that answers in its turn with %s in its output",
+		(_what, output) => {
+			const { events, calls } = tracked();
+			calls.called("1", "./read-the-source.sh");
+
+			calls.answered("1", text(output));
+			calls.finished("1");
+
+			expect(events).toEqual([]);
+		},
+	);
+
+	it.each([
+		"Still running after 1 minute, so it now runs as background command j7. Its result will arrive later.",
+		"Moved after 12 seconds so the person's new message can be read: it now runs as background command j7.",
+		"Still running after 5 minutes, so it now runs in the background as job j7.",
+		"Running in the background as job j7.",
+	])("claims a command handed over as: %s", (handed) => {
+		const { events, calls } = tracked();
+		calls.called("1", "./watch.sh");
+
+		calls.answered("1", text(handed));
+
+		expect(events).toMatchObject([
+			{ take: { subject: "background j7: ./watch.sh" } },
+		]);
+	});
+
 	it("cuts long first words, so a subject stays a line", () => {
 		const { events, calls } = tracked();
 		const long = `./say.sh ${"x".repeat(200)}`;
