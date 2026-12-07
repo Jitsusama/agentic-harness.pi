@@ -19,7 +19,7 @@ import { type Message, senderIdentity } from "../../../lib/mesh/message.ts";
 import type { NeedAsked, NeedRecord } from "../../../lib/mesh/need-route.ts";
 import type { Tie } from "../../../lib/mesh/node.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
-import type { Presences } from "../../../lib/mesh/presence.ts";
+import type { Presence, Presences } from "../../../lib/mesh/presence.ts";
 import type { Served } from "../../../lib/mesh/receptor.ts";
 import type { Judge } from "../../../lib/mesh/routing.ts";
 import type { Transport } from "../../../lib/mesh/transport.ts";
@@ -111,12 +111,12 @@ export interface Local {
 	 */
 	readonly goneElsewhere?: (address: string) => GoneElsewhere | undefined;
 	/**
-	 * Wait a moment before a send looks again for an address no presence
-	 * names. Given only where a node keeps the presence folder, which
-	 * takes a file away and makes it again while its session lives;
-	 * without it a send looks once.
+	 * Wait out a presence's blink, before a send reads the folder again
+	 * for an address no presence names. Given only where a node keeps
+	 * the presence folder, which takes a file away and makes it again
+	 * while its session lives; without it a send reads the folder once.
 	 */
-	readonly lookAgain?: () => Promise<void>;
+	readonly blinkWait?: () => Promise<void>;
 	/**
 	 * An answer to the question with this id was refused, its asker gone,
 	 * so that asking of it is not counted (lib/mesh/owed.ts).
@@ -166,7 +166,23 @@ export type Answer = ReturnType<typeof answer> & {
 export function peers(
 	at: Pick<Local, "presences" | "heldAsk">,
 ): Promise<Census> {
-	const everyone = at.presences.all();
+	return censusOf(at.presences.all(), at);
+}
+
+/**
+ * Every peer as {@link peers} answers them, the folder read afresh: a
+ * host answers `all()` from a mirror that may be a second old.
+ */
+export async function peersAfresh(
+	at: Pick<Local, "presences" | "heldAsk">,
+): Promise<Census> {
+	return censusOf(await at.presences.listed(), at);
+}
+
+function censusOf(
+	everyone: readonly Presence[],
+	at: Pick<Local, "heldAsk">,
+): Promise<Census> {
 	return census(
 		everyone.map((one) => ({
 			...one,
