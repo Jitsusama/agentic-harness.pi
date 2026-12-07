@@ -65,6 +65,16 @@ describe("what a session is doing", () => {
 		expect(doing?.next.endsWith("..."), "said to be cut").toBe(true);
 	});
 
+	it("says nothing for a quest that keeps its documents home", () => {
+		const kept = plan("251. Ask about the errand");
+		writeFileSync(
+			join(dir, "README.md"),
+			"---\nid: QEST-1\ndocuments: home\n---\n# Q\n",
+		);
+
+		expect(doingNow(kept)).toBeUndefined();
+	});
+
 	it("says nothing without a focused plan, or with every item done", () => {
 		expect(
 			doingNow({ ...plan("1. x"), documentKind: "research" }),
