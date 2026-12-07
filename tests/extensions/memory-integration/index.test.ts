@@ -350,7 +350,7 @@ describe("the resident prompt, on a quest with a record here", () => {
 		expect(prompt).toBe(
 			[
 				"## Remembered",
-				"Facts retained from earlier work on this quest or project:\n- kept on the room",
+				"Facts retained from earlier work on this quest or project, newest first:\n- kept on the room",
 				POINTER,
 			].join("\n\n"),
 		);
@@ -358,6 +358,53 @@ describe("the resident prompt, on a quest with a record here", () => {
 			recalled,
 			"its words are said only at a recall, under whose they are",
 		).toBe(`#1 kept on the room\n\n${head("1 note", "room-7")}\n- ${planted}`);
+	});
+
+	it("holds a fact kept after an earlier start showed twelve, newest first, and says how many older a recall reaches", async () => {
+		for (let nth = 1; nth <= 12; nth++) {
+			await run("memory_retain", { text: `fact ${nth}` });
+		}
+		await createFrozenResidentPrompt().assemble(ctx);
+		await run("memory_retain", { text: "fact 13" });
+		await run("memory_retain", { text: "fact 14" });
+
+		const prompt = await createFrozenResidentPrompt().assemble(ctx);
+
+		const shown = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3];
+		expect(prompt).toBe(
+			[
+				"## Remembered",
+				`Facts retained from earlier work on this quest or project, newest first:\n${shown
+					.map((nth) => `- fact ${nth}`)
+					.join(
+						"\n",
+					)}\n2 older facts are kept and not shown here: read them with memory_recall.`,
+			].join("\n\n"),
+		);
+	});
+
+	it("says of one older fact that it is kept", async () => {
+		for (let nth = 1; nth <= 13; nth++) {
+			await run("memory_retain", { text: `fact ${nth}` });
+		}
+
+		expect(await createFrozenResidentPrompt().assemble(ctx)).toContain(
+			"\n1 older fact is kept and not shown here: read it with memory_recall.",
+		);
+	});
+
+	it("counts no recall of what a start shows, so what leads a recall is its askers' doing alone", async () => {
+		await run("memory_retain", { text: "asked for by name" });
+		for (let nth = 2; nth <= 13; nth++) {
+			await run("memory_retain", { text: `fact ${nth}` });
+		}
+		await createFrozenResidentPrompt().assemble(ctx);
+		await createFrozenResidentPrompt().assemble(ctx);
+		await run("memory_recall", { query: "by name" });
+
+		expect(await run("memory_recall", { limit: 1 })).toBe(
+			"#1 asked for by name",
+		);
 	});
 
 	it("writes this machine's notes where a session's prompt is first built, for facts kept before the notes were", async () => {

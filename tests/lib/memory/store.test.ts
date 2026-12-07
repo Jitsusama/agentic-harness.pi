@@ -95,6 +95,56 @@ describe("memory store", () => {
 		expect(recalled.map((fact) => fact.recalledCount)).toEqual([1, 1]);
 	});
 
+	it("hands the newest facts of a scope and the global one, with how many older are kept, and counts no recall", async () => {
+		for (const text of ["first", "second", "third"]) {
+			await store.retain({ scope: quest, text });
+		}
+		await store.retain({ scope: other, text: "elsewhere" });
+		await store.retain({ scope: global, text: "everywhere" });
+		const gone = await store.retain({ scope: quest, text: "wrong" });
+		await store.invalidate(gone.id);
+
+		const start = await store.newest(quest, 2);
+
+		expect(start.facts.map((fact) => fact.text)).toEqual([
+			"everywhere",
+			"third",
+		]);
+		expect(start.older).toBe(2);
+		expect(start.facts.map((fact) => fact.recalledCount)).toEqual([0, 0]);
+		const again = await store.newest(quest, 2);
+		expect(again.facts.map((fact) => fact.recalledCount)).toEqual([0, 0]);
+	});
+
+	it("hands a fact kept after the limit was first reached, whatever was recalled before it", async () => {
+		// On 7 December a quest's first twelve facts, shown once at a
+		// start, led every later start: showing them had counted as a
+		// recall, and the most recalled led.
+		await store.retain({ scope: quest, text: "first" });
+		await store.retain({ scope: quest, text: "second" });
+		await store.recall({ scope: quest });
+		await store.recall({ scope: quest, text: "first" });
+		await store.retain({ scope: quest, text: "kept later" });
+
+		const start = await store.newest(quest, 2);
+
+		expect(start.facts.map((fact) => fact.text)).toEqual([
+			"kept later",
+			"second",
+		]);
+		expect(start.older).toBe(1);
+	});
+
+	it("hands the global scope's own facts once", async () => {
+		await store.retain({ scope: global, text: "everywhere" });
+		await store.retain({ scope: quest, text: "a quest's" });
+
+		const start = await store.newest(global, 5);
+
+		expect(start.facts.map((fact) => fact.text)).toEqual(["everywhere"]);
+		expect(start.older).toBe(0);
+	});
+
 	it("bumps recall stats but keeps old facts (no age eviction)", async () => {
 		const fact = await store.retain({ scope: quest, text: "durable" });
 		await store.recall({ scope: quest });
