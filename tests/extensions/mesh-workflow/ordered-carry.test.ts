@@ -59,6 +59,8 @@ interface Session {
 	readonly refused: string[];
 	/** When each refusal says it was, as `refused` lists them. */
 	readonly refusedAt: Date[];
+	/** The time each carry was handed for its done file, if any. */
+	readonly carriedAt: (Date | undefined)[];
 	/** How many holds on the session's doors are taken and not let go. */
 	readonly holdsTaken: () => number;
 	readonly said: string[];
@@ -89,6 +91,7 @@ function session(
 	const told: string[] = [];
 	const refused: string[] = [];
 	const refusedAt: Date[] = [];
+	const carriedAt: (Date | undefined)[] = [];
 	const said: string[] = [];
 	let now = over.start ?? 0;
 	let holdsTaken = 0;
@@ -100,6 +103,7 @@ function session(
 		told,
 		refused,
 		refusedAt,
+		carriedAt,
 		said,
 		ordering: createOrderedCarrying({
 			idle: () => at.idle,
@@ -121,8 +125,9 @@ function session(
 					},
 				};
 			},
-			carry: async (to) => {
+			carry: async (to, stamp) => {
 				did.push(`carry to ${to}`);
+				carriedAt.push(stamp);
 				await (over.carry ?? (async () => {}))();
 			},
 			refuse: async (why, stamp) => {
@@ -344,6 +349,32 @@ describe("an ordered carry", () => {
 		expect(one.did, "a carry once the refusal is written").toContain(
 			"carry to penelope",
 		);
+	});
+
+	// The node judges a done file as it judges a refusal: this carry's
+	// if it says a time at or after the carry's start, which the node
+	// read before it put the steer.
+	it("hands the carry its steer's millisecond's end for its done file, as a refusal is stamped", async () => {
+		const put = Date.parse("2026-11-19T14:00:00.000Z");
+		const one = session({ start: put + 5_000 });
+
+		await one.ordering.order({ ...ORDER, put: new Date(put) });
+
+		expect(one.did).toContain("carry to penelope");
+		expect(one.carriedAt).toEqual([new Date(put + 1)]);
+	});
+
+	it("hands the carry no time where its steer's name gave none, or one later than now", async () => {
+		const one = session({ start: 5_000 });
+		await one.ordering.order(ORDER);
+		const other = session({ start: 5_000 });
+		await other.ordering.order({
+			...ORDER,
+			put: new Date("2286-11-20T17:46:39.999Z"),
+		});
+
+		expect(one.carriedAt).toEqual([undefined]);
+		expect(other.carriedAt).toEqual([undefined]);
 	});
 
 	// Stamped at its steer's millisecond's end, the refusal is older than
