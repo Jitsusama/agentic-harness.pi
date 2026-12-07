@@ -453,6 +453,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				[object("c"), object("1")],
 				[object("a"), object("1")],
 			),
+			noneMeant,
 			{ when: ["read-tree"] },
 		]);
 

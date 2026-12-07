@@ -223,15 +223,20 @@ function linkAbove(
  * submodule's entry it looks at nothing, and takes a file or a link
  * standing there away at exit 0; a file only meant to be added has
  * no words in the index, and git keeps its folder and leaves the
- * branch's file out, so a commit would take that file away. A name
- * that isn't text reads alike for two files, so it is never sure.
+ * branch's file out, so a commit would take that file away; where
+ * the branch has an empty file of its name, git leaves the index
+ * as it was with no word. `git diff-files` reads those alone as
+ * added. A name that isn't text reads alike for two files, so it
+ * is never sure.
  *
  * A file the sparse checkout skips is looked at as any other: a skip
  * bit set by hand on a file the patterns take in is cleared as the
  * index is brought up, and git then writes the file, taking a link
- * above it away with no word. So is a name that differs from a held
- * one by case alone, which only git's own setting could tell from
- * another file.
+ * above it away with no word. One the branch left alone isn't
+ * asked about: git clears its bit and writes nothing there, a link
+ * above it kept. A name that differs from a held one by case alone
+ * is looked at as any other too, which only git's own setting could
+ * tell from another file.
  *
  * A folder with a file in it the tree doesn't hold is not left to
  * git: under a sparse checkout git says it "would lose untracked
@@ -335,6 +340,9 @@ export async function indexBehind(
 		// A file read as moved is named once, by the name it was moved
 		// from; the name it was moved to is the one git writes.
 		"--no-renames",
+		// A setting can leave a submodule the branch moved on out of a
+		// diff, and git holds nothing against what stands at one.
+		"--ignore-submodules=dirty",
 		"-z",
 		"HEAD",
 	);
@@ -417,7 +425,12 @@ export async function indexBehind(
 			}
 		}
 	}
-	if (unheld.length === 0) return undefined;
+	// A name that isn't text is asked for as another name, which git
+	// holds nothing under and nothing stands at: whether the tree
+	// holds it isn't known, nor what stands there (git 2.56 wrote
+	// the branch's file over a seat's own at such a name, exit 0).
+	const unnamed = staged.filter((path) => path.includes(NOT_TEXT));
+	if (unheld.length === 0 && unnamed.length === 0) return undefined;
 	// Asked only now, since it costs a git each: `show-ref --verify`
 	// answers for the exact name alone, where `rev-parse` would take a
 	// tag or a branch of that name for it.
@@ -427,7 +440,18 @@ export async function indexBehind(
 		),
 	);
 	if (asRefs.some((asked) => asked.code === 0)) return undefined;
-	const files = `${count(unheld.length, "file")} this sparse tree doesn't hold (${namedAmong(unheld)})`;
+	const files = [
+		...(unheld.length > 0
+			? [
+					`${count(unheld.length, "file")} this sparse tree doesn't hold (${namedAmong(unheld)})`,
+				]
+			: []),
+		...(unnamed.length > 0
+			? [
+					`${count(unnamed.length, "file")} whose name isn't text, so whether this tree holds ${unnamed.length === 1 ? "it" : "them"} can't be asked (${namedAmong(unnamed)})`,
+				]
+			: []),
+	].join(" and ");
 	const at = await standsAt(git, top, unread);
 	if (at === undefined) {
 		return {
@@ -444,6 +468,20 @@ export async function indexBehind(
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
 	const bring = `git read-tree -m -u ${at.commit} HEAD`;
+	// A file only meant to be added is listed as one the tree holds,
+	// and git holds nothing of it: `diff-files` reads those, and no
+	// other, as added.
+	const meant = await git(
+		top,
+		"diff-files",
+		"--name-only",
+		"--diff-filter=A",
+		"-z",
+	);
+	if (meant.code !== 0) {
+		throw unread("which files are only meant to be added", meant);
+	}
+	for (const path of meant.stdout.split("\0")) sure.delete(path);
 	const risk = atRisk(top, staged, held, sure);
 	const is = (paths: readonly string[]) => (paths.length === 1 ? "is" : "are");
 	// A file the branch takes away as well comes back to nothing.
@@ -459,7 +497,8 @@ export async function indexBehind(
 		gone.length > 0 ||
 		turned.length > 0 ||
 		risk.inTheWay.length > 0 ||
-		risk.links.length > 0
+		risk.links.length > 0 ||
+		unnamed.length > 0
 	) {
 		const stands = (paths: readonly string[]) =>
 			paths.length === 1 ? "stands" : "stand";
@@ -488,6 +527,11 @@ export async function indexBehind(
 							`${count(risk.links.length, "link")} ${stands(risk.links)} here on the way to a file the branch changed (${namedAmong(risk.links)}) and would have been taken away for a folder of the branch's.`,
 						]
 					: []),
+				...(unnamed.length > 0
+					? [
+							`${count(unnamed.length, "file")} the branch changed ${unnamed.length === 1 ? "has a name that isn't" : "have names that aren't"} text (${namedAmong(unnamed)}), so what stands there can't be looked at.`,
+						]
+					: []),
 				"Nothing was changed, staged or committed.",
 				...(gone.length > 0 || turned.length > 0
 					? [
@@ -499,7 +543,9 @@ export async function indexBehind(
 							"Move what stands in the way out of the tree, and hold it against the branch's own file after the record.",
 						]
 					: []),
-				"Then record again, which brings the index up.",
+				unnamed.length > 0
+					? "No record here gets past a name that isn't text. Cut a fresh tree at the branch and make your edits again there."
+					: "Then record again, which brings the index up.",
 			].join(" "),
 		};
 	}

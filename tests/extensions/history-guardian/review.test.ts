@@ -65,6 +65,7 @@ describe("finding history commands", () => {
 				stdout: `S 100644 ${one} 0\tout/theirs.ts\0`,
 			},
 			{ when: ["write-tree"], stdout: `${one}\n` },
+			{ when: ["diff-files"] },
 			{
 				when: ["log", "--first-parent"],
 				stdout: `${"b".repeat(40)} ${"2".repeat(40)}\n${"a".repeat(40)} ${one}\n`,
@@ -94,6 +95,7 @@ describe("finding history commands", () => {
 				stdout: `S 100644 ${one} 0\tout/theirs.ts\0H 100644 ${one} 0\tin/gone.ts\0`,
 			},
 			{ when: ["write-tree"], stdout: `${one}\n` },
+			{ when: ["diff-files"] },
 			{
 				when: ["log", "--first-parent"],
 				stdout: `${"b".repeat(40)} ${"2".repeat(40)}\n${"a".repeat(40)} ${one}\n`,
