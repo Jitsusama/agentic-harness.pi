@@ -349,9 +349,13 @@ const counts = (values.turns ?? "")
 	.filter((one) => one !== "")
 	.map(Number);
 const checkpoints = Number(values.checkpoints);
-if (counts.length === 0 || counts.some((n) => !(n >= checkpoints)))
+if (
+	!Number.isInteger(checkpoints) ||
+	counts.length === 0 ||
+	counts.some((n) => !(n >= checkpoints))
+)
 	throw new Error(
-		`usage: soak.mts --turns N,N,... each at least --checkpoints, ${checkpoints}`,
+		`usage: soak.mts --turns N,N,... each at least --checkpoints, a whole number, ${checkpoints}`,
 	);
 /** The checkpoint after which --restart-mid restarts the host mid-turn. */
 const middle = Math.floor(checkpoints / 2);
@@ -1110,6 +1114,8 @@ async function windowWake(
  * is waited on for: no key follows it, and the logs are read next, so
  * each holds every wake its run asked for. An earlier one isn't waited
  * on, since a key typed while it still loads is part of what is run.
+ * One that couldn't be asked, or that never woke, has its one fault and
+ * is waited on no longer.
  */
 async function wake(
 	host: ScreenHost,
@@ -1122,15 +1128,21 @@ async function wake(
 	if (how === "key") byKey.add(one.sessionId);
 	if (how !== "mesh") return;
 	const from = sizeOf(one.file);
-	if (!askWake(one.sessionId, `soak-${checkpoint}`, parkFolder))
+	if (!askWake(one.sessionId, `soak-${checkpoint}`, parkFolder)) {
 		fault(`${one.sessionId} had no marker to wake it by`);
-	await tried(
-		host.idle(one.sessionId, TURN_MS),
-		`${one.sessionId} didn't wake by the mesh`,
-	);
+		return;
+	}
+	try {
+		await host.idle(one.sessionId, TURN_MS);
+	} catch (error) {
+		fault(`${one.sessionId} didn't wake by the mesh: ${String(error)}`);
+		return;
+	}
 	if (checkpoint !== checkpoints - 1) return;
 	if (!(await logged(one.file, from, PARK_WOKE, TURN_MS)))
-		fault(`${one.sessionId} woke by the mesh and never said so`);
+		fault(
+			`${one.sessionId} woke by the mesh and hadn't said so ${TURN_MS} ms on; its log ends ${lastOf(one.file)}`,
+		);
 }
 
 /**
