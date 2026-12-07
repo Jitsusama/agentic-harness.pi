@@ -6,6 +6,7 @@
  * a group inside a `${ command; }`.
  */
 
+import { type ReadBudget, spend } from "./cloud-read-budget.ts";
 import type { ShellCommand } from "./cloud-shell-hands.ts";
 
 /**
@@ -181,15 +182,83 @@ const none = (): Marks => ({
 /** How deep scripts within scripts are read before the rest is left. */
 export const DEEPEST = 8;
 
+/**
+ * What ends a command in a text read flat: all that opens, closes or
+ * joins commands, and a `${` with what follows its name. A plain
+ * `${NAME}` is a word's part and stays, and a `}` is nothing, as
+ * the end of a default is.
+ */
+const FLAT_ENDS = /\$\{\w+\}|\$\{\w*[^\w}\s]{0,2}|[(){`|&;<>]|\}/g;
+
+/** What one of {@link FLAT_ENDS} is read as: itself, nothing or an end. */
+function flatEnd(met: string): string {
+	if (met === "}") return "";
+	return met.endsWith("}") ? met : "\n";
+}
+
+/** How a `"` and a `'` are read in a text read flat: as nothing, or as an end. */
+const FLAT_QUOTES = [
+	["", ""],
+	["\n", ""],
+	["", "\n"],
+] as const;
+
+/** A name bash fills in a text read flat, which may hold nothing. */
+const FLAT_FILLED = /\$\{\w+\}|\$\w+|\$[@*]/g;
+
+/**
+ * What `script` may run, where it stands deeper than scripts are
+ * read ({@link DEEPEST}): nothing in it is followed, so it is read
+ * once however deep it goes on. Each bracket, backtick, pipe and
+ * redirection ends a command, a backslash is no letter, a `$`
+ * before a quote is nothing, and no quote is paired: the text is
+ * read with both kinds as nothing and with each as a command's end,
+ * each command said once, since a quote may hold a script a shell
+ * is handed or one word of a command. Each of those is read twice,
+ * with the names bash fills kept and with them gone, since a name
+ * that holds nothing leaves the program beside it. An `eval` is no
+ * word here: what it would run stands in the command already, and
+ * kept it would have each such command read again as a script. A
+ * program named among a command's words is found there as it is
+ * in any command, so what this finds is more than bash runs,
+ * which is the side to err on nine scripts deep.
+ */
+export function readFlat(script: string, budget?: ReadBudget): ShellCommand[] {
+	const cut = script
+		.replace(/\\\n?/g, "")
+		.replace(FLAT_ENDS, flatEnd)
+		.replace(/\$(?=['"])/g, "");
+	const found: ShellCommand[] = [];
+	const said = new Set<string>();
+	for (const kept of [cut, cut.replace(FLAT_FILLED, "")]) {
+		for (const [double, single] of FLAT_QUOTES) {
+			spend(budget, kept.length + 1);
+			const text = kept.replaceAll('"', double).replaceAll("'", single);
+			for (const line of text.split("\n")) {
+				const texts = line
+					.split(/\s+/)
+					.filter((word) => word !== "" && word !== "eval");
+				const whole = texts.join(" ");
+				if (texts.length === 0 || said.has(whole)) continue;
+				said.add(whole);
+				const words = texts.map((one) => ({ text: one, quoted: false }));
+				found.push({ words, piped: false });
+			}
+		}
+	}
+	return found;
+}
+
 /** The most a reading of the lines below a name reads inside them. */
 const MOST_WORK = 250_000;
 
 /**
  * Starts the reading of `script` from `depth`, the part of its text
  * that `past` starts at, and says what ends it; nothing where it
- * isn't read. One past {@link DEEPEST}, or inside the lines below a
+ * isn't read. One past {@link DEEPEST} is left to its caller, which
+ * reads it flat ({@link readFlat}), and one inside the lines below a
  * name once those read {@link MOST_WORK} (where it was given no
- * `starts` to fill), is left unread. One walked to ({@link within})
+ * `starts` to fill) is left unread. One walked to ({@link within})
  * that was read before, from any depth, is read no more: a default
  * is read through letter by letter (`cloud-shell-quoted.ts`), where
  * a bracket inside another comes up again, and what that reading

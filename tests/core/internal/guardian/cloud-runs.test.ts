@@ -578,15 +578,17 @@ describe("the readings beside a script's own", () => {
 	);
 
 	// What is kept is kept by the depth it was read from: nine deep
-	// the last script is left unread, and the same words two deep
-	// are read whatever was kept of them there.
+	// the last script is read flat, where a quote holds nothing
+	// together, and the same words two deep are read as bash reads
+	// them whatever was kept of them there.
 	it("say a text again only as it was read from the same depth", () => {
 		const handed = (script: string) =>
 			`eval "${script.replace(/[\\"$`]/g, "\\$&")}"`;
-		const deep = Array.from({ length: 9 }).reduce<string>(handed, DELETE);
+		const said = "echo 'a;b'";
+		const deep = Array.from({ length: 9 }).reduce<string>(handed, said);
 
-		expect(commands(deep)).not.toContain(DELETE);
-		expect(commands(`${deep}\n${handed(handed(DELETE))}`)).toContain(DELETE);
+		expect(commands(deep)).not.toContain("echo a;b");
+		expect(commands(`${deep}\n${handed(handed(said))}`)).toContain("echo a;b");
 	});
 
 	// A command is passed up to each reader above the one that found
