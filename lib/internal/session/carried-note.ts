@@ -154,7 +154,9 @@ function freshTo(text: string, now: number): string | undefined {
 	if (typeof note !== "object" || note === null) return undefined;
 	const to = "to" in note && typeof note.to === "string" ? note.to : "";
 	const at =
-		"at" in note && typeof note.at === "string" ? Date.parse(note.at) : Number.NaN;
+		"at" in note && typeof note.at === "string"
+			? Date.parse(note.at)
+			: Number.NaN;
 	const age = now - at;
 	return isMachineName(to) && age >= 0 && age <= CARRIED_NOTE_FRESH_MS
 		? to
