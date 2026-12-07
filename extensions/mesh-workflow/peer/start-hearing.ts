@@ -76,7 +76,7 @@ export function hearAfresh(
 		}
 	}
 	clearInterval(m.lookClock);
-	m.lookClock = setInterval(f.lookAgain, m.lookAgainMs);
+	m.lookClock = setInterval(f.lookOnTheClock, m.lookAgainMs);
 	m.lookClock.unref?.();
 	// Where the mesh's own tells and notices go on a quest with no
 	// mark, found now and kept, since they are said without waiting. A

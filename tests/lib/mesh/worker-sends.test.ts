@@ -74,6 +74,7 @@ describe("sending through the link", () => {
 		expect(transport.read(sent.id)).toEqual(sent);
 		expect(await transport.readOff(sent.id)).toEqual(sent);
 		expect(await transport.readOffNow(sent.id)).toEqual(sent);
+		expect(transport.readNow(sent.id)).toEqual(sent);
 		for (const listed of [
 			transport.ids(),
 			transport.recentIds(),

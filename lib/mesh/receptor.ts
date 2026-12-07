@@ -16,7 +16,8 @@
 
 import { nodeGroupOf } from "./flow.ts";
 import type { Message } from "./message.ts";
-import { isUnread, type Transport, type Unread } from "./transport.ts";
+import { isUnread, type Unread } from "./message-file.ts";
+import type { Transport } from "./transport.ts";
 
 /**
  * The most letters a source's name has, as mycelium's `LONGEST_SOURCE`
@@ -239,19 +240,21 @@ export function unvouched(from: string, id: string, why: Unvouched): string {
 /**
  * `transport` for every reader that doesn't ask the node: a message
  * under a receptor's name reads as nothing, as one no node vouched for
- * must, on the thread or off it. `asWritten` reads it as it lies, for
- * the readers that vouch for what they show (delivery, and mesh_read
- * off the thread as `asWrittenOff`); `asWrittenOffNow` reads it so off
- * the thread too, or says why its file couldn't be read now, for a
- * start's catch-up, which holds what it couldn't read.
+ * must, on the thread or off it. `asWrittenOff` reads it as it lies,
+ * for a reader that vouches for what it shows, as mesh_read does off
+ * the thread; `asWrittenOffNow` reads it so too, or says why its file
+ * couldn't be read now, for a start's catch-up, which holds what it
+ * couldn't read, and `asWrittenNow` on the thread, for delivery: a
+ * message as it lands and the minute's look, which keeps what it read
+ * as no message and lets go what it held unread.
  */
 export function heedingNoReceptor(transport: Transport): {
 	readonly transport: Transport;
-	readonly asWritten: (id: string) => Message | undefined;
 	readonly asWrittenOff: (id: string) => Promise<Message | undefined>;
 	readonly asWrittenOffNow: (
 		id: string,
 	) => Promise<Message | Unread | undefined>;
+	readonly asWrittenNow: (id: string) => Message | Unread | undefined;
 } {
 	// Read under the file's own name, whatever id it says inside, so one
 	// copying a real signal into a new file is asked after by the name it
@@ -269,11 +272,18 @@ export function heedingNoReceptor(transport: Transport): {
 				const read = await transport.readOffNow(id);
 				return isUnread(read) ? read : heeded(read);
 			},
+			readNow: (id) => {
+				const read = transport.readNow(id);
+				return isUnread(read) ? read : heeded(read);
+			},
 		},
-		asWritten: (id) => underItsName(transport.read(id), id),
 		asWrittenOff: async (id) => underItsName(await transport.readOff(id), id),
 		asWrittenOffNow: async (id) => {
 			const read = await transport.readOffNow(id);
+			return isUnread(read) ? read : underItsName(read, id);
+		},
+		asWrittenNow: (id) => {
+			const read = transport.readNow(id);
 			return isUnread(read) ? read : underItsName(read, id);
 		},
 	};
