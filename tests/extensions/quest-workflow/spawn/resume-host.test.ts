@@ -346,6 +346,12 @@ describe("/quest-resume in a hosted conversation", () => {
 		expect(result).toMatchObject({ ok: false });
 		expect(
 			asked.filter(
+				(request) => request.op === "adopt" && request.env?.PI_FENCE_DECLARED,
+			),
+			"the adopt was asked once, with the fence's mark",
+		).toHaveLength(1);
+		expect(
+			asked.filter(
 				(request) => request.op === "adopt" && !request.env?.PI_FENCE_DECLARED,
 			),
 			"an adopt was sent without the fence's mark",
