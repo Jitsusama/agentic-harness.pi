@@ -198,6 +198,60 @@ describe("review_draft decide with a list of findings", () => {
 		expect(await decisions()).toEqual([]);
 	});
 
+	it("refuses an empty list, and one past what a call decides", async () => {
+		await raised("a typo");
+		const many = Array.from({ length: 301 }, () => ({
+			finding: 1,
+			settle: "dismiss",
+		}));
+
+		const none = await decide({ findings: [] });
+		const over = await decide({ findings: many });
+		const most = await decide({ findings: many.slice(1) });
+
+		expect(none.details, "an empty list").toHaveProperty("error");
+		expect(said(none)).toContain("is empty");
+		expect(over.details, "301 entries").toHaveProperty("error");
+		expect(said(over)).toContain("at most 300");
+		expect(most.details, "300 entries").toMatchObject({ decided: 1 });
+	});
+
+	it("leaves a finding whose fix was recorded as it stands, and says how", async () => {
+		await raised("the lock is held too long", "a typo");
+		await decide({ finding: 1, settle: "fix", commit: "abc1234" });
+		await decide({ finding: 2, settle: "fix" });
+
+		const answer = await decide({
+			findings: [
+				{ finding: 1, settle: "fix", commit: "def5678" },
+				{ finding: 2, settle: "fix" },
+				{ finding: 2, settle: "fix", commit: " " },
+			],
+		});
+
+		expect(said(answer).split("\n")).toEqual([
+			`⊘ None of the 3 findings named could be decided on ${change.label}:`,
+			"   F1 not decided: it was already recorded as committed",
+			"   F2 not decided: it is already queued to fix; name its commit to record it fixed",
+			"   F2 not decided: it is named earlier in this list",
+		]);
+		expect(await fixes()).toEqual([
+			{ findingId: 1, outcome: { kind: "committed", commit: "abc1234" } },
+			{ findingId: 2, outcome: undefined },
+		]);
+	});
+
+	it("refuses a commit of blanks alone", async () => {
+		await raised("a typo");
+
+		const answer = await decide({ finding: 1, settle: "fix", commit: " " });
+
+		expect(said(answer)).toBe(
+			"⊘ F1 was not decided: the commit it names is empty.",
+		);
+		expect(await fixes()).toEqual([]);
+	});
+
 	it("decides a finding named twice once, by its first entry", async () => {
 		await raised("a typo");
 
