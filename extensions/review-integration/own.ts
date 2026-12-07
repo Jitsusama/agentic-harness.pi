@@ -18,9 +18,18 @@
  * as a personal repository is; or one the person lists under
  * `review.own` in the package config, as `owner/name` or as the key a
  * provider gives it, for a repository an organisation holds for them.
+ *
+ * An entry may keep a repository to paths, for a corner of one that is
+ * theirs while the rest is not: then only a change whose every touched
+ * file lies under them is their own, a moved file by both its places.
+ * That is read from the diff of a change already put up, so it lifts
+ * the wait for marking one ready and not for proposing one, which
+ * goes up as a draft; a change whose files can't be read, or that
+ * touches none, waits.
  */
 
 import type { BoundTarget } from "../../lib/core/review/index.ts";
+import { within } from "../../lib/core/review/posting.ts";
 import { loadReviewConfig } from "./config.ts";
 import { signedInTo } from "./posting.ts";
 
@@ -34,13 +43,29 @@ function same(one: string, other: string): boolean {
 	return one.toLowerCase() === other.toLowerCase();
 }
 
-/** Whether `bound`'s repository is the signed-in person's own. */
-export async function isOwnRepository(bound: BoundTarget): Promise<boolean> {
+/**
+ * Whether what `bound` names is the signed-in person's own: its
+ * repository, or, where the list keeps that to paths and `touched`
+ * can say the files of the change, a change wholly under them.
+ */
+export async function isOwnRepository(
+	bound: BoundTarget,
+	touched?: () => Promise<string[]>,
+): Promise<boolean> {
 	const key = bound.repo.key;
 	const name = nameOf(key);
 	const { config } = await loadReviewConfig();
-	if ((config.own ?? []).some((own) => same(own, key) || same(own, name))) {
-		return true;
+	const listed = (config.own ?? []).filter(
+		(own) => same(own.repo, key) || same(own.repo, name),
+	);
+	if (listed.some((own) => own.paths === undefined)) return true;
+	if (touched !== undefined && listed.length > 0) {
+		const paths = await touched();
+		const under = (folders: string[]) =>
+			paths.every((path) => folders.some((folder) => within(path, folder)));
+		if (paths.length > 0 && listed.some((own) => under(own.paths ?? []))) {
+			return true;
+		}
 	}
 	const [owner, repo, ...more] = name.split("/");
 	if (!owner || !repo || more.length > 0) return false;

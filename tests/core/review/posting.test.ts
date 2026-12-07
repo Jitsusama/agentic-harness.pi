@@ -302,6 +302,10 @@ describe("reading the repositories the person lists as their own", () => {
 		["an empty list of paths", { repo: "shop/world", paths: [] }],
 		["a path that is no name", { repo: "shop/world", paths: ["home", ""] }],
 		["a key it doesn't take", { repo: "shop/world", path: ["home/corner"] }],
+		[
+			"a key it doesn't take beside its paths",
+			{ repo: "shop/world", paths: ["home/corner"], branches: ["main"] },
+		],
 	])("reads no list at all where an entry has %s", (_what, entry) => {
 		expect(parseReviewSection({ own: ["me/mine", entry] })).toEqual({
 			config: {},

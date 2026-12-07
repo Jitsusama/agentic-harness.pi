@@ -352,8 +352,11 @@ refusal naming the knob that would fix it.
 `own` lists the repositories that are the person's own beyond
 those their account owns, each as `owner/name` or as its whole
 key (`github:owner/name`), in any case: a change there is opened
-for review or marked ready with no council of ours started. A
-list that holds anything but names is read as none.
+for review or marked ready with no council of ours started. An
+entry written `{ "repo": "owner/name", "paths": ["a/folder/"] }`
+keeps that to changes wholly under those paths, and to `ready`.
+A list with an entry that doesn't read, as one with a key
+misspelt or with no paths, is read as none.
 
 `posting.authors` lists the authors whose changes a session may
 post on in the person's name; nobody's but their own where it is
@@ -453,6 +456,15 @@ council reads the change after, its findings the next change
 (`own.ts`). A repository is the person's own when its owner is
 the account signed in to its host, or when `review.own` lists it.
 Naming reviewers, there too, asks other people and still waits.
+
+An entry of `review.own` may keep a repository to paths, for the
+person's own corner of one an organisation holds. Then `ready`
+waits for no council only where every file the change touches, a
+moved file's old place too, lies under them; a change that
+touches anything else asks other people and waits, as does one
+whose files can't be read. Proposing there still waits unless it
+is a draft, since only a change already put up is read against
+paths.
 
 ### Councils Mirrored From Another Machine
 

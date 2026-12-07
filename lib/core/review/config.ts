@@ -55,6 +55,17 @@ export interface ReferenceMapping {
 	repo?: string;
 }
 
+/**
+ * A repository that is the person's own, or the part of one that is:
+ * with `paths`, only a change whose every touched file lies under
+ * them, as a corner of a repository an organisation holds.
+ */
+export interface OwnRepository {
+	/** As `owner/name`, or the key a provider gives it. */
+	repo: string;
+	paths?: string[];
+}
+
 /** The `review` section of the package config. */
 export interface ReviewConfig {
 	repos?: RepoMapping[];
@@ -66,10 +77,9 @@ export interface ReviewConfig {
 	posting?: ListedAuthor[];
 	/**
 	 * The repositories that are the person's own beyond those their
-	 * account owns, where a change asks nobody else's review: each as
-	 * `owner/name` or as the key a provider gives it.
+	 * account owns, where a change asks nobody else's review.
 	 */
-	own?: string[];
+	own?: OwnRepository[];
 }
 
 /** What parsing the section produced, and anything wrong with it. */
@@ -195,21 +205,40 @@ function readScope(value: unknown): string[] | undefined | false {
 	return scope;
 }
 
+/** One entry of the list of the person's own repositories, or nothing where it doesn't read. */
+function readOwnEntry(entry: unknown): OwnRepository | undefined {
+	if (typeof entry === "string") {
+		return entry.trim() === "" ? undefined : { repo: entry.trim() };
+	}
+	if (!isRecord(entry) || typeof entry.repo !== "string") return undefined;
+	// Kept to paths or said as a name: an entry with a key misspelt, or
+	// with no paths, must not read as the whole repository.
+	if (Object.keys(entry).some((key) => key !== "repo" && key !== "paths")) {
+		return undefined;
+	}
+	const paths = readScope(entry.paths);
+	if (entry.repo.trim() === "" || paths === false || paths === undefined) {
+		return undefined;
+	}
+	return { repo: entry.repo.trim(), paths };
+}
+
 /**
  * The repositories the person lists as their own, read whole or not
- * at all: one entry that is no name leaves none, since a list half
+ * at all: one entry that doesn't read leaves none, since a list half
  * read would lift a rule from a repository nobody can see was meant.
  */
-function readOwn(value: unknown, problems: string[]): string[] {
+function readOwn(value: unknown, problems: string[]): OwnRepository[] {
 	if (value === undefined) return [];
-	if (
-		!Array.isArray(value) ||
-		value.some((entry) => typeof entry !== "string" || entry.trim() === "")
-	) {
-		problems.push("review.own should be a list of repository names.");
+	const read = Array.isArray(value) ? value.map(readOwnEntry) : [undefined];
+	const own = read.filter((entry) => entry !== undefined);
+	if (own.length < read.length) {
+		problems.push(
+			'review.own should be a list of repositories, each a name or { "repo", "paths" } with paths to keep it to.',
+		);
 		return [];
 	}
-	return value.map((entry: string) => entry.trim());
+	return own;
 }
 
 /** The list of authors whose changes are posted on, as the section says it. */
