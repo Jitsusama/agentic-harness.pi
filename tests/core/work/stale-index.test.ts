@@ -76,11 +76,15 @@ const commits = (...pairs: [string, string][]) => ({
 	stdout: pairs.map(([commit, tree]) => `${commit} ${tree}\n`).join(""),
 });
 
-/** No file is only meant to be added. */
-const noneMeant = { when: ["diff-files"] };
+/**
+ * No file is only meant to be added. Put before what is staged,
+ * which answers any diff of the index.
+ */
+const noneMeant = { when: ["--diff-filter=D"] };
 
 /** An index two commits behind a branch whose commits are b, c and a. */
 const twoBehind = [
+	noneMeant,
 	staged("out/theirs.ts"),
 	idle,
 	listed(["S", "out/theirs.ts"]),
@@ -90,7 +94,6 @@ const twoBehind = [
 		[object("c"), object("2")],
 		[object("a"), object("1")],
 	),
-	noneMeant,
 ];
 
 /** The arguments of each call among `calls` that names `word`. */
@@ -207,6 +210,24 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				stdout: entry("S", "out/caf\ufffd.txt"),
 			},
 			{ when: ["ls-files"] },
+			written(object("9")),
+			commits([object("b"), object("3")], [object("a"), object("1")]),
+		]);
+
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			'changes 1 file this sparse tree doesn\'t hold ("out/caf\ufffd.txt"), and no edit',
+		);
+	});
+
+	// A name may hold the mark itself, and is then listed under its
+	// own name as well.
+	it("counts once a skipped name that is listed by its own name and by the pattern", async () => {
+		const { exec } = fakeExec([
+			staged("out/caf\ufffd.txt"),
+			idle,
+			listed(["S", "out/caf\ufffd.txt"]),
 			written(object("9")),
 			commits([object("b"), object("3")], [object("a"), object("1")]),
 		]);
@@ -490,6 +511,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 	it("takes the newest commit whose tree the index is", async () => {
 		const { exec } = fakeExec([
+			noneMeant,
 			staged("out/theirs.ts"),
 			idle,
 			listed(["S", "out/theirs.ts"]),
@@ -499,7 +521,6 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				[object("c"), object("1")],
 				[object("a"), object("1")],
 			),
-			noneMeant,
 			{ when: ["read-tree"] },
 		]);
 
@@ -543,6 +564,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		added: string[],
 		has: string[] = held,
 	) => [
+		noneMeant,
 		staged("out/theirs.ts", ...held, ...added),
 		stands(top),
 		listed(
@@ -551,7 +573,6 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		),
 		written(object("1")),
 		commits([object("b"), object("2")], [object("a"), object("1")]),
-		noneMeant,
 		{
 			when: ["ls-tree"],
 			stdout: has.map((path) => `${path}\0`).join(""),

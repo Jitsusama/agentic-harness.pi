@@ -98,10 +98,10 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	 * `in/kept/z.txt` as it was. With `odd`, the test's own skip, it
 	 * added a file whose name isn't text as well, or the test is
 	 * skipped where no file system takes one; with `module`, the older has a
-	 * submodule at `in/mod`, not filled, which the newer moved on.
+	 * submodule at that path, not filled, which the newer moved on.
 	 */
 	async function behind(
-		holds: { odd?: (note: string) => void; module?: boolean } = {},
+		holds: { odd?: (note: string) => void; module?: string } = {},
 	): Promise<string> {
 		const dir = await freshRepo("stale-index-unasked");
 		repo = dir;
@@ -118,7 +118,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 				"update-index",
 				"--add",
 				"--cacheinfo",
-				`160000,${commit.repeat(40)},in/mod`,
+				`160000,${commit.repeat(40)},${holds.module}`,
 			);
 		if (holds.module) await entry("1");
 		await git(dir, "commit", "-q", "-m", "older");
@@ -248,7 +248,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	// nothing. It keeps a folder standing there with all in it, and
 	// makes an empty one where none stands.
 	it("leaves to git a submodule the branch moved on whose folder stands, which git keeps with all in it", async () => {
-		const dir = await behind({ module: true });
+		const dir = await behind({ module: "in/mod" });
 		const mine = join(dir, "in", "mod", "w.txt");
 		writeFileSync(mine, "mine\n");
 
@@ -262,7 +262,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	});
 
 	it("leaves to git a submodule the branch moved on whose folder is gone, where git makes an empty one", async () => {
-		const dir = await behind({ module: true });
+		const dir = await behind({ module: "in/mod" });
 		rmdirSync(join(dir, "in", "mod"));
 
 		const found = await indexBehind(real, dir);
@@ -271,12 +271,30 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 		expect(readdirSync(join(dir, "in", "mod"))).toEqual([]);
 	});
 
+	// Tried against git 2.56: it says the entry is "not uptodate.
+	// Cannot merge." and changes nothing.
+	it("leaves to git a file standing where the folder above a submodule was, which git refuses", async () => {
+		const dir = await behind({ module: "in/sub/mod" });
+		const mine = join(dir, "in", "sub");
+		rmSync(mine, { recursive: true });
+		writeFileSync(mine, "mine\n");
+		const before = await git(dir, "status", "--porcelain");
+
+		const said = refusal(await indexBehind(real, dir));
+
+		expect(said).toContain(
+			"Git wouldn't bring it up as it stands (error: Entry 'in/sub/mod' not uptodate. Cannot merge.)",
+		);
+		expect(readFileSync(mine, "utf8")).toBe("mine\n");
+		expect(await git(dir, "status", "--porcelain")).toBe(before);
+	});
+
 	// Tried against git 2.56: it takes a link standing at a
 	// submodule's entry away for a folder, exit 0, no word. A
 	// `git status` won't run past such a link, so the index is
 	// read for what was left as it was.
 	it("takes away no link standing at a submodule the branch moved on", async () => {
-		const dir = await behind({ module: true });
+		const dir = await behind({ module: "in/mod" });
 		const mine = join(dir, "in", "mod");
 		rmdirSync(mine);
 		symlinkSync(elsewhere(), mine);
@@ -296,7 +314,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	// A submodule's own `ignore = all` hides it from a diff as the
 	// setting does (tried against git 2.56).
 	it("takes away no file standing at a submodule the branch moved on, where its own setting hides it from a diff", async () => {
-		const dir = await behind({ module: true });
+		const dir = await behind({ module: "in/mod" });
 		writeFileSync(
 			join(dir, ".gitmodules"),
 			'[submodule "m"]\n\tpath = in/mod\n\turl = ./nowhere\n\tignore = all\n',
@@ -314,7 +332,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	// diff leaves out a submodule the branch moved on, and git takes
 	// a file standing at it away for a folder, exit 0, no word.
 	it("takes away no file standing at a submodule the branch moved on, where a setting hides those from a diff", async () => {
-		const dir = await behind({ module: true });
+		const dir = await behind({ module: "in/mod" });
 		await git(dir, "config", "diff.ignoreSubmodules", "all");
 		rmdirSync(join(dir, "in", "mod"));
 		writeFileSync(join(dir, "in", "mod"), "mine\n");
