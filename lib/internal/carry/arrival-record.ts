@@ -19,6 +19,7 @@
 
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { cutWhole } from "../../mesh/one-line.ts";
 import { writeWhole } from "../write-whole.ts";
 import type { ArrivalLine } from "./arrive.ts";
 import { handoverMade, unlinked } from "./stage.ts";
@@ -50,6 +51,42 @@ export interface ArrivalLeft {
 	readonly lacking: readonly string[];
 }
 
+/**
+ * The most of a why, in characters, and of the files lacked, by name,
+ * that is left: an arrival's lines and a handover's listing have no
+ * bound of their own, and what is left is read on another machine.
+ */
+const MOST_WHY = 2000;
+const MOST_LACKING = 200;
+
+/** What `session`'s arrival that didn't come whole leaves: why, and what it lacked. */
+export function leftOf(
+	session: string,
+	arrival: Pick<ArrivalRecord, "at" | "said">,
+	lacking: readonly string[],
+): ArrivalLeft {
+	// A refused tree says its why on its own line, never a failed one.
+	const refused = arrival.said.flatMap((line) =>
+		line.kind === "tree" && line.did === "refused"
+			? [`The tree ${line.path} was refused: ${line.why ?? "it said no why."}`]
+			: [],
+	);
+	const failed = arrival.said
+		.flatMap((line) => (line.kind === "failed" ? [line.why] : []))
+		.slice(-1);
+	const why = [...refused, ...failed].join(" ");
+	return {
+		session,
+		at: arrival.at,
+		whole: false,
+		why:
+			why === ""
+				? "It ended not whole and said no why."
+				: cutWhole(why, MOST_WHY),
+		lacking: lacking.slice(0, MOST_LACKING),
+	};
+}
+
 /** The file `session`'s arrival leaves in `handover` when it isn't whole. */
 export function arrivalLeftOf(handover: string, session: string): string {
 	return join(handover, `${session}.arrival.json`);
@@ -74,23 +111,7 @@ export function leaveArrival(
 		rmSync(file, { force: true });
 		return;
 	}
-	// A refused tree says its why on its own line, never a failed one.
-	const refused = arrival.said.flatMap((line) =>
-		line.kind === "tree" && line.did === "refused"
-			? [`The tree ${line.path} was refused: ${line.why ?? "it said no why."}`]
-			: [],
-	);
-	const failed = arrival.said
-		.flatMap((line) => (line.kind === "failed" ? [line.why] : []))
-		.slice(-1);
-	const why = [...refused, ...failed].join(" ");
-	const left: ArrivalLeft = {
-		session,
-		at: arrival.at,
-		whole: false,
-		why: why === "" ? "It ended not whole and said no why." : why,
-		lacking,
-	};
+	const left = leftOf(session, arrival, lacking);
 	handoverMade(handover);
 	writeWhole(file, `${JSON.stringify(left)}\n`);
 }

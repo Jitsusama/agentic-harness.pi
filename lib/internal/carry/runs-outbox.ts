@@ -41,10 +41,10 @@ import { HANDOVER } from "./handover.ts";
 import { isPlain, sharedRunIn } from "./shared-run-row.ts";
 
 /** The folder of a quest's handover a worker's node takes files home from. */
-const OUTBOX = "outbox";
+export const OUTBOX = "outbox";
 
 /** What home's node names the folder it takes a worker's files into. */
-const TAKEN_FROM = "outbox.from-";
+export const TAKEN_FROM = "outbox.from-";
 
 /**
  * What stands for every such folder where a quest's scratch couldn't

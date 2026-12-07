@@ -94,8 +94,8 @@ describe("how an arrival on a worker ended, put in its node's outbox", () => {
 		sayArrivalHome(scratch, SESSION, { at: AT, whole: true, said: [] }, []);
 
 		expect(
-			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")).whole,
-		).toBe(true);
+			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")),
+		).toEqual({ session: SESSION, at: AT, whole: true });
 	});
 
 	it("puts nothing under a name a node takes no file home by", () => {
@@ -295,7 +295,24 @@ describe("what a worker said home of an arrival", () => {
 
 	it("reads nothing for a session or a machine whose name could lead out of the folder", () => {
 		const workspaces = folder(made, "workspaces");
-		taken(carried(workspaces), WORD);
+		const scratch = carried(workspaces);
+		taken(scratch, WORD);
+		// What each such name would reach, were it joined as it is.
+		const word = JSON.stringify(WORD);
+		mkdirSync(join(scratch, "kestrel"));
+		writeFileSync(join(scratch, "kestrel", `${SESSION}.arrival.json`), word);
+		mkdirSync(join(scratch, "outbox.from-"));
+		writeFileSync(
+			join(scratch, "outbox.from-", `${SESSION}.arrival.json`),
+			word,
+		);
+		const done = join(scratch, "handover", "x.done.json");
+		writeFileSync(done, "{}");
+		utimesSync(done, CARRIED / 1000, CARRIED / 1000);
+		writeFileSync(
+			join(scratch, "x.arrival.json"),
+			JSON.stringify({ ...WORD, session: "../x" }),
+		);
 
 		expect(ask(workspaces, { session: "../x" })).toBeUndefined();
 		expect(ask(workspaces, { to: "../kestrel" })).toBeUndefined();

@@ -19,7 +19,9 @@
  *
  * It looks in this machine's node for the session arrived on that
  * machine with the words that join it from here
- * (lib/internal/carry/carried-join.ts). Under its own holder, one whose
+ * (lib/internal/carry/carried-join.ts), and gives up at once where that
+ * machine said home, by its node's outbox, that the arrival didn't come
+ * whole (lib/internal/carry/arrival-home.ts). Under its own holder, one whose
  * record names this process, it names those words as what the holder
  * starts next and exits as a park does; under none it runs them itself.
  * A window opened from a shell under some pi's holder inherits its
@@ -41,11 +43,14 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { arrivalSaidHome } from "../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalOf,
 	gaveUpSays,
 	keysWhileWaiting,
 } from "../lib/internal/carry/carried-join.ts";
+import { thisMachine } from "../lib/internal/machine/machine.ts";
+import { questWorkspacesRoot } from "../lib/internal/quest/workspace/workspace-root.ts";
 import {
 	carriedNoteTo,
 	joinableMachine,
@@ -88,6 +93,9 @@ const again = process.env[AGAIN_ENV] ?? "";
 const held = wake !== "" && again !== "" && heldDirectly(wake, process.pid);
 const say = (line: string) => process.stdout.write(`\r\n${line}\r\n`);
 const socket = nodeSocket();
+// Where a worker's node brings home how an arrival there ended.
+const workspaces = questWorkspacesRoot();
+const here = thisMachine();
 // A Ctrl-C ends the wait with the code a shell gives one.
 const SIGINT_EXIT = 130;
 const keys = keysWhileWaiting(process.stdin, () => process.exit(SIGINT_EXIT));
@@ -97,6 +105,14 @@ const arrival = await arrivalOf(
 		say,
 		now: Date.now,
 		pause: (ms) => delay(ms),
+		ended: () =>
+			arrivalSaidHome({
+				workspaces,
+				session,
+				to,
+				here,
+				now: Date.now(),
+			}),
 	},
 	session,
 	to,

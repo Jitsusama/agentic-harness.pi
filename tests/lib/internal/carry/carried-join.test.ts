@@ -254,7 +254,7 @@ describe("a carried session the machine it went to said didn't come whole", () =
 		lacking,
 	});
 	const SAYS =
-		"kestrel says the session arrived there and didn't come whole: 'No file came in 25 minutes.'";
+		'kestrel says the session arrived there and didn\'t come whole: "No file came in 25 minutes."';
 	const CANT =
 		"So this window can't join it; `mycelium sessions` says where it is.";
 

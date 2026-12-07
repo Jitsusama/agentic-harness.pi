@@ -71,6 +71,8 @@ import {
 	resolveQuestsRoot,
 } from "../lib/core/quest/config.ts";
 import { createTreeMemory } from "../lib/core/work/memory.ts";
+import { onRoom } from "../lib/internal/away/room.ts";
+import { sayArrivalHome } from "../lib/internal/carry/arrival-home.ts";
 import {
 	leaveArrival,
 	recordArrival,
@@ -339,17 +341,25 @@ if (arriving) {
 	}
 	// That record stays here, and the hold ends with an arrival that
 	// isn't whole, so the machine it left reads why in the handover.
+	let lacking: string[] = [];
 	try {
-		leaveArrival(
-			handover,
-			session,
-			{ at, whole, said },
-			whole ? [] : lackingOf(handover, session),
-		);
+		lacking = whole ? [] : lackingOf(handover, session);
+		leaveArrival(handover, session, { at, whole, said }, lacking);
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't leave word of this arrival: ${messageOf(error)}\n`,
 		);
+	}
+	// A worker's scratch rides nowhere, so the same goes home by its
+	// node's outbox, whole or not, where the window it left reads it.
+	if (onRoom()) {
+		try {
+			sayArrivalHome(scratch, session, { at, whole, said }, lacking);
+		} catch (error) {
+			process.stderr.write(
+				`pi-carry: couldn't say home how this arrival ended: ${messageOf(error)}\n`,
+			);
+		}
 	}
 	if (whole && carrier !== undefined && why !== undefined) {
 		tellCarried(steerRoot(), {
