@@ -58,15 +58,23 @@ describe("finding history commands", () => {
 	it("finds nothing in the commands a record names to bring a stale index up", async () => {
 		const one = "1".repeat(40);
 		const { exec } = fakeExec([
+			{ when: ["--diff-filter=D"] },
 			{ when: ["diff", "--cached"], stdout: "out/theirs.ts\0" },
 			{ when: ["rev-parse", "--show-toplevel"], stdout: "/trees/one\n" },
-			{ when: ["ls-files"], stdout: "S out/theirs.ts\0" },
+			{
+				when: ["ls-files"],
+				stdout: `S 100644 ${one} 0\tout/theirs.ts\0`,
+			},
 			{ when: ["write-tree"], stdout: `${one}\n` },
 			{
 				when: ["log", "--first-parent"],
 				stdout: `${"b".repeat(40)} ${"2".repeat(40)}\n${"a".repeat(40)} ${one}\n`,
 			},
-			{ when: ["read-tree"], code: 128, stderr: "Cannot merge." },
+			{
+				when: ["read-tree"],
+				code: 128,
+				stderr: "error: Entry 'in/a.ts' not uptodate. Cannot merge.\n",
+			},
 		]);
 
 		const commands = commandsIn(refusal(await indexBehind(exec, "/trees/one")));
@@ -80,9 +88,13 @@ describe("finding history commands", () => {
 	it("finds nothing in the command a record names to put a file back before a bringing up", async () => {
 		const one = "1".repeat(40);
 		const { exec } = fakeExec([
+			{ when: ["--diff-filter=D"] },
 			{ when: ["diff", "--cached"], stdout: "out/theirs.ts\0in/gone.ts\0" },
 			{ when: ["rev-parse", "--show-toplevel"], stdout: "/trees/one\n" },
-			{ when: ["ls-files"], stdout: "S out/theirs.ts\0H in/gone.ts\0" },
+			{
+				when: ["ls-files"],
+				stdout: `S 100644 ${one} 0\tout/theirs.ts\0H 100644 ${one} 0\tin/gone.ts\0`,
+			},
 			{ when: ["write-tree"], stdout: `${one}\n` },
 			{
 				when: ["log", "--first-parent"],
