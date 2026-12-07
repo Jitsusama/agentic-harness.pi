@@ -264,25 +264,59 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 /** Parse a `review` section holding just this list. */
 const read = (authors: unknown) => parseReviewSection({ posting: { authors } });
 
+const OWN_UNREAD =
+	'review.own should be a list of repositories, each a name or { "repo", "paths" } with paths to keep it to.';
+
 describe("reading the repositories the person lists as their own", () => {
 	it("keeps each name, and none where the section names none", () => {
 		expect(
 			parseReviewSection({ own: ["Jitsusama/widgets", "github:shop/world"] }),
 		).toEqual({
-			config: { own: ["Jitsusama/widgets", "github:shop/world"] },
+			config: {
+				own: [{ repo: "Jitsusama/widgets" }, { repo: "github:shop/world" }],
+			},
 			problems: [],
 		});
 		expect(parseReviewSection({})).toEqual({ config: {}, problems: [] });
 	});
 
+	it("keeps one narrowed to paths, beside one listed whole", () => {
+		expect(
+			parseReviewSection({
+				own: [{ repo: "shop/world", paths: ["home/corner/"] }, "me/mine"],
+			}),
+		).toEqual({
+			config: {
+				own: [
+					{ repo: "shop/world", paths: ["home/corner/"] },
+					{ repo: "me/mine" },
+				],
+			},
+			problems: [],
+		});
+	});
+
+	it.each([
+		["no repository", { paths: ["home/corner"] }],
+		["no paths, which would be the whole of it unsaid", { repo: "shop/world" }],
+		["an empty list of paths", { repo: "shop/world", paths: [] }],
+		["a path that is no name", { repo: "shop/world", paths: ["home", ""] }],
+		["a key it doesn't take", { repo: "shop/world", path: ["home/corner"] }],
+	])("reads no list at all where an entry has %s", (_what, entry) => {
+		expect(parseReviewSection({ own: ["me/mine", entry] })).toEqual({
+			config: {},
+			problems: [OWN_UNREAD],
+		});
+	});
+
 	it("refuses a list that is none, or holds what is no name, rather than reading part of it", () => {
 		expect(parseReviewSection({ own: "shop/world" })).toEqual({
 			config: {},
-			problems: ["review.own should be a list of repository names."],
+			problems: [OWN_UNREAD],
 		});
 		expect(parseReviewSection({ own: ["shop/world", ""] })).toEqual({
 			config: {},
-			problems: ["review.own should be a list of repository names."],
+			problems: [OWN_UNREAD],
 		});
 	});
 });
