@@ -16,6 +16,13 @@
  * typed while a run goes on is saved only when it is delivered, so the
  * entry says how it was queued, and its length to match it by.
  *
+ * A prompt passed as the process started is not typed in the session,
+ * though pi sends it as it sends a typed line: a program that starts a
+ * session passes one, and so can a person at a shell, and nothing here
+ * tells the two apart. It gets a `harness-start-prompt` entry, so the
+ * typed mark says only what was typed in the session. On 7 December 14
+ * of 19 typed marks on one room sat on prompts a program had passed.
+ *
  * Nothing in the process reads either back, so both stay behind in the
  * log with the turns they time: a kept view or a rollover leaves out
  * those from before its first kept entry. Held, they cost a long
@@ -31,6 +38,9 @@ export const CALL_ENTRY = "harness-call";
 
 /** The custom type of the entry marking a typed message. */
 export const TYPED_ENTRY = "harness-typed";
+
+/** The custom type of the entry marking a prompt passed at the start. */
+export const START_PROMPT_ENTRY = "harness-start-prompt";
 
 /** One model call's timing, as its entry keeps it. */
 interface CallTiming {
@@ -61,16 +71,34 @@ interface Typed {
 	readonly chars: number;
 }
 
+/** A prompt passed as the process started, as its entry keeps it. */
+interface StartPrompt {
+	readonly v: 1;
+	/** When pi sent it on. */
+	readonly at: string;
+	/** The prompt's length, to match it to the user message saved later. */
+	readonly chars: number;
+}
+
 /** A call under way: when its turn began, and its first token. */
 interface Under {
 	readonly turnAt: number;
 	firstTokenAt?: number;
 }
 
-/** Keep every model call's timing and every typed message in the log. */
-export function timeCalls(pi: ExtensionAPI): void {
+/**
+ * Keep every model call's timing and every typed message in the log.
+ * `argv` is what the process was started with, after its program's
+ * name: a prompt among it is marked as the start's when pi sends it on.
+ */
+export function timeCalls(
+	pi: ExtensionAPI,
+	argv: readonly string[] = process.argv.slice(2),
+): void {
 	leaveInParentLog(CALL_ENTRY);
 	leaveInParentLog(TYPED_ENTRY);
+	leaveInParentLog(START_PROMPT_ENTRY);
+	const fromStart = startPrompts(argv);
 	let under: Under | undefined;
 	pi.on("turn_start", async () => {
 		under = { turnAt: Date.now() };
@@ -85,10 +113,52 @@ export function timeCalls(pi: ExtensionAPI): void {
 		under = undefined;
 	});
 	pi.on("input", async (event) => {
-		const typed = typedOf(event, new Date());
+		const now = new Date();
+		if (fromStart(event)) {
+			const prompt: StartPrompt = {
+				v: 1,
+				at: now.toISOString(),
+				chars: event.text.length,
+			};
+			pi.appendEntry(START_PROMPT_ENTRY, prompt);
+			return { action: "continue" as const };
+		}
+		const typed = typedOf(event, now);
 		if (typed) pi.appendEntry(TYPED_ENTRY, typed);
 		return { action: "continue" as const };
 	});
+}
+
+/**
+ * Whether a message is a prompt the process was started with. pi sends
+ * each such prompt once, idle, from its terminal side, before it reads
+ * a line from the person: so one is a line in the very words of an
+ * argument not yet matched, and none is looked for once an idle line
+ * in other words has come. A line queued under a run is the person's,
+ * typed while a start's prompt ran, and leaves the rest still to come.
+ *
+ * It reads the arguments as they stand, flags and their values too, so
+ * a first line typed in the very words of one of them is taken for a
+ * prompt; and a prompt pi joined to a file's text or to what was piped
+ * in matches none, and stays marked as typed.
+ */
+function startPrompts(
+	argv: readonly string[],
+): (
+	event: Pick<InputEvent, "source" | "text" | "streamingBehavior">,
+) => boolean {
+	let left: string[] | undefined = [...argv];
+	return (event) => {
+		if (left === undefined) return false;
+		if (event.source !== "interactive" || event.streamingBehavior) return false;
+		const at = left.indexOf(event.text);
+		if (at < 0) {
+			left = undefined;
+			return false;
+		}
+		left.splice(at, 1);
+		return true;
+	};
 }
 
 /** A finished call's timing, from its message and what was seen of it. */

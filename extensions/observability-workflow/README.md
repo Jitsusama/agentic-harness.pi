@@ -98,10 +98,17 @@ from real data rather than by re-parsing CLI args.
   how it was queued mid-run (`queued`, steer or followUp) and
   its length (`chars`), to match it to the user message pi
   saves on delivery. A message an extension sends, from the
-  mesh, a steer or the launcher, is never marked. Nothing
-  reads either entry back in the process, so a kept view or
-  a rollover leaves those from before its first kept entry
-  in the log, with the turns they time.
+  mesh, a steer or the launcher, is never marked. A prompt
+  passed as the process started, which pi sends as it sends a
+  typed line, gets a `harness-start-prompt` entry instead
+  (`at`, `chars`), so the typed mark says only what was typed
+  in the session: an idle line in the very words of an
+  argument, each once, until the first idle line in other
+  words. A prompt pi joined to a file's text or to what was
+  piped in matches no argument and stays marked as typed.
+  Nothing reads any of the three back in the process, so a
+  kept view or a rollover leaves those from before its first
+  kept entry in the log, with the turns they time.
 - Rolls rows older than the 30-day retention window into
   weekly summaries lazily at session start, so long-term
   trends survive while per-run detail ages out.
