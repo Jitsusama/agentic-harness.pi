@@ -159,7 +159,7 @@ export function reach(
 			? `No peer goes by ${unknown.join(", ")}; one never will if the address is wrong.`
 			: "",
 		unseen.length > 0
-			? `It is written to ${unseen.join(", ")}, which sent what this answers but shows no presence here now, so it is read only once ${unseen.length === 1 ? "that peer is" : "they are"} back.`
+			? `It is written to ${unseen.join(", ")}, which sent what this answers but shows no presence here now, so it is read only once ${unseen.length === 1 ? "that peer is back, and by nobody if it has ended" : "they are back, and by none of them that has ended"}.`
 			: "",
 		spoke.length > 0
 			? `It is written to ${spoke.join(", ")}, which ${spoke.length === 1 ? "shows" : "show"} no presence here now but spoke within the hour, so it is read once ${spoke.length === 1 ? "that peer is back, and by nobody if it has ended" : "they are back, and by none of them that has ended"}.`

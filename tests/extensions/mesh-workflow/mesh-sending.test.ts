@@ -736,7 +736,9 @@ describe("sending", () => {
 		mkdirSync(join(fixture.root, "claims"));
 		const { tools } = await startSession();
 		const now = Date.now();
-		const asked = spokeAt("ZQ7K2M", now - 10 * 60 * 1000, {
+		// Asked two hours ago, so no words of the hour speak for it and
+		// the two minutes alone decide.
+		const asked = spokeAt("ZQ7K2M", now - 2 * 60 * 60 * 1000, {
 			intent: "question",
 		});
 		goneFrom("room-a", "ZQ7K2M", now - kept);

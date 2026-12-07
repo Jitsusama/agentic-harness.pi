@@ -26,8 +26,12 @@ ended or not: the node removes its stub and keeps its last body
 for seven days in its claims folder, one `<machine>.gone` file a
 linked machine, in the shape mycelium's PROTOCOL.md pins. An
 answer to an asker no presence holds is refused to its sender
-when such a file names that address and the node let it go after
-the asker spoke, and still goes to whoever else it names. The
+when such a file names that address, the node let it go after
+the asker asked and has kept it gone two minutes, and the
+address hasn't spoken in this realm since; it still goes to
+whoever else it names. Inside the two minutes it is written,
+since a presence that blinks is told gone each time, and said
+as read by nobody if that peer has ended. The
 claims folder is the node's state's `claims`, or the folder
 `MYCELIUM_CLAIMS` names where it is an absolute path: a room's
 node runs as an account of its own, whose home its lanes can't

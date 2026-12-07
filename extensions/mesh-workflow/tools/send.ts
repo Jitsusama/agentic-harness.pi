@@ -1030,7 +1030,9 @@ interface AskerGone {
  * as one whose time can't be read is. So is one the node was told went
  * a moment ago: a presence that blinks is told gone each time, and a
  * plain send to it is written in that very gap (our own council on the
- * send, 7 December).
+ * send, 7 December). And so is one that spoke in this realm since the
+ * node let it go: an answer goes wherever a plain send to the same
+ * address goes.
  */
 function goneAsker(
 	at: Local,
@@ -1042,7 +1044,8 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone && goneSince(gone, asker.at) ? [{ to, gone }] : [];
+	if (!gone || !goneSince(gone, asker.at)) return [];
+	return knownLately(at, [to], Date.now()).length > 0 ? [] : [{ to, gone }];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */
