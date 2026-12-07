@@ -288,7 +288,10 @@ describe("/quest-resume in a hosted conversation", () => {
 		expect(received[1]).not.toHaveProperty("env");
 	});
 
-	it("adopts nothing from inside a sandbox where the host takes no sandbox, rather than adopt into none", async () => {
+	// A host from before the fence's mark reached hosts refuses a request
+	// that carries it. From outside a sandbox the mark is dropped and the
+	// adopt sent again; from inside one nothing of the fence is dropped.
+	it("adopts nothing from inside the fence where the host doesn't take its mark, rather than adopt without it", async () => {
 		const resumed = randomUUID();
 		const quest = await questWithSession(resumed, HOUR_MS);
 		const asked: ControlRequest[] = [];
@@ -325,7 +328,7 @@ describe("/quest-resume in a hosted conversation", () => {
 						},
 					};
 				}
-				return "env" in request
+				return request.op === "adopt" && request.env?.PI_FENCE_DECLARED
 					? {
 							v: 1,
 							id: request.id,
@@ -342,8 +345,10 @@ describe("/quest-resume in a hosted conversation", () => {
 
 		expect(result).toMatchObject({ ok: false });
 		expect(
-			asked.filter((request) => request.op === "adopt" && !("env" in request)),
-			"an adopt was sent with no sandbox",
+			asked.filter(
+				(request) => request.op === "adopt" && !request.env?.PI_FENCE_DECLARED,
+			),
+			"an adopt was sent without the fence's mark",
 		).toEqual([]);
 	});
 

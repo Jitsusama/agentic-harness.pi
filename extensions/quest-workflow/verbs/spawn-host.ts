@@ -78,6 +78,7 @@ import {
 	refuse,
 } from "./shared.ts";
 import { clearUnanswered, noteUnanswered, pendingId } from "./spawn-pending.ts";
+import { insideSandbox } from "./spawn-stage.ts";
 import { stillOpening } from "./spawn-still-opening.ts";
 
 /** Sends one control request to a host's socket and reads its reply. */
@@ -579,6 +580,12 @@ export async function resumeInHost(
 			{ how: "host", host: key, sessionId: session.id, adopted: false, attach },
 		);
 	}
+	// A conversation in a sandbox adopts into it, as its spawn would: a
+	// host runs first words that name a command, so /quest-resume laid as
+	// a spawn's note would otherwise bring a session back with no sandbox,
+	// to be driven from inside one. And from inside one the host is never
+	// asked again without it.
+	const inside = insideSandbox(resume.env);
 	const adopted = await spawnInHost(
 		{
 			kind,
@@ -587,6 +594,7 @@ export async function resumeInHost(
 			chosenBy: "the session's own folder",
 			resume: session,
 			env: resume.env,
+			...(inside ? { carried: declaredSandbox(inside), inside } : {}),
 			...(resume.logs ? { logs: resume.logs } : {}),
 		},
 		call,
