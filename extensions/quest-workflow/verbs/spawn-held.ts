@@ -140,10 +140,11 @@ export interface HeldSpawn {
 	readonly madeBy?: string;
 	/**
 	 * Says a line in the quest's journal, where the person reads it: that
-	 * sharing the quest lifted a taking back of his. Absent, it is said
-	 * in the answer alone.
+	 * sharing the quest lifted a taking back of his; whether it was
+	 * written, so the answer says where it wasn't. Absent, it is said in
+	 * the answer alone.
 	 */
-	readonly journal?: (line: string) => void;
+	readonly journal?: (line: string) => boolean;
 	readonly layout?: TerminalLayout;
 	readonly options: OpenOptions;
 }
@@ -316,8 +317,9 @@ const askToStart: PlaceOnNode = (needs, fence) =>
  * says a mycelium from before `share --seat` gave it to read alone,
  * or, on a share that failed, that only such a share could be asked.
  * `lifted` says the share lifted a taking back of the quest from that
- * machine, and is when that taking back was made, as the node says it
- * on the share's own line whatever came of the share after: a person's
+ * machine, and is when that taking back was made, or the empty string
+ * where its line named a lift with no time that reads, as the node says
+ * it on the share's own line whatever came of the share after: a person's
  * taking back is no ban on a later spawn, so it must be said where he
  * reads it (the security desk, 7 December), which is the spawn's answer
  * and the quest's journal. `said` is what a share that worked said to
@@ -385,6 +387,29 @@ const SHARE_LANDING_S = 20;
  */
 const A_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)$/;
 
+/** What ends the words of mycelium's a spawn quotes, before its own go on. */
+const WORDS_END = "(Here mycelium's words end.)";
+
+/**
+ * `said` with every {@link WORDS_END} taken out, so words that hold the
+ * mark themselves, as a peer's relayed ones may, end where the spawn
+ * ends them and nowhere before.
+ */
+function unmarked(said: string): string {
+	return said
+		.split(WORDS_END)
+		.map((part) => part.trim())
+		.filter((part) => part !== "")
+		.join(" ");
+}
+
+/** When a taking back was made, as a spawn says it: `lifted`, or that its line gave no time. */
+function madeAt(lifted: string): string {
+	return lifted === ""
+		? "made at a time the share's line didn't give"
+		: `made at ${lifted}`;
+}
+
 /** What mycelium's own line on stdout says of a share. */
 interface ShareLine {
 	/**
@@ -396,7 +421,9 @@ interface ShareLine {
 	/**
 	 * When the taking back this share lifted was made
 	 * (`lifted_taking_back`, from 7 December's node on), said whatever
-	 * came of the share after, since the gift stands either way.
+	 * came of the share after, since the gift stands either way. The
+	 * empty string where the line names a lift and no time that reads:
+	 * taken for no lift, it was said nowhere.
 	 */
 	readonly lifted?: string;
 }
@@ -410,13 +437,14 @@ function shareLine(stdout: string): ShareLine {
 			const said: unknown = JSON.parse(line);
 			if (typeof said !== "object" || said === null) continue;
 			if ("reason" in said && said.reason === "behind") behind = true;
-			if (
-				"lifted_taking_back" in said &&
-				typeof said.lifted_taking_back === "string" &&
-				A_TIME.test(said.lifted_taking_back)
-			) {
-				lifted = said.lifted_taking_back;
-			}
+			if (!("lifted_taking_back" in said)) continue;
+			const made = said.lifted_taking_back;
+			// Said as null or false, there was none to lift.
+			if (made === null || made === false || made === undefined) continue;
+			const time =
+				typeof made === "string" && A_TIME.test(made) ? made : undefined;
+			// A time one line gave stands over another line's that doesn't read.
+			lifted = time ?? lifted ?? "";
 		} catch {
 			// A line that isn't JSON is words, which the reason quotes instead.
 		}
@@ -444,11 +472,19 @@ export function shareThrough(exec: Exec): ShareQuest {
 			seated &&
 			answer.code !== 0 &&
 			SEAT_UNKNOWN.test(stripVTControlCharacters(answer.stderr));
+		// The first share's line is read before it is asked again: one that
+		// lifted a taking back and then failed leaves none for the second
+		// to lift, so its line would say nothing of it.
+		const first = readOnly ? shareLine(answer.stdout).lifted : undefined;
 		if (readOnly) answer = await exec("mycelium", words);
 		const { code, stdout, stderr } = answer;
 		// Read before the exit is, since a share that lifted a taking back
 		// says so whatever came of it after.
-		const line = shareLine(stdout);
+		const read = shareLine(stdout);
+		const line =
+			read.lifted === undefined && first !== undefined
+				? { ...read, lifted: first }
+				: read;
 		const lifted = line.lifted === undefined ? {} : { lifted: line.lifted };
 		if (code === 0 || line.behind) {
 			// Its stderr is quoted only where its line says no lift, as an
@@ -1193,13 +1229,18 @@ export async function spawnHeld(
 	const shared: Awaited<ReturnType<ShareQuest>> = here
 		? { ok: true }
 		: await share(asked.questId, asked.machine, onRoom);
-	if (shared.lifted !== undefined) {
+	// Whether the lift is in the quest's journal: nothing where there is
+	// no lift or no journal to write.
+	let noted: boolean | undefined;
+	if (shared.lifted !== undefined && asked.journal !== undefined) {
 		try {
-			asked.journal?.(
-				`Starting a session on ${asked.machine} shared this quest there, which lifted the taking back of it from ${asked.machine} made at ${shared.lifted}: ${asked.machine} is served it again.`,
+			// True whatever comes of the share and the start after it.
+			noted = asked.journal(
+				`A spawn onto ${asked.machine} asked mycelium to share this quest there, which lifted the taking back of it from ${asked.machine} ${madeAt(shared.lifted)}: ${asked.machine} is served it again.`,
 			);
 		} catch {
 			// A journal that can't be written leaves the answer to say it.
+			noted = false;
 		}
 	}
 	// The lift in the spawn's own words where the share's line said it;
@@ -1207,9 +1248,9 @@ export async function spawnHeld(
 	// may relay a peer's words and the spawn's own go on after it.
 	const sharedSaid =
 		shared.lifted !== undefined
-			? ` Sharing it lifted the taking back of ${asked.questId} from ${asked.machine} made at ${shared.lifted}, so ${asked.machine} is served it again.`
+			? ` Sharing it lifted the taking back of ${asked.questId} from ${asked.machine} ${madeAt(shared.lifted)}, so ${asked.machine} is served it again.${noted === false ? " That could not be written in the quest's journal, so it is said here alone." : ""}`
 			: shared.ok && shared.said
-				? ` As its quest was shared there, mycelium said: ${shared.said} (Here mycelium's words end.)`
+				? ` As its quest was shared there, mycelium said: ${unmarked(shared.said)} ${WORDS_END}`
 				: "";
 	const unshared = shared.ok
 		? `${
