@@ -24,6 +24,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Exec } from "../../../lib/core/exec/index.ts";
 import { indexBehind } from "../../../lib/core/work/stale-index.ts";
+import { errnoOf } from "../../../lib/internal/files/errno.ts";
 import { disposeRepo, freshRepo, git } from "../../support/git-fixture.ts";
 import { refusal } from "../../support/index-found.ts";
 
@@ -68,6 +69,20 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 		}
 	});
 
+	/** Write the file whose name isn't text, or skip where none can be. */
+	function writeOdd(
+		dir: string,
+		words: string,
+		skip: (note: string) => void,
+	): void {
+		try {
+			writeFileSync(oddName(dir), words);
+		} catch (error) {
+			if (errnoOf(error) !== "EILSEQ") throw error;
+			skip("this file system takes no name that isn't text");
+		}
+	}
+
 	/** A folder outside every tree, for a link to lead to. */
 	function elsewhere(): string {
 		const aside = mkdtempSync(join(tmpdir(), "stale-index-unasked-"));
@@ -80,12 +95,13 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	 * branch `topic`. The newer commit changed `out/b.txt`, added
 	 * `in/new.txt` and an empty `in/blank.txt`, and made the folder
 	 * `in/nest` a file; it left
-	 * `in/kept/z.txt` as it was. With `odd`, it added a file whose
-	 * name isn't text as well; with `module`, the older has a
+	 * `in/kept/z.txt` as it was. With `odd`, the test's own skip, it
+	 * added a file whose name isn't text as well, or the test is
+	 * skipped where no file system takes one; with `module`, the older has a
 	 * submodule at `in/mod`, not filled, which the newer moved on.
 	 */
 	async function behind(
-		holds: { odd?: boolean; module?: boolean } = {},
+		holds: { odd?: (note: string) => void; module?: boolean } = {},
 	): Promise<string> {
 		const dir = await freshRepo("stale-index-unasked");
 		repo = dir;
@@ -112,7 +128,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 		writeFileSync(join(dir, "in", "blank.txt"), "");
 		rmSync(join(dir, "in", "nest"), { recursive: true });
 		writeFileSync(join(dir, "in", "nest"), "a file now\n");
-		if (holds.odd) writeFileSync(oddName(dir), "the branch's\n");
+		if (holds.odd) writeOdd(dir, "the branch's\n", holds.odd);
 		await git(dir, "add", "-A");
 		if (holds.module) await entry("2");
 		await git(dir, "commit", "-q", "-m", "newer");
@@ -153,21 +169,146 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 	// will not overwrite with sparse update", exits 0, and the seat's
 	// file holds the branch's words. Asked for under the name as text
 	// reads it, nothing stands there.
-	it.skipIf(process.platform !== "linux")(
-		"writes over no file whose name isn't text, which the branch adds",
-		async () => {
-			const dir = await behind({ odd: true });
-			writeFileSync(oddName(dir), "mine\n");
+	it("writes over no file whose name isn't text, which the branch adds", async ({
+		skip,
+	}) => {
+		const dir = await behind({ odd: skip });
+		writeFileSync(oddName(dir), "mine\n");
 
-			const said = await refusedUntouched(dir);
+		const said = await refusedUntouched(dir);
 
-			expect(said).toContain(
-				"1 file the branch changed has a name that isn't text",
-			);
-			expect(said).toContain("Cut a fresh tree at the branch");
-			expect(readFileSync(oddName(dir), "utf8")).toBe("mine\n");
-		},
-	);
+		expect(said).toContain(
+			"1 file the branch changed has a name that isn't text",
+		);
+		expect(said).toContain("Cut a fresh tree at the branch");
+		expect(readFileSync(oddName(dir), "utf8")).toBe("mine\n");
+	});
+
+	// Our own council: a record whose commit failed after its staging
+	// is asked again with the name staged, and its index is behind
+	// nothing. Asked for by a pattern, git lists the name as held.
+	it("lets by a staged file whose name isn't text in a tree whose index isn't behind", async ({
+		skip,
+	}) => {
+		const dir = await behind();
+		await git(dir, "reset", "-q", "--hard");
+		writeOdd(dir, "mine\n", skip);
+		await git(dir, "add", "-A");
+
+		expect(await indexBehind(real, dir)).toBeUndefined();
+	});
+
+	// A setting names what differs from the folder git is asked in,
+	// and nothing above it, so nothing the sparse tree skips.
+	it("reads what differs from the tree's top where a setting names it from the folder asked in", async () => {
+		const dir = await behind();
+		await git(dir, "config", "diff.relative", "true");
+
+		const found = await indexBehind(real, join(dir, "in"));
+
+		expect(JSON.stringify(found)).toMatch(/brought up to (?:the|its) branch/);
+	});
+
+	// Tried against git 2.56: told to assume the entry unchanged,
+	// `git diff-files` names it no more, and git still leaves the
+	// index as it was at exit 0. A diff against the branch reads
+	// such an entry as none, whatever stands at it.
+	it("brings nothing up past a file only meant to be added that git was told to assume unchanged", async () => {
+		const dir = await behind();
+		writeFileSync(join(dir, "in", "blank.txt"), "mine\n");
+		await git(dir, "add", "-N", "in/blank.txt");
+		await git(dir, "update-index", "--assume-unchanged", "in/blank.txt");
+
+		const said = await refusedUntouched(dir);
+
+		expect(said).toContain('one of its own ("in/blank.txt")');
+		expect(readFileSync(join(dir, "in", "blank.txt"), "utf8")).toBe("mine\n");
+	});
+
+	// Tried against git 2.56: with the entry's file gone a walk of
+	// the folder meets nothing of it, and git takes the folder away,
+	// leaves the branch's file out of the index and says nothing, at
+	// exit 0, so the next commit would take the branch's file away.
+	it("takes away no folder the branch made a file while a file only meant to be added, since deleted, is listed below it", async () => {
+		const dir = await behind();
+		const mine = join(dir, "in", "nest", "deep", "own.txt");
+		writeFileSync(mine, "mine\n");
+		await git(dir, "add", "-N", "in/nest/deep/own.txt");
+		rmSync(mine);
+
+		const said = await refusedUntouched(dir);
+
+		expect(said).toContain('one of its own ("in/nest")');
+		expect(readFileSync(join(dir, "in", "nest", "deep", "n.txt"), "utf8")).toBe(
+			"nested\n",
+		);
+	});
+
+	// Tried against git 2.56: at a submodule's entry git looks at
+	// nothing. It keeps a folder standing there with all in it, and
+	// makes an empty one where none stands.
+	it("leaves to git a submodule the branch moved on whose folder stands, which git keeps with all in it", async () => {
+		const dir = await behind({ module: true });
+		const mine = join(dir, "in", "mod", "w.txt");
+		writeFileSync(mine, "mine\n");
+
+		const found = await indexBehind(real, dir);
+
+		expect(JSON.stringify(found)).toMatch(/brought up to (?:the|its) branch/);
+		expect(readFileSync(mine, "utf8")).toBe("mine\n");
+		expect(await git(dir, "ls-files", "-s", "--", "in/mod")).toContain(
+			"2".repeat(40),
+		);
+	});
+
+	it("leaves to git a submodule the branch moved on whose folder is gone, where git makes an empty one", async () => {
+		const dir = await behind({ module: true });
+		rmdirSync(join(dir, "in", "mod"));
+
+		const found = await indexBehind(real, dir);
+
+		expect(JSON.stringify(found)).toMatch(/brought up to (?:the|its) branch/);
+		expect(readdirSync(join(dir, "in", "mod"))).toEqual([]);
+	});
+
+	// Tried against git 2.56: it takes a link standing at a
+	// submodule's entry away for a folder, exit 0, no word. A
+	// `git status` won't run past such a link, so the index is
+	// read for what was left as it was.
+	it("takes away no link standing at a submodule the branch moved on", async () => {
+		const dir = await behind({ module: true });
+		const mine = join(dir, "in", "mod");
+		rmdirSync(mine);
+		symlinkSync(elsewhere(), mine);
+
+		const said = refusal(await indexBehind(real, dir));
+
+		expect(said).toContain("It wasn't brought up");
+		expect(said).toContain('one of its own ("in/mod")');
+		expect(await git(dir, "ls-files", "-s", "--", "in/mod")).toContain(
+			"1".repeat(40),
+		);
+		expect(lstatSync(mine).isSymbolicLink(), "the link still stands").toEqual(
+			true,
+		);
+	});
+
+	// A submodule's own `ignore = all` hides it from a diff as the
+	// setting does (tried against git 2.56).
+	it("takes away no file standing at a submodule the branch moved on, where its own setting hides it from a diff", async () => {
+		const dir = await behind({ module: true });
+		writeFileSync(
+			join(dir, ".gitmodules"),
+			'[submodule "m"]\n\tpath = in/mod\n\turl = ./nowhere\n\tignore = all\n',
+		);
+		rmdirSync(join(dir, "in", "mod"));
+		writeFileSync(join(dir, "in", "mod"), "mine\n");
+
+		const said = await refusedUntouched(dir);
+
+		expect(said).toContain('one of its own ("in/mod")');
+		expect(readFileSync(join(dir, "in", "mod"), "utf8")).toBe("mine\n");
+	});
 
 	// Tried against git 2.56: under `diff.ignoreSubmodules=all` a
 	// diff leaves out a submodule the branch moved on, and git takes
@@ -186,8 +327,11 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 
 	// The look asks only about what the branch changed. Tried against
 	// git 2.56: a skip bit set by hand on a file the branch left alone
-	// is cleared and a link above it kept, at exit 0: git wrote nothing
-	// there, and said so in one try and said nothing in another.
+	// is cleared and a link above it kept, at exit 0, and git writes
+	// nothing there. Where the branch adds no empty file it says the
+	// path is "already present; will not overwrite with sparse
+	// update", and the record stops to say so; where it adds one, as
+	// here, it says nothing (five tries of each, each alike).
 	it("leaves to git a link above a file the branch left alone whose skip bit was set by hand, which git keeps", async () => {
 		const dir = await behind();
 		const aside = elsewhere();
