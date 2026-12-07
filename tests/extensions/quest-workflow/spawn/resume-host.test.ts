@@ -154,12 +154,20 @@ async function questWithSession(id: string, ageMs: number) {
 	return { state, id: state.questId as string, log: writeLog(id, ageMs) };
 }
 
-/** Run as hosted conversation "a", whose realm is `realm`. */
-async function asHosted<T>(realm: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Run as hosted conversation "a", whose realm is `realm` and whose
+ * commands run in `sandbox`, where one is named.
+ */
+async function asHosted<T>(
+	realm: string,
+	run: () => Promise<T>,
+	sandbox?: string,
+): Promise<T> {
 	const host = installTestHost();
 	try {
 		host.host.env("a").set("MYCELIUM_REALM", realm);
 		host.host.env("a").set("XDG_RUNTIME_DIR", runtime);
+		if (sandbox) host.host.env("a").set("PI_SANDBOX", sandbox);
 		return await withSession("a", run);
 	} finally {
 		host.dispose();
@@ -240,6 +248,114 @@ describe("/quest-resume in a hosted conversation", () => {
 		expect(notices).toEqual([
 			expect.objectContaining({ text: said, level: "info" }),
 		]);
+	});
+
+	// A host runs a conversation's first words as a command where they
+	// name one, so a fenced session could lay /quest-resume as a spawn's
+	// note and have the child adopt a session into no sandbox at all.
+	it.each([
+		["fence", { PI_SANDBOX: "fence", PI_FENCE_DECLARED: "1" }],
+		["strict", { PI_SANDBOX: "strict" }],
+	])(
+		"adopts into the %s sandbox the conversation that asks runs in",
+		async (sandbox, env) => {
+			await serveAttended("home");
+			const resumed = randomUUID();
+			const quest = await questWithSession(resumed, HOUR_MS);
+			const { ctx } = fakeCtx("a");
+
+			await asHosted(
+				"home",
+				() => resumeQuestSession(fakePi(), quest.state, resumed, ctx),
+				sandbox,
+			);
+
+			expect(received[1]).toMatchObject({ op: "adopt", env });
+		},
+	);
+
+	it("hands no sandbox from a conversation that runs in none", async () => {
+		await serveAttended("home");
+		const resumed = randomUUID();
+		const quest = await questWithSession(resumed, HOUR_MS);
+		const { ctx } = fakeCtx("a");
+
+		await asHosted("home", () =>
+			resumeQuestSession(fakePi(), quest.state, resumed, ctx),
+		);
+
+		expect(received[1]).toMatchObject({ op: "adopt" });
+		expect(received[1]).not.toHaveProperty("env");
+	});
+
+	// A host from before the fence's mark reached hosts refuses a request
+	// that carries it. From outside a sandbox the mark is dropped and the
+	// adopt sent again; from inside one nothing of the fence is dropped.
+	it("adopts nothing from inside the fence where the host doesn't take its mark, rather than adopt without it", async () => {
+		const resumed = randomUUID();
+		const quest = await questWithSession(resumed, HOUR_MS);
+		const asked: ControlRequest[] = [];
+
+		const result = await resumeInHost(
+			{
+				questId: quest.id,
+				session: {
+					id: resumed,
+					cwd: tmpRoot,
+					started: new Date().toISOString(),
+					status: "active",
+					liveness: "idle",
+				},
+				env: {
+					MYCELIUM_REALM: "home",
+					XDG_RUNTIME_DIR: runtime,
+					PI_SANDBOX: "fence",
+				},
+			},
+			async (_socket, request) => {
+				asked.push(request);
+				if (request.op === "list") {
+					return {
+						v: 1,
+						id: request.id,
+						ok: true,
+						result: {
+							sessions: [],
+							host: {
+								key: "home-attended",
+								owner: { pid: process.pid, startedAt: 1 },
+							},
+						},
+					};
+				}
+				return request.op === "adopt" && request.env?.PI_FENCE_DECLARED
+					? {
+							v: 1,
+							id: request.id,
+							ok: false,
+							error: {
+								code: "invalid_request",
+								message: "Invalid host control request",
+							},
+						}
+					: { v: 1, id: request.id, ok: true, result: identity(resumed) };
+			},
+			async () => undefined,
+		);
+
+		expect(result).toMatchObject({ ok: false });
+		expect(
+			asked.filter(
+				(request) => request.op === "adopt" && request.env?.PI_FENCE_DECLARED,
+			),
+			"the adopt was asked once, with the fence's mark",
+		).toHaveLength(1);
+		expect(
+			asked.filter(
+				(request) => request.op === "adopt" && !request.env?.PI_FENCE_DECLARED,
+			),
+			"an adopt was sent without the fence's mark",
+		).toEqual([]);
 	});
 
 	it("adopts nothing when its host already holds the session, and still says how to view it", async () => {

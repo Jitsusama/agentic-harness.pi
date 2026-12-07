@@ -171,7 +171,21 @@ describe("spawn resume", () => {
 		expect(result.message).toContain("ago");
 	});
 
-	it.each(["hosted", "running", "woken"])(
+	it("says its sandbox was handed to nothing for a session its holder starts again", () => {
+		const woken = {
+			ok: true,
+			message: "Woken.",
+			details: { how: "woken" },
+		} as const;
+
+		const said = withFence(woken, { kind: "none", from: "default" }, "fence");
+
+		expect(said.ok && said.message).toBe(
+			"Woken. Its holder starts it again as it was started, so this session's fence sandbox was handed to nothing.",
+		);
+	});
+
+	it.each(["hosted", "running"])(
 		"says its sandbox was handed to nothing for a session only reached (%s)",
 		(how) => {
 			const reached = {
