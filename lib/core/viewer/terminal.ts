@@ -212,8 +212,9 @@ export class ViewerTerminal implements Terminal {
 	 * The windows whose host said it restarts as each went, with the
 	 * name each gave ("" for none, as the client gives) and when, oldest
 	 * first: one for each that dropped, until a join by that name takes
-	 * one or a window by it is closed. Never one whose link ended with
-	 * no word, as a shut window's does: one opened after is a person's.
+	 * one, a window by it is closed or its minute passes. Never one
+	 * whose link ended with no word, as a shut window's does: one opened
+	 * after is a person's.
 	 */
 	private left: { readonly window: string; readonly ended: number }[] = [];
 
@@ -306,10 +307,9 @@ export class ViewerTerminal implements Terminal {
 			throw new Error("Viewer output failed", { cause: error });
 		}
 		this.viewers.add(viewer);
-		const back = this.left.findIndex(
-			(one) => one.window === (sink.window ?? ""),
-		);
-		if (back >= 0) this.left.splice(back, 1);
+		const left = this.stillLeft();
+		const back = left.findIndex((one) => one.window === (sink.window ?? ""));
+		if (back >= 0) left.splice(back, 1);
 		this.viewed?.(this.viewers.size);
 		this.saidClosed(false);
 		this.redraw();
@@ -582,13 +582,17 @@ export class ViewerTerminal implements Terminal {
 	 * conversation runs, where a join wakes nothing.
 	 */
 	returning(window: string | undefined): boolean {
-		const since = Date.now() - BACK_WITHIN_MS;
 		return (
 			this.sleeping !== undefined &&
-			this.left.some(
-				(one) => one.window === (window ?? "") && one.ended >= since,
-			)
+			this.stillLeft().some((one) => one.window === (window ?? ""))
 		);
+	}
+
+	// One past its minute is forgotten, never standing in for a later one.
+	private stillLeft(): typeof this.left {
+		const since = Date.now() - BACK_WITHIN_MS;
+		this.left = this.left.filter((one) => one.ended >= since);
+		return this.left;
 	}
 
 	/**
