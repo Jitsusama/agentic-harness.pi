@@ -8,8 +8,16 @@
  * either machine said why. So each arrival writes every line it said,
  * and whether it came whole, to `arrivals/<session>.json` in the quest's
  * scratch, written over by the next arrival of the same session.
+ *
+ * That record stays on the machine arriving. On 7 December a hub's
+ * arrival on a room gave up, its hold ended, and the machine it left
+ * had nothing to read of why. So an arrival that doesn't come whole
+ * also leaves one small file in the handover folder, beside where its
+ * done file goes, which is the folder the two machines share: why it
+ * ended and the files it lacked. One that comes whole takes it away.
  */
 
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeWhole } from "../write-whole.ts";
 import type { ArrivalLine } from "./arrive.ts";
@@ -28,6 +36,51 @@ export interface ArrivalRecord {
 /** The file `session`'s last arrival is recorded in. */
 export function arrivalRecordOf(scratch: string, session: string): string {
 	return join(scratch, ARRIVALS, `${session}.json`);
+}
+
+/** What an arrival that didn't come whole leaves in its handover folder. */
+export interface ArrivalLeft {
+	readonly session: string;
+	readonly at: string;
+	readonly whole: false;
+	/** The last failure it said. */
+	readonly why: string;
+	/** The files it still lacked as it ended, by name. */
+	readonly lacking: readonly string[];
+}
+
+/** The file `session`'s arrival leaves in `handover` when it isn't whole. */
+export function arrivalLeftOf(handover: string, session: string): string {
+	return join(handover, `${session}.arrival.json`);
+}
+
+/**
+ * Leaves in `handover` why `session`'s arrival wasn't whole and what
+ * it was `lacking`, over any before it, or takes that file away once
+ * it came whole.
+ */
+export function leaveArrival(
+	handover: string,
+	session: string,
+	arrival: Pick<ArrivalRecord, "at" | "whole" | "said">,
+	lacking: readonly string[],
+): void {
+	const file = arrivalLeftOf(handover, session);
+	if (arrival.whole) {
+		rmSync(file, { force: true });
+		return;
+	}
+	const why = arrival.said
+		.flatMap((line) => (line.kind === "failed" ? [line.why] : []))
+		.at(-1);
+	const left: ArrivalLeft = {
+		session,
+		at: arrival.at,
+		whole: false,
+		why: why ?? "It ended not whole and said no why.",
+		lacking,
+	};
+	writeWhole(file, `${JSON.stringify(left)}\n`);
 }
 
 /** Records `session`'s arrival in `scratch`, over any before it. */
