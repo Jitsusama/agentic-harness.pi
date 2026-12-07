@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
+	AGAIN_TEXT_CHARS,
+	AGAIN_WHOLE_CHARS,
 	ASK_AGAIN_MS,
 	createAwaiting,
 	createOwing,
@@ -12,6 +14,7 @@ import {
 	MOST_TAKEN_BACK,
 	OWED_FOR_MS,
 	owesAnswer,
+	shortAgain,
 } from "../../../lib/mesh/owed.ts";
 
 const asked = Date.parse("2026-10-25T23:37:00.000Z");
@@ -362,5 +365,114 @@ describe("answers awaited", () => {
 		awaiting.asked(question(), ["20KSI7"], asked);
 		awaiting.answered(question().id, from);
 		expect(lookups, "didn't look up an answer it awaited").toBe(1);
+	});
+});
+
+describe("a question's words, handed again", () => {
+	/** Words of five letters and a space, `count` of them. */
+	const words = (count: number) => "abcde ".repeat(count);
+
+	/** What stands before the cut's own line, that line, and what follows. */
+	const parts = (text: string) => {
+		const cut =
+			/^([\s\S]*)\n(\[\d+ characters cut here\.[^\n]*\])\n([\s\S]*)$/.exec(
+				text,
+			);
+		return { head: cut?.[1] ?? "", line: cut?.[2] ?? "", tail: cut?.[3] ?? "" };
+	};
+
+	it("are the same message, up to where a cut would save less than its line costs", () => {
+		const whole = question({ text: "a".repeat(AGAIN_WHOLE_CHARS) });
+
+		expect(shortAgain(whole)).toBe(whole);
+	});
+
+	it("are shorter than they were, from the first length that is cut", () => {
+		const long = question({ text: "a".repeat(AGAIN_WHOLE_CHARS + 1) });
+
+		expect(shortAgain(long).text.length).toBeLessThan(long.text.length);
+	});
+
+	it("keep their opening and their end, where the question often is", () => {
+		const long = question({ text: `OPENING ${words(300)}THE-END?` });
+
+		const { head, tail } = parts(shortAgain(long).text);
+
+		expect(head.startsWith("OPENING abcde"), head.slice(0, 20)).toBe(true);
+		expect(long.text.startsWith(head), "its opening as it was").toBe(true);
+		expect(tail.endsWith("abcde THE-END?"), tail.slice(-20)).toBe(true);
+		expect(long.text.endsWith(tail), "its end as it was").toBe(true);
+	});
+
+	it("keep no more of their own words than the limit, and nearly that", () => {
+		const long = question({ text: words(300) });
+
+		const { head, tail } = parts(shortAgain(long).text);
+
+		expect(head.length + tail.length).toBeLessThanOrEqual(AGAIN_TEXT_CHARS);
+		expect(head.length + tail.length).toBeGreaterThan(AGAIN_TEXT_CHARS - 20);
+	});
+
+	it("say between the two how much was cut and how the whole is read", () => {
+		const long = question({ text: words(300) });
+
+		const { head, line, tail } = parts(shortAgain(long).text);
+
+		expect(line).toBe(
+			`[${long.text.length - head.length - tail.length} characters cut here. You were handed the whole of this when it was first put: session_recall with this message's id as its query finds it.]`,
+		);
+	});
+
+	it("are cut between words rather than inside one", () => {
+		const long = question({ text: words(300) });
+
+		const { head, tail } = parts(shortAgain(long).text);
+
+		expect(head.endsWith("abcde"), head.slice(-12)).toBe(true);
+		expect(tail.startsWith("abcde"), tail.slice(0, 12)).toBe(true);
+	});
+
+	it("are cut at a line's end as at a word's", () => {
+		const long = question({ text: "abcde\n".repeat(300) });
+
+		const { head, tail } = parts(shortAgain(long).text);
+
+		expect(head.endsWith("abcde\nabcde"), head.slice(-16)).toBe(true);
+		expect(tail.startsWith("abcde\nabcde"), tail.slice(0, 16)).toBe(true);
+	});
+
+	it("are cut at the limit itself, where no word ends near it", () => {
+		const long = question({ text: "a".repeat(1000) });
+
+		const { head, tail } = parts(shortAgain(long).text);
+
+		expect(head.length + tail.length).toBe(AGAIN_TEXT_CHARS);
+	});
+
+	it("are cut at the limit itself, where a word ends only far from it", () => {
+		const long = question({ text: `abcde ${"a".repeat(1000)} abcde` });
+
+		const { head, tail } = parts(shortAgain(long).text);
+
+		expect(head.length + tail.length).toBe(AGAIN_TEXT_CHARS);
+	});
+
+	it.each([
+		["before the cut", `${"a".repeat(239)}${"\u{1F600}".repeat(300)}a`],
+		["after it", `${"a".repeat(240)}${"\u{1F600}".repeat(300)}`],
+	])("never leave half a character %s", (_where, text) => {
+		const again = shortAgain(question({ text })).text;
+
+		// A half alone: a high one no low one follows, or a low one no
+		// high one leads.
+		expect(again).not.toMatch(
+			/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+		);
+	});
+
+	it("keep everything else of the message", () => {
+		const long = question({ text: words(300), re: "an-earlier-one" });
+
+		expect({ ...shortAgain(long), text: "" }).toEqual({ ...long, text: "" });
 	});
 });
