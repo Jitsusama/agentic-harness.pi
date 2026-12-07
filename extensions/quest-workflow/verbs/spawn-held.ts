@@ -35,6 +35,7 @@
  * by step, each piece would carry the others' state across files.
  */
 
+import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, posix, relative, resolve } from "node:path";
@@ -145,6 +146,11 @@ export interface HeldSpawn {
 	 * the answer alone.
 	 */
 	readonly journal?: (line: string) => boolean;
+	/**
+	 * Draws what the marks around a quote of mycelium's words are made
+	 * of; twelve random hex digits unless a test names its own.
+	 */
+	readonly mark?: () => string;
 	readonly layout?: TerminalLayout;
 	readonly options: OpenOptions;
 }
@@ -323,8 +329,9 @@ const askToStart: PlaceOnNode = (needs, fence) =>
  * taking back is no ban on a later spawn, so it must be said where he
  * reads it (the security desk, 7 December), which is the spawn's answer
  * and the quest's journal. `said` is what a share that worked said to
- * the person on its stderr, quoted only where its line says no lift, as
- * an older node's does.
+ * the person on its stderr, quoted where its line gives no time for a
+ * lift: where it says none, as an older node's does, and where it
+ * names one at no time that reads, since those words may say when.
  */
 export type ShareQuest = (
 	questId: string,
@@ -387,20 +394,37 @@ const SHARE_LANDING_S = 20;
  */
 const A_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)$/;
 
-/** What ends the words of mycelium's a spawn quotes, before its own go on. */
-const WORDS_END = "(Here mycelium's words end.)";
+/** How a spawn says that what follows of mycelium's stands between two marks. */
+const BETWEEN_MARKS = "between two marks drawn after its words were read";
 
 /**
- * `said` with every {@link WORDS_END} taken out, so words that hold the
- * mark themselves, as a peer's relayed ones may, end where the spawn
- * ends them and nowhere before.
+ * `said`, which is mycelium's and may relay a peer's words, between
+ * two of one mark, so it ends where the spawn ends it and the spawn's
+ * own words go on after. The mark is drawn by `draw` once the words
+ * are in hand, and drawn longer while they hold it: a mark known
+ * before the words were read can be written into them, as our own
+ * council wrote the fixed one this had, inside another and in other
+ * letters, and what follows it then reads as the spawn's.
  */
-function unmarked(said: string): string {
-	return said
-		.split(WORDS_END)
-		.map((part) => part.trim())
-		.filter((part) => part !== "")
-		.join(" ");
+function betweenMarks(said: string, draw: () => string): string {
+	let drawn = draw();
+	while (said.includes(`[mark ${drawn}]`)) drawn += draw();
+	const mark = `[mark ${drawn}]`;
+	return `${mark} ${said} ${mark}`;
+}
+
+/**
+ * Whether what a share's line says under `lifted_taking_back` names a
+ * lift: anything but the ways a line says there was none, which are
+ * null, false, zero, and an empty string, list or record.
+ */
+function namesALift(made: unknown): boolean {
+	if (made === null || made === undefined || made === false) return false;
+	if (typeof made === "string") return made.trim() !== "";
+	if (typeof made === "number") return made !== 0;
+	// A list is a record of its places, so an empty one has none.
+	if (typeof made === "object") return Object.keys(made).length > 0;
+	return true;
 }
 
 /** When a taking back was made, as a spawn says it: `lifted`, or that its line gave no time. */
@@ -439,8 +463,7 @@ function shareLine(stdout: string): ShareLine {
 			if ("reason" in said && said.reason === "behind") behind = true;
 			if (!("lifted_taking_back" in said)) continue;
 			const made = said.lifted_taking_back;
-			// Said as null or false, there was none to lift.
-			if (made === null || made === false || made === undefined) continue;
+			if (!namesALift(made)) continue;
 			const time =
 				typeof made === "string" && A_TIME.test(made) ? made : undefined;
 			// A time one line gave stands over another line's that doesn't read.
@@ -481,17 +504,20 @@ export function shareThrough(exec: Exec): ShareQuest {
 		// Read before the exit is, since a share that lifted a taking back
 		// says so whatever came of it after.
 		const read = shareLine(stdout);
-		const line =
-			read.lifted === undefined && first !== undefined
-				? { ...read, lifted: first }
-				: read;
+		// A time that reads stands over one that doesn't, whichever
+		// share's line gave it, as it does between one share's lines.
+		// With no time from either, the second line's own word stands,
+		// else the first's that there was a lift.
+		const kept = read.lifted || first;
+		const line = kept === undefined ? read : { ...read, lifted: kept };
 		const lifted = line.lifted === undefined ? {} : { lifted: line.lifted };
 		if (code === 0 || line.behind) {
-			// Its stderr is quoted only where its line says no lift, as an
-			// older node's, and never for one still landing, which says there
-			// only how far it got.
+			// Its stderr is quoted where its line gives no time for a lift:
+			// where it says none, as an older node's, and where it names one
+			// at no time that reads, since those words may say when. Never
+			// for one still landing, which says there only how far it got.
 			const said =
-				code === 0 && line.lifted === undefined
+				code === 0 && !line.lifted
 					? shownLines(stderr, MOST_SHARE_TOLD, SAID_TO_PERSON)
 					: "";
 			return {
@@ -1244,21 +1270,24 @@ export async function spawnHeld(
 		}
 	}
 	// The lift in the spawn's own words where the share's line said it;
-	// else what the share said to the person, ended with a mark, since it
+	// then what the share said to the person, between two marks, since it
 	// may relay a peer's words and the spawn's own go on after it.
-	const sharedSaid =
+	const draw = asked.mark ?? (() => randomBytes(6).toString("hex"));
+	const liftSaid =
 		shared.lifted !== undefined
 			? ` Sharing it lifted the taking back of ${asked.questId} from ${asked.machine} ${madeAt(shared.lifted)}, so ${asked.machine} is served it again.${noted === false ? " That could not be written in the quest's journal, so it is said here alone." : ""}`
-			: shared.ok && shared.said
-				? ` As its quest was shared there, mycelium said: ${unmarked(shared.said)} ${WORDS_END}`
-				: "";
+			: "";
+	const sharedSaid =
+		shared.ok && shared.said
+			? `${liftSaid} As its quest was shared there, mycelium said, ${BETWEEN_MARKS}: ${betweenMarks(shared.said, draw)}`
+			: liftSaid;
 	const unshared = shared.ok
 		? `${
 				shared.readOnly
 					? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
 					: ""
 			}${sharedSaid}`
-		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.${sharedSaid}`;
+		: ` Its quest wasn't shared there, mycelium saying why ${BETWEEN_MARKS} (${betweenMarks(shared.reason, draw)}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.${sharedSaid}`;
 	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
 			command,

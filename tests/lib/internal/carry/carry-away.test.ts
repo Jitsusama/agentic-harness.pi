@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CarryNotWhole,
 	carryAway,
@@ -34,7 +34,10 @@ import {
 } from "./support/machines.ts";
 
 const made: string[] = [];
-afterEach(() => removeAll(made));
+afterEach(() => {
+	vi.useRealTimers();
+	removeAll(made);
+});
 
 const QUEST = "QEST-20261107-CARRY1";
 
@@ -149,6 +152,111 @@ describe("carrying a session's work away", () => {
 		);
 	});
 
+	// The node asks one thing of a done file, whether it is this
+	// carry's, and could judge it only by the file's change time, which
+	// a kernel stamps up to a tick behind the clock.
+	// Our own council: a done file dated at its order reads as an
+	// earlier carry's to a carry its node began since, though the
+	// session left. So it says the clock's time as it is written, and
+	// the order's only where the clock stands before that.
+	it("says in its done file no time before the one it is handed, as an ordered carry hands its order's", async () => {
+		const { home, tree, into } = await homeWithTree();
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date("2026-12-07T12:00:00.100Z"),
+		});
+
+		const carried = await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-at", cwd: tree },
+			trees: [],
+			notBefore: new Date("2026-12-07T12:00:00.124Z"),
+		});
+
+		expect(JSON.parse(readFileSync(carried.file, "utf8"))).toMatchObject({
+			session: "s-at",
+			at: "2026-12-07T12:00:00.124Z",
+		});
+		expect(readHandover(carried.file)).toEqual(carried.handover);
+	});
+
+	it.each([
+		{ handed: "a time the clock has passed", notBefore: new Date(0) },
+		{ handed: "what is no time", notBefore: new Date(Number.NaN) },
+	])(
+		"says the clock's time where it is handed $handed",
+		async ({ notBefore }) => {
+			const { home, tree, into } = await homeWithTree();
+			vi.useFakeTimers({
+				toFake: ["Date"],
+				now: new Date("2026-12-07T12:00:09.500Z"),
+			});
+
+			const carried = await carryAway({
+				exec,
+				into,
+				home,
+				quest: QUEST,
+				session: { id: "s-later", cwd: tree },
+				trees: [],
+				notBefore,
+			});
+
+			expect(JSON.parse(readFileSync(carried.file, "utf8")).at).toBe(
+				"2026-12-07T12:00:09.500Z",
+			);
+		},
+	);
+
+	it("says the time its done file is written where it is handed none, in a quest's own too", async () => {
+		const { home, tree, into } = await homeWithTree();
+		await git(tree, "checkout", "-q", "-b", "topic");
+		await commit(tree, "work.txt", "unpushed\n");
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date("2026-12-07T12:30:00.007Z"),
+		});
+
+		const carried = await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-now", cwd: tree },
+			trees: [],
+		});
+		const own = await carryQuestTrees(exec, [tree], into, home, QUEST);
+
+		expect(JSON.parse(readFileSync(carried.file, "utf8")).at).toBe(
+			"2026-12-07T12:30:00.007Z",
+		);
+		expect(JSON.parse(readFileSync(own.file ?? "-", "utf8")).at).toBe(
+			"2026-12-07T12:30:00.007Z",
+		);
+	});
+
+	it("reads a done file that says no time, or what is no time, as it read one before", async () => {
+		const { home, tree, into } = await homeWithTree();
+		const carried = await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-old", cwd: tree },
+			trees: [],
+		});
+		const said = JSON.parse(readFileSync(carried.file, "utf8"));
+
+		const { at: _at, ...older } = said;
+		writeFileSync(carried.file, JSON.stringify(older));
+		expect(readHandover(carried.file)).toMatchObject({ session: "s-old" });
+		writeFileSync(carried.file, JSON.stringify({ ...older, at: 12 }));
+		expect(readHandover(carried.file)).toMatchObject({ session: "s-old" });
+	});
+
 	it("says the bytes of each file in the done file of a quest's own trees too", async () => {
 		const { home, tree, into } = await homeWithTree();
 		await git(tree, "checkout", "-q", "-b", "topic");
@@ -189,6 +297,7 @@ describe("carrying a session's work away", () => {
 					needs: [{ commit: head, on: "origin/main" }],
 				},
 			],
+			at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
 		});
 	});
 

@@ -3,12 +3,13 @@
  * what is refused, here or across into another realm.
  */
 
+import { isRecord } from "../../../lib/internal/record.ts";
 import { namedAtStart } from "../../../lib/mesh/address.ts";
 import type { Crossed } from "../../../lib/mesh/flow.ts";
 import {
 	GONE_FOR_MS,
 	type GoneElsewhere,
-	wentAfter,
+	goneSince,
 } from "../../../lib/mesh/gone-elsewhere.ts";
 import {
 	ALL,
@@ -58,7 +59,13 @@ import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import { handsRefusal } from "../joels-hands.ts";
 import { type Found, findAbove, orKept } from "./above.ts";
 import { questionAsk } from "./ask.ts";
-import { type Answer, answer, type Local, peers } from "./local.ts";
+import {
+	type Answer,
+	answer,
+	type Local,
+	peers,
+	peersAfresh,
+} from "./local.ts";
 import { needRead } from "./need.ts";
 import { peersNamed, reach, unheardOf } from "./reach.ts";
 import { capitalized } from "./said.ts";
@@ -479,7 +486,18 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 				]
 			: []),
 	];
-	const standing = await peers(at);
+	// An answer that names nowhere goes back to whoever asked: routed by
+	// what it says, a live check's PONG went to #all on 2026-10-25 and
+	// never reached the peer waiting on it.
+	const asker = answersNamed ? at.transport.read(answersNamed) : undefined;
+	// Read once, and afresh for an address it may be written to that
+	// no presence names: everything below decides by this one list.
+	const standing = await censusFor(at, [
+		...named,
+		...(ownReplaced?.to ?? []),
+		...(ended.hold?.to ?? []),
+		...(asker && named.length === 0 ? [homeOf(asker.from)] : []),
+	]);
 	const everyone = standing.present;
 	let pivotTo: readonly string[] = [];
 	if (params.intent === "pivot") {
@@ -561,10 +579,6 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		params.intent !== "pivot"
 			? namedAtStart(params.text, at.peer.session, everyone).map(homeOf)
 			: [];
-	// An answer that names nowhere goes back to whoever asked: routed by
-	// what it says, a live check's PONG went to #all on 2026-10-25 and
-	// never reached the peer waiting on it.
-	const asker = answersNamed ? at.transport.read(answersNamed) : undefined;
 	// Who asked what a proposal answered, when this reply goes to them too.
 	let proposalAsker: string | undefined;
 	if (
@@ -949,6 +963,55 @@ const SPOKE_LATELY_MS = 60 * 60 * 1000;
  */
 const SPOKE_AHEAD_MS = 60 * 1000;
 
+/**
+ * How many more times a send reads the presence folder for an address
+ * no presence names, where a node keeps the folder: with the wait
+ * before each (`blinkWait`), a little over a second of waiting in all.
+ */
+const BLINK_LOOKS = 4;
+
+/**
+ * Every peer, for a send that may be written to `addressed`. A node
+ * that keeps the presence folder takes a file away and makes it again
+ * while its session lives (7 December: seats on a loaded room were
+ * refused sends to hubs listed in the same minute), so there the
+ * folder is read again, afresh, while one of them is named by no
+ * presence and has said nothing here lately. Where the folder is the
+ * sessions' own it is read once.
+ */
+export async function censusFor(
+	at: Pick<
+		Local,
+		"presences" | "heldAsk" | "transport" | "goneElsewhere" | "blinkWait"
+	>,
+	addressed: readonly string[],
+): Promise<Census> {
+	let standing = await peers(at);
+	const wait = at.blinkWait;
+	if (wait === undefined) return standing;
+	const blinked = (census: Census): boolean => {
+		const nowhere = unheardOf(addressed, census);
+		const lately = knownLately(at, nowhere, Date.now());
+		return nowhere.some((home) => !lately.includes(home));
+	};
+	for (let look = 0; look < BLINK_LOOKS && blinked(standing); look++) {
+		await wait();
+		standing = await peersAfresh(at);
+	}
+	return standing;
+}
+
+/**
+ * `answered` as the tool's error where it says nothing was sent: read
+ * as a plain answer, a seat went on as though its line had gone.
+ */
+export function unsentIsAnError(answered: Answer): Answer {
+	const details: unknown = answered.details;
+	return isRecord(details) && details.sent === false
+		? { ...answered, isError: true }
+		: answered;
+}
+
 /** How many of an address's latest messages are read to find one of its own. */
 const MOST_READ_FOR_SPEECH = 8;
 
@@ -1024,9 +1087,15 @@ interface AskerGone {
 /**
  * The asker's address, when the send names it and it went by a session
  * on a linked machine that has gone: no presence here holds it, live or
- * ended, and the node let it go after the asker spoke. An asker that
- * spoke since is another session on the address, its presence not yet
- * here, so it is answered as before, as one whose time can't be read is.
+ * ended, and the node let it go after the asker spoke and has kept it
+ * gone for two minutes. An asker that spoke since is another session on
+ * the address, its presence not yet here, so it is answered as before,
+ * as one whose time can't be read is. So is one the node was told went
+ * a moment ago: a presence that blinks is told gone each time, and a
+ * plain send to it is written in that very gap (our own council on the
+ * send, 7 December). And so is one that spoke in this realm since the
+ * node let it go: an answer goes wherever a plain send to the same
+ * address goes.
  */
 function goneAsker(
 	at: Local,
@@ -1038,7 +1107,8 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone && wentAfter(gone, asker.at) ? [{ to, gone }] : [];
+	if (!gone || !goneSince(gone, asker.at)) return [];
+	return knownLately(at, [to], Date.now()).length > 0 ? [] : [{ to, gone }];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */
