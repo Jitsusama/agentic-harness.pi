@@ -150,6 +150,7 @@ describe("a reload after the install moved", () => {
 		const { follower, prompted, entries } = await behind({ idle: false });
 
 		follower?.consider(true);
+		await quietFor(QUIET_MS, 4);
 		follower?.consider(true);
 		await quietFor(QUIET_MS, 4);
 
@@ -206,6 +207,16 @@ describe("a reload after the install moved", () => {
 		);
 	});
 
+	it("gives back no turn it took itself since it started, as its start settles", async () => {
+		const { follower, prompted } = await behind({ settleMs: 60 });
+		follower?.consider(true);
+		await until("the reload is asked for", () => prompted.length > 0);
+
+		await quietFor(QUIET_MS, 4);
+
+		expect(takeTurn("a third"), "the reload it asked for holds it").toBe(false);
+	});
+
 	it("gives back no turn another session holds as it starts", async () => {
 		takeTurn("another");
 
@@ -240,6 +251,10 @@ describe("a reload after the install moved", () => {
 		await quietFor(QUIET_MS, 4);
 		expect(prompted, "it starts again rather than reload").toEqual([]);
 		expect(takeTurn("a third"), "a start costs what a reload does").toBe(false);
+		expect(
+			takeTurn("a third", { alive: () => false }),
+			"the turn outlives the process its holder ends",
+		).toBe(false);
 	});
 
 	it("starts nothing again over a moved link while another holds the turn", async () => {

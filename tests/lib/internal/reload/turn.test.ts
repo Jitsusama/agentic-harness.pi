@@ -4,13 +4,20 @@
  * it has been held too long.
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	giveTurnBack,
+	passTurnOn,
 	TURN_MS,
 	takeTurn,
 } from "../../../../lib/internal/reload/turn.ts";
@@ -143,6 +150,99 @@ describe("a reload's turn on the machine", () => {
 		rmSync(join(folder, "0.json"));
 		writeFileSync(join(folder, "0.json"), JSON.stringify({ pid: "1" }));
 		expect(takeTurn("second", at(2)), "over a holder half written").toBe(true);
+	});
+
+	it("lapses a turn dated after now as it does one dated before", () => {
+		takeTurn("first", at(TURN_MS));
+
+		expect(takeTurn("second", at(1)), "dated just short of too far on").toBe(
+			false,
+		);
+		expect(takeTurn("second", at(0)), "dated too far on to be held").toBe(true);
+	});
+
+	it("gives back only a turn taken by the time it is told of", () => {
+		takeTurn("first", at(10));
+
+		giveTurnBack("first", folder, 1, 9);
+		expect(takeTurn("second", at(11)), "a turn taken since").toBe(false);
+
+		giveTurnBack("first", folder, 1, 10);
+		expect(takeTurn("second", at(12)), "a turn taken by then").toBe(true);
+	});
+
+	it("is kept through a start of its holder's process once passed on, until it lapses", () => {
+		takeTurn("first", at(0, { pid: 111 }));
+		const gone = { folder, alive: (pid: number) => pid !== 111 };
+
+		passTurnOn("first", folder);
+
+		expect(takeTurn("second", { ...gone, now: 1 }), "its process ended").toBe(
+			false,
+		);
+		expect(
+			takeTurn("second", { ...gone, now: TURN_MS }),
+			"passed on, it still lapses",
+		).toBe(true);
+	});
+
+	it("passes on no turn another session holds", () => {
+		takeTurn("first", at(0, { pid: 111 }));
+
+		passTurnOn("second", folder);
+
+		expect(
+			takeTurn("second", { folder, now: 1, alive: (pid) => pid !== 111 }),
+			"the holder's process ended, and nothing kept its turn",
+		).toBe(true);
+	});
+
+	it("gives the turn to one taker of many that ask in the same instant", async () => {
+		const module = new URL(
+			"../../../../lib/internal/reload/turn.ts",
+			import.meta.url,
+		).href;
+		const script = `const { takeTurn } = await import(${JSON.stringify(module)});
+const [folder, at, session] = process.argv.slice(2);
+while (Date.now() < Number(at)) {}
+console.log(takeTurn(session, { folder, now: 5, alive: () => true }));`;
+		const start = Date.now() + 1_500;
+		const takers = Array.from({ length: 8 }, (_, n) => {
+			const child = spawn(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					"--input-type=module",
+					"-e",
+					script,
+					folder,
+					String(start),
+					`taker-${n}`,
+				],
+				{ stdio: ["ignore", "pipe", "inherit"] },
+			);
+			let said = "";
+			child.stdout.on("data", (chunk) => {
+				said += String(chunk);
+			});
+			return new Promise<string>((resolve) => {
+				child.on("close", () => resolve(said.trim()));
+			});
+		});
+
+		const answers = await Promise.all(takers);
+
+		expect(answers.filter((answer) => answer === "true")).toHaveLength(1);
+		expect(answers.filter((answer) => answer === "false")).toHaveLength(7);
+	}, 30_000); // any time: eight node processes start, wait a moment and answer.
+
+	it("refuses nobody where a turn's place can't be read as a file", () => {
+		mkdirSync(join(folder, "0.json"));
+
+		expect(takeTurn("first", at(0)), "a folder where the turn goes").toBe(true);
+		expect(() => giveTurnBack("first", folder)).not.toThrow();
+		expect(() => passTurnOn("first", folder)).not.toThrow();
 	});
 
 	it("leaves nothing behind but the turn itself", () => {
