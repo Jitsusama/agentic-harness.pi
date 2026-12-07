@@ -30,11 +30,11 @@ it("assembles B's remembered facts afresh after A's real shutdown handler closes
 	// The storage transport is replaced; the extension's factory and lifecycle run.
 	vi.mocked(openMemoryStore)
 		.mockResolvedValueOnce({
-			recall: async () => [{ text: "A's fact" }],
+			newest: async () => ({ facts: [{ text: "A's fact" }], older: 0 }),
 			close: closedA,
 		} as never)
 		.mockResolvedValueOnce({
-			recall: async () => [{ text: "B's fact" }],
+			newest: async () => ({ facts: [{ text: "B's fact" }], older: 0 }),
 			close: closedB,
 		} as never);
 	withSession("a", () => memoryIntegration(a));
