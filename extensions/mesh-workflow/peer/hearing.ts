@@ -18,6 +18,7 @@ import {
 	askWake,
 	askWakeForMessage,
 	isParked,
+	parkedSessions,
 } from "../../../lib/internal/session/park.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
 import { heldElsewhereIn, sessionAddress } from "../../../lib/mesh/address.ts";
@@ -1074,8 +1075,13 @@ export function createHearing(m: MeshState, f: Handing) {
 		try {
 			wakeForCarriedIn(
 				message,
+				// A listing, and a stat of each parked peer's file.
+				parkedSessions().flatMap((session) => {
+					const one = m.presences.of(session);
+					return one === undefined ? [] : [one];
+				}),
 				// Kept parses, a stat a file (a host's mirror on a host).
-				m.presences.all(),
+				() => m.presences.all(),
 				(id) => m.transport.read(id),
 				isParked,
 				askWakeOnce,

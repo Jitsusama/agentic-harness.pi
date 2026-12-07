@@ -492,22 +492,35 @@ export function wakeParked(
  * only for a parked peer the message would wake, since each costs a
  * read on the thread. It is judged at the clock, not the message's
  * time, since a carried message can land long after it was sent.
+ *
+ * Every running peer judges every message that lands, so `everyone`
+ * is asked for only where the message reaches one of `parked`, the
+ * presences of the sessions a park marker names: reading every
+ * presence is a stat of each and a parse of each one rewritten since,
+ * and on 7 December that, for each landing, was the most an idle
+ * session did. A peer this would wake has a marker, so none is missed.
  */
 export function wakeForCarriedIn(
 	message: Message,
-	everyone: readonly Presence[],
+	parked: readonly Presence[],
+	everyone: () => readonly Presence[],
 	read: Reader,
 	isParked: (session: string) => boolean,
 	askWake: (session: string, messageId: string) => void,
 	handed: (addresses: readonly string[]) => string | undefined,
 ): string[] {
-	const sender = everyone.find((one) => one.addresses.includes(message.from));
+	const reached = parked.some(
+		(one) => saysParked(one) && reachesParked(message, listenerOf(one)),
+	);
+	if (!reached) return [];
+	const all = everyone();
+	const sender = all.find((one) => one.addresses.includes(message.from));
 	if (sender !== undefined && sender.machine === undefined) return [];
 	const unhanded = (one: Presence) => {
 		const last = handed(one.addresses);
 		return last === undefined || last < message.id;
 	};
-	return wakeParked(message, everyone, read, isParked, askWake, {
+	return wakeParked(message, all, read, isParked, askWake, {
 		now: Date.now(),
 		still: unhanded,
 	});
