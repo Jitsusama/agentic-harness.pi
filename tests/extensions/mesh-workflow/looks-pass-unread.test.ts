@@ -1,6 +1,11 @@
 /**
  * A pass of the looks clock over a folder nothing has written since
  * the pass before: it reads no look file, on the thread or off it.
+ *
+ * The folder holds another session's look too, as the person's does, so
+ * each pass comes to whose turn it is to ask after them, and here the
+ * turn is taken. The one session in five minutes that takes it still
+ * reads every look on the thread before it writes, as it did.
  */
 import {
 	mkdtempSync,
@@ -8,6 +13,7 @@ import {
 	readFileSync,
 	rmSync,
 	utimesSync,
+	writeFileSync,
 } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,7 +47,8 @@ function read(): number {
 		...vi.mocked(readFile).mock.calls.map(([path]) => String(path)),
 		...vi.mocked(readFileSync).mock.calls.map(([path]) => String(path)),
 	];
-	return paths.filter((path) => path.startsWith(dir)).length;
+	return paths.filter((path) => path.startsWith(dir) && path.endsWith(".json"))
+		.length;
 }
 
 describe("a pass of the looks clock", () => {
@@ -49,8 +56,13 @@ describe("a pass of the looks clock", () => {
 	// a second by some 69 sessions, and none had been written.
 	it("reads no look file over a folder left as the pass before found it", async () => {
 		const owner = { session: "S1", quest: "Q1" };
+		const other = { session: "S2", quest: "Q2" };
 		const lately = new Date();
-		for (const name of ["one", "two", "three"]) {
+		for (const [name, pointer] of [
+			["one", owner],
+			["two", owner],
+			["three", other],
+		] as const) {
 			pointAt(
 				dir,
 				{
@@ -60,10 +72,15 @@ describe("a pass of the looks clock", () => {
 					why: "The plan changed since you read it.",
 					ask: "Say whether it still reads right.",
 				},
-				owner,
+				pointer,
 				lately,
 			);
 		}
+		// Another session asked after the looks a moment ago: not this one's turn.
+		writeFileSync(
+			join(dir, ".asked"),
+			`${JSON.stringify({ at: Date.now(), session: other.session })}\n`,
+		);
 		// As a folder nothing has written lately holds them.
 		const then = new Date(Date.now() - 60_000);
 		for (const name of readdirSync(dir)) {
@@ -95,6 +112,12 @@ describe("a pass of the looks clock", () => {
 
 		expect(first, "the first pass read each look").toBe(3);
 		expect(read(), "the second read none").toBe(first);
+		expect(
+			vi
+				.mocked(readFileSync)
+				.mock.calls.filter(([path]) => path === join(dir, ".asked")),
+			"each pass came to whose turn it is to ask",
+		).toHaveLength(2);
 		expect(
 			looksIn(dir).map((look) => look.state),
 			"and decided as the first: each still waits",

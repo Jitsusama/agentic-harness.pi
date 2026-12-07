@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	utimesSync,
@@ -31,10 +32,19 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 let dir: string;
+/** A folder beside the looks', for what a case takes out of theirs. */
+let aside: string;
 beforeEach(() => {
+	// The clock stands still, so a file counts as written lately or as
+	// left alone by the time a case gives it, however long a run takes.
+	vi.useFakeTimers({ toFake: ["Date"] });
 	dir = mkdtempSync(join(tmpdir(), "looks-listed-"));
+	aside = mkdtempSync(join(tmpdir(), "looks-aside-"));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	vi.useRealTimers();
+	for (const one of [dir, aside]) rmSync(one, { recursive: true, force: true });
+});
 
 const who = { session: "S1", address: "AAA111", quest: "Q1" };
 const t0 = new Date("2026-11-08T09:00:00Z");
@@ -84,14 +94,35 @@ function read(): string[] {
 }
 
 /** A look's file as the launcher writes it: in place, with `change`. */
-function writtenInPlace(look: Look, change: Partial<Look>): void {
-	const kept: Record<string, unknown> = JSON.parse(
-		readFileSync(fileOf(look), "utf8"),
-	);
-	writeFileSync(
-		fileOf(look),
-		`${JSON.stringify({ ...kept, ...change }, null, 2)}\n`,
-	);
+function writtenInPlace(
+	look: Look,
+	change: Partial<Look>,
+	path: string = fileOf(look),
+): void {
+	const kept: Record<string, unknown> = JSON.parse(readFileSync(path, "utf8"));
+	writeFileSync(path, `${JSON.stringify({ ...kept, ...change }, null, 2)}\n`);
+}
+
+/**
+ * Clear the look kept at `path` in place, leaving the file its inode,
+ * time and size: `waiting` and `cleared` are as long as each other. So
+ * only a listing that had let its parse go reads that it is cleared.
+ */
+function clearedUnseen(look: Look, path: string): void {
+	const before = statSync(path);
+	writtenInPlace(look, { state: "cleared" }, path);
+	utimesSync(path, before.atime, before.mtime);
+	const after = statSync(path);
+	expect(
+		[after.ino, after.mtimeMs, after.size],
+		"the file's stamp says no change",
+	).toEqual([before.ino, before.mtimeMs, before.size]);
+}
+
+/** Whether `value` and every part of it is frozen. */
+function frozenThrough(value: unknown): boolean {
+	if (typeof value !== "object" || value === null) return true;
+	return Object.isFrozen(value) && Object.values(value).every(frozenThrough);
 }
 
 describe("the looks listed off the thread", () => {
@@ -232,26 +263,86 @@ describe("the looks listed off the thread", () => {
 		expect((await looksListed(dir)).map((look) => look.title)).toEqual(["one"]);
 	});
 
-	it("keeps each folder's looks apart, and none of a folder that went", async () => {
+	// What is kept is bounded by the folder: a listing lets go of every
+	// parse whose file it no longer lists. A file can come back as the
+	// file it was, so a parse held past its file would answer for it.
+	it("lets go of a look whose file went, though it comes back the same file", async () => {
+		const one = pointed("one", 0);
+		pointed("two", 1);
+		leftAlone();
+		await looksListed(dir);
+		const taken = join(aside, `${one.id}.json`);
+		renameSync(fileOf(one), taken);
+		expect(
+			(await looksListed(dir)).map((look) => look.title),
+			"gone",
+		).toEqual(["two"]);
+
+		clearedUnseen(one, taken);
+		renameSync(taken, fileOf(one));
+
+		expect(
+			(await looksListed(dir)).map((look) => `${look.title} ${look.state}`),
+		).toEqual(["two waiting", "one cleared"]);
+	});
+
+	it("lets go of a folder's looks once the folder went, though it comes back", async () => {
 		const one = pointed("one", 0);
 		leftAlone();
-		const other = mkdtempSync(join(tmpdir(), "looks-listed-other-"));
-		try {
-			writeFileSync(
-				join(other, `${one.id}.json`),
-				readFileSync(fileOf(one), "utf8").replace('"one"', '"other"'),
-			);
+		await looksListed(dir);
+		const away = join(aside, "looks");
+		renameSync(dir, away);
+		expect(await looksListed(dir), "its folder gone").toEqual([]);
 
-			expect((await looksListed(dir)).map((look) => look.title)).toEqual([
-				"one",
-			]);
-			expect((await looksListed(other)).map((look) => look.title)).toEqual([
-				"other",
-			]);
-		} finally {
-			rmSync(other, { recursive: true, force: true });
-		}
-		expect(await looksListed(other), "its folder gone").toEqual([]);
-		expect((await looksListed(dir)).map((look) => look.title)).toEqual(["one"]);
+		clearedUnseen(one, join(away, `${one.id}.json`));
+		renameSync(away, dir);
+
+		expect((await looksListed(dir)).map((look) => look.state)).toEqual([
+			"cleared",
+		]);
+	});
+
+	// Kept by the file's whole path: a file of the same name, and the
+	// same file, in another folder is that folder's own to read.
+	it("reads a look moved to another folder as that folder's own", async () => {
+		const one = pointed("one", 0);
+		leftAlone();
+		await looksListed(dir);
+		const moved = join(aside, `${one.id}.json`);
+		renameSync(fileOf(one), moved);
+		clearedUnseen(one, moved);
+
+		expect((await looksListed(aside)).map((look) => look.state)).toEqual([
+			"cleared",
+		]);
+		expect(await looksListed(dir), "and no longer the first's").toEqual([]);
+	});
+
+	// One parse answers every listing in the process, so none may change
+	// it under the rest.
+	it("answers looks that nothing listing them can change", async () => {
+		pointAt(
+			dir,
+			{
+				kind: "file",
+				target: "/notes/asked.md",
+				title: "asked",
+				why: "The plan changed since you read it.",
+				ask: "Say which way it goes.",
+				choices: ["Keep It", "Roll It Back"],
+			},
+			who,
+			t0,
+		);
+		const lately = await looksListed(dir);
+		leftAlone();
+		const kept = await looksListed(dir);
+
+		expect(lately.map((look) => look.choices?.length)).toEqual([2]);
+		expect(lately.every(frozenThrough), "read lately").toBe(true);
+		expect(kept.every(frozenThrough), "and kept").toBe(true);
+		expect(await looksListed(dir), "the same looks at each listing").toEqual(
+			kept,
+		);
 	});
 });
