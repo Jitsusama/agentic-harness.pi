@@ -6,7 +6,7 @@
  * the same session and quests.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { NOTED } from "../../../extensions/mesh-workflow/delivery.ts";
@@ -46,6 +46,35 @@ function holding(
 		busy: false,
 		at,
 	});
+}
+
+/**
+ * A message from `from` lying in the folder as stamped at `at`, in ms,
+ * its body as `over` makes it; the id it lies under.
+ */
+function spokeAt(
+	from: string,
+	at: number,
+	over: Record<string, unknown> = {},
+): string {
+	const id = `${at}-${from}-1-0a0b0c0d`;
+	const dir = join(fixture.paths.mesh, "messages");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(
+		join(dir, `${id}.json`),
+		JSON.stringify({
+			v: 1,
+			id,
+			at: new Date(at).toISOString(),
+			from,
+			to: ["@7M6JKG"],
+			intent: "fyi",
+			text: "a line of its own",
+			pid: 1,
+			...over,
+		}),
+	);
+	return id;
 }
 
 describe("sending", () => {
@@ -288,6 +317,205 @@ describe("sending", () => {
 		);
 		expect(folderTransport(join(fixture.paths.mesh, "messages")).ids()).toEqual(
 			[],
+		);
+	});
+
+	// On 7 December a room's node removed a hub's presence file and made
+	// it again every few seconds, and each send its seats made in a gap
+	// was refused as to an address nobody goes by, the hub's own words
+	// lying beside them: three seats on two rooms lost their hub.
+	it("writes to an address with no presence here that spoke within the hour, saying it shows none now", async () => {
+		const { tools } = await startSession();
+		fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain("Sent as 7M6JKG");
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence here now but spoke within the hour, so it is read once that peer is back.",
+		);
+		expect(answer).not.toContain("No peer goes by");
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		expect(transport.ids().map((id) => transport.read(id)?.to)).toContainEqual([
+			"@ZQ7K2M",
+		]);
+	});
+
+	it("still refuses an address whose last words here are more than an hour old", async () => {
+		const { tools } = await startSession();
+		const spoke = fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+		const messages = join(fixture.paths.mesh, "messages");
+		const old = `${Date.now() - 61 * 60 * 1000}-ZQ7K2M-1-0a0b0c0d`;
+		renameSync(
+			join(messages, `${spoke.id}.json`),
+			join(messages, `${old}.json`),
+		);
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	it("judges an address by the latest of its words, not the first", async () => {
+		const { tools } = await startSession();
+		const first = fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+		const messages = join(fixture.paths.mesh, "messages");
+		const old = `${Date.now() - 61 * 60 * 1000}-ZQ7K2M-1-0a0b0c0d`;
+		renameSync(
+			join(messages, `${first.id}.json`),
+			join(messages, `${old}.json`),
+		);
+		fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
+	it("still refuses an address the node has kept as gone for minutes since it last spoke", async () => {
+		const now = Date.now();
+		spokeAt("ZQ7K2M", now - 4 * 60 * 1000);
+		goneFrom("room-a", "ZQ7K2M", now - 3 * 60 * 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	// A node told that a session ended keeps it as gone from that moment,
+	// and a presence that blinks is told as ended each time: read with no
+	// grace, the record refused the very gap this is for.
+	it("writes to one the node was told went a moment ago, as a presence that blinked", async () => {
+		const now = Date.now();
+		spokeAt("ZQ7K2M", now - 4 * 60 * 1000);
+		goneFrom("room-a", "ZQ7K2M", now - 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
+	// Realms are kept apart: what crossed in lies here under its sender's
+	// address, and nothing written here reaches back there.
+	it("counts no words that crossed in from another realm", async () => {
+		spokeAt("ZQ7K2M", Date.now() - 1000, { fromRealm: "work" });
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	it("passes over words that crossed in for ones the address said here before them", async () => {
+		spokeAt("ZQ7K2M", Date.now() - 2000);
+		spokeAt("ZQ7K2M", Date.now() - 1000, { fromRealm: "work" });
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
+	it("judges a going the node kept by the latest of the address's words", async () => {
+		const now = Date.now();
+		spokeAt("ZQ7K2M", now - 10 * 60 * 1000);
+		goneFrom("room-a", "ZQ7K2M", now - 5 * 60 * 1000);
+		spokeAt("ZQ7K2M", now - 60 * 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
+	it("counts no words stamped ahead of this machine's clock", async () => {
+		spokeAt("ZQ7K2M", Date.now() + 10 * 60 * 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	it("counts no file that doesn't read as that address's own message", async () => {
+		const messages = join(fixture.paths.mesh, "messages");
+		mkdirSync(messages, { recursive: true });
+		writeFileSync(
+			join(messages, `${Date.now() - 2000}-ZQ7K2M-1-0a0b0c0d.json`),
+			"{",
+		);
+		spokeAt("ZQ7K2M", Date.now() - 1000, { from: "P9R1KI" });
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	it("writes to the one that spoke and says the one that never did, where a send names both", async () => {
+		spokeAt("ZQ7K2M", Date.now() - 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m, p9rlki", "fyi", "the line");
+
+		expect(answer).toContain("Sent as 7M6JKG");
+		expect(answer).toContain(
+			"Not written to @P9RLKI: no session in this realm goes by P9RLKI",
+		);
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		expect(
+			transport
+				.ids()
+				.map((id) => transport.read(id))
+				.find((one) => one?.text === "the line")?.to,
+		).toEqual(["@ZQ7K2M"]);
+	});
+
+	it("writes to one the node let go before it last spoke, as a session there again", async () => {
+		const spoke = fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+		goneFrom("room-a", "ZQ7K2M", Date.parse(spoke.at) - 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
+	// A quest above whose session is gone for good is better said as
+	// nobody than waited on, so only its words speak for it.
+	it("still refuses the quest above its own where that has no presence and hasn't spoken", async () => {
+		onQuest();
+		const { tools } = await startSession();
+
+		const above = await send(tools, "5gv2ah", "fyi", "the seat's line");
+
+		expect(above).toContain(
+			"Not sent: no session in this realm goes by 5GV2AH, there or ended.",
 		);
 	});
 

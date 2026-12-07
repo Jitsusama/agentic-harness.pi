@@ -739,9 +739,7 @@ async function spawnNaming(
 			...(token ? { firstWords: token } : {}),
 			...(!local && firstWords ? { firstText: firstWords } : {}),
 			...(askingCell !== undefined ? { madeBy: askingCell } : {}),
-			journal: (line) => {
-				appendJourneyByPath(entry.dir, line);
-			},
+			journal: (line) => appendJourneyByPath(entry.dir, line),
 			...(read.layout ? { layout: read.layout } : {}),
 			options: read.options,
 		});
