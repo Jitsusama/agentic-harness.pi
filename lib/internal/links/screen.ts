@@ -104,7 +104,7 @@ export function textsAtClick(
 	// The clicked row read as a full row of a broken word, or as its
 	// last where nothing below carries it on.
 	const texts: ClickedText[] = [];
-	const asFull = broken(undefined, true);
+	const asFull = broken(undefined);
 	if (asFull) texts.push(asFull);
 	// And as its last row where a word below starts in its column and
 	// the row above runs further: the short row is no full one then.
@@ -116,7 +116,7 @@ export function textsAtClick(
 		continues(clicked, after) &&
 		before.endColumn > clicked.endColumn + 1
 	) {
-		const asLast = broken(before.endColumn, false);
+		const asLast = broken(before.endColumn);
 		if (asLast) texts.push(asLast);
 	}
 	return [...texts, alone];
@@ -124,12 +124,10 @@ export function textsAtClick(
 	/**
 	 * The word broken across the rows around the click, each full row
 	 * of it ending at `column`, or where the first row asked about ends
-	 * when that isn't known. With `down` off the clicked row is its last.
+	 * when that isn't known. A clicked row that ends short of it is the
+	 * word's last, and nothing below is joined to it.
 	 */
-	function broken(
-		column: number | undefined,
-		down: boolean,
-	): ClickedText | undefined {
+	function broken(column: number | undefined): ClickedText | undefined {
 		// Every row of a broken word but its last is full, so each ends in
 		// the same column, give or take a wide character that didn't fit.
 		let full = column;
@@ -139,7 +137,7 @@ export function textsAtClick(
 		};
 		let edge = true;
 		let bottom = y;
-		while (down && bottom - y < MOST_ROWS) {
+		while (bottom - y < MOST_ROWS) {
 			const here = rowAt(bottom);
 			const below = rowAt(bottom + 1);
 			if (!here || !below || !continues(here, below) || !isFull(here)) break;
