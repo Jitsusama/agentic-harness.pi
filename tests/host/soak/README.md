@@ -282,9 +282,12 @@ It prints a line a checkpoint and the report as one JSON line after
   parked, has none of, is left out of the hosted side and counted in
   `wakesSaid`, as the record of a steer it typed is in `typedLines`.
   The hosted conversation still holds those words in its context, so a
-  compaction after a wake may count more tokens before it, and one more
-  message dropped untagged for each wake, up to what the wakes before
-  it said; past that it is `unexpected`.
+  compaction counts more tokens before it by the estimate of each wake
+  said since the last answer a provider counted. A wake that is the
+  last thing said before it is also what pi keeps from, the soak
+  keeping no recent tokens, so the answer before the wake is dropped
+  where plain pi keeps it: one more message dropped untagged. Just
+  those are allowed; any other count is `unexpected`.
   Under `--real`, each entry is
   compared by its shape alone: its type, who said it, how it stopped,
   its parts and the tools it called. Both sides run with
