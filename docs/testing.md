@@ -272,15 +272,19 @@ where vitest names no file) and fails if they come again, unless the
 same run at the base raises them as well. Then it runs `scripts/host-gate.sh`: a change that touches nothing a host runs
 (`host/`, `lib/ui/`, `lib/core/session/`, `lib/core/viewer/`,
 `tests/host/`, the host scripts, `package.json`, the lockfile and the
-vitest config, and the extensions and libraries whose tools the host
-cases drive: jobs, loadout, mesh, park, quest, reload, result store,
-spend and subagent; and, past those folders, any module the host's own
+vitest config, every extension, since a host loads every one and its
+parity cases compare what each one's hooks leave in a hosted
+conversation with what they leave in pi, and the libraries whose tools
+and turns the host cases drive: jobs, mesh, quest, reload, session
+and subagent; and, past those folders, any module the host's own
 program on main reaches through its imports, by the walk a running host
 fingerprints to know it must restart, `scripts/host-reach.ts`; a
 folder's README.md under them doesn't count, since nothing a host runs
 reads one) merges as before, even from a machine
 that runs no hosts; one that does merges only once the whole of
-`pnpm test:host` passes at that very commit. A merge outside
+`pnpm test:host` passes at that very commit, so a change to any
+extension is merged from a machine whose hosts are proven, or from a
+room that holds their runtime. A merge outside
 `review_offer`, on GitHub's page,
 skips it, as it skips core.nix's `merge-net ready`.
 

@@ -93,8 +93,9 @@ hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.
 # extensions counted, the rest left to pnpm check's load check, which
 # proves they load: that day a change to another one's input hook
 # passed it, and the hook threw in a real host on every prompt sent
-# over RPC, failing all five parity cases once they were run by hand.
-# A library only other extensions load is still left to pnpm check.
+# over RPC, failing five parity cases once they were run by hand.
+# A library only extensions load is still left to pnpm check, unless
+# the host's own walk reaches it, further down.
 driven='^(extensions/|lib/(mesh|jobs|subagent)/|lib/internal/(session|reload|quest)/)'
 # A folder's README, which says what the folder holds for a person and
 # which nothing a host runs reads. Counting one asked a whole run, over an
