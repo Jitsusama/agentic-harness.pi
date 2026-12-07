@@ -94,12 +94,27 @@ const MOST_SAID = 400;
 const MOST_BEHIND = 5000;
 
 /**
- * What git says where it looked, found a file it won't change and
- * changed nothing: it looks at every file before it writes any. A bad
- * end with other words, or none, may have come while it wrote.
+ * A line git says where it looked, found a file it won't change and
+ * changed nothing: it looks at every file before it writes any. Held
+ * to the whole line, since a line holds file names, which could say
+ * these words themselves. Git's English, which the work tool's git
+ * is told to speak (unattended-exec.ts).
  */
-const GIT_CHANGED_NOTHING =
-	/Cannot merge\.|would be (?:overwritten|removed) by|would lose untracked|Cannot update sparse checkout\./;
+const GIT_REFUSED =
+	/^error: (?:Entry '.*' (?:not uptodate\. Cannot merge\.|would be overwritten by merge\. Cannot merge\.|not uptodate\. Cannot update sparse checkout\.)|Untracked working tree file '.*' would be (?:overwritten|removed) by merge\.|Updating '.*' would lose untracked files in it|Working tree file '.*' would be (?:overwritten|removed) by sparse checkout update\.)$/;
+
+/**
+ * Whether what a git that ended badly said on `stderr` is refusals
+ * and nothing else. Any other line, as a fatal one, or none at all,
+ * may have come while it wrote.
+ */
+function gitChangedNothing(stderr: string): boolean {
+	const lines = stderr
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "");
+	return lines.length > 0 && lines.every((line) => GIT_REFUSED.test(line));
+}
 
 /** A tree's or a commit's name as git prints one. */
 const AN_OBJECT = /^[0-9a-f]{40,64}$/;
@@ -185,21 +200,52 @@ function linkAbove(
  * `held` ones `turned` to a folder. And the `links` on the way to
  * any of the paths, which git takes away to make a folder of its own
  * and a look at the path would follow.
+ *
+ * Left to git, which loses nothing there: a file among the `skipped`,
+ * where it writes nothing; a link the tree holds and all below it; a
+ * folder a held file stands in; and a name that is the same file here
+ * as one the tree holds under another case, as on a file system that
+ * folds case.
  */
 function atRisk(
 	top: string,
 	differing: readonly string[],
 	held: ReadonlySet<string>,
+	skipped: ReadonlySet<string>,
 ): { gone: string[]; turned: string[]; inTheWay: string[]; links: string[] } {
+	const heldFolders = new Set<string>();
+	const heldFolded = new Map<string, string>();
+	for (const path of held) {
+		heldFolded.set(path.toLowerCase(), path);
+		for (
+			let above = dirname(path);
+			above !== "." && !heldFolders.has(above);
+			above = dirname(above)
+		) {
+			heldFolders.add(above);
+		}
+	}
+	const sameAsHeld = (path: string): boolean => {
+		const twin = heldFolded.get(path.toLowerCase());
+		if (twin === undefined) return false;
+		const [one, other] = [found(resolve(top, path)), found(resolve(top, twin))];
+		return (
+			typeof one !== "string" &&
+			typeof other !== "string" &&
+			one.dev === other.dev &&
+			one.ino === other.ino
+		);
+	};
 	const gone: string[] = [];
 	const turned: string[] = [];
 	const inTheWay: string[] = [];
 	const links = new Set<string>();
 	const known = new Map<string, string | undefined>();
 	for (const path of differing) {
+		if (skipped.has(path)) continue;
 		const link = linkAbove(top, path, known);
 		if (link !== undefined) {
-			links.add(link);
+			if (!held.has(link)) links.add(link);
 			continue;
 		}
 		const there = standing(resolve(top, path));
@@ -215,9 +261,9 @@ function atRisk(
 				above = dirname(above);
 			}
 			if (!held.has(above)) inTheWay.push(path);
-		} else if (there !== "nothing") {
-			inTheWay.push(path);
-		}
+		} else if (there === "folder") {
+			if (!heldFolders.has(path)) inTheWay.push(path);
+		} else if (there === "other" && !sameAsHeld(path)) inTheWay.push(path);
 	}
 	return { gone, turned, inTheWay, links: [...links] };
 }
@@ -358,7 +404,8 @@ export async function indexBehind(
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
 	const bring = `git read-tree -m -u ${at.commit} HEAD`;
-	const risk = atRisk(top, staged, held);
+	const risk = atRisk(top, staged, held, new Set(unheld));
+	const is = (paths: readonly string[]) => (paths.length === 1 ? "is" : "are");
 	// A file the branch takes away as well comes back to nothing.
 	const takenAway =
 		risk.gone.length === 0
@@ -374,15 +421,13 @@ export async function indexBehind(
 		risk.inTheWay.length > 0 ||
 		risk.links.length > 0
 	) {
-		const is = (paths: readonly string[]) =>
-			paths.length === 1 ? "is" : "are";
 		const stands = (paths: readonly string[]) =>
 			paths.length === 1 ? "stands" : "stand";
 		return {
 			refused: [
 				`The index of ${tree} changes ${files}, and no edit here makes such a change.`,
 				`It stands ${behind}, and a commit would undo what the branch has there.`,
-				"It wasn't brought up, since git would have gone on with no word where it puts a file back or writes over one:",
+				"It wasn't brought up, for what stands in this tree:",
 				...(gone.length > 0
 					? [
 							`${count(gone.length, "file")} the branch changed ${is(gone)} gone from this tree (${namedAmong(gone)}) and would have come back, your taking away undone.`,
@@ -446,13 +491,20 @@ export async function indexBehind(
 		};
 	}
 	if (up.code === 0) {
+		// A file gone here that the branch has no more may be one it
+		// moved, which then stands again under the name it was moved to.
+		const both = risk.gone.filter((path) => takenAway.has(path));
+		const moved =
+			both.length > 0
+				? ` ${count(both.length, "file")} gone from this tree ${is(both)} gone from the branch as well (${namedAmong(both)}); where the branch moved one, it stands here again under its new name.`
+				: "";
 		return {
-			broughtUp: `The index of ${tree} stood ${behind}, so a commit would have undone what the branch has in ${files}. It was brought up to the branch before anything was staged (\`${bring}\`), and every edit here was kept as it was.`,
+			broughtUp: `The index of ${tree} stood ${behind}, so a commit would have undone what the branch has in ${files}. It was brought up to the branch before anything was staged (\`${bring}\`), and every edit here was kept as it was.${moved}`,
 		};
 	}
-	if (!GIT_CHANGED_NOTHING.test(up.stderr)) {
+	if (!gitChangedNothing(up.stderr)) {
 		return {
-			refused: `The index of ${tree} stood ${behind}. Git ended while bringing it up (${saidBy(up)}), so the tree may stand part way between the two, with files of the branch's in it that read as edits of yours. Read \`git status\` there before anything else. Nothing was staged or committed by this record.`,
+			refused: `The index of ${tree} stood ${behind}. Git ended while bringing it up (${saidBy(up)}), so the tree may stand part way between the two, with files of the branch's in it that read as edits of yours. Read \`git status\` there before anything else: where it shows edits of yours alone, nothing was changed, and a record made again tries once more. Nothing was staged or committed by this record.`,
 		};
 	}
 	return {

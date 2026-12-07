@@ -593,10 +593,10 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 	it("leaves to git a folder the tree holds files in, which the branch made a file", async () => {
 		made = mkdtempSync(join(tmpdir(), "at-risk-"));
-		mkdirSync(join(made, "in", "dir"), { recursive: true });
-		writeFileSync(join(made, "in", "dir", "a.ts"), "held\n");
+		mkdirSync(join(made, "in", "dir", "deep"), { recursive: true });
+		writeFileSync(join(made, "in", "dir", "deep", "a.ts"), "held\n");
 		const { exec, calls } = fakeExec([
-			...oneBehind(made, ["in/dir/a.ts"], ["in/dir"], []),
+			...oneBehind(made, ["in/dir/deep/a.ts"], ["in/dir"], []),
 			{ when: ["read-tree"] },
 		]);
 
@@ -701,8 +701,8 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			how: "a file's name holds git's words for a refusal",
 			code: 128,
 			stderr:
-				"fatal: unable to write file 'in/would be overwritten by merge.txt'\n",
-			said: "fatal: unable to write file 'in/would be overwritten by merge.txt'",
+				"fatal: cannot create 'in/error: Updating 'x' would lose untracked files in it\n",
+			said: "fatal: cannot create 'in/error: Updating 'x' would lose untracked files in it",
 		},
 		{
 			how: "git refused and then died",

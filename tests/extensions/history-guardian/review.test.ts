@@ -66,7 +66,11 @@ describe("finding history commands", () => {
 				when: ["log", "--first-parent"],
 				stdout: `${"b".repeat(40)} ${"2".repeat(40)}\n${"a".repeat(40)} ${one}\n`,
 			},
-			{ when: ["read-tree"], code: 128, stderr: "Cannot merge." },
+			{
+				when: ["read-tree"],
+				code: 128,
+				stderr: "error: Entry 'in/a.ts' not uptodate. Cannot merge.\n",
+			},
 		]);
 
 		const commands = commandsIn(refusal(await indexBehind(exec, "/trees/one")));
