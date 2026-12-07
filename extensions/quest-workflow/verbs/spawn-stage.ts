@@ -239,11 +239,12 @@ const BARE_VALUE = /^[\w./:@][\w./:@-]*$/;
 
 /**
  * What a command from inside a sandbox may be written in: the letters
- * of a flag and its value, and the spaces and tabs between them. A
- * newline is a second command to the shell that runs it, and a quote
- * or any other mark is the shell's to read.
+ * of a flag and its value, and the spaces between them. A newline is
+ * a second command to the shell that runs it, a quote or any other
+ * mark is the shell's to read, and a tab is its completion key, since
+ * the command is typed into a login shell the terminal opens.
  */
-const PLAIN_LINE = /^[\w./:@= \t-]*$/;
+const PLAIN_LINE = /^[\w./:@= -]*$/;
 
 /** The flags that carry a session on and take no value. */
 const CARRIES_ON = new Set(["-c", "--continue"]);
@@ -255,7 +256,7 @@ const CARRIES_ON = new Set(["-c", "--continue"]);
  */
 function barePi(command: string | undefined): boolean {
 	if (!PLAIN_LINE.test(command ?? "")) return false;
-	const [first = "", ...words] = (command?.trim() ?? "").split(/\s+/);
+	const [first = "", ...words] = (command?.trim() ?? "").split(/ +/);
 	if (first !== "" && first !== "pi") return false;
 	for (let at = 0; at < words.length; at++) {
 		const word = words[at] ?? "";
