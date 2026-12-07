@@ -16,7 +16,13 @@ while its session lives, so such a send is written and said
 as read once that peer is back, and by nobody if it has
 ended. An answer to a question is held to the same two
 minutes. Words that crossed in from another realm don't
-count.
+count. Where a node keeps the presence folder, as on a room,
+a send first reads the folder again, up to four times 300 ms
+apart, while an address it may be written to shows no
+presence and said nothing lately: the node takes a presence
+file away and makes it again while its session lives. A send
+that was not sent, for any reason, is the tool's error and
+not its answer, with the same words.
 With `realm`, it goes into that realm through the node
 instead, if the node has a flow there (see Flow in [the map](../README.md)): refused
 here, naming the realms it may send to, when it has none,

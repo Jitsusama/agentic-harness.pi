@@ -153,13 +153,15 @@ export function createState(
 	const nodeKeepsLeases = () =>
 		keptByAnother(leasesDir) && (linked?.leasesTaken() ?? true);
 	const holds = {
+		// Fitted to the node's bounds either way: a node asked with a
+		// list past them refuses it, whoever keeps the folder.
 		now: (): readonly unknown[] | undefined =>
-			nodeKeepsLeases()
-				? saidWithHands(
-						m.own?.leases,
-						hands.all().filter((one) => one.handOf === m.peer?.session),
-					)
-				: m.own?.leases,
+			saidWithHands(
+				m.own?.leases,
+				nodeKeepsLeases()
+					? hands.all().filter((one) => one.handOf === m.peer?.session)
+					: [],
+			),
 	};
 	// What of the messages' folder the node says it tidies, which this
 	// session's sweep leaves to it (lib/mesh/worker-tidies.ts).
@@ -519,12 +521,13 @@ export function createState(
 				carried: () => hold.carried(),
 			};
 		},
-		carry: async (to) => {
+		carry: async (to, notBefore) => {
 			if (!m.ctx) throw new Error("the session isn't there to carry.");
 			// Judged by its holds before its run was waited on.
 			await carryThisSession(m.ctx, to, {
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
+				...(notBefore === undefined ? {} : { notBefore }),
 			});
 		},
 		refuse: async (why, at) => {

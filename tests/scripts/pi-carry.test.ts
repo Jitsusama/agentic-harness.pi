@@ -222,7 +222,7 @@ describe("pi-carry", () => {
 		});
 
 		const arrived = await piCarry(
-			to.env,
+			{ ...to.env, MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock" },
 			"arrive",
 			QUEST,
 			"--from",
@@ -239,6 +239,15 @@ describe("pi-carry", () => {
 				{ kind: "sessions", sessions: [{ id: SESSION, cwd: tree }] },
 			],
 		});
+		expect(
+			JSON.parse(
+				readFileSync(
+					join(handover, "..", "outbox", `${SESSION}.arrival.json`),
+					"utf8",
+				),
+			),
+			"on a worker, home is told it came whole",
+		).toMatchObject({ session: SESSION, whole: true });
 		expect(await git(tree, "rev-parse", "HEAD")).toBe(from.head);
 		expect(await git(tree, "status", "--porcelain")).toBe("M README.md");
 		expect(

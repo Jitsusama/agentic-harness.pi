@@ -151,9 +151,19 @@ is asked no more until the next connection. After any other
 refusal the session's presence is said to the node again, 2,
 4 and 8 seconds on, and the list once the node has taken it;
 refused a fourth time it is told to the session, once, and
-said no more until it changes. Where the folder is its own
-account's, the session still writes its own file there, the
-same list. Where another account keeps the folder, as the node
+said no more until it changes. What it says is fitted to the
+node's bounds (256 leases, 4,096 bytes each, 65,536 in all)
+first, since the node refuses a list past any of them: a
+lapsed lease is left unsaid; one over 4,096 bytes is said with
+its reason cut to 120 characters, or left out where it is too
+long even so; half a character in a lease's words is said as
+U+FFFD, since the node's reader refuses the line otherwise;
+and where the list is too long, what outlives a run (holds,
+waits, heavy work) is said first and then the newest of a
+run's. A lease left out so is still held by the session, and
+no peer sees it through the node. Where the folder is its own
+account's, the session still writes its own file there, its
+list as it holds it. Where another account keeps the folder, as the node
 does on a cloud room, it writes and removes nothing there
 (`lib/mesh/worker-held-leases.ts`): it holds each holding in
 memory, reads its own from there and everyone else's from the

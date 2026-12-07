@@ -246,3 +246,82 @@ describe("the keys a waiting window takes", () => {
 		expect(keys.listeners(), "no key is taken after").toBe(0);
 	});
 });
+
+describe("a carried session the machine it went to said didn't come whole", () => {
+	const notWhole = (lacking: readonly string[]) => ({
+		whole: false as const,
+		why: "No file came in 25 minutes.",
+		lacking,
+	});
+	const SAYS =
+		'kestrel says the session arrived there and didn\'t come whole: "No file came in 25 minutes."';
+	const CANT =
+		"So this window can't join it; `mycelium sessions` says where it is.";
+
+	it("gives up at its first look, saying what that machine said and what it lacked", async () => {
+		const look = {
+			...looking([here]),
+			ended: () => notWhole(["a.jsonl", "b.bundle"]),
+		};
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			gaveUp: `${SAYS} It said it still lacked "a.jsonl" and "b.bundle". ${CANT}`,
+		});
+		expect(look.pauses, "no wait").toEqual([]);
+		expect(look.said, "nothing said of a wait").toEqual([]);
+	});
+
+	it("names up to five files lacked and counts the rest, and says nothing of none", async () => {
+		const says = async (lacking: readonly string[]) => {
+			const look = { ...looking([here]), ended: () => notWhole(lacking) };
+			const arrival = await arrivalOf(look, "01a1", "kestrel");
+			return "gaveUp" in arrival ? arrival.gaveUp : "joined";
+		};
+
+		expect(await says([])).toBe(`${SAYS} ${CANT}`);
+		expect(await says(["a"])).toBe(
+			`${SAYS} It said it still lacked "a". ${CANT}`,
+		);
+		expect(await says(["a", "b", "c", "d", "e"])).toBe(
+			`${SAYS} It said it still lacked "a", "b", "c", "d" and "e". ${CANT}`,
+		);
+		expect(await says(["a", "b", "c", "d", "e", "f", "g", "h"])).toBe(
+			`${SAYS} It said it still lacked "a", "b", "c", "d", "e" and 3 more. ${CANT}`,
+		);
+	});
+
+	it("joins it by a row with words whatever that machine said of an arrival", async () => {
+		const look = { ...looking([here, arrived]), ended: () => notWhole([]) };
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			attach: ATTACH,
+		});
+	});
+
+	it("goes on looking where that machine said it came whole, or said nothing", async () => {
+		for (const ended of [() => ({ whole: true as const }), () => undefined]) {
+			const look = { ...looking([here]), ended };
+
+			expect(await arrivalOf(look, "01a1", "kestrel", 60_000)).toEqual({
+				gaveUp:
+					"It hadn't arrived on kestrel after 1 minute, so this window can't join it; `mycelium sessions` says where it is.",
+			});
+		}
+	});
+
+	it("gives up at the look that first finds the word, however long it waited before", async () => {
+		let asked = 0;
+		const look = {
+			...looking([here]),
+			ended: () => {
+				asked += 1;
+				return asked > 2 ? notWhole([]) : undefined;
+			},
+		};
+
+		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
+			gaveUp: `${SAYS} ${CANT}`,
+		});
+		expect(look.pauses).toEqual([1000, 2000]);
+	});
+});
