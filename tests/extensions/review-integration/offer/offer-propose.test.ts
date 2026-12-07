@@ -93,13 +93,13 @@ type ProposeRequest = {
  * A provider that maps any checkout onto one hosted repo and records
  * every propose it is asked for.
  */
-function recordingProvider() {
+function recordingProvider(can: Partial<AuthoringCapabilities> = {}) {
 	const asked: ProposeRequest[] = [];
 	const provider = stubProvider({
 		id: "meteorite",
 		priority: 50,
 		claimRepo: () => world,
-		capabilities: { authoring: CAN_ONLY_PROPOSE },
+		capabilities: { authoring: { ...CAN_ONLY_PROPOSE, ...can } },
 		facets: {
 			authoring: {
 				edit: unused("edit a change"),
@@ -398,13 +398,15 @@ describe("proposing before our own council has read it", () => {
 			packageConfigPath(),
 			JSON.stringify({ sections: { review: { own: ["shop/world"] } } }),
 		);
-		const { provider, asked } = recordingProvider();
+		const { provider, asked } = recordingProvider({
+			reviewersAt: "creation",
+		});
 		registerReviewProvider(provider);
 
 		let held: unknown;
 		try {
 			held = await offerJudged(
-				{ ...proposal, draft: false, reviewers: ["robin"] },
+				{ ...proposal, draft: false, reviewers: ["robin@example.com"] },
 				false,
 			);
 		} finally {
