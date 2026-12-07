@@ -414,13 +414,19 @@ describe("what a session says where the node keeps the folder", () => {
 		]);
 	});
 
-	it("leaves its own lease out where it is too long with its reason cut, and says the rest", () => {
-		const long = lease("s".repeat(4300), { why: "a reason" });
+	it.each([
+		{ reason: "its reason cut", over: { why: "a reason" } },
+		{ reason: "no reason to cut", over: {} },
+	])(
+		"leaves its own lease out where it is too long with $reason, and says the rest",
+		({ over }) => {
+			const long = lease("s".repeat(4300), over);
 
-		expect(saidWithHands([long, lease("build")], [], NOW)).toEqual([
-			lease("build"),
-		]);
-	});
+			expect(saidWithHands([long, lease("build")], [], NOW)).toEqual([
+				lease("build"),
+			]);
+		},
+	);
 
 	it("says its own lease of just the length the node keeps as it is", () => {
 		const bare = Buffer.byteLength(JSON.stringify(lease("fits", { why: "" })));
