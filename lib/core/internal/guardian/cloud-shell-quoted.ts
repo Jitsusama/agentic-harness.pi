@@ -13,7 +13,45 @@
  * reading costs a question, and none hides a call.
  */
 
-import { pastJoins } from "./cloud-shell-ends.ts";
+import type { Reading } from "./cloud-shell-beside.ts";
+import { parameterEnd, pastJoins } from "./cloud-shell-ends.ts";
+
+/**
+ * Where the `${` at `at` of `text` ends, double quotes holding it,
+ * as `reading` has a quote: bash matches each quote written inside
+ * one, so a `"` there ends no word, and a script after the word is
+ * run. -1 where it opens none or nothing closes it, and for main's
+ * reading, each read as it always was: to the next `"`. Where a `"`
+ * stands before the end found the reading is torn, so the whole is
+ * read once more with each quote a letter, and as main read it, and
+ * no end is guessed: a quote that a backtick pair or a `$(...)`
+ * inside holds is not the word's, and is taken for one here.
+ */
+export function heldTo(reading: Reading, text: string, at: number): number {
+	if (reading.asMain || text[at + 1] !== "{") return -1;
+	const end = parameterEnd(text, at, reading.quotes);
+	if (end >= text.length) return -1;
+	if (text.slice(at, end).includes('"')) reading.torn = true;
+	return end;
+}
+
+/**
+ * Whether the backtick at `at` of `text` may open a pair, `shut`
+ * being where the pair before it ended. One that ended a pair opens
+ * none, save in a text `walked` through, a default: there a quote or
+ * a comment may hold the backtick taken for that pair's opener, a
+ * letter to bash, so the one taken for its end opens the pair bash
+ * runs. None is paired by guess: each with another after it is read
+ * on to that one.
+ */
+export function mayOpen(
+	text: string,
+	at: number,
+	shut: number,
+	walked: boolean,
+): boolean {
+	return at !== shut || (walked && text.includes("`", at + 1));
+}
 
 /**
  * Where the `(` of a `<(` or a `>(` at `at` stands, bash making a
