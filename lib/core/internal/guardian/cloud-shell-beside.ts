@@ -162,13 +162,15 @@ export interface Past {
  * What a text that is no part of the script was read as, by the
  * depth it was read from: as a script of its own, with what is read
  * beside that and `alone`, and as what the shell that writes it
- * into a heredoc runs; and what reading it `alone` was `paid`.
+ * into a heredoc runs; what reading it `alone` was `paid`; and what
+ * it was read as `flat`, with what that was paid.
  */
 interface Kept {
 	readonly read: ShellCommand[][];
 	readonly alone: ShellCommand[][];
 	readonly wrote: ShellCommand[][];
 	readonly paid: number[];
+	flat?: { readonly found: ShellCommand[]; readonly paid: number };
 }
 
 /** No reading made yet. */
@@ -246,6 +248,35 @@ export function readFlat(script: string, budget?: ReadBudget): ShellCommand[] {
 			}
 		}
 	}
+	return found;
+}
+
+/**
+ * What a script that isn't begun is read as: nothing, or past the
+ * deepest a script is read, flat, and that once: read so again it
+ * is said as it was, for what saying it costs, and main pays what
+ * it first cost. Each
+ * `eval` before the deepest a script is read has the words after it
+ * read flat, and each reader above opens it again: fourteen before
+ * one long word read that word flat scores of times, for more than
+ * a call is read for.
+ */
+export function flatPast(
+	past: Past,
+	script: string,
+	depth: number,
+	budget: ReadBudget | undefined,
+	reading: { readonly asMain?: boolean },
+): ShellCommand[] {
+	if (depth <= DEEPEST) return [];
+	const before = past.kept?.flat;
+	if (before) {
+		spend(budget, reading.asMain ? before.paid : before.found.length + 1);
+		return before.found;
+	}
+	const from = budget?.left ?? 0;
+	const found = readFlat(script, budget);
+	if (past.kept) past.kept.flat = { found, paid: from - (budget?.left ?? 0) };
 	return found;
 }
 

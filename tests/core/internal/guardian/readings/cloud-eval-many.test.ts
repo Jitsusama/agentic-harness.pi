@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type ShellCommand,
 	shellCommands,
+	UNREAD,
 } from "../../../../../lib/core/internal/guardian/cloud-shell.ts";
 import { handedBy } from "../../../../../lib/core/internal/guardian/cloud-shell-hands.ts";
 import { shellReadings } from "../../../../../lib/core/internal/guardian/cloud-shell-readings.ts";
@@ -97,6 +98,44 @@ describe("a command with more than one eval", () => {
 
 		expect(found).toHaveLength(times);
 		expect(found).toContain(DELETE);
+	});
+
+	// Past the deepest a script is read its words are read flat, where
+	// an `eval` is no word: what stands after a later one was read
+	// with the one before it. Read again for each, nine before a word
+	// and one more found the delete 768 times.
+	it("reads the words after an eval past the deepest once", () => {
+		const found = grave(`${"eval ".repeat(9)}echo eval ${DELETE}`);
+
+		expect(found).toHaveLength(10);
+	});
+
+	// A flat reading is kept as any other, so each reader above that
+	// opens the text again is told it for what telling costs: fourteen
+	// before one long word cost 1,100,000 to read, of the 6,000,000 a
+	// door has, and 1,700,000 where each later one was read again.
+	it("reads a long word behind many of them flat once", () => {
+		const budget = { left: 6_000_000 };
+		const long = `'${"a;".repeat(15_000)}'`;
+
+		shellCommands(`$(${"eval ".repeat(14)}${long})`, 0, budget);
+
+		expect(6_000_000 - budget.left).toBeLessThan(700_000);
+	});
+
+	// Main pays for a flat reading told again what it first cost, as
+	// it does for every text read before, so what a call costs main
+	// doesn't turn on who read its words first.
+	it("has main pay for a flat reading told again what it first cost", () => {
+		const script = `$(${"eval ".repeat(10)}'a;b;c')`;
+		const spent = (reading: typeof UNREAD & { asMain?: boolean }) => {
+			const budget = { left: 1_000_000 };
+			shellCommands(script, 0, budget, reading);
+			return 1_000_000 - budget.left;
+		};
+
+		expect(spent(UNREAD)).toEqual(3_221);
+		expect(spent({ ...UNREAD, asMain: true })).toEqual(44_118);
 	});
 
 	it("still says what only a later eval finds", () => {

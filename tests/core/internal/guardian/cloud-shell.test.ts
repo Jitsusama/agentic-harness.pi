@@ -259,7 +259,7 @@ describe("a reader's budget", () => {
 	it("is spent far faster by scripts chosen to nest than by their length", () => {
 		const script = `${"eval ".repeat(12)}x`;
 
-		expect(spent(script)).toBeGreaterThan(script.length * 50);
+		expect(spent(script)).toBeGreaterThan(script.length * 20);
 	});
 
 	it("stops the reader once it is spent", () => {

@@ -29,6 +29,7 @@ import {
 	begun,
 	below,
 	DEEPEST,
+	flatPast,
 	Group,
 	handedOn,
 	keep,
@@ -40,7 +41,6 @@ import {
 	paidAt,
 	putBefore,
 	type Reading,
-	readFlat,
 	saidIn,
 	UNREAD,
 	unread,
@@ -106,7 +106,7 @@ export function shellCommands(
 	fed?: "pipe" | "shell",
 ): ShellCommand[] {
 	const ends = begun(reading, past, script, depth, starts);
-	if (!ends) return depth > DEEPEST ? readFlat(script, budget) : [];
+	if (!ends) return flatPast(past, script, depth, budget, reading);
 	// A text read here before is said as it was; main pays what that first cost.
 	const before = keptAt(past, depth);
 	const came = budget?.left ?? 0;
@@ -129,6 +129,9 @@ export function shellCommands(
 		if (plain !== undefined) continue;
 		const from = budget?.left ?? 0;
 		const handed = (text: string, deeper = 0) => {
+			// Read flat, an `eval` is no word: what stands after a later
+			// one was read with the one before it, so is not read again.
+			if (depth + deeper > DEEPEST) return [];
 			const whole = handedOn(past, text, depth);
 			return shellCommands(text, depth + 1 + deeper, budget, reading, whole);
 		};
