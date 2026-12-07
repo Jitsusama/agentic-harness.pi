@@ -274,6 +274,17 @@ export async function repointBranch(
 	return head === commit ? { kind: "there" } : { kind: "moved", was: head };
 }
 
+/**
+ * `word` as a shell reads one word: as it stands where it is plain,
+ * else in single quotes, since a ref's name may hold `;`, `|`, a
+ * backtick or `$(`, and what an answer names is run as it is read.
+ */
+function shellWord(word: string): string {
+	return /^[A-Za-z0-9_@%+=:,./-]+$/.test(word)
+		? word
+		: `'${word.replaceAll("'", "'\\''")}'`;
+}
+
 /** Write to a tree with plain git. */
 export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 	return {
@@ -404,8 +415,15 @@ export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 			const full = await git("rev-parse", "--symbolic-full-name", from);
 			const upstream = full.code === 0 ? full.stdout.trim() : "";
 			if (!upstream.startsWith("refs/remotes/")) return undefined;
-			const setting = await git("config", "--get", "branch.autoSetupMerge");
-			if (setting.stdout.trim().toLowerCase() === "false") return undefined;
+			// Asked as a boolean, so git answers `false` for each of its
+			// spellings of it (no, off, 0), and nothing for the rest.
+			const setting = await git(
+				"config",
+				"--type=bool",
+				"--get",
+				"branch.autoSetupMerge",
+			);
+			if (setting.stdout.trim() === "false") return undefined;
 			const set = await git(
 				"branch",
 				"-q",
@@ -414,7 +432,7 @@ export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 			);
 			return set.code === 0
 				? undefined
-				: `Its upstream couldn't be set to ${from} (${set.stderr.trim().split("\n")[0] || `git exit ${set.code}`}); \`git branch --set-upstream-to=${from} ${safe}\` sets it.`;
+				: `Its upstream couldn't be set to ${from} (${set.stderr.trim().split("\n")[0] || `git exit ${set.code}`}); \`git branch --set-upstream-to=${shellWord(from)} ${shellWord(safe)}\` sets it.`;
 		},
 	};
 }

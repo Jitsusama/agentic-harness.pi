@@ -97,28 +97,30 @@ export async function record(
 	}
 
 	const author = createGitAuthor({ exec });
+	// No edit in a sparse tree changes a file the tree doesn't hold, so
+	// an index that does stands behind its branch, and the commit would
+	// undo what the branch has there (stale-index.ts). Looked at before
+	// the tree is read or anything staged: an index that is an older
+	// commit's tree is brought up to the branch with the tree's edits
+	// kept, and what is said of that goes with whatever is answered.
+	const index = await indexBehind(exec, found.path);
+	if (index !== undefined && "refused" in index) {
+		return refuse(`${GLYPH.refused} ${index.refused}`);
+	}
+	const broughtUp = index === undefined ? "" : ` ${index.broughtUp}`;
 	const before = await history.status(found.path);
 	if (before.changed.length === 0) {
 		// Committing nothing succeeds at the git level and
 		// leaves the caller believing work was recorded.
 		return refuse(
-			`${GLYPH.clean} Nothing to record in ${found.identity.key}: the tree is clean.`,
+			`${GLYPH.clean} Nothing to record in ${found.identity.key}: the tree is clean.${broughtUp}`,
 		);
 	}
 	const paths = asked.paths && asked.paths.length > 0 ? asked.paths : undefined;
 	// Only a sweep is checked: naming paths says what is meant.
 	const swept = paths ? undefined : sweepObjection(before.changed);
 	if (swept !== undefined) {
-		return refuse(`${GLYPH.refused} ${swept}`);
-	}
-	// No edit in a sparse tree changes a file the tree doesn't hold, so
-	// an index that does stands behind its branch, and the commit would
-	// undo what the branch has there (stale-index.ts). Asked before
-	// anything is staged, so the tree's own edits stay apart from what
-	// the index is behind by, and the way out can keep them.
-	const behind = await indexBehind(exec, found.path);
-	if (behind !== undefined) {
-		return refuse(`${GLYPH.refused} ${behind}`);
+		return refuse(`${GLYPH.refused} ${swept}${broughtUp}`);
 	}
 	await author.stage(found.path, paths);
 	await author.commit(found.path, {
@@ -140,7 +142,7 @@ export async function record(
 		? " The body ran past 72 columns, so it was wrapped to fit."
 		: "";
 	return say(
-		`${GLYPH.clean} Recorded ${count(recorded, "path")} in ${found.identity.key} at ${head.commit.slice(0, 12)}.${rewrapped}`,
+		`${GLYPH.clean} Recorded ${count(recorded, "path")} in ${found.identity.key} at ${head.commit.slice(0, 12)}.${rewrapped}${broughtUp}`,
 		{
 			ok: true,
 			commit: head.commit,
