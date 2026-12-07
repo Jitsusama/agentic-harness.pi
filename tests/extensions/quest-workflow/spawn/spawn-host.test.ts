@@ -830,7 +830,7 @@ describe("spawn into a host", () => {
 					sessionId: resumed,
 				});
 
-				await handle(state, fakePi(), fakeCtx("spawner"), {
+				const result = await handle(state, fakePi(), fakeCtx("spawner"), {
 					action: "spawn",
 					id,
 					host: "background",
@@ -841,11 +841,69 @@ describe("spawn into a host", () => {
 					op: "adopt",
 					env: { PI_SANDBOX: adopted, PI_SPAWNER: "kept" },
 				});
+				expect(
+					(received[0] as ControlRequest).env?.PI_FENCE_DECLARED,
+					"the mark goes only beside the fence",
+				).toBe(adopted === "fence" ? "1" : undefined);
+				expect(said(result), "it names what the adopt carried").toContain(
+					`It is handed the ${adopted} sandbox`,
+				);
 			} finally {
 				vi.unstubAllEnvs();
 			}
 		},
 	);
+
+	it("opens nothing from inside a sandbox in a host too old for the mark, asking it once", async () => {
+		vi.stubEnv("PI_SANDBOX", "fence");
+		try {
+			await serveHost("home", "background");
+			const { state, id } = await questNamed("Alpha");
+			answer = async (request) => {
+				if (request.op === "open" && request.env?.PI_FENCE_DECLARED)
+					throw hostRefusal("invalid_request", "Invalid host control request");
+				return identityFor(request);
+			};
+
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				host: "background",
+			});
+
+			expect(result, said(result)).toMatchObject({ ok: false });
+			expect(received, "asked again without the mark").toHaveLength(1);
+			expect(said(result)).toContain(
+				"It may run code from before the fence's own variables reached hosts, and from inside a sandbox a session is opened in that sandbox or not at all, so it was not asked again without them.",
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("adopts nothing from inside a sandbox in a host too old for the mark, asking it once", async () => {
+		vi.stubEnv("PI_SANDBOX", "fence");
+		try {
+			const { resumed, state, id } = await recordedWith({ PI_SANDBOX: "off" });
+			answer = async (request) => {
+				if (request.op === "adopt" && request.env?.PI_FENCE_DECLARED)
+					throw hostRefusal("invalid_request", "Invalid host control request");
+				return { ...identityFor(request), sessionId: resumed };
+			};
+
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				host: "background",
+			});
+
+			expect(result, said(result)).toMatchObject({ ok: false });
+			expect(received, "asked again without the mark").toHaveLength(1);
+			expect(said(result)).toContain("so it was not asked again without them.");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
 
 	it("adopts without its mark in a host too old for it, as an open is opened", async () => {
 		const { resumed, state, id } = await recordedWith({
