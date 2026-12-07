@@ -29,7 +29,6 @@ import {
 	begun,
 	below,
 	DEEPEST,
-	flatPast,
 	Group,
 	handedOn,
 	keep,
@@ -41,6 +40,7 @@ import {
 	paidAt,
 	putBefore,
 	type Reading,
+	readFlat,
 	saidIn,
 	UNREAD,
 	unread,
@@ -65,10 +65,10 @@ import {
 import {
 	feedsAShell,
 	type Heredoc,
-	handedBy,
 	runsItsFile,
 	type ShellCommand,
 	type ShellWord,
+	scriptsWithin,
 } from "./cloud-shell-hands.ts";
 import { fileAt, heldTo, mayOpen, onFrom } from "./cloud-shell-quoted.ts";
 
@@ -106,7 +106,7 @@ export function shellCommands(
 	fed?: "pipe" | "shell",
 ): ShellCommand[] {
 	const ends = begun(reading, past, script, depth, starts);
-	if (!ends) return flatPast(past, script, depth, budget, reading);
+	if (!ends) return depth > DEEPEST ? readFlat(script, budget) : [];
 	// A text read here before is said as it was; main pays what that first cost.
 	const before = keptAt(past, depth);
 	const came = budget?.left ?? 0;
@@ -121,23 +121,23 @@ export function shellCommands(
 	reader.fed = fed;
 	reader.read();
 	const found: ShellCommand[] = [];
-	for (const [at, command] of reader.commands.entries()) {
+	for (const command of reader.commands) {
 		found.push(command);
 		// Main looked through each anew, and paid for it as before.
 		const plain = past.plain.get(command);
 		if (reading.asMain) spend(budget, plain ?? 0);
 		if (plain !== undefined) continue;
 		const from = budget?.left ?? 0;
-		const handed = (text: string, deeper = 0) => {
-			// Read flat, an `eval` is no word: what stands after a later
-			// one was read with the one before it, so is not read again.
-			if (depth + deeper > DEEPEST) return [];
+		let hands = false;
+		const handed = (text: string) => {
+			hands = true;
 			const whole = handedOn(past, text, depth);
-			return shellCommands(text, depth + 1 + deeper, budget, reading, whole);
+			return shellCommands(text, depth + 1, budget, reading, whole);
 		};
-		const on = handedBy(command, budget, handed, reading, reader, at, depth);
-		for (const one of on ?? []) found.push(one);
-		if (!on && depth > 0) past.plain.set(command, from - (budget?.left ?? 0));
+		const within = scriptsWithin(command, budget, handed, reading.asMain);
+		for (const one of within) found.push(one);
+		if (!hands && depth > 0)
+			past.plain.set(command, from - (budget?.left ?? 0));
 	}
 	keep(past, depth, found, came - (budget?.left ?? 0));
 	ends();
