@@ -398,7 +398,7 @@ describe("the fence a quest's spawns declare", () => {
 		});
 	});
 
-	it("keeps an undeclared spawn of a strict session strict, and only a declared fence lowers it", async () => {
+	it("keeps a strict session's spawn strict, undeclared or declared the fence", async () => {
 		const { id, run } = await quest("Alpha");
 		process.env.PI_SANDBOX = "strict";
 
@@ -409,11 +409,10 @@ describe("the fence a quest's spawns declare", () => {
 		});
 
 		succeeded(await run({ action: "spawn-tab", id, fence: "fence" }));
-		expect(spawnedEnv?.PI_SANDBOX, "a declared fence lowers it").toBe("fence");
 		expect(
-			spawnedEnv?.PI_FENCE_DECLARED,
-			"to a fence its pi keeps, never to none",
-		).toBe("1");
+			spawnedEnv?.PI_SANDBOX,
+			"a declared fence lowers nothing under a strict spawner",
+		).toBe("strict");
 	});
 
 	it("opens a strict spawn that knows no better folder in its quest's workspace, never home", async () => {
@@ -540,6 +539,35 @@ describe("the fence a quest's spawns declare", () => {
 		expect(result.guidance).toContain(
 			"Nothing was started: this session's commands run in the strict sandbox, and a spawn's command runs outside it.",
 		);
+		expect(spawned, "a terminal was asked to start something").toBeUndefined();
+	});
+
+	it("claims none for a command that isn't pi, though strict is declared for it", async () => {
+		const { id, run } = await quest("Alpha");
+
+		const result = succeeded(
+			await run({
+				action: "spawn-tab",
+				id,
+				command: "bash -l",
+				fence: "strict",
+			}),
+		);
+
+		expect(result.details, "a shell reads no fence variable").toMatchObject({
+			fence: { kind: "none", from: "default" },
+		});
+		expect(result.message, "it says the sandbox it still hands on").toContain(
+			"It is handed the strict sandbox, but claimed as unfenced",
+		);
+		expect(
+			result.details,
+			"a shell isn't moved for pi's refusal",
+		).not.toMatchObject({ cwdSource: "strict" });
+		expect(
+			result.message,
+			"strict, which no pi lifts, gives only a program's reason",
+		).not.toContain("a Mac may lift it");
 	});
 
 	it("claims none once the realm's own agent starts in pi's place, still handing it the sandbox", async () => {
