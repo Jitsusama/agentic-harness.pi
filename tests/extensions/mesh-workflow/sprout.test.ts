@@ -31,6 +31,14 @@ const STARTED = JSON.stringify({
 	},
 });
 
+/** What a worker's sprout answers: the lane's hold and its machine, no more. */
+const SPROUTED = JSON.stringify({
+	Ok: { Sprouted: { held: "221afaaf", machine: "skiff" } },
+});
+
+/** A worker's seat, which names each start it asks as `name`. */
+const seat = (name = "sprout-17-4bca") => ({ worker: true, name: () => name });
+
 /** The text an answer says. */
 const said = (answer: Awaited<ReturnType<typeof sproutFrom>>): string =>
 	answer.content.map((part) => part.text).join("");
@@ -85,6 +93,106 @@ describe("mesh_sprout", () => {
 			`no argument ties it to a session: ${JSON.stringify(args[0])}`,
 		).toBe(false);
 		expect(said(answer)).not.toMatch(/tie|this cell/u);
+	});
+
+	// A seat on a machine a worker's account runs asks through a client
+	// that takes its words, a folder, a machine and a start's name alone:
+	// asked with the cell it comes from, it refused every sprout whole.
+	it("asks as a worker's session may, under a name, and says the lane it began", async () => {
+		const { run, args } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+		const answer = await sproutFrom(
+			{ words: "build the reef", folder: "areas/reef", machine: "skiff" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(args[0]).toEqual([
+			"sprout",
+			"-o",
+			"json",
+			"--in=areas/reef",
+			"--on=skiff",
+			"--once=sprout-17-4bca",
+			"--",
+			"build the reef",
+		]);
+		expect(said(answer)).toBe(
+			"Sprouted on skiff, held there as 221afaaf: a lane of its own makes its quest, or joins a live one already holding the work, and starts on it. Its node ties it to this session's cell itself. It runs in no window, and nothing here opens it: it joins the mesh as it starts, where it is reached like any peer.",
+		);
+		expect(answer.details).toEqual({
+			sprouted: { machine: "skiff", held: "221afaaf" },
+			name: "sprout-17-4bca",
+		});
+	});
+
+	it("asks again under the name given, so a start that began is joined, not begun twice", async () => {
+		const { run, args } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+		await sproutFrom(
+			{ words: "build the reef", machine: "skiff", name: " sprout-9-aaaa " },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat("never-asked"),
+		);
+		expect(args[0]).toContain("--once=sprout-9-aaaa");
+		expect(args[0]?.join(" ")).not.toMatch(/never-asked/u);
+	});
+
+	it("says the name to give again when a worker's start may have begun", async () => {
+		const { run } = answering({
+			code: null,
+			stdout: "",
+			stderr: "",
+			timedOut: true,
+		});
+		const answer = await sproutFrom(
+			{ words: "build the reef", machine: "skiff" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(answer.details).toEqual({ mayLand: true, name: "sprout-17-4bca" });
+		expect(said(answer)).toMatch(
+			/^The sprout may have started; .*, so ask again under its name, sprout-17-4bca, which joins the lane if it began and begins no second\. To ask again, call mesh_sprout with the same words, folder and machine, and name: "sprout-17-4bca"\.$/u,
+		);
+		expect(said(answer)).not.toMatch(/launcher/u);
+	});
+
+	it("names no start below a worker's own hold, where none is taken, and ties none itself", async () => {
+		const { run, args } = answering({ code: 0, stdout: SPROUTED, stderr: "" });
+		const answer = await sproutFrom(
+			{ words: "tea", name: "sprout-9-aaaa" },
+			"/work",
+			"42P0R4",
+			run,
+			undefined,
+			seat(),
+		);
+		expect(args[0]).toEqual(["sprout", "-o", "json", "--", "tea"]);
+		expect(answer.details).toEqual({
+			sprouted: { machine: "skiff", held: "221afaaf" },
+		});
+	});
+
+	it("says what its name is for where a conversation reads the tool", async () => {
+		const started = await startSession();
+
+		const tool = started.tools.get("mesh_sprout") as
+			| {
+					parameters?: {
+						properties?: Record<string, { description?: string }>;
+					};
+			  }
+			| undefined;
+
+		expect(tool?.parameters?.properties?.name?.description).toMatch(
+			/the name an earlier answer said to ask again under/u,
+		);
 	});
 
 	it("says why nothing was sprouted, in mycelium's words", async () => {
