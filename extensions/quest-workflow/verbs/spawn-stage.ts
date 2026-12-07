@@ -229,10 +229,21 @@ export function insideSandbox(
 
 /** What pi may be told on a command line from inside a sandbox: a flag and its value. */
 const BARE_FLAG =
-	/^--(?:model|models|provider|thinking|session|session-id)(?:=[\w./:@-]+)?$/;
+	/^--(?:model|models|provider|thinking|session|session-id)(?:=[\w./:@][\w./:@-]*)?$/;
 
-/** A flag's value, as a word of its own. */
-const BARE_VALUE = /^[\w./:@-]+$/;
+/**
+ * A flag's value, as a word of its own: never one that opens with a
+ * dash, which pi could read as a flag of its own (`--model -ne`).
+ */
+const BARE_VALUE = /^[\w./:@][\w./:@-]*$/;
+
+/**
+ * What a command from inside a sandbox may be written in: the letters
+ * of a flag and its value, and the spaces and tabs between them. A
+ * newline is a second command to the shell that runs it, and a quote
+ * or any other mark is the shell's to read.
+ */
+const PLAIN_LINE = /^[\w./:@= \t-]*$/;
 
 /** The flags that carry a session on and take no value. */
 const CARRIES_ON = new Set(["-c", "--continue"]);
@@ -243,6 +254,7 @@ const CARRIES_ON = new Set(["-c", "--continue"]);
  * which may name a file the spawner wrote.
  */
 function barePi(command: string | undefined): boolean {
+	if (!PLAIN_LINE.test(command ?? "")) return false;
 	const [first = "", ...words] = (command?.trim() ?? "").split(/\s+/);
 	if (first !== "" && first !== "pi") return false;
 	for (let at = 0; at < words.length; at++) {
@@ -282,6 +294,9 @@ export function refusedInside(
  * the one its spawner runs `inside`, whatever the stage says, and
  * claims none for it, since claiming less than runs is safe: a session
  * in a sandbox could otherwise reopen one that had none and drive it.
+ * And a fresh spawn is handed the stricter of what was declared for it
+ * and what its spawner runs in, so a strict session's word for the
+ * fence lowers nothing.
  */
 export function spawnFenced(
 	declared: FenceDeclaration,
@@ -291,8 +306,16 @@ export function spawnFenced(
 ): SpawnFenced {
 	return {
 		claim: declarationSettled(declared, spawnSettled(spawn, platform)),
-		sandbox: reopens(spawn) ? inside : (sandboxFor(declared) ?? inside),
+		sandbox: reopens(spawn) ? inside : stricter(sandboxFor(declared), inside),
 	};
+}
+
+/** The stricter of two sandboxes, either of which may be none. */
+function stricter(
+	one: DeclaredFence | undefined,
+	other: DeclaredFence | undefined,
+): DeclaredFence | undefined {
+	return one === "strict" || other === "strict" ? "strict" : (one ?? other);
 }
 
 /**

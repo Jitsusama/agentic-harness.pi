@@ -434,12 +434,13 @@ shipped and tested.
   with `ref`) keep the quest's as `fence` beside its `needs`.
   A fresh session starts with `PI_SANDBOX` set to a declared
   fence, here or on a host, and an undeclared spawn made from
-  inside a sandbox, fence or strict, is handed its spawner's;
+  inside a sandbox, fence or strict, is handed its spawner's,
+  or the stricter of that and what was declared for it;
   a reopened one gets only that, and any other is left to the
   fence's stage. From inside a sandbox a spawn starts pi alone,
-  by its name and no path, with no word but its model, its
-  thinking level and the session it carries on: any other
-  command is refused, since a command word runs outside every
+  by its name and no path, on one plain line, with no word but
+  its model, its thinking level and the session it carries on:
+  any other command is refused, since a command word runs outside every
   sandbox. `fence` is right only
   when the work needs none of optimus's own credentials and
   reads no stranger's text.
