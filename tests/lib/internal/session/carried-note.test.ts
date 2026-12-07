@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { stateDir } from "../../../../lib/internal/paths.ts";
 import {
 	CARRIED_NOTE_FRESH_MS,
 	carriedNotePath,
@@ -24,7 +25,6 @@ import {
 	noteCarried,
 	unnoteCarried,
 } from "../../../../lib/internal/session/carried-note.ts";
-import { stateDir } from "../../../../lib/internal/paths.ts";
 
 let folder: string;
 

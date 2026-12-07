@@ -170,9 +170,7 @@ describe("the keys a waiting window takes", () => {
 			false,
 		);
 		keys.type(" ");
-		expect(await settled(), "a key typed after the line closes it").toBe(
-			true,
-		);
+		expect(await settled(), "a key typed after the line closes it").toBe(true);
 	});
 
 	it("still stops the wait on a Ctrl-C", () => {
@@ -199,9 +197,7 @@ describe("the keys a waiting window takes", () => {
 			true,
 			false,
 		]);
-		expect(keys.flowing(), "it reads no key the join should have").toBe(
-			false,
-		);
+		expect(keys.flowing(), "it reads no key the join should have").toBe(false);
 		expect(keys.listeners(), "no key is taken after").toBe(0);
 	});
 });
