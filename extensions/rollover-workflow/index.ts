@@ -15,7 +15,7 @@
  * jobs out, or that its holder can't start again, switches logs in this
  * process: the job host parks its jobs for the fresh session, which
  * carries the conversation on (see extensions/job-workflow/lifecycle.ts),
- * and the log left says why as its last entry (`ROLLED_IN_PROCESS`).
+ * and the fresh log says why after its record (`ROLLED_IN_PROCESS`).
  * Only a session somebody sits at rolls over; a
  * subagent or a print run is short. It rolls over by itself only when
  * `PI_ROLLOVER=on` or the switch file asks it to, while a rolled session
@@ -78,12 +78,14 @@ import {
 	type Carry,
 	type Entry,
 	leaveInParentLog,
+	noteInRolled,
 	ROLLOVER_BYTES,
 	ROLLOVER_CARRY,
 	rollOver,
 	rolloverAsked,
 	writeRolled,
 } from "../../lib/internal/session/rollover.ts";
+import { cutWhole, oneLine } from "../../lib/mesh/one-line.ts";
 
 /** The command that rolls the session over. */
 export const COMMAND = "rollover";
@@ -235,13 +237,18 @@ async function switchToRolled(
 	const restart: RestartAsk = { session: left, sessionFile: path };
 	pi.events.emit(RESTART_ASK, restart);
 	if (restart.restarting) return `${said} ${STARTING_AGAIN}`;
-	// Written where a reader of the logs finds it afterwards: the screen's
-	// words go with the window, and the answer on the bus with this call.
-	const why = restart.why ?? NOTHING_ANSWERED;
-	pi.appendEntry(ROLLED_IN_PROCESS, { fresh: path, why });
+	const why = whyNot(restart.why);
 	const stayed = `${said} This process carries on: ${why}.`;
 	let cancelled = true;
 	try {
+		// Written where a reader of the logs finds it afterwards: the
+		// screen's words go with the window, and the answer on the bus
+		// with this call. A note that can't be written stops no roll.
+		try {
+			noteInRolled(path, rolled, ROLLED_IN_PROCESS, { why });
+		} catch {
+			// The screen still says it.
+		}
 		({ cancelled } = await ctx.switchSession(path, {
 			withSession: async (fresh) => {
 				fresh.ui.notify(stayed, "info");
@@ -254,14 +261,27 @@ async function switchToRolled(
 }
 
 /**
- * The custom entry the log a roll leaves gets when the roll switched
- * logs in its own process: the fresh log's path, and why nothing
- * started it again in a new one.
+ * The custom entry a fresh log gets, after its record, when the roll
+ * switched to it in its own process: why nothing started the session
+ * again in a new one. A record, so a later roll leaves it behind.
  */
 export const ROLLED_IN_PROCESS = "rolled-in-process";
 
 /** Why, where nothing on the bus answered a roll's ask to start again. */
 const NOTHING_ANSWERED = "nothing answered that could start it again";
+
+/** The longest a reason is written at. */
+const WHY_CHARS = 200;
+
+/**
+ * The reason an answer gave, on one line of bounded length: it can
+ * name a job by the first line of a command, and goes to the screen.
+ */
+function whyNot(answered: unknown): string {
+	if (typeof answered !== "string") return NOTHING_ANSWERED;
+	// The cut adds three dots past its bound.
+	return cutWhole(oneLine(answered), WHY_CHARS - 3) || NOTHING_ANSWERED;
+}
 
 /** Said once a rolled session's holder will start it again on its fresh log. */
 export const STARTING_AGAIN =
@@ -609,6 +629,7 @@ export async function restoreModelBeforeTurn(
 export default function rolloverWorkflow(pi: ExtensionAPI) {
 	// Said for the person reading the log, never read back.
 	leaveInParentLog(MODEL_NOT_SET_BACK);
+	leaveInParentLog(ROLLED_IN_PROCESS);
 	// A compaction has made the log's history dead weight; the next still
 	// moment hands the rollover to the command, which can switch logs.
 	let due = false;
