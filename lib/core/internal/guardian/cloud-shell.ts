@@ -66,6 +66,7 @@ import {
 	type ShellWord,
 	scriptsWithin,
 } from "./cloud-shell-hands.ts";
+import { fileAt, onFrom, quoted } from "./cloud-shell-quoted.ts";
 
 export {
 	lengthOf,
@@ -573,15 +574,17 @@ class Reader {
 		skip = 0,
 		files = false,
 	): void {
+		const held = files ? quoted(text, this.reading.asBash) : undefined;
 		for (let i = 0; i < text.length; i++) {
-			const open = pastJoins(text, i + 1);
+			const open = fileAt(held, text, i);
 			if (text[i] === "\\") i += 1;
-			else if (text[i] === "$") i = this.ran(text, i, past, skip) ?? i;
+			else if (text[i] === "$")
+				i = onFrom(held, i, this.ran(text, i, past, skip));
 			else if (text[i] === "`") {
 				const end = backtickEnd(text, i);
 				this.ticks(text.slice(i + 1, end));
 				i = end;
-			} else if (files && /[<>]/.test(text[i] ?? "") && text[open] === "(") {
+			} else if (open > 0) {
 				const end = closing(text, open, this.reading.asBash);
 				this.inner(text.slice(open + 1, end), within(past, open + 1));
 				i = end;
