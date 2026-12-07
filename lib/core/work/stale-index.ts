@@ -103,16 +103,19 @@ const MOST_BEHIND = 5000;
 const GIT_REFUSED =
 	/^error: (?:Entry '.*' (?:not uptodate\. Cannot merge\.|would be overwritten by merge\. Cannot merge\.|not uptodate\. Cannot update sparse checkout\.)|Untracked working tree file '.*' would be (?:overwritten|removed) by merge\.|Updating '.*' would lose untracked files in it|Working tree file '.*' would be (?:overwritten|removed) by sparse checkout update\.)$/;
 
+/** A warning or a hint of git's, which says nothing of how it ended. */
+const GIT_ASIDE = /^(?:warning|hint): /;
+
 /**
  * Whether what a git that ended badly said on `stderr` is refusals
- * and nothing else. Any other line, as a fatal one, or none at all,
- * may have come while it wrote.
+ * and nothing else, its warnings and hints aside. Any other line, as
+ * a fatal one, or none at all, may have come while it wrote.
  */
 function gitChangedNothing(stderr: string): boolean {
 	const lines = stderr
 		.split("\n")
 		.map((line) => line.trim())
-		.filter((line) => line !== "");
+		.filter((line) => line !== "" && !GIT_ASIDE.test(line));
 	return lines.length > 0 && lines.every((line) => GIT_REFUSED.test(line));
 }
 
@@ -201,11 +204,18 @@ function linkAbove(
  * any of the paths, which git takes away to make a folder of its own
  * and a look at the path would follow.
  *
- * Left to git, which loses nothing there: a file among the `skipped`,
- * where it writes nothing; a link the tree holds and all below it; a
- * folder no file stands in but ones the tree holds; and a name that
- * is the same file here as one the tree holds under another case, as
- * on a file system that folds case.
+ * Left to git, which loses nothing there: a link the tree holds and
+ * all below it, and a folder no file stands in but ones the tree
+ * holds. Each was tried against git 2.56: it takes a held link away
+ * and leaves what it pointed at, and refuses a link that isn't the
+ * one the index has.
+ *
+ * A file the sparse checkout skips is looked at as any other: a skip
+ * bit set by hand on a file the patterns take in is cleared as the
+ * index is brought up, and git then writes the file, taking a link
+ * above it away with no word. So is a name that differs from a held
+ * one by case alone, which only git's own setting could tell from
+ * another file.
  *
  * A folder with a file in it the tree doesn't hold is not left to
  * git: under a sparse checkout git says it "would lose untracked
@@ -216,10 +226,7 @@ function atRisk(
 	top: string,
 	differing: readonly string[],
 	held: ReadonlySet<string>,
-	skipped: ReadonlySet<string>,
 ): { gone: string[]; turned: string[]; inTheWay: string[]; links: string[] } {
-	const heldFolded = new Map<string, string>();
-	for (const path of held) heldFolded.set(path.toLowerCase(), path);
 	const holdsOnlyHeld = (path: string): boolean => {
 		try {
 			return readdirSync(resolve(top, path), { withFileTypes: true }).every(
@@ -233,24 +240,12 @@ function atRisk(
 			return false;
 		}
 	};
-	const sameAsHeld = (path: string): boolean => {
-		const twin = heldFolded.get(path.toLowerCase());
-		if (twin === undefined) return false;
-		const [one, other] = [found(resolve(top, path)), found(resolve(top, twin))];
-		return (
-			typeof one !== "string" &&
-			typeof other !== "string" &&
-			one.dev === other.dev &&
-			one.ino === other.ino
-		);
-	};
 	const gone: string[] = [];
 	const turned: string[] = [];
 	const inTheWay: string[] = [];
 	const links = new Set<string>();
 	const known = new Map<string, string | undefined>();
 	for (const path of differing) {
-		if (skipped.has(path)) continue;
 		const link = linkAbove(top, path, known);
 		if (link !== undefined) {
 			if (!held.has(link)) links.add(link);
@@ -271,7 +266,7 @@ function atRisk(
 			if (!held.has(above)) inTheWay.push(path);
 		} else if (there === "folder") {
 			if (!holdsOnlyHeld(path)) inTheWay.push(path);
-		} else if (there === "other" && !sameAsHeld(path)) inTheWay.push(path);
+		} else if (there === "other") inTheWay.push(path);
 	}
 	return { gone, turned, inTheWay, links: [...links] };
 }
@@ -412,7 +407,7 @@ export async function indexBehind(
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
 	const bring = `git read-tree -m -u ${at.commit} HEAD`;
-	const risk = atRisk(top, staged, held, new Set(unheld));
+	const risk = atRisk(top, staged, held);
 	const is = (paths: readonly string[]) => (paths.length === 1 ? "is" : "are");
 	// A file the branch takes away as well comes back to nothing.
 	const takenAway =
@@ -512,7 +507,7 @@ export async function indexBehind(
 	}
 	if (!gitChangedNothing(up.stderr)) {
 		return {
-			refused: `The index of ${tree} stood ${behind}. Git ended while bringing it up (${saidBy(up)}), so the tree may stand part way between the two, with files of the branch's in it that read as edits of yours. Read \`git status\` there before anything else: where it shows edits of yours alone, nothing was changed, and a record made again tries once more. Nothing was staged or committed by this record.`,
+			refused: `The index of ${tree} stood ${behind}. Git ended while bringing it up (${saidBy(up)}), so the tree may stand part way between the two, with files of the branch's in it that read as edits of yours. Read \`git status\` there before anything else. Nothing was staged or committed by this record.`,
 		};
 	}
 	return {

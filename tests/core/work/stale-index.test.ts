@@ -5,8 +5,6 @@
  */
 
 import {
-	existsSync,
-	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -83,17 +81,6 @@ const twoBehind = [
 		[object("a"), object("1")],
 	),
 ];
-
-/** Whether this file system takes two names that differ by case alone for one file. */
-const FOLDS = (() => {
-	const probe = mkdtempSync(join(tmpdir(), "folds-"));
-	try {
-		writeFileSync(join(probe, "A"), "");
-		return existsSync(join(probe, "a"));
-	} finally {
-		rmSync(probe, { recursive: true, force: true });
-	}
-})();
 
 /** The arguments of each call among `calls` that names `word`. */
 const asked = (calls: { args: string[] }[], word: string) =>
@@ -574,23 +561,9 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		);
 	});
 
-	// Each of these our own council found refused though git loses
-	// nothing there: it writes nothing at a file the tree skips, and
-	// judges for itself a file or a link the tree holds.
-	it("looks at no file the sparse tree skips, a link above it or not", async () => {
-		made = mkdtempSync(join(tmpdir(), "at-risk-"));
-		mkdirSync(join(made, "aside"));
-		symlinkSync(join(made, "aside"), join(made, "out"));
-		const { exec, calls } = fakeExec([
-			...oneBehind(made, [], []),
-			{ when: ["read-tree"] },
-		]);
-
-		broughtUp(await indexBehind(exec, made));
-
-		expect(asked(calls, "read-tree")).toHaveLength(1);
-	});
-
+	// Our own council found this refused though git loses nothing
+	// there: tried against git 2.56, it takes such a folder away for
+	// the branch's file.
 	it("leaves to git a folder the tree holds files in, which the branch made a file", async () => {
 		made = mkdtempSync(join(tmpdir(), "at-risk-"));
 		mkdirSync(join(made, "in", "dir", "deep"), { recursive: true });
@@ -604,42 +577,6 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 		expect(asked(calls, "read-tree")).toHaveLength(1);
 	});
-
-	// On a file system that folds case, one file answers to both names.
-	it("leaves to git a file the branch moved to a name that is the same file here", async () => {
-		made = mkdtempSync(join(tmpdir(), "at-risk-"));
-		mkdirSync(join(made, "in"));
-		writeFileSync(join(made, "in", "Was.ts"), "held\n");
-		if (!FOLDS)
-			linkSync(join(made, "in", "Was.ts"), join(made, "in", "was.ts"));
-		const { exec, calls } = fakeExec([
-			...oneBehind(made, ["in/Was.ts"], ["in/was.ts"], []),
-			{ when: ["read-tree"] },
-		]);
-
-		broughtUp(await indexBehind(exec, made));
-
-		expect(asked(calls, "read-tree")).toHaveLength(1);
-	});
-
-	it.skipIf(FOLDS)(
-		"refuses another file standing at a name that differs from a held one by case alone",
-		async () => {
-			made = mkdtempSync(join(tmpdir(), "at-risk-"));
-			mkdirSync(join(made, "in"));
-			writeFileSync(join(made, "in", "Other.ts"), "held\n");
-			writeFileSync(join(made, "in", "other.ts"), "mine\n");
-			const { exec, calls } = fakeExec([
-				...oneBehind(made, ["in/Other.ts"], ["in/other.ts"], []),
-				{ when: ["read-tree"] },
-			]);
-
-			const said = refusal(await indexBehind(exec, made));
-
-			expect(said).toContain('one of its own ("in/other.ts")');
-			expect(asked(calls, "read-tree")).toEqual([]);
-		},
-	);
 
 	it("throws where git can't say what the branch has of the files that are gone", async () => {
 		const { exec } = fakeExec([
@@ -717,6 +654,13 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			stderr:
 				"error: Updating 'in/deep' would lose untracked files in it: Input/output error\n",
 			said: "error: Updating 'in/deep' would lose untracked files in it: Input/output error",
+		},
+		{
+			how: "another line of git's holds the word a warning opens with",
+			code: 128,
+			stderr:
+				"error: Entry 'in/a.txt' not uptodate. Cannot merge.\nfatal: unable to write 'in/warning: no'\n",
+			said: "error: Entry 'in/a.txt' not uptodate. Cannot merge. / fatal: unable to write 'in/warning: no'",
 		},
 	])(
 		"says it may stand part way where $how, and names no way out",
