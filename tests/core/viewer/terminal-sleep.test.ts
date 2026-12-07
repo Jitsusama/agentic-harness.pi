@@ -270,8 +270,10 @@ describe("a window coming back to a parked conversation", () => {
 
 	it("is not one its person closed, whatever its host said before", () => {
 		const { terminal } = parkable();
-		dropped(terminal, "w1");
+		const first = terminal.attach(named("w1"));
 		const one = terminal.attach(named("w1"));
+		first.leave("restarting");
+		first.detach();
 		one.leave("closed");
 		one.detach();
 		park(terminal);
