@@ -312,6 +312,10 @@ describe("reading which changes a typed line asks a review of", () => {
 			"names an issue, which is no change",
 			"review https://github.com/Shopify/world/issues/12",
 		],
+		[
+			"holds the word only in a link's own letters",
+			"see https://github.com/Shopify/review/pull/12",
+		],
 	])("takes none from a line that %s", (_what, line) => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});

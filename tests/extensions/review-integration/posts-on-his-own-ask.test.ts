@@ -126,7 +126,7 @@ beforeEach(() => {
 	// with no words on its command line.
 	for (const kept of [
 		"pi:review-shown-and-typed",
-		"pi:review-heard:3",
+		"pi:review-asked",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
@@ -193,6 +193,16 @@ describe("a review the person asked for, typed in the session's window", () => {
 		expect(posts()).toBe(2);
 	});
 
+	it("says back the newest of two asks that name the change", async () => {
+		const { hears, reviews } = session([211]);
+		hears(`review ${link(211)}`);
+		hears(`give me feedback on ${link(211)} today`);
+
+		expect(await reviews(211)).toContain(
+			`${ASKED}: "give me feedback on ${link(211)} today".`,
+		);
+	});
+
 	it("is counted under the publishing guard as let through", async () => {
 		const reports: GuardReport[] = [];
 		setGuardReportSink((report) => void reports.push(report));
@@ -201,8 +211,16 @@ describe("a review the person asked for, typed in the session's window", () => {
 
 		await reviews(206);
 
-		expect(reports.map((report) => [report.guard, report.kind])).toEqual([
-			["review-publish", "waved"],
+		// Beside the publish gate's own report of what it showed.
+		expect(
+			reports
+				.filter((report) => report.kind === "waved")
+				.map((report) => [report.guard, report.title]),
+		).toEqual([
+			[
+				"review-publish",
+				"Posted a review on Shopify/world#206 on the person's own ask for a review",
+			],
 		]);
 	});
 
@@ -405,6 +423,9 @@ describe("the words a session was started with", () => {
 			"Posted a review on Shopify/world#240 because this session was started with words asking for a review of it.",
 		);
 		expect(posted).toContain("Tell the person what posted");
+		expect(told[0]).toBe(
+			"Posting a review on Shopify/world#240, because this session was started with words asking for a review of it",
+		);
 		expect(posts()).toBe(1);
 	});
 
