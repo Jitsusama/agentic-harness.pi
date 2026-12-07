@@ -257,6 +257,10 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 			parityOf(woken, turn, roots, true),
 			"woken after a restart cut it",
 		).toMatchObject({ unexpected: 0, wakesSaid: { hosted: 1, plain: 0 } });
+		expect(
+			parityOf(turn, woken, roots, true),
+			"woken on plain pi after a restart cut it",
+		).toMatchObject({ unexpected: 1, wakesSaid: { hosted: 0, plain: 1 } });
 	});
 
 	it("expects a compaction to keep from an entry each side names its own way", () => {
