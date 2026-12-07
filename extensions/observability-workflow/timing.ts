@@ -34,7 +34,11 @@
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, InputEvent } from "@earendil-works/pi-coding-agent";
-import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
+import {
+	hosted,
+	type SessionRef,
+	sessionSlot,
+} from "../../lib/core/session/index.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
 import { leaveInParentLog } from "../../lib/internal/session/rollover.ts";
@@ -128,9 +132,9 @@ export function timeCalls(
 		pi.appendEntry(CALL_ENTRY, callTiming(event.message, under));
 		under = undefined;
 	});
-	pi.on("input", async (event) => {
+	pi.on("input", async (event, ctx) => {
 		const now = new Date();
-		if (fromStart(event, argv)) {
+		if (fromStart(event, argv, ctx)) {
 			const prompt: StartPrompt = {
 				v: 1,
 				at: now.toISOString(),
@@ -165,7 +169,9 @@ export function timeCalls(
  * A host's command line is no conversation's. It hands a conversation
  * its first words over RPC, admitted before its extensions load and
  * pending until pi holds them: so one is what comes over RPC meanwhile,
- * and a line typed in its window never is.
+ * and a line typed in its window never is. The conversation is the one
+ * `session` names, since pi calls an input hook outside the host's
+ * wrapping of its conversation.
  *
  * Two are left wrong. Where pi refused its first prompt, the first
  * idle line typed after is marked in its place; and what was piped in
@@ -174,10 +180,11 @@ export function timeCalls(
 function fromStart(
 	event: Pick<InputEvent, "source" | "text" | "streamingBehavior">,
 	argv: readonly string[],
+	session: SessionRef,
 ): boolean {
 	if (hosted()) {
 		if (event.source !== "rpc") return false;
-		const first = firstPromptSlot();
+		const first = firstPromptSlot(session);
 		return first.hasInitialWords === true && !first.ran;
 	}
 	if (event.source !== "interactive" || event.streamingBehavior) return false;
