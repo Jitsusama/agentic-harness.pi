@@ -193,7 +193,8 @@ function readingsNamed(
 	budget: ReadBudget | undefined,
 	unjoined: boolean,
 ): Readings {
-	const unread: Reading = { ...UNREAD, unjoined };
+	const seen = { held: false };
+	const unread: Reading = { ...UNREAD, unjoined, seen };
 	// Asked for before a reading spends, to be as large as they may be.
 	sumAsBash(budget);
 	const came = budget && { left: budget.left };
@@ -294,14 +295,26 @@ function readingsNamed(
 	const partedAsBash = more.parted === true;
 	const parted = first.parted === true;
 	const both = { asBash, sooner, late, partedAsBash };
+	// Where a `${` in double quotes may hold a `"`, the whole is read
+	// with it held, as bash, a quote read as one and as a letter:
+	// beside every reading made before, and last of all.
+	const heldToo = (): void => {
+		if (!seen.held) return;
+		const kept = [true, false].flatMap((quotes) =>
+			beside({ ...more, quotes, kept: true }),
+		);
+		for (const last of [sooner, late]) last.push(...kept);
+	};
 	if (!first.torn) {
 		const guessTorn = first.guess?.torn
 			? beside({ ...unread, quotes: false })
 			: [];
+		heldToo();
 		return { found: [first, ...guessTorn], ...both, parted };
 	}
 	// A quote kept one from ending at its first `}`.
 	const second = read({ ...unread, quotes: false });
+	heldToo();
 	return { found: [first, second], ...both, parted: true };
 }
 

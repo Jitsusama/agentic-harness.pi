@@ -73,6 +73,15 @@ export interface Reading {
 	readonly less?: boolean;
 	/** Whether it held one farther than that, however deep. */
 	more?: boolean;
+	/**
+	 * Whether a `"` that a `${` holds inside double quotes ends no word
+	 * (`heldTo`): a reading of its own, made beside the others.
+	 */
+	readonly kept?: boolean;
+	/** Where each reading of a text says that one may hold such a `"`. */
+	readonly seen?: { held: boolean };
+	/** How many `${` in double quotes it found no end of. */
+	open?: number;
 }
 
 /** A reading that has met nothing yet. */

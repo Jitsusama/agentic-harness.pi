@@ -394,7 +394,8 @@ class Reader {
 	private doubleQuoted(): void {
 		const s = this.script;
 		let [i, held] = [this.at + 1, -1];
-		while (i < s.length && (s[i] !== '"' || i < held)) {
+		const kept = this.reading.kept === true;
+		while (i < s.length && (s[i] !== '"' || (kept && i < held))) {
 			const ran = s[i] === "$" ? this.ran(s, i, this.past) : undefined;
 			if (s[i] === "$" && i > held) held = heldTo(this.reading, s, i);
 			if (s[i] === "\\" && i + 1 < s.length) {
