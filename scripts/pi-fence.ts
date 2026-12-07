@@ -17,7 +17,8 @@
  * output and input pass straight through, and pi-fence exits with its
  * status, 128 and the signal's number when a signal ended it. It exits
  * 126, saying why on stderr, when it refuses to run, and 2 when it was
- * asked wrongly. `--help` says how to ask it, on stdout.
+ * asked wrongly. A run that asked for a room's door to Nix and took none
+ * goes on, with one line of pi-fence's on stderr ahead of its own. `--help` says how to ask it, on stdout.
  *
  * The census judges every live session on the machine, in every realm,
  * by its commands' processes (lib/internal/fence/fence-census.ts), says so on

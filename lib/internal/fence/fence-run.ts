@@ -161,7 +161,10 @@ Options:
                  was shared; otherwise a work tree runs
                  only for the session holding it
   --nix-door     with strict: reach a cloud room's own door
-                 to Nix, which strict otherwise never does
+                 to Nix, which strict otherwise never does;
+                 where none is taken the run goes on, and
+                 one line on stderr says why, before the
+                 command's own
   --help         say this
 
 It exits with the command's status, 126 when it refuses
@@ -494,13 +497,12 @@ export function fenceRunText(
 	// A starter that asked for a room's door and wasn't given it is
 	// told so, and why: its build would fail much later on a socket a
 	// room lacks, in words that send its reader to the launcher.
-	const why =
-		ask.nixDoor === true ? noNixDoorBecause(sandbox.nixDoors) : undefined;
-	return why === undefined || "refused" in made
+	// Said of the door this run took, never of the disk read again.
+	return ask.nixDoor !== true || nixAgents !== undefined || "refused" in made
 		? made
 		: {
 				...made,
-				note: `--nix-door was asked for and no door to Nix was taken: ${why}. The run has the sandboxes' door alone, which a cloud room lacks.`,
+				note: `--nix-door was asked for and no door of the machine's to Nix was taken: ${noNixDoorBecause(sandbox.nixDoors)}. The run goes on by the sandboxes' door alone; where the machine has none, as a cloud room has none, a build in it fails.`,
 			};
 }
 
