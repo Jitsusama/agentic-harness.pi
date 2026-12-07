@@ -325,6 +325,9 @@ describe("a curl call that isn't read as curl takes it", () => {
 		["--oauth2-bearer-ya29.a0AfXyz", "--oauth2-bearer"],
 		["--proxy-usr", "--proxy-us"],
 		["--keyfile", "--key"],
+		// As far as it opens a name, not as far as one holds it:
+		// `--junk-session-cookies` holds `cookies`.
+		["--cookiesession=abc", "--cookie"],
 		["--expand-sile", "--expand-sile"],
 		["--Bogus", "--Bogus"],
 	])("says of %s no more than %s", (word, said) => {
