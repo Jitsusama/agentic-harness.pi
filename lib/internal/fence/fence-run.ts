@@ -118,18 +118,25 @@ export interface FenceRunAsk {
 	 * fence inside a fence only narrows.
 	 */
 	readonly shared?: boolean;
+	/**
+	 * The caller's word that this strict run reaches a cloud room's own
+	 * door to Nix, as a run a room's launcher sends to build there does.
+	 * It stands before `--`, where a run's own words can't put it, and
+	 * a fenced command saying it gains nothing, as with `shared`.
+	 */
+	readonly nixDoor?: boolean;
 }
 
 /** How pi-fence is asked, said when it was asked wrongly. */
 export const FENCE_RUN_USAGE =
-	"usage: pi-fence --kind fence|strict [--folder DIR] [--shared-tree] -- PROGRAM [ARGUMENT...], or pi-fence census [--stage] [--proc DIR]";
+	"usage: pi-fence --kind fence|strict [--folder DIR] [--shared-tree] [--nix-door] -- PROGRAM [ARGUMENT...], or pi-fence census [--stage] [--proc DIR]";
 
 /** What `pi-fence --help` says, each line within 60 columns. */
 export const FENCE_RUN_HELP = `pi-fence runs one command in pi's own agent fence.
 
 Usage:
   pi-fence --kind KIND [--folder DIR] [--shared-tree]
-           -- PROGRAM [ARG...]
+           [--nix-door] -- PROGRAM [ARG...]
   pi-fence census [--stage] [--proc DIR]
   pi-fence nest -- PROGRAM [ARG...]
 
@@ -153,6 +160,8 @@ Options:
   --shared-tree  the folder lies in a work tree the asker
                  was shared; otherwise a work tree runs
                  only for the session holding it
+  --nix-door     with strict: reach a cloud room's own door
+                 to Nix, which strict otherwise never does
   --help         say this
 
 It exits with the command's status, 126 when it refuses
@@ -211,10 +220,12 @@ export function fenceRunAsked(
 	let kind: string | undefined;
 	let folder: string | undefined;
 	let shared = false;
+	let nixDoor = false;
 	for (let at = 0; at < options.length; at += 2) {
 		const [name, value] = [options[at], options[at + 1]];
-		if (name === "--shared-tree") {
-			shared = true;
+		if (name === "--shared-tree" || name === "--nix-door") {
+			if (name === "--shared-tree") shared = true;
+			else nixDoor = true;
 			// A flag alone, so the next option starts one word on.
 			at -= 1;
 			continue;
@@ -232,11 +243,17 @@ export function fenceRunAsked(
 			wrong: `--kind ${kind ?? "is missing"}: it is fence or strict. ${FENCE_RUN_USAGE}`,
 		};
 	}
+	if (nixDoor && known !== STRICT) {
+		return {
+			wrong: `--nix-door goes with --kind strict alone: the fence kind reaches a room's door to Nix by itself. ${FENCE_RUN_USAGE}`,
+		};
+	}
 	return {
 		kind: known,
 		folder: folder ?? cwd,
 		words,
 		...(shared ? { shared } : {}),
+		...(nixDoor ? { nixDoor } : {}),
 	};
 }
 
@@ -403,9 +420,12 @@ export function fenceRunText(
 	const worker = workerSocket ? { workerSocket } : {};
 	const inboxes = steerInboxes(env);
 	const steer = inboxes ? { steerInboxes: inboxes } : {};
-	// Nix by the agents' door, or a room's own, as a shell's strict
-	// command reaches it (council 000193, B).
-	const nixAgents = agentsNixDoor(sandbox.nixDoors);
+	// Nix by the agents' door, as a shell's strict command reaches it
+	// (council 000193, B), and by a room's own only where the caller
+	// asked for it.
+	const nixAgents = agentsNixDoor(sandbox.nixDoors, {
+		room: ask.nixDoor === true,
+	});
 	// Read here, outside the fence, where root's file shows as root's;
 	// the same grants go to Landlock and to the root bubblewrap lays.
 	const grants = (sandbox.grants ?? machineGrants)(
