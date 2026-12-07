@@ -455,6 +455,19 @@ describe("what his line does not reach", () => {
 		expect(posts()).toBe(0);
 	});
 
+	it.each(["don't post them yet", "do not send those"])(
+		"is anything on a line that says not to: %s",
+		async (line) => {
+			const { hears, drafts, shows, publishes, posts } = session([79]);
+			await drafts(79);
+			await shows(79);
+			hears(line);
+
+			expect(await publishes(79)).toMatch(REFUSED);
+			expect(posts()).toBe(0);
+		},
+	);
+
 	it("stays open past a command of his, which is said to pi and not to the session", async () => {
 		const { hears, drafts, shows, publishes, posts } = session([77]);
 		await drafts(77);
