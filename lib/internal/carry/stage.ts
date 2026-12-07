@@ -343,7 +343,7 @@ export function handoverMade(into: string): void {
  * put back files wherever it led. Where one isn't there yet, nothing
  * below it is either.
  */
-function unlinked(into: string): void {
+export function unlinked(into: string): void {
 	const scratch = dirname(dirname(into));
 	const steps = relative(scratch, into).split(sep);
 	for (let at = 0; at <= steps.length; at++) {

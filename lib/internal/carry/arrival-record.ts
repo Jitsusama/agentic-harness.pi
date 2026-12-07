@@ -21,6 +21,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeWhole } from "../write-whole.ts";
 import type { ArrivalLine } from "./arrive.ts";
+import { handoverMade, unlinked } from "./stage.ts";
 
 /** The folder of a quest's scratch the arrival records go in. */
 export const ARRIVALS = "arrivals";
@@ -43,7 +44,7 @@ export interface ArrivalLeft {
 	readonly session: string;
 	readonly at: string;
 	readonly whole: false;
-	/** The last failure it said. */
+	/** Each tree it refused and why, then the last failure it said. */
 	readonly why: string;
 	/** The files it still lacked as it ended, by name. */
 	readonly lacking: readonly string[];
@@ -57,7 +58,9 @@ export function arrivalLeftOf(handover: string, session: string): string {
 /**
  * Leaves in `handover` why `session`'s arrival wasn't whole and what
  * it was `lacking`, over any before it, or takes that file away once
- * it came whole.
+ * it came whole. Throws, leaving and taking nothing, where the handover
+ * is a link or lies under one: a fenced command may write there, and
+ * would have this written or removed wherever its link led.
  */
 export function leaveArrival(
 	handover: string,
@@ -67,19 +70,28 @@ export function leaveArrival(
 ): void {
 	const file = arrivalLeftOf(handover, session);
 	if (arrival.whole) {
+		unlinked(handover);
 		rmSync(file, { force: true });
 		return;
 	}
-	const why = arrival.said
+	// A refused tree says its why on its own line, never a failed one.
+	const refused = arrival.said.flatMap((line) =>
+		line.kind === "tree" && line.did === "refused"
+			? [`The tree ${line.path} was refused: ${line.why ?? "it said no why."}`]
+			: [],
+	);
+	const failed = arrival.said
 		.flatMap((line) => (line.kind === "failed" ? [line.why] : []))
-		.at(-1);
+		.slice(-1);
+	const why = [...refused, ...failed].join(" ");
 	const left: ArrivalLeft = {
 		session,
 		at: arrival.at,
 		whole: false,
-		why: why ?? "It ended not whole and said no why.",
+		why: why === "" ? "It ended not whole and said no why." : why,
 		lacking,
 	};
+	handoverMade(handover);
 	writeWhole(file, `${JSON.stringify(left)}\n`);
 }
 
