@@ -401,6 +401,44 @@ describe("what a session says where the node keeps the folder", () => {
 		expect(said.at(-1)).toEqual(lease("hand-5", { hand: HAND }));
 	});
 
+	// The node refuses a whole list for one lease in it that is too
+	// long, so every lease of the session went unkept for one of them.
+	it("says its own lease that is longer than the node keeps one with its reason cut", () => {
+		const long = lease("background j7: ./say.sh", { why: "w".repeat(4300) });
+
+		const said = saidWithHands([long, lease("build")], [], NOW) ?? [];
+
+		expect(said).toEqual([
+			{ ...long, why: `${"w".repeat(120)}...` },
+			lease("build"),
+		]);
+	});
+
+	it.each([
+		{ reason: "its reason cut", over: { why: "a reason" } },
+		{ reason: "no reason to cut", over: {} },
+	])(
+		"leaves its own lease out where it is too long with $reason, and says the rest",
+		({ over }) => {
+			const long = lease("s".repeat(4300), over);
+
+			expect(saidWithHands([long, lease("build")], [], NOW)).toEqual([
+				lease("build"),
+			]);
+		},
+	);
+
+	it("says its own lease of just the length the node keeps as it is", () => {
+		const bare = Buffer.byteLength(JSON.stringify(lease("fits", { why: "" })));
+		const fits = lease("fits", { why: "w".repeat(4096 - 1 - bare) });
+		const over = lease("fits", { why: "w".repeat(4096 - bare) });
+
+		expect(saidWithHands([fits], [], NOW)).toEqual([fits]);
+		expect(saidWithHands([over], [], NOW)).toEqual([
+			{ ...over, why: `${"w".repeat(120)}...` },
+		]);
+	});
+
 	it("leaves out a hand's lease longer than the node keeps one", () => {
 		const long = lease("long", { why: "w".repeat(4096) });
 

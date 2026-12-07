@@ -165,6 +165,22 @@ describe("a command handed to the background", () => {
 		expect(taken.take.subject).toMatch(/^background j7: \.\/say\.sh x+\.\.\.$/);
 	});
 
+	// A node keeps at most 4096 bytes of one lease, and refuses a whole
+	// list that holds a longer one: a command of one long line said whole
+	// as the claim's reason left a session's leases unkept.
+	it("cuts long first words in the claim's reason too, so the lease is one a node keeps", () => {
+		const { events, calls } = tracked();
+		calls.called("1", `./say.sh ${"x".repeat(4300)}\nsleep 600`);
+
+		calls.answered("1", text(BACKGROUND));
+
+		const [taken] = events;
+		if (taken === undefined || !("take" in taken)) {
+			throw new Error("the command claimed nothing");
+		}
+		expect(taken.take.why).toBe(`./say.sh ${"x".repeat(111)}...`);
+	});
+
 	it("claims a background command taken up through a restart until it ends", () => {
 		const { events, calls } = tracked();
 

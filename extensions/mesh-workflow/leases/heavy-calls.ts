@@ -30,6 +30,7 @@ import { scrubSecrets } from "../../../lib/internal/secrets/secrets.ts";
 import {
 	type LeaseEvent,
 	leaseSubject,
+	leaseWords,
 	MOST_HOLD_MS,
 } from "../../../lib/mesh/lease.ts";
 
@@ -165,7 +166,10 @@ export function createHeavyCalls(
 		heavy({
 			take: {
 				subject,
-				why: firstWords(command),
+				// Cut as a lease's words are said: a command of one long
+				// line made a lease longer than a node keeps, which then
+				// refused every lease its session held.
+				why: leaseWords(firstWords(command)),
 				ms: BACKGROUND_MS,
 				quiet: true,
 			},

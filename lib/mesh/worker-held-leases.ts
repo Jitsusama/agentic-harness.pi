@@ -48,6 +48,7 @@ import {
 	holdingFileStem,
 	isCurrent,
 	type Lease,
+	leaseWords,
 } from "./lease.ts";
 
 /** The folder beside the node's leases where a room's hands keep theirs. */
@@ -194,11 +195,31 @@ export function leasesLeftToNode(board: Board, at: LeftToNode): LeftBoard {
 	};
 }
 
+/** A lease's length as the node counts it, its line's end with it. */
+const lengthOf = (lease: Lease) => Buffer.byteLength(JSON.stringify(lease)) + 1;
+
+/**
+ * A session's own lease as the node keeps one: as it is where it fits,
+ * with its reason cut as one is said to a peer where that makes it fit,
+ * and otherwise nothing. Its subject is never cut, since a subject is
+ * what a lease claims and what it is given back by.
+ */
+function fitted(lease: Lease): Lease | undefined {
+	if (lengthOf(lease) <= LEASE_MOST_BYTES) return lease;
+	if (lease.why === undefined) return undefined;
+	const cut: Lease = { ...lease, why: leaseWords(lease.why) };
+	return lengthOf(cut) <= LEASE_MOST_BYTES ? cut : undefined;
+}
+
 /**
  * What a session says to its node where the node keeps the folder: the
  * leases it holds, then each current lease of its hands marked with the
  * hand it is of, as far as the node's bounds reach. The session's own
  * are never cut for a hand's. Nothing before its own are known.
+ *
+ * One of its own longer than the node keeps a lease is said with its
+ * reason cut, or left out where it is too long even so: the node
+ * refuses a whole list for one lease in it, and then keeps none.
  */
 export function saidWithHands(
 	own: readonly Lease[] | undefined,
@@ -206,7 +227,7 @@ export function saidWithHands(
 	now: number = Date.now(),
 ): readonly Lease[] | undefined {
 	if (own === undefined) return undefined;
-	const said: Lease[] = [...own];
+	const said: Lease[] = own.flatMap((lease) => fitted(lease) ?? []);
 	let bytes = Buffer.byteLength(JSON.stringify(said));
 	const inOrder = [...hands].sort((one, other) =>
 		one.session.localeCompare(other.session),
@@ -215,7 +236,7 @@ export function saidWithHands(
 		for (const lease of hand.leases) {
 			if (!isCurrent(lease, now)) continue;
 			const marked: Lease = { ...lease, hand: hand.session };
-			const size = Buffer.byteLength(JSON.stringify(marked)) + 1;
+			const size = lengthOf(marked);
 			if (said.length >= SAID_MOST || size > LEASE_MOST_BYTES) continue;
 			if (bytes + size > SAID_MOST_BYTES) continue;
 			said.push(marked);
