@@ -41,6 +41,28 @@ describe("the program a holder starts a session again with", () => {
 		);
 	});
 
+	// On 7 December a hold started the session its pi began with, days
+	// after that pi had moved to another log: no command of the
+	// harness's names anything but the log it is given.
+	it("names the log it is given, never the session, the fork or the quest its own start named", () => {
+		const started = [
+			"--fork",
+			"/s/before.jsonl",
+			"--session-id",
+			"01a2",
+			"--session",
+			"01a1",
+			"--model",
+			"m",
+		];
+
+		expect(
+			holderCommand("/s/now.jsonl", started, {
+				QUEST_WORKFLOW_AUTOLOAD_ID: "QEST-20261107-CARRY1",
+			}),
+		).toEqual([restartProgram(), "--session", "/s/now.jsonl", "--model", "m"]);
+	});
+
 	const KEPT_PI = [
 		["plain pi", "pi"],
 		["another agent in pi's place", "/bin/pi-claude"],

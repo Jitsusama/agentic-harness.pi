@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ARRIVAL_WAIT_MS,
 	arrivalOf,
+	gaveUpSays,
 	keysWhileWaiting,
 	sameMachine,
 } from "../../../../lib/internal/carry/carried-join.ts";
@@ -103,6 +104,19 @@ describe("a carried session's arrival", () => {
 		expect(arrival).toHaveProperty("gaveUp");
 		expect(waited).toBeGreaterThanOrEqual(ARRIVAL_WAIT_MS);
 		expect(waited - (look.pauses.at(-1) ?? 0)).toBeLessThan(ARRIVAL_WAIT_MS);
+	});
+
+	// On 7 December a hub's arrival took longer than this window looks,
+	// and a window in a hold nobody watches waited on a key for good.
+	it("says it looks again once woken where its holder parks it, and asks a key to close where none does", () => {
+		const gaveUp = "It hadn't arrived on kestrel after 20 minutes.";
+
+		expect(gaveUpSays(gaveUp, true)).toBe(
+			`${gaveUp} This window looks for it again once it is woken; Ctrl-C while it looks closes it.`,
+		);
+		expect(gaveUpSays(gaveUp, false)).toBe(
+			`${gaveUp} Press any key to close this window.`,
+		);
 	});
 
 	it("knows a machine by its name before the first dot, in any case", async () => {
