@@ -19,11 +19,17 @@
  *
  * - The change he named, and no other: by its link, or as its host
  *   labels it. Words that name no change grant nothing.
- * - Once: one review published for each ask of each change. A remark
- *   sent outside a draft is no review and goes on no ask.
+ * - Once: a review published settles every ask of that change made
+ *   before it, however many lines asked and however the change is
+ *   spelled to the tool. A remark sent outside a draft is no review
+ *   and goes on no ask.
+ * - Taken back: a later line that says not to review a change settles
+ *   every ask of it made before, with nothing posted.
  * - The head read is the head posted on: the session read the change's
- *   diff with `review_see` at the head the change still has. After a
- *   push it reads again, which asks nothing of him.
+ *   diff with `review_see`, the diff having come, at the head the
+ *   change still has. After a push it reads again, which asks nothing
+ *   of him. A change whose host says no head can be held to no read,
+ *   so an ask posts nothing on it.
  * - He is told after, in his window: the verdict, how many remarks,
  *   and the link. It is counted under the publishing guard.
  * - The ask is one this process heard itself, as typed.ts hears a line:
@@ -31,11 +37,11 @@
  *   a subagent's. It is never read from the session's log, which the
  *   session's own shell can write.
  *
- * The words a session was started with count as an ask too, outside a
- * subagent, whose words are its parent's: a cell started for a review
- * he asked for elsewhere has only those. They are the starter's
- * account of what he said, kept until his launcher's own record of the
- * line can be asked instead.
+ * The words a session was started with are no ask: whoever started pi
+ * wrote them, and any session can start one, from inside a sandbox
+ * too. A cell started for a review he asked for elsewhere waits for
+ * its node's own record of who asked; until that can be read here, its
+ * review goes by a showing and his word (typed.ts).
  *
  * An ask lapses after {@link ASKED_FOR_MS} and is forgotten when the
  * session becomes another or pi starts again.
@@ -44,9 +50,11 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
 import {
+	changeKey,
 	isNamed,
 	type NamedChange,
 	reviewsAskedFor,
+	reviewsTakenBack,
 } from "../../lib/core/review/posting.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
@@ -64,33 +72,43 @@ const ASKS_MOST = 50;
 /** The most of a commit's id said in a refusal. */
 const HEAD_MOST = 12;
 
-/** Where an ask was heard: typed in the window, or what pi was started with. */
-type AskedIn = "typed" | "start";
-
 /** One ask for a review, of each change it named. */
 interface Ask {
 	readonly text: string;
-	readonly source: AskedIn;
+	/** Its place among what the session heard and did, later being more. */
+	readonly order: number;
 	readonly at: number;
 	readonly names: readonly NamedChange[];
-	/** The changes, by label, a review has been sent to on it. */
-	readonly used: Set<string>;
 }
 
 /** What a session was asked to review, and what it has read. */
 interface Asked {
 	asks: Ask[];
-	/** Each change's head, by label, as of this session's last read of its diff. */
+	/**
+	 * Each change, by its key, with the place at which every ask of it
+	 * made before was settled: by a review sent, or by his word not to.
+	 */
+	settled: Map<string, number>;
+	/** Each change's head, by its key, as of this session's last read of its diff. */
 	read: Map<string, string>;
+	/** How many asks, posts and takings back there have been. */
+	order: number;
 }
 
 /** What `session` was asked and has read, kept for its life in this process. */
 function asked(session: ExtensionContext): Asked {
-	return sessionSlot<Asked>("pi:review-asked", session, () => ({
+	// Named anew with its shape, as typed.ts names its own: a session
+	// reloaded from a build that kept another record starts this empty.
+	return sessionSlot<Asked>("pi:review-asked:2", session, () => ({
 		asks: [],
+		settled: new Map(),
 		read: new Map(),
+		order: 0,
 	}));
 }
+
+/** The key a named change is kept by: as {@link changeKey} says a label's. */
+const keyOfNamed = (named: NamedChange) => `${named.repo}#${named.number}`;
 
 /** Whether a window here is a person's: one to show in and type in. */
 export function hasPersonsWindow(ctx: ExtensionContext): boolean {
@@ -98,23 +116,27 @@ export function hasPersonsWindow(ctx: ExtensionContext): boolean {
 }
 
 /**
- * Keep `text` as an ask where it names a change and asks for a review
- * of it. The caller has told whose words these are.
+ * Hear `text`, a line the person typed: kept as an ask where it names
+ * a change and asks for a review of it, and settling every earlier ask
+ * of each change it says not to review. The caller has told whose
+ * words these are.
  */
-export function noteAsk(
-	session: ExtensionContext,
-	text: string,
-	source: AskedIn,
-): void {
+export function noteAsk(session: ExtensionContext, text: string): void {
+	const state = asked(session);
+	const back = reviewsTakenBack(text);
+	if (back.length > 0) {
+		state.order += 1;
+		for (const named of back) state.settled.set(keyOfNamed(named), state.order);
+		return;
+	}
 	const names = reviewsAskedFor(text);
 	if (names.length === 0) return;
-	const state = asked(session);
+	state.order += 1;
 	state.asks.push({
 		text: text.trim(),
-		source,
+		order: state.order,
 		at: Date.now(),
 		names,
-		used: new Set(),
 	});
 	if (state.asks.length > ASKS_MOST) state.asks.shift();
 }
@@ -123,16 +145,32 @@ export function noteAsk(
 export function forgetAsks(session: ExtensionContext): void {
 	const state = asked(session);
 	state.asks.length = 0;
+	state.settled.clear();
 	state.read.clear();
 }
 
-/** The session read `change`'s diff with the tool, at `head`. */
+/**
+ * The session read `change`'s diff with the tool, the diff having
+ * come, when the change stood at `head`.
+ */
 export function noteRead(
 	session: ExtensionContext,
 	change: ChangeRef,
+	url: string | undefined,
 	head: string | undefined,
 ): void {
-	if (head !== undefined) asked(session).read.set(change.label, head);
+	const key = keyOf(change, url);
+	if (key !== undefined && head !== undefined) {
+		asked(session).read.set(key, head);
+	}
+}
+
+/** The key `change` is kept by, from its label or else its page. */
+function keyOf(change: ChangeRef, url: string | undefined): string | undefined {
+	return changeKey({
+		label: change.label,
+		...(url === undefined ? {} : { url }),
+	});
 }
 
 /** A review about to be published, as far as an ask is held to it. */
@@ -147,19 +185,26 @@ export interface Reviewed {
 	readonly remarks: number;
 }
 
-/** The newest ask that still stands for `change`, with no review sent on it. */
+/**
+ * The newest ask that still stands for `change`: made since the last
+ * review sent on it and since any word not to, and not lapsed.
+ */
 function standing(
 	session: ExtensionContext,
 	change: ChangeRef,
 	url: string | undefined,
 ): Ask | undefined {
+	const state = asked(session);
+	const key = keyOf(change, url);
+	if (key === undefined) return undefined;
 	const since = Date.now() - ASKED_FOR_MS;
+	const settled = state.settled.get(key) ?? 0;
 	const here = { label: change.label, ...(url === undefined ? {} : { url }) };
-	return asked(session)
-		.asks.filter(
+	return state.asks
+		.filter(
 			(ask) =>
 				ask.at > since &&
-				!ask.used.has(change.label) &&
+				ask.order > settled &&
 				ask.names.some((named) => isNamed(named, here)),
 		)
 		.at(-1);
@@ -212,9 +257,17 @@ export function askedGrant(
 ): AskedGrant | Unread | undefined {
 	const { change } = review;
 	const ask = standing(ctx, change, review.url);
-	if (ask === undefined) return undefined;
-	const read = asked(ctx).read.get(change.label);
-	if (review.head !== undefined && read !== review.head) {
+	const key = keyOf(change, review.url);
+	if (ask === undefined || key === undefined) return undefined;
+	const state = asked(ctx);
+	if (review.head === undefined) {
+		return {
+			unread:
+				"The person asked for a review of this change, and that ask is held to the head this session read: its host says no head for it, so the ask posts nothing here. Show the draft with review_draft render, and it goes once they say to post it.",
+		};
+	}
+	const read = state.read.get(key);
+	if (read !== review.head) {
 		const last =
 			read === undefined
 				? "this session has not read its diff with review_see"
@@ -225,10 +278,6 @@ export function askedGrant(
 	}
 	const what = `${called(review.verdict)} on ${change.label}`;
 	const line = `"${ask.text.slice(0, LINE_MOST)}"`;
-	const why =
-		ask.source === "typed"
-			? `because you asked for a review of it: ${line}`
-			: "because this session was started with words asking for a review of it";
 	const where = review.url === undefined ? "" : `: ${review.url}`;
 	const remarks =
 		review.remarks === 0 ? "no remarks" : count(review.remarks, "remark");
@@ -236,16 +285,24 @@ export function askedGrant(
 	const tells = (words: string) => {
 		if (hasPersonsWindow(ctx)) ctx.ui.notify(words, "info");
 	};
+	let tried = false;
 	return {
 		sending() {
-			ask.used.add(change.label);
-			tells(`Posting ${what}, ${why}`);
+			tried = true;
+			// Every ask of this change made before now has had its review,
+			// whichever line is said back.
+			state.order += 1;
+			state.settled.set(key, state.order);
+			tells(`Posting ${what}, because you asked for a review of it: ${line}`);
 		},
 		done(guard, landed) {
-			if (!ask.used.has(change.label)) return undefined;
+			if (!tried) return undefined;
 			const again =
 				"another post here takes a new ask of theirs, or a showing and their word to post";
 			if (landed === 0) {
+				tells(
+					`Nothing of the review on ${change.label} is known to have posted: its send failed.`,
+				);
 				return `The person's ask for a review of ${change.label} is used, though nothing is known to have landed: a send that failed may have. So ${again}.`;
 			}
 			reportGuard({
@@ -255,9 +312,7 @@ export function askedGrant(
 				body: ask.text,
 			});
 			tells(went);
-			return ask.source === "typed"
-				? `Posted ${what} because the person asked for a review of it: ${line}. They were told in their window what went. That ask has had its review: ${again}.`
-				: `Posted ${what} because this session was started with words asking for a review of it. Tell the person what posted: the verdict, how many remarks, and its link${where}. That ask has had its review: ${again}.`;
+			return `Posted ${what} because the person asked for a review of it: ${line}. They were told in their window what went. That ask has had its review: ${again}.`;
 		},
 	};
 }
