@@ -92,6 +92,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { PARK_WOKE } from "../../../extensions/park-workflow/woke.ts";
 import { PROSE_CLASSIFIER_ENV } from "../../../lib/classifier/jev.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { LOADED_MESSAGE } from "../../../lib/internal/reload/loaded.ts";
@@ -348,9 +349,13 @@ const counts = (values.turns ?? "")
 	.filter((one) => one !== "")
 	.map(Number);
 const checkpoints = Number(values.checkpoints);
-if (counts.length === 0 || counts.some((n) => !(n >= checkpoints)))
+if (
+	!Number.isInteger(checkpoints) ||
+	counts.length === 0 ||
+	counts.some((n) => !(n >= checkpoints))
+)
 	throw new Error(
-		`usage: soak.mts --turns N,N,... each at least --checkpoints, ${checkpoints}`,
+		`usage: soak.mts --turns N,N,... each at least --checkpoints, a whole number, ${checkpoints}`,
 	);
 /** The checkpoint after which --restart-mid restarts the host mid-turn. */
 const middle = Math.floor(checkpoints / 2);
@@ -362,10 +367,18 @@ const packageDir = hostPackageDir();
 if (!packageDir) throw new Error(hostPiMissing());
 const out = values.out ?? join(process.cwd(), "soak-out");
 mkdirSync(out, { recursive: true });
+const say = (line: string) =>
+	process.stdout.write(`soak ${new Date().toISOString()} ${line}\n`);
 const faults: string[] = [];
+/**
+ * Keep a fault for the report, and say it as it happens: a run stopped
+ * for running long writes no report, and what it said is all its case
+ * has to show why.
+ */
 const fault = (what: string) => {
 	faults.push(what);
 	appendFileSync(join(out, "faults.log"), `${what}\n`);
+	say(`fault: ${what.replace(/\s*\n\s*/g, " ")}`);
 	if (faults.length > MOST_FAULTS)
 		throw new Error(`more than ${MOST_FAULTS} faults: ${faults.join("; ")}`);
 };
@@ -378,8 +391,6 @@ const extensionsThere = (side: string, sealed: Seal, when: string) => {
 	const missing = missingFault(side, join(sealed.home, ".pi", "agent"), when);
 	if (missing) fault(missing);
 };
-const say = (line: string) =>
-	process.stdout.write(`soak ${new Date().toISOString()} ${line}\n`);
 /** When each hosted turn's prompt was typed and its answer drawn, by tag. */
 const typedAt = new Map<string, Typed>();
 const profiles = {
@@ -1104,7 +1115,13 @@ async function windowWake(
  * Wake a parked conversation by the mesh, or leave it for its next key,
  * by which checkpoint this is; one a window wakes woke already. A mesh
  * wake goes untimed: the host lists a waking conversation idle before it
- * has loaded, so nothing outside it says when the wake ends.
+ * has loaded, so nothing outside it says when the wake ends. Its log
+ * does, by what it says as it wakes, which the last checkpoint's wake
+ * is waited on for: no key follows it, and the logs are read next, so
+ * each holds every wake its run asked for. An earlier one isn't waited
+ * on, since a key typed while it still loads is part of what is run.
+ * One that couldn't be asked, or that never woke, has its one fault and
+ * is waited on no longer.
  */
 async function wake(
 	host: ScreenHost,
@@ -1116,12 +1133,22 @@ async function wake(
 	const how = wakeOf(one, checkpoint);
 	if (how === "key") byKey.add(one.sessionId);
 	if (how !== "mesh") return;
-	if (!askWake(one.sessionId, `soak-${checkpoint}`, parkFolder))
+	const from = sizeOf(one.file);
+	if (!askWake(one.sessionId, `soak-${checkpoint}`, parkFolder)) {
 		fault(`${one.sessionId} had no marker to wake it by`);
-	await tried(
-		host.idle(one.sessionId, TURN_MS),
-		`${one.sessionId} didn't wake by the mesh`,
-	);
+		return;
+	}
+	try {
+		await host.idle(one.sessionId, TURN_MS);
+	} catch (error) {
+		fault(`${one.sessionId} didn't wake by the mesh: ${String(error)}`);
+		return;
+	}
+	if (checkpoint !== checkpoints - 1) return;
+	if (!(await logged(one.file, from, PARK_WOKE, TURN_MS)))
+		fault(
+			`${one.sessionId} woke by the mesh and hadn't said so ${TURN_MS} ms on; its log ends ${lastOf(one.file)}`,
+		);
 }
 
 /**

@@ -4,6 +4,7 @@
  * as the parity suite does, and what differs on every run told apart
  * from what differs in substance.
  */
+import { estimateTokens } from "@earendil-works/pi-coding-agent";
 import { ANSWER_FIRST_MESSAGE } from "../../../extensions/job-workflow/answer-first.ts";
 import { PARK_WOKE } from "../../../extensions/park-workflow/woke.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
@@ -84,6 +85,89 @@ function saysWake(entry: Readonly<Record<string, unknown>>): boolean {
 	return entry.type === "custom_message" && entry.customType === PARK_WOKE;
 }
 
+/**
+ * Where a compaction says what it had before it: the tokens in its
+ * context, and the messages it dropped before they were tagged.
+ */
+const COMPACTION_HELD =
+	/^events\[(\d+):compaction\]\.(tokensBefore|details\.contributions\.selection\.untagged)$/;
+
+/** What the wakes said before one compaction add to what it had. */
+interface WakesBefore {
+	/** The messages more it dropped untagged: one, or none. */
+	readonly messages: number;
+	/** The tokens more it had in its context. */
+	readonly tokens: number;
+}
+
+/**
+ * Whether an entry is an answer whose provider counted the context it
+ * was given: pi takes no count from one aborted or failed.
+ */
+function isCountedAnswer(entry: Readonly<Record<string, unknown>>): boolean {
+	if (entry.type !== "message" || !isRecord(entry.message)) return false;
+	const { role, stopReason } = entry.message;
+	return (
+		role === "assistant" && stopReason !== "aborted" && stopReason !== "error"
+	);
+}
+
+/**
+ * For each compaction of a hosted log in turn, what the wakes said
+ * before it add to what it had. A hosted conversation holds what it
+ * said as it woke in its context, where plain pi, never parked, holds
+ * nothing, and pi reads that context two ways as it compacts.
+ *
+ * Its tokens are the last counted answer's, as the provider counted
+ * them, and an estimate of what was said since. So each wake said
+ * since the last counted answer adds pi's estimate of it, and one an
+ * answer came after adds nothing: the soak's provider counts every
+ * request the same. The estimate is the tree's pi's, where the host's
+ * pi does the compacting: both take a message of words alone as a
+ * quarter of its letters, and soak-woken.test.ts fails if they part.
+ *
+ * The soak keeps no recent tokens, so pi keeps from the last thing
+ * said and drops the rest: from the last answer on plain pi, and from
+ * the wake where a wake was said after it, which drops that answer.
+ * So a wake that is the last thing said adds one message dropped
+ * untagged, never its own entry, which that count leaves out. The
+ * soak's answers all have words to tag; one with none before a wake
+ * would be allowed here and add nothing there.
+ *
+ * A compaction leaves a summary and what it kept, with no counted
+ * answer a wake follows, so one straight after it is allowed nothing:
+ * the soak's script never types one, and a person reads what it says.
+ */
+function wakesBeforeEach(
+	hosted: readonly Readonly<Record<string, unknown>>[],
+): WakesBefore[] {
+	const each: WakesBefore[] = [];
+	let messages = 0;
+	let tokens = 0;
+	for (const entry of hosted) {
+		if (entry.type === "compaction") {
+			each.push({ messages, tokens });
+			// What a wake added is in the summary now: the next starts from here.
+			messages = 0;
+			tokens = 0;
+		} else if (saysWake(entry)) {
+			messages = 1;
+			if (typeof entry.content === "string")
+				tokens += estimateTokens({
+					role: "custom",
+					customType: PARK_WOKE,
+					content: entry.content,
+					display: false,
+					timestamp: 0,
+				});
+		} else if (entry.type === "message") {
+			messages = 0;
+			if (isCountedAnswer(entry)) tokens = 0;
+		}
+	}
+	return each;
+}
+
 /** Where a message's words are, whether said whole or as a part. */
 const MESSAGE_TEXT = /\.message\.content(\[\d+\]\.text)?$/;
 
@@ -128,7 +212,8 @@ const FIRST_DIFFERENCES = 10;
  * restarted, has none of, so both sides' custom entries are left out and
  * its messages alone compared. The record of a line typed into a run
  * (recordsTypedLine) and what a session says as it wakes (saysWake) are
- * left out of the hosted side always.
+ * left out of the hosted side always, and a hosted compaction has more
+ * before it by just what the wakes before it add (wakesBeforeEach).
  */
 export function parityOf(
 	hosted: readonly Record<string, unknown>[],
@@ -155,10 +240,27 @@ export function parityOf(
 		);
 		return Array.isArray(labelled) ? labelled : [];
 	};
+	const plainEvents = comparable(plain, roots.plain);
 	const found = alignedEvents(
-		comparable(plain, roots.plain),
+		plainEvents,
 		comparable(hosted, roots.hosted, true),
 	);
+	const wakes = wakesBeforeEach(hosted);
+	// A difference names plain pi's entry, so its compaction is found by
+	// how many came before it, and the hosted log's by the same count.
+	const addedByWakes = ({ path, expected, actual }: Difference) => {
+		const [, index, place] = COMPACTION_HELD.exec(path) ?? [];
+		if (index === undefined) return false;
+		if (typeof expected !== "number" || typeof actual !== "number")
+			return false;
+		const before = wakes.at(
+			plainEvents
+				.slice(0, Number(index))
+				.filter((one) => isRecord(one) && one.type === "compaction").length,
+		);
+		const added = place === "tokensBefore" ? before?.tokens : before?.messages;
+		return actual !== expected && actual - expected === added;
+	};
 	const where: Record<string, number> = {};
 	for (const { path } of found) {
 		const place = path.replace(/\[\d+(:|\])/g, "[$1");
@@ -172,7 +274,8 @@ export function parityOf(
 				one.expected === expected &&
 				one.actual === actual,
 		) ||
-		differsByElapsed(one);
+		differsByElapsed(one) ||
+		addedByWakes(one);
 	const unexpected = found.filter((one) => !everyRun(one));
 	return {
 		...(restarted ? { customsLeftOut: true } : {}),

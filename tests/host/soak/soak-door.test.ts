@@ -71,16 +71,19 @@ describe.skipIf(!packageDir)(
 					]);
 					// The one checkpoint parks both and a window wakes the first, which
 					// says so (park-workflow's woke.ts); the mesh wakes the second as the
-					// run ends, so its word may come after its record is read. Plain pi
-					// never parks.
+					// run ends, and the soak waits on its word before it reads the
+					// logs. Plain pi never parks.
 					expect(
 						isRecord(report) && Array.isArray(report.parity)
 							? report.parity.map((one) =>
 									isRecord(one) ? one.wakesSaid : undefined,
 								)
 							: undefined,
-						"the conversation a window woke says it was parked, and neither of plain pi's",
-					).toMatchObject([{ hosted: 1, plain: 0 }, { plain: 0 }]);
+						"each hosted conversation says its one wake, and neither of plain pi's says one",
+					).toMatchObject([
+						{ hosted: 1, plain: 0 },
+						{ hosted: 1, plain: 0 },
+					]);
 					expect(
 						standIn.toldToAnswerFirst(),
 						"each hosted steer reached the model with that word behind it",
