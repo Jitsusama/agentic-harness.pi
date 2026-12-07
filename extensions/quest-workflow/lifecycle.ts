@@ -50,6 +50,7 @@ import { firstPromptPending } from "../../lib/internal/session/first-prompt.ts";
 import { getLastEntry } from "../../lib/internal/session/state.ts";
 import { sessionNameFor, shortNameOf } from "./render.ts";
 import { readRecord } from "./sessions/records.ts";
+import { noteStartedOn } from "./sessions/started-on.ts";
 import type { QuestState } from "./state.ts";
 import { orchestrate } from "./verbs/orchestrate.ts";
 
@@ -556,7 +557,11 @@ export function resolveStartup(
 	pendingWords(ctx).hints = hints;
 	const autoloadId = hints.questId;
 	const orchestrating = hints.orchestrate;
-	if (autoloadId && loadQuest(state, pi, autoloadId).ok) {
+	const startsOn =
+		autoloadId && loadQuest(state, pi, autoloadId).ok ? autoloadId : undefined;
+	// Kept once: what a spawn from inside a sandbox is held to.
+	noteStartedOn(ctx, startsOn);
+	if (startsOn) {
 		autoFocusPlan(state);
 		if (orchestrating) orchestrate(state, { action: "orchestrate" }, true);
 		return { source: "explicit", questId: state.questId };
