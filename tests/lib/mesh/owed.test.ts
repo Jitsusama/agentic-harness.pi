@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../../lib/mesh/message.ts";
 import {
+	AGAIN_TEXT_CHARS,
 	ASK_AGAIN_MS,
 	createAwaiting,
 	createOwing,
@@ -12,6 +13,7 @@ import {
 	MOST_TAKEN_BACK,
 	OWED_FOR_MS,
 	owesAnswer,
+	shortAgain,
 } from "../../../lib/mesh/owed.ts";
 
 const asked = Date.parse("2026-10-25T23:37:00.000Z");
@@ -362,5 +364,55 @@ describe("answers awaited", () => {
 		awaiting.asked(question(), ["20KSI7"], asked);
 		awaiting.answered(question().id, from);
 		expect(lookups, "didn't look up an answer it awaited").toBe(1);
+	});
+});
+
+describe("a question's words, handed again", () => {
+	/** Words of five letters and a space, `count` of them. */
+	const words = (count: number) => "abcde ".repeat(count);
+
+	it("are the same message, where they are within the limit", () => {
+		const short = question({ text: "a".repeat(AGAIN_TEXT_CHARS) });
+
+		expect(shortAgain(short)).toBe(short);
+	});
+
+	it("stop at the limit, saying how much more there was and how to read it", () => {
+		const long = question({ text: `${words(100)}THE-END` });
+
+		const again = shortAgain(long);
+
+		const [kept, rest] = again.text.split("\n");
+		expect(kept?.length).toBeLessThanOrEqual(AGAIN_TEXT_CHARS);
+		expect(long.text.startsWith(kept ?? "no words kept"), "its opening").toBe(
+			true,
+		);
+		expect(again.text).not.toContain("THE-END");
+		expect(rest).toBe(
+			`[Cut here. ${long.text.length - (kept?.length ?? 0)} more characters were handed to you whole when it was first put: session_recall finds them by this message's id.]`,
+		);
+	});
+
+	it("stop at a word's end rather than inside it", () => {
+		const long = question({ text: words(200) });
+
+		const [kept] = shortAgain(long).text.split("\n");
+
+		expect(kept?.endsWith("abcde"), kept?.slice(-12)).toBe(true);
+	});
+
+	it("stop at the limit itself, where no word ends near it", () => {
+		const long = question({ text: "a".repeat(AGAIN_TEXT_CHARS + 1) });
+
+		const [kept, rest] = shortAgain(long).text.split("\n");
+
+		expect(kept).toBe("a".repeat(AGAIN_TEXT_CHARS));
+		expect(rest).toContain("Cut here. 1 more character was handed");
+	});
+
+	it("keep everything else of the message", () => {
+		const long = question({ text: words(200), re: "an-earlier-one" });
+
+		expect({ ...shortAgain(long), text: "" }).toEqual({ ...long, text: "" });
 	});
 });
