@@ -178,7 +178,7 @@ describe("carrying a steered session's work", () => {
 		]);
 	});
 
-	it("says in its done file the time the carry was handed", async () => {
+	it("says in its done file no time before the one the carry was handed", async () => {
 		const home = folder(made, "home");
 		loaded("s-stamped", QUEST);
 		const file = join(folder(made, "sessions"), "2026-11-07_s-stamped.jsonl");
@@ -187,11 +187,11 @@ describe("carrying a steered session's work", () => {
 		const done = await carryThisSession(
 			session("s-stamped", home, file),
 			"penelope",
-			{ home, at: new Date("2026-12-07T12:00:00.124Z") },
+			{ home, notBefore: new Date("2286-11-20T17:46:39.999Z") },
 		);
 
 		expect(JSON.parse(readFileSync(done, "utf8")).at).toBe(
-			"2026-12-07T12:00:00.124Z",
+			"2286-11-20T17:46:39.999Z",
 		);
 	});
 

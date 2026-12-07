@@ -155,8 +155,16 @@ describe("carrying a session's work away", () => {
 	// The node asks one thing of a done file, whether it is this
 	// carry's, and could judge it only by the file's change time, which
 	// a kernel stamps up to a tick behind the clock.
-	it("says in its done file the time it is handed, as an ordered carry hands its order's", async () => {
+	// Our own council: a done file dated at its order reads as an
+	// earlier carry's to a carry its node began since, though the
+	// session left. So it says the clock's time as it is written, and
+	// the order's only where the clock stands before that.
+	it("says in its done file no time before the one it is handed, as an ordered carry hands its order's", async () => {
 		const { home, tree, into } = await homeWithTree();
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date("2026-12-07T12:00:00.100Z"),
+		});
 
 		const carried = await carryAway({
 			exec,
@@ -165,7 +173,7 @@ describe("carrying a session's work away", () => {
 			quest: QUEST,
 			session: { id: "s-at", cwd: tree },
 			trees: [],
-			at: new Date("2026-12-07T12:00:00.124Z"),
+			notBefore: new Date("2026-12-07T12:00:00.124Z"),
 		});
 
 		expect(JSON.parse(readFileSync(carried.file, "utf8"))).toMatchObject({
@@ -174,6 +182,34 @@ describe("carrying a session's work away", () => {
 		});
 		expect(readHandover(carried.file)).toEqual(carried.handover);
 	});
+
+	it.each([
+		{ handed: "a time the clock has passed", notBefore: new Date(0) },
+		{ handed: "what is no time", notBefore: new Date(Number.NaN) },
+	])(
+		"says the clock's time where it is handed $handed",
+		async ({ notBefore }) => {
+			const { home, tree, into } = await homeWithTree();
+			vi.useFakeTimers({
+				toFake: ["Date"],
+				now: new Date("2026-12-07T12:00:09.500Z"),
+			});
+
+			const carried = await carryAway({
+				exec,
+				into,
+				home,
+				quest: QUEST,
+				session: { id: "s-later", cwd: tree },
+				trees: [],
+				notBefore,
+			});
+
+			expect(JSON.parse(readFileSync(carried.file, "utf8")).at).toBe(
+				"2026-12-07T12:00:09.500Z",
+			);
+		},
+	);
 
 	it("says the time its done file is written where it is handed none, in a quest's own too", async () => {
 		const { home, tree, into } = await homeWithTree();

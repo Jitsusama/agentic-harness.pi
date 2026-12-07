@@ -59,7 +59,7 @@ interface Session {
 	readonly refused: string[];
 	/** When each refusal says it was, as `refused` lists them. */
 	readonly refusedAt: Date[];
-	/** The time each carry was handed for its done file, if any. */
+	/** The time each carry was handed that its done file says none before, if any. */
 	readonly carriedAt: (Date | undefined)[];
 	/** How many holds on the session's doors are taken and not let go. */
 	readonly holdsTaken: () => number;
@@ -353,8 +353,9 @@ describe("an ordered carry", () => {
 
 	// The node judges a done file as it judges a refusal: this carry's
 	// if it says a time at or after the carry's start, which the node
-	// read before it put the steer.
-	it("hands the carry its steer's millisecond's end for its done file, as a refusal is stamped", async () => {
+	// read before it put the steer. The done file says the clock's, and
+	// this where the clock stands before it.
+	it("hands the carry its steer's millisecond's end, for its done file to say no time before", async () => {
 		const put = Date.parse("2026-11-19T14:00:00.000Z");
 		const one = session({ start: put + 5_000 });
 
@@ -364,17 +365,24 @@ describe("an ordered carry", () => {
 		expect(one.carriedAt).toEqual([new Date(put + 1)]);
 	});
 
-	it("hands the carry no time where its steer's name gave none, or one later than now", async () => {
+	it("hands the carry no time where its steer's name gave none", async () => {
 		const one = session({ start: 5_000 });
+
 		await one.ordering.order(ORDER);
-		const other = session({ start: 5_000 });
-		await other.ordering.order({
-			...ORDER,
-			put: new Date("2286-11-20T17:46:39.999Z"),
-		});
 
 		expect(one.carriedAt).toEqual([undefined]);
-		expect(other.carriedAt).toEqual([undefined]);
+	});
+
+	// A clock set back between the node's put and the write would else
+	// date the done file before the carry's start, the session gone.
+	it("hands it the same where the steer is named later than now, as after a clock set back", async () => {
+		const put = Date.parse("2026-11-19T14:00:00.000Z");
+		const one = session({ start: put - 60_000 });
+
+		await one.ordering.order({ ...ORDER, put: new Date(put) });
+
+		expect(one.did).toContain("carry to penelope");
+		expect(one.carriedAt).toEqual([new Date(put + 1)]);
 	});
 
 	// Stamped at its steer's millisecond's end, the refusal is older than
