@@ -9,7 +9,10 @@ import {
 	spawnSettled,
 } from "../../../../extensions/quest-workflow/verbs/spawn-stage.ts";
 import { declarationSettled } from "../../../../lib/internal/fence/fence-declaration.ts";
-import { joinSpawns } from "../../../../lib/internal/fence/fence-stage.ts";
+import {
+	joinSpawns,
+	listForStage,
+} from "../../../../lib/internal/fence/fence-stage.ts";
 
 const declared = { kind: "fence", from: "spawn" } as const;
 const unfenced = { kind: "none", from: "default" };
@@ -218,9 +221,16 @@ describe("a spawn made from inside a sandbox", () => {
 			"strict under a fence spawner",
 		).toBe("strict");
 		expect(
-			spawnFenced(declared, here, "linux", "strict").sandbox,
-			"the fence a strict spawner declared for it",
+			spawnFenced(declared, here, "linux", "fence").sandbox,
+			"the fence a fence spawner declared for it",
 		).toBe("fence");
+	});
+
+	it("is handed the stricter of what was declared and what its spawner runs in", () => {
+		expect(
+			spawnFenced(declared, here, "linux", "strict").sandbox,
+			"a strict spawner's word for the fence lowers nothing",
+		).toBe("strict");
 	});
 
 	it("hands a reopen its spawner's too, and nothing declared for it", () => {
@@ -272,6 +282,14 @@ describe("a spawn made from inside a sandbox", () => {
 		"pi --session",
 		"pi --model $(id)",
 		"pi --thinking=high;id",
+		"pi --model\n/tmp/mine/run",
+		"pi\ngh pr review 12 --approve",
+		"pi --thinking high\r\nid",
+		"pi --model -ne",
+		"pi --session --no-extensions",
+		"pi --model=-e",
+		"pi --thinking 'high'",
+		"pi --model x\u00a0--no-extensions",
 		"pi -e /tmp/mine.ts",
 		"pi --extension /tmp/mine.ts",
 		"pi --no-extensions",
@@ -289,11 +307,26 @@ describe("a spawn made from inside a sandbox", () => {
 	});
 
 	it("reads the sandbox a session's own commands run in from what it was started with", () => {
-		const unstaged = { XDG_STATE_HOME: "/nowhere/at/all" };
-		expect(insideSandbox({ ...unstaged, PI_SANDBOX: "fence" })).toBe("fence");
-		expect(insideSandbox({ ...unstaged, PI_SANDBOX: "strict" })).toBe("strict");
-		expect(insideSandbox({ ...unstaged, PI_SANDBOX: "off" })).toBeUndefined();
-		expect(insideSandbox(unstaged)).toBeUndefined();
+		expect(insideSandbox({ PI_SANDBOX: "fence" })).toBe("fence");
+		expect(insideSandbox({ PI_SANDBOX: "strict" })).toBe("strict");
+		expect(insideSandbox({ PI_SANDBOX: "off" })).toBeUndefined();
+		expect(insideSandbox({})).toBeUndefined();
+	});
+
+	it("reads the fence for a session the stage lists, which has no sandbox in what it was started with", () => {
+		const token = "019a0000-0000-7000-8000-00000000a001";
+		listForStage(token, "a case of the spawn's own");
+
+		expect(insideSandbox({ PI_FENCE_STAGE: token })).toBe("fence");
+		expect(
+			insideSandbox({ PI_FENCE_STAGE: "019a0000-0000-7000-8000-00000000a002" }),
+			"a token nothing lists",
+		).toBeUndefined();
+	});
+
+	it("reads the fence for a stray value, as the session's own commands do", () => {
+		expect(insideSandbox({ PI_SANDBOX: "" })).toBe("fence");
+		expect(insideSandbox({ PI_SANDBOX: "fenc" })).toBe("fence");
 	});
 
 	it("refuses nothing of a spawner in no sandbox", () => {
