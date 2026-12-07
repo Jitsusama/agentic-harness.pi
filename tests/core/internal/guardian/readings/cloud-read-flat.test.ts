@@ -98,9 +98,16 @@ describe("a script nine scripts deep", () => {
 	// own with no program, and was let by. Each row was asked about
 	// eight deep, where bash's own reading finds it.
 	it.each([
+		// Said twice nine deep, once with the redirection's word left.
 		[
 			"a redirection before its verb",
 			"gcloud >/dev/null projects delete acme-prod",
+			2,
+		],
+		[
+			"a redirection after it",
+			"gcloud projects delete acme-prod >/dev/null",
+			2,
 		],
 		[
 			"a joined descriptor before its verb",
@@ -147,15 +154,75 @@ describe("a script nine scripts deep", () => {
 			"terraform >/dev/null destroy -var project=acme-prod",
 		],
 		["a mark behind a backslash", "gcloud \\> projects delete acme-prod"],
-		// Said twice nine deep, once with the redirection's word.
-		["a redirection after it", "gcloud projects delete acme-prod >/dev/null"],
 		["an or before it", "false || gcloud projects delete acme-prod"],
-	])("is asked about a delete with %s", (_what, script) => {
+	])("is asked about a delete with %s", (_what, script, times = 1) => {
 		expect(judgeProductionCloud(within(script, 8), LISTED)?.grave).toHaveLength(
 			1,
 		);
 		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			times,
+		);
+	});
+
+	// The reading that takes a redirection away stood in place of the
+	// one that leaves its word, so what that word held was lost: a
+	// name bash fills, a script a shell is fed, a verb glued to a
+	// closing, a word a backslash joins. Each is said as often as the
+	// wordings that hold it.
+	it.each([
+		[
+			"a redirection to a quoted name before its verb",
+			'kubectl >"${LOG}" delete ns prod --context gke_acme-prod_us_c',
 			1,
+		],
+		[
+			"a redirection to a name before its verb",
+			"kubectl >${LOG} delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a mark behind a backslash glued to its program",
+			"eval gcloud\\>/dev/null projects delete acme-prod",
+			1,
+		],
+		[
+			"a script a shell is fed by a here-string",
+			'bash <<<"gcloud >/dev/null projects delete acme-prod"',
+			2,
+		],
+		[
+			"a script with a bracket fed by a here-string",
+			`bash <<<'gcloud --format="value(name)" projects delete acme-prod'`,
+			1,
+		],
+		[
+			"its verb glued to a closing",
+			"kubectl 2>&-delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"its program glued to a closing",
+			"2>&-gcloud projects delete acme-prod",
+			1,
+		],
+		[
+			"a NUL's code in a double quote before it",
+			`: "$'" "a\\0b"; $'\\x67cloud' projects delete acme-prod`,
+			1,
+		],
+		[
+			"a NUL's code before a shell handed its code",
+			`printf "a\\0b"; bash -c "\\$'\\\\x67cloud' projects delete acme-prod"`,
+			2,
+		],
+		[
+			"its project's number before a redirection",
+			"gcloud projects delete 111122223333>/dev/null",
+			3,
+		],
+	])("finds nine deep a delete with %s", (_what, script, times) => {
+		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			times,
 		);
 	});
 
@@ -182,9 +249,9 @@ describe("a script nine scripts deep", () => {
 	it("is asked about a program spelled by a code through one more quote", () => {
 		const script = `bash -c "\\$'\\\\x67cloud' projects delete acme-prod"`;
 
-		expect(
-			judgeProductionCloud(within(script, 9), LISTED)?.grave,
-		).not.toHaveLength(0);
+		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			2,
+		);
 	});
 
 	// An eval kept as a word had its command read again as a script,
@@ -259,6 +326,7 @@ describe("a text read flat", () => {
 	it("reads each bracket that may stand inside one command as a blank too", () => {
 		expect(flat("a (b) {c} `d` | e & f ; g < h > i").slice(9)).toEqual([
 			"a b c d",
+			"g h i",
 		]);
 	});
 
@@ -344,6 +412,28 @@ describe("a text read flat", () => {
 
 		readFlat("a >b c; d", budget);
 
-		expect(budget.left).toBe(961);
+		expect(budget.left).toBe(951);
+	});
+
+	// A run of backslashes was walked again from each one in it, and
+	// a run of NULs each walked the rest for a quote: 80,000
+	// backslashes took ten seconds before anything was spent, and
+	// a million and a half NULs half a minute.
+	it("walks a long run of backslashes or of NULs once", () => {
+		const began = Date.now();
+
+		readFlat(`: ${"\\".repeat(400_000)}`);
+		readFlat("\\0".repeat(1_500_000));
+
+		expect(Date.now() - began).toBeLessThan(10_000);
+	}, 30_000);
+
+	it("reads a NUL's code outside a string of codes as gone alone", () => {
+		expect(flat(`"a\\0b" 'x'`)).toContain("ab x");
+	});
+
+	it("leaves a here-string's word and takes a closing alone", () => {
+		expect(flat("a <<<b c")).toEqual(["a", "b c", "a b c"]);
+		expect(flat("a 2>&-b")).toContain("a b");
 	});
 });

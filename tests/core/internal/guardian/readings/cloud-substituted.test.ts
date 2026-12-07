@@ -404,7 +404,7 @@ describe("a command the gate asked about before", () => {
 	// once again as the one command it would be were each bracket
 	// there a blank: the delete is found among that one's words.
 	it.each(["$(", "<("])(
-		"is asked about twelve deep in a default's `%s`, each read twice",
+		"is asked about twelve deep in a default's `%s`, said three times",
 		(open) => {
 			const nest = (depth: number): string =>
 				depth > 12 ? DELETE : `a${depth} ${open}${nest(depth + 1)})`;

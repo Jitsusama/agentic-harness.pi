@@ -212,16 +212,22 @@ function flatEnd(met: string, gaps: boolean): string {
 
 /**
  * A redirection as it stands inside one command: its number, its
- * mark with what joins it, and the word it names, which is no word
- * of the command. Left there, `gsutil >/dev/null rm` had `/dev/null`
- * where its verb is looked for, and a delete with a redirection
- * after it was said twice.
+ * mark with what joins it, and the word it names, which is no
+ * word of the command. Left there, `gsutil
+ * >/dev/null rm` had `/dev/null` where its verb is looked for. One
+ * that closes, `>&-`, names no word, so what is glued to it is the
+ * command's own. A `<<<` is none: the word after it is what a
+ * shell is fed, which may be a script.
  */
 const FLAT_REDIRECTS =
-	/(?:(?<![^\s;&|(){}`])\d+)?&?[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*/g;
+	/(?:(?<![^\s;&|(){}`])\d+)?(?:[<>]&-|&?(?<![<>])(?!<<<)[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*)/g;
 
-/** A `<` or `>` behind backslashes, which is a word's letter and no mark. */
-const FLAT_ESCAPED_MARK = /\\+[<>]/g;
+/**
+ * A `<` or `>` behind backslashes, which is a word's letter and no
+ * mark. It is looked for only from a run's first backslash, so a
+ * long run of them is walked once.
+ */
+const FLAT_ESCAPED_MARK = /(?<!\\)\\+[<>]/g;
 
 /** A `$'...'`, whose backslashes' forms bash reads as letters. */
 const FLAT_DOLLAR_QUOTE = /\$'((?:[^'\\]|\\.)*)'/gs;
@@ -233,44 +239,64 @@ const FLAT_DOLLAR_QUOTE = /\$'((?:[^'\\]|\\.)*)'/gs;
  * from the first one met ({@link FLAT_DOLLAR_QUOTE}), so one that
  * a quote holds, or one more quote around the real one, left
  * `$'\x67cloud'` as it was written. A NUL ends its string as bash
- * reads it, so what follows it to the next `'` is gone.
+ * reads it, so in one text what follows it to the next `'` is
+ * gone; in the other the NUL alone is, since outside a `$'...'`
+ * bash drops nothing after one, and what stood between it and the
+ * next quote may be the command.
  */
-function decodedThrough(script: string): string {
-	if (!script.includes("\\")) return script;
+function decodedThrough(script: string): string[] {
+	if (!script.includes("\\")) return [script];
 	const single = script.replace(/\\{2,}/g, "\\");
-	let out = "";
-	let at = 0;
-	while (at < single.length) {
+	let ended = "";
+	let dropped = "";
+	// Where the next `'` stands, looked for once past each one met:
+	// with none left, a run of NULs would each walk the rest.
+	let quote = single.indexOf("'");
+	for (let at = 0; at < single.length; ) {
 		const { text, ends } = ansiDecodedFrom(single, at);
-		out += text;
-		const close = single.indexOf("'", ends);
-		at = close < 0 ? ends : close;
+		ended += text;
+		if (quote >= 0 && quote < ends) quote = single.indexOf("'", ends);
+		at = quote < 0 ? ends : quote;
 	}
-	return out;
+	for (let at = 0; at < single.length; ) {
+		const { text, ends } = ansiDecodedFrom(single, at);
+		dropped += text;
+		at = ends;
+	}
+	return [ended, dropped];
 }
 
 /**
  * Each text `script` is read flat as, none twice, and whether its
  * marks were read as blanks: its marks as ends, with the names bash
  * fills kept and gone; the same with the marks that stand inside
- * one command read as blanks and each redirection gone with the
- * word it names, since `gcloud >/dev/null projects delete` is one
- * command; and all of them again with each `$'...'` read as bash
+ * one command read as blanks, since `gcloud >/dev/null projects
+ * delete` is one command, once with each redirection's word left
+ * as a word and once with the redirection gone with the word it
+ * names; and all of them again with each `$'...'` read as bash
  * reads it, and with every backslash's form read so
- * ({@link decodedThrough}).
+ * ({@link decodedThrough}). The reading that takes a redirection
+ * away stands beside the one that leaves its word and never in
+ * its place: what the word held may be the command.
  */
 function flatTexts(script: string): [string, boolean][] {
 	const decoded = script.replace(FLAT_DOLLAR_QUOTE, (whole, text: string) =>
 		text.includes("\\") ? `'${ansiDecoded(text)}'` : whole,
 	);
 	const texts: [string, boolean][] = [];
-	for (const text of [script, decoded, decodedThrough(script)]) {
-		for (const gaps of [false, true]) {
-			const plain = (gaps ? text.replace(FLAT_ESCAPED_MARK, "") : text).replace(
-				/\\\n?/g,
-				"",
-			);
-			const cut = (gaps ? plain.replace(FLAT_REDIRECTS, " ") : plain)
+	for (const text of [script, decoded, ...decodedThrough(script)]) {
+		const plain = text.replace(/\\\n?/g, "");
+		const gone = text
+			.replace(FLAT_ESCAPED_MARK, "")
+			.replace(/\\\n?/g, "")
+			.replace(FLAT_REDIRECTS, " ");
+		const readings: [string, boolean][] = [
+			[plain, false],
+			[plain, true],
+			[gone, true],
+		];
+		for (const [read, gaps] of readings) {
+			const cut = read
 				.replace(FLAT_ENDS, (met) => flatEnd(met, gaps))
 				.replace(/\$(?=['"])/g, "");
 			for (const one of [cut, cut.replace(FLAT_FILLED, "")]) {
@@ -296,9 +322,9 @@ const FLAT_FILLED = /\$\{\w+\}|\$\w+|\$[@*]/g;
  * read ({@link DEEPEST}): nothing in it is followed, so it is read
  * here and no deeper, however deep it goes on, as each of the few
  * texts {@link flatTexts} makes of it. In one, each bracket,
- * backtick, pipe and redirection ends a command; in the other,
+ * backtick, pipe and redirection ends a command; in the others,
  * those that may stand inside one command are blanks, and a
- * redirection is gone with the word it names. In both a backslash
+ * redirection is read with its word left and with it gone. In all a backslash
  * is no letter, a `$` before a quote is nothing, and no quote is
  * paired: the first is read with both kinds as nothing and with
  * each as a command's end, since a quote may hold a script a shell

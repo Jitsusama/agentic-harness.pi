@@ -427,15 +427,18 @@ What it doesn't do:
   script is opened eight deep. The ninth is read there and no
   deeper, with no quote paired, in a few wordings: each bracket,
   backtick, pipe, redirection and quote may end a command or
-  stand inside one, a redirection goes with the word it names, a
-  name bash fills may hold nothing, a backslash's form is read as
-  written and as the letter it makes, and an `eval` is no word.
-  So it finds more there than bash runs, a call that is only
-  said among them, and a grant counts each as a change: a delete
-  a mark stands inside may count twice. A command whose verb
-  stands behind a substitution, a quoted end or a program named
-  by a path asks as a change there, with no word of what it
-  would destroy.
+  stand inside one, a redirection is read with the word it names
+  left and with it gone, a name bash fills may hold nothing, a
+  backslash's form is read as written and as the letter it makes,
+  and an `eval` is no word. So it finds more there than bash
+  runs, a call that is only said among them, and a grant counts
+  each as a change: a delete a mark stands inside may count two
+  or three times, and reaches the count at which a script is
+  refused that much sooner. A command whose verb stands behind a
+  substitution, a quoted end or a program named by a path is
+  found there as a change and not as a delete: where a change is
+  let by and written down, so is that one, with no word of what
+  it would destroy.
 - **It doesn't know when a grant was laid, and bounds no line's
   stay in the file.** A yes said more than seven days ahead
   stops the whole list, but only until its day is seven days
