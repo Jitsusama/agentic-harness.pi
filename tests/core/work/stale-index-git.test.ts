@@ -424,7 +424,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 
 			const said = await refusedUntouched(dir);
 
-			expect(said).toContain('one of its own ("in/nest")');
+			expect(said).toContain(
+				'has an entry of this index below its name ("in/nest")',
+			);
 			expect(readFileSync(mine, "utf8")).toBe("mine\n");
 		});
 
@@ -439,7 +441,10 @@ describe("a sparse tree whose branch moved under its index", () => {
 
 			const said = await refusedUntouched(dir);
 
-			expect(said).toContain('one of its own ("in/nest", "in/nest/sub")');
+			expect(said).toContain('one of its own ("in/nest/sub")');
+			expect(said).toContain(
+				'has an entry of this index below its name ("in/nest")',
+			);
 			expect(readFileSync(mine, "utf8")).toBe("mine\n");
 		});
 

@@ -175,6 +175,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			[
 				"-C",
 				"/trees/one",
+				"--no-literal-pathspecs",
 				"ls-files",
 				"-t",
 				"-s",
@@ -705,7 +706,10 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 		const said = refusal(await indexBehind(exec, made));
 
-		expect(said).toContain('one of its own ("in/dir/\ufffd.ts", "in/dir")');
+		expect(said).toContain('one of its own ("in/dir/\ufffd.ts")');
+		expect(said).toContain(
+			'has an entry of this index below its name ("in/dir")',
+		);
 		expect(asked(calls, "read-tree")).toEqual([]);
 	});
 
@@ -770,6 +774,21 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
 			"Couldn't read which files are only meant to be added of /trees/one (git exit 128: fatal: bad index)",
+		);
+	});
+
+	it("throws where git can't say what the branch has where a submodule is", async () => {
+		const { exec } = fakeExec([
+			{ when: ["ls-tree", "-z"], code: 128, stderr: "fatal: bad tree" },
+			{
+				when: ["ls-files"],
+				stdout: `${entry("S", "out/theirs.ts")}H 160000 ${"1".repeat(40)} 0\tin/mod\0`,
+			},
+			...oneBehind("/trees/one", ["in/mod"], []),
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			"Couldn't read what the branch has where a submodule is of /trees/one (git exit 128: fatal: bad tree)",
 		);
 	});
 

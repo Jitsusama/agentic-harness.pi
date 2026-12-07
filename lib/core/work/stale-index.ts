@@ -53,11 +53,12 @@
  * nothing staged lets by the very commit it is for.
  */
 
-import { existsSync, lstatSync, readdirSync, type Stats } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { count } from "../../ui/count.ts";
 import { displayPath } from "../../ui/path.ts";
 import { EXIT_ABORTED, type Exec, type ExecResult } from "../exec/index.ts";
+import { atRisk } from "./stale-index-risk.ts";
 
 /**
  * What git leaves standing in its folder while a commit that brings
@@ -166,172 +167,6 @@ function asPattern(path: string): string {
 	return `:(glob)${text.join("*")}`;
 }
 
-/** What is at `path`, a link there not followed, or why nothing can be seen. */
-function found(path: string): Stats | "nothing" | "under a file" {
-	try {
-		return lstatSync(path);
-	} catch (error) {
-		const code =
-			typeof error === "object" && error !== null
-				? Reflect.get(error, "code")
-				: undefined;
-		if (code === "ENOENT") return "nothing";
-		if (code === "ENOTDIR") return "under a file";
-		throw error;
-	}
-}
-
-/** What stands at `path`: a folder, something else, or nothing that can be seen. */
-function standing(
-	path: string,
-): "folder" | "other" | "nothing" | "under a file" {
-	const there = found(path);
-	if (typeof there === "string") return there;
-	return there.isDirectory() ? "folder" : "other";
-}
-
-/**
- * The first link on the way to `path` from `top`, named from the
- * top, or nothing. `known` keeps what each folder asked of answered,
- * since the files of one folder are asked of one after another.
- */
-function linkAbove(
-	top: string,
-	path: string,
-	known: Map<string, string | undefined>,
-): string | undefined {
-	const above = dirname(path);
-	if (above === ".") return undefined;
-	if (known.has(above)) return known.get(above);
-	let link = linkAbove(top, above, known);
-	if (link === undefined) {
-		const there = found(resolve(top, above));
-		if (typeof there !== "string" && there.isSymbolicLink()) link = above;
-	}
-	known.set(above, link);
-	return link;
-}
-
-/**
- * What bringing the index at `top` up would put back or write over,
- * where git itself says nothing: of the paths that differ between
- * the index and the branch, the `held` ones that are `gone` from the
- * tree, which would come back, and those the tree holds no file for
- * that have something `inTheWay`, which would be written over. A
- * path under a file is in the way unless that file is one the tree
- * holds, which git judges as any other it holds. A file the branch
- * takes away may be gone here as well, so those are told apart by
- * asking the branch. Beside them, what git does speak of but the
- * tree's holder can't mend by the way a refusal of git's names: the
- * `held` ones `turned` to a folder. And the `links` on the way to
- * any of the paths, which git takes away to make a folder of its own
- * and a look at the path would follow.
- *
- * Left to git, which loses nothing there: a link the tree holds and
- * all below it, and a folder no file stands in but ones the tree
- * holds. Each was tried against git 2.56: it takes a held link away
- * and leaves what it pointed at, and refuses a link that isn't the
- * one the index has.
- *
- * Only what git is `sure` to hold against the tree counts as held
- * for those: a file or a link of the index that differs from the
- * branch by its own name. Git lists more as held and holds none of
- * it against what stands there (each tried against git 2.56): at a
- * submodule's entry it looks at nothing, and takes a file or a link
- * standing there away at exit 0; a file only meant to be added has
- * no words in the index, and git keeps its folder and leaves the
- * branch's file out, so a commit would take that file away; where
- * the branch has an empty file of its name, git leaves the index
- * as it was with no word, whatever stands there and whatever git
- * was told to assume of it. A diff against the branch reads such
- * an entry as none, so one listed where that diff has none is one.
- * With its file gone a walk of a folder meets nothing of it, so a
- * folder is left to git only where all the index lists below it is
- * sure as well. A name that isn't text reads alike for two files,
- * so it is never sure.
- *
- * At a submodule the branch moved on, one of `modules`, a folder is
- * what git leaves standing and nothing is what a seat may leave:
- * git keeps the folder with all in it and makes an empty one where
- * none stands, so only something else standing there is in the
- * way. A file standing where a folder above it was, git refuses
- * (each tried against git 2.56).
- *
- * A file the sparse checkout skips is looked at as any other: a skip
- * bit set by hand on a file the patterns take in is cleared as the
- * index is brought up, and git then writes the file, taking a link
- * above it away with no word. One the branch left alone isn't
- * asked about: git clears its bit and writes nothing there, a link
- * above it kept. A name that differs from a held one by case alone
- * is looked at as any other too, which only git's own setting could
- * tell from another file.
- *
- * A folder with a file in it the tree doesn't hold is not left to
- * git: under a sparse checkout git says it "would lose untracked
- * files", exits 0 and takes the folder away with the file, and one
- * it ignores goes with no word (tried against git 2.56).
- */
-function atRisk(
-	top: string,
-	differing: readonly string[],
-	held: ReadonlySet<string>,
-	sure: ReadonlySet<string>,
-	modules: ReadonlySet<string>,
-): { gone: string[]; turned: string[]; inTheWay: string[]; links: string[] } {
-	const listsOnlySure = (path: string): boolean => {
-		const below = `${path}/`;
-		for (const one of held) {
-			if (one.startsWith(below) && !sure.has(one)) return false;
-		}
-		return true;
-	};
-	const holdsOnlyHeld = (path: string): boolean => {
-		try {
-			return readdirSync(resolve(top, path), { withFileTypes: true }).every(
-				(entry) => {
-					const below = `${path}/${entry.name}`;
-					return entry.isDirectory() ? holdsOnlyHeld(below) : sure.has(below);
-				},
-			);
-		} catch {
-			// A folder that can't be read may hold anything.
-			return false;
-		}
-	};
-	const gone: string[] = [];
-	const turned: string[] = [];
-	const inTheWay: string[] = [];
-	const links = new Set<string>();
-	const known = new Map<string, string | undefined>();
-	for (const path of differing) {
-		const link = linkAbove(top, path, known);
-		if (link !== undefined) {
-			if (!sure.has(link)) links.add(link);
-			continue;
-		}
-		const there = standing(resolve(top, path));
-		if (modules.has(path)) {
-			if (there === "other") inTheWay.push(path);
-		} else if (held.has(path)) {
-			if (there === "folder") turned.push(path);
-			else if (there !== "other") gone.push(path);
-			else if (!sure.has(path)) inTheWay.push(path);
-		} else if (there === "under a file") {
-			let above = dirname(path);
-			while (
-				above !== "." &&
-				standing(resolve(top, above)) === "under a file"
-			) {
-				above = dirname(above);
-			}
-			if (!sure.has(above)) inTheWay.push(path);
-		} else if (there === "folder") {
-			if (!holdsOnlyHeld(path) || !listsOnlySure(path)) inTheWay.push(path);
-		} else if (there === "other") inTheWay.push(path);
-	}
-	return { gone, turned, inTheWay, links: [...links] };
-}
-
 /** What git said, on one line and cut. */
 function saidBy(result: ExecResult): string {
 	const lines = result.stderr
@@ -432,6 +267,10 @@ export async function indexBehind(
 	const sure = new Set<string>();
 	// The submodules among them (atRisk).
 	const modules = new Set<string>();
+	// Every entry listed, and those the diff named itself that are no
+	// submodule's and read as text (atRisk).
+	const inIndex = new Set<string>();
+	const named = new Set<string>();
 	const differing = new Set(staged);
 	for (let at = 0; at < staged.length; at += AT_ONCE) {
 		// NUL-separated and literal, so a name git would quote, or one
@@ -455,13 +294,19 @@ export async function indexBehind(
 			if (tab < 0) continue;
 			const [mark, mode] = entry.slice(0, tab).split(" ");
 			const path = entry.slice(tab + 1);
+			inIndex.add(path);
+			if (
+				mode !== A_SUBMODULE &&
+				differing.has(path) &&
+				!path.includes(NOT_TEXT)
+			) {
+				named.add(path);
+			}
 			if (mark === "S") unheld.push(path);
 			else if (mark === "H") {
 				held.add(path);
 				if (mode === A_SUBMODULE) modules.add(path);
-				else if (differing.has(path) && !path.includes(NOT_TEXT)) {
-					sure.add(path);
-				}
+				else if (named.has(path)) sure.add(path);
 			}
 		}
 	}
@@ -469,11 +314,14 @@ export async function indexBehind(
 	// lists nothing under. Asked for by a pattern, whatever reads as
 	// that name answers whether the tree holds it. What stands there
 	// can't be looked at so (git 2.56 wrote the branch's file over a
-	// seat's own at such a name, exit 0), so it is never sure.
+	// seat's own at such a name, exit 0), so it is never sure. Told
+	// by its environment to read every path as a name, git lists
+	// nothing for a pattern, at exit 0: so it is told otherwise here.
 	const unnamed = staged.filter((path) => path.includes(NOT_TEXT));
 	for (let at = 0; at < unnamed.length; at += AT_ONCE) {
-		const listed = await git(
+		const matched = await git(
 			top,
+			"--no-literal-pathspecs",
 			"ls-files",
 			"-t",
 			"-s",
@@ -481,8 +329,8 @@ export async function indexBehind(
 			"--",
 			...unnamed.slice(at, at + AT_ONCE).map(asPattern),
 		);
-		if (listed.code !== 0) throw unread("which files are held", listed);
-		for (const entry of listed.stdout.split("\0")) {
+		if (matched.code !== 0) throw unread("which files are held", matched);
+		for (const entry of matched.stdout.split("\0")) {
 			// The pattern takes in other names too, and a name that
 			// holds the mark itself was listed above.
 			const path = entry.slice(entry.indexOf("\t") + 1);
@@ -542,8 +390,37 @@ export async function indexBehind(
 	if (meant.code !== 0) {
 		throw unread("which files are only meant to be added", meant);
 	}
+	// (An entry below a file of the branch's is in no commit of it, so
+	// none of `named` that matters is among these.)
 	for (const path of meant.stdout.split("\0")) sure.delete(path);
-	const risk = atRisk(top, staged, held, sure, modules);
+	// A submodule the branch moved on is one the branch has as a
+	// submodule too. One it made a file or a link is looked at as any
+	// other the tree holds.
+	const moved = [...modules];
+	for (let from = 0; from < moved.length; from += AT_ONCE) {
+		const has = await git(
+			top,
+			"--literal-pathspecs",
+			"ls-tree",
+			"-z",
+			"HEAD",
+			"--",
+			...moved.slice(from, from + AT_ONCE),
+		);
+		if (has.code !== 0) {
+			throw unread("what the branch has where a submodule is", has);
+		}
+		const still = new Set(
+			has.stdout
+				.split("\0")
+				.filter((entry) => entry.startsWith(`${A_SUBMODULE} `))
+				.map((entry) => entry.slice(entry.indexOf("\t") + 1)),
+		);
+		for (const path of moved.slice(from, from + AT_ONCE)) {
+			if (!still.has(path)) modules.delete(path);
+		}
+	}
+	const risk = atRisk(top, staged, held, sure, modules, inIndex, named);
 	const is = (paths: readonly string[]) => (paths.length === 1 ? "is" : "are");
 	// A file the branch takes away as well comes back to nothing.
 	const takenAway =
@@ -559,6 +436,8 @@ export async function indexBehind(
 		turned.length > 0 ||
 		risk.inTheWay.length > 0 ||
 		risk.links.length > 0 ||
+		risk.filled.length > 0 ||
+		risk.below.length > 0 ||
 		unnamed.length > 0
 	) {
 		const stands = (paths: readonly string[]) =>
@@ -588,6 +467,16 @@ export async function indexBehind(
 							`${count(risk.links.length, "link")} ${stands(risk.links)} here on the way to a file the branch changed (${namedAmong(risk.links)}) and would have been taken away for a folder of the branch's.`,
 						]
 					: []),
+				...(risk.below.length > 0
+					? [
+							`${count(risk.below.length, "file")} of the branch's ${risk.below.length === 1 ? "has an entry of this index below its name" : "have entries of this index below their names"} (${namedAmong(risk.below)}) that git doesn't hold against the tree, as one only meant to be added, a submodule's or one whose name isn't text, so the branch's file could have been left out of the index, for a commit to take away.`,
+						]
+					: []),
+				...(risk.filled.length > 0
+					? [
+							`${count(risk.filled.length, "submodule")} the branch moved on ${is(risk.filled)} checked out here (${namedAmong(risk.filled)}), which git brings nothing up in, so the record's staging would have put ${risk.filled.length === 1 ? "it back where it stands" : "them back where they stand"}, the branch's move undone.`,
+						]
+					: []),
 				...(unnamed.length > 0
 					? [
 							`${count(unnamed.length, "file")} the branch changed ${unnamed.length === 1 ? "has a name that isn't" : "have names that aren't"} text (${namedAmong(unnamed)}), so what stands there can't be looked at.`,
@@ -602,6 +491,16 @@ export async function indexBehind(
 				...(risk.inTheWay.length > 0 || risk.links.length > 0
 					? [
 							"Move what stands in the way out of the tree, and hold it against the branch's own file after the record.",
+						]
+					: []),
+				...(risk.below.length > 0
+					? [
+							"`git ls-files -- NAME/` lists what the index holds below a NAME, and `git rm --cached -- FILE` takes a FILE out of the index and leaves it standing.",
+						]
+					: []),
+				...(risk.filled.length > 0
+					? [
+							"Move a submodule's checkout out of the tree, and after the record put it back and bring it to the branch's commit.",
 						]
 					: []),
 				unnamed.length > 0
