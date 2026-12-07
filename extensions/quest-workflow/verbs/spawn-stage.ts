@@ -6,6 +6,15 @@
  * everyone stage (ISXEG8 [1309c590]). A listing that can't be written
  * leaves the spawn to start as before the stage, rather than not at all,
  * and a line in the system's log saying so (fence-log.ts).
+ *
+ * Whatever the stage says, a spawn made from inside a sandbox stays
+ * inside one: a session whose own commands run fenced or strict could
+ * otherwise start a pi, or any command, with none (the security desk's
+ * row of 7 December). So an undeclared spawn is handed its spawner's
+ * sandbox (`spawnFenced`), and from inside one a spawn starts pi
+ * alone, named bare (`refusedInside`), since a command word runs as it
+ * is written, outside every sandbox, and a pi told to load a file the
+ * spawner wrote runs that file outside it too.
  */
 
 import {
@@ -14,6 +23,7 @@ import {
 	declarationSettled,
 	type FenceDeclaration,
 	fenceDeclared,
+	isDeclaredFence,
 	type SpawnSettled,
 	sandboxFor,
 	UNFENCED,
@@ -24,10 +34,12 @@ import {
 	recordUnlisted,
 } from "../../../lib/internal/fence/fence-log.ts";
 import {
+	askedSandbox,
 	listForStage,
 	listSpawnForStage,
 	spawnsJoin,
 } from "../../../lib/internal/fence/fence-stage.ts";
+import { SANDBOX_NAMES } from "../../../lib/internal/sandbox/sandbox.ts";
 import { runsAsAsked } from "../../../lib/mesh/node.ts";
 import { resumedBy } from "./spawn-launcher.ts";
 
@@ -204,20 +216,82 @@ export interface SpawnFenced {
 }
 
 /**
+ * The sandbox the session with this environment runs its own commands
+ * in, as its pi works it out (`askedSandbox`): what it was started
+ * with, or the fence where the stage lists it; none where neither.
+ */
+export function insideSandbox(
+	env: Readonly<Record<string, string | undefined>>,
+): DeclaredFence | undefined {
+	const { name } = askedSandbox(env, SANDBOX_NAMES);
+	return isDeclaredFence(name) ? name : undefined;
+}
+
+/** What pi may be told on a command line from inside a sandbox: a flag and its value. */
+const BARE_FLAG =
+	/^--(?:model|models|provider|thinking|session|session-id)(?:=[\w./:@-]+)?$/;
+
+/** A flag's value, as a word of its own. */
+const BARE_VALUE = /^[\w./:@-]+$/;
+
+/** The flags that carry a session on and take no value. */
+const CARRIES_ON = new Set(["-c", "--continue"]);
+
+/**
+ * Whether `command` is pi named bare: none, or `pi` by its name alone
+ * and only words it may be told inside a sandbox. Not pi by a path,
+ * which may name a file the spawner wrote.
+ */
+function barePi(command: string | undefined): boolean {
+	const [first = "", ...words] = (command?.trim() ?? "").split(/\s+/);
+	if (first !== "" && first !== "pi") return false;
+	for (let at = 0; at < words.length; at++) {
+		const word = words[at] ?? "";
+		if (CARRIES_ON.has(word)) continue;
+		if (!BARE_FLAG.test(word)) return false;
+		if (word.includes("=")) continue;
+		at += 1;
+		if (!BARE_VALUE.test(words[at] ?? "")) return false;
+	}
+	return true;
+}
+
+/**
+ * Why a spawn asked from `inside` a sandbox is refused, or nothing
+ * where it may start: from inside one a spawn starts pi alone, with no
+ * word but its model, its thinking level and the session it carries
+ * on. Any other command runs as written, outside every sandbox, and a
+ * pi told an extension, a skill or words of the spawner's own would
+ * run those outside it. A spawner in no sandbox is refused nothing.
+ */
+export function refusedInside(
+	inside: DeclaredFence | undefined,
+	command: string | undefined,
+): string | undefined {
+	if (inside === undefined || barePi(command)) return undefined;
+	return `Nothing was started: this session's commands run in the ${inside} sandbox, and a spawn's command runs outside it. From inside a sandbox a spawn starts pi alone, with no word but its model, its thinking level and the session it carries on, and that pi keeps the sandbox. Leave command out, say the work in note, and run anything else as a command of this session's own.`;
+}
+
+/**
  * The fence a started spawn claims and the sandbox it is handed. They
  * part where a pi may lift what it was given: a declared fence held on
  * another machine or opened on a Mac is still handed on, so whatever
  * keeps it there does, but claimed as none. A reopen keeps its own, as
- * the stage leaves a reopen alone, so it is handed nothing.
+ * the stage leaves a reopen alone, so nothing declared is handed to
+ * it. A spawn nobody declared a sandbox for, and a reopen, is handed
+ * the one its spawner runs `inside`, whatever the stage says, and
+ * claims none for it, since claiming less than runs is safe: a session
+ * in a sandbox could otherwise reopen one that had none and drive it.
  */
 export function spawnFenced(
 	declared: FenceDeclaration,
 	spawn: StartedSpawn,
 	platform: NodeJS.Platform = process.platform,
+	inside?: DeclaredFence,
 ): SpawnFenced {
 	return {
 		claim: declarationSettled(declared, spawnSettled(spawn, platform)),
-		sandbox: reopens(spawn) ? undefined : sandboxFor(declared),
+		sandbox: reopens(spawn) ? inside : (sandboxFor(declared) ?? inside),
 	};
 }
 

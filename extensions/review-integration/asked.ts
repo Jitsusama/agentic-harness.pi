@@ -24,7 +24,8 @@
  *   spelled to the tool. A remark sent outside a draft is no review
  *   and goes on no ask.
  * - Taken back: a later line that says not to review a change settles
- *   every ask of it made before, with nothing posted.
+ *   every ask of it made before, with nothing posted; one that says so
+ *   and names no change settles every ask there is.
  * - The head read is the head posted on: the session read the change's
  *   diff with `review_see`, the diff having come, at the head the
  *   change still has. After a push it reads again, which asks nothing
@@ -55,6 +56,7 @@ import {
 	type NamedChange,
 	reviewsAskedFor,
 	reviewsTakenBack,
+	takesEveryReviewBack,
 } from "../../lib/core/review/posting.ts";
 import { sessionSlot } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
@@ -116,18 +118,19 @@ export function hasPersonsWindow(ctx: ExtensionContext): boolean {
 }
 
 /**
- * Hear `text`, a line the person typed: kept as an ask where it names
- * a change and asks for a review of it, and settling every earlier ask
- * of each change it says not to review. The caller has told whose
+ * Hear `text`, a line the person typed: first settling every earlier
+ * ask of each change it says not to review, or every ask there is
+ * where it says so and names none; then kept as an ask where it names
+ * a change and asks for a review of it. The caller has told whose
  * words these are.
  */
 export function noteAsk(session: ExtensionContext, text: string): void {
 	const state = asked(session);
+	if (takesEveryReviewBack(text)) state.asks.length = 0;
 	const back = reviewsTakenBack(text);
 	if (back.length > 0) {
 		state.order += 1;
 		for (const named of back) state.settled.set(keyOfNamed(named), state.order);
-		return;
 	}
 	const names = reviewsAskedFor(text);
 	if (names.length === 0) return;
