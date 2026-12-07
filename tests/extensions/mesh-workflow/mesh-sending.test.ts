@@ -77,6 +77,16 @@ function spokeAt(
 	return id;
 }
 
+/** Runs `run` with this clock held at `at`, for a case that stands on an edge. */
+async function clockHeldAt<T>(at: number, run: () => Promise<T>): Promise<T> {
+	vi.useFakeTimers({ toFake: ["Date"], now: at });
+	try {
+		return await run();
+	} finally {
+		vi.useRealTimers();
+	}
+}
+
 describe("sending", () => {
 	it("signs with the quest the session has loaded, and the mesh stamps it", async () => {
 		peer("session-p", ["P9R1KI"], []);
@@ -467,8 +477,8 @@ describe("sending", () => {
 	);
 
 	it.each([
-		[110_000, "It is written to ZQ7K2M, which shows no presence"],
-		[130_000, "Not sent: no session in this realm goes by ZQ7K2M"],
+		[119_999, "It is written to ZQ7K2M, which shows no presence"],
+		[120_000, "Not sent: no session in this realm goes by ZQ7K2M"],
 	])(
 		"holds a going the node kept to two minutes: %i ms",
 		async (kept, says) => {
@@ -477,9 +487,11 @@ describe("sending", () => {
 			goneFrom("room-a", "ZQ7K2M", now - kept);
 			const { tools } = await startSession();
 
-			expect(await send(tools, "zq7k2m", "fyi", "the seat's line")).toContain(
-				says,
-			);
+			expect(
+				await clockHeldAt(now, () =>
+					send(tools, "zq7k2m", "fyi", "the seat's line"),
+				),
+			).toContain(says);
 		},
 	);
 
@@ -601,7 +613,7 @@ describe("sending", () => {
 			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
 
 		expect(answer?.content[0]?.text).toContain(
-			"It is written to ZQ7K2M, which sent what this answers but shows no presence here now, so it is read only once that peer is back.",
+			"It is written to ZQ7K2M, which sent what this answers but shows no presence here now, so it is read only once that peer is back, and by nobody if it has ended.",
 		);
 		expect(answer?.content[0]?.text).not.toContain("No peer goes by");
 		expect(answer?.content[0]?.text).not.toContain("waits");
@@ -717,8 +729,8 @@ describe("sending", () => {
 	});
 
 	it.each([
-		[110_000, "It is written to ZQ7K2M, which sent what this answers"],
-		[130_000, "Not sent: no session answers to ZQ7K2M now"],
+		[119_999, "It is written to ZQ7K2M, which sent what this answers"],
+		[120_000, "Not sent: no session answers to ZQ7K2M now"],
 	])("holds an asker gone to two minutes kept: %i ms", async (kept, says) => {
 		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
 		mkdirSync(join(fixture.root, "claims"));
@@ -729,11 +741,35 @@ describe("sending", () => {
 		});
 		goneFrom("room-a", "ZQ7K2M", now - kept);
 
+		const sent = await clockHeldAt(now, async () =>
+			tools
+				.get("mesh_send")
+				?.execute("call-1", { intent: "fyi", text: "yes", re: asked }),
+		);
+
+		expect(sent?.content[0]?.text).toContain(says);
+	});
+
+	// An answer goes wherever a plain send to the same address goes: one
+	// that spoke since the node let it go is another session there.
+	it("answers an asker that spoke again since the node let it go, as a plain send to it is written", async () => {
+		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
+		mkdirSync(join(fixture.root, "claims"));
+		const { tools } = await startSession();
+		const now = Date.now();
+		const asked = spokeAt("ZQ7K2M", now - 10 * 60 * 1000, {
+			intent: "question",
+		});
+		goneFrom("room-a", "ZQ7K2M", now - 5 * 60 * 1000);
+		spokeAt("ZQ7K2M", now - 60 * 1000);
+
 		const sent = await tools
 			.get("mesh_send")
 			?.execute("call-1", { intent: "fyi", text: "yes", re: asked });
 
-		expect(sent?.content[0]?.text).toContain(says);
+		expect(sent?.content[0]?.text).toContain(
+			"It is written to ZQ7K2M, which sent what this answers",
+		);
 	});
 
 	it("answers an asker that spoke after the node let its address go", async () => {
