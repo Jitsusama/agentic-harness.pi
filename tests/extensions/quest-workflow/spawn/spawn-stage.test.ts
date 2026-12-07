@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	claimRunning,
 	placementFence,
+	refusedInside,
 	runsPi,
 	spawnFenced,
 	spawnSettled,
@@ -190,6 +191,86 @@ describe("the fence a started spawn claims and is handed", () => {
 			claim: staged,
 			sandbox: undefined,
 		});
+	});
+});
+
+// A session whose own commands run in a sandbox could start a pi, or
+// any command, outside it: a spawn nobody declared a fence for was
+// handed one only under a strict spawner or once spawns joined the
+// stage, and its command word ran as it was (the security desk's row
+// of 7 December).
+describe("a spawn made from inside a sandbox", () => {
+	const here = { questId: "QEST-1", listed: false, held: false, here: true };
+
+	it("is handed the fence its spawner runs in where nobody declared one, whatever the stage says, and claims none", () => {
+		expect(spawnFenced(unfenced, here, "linux", "fence")).toEqual({
+			claim: unfenced,
+			sandbox: "fence",
+		});
+	});
+
+	it("is handed what was declared for it, where something was", () => {
+		const strict = { kind: "strict", from: "default" } as const;
+		expect(
+			spawnFenced(strict, here, "linux", "fence").sandbox,
+			"strict under a fence spawner",
+		).toBe("strict");
+		expect(
+			spawnFenced(declared, here, "linux", "strict").sandbox,
+			"the fence a strict spawner declared for it",
+		).toBe("fence");
+	});
+
+	it("hands a reopen nothing still, since it keeps its own", () => {
+		expect(
+			spawnFenced(unfenced, { ...here, resuming: session }, "linux", "fence")
+				.sandbox,
+		).toBeUndefined();
+	});
+
+	it("is handed nothing by a spawner in no sandbox", () => {
+		expect(spawnFenced(unfenced, here, "linux").sandbox).toBeUndefined();
+	});
+
+	it.each([
+		undefined,
+		"",
+		"pi",
+		"pi --model anthropic/claude-opus-5-5:high",
+		"pi --thinking high --provider anthropic",
+		`pi --session ${session}`,
+		"pi --session-id=019a0000-0000-7000-8000-000000000002",
+		"pi -c",
+		"/nix/store/abc-pi/bin/pi --continue",
+	])("starts pi named bare, which keeps the sandbox: %j", (command) => {
+		expect(refusedInside("fence", command)).toBeUndefined();
+		expect(refusedInside("strict", command)).toBeUndefined();
+	});
+
+	it.each([
+		"gh pr review 12 --approve",
+		"dt api pulls/12/reviews --input review.json",
+		"bash",
+		"pi -e /tmp/mine.ts",
+		"pi --extension /tmp/mine.ts",
+		"pi --no-extensions",
+		"pi review this for me",
+		"pi --model x --skill /tmp/mine",
+		"pi && gh pr review 12 --approve",
+		"env PI_SANDBOX=off pi",
+	])("refuses a command that would run outside it: %j", (command) => {
+		expect(refusedInside("fence", command)).toBe(
+			"Nothing was started: this session's commands run in the fence sandbox, and a spawn's command runs outside it. From inside a sandbox a spawn starts pi alone, with no word but its model, its thinking level and the session it carries on, and that pi keeps the sandbox. Leave command out, say the work in note, and run anything else as a command of this session's own.",
+		);
+		expect(refusedInside("strict", command)).toContain(
+			"run in the strict sandbox",
+		);
+	});
+
+	it("refuses nothing of a spawner in no sandbox", () => {
+		expect(
+			refusedInside(undefined, "gh pr review 12 --approve"),
+		).toBeUndefined();
 	});
 });
 
