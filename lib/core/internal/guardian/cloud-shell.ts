@@ -4,7 +4,8 @@
  *
  * The gate asks only where a cloud program runs, so it has to find every
  * command a script runs, and only those. Commands inside `$( )`,
- * backticks and `( )` subshells run as surely as the rest, as do those
+ * backticks, `( )` subshells and `<( )` or `>( )` run as surely as the
+ * rest, and the command such a one stands in goes on past it, as do those
  * after a lone `&`, a line continued with a backslash, a script handed to
  * `bash -c`, `eval`, `trap` or a shell's heredoc, a quoted command handed to a
  * runner such as `watch` or to `gcloud compute ssh --command`, and every
@@ -25,6 +26,7 @@
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
 import {
 	apart,
+	below,
 	Group,
 	handedOn,
 	keep,
@@ -41,19 +43,29 @@ import {
 	within,
 } from "./cloud-shell-beside.ts";
 import {
+	backslashed,
 	backtickEnd,
+	beforeJoins,
 	bodyLines,
+	bracketEnd,
 	closing,
 	closingSoon,
 	commandsEnd,
 	dollarQuote,
-	type HeredocNaming,
 	heredocNamed,
+	mayEnd,
 	parameterEnd,
 	pastJoins,
 	ticked,
 } from "./cloud-shell-ends.ts";
-import { feedsAShell, scriptsWithin } from "./cloud-shell-hands.ts";
+import {
+	feedsAShell,
+	type Heredoc,
+	runsItsFile,
+	type ShellCommand,
+	type ShellWord,
+	scriptsWithin,
+} from "./cloud-shell-hands.ts";
 
 export {
 	lengthOf,
@@ -67,36 +79,24 @@ export {
 	type ShellReading,
 	UNREAD,
 } from "./cloud-shell-beside.ts";
-export { programName } from "./cloud-shell-hands.ts";
-
-/** One word of a command, as the shell would hand it over. */
-export interface ShellWord {
-	readonly text: string;
-	/** Whether any part of it was quoted, so it can't name a program. */
-	readonly quoted: boolean;
-}
-
-/** One simple command: its words, and whether a pipe feeds it. */
-export interface ShellCommand {
-	readonly words: readonly ShellWord[];
-	readonly piped: boolean;
-}
+export {
+	positionals,
+	programName,
+	type ShellCommand,
+	type ShellWord,
+} from "./cloud-shell-hands.ts";
 
 /** How deep scripts within scripts are read before the rest is left. */
 const DEEPEST = 8;
 
-/** A heredoc waiting for its body, which starts at the next line. */
-interface Heredoc extends HeredocNaming {
-	/** The command the heredoc feeds, filled in as it is read. */
-	readonly owner: ShellWord[];
-}
-
-/** The most read line by line below a name, past a bracket, and inside. */
-const MOST_BELOW = 25_000;
-const MOST_HELD = 100_000;
+/** The most a reading of the lines below a name reads inside them. */
 const MOST_WORK = 250_000;
 
-/** Every simple command one `reading` of `script` finds, in order. */
+/**
+ * Every simple command one `reading` of `script` finds, in order;
+ * `fed` where a pipe feeds its first command, as it does the inside
+ * of a `>( )`, or each line is what a shell is handed to run.
+ */
 export function shellCommands(
 	script: string,
 	depth = 0,
@@ -104,6 +104,7 @@ export function shellCommands(
 	reading: Reading = { ...UNREAD },
 	past: Past = nonePast(),
 	starts?: Set<number>,
+	fed?: "pipe" | "shell",
 ): ShellCommand[] {
 	// A reading of the lines below a name reads no text inside past this.
 	const spent = !starts && (reading.work ?? 0) > MOST_WORK;
@@ -121,6 +122,7 @@ export function shellCommands(
 	if (reading.work !== undefined) reading.work += script.length;
 	const reader = new Reader(script, depth, budget, reading, past);
 	reader.starts = starts;
+	reader.fed = fed;
 	reader.read();
 	const found: ShellCommand[] = [];
 	for (const command of reader.commands) {
@@ -153,6 +155,8 @@ class Reader {
 	private text = "";
 	private quoted = false;
 	private inWord = false;
+	/** Where in the word's text the `$` of a name the shell fills in stands. */
+	private fills = -1;
 	private heredocs: Heredoc[] = [];
 	private at = 0;
 	/** Where this line's commands start, to tell whether it pipes into a shell. */
@@ -179,6 +183,8 @@ class Reader {
 	private readonly past: Past;
 	/** Where to say each line it came to between two commands. */
 	starts: Set<number> | undefined;
+	/** How the script is fed ({@link shellCommands}). */
+	fed: "pipe" | "shell" | undefined;
 
 	constructor(
 		script: string,
@@ -198,6 +204,7 @@ class Reader {
 
 	read(): void {
 		const s = this.script;
+		this.piped = this.fed === "pipe";
 		while (this.at < s.length) {
 			const c = s[this.at] ?? "";
 			const next = s[this.at + 1] ?? "";
@@ -215,6 +222,8 @@ class Reader {
 				this.dollarQuoted(next);
 			else if (c === "$") this.dollar(next);
 			else if (c === "`") this.backticks();
+			else if (c === "(" && this.listed()) this.list();
+			else if (this.substitutes(c)) this.substituted(pastJoins(s, this.at + 1));
 			else if (c === "(" && !this.inWord) this.subshell();
 			else if (c === "#" && !this.inWord) this.comment();
 			else if (c === " " || c === "\t") this.space();
@@ -232,6 +241,7 @@ class Reader {
 
 	/** Whether a command on this line is a shell a pipe feeds. */
 	private pipesToAShell(): boolean {
+		if (this.fed === "shell") return true;
 		return this.commands
 			.slice(this.lineStart)
 			.some((command) => command.piped && feedsAShell(command.words));
@@ -254,12 +264,16 @@ class Reader {
 	}
 
 	/**
-	 * A quote or a backslash ends the name of a `$name` before it, so
-	 * it is written `${name}` and no letter after it reads as the
-	 * name's.
+	 * A quote or a backslash ends the name of a `$name` the shell
+	 * fills in before it, so it is written `${name}` and no letter
+	 * after it reads as the name's. A `$` a quote or a backslash
+	 * keeps as written fills nothing in, and stays as it is.
 	 */
 	private named(): void {
-		this.text = this.text.replace(/\$(\w+)$/, (_, name) => `\${${name}}`);
+		const name = this.fills < 0 ? "" : this.text.slice(this.fills + 1);
+		if (/^\w+$/.test(name))
+			this.text = `${this.text.slice(0, this.fills)}\${${name}}`;
+		this.fills = -1;
 	}
 
 	private add(text: string, length: number): void {
@@ -297,6 +311,7 @@ class Reader {
 		}
 		if (this.inWord) this.target = undefined;
 		this.text = "";
+		this.fills = -1;
 		this.quoted = false;
 		this.inWord = false;
 	}
@@ -319,9 +334,11 @@ class Reader {
 		code: string,
 		past = apart(this.past, code),
 		starts?: Set<number>,
+		fed?: "pipe" | "shell",
 	): void {
 		const { depth, budget, reading } = this;
-		this.put(shellCommands(code, depth + 1, budget, reading, past, starts));
+		const deeper = depth + 1;
+		this.put(shellCommands(code, deeper, budget, reading, past, starts, fed));
 	}
 
 	/**
@@ -364,11 +381,12 @@ class Reader {
 	/**
 	 * A `$'...'`, which bash takes whole for its text, or a `$"..."`,
 	 * which it takes without its `$`: read so in a reading made for
-	 * it, and as a `$` before a quote in any other.
+	 * it, and as a `$` behind a backslash before a quote in any other
+	 * but the gate's first, since a bare one would read as a name's.
 	 */
 	private dollarQuoted(quote: string): void {
 		this.reading.met = true;
-		if (!this.reading.asBash) this.add("$", 1);
+		if (!this.reading.asBash) this.add(this.reading.asMain ? "$" : "\\$", 1);
 		else if (quote === '"') this.at += 1;
 		else {
 			const { end, text } = dollarQuote(this.script, this.at + 1);
@@ -383,7 +401,7 @@ class Reader {
 		while (i < s.length && s[i] !== '"') {
 			const ran = s[i] === "$" ? this.ran(s, i, this.past) : undefined;
 			if (s[i] === "\\" && i + 1 < s.length) {
-				this.text += this.backslashed(s[i + 1] ?? "");
+				this.text += backslashed(s[i + 1] ?? "", this.reading.asBash);
 				i += 2;
 			} else if (ran !== undefined) {
 				this.text += "$(…)";
@@ -394,41 +412,29 @@ class Reader {
 				this.text += "$(…)";
 				i = end + 1;
 			} else {
+				if (s[i] === "$") this.fills = this.text.length;
 				this.text += s[i];
 				i += 1;
 			}
 		}
-		if (/\w/.test(s[i + 1] ?? "")) this.named();
+		if (/\w/.test(s[pastJoins(s, i + 1)] ?? "")) this.named();
 		this.quoted = true;
 		this.inWord = true;
 		this.at = i + 1;
 	}
 
-	/**
-	 * What a backslash before `next` leaves inside double quotes: `next`
-	 * alone, or as bash has it, which keeps the backslash before all but
-	 * these.
-	 */
-	private backslashed(next: string): string {
-		if (!this.reading.asBash || '$`"\\'.includes(next)) return next;
-		return `\\${next}`;
-	}
-
 	/** A `$` on a line of commands: what it runs, or what it names. */
 	private dollar(next: string): void {
 		const s = this.script;
-		if (next === "(") {
-			// The line goes on as commands, so a later end's hold is read.
-			const end = closing(s, this.at + 1, this.reading.asBash);
-			this.inner(s.slice(this.at + 2, end), within(this.past, this.at + 2));
-			this.add("$(…)", end + 1 - this.at);
-		} else if (next === "{") this.parameter();
+		if (next === "(") this.substituted(this.at + 1);
+		else if (next === "{") this.parameter();
 		else {
 			// Bash takes a `$$` whole, so a `{` after it opens no name.
 			if (next === "$" && s[this.at + 2] === "{") this.reading.soon = true;
 			// A backslash ends the line: bash joins the `$` to what is
 			// below, which is read beside the words it was taken for.
 			if (next === "\\") this.ran(s, this.at, this.past);
+			this.fills = this.text.length;
 			this.add("$", 1);
 		}
 	}
@@ -461,7 +467,7 @@ class Reader {
 		const { asBash, sooner } = this.reading;
 		const shut = (sooner ? closingSoon : closing)(text, open, asBash);
 		// Where bash may end it, which a reading more ends it at.
-		const may = this.mayEnd(text, open, shut);
+		const may = mayEnd(this.reading, text, open, shut);
 		if (may < shut) this.reading.soon = true;
 		const end = this.reading.sooner ? Math.min(may, shut) : shut;
 		const before = this.commands.length;
@@ -528,7 +534,7 @@ class Reader {
 		// whole, as it always was, whatever the braces were read for.
 		const past = within(this.past, this.at + 2);
 		const skip = braces - this.at - 2;
-		this.substitutions(this.script.slice(this.at + 2, end), past, skip);
+		this.substitutions(this.script.slice(this.at + 2, end), past, skip, true);
 		// Looked for no farther than its own end, so each is read once.
 		const own = this.script.slice(this.at, end);
 		if (reading.quotes && !reading.torn)
@@ -558,15 +564,26 @@ class Reader {
 	/**
 	 * Reads each `$(...)` and backtick pair of `text` no backslash
 	 * keeps, and each `${ command; }` past `skip`, read for theirs
-	 * before it.
+	 * before it; with `files`, each `<(...)` and `>(...)` too, which
+	 * bash runs in a word no double quote holds.
 	 */
-	private substitutions(text: string, past: Past, skip = 0): void {
+	private substitutions(
+		text: string,
+		past: Past,
+		skip = 0,
+		files = false,
+	): void {
 		for (let i = 0; i < text.length; i++) {
+			const open = pastJoins(text, i + 1);
 			if (text[i] === "\\") i += 1;
 			else if (text[i] === "$") i = this.ran(text, i, past, skip) ?? i;
 			else if (text[i] === "`") {
 				const end = backtickEnd(text, i);
 				this.ticks(text.slice(i + 1, end));
+				i = end;
+			} else if (files && /[<>]/.test(text[i] ?? "") && text[open] === "(") {
+				const end = closing(text, open, this.reading.asBash);
+				this.inner(text.slice(open + 1, end), within(past, open + 1));
 				i = end;
 			}
 		}
@@ -589,24 +606,64 @@ class Reader {
 		const end = closing(script, at, this.reading.asBash);
 		this.endCommand(false);
 		this.inner(script.slice(at + 1, end), within(this.past, at + 1));
-		const may = this.braced ? this.mayEnd(script, at, end) : end;
+		const may = this.braced ? mayEnd(this.reading, script, at, end) : end;
 		if (may > end) this.reading.more = true;
 		if (may > end && !this.reading.less)
 			this.inner(script.slice(end + 1, may), within(this.past, end + 1));
 		this.at = end + 1;
 	}
 
+	/** Whether a `(` here opens a pattern's list: `@(a|b)`, after any of `?*+@!`. */
+	private listed(): boolean {
+		const before = beforeJoins(this.script, this.at);
+		return !this.reading.asMain && "?*+@!".includes(before);
+	}
+
 	/**
-	 * Where bash may end the bracket at `open` of `text`, {@link closing}
-	 * ending it at `shut`: looked for past `shut` {@link MOST_HELD} far
-	 * in all, a reading through, as each may be held to the text's end.
+	 * A pattern's list, kept in its word as written, the command going
+	 * on past it. What it runs is read from this depth, as it is in
+	 * a bracket of arithmetic (`1+(2)`): each `$(...)`, backtick pair
+	 * and `<(...)`. After a `!` its inside is read as commands,
+	 * which bash runs where it takes no such list.
 	 */
-	private mayEnd(text: string, open: number, shut: number): number {
-		const held = this.reading.held ?? 0;
-		const most = held < MOST_HELD ? text : text.slice(0, shut);
-		const may = commandsEnd(most, open, this.reading.asBash);
-		if (may > shut) this.reading.held = held + may - shut;
-		return may;
+	private list(): void {
+		const { script, at } = this;
+		const end = closing(script, at, this.reading.asBash);
+		const inside = script.slice(at + 1, end);
+		const past = within(this.past, at + 1);
+		if (beforeJoins(script, at) === "!") this.inner(inside, past);
+		else this.substitutions(inside, past, 0, true);
+		this.reading.parted = true;
+		this.add(script.slice(at, end + 1), end + 1 - at);
+	}
+
+	/**
+	 * Whether a `<(` or a `>(` stands here, or zsh's `=(`, which
+	 * opens a word, a line a backslash ends joined to the next.
+	 */
+	private substitutes(c: string): boolean {
+		const marks = this.inWord ? "<>" : "<>=";
+		if (this.reading.asMain || !marks.includes(c)) return false;
+		return this.script[pastJoins(this.script, this.at + 1)] === "(";
+	}
+
+	/**
+	 * Reads the inside of the `$(...)`, `<(...)`, `>(...)` or `=(...)`
+	 * whose bracket is at `open` beside, and leaves the word it stands
+	 * in, and so its command, going on past it ({@link bracketEnd}).
+	 * A pipe feeds the inside of a `>(...)`, and the inside of a
+	 * `<(...)` a shell is handed writes what that shell runs.
+	 */
+	private substituted(open: number): void {
+		const s = this.script;
+		const mark = s[this.at];
+		const end = bracketEnd(s, open, this.reading, this.past.alone);
+		const shell = mark === "<" && runsItsFile(this.words);
+		const fed = mark === ">" ? "pipe" : shell ? "shell" : undefined;
+		const past = within(this.past, open + 1);
+		this.inner(s.slice(open + 1, end), past, undefined, fed);
+		if (mark !== "$") this.reading.parted = true;
+		this.add("$(…)", end + 1 - this.at);
 	}
 
 	private comment(): void {
@@ -696,7 +753,10 @@ class Reader {
 		// What stands below an unsure name is read in readings of its own.
 		if (heredoc.unsure && body) this.reading.unsure = true;
 		const reads = this.reading.below !== undefined && !this.past.alone;
-		if (heredoc.unsure && reads) this.below(body);
+		if (heredoc.unsure && reads)
+			below(this.reading, body, (text, came) =>
+				this.inner(text, undefined, came),
+			);
 		else if (shell) this.inner(body);
 		if (heredoc.asWritten) return [];
 		const fed = body.replace(/\\([\\$`])/g, "$1");
@@ -705,30 +765,6 @@ class Reader {
 		const past = apart(this.past, body);
 		const wrote = () => this.substitutions(body, past);
 		return this.beside(from, wrote, past.kept?.wrote);
-	}
-
-	/**
-	 * Reads what stands below a name bash may read otherwise: bash ends the body
-	 * at a line not known here and reads on from the next as commands, so it is
-	 * read from each line that no reading of it before came to between two
-	 * commands, the first with it. Past {@link MOST_BELOW}, by what reading each
-	 * cost, only the whole is read. Below a name inside it nothing is read so
-	 * again: each line there is one of these.
-	 */
-	private below(body: string): void {
-		const starts = new Set<number>();
-		let sum = this.reading.below ?? 0;
-		this.reading.below = undefined;
-		for (let at = 0; at >= 0; at = body.indexOf("\n", at) + 1 || -1) {
-			const size = body.length - at;
-			if (starts.has(at) || (at > 0 && sum + size > MOST_BELOW)) continue;
-			const did = this.reading.work ?? 0;
-			const came = new Set<number>();
-			this.inner(body.slice(at), undefined, came);
-			sum += (this.reading.work ?? 0) - did;
-			for (const one of came) starts.add(at + one);
-		}
-		this.reading.below = sum;
 	}
 
 	/** `>`, `>>`, `2>&1`, `&>`, `<&-`, `<<<`: none ends a command. */
@@ -742,6 +778,12 @@ class Reader {
 		const op = /^(<<<|&?[<>]+&?-?)/.exec(this.script.slice(this.at));
 		const said = op?.[0] ?? "<";
 		this.at += said.length;
+		// `>|` writes over a file, and is no pipe.
+		const over = said === ">" && this.script[this.at] === "|";
+		if (over && !this.reading.asMain) {
+			this.reading.parted = true;
+			this.at += 1;
+		}
 		// `>&-` closes a descriptor and names nothing after it.
 		if (!said.endsWith("-")) this.target = said === "<<<" ? "string" : "file";
 	}
@@ -752,28 +794,4 @@ class Reader {
 		this.at += 1;
 		while (";|&".includes(this.script[this.at] ?? "x")) this.at += 1;
 	}
-}
-
-/**
- * A call's words that aren't flags or a flag's value: a flag written
- * with `=`, or one `bare` names, holds no next word; any other holds
- * the next word unless it is a flag itself. After `--` every word is
- * the command's own.
- */
-export function positionals(
-	words: readonly string[],
-	bare: ReadonlySet<string> = new Set(),
-): string[] {
-	const kept: string[] = [];
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (word === "--") return [...kept, ...words.slice(i + 1)];
-		if (!word.startsWith("-") || word === "-") {
-			kept.push(word);
-			continue;
-		}
-		if (word.includes("=") || bare.has(word)) continue;
-		if (!(words[i + 1] ?? "-").startsWith("-")) i += 1;
-	}
-	return kept;
 }

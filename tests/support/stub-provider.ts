@@ -1,6 +1,9 @@
 import type {
+	Actor,
 	Capabilities,
 	ChangeRef,
+	ChangesFacet,
+	ConversationFacet,
 	RepoLocator,
 	RepoProbe,
 	ReviewProvider,
@@ -34,6 +37,52 @@ export function stubProvider(options: StubOptions): ReviewProvider {
 		claimRepo: options.claimRepo ?? (() => null),
 		capabilities: () => options.capabilities ?? {},
 		...options.facets,
+	};
+}
+
+/** Who a stub host says is signed in. */
+export const SIGNED_IN: Actor = { id: "joel" };
+
+/**
+ * Changes read back as the signed-in person's own. A session posts on
+ * another's change only where its author is on the person's list, so a
+ * stub host whose test posts, and is about something else, says the
+ * change is theirs: these, and `viewer: async () => SIGNED_IN` on its
+ * conversation.
+ */
+export const ownChanges: ChangesFacet = {
+	fetch: async (ref) => ({
+		ref,
+		title: "A change of their own",
+		body: "",
+		state: "open",
+		draft: false,
+		author: SIGNED_IN,
+		base: "main",
+		head: "topic",
+	}),
+	diff: async () => "",
+};
+
+/**
+ * A conversation that says only who is signed in. `review_offer` acts
+ * on a hosted change only where it is the signed-in person's own, so a
+ * stub host whose test acts on one, and is about something else, says
+ * with this that its change's author is who is signed in.
+ */
+export function signedInAs(id: string): ConversationFacet {
+	const unused = async (): Promise<never> => {
+		throw new Error("this stub's conversation says only who is signed in");
+	};
+	return {
+		reviews: unused,
+		threads: unused,
+		messages: unused,
+		postReview: unused,
+		reply: unused,
+		resolve: unused,
+		comment: unused,
+		viewer: async () => ({ id }),
 	};
 }
 

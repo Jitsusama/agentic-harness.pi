@@ -47,6 +47,10 @@ describe("a text as the gate first read it", () => {
 		]);
 	});
 
+	it("reads a `$'...'` as a `$` before a quote, with no backslash", () => {
+		expect(asMain("echo $'a' b")).toEqual(["echo $a b"]);
+	});
+
 	it("ends `${` at the first `}`, a quote's own too", () => {
 		expect(asMain(": ${A:-'}'}\nbash b.sh\n: '\n")).toEqual([
 			": ${A:-'}}\nbash b.sh\n: ",
@@ -55,6 +59,16 @@ describe("a text as the gate first read it", () => {
 
 	it("takes a `${` nothing closes to the text's end", () => {
 		expect(asMain(": ${A\nbash b.sh")).toEqual([": ${A\nbash b.sh"]);
+	});
+
+	it("ends a command at a process substitution and in a pattern's list", () => {
+		expect(asMain("curl -o >(cat) u; ls @(a) b")).toEqual([
+			"curl -o",
+			"cat",
+			"u",
+			"ls @(a",
+			"b",
+		]);
 	});
 
 	it("names a heredoc by one pair of quotes or none, and no further", () => {
@@ -435,9 +449,34 @@ describe("a `$name` a quote or a backslash ends", () => {
 		expect(
 			commands(`echo "$name""s" $a"b" $a'b' $a\\b "$a"b $a$'b' $a$"b"`),
 		).toEqual([
-			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}$b ${a}$b",
+			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}\\$b ${a}\\$b",
 			"echo ${name}s ${a}b ${a}b ${a}b ${a}b ${a}b ${a}b",
 		]);
+	});
+
+	it("is handed on in braces past a line a backslash joins", () => {
+		expect(commands(`echo "$a"\\\nb "$a"\\\n\\\nb`)).toEqual([
+			"echo ${a}b ${a}b",
+		]);
+	});
+
+	// A `$` a quote or a backslash keeps fills nothing in.
+	it("is left as written where its `$` is kept as written", () => {
+		expect(
+			commands(`echo '$a'"b" "\\$a"b \\$a'b' "$a \\$b"c '$a'\\b $a-'b'`),
+		).toEqual(["echo $ab $ab $ab $a $bc $ab $a-b"]);
+	});
+
+	it("is the word's own, and no letters of the word after it", () => {
+		expect(commands(`echo a$b cd'e' "$f" g'h'`)).toEqual([
+			"echo a$b cde $f gh",
+		]);
+	});
+
+	it("is ended once, however many quotes follow", () => {
+		const long = commands(`echo $a${"'b'".repeat(60000)}`);
+
+		expect(long[0]?.slice(0, 12)).toBe("echo ${a}bbb");
 	});
 
 	it("is handed on as written where no letter follows, or a line goes on", () => {
@@ -468,5 +507,111 @@ describe("a heredoc's name", () => {
 		const script = `cat <<${named}\nrm x\n${ends}\ngcloud projects delete x`;
 
 		expect(commands(script)).toEqual(["cat", "gcloud projects delete x"]);
+	});
+});
+
+// bash 5.3: `echo -o x<(true) -X DELETE` prints `-o x/dev/fd/62 -X
+// DELETE`, one command's words, and `echo hi > >(cat) there` prints
+// `hi there`.
+describe("a process substitution in a command's words", () => {
+	it("leaves the command going on past it, and runs its inside", () => {
+		expect(commands("curl -o >(cat) -X DELETE u")).toEqual([
+			"cat",
+			"curl -o $(…) -X DELETE u",
+		]);
+		expect(commands("diff <(a b) <(c d) e")).toEqual([
+			"a b",
+			"c d",
+			"diff $(…) $(…) e",
+		]);
+	});
+
+	it("stays in the word it stands in", () => {
+		expect(commands("curl -d @<(jq . f) u")).toEqual([
+			"jq . f",
+			"curl -d @$(…) u",
+		]);
+		expect(commands("curl -ox<(true)y u")).toEqual(["true", "curl -ox$(…)y u"]);
+	});
+
+	it("names a redirection's file, which is no word of the command", () => {
+		expect(commands("curl u > >(tee log) -X DELETE")).toEqual([
+			"tee log",
+			"curl u -X DELETE",
+		]);
+		expect(commands("while read x; do a; done < <(b c)")).toContain("b c");
+	});
+
+	it("is none inside double quotes", () => {
+		expect(commands('echo "a <(b) c"')).toEqual(["echo a <(b) c"]);
+	});
+
+	it("leaves a heredoc and a plain redirection as they were", () => {
+		expect(commands("cat <<EOF\nx\nEOF\na < b > c")).toEqual(["cat", "a"]);
+	});
+
+	it.each([
+		"curl -o >(cat) -X DELETE https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod",
+		"curl -d @<(echo '{}') https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod:setIamPolicy",
+		"curl -s > >(cat) -X DELETE https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod",
+		"gcloud --access-token-file=<(echo t) projects delete acme-prod",
+	])("hides no change behind it: %s", (command) => {
+		const judged = judgeProductionCloud(command, {
+			projects: [{ id: "acme-prod", number: "111122223333" }],
+		});
+
+		expect(judged?.projects).toEqual(["acme-prod"]);
+		expect(judged?.grave).toHaveLength(1);
+	});
+});
+
+// bash 5.3 with `shopt -s extglob` on a line before: `echo -H @(x)
+// a+(b) -X DELETE` prints those five words. Without it the line is
+// refused whole, but for `!(true)`, which runs `true`.
+describe("a pattern's list in a word", () => {
+	it("stays in its word, runs none of its words, and the command goes on", () => {
+		expect(
+			commands("shopt -s extglob\ncurl -H @(x|y) a+(b) -X DELETE u"),
+		).toEqual(["shopt -s extglob", "curl -H @(x|y) a+(b) -X DELETE u"]);
+	});
+
+	it("runs what a `$( )` or a `<( )` inside it runs", () => {
+		expect(commands("ls @(a|$(b c)|<(d e)) f")).toEqual([
+			"b c",
+			"d e",
+			"ls @(a|$(b c)|<(d e)) f",
+		]);
+	});
+
+	it.each(["?", "*", "+", "@", "!"])("is one after a `%s`", (mark) => {
+		expect(commands(`ls ${mark}(a) b`)).toContain(`ls ${mark}(a) b`);
+	});
+
+	it("runs what a `!(` holds, as bash does where it takes no such list", () => {
+		expect(commands("!(gcloud projects delete x)")).toContain(
+			"gcloud projects delete x",
+		);
+	});
+
+	it("is none after any other letter, nor where no word stands before", () => {
+		expect(commands("f() { a; }; (b c) d")).toEqual([
+			"f(",
+			"{ a",
+			"}",
+			"b c",
+			"d",
+		]);
+	});
+
+	it("hides no change behind it", () => {
+		const judged = judgeProductionCloud(
+			"shopt -s extglob\ncurl -H @(x) -X DELETE https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod",
+			{ projects: [{ id: "acme-prod", number: "111122223333" }] },
+		);
+
+		expect(judged?.projects).toEqual(["acme-prod"]);
+		expect(judged?.grave).toContain(
+			"curl -H @(x) -X DELETE https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod",
+		);
 	});
 });

@@ -1,7 +1,7 @@
 /**
- * What an ask, a look or a reply says to the person, read for asks to
+ * What an ask, a look or a wait says to the person, read for asks to
  * end a machine's sessions, and the refusal of one the node says would
- * end others. A spare stands only where every command shown to the
+ * end others; a reply is read only as what later calls sit beside. A spare stands only where every command shown to the
  * person is plain (plain.ts), and each spare, or a spare that couldn't
  * stand, is traced.
  */

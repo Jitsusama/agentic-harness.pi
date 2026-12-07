@@ -26,12 +26,7 @@ import {
 } from "../../../lib/mesh/worker-presences.ts";
 import { GLANCE, NOTED, noted } from "../delivery.ts";
 import { parkHeavyCalls, parkWaitingCalls, reloading } from "../leases.ts";
-import {
-	assistantText,
-	endsForGood,
-	followWithheld,
-	userText,
-} from "../talks.ts";
+import { assistantText, endsForGood, userText } from "../talks.ts";
 import { markOwnerRunning, settleFromVerdicts } from "../wait.ts";
 import type { Handing } from "./handing.ts";
 import type { Hearing } from "./hearing.ts";
@@ -95,10 +90,6 @@ export function onRuns(
 		};
 	});
 
-	// A reply another extension withheld once finished, which a talk may
-	// have had first: the talk is replied by what stands in its place.
-	followWithheld(m.pi.events, m.talks);
-
 	// A glance's entry is a record, left in the parent log by a rollover
 	// and by a host's kept view (see glances.ts), so one still waiting
 	// as a compaction lands is recorded again after it: whatever is kept
@@ -106,8 +97,8 @@ export function onRuns(
 	// A host takes its view again as the compaction is appended, before
 	// any handler, so these land in it. A log that rolls as soon as pi
 	// is idle is rolled by rollover-workflow's handler of the same event,
-	// and pi runs handlers in the order it loads extensions, the folder's
-	// (withheld.ts): this one, of mesh-workflow, has recorded by then.
+	// and pi runs handlers in the order it loads extensions, by folder
+	// name: this one, of mesh-workflow, has recorded by then.
 	leaveInParentLog(GLANCE);
 	m.pi.on("session_compact", async () => {
 		for (const message of m.glances.waiting()) {

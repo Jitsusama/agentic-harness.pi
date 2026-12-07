@@ -63,8 +63,17 @@ describe("buildBindingRules", () => {
 		// the default context. Cap it well under a screenful. The PR shape
 		// line raised it from 1200: a model that knows the TL;DR has 40
 		// words writes it once, and one that learns it from a refusal
-		// writes it twice.
-		expect(rules.length).toBeLessThan(1400);
+		// writes it twice. The causes line raised it from 1400: it replaced a
+		// classifier that refused 2,372 mesh messages in the week to 6
+		// December and saved none.
+		expect(rules.length).toBeLessThan(1550);
+	});
+
+	it("says causes up front, as the prose standard does", () => {
+		expect(rules).toContain("your reading until a test settles it");
+		expect(skill("skills/prose-standard/SKILL.md")).toContain(
+			"#### Causes Told as Fact",
+		);
 	});
 
 	it("states the PR limits the gate holds a body to", () => {

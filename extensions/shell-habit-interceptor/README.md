@@ -14,11 +14,19 @@ test output with tail or head, 13 waited with sleep, and 5 ran
 - **`stash`** refuses `git stash` saving work, pointing at a branch and
   `work record`, or a copy in `$TMPDIR`. Reading or restoring a stash
   (`list`, `show`, `pop`, `apply`) goes ahead.
-- **`sleep`** refuses a sleep of ten seconds or more, pointing at
-  `background: true`. A short sleep between polls goes ahead, and so
-  does any sleep in a call already sent with `background: true`,
-  which holds nothing: on 2026-11-07, 828 of the 872 sleeps agents
-  sent again past the guard were in such calls. A pause that spins a
+- **`sleep`** sends a call that sleeps ten seconds or more to the
+  background, as if it had been sent with `background: true`, and its
+  result says so in one line. Until 2026-12-06 it refused such a call;
+  of 546 refusals in the week before, 436 came back with the sleep
+  dropped and 71 sent to the background, a turn each spent on what the
+  guard can do itself. Where the call can't be handed off (a subagent,
+  a print or json run, or a session with no job host), it is refused
+  as before, and it is sent back only once the shell's other checks
+  have passed. Set to `block`, it refuses as before. A short
+  sleep between polls goes ahead, and so does any sleep in a call
+  already sent with `background: true`, which holds nothing: on
+  2026-11-07, 828 of the 872 sleeps agents sent again past the guard
+  were in such calls. A pause that spins a
   core is refused wherever it runs: a `read` fed from `/dev/zero` or
   `/dev/urandom`, or `yes` into `/dev/null`. On 2026-11-12 one
   background watch paused with `read -t 120 < /dev/zero` and held 82%
@@ -41,8 +49,8 @@ test output with tail or head, 13 waited with sleep, and 5 ran
   VM-test jobs did on the night of 2026-10-28, 9.6 of 10.6 slot hours.
   One build naming VM checks among others is one step, and goes ahead.
 
-Each guard redirects: the agent hears what to do instead, and sending
-the same command again goes ahead. Each reads the command with heredoc
+Each of the others redirects: the agent hears what to do instead, and
+sending the same command again goes ahead. Each reads the command with heredoc
 bodies and quoted text stripped, so a script or a message that only
 mentions one of these is left alone. The detectors are in
 [`lib/internal/shell/shell-habits.ts`](../../lib/internal/shell/shell-habits.ts).

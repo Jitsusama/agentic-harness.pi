@@ -20,27 +20,20 @@ guard, which blocks by default:
   node knows it; one it doesn't know names none, so every machine is
   checked. Settling a wait (`done`)
   or taking a look back (`withdraw`) asks nothing.
-- **A reply** that asks for one has its text withheld as pi finalizes
-  it, which pi shows in its place and keeps in the session. Its tool
-  calls stay. The reason follows once a run as a follow-up, so the run
-  goes on and the model says something else; the placeholder says a
-  reason follows only when one does, and a reply the person stopped or
-  that ended in an error gets none. The text was on screen while it
-  streamed. Each reply withheld is said on the bus
-  (`session:reply-withheld:v1`), so the mesh's talk to the launcher,
-  which pi may have handed the reply first, is replied by the
-  placeholder too.
+- **A reply** is never withheld. Until 6 December one that read as an
+  ask had its text replaced once finished; in the week before, all 39
+  replies withheld were false alarms, facts of the work such as a step
+  noting that production restarts then, and each cost the reply and a
+  turn. So the rule is said up front instead, in the resident prompt
+  where a realm is named: never ask the person to end a machine's
+  sessions while others are live there, and tell the orchestrator.
+  A reply's text and calls are still read, for what the person reads
+  beside a later call.
 
-Asked again unchanged, a refused call or reply goes through as a
-recorded override. It is known again by every act and machine it asks
-for, not by the refusal's wording, since sessions move between busy
-and idle in seconds; an ask added beside a refused one is refused
-afresh. A reply's override holds only for an ask the model was told
-of, and only in the run it was told in, so a reply withheld without a
-word (a second in a run, or one the person stopped) can't go through
-as an ask the model chose. A reply the person stopped is withheld
-without a word whatever the mode but off, so it never spends an
-override.
+Asked again unchanged, a refused call goes through as a recorded
+override. It is known again by every act and machine it asks for, not
+by the refusal's wording, since sessions move between busy and idle in
+seconds; an ask added beside a refused one is refused afresh.
 
 It is refused while any of the machine's mycelium nodes, one a realm
 (work and personal here), says a session other than the asker's is on
@@ -82,8 +75,8 @@ host lists, files on this machine; a read that answers later spares
 nothing. The two are read apart, so a parked read that fails leaves
 none parked while a log-out with linger is still spared.
 
-A spare stands only beside plain commands. Once a reply, look, ask
-or wait asks for an act, every command it shows the person must be a
+A spare stands only beside plain commands. Once a look, ask or wait
+asks for an act, every command it shows the person must be a
 plain reboot, shut-down or log-out, read whole after a prompt and a
 `sudo`: `systemctl reboot`, `systemctl poweroff`, `reboot`,
 `poweroff`, `shutdown now` with `-r`, `-h` or `-P`, `loginctl
@@ -101,8 +94,8 @@ opening: a fence on one line, in a blockquote, on a list's marker or
 indented further is drawn as code by some renderers and not others.
 Every fence is read line by line, a `md` or `markdown` one too, since
 it is drawn as code. What the run's replies said, their text and
-every ask, look or wait they made, counts beside each later reply
-and call until the person next speaks, typed or through a host, or
+every ask, look or wait they made, counts beside each later call
+until the person next speaks, typed or through a host, or
 the run ends, since they read it all together. A job's result or a
 peer's nudge comes as a message too, but isn't theirs, so it forgets
 nothing. Reading each spelling of each act widened what the guard
@@ -141,13 +134,13 @@ session's log, not sent to the model, naming the asks and the
 sessions spared and why.
 
 What follows a spare is read beside it. Once a spare let an ask
-through, a later reply, look, ask or wait in the same run whose words
+through, a later look, ask or wait in the same run whose words
 name a command spares nothing either: a command shown that isn't a
 plain one and holds a command word, such as `sudo systemctl isolate
 rescue.target`, or a command word in prose, such as "copy the tree
 into /run/nextroot". A later wait's check counts as it does beside a
-spare. The reply is withheld or
-the call refused, saying an ask went through earlier in the run, and
+spare. The call is refused, saying an ask went through earlier in
+the run, and
 the log's entry reads "after a spare". Only whole command words count,
 not the whole plain list: in prose a word that only opens with one
 (`skills`, `killed`, `sshd`) doesn't, and in code one counts where a
@@ -155,20 +148,18 @@ word of the line starts or as a path's last part (`killall5`,
 `/usr/bin/kill`, `/proc/sysrq-trigger`, and through a backslash or
 quotes, `\kill`), not inside a path (`~/.ssh/config`). So a file named in code, a plain `sudo reboot` or
 the spared ask said again still goes; holding every code span would
-withhold every later reply. The cost is that a command named by no
+refuse every later ask. The cost is that a command named by no
 listed word, such as `fuser -k`, goes through after a spare, though
 shown beside one it spares nothing. The words that only change what
 an ask ends, as "soft", "nextroot" or "lingering", are held too, since
 saying them after a spare can change what the spared ask ends. Under redirect, the same commands said
 again go through as a recorded override, keyed on each command whole
-and each line naming one, so it carries no other. Withholding these
-replies keeps its own count of tells, so a real ask later in the run
-is still told. It holds until the person next speaks, typed or through
+and each line naming one, so it carries no other. It holds until the person next speaks, typed or through
 a host, or the run ends. The launcher's talk and an ask's answer don't
 free it: both come from a steer inbox anything running as the person
 can write, and an answer comes just as the person acts on the spared
 ask. Nothing is held across runs, since a hosted session the person
-never types into would then hold every later reply.
+never types into would then hold every later call.
 
 - **A log-out that leaves the user's services running.** When logind
   says the user lingers and kills no user processes at a log-out
@@ -189,9 +180,8 @@ never types into would then hold every later reply.
   `graphical-session.target`), reads as a log-out, so a host or holder
   the spare passes over has to outlive the desktop, as a host wanted
   by `default.target`, or a holder's scope in `agents.slice`, bound to
-  nothing graphical does. A reply that asks for an act also asks for
-  what each command in its inline code does, wherever in the reply it
-  sits, so "log out. The quickest way is `loginctl terminate-user`"
+  nothing graphical does. An ask for an act also asks for what each
+  command in its inline code does, wherever in the ask it sits, so "log out. The quickest way is `loginctl terminate-user`"
   counts as ending the user's processes too. A command run here counts
   on every machine the reply names, and one over ssh to a host the
   node doesn't list counts on every machine.
@@ -250,8 +240,11 @@ Prose asks only in the form of an ask: an imperative ("Reboot
 optimus", also after "if the mic is dead," or a dash, or as "try
 logging out"), a request or hedge followed by the act as a verb
 ("could you reboot", "you might need to log out", "can we restart",
-"feel free to reboot", "may I"), a need ("needs a reboot") or the act
-first, then a step ("once you log out, pair the card"). What would
+"feel free to reboot", "may I"), a recommendation ("I recommend a
+reboot") or the act first, then a step ("once you log out, pair the
+card"). A need ("equilibrius needs a reboot for the kernel") is a fact
+of the work and asks nothing, and so is a label that says what happens
+("Production restarts then"). What would
 follow one ("if you reboot, five sessions end", "when you reboot,
 niri restores the windows", "until we can reboot") asks nothing,
 and nor does a reboot that happened, one a change waits for, or one

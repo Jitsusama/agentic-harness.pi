@@ -392,12 +392,14 @@ export function curlUnreadSaid(words: readonly string[]): string | undefined {
 	const held = unread === "an address" ? unread : `what ${unread} holds`;
 	const said: Record<Doubt, string> = {
 		unknown: `gives curl a word opening ${unread} that is no option of curl 8.23's`,
-		file: `has curl take its options from a file (${unread})`,
+		file: `has curl take options or headers from a file (${unread})`,
 		filled: `has curl fill ${unread} in from a variable`,
 		parted: `gives curl ${unread} with no address before it`,
 		line: `gives curl a line's end in ${held}`,
 		method: `gives curl a method (${unread}) with a blank in it, or one the shell may fill in, which curl sends as written`,
-		length: `gives curl a body's length or coding (${unread}) that isn't curl's own count, or a header the shell may fill in to say one`,
+		length: `gives curl a body's length or coding (${unread}) that isn't curl's own count`,
+		made: `gives curl a header (${unread}) the shell may fill in to say a body's length or coding`,
+		spread: `gives curl ${unread} or a default the shell makes words of, one of which may open as an option does`,
 	};
 	return said[why];
 }

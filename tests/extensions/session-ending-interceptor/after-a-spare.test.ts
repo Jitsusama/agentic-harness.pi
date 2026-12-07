@@ -1,8 +1,9 @@
 /**
  * Once a spare let an ask past the sessions it would end, what follows
- * in the same run is read beside it: a later reply or call naming a
- * command off the plain list is held until the person speaks or the
- * run ends.
+ * in the same run is read beside it: a later call naming a command off
+ * the plain list is held until the person speaks or the run ends. A
+ * reply is only read, for what the person reads beside a call, and is
+ * never withheld.
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -57,8 +58,15 @@ const handler = (event: string) => {
 	return one;
 };
 
-const reply = (said: string) =>
-	handler("message_end")(
+let asks = 0;
+
+/**
+ * What the run says later: a reply saying `said`, which goes as it was
+ * and is read beside what follows, then an ask saying the same, whose
+ * verdict this is.
+ */
+const reply = async (said: string) => {
+	const noted = await handler("message_end")(
 		{
 			type: "message_end",
 			message: {
@@ -69,6 +77,10 @@ const reply = (said: string) =>
 		},
 		ctx,
 	);
+	expect(noted, "a reply is never withheld").toBeUndefined();
+	asks += 1;
+	return askPerson(said, `later${asks}`);
+};
 
 /** A call to `toolName` with `input`, as `id`. */
 const call = (toolName: string, input: Record<string, unknown>, id: string) =>
@@ -176,24 +188,24 @@ const traces = () =>
 		.filter((entry) => entry.customType === "session-ending-spare")
 		.map((entry) => entry.data);
 
-/** The text a withheld reply now holds in its place. */
-const textOf = (withheld: unknown) =>
-	JSON.stringify((withheld as { message?: { content?: unknown } })?.message);
-
 beforeEach(() => {
 	setSessionMode(GUARD, "block");
 	forgetRedirects();
 });
 
 describe("what follows a spare in the same run", () => {
-	it("withholds a later reply that shows a command off the plain list", async () => {
+	it("refuses a later ask that shows a command off the plain list", async () => {
 		interceptorOver();
 
 		expect(await look("Reboot optimus to install it")).toBeUndefined();
-		const withheld = await reply(RESCUE);
+		const refused = await reply(RESCUE);
 
-		expect(withheld, "the later reply is withheld").toBeDefined();
-		expect(textOf(withheld)).toMatch(/named a command after an ask/);
+		expect(refused, "the later ask is refused").toMatchObject({
+			block: true,
+			reason: expect.stringMatching(
+				/let through earlier in this run.*\("sudo systemctl isolate rescue\.target"\)/s,
+			),
+		});
 		expect(traces()).toMatchObject([
 			{ outcome: "spared" },
 			{
@@ -203,30 +215,24 @@ describe("what follows a spare in the same run", () => {
 		]);
 	});
 
-	it("withholds a later reply that names a next root in prose", async () => {
+	it("refuses a later ask that names a next root in prose", async () => {
 		interceptorOver();
 
 		await look("Reboot optimus to install it");
 
 		expect(
 			await reply("Copy the tree into /run/nextroot first."),
-			"the later reply is withheld",
+			"the later ask is refused",
 		).toBeDefined();
 	});
 
-	it("says why the model's reply was withheld", async () => {
+	it("tells the model nothing of a reply, which goes as it was", async () => {
 		interceptorOver();
 
 		await look("Reboot optimus to install it");
 		await reply(RESCUE);
 
-		expect(pi.recorded.sent).toMatchObject([
-			{
-				content: expect.stringMatching(
-					/let through earlier in this run.*\("sudo systemctl isolate rescue\.target"\).*without the command/s,
-				),
-			},
-		]);
+		expect(pi.recorded.sent).toEqual([]);
 	});
 
 	it.each([
@@ -235,7 +241,7 @@ describe("what follows a spare in the same run", () => {
 		"It runs `sudo reboot` once you say.",
 		"The skills are loaded, and the stuck test was killed.",
 		"See `~/.pi/skills/README.md`; sshd is up.",
-	])("lets a later reply through that names no command: %s", async (said) => {
+	])("lets a later ask through that names no command: %s", async (said) => {
 		interceptorOver();
 
 		await look("Reboot optimus to install it");
@@ -314,7 +320,7 @@ describe("what follows a spare in the same run", () => {
 			),
 			"the wait is spared",
 		).toBeUndefined();
-		expect(await reply(RESCUE), "the later reply is withheld").toBeDefined();
+		expect(await reply(RESCUE), "the later ask is refused").toBeDefined();
 	});
 
 	it.each(["pkill -u joel node", "systemctl --user stop pi-host"])(
@@ -358,27 +364,28 @@ describe("what follows a spare in the same run", () => {
 		});
 	});
 
-	it("starts from a spared reply", async () => {
+	it("starts from a spared ask", async () => {
 		interceptorOver();
 
 		expect(
 			await reply("Please reboot optimus to install the BIOS."),
-			"the reply is spared",
+			"the ask is spared",
 		).toBeUndefined();
-		expect(await reply(RESCUE), "the later reply is withheld").toBeDefined();
+		expect(await reply(RESCUE), "the later ask is refused").toBeDefined();
 	});
 
-	it("tells the model, under redirect, to say the command again to override", async () => {
+	it("lets the same ask through again, under redirect, as an override", async () => {
 		setSessionMode(GUARD, "redirect");
 		interceptorOver();
 
 		await look("Reboot optimus to install it");
-		await reply(RESCUE);
-		const said = JSON.stringify(pi.recorded.sent);
-
-		expect(said).toContain("say it again, with the same command lines");
-		expect(said).not.toContain("ask it again");
-		expect(await reply(RESCUE), "said again, it goes").toBeUndefined();
+		expect(await reply(RESCUE)).toMatchObject({
+			reason: expect.stringContaining("make the same call again"),
+		});
+		expect(
+			await askPerson(RESCUE, "again"),
+			"asked again, it goes",
+		).toBeUndefined();
 	});
 
 	it("carries no other command through an override, under redirect", async () => {
@@ -390,7 +397,7 @@ describe("what follows a spare in the same run", () => {
 
 		expect(
 			await reply(`${RESCUE} Or \`sudo kexec -e\`.`),
-			"a command beside the one told of is withheld",
+			"a command beside the one told of is refused",
 		).toBeDefined();
 	});
 
@@ -405,7 +412,7 @@ describe("what follows a spare in the same run", () => {
 
 		expect(
 			await reply(`Done. \`${start}sudo kexec -e\`.`),
-			"the second command, past the quote's cut, is withheld",
+			"the second command, past the quote's cut, is refused",
 		).toBeDefined();
 	});
 
@@ -418,18 +425,8 @@ describe("what follows a spare in the same run", () => {
 
 		expect(
 			await reply("Next, run sudo rm -rf /run/user/1000."),
-			"another line with the same word is withheld",
+			"another line with the same word is refused",
 		).toBeDefined();
-	});
-
-	it("still tells the model of an ask after the hold used its tells", async () => {
-		interceptorOver();
-
-		await look("Reboot optimus to install it");
-		for (const _ of [1, 2, 3]) await reply(RESCUE);
-		await reply("Please reboot optimus now; if it hangs, `sudo kexec -e`.");
-
-		expect(pi.recorded.sent).toHaveLength(4);
 	});
 
 	it("holds nothing where the ask before was refused, not spared", async () => {
@@ -467,7 +464,7 @@ describe("when what followed a spare is free again", () => {
 		await look("Reboot optimus to install it");
 		pi.events.emit(PERSON_TALKED, { intoRun: true });
 
-		expect(await reply(RESCUE), "still withheld").toBeDefined();
+		expect(await reply(RESCUE), "still refused").toBeDefined();
 	});
 
 	it("not for a message an extension sends", async () => {
@@ -476,7 +473,7 @@ describe("when what followed a spare is free again", () => {
 		await look("Reboot optimus to install it");
 		await personSays("Job j7 finished.", "extension");
 
-		expect(await reply(RESCUE), "still withheld").toBeDefined();
+		expect(await reply(RESCUE), "still refused").toBeDefined();
 	});
 
 	it("once the run settles", async () => {
@@ -500,6 +497,6 @@ describe("when what followed a spare is free again", () => {
 			cancelled: false,
 		});
 
-		expect(await reply(RESCUE), "still withheld").toBeDefined();
+		expect(await reply(RESCUE), "still refused").toBeDefined();
 	});
 });

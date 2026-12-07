@@ -27,8 +27,13 @@ back ask first, and records the rest without stopping the work.
   form or a file to send stays a POST or a PUT under curl's
   `-G`, which moves only `-d` data into the address. A cloud call is found inside another
   program's words, as `kubectl exec ... -- gcloud`, in `$( )`,
-  subshells and loops, in a script handed to a shell, and in
-  `gcloud compute ssh --command`.
+  `<( )`, `>( )` and zsh's `=( )`, subshells and loops, in a
+  script handed to a shell, in what a `<( )` hands a shell,
+  `source` or `.` for its script, in what is written into a
+  `>( )` that runs a shell, and in
+  `gcloud compute ssh --command`; and a command goes on past a
+  `<( )`, a `>( )`, an `=( )` or a pattern's list (`@(a|b)`)
+  in its words.
 - **Records:** any other call that does more than read, with
   gcloud, gsutil, bq, terraform, tofu, pulumi, kubectl, helm,
   curl, wget, httpie, xh, an image push with docker, podman,
@@ -576,7 +581,8 @@ gets past. It also misses:
   list doesn't have makes the call no read, whatever else
   it says, since another curl may take the name for an
   option cut short or for one that holds the next word; so
-  does a file of options (`-K`), which curl alone reads:
+  does a file of options (`-K`) or of headers (`-H @file`),
+  which curl alone reads:
   what the file names is unseen, so the call is asked about
   only where the command names production. So does
   `--next` or `-:` with no address before it, which curl
@@ -593,8 +599,9 @@ gets past. It also misses:
   before its first `=` or `@`, which curl leaves as
   written, and of `--url-query`'s only there or past a
   `+`; one past the `=` of an option the list doesn't
-  have; a blank in a method, written or one the shell may
-  fill in beside its letters (`DELETE${IFS:0:1}/other?`),
+  have; a blank in a method, written, inside what the shell
+  fills in (`${x:-DELETE /other?}`) or one it may fill in
+  beside its letters (`DELETE${IFS:0:1}/other?`),
   since curl 8.23 sent what follows it as the path
   (`-X 'GET /other?'` asked for `/other?`); and a body's
   length said in a header:
@@ -610,17 +617,44 @@ gets past. It also misses:
   the request does): with a blank before the name, or
   said to a proxy, curl 8.23 sent it beside its own
   count. What the shell fills in or spreads in such a
-  header stands for any letters or none
-  (`Content-${e}Length`, `$(:)Content-Length`,
-  `C{o..o}ntent-Length`, `Content-$rest`, a `$e` that
-  quotes part from the name), so it is held wherever the
-  letters written may lie in one of the two names; a
-  header or a method the shell fills in whole (`-H
-  "$AUTH"`, `-X "$METHOD"`) is read as it stands. A
-  `$'…'` header is read as bash has it and as a `$`
-  before a quoted word, which other shells make of it,
-  so `-H $'Content-Length: 0'` is held where the plain
-  quotes aren't. Such a call is
+  header stands for any letters or none, and for what
+  ends the name too (`Content-${e}Length`,
+  `$(:)Content-Length`, `C{o..o}ntent-Length`,
+  `Content-$rest`, `Transfer-Encoding${c:-:} gzip`, a
+  `$e` that quotes part from the name), so it is held
+  wherever the letters written, in the name or inside
+  what fills it (`${x:-Content-Length: 0}`), may lie in
+  one of the two names, and says so apart from a length
+  written. What fills is read as far as it may reach:
+  a `}` may close any `{` before it, since a quote may
+  have kept one as written, and a `${` nothing closes
+  is held whatever is written, since bash reads on past
+  the word's end for its `}`
+  (`"${x:+"a b"}Content-Length: 0"`); so a header beside
+  one (`Content-${KIND}Type`) is held too, and a `[` or
+  a `{` nothing closes is a letter as written. A header
+  that may open with an `@` the shell leaves first
+  (`"$e@headers"`, `${x:-@headers}`) is held as a file
+  of headers. A header whose name plain variables fill
+  in whole (`-H "$AUTH"`, `-H "$a$b"`) is read as it
+  stands, and so is a method filled in whole
+  (`-X "$METHOD"`, `-X "${METHOD:-PATCH}"`). A
+  `$'…'` header is read as bash has it and, as other
+  shells make of it, as a written `$` before a quoted
+  word, which fills nothing in, so
+  `-H $'Accept-Encoding: gzip'` reads as the plain
+  quotes do. A list or a default the shell makes words
+  of, one of which may open with a `-` (`{-X,DELETE}`,
+  which bash hands curl as `-X DELETE`;
+  `${x:--XDELETE}`; `-H {a,-XDELETE}`), is asked about
+  as a word that is no option of curl's is, since the
+  words curl gets aren't the ones written: so is a `-`
+  past a default that ends in a blank
+  (`a${x:-b }-XDELETE`, which bash parts there), and one
+  a `$` stands before inside a `${`, where a `$"..."`
+  is read with its quotes gone; a `-` past a
+  plain variable (`"$HOST-internal"`) is read as it
+  stands. Such a call is
   held to reach every production project wherever a word of
   it may name a host of Google's, a piece of a word past a
   blank or a line's end among them, since the second request
@@ -683,6 +717,9 @@ gets past. It also misses:
   written, and a server may count the next request's head
   as that body. What the shell fills in or spreads in such
   a header's name stands for any letters, as in a curl
+  call's, and a list or a default the shell makes words
+  of, one of which may open with a `-`
+  (`{--method=DELETE,x}`), is asked about as in a curl
   call's. Such a
   call is held to reach every
   production project where a word of it, or a piece of one
@@ -962,9 +999,21 @@ gets past. It also misses:
   after `then`, `do` or `!`, and its `in` may stand past
   empty lines. A bracket's inside there is read as far as
   bash may hold it past a pattern of a `case`.
-  Inside a `$( )` a bracket in a
-  heredoc's body, or after an apostrophe in a comment or in
-  `$'\''`, still ends it sooner than bash does. A heredoc
+  A `$( )`, a `<( )`, a `>( )` or an `=( )` among a command's
+  words ends where the guard always ended a `$( )`, at the
+  bracket that closes it outside quotes. Bash may end it
+  sooner or later than that, for a bracket or a quote in a
+  comment or in a heredoc's body, or a bracket after a pattern
+  of a `case`: the command is then read again with each ended
+  where bash may end it, and as it was read before, so a call
+  either reading finds is asked about and may count twice. A
+  `>|` writes a file and pipes nothing, though what stands
+  past it is read as piped into as well, as it was. Still as
+  they were: a `( )` subshell ends at the first bracket
+  outside quotes, a comment's too; a `<( )` in a default or in
+  a pattern's list is read for what it runs and feeds no
+  shell; and after an apostrophe in `$'\''` a bracket ends
+  where it did. A heredoc
   named inside brackets that close on its own line, as
   `(cat <<EOF)`, has the lines below read as commands and not
   as its body, as it was. A name a backslash at a line's end

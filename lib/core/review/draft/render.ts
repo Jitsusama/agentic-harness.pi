@@ -15,8 +15,10 @@
  * because that is what taking no position means.
  */
 
+import { count } from "../../../ui/count.ts";
 import { type Anchor, anchorPath } from "../anchor.ts";
 import type { Actor, ReviewTarget } from "../change.ts";
+import type { Thread } from "../conversation.ts";
 import { bullet } from "./continuation.ts";
 import type { DraftState, FindingItem } from "./state.ts";
 
@@ -90,6 +92,64 @@ function verdictTrailers(
 		return [`Nacked-by: ${nameFor(author)}`];
 	}
 	return [];
+}
+
+/** What a review of this verdict is, said to a person. */
+function verdictSent(state: DraftState): string {
+	if (state.verdict === "approve") return "An approval.";
+	if (state.verdict === "request-changes") return "A request for changes.";
+	if (state.verdict === "comment") return "A review that takes no side.";
+	return "No verdict.";
+}
+
+/** A thread as a person can find it: its id, and the file it hangs on. */
+function threadSent(thread: Thread): string {
+	const path = thread.anchor ? anchorPath(thread.anchor) : undefined;
+	return path
+		? `the thread ${thread.id} on ${path}`
+		: `the thread ${thread.id}`;
+}
+
+/** The most of a comment quoted to say which one a reaction is to. */
+const QUOTED_MOST = 80;
+
+/**
+ * What publishing a draft sends, as a list a person reads above the
+ * document: the verdict, how much of the document goes, and each
+ * thread resolved or reopened and each reaction, which the document
+ * leaves out since it is the review as prose. A person asked whether
+ * to post it is shown this, so nothing goes that they never saw.
+ */
+export function renderSends(state: DraftState): string {
+	const of = (kind: DraftState["items"][number]["kind"]) =>
+		state.items.filter((item) => item.kind === kind).length;
+	const lines: string[] = [];
+	if (state.verdict !== undefined || state.items.length > 0) {
+		lines.push(verdictSent(state));
+	}
+	if (of("finding") > 0) {
+		lines.push(`${count(of("finding"), "remark")}, as written below.`);
+	}
+	if (of("reply") > 0) {
+		lines.push(`${count(of("reply"), "reply", "replies")}, as written below.`);
+	}
+	for (const item of state.items) {
+		if (item.kind === "resolution") {
+			lines.push(`Resolves ${threadSent(item.thread)}.`);
+		} else if (item.kind === "unresolution") {
+			lines.push(`Reopens ${threadSent(item.thread)}.`);
+		} else if (item.kind === "reaction") {
+			const quoted = item.subject.body.trim().slice(0, QUOTED_MOST);
+			lines.push(
+				`Reacts ${item.reaction} to what ${item.subject.author.id} wrote: "${quoted}"`,
+			);
+		}
+	}
+	if (lines.length === 0) lines.push("Nothing: the draft is empty.");
+	return [
+		"## What Posting This Sends",
+		lines.map((line) => `- ${line}`).join("\n"),
+	].join("\n\n");
 }
 
 /** Render a draft as a document. */

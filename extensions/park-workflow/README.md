@@ -34,6 +34,14 @@ What must not be out:
   holding its conversation awake, as before;
 - no prompt open for its person, and nothing typed and unsent;
 - no peer waiting on a hold it sent;
+- no mesh message heard and still on its way to being handed over
+  (`a message it heard is not handed over yet`): the hearing waits
+  on the node and the classifier, a start reads what it missed,
+  and a line to act on waits up to a minute for the mesh to
+  settle, and a session parked meanwhile would leave the line
+  untaken with nothing to wake it. A Park steered in from outside
+  waits for the hand-over instead of being refused, and a check
+  ahead of a park is not refused for it;
 - no carry of its work to another machine under way, which a park
   or a restart in place would end before its done file is written
   (`its work is being carried to <machine>`; 23 November, a
@@ -153,6 +161,49 @@ which pi does at its first answer, and pi must have been started with
 no flag that restart would drop, such as `-e`. And the holder's
 record has to name this very process, since a pi run through a shell
 would exit to the shell's prompt rather than to its holder.
+
+A seat on a room has no such holder: its node holds it, names it no
+wake file, and tells it a worker socket (`MYCELIUM_WORKER_SOCKET`).
+There only its person's Park parks it, and the idle rule never does,
+whatever the switch says, since nothing but a steer wakes a seat
+parked on a room yet; its awake note says so. Asked, it has its node
+name `pi --session <its id>`, with the model flags, as what the
+hold's next wake starts, then runs `mycelium holds self park`, and
+only then says `parked`, writes its marker and exits
+([`own-hold.ts`](../../lib/mesh/own-hold.ts)). Its marker and its
+presence name no wake file: the node wakes the hold itself when a
+steer comes for it, and a sender that reads such a marker asks no
+wake of it. Where the node refuses either, a naming made is taken
+back, nothing says it parked, and the session goes on, saying why in
+its window and, until its person asks again, in its awake note. Only
+the switch's `off` and `PI_PARK=off` refuse the person there, a log
+not yet written, and a room whose launcher keeps no conversation
+across a start (`PI_ROOM_KEEPS_SESSIONS`), where a wake would open
+an empty one. A pi that a seat's command started never parks: its
+node finds a hold by the asker's forebears, so its park would name
+and mark the seat's.
+
+Nothing takes the node's mark back, and a marked hold is parked by
+its next exit whatever the code. So a turn or a typed line begun
+while the node was asked only puts the park off, as does anything
+another extension refuses a park for, such as a carry begun since:
+it says nothing as parked, says in its window that it isn't parked
+yet, and parks at the first look that finds nothing holding it,
+asking its node nothing more. A marker that couldn't be written
+holds the clock's tries for half an hour, and not its person's next
+Park. Should pi quit for good before then, or while its node is
+still being asked, it asks its node to end the hold first
+(`EndOwn`, waiting two seconds at most), so that the quit is an end
+and not a parked hold nothing lists; not where its node was asked to
+start it again at once on another harness, which that exit does.
+
+Not cured yet. A reload in place or a switch to another session
+while the park is owed, or while the node is asked, loses it: the
+hold stays marked until the process next exits. A `mycelium holds
+self park` that doesn't answer in time is read as unmarked, though
+the mark may have landed. And the Park itself is answered as parked
+before the node is asked, so the mesh's journal says so even where
+the node then refuses.
 
 A conversation in a multi-session host parks by the same rule, five
 minutes at most in a background host (bar one while a window views

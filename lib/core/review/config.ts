@@ -12,6 +12,7 @@
  */
 
 import { isRecord } from "../../internal/record.ts";
+import type { ListedAuthor } from "./posting.ts";
 
 /** Pins a repo to providers, first registered one winning. */
 export interface RepoMapping {
@@ -58,6 +59,17 @@ export interface ReferenceMapping {
 export interface ReviewConfig {
 	repos?: RepoMapping[];
 	references?: ReferenceMapping[];
+	/**
+	 * The authors whose changes are posted on in the person's name
+	 * (posting.ts); nobody's but their own where left out.
+	 */
+	posting?: ListedAuthor[];
+	/**
+	 * The repositories that are the person's own beyond those their
+	 * account owns, where a change asks nobody else's review: each as
+	 * `owner/name` or as the key a provider gives it.
+	 */
+	own?: string[];
 }
 
 /** What parsing the section produced, and anything wrong with it. */
@@ -168,6 +180,95 @@ function readReferenceMappings(
 }
 
 /**
+ * A scope of an entry, read strictly: a list of non-empty strings, or
+ * nothing where the entry names none. Anything else answers `false`,
+ * since a scope that doesn't read must never widen its entry.
+ */
+function readScope(value: unknown): string[] | undefined | false {
+	if (value === undefined) return undefined;
+	if (!Array.isArray(value) || value.length === 0) return false;
+	const scope: string[] = [];
+	for (const one of value) {
+		if (typeof one !== "string" || one.trim().length === 0) return false;
+		scope.push(one.trim());
+	}
+	return scope;
+}
+
+/**
+ * The repositories the person lists as their own, read whole or not
+ * at all: one entry that is no name leaves none, since a list half
+ * read would lift a rule from a repository nobody can see was meant.
+ */
+function readOwn(value: unknown, problems: string[]): string[] {
+	if (value === undefined) return [];
+	if (
+		!Array.isArray(value) ||
+		value.some((entry) => typeof entry !== "string" || entry.trim() === "")
+	) {
+		problems.push("review.own should be a list of repository names.");
+		return [];
+	}
+	return value.map((entry: string) => entry.trim());
+}
+
+/** The list of authors whose changes are posted on, as the section says it. */
+/** The keys an entry of the posting list takes. */
+const ENTRY_KEYS = ["author", "repos", "paths"];
+
+function readPosting(value: unknown, problems: string[]): ListedAuthor[] {
+	if (value === undefined) return [];
+	if (!isRecord(value)) {
+		problems.push(
+			"review.posting should be an object holding an authors list.",
+		);
+		return [];
+	}
+	if (value.authors === undefined) return [];
+	if (!Array.isArray(value.authors)) {
+		problems.push("review.posting.authors should be a list of entries.");
+		return [];
+	}
+	const listed: ListedAuthor[] = [];
+	for (const [index, entry] of value.authors.entries()) {
+		const at = `review.posting.authors[${index}]`;
+		if (
+			!isRecord(entry) ||
+			typeof entry.author !== "string" ||
+			entry.author.trim().length === 0
+		) {
+			problems.push(`${at} needs a non-empty "author" string.`);
+			continue;
+		}
+		// A scope misspelt is a scope meant: `repo` for `repos` must not
+		// leave the entry holding everywhere.
+		const stray = Object.keys(entry).find((key) => !ENTRY_KEYS.includes(key));
+		if (stray !== undefined) {
+			problems.push(
+				`${at} has "${stray}", which is no key an entry takes (${ENTRY_KEYS.join(", ")}), so the entry is dropped rather than read without it.`,
+			);
+			continue;
+		}
+		const repos = readScope(entry.repos);
+		const paths = readScope(entry.paths);
+		if (repos === false || paths === false) {
+			const [field, any] =
+				repos === false ? ["repos", "repository"] : ["paths", "path"];
+			problems.push(
+				`${at} has "${field}" that is not a list of non-empty strings, so the entry is dropped rather than read as any ${any}.`,
+			);
+			continue;
+		}
+		listed.push({
+			author: entry.author.trim(),
+			...(repos === undefined ? {} : { repos }),
+			...(paths === undefined ? {} : { paths }),
+		});
+	}
+	return listed;
+}
+
+/**
  * Parse the `review` section of the package config, reporting
  * anything malformed.
  *
@@ -186,10 +287,14 @@ export function parseReviewSection(section: unknown): LoadedReviewConfig {
 	const problems: string[] = [];
 	const repos = readRepoMappings(section.repos, problems);
 	const references = readReferenceMappings(section.references, problems);
+	const posting = readPosting(section.posting, problems);
+	const own = readOwn(section.own, problems);
 	return {
 		config: {
 			...(repos.length > 0 ? { repos } : {}),
 			...(references.length > 0 ? { references } : {}),
+			...(posting.length > 0 ? { posting } : {}),
+			...(own.length > 0 ? { own } : {}),
 		},
 		problems,
 	};

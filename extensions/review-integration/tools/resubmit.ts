@@ -16,6 +16,12 @@
  */
 
 import { createHash } from "node:crypto";
+import type {
+	ProposalComplaint,
+	ProposalForm,
+} from "../../../lib/core/review/index.ts";
+import { reportGuard } from "../../../lib/guardian/report.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 
 /** How many refused descriptions are remembered, newest kept. */
 const REMEMBERED = 32;
@@ -24,16 +30,37 @@ const REMEMBERED = 32;
 const refused = new Map<string, number>();
 
 /**
+ * Count a proposal the tool turned back for `form` as a refusal of the
+ * guard that holds that form on the shell's road, so `/guards` says how
+ * often each was turned back whichever road it came by. The tool's
+ * refusal is its own, whatever that guard's mode: no mode lets a
+ * proposal out of its form through here.
+ */
+export function countRefused(
+	form: ProposalForm,
+	title: string | undefined,
+): void {
+	reportGuard({
+		guard: GUARDS[form].name,
+		kind: "refused",
+		title: title?.trim() || "A change's description",
+	});
+}
+
+/**
  * The complaint as it should be said: with a note in front when this
  * exact title and body were refused before in this conversation.
+ *
+ * Each form it broke is counted, as {@link countRefused} has it.
  */
 export function sayRefusal(
 	session: string,
-	complaint: string,
+	complaint: ProposalComplaint,
 	title: string | undefined,
 	body: string | undefined,
 	now: number = Date.now(),
 ): string {
+	for (const form of complaint.broke) countRefused(form, title);
 	const key = createHash("sha1")
 		.update(`${session}\0${title ?? ""}\0${body ?? ""}`)
 		.digest("hex");
@@ -44,8 +71,8 @@ export function sayRefusal(
 		const oldest = refused.keys().next().value;
 		if (oldest !== undefined) refused.delete(oldest);
 	}
-	if (before === undefined) return complaint;
-	return `${unchanged(now - before)}\n\n${complaint}`;
+	if (before === undefined) return complaint.text;
+	return `${unchanged(now - before)}\n\n${complaint.text}`;
 }
 
 /** Forget every refusal; for tests. */

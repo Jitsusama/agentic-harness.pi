@@ -34,11 +34,15 @@ export const OVERRIDE_HINT =
  * What became of the action the guard looked at.
  *
  * - shown: an approval that would have asked, and went ahead.
- * - waved: a refusal from a guard that is off, and the action went ahead.
+ * - waved: a refusal from a guard that is off, or one the person's own
+ *   typed word lifted, and the action went ahead.
  * - overridden: a redirect the agent made again unchanged, so it went ahead.
  * - fixed: the guard made the change itself and let it through.
  * - held: an approval kept for the person's return, since they are away.
  * - unanswered: an approval nobody answered, refused and kept nowhere.
+ * - refused: the guard refused the action; the tool's result says why,
+ *   so this is drawn nowhere and kept only to count what each guard
+ *   stopped.
  */
 export type GuardReportKind = (typeof REPORT_KINDS)[number];
 
@@ -53,6 +57,7 @@ const REPORT_KINDS = [
 	"fixed",
 	"held",
 	"unanswered",
+	"refused",
 ] as const;
 
 /** One guard's report, as stored. */
@@ -93,6 +98,11 @@ export function reportGuard(report: GuardReport): void {
 	sinkOf().get()?.(report);
 }
 
+/** Whether `value` names what became of an action a guard looked at. */
+export function isGuardReportKind(value: unknown): value is GuardReportKind {
+	return (REPORT_KINDS as readonly unknown[]).includes(value);
+}
+
 /** Whether a stored entry's data reads as a report. */
 export function isGuardReport(value: unknown): value is GuardReport {
 	if (typeof value !== "object" || value === null) return false;
@@ -100,7 +110,6 @@ export function isGuardReport(value: unknown): value is GuardReport {
 	return (
 		typeof record.guard === "string" &&
 		typeof record.title === "string" &&
-		typeof record.kind === "string" &&
-		(REPORT_KINDS as readonly string[]).includes(record.kind)
+		isGuardReportKind(record.kind)
 	);
 }

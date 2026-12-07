@@ -1,0 +1,298 @@
+/**
+ * The person's own typed word to post the drafts they were shown.
+ *
+ * Nothing is posted in the person's name on a change they did not
+ * write unless its author is on their list (posting.ts). On 6 December
+ * Joel asked a session for "a quality review on each" of two changes by
+ * a colleague he would not list, and the rule refused the very reviews
+ * he asked for. A first cure had him type a line naming each change
+ * and its verdict: "why are you telling me to type commands in
+ * windows?". So he says what he would say to a person. Once
+ * `review_draft` has rendered a draft in the session's window, a line
+ * he then types there that says to post (lib/core/review/posting.ts)
+ * lets that draft be published, as it was shown and with the verdict
+ * it was shown with, once. He names no change and no verdict.
+ *
+ * What the program holds to, since the session's own word for any of
+ * it would be the model's:
+ *
+ * - The draft was shown by the tool, in a window: a render in a
+ *   session with none, or in a subagent, shows nobody anything. A
+ *   draft that has changed since is shown again first, and so is one
+ *   whose change has taken commits since. The render names the
+ *   verdict and everything else a publish sends.
+ * - The line is the last thing he typed here, came after the showing,
+ *   and holds a word that says to post. A later line of his without
+ *   one closes it; whether a line with one is a question or says not
+ *   to is the session's to read, as a person would.
+ * - He is told in his window, as each review goes, which change it
+ *   goes on, with which verdict and on which line of his. It is
+ *   counted under the publishing guard as let through.
+ *
+ * Only what a person typed into the session's own window is his line.
+ * pi marks a mesh message, a steer, a relay and a host's first words
+ * as not its own input. What pi's command line started it with, a
+ * message or a file's text, comes through the same door as a typed
+ * line, so the first input of a pi started with either is never heard,
+ * nor a later word of that command line, where no run has yet started
+ * in the process: past that the start prompt has had its turn, as when
+ * a session takes this code by a reload. Nothing is heard in a session
+ * with no window, in a subagent, under the harness's header or in
+ * another's steer, whatever pi calls it. A command of his, opening
+ * with a slash or a bang, is said to pi and neither opens nor closes
+ * anything. What a session writes itself is never read.
+ *
+ * A line is used for a draft once the call it lets through tries a
+ * send: a send that failed may have landed, and a call that tried none
+ * leaves it as it was. `review_draft` runs one call on a draft at a
+ * time, so two that ask at once get one post between them. The line
+ * lapses after {@link TYPED_FOR_MS}, and it is
+ * forgotten, with what was shown, when the session becomes another or
+ * pi starts again. A remark sent outside a draft was shown to nobody
+ * and goes on no line.
+ */
+
+import { createHash } from "node:crypto";
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import type { ChangeRef, Verdict } from "../../lib/core/review/index.ts";
+import { asksToPost } from "../../lib/core/review/posting.ts";
+import { hosted, sessionSlot } from "../../lib/core/session/index.ts";
+import { reportGuard } from "../../lib/guardian/report.ts";
+import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
+import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
+import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
+
+/** How long a typed word stands: a working day's review, not a week's. */
+const TYPED_FOR_MS = 12 * 60 * 60 * 1000;
+
+/** The most of his line said back, so a long one doesn't fill a notice. */
+const LINE_MOST = 200;
+
+/** The last thing the person typed to the session. */
+interface Line {
+	/** What he typed, less the space around it. */
+	readonly text: string;
+	/** Whether it holds a word that says to post. */
+	readonly asks: boolean;
+	/** When it was typed. */
+	readonly at: number;
+	/** How many showings there had been here when it was typed. */
+	readonly order: number;
+	/** The drafts a call has tried a send of on it. */
+	readonly used: Set<string>;
+}
+
+/** What a session has shown its person, and heard them type last. */
+interface Heard {
+	/** Each draft the tool rendered here: as what, and which showing it was. */
+	shown: Map<string, { mark: string; order: number }>;
+	/** The last line the person typed here, whatever it said. */
+	last?: Line;
+	/** How many showings there have been, to tell a line's place among them. */
+	order: number;
+	/** What the command line started pi with, until each has passed. */
+	start?: { first: boolean; later: string[] };
+}
+
+/** What `session` has heard and shown, kept for its life in this process. */
+function heard(session: ExtensionContext): Heard {
+	// Named anew with its shape: a session reloaded from a build that
+	// kept another record under an old name starts this one empty, and
+	// never reads that one as this.
+	return sessionSlot<Heard>("pi:review-shown-and-typed", session, () => ({
+		shown: new Map(),
+		order: 0,
+	}));
+}
+
+/**
+ * Whether this input, which pi calls its own, is what its command line
+ * started it with: the first input of a pi started with a message or a
+ * file, and each later message once. A host hands a conversation its
+ * first words itself, marked as such.
+ */
+function isStartPrompt(state: Heard, text: string): boolean {
+	if (hosted()) return false;
+	if (state.start === undefined) {
+		// Loaded into a pi whose first prompt has had its run, as a reload
+		// onto this is, nothing typed from here on is its command line's.
+		const given = firstPromptSlot().ran
+			? { first: false, later: [] }
+			: startPrompts();
+		state.start = { first: given.first, later: [...given.later] };
+		if (given.first) return true;
+	}
+	const at = state.start.later.indexOf(text);
+	if (at < 0) return false;
+	state.start.later.splice(at, 1);
+	return true;
+}
+
+/** Whether a window here is a person's: one to show in and type in. */
+function hasPersonsWindow(ctx: ExtensionContext): boolean {
+	return ctx.hasUI && !process.env.SUBAGENT_RUN_ID;
+}
+
+/** Keep the last thing the person types to a session. */
+export function hearTypedWords(pi: ExtensionAPI): void {
+	pi.on("input", (event, ctx) => {
+		if (event.source !== "interactive") return;
+		const state = heard(ctx);
+		// Asked of every input, heard or not, so the first is told from
+		// the second.
+		if (isStartPrompt(state, event.text)) return;
+		if (!hasPersonsWindow(ctx) || !isPersonsOwnText(event.text)) return;
+		const text = event.text.trim();
+		// A command is said to pi, not to the session.
+		if (text.startsWith("/") || text.startsWith("!")) return;
+		state.last = {
+			text,
+			asks: asksToPost(text),
+			at: Date.now(),
+			order: state.order,
+			used: new Set(),
+		};
+	});
+}
+
+/** Forget what `session` heard and showed, as it becomes another session. */
+export function forgetTypedWords(session: ExtensionContext): void {
+	const state = heard(session);
+	state.shown.clear();
+	delete state.last;
+}
+
+/** A draft as it stands: which, and a mark of all a publish would send. */
+export interface DraftAsShown {
+	readonly id: string;
+	/** Changes with any item, the verdict or its summary. */
+	readonly mark: string;
+	readonly verdict?: Verdict;
+}
+
+/** What of a draft its mark covers. */
+export interface Marked {
+	id: string;
+	items: readonly unknown[];
+	verdict?: Verdict;
+	summary?: string;
+}
+
+/**
+ * The draft `state` describes, as it stands now on a change whose
+ * head commit is `head`, where its host says one: a review shown
+ * against one head isn't the review of the commits pushed after.
+ */
+export function asItStands(state: Marked, head?: string): DraftAsShown {
+	const mark = createHash("sha256")
+		.update(
+			JSON.stringify([
+				state.items,
+				state.verdict ?? null,
+				state.summary ?? "",
+				head ?? null,
+			]),
+		)
+		.digest("hex");
+	return {
+		id: state.id,
+		mark,
+		...(state.verdict === undefined ? {} : { verdict: state.verdict }),
+	};
+}
+
+/**
+ * The tool rendered `draft` in `ctx`'s window. Shown again unchanged it
+ * keeps its place, so a line typed since the first showing still
+ * reaches it; changed, it is as new.
+ */
+export function noteShown(ctx: ExtensionContext, draft: DraftAsShown): void {
+	if (!hasPersonsWindow(ctx)) return;
+	const state = heard(ctx);
+	if (state.shown.get(draft.id)?.mark === draft.mark) return;
+	state.order += 1;
+	state.shown.set(draft.id, { mark: draft.mark, order: state.order });
+}
+
+/** A typed word that lets one draft be published, for one call. */
+export interface TypedGrant {
+	/** The call is about to try a send: the word is used from here. */
+	sending(): void;
+	/**
+	 * The call is over, `landed` of its sends known to have landed. Of
+	 * a word no send was tried on nothing is said. One that was is
+	 * counted under `guard`, and this is the line said back.
+	 */
+	done(guard: string, landed: number): string | undefined;
+}
+
+/** What stands between a draft and the person's word. */
+export interface Lacking {
+	/** A showing, a showing of it as it now stands, or a line since. */
+	readonly lacks: "showing" | "showing again" | "word";
+}
+
+/** The line that lets `draft` go from `ctx`'s session now, or what it lacks. */
+function standing(ctx: ExtensionContext, draft: DraftAsShown): Line | Lacking {
+	const state = heard(ctx);
+	const shown = state.shown.get(draft.id);
+	if (shown === undefined) return { lacks: "showing" };
+	if (shown.mark !== draft.mark) return { lacks: "showing again" };
+	const line = state.last;
+	if (
+		line === undefined ||
+		!line.asks ||
+		line.order < shown.order ||
+		line.at <= Date.now() - TYPED_FOR_MS ||
+		line.used.has(draft.id)
+	) {
+		return { lacks: "word" };
+	}
+	return line;
+}
+
+/** What a review of this verdict is, said to a person. */
+function called(verdict: Verdict | undefined): string {
+	if (verdict === "approve") return "an approval";
+	if (verdict === "request-changes") return "a request for changes";
+	return "a review";
+}
+
+/**
+ * The person's word that lets a call publish `draft` on `change` now.
+ * Nothing of it is spent until the call says it is
+ * {@link TypedGrant.sending}, so a plan asks for it too and leaves it
+ * whole.
+ */
+export function typedGrant(
+	ctx: ExtensionContext,
+	change: ChangeRef,
+	draft: DraftAsShown,
+): TypedGrant | Lacking {
+	const line = standing(ctx, draft);
+	if ("lacks" in line) return line;
+	const what = `${called(draft.verdict)} on ${change.label}, as shown,`;
+	const typed = `"${line.text.slice(0, LINE_MOST)}"`;
+	return {
+		sending() {
+			line.used.add(draft.id);
+			ctx.ui.notify(`Posting ${what} because you typed: ${typed}`, "info");
+		},
+		done(guard, landed) {
+			if (!line.used.has(draft.id)) return undefined;
+			if (landed === 0) {
+				return `The line the person typed is used for ${change.label}, though nothing is known to have landed: a send that failed may have. Posting here again takes another line of theirs.`;
+			}
+			reportGuard({
+				guard,
+				kind: "waved",
+				title: `Posted ${what} on the person's typed word`,
+				body: line.text,
+			});
+			return `Posted ${what} because the person typed: ${typed}. That line is used for this draft: posting here again takes another line of theirs.`;
+		},
+	};
+}

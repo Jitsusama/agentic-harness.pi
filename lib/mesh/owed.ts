@@ -27,6 +27,7 @@
  * at worst asks once more or says once more.
  */
 
+import { saidByNode } from "./address.ts";
 import { homeOf } from "./group.ts";
 import type { Message } from "./message.ts";
 
@@ -45,6 +46,24 @@ export const MOST_TAKEN_BACK = 2;
 
 /** How long after it was asked a question is still owed. */
 export const OWED_FOR_MS = 60 * 60 * 1000;
+
+/**
+ * Whether a message owes its sender an answer: a question, from
+ * somebody an answer can reach. None reaches back to another realm,
+ * and none is read by a machine's node, which signs a question only to
+ * start a cell's turn (J181AW, 6 December: a desk cell's, in words that
+ * say no answer is owed). So neither is owed, asked again, or listed as
+ * waiting on the cell it was put to.
+ */
+export function owesAnswer(
+	message: Pick<Message, "intent" | "from" | "fromRealm">,
+): boolean {
+	return (
+		message.intent === "question" &&
+		message.fromRealm === undefined &&
+		!saidByNode(message.from)
+	);
+}
 
 /** The answers this peer owes. */
 export interface Owing {

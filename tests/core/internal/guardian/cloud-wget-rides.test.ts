@@ -159,6 +159,9 @@ describe("a blank in a wget call's method", () => {
 		`wget --method="DELETE\${IFS:0:1}/other?" ${project}`,
 		`wget --method=GET$s/other? ${project}`,
 		`wget --method="GET$(printf ' ')/other?" ${project}`,
+		// One written in what the shell fills in.
+		`wget --method="\${METHOD:-GET }" ${project}`,
+		`wget --method="\${x:-DELETE /other?}" ${project}`,
 	])("is held to every project at a host of Google's: %s", (command) => {
 		const judged = judge(command);
 		expect(judged?.projects).toEqual(EVERY);
@@ -166,7 +169,7 @@ describe("a blank in a wget call's method", () => {
 		expect(judged?.grave).not.toHaveLength(0);
 	});
 
-	it.each([`"$METHOD"`, `"\${METHOD:-GET }"`])(
+	it.each([`"$METHOD"`, `"\${METHOD:-GET}"`])(
 		"is none in a method the shell fills in whole: %s",
 		(method) => {
 			expect(judge(`wget --method=${method} ${project}`)?.projects).toEqual([

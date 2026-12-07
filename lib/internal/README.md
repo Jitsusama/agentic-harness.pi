@@ -94,8 +94,9 @@ no caller reads by.
 - **`reload/`**: following the install, reloading a session onto
   a worktree, and telling which extension links moved since the
   process started, which only a new process loads afresh; and, on a
-  room, where its node's harness link leads and the ask that has the
-  node start a seat's hold again (`laid.ts`).
+  room, where its node's harness link leads and the asks that have
+  the node start a seat's hold again, at once or at its next wake,
+  or end it (`laid.ts`).
 - **`sandbox/`**: which sandbox a session asked for and what both
   sandboxes build on: the shell text, which tree a fenced command
   stands in and where pi may run git outside it, the programs that
@@ -128,8 +129,7 @@ no caller reads by.
   context's usage, worked out once per leaf however many extensions
   ask; and the one listener every extension hears a turn's end
   through, since pi rebuilds the whole context after each listener;
-  and a reply withheld once finished, said on the bus for whatever
-  relayed it first (`withheld.ts`); and ending plain pi with the
+  and ending plain pi with the
   code that says it parked, for whatever holds it to start it again
   (`parked-exit.ts`);
   and, for a park under niri, which of a parked pi's windows may
@@ -189,9 +189,9 @@ no caller reads by.
   can be read by name; one copy for the whole package, `lib/core`
   included.
 - **`settled.ts`**: what work settles to within a time a caller can
-  afford, kept by a timer of its own: the claim check and the mesh's
-  routing wait on a classifier no longer than that, and the reply
-  check waits on finding its classifier no longer than that.
+  afford, kept by a timer of its own: the mesh's routing and what a
+  message concerns wait on a classifier no longer than that, and a
+  review's changed paths wait on its host's diff no longer than that.
 - **`stripped-source.mjs`**, **`stripped-source-start.mjs`**,
   **`stripped-source-sweep.mjs`** and
   **`stripped-source-comments.mjs`**: what

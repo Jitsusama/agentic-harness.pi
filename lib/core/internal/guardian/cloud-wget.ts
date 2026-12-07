@@ -12,7 +12,8 @@
  */
 
 import { isHttpAbove, namesGoogles, piecesOf } from "./cloud-above.ts";
-import { lengthSaid, mayBlank, nameSaid } from "./cloud-curl.ts";
+import { lengthSaid, nameSaid } from "./cloud-curl.ts";
+import { mayBlank, mayOpenOption } from "./cloud-curl-fills.ts";
 import { isHttpGrave, overridden } from "./cloud-http.ts";
 
 /** wget's long options that hold a word: `--NAME` alone is refused for want of one. */
@@ -189,7 +190,14 @@ const SET: Readonly<Record<string, Heeded>> = {
  * which wget sends as written, or the shell may; or it says a
  * body's length or coding for wget.
  */
-type WgetDoubt = "unknown" | "setting" | "file" | "line" | "method" | "length";
+type WgetDoubt =
+	| "unknown"
+	| "setting"
+	| "file"
+	| "line"
+	| "method"
+	| "length"
+	| "spread";
 
 /** A wget call as it is read. */
 interface WgetReading {
@@ -264,6 +272,9 @@ function named(said: string): string | undefined {
  * count with the body as it is, and each of them as written with
  * no body at all, where only a plain `Content-Length: 0` is so. An
  * address's line's end is no such word: wget sent it as `%0A`.
+ * Nor where the shell makes words of a list or a default, one of
+ * which may open as an option does (`mayOpenOption`): wget gets
+ * `--method=DELETE x` of `{--method=DELETE,x}`.
  */
 function wgetReading(words: readonly string[]): WgetReading {
 	let method: string | undefined;
@@ -296,7 +307,7 @@ function wgetReading(words: readonly string[]): WgetReading {
 		if (what === "body") body = true;
 		if (what === "header") headers.push(value ?? "");
 		const size = what === "header" ? lengthSaid(value ?? "") : "none";
-		if (size === "some") length ??= word;
+		if (size === "some" || size === "may") length ??= word;
 		if (size === "empty") empty ??= word;
 		if (what === "file") doubts(word, "file");
 		if (what === "method" || what === "header" || what === "head")
@@ -314,6 +325,9 @@ function wgetReading(words: readonly string[]): WgetReading {
 		if (!SETTINGS.has(name)) doubts(word, "setting");
 		else heeds(word, SET[name], set?.[2]);
 	};
+	// Wherever it stands, past `--` too: the words wget gets aren't
+	// the ones written.
+	if (words.some(mayOpenOption)) doubts("a list", "spread");
 	for (let i = 0; i < words.length; i++) {
 		const word = words[i] ?? "";
 		const next = words[i + 1];
@@ -382,6 +396,7 @@ export function wgetUnreadSaid(words: readonly string[]): string | undefined {
 		line: `gives wget a line's end in what ${unread} holds`,
 		method: `gives wget a method (${unread}) with a blank in it, or one the shell may fill in, which wget sends as written`,
 		length: `gives wget a body's length or coding (${unread}) that isn't wget's own count, or a header the shell may fill in to say one`,
+		spread: `gives wget ${unread} or a default the shell makes words of, one of which may open as an option does`,
 	};
 	return said[why];
 }

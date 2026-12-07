@@ -47,6 +47,7 @@ import {
 } from "../../../lib/subagent/events.ts";
 import { until } from "../../support/until.ts";
 import {
+	caughtUp,
 	fixture,
 	fromElsewhere,
 	peer,
@@ -167,6 +168,7 @@ describe("parking", () => {
 		it("refuses to park, so a line said to it never waits for a wake", async () => {
 			standing();
 			const { emit } = await startSession();
+			await caughtUp(emit);
 			const ask = { session, refusals: [] as string[] };
 
 			emit(PARK_ASK, ask);
@@ -266,6 +268,7 @@ describe("parking", () => {
 
 		it("refuses to park until the carry ends", async () => {
 			const { emit } = await startSession();
+			await caughtUp(emit);
 			const carry = carrying();
 
 			const during = parkAsked(emit);
@@ -288,6 +291,7 @@ describe("parking", () => {
 
 		it("lets the park go once a carry's hold has had its time", async () => {
 			const { emit } = await startSession();
+			await caughtUp(emit);
 			const hold = holdForCarry(session, "penelope", { mostMs: 0 });
 			left.push(async () => hold.release());
 
@@ -298,6 +302,7 @@ describe("parking", () => {
 		// first to end lifted the other's hold.
 		it("refuses a second carry, and keeps the first one's hold", async () => {
 			const { emit } = await startSession();
+			await caughtUp(emit);
 			const first = carrying();
 			const second = carrying();
 
@@ -556,6 +561,7 @@ describe("parking", () => {
 
 		it("holds the park from an ordered carry's order until it lets go", async () => {
 			const { emit } = await startSession();
+			await caughtUp(emit);
 			const hold = ordered();
 
 			const before = parkAsked(emit);

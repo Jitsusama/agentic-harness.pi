@@ -674,3 +674,38 @@ describe("what is said of a wget call that isn't read for sure", () => {
 		).not.toContain("hunter2");
 	});
 });
+
+// bash 5.3 hands wget `--method=DELETE x` of `{--method=DELETE,x}`,
+// and the words of a default with no quote round it, so the words
+// wget gets aren't the ones written.
+describe("a list or a default the shell makes wget's words of", () => {
+	it.each([
+		`wget {--method=DELETE,x} ${project}`,
+		`wget {x,--method=DELETE} ${project}`,
+		"wget ${x:---method=DELETE} " + project,
+		"wget ${x:-a --method=DELETE} " + project,
+		"wget a${x:-b }--method=DELETE " + project,
+		'wget "${x:-$"--method=DELETE"}" ' + project,
+		`wget -O {a,--post-data=x} ${project}`,
+		`wget -- {--method=DELETE,x} ${project}`,
+	])("is asked about where one may open as an option does: %s", (command) => {
+		const judged = judge(command);
+		expect(judged?.projects).toEqual(["acme-prod"]);
+		expect(judged?.grave).not.toHaveLength(0);
+	});
+
+	it("says so, and never the list", () => {
+		expect(wgetUnreadSaid(["{--method=DELETE,x}", project])).toBe(
+			"gives wget a list or a default the shell makes words of, one of which may open as an option does",
+		);
+	});
+
+	it.each([
+		`wget -O {a,b} ${project}`,
+		`wget ${project}/{a,b}`,
+		`wget https://$HOST-internal.example.com/ ${project}`,
+		"wget ${x:-a} " + project,
+	])("is read as it stands where none may: %s", (command) => {
+		expect(judge(command)).toBeNull();
+	});
+});

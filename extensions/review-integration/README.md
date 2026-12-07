@@ -33,6 +33,101 @@ whether an intent is possible before it asks the network,
 because authoring has no graceful degradation the way an
 unanchorable comment does.
 
+## Whose Change It Is Decides What Is Posted
+
+Every session posts under the person's own account, so what it
+says on a colleague's change reads as the person's word. On a
+change the person did not write, nothing is posted at all, no
+verdict, finding, reply, reaction or comment, unless its author
+is on a list the person keeps (`review.posting.authors`, under
+Configuration), within the repository and paths the entry names.
+With no list kept, that is every change but their own.
+
+Reading such a change and drafting a review of it stay as they
+were, and `review_draft render` shows the draft as a document
+for the person alone. So that no review is written toward a
+publish that will be refused, `review_see change`, a draft's
+`open` and the first words written into a draft say it in one
+line, with the change. The refusal itself
+is made by the tools that post, before they read, gate or send
+anything (`posting.ts`): `review_say`, and `review_draft`'s
+`plan`, `publish` and `publish-stack`, which asks of each
+change with something to send. Nothing reads what a session
+wrote to decide it: the same words post on the person's own
+change. Where a host won't say who is signed in, or who wrote
+the change, it can't be told from the person's own and nothing
+is posted; the refusal carries the host's own reason, so a
+passing fault isn't read as the rule.
+
+One thing more lets a review go there: the person's own typed word
+(`typed.ts`). Once `review_draft` has rendered a draft in the
+session's window, a line the person then types there that says to
+post, as "post them", "yes post it", "send those" or "go ahead",
+lets that draft be published as it was shown, with the verdict it
+was shown with, once. They name no change and no verdict. One line
+reaches every draft shown before it. As each review goes they are
+told in their window which change it goes on, with which verdict
+and on which line of theirs, and the tool's answer says the same.
+
+What the program holds to is small, so the person types what they
+would say to a person. The draft was rendered by the tool, in a
+window a person has, and has not changed since: one changed is
+shown again first, as is one on a change that has taken commits
+since, where its host says its head. The render says first, above
+the document, what a publish sends that the document leaves out: the
+verdict, and each thread it resolves or reopens and each reaction
+(`renderSends`). The line is the last thing they typed here,
+came after the showing and holds a word that says to post (post,
+send, publish, submit, ship, go ahead), outside a quoted line. A
+later line of theirs without one closes it. Whether a line that
+holds one is a question, or says not to, is the session's to read
+as a person would: no list of words turns a line down. A remark
+sent with `review_say` was shown to nobody and goes on no line;
+its refusal says to put it in a draft and show that.
+
+Only a line typed into the session's own window counts. A mesh
+message, a steer, a relay and a host's first words are marked by
+pi as not typed; the first input of a pi started with a message
+or a file is what its command line gave it, until a run has
+started in that process; a command opening with a slash or a bang
+is said to pi; and nothing is heard in a session with no window,
+in a subagent, under the harness's header or in another's steer.
+What a session writes itself is never read. A program that types
+into the session's terminal, or fills the prompt for the person
+to send, is not told from their hand, and neither is a line they
+paste from someone else.
+
+The word is used for a draft once the call it lets through tries
+a send, since a send that failed may have landed; a call that
+tried none, as a plan, leaves it whole. It lapses after twelve
+hours, and a session that becomes another, or a pi started again,
+has heard and shown nothing. A change that can't be read is
+posted on by nobody, and the comment that queues a merge stays
+refused.
+
+`review_offer` acts in the person's name beyond a change's
+conversation: its `edit`, `ready`, `unready`, `close`, `reopen`,
+`rerun`, `merge`, `reviewers` and `retarget-stack`. Those are
+refused on every change the person did not write, the list not
+asked: the list was given for reviewing, and a merge or a close
+is a larger act than a review. So is a `review_say` comment of
+`/merge`, which queues a change to land where a host reads it;
+the command spoken of inside a longer comment is a comment. The
+refusal is made once the change is found and before anything is
+gated or sent. Retargeting a stack asks of each change it would
+move, and moves none where one is another's. Proposing a branch
+is the person's own work and is untouched. A change a service
+account opened reads as another's, since nothing on it says whom
+it was opened for. A host that failed to say who is signed in
+refuses the act until it answers; a provider with no way to say
+it refuses every one, and says so.
+
+Not asked either question yet: a shell command that posts or
+merges. And the rule holds a session to the list as it is
+written, not the list to the person: where a session can write
+the package config, nothing here stops it adding an author, so
+keep the list where sessions can't write it.
+
 ## Every Write Asks First
 
 Anything that changes someone else's change opens a confirmation
@@ -235,7 +330,17 @@ The `review` section of
           "pattern": "^cr/(?<repo>[^/]+)/(?<id>\\d+)$",
           "provider": "meteorite"
         }
-      ]
+      ],
+      "posting": {
+        "authors": [
+          { "author": "a-colleague" },
+          {
+            "author": "another",
+            "repos": ["shop/world"],
+            "paths": ["areas/platforms/their-project"]
+          }
+        ]
+      }
     }
   }
 }
@@ -247,6 +352,26 @@ before the provider ships. `references` teaches the substrate a
 URL or short form no provider recognizes. Neither is required,
 and nothing defaults: an unrecognized reference comes back as a
 refusal naming the knob that would fix it.
+
+`own` lists the repositories that are the person's own beyond
+those their account owns, each as `owner/name` or as its whole
+key (`github:owner/name`), in any case: a change there is opened
+for review or marked ready with no council of ours started. A
+list that holds anything but names is read as none.
+
+`posting.authors` lists the authors whose changes a session may
+post on in the person's name; nobody's but their own where it is
+left out. `author` is as the host names them (a login on
+GitHub), in any case. `repos` narrows an entry to the
+repositories it names, each by its whole key
+(`github:owner/name`) or by `owner/name` alone, in any case,
+and `paths` to changes whose every touched path, a moved file's
+old place too, lies in or under one of its folders; a change
+that strays outside, or shows no paths, is not covered, and its
+refusal says so. An entry that doesn't read, or that names a
+key other than these three, is reported and dropped, never read
+as wider than it was written, and a refusal names what was
+dropped.
 
 ### What a Repo Says Before a Merge
 
@@ -321,6 +446,17 @@ say it, and today that is `delta` alone. On any other the gate is
 refused as unreadable when a merge is asked, since the base its
 gate read may be the one the change lands on. A queued change that
 names no base is still refused.
+
+### The Person's Own Repositories
+
+The wait for a council of ours is about asking other people to
+look. In a repository of the person's own nobody else is asked,
+so there `propose` without `draft`, `propose-stack` and `ready`
+wait for none: the writer merges once its checks pass, and a
+council reads the change after, its findings the next change
+(`own.ts`). A repository is the person's own when its owner is
+the account signed in to its host, or when `review.own` lists it.
+Naming reviewers, there too, asks other people and still waits.
 
 ### Councils Mirrored From Another Machine
 

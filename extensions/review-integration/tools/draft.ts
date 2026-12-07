@@ -29,13 +29,16 @@ import {
 	type Reaction,
 	type ReviewDraft,
 	type ReviewTarget,
+	renderSends,
 	resumeDraft,
 	targetKey,
 	type Verdict,
 } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
+import { notPosted } from "../posting.ts";
 import { anchorLabel, GLYPH } from "../render.ts";
+import { asItStands, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
 import { planOrPublish, publishStack } from "./draft-publish.ts";
@@ -102,6 +105,22 @@ function firstLine(body: string): string {
 	return opener.length > 60 ? `${opener.slice(0, 59)}\u2026` : opener;
 }
 
+/** Whether nothing has been written into `draft` yet. */
+function isEmpty(draft: ReviewDraft): boolean {
+	return draft.state.items.length === 0 && draft.state.verdict === undefined;
+}
+
+/** `answer`, with the line that nothing is posted on its change after it. */
+function withLine(answer: Answer, unposted: string): Answer {
+	return {
+		...answer,
+		content: [
+			...answer.content,
+			{ type: "text", text: `${GLYPH.refused} ${unposted}` },
+		],
+	};
+}
+
 /** Do what a `review_draft` call asks, once the tool is first called. */
 export async function runDraft(
 	pi: ExtensionAPI,
@@ -148,7 +167,13 @@ export async function runDraft(
 			if (!reopened) {
 				return refuse(`There is no draft called ${params.draft}.`);
 			}
-			return act(reopened);
+			// Said with a draft's first words too, for a review begun
+			// without opening it: once, since after them it isn't empty.
+			const begun = isEmpty(reopened);
+			const answer = await act(reopened);
+			if (!begun || isEmpty(reopened)) return answer;
+			const unposted = await notPosted(bound, ctx);
+			return unposted ? withLine(answer, unposted) : answer;
 		});
 	} catch (error) {
 		return refuseFailure(error, bound);
@@ -157,11 +182,18 @@ export async function runDraft(
 	async function act(draft: ReviewDraft): Promise<Answer> {
 		try {
 			if (params.action === "open" || params.action === "show") {
-				return say(draftLines(draft), {
-					ok: true,
-					id: draft.id,
-					items: draft.state.items.length,
-				});
+				// Said as the draft opens, so it is written for the person
+				// alone from its first line, not toward a publish.
+				const unposted = await notPosted(bound, ctx);
+				const lines = draftLines(draft);
+				return say(
+					unposted ? `${lines}\n${GLYPH.refused} ${unposted}` : lines,
+					{
+						ok: true,
+						id: draft.id,
+						items: draft.state.items.length,
+					},
+				);
 			}
 
 			if (params.action === "decide") {
@@ -262,7 +294,15 @@ export async function runDraft(
 
 			if (params.action === "render") {
 				const document = draft.render();
-				return say(`${GLYPH.document} ${document.markdown}`);
+				// What the person's word to post reaches is what was shown:
+				// what a publish sends, first, where a window that paints
+				// only the top of a long answer still holds it; the document;
+				// and the head it was shown against.
+				const read = await bound?.proposal().catch(() => null);
+				noteShown(ctx, asItStands(draft.state, read?.headCommit));
+				return say(
+					`${GLYPH.document} ${renderSends(draft.state)}\n\n${document.markdown}`,
+				);
 			}
 
 			if (

@@ -53,6 +53,7 @@ import {
 } from "../checks-job.ts";
 import { REVIEW_COMMANDS } from "../commands.ts";
 import { decisionDir, findingDir, fixDir, visitDir } from "../engine.ts";
+import { notPosted } from "../posting.ts";
 import {
 	checksLines,
 	GLYPH,
@@ -172,7 +173,7 @@ async function readFrom(
 	mine: boolean,
 	ctx: ExtensionContext,
 ): Promise<Answer> {
-	if (action === "change") return seeChange(bound);
+	if (action === "change") return seeChange(bound, ctx);
 	if (action === "diff") return seeDiff(bound, ctx);
 	if (action === "checks") return seeChecks(bound);
 	if (action === "stack") return seeStack(bound);
@@ -181,7 +182,10 @@ async function readFrom(
 }
 
 /** The change itself, with its body. */
-async function seeChange(bound: BoundTarget): Promise<Answer> {
+async function seeChange(
+	bound: BoundTarget,
+	ctx: ExtensionContext,
+): Promise<Answer> {
 	const proposal = await bound.proposal();
 	if (!proposal) {
 		return say(
@@ -200,10 +204,17 @@ async function seeChange(bound: BoundTarget): Promise<Answer> {
 		visited === undefined || visited.kind === "never"
 			? undefined
 			: `${visited.kind === "moved" ? GLYPH.finding : GLYPH.lands} ${describeVisit(visited)}`;
+	// Said with the change, before its body: on one the person did not
+	// write, by an author not on their list, a review is for them alone.
+	const unposted = await notPosted(bound, ctx, proposal);
 	return say(
-		[proposalLine(proposal), ...(note ? [note] : []), "", proposal.body].join(
-			"\n",
-		),
+		[
+			proposalLine(proposal),
+			...(note ? [note] : []),
+			...(unposted ? [`${GLYPH.refused} ${unposted}`] : []),
+			"",
+			proposal.body,
+		].join("\n"),
 		{ ok: true, ...(visited === undefined ? {} : { since: visited.kind }) },
 	);
 }

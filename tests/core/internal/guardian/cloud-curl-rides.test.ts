@@ -298,6 +298,75 @@ describe("a curl call a second request may ride behind", () => {
 		`curl -H "Content-Length $e: 0" -d x ${project}`,
 		`curl -H "Content-Length$rest" -d x ${project}`,
 		`curl -H "Content-Length$colon 0" -d x ${project}`,
+		// A fill may hold what ends the name, whatever is written past it.
+		`curl -H "Content-Length$c 0;" -d x ${project}`,
+		`curl -H "Transfer-Encoding\${c:-:} gzip;q=1" -d x ${project}`,
+		`curl -H "Content-\${KIND}Type: $TYPE" -d x ${project}`,
+		// A fill is read as far as it may reach: past each fill inside
+		// it, and to the word's last `}` where a quote or a backslash
+		// may have kept one.
+		`curl -H "\${e:+\${e}x}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${a:+\${b}:}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${x:+"}"x}Content-Length: 0" -d x ${project}`,
+		// The header's letters written in a default or a list are
+		// written, however whole the fill is.
+		`curl -H "\${x:-Content-Length: 0}" -d x ${project}`,
+		`curl -H "\${x:-CONTENT-LENGTH: 0}" -d x ${project}`,
+		`curl -H "\${x:-Content-}Length: 5" -d x ${project}`,
+		`curl -H "\${x/*/Content-Length}: 5" -d x ${project}`,
+		`curl -H "\${x:-Content-L$'\\x65'ngth: 0}" -d x ${project}`,
+		`curl -H {Content-,}{Length,}:5 -d x ${project}`,
+		`curl -H{Content,}-{Length,}:0 -d x ${project}`,
+		`curl -H Content-Length:{1..3} -d x ${project}`,
+		// A `${` nothing closes: bash reads on past the word's end for
+		// its `}`, so the word isn't the one bash makes.
+		`curl -H '\${x:-xContent-Length: 0' -d x ${project}`,
+		`curl -H "\${x:+"a b"}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${x:+" "}Content-Length: 0" -d x ${project}`,
+		`curl -H "\${x%"a b"}Content-Length: 0" -d x ${project}`,
+		// A `}` a backslash kept, an index in an index, a `]` that is
+		// a `[…]`'s first member.
+		`curl -H "\${x:+\\}X{}Content-Length: 5" -d x ${project}`,
+		`curl -H "\${a[\${b[1]}]}Content-Length: 0" -d x ${project}`,
+		`curl -H '[]C]ontent-Length:5' -d x ${project}`,
+		// As bash takes a `$'…'`, each letter by its number too.
+		`curl -H $'Content-L\\x65ngth: 0' -d x ${project}`,
+		`curl -H $'Content-Length\\x3a 0' -d x ${project}`,
+		`curl -H Content-$'L'ength:0 -d x ${project}`,
+		`curl -H {Content-Length,x}:0 -d x ${project}`,
+		`curl -H "\${a:-Content}-\${b:-Length}: 0" -d x ${project}`,
+		`curl -H [C]ontent-Length:0 -d x ${project}`,
+		// An index, a `]` a class opens with, a `}` a quote kept.
+		`curl -H "\${a[1]:-Content-Length: 0}" -d x ${project}`,
+		`curl -H '[!]C]ontent-Length:5' -d x ${project}`,
+		`curl -H Content-{'}',}Length:0 -d x ${project}`,
+		// A default or a list that is one part of the name, or one item.
+		`curl -H "\${x:-y}-Length: 0" -d x ${project}`,
+		`curl -H {x,Content-Length}:0 -d x ${project}`,
+		`curl -H {Content,x}-{Length,y}:0 -d x ${project}`,
+		`curl -H "\${x:-\${y:-Content-Length}}: 0" -d x ${project}`,
+		// A list with a run in it, one with a brace in a later item, and a
+		// class or a fill with no letter in it as the name's own letter.
+		`curl -H {Content-Length,a..b}:0 -d x ${project}`,
+		`curl -H {Content-Length,{y}x}:0 -d x ${project}`,
+		`curl -H Content-Lengt[h]:0 -d x ${project}`,
+		`curl -H "Content-L\${x%y}: 0" -d x ${project}`,
+		`curl -H "Content-L\${x:-y}: 0" -d x ${project}`,
+		// A list is the shell's, so its nought is no plain nought.
+		`curl -H {Content-Length,x}:0 ${project}`,
+		// A brace in a list's item, and a `${` nothing closes.
+		`curl -H {x,{y}Content-Length}:0 -d x ${project}`,
+		`curl -H "\${x Content-Length: 0" -d x ${project}`,
+		// What `/` puts, and a run.
+		`curl -H "\${x/a/Content-Length}: 0" -d x ${project}`,
+		`curl -H "Content-\${x/a/b}Length: 0" -d x ${project}`,
+		`curl -H Content-{a..c}Length:0 -d x ${project}`,
+		// A positional is one digit, and the letters after it are the header's.
+		`curl -H "$1Content-$2Length: 0" -d x ${project}`,
+		`curl -H "$e"h:0 -d x ${project}`,
+		`curl -H "$e"\\\nContent-"$e"\\\nLength:0 -d x ${project}`,
+		// As bash takes a `$'…'`.
+		`curl -H $'Content-Length: 0' -d x ${project}`,
 		`curl -H "$eContent-Length: 0" -d x ${project}`,
 		`curl -H "$@Content-Length: 0" -d x ${project}`,
 		`curl -H "$#Content-Length: 0" -d x ${project}`,
@@ -309,7 +378,6 @@ describe("a curl call a second request may ride behind", () => {
 		`curl -H Content-Len[\\]g]th:0 -d x ${project}`,
 		`curl -H Content-Len?th:0 -d x ${project}`,
 		`curl -H Content-L*:0 -d x ${project}`,
-		`curl -H '{Content-Length: 0' -d x ${project}`,
 		// A quote or a backslash ends a variable's name, so each letter
 		// after it is the header's.
 		`curl -H "$e""Content""$e""-""$e""Length: 0" -d x ${project}`,
@@ -336,12 +404,84 @@ describe("a curl call a second request may ride behind", () => {
 		},
 	);
 
-	// A shell that isn't bash takes a `$'…'` as a `$` before a quoted
-	// word, and that `$` is read as any other the shell fills in.
-	it("is one for a `$'…'` header in the reading that isn't bash's", () => {
-		expect(judge(`curl -H $'Content-Length: 0' ${project}`)?.grave).toEqual([
-			`curl -H $Content-Length: 0 ${project}`,
-		]);
+	// Each is read more ways than one, and is one in each.
+	it.each([
+		`curl -H \${x:+'}'x'{'}Content-Length:0 -d x ${project}`,
+		`curl -H \${x:+"}"x"{"}Content-Length:0 -d x ${project}`,
+		`curl -H \${x:+\\}x\\{}Content-Length:0 -d x ${project}`,
+		// Past a default, a list or what takes no letter, with no `{` between.
+		`curl -H \${x:+'}'x}Content-Length:0 -d x ${project}`,
+		`curl -H {a,'}'x}Content-Length:0 -d x ${project}`,
+		`curl -H \${x%'}'abc}Content-Length:0 -d x ${project}`,
+		`curl -X $'DELETE\\n/v3/folders/5?' ${project}`,
+		`curl -X $'GET\\x20/v3/folders/5?' ${CRM}/v3/projects/acme-dev`,
+	])(
+		"is one where a quote or a backslash keeps a `}` or a line's end: %s",
+		(command) => {
+			expect(judge(command)?.projects).toEqual(EVERY);
+		},
+	);
+
+	// A shell that isn't bash takes a `$'…'` as a `$` written before a
+	// quoted word, which fills nothing in and spells neither name.
+	it.each([
+		`$'Accept-Encoding: gzip'`,
+		`$'Content-Encoding: gzip'`,
+		`$'X-Upload-Content-Length: 5'`,
+		`$'Transfer-Encoding:\\tchunked'`,
+		`$'Content-Length: 0'`,
+	])("is none for an everyday `$'…'` header: %s", (header) => {
+		expect(judge(`curl -H ${header} ${project}`)).toBeNull();
+	});
+
+	it("reads a `[` no farther than its `]`, and a `{` than its `}`", () => {
+		expect(judge(`curl -H '[a]ccept: {x}' ${project}`)).toBeNull();
+		expect(judge(`curl -H '{a}ccept: [x]' ${project}`)).toBeNull();
+	});
+
+	// Bash spreads neither, so each is a letter of another name.
+	it.each([
+		"'[xContent-Length: 0'",
+		"'{xContent-Length: 0'",
+		"'{Content-Length: 0'",
+	])("is none for a `[` or a `{` nothing closes: %s", (header) => {
+		expect(
+			judge(`curl -H ${header} -d '{}' ${project}:getIamPolicy`),
+		).toBeNull();
+	});
+
+	it.each([
+		`"$e@headers.txt"`,
+		`"\${x:-@h}"`,
+		"{@h,x}",
+		`"\${x:+"@h" }"`,
+		// A quote bash reads inside a `${`, which opens what it holds.
+		`"\${x:-$'@h'}"`,
+		`"\${x:-$"@h"}"`,
+	])("is one for a file of headers the shell may name: %s", (header) => {
+		expect(judge(`curl -H ${header} ${project}`)?.grave).toHaveLength(1);
+	});
+
+	// A name a quote ends is handed on in braces, which curl spreads.
+	it("is a grave change where a variable may spell the override's name", () => {
+		expect(
+			judge(`curl -X POST "${project}?$httpMethod"'=DELETE'`)?.grave,
+		).toHaveLength(1);
+	});
+
+	it("is one for a file of headers, which may hold any", () => {
+		expect(judge(`curl -H @headers.txt ${project}`)?.grave).toHaveLength(1);
+		expect(judge(`curl --proxy-header=@h ${project}`)?.grave).toHaveLength(1);
+		expect(judge(`curl -H 'X: @h' ${project}`)).toBeNull();
+	});
+
+	it("reads a header of `[` alone once, each no class", {
+		timeout: 5_000,
+	}, () => {
+		const open = "[".repeat(300_000);
+		expect(
+			judge(`curl -H '${open}' -d '{}' ${project}:getIamPolicy`),
+		).toBeNull();
 	});
 
 	it("is one however deep a fill is nested, read once", () => {
@@ -398,12 +538,50 @@ describe("a curl call a second request may ride behind", () => {
 		`"$NAME: 0"`,
 		`"\${PREFIX}-Id: $ID"`,
 		`"$FIRST-$SECOND: 0"`,
-		`"Content-\${KIND}Type: $TYPE"`,
+		`"X-\${KIND}Type: $TYPE"`,
 		`"X-Trace-$REST"`,
+		// A fill with no letter written in it past its name is as plain.
+		`"\${AUTH:?}"`,
+		`"\${!NAME}"`,
+		`"\${#NAME}"`,
+		`"\${NAME}: \${VALUE}"`,
+		`"\${AUTH:-}"`,
+		`"\${AUTH:0:64}"`,
+		`"\${HEADERS[0]}"`,
+		`"$10"`,
+		`"$NAME: \\"\${VALUE}\\""`,
+		`"Authorization: Bearer \${TOKEN:-none}"`,
+		`'X-Json: {"Content-Length": 0}'`,
 		`'Content-Len: 0'`,
 		`"X-$eContent-Length: 0"`,
 		`"Content-Type: $TYPE"`,
 		`"Authorization: Bearer $(gcloud auth print-access-token)"`,
+		// A default is letters written: only a name's own are held.
+		`"\${AUTH:-$FALLBACK}"`,
+		`"\${HEADERS[$i]}"`,
+		`"\${AUTH:?set AUTH}"`,
+		`"\${ACCEPT:-Accept: application/json}"`,
+		`"\${CT:-Content-Type: application/json}"`,
+		`"X-Filter: {\\"a\\":1}"`,
+		`"X: \\$y"`,
+		"a@h",
+		// A name ends at its first `:`, whatever stands past it.
+		`'Content-: Length: 0'`,
+		`"X-\${x:-y}: Content-Length: 0"`,
+		`"\${x:-Accept}: {Content-Length,0}"`,
+		// A fill past a mark written spells no letter before the mark.
+		`"$A-\${B}Content-Length: 0"`,
+		// A variable's name runs to its last letter, and a run to its `}`.
+		`"$Length: 0"`,
+		`'{1..3}: Content-Length: 0'`,
+		// A `[` nothing closes is no letter of the name's.
+		`'[ontent-Length: 0'`,
+		// An `@` a blank or a class stands before names no file.
+		`' @h'`,
+		`'[@]h'`,
+		// An `@` past a letter written opens no word.
+		`"x\${y:-@h}"`,
+		"{x@h,y}",
 	])(
 		"is none where the shell fills in no part of such a name: %s",
 		(header) => {
@@ -424,6 +602,21 @@ describe("a curl call a second request may ride behind", () => {
 		// A blank the shell may fill in beside the letters written.
 		`curl -X "DELETE\${IFS:0:1}/v3/folders/5?" ${CRM}/v3/projects/acme-dev`,
 		`curl -X "GET$rest" ${CRM}/v3/projects/acme-dev`,
+		// One written in what the shell fills in or spreads.
+		`curl -X "\${x:-DELETE /v3/folders/5?}" ${CRM}/v3/projects/acme-dev`,
+		`curl -X {'DELETE /v3/folders/5?',GET} ${CRM}/v3/projects/acme-dev`,
+		`curl -X "\${METHOD:-GET }" ${CRM}/v3/projects/acme-dev`,
+		// One the shell fills in inside a default, or between two.
+		`curl -X "\${x:-DELETE\${IFS:0:1}/v3/folders/5?}" ${CRM}/v3/projects/acme-dev`,
+		`curl -X "\${x:-DELETE$'\\x20'/v3/folders/5?}" ${CRM}/v3/projects/acme-dev`,
+		`curl -X "\${m:-DELETE}\${IFS:0:1}\${p:-/other?}" ${CRM}/v3/projects/acme-dev`,
+		`curl -X "\${m/a/DELETE}" ${CRM}/v3/projects/acme-dev`,
+		`curl -X "GET\${x" ${CRM}/v3/projects/acme-dev`,
+		`curl -X GET{1..2} ${CRM}/v3/projects/acme-dev`,
+		// A `${` nothing closes, which bash reads on past the blank.
+		`curl -X "\${x:+"DELETE /v3/folders/5?"}" ${CRM}/v3/projects/acme-dev`,
+		// A line's end is one.
+		`curl -X 'GET\n' ${CRM}/v3/projects/acme-dev`,
 		`curl -sX 'GET x' ${CRM}/v3/projects/acme-dev`,
 		`curl ${CRM}/v3/projects/acme-dev --next --expand-request 'GET x' ${CRM}/v3/projects/acme-dev`,
 	])(
@@ -435,12 +628,29 @@ describe("a curl call a second request may ride behind", () => {
 	);
 
 	// A method the shell fills in whole is anyone's, as a header is.
-	it.each([`"$METHOD"`, `"\${METHOD:-GET }"`])(
+	it.each([
+		`"$METHOD"`,
+		`"\${METHOD:-PATCH}"`,
+		`"$A$B"`,
+		"{PUT,PATCH}",
+		`"\${METHOD}"`,
+		`"\${METHOD:?}"`,
+		`"$(echo PATCH)"`,
+		"{1..2}",
+	])(
 		"is a plain change with a method the shell fills in whole: %s",
 		(method) => {
 			expect(judge(`curl -X ${method} ${project}`)?.grave).toEqual([]);
 		},
 	);
+
+	// Bash sends `GET`, and a shell that isn't bash `$GET`, which the
+	// reading it had takes for a variable's: asked about as a method
+	// the shell fills in whole is, and as no more.
+	it("is a plain change for a method written as a `$'…'` with no blank in it", () => {
+		expect(judge(`curl -X $'GET' ${project}`)?.grave).toEqual([]);
+		expect(judge(`curl -X 'GET{a.b}' ${project}`)?.grave).toEqual([]);
+	});
 
 	it("is none where a header says there is no body and none is sent", () => {
 		expect(

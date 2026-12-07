@@ -44,6 +44,8 @@ import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayClosed } from "../../../lib/internal/session/landings.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
 import { gateRunner } from "../merge-gate.ts";
+import { isOwnRepository } from "../own.ts";
+import { actingFor } from "../posting.ts";
 import { GLYPH } from "../render.ts";
 import { councilFirst, OWN_REVIEW_FIRST } from "../reviewed-first.ts";
 import { hostedSize } from "./change-size.ts";
@@ -70,6 +72,7 @@ import {
 } from "./offer-request.ts";
 import { proposeStack, retargetStack } from "./offer-stack.ts";
 import {
+	countRefused,
 	keepRefusedDraft,
 	RESUBMIT_ONLY_CHANGES,
 	sayRefusal,
@@ -173,7 +176,10 @@ export async function runOffer(
 		}
 		if (params.action === "propose" || params.action === "edit") {
 			const sections = sectionsOf(params.action, params);
-			if (sections.kind === "refuse") return refuse(sections.reason);
+			if (sections.kind === "refuse") {
+				if (sections.lacks) countRefused("sections", params.title);
+				return refuse(sections.reason);
+			}
 			const asSections =
 				sections.kind === "body" ? sectionsGiven(params) : undefined;
 			if (sections.kind === "body") params = { ...params, body: sections.body };
@@ -330,6 +336,11 @@ export async function runOffer(
 				"Nothing hosts this target, so there is no change to act on. Propose it first.",
 			);
 		}
+		// Before anything is read further, gated or sent: every act below
+		// is made in the person's name, so it is made on their own change
+		// alone, whatever list they keep for reviews.
+		const acting = await actingFor(bound);
+		if (!acting.may) return refuse(acting.why);
 
 		switch (params.action) {
 			case "edit": {
@@ -390,7 +401,8 @@ export async function runOffer(
 			case "ready":
 			case "unready": {
 				const wanted = params.action === "unready";
-				if (!wanted) {
+				// In the person's own repository nobody else is asked to look.
+				if (!wanted && !(await isOwnRepository(bound))) {
 					const waits = await heldForCouncil(
 						bound,
 						change,
