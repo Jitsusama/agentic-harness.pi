@@ -19,6 +19,7 @@ import {
 	setGuardReportSink,
 } from "../../../lib/guardian/report.ts";
 import { automatedText } from "../../../lib/internal/automated.ts";
+import { runStarted } from "../../../lib/internal/session/first-prompt.ts";
 import { activate, HEADLESS, toolNamed } from "../support/review-extension.ts";
 
 const link = (pull: number) => `https://github.com/Shopify/world/pull/${pull}`;
@@ -90,9 +91,12 @@ beforeEach(() => {
 	// What a session heard is kept for the process, and so is whether
 	// its first input has passed: each case starts as a pi just started
 	// with no words on its command line.
-	delete (globalThis as Record<symbol, unknown>)[
-		Symbol.for("pi:review-typed-words")
-	];
+	for (const kept of [
+		"pi:review-typed-words",
+		"agentic-harness.pi/first-prompt",
+	]) {
+		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
+	}
 	process.argv = started.slice(0, 2);
 	told.length = 0;
 });
@@ -220,6 +224,19 @@ describe("words that are not his own typing", () => {
 
 		expect(unheard).toMatch(REFUSED);
 		expect(heard).toContain(POSTED);
+		expect(posts()).toBe(1);
+	});
+
+	it("are not the first line typed after a reload of a pi started with words, whose start prompt has had its run", async () => {
+		// A session takes a new harness by a reload, and its pi's command
+		// line still holds the words it was started with.
+		const { hears, call, posts } = session([69]);
+		process.argv = [...started.slice(0, 2), "Review the two changes."];
+		runStarted();
+
+		hears(`post a comment on ${link(69)}`);
+
+		expect(await call("review_say", 69, COMMENT)).toContain(POSTED);
 		expect(posts()).toBe(1);
 	});
 
