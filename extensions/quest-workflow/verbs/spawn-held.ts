@@ -309,13 +309,18 @@ const askToStart: PlaceOnNode = (needs, fence) =>
  * the home line for one seat that day (KP0L6A [c85a3cbc]). `readOnly`
  * says a mycelium from before `share --seat` gave it to read alone,
  * or, on a share that failed, that only such a share could be asked.
+ * `said` is what a share that worked said to the person as it went, as
+ * that a taking back of the quest from that machine holds no longer:
+ * a person's taking back is no ban on a later spawn, so it must be said
+ * where he reads it (the security desk, 7 December), and the spawn's
+ * answer is where.
  */
 export type ShareQuest = (
 	questId: string,
 	machine: string,
 	seated?: boolean,
 ) => Promise<
-	| { readonly ok: true; readonly readOnly?: true }
+	| { readonly ok: true; readonly readOnly?: true; readonly said?: string }
 	| { readonly ok: false; reason: string; readonly readOnly?: true }
 >;
 
@@ -332,6 +337,15 @@ const READ_ONLY_TOLD =
 
 /** The most characters quoted of why a quest couldn't be shared. */
 const MOST_SHARE_SAID = 200;
+
+/**
+ * What opens a line mycelium says to the person, on its stderr, beside
+ * its progress and its answer.
+ */
+const SAID_TO_PERSON = "mycelium: ";
+
+/** The most characters quoted of what a share that worked said. */
+const MOST_SHARE_TOLD = 600;
 
 /** The most characters quoted of why the node placed a spawn nowhere. */
 const MOST_PLACE_SAID = 500;
@@ -393,7 +407,14 @@ export function shareThrough(exec: Exec): ShareQuest {
 		if (readOnly) answer = await exec("mycelium", words);
 		const { code, stdout, stderr } = answer;
 		if (code === 0 || stillLanding(stdout)) {
-			return readOnly ? { ok: true, readOnly: true } : { ok: true };
+			// One still landing says on its stderr only how far it got.
+			const said =
+				code === 0 ? shownLines(stderr, MOST_SHARE_TOLD, SAID_TO_PERSON) : "";
+			return {
+				ok: true,
+				...(readOnly ? { readOnly: true as const } : {}),
+				...(said ? { said } : {}),
+			};
 		}
 		// Quoted as it shows, since what share relays may be a peer's: its
 		// stderr's lines, cause and hint both, else its stdout's, else that
@@ -1123,10 +1144,16 @@ export async function spawnHeld(
 	const shared = here
 		? { ok: true as const }
 		: await share(asked.questId, asked.machine, onRoom);
+	const sharedSaid =
+		shared.ok && shared.said
+			? ` As its quest was shared there, mycelium said: ${shared.said}`
+			: "";
 	const unshared = shared.ok
-		? shared.readOnly
-			? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
-			: ""
+		? `${
+				shared.readOnly
+					? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
+					: ""
+			}${sharedSaid}`
 		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.`;
 	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
