@@ -41,6 +41,10 @@ import {
 	type SessionView,
 	sessionActivity,
 } from "../../../lib/internal/quest/sessions/session-liveness.ts";
+import {
+	SANDBOX_VARIABLE,
+	STRICT,
+} from "../../../lib/internal/sandbox/sandbox.ts";
 import type { CarriedEnvironment } from "../../../lib/internal/session/carried-environment.ts";
 import {
 	attachWords,
@@ -650,8 +654,9 @@ function requestFor(
 				sessionFile: found.path,
 				attended,
 				quest: spawn.questId,
-				// Run its commands as it last ran them, as a reopen after a reboot does.
-				...ranWith(resumed.id),
+				// Run its commands as it last ran them, as a reopen after a reboot
+				// does, and in its spawner's sandbox where that is the stricter.
+				...ranWith(resumed.id, spawn.carried),
 			},
 		};
 	}
@@ -744,7 +749,8 @@ function withoutNewestLevel(request: SpawnRequest): SpawnRequest | undefined {
  * one before the stage knows neither, so each loses only what it must.
  * Newest of all is the `max` thinking level, shed first.
  * An adopt is sent again too, since its variables come from its
- * session's record, not the spawn; only its mark can be lost. A session started without either
+ * session's record, and from the spawn where its spawner runs in a
+ * sandbox; only its mark can be lost. A session started without either
  * beats none (fence-stage.ts); still invalid without both, it is
  * refused as before.
  */
@@ -818,10 +824,22 @@ function noted(result: QuestResult, note: string): QuestResult {
 		: { ...result, guidance: `${result.guidance} ${note}` };
 }
 
-/** How a session's record says it ran its commands, for its adopt. */
-function ranWith(sessionId: string): { env?: CarriedEnvironment } {
-	const env = readRecord(sessionId)?.env;
-	return env ? { env } : {};
+/**
+ * How a session's record says it ran its commands, for its adopt, in
+ * the sandbox its spawner hands it where that is the stricter of the
+ * two. Adopted by its record alone, a session with no sandbox came
+ * back with none though a session inside one reopened it, and could
+ * then be driven from inside it.
+ */
+function ranWith(
+	sessionId: string,
+	carried?: CarriedEnvironment,
+): { env?: CarriedEnvironment } {
+	const ran = readRecord(sessionId)?.env;
+	const handed = carried?.[SANDBOX_VARIABLE];
+	if (handed === undefined) return ran ? { env: ran } : {};
+	const sandbox = ran?.[SANDBOX_VARIABLE] === STRICT ? STRICT : handed;
+	return { env: { ...ran, ...carried, [SANDBOX_VARIABLE]: sandbox } };
 }
 
 function neverSent(error: unknown): boolean {
