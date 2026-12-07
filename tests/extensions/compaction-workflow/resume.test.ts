@@ -791,11 +791,67 @@ describe("the still moment at a compaction's own end", () => {
 		expect(calls.sendUserMessage.map(([text]) => text)).toEqual([RESUME_TEXT]);
 	});
 
-	it("is not said where the compaction cut no run", async () => {
+	it("is said where the compaction cut no run, once its ask is settled", async () => {
 		const { bus, said } = listened(true);
 
 		const calls = await runUntilCompaction(
 			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{},
+			bus,
+		);
+		expect(said, "not before pi rests").toEqual([]);
+		await settles();
+
+		expect(said).toEqual([{ session: "s1" }]);
+		expect(calls.sendUserMessage).toEqual([]);
+		expect(appended(calls, SETTLED_ENTRY)).toEqual([
+			expect.objectContaining({ resumed: false, by: "asker" }),
+		]);
+	});
+
+	it("returned where no run was cut, resumes nothing: none is owed", async () => {
+		const { bus } = listened(true);
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{},
+			bus,
+		);
+		await settles();
+
+		bus.emit(STILL_RETURNED, { session: "s1" });
+		await nextTurn();
+
+		expect(calls.sendUserMessage).toEqual([]);
+	});
+
+	it("is not said where no run was cut and messages wait, which get a run", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options) => options.onComplete?.(),
+			undefined,
+			[],
+			{ hasPendingMessages: () => true },
+			bus,
+		);
+		await settles();
+
+		expect(said).toEqual([]);
+		expect(calls.sendUserMessage).toHaveLength(1);
+	});
+
+	it("is not said where no run was cut and a prompt has begun one since", async () => {
+		const { bus, said } = listened(true);
+
+		const calls = await runUntilCompaction(
+			(options, handlers) => {
+				void input(handlers);
+				options.onComplete?.();
+			},
 			undefined,
 			[],
 			{},
