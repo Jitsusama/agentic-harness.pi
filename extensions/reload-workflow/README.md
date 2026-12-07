@@ -84,6 +84,14 @@ loads the install and the install is `main`.
     itself ten seconds on (`lib/internal/reload/hold.ts`). A
     compaction's resume is never held, since nothing would say it
     again.
+  - A reload the session's install asks of it goes only on the
+    session's turn in the machine's line, and until that turn comes
+    nothing is asked for. Both are held then too, for up to thirty
+    seconds, and the session asks for its turn again every few
+    seconds without waiting its place in the spread, since its run
+    had ended. Not over a moved link, which no reload can follow,
+    and not in a host. Every note put off shares one clock, which a
+    run begun some other way ends: that run reads them.
   - Afterwards one line in the model's context, not shown, says it
     reloaded and everything that came in by then: a merged pull
     request by its number and title, anything else by its subject.

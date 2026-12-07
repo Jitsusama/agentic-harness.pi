@@ -280,13 +280,33 @@ export async function follow(
 	// Set as the follower is stopped, after which it asks for no turn
 	// and arms no look of its own.
 	let stopped = false;
+	// Refused its turn as a run ended, and idle since: it asks again
+	// without waiting its place in the spread, as it would have gone then.
+	let refusedAfterRun = false;
+	/**
+	 * Say in the session's slot that its reload waits its turn in the
+	 * machine's line, or has it and is being handed on, so a delivery
+	 * that would start a run is held meanwhile (hold.ts). Not in a host,
+	 * which carries a conversation's reload out itself, and not over a
+	 * moved link, which no reload can follow.
+	 */
+	const awaitTurn = () => {
+		if (inHost || linkChanges(extensions, startedAt).length > 0) return;
+		reloadSlot().awaitingTurn = true;
+	};
+	const awaitNoTurn = () => {
+		if (!inHost) reloadSlot().awaitingTurn = undefined;
+	};
 	/**
 	 * Take this session's turn to reload, or say once that another
 	 * session has it and look again shortly.
 	 */
-	const turnTaken = (): boolean => {
+	const turnTaken = (afterRun: boolean): boolean => {
 		if (stopped) return false;
-		if (takeTurn(holder)) return true;
+		const taken = takeTurn(holder);
+		refusedAfterRun = afterRun && !taken;
+		awaitTurn();
+		if (taken) return true;
 		sayWhy("another session on this machine is reloading");
 		if (recheck) clearTimeout(recheck);
 		recheck = setTimeout(
@@ -344,7 +364,7 @@ export async function follow(
 	// A hosted conversation's reload that its host failed is tried again
 	// only after this, epoch ms, so a failure isn't said every look.
 	let retryAt = 0;
-	const dispatch = async () => {
+	const dispatch = async (afterRun: boolean) => {
 		if (dispatching) return;
 		dispatching = true;
 		try {
@@ -352,13 +372,15 @@ export async function follow(
 			if (inHost && hostedReloadAsker(ctx) !== undefined) return;
 			// The turn comes before git is asked, so a session that waits
 			// for one forks nothing each time it looks.
-			if (!turnTaken()) return;
+			if (!turnTaken(afterRun)) return;
 			// Kept only by a reload or a start that was truly handed on.
 			let handed = false;
 			try {
 				handed = await handOver();
 			} finally {
 				if (!handed) giveTurnBack(holder);
+				// Asked for by now, or not going: it waits no turn either way.
+				awaitNoTurn();
 			}
 		} finally {
 			dispatching = false;
@@ -649,6 +671,9 @@ export async function follow(
 			);
 		}
 		const slot = reloadSlot();
+		// Said again by the look that finds the turn still another's; one
+		// being handed on keeps it until it is asked for.
+		if (!dispatching) awaitNoTurn();
 		// A rollover is switching logs: the fresh session's follower takes
 		// the move up, or this one does once the switch was called off.
 		if (slot.rolling) {
@@ -694,6 +719,8 @@ export async function follow(
 			if (inHost) stop();
 			return;
 		}
+		if (!idle) refusedAfterRun = false;
+		const afterRun = settled || refusedAfterRun;
 		const now = runningNow();
 		const swapped = isSwapped(now);
 		// Each is logged; its presence is told the last alone, so two that
@@ -717,6 +744,7 @@ export async function follow(
 			),
 		});
 		if (moment === "never") {
+			refusedAfterRun = false;
 			moved.clear();
 			heardAt = undefined;
 			return;
@@ -729,13 +757,13 @@ export async function follow(
 		// An idle session waits its place in the spread; one whose run has
 		// just ended goes now, since runs end at their own times.
 		const left = (heardAt ?? Date.now()) + place - Date.now();
-		if (moment === "now" && !settled && left > 0) {
+		if (moment === "now" && !afterRun && left > 0) {
 			recheck = setTimeout(() => consider(), left);
 			recheck.unref?.();
 			return;
 		}
 		// After a run, the settle calls consider again, idle by then.
-		if (moment === "now") void dispatch();
+		if (moment === "now") void dispatch(afterRun);
 	};
 	// A host's slots are found by the conversation each call runs in, and
 	// a watch or a timer may call back outside it, where a slot read
@@ -765,6 +793,7 @@ export async function follow(
 	look.unref?.();
 	stopper = () => {
 		stopped = true;
+		awaitNoTurn();
 		quiet();
 		unwatch();
 		clearInterval(look);

@@ -60,19 +60,13 @@ export type ReloadHold = () => boolean;
 
 /** A hold for one delivery, with a clock of its own. */
 export function createReloadHold(now: () => number = Date.now): ReloadHold {
-	let since: number | undefined;
+	const moment = createMoment(now);
 	let asked: number | undefined;
 	return () => {
 		const at = now();
-		const slot = reloadSlot();
-		const gap = asked === undefined || at - asked > MOMENT_GAP_MS;
+		if (asked === undefined || at - asked > MOMENT_GAP_MS) moment.over();
 		asked = at;
-		if (slot.request === undefined || slot.reloading === true) {
-			since = undefined;
-			return false;
-		}
-		if (since === undefined || gap) since = at;
-		return at - since < HOLD_FOR_RELOAD_MS;
+		return moment.left() > 0;
 	};
 }
 
