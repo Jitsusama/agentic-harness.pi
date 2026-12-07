@@ -92,11 +92,16 @@ export function sameMachine(one: string, other: string): boolean {
 	return short(one) !== "" && short(one) === short(other);
 }
 
-/** What a terminal in raw mode reads for a Ctrl-C. */
-const CTRL_C = "\u0003";
+/**
+ * What a terminal in raw mode reads for a Ctrl-C and a Ctrl-\, each of
+ * which stopped the wait before its keyboard was taken.
+ */
+const STOPPING_KEYS = ["\u0003", "\u001c"];
 
 /** The window's keyboard, as a terminal's stdin gives it. */
 export interface KeyInput {
+	/** Whether it is in raw mode now, where a terminal says. */
+	readonly isRaw?: boolean;
 	setRawMode?(raw: boolean): unknown;
 	resume(): unknown;
 	pause(): unknown;
@@ -115,9 +120,10 @@ export interface WaitingKeys {
 /**
  * Takes every key typed into `input` while the window waits, so none
  * typed in that wait closes the give-up line before it is read: only a
- * key typed once `next` is asked answers it. A Ctrl-C still stops the
- * wait (`interrupt`), as it did before the keyboard was taken. Released,
- * the keyboard is left as it was, for the join the window runs.
+ * key typed once `next` is asked answers it. A Ctrl-C or a Ctrl-\ still
+ * stops the wait (`interrupt`), as each did before the keyboard was
+ * taken. Released, the keyboard is left in the mode it was found in, for
+ * the join the window runs.
  */
 export function keysWhileWaiting(
 	input: KeyInput,
@@ -125,15 +131,17 @@ export function keysWhileWaiting(
 ): WaitingKeys {
 	// Any other key typed before the give-up line is shown answers nothing.
 	const swallow = (chunk: unknown) => {
-		if (String(chunk).includes(CTRL_C)) interrupt();
+		const typed = String(chunk);
+		if (STOPPING_KEYS.some((key) => typed.includes(key))) interrupt();
 	};
+	const wasRaw = input.isRaw === true;
 	input.setRawMode?.(true);
 	input.on("data", swallow);
 	input.resume();
 	const release = () => {
 		input.off("data", swallow);
 		input.pause();
-		input.setRawMode?.(false);
+		input.setRawMode?.(wasRaw);
 	};
 	return {
 		next: () => {

@@ -25,6 +25,7 @@
 import {
 	closeSync,
 	constants,
+	fstatSync,
 	lstatSync,
 	mkdirSync,
 	openSync,
@@ -52,6 +53,18 @@ export const CARRIED_JOIN_SCRIPT = fileURLToPath(
  */
 export const CARRIED_NOTE_FRESH_MS = 5 * 60_000;
 
+/** The longest a hostname may be, and so a machine a note names. */
+const LONGEST_MACHINE_NAME = 253;
+
+/**
+ * Whether `name` can name the machine a carried window joins: a
+ * hostname's characters and no longer than one, since it becomes a word
+ * on the join's command line and in what the window says.
+ */
+export function joinableMachine(name: unknown): name is string {
+	return isMachineName(name) && name.length <= LONGEST_MACHINE_NAME;
+}
+
 /** Where `session`'s carried note sits on this machine. */
 export function carriedNotePath(
 	session: string,
@@ -62,17 +75,23 @@ export function carriedNotePath(
 }
 
 /**
- * Why `folder` can't hold a carried note: it is a link, no folder or
- * another account's. Nothing where it is this account's own folder.
+ * Why `folder` can't hold a carried note: it is a link, no folder,
+ * another account's, or one another account may write in. Nothing where
+ * it is this account's own folder.
  */
 function notOwnFolder(folder: string): string | undefined {
 	const at = lstatSync(folder, { throwIfNoEntry: false });
 	if (at === undefined) return `${folder} isn't there`;
 	const own = process.getuid?.() ?? at.uid;
-	return at.isDirectory() && at.uid === own
+	return at.isDirectory() &&
+		at.uid === own &&
+		(at.mode & OTHERS_WRITE) === 0
 		? undefined
 		: `${folder} isn't a folder of this account's own`;
 }
+
+/** The mode bits that let the group or anyone else write in a folder. */
+const OTHERS_WRITE = 0o022;
 
 /**
  * Notes that `session` was carried to `to`; throws where it can't, where
@@ -85,7 +104,7 @@ export function noteCarried(
 	to: string,
 	now: () => number = Date.now,
 ): void {
-	if (!isMachineName(to)) {
+	if (!joinableMachine(to)) {
 		throw new Error(`${JSON.stringify(to)} can't name a machine to join`);
 	}
 	const folder = dirname(path);
@@ -116,8 +135,9 @@ export function unnoteCarried(path: string): void {
  * The machine a carried note names, while it is fresh, or nothing where
  * none is there, it names none or it is older than a carry's close; a
  * note past naming anything is taken away as it is read. A note in a
- * folder that isn't this account's own, or one that is a link, names
- * nothing, since anybody could have put it there.
+ * folder that isn't this account's own, or one that is a link or no
+ * plain file, names nothing, since anybody could have put it there; it
+ * never waits on what is there, as it would on a pipe.
  */
 export function carriedNoteTo(
 	path: string,
@@ -126,8 +146,12 @@ export function carriedNoteTo(
 	let text: string;
 	try {
 		if (notOwnFolder(dirname(path)) !== undefined) return undefined;
-		const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+		const fd = openSync(
+			path,
+			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		);
 		try {
+			if (!fstatSync(fd).isFile()) return undefined;
 			text = readFileSync(fd, "utf8");
 		} finally {
 			closeSync(fd);
@@ -158,7 +182,7 @@ function freshTo(text: string, now: number): string | undefined {
 			? Date.parse(note.at)
 			: Number.NaN;
 	const age = now - at;
-	return isMachineName(to) && age >= 0 && age <= CARRIED_NOTE_FRESH_MS
+	return joinableMachine(to) && age >= 0 && age <= CARRIED_NOTE_FRESH_MS
 		? to
 		: undefined;
 }

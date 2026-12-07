@@ -4,7 +4,9 @@
  * be landing, and gone after a close that failed or once it is stale, so
  * no later view joins a carry that never was or was long done.
  */
+import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -58,14 +60,31 @@ describe("a carried note", () => {
 		).toBe(join(folder, "pi-carried", "..%2F01a1.json"));
 	});
 
-	it("sits in this account's own state folder where no runtime folder is named, never a shared one", () => {
-		const path = carriedNotePath("01a1", {});
-		const own = join(stateDir("carried-notes"), "pi-carried", "01a1.json");
+	// A Mac always has a runtime folder, its cache folder, so it never
+	// reaches the fallback.
+	it.skipIf(process.platform === "darwin")(
+		"sits in this account's own state folder where no runtime folder is named, never a shared one",
+		() => {
+			expect(carriedNotePath("01a1", {})).toBe(
+				join(stateDir("carried-notes"), "pi-carried", "01a1.json"),
+			);
+		},
+	);
 
-		expect(
-			process.platform === "darwin" || path === own,
-			`a note with no runtime folder is kept in ${own}, not ${path}`,
-		).toBe(true);
+	it("names nothing, and never waits, where a pipe is in the note's place", () => {
+		mkdirSync(join(folder, "pi-carried"), { mode: 0o700 });
+		const path = carriedNotePath("01a1", { XDG_RUNTIME_DIR: folder });
+		execFileSync("mkfifo", [path]);
+
+		expect(carriedNoteTo(path)).toBeUndefined();
+	});
+
+	it("reads nothing in a folder another account may write in", () => {
+		const path = carriedNotePath("01a1", { XDG_RUNTIME_DIR: folder });
+		noteCarried(path, "kestrel");
+		chmodSync(join(folder, "pi-carried"), 0o777);
+
+		expect(carriedNoteTo(path)).toBeUndefined();
 	});
 
 	it("names the machine it went to to every view that reads it while a close may still land", () => {
@@ -100,7 +119,7 @@ describe("a carried note", () => {
 
 	it("names no machine where it was cut short, names none or says no time", () => {
 		const path = carriedNotePath("01a1", { XDG_RUNTIME_DIR: folder });
-		mkdirSync(join(folder, "pi-carried"));
+		mkdirSync(join(folder, "pi-carried"), { mode: 0o700 });
 		writeFileSync(path, '{"to": "kes');
 		expect(carriedNoteTo(path)).toBeUndefined();
 		expect(existsSync(path), "a cut note is taken too").toBe(false);
@@ -170,6 +189,13 @@ describe("a carried note", () => {
 			/can't name a machine/,
 		);
 		expect(existsSync(path), "no note for a name that isn't one").toBe(false);
+		expect(() => noteCarried(path, "k".repeat(254))).toThrow(
+			/can't name a machine/,
+		);
+		noteCarried(path, "k".repeat(253));
+		expect(carriedNoteTo(path), "a name as long as a hostname may be").toBe(
+			"k".repeat(253),
+		);
 
 		mkdirSync(join(folder, "pi-carried"), { recursive: true });
 		writeFileSync(

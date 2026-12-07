@@ -39,7 +39,10 @@ import {
 	arrivalOf,
 	keysWhileWaiting,
 } from "../lib/internal/carry/carried-join.ts";
-import { carriedNoteTo } from "../lib/internal/session/carried-note.ts";
+import {
+	carriedNoteTo,
+	joinableMachine,
+} from "../lib/internal/session/carried-note.ts";
 import {
 	AGAIN_ENV,
 	heldDirectly,
@@ -58,6 +61,11 @@ const noted = after("--noted");
 if (session === "" || (after("--to") === "" && noted === "")) {
 	throw new Error(
 		"Usage: carried-join.ts --session ID (--to MACHINE | --noted NOTE)",
+	);
+}
+if (noted === "" && !joinableMachine(after("--to"))) {
+	throw new Error(
+		`carried-join.ts: ${JSON.stringify(after("--to"))} can't name a machine to join`,
 	);
 }
 const to = noted === "" ? after("--to") : carriedNoteTo(noted);

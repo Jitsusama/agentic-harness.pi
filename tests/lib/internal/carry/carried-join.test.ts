@@ -119,26 +119,44 @@ describe("a carried session's arrival", () => {
 	});
 });
 
-/** A terminal's keyboard that says how it was left. */
-function keyboard() {
+/**
+ * A terminal's keyboard that says how it was left. As a real one does,
+ * it keeps what is typed while nobody reads it, and gives it to the
+ * first reader once it flows: a key typed in the wait is never lost
+ * merely because nothing listened then.
+ */
+function keyboard(found: { isRaw?: boolean } = {}) {
 	const typed = new EventEmitter();
 	const raw: boolean[] = [];
+	const kept: Buffer[] = [];
 	let flowing = false;
+	const give = () => {
+		while (flowing && typed.listenerCount("data") > 0 && kept.length > 0) {
+			typed.emit("data", kept.shift());
+		}
+	};
 	return {
 		raw,
 		flowing: () => flowing,
-		type: (key: string) => typed.emit("data", Buffer.from(key)),
+		type: (key: string) => {
+			kept.push(Buffer.from(key));
+			give();
+		},
 		listeners: () => typed.listenerCount("data"),
 		input: {
+			...found,
 			setRawMode: (on: boolean) => raw.push(on),
 			resume: () => {
 				flowing = true;
+				give();
 			},
 			pause: () => {
 				flowing = false;
 			},
-			on: (event: "data", listener: (chunk: unknown) => void) =>
-				typed.on(event, listener),
+			on: (event: "data", listener: (chunk: unknown) => void) => {
+				typed.on(event, listener);
+				give();
+			},
 			off: (event: "data", listener: (chunk: unknown) => void) =>
 				typed.off(event, listener),
 		},
@@ -173,7 +191,7 @@ describe("the keys a waiting window takes", () => {
 		expect(await settled(), "a key typed after the line closes it").toBe(true);
 	});
 
-	it("still stops the wait on a Ctrl-C", () => {
+	it("still stops the wait on a Ctrl-C or a Ctrl-\\", () => {
 		const keys = keyboard();
 		let stopped = 0;
 		keysWhileWaiting(keys.input, () => {
@@ -184,6 +202,19 @@ describe("the keys a waiting window takes", () => {
 		expect(stopped, "another key stops nothing").toBe(0);
 		keys.type("\u0003");
 		expect(stopped, "a Ctrl-C stops the wait").toBe(1);
+		keys.type("\u001c");
+		expect(stopped, "a Ctrl-\\ stops it too").toBe(2);
+	});
+
+	it("leaves a keyboard found raw raw", () => {
+		const keys = keyboard({ isRaw: true });
+
+		keysWhileWaiting(keys.input, () => undefined).release();
+
+		expect(keys.raw, "raw while waiting, and raw again after").toEqual([
+			true,
+			true,
+		]);
 	});
 
 	it("gives the keyboard back as it was for the join", () => {
