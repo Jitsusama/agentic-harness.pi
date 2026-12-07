@@ -77,9 +77,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 	 * two commits, where the newer changed `out/b.txt` and the last
 	 * line of `in/a.txt`, added `in/new.txt` and `in/deep/x.txt`,
 	 * took `in/dropped.txt` away, made the file `in/turned` a
-	 * folder, made the link `in/alias` a folder too, and moved
-	 * `in/was.txt` to `in/now.txt`, its words as they were. With
-	 * `moved`, the
+	 * folder, made the link `in/alias` a folder too, made the folder
+	 * `in/nest` a file, and moved `in/was.txt` to `in/now.txt`, its
+	 * words as they were. With `moved`, the
 	 * branch stands at the newer and the index at the older, which is
 	 * what `git checkout -b NEW START` leaves when a fetch moves START
 	 * between its two reads of it (a seat's commit on 7 December undid
@@ -101,6 +101,8 @@ describe("a sparse tree whose branch moved under its index", () => {
 		writeFileSync(join(dir, "in", "turned"), "a file\n");
 		writeFileSync(join(dir, "in", "was.txt"), "moved as it was\n");
 		symlinkSync("a.txt", join(dir, "in", "alias"));
+		mkdirSync(join(dir, "in", "nest", "deep"), { recursive: true });
+		writeFileSync(join(dir, "in", "nest", "deep", "n.txt"), "nested\n");
 		writeFileSync(join(dir, "out", "b.txt"), "one\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "older");
@@ -117,6 +119,8 @@ describe("a sparse tree whose branch moved under its index", () => {
 		rmSync(join(dir, "in", "alias"));
 		mkdirSync(join(dir, "in", "alias"));
 		writeFileSync(join(dir, "in", "alias", "z.txt"), "under it\n");
+		rmSync(join(dir, "in", "nest"), { recursive: true });
+		writeFileSync(join(dir, "in", "nest"), "a file now\n");
 		writeFileSync(join(dir, "out", "b.txt"), "two\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "newer");
@@ -191,6 +195,10 @@ describe("a sparse tree whose branch moved under its index", () => {
 			readFileSync(join(dir, "in", "alias", "z.txt"), "utf8"),
 			"a link the tree holds, which the branch made a folder, is git's to change",
 		).toBe("under it\n");
+		expect(
+			readFileSync(join(dir, "in", "nest"), "utf8"),
+			"a folder of files the tree holds, which the branch made a file, is git's to change",
+		).toBe("a file now\n");
 		expect(readdirSync(dir)).not.toContain("out");
 		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
 		expect(await indexBehind(real, dir)).toBeUndefined();
@@ -349,6 +357,25 @@ describe("a sparse tree whose branch moved under its index", () => {
 		// A look at a path follows a link above it, and git doesn't: it
 		// takes the link away to make the folder. Tried against git
 		// 2.56, which exits 0 from both.
+		// Tried against git 2.56 under a sparse checkout: it says the
+		// folder "would lose untracked files in it", exits 0 and takes
+		// the folder away, the file with it. One git ignores goes with
+		// no word at all.
+		it.each(["mine.txt", "mine.log"])(
+			"takes away no folder the branch made a file while %s of the seat's stands in it",
+			async (name) => {
+				const dir = await sparse(true);
+				writeFileSync(join(dir, ".git", "info", "exclude"), "*.log\n");
+				const mine = join(dir, "in", "nest", "deep", name);
+				writeFileSync(mine, "mine\n");
+
+				const said = await refusedUntouched(dir);
+
+				expect(said).toContain('one of its own ("in/nest")');
+				expect(readFileSync(mine, "utf8")).toBe("mine\n");
+			},
+		);
+
 		it("takes away no link that stands where the branch adds a folder", async () => {
 			const dir = await sparse(true);
 			const aside = elsewhere();
