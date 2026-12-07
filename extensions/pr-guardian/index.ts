@@ -20,6 +20,7 @@ import { registerGuardian } from "../../lib/guardian/register.ts";
 import { declareGuards, GUARDS } from "../../lib/internal/guardian/guards.ts";
 import { auditPublished, PR_AUDIT_MESSAGE } from "./audit.ts";
 import { councilFirstGuardian } from "./council-first.ts";
+import { postsByTheToolsGuardian } from "./posts-by-the-tools.ts";
 import { createPrGuardian } from "./review.ts";
 
 export default function prGuardianExtension(pi: ExtensionAPI) {
@@ -29,6 +30,12 @@ export default function prGuardianExtension(pi: ExtensionAPI) {
 	// create this then refuses.
 	registerGuardian(pi, councilFirstGuardian, {
 		declaration: GUARDS.councilFirst,
+		enforceWithoutUI: true,
+	});
+	// A refusal too, and for every session: whatever the shell posts on
+	// a change is said in the person's name.
+	registerGuardian(pi, postsByTheToolsGuardian, {
+		declaration: GUARDS.postsByTheTools,
 		enforceWithoutUI: true,
 	});
 	registerGuardian(pi, createPrGuardian(pi), {

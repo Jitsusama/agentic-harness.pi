@@ -187,6 +187,17 @@ export const GUARDS = {
 		defaultMode: "block",
 		groups: ["github"],
 	}),
+	postsByTheTools: declare({
+		name: "posts-by-the-tools",
+		class: "form",
+		description:
+			"Sends a shell gh or dt that posts on a change to the review tools, which know whose it is and whether the person asked",
+		// It speaks in the person's name on a change that may be a
+		// colleague's, and the review tools make the same post where it
+		// may go, so there is one right form.
+		defaultMode: "block",
+		groups: ["github"],
+	}),
 	githubCli: declare({
 		name: "github-cli",
 		class: "form",
