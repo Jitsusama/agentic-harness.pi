@@ -96,7 +96,8 @@ it("trades a question and answer, then forgets only the closed conversation", as
 			intent: "question",
 			text: "Still there?",
 		}),
-	).toContain("no session");
+		"B spoke within the hour, so it is written to and said as showing no presence",
+	).toContain("BBBBBBBB, which shows no presence here now");
 });
 
 it("names when each conversation opened in its host, which its owner's start can't", async () => {

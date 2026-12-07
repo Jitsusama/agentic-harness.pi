@@ -51,6 +51,7 @@ import {
 	type Self,
 	sentBy,
 } from "../../../lib/mesh/thread.ts";
+import { senderOf, stampedAt } from "../../../lib/mesh/transport.ts";
 import { doneAlreadyRefusal } from "../../../lib/orchestration/done-acts.ts";
 import { limitsRefusal } from "../../../lib/orchestration/unasked-limits.ts";
 import { handsRefusal } from "../joels-hands.ts";
@@ -697,11 +698,15 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 			`Not written to ${askerGone.map(({ to }) => to).join(", ")}: ${goneText(askerGone)}`,
 		);
 	}
-	const unheard = unheardOf(
+	const nowhere = unheardOf(
 		unbarred.filter((group) => !askerGone.some(({ to }) => to === group)),
 		standing,
 		known,
 	);
+	// An address with no presence at this instant that this mesh heard
+	// from lately is written to.
+	const lately = knownLately(at, nowhere, Date.now());
+	const unheard = nowhere.filter((group) => !lately.includes(group));
 	// No peer can join a group longer than one may run, nor any part of
 	// it, so what is written there would be read by nobody, ever.
 	const tooLong = unbarred.filter(
@@ -830,6 +835,7 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 		at.transport.read,
 		at.presences.refusal,
 		known,
+		lately,
 	);
 	notes.unshift(...reachNotes);
 	const glancing = stops.filter(({ stopper }) => reaches(message, stopper, -1));
@@ -929,6 +935,49 @@ function questionTaken(at: Local, to: readonly string[]): Message | undefined {
  */
 function unreadNote(unread: readonly string[], setAside: readonly string[]) {
 	return `This peer couldn't join every group it sent to, so it won't hear the answers there (${unread.join(", ")}: this peer is in ${MOST_GROUPS} groups, the most a peer may be in, so ${roomToJoin(setAside)}).`;
+}
+
+/** How long ago an address may last have spoken and still be written to with no presence. */
+const SPOKE_LATELY_MS = 60 * 60 * 1000;
+
+/**
+ * The homes among `unnamed`, which no presence names now, that are
+ * known here all the same: an address that sent one of the latest
+ * messages this mesh holds within the hour, unless the node says its
+ * session has gone since. One that never spoke, or spoke longer ago, is
+ * left to the refusal: a quest above this peer's whose session is gone
+ * for good is better said as nobody than waited on.
+ *
+ * A presence file can be missing for a moment while its session lives.
+ * On 7 December a room's node removed a hub's file and made it again
+ * every few seconds (43 of 2,442 reads, 10 ms apart, found none), and
+ * each send its seats made in a gap was refused as to an address nobody
+ * goes by, the hub's own messages lying beside them. What is written to
+ * such an address is read once its peer shows again, as an answer to a
+ * sender with no presence is. The ids alone are read, never a message.
+ */
+function knownLately(
+	at: Pick<Local, "transport" | "goneElsewhere">,
+	unnamed: readonly string[],
+	now: number,
+): string[] {
+	if (unnamed.length === 0) return [];
+	// When each of them last spoke, by the latest messages' ids.
+	const spoke = new Map<string, number>();
+	for (const id of at.transport.recentIds()) {
+		const from = senderOf(id);
+		const when = stampedAt(id);
+		if (from === undefined || when === undefined) continue;
+		const home = homeOf(from);
+		if (!unnamed.includes(home)) continue;
+		spoke.set(home, Math.max(spoke.get(home) ?? 0, when));
+	}
+	return unnamed.filter((home) => {
+		const when = spoke.get(home);
+		if (when === undefined || now - when > SPOKE_LATELY_MS) return false;
+		const gone = at.goneElsewhere?.(home.slice(1));
+		return gone === undefined || gone.at <= when;
+	});
 }
 
 /** An asker's address a send names, and the session there that has gone. */

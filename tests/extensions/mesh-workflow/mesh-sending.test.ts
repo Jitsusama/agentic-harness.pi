@@ -303,7 +303,7 @@ describe("sending", () => {
 
 		expect(answer).toContain("Sent as 7M6JKG");
 		expect(answer).toContain(
-			"It is written to ZQ7K2M, which shows no presence here now but spoke within the hour or heads a quest above this one, so it is read once that peer is back; send it again if nothing comes of it.",
+			"It is written to ZQ7K2M, which shows no presence here now but spoke within the hour, so it is read once that peer is back; send it again if nothing comes of it.",
 		);
 		expect(answer).not.toContain("No peer goes by");
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
@@ -326,6 +326,24 @@ describe("sending", () => {
 
 		expect(answer).toContain(
 			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	it("judges an address by the latest of its words, not the first", async () => {
+		const { tools } = await startSession();
+		const first = fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+		const messages = join(fixture.paths.mesh, "messages");
+		const old = `${Date.now() - 61 * 60 * 1000}-ZQ7K2M-1-0a0b0c0d`;
+		renameSync(
+			join(messages, `${first.id}.json`),
+			join(messages, `${old}.json`),
+		);
+		fromElsewhere({ from: "ZQ7K2M", intent: "fyi" });
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
 		);
 	});
 
@@ -353,19 +371,16 @@ describe("sending", () => {
 		);
 	});
 
-	it("writes to the quest above its own though no presence names it, and to no other quest's", async () => {
+	// A quest above whose session is gone for good is better said as
+	// nobody than waited on, so only its words speak for it.
+	it("still refuses the quest above its own where that has no presence and hasn't spoken", async () => {
 		onQuest();
 		const { tools } = await startSession();
 
 		const above = await send(tools, "5gv2ah", "fyi", "the seat's line");
-		const other = await send(tools, "16v6f4", "fyi", "the seat's line");
 
-		expect(above).toContain("Sent as 7M6JKG");
 		expect(above).toContain(
-			"It is written to 5GV2AH, which shows no presence here now but spoke within the hour or heads a quest above this one",
-		);
-		expect(other).toContain(
-			"Not sent: no session in this realm goes by 16V6F4, there or ended.",
+			"Not sent: no session in this realm goes by 5GV2AH, there or ended.",
 		);
 	});
 
