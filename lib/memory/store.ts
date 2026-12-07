@@ -127,10 +127,9 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 		},
 
 		async newest(scope: Scope, limit: number): Promise<NewestFacts> {
-			const scopes = [...new Set([serializeScope(scope), "global"])];
-			const where = `status = 'active' AND scope IN (${scopes
-				.map(() => "?")
-				.join(", ")})`;
+			// The global scope asked for twice is still asked for once.
+			const scopes = [serializeScope(scope), "global"];
+			const where = "status = 'active' AND scope IN (?, ?)";
 			const rows = await db.all<FactRow>(
 				`SELECT * FROM facts WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ?`,
 				[...scopes, limit],
