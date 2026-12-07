@@ -771,7 +771,7 @@ describe("spawn into a host", () => {
 			...identityFor(received[0] as ControlRequest),
 			sessionId: resumed,
 		});
-		await handle(state, fakePi(), fakeCtx("spawner"), {
+		const result = await handle(state, fakePi(), fakeCtx("spawner"), {
 			action: "spawn",
 			id,
 			host: "background",
@@ -779,6 +779,9 @@ describe("spawn into a host", () => {
 		expect(received, "the adopt says the fence its record kept").toEqual([
 			expect.objectContaining({ op: "adopt", env: { PI_SANDBOX: "fence" } }),
 		]);
+		expect(said(result), "this spawn handed it nothing").not.toContain(
+			"It is handed",
+		);
 	});
 
 	it("adopts a session with no record of a fence into its spawner's sandbox, from inside one", async () => {
@@ -842,7 +845,8 @@ describe("spawn into a host", () => {
 					env: { PI_SANDBOX: adopted, PI_SPAWNER: "kept" },
 				});
 				expect(
-					(received[0] as ControlRequest).env?.PI_FENCE_DECLARED,
+					(received[0] as { env?: Record<string, string> }).env
+						?.PI_FENCE_DECLARED,
 					"the mark goes only beside the fence",
 				).toBe(adopted === "fence" ? "1" : undefined);
 				expect(said(result), "it names what the adopt carried").toContain(

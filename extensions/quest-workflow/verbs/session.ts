@@ -19,6 +19,7 @@ import {
 	declarationSaid,
 	declarationSettled,
 	type FenceDeclaration,
+	isDeclaredFence,
 } from "../../../lib/internal/fence/fence-declaration.ts";
 import { declaredSandbox } from "../../../lib/internal/fence/fence-lifted.ts";
 import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
@@ -206,12 +207,18 @@ export function withFence(
 	if (!result.ok || !asked) return result;
 	// A session only reached, where a host or a holder already runs it,
 	// was started by nothing, so the spawner's sandbox went nowhere.
-	if (handed && REACHED.has(String(result.details?.how))) {
-		return {
-			...result,
-			message: `${result.message} Nothing was started, so this session's ${handed} sandbox was handed to nothing: the session runs as it was started.`,
-		};
+	const how = String(result.details?.how);
+	if (handed && REACHED.has(how)) {
+		const said =
+			how === "woken"
+				? `Its holder starts it again as it was started, so this session's ${handed} sandbox was handed to nothing.`
+				: `Nothing was started, so this session's ${handed} sandbox was handed to nothing: the session runs as it was started.`;
+		return { ...result, message: `${result.message} ${said}` };
 	}
+	// An adopt may carry a stricter sandbox than the one handed: its
+	// record's strict wins, and the answer names what it carried.
+	const adopted = result.details?.sandbox;
+	const carried = handed && isDeclaredFence(adopted) ? adopted : handed;
 	const unstaged = result.details?.unstaged === true;
 	const unmarked = result.details?.unmarked === true;
 	const fence =
@@ -226,7 +233,7 @@ export function withFence(
 			: asked;
 	return {
 		...result,
-		message: `${result.message} ${declarationSaid(fence, handed)}`,
+		message: `${result.message} ${declarationSaid(fence, carried)}`,
 		details: { ...result.details, fence },
 	};
 }
@@ -552,6 +559,7 @@ async function spawnNaming(
 					: {}),
 				env: sessionEnv(ctx).snapshot(),
 				...(Object.keys(carried).length > 0 ? { carried } : {}),
+				...(inside ? { inside } : {}),
 				...(params.dryRun ? { dryRun: true } : {}),
 			},
 		});

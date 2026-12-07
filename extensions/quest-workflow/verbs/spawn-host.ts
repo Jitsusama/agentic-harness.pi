@@ -32,7 +32,10 @@ import type {
 import { REPEAT_WINDOW_MS } from "../../../host/service/repeat-key.ts";
 import { unsettledSession } from "../../../host/service/unsettled-open.ts";
 import type { SpawnHostSetting } from "../../../lib/core/quest/config.ts";
-import { DECLARED_VARIABLE } from "../../../lib/internal/fence/fence-lifted.ts";
+import {
+	DECLARED_VARIABLE,
+	declaredSandbox,
+} from "../../../lib/internal/fence/fence-lifted.ts";
 import { recordUnlisted } from "../../../lib/internal/fence/fence-log.ts";
 import { STAGE_VARIABLE } from "../../../lib/internal/fence/fence-stage.ts";
 import { runtimeDir, sessionsDir } from "../../../lib/internal/paths.ts";
@@ -323,6 +326,12 @@ export interface HostSpawn {
 	readonly orchestrate?: boolean;
 	/** How a fresh session runs its commands, as the pi it stands for did. */
 	readonly carried?: CarriedEnvironment;
+	/**
+	 * The sandbox the asking session runs its own commands in, if any.
+	 * From inside one a host is never asked again without the fence's
+	 * own variables, which would start the session outside it.
+	 */
+	readonly inside?: string;
 	/** The session to adopt, as the spawn picked it, with its liveness. */
 	readonly resume?: SessionView;
 	/** The asking session's model, carried to a fresh one. */
@@ -384,7 +393,12 @@ export async function spawnInHost(
 	// the host settles it, so the host never forgets one the spawn repeats.
 	const asked = { ...kept, now: Date.now() };
 	try {
-		sent = await sendShedding(call, socket, request);
+		sent = await sendShedding(
+			call,
+			socket,
+			request,
+			spawn.inside === undefined,
+		);
 	} catch (error) {
 		// What this send opened is nothing, but an earlier unanswered ask it
 		// repeats may have opened one, which a host gone since keeps held
@@ -409,6 +423,13 @@ export async function spawnInHost(
 		return refuse(unknownOutcome(key, messageOf(error), repeat));
 	}
 	const { reply, shed } = sent;
+	if (sent.unshed) {
+		// Refused, and a repeat would be refused the same: a new id next time.
+		clearUnanswered(where, request, kept);
+		return refuse(
+			`The ${key} host refused to ${what} as an invalid request. It may run code from before the fence's own variables reached hosts, and from inside a sandbox a session is opened in that sandbox or not at all, so it was not asked again without them. Nothing else was opened.`,
+		);
+	}
 	// The host's own child runs it, though it answered late: it is opened,
 	// so the spawn attaches rather than report a refusal and open another.
 	const late = reply.ok ? undefined : unsettledSession(reply.error);
@@ -471,6 +492,10 @@ export async function spawnInHost(
 		autoloadQuestId: spawn.questId,
 		...(attach ? { attach } : {}),
 		...(request.op === "adopt" ? { resumedSessionId: held.sessionId } : {}),
+		// What an adopt carried, which its record's strict may have won.
+		...(request.op === "adopt" && request.env?.[SANDBOX_VARIABLE]
+			? { sandbox: request.env[SANDBOX_VARIABLE] }
+			: {}),
 	});
 	return shedSaid(opened, shed, spawn.questId);
 }
@@ -714,6 +739,8 @@ type SpawnRequest = Extract<ControlRequest, { op: "open" | "adopt" }>;
 interface Shedding {
 	readonly reply: Awaited<ReturnType<ControlCall>>;
 	readonly shed: Shed;
+	/** Refused as invalid with a variable it was not to go without. */
+	readonly unshed?: true;
 }
 
 /** Which newer variables an older host's request went without. */
@@ -752,12 +779,14 @@ function withoutNewestLevel(request: SpawnRequest): SpawnRequest | undefined {
  * session's record, and from the spawn where its spawner runs in a
  * sandbox; only its mark can be lost. A session started without either
  * beats none (fence-stage.ts); still invalid without both, it is
- * refused as before.
+ * refused as before. Where `sheds` is false, as from inside a sandbox,
+ * neither is dropped: the answer says so, and only the level is.
  */
 async function sendShedding(
 	call: ControlCall,
 	socket: string,
 	request: SpawnRequest,
+	sheds: boolean,
 ): Promise<Shedding> {
 	let sent = request;
 	let reply = await call(socket, sent, OPEN_PATIENCE_MS);
@@ -772,6 +801,7 @@ async function sendShedding(
 		if (reply.ok || reply.error.code !== INVALID_REQUEST) break;
 		const { [name]: dropped, ...rest } = sent.env ?? {};
 		if (dropped === undefined) continue;
+		if (!sheds) return { reply, shed, unshed: true };
 		const env = Object.keys(rest).length > 0 ? rest : undefined;
 		sent = { ...sent, id: uuidv7(), env };
 		shed = { ...shed, [part]: true };
@@ -839,7 +869,9 @@ function ranWith(
 	const handed = carried?.[SANDBOX_VARIABLE];
 	if (handed === undefined) return ran ? { env: ran } : {};
 	const sandbox = ran?.[SANDBOX_VARIABLE] === STRICT ? STRICT : handed;
-	return { env: { ...ran, ...carried, [SANDBOX_VARIABLE]: sandbox } };
+	// The mark goes only beside the fence, never beside a strict that won.
+	const { [DECLARED_VARIABLE]: _mark, ...rest } = { ...ran, ...carried };
+	return { env: { ...rest, ...declaredSandbox(sandbox) } };
 }
 
 function neverSent(error: unknown): boolean {
