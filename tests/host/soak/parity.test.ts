@@ -227,6 +227,38 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 		).toBe(1);
 	});
 
+	it("leaves out what a hosted conversation says as it wakes from a park, counting it, and no other message nor one plain pi wrote", () => {
+		const asked = entry("user", "soak c0-t5 echo, please", 0);
+		const echo = entry("assistant", "heard, ack c0-t5.", 1);
+		const turn = [asked, echo];
+		const said = (customType: string) => ({
+			type: "custom_message",
+			id: customType,
+			customType,
+			content: "This session was parked after 2 minutes idle.",
+			display: true,
+		});
+		const woken = [...turn, said("park-woke")];
+		const roots = { hosted: ["/h"], plain: ["/p"] };
+
+		expect(parityOf(woken, turn, roots), "woken").toMatchObject({
+			differences: 0,
+			wakesSaid: { hosted: 1, plain: 0 },
+		});
+		expect(parityOf(turn, woken, roots), "woken on plain pi").toMatchObject({
+			unexpected: 1,
+			wakesSaid: { hosted: 0, plain: 1 },
+		});
+		expect(
+			parityOf([...turn, said("another")], turn, roots).unexpected,
+			"another message",
+		).toBe(1);
+		expect(
+			parityOf(woken, turn, roots, true),
+			"woken after a restart cut it",
+		).toMatchObject({ unexpected: 0, wakesSaid: { hosted: 1, plain: 0 } });
+	});
+
 	it("expects a compaction to keep from an entry each side names its own way", () => {
 		expect(
 			parityOf([compacted("a1b2c3d4")], [compacted("e5f6a7b8")], roots)

@@ -7,10 +7,12 @@
 import {
 	aside,
 	type ReadBudget,
+	ranOutBefore,
 	readAsBash,
 	readSooner,
 	spend,
 	sumAsBash,
+	tallied,
 } from "./cloud-read-budget.ts";
 import {
 	type Reading,
@@ -123,8 +125,14 @@ interface Readings {
 	partedAsBash: boolean;
 }
 
-/** A text's readings and what they left of its budget, by what that was. */
-const READ = new Map<string, { made: Readings; left?: ReadBudget }>();
+/**
+ * A text's readings and what they left of its budget, by what that
+ * was, with how many readings ran out of their sum in the making.
+ */
+const READ = new Map<
+	string,
+	{ made: Readings; left?: ReadBudget; ranOut: number }
+>();
 
 /** The most characters the texts kept there have in all, each with its budget. */
 const MOST_KEPT = 64_000;
@@ -145,7 +153,9 @@ function leftAs<Sum extends ReadBudget>(was: Sum, budget?: Sum): Sum {
  * anew for its steps and for its calls, and reads the same. They are
  * kept while the texts kept are {@link MOST_KEPT} characters in all,
  * the one said longest ago going first: a command is judged up to
- * nine times, with each file it runs read between.
+ * nine times, with each file it runs read between. Readings said
+ * again lack what ran out in their making, so a caller that keeps a
+ * tally hears of that each time, as it did the first.
  */
 function readingsOf(script: string, budget?: ReadBudget): Readings {
 	const key = `${JSON.stringify(budget)} ${script}`;
@@ -154,9 +164,10 @@ function readingsOf(script: string, budget?: ReadBudget): Readings {
 	if (kept) {
 		READ.delete(key);
 		READ.set(key, kept);
+		ranOutBefore(kept.ranOut);
 		return kept.made;
 	}
-	const made = readingsMade(script, budget);
+	const { found: made, ranOut } = tallied(() => readingsMade(script, budget));
 	let size = key.length;
 	for (const old of READ.keys()) size += old.length;
 	for (const old of READ.keys()) {
@@ -164,7 +175,7 @@ function readingsOf(script: string, budget?: ReadBudget): Readings {
 		READ.delete(old);
 		size -= old.length;
 	}
-	READ.set(key, { made, left: structuredClone(budget) });
+	READ.set(key, { made, left: structuredClone(budget), ranOut });
 	return made;
 }
 

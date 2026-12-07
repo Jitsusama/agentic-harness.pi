@@ -336,6 +336,7 @@ export interface FenceRunPlace {
 		readonly journal?: string;
 		readonly store?: string;
 		readonly hide?: readonly string[];
+		readonly standing?: (path: string) => "folder" | "other" | undefined;
 	};
 }
 
@@ -431,7 +432,11 @@ export function fenceRunText(
 	const grants = (sandbox.grants ?? machineGrants)(
 		grantPlace(home, runtimeDir),
 	);
-	const nest = layNest(grants, runtimeDir, place.nest);
+	// A run that took a door to Nix shows its nested programs that door.
+	const nest = layNest(grants, runtimeDir, {
+		...place.nest,
+		...(nixAgents ? { nixDoor: nixAgents } : {}),
+	});
 	if (nest && "refused" in nest) return nest;
 	const landlocked = sandboxedCommand(
 		command,

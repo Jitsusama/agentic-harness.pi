@@ -175,7 +175,12 @@ works for watches that folder and says each current lease of
 its hands inside its own list, marked `hand` with the hand's
 session, after its own and within the node's bounds (256
 leases, 4,096 bytes each, 65,536 in all), and its sweep lets
-go of a hand's lapsed file. Whoever reads a session's file
+go of a hand's lapsed file. Where the bounds are reached, what
+outlives a run is kept before a run's leases, the session's own
+before its hands' among each, and those that end last; a
+hand's are kept ahead of the session's own run's only to a
+quarter of each bound, since any lane of a room can lay a file
+there. Whoever reads a session's file
 reads the marked ones apart again, as that hand's holding for
 the session, the shape a hand's own file gave: they count as
 the session's, as a hand's leases always did, and a session

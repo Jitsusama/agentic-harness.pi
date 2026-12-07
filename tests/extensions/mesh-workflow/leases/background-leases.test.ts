@@ -3,12 +3,20 @@
  * so a mycelium node never moves a session out from under it (5HJZ8Z,
  * 16 November), unless it only waits and reads (23 November).
  */
-import { describe, expect, it } from "vitest";
+import {
+	type AgentToolResult,
+	createEventBus,
+} from "@earendil-works/pi-coding-agent";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createHeavyCalls,
 	parkWaitingCalls,
 	takeWaitingCalls,
 } from "../../../../extensions/mesh-workflow/leases.ts";
+import { runOrHandOff as bashHandsOff } from "../../../../extensions/shell-workflow/hand-off.ts";
+import { runOrHandOff } from "../../../../lib/jobs/hand-off.ts";
+import { announceJobHost } from "../../../../lib/jobs/index.ts";
+import { saySteered } from "../../../../lib/jobs/steer.ts";
 import { type LeaseEvent, MOST_HOLD_MS } from "../../../../lib/mesh/lease.ts";
 
 const text = (words: string) => [{ type: "text", text: words }];
@@ -27,6 +35,84 @@ const tracked = () => {
 
 const BACKGROUND =
 	"Running as background command j7. Its result will arrive as a message of its own when it ends.";
+
+// Our own council: the claim is known by the hand-off's own opening
+// words, written in another module, so each opening is said by the
+// code that says it and read here.
+describe("a hand-off as bash really says it", () => {
+	const disposers: (() => void)[] = [];
+	afterEach(() => {
+		for (const dispose of disposers.splice(0)) dispose();
+	});
+
+	/** A bus whose job host takes whatever it is handed as j1. */
+	const hosted = () => {
+		const bus = createEventBus();
+		disposers.push(
+			announceJobHost(bus, {
+				start: () => ({
+					id: "j1",
+					signal: new AbortController().signal,
+					finish: () => {},
+					onDelivered: () => {},
+					withdraw: () => false,
+				}),
+			}),
+		);
+		return bus;
+	};
+	/** A call that never ends by itself. */
+	const unending = () => new Promise<AgentToolResult<undefined>>(() => {});
+	/** What the mesh claims for a bash call answered with `content`. */
+	const claimed = (content: readonly unknown[]) => {
+		const { events, calls } = tracked();
+		calls.called("1", "./watch.sh");
+		calls.answered("1", content);
+		return events;
+	};
+	const CLAIM = [{ take: { subject: "background j1: ./watch.sh" } }];
+
+	it.each([
+		["asked for", { background: true }],
+		["made when its time came", { afterMs: 5 }],
+	])("claims heavy work for one %s", async (_how, how) => {
+		const result = await bashHandsOff({
+			command: "./watch.sh",
+			session: "background-leases",
+			nested: false,
+			signal: undefined,
+			onUpdate: undefined,
+			bus: hosted(),
+			run: unending,
+			...how,
+		});
+
+		expect(claimed(result.content)).toMatchObject(CLAIM);
+	});
+
+	it("claims heavy work for one made so the person's line can be read", async () => {
+		const bus = hosted();
+		const running = runOrHandOff({
+			kind: "shell",
+			label: "./watch.sh",
+			noun: "background command",
+			stopping: (jobId) => `Stop it with ${jobId}.`,
+			filePrefix: "pi-test",
+			session: "background-leases",
+			nested: false,
+			signal: undefined,
+			onUpdate: undefined,
+			bus,
+			run: unending,
+			afterMs: 60_000,
+			steeredMs: 5,
+		});
+		saySteered(bus);
+		const result = await running;
+
+		expect(claimed(result.content)).toMatchObject(CLAIM);
+	});
+});
 
 describe("a command handed to the background", () => {
 	it("claims heavy work named by its job and first words until the job ends", () => {
@@ -149,6 +235,45 @@ describe("a command handed to the background", () => {
 		calls.finished("1");
 
 		expect(events).toEqual([]);
+	});
+
+	// 7 December: a seat that read this code's own source held two
+	// claims for two hours, one named for a pattern, since a job
+	// that never was never ends.
+	it.each([
+		[
+			"the pattern it is known by",
+			"41:const HANDED_OFF = /in the background as job (\\S+)|as background command (\\S+)/;",
+		],
+		["a hand-off quoted further on", `384:\ttext: "${BACKGROUND}"`],
+		["a hand-off after its first line", `total 0\n${BACKGROUND}`],
+	])(
+		"claims nothing for a command that answers in its turn with %s in its output",
+		(_what, output) => {
+			const { events, calls } = tracked();
+			calls.called("1", "./read-the-source.sh");
+
+			calls.answered("1", text(output));
+			calls.finished("1");
+
+			expect(events).toEqual([]);
+		},
+	);
+
+	it.each([
+		"Still running after 1 minute, so it now runs as background command j7. Its result will arrive later.",
+		"Moved after 12 seconds so the person's new message can be read: it now runs as background command j7.",
+		"Still running after 5 minutes, so it now runs in the background as job j7.",
+		"Running in the background as job j7.",
+	])("claims a command handed over as: %s", (handed) => {
+		const { events, calls } = tracked();
+		calls.called("1", "./watch.sh");
+
+		calls.answered("1", text(handed));
+
+		expect(events).toMatchObject([
+			{ take: { subject: "background j7: ./watch.sh" } },
+		]);
 	});
 
 	it("cuts long first words, so a subject stays a line", () => {
