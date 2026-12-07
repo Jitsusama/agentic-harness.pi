@@ -69,3 +69,6 @@ last is one word starting the row's text and ending in the same
 column, and the next row carries on in that column. A URL or GitHub
 reference is read that way only when the rows reach the screen's
 right edge too; a path is read that way when the joined path exists.
+A click on a short row with longer rows above it is read as the
+word's last row as well, whatever word starts the row below, once
+the row by itself names nowhere.
