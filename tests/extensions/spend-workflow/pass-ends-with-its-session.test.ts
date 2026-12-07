@@ -10,6 +10,7 @@
  */
 
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -299,6 +300,33 @@ describe("a lease held through a long pass", () => {
 			expect(readFileSync(lease, "utf8"), "left to its new holder").toBe(
 				String(process.ppid),
 			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("tells its holder once the lease is another claim of its own process", () => {
+		// The same pid on another file: a claim lost and made again here.
+		vi.useFakeTimers();
+		try {
+			const lost = vi.fn();
+			const release = claimLease(
+				scratch,
+				Date.now(),
+				30 * 60_000,
+				10,
+				60 * 60_000,
+				lost,
+			);
+			const lease = join(scratch, "ledger-pass.lease");
+			rmSync(lease);
+			// Takes the number just freed, where a filesystem hands it on.
+			writeFileSync(join(scratch, "filler"), "");
+			writeFileSync(lease, String(process.pid));
+			vi.advanceTimersByTime(15);
+			expect(lost, "times its holder was told to stop").toHaveBeenCalledOnce();
+			release?.();
+			expect(existsSync(lease), "the later claim's lease is left").toBe(true);
 		} finally {
 			vi.useRealTimers();
 		}
