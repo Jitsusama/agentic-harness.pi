@@ -187,18 +187,29 @@ function thenTheHost(result: QuestResult, failed: string): QuestResult {
 			};
 }
 
+/** How an answer says a session was reached where it already runs. */
+const REACHED: ReadonlySet<string> = new Set(["hosted", "running", "woken"]);
+
 /**
  * A spawn's answer saying the fence it runs in, which it told the node
  * where it asked one, and the sandbox it was `handed` where that claims
  * more. A host too old for the stage's token or a declared fence's
  * mark took it without, so the claim settles to what that runs.
  */
-function withFence(
+export function withFence(
 	result: QuestResult,
 	asked: FenceDeclaration | undefined,
 	handed: DeclaredFence | undefined,
 ): QuestResult {
 	if (!result.ok || !asked) return result;
+	// A session only reached, where a host or a holder already runs it,
+	// was started by nothing, so the spawner's sandbox went nowhere.
+	if (handed && REACHED.has(String(result.details?.how))) {
+		return {
+			...result,
+			message: `${result.message} Nothing was started, so this session's ${handed} sandbox was handed to nothing: the session runs as it was started.`,
+		};
+	}
 	const unstaged = result.details?.unstaged === true;
 	const unmarked = result.details?.unmarked === true;
 	const fence =
