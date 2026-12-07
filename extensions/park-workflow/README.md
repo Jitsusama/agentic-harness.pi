@@ -162,11 +162,15 @@ no flag that restart would drop, such as `-e`. And the holder's
 record has to name this very process, since a pi run through a shell
 would exit to the shell's prompt rather than to its holder.
 
-A seat on a room has no such holder: its node holds it, names it no
-wake file, and tells it a worker socket (`MYCELIUM_WORKER_SOCKET`).
-There only its person's Park parks it, and the idle rule never does,
-whatever the switch says, since nothing but a steer wakes a seat
-parked on a room yet; its awake note says so. Asked, it has its node
+A seat on a room has no such holder: its node holds it and tells it
+a worker socket (`MYCELIUM_WORKER_SOCKET`). Its hold may name a wake
+file all the same, and runs the seat through the room's fence program
+in a pid space of its own, so the holder's record never names it: a
+wake file counts only where its holder runs this very pi. There its
+person's Park parks it, and the idle rule only where the switch names
+that seat's session, which is how a wake is proved on one seat; `on`
+alone parks none, since nothing but a steer wakes a seat parked on a
+room yet, and its awake note says so. Asked, it has its node
 name `pi --session <its id>`, with the model flags, as what the
 hold's next wake starts, then runs `mycelium holds self park`, and
 only then says `parked`, writes its marker and exits
