@@ -18,28 +18,27 @@
  * two answers, so a list changed or another account signed in holds
  * from the next call.
  *
- * Where the list refuses, the person's own typed word may still let one
- * post go (typed.ts): asked last, so their own change and a listed
- * author's use no word up.
+ * Where the list refuses, a draft the person was shown may still go
+ * on their own typed word (typed.ts): asked last, so their own change
+ * and a listed author's use no word up.
  */
 
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type {
 	BoundTarget,
 	Change,
 	ChangeRef,
-	Verdict,
 } from "../../lib/core/review/index.ts";
 import {
 	actingOn,
 	type Posting,
 	postingOn,
 } from "../../lib/core/review/posting.ts";
-import type { SessionRef } from "../../lib/core/session/index.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
-import { type TypedGrant, typedGrant, typedStands } from "./typed.ts";
+import { type DraftAsShown, type TypedGrant, typedGrant } from "./typed.ts";
 
 /** Whether a session may post on a change here, and what let it. */
 export type PostingHere =
@@ -77,11 +76,20 @@ export function withWord(answer: Answer, word: string | undefined): Answer {
 export interface Asking {
 	/** The change as the caller already read it, which saves asking again. */
 	read?: Change;
-	/** The call would post now, so a typed word is claimed for it. */
-	posts?: boolean;
-	/** The verdict of the review it would post, where it posts one. */
-	verdict?: Verdict;
+	/** The draft it would publish, as it stands, where it publishes one. */
+	draft?: DraftAsShown;
 }
+
+/** What a refusal says of the way a review still goes, by what it lacks. */
+const STILL = {
+	draft:
+		"Or put it in a draft and show the person that with review_draft render: once they then say, typed in this session's window, to post it, it goes as shown.",
+	showing:
+		"Or show the person this draft with review_draft render: once they then say, typed in this session's window, to post it, it goes as shown.",
+	"showing again":
+		"The draft has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
+};
 
 /** The most of a host's own failure a refusal passes on. */
 const UNSAID_MOST = 200;
@@ -117,7 +125,7 @@ async function signedInTo(
  */
 export async function postingFor(
 	bound: BoundTarget,
-	session: SessionRef,
+	session: ExtensionContext,
 	asking: Asking = {},
 ): Promise<PostingHere> {
 	if (bound.target.kind !== "change" || !bound.conversation) {
@@ -132,24 +140,14 @@ export async function postingFor(
 	}
 	const listed = await byTheList(bound, proposal);
 	if (listed.may) return listed;
-	const change = bound.target.change;
-	// Claimed only by a call that posts, and at once, with nothing
-	// awaited between the asking and the claim.
-	const typed = asking.posts
-		? typedGrant(session, bound.provider, change, asking.verdict)
-		: typedStands(session, bound.provider, change, asking.verdict);
-	if (typed === true) return { may: true };
-	if (typed !== false && typed !== undefined) {
-		if ("done" in typed) return { may: true, granted: typed };
-		return {
-			may: false,
-			why: `${listed.why} The line the person typed for it doesn't say to ${typed.lacks}: publish it with another verdict, or they type a line that does.`,
-		};
+	// What goes on the person's word is a draft the tool showed them.
+	const draft = asking.draft;
+	if (draft === undefined) {
+		return { may: false, why: `${listed.why} ${STILL.draft}` };
 	}
-	return {
-		may: false,
-		why: `${listed.why} Or the person types, in this session, a line that asks for it by name, as \`post on ${change.label}\`: one post then goes here on their word.`,
-	};
+	const typed = typedGrant(session, bound.target.change, draft);
+	if ("done" in typed) return { may: true, granted: typed };
+	return { may: false, why: `${listed.why} ${STILL[typed.lacks]}` };
 }
 
 /** {@link postingFor}'s answer by whose change it is and the list alone. */
@@ -243,7 +241,7 @@ export async function actingForEach(
  */
 export async function notPosted(
 	bound: BoundTarget | undefined,
-	session: SessionRef,
+	session: ExtensionContext,
 	read?: Change,
 ): Promise<string | undefined> {
 	if (!bound) return undefined;

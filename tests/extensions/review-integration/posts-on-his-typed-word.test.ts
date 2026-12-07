@@ -62,10 +62,12 @@ const WINDOW = {
  * a case, so each case that drafts has a change of its own.
  */
 const session = (pulls: number[], more: object = {}) => {
+	// The first answer that matches a command wins, so a case's own
+	// come before the change's.
 	const stub = activate({
+		...more,
 		...Object.assign({}, ...pulls.map(answered)),
 		"api user": { stdout: JSON.stringify({ login: "joel", name: "Joel" }) },
-		...more,
 	});
 	const hears = (text: string, source = "interactive", ctx: object = WINDOW) =>
 		stub.lifecycle.get("input")?.({ type: "input", text, source }, ctx);
