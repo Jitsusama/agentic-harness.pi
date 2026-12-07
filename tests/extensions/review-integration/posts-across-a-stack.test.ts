@@ -107,9 +107,12 @@ const started = process.argv;
 beforeEach(() => {
 	// As a pi just started with no words on its command line, so the
 	// first line a case types is no start prompt.
-	delete (globalThis as Record<symbol, unknown>)[
-		Symbol.for("pi:review-typed-words")
-	];
+	for (const kept of [
+		"pi:review-typed-words",
+		"agentic-harness.pi/first-prompt",
+	]) {
+		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
+	}
 	process.argv = started.slice(0, 2);
 });
 afterEach(() => {
@@ -171,14 +174,15 @@ describe("publishing across a stack", () => {
 		expect(posted, answer.content[0]?.text).toEqual(["3"]);
 	});
 
-	it("sends another's too where the person typed to publish on it, said back under its change", async () => {
+	it("sends another's too where it was shown and the person then typed to post, said back under its change", async () => {
 		const posted: string[] = [];
 		const stub = activate();
 		stacked(posted, ["5", "6"]);
 		const draft = toolNamed(stub, "review_draft");
+		const window = { ...HEADLESS, hasUI: true, ui: { notify: () => {} } };
 		const call = async (params: object) =>
 			(
-				(await draft.execute("x", params, undefined, undefined, HEADLESS)) as {
+				(await draft.execute("x", params, undefined, undefined, window)) as {
 					content: { text: string }[];
 				}
 			).content[0]?.text;
@@ -190,14 +194,15 @@ describe("publishing across a stack", () => {
 				body: "Looks fine overall.",
 			});
 		}
-		stub.lifecycle.get("input")?.(
-			{
-				type: "input",
-				text: "publish your review on https://stacked.example/6",
-				source: "interactive",
-			},
-			{ ...HEADLESS, hasUI: true, ui: { notify: () => {} } },
-		);
+		const says = () =>
+			stub.lifecycle.get("input")?.(
+				{ type: "input", text: "post them", source: "interactive" },
+				window,
+			);
+		says();
+		const unshown = await call({ action: "publish-stack", change: "stk#5" });
+		await call({ action: "render", change: "stk#6" });
+		says();
 
 		const sent = await call({ action: "publish-stack", change: "stk#5" });
 		await call({
@@ -208,9 +213,12 @@ describe("publishing across a stack", () => {
 		});
 		const again = await call({ action: "publish-stack", change: "stk#5" });
 
+		expect(unshown).toMatch(/^⊘ topic-6: morgan wrote this change/);
 		expect(posted, sent).toEqual(["5", "6"]);
-		expect(sent).toContain("Posted on stk#6 because the person typed");
-		expect(sent).not.toContain("Posted on stk#5 because");
+		expect(sent).toContain(
+			"Posted a review on stk#6, as shown, because the person typed",
+		);
+		expect(sent).not.toContain("on stk#5, as shown");
 		expect(again).toMatch(/^⊘ topic-6: morgan wrote this change/);
 	});
 });
