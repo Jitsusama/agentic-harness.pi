@@ -73,6 +73,20 @@ describe("whether a README keeps its quest's documents home", () => {
 		expect(readmeKeepsHome(text), "kept home").toBe(true);
 	});
 
+	it.each([
+		[
+			"a byte-order mark before its opening",
+			"\uFEFF---\ndocuments: home\n---\n# T\n",
+		],
+		["blank lines before its opening", "\n \n---\ndocuments: home\n---\n# T\n"],
+		[
+			"an opening set in, which the package's parser reads",
+			" ---\ndocuments: home\n---\n# T\n",
+		],
+	])("reads the mark past %s", (_what, text) => {
+		expect(readmeKeepsHome(text), "kept home").toBe(true);
+	});
+
 	it("keeps none for a text with no front matter", () => {
 		expect(readmeKeepsHome("# T\n\nwords\n"), "kept home").toBe(false);
 	});

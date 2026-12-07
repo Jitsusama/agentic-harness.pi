@@ -109,6 +109,20 @@ describe("a session's window", () => {
 	});
 });
 
+describe("the window of a session on a quest that keeps its documents home", () => {
+	it("is placed by the quest's id, which is what its session is named", () => {
+		const KEPT = "QEST-20260101-KEPTHM";
+		quest(KEPT, { short: "Robin", documents: "home" });
+		clearDiscoveryCache();
+		const { index } = discoverQuests(root);
+
+		expect(handedPlaceFor(KEPT, index).title).toBe(KEPT);
+		expect(windowPlaceFor(KEPT, "/src/x", index, [], "s-kept").title).toBe(
+			`π - ${KEPT} - x`,
+		);
+	});
+});
+
 describe("what the launcher is told to place a window by", () => {
 	it("is the orchestrator its presence will say and its session's name", () => {
 		const { index } = discoverQuests(root);

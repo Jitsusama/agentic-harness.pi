@@ -196,10 +196,22 @@ function lineEnd(s: string, i: number): number {
  * inside it, escapes and, where `quotes` are read, each quote that
  * closes: `'...'`, `"..."` and `$'...'`. A quote nothing closes is
  * a character, as an apostrophe is in a heredoc's body. The script's
- * end when no `}` closes it.
+ * end when no `}` closes it. With `known`, which is of this text so
+ * read and of no other, the end of each `${` passed on the way is
+ * kept there, and one kept is passed whole: a walk from one of them
+ * goes as this one went from there, so each is looked through once
+ * however many are asked of.
  */
-export function parameterEnd(s: string, open: number, quotes = true): number {
+export function parameterEnd(
+	s: string,
+	open: number,
+	quotes = true,
+	known?: Map<number, number>,
+): number {
+	const kept = known?.get(open);
+	if (kept !== undefined) return kept;
 	let deep = 0;
+	const opened: number[] = [];
 	for (let i = open; i < s.length; i++) {
 		const c = s[i];
 		const ansi = c === "$" && s[i + 1] === "'";
@@ -207,12 +219,20 @@ export function parameterEnd(s: string, open: number, quotes = true): number {
 		else if (quotes && (ansi || c === "'" || c === '"')) {
 			const end = ansi ? endOf(s, i + 1, "'", true) : endOf(s, i, c);
 			if (end < s.length) i = end;
-		} else if (c === "$" && s[i + 1] === "{") deep += 1;
-		else if (c === "}") {
+		} else if (c === "$" && s[i + 1] === "{") {
+			const end = known?.get(i);
+			if (end === undefined) {
+				deep += 1;
+				opened.push(i);
+			} else i = end;
+		} else if (c === "}") {
 			deep -= 1;
+			const inner = opened.pop();
+			if (inner !== undefined) known?.set(inner, i);
 			if (deep === 0) return i;
 		}
 	}
+	for (const inner of opened) known?.set(inner, s.length);
 	return s.length;
 }
 
