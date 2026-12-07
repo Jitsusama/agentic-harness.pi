@@ -6,7 +6,10 @@
  * a group inside a `${ command; }`.
  */
 
-import { ansiDecoded } from "../../../internal/pineapple/ansi-escapes.ts";
+import {
+	ansiDecoded,
+	ansiDecodedFrom,
+} from "../../../internal/pineapple/ansi-escapes.ts";
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
 import type { ShellCommand } from "./cloud-shell-hands.ts";
 
@@ -189,43 +192,84 @@ export const DEEPEST = 8;
  * `${NAME}` is a word's part and stays, and a `}` is nothing, as
  * the end of a default is.
  */
-const FLAT_ENDS = /\$\{\w+\}|\$\{\w*[^\w}\s]{0,2}|[(){`|&;<>]|\}/g;
+const FLAT_ENDS = /\$\{\w+\}|\$\{\w*[^\w}\s]{0,2}|\|\||\|&?|[(){`&;<>]|\}/g;
+
+/** The marks that part two commands wherever they stand. */
+const FLAT_PARTS = new Set(["&", ";", "||"]);
 
 /**
  * What one of {@link FLAT_ENDS} is read as: itself, nothing, an end,
  * or with `gaps` a blank where it may stand inside one command, as a
  * bracket, a backtick and a default's opening do. A pipe is an end
- * that marks what follows it as fed.
+ * that marks what follows it as fed, which an `||` is not.
  */
 function flatEnd(met: string, gaps: boolean): string {
 	if (met === "}") return "";
 	if (met.endsWith("}")) return met;
-	if (met === "|") return "\n|";
-	return gaps && met !== "&" && met !== ";" ? " " : "\n";
+	if (met === "|" || met === "|&") return "\n|";
+	return gaps && !FLAT_PARTS.has(met) ? " " : "\n";
 }
 
-/** A redirection's mark with what joins it, which stands inside one command. */
-const FLAT_REDIRECTS = /&?[<>]+[&|]?/g;
+/**
+ * A redirection as it stands inside one command: its number, its
+ * mark with what joins it, and the word it names, which is no word
+ * of the command. Left there, `gsutil >/dev/null rm` had `/dev/null`
+ * where its verb is looked for, and a delete with a redirection
+ * after it was said twice.
+ */
+const FLAT_REDIRECTS =
+	/(?:(?<![^\s;&|(){}`])\d+)?&?[<>]+[&|]?[ \t]*[^\s;&|(){}<>`]*/g;
+
+/** A `<` or `>` behind backslashes, which is a word's letter and no mark. */
+const FLAT_ESCAPED_MARK = /\\+[<>]/g;
 
 /** A `$'...'`, whose backslashes' forms bash reads as letters. */
 const FLAT_DOLLAR_QUOTE = /\$'((?:[^'\\]|\\.)*)'/gs;
 
 /**
+ * `script` with every backslash's form read as a `$'...'` reads
+ * it, wherever it stands and through however many quotes it was
+ * written, each of which doubles its backslashes. A `$'` is paired
+ * from the first one met ({@link FLAT_DOLLAR_QUOTE}), so one that
+ * a quote holds, or one more quote around the real one, left
+ * `$'\x67cloud'` as it was written. A NUL ends its string as bash
+ * reads it, so what follows it to the next `'` is gone.
+ */
+function decodedThrough(script: string): string {
+	if (!script.includes("\\")) return script;
+	const single = script.replace(/\\{2,}/g, "\\");
+	let out = "";
+	let at = 0;
+	while (at < single.length) {
+		const { text, ends } = ansiDecodedFrom(single, at);
+		out += text;
+		const close = single.indexOf("'", ends);
+		at = close < 0 ? ends : close;
+	}
+	return out;
+}
+
+/**
  * Each text `script` is read flat as, none twice, and whether its
  * marks were read as blanks: its marks as ends, with the names bash
  * fills kept and gone; the same with the marks that stand inside
- * one command read as blanks, since `gcloud >/dev/null projects
- * delete` is one command; and all of them again with each `$'...'`
- * read as bash reads it.
+ * one command read as blanks and each redirection gone with the
+ * word it names, since `gcloud >/dev/null projects delete` is one
+ * command; and all of them again with each `$'...'` read as bash
+ * reads it, and with every backslash's form read so
+ * ({@link decodedThrough}).
  */
 function flatTexts(script: string): [string, boolean][] {
 	const decoded = script.replace(FLAT_DOLLAR_QUOTE, (whole, text: string) =>
 		text.includes("\\") ? `'${ansiDecoded(text)}'` : whole,
 	);
 	const texts: [string, boolean][] = [];
-	for (const text of [script, decoded]) {
-		const plain = text.replace(/\\\n?/g, "").replace(/\|&/g, "|");
+	for (const text of [script, decoded, decodedThrough(script)]) {
 		for (const gaps of [false, true]) {
+			const plain = (gaps ? text.replace(FLAT_ESCAPED_MARK, "") : text).replace(
+				/\\\n?/g,
+				"",
+			);
 			const cut = (gaps ? plain.replace(FLAT_REDIRECTS, " ") : plain)
 				.replace(FLAT_ENDS, (met) => flatEnd(met, gaps))
 				.replace(/\$(?=['"])/g, "");
@@ -250,19 +294,29 @@ const FLAT_FILLED = /\$\{\w+\}|\$\w+|\$[@*]/g;
 /**
  * What `script` may run, where it stands deeper than scripts are
  * read ({@link DEEPEST}): nothing in it is followed, so it is read
- * once however deep it goes on. Each bracket, backtick, pipe and
- * redirection ends a command, a backslash is no letter, a `$`
- * before a quote is nothing, and no quote is paired: the text is
- * read with both kinds as nothing and with each as a command's end,
- * each command said once, since a quote may hold a script a shell
- * is handed or one word of a command. Each of those is read twice,
- * with the names bash fills kept and with them gone, since a name
- * that holds nothing leaves the program beside it. An `eval` is no
- * word here: what it would run stands in the command already, and
- * kept it would have each such command read again as a script. A
- * program named among a command's words is found there as it is
- * in any command, so what this finds is more than bash runs,
- * which is the side to err on nine scripts deep.
+ * here and no deeper, however deep it goes on, as each of the few
+ * texts {@link flatTexts} makes of it. In one, each bracket,
+ * backtick, pipe and redirection ends a command; in the other,
+ * those that may stand inside one command are blanks, and a
+ * redirection is gone with the word it names. In both a backslash
+ * is no letter, a `$` before a quote is nothing, and no quote is
+ * paired: the first is read with both kinds as nothing and with
+ * each as a command's end, since a quote may hold a script a shell
+ * is handed or one word of a command. Each is read with the names
+ * bash fills kept and with them gone, since a name that holds
+ * nothing leaves the program beside it, and again with each
+ * backslash's form read as a `$'...'` reads it. A command is said
+ * as often as the text that says it most, so one a mark stands
+ * inside may be said twice, in its two wordings, and one that isn't
+ * is said once. An `eval` is no word here: what it would run stands
+ * in the command already, and kept it would have each such command
+ * read again as a script. A program named among a command's words
+ * is found there as it is in any command, so what this finds is
+ * more than bash runs, which is the side to err on nine scripts
+ * deep. What it doesn't find is how grave a command is where a
+ * substitution, a quoted end or a path stands between a program
+ * and its verb: such a command asks as a write, with no word of
+ * what it would destroy.
  */
 export function readFlat(script: string, budget?: ReadBudget): ShellCommand[] {
 	const found: ShellCommand[] = [];

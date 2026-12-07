@@ -44,6 +44,18 @@ describe("a delete handed on from deep in a script", () => {
 			within("echo ${| gcloud projects delete acme-prod; }", 8),
 		],
 		[
+			"in braces bash runs inside a quote, eight scripts deep",
+			within('echo "${ gcloud projects delete acme-prod; }"', 8),
+		],
+		[
+			"in braces bash runs inside a default, eight scripts deep",
+			within("echo ${X:-${ gcloud projects delete acme-prod; }}", 8),
+		],
+		[
+			"in braces bash runs inside a function's body, eight scripts deep",
+			within('f() { echo "${ gcloud projects delete acme-prod; }"; }; f', 8),
+		],
+		[
 			"its program spelled by a code, handed to a shell eight scripts deep",
 			within(`bash -c "\\$'\\x67cloud' projects delete acme-prod"`, 8),
 		],

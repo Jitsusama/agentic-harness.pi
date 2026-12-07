@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ansiDecoded } from "../../../../lib/internal/pineapple/ansi-escapes.ts";
+import {
+	ansiDecoded,
+	ansiDecodedFrom,
+} from "../../../../lib/internal/pineapple/ansi-escapes.ts";
 
 describe("ansiDecoded", () => {
 	it("reads the letter escapes", () => {
@@ -49,5 +52,16 @@ describe("ansiDecoded", () => {
 
 	it("writes a decoded private-use character as the replacement one", () => {
 		expect(ansiDecoded("\\uE000\\uF8FF\\uF900")).toBe("\uFFFD\uFFFD\uF900");
+	});
+});
+
+describe("ansiDecodedFrom", () => {
+	it("reads from where it is told to, to the body's end", () => {
+		expect(ansiDecodedFrom("\\x67\\x69t", 4)).toEqual({ text: "it", ends: 9 });
+	});
+
+	it("says where the NUL that ended it stands, past its escape", () => {
+		expect(ansiDecodedFrom("pi\\x00x", 0)).toEqual({ text: "pi", ends: 6 });
+		expect(ansiDecodedFrom("pi\\0 x", 1)).toEqual({ text: "i", ends: 4 });
 	});
 });

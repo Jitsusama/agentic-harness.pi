@@ -126,6 +126,30 @@ describe("a script nine scripts deep", () => {
 			"its program spelled by an octal code",
 			"$'\\147cloud' projects delete acme-prod",
 		],
+		// The quote of codes was paired from the first `$'` met, so one
+		// a quote held before it left the real one as it was written.
+		[
+			"its program spelled by a code after a quoted dollar quote",
+			`: "$'"; $'\\x67cloud' projects delete acme-prod`,
+		],
+		[
+			"its program spelled by a code after a string a NUL ends",
+			"$'g\\0xyz'cloud projects delete acme-prod",
+		],
+		// A redirection's word stood where the verb is looked for, so
+		// the fix held for gcloud alone.
+		[
+			"another program's redirection before its verb",
+			"kubectl 2>/dev/null delete ns prod --context gke_acme-prod_us_c",
+		],
+		[
+			"a third program's redirection before its verb",
+			"terraform >/dev/null destroy -var project=acme-prod",
+		],
+		["a mark behind a backslash", "gcloud \\> projects delete acme-prod"],
+		// Said twice nine deep, once with the redirection's word.
+		["a redirection after it", "gcloud projects delete acme-prod >/dev/null"],
+		["an or before it", "false || gcloud projects delete acme-prod"],
 	])("is asked about a delete with %s", (_what, script) => {
 		expect(judgeProductionCloud(within(script, 8), LISTED)?.grave).toHaveLength(
 			1,
@@ -151,6 +175,16 @@ describe("a script nine scripts deep", () => {
 
 		expect(judgeProductionCloud(within(call, 8), LISTED)).not.toBeNull();
 		expect(judgeProductionCloud(within(call, 9), LISTED)).not.toBeNull();
+	});
+
+	// The quote of codes was read only as the flat text's own shell
+	// reads it, so one written through one more quote stayed as written.
+	it("is asked about a program spelled by a code through one more quote", () => {
+		const script = `bash -c "\\$'\\\\x67cloud' projects delete acme-prod"`;
+
+		expect(
+			judgeProductionCloud(within(script, 9), LISTED)?.grave,
+		).not.toHaveLength(0);
 	});
 
 	// An eval kept as a word had its command read again as a script,
@@ -222,12 +256,21 @@ describe("a text read flat", () => {
 		]);
 	});
 
-	it("reads each mark that may stand inside one command as a blank too", () => {
+	it("reads each bracket that may stand inside one command as a blank too", () => {
 		expect(flat("a (b) {c} `d` | e & f ; g < h > i").slice(9)).toEqual([
 			"a b c d",
-			"g h i",
 		]);
-		expect(flat("a 2>&1 b >>c &>d <&3 e").at(-1)).toEqual("a 2 1 b c d 3 e");
+	});
+
+	it("reads a redirection as gone with its number and the word it names", () => {
+		expect(flat("a 2>&1 b >>c &>d <&3 e > f").at(-1)).toEqual("a b e");
+		expect(flat("a1>b c2 >d").at(-1)).toEqual("a1 c2");
+	});
+
+	it("reads a mark behind a backslash as no mark", () => {
+		expect(flat("a \\> b").at(-1)).toEqual("a b");
+		// And as an end still, in the reading that takes each for one.
+		expect(flat("a \\> b")).toContain("b");
 	});
 
 	it("says what a pipe feeds as fed, a pipe of errors too", () => {
@@ -240,6 +283,30 @@ describe("a text read flat", () => {
 			["c", true],
 			["d", false],
 		]);
+	});
+
+	it("says what follows an or as fed by none", () => {
+		const fed = (script: string) =>
+			readFlat(script).map((one) => [one.words[0]?.text, one.piped]);
+
+		expect(fed("a || b")).toEqual([
+			["a", false],
+			["b", false],
+		]);
+	});
+
+	it("reads a code wherever it stands, past a stray quote of codes", () => {
+		expect(flat(`"$'" $'\\x67cloud'`)).toContain("gcloud");
+		expect(flat("\\\\\\\\x67cloud")).toContain("gcloud");
+	});
+
+	it("ends a string of codes at its NUL", () => {
+		expect(flat("$'g\\0xyz'cloud")).toContain("gcloud");
+		expect(flat("$'\\0'$'\\x67cloud'")).toContain("gcloud");
+		// Past a stray quote of codes, where only the reading through
+		// every code meets it, and where no quote follows the NUL.
+		expect(flat(`"$'" $'g\\0xyz'cloud`)).toContain("gcloud");
+		expect(flat("x\\0; \\x67cloud")).toContain("gcloud");
 	});
 
 	it("reads a quote of codes as bash reads it, beside as it stands", () => {
@@ -277,6 +344,6 @@ describe("a text read flat", () => {
 
 		readFlat("a >b c; d", budget);
 
-		expect(budget.left).toBe(960);
+		expect(budget.left).toBe(961);
 	});
 });
