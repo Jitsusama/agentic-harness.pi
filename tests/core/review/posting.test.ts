@@ -11,6 +11,11 @@
  * names them, and where its entry holds, a repository and the paths a
  * change must stay inside. An entry that doesn't read is said and
  * dropped, never read as wider than it was written.
+ *
+ * Long because what a typed line says is pinned by tables of plain
+ * lines, one a row, and a line heard wrongly posts in his name: the
+ * rows are the reading's whole account, kept beside the rules they
+ * open.
  */
 
 import { describe, expect, it } from "vitest";
@@ -272,6 +277,8 @@ describe("whether what the person typed says to post", () => {
 		"never mind go ahead",
 		"I don't care, just post them",
 		"don't be shy, post them",
+		"don't be shy just post them",
+		"not what I would have said but post them",
 		"I wasn't going to say much: post them",
 		"do not ask me again and again and again, just go ahead and post",
 	])(
@@ -548,6 +555,16 @@ describe("reading a line that says not to review and holds a word that asks besi
 			expect(takesEveryReviewBack(line), line).toBe(false);
 			expect(reviewsAskedFor(`review Shopify/world#1\n${line}`)).toEqual([one]);
 			expect(reviewsTakenBack(`review Shopify/world#1\n${line}`)).toEqual([]);
+		},
+	);
+
+	it.each([
+		"review it, but don't post it yet",
+		"don't review the generated files",
+	])(
+		"makes no ask of a change named on another line that asks for no review: %s",
+		(line) => {
+			expect(reviewsAskedFor(`see Shopify/world#1\n${line}`)).toEqual([]);
 		},
 	);
 

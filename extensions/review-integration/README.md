@@ -78,10 +78,12 @@ no read, so an ask posts nothing on it. A later line that says not
 to review a change ("don't review", "stop the review") settles
 every ask of it made before, with nothing posted, and one that
 names no change settles every ask there is. A line that says not
-to review asks for nothing it names, whatever else it says, but
-for one that asks first, of the one change it names, and then
-only says what to leave out ("review it, but don't review the
-generated files"). The ask is one
+to post ("don't post it yet", "review it, but don't post it")
+settles asks the same way, since the ask is what posts with no
+showing. A line that says not to review asks for nothing it
+names, whatever else it says, but where it only says what to
+leave out ("review it, but don't review the generated files"):
+such a line takes nothing back. The ask is one
 the process heard itself, never one read from the session's log,
 and it lapses after a day. The words a session was started with
 are no ask: whoever started pi wrote them, and any session can
