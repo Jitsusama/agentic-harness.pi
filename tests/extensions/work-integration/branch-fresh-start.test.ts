@@ -196,6 +196,40 @@ describe("refreshing a start point before branching", () => {
 		).toBe("origin/main");
 	});
 
+	it("gives the branch no upstream where the repository says a new branch gets none", async () => {
+		await git(behind, "config", "branch.autoSetupMerge", "false");
+
+		await workTool()({
+			action: "branch",
+			tree: behind,
+			name: "jg/topic",
+			from: "origin/main",
+		});
+
+		expect(await git(behind, "config", "--get-regexp", "^branch\\.")).toBe(
+			"branch.autosetupmerge false",
+		);
+	});
+
+	it("says where the upstream couldn't be set, the branch standing", async () => {
+		const now = await moveOriginOn();
+		// Git writes its config through this lock, and refuses while it stands.
+		writeFileSync(join(behind, ".git", "config.lock"), "");
+
+		const answer = await workTool()({
+			action: "branch",
+			tree: behind,
+			name: "jg/topic",
+			from: "origin/main",
+		});
+
+		expect(await git(behind, "rev-parse", "jg/topic")).toBe(now);
+		expect(answer.content[0]?.text).toContain("is on jg/topic");
+		expect(answer.content[0]?.text).toContain(
+			"Its upstream couldn't be set to origin/main",
+		);
+	});
+
 	it("moves a branch the tree is already on, as work tree made it at a stale base, up to the remote's branch", async () => {
 		// work tree made the branch where the last fetch left main, and
 		// tracking nothing, so the move is what sets its upstream.

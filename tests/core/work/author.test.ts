@@ -171,6 +171,10 @@ describe("moving a tree onto a branch", () => {
 				when: ["rev-parse", "refs/remotes/origin/main^{commit}"],
 				stdout: `${commit}\n`,
 			},
+			{
+				when: ["rev-parse", "--symbolic-full-name"],
+				stdout: "refs/remotes/origin/main\n",
+			},
 			...noRemoteHasIt,
 		]);
 		const author = createGitAuthor({ exec });
@@ -200,6 +204,105 @@ describe("moving a tree onto a branch", () => {
 				"topic/fix",
 			],
 		]);
+	});
+
+	/** A start that reads as `commit` and whose full name is `full`. */
+	const startAt = (from: string, commit: string, full: string) => [
+		{ when: ["rev-parse", `${from}^{commit}`], stdout: `${commit}\n` },
+		{ when: ["rev-parse", "--symbolic-full-name"], stdout: `${full}\n` },
+	];
+
+	/** The `git branch` calls among `calls`, past the tree they name. */
+	const branchCalls = (calls: { args: string[] }[]) =>
+		calls
+			.map((call) => call.args.slice(2))
+			.filter(([verb]) => verb === "branch");
+
+	const COMMIT = "9b4e9e1a3700bf1c2d3e4f5a6b7c8d9e0f1a2b3c";
+
+	it("sets the upstream for a remote's branch named short, as git itself would", async () => {
+		const { exec, calls } = fakeExec([
+			...startAt("origin/main", COMMIT, "refs/remotes/origin/main"),
+			...noRemoteHasIt,
+		]);
+
+		const undone = await createGitAuthor({ exec }).branch(
+			"/trees/one",
+			"topic/fix",
+			{ from: "origin/main" },
+		);
+
+		expect(checkout(calls)?.at(-1)).toBe(COMMIT);
+		expect(branchCalls(calls)).toEqual([
+			[
+				"branch",
+				"-q",
+				"--set-upstream-to=refs/remotes/origin/main",
+				"topic/fix",
+			],
+		]);
+		expect(undone).toBeUndefined();
+	});
+
+	it("sets no upstream where the repository says a new branch gets none", async () => {
+		const { exec, calls } = fakeExec([
+			...startAt("origin/main", COMMIT, "refs/remotes/origin/main"),
+			{ when: ["config", "branch.autoSetupMerge"], stdout: "false\n" },
+			...noRemoteHasIt,
+		]);
+
+		const undone = await createGitAuthor({ exec }).branch(
+			"/trees/one",
+			"topic/fix",
+			{ from: "origin/main" },
+		);
+
+		expect(branchCalls(calls)).toEqual([]);
+		expect(undone).toBeUndefined();
+	});
+
+	it("answers that the upstream wasn't set, and how to set it, where git refused it", async () => {
+		const { exec } = fakeExec([
+			...startAt("origin/main", COMMIT, "refs/remotes/origin/main"),
+			{
+				when: ["branch", "--set-upstream-to"],
+				code: 255,
+				stderr: "error: could not lock config file",
+			},
+			...noRemoteHasIt,
+		]);
+
+		const undone = await createGitAuthor({ exec }).branch(
+			"/trees/one",
+			"topic/fix",
+			{ from: "origin/main" },
+		);
+
+		expect(undone).toContain("could not lock config file");
+		expect(undone).toContain(
+			"`git branch --set-upstream-to=origin/main topic/fix`",
+		);
+	});
+
+	// Only a start that names no commit goes on to git by its name. A
+	// read that failed some other way would hand git the very name a
+	// fetch may move between git's two reads of it.
+	it("makes no branch where its start can't be read, for another cause than naming no commit", async () => {
+		const { exec, calls } = fakeExec([
+			{
+				when: ["rev-parse", "origin/main^{commit}"],
+				code: 128,
+				stderr: "fatal: unable to read tree",
+			},
+			...noRemoteHasIt,
+		]);
+
+		await expect(
+			createGitAuthor({ exec }).branch("/trees/one", "topic/fix", {
+				from: "origin/main",
+			}),
+		).rejects.toThrow(/unable to read tree.*No branch was made/s);
+		expect(checkout(calls)).toBeUndefined();
 	});
 
 	it("sets no upstream for a start that is no remote's branch", async () => {

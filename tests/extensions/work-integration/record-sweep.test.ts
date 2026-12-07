@@ -166,9 +166,13 @@ describe("recording through the work tool", () => {
 		});
 
 		expect(answer.content[0]?.text).toContain(
-			"changes 1 file this sparse tree doesn't hold (out/b.txt)",
+			'changes 1 file this sparse tree doesn\'t hold ("out/b.txt")',
 		);
 		expect(await git(repo, "rev-parse", "HEAD")).toBe(newer);
+		expect(
+			await git(repo, "diff", "--name-only"),
+			"its own edit is left unstaged, apart from what the index was behind by",
+		).toBe("in/a.txt");
 	});
 
 	it("records the paths named, and counts only what it committed", async () => {
