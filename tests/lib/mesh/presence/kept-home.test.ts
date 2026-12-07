@@ -63,16 +63,42 @@ function loaded(front: string, body = ""): void {
 	);
 }
 
+/** This session's surroundings, its window titled as `named` says. */
+function around(named: () => string = () => TITLE) {
+	const about = surroundingsAt(root);
+	return {
+		...about,
+		records: { ...about.records, doing: join(root, "doing") },
+		title: () => windowTitle(named(), root),
+	};
+}
+
 /** This session's peer, its window titled as its quest names the session. */
 function published() {
-	const around = surroundingsAt(root);
-	const at = {
-		...around,
-		records: { ...around.records, doing: join(root, "doing") },
-		title: () => windowTitle(TITLE, root),
-	};
+	const at = around();
 	localPeer(at);
 	return at.presences.of(session);
+}
+
+/** What the session says of itself in its own words, each holding one of the quest's. */
+function saysItsOwn(peer: ReturnType<typeof localPeer>): void {
+	const now = new Date().toISOString();
+	peer.setStrip({ now: { text: "Robin's errand", at: Date.now() } });
+	peer.landed({ at: now, ref: "PLAN-20261203-AAAAAA#3", what: "Asked Robin" });
+	peer.did({
+		at: now,
+		kind: "stage",
+		where: HOME,
+		title: "the errand, sooner",
+	});
+	peer.want({
+		id: `question@${now}`,
+		kind: "question",
+		since: now,
+		said: "Shall Robin go sooner?",
+	});
+	peer.setBusy(true);
+	peer.setStep("quest", "tick the errand for Robin");
 }
 
 /** Everything the presence folder holds, as another machine would read it. */
@@ -153,6 +179,81 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 
 		expect(said?.questInfo, "it reads as no quest").toBeUndefined();
 		expect(said?.title).toBeUndefined();
+	});
+
+	it("says none of the words its session writes itself: its strip, landings, events, want and step", () => {
+		loaded("documents: home\n");
+		const at = around();
+
+		saysItsOwn(localPeer(at));
+
+		const row = written();
+		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
+		expect(at.presences.of(session), "it still says it waits").toMatchObject({
+			wants: { kind: "question", said: `kept home with ${HOME}` },
+			wanting: [{ kind: "question", said: `kept home with ${HOME}` }],
+			step: "quest",
+		});
+	});
+
+	it("says them as any session on a quest with no mark", () => {
+		loaded("");
+		const at = around();
+
+		saysItsOwn(localPeer(at));
+
+		expect(at.presences.of(session)).toMatchObject({
+			strip: { now: { text: "Robin's errand" } },
+			landings: [{ what: "Asked Robin" }],
+			events: [{ title: "the errand, sooner" }],
+			wants: { said: "Shall Robin go sooner?" },
+		});
+	});
+
+	it("keeps them unsaid once the quest is put down, with the name it gave the session", () => {
+		loaded("documents: home\n");
+		const at = around();
+		const peer = localPeer(at);
+		saysItsOwn(peer);
+		peer.setBusy(false);
+
+		writeFileSync(join(root, "sessions", `${session}.json`), "{}");
+		peer.refresh();
+
+		const row = written();
+		expect(
+			at.presences.of(session)?.quest,
+			"the quest is down",
+		).toBeUndefined();
+		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
+	});
+
+	it("says a title the session takes after the quest is put down", () => {
+		loaded("documents: home\n");
+		let name = TITLE;
+		const at = around(() => name);
+		const peer = localPeer(at);
+
+		writeFileSync(join(root, "sessions", `${session}.json`), "{}");
+		name = "Another Thing";
+		peer.refresh();
+
+		expect(at.presences.of(session)?.title).toBe(
+			windowTitle("Another Thing", root),
+		);
+	});
+
+	it("says no title the session took before its quest was marked", () => {
+		loaded("");
+		const at = around();
+		const peer = localPeer(at);
+
+		loaded("documents: home\n");
+		peer.refresh();
+		writeFileSync(join(root, "sessions", `${session}.json`), "{}");
+		peer.refresh();
+
+		expect(at.presences.of(session)?.title).toBeUndefined();
 	});
 
 	it("reads no mark in the README's body", () => {
