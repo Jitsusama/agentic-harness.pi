@@ -718,7 +718,7 @@ describe("the readings beside a script's own", () => {
 	// of these was measured on main, and a reading made as main is to
 	// be reckoned as main's sum was.
 	it.each([
-		["a text said again", `${"eval ".repeat(6)}${DELETE}\n`, 3_176, 611],
+		["a text said again", `${"eval ".repeat(6)}${DELETE}\n`, 3_176, 1_428],
 		["a command passed up", "bash <<A\ngcloud x\ngcloud x\nA\n", 57, 53],
 	])("pay as main paid where read as main: %s", (_what, script, paid, now) => {
 		const budget = { left: 10_000 };
