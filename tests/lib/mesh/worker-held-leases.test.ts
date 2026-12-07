@@ -500,7 +500,13 @@ describe("what a session says where the node keeps the folder", () => {
 			NOW,
 		);
 
-		expect(said).toEqual([...changes.slice(45), hold]);
+		// A hand's heavy work outlives the run too, and is kept before
+		// the session's own changes.
+		expect(said).toEqual([
+			...changes.slice(46),
+			hold,
+			lease("qemu", { hand: HAND }),
+		]);
 	});
 
 	it("says no more bytes of its own than the node keeps of one list", () => {
@@ -519,10 +525,14 @@ describe("what a session says where the node keeps the folder", () => {
 		expect(Buffer.byteLength(JSON.stringify(said))).toBeLessThanOrEqual(65_536);
 	});
 
-	it("leaves out a hand's lease longer than the node keeps one", () => {
+	it("says a hand's lease longer than the node keeps one with its reason cut, or leaves it out", () => {
 		const long = lease("long", { why: "w".repeat(4096) });
+		const longer = lease("s".repeat(4300), { why: "a reason" });
 
-		expect(saidWithHands([], [hand(HAND, long, lease("short"))], NOW)).toEqual([
+		expect(
+			saidWithHands([], [hand(HAND, long, longer, lease("short"))], NOW),
+		).toEqual([
+			{ ...long, why: `${"w".repeat(120)}...`, hand: HAND },
 			lease("short", { hand: HAND }),
 		]);
 	});
@@ -536,6 +546,106 @@ describe("what a session says where the node keeps the folder", () => {
 		expect(said.length, "some, not all").toBeGreaterThan(10);
 		expect(said.length).toBeLessThan(20);
 		expect(Buffer.byteLength(JSON.stringify(said))).toBeLessThanOrEqual(65_536);
+	});
+
+	// Our own council: a lease's start is said as it was written, and
+	// one hand's file with half a character there cost the whole list.
+	it("says no half of a character in a lease's start or in the hand it is of", () => {
+		const half = lease("build", { since: "2026-12-05T11:30:00.000Z\ud83d" });
+		const cut = { ...half, since: "2026-12-05T11:30:00.000Z\ufffd" };
+
+		expect(
+			saidWithHands(
+				[half, lease("vm", { hand: "h\ud83d" })],
+				[hand("sess-1.hand.\ud83d", half)],
+				NOW,
+			),
+		).toEqual([
+			cut,
+			lease("vm", { hand: "h\ufffd" }),
+			{ ...cut, hand: "sess-1.hand.\ufffd" },
+		]);
+	});
+
+	it("leaves a lease unsaid whose end reads as no time", () => {
+		expect(
+			saidWithHands([lease("build", { until: "soon\ud83d" })], [], NOW),
+		).toEqual([]);
+	});
+
+	it("says a whole character outside the first plane as it is", () => {
+		const whole = lease("build \u{1f600}", { why: "\u{1f600}" });
+
+		expect(saidWithHands([whole], [hand(HAND, whole)], NOW)).toEqual([
+			whole,
+			{ ...whole, hand: HAND },
+		]);
+	});
+
+	// Our own council: renewing a lease moves its end and never its
+	// start, so by its start the file a run edits longest went first.
+	it("keeps of a run's leases those that end last, whenever they began", () => {
+		const changes = Array.from({ length: 257 }, (_, n) =>
+			lease(`file-${n}`, {
+				kind: "change",
+				since: new Date(NOW - (300 - n) * 1000).toISOString(),
+				...(n === 0 ? { until: "2026-12-05T13:00:00.000Z" } : {}),
+			}),
+		);
+
+		expect(saidWithHands(changes, [], NOW)).toEqual([
+			changes[0],
+			...changes.slice(2),
+		]);
+	});
+
+	// The node counts each lease as it writes it, and no bracket or
+	// comma between them.
+	it("fills the list to the byte the node keeps of one", () => {
+		const bare = Buffer.byteLength(
+			JSON.stringify(lease("big-10", { kind: "change", why: "" })),
+		);
+		const big = (n: number) =>
+			lease(`big-${10 + n}`, {
+				kind: "change",
+				why: "w".repeat(4096 - 1 - bare),
+			});
+		const sixteen = Array.from({ length: 16 }, (_, n) => big(n));
+
+		expect(saidWithHands(sixteen, [], NOW)).toEqual(sixteen);
+		expect(saidWithHands([...sixteen, big(16)], [], NOW)).toHaveLength(16);
+	});
+
+	it("holds its own and its hands' leases to one bound of bytes", () => {
+		const big = (n: number) => lease(`big-${n}`, { why: "w".repeat(3900) });
+		const ten = Array.from({ length: 10 }, (_, n) => big(n));
+
+		const said = saidWithHands(ten, [hand(HAND, ...ten)], NOW) ?? [];
+
+		expect(said.slice(0, 10)).toEqual(ten);
+		expect(said.length, "some of the hand's, not all").toBeGreaterThan(12);
+		expect(said.length).toBeLessThan(20);
+	});
+
+	it("counts no lapsed lease against what the node keeps", () => {
+		const old = Array.from({ length: 300 }, (_, n) => lapsed(`old-${n}`));
+
+		expect(
+			saidWithHands([...old, lease("build")], [hand(HAND, ...old)], NOW),
+		).toEqual([lease("build")]);
+	});
+
+	it("keeps what outlives a run before a run's leases under the bound of bytes too", () => {
+		const big = (n: number) =>
+			lease(`big-${n}`, { kind: "change", why: "w".repeat(3900) });
+		const held = lease("held", { since: "2026-12-05T09:00:00.000Z" });
+		const own = [held, ...Array.from({ length: 20 }, (_, n) => big(n))];
+
+		const said = saidWithHands(own, [hand(HAND, lease("qemu"))], NOW) ?? [];
+
+		expect(said[0]).toEqual(held);
+		expect(said.at(-1)).toEqual(lease("qemu", { hand: HAND }));
+		expect(said.length).toBeLessThan(22);
 	});
 });
 
