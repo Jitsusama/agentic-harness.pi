@@ -285,7 +285,7 @@ const CHUNKED = /^transfer-encoding:[ \t]*chunked[ \t]*$/i;
  * name whole (`Content-${e}Length`) and what holds letters may
  * hold what ends it.
  */
-function lengthSaid(header: string): "empty" | Spelled {
+export function lengthSaid(header: string): "empty" | Spelled {
 	if (NO_BODY.test(header)) return "empty";
 	for (const length of LENGTHS) {
 		const said = maySpell(header, length);
@@ -313,16 +313,29 @@ function sizes(name: string, header = ""): ReturnType<typeof lengthSaid> {
 function optionSaid(word: string): string {
 	const [, expand = "", name = ""] =
 		/^--(expand-)?([^=\s]{0,39})/.exec(word) ?? [];
+	return `--${expand}${nameSaid(name, HOLDS, [...HOLDS, ...ALONE])}`;
+}
+
+/**
+ * A long option's name as it is said back of a program whose
+ * options that hold a word are `holds` and whose every option is
+ * among `names`: whole, or cut where a word may be run on to it,
+ * as `optionSaid` has it.
+ */
+export function nameSaid(
+	name: string,
+	holds: ReadonlySet<string>,
+	names: readonly string[],
+): string {
 	const small = name.toLowerCase();
 	const bare = small.replace(/^(?:expand-|no-)+/, "");
-	const known = HOLDS.has(bare) || ALONE.has(bare);
-	const runOn = !known && [...HOLDS].some((held) => bare.startsWith(held));
-	if (/^[a-z0-9.-]*$/i.test(name) && !runOn) return `--${expand}${name}`;
-	const opens = (start: string) =>
-		[...HOLDS, ...ALONE].some((one) => one.startsWith(start));
+	const known = names.includes(bare);
+	const runOn = !known && [...holds].some((held) => bare.startsWith(held));
+	if (/^[a-z0-9.-]*$/i.test(name) && !runOn) return name;
+	const opens = (start: string) => names.some((one) => one.startsWith(start));
 	let cut = 0;
 	while (cut < name.length && opens(small.slice(0, cut + 1))) cut += 1;
-	return `--${expand}${name.slice(0, cut)}`;
+	return name.slice(0, cut);
 }
 
 /**
