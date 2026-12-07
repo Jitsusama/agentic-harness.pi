@@ -127,6 +127,26 @@ export interface NixDoorsTaken {
 }
 
 /**
+ * Why a caller that takes a room's door was given none, in a phrase:
+ * asked only of a caller {@link agentsNixDoor} gave none, since the
+ * disk is read again here and may have moved. Inside a fence that maps
+ * no root every folder of root's reads as nobody's, so the folder's
+ * phrase says so. With none `given`, the disk as it is.
+ */
+export function noNixDoorBecause(given: NixDoorDisk | undefined): string {
+	const disk = given ?? NIX_DOOR_DISK;
+	if (!disk.ownSocket(ROOM_NIX_DOOR)) {
+		return `no socket of this account's stands at ${ROOM_NIX_DOOR}`;
+	}
+	const open = foldersAbove(ROOM_NIX_DOOR).find(
+		(folder) => !disk.rootsAlone(folder),
+	);
+	return open === undefined
+		? `the checks of ${ROOM_NIX_DOOR} pass now and didn't as the run was laid`
+		: `${open} doesn't read here as root's alone to write, as no folder does from inside a sandbox`;
+}
+
+/**
  * The door a fenced or strict command reaches Nix through in place of
  * the sandboxes': the agents' door, else a room's for a caller that
  * `take`s one, or none where the machine has neither, something else

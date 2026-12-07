@@ -33,6 +33,11 @@ without being led out of it.
 - **`remove-tree.ts`**: removing a folder and all in it through the
   system's own `rm`, taken only from where root alone puts one, which
   walks by descriptor; a file, a link or an empty folder needs no `rm`.
+- **`settled-read.ts`**: a file's parse kept by its stamp only once
+  the file has stood two seconds unwritten, for the person's looks,
+  which may be written in place and which nothing writes again by a
+  clock, so a write in the same tick of the disk's clock as the last
+  is never passed over for good.
 - **`stamped-read.ts`**: a file's parse kept while its inode, mtime
   and size say it is the same file, read on the thread or off it, for
   the mesh's presence listings, and the stamp that says so, which the

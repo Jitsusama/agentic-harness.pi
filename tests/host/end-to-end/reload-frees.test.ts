@@ -12,9 +12,9 @@
  * under one copy's worth. Failing, it names what holds the first version's
  * scripts, from a heap snapshot of the sealed host. The second holds that
  * each old runtime's session_shutdown ends what mesh-workflow leaves
- * running process-wide: its teller in priority's awaited registry and its
- * lookAgain timer, either of which would keep its copy's whole module
- * graph.
+ * running process-wide: its teller in priority's awaited registry and
+ * the clock of its minute's look, either of which would keep its copy's
+ * whole module graph.
  *
  * Runs on the host's pi, as support/host-pi.ts finds it, skipped saying
  * why without one.
@@ -144,8 +144,8 @@ async function meshLeft(inspecting: Inspector): Promise<string> {
 	const tellers = await inspecting.evaluate(
 		`globalThis[Symbol.for("${AWAITED_TELLERS}")]?.size ?? 0`,
 	);
-	const looks = await inspecting.timersCalling("lookAgain");
-	return `${String(tellers)} awaited tellers, ${looks} lookAgain timers`;
+	const looks = await inspecting.timersCalling("lookOnTheClock");
+	return `${String(tellers)} awaited tellers, ${looks} look clocks`;
 }
 
 it(
@@ -180,7 +180,7 @@ it(
 		await onHostPi(skip, said, async (pi) => {
 			const { install, conversation, inspecting } = await openedOnOne(pi);
 			const opened = await meshLeft(inspecting);
-			const ONE = "1 awaited tellers, 1 lookAgain timers";
+			const ONE = "1 awaited tellers, 1 look clocks";
 			expect(opened, "one conversation, one copy running").toBe(ONE);
 			const left: string[] = [];
 			for (const [moved, name] of VERSIONS.slice(1, 3).entries()) {
