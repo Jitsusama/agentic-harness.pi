@@ -59,6 +59,42 @@ the change, it can't be told from the person's own and nothing
 is posted; the refusal carries the host's own reason, so a
 passing fault isn't read as the rule.
 
+One thing more lets a post go there: the person's own typed word
+(`typed.ts`). A line they type to the session that asks for a post
+on a change it names, by its link or as owner/name#N, lets one post
+go on that change: one `review_say` call, or one publish of a
+draft. They are told in their window that the line was heard and
+for which names; the tool's answer says so with the line that
+opened it, and the line is then used for that change. One that
+names two changes lets one post go on each.
+
+It is read by form, narrowly. A clause asks where it opens with
+the word (post, publish, submit, comment, reply, respond, approve,
+leave a review, request changes), after no more than a please or
+a go ahead, on the line that names the change. A question, a
+quoted or long line, and one holding a word such as not, never,
+before, until, once, if or only ask nothing, so a post hung on a
+condition is typed again once it is met. A review that approves
+or requests changes goes only on a line that asks for that. A
+later line that names the change and opens a clause with don't,
+never, stop, hold, wait or cancel takes the word back.
+
+Only a line typed into the session's own window counts. A mesh
+message, a steer, a relay and a host's first words are marked by
+pi as not typed; the first input of a pi started with a message
+or a file is what its command line gave it; and nothing is heard
+in a session with no window, in a subagent, under the harness's
+header or in another's steer. What a session writes itself is
+never read. A program that types into the session's terminal, or
+fills his prompt for him to send, is not told from his hand.
+
+The word is claimed by the call it lets through and used once
+that call tries a send, since a send that failed may have landed;
+a call that tried none gives it back. It lapses after twelve
+hours, and a session that becomes another, or a pi started again,
+has heard nothing. A change that can't be read is posted on by
+nobody, and the comment that queues a merge stays refused.
+
 `review_offer` acts in the person's name beyond a change's
 conversation: its `edit`, `ready`, `unready`, `close`, `reopen`,
 `rerun`, `merge`, `reviewers` and `retarget-stack`. Those are
