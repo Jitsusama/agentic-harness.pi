@@ -128,6 +128,11 @@ describe("a shell command that posts on a change", () => {
 			"gh api graphql with a mutation",
 			"review_draft",
 		],
+		[
+			"gh api --method=DELETE repos/morgan/widgets/pulls/comments/9/reactions/3",
+			"gh api to",
+			"review_say",
+		],
 		["git fetch && gh pr review 12 --approve", "gh pr review", "review_draft"],
 	];
 
@@ -175,6 +180,9 @@ describe("a shell gh or dt that posts nothing on a change", () => {
 		"gh api repos/morgan/widgets/pulls/12/comments --method GET -f per_page=5",
 		"gh api repos/morgan/widgets/issues/12/comments --jq '.[].body'",
 		"dt api pulls/12/reviews",
+		"gh api --method=GET repos/morgan/widgets/pulls/12/comments -f per_page=5",
+		"gh api repos/morgan/widgets/pulls/12/reviews # --method POST comes next",
+		"gh api repos/morgan/widgets/pulls/12/comments -f body=x --help",
 		"gh api -X POST repos/morgan/widgets/pulls -f title=T -f head=topic -f base=main",
 		"gh api repos/morgan/widgets/pulls/12/merge -X PUT",
 		"gh api graphql -f query='query { viewer { login } }'",

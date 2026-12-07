@@ -44,6 +44,30 @@ command quoted for another shell (`bash -c '...'`), or gh
 aliases. It runs before the description panel, so nobody reads
 a description for a create it then refuses.
 
+## A Post Goes by the Review Tools
+
+The `posts-by-the-tools` guard refuses a shell `gh` or `dt` that
+posts on a change: `pr review`, `pr comment`, `pr resolve` and
+`pr unresolve`, and an `api` call that writes to a change's
+reviews, comments, replies or reactions, or holds a GraphQL
+mutation that does. Every session posts under the person's own
+account, and the review tools post there only on the person's own
+change, a listed author's, or a review the person asked for
+themselves (`extensions/review-integration/posting.ts`); the shell
+knows none of that. Its refusal names the tool that makes the same
+post: `review_draft` for a review, `review_say` for a comment, a
+reply, a resolution or a reaction. On 6 December two reviews went
+out through `dt api` past the tools, on a ruling made for that
+night alone.
+
+A `--help`, every read, an `api` call with no writing method and
+every other `gh` and `dt` pass through. It sees through
+`timeout`, `env` and the like, and asks for a simpler form of
+one in a subshell or control flow. It doesn't read a command quoted
+for another shell (`bash -c '...'`), aliases, `gh issue comment`
+on a change's number, or a post made with `curl` or another
+client.
+
 ## The Audit After Publishing
 
 A form guard switched to off or redirect, or one that relents on

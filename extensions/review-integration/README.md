@@ -122,8 +122,11 @@ it was opened for. A host that failed to say who is signed in
 refuses the act until it answers; a provider with no way to say
 it refuses every one, and says so.
 
-Not asked either question yet: a shell command that posts or
-merges. And the rule holds a session to the list as it is
+A shell `gh` or `dt` that posts on a change is refused and sent
+here, by the `posts-by-the-tools` guard in
+`extensions/pr-guardian/posts-by-the-tools.ts`. Not asked either
+question yet: a shell command that merges, closes or edits. And
+the rule holds a session to the list as it is
 written, not the list to the person: where a session can write
 the package config, nothing here stops it adding an author, so
 keep the list where sessions can't write it.
