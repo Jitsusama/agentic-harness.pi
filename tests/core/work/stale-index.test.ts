@@ -5,6 +5,8 @@
  */
 
 import {
+	existsSync,
+	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -81,6 +83,17 @@ const twoBehind = [
 		[object("a"), object("1")],
 	),
 ];
+
+/** Whether this file system takes two names that differ by case alone for one file. */
+const FOLDS = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "folds-"));
+	try {
+		writeFileSync(join(probe, "A"), "");
+		return existsSync(join(probe, "a"));
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
 
 /** The arguments of each call among `calls` that names `word`. */
 const asked = (calls: { args: string[] }[], word: string) =>
@@ -550,10 +563,83 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			{ when: ["read-tree"] },
 		]);
 
-		broughtUp(await indexBehind(exec, "/trees/one"));
+		const said = broughtUp(await indexBehind(exec, "/trees/one"));
+
+		expect(asked(calls, "read-tree")).toHaveLength(1);
+		// Our own council: a file taken away here that the branch moved
+		// comes back under its new name, which "every edit was kept"
+		// passed over.
+		expect(said).toContain(
+			'1 file gone from this tree is gone from the branch as well ("in/a.ts"); where the branch moved one, it stands here again under its new name.',
+		);
+	});
+
+	// Each of these our own council found refused though git loses
+	// nothing there: it writes nothing at a file the tree skips, and
+	// judges for itself a file or a link the tree holds.
+	it("looks at no file the sparse tree skips, a link above it or not", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "aside"));
+		symlinkSync(join(made, "aside"), join(made, "out"));
+		const { exec, calls } = fakeExec([
+			...oneBehind(made, [], []),
+			{ when: ["read-tree"] },
+		]);
+
+		broughtUp(await indexBehind(exec, made));
 
 		expect(asked(calls, "read-tree")).toHaveLength(1);
 	});
+
+	it("leaves to git a folder the tree holds files in, which the branch made a file", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in", "dir"), { recursive: true });
+		writeFileSync(join(made, "in", "dir", "a.ts"), "held\n");
+		const { exec, calls } = fakeExec([
+			...oneBehind(made, ["in/dir/a.ts"], ["in/dir"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		broughtUp(await indexBehind(exec, made));
+
+		expect(asked(calls, "read-tree")).toHaveLength(1);
+	});
+
+	// On a file system that folds case, one file answers to both names.
+	it("leaves to git a file the branch moved to a name that is the same file here", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in"));
+		writeFileSync(join(made, "in", "Was.ts"), "held\n");
+		if (!FOLDS)
+			linkSync(join(made, "in", "Was.ts"), join(made, "in", "was.ts"));
+		const { exec, calls } = fakeExec([
+			...oneBehind(made, ["in/Was.ts"], ["in/was.ts"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		broughtUp(await indexBehind(exec, made));
+
+		expect(asked(calls, "read-tree")).toHaveLength(1);
+	});
+
+	it.skipIf(FOLDS)(
+		"refuses another file standing at a name that differs from a held one by case alone",
+		async () => {
+			made = mkdtempSync(join(tmpdir(), "at-risk-"));
+			mkdirSync(join(made, "in"));
+			writeFileSync(join(made, "in", "Other.ts"), "held\n");
+			writeFileSync(join(made, "in", "other.ts"), "mine\n");
+			const { exec, calls } = fakeExec([
+				...oneBehind(made, ["in/Other.ts"], ["in/other.ts"], []),
+				{ when: ["read-tree"] },
+			]);
+
+			const said = refusal(await indexBehind(exec, made));
+
+			expect(said).toContain('one of its own ("in/other.ts")');
+			expect(asked(calls, "read-tree")).toEqual([]);
+		},
+	);
 
 	it("throws where git can't say what the branch has of the files that are gone", async () => {
 		const { exec } = fakeExec([
@@ -611,6 +697,20 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			said: "fatal: unable to write file in/a.txt: No space left on device",
 		},
 		{ how: "git was killed", code: 137, stderr: "", said: "git exit 137" },
+		{
+			how: "a file's name holds git's words for a refusal",
+			code: 128,
+			stderr:
+				"fatal: unable to write file 'in/would be overwritten by merge.txt'\n",
+			said: "fatal: unable to write file 'in/would be overwritten by merge.txt'",
+		},
+		{
+			how: "git refused and then died",
+			code: 128,
+			stderr:
+				"error: Entry 'in/a.txt' not uptodate. Cannot merge.\nfatal: unable to write new index file\n",
+			said: "error: Entry 'in/a.txt' not uptodate. Cannot merge. / fatal: unable to write new index file",
+		},
 	])(
 		"says it may stand part way where $how, and names no way out",
 		async ({ code, stderr, said: gitSaid }) => {
@@ -624,7 +724,9 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			expect(said).toContain(
 				`Git ended while bringing it up (${gitSaid}), so the tree may stand part way between the two`,
 			);
-			expect(said).toContain("Read `git status` there before anything else.");
+			expect(said).toContain(
+				"Read `git status` there before anything else: where it shows edits of yours alone, nothing was changed, and a record made again tries once more.",
+			);
 			expect(said).toContain("Nothing was staged or committed by this record.");
 			expect(said).not.toContain("Nothing was changed");
 			expect(commandsIn(said)).toEqual(["git status"]);

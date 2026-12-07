@@ -77,8 +77,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 	 * two commits, where the newer changed `out/b.txt` and the last
 	 * line of `in/a.txt`, added `in/new.txt` and `in/deep/x.txt`,
 	 * took `in/dropped.txt` away, made the file `in/turned` a
-	 * folder and moved `in/was.txt` to `in/now.txt`, its words as
-	 * they were. With `moved`, the
+	 * folder, made the link `in/alias` a folder too, and moved
+	 * `in/was.txt` to `in/now.txt`, its words as they were. With
+	 * `moved`, the
 	 * branch stands at the newer and the index at the older, which is
 	 * what `git checkout -b NEW START` leaves when a fetch moves START
 	 * between its two reads of it (a seat's commit on 7 December undid
@@ -99,6 +100,7 @@ describe("a sparse tree whose branch moved under its index", () => {
 		writeFileSync(join(dir, "in", "dropped.txt"), "dropped\n");
 		writeFileSync(join(dir, "in", "turned"), "a file\n");
 		writeFileSync(join(dir, "in", "was.txt"), "moved as it was\n");
+		symlinkSync("a.txt", join(dir, "in", "alias"));
 		writeFileSync(join(dir, "out", "b.txt"), "one\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "older");
@@ -112,6 +114,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 		mkdirSync(join(dir, "in", "turned"));
 		writeFileSync(join(dir, "in", "turned", "y.txt"), "a folder\n");
 		renameSync(join(dir, "in", "was.txt"), join(dir, "in", "now.txt"));
+		rmSync(join(dir, "in", "alias"));
+		mkdirSync(join(dir, "in", "alias"));
+		writeFileSync(join(dir, "in", "alias", "z.txt"), "under it\n");
 		writeFileSync(join(dir, "out", "b.txt"), "two\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "newer");
@@ -182,6 +187,10 @@ describe("a sparse tree whose branch moved under its index", () => {
 			"moved as it was\n",
 		);
 		expect(existsSync(join(dir, "in", "was.txt"))).toEqual(false);
+		expect(
+			readFileSync(join(dir, "in", "alias", "z.txt"), "utf8"),
+			"a link the tree holds, which the branch made a folder, is git's to change",
+		).toBe("under it\n");
 		expect(readdirSync(dir)).not.toContain("out");
 		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
 		expect(await indexBehind(real, dir)).toBeUndefined();
