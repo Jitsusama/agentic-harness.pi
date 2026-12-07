@@ -60,7 +60,6 @@ import {
 	sayParked,
 	switchNames,
 	switchOff,
-	switchStays,
 	tellHolderSteers,
 	WAKE_ENV,
 	type Wake,
@@ -121,13 +120,6 @@ import {
  * (`Host.park`) lets it sleep.
  */
 export const HOST_PARKS = "its host parks it";
-
-/** Why a start again nobody asked for by hand is refused under `PI_PARK=off`. */
-const KEPT_AS_IT_RUNS = "PI_PARK=off keeps it as it runs";
-
-/** Why one is refused while the switch says `stay`, or can't be read. */
-const SWITCH_STAYS =
-	"the park switch holds every start again nobody asked for by hand";
 
 /**
  * What every child host since 19 November is started with, naming its
@@ -401,8 +393,7 @@ export interface Watch {
 	 * End now for its holder to start it again at once on `sessionFile`,
 	 * if nothing holds it; answers why not. A rollover asks it on the bus
 	 * ({@link RESTART_ASK}), and the watch answers there too. `asked`, its
-	 * person asked for it, so neither their being at its window holds it
-	 * nor `PI_PARK=off` nor the switch's `stay`.
+	 * person asked for it, so their being at its window doesn't hold it.
 	 */
 	restartInto(sessionFile: string, asked?: boolean): string | undefined;
 	/**
@@ -1105,18 +1096,13 @@ export function watch(
 		return undefined;
 	};
 	// Not a park: no marker, since it starts again at once, in place, or
-	// else through its holder, on the wake it writes itself. So it goes
-	// where the switch or the default leaves parking off: on 7 December
-	// 19 sessions on one machine kept code whose links had moved for that
-	// alone [a10f592b]. PI_PARK=off holds it, as it holds a session
-	// through its host's drain, and so does a line `stay` in the switch,
-	// which a person can write while sessions run; neither holds one
-	// its person asks for by hand.
+	// else through its holder, on the wake it writes itself.
 	const restartInto = (fresh: string, asked = false): string | undefined => {
 		if (parked) return "parking already";
 		if (hosted()) return HOST_PARKS;
-		if (!asked && env[PARK_ENV] === "off") return KEPT_AS_IT_RUNS;
-		if (!asked && switchStays(options.switchPath)) return SWITCH_STAYS;
+		if (parkAfterMs(session, options.env, options.switchPath) === undefined) {
+			return "parking is off";
+		}
 		const ask: ParkAsk = { session, refusals: [], restart: true };
 		bus.emit(PARK_ASK, ask);
 		const why = whatHolds(holding()) ?? ask.refusals[0] ?? unheld();
