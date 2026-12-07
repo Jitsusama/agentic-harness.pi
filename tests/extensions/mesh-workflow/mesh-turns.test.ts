@@ -75,6 +75,40 @@ describe("a turn", () => {
 		}
 	});
 
+	it("puts a question's turn off while the session's reload waits its turn in the machine's line", async () => {
+		const slot = reloadSlot();
+		slot.awaitingTurn = true;
+		try {
+			const { sent } = await startSession({}, { isIdle: () => true });
+
+			fromElsewhere({ intent: "question", to: ["@7M6JKG"], text: "why?" });
+
+			await vi.waitFor(() => expect(sent).toHaveLength(1));
+			expect(sent[0]?.options).toEqual({ triggerTurn: false });
+			expect(slot).toMatchObject({ turnOwed: true });
+		} finally {
+			slot.awaitingTurn = undefined;
+			slot.turnOwed = undefined;
+		}
+	});
+
+	it("owes a put-off turn no longer once a run has begun some other way", async () => {
+		const slot = reloadSlot();
+		slot.request = { reason: "the install moved", by: "self" };
+		try {
+			const { sent, fire } = await startSession({}, { isIdle: () => true });
+			fromElsewhere({ intent: "question", to: ["@7M6JKG"], text: "why?" });
+			await vi.waitFor(() => expect(sent).toHaveLength(1));
+
+			await fire("agent_start");
+
+			expect(slot.turnOwed, "the run reads what was put off").toBeUndefined();
+		} finally {
+			slot.request = undefined;
+			slot.turnOwed = undefined;
+		}
+	});
+
 	it("leaves what it catches up on at start to the first prompt it was started with", async () => {
 		const argv = process.argv;
 		process.argv = [argv[0] ?? "node", "pi", "--", "Carry on"];

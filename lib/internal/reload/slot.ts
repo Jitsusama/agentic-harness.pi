@@ -67,6 +67,12 @@ export interface ReloadSlot {
 	 */
 	rolling?: boolean;
 	/**
+	 * The session's own reload waits its turn in the machine's line, or
+	 * has it and is being handed on: nothing is asked for yet, and a
+	 * delivery that would start a turn is held as for a request (hold.ts).
+	 */
+	awaitingTurn?: boolean;
+	/**
 	 * A delivery that would have started a turn was said without one, to
 	 * let a waiting reload go first (hold.ts): the landing starts it.
 	 */
