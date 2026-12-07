@@ -32,6 +32,7 @@ import {
 	type Watch,
 	watch,
 } from "./watch.ts";
+import { wokeMessage } from "./woke.ts";
 
 export default function parkWorkflow(pi: ExtensionAPI) {
 	// Up as the pi a restart in place became: the park it said stands
@@ -94,6 +95,10 @@ export default function parkWorkflow(pi: ExtensionAPI) {
 		watching = mayPark(ctx)
 			? watch(ctx, pi.events, {
 					judged: (at) => pi.appendEntry(PERSON_SPOKE, judgedEntry(at)),
+					// Said in its window and kept in its log; what woke it starts
+					// the turn, so this starts none.
+					woke: (wake) =>
+						pi.sendMessage(wokeMessage(wake), { triggerTurn: false }),
 					// Said in its window while pi runs on, not under its screen.
 					tell: (line) => ctx.ui.notify(line, "warning"),
 				})

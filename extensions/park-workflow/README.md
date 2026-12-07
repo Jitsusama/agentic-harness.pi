@@ -177,9 +177,14 @@ only then says `parked`, writes its marker and exits
 ([`own-hold.ts`](../../lib/mesh/own-hold.ts)). Its marker and its
 presence name no wake file: the node wakes the hold itself when a
 steer comes for it, and a sender that reads such a marker asks no
-wake of it. Where the node refuses either, a naming made is taken
+wake of it. For the same reason it writes none of the files its hold
+names: no steers file, and no again file, so a restart asked of such
+a seat is refused, since its holder would start it on the log it
+left. Where the node refuses either, a naming made is taken
 back, nothing says it parked, and the session goes on, saying why in
-its window and, until its person asks again, in its awake note. Only
+its window and in its awake note. A refusal holds the clock's next
+try for half an hour, as any failed park does, and never its
+person's next Park. Only
 the switch's `off` and `PI_PARK=off` refuse the person there, a log
 not yet written, and a room whose launcher keeps no conversation
 across a start (`PI_ROOM_KEEPS_SESSIONS`), where a wake would open
@@ -347,7 +352,11 @@ there. The holder looks once a
 second, deletes the file and starts the `pi --session` command in the
 same window; a key typed in the window wakes it too. The session
 deletes its marker as it starts, and says on pi's bus that it woke
-(`session:woken:v1`). Once the mesh has caught up, that starts a turn
+(`session:woken:v1`). It says so in its window too, in a message
+its log keeps and its model reads (`park-woke`,
+[`woke.ts`](woke.ts)): that it was parked, whether asked to or after
+how long idle, and how long it rested. That message starts no turn.
+Once the mesh has caught up, that starts a turn
 over the mesh notes no turn has read yet, so a key that woke it is
 not left waiting for the person to type something (on 2026-11-07
 Joel had to type "." into three woken orchestrators). A first prompt

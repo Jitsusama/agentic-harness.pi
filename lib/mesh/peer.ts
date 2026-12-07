@@ -814,7 +814,8 @@ export function localPeer(at: Surroundings): Peer {
 			...(signsSince ? { signsSince: signsSince.since } : {}),
 			...(workspace ? { workspace } : {}),
 			...(questInfo ? { questInfo } : {}),
-			...doingOf(at.records.doing, at.session),
+			// A line of its plan and of its Journey, which a quest kept home keeps.
+			...(home ? {} : doingOf(at.records.doing, at.session)),
 			...(standsAtTop ? { standsAtTop } : {}),
 			...(subjects.length > 0 ? { subjects } : {}),
 			// An ended session works with nobody, so its last word serves and
