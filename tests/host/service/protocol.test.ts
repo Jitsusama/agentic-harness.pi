@@ -305,6 +305,8 @@ describe("wire validation", () => {
 			{ type: "edited", id: "1" },
 			// A viewer leaving because its window was closed by hand.
 			{ type: "leave", why: "closed" },
+			// A host saying, for a window it passed on, that it restarts.
+			{ type: "leave", why: "restarting" },
 		])
 			expect(parseViewer(value)).toEqual(value);
 		for (const value of [

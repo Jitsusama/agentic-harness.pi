@@ -878,6 +878,36 @@ describe("a host with conversations in children", () => {
 		expect((await seen.next()).done, "the window's connection ends").toBe(true);
 		await told;
 	});
+	// On 7 December three windows a restarting host dropped dialled
+	// again and woke the parked conversations their children had kept.
+	it("tells the child, for a window attached through it, that it restarts, so the child knows the window is coming back", async () => {
+		let heard = "";
+		let ended = false;
+		await strangeChild(b, (socket, request) => {
+			socket.on("data", (chunk) => {
+				heard += String(chunk);
+			});
+			socket.on("end", () => {
+				ended = true;
+			});
+			socket.write(line({ v: 1, id: request.id, ok: true, result: {} }));
+		});
+		const window = createConnection(hostPath);
+		const seen = messages(window);
+		window.write(attaching(b));
+		expect((await seen.next()).value).toMatchObject({ ok: true });
+
+		const told = listeners[1]?.restarting();
+		expect((await seen.next()).value).toEqual({ type: "restarting" });
+		await told;
+
+		await vi.waitFor(() =>
+			expect(ended, "the child's end of the window closes").toBe(true),
+		);
+		expect(heard, "the last thing it hears of the window").toBe(
+			line({ type: "leave", why: "restarting" }),
+		);
+	});
 	it("tells a window nothing more when the child that sent it to join again ends, so it joins the fresh child", async () => {
 		let childSide: Socket | undefined;
 		await strangeChild(b, (socket, request) => {

@@ -1,9 +1,38 @@
 /** Whether the last frame a child sent a window sent it to join again. */
 
+import type { Writable } from "node:stream";
+
 /** The frame sending a window to join its conversation again, as it goes on the wire. */
 export const RESTARTING_LINE = Buffer.from(
 	`${JSON.stringify({ type: "restarting" })}\n`,
 );
+
+/**
+ * The frame a restarting host leaves a child for a window it passed
+ * on, as a viewer's own: the window is coming back.
+ */
+const COMING_BACK_LINE = Buffer.from(
+	`${JSON.stringify({ type: "leave", why: "restarting" })}\n`,
+);
+
+/**
+ * Lets a window passed on to `child` go as its host restarts. The
+ * `window`, where its connection is still open, is sent to join
+ * again. The child is told the window is coming back and then that
+ * it has gone, so its dialling again wakes nothing the child keeps
+ * parked (window-back.ts). A child on older code refuses the frame
+ * and reports it, of a viewer that is leaving it all the same.
+ */
+export function leftToJoinAgain(
+	window: Writable | undefined,
+	child: Writable,
+): void {
+	if (window) {
+		window.write(RESTARTING_LINE);
+		window.end();
+	}
+	child.end(COMING_BACK_LINE);
+}
 
 /** What a relay keeps of the bytes a child sends a window. */
 export interface RestartingTail {

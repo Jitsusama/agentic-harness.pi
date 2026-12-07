@@ -125,7 +125,13 @@ const viewer = z.discriminatedUnion("type", [
 	// machine stops: mycelium attach says it on SIGHUP only while
 	// `systemctl --user is-system-running` isn't stopping, since a window
 	// closed by hand and one lost to a reboot both get a SIGHUP.
-	z.strictObject({ type: z.literal("leave"), why: z.literal("closed") }),
+	// "restarting" is a host's, said to a child for a window it passed
+	// on as the host restarts: that window dials again by itself, and
+	// its attach is no person asking (window-back.ts).
+	z.strictObject({
+		type: z.literal("leave"),
+		why: z.enum(["closed", "restarting"]),
+	}),
 ]);
 
 const reply = z.discriminatedUnion("ok", [

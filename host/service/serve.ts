@@ -59,6 +59,7 @@ import {
 	WAKE_TO_HOLD_SWITCH,
 	wakeHandOff,
 } from "./wake-hand-off.ts";
+import { windowsComeBack } from "./window-back.ts";
 
 /**
  * A step a starting host has reached: waiting on a last host that still
@@ -344,10 +345,12 @@ export async function serveHost(options: {
 			...slowAfter,
 		});
 		succeeded = backend.became;
+		const viewer = options.viewer?.(host);
 		const control = await listenControl({
 			path,
-			backend,
-			viewer: options.viewer?.(host),
+			// A window coming back to one parked here asks the backend nothing.
+			backend: windowsComeBack(backend, viewer, options.say),
+			viewer,
 			...(options.watch ? { watch: options.watch } : {}),
 			...(children ? { children: children.routes } : {}),
 			report: options.report,
