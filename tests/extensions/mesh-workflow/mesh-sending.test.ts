@@ -416,6 +416,11 @@ describe("sending", () => {
 		expect(answer).toContain(
 			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
 		);
+		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
+		expect(
+			transport.ids().map((id) => transport.read(id)?.to),
+			"nothing was written to it",
+		).toEqual([["@7M6JKG"]]);
 	});
 
 	it("passes over words that crossed in for ones the address said here before them", async () => {
@@ -524,6 +529,16 @@ describe("sending", () => {
 
 		expect(answer).toContain(
 			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
+		);
+	});
+
+	it("says of two that spoke that none of them that has ended reads it", async () => {
+		spokeAt("ZQ7K2M", Date.now() - 2000);
+		spokeAt("P9R1KI", Date.now() - 1000);
+		const { tools } = await startSession();
+
+		expect(await send(tools, "zq7k2m, p9r1ki", "fyi", "the line")).toContain(
+			"which show no presence here now but spoke within the hour, so it is read once they are back, and by none of them that has ended.",
 		);
 	});
 
