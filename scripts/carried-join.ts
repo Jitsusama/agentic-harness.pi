@@ -25,9 +25,10 @@
  * A window opened from a shell under some pi's holder inherits its
  * variables, so only the holder's record naming this process lets it
  * write that holder a wake. Should the session not arrive in time it says
- * why. Under its own holder it then names itself as what the holder
- * starts next and exits as a park with no wake, so the window stays
- * and a key or a message looks again: on 7 December a hub's arrival
+ * why. Under its own holder it then names the join for that machine
+ * as what the holder starts next (never by a note, which is stale by
+ * then) and exits as a park with no wake, so the window stays and a
+ * wake looks again: on 7 December a hub's arrival
  * took longer than this look, in a hold nobody watched, where no key
  * comes. Under none it waits for a key typed after that, so the window
  * isn't gone before the person reads it: keys typed while it waited
@@ -50,6 +51,7 @@ import {
 	joinableMachine,
 } from "../lib/internal/session/carried-note.ts";
 import { nameRestart } from "../lib/internal/session/hand-over.ts";
+import { carriedJoinWords } from "../lib/internal/session/host-holds.ts";
 import {
 	AGAIN_ENV,
 	heldDirectly,
@@ -100,9 +102,8 @@ const arrival = await arrivalOf(
 	to,
 );
 if ("gaveUp" in arrival) {
-	// Its own words again, as this process was started with them.
-	const own = [process.execPath, ...process.execArgv, ...process.argv.slice(1)];
-	const parks = held && nameRestart({ wake, again }, own).told;
+	const parks =
+		held && nameRestart({ wake, again }, carriedJoinWords(session, to)).told;
 	say(gaveUpSays(arrival.gaveUp, parks));
 	if (parks) {
 		keys.release();
