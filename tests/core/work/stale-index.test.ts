@@ -484,7 +484,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		const { exec, calls } = fakeExec([...twoBehind, { when: ["read-tree"] }]);
 
 		expect(broughtUp(await indexBehind(exec, "/trees/one"))).toBe(
-			`The index of /trees/one stood 2 commits behind its branch, at aaaaaaaaaaaa, as when a branch is started from a ref a fetch moved meanwhile, so a commit would have undone what the branch has in 1 file this sparse tree doesn't hold ("out/theirs.ts"). It was brought up to the branch before anything was staged (\`git read-tree -m -u ${object("a")} HEAD\`), and every edit here was kept as it was.`,
+			`The index of /trees/one stood 2 commits behind its branch, at aaaaaaaaaaaa, as when a branch is started from a ref a fetch moved meanwhile, so a commit would have undone what the branch has in 1 file this sparse tree doesn't hold ("out/theirs.ts"). It was brought up to the branch before anything was staged (\`git read-tree -m -u --no-recurse-submodules ${object("a")} HEAD\`), and every edit here was kept as it was.`,
 		);
 		// Git is told to look at the files again first, so one only
 		// touched since doesn't read as edited.
@@ -494,7 +494,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				.filter(([verb]) => verb === "update-index" || verb === "read-tree"),
 		).toEqual([
 			["update-index", "-q", "--refresh"],
-			["read-tree", "-m", "-u", object("a"), "HEAD"],
+			["read-tree", "-m", "-u", "--no-recurse-submodules", object("a"), "HEAD"],
 		]);
 		expect(asked(calls, "log")).toEqual([
 			[
@@ -746,7 +746,9 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 		const said = refusal(await indexBehind(exec, made));
 
-		expect(said).toContain('one of its own ("in/a.ts")');
+		expect(said).toContain(
+			'1 file of the branch\'s is only meant to be added in this index ("in/a.ts")',
+		);
 		expect(asked(calls, "--diff-filter=D")).toEqual([
 			[
 				"-C",
@@ -832,7 +834,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			"git diff-files -p --binary > PATCH",
 			"git apply -R PATCH",
 			"git update-index -q --refresh",
-			`git read-tree -m -u ${object("a")} HEAD`,
+			`git read-tree -m -u --no-recurse-submodules ${object("a")} HEAD`,
 			"git apply --3way PATCH",
 		]);
 	});

@@ -8,6 +8,7 @@
 import { execFile } from "node:child_process";
 import {
 	appendFileSync,
+	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -176,8 +177,58 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 
 		const said = await refusedUntouched(dir);
 
-		expect(said).toContain('one of its own ("in/blank.txt")');
+		expect(said).toContain(
+			'1 file of the branch\'s is only meant to be added in this index ("in/blank.txt")',
+		);
+		expect(said).toContain("`git rm --cached --sparse -- FILE`");
 		expect(readFileSync(join(dir, "in", "blank.txt"), "utf8")).toBe("mine\n");
+	});
+
+	// Our own council, tried against git 2.56: with the skip bit on
+	// such an entry git lists it as one the tree doesn't hold, and
+	// leaves the index as it was all the same, its file standing or
+	// gone. `git rm --cached` refuses such an entry until told
+	// `--sparse`.
+	it.each([
+		["standing", true],
+		["gone", false],
+	] as const)(
+		"brings nothing up past a file only meant to be added that the tree was told to skip, its file %s",
+		async (_what, stands) => {
+			const dir = await behind();
+			const mine = join(dir, "in", "blank.txt");
+			writeFileSync(mine, "mine\n");
+			await git(dir, "add", "-N", "in/blank.txt");
+			await git(dir, "update-index", "--skip-worktree", "in/blank.txt");
+			if (!stands) rmSync(mine);
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain(
+				'1 file of the branch\'s is only meant to be added in this index ("in/blank.txt")',
+			);
+			expect(said).toContain("`git rm --cached --sparse -- FILE`");
+			expect(existsSync(mine), "the seat's file is as it was left").toBe(
+				stands,
+			);
+		},
+	);
+
+	// Tried against git 2.56: with its file gone git leaves the
+	// index as it was too. The refusal names the one way that ends
+	// it, and no putting back of a file the seat took away.
+	it("names one way on past a file only meant to be added, since deleted, where the branch has one of that name", async () => {
+		const dir = await behind();
+		writeFileSync(join(dir, "in", "blank.txt"), "mine\n");
+		await git(dir, "add", "-N", "in/blank.txt");
+		rmSync(join(dir, "in", "blank.txt"));
+
+		const said = await refusedUntouched(dir);
+
+		expect(said).toContain(
+			'1 file of the branch\'s is only meant to be added in this index ("in/blank.txt")',
+		);
+		expect(said).not.toContain("git checkout-index");
 	});
 
 	// Tried against git 2.56: it says the path is "already present;
@@ -262,7 +313,9 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 
 		const said = await refusedUntouched(dir);
 
-		expect(said).toContain('one of its own ("in/blank.txt")');
+		expect(said).toContain(
+			'1 file of the branch\'s is only meant to be added in this index ("in/blank.txt")',
+		);
 		expect(readFileSync(join(dir, "in", "blank.txt"), "utf8")).toBe("mine\n");
 	});
 
@@ -282,7 +335,7 @@ describe("what the look before a bringing up can't ask git for by name", () => {
 		expect(said).toContain(
 			'1 file of the branch\'s has an entry of this index below its name ("in/nest")',
 		);
-		expect(said).toContain("`git rm --cached -- FILE`");
+		expect(said).toContain("`git rm --cached --sparse -- FILE`");
 		expect(readFileSync(join(dir, "in", "nest", "deep", "n.txt"), "utf8")).toBe(
 			"nested\n",
 		);
