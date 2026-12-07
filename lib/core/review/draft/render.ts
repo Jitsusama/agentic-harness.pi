@@ -102,12 +102,22 @@ function verdictSent(state: DraftState): string {
 	return "No verdict.";
 }
 
+/**
+ * Text a host or a stranger wrote, on one line: each run of blanks and
+ * line ends as one space. What it is quoted into is a list the person
+ * reads line by line, and no quoted text may write a line of its own.
+ */
+function oneLine(text: string): string {
+	return text.replace(/\s+/g, " ").trim();
+}
+
 /** A thread as a person can find it: its id, and the file it hangs on. */
 function threadSent(thread: Thread): string {
-	const path = thread.anchor ? anchorPath(thread.anchor) : undefined;
+	const named = thread.anchor ? anchorPath(thread.anchor) : undefined;
+	const path = named === undefined ? undefined : oneLine(named);
 	return path
-		? `the thread ${thread.id} on ${path}`
-		: `the thread ${thread.id}`;
+		? `the thread ${oneLine(thread.id)} on ${path}`
+		: `the thread ${oneLine(thread.id)}`;
 }
 
 /** The most of a comment quoted to say which one a reaction is to. */
@@ -139,9 +149,9 @@ export function renderSends(state: DraftState): string {
 		} else if (item.kind === "unresolution") {
 			lines.push(`Reopens ${threadSent(item.thread)}.`);
 		} else if (item.kind === "reaction") {
-			const quoted = item.subject.body.trim().slice(0, QUOTED_MOST);
+			const quoted = oneLine(item.subject.body).slice(0, QUOTED_MOST);
 			lines.push(
-				`Reacts ${item.reaction} to what ${item.subject.author.id} wrote: "${quoted}"`,
+				`Reacts ${item.reaction} to what ${oneLine(item.subject.author.id)} wrote: "${quoted}"`,
 			);
 		}
 	}
