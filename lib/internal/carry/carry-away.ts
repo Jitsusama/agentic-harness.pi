@@ -57,6 +57,7 @@ import {
 	type Handover,
 	readHandover,
 	SHARE_LARGEST_FILE,
+	sizesIn,
 	underHome,
 	withinHome,
 	writeHandover,
@@ -195,6 +196,11 @@ async function carryAll(
 		...(carrying.notes === undefined || carrying.notes.length === 0
 			? {}
 			: { notes: carrying.notes }),
+		// Sized where they are staged, before placing moves them.
+		...sizesIn(stage.folder, [
+			...(sessionFile === undefined ? [] : [sessionFile]),
+			...filesOf(trees),
+		]),
 	};
 	return {
 		// Placing is the done step's, so its time and any failure land there.
@@ -350,6 +356,8 @@ export async function carryQuestTrees(
 			await watch.step("place", () => stage.place(filesOf(trees), earlier));
 			return { trees };
 		}
+		// Sized where they are staged, before placing moves them.
+		const sizes = sizesIn(stage.folder, filesOf(trees));
 		// Placing is the done step's, so its time and any failure land there.
 		const file = await watch.step("done", () => {
 			stage.place(filesOf(trees), earlier);
@@ -359,6 +367,7 @@ export async function carryQuestTrees(
 					quest,
 					cwd: "~",
 					trees: handed,
+					...sizes,
 				}),
 			);
 		});

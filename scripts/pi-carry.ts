@@ -71,11 +71,15 @@ import {
 	resolveQuestsRoot,
 } from "../lib/core/quest/config.ts";
 import { createTreeMemory } from "../lib/core/work/memory.ts";
-import { recordArrival } from "../lib/internal/carry/arrival-record.ts";
+import {
+	leaveArrival,
+	recordArrival,
+} from "../lib/internal/carry/arrival-record.ts";
 import {
 	type ArrivalLine,
 	arrive,
 	arrivedIn,
+	lackingOf,
 } from "../lib/internal/carry/arrive.ts";
 import { sandboxAsking } from "../lib/internal/carry/fence.ts";
 import { gitInEnglish } from "../lib/internal/carry/git-english.ts";
@@ -325,16 +329,26 @@ if (arriving) {
 	});
 	// A held start's output dies with its hold, so what it said is kept;
 	// a record that can't be written never stops the session starting.
+	const at = new Date().toISOString();
 	try {
-		recordArrival(scratch, session, {
-			at: new Date().toISOString(),
-			from,
-			whole,
-			said,
-		});
+		recordArrival(scratch, session, { at, from, whole, said });
 	} catch (error) {
 		process.stderr.write(
 			`pi-carry: couldn't record this arrival: ${messageOf(error)}\n`,
+		);
+	}
+	// That record stays here, and the hold ends with an arrival that
+	// isn't whole, so the machine it left reads why in the handover.
+	try {
+		leaveArrival(
+			handover,
+			session,
+			{ at, whole, said },
+			whole ? [] : lackingOf(handover, session),
+		);
+	} catch (error) {
+		process.stderr.write(
+			`pi-carry: couldn't leave word of this arrival: ${messageOf(error)}\n`,
 		);
 	}
 	if (whole && carrier !== undefined && why !== undefined) {
