@@ -711,6 +711,13 @@ describe("an index that would commit files the tree doesn't hold", () => {
 				"error: Entry 'in/a.txt' not uptodate. Cannot merge.\nfatal: unable to write new index file\n",
 			said: "error: Entry 'in/a.txt' not uptodate. Cannot merge. / fatal: unable to write new index file",
 		},
+		{
+			how: "a line goes on past git's words for a refusal",
+			code: 128,
+			stderr:
+				"error: Updating 'in/deep' would lose untracked files in it: Input/output error\n",
+			said: "error: Updating 'in/deep' would lose untracked files in it: Input/output error",
+		},
 	])(
 		"says it may stand part way where $how, and names no way out",
 		async ({ code, stderr, said: gitSaid }) => {
@@ -724,8 +731,10 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			expect(said).toContain(
 				`Git ended while bringing it up (${gitSaid}), so the tree may stand part way between the two`,
 			);
+			// Our own council: a tree whose index stands behind never
+			// shows the seat's edits alone, so no way on is named by it.
 			expect(said).toContain(
-				"Read `git status` there before anything else: where it shows edits of yours alone, nothing was changed, and a record made again tries once more.",
+				"Read `git status` there before anything else. Nothing was staged",
 			);
 			expect(said).toContain("Nothing was staged or committed by this record.");
 			expect(said).not.toContain("Nothing was changed");
@@ -739,6 +748,8 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		"error: Updating 'in/deep' would lose untracked files in it",
 		"error: Entry 'in/a.txt' not uptodate. Cannot update sparse checkout.",
 		"error: Working tree file 'in/a.txt' would be removed by sparse checkout update.",
+		// A warning or a hint of git's beside its refusal is no other end.
+		"warning: unable to rmdir 'in/old': Directory not empty\nhint: a hint\nerror: Entry 'in/a.txt' not uptodate. Cannot merge.",
 	])("reads %s as git changing nothing", async (stderr) => {
 		const { exec } = fakeExec([
 			...twoBehind,
