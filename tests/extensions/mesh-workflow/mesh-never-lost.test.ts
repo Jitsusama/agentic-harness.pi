@@ -17,6 +17,7 @@ import {
 	mkdirSync,
 	openSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -314,6 +315,36 @@ function deafen(): void {
 	});
 }
 
+/** Every message text handed over in full, once per handing. */
+const handed = (sent: Sent[]) =>
+	sent.flatMap(
+		({ message }) =>
+			(message.details as Delivered | undefined)?.messages.map(
+				(one) => one.text,
+			) ?? [],
+	);
+
+/**
+ * The message files opened to be read, on the thread or off it, by a
+ * look asked for as a run ends, by name: a message `landing` lands for
+ * it with the watcher deaf, and the look is over once that is handed
+ * over, since it reads every id before it hands any.
+ */
+async function readByALook(
+	{ sent, fire }: Awaited<ReturnType<typeof startSession>>,
+	landing: string,
+): Promise<string[]> {
+	reading.files = [];
+	reading.off = [];
+	fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: landing });
+	await fire("agent_end");
+	await vi.waitFor(() => expect(handed(sent)).toContain(landing));
+	const read = [...reading.files, ...reading.off].map((file) => basename(file));
+	reading.files = undefined;
+	reading.off = undefined;
+	return read;
+}
+
 describe("a session switched out", () => {
 	it("lets go of a message still being judged, never reading the old session's context", async () => {
 		// On 29 October a rollover switched a session out while its mesh
@@ -419,15 +450,6 @@ describe("a message never lost", () => {
 		);
 		return id;
 	};
-
-	/** Every message text handed over in full, once per handing. */
-	const handed = (sent: Sent[]) =>
-		sent.flatMap(
-			({ message }) =>
-				(message.details as Delivered | undefined)?.messages.map(
-					(one) => one.text,
-				) ?? [],
-		);
 
 	it("is caught up on without listing the days before the peer last read", async () => {
 		// Listing every day's folder at each start took 325 ms of a wake on
@@ -1725,6 +1747,104 @@ describe("a message never lost", () => {
 		);
 	});
 
+	it("is looked for without reading again a file that held no message", async () => {
+		// One read as no message was unseen again, so every look read it
+		// again for as long as it lay at the top: on 7 December a host's
+		// sessions read 12,300 such files in 20 s, against 31 new ones.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		// Caught up, so what follows is the looks' alone.
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const dir = join(fixture.paths.mesh, "messages");
+		const at = Date.now() - 1000;
+		const torn = `${at}-TESTER-1-c0ffee00`;
+		writeFileSync(join(dir, `${torn}.json`), '{"v":1,"id":');
+		const crossing = `${at}-TESTER-1-c0ffee01`;
+		writeFileSync(
+			join(dir, `${crossing}.json`),
+			JSON.stringify({
+				v: 1,
+				id: crossing,
+				at: new Date(at).toISOString(),
+				from: "TESTER",
+				to: ["@7M6JKG"],
+				intent: "fyi",
+				text: "waiting to cross",
+				pid: 7,
+				forRealm: "work",
+			}),
+		);
+		const files = [`${torn}.json`, `${crossing}.json`];
+		const first = await readByALook(started, "first look?");
+
+		const second = await readByALook(started, "second look?");
+
+		expect(
+			files.filter((file) => first.includes(file)),
+			"each read by the look that found it",
+		).toEqual(files);
+		expect(
+			second.filter((file) => files.includes(file)),
+			"read again by the next look, their files as they were",
+		).toEqual([]);
+	});
+
+	it("is looked for without reading again one held unread whose file has gone", async () => {
+		// Held by the catch-up as couldn't be read now, one let go of since
+		// was read for at every look for the rest of the session.
+		deafen();
+		const now = Date.now();
+		markedTwoDaysBack(now);
+		const yesterday = settled(now - day, "7M6JKG: yesterday?");
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "lately?" });
+		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["lately?"]));
+		reading.failing = undefined;
+		rmSync(join(dayFolder(now - day), `${yesterday}.json`));
+		const first = await readByALook(started, "first look?");
+
+		const second = await readByALook(started, "second look?");
+
+		expect(first, "read for by the look that found it gone").toContain(
+			`${yesterday}.json`,
+		);
+		expect(second, "read for again by the next look, still gone").not.toContain(
+			`${yesterday}.json`,
+		);
+	});
+
+	it("is read again at the next look when its file couldn't be read now", async () => {
+		// A read that failed for a passing reason says nothing of the file:
+		// kept as no message, it would be passed by for good, never heard.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const unread = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "still there?",
+		});
+		reading.failing = {
+			name: `${unread.id}.json`,
+			code: "EMFILE",
+			onThread: true,
+		};
+		await readByALook(started, "first look?");
+		expect(handed(started.sent), "unread, it is not handed over").not.toContain(
+			"still there?",
+		);
+		reading.failing = undefined;
+
+		await started.fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(started.sent)).toContain("still there?"),
+		);
+	});
+
 	it("is looked for again as a run ends", async () => {
 		deafen();
 		const { sent, fire } = await startSession();
@@ -1869,6 +1989,37 @@ describe("a message caught half written", () => {
 			expect(sent.map((one) => one.message.content).join()).toContain(
 				"written at last",
 			),
+		);
+	});
+	it("is taken by the next look once it reads, when the watcher never reports it", async () => {
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		// Caught up, so what follows is the looks' alone.
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const dir = join(fixture.paths.mesh, "messages");
+		const id = `${Date.now() - 1000}-TESTER-1-c0ffee00`;
+		const whole = JSON.stringify({
+			v: 1,
+			id,
+			at: new Date().toISOString(),
+			from: "TESTER",
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "written at last",
+			pid: process.pid + 1,
+		});
+		writeFileSync(join(dir, `${id}.json`), whole.slice(0, 20));
+		const first = await readByALook(started, "first look?");
+		writeFileSync(join(dir, `${id}.json`), whole);
+
+		await started.fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(started.sent)).toContain("written at last"),
+		);
+		expect(first, "read while half written, by the look before").toContain(
+			`${id}.json`,
 		);
 	});
 });
