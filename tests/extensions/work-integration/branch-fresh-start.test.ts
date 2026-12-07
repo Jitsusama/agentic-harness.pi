@@ -197,7 +197,8 @@ describe("refreshing a start point before branching", () => {
 	});
 
 	it("gives the branch no upstream where the repository says a new branch gets none", async () => {
-		await git(behind, "config", "branch.autoSetupMerge", "false");
+		// One of git's other spellings of false.
+		await git(behind, "config", "branch.autoSetupMerge", "no");
 
 		await workTool()({
 			action: "branch",
@@ -205,6 +206,11 @@ describe("refreshing a start point before branching", () => {
 			name: "jg/topic",
 			from: "origin/main",
 		});
+
+		expect(
+			await git(behind, "rev-parse", "--abbrev-ref", "HEAD"),
+			"the branch was made",
+		).toBe("jg/topic");
 
 		expect(
 			await git(behind, "config", "--get-regexp", "^branch\\."),

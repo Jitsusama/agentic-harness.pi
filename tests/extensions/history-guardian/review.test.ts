@@ -5,6 +5,7 @@ import {
 	type HistoryFindings,
 	riskyHistoryGuardian,
 } from "../../../extensions/history-guardian/review.ts";
+import { indexBehind } from "../../../lib/core/work/stale-index.ts";
 import {
 	restoreSessionModes,
 	setSessionMode,
@@ -22,6 +23,8 @@ import {
 	declareGuards,
 	GUARDS,
 } from "../../../lib/internal/guardian/guards.ts";
+import { fakeExec } from "../../support/fake-exec.ts";
+import { commandsIn, refusal } from "../../support/index-found.ts";
 
 type Ctx = Parameters<typeof riskyHistoryGuardian.review>[1];
 const ctx = { hasUI: false } as unknown as Ctx;
@@ -48,6 +51,30 @@ describe("finding history commands", () => {
 		).map((m) => m.severity);
 
 		expect(severities).toEqual(["risky", "irrecoverable"]);
+	});
+
+	// A way out this guard refuses is one the seat told of it can't
+	// take: the first the record's net named held a hard reset.
+	it("finds nothing in the commands a record names to bring a stale index up", async () => {
+		const one = "1".repeat(40);
+		const { exec } = fakeExec([
+			{ when: ["diff", "--cached"], stdout: "out/theirs.ts\0" },
+			{ when: ["rev-parse", "--show-toplevel"], stdout: "/trees/one\n" },
+			{ when: ["ls-files"], stdout: "S out/theirs.ts\0" },
+			{ when: ["write-tree"], stdout: `${one}\n` },
+			{
+				when: ["log", "--first-parent"],
+				stdout: `${"b".repeat(40)} ${"2".repeat(40)}\n${"a".repeat(40)} ${one}\n`,
+			},
+			{ when: ["read-tree"], code: 128, stderr: "Cannot merge." },
+		]);
+
+		const commands = commandsIn(refusal(await indexBehind(exec, "/trees/one")));
+
+		expect(commands).toHaveLength(4);
+		expect(commands.flatMap((command) => findHistoryMatches(command))).toEqual(
+			[],
+		);
 	});
 
 	it("ignores a command named inside a commit message", () => {

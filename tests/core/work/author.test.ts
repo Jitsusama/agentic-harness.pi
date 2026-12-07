@@ -247,7 +247,11 @@ describe("moving a tree onto a branch", () => {
 	it("sets no upstream where the repository says a new branch gets none", async () => {
 		const { exec, calls } = fakeExec([
 			...startAt("origin/main", COMMIT, "refs/remotes/origin/main"),
-			{ when: ["config", "branch.autoSetupMerge"], stdout: "false\n" },
+			// As git says any spelling of it: false, no, off or 0.
+			{
+				when: ["config", "--type=bool", "--get", "branch.autoSetupMerge"],
+				stdout: "false\n",
+			},
 			...noRemoteHasIt,
 		]);
 
@@ -281,6 +285,25 @@ describe("moving a tree onto a branch", () => {
 		expect(undone).toContain("could not lock config file");
 		expect(undone).toContain(
 			"`git branch --set-upstream-to=origin/main topic/fix`",
+		);
+	});
+
+	// A ref's name may hold what a shell reads as more than a word.
+	it("quotes, in the command it names, a start a shell would read as more than one word", async () => {
+		const { exec } = fakeExec([
+			...startAt("origin/a;b", COMMIT, "refs/remotes/origin/a;b"),
+			{ when: ["branch", "--set-upstream-to"], code: 255, stderr: "no" },
+			...noRemoteHasIt,
+		]);
+
+		const undone = await createGitAuthor({ exec }).branch(
+			"/trees/one",
+			"topic/fix",
+			{ from: "origin/a;b" },
+		);
+
+		expect(undone).toContain(
+			"`git branch --set-upstream-to='origin/a;b' topic/fix`",
 		);
 	});
 
