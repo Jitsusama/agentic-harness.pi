@@ -33,10 +33,15 @@
  * stale, so it starts again too once idle, install moved or not: the
  * first swap after this lands reaches every pi through the reload of
  * the follower it replaces.
+ *
+ * What the session runs and whether it follows is also said on the bus
+ * (lib/internal/session/code.ts), for its presence: as it starts, once
+ * a move is heard, with each reason it waits for, and that it cannot
+ * follow where only a start again would bring it up. A session that
+ * follows nothing says the version alone, as does a room's seat.
  */
 
-import { lstatSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -70,11 +75,9 @@ import {
 	installOfVersion,
 	isSwapped,
 	type Loaded,
+	runsOf,
 } from "../../lib/internal/reload/loaded.ts";
-import {
-	type PackageSettings,
-	sourceOf,
-} from "../../lib/internal/reload/settings.ts";
+import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
 	giveTurnBack,
@@ -83,11 +86,14 @@ import {
 	TURN_RETRY_MS,
 	takeTurn,
 } from "../../lib/internal/reload/turn.ts";
+import type { FollowState } from "../../lib/internal/session/code.ts";
 import { moveWaiting } from "../../lib/internal/session/move-waiting.ts";
 import {
 	RESTART_ASK,
 	type RestartAsk,
 } from "../../lib/internal/session/park.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
+import { codeTeller } from "./code-said.ts";
 import {
 	hostedReloadAsker,
 	hostReloads,
@@ -95,6 +101,7 @@ import {
 	retellHostedReload,
 } from "./hosted.ts";
 import { canonical } from "./lifecycle.ts";
+import { installedRoots } from "./roots.ts";
 import { COMMAND, RELOAD_ARG, RESTART_ARG } from "./transitions.ts";
 
 /**
@@ -167,34 +174,6 @@ export function isSubagent(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * Every installed package root the personal settings name. A root that
- * is a link is kept as the link, since the link is what moves.
- */
-function installedRoots(settings: PackageSettings): string[] {
-	const roots = new Set<string>();
-	let entries: ReturnType<PackageSettings["read"]>;
-	try {
-		entries = settings.read();
-	} catch {
-		// Settings pi couldn't read: nothing is known yet, and the follower
-		// reads them again while it knows no install.
-		return [];
-	}
-	for (const entry of entries) {
-		try {
-			const root = settings.rootOf(sourceOf(entry));
-			if (root === undefined) continue;
-			roots.add(
-				lstatSync(root).isSymbolicLink() ? resolve(root) : canonical(root),
-			);
-		} catch {
-			// An entry pi cannot place is not one to follow.
-		}
-	}
-	return [...roots];
-}
-
-/**
  * Follow the installs this session runs. Returns nothing when this
  * session does not follow, which the caller reads as nothing to ask.
  * A conversation of a host that can't reload one never follows, since
@@ -228,15 +207,41 @@ export async function follow(
 	} = {},
 ): Promise<Follower | undefined> {
 	const inHost = hosted() !== undefined;
-	if (inHost && !hostReloads()) return undefined;
+	/** This session's id, which a carry under way or a move waiting holds. */
+	const sessionId = (() => {
+		try {
+			return ctx.sessionManager?.getSessionId?.();
+		} catch {
+			// A context with no session yet has no carry or move to wait on.
+			return undefined;
+		}
+	})();
+	// What this session runs and whether it follows, said for its presence:
+	// the version alone on a room's seat, since its room follows for it
+	// (room.ts) and tells nothing yet.
+	const {
+		tell,
+		following,
+		stop: quiet,
+	} = codeTeller(pi.events, sessionId, () => runsOf(running()), {
+		versionAlone: workerSocket(env) !== undefined,
+	});
+	if (inHost && !hostReloads()) {
+		tell();
+		return undefined;
+	}
 	stopFollowing(ctx);
 	if (
 		(!inHost && !ctx.hasUI) ||
 		isSubagent(env) ||
 		env[FOLLOW_ENV]?.trim() === "off"
 	) {
+		tell();
 		return undefined;
 	}
+	// One that runs a tree follows no install, from its start.
+	if (isSwapped(running())) tell("waiting", "it runs a tree");
+	else tell("following");
 
 	// The first HEAD seen of each root that moved, so a second move
 	// before the reload says everything since the code that runs. Kept
@@ -256,15 +261,6 @@ export async function follow(
 	const hear = () => {
 		heardAt ??= Date.now();
 	};
-	/** This session's id, which a carry under way or a move waiting holds. */
-	const sessionId = (() => {
-		try {
-			return ctx.sessionManager?.getSessionId?.();
-		} catch {
-			// A context with no session yet has no carry or move to wait on.
-			return undefined;
-		}
-	})();
 	/** Who this session is to the spread and to the machine's turns. */
 	const holder = sessionId ?? String(process.pid);
 	/** This session's place in the spread, fixed by its id. */
@@ -416,8 +412,11 @@ export async function follow(
 				// Reloaded, the runtime it started gives the turn back, and so
 				// does this one, in case that one follows nothing.
 				if (reloaded) settle(asked + 1);
-				if (!(reloaded || carried() || moveNow() !== undefined))
+				if (!(reloaded || carried() || moveNow() !== undefined)) {
 					retryAt = Date.now() + HELD_MS;
+					// The host's own words stay in its notice; these are the follower's.
+					tell("waiting", "its host could not reload it");
+				}
 				return reloaded;
 			}
 			return handOn(reason);
@@ -495,16 +494,17 @@ export async function follow(
 					return false;
 				}
 				retryAt = Date.now() + HELD_MS;
-				sayWhy("its extension links moved, and it has no log to start on", {
-					links,
-					verdicts,
-				});
+				sayWhy(
+					"its extension links moved, and it has no log to start on",
+					{ links, verdicts },
+					"cannot",
+				);
 				return true;
 			}
 			ask = { session: ctx.sessionManager.getSessionId(), sessionFile };
 		} catch {
 			// A stale context belongs to a runtime that has gone.
-			sayWhy("its context has gone");
+			sayWhy("its context has gone", {}, null);
 			return true;
 		}
 		pi.events.emit(RESTART_ASK, ask);
@@ -533,8 +533,10 @@ export async function follow(
 		}
 		retryAt = Date.now() + HELD_MS;
 		const why = `its extension links moved (${links.join(", ")}), and it can't start again: ${ask.why ?? "nothing here starts it again"}`;
+		// Said again once it holds again, though the log has it already.
+		tell("cannot", why);
 		if (waitingNoted.has(why)) return true;
-		sayWhy(why, { links, verdicts });
+		sayWhy(why, { links, verdicts }, "cannot");
 		try {
 			ctx.ui.notify(
 				`${why.charAt(0).toUpperCase()}${why.slice(1)}. It keeps the code it runs; /${COMMAND} ${RESTART_ARG} starts it again to load them afresh.`,
@@ -552,10 +554,17 @@ export async function follow(
 	let heldNoted = false;
 	const waitingNoted = new Set<string>();
 	// Each reason once, and one a host gave once for each thing it said,
-	// so a later failure waited out under a move is logged too.
-	const sayWhy = (reason: string, data: Record<string, unknown> = {}) => {
+	// so a later failure waited out under a move is logged too. Its
+	// presence is told each time the reason comes to hold, as `state`;
+	// null where the runtime has gone and another speaks for the session.
+	const sayWhy = (
+		reason: string,
+		data: Record<string, unknown> = {},
+		state: FollowState | null = "waiting",
+	) => {
 		const noted =
 			typeof data.why === "string" ? `${reason}: ${data.why}` : reason;
+		if (state !== null) tell(state, noted);
 		if (waitingNoted.has(noted)) return;
 		waitingNoted.add(noted);
 		try {
@@ -630,6 +639,15 @@ export async function follow(
 			}
 		}
 		if (moved.size === 0 && !reloadedStale) return;
+		// Behind from here, said before any reason of its own for waiting.
+		if (following() === "following") {
+			tell(
+				"waiting",
+				moved.size === 0
+					? "a reload loaded extensions whose links moved"
+					: "its install moved",
+			);
+		}
 		const slot = reloadSlot();
 		// A rollover is switching logs: the fresh session's follower takes
 		// the move up, or this one does once the switch was called off.
@@ -670,7 +688,7 @@ export async function follow(
 			moving = sessionId === undefined ? undefined : moveWaiting(sessionId);
 		} catch {
 			// A stale context belongs to a runtime that has gone.
-			sayWhy("its context has gone");
+			sayWhy("its context has gone", {}, null);
 			// A host goes on running after a conversation's runtime has gone,
 			// so its follower stops rather than look every 30 seconds for good.
 			if (inHost) stop();
@@ -678,11 +696,15 @@ export async function follow(
 		}
 		const now = runningNow();
 		const swapped = isSwapped(now);
+		// Each is logged; its presence is told the last alone, so two that
+		// hold together aren't said in turn at every look.
+		const last = (later?: string) => (later === undefined ? "waiting" : null);
 		if (swapped) {
-			sayWhy("it runs a tree", { root: now.root, install: now.install });
+			const tree = { root: now.root, install: now.install };
+			sayWhy("it runs a tree", tree, last(carrying ?? moving));
 		}
 		if (carrying !== undefined) {
-			sayWhy("its work is being carried", { to: carrying });
+			sayWhy("its work is being carried", { to: carrying }, last(moving));
 		}
 		if (moving !== undefined) sayWhy("a move waits", { to: moving });
 		const moment = whenToReload({
@@ -743,6 +765,7 @@ export async function follow(
 	look.unref?.();
 	stopper = () => {
 		stopped = true;
+		quiet();
 		unwatch();
 		clearInterval(look);
 		if (recheck) clearTimeout(recheck);
