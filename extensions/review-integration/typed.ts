@@ -17,7 +17,9 @@
  * first words as not its own input. What pi's command line started it
  * with, a message or a file's text, comes through the same door as a
  * typed line, so the first input of a pi started with either is never
- * heard, nor a later word of that command line. Nothing is heard in a
+ * heard, nor a later word of that command line, where no run has yet
+ * started in the process: past that the start prompt has had its turn,
+ * as when a session takes this code by a reload. Nothing is heard in a
  * session with no window, in a subagent, under the harness's header or
  * in another's steer, whatever pi calls it. What a session writes
  * itself is never read. A change is named when the provider that hosts
@@ -50,6 +52,7 @@ import {
 import { reportGuard } from "../../lib/guardian/report.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
+import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
 
 /** How many typed lines about posting a session keeps, the newest. */
 const MOST_KEPT = 20;
@@ -91,7 +94,11 @@ function heard(session: SessionRef): Heard {
 function isStartPrompt(state: Heard, text: string): boolean {
 	if (hosted()) return false;
 	if (state.start === undefined) {
-		const given = startPrompts();
+		// Loaded into a pi whose first prompt has had its run, as a reload
+		// onto this is, nothing typed from here on is its command line's.
+		const given = firstPromptSlot().ran
+			? { first: false, later: [] }
+			: startPrompts();
 		state.start = { first: given.first, later: [...given.later] };
 		if (given.first) return true;
 	}
