@@ -1,8 +1,8 @@
 /**
  * Every whole-host suite is named in vitest's process lane.
  *
- * Each file in tests/host/end-to-end starts a host, which spawns node
- * from node, so it runs one file at a time in the process lane, the one
+ * Each file in tests/host/end-to-end starts a host, or a plain pi in a
+ * terminal, which spawns node from node, so it runs one file at a time in the process lane, the one
  * `pnpm test:host` runs. The lane names its files one by one, and a file
  * left out falls into the unit lane, where no host's pi is found: its
  * cases skip themselves, and the run reads as green though none of them

@@ -32,7 +32,7 @@ const ROWS = 40;
 const COLUMNS = 120;
 
 /** How long a plain pi may take to load the harness and say it's there. */
-const START_MS = 120_000;
+export const START_MS = 120_000;
 
 /** How long a plain pi may take to go once told to. */
 const STOP_WAIT_MS = 20_000;
@@ -56,6 +56,8 @@ export interface TerminalPi {
 	ended(): boolean;
 	/** Stop it, waiting until it has gone. */
 	stop(): Promise<void>;
+	/** Wait until its terminal shows `wanted`, failing with what it shows instead. */
+	shows(wanted: string | RegExp, ms?: number): Promise<void>;
 	/** What its terminal shows and what script(1) wrote, for a failure. */
 	errors(): string;
 }
@@ -187,6 +189,7 @@ export async function startTerminalPi(
 			await exited;
 			clearTimeout(timer);
 		},
+		shows: (wanted, ms) => started.drawing.shows(wanted, ms),
 		errors,
 	};
 }
