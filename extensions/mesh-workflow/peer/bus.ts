@@ -6,6 +6,7 @@
 
 import { carryUnderWay } from "../../../lib/internal/carry/under-way.ts";
 import { onConcluded } from "../../../lib/internal/quest/fields/concluded.ts";
+import { onSessionQuest } from "../../../lib/internal/quest/sessions/session-quest.ts";
 import { onDid } from "../../../lib/internal/session/events.ts";
 import {
 	onClosed,
@@ -224,6 +225,10 @@ export function onBus(m: MeshState, f: Handing) {
 	m.pi.on("model_select", async () => {
 		m.onNoModelUntold = undefined;
 	});
+
+	// The session's quest changed: its work is read again now, so what
+	// the new quest marks holds from the first word said on it.
+	if (m.pi.events) onSessionQuest(m.pi.events, () => m.peer?.refresh());
 
 	// A quest or document ended: its orchestrator hears it from the mesh,
 	// not from whether the session remembers to say so.

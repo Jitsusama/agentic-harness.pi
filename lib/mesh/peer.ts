@@ -166,6 +166,11 @@ export interface Peer {
 	 * has one; its presence says the same once published.
 	 */
 	readonly quest?: string;
+	/**
+	 * Whether the quest it is on keeps its documents home, so whatever
+	 * tells of what it lands says none of the session's words.
+	 */
+	readonly keepsHome: boolean;
 	/** What it waits on its person for, standing longest (see want.ts). */
 	readonly wants: Want | undefined;
 	/**
@@ -711,11 +716,23 @@ export function localPeer(at: Surroundings): Peer {
 	/** Whether something said at `when` was said on a quest kept home. */
 	const kept = (when: string): boolean =>
 		home || (keptUntil !== undefined && !(Date.parse(when) > keptUntil));
-	/** A want as the row says it: that it stands, and no word of what. */
-	const asked = <W extends Want>(want: W): W =>
-		kept(want.since)
-			? { ...want, said: `kept home with ${keptQuest ?? "its quest"}` }
-			: want;
+	/**
+	 * A want as the row says it: that it stands, and no word of what.
+	 * The whole of what it asked and the choices it offered are its words
+	 * too, so the person answers one kept home in the session's window.
+	 */
+	const asked = (want: Want): Want => {
+		if (!kept(want.since)) return want;
+		const { asked: _whole, ask: _choices, ...standing } = want;
+		return {
+			...standing,
+			said: `kept home with ${keptQuest ?? "its quest"}`,
+		};
+	};
+	/** Whether the step it is on was said on a quest kept home. */
+	const keptStep = (): boolean =>
+		home ||
+		(keptUntil !== undefined && step !== undefined && !(step.at > keptUntil));
 	let subjects: readonly string[] = [];
 	let serves: readonly Served[] = [];
 	let lineage: Lineage | undefined;
@@ -822,7 +839,7 @@ export function localPeer(at: Surroundings): Peer {
 			changed,
 			...(busy && step ? { step: stepName(step) } : {}),
 			// The step in full is the call's own words, as a ticked item's.
-			...(home ? {} : stepDetailOf(busy, step, waited && asked(waited))),
+			...(keptStep() ? {} : stepDetailOf(busy, step, waited && asked(waited))),
 			...(waited ? { wants: asked(waited) } : {}),
 			// Its senses go after its wants, as the node reads them: each as
 			// it was said, with no word of the person, whom none waits on.
@@ -1000,7 +1017,9 @@ export function localPeer(at: Surroundings): Peer {
 		const declared = work.subjects ?? [];
 		subjects = subjectsOf(ownedPrefixes(at.owners?.() ?? [], working), [
 			...declared.filter((one) => !hubTakesNone(one)),
-			...(quest && at.ledAreas ? at.ledAreas(quest) : []),
+			// The areas its changes led are read from the landing history,
+			// which a quest kept home is kept out of.
+			...(quest && !home && at.ledAreas ? at.ledAreas(quest) : []),
 			...declared.filter(hubTakesNone),
 		]);
 		serves = work.serves ?? [];
@@ -1110,6 +1129,9 @@ export function localPeer(at: Surroundings): Peer {
 		get quest() {
 			return quest;
 		},
+		get keepsHome() {
+			return home;
+		},
 		get wants() {
 			return longestStanding(personal());
 		},
@@ -1146,6 +1168,9 @@ export function localPeer(at: Surroundings): Peer {
 		landed(landing) {
 			landings = withLanding(landings, landing, now());
 			publish();
+			// The history is a file the node serves whole, for a month: what
+			// a quest kept home lands stays in this session's own memory.
+			if (home) return;
 			at.history?.landed(landing, {
 				session: at.session,
 				address: addresses[0] ?? at.session,
