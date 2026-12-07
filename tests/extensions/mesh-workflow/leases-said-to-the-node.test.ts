@@ -9,6 +9,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { LEASE_EVENT } from "../../../lib/mesh/lease.ts";
 import { LEASES_KEPT } from "../../../lib/mesh/worker-leases.ts";
 import {
 	type Answer,
@@ -103,6 +104,33 @@ describe("a session on a room", () => {
 
 		await vi.waitFor(
 			() => expect(kinds(held), "the hold it sent").toEqual([[], ["hold"]]),
+			// any time: the link says its leases a little over a second apart.
+			{ timeout: 5_000 },
+		);
+	});
+
+	// Our own council: where the folder is the session's own account's,
+	// as here, the list went to the node as held, a lease longer than
+	// the node keeps one with it, and the node refuses such a list.
+	it("says a lease longer than its node keeps one with its reason cut", async () => {
+		const held = await node(keeping);
+		const { emit } = await startSession(room());
+		await vi.waitFor(() =>
+			expect(kinds(held), "nothing held at its start").toEqual([[]]),
+		);
+
+		emit(LEASE_EVENT, {
+			take: { subject: "a long build", why: "w".repeat(4300) },
+		});
+
+		await vi.waitFor(
+			() =>
+				expect(
+					held.connections
+						.flatMap((on) => on.said.filter(isLeases))
+						.at(-1)
+						?.Leases.leases.map((lease) => Reflect.get(lease, "why")),
+				).toEqual([`${"w".repeat(120)}...`]),
 			// any time: the link says its leases a little over a second apart.
 			{ timeout: 5_000 },
 		);

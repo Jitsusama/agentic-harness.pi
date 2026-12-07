@@ -578,6 +578,9 @@ const MOST_WHAT = 120;
 
 /** The step of a command that does its heavy work, as one short line. */
 export function whatOf(command: string): string {
-	const step = stepOf(command);
-	return step.length > MOST_WHAT ? `${step.slice(0, MOST_WHAT - 3)}...` : step;
+	// Cut between characters, never through one: a lease says this.
+	const each = [...stepOf(command)];
+	return each.length > MOST_WHAT
+		? `${each.slice(0, MOST_WHAT - 3).join("")}...`
+		: each.join("");
 }

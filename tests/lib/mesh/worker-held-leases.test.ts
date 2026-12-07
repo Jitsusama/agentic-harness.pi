@@ -469,6 +469,14 @@ describe("what a session says where the node keeps the folder", () => {
 		]);
 	});
 
+	it("says no half of a character in a hand's lease either", () => {
+		const half = lease("cut here \ud83d");
+
+		expect(saidWithHands([], [hand(HAND, half)], NOW)).toEqual([
+			{ ...half, subject: "cut here \ufffd", hand: HAND },
+		]);
+	});
+
 	it("leaves its own lapsed lease unsaid", () => {
 		expect(saidWithHands([lapsed("old"), lease("build")], [], NOW)).toEqual([
 			lease("build"),
