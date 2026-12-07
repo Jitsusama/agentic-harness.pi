@@ -159,14 +159,15 @@ function refusingMycelium(): () => string | undefined {
 
 /**
  * A mycelium on the PATH whose share says, on its own line, that it
- * lifted a taking back made at `at`.
+ * lifted a taking back made at `at`, running the shell line `first`
+ * before it answers.
  */
-function liftingMycelium(at: string): void {
+function liftingMycelium(at: string, first = ""): void {
 	const bin = join(tmpRoot, "bin");
 	mkdirSync(bin);
 	writeFileSync(
 		join(bin, "mycelium"),
-		`#!/bin/sh\necho '{"held":true,"lifted_taking_back":"${at}"}'\nexit 0\n`,
+		`#!/bin/sh\n${first}\necho '{"held":true,"lifted_taking_back":"${at}"}'\nexit 0\n`,
 		{ mode: 0o755 },
 	);
 	vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
@@ -965,10 +966,30 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		const { id, dir, run } = await quest("Alpha");
 		liftingMycelium("2026-12-07T06:00:00Z");
 
-		await run({ action: "spawn-tab", id, machine: "elsewhere" });
+		const answer = await run({ action: "spawn-tab", id, machine: "elsewhere" });
 
+		expect(
+			JSON.stringify(answer),
+			"the journal took it, so the answer doesn't say otherwise",
+		).not.toContain("could not be written in the quest's journal");
 		expect(journeyOf(dir)).toContain(
 			"A spawn onto elsewhere asked mycelium to share this quest there, which lifted the taking back of it from elsewhere made at 2026-12-07T06:00:00Z: elsewhere is served it again.",
+		);
+	});
+
+	// The journal's own answer must reach the spawn: with the quest's
+	// README gone by the time the share answers, nothing can be written.
+	it("says in the answer that the lift is in no journal where the quest's journal couldn't be written", async () => {
+		const { id, dir, run } = await quest("Alpha");
+		liftingMycelium(
+			"2026-12-07T06:00:00Z",
+			`mv "${join(dir, "README.md")}" "${join(dir, "README.gone")}"`,
+		);
+
+		const answer = await run({ action: "spawn-tab", id, machine: "elsewhere" });
+
+		expect(JSON.stringify(answer)).toContain(
+			"That could not be written in the quest's journal, so it is said here alone.",
 		);
 	});
 
