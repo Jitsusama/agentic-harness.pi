@@ -306,7 +306,8 @@ describe("a lease held through a long pass", () => {
 	});
 
 	it("tells its holder once the lease is another claim of its own process", () => {
-		// The same pid on another file: a claim lost and made again here.
+		// A claim lost and made again here, as a session's tool and its
+		// keeper both claim: the same pid, and on some disks the same number.
 		vi.useFakeTimers();
 		try {
 			const lost = vi.fn();
@@ -320,13 +321,26 @@ describe("a lease held through a long pass", () => {
 			);
 			const lease = join(scratch, "ledger-pass.lease");
 			rmSync(lease);
-			// Takes the number just freed, where a filesystem hands it on.
-			writeFileSync(join(scratch, "filler"), "");
-			writeFileSync(lease, String(process.pid));
-			vi.advanceTimersByTime(15);
+			const later = vi.fn();
+			const again = claimLease(
+				scratch,
+				Date.now(),
+				30 * 60_000,
+				10,
+				60 * 60_000,
+				later,
+			);
+			// Three renewals: told once, and not again at each.
+			vi.advanceTimersByTime(35);
 			expect(lost, "times its holder was told to stop").toHaveBeenCalledOnce();
+			expect(
+				later,
+				"times the later holder was told to stop",
+			).not.toHaveBeenCalled();
 			release?.();
 			expect(existsSync(lease), "the later claim's lease is left").toBe(true);
+			again?.();
+			expect(existsSync(lease), "its lease once it releases it").toBe(false);
 		} finally {
 			vi.useRealTimers();
 		}

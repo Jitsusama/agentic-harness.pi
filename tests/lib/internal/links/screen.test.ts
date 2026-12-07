@@ -169,6 +169,19 @@ describe("a click on what pi's components draw", () => {
 		expect(clickOn(screen, "second", width)).toBe("https://example.com/second");
 	});
 
+	it("opens a short row as itself under a row that reaches the edge, with text below", () => {
+		// Tokens one to a row: the row above is no word this row ends.
+		const width = 40;
+		const screen = [
+			"https://example.com/some/long/page/here",
+			"#959",
+			"merged",
+		];
+		expect(clickOn(screen, "959", width)).toBe(
+			"https://github.com/Jitsusama/agentic-harness.pi/issues/959",
+		);
+	});
+
 	it("counts wide characters as the two cells they take", () => {
 		const width = 40;
 		const screen = new Text("日本語 https://example.com/x", 0, 0).render(width);
