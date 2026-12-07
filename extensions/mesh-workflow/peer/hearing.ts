@@ -56,7 +56,7 @@ import {
 import { isUnread, type Unread } from "../../../lib/mesh/message-file.ts";
 import { answeredByName, namedAmong } from "../../../lib/mesh/named-answer.ts";
 import { nodeSocket, servedAt } from "../../../lib/mesh/node.ts";
-import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
+import { ASK_AGAIN_MS, shortAgain } from "../../../lib/mesh/owed.ts";
 import {
 	parkedAmong,
 	wakeForCarriedIn,
@@ -1064,6 +1064,7 @@ export function createHearing(m: MeshState, f: Handing) {
 				})),
 				true,
 				`Asked again: ${again.length === 1 ? "this question was" : "these questions were"} put to you at least ${minutes} minutes ago and you have sent no answer. Answer now with mesh_send, re set to its id, or say when you will.`,
+				shortAgain,
 			);
 		}
 		const stuck = m.awaiting.stuck();

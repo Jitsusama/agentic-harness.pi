@@ -10,7 +10,8 @@
  * - The peer asked owes an answer until it sends one (`re` set to the
  *   question). Unpaid {@link ASK_AGAIN_MS} after it was last handed
  *   over, it is handed again, at most {@link MOST_ASKED_AGAIN} times
- *   and only within {@link OWED_FOR_MS} of being asked. Its session is
+ *   and only within {@link OWED_FOR_MS} of being asked, by its opening
+ *   alone where it is long ({@link shortAgain}). Its session is
  *   asked only once its run has ended: pi gives a busy session what it
  *   was handed one at a time, so a reminder queued meanwhile arrived
  *   after the answer it asked for.
@@ -46,6 +47,41 @@ export const MOST_TAKEN_BACK = 2;
 
 /** How long after it was asked a question is still owed. */
 export const OWED_FOR_MS = 60 * 60 * 1000;
+
+/**
+ * The most of a question's words handed again. It was handed whole
+ * when it was first put, so handing the rest again only spends its
+ * reader's turn: on 7 December a cell was handed about forty-five long
+ * questions again in one message, sixty thousand characters it had
+ * been handed already.
+ */
+export const AGAIN_TEXT_CHARS = 400;
+
+/** How far back from the limit a word's end is looked for. */
+const WORD_END_WITHIN = 40;
+
+/**
+ * A question as it is handed again: itself where its words are within
+ * {@link AGAIN_TEXT_CHARS}, and otherwise its opening, stopped at a
+ * word's end where one is near the limit, then a line saying how much
+ * more there was and where it is read.
+ */
+export function shortAgain(message: Message): Message {
+	const { text } = message;
+	if (text.length <= AGAIN_TEXT_CHARS) return message;
+	const upTo = text.slice(0, AGAIN_TEXT_CHARS);
+	const wordEnd = upTo.search(/\s+\S*$/);
+	const kept =
+		wordEnd >= AGAIN_TEXT_CHARS - WORD_END_WITHIN
+			? upTo.slice(0, wordEnd)
+			: upTo;
+	const more = text.length - kept.length;
+	const were = more === 1 ? "character was" : "characters were";
+	return {
+		...message,
+		text: `${kept}\n[Cut here. ${more} more ${were} handed to you whole when it was first put: session_recall finds them by this message's id.]`,
+	};
+}
 
 /**
  * Whether a message owes its sender an answer: a question, from
