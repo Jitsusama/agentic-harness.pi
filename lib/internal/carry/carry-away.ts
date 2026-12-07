@@ -93,6 +93,11 @@ export interface Carrying {
 	/** The largest session file that goes as it is; `SHARE_LARGEST_FILE` unless a test names one. */
 	readonly largestFile?: number;
 	/**
+	 * The time its done file says (handover.ts's `at`), as an ordered
+	 * carry hands its order's; else the clock's as the file is written.
+	 */
+	readonly at?: Date;
+	/**
 	 * Carry all or nothing: when any tree is refused, put nothing in the
 	 * handover and throw naming each, so the session stays where it is
 	 * with all its work. A session carrying itself asks this; `pi-carry`
@@ -185,7 +190,7 @@ async function carryAll(
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
 	}
-	const handover: Handover = {
+	const said: Handover = {
 		session: session.id,
 		quest: carrying.quest,
 		cwd: withinHome(session.cwd, home),
@@ -202,6 +207,7 @@ async function carryAll(
 			...filesOf(trees),
 		]),
 	};
+	let handover = said;
 	return {
 		// Placing is the done step's, so its time and any failure land there.
 		file: await watch.step("done", () => {
@@ -221,7 +227,9 @@ async function carryAll(
 					],
 				);
 			}
-			return stage.placeLast((folder) => writeHandover(folder, handover));
+			handover = { ...said, at: (carrying.at ?? new Date()).toISOString() };
+			const written = handover;
+			return stage.placeLast((folder) => writeHandover(folder, written));
 		}),
 		handover,
 		trees,
@@ -367,6 +375,7 @@ export async function carryQuestTrees(
 					quest,
 					cwd: "~",
 					trees: handed,
+					at: new Date().toISOString(),
 					...sizes,
 				}),
 			);

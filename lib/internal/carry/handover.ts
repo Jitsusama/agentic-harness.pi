@@ -73,6 +73,17 @@ export interface Handover {
 	/** Its quest's remembered facts; absent from older harnesses and from trees no session held. */
 	readonly notes?: readonly CarriedNote[];
 	/**
+	 * When it was written, as `Date.toISOString` says it, for the node
+	 * that ordered the carry to tell this carry's done file from an
+	 * earlier one's: the file's change time is stamped by a kernel up to
+	 * a tick behind the clock. An ordered carry says its order's steer's
+	 * millisecond plus one, as its refusal would (ordered.ts), which is
+	 * after the start its node read before it put the steer; any other
+	 * says its writer's clock. Absent from older harnesses, and not
+	 * judged with the rest: nothing here reads it.
+	 */
+	readonly at?: unknown;
+	/**
 	 * The bytes of each file beside the done file that it names, by name,
 	 * so the machine arriving knows how much is still to come; absent
 	 * from older harnesses. It is not judged with the rest, so a size

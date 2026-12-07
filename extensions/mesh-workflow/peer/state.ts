@@ -519,12 +519,13 @@ export function createState(
 				carried: () => hold.carried(),
 			};
 		},
-		carry: async (to) => {
+		carry: async (to, at) => {
 			if (!m.ctx) throw new Error("the session isn't there to carry.");
 			// Judged by its holds before its run was waited on.
 			await carryThisSession(m.ctx, to, {
 				...(orderedHold ? { hold: orderedHold } : { timing: { lapsed } }),
 				judged: true,
+				...(at === undefined ? {} : { at }),
 			});
 		},
 		refuse: async (why, at) => {

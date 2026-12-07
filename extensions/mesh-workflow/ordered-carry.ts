@@ -144,6 +144,19 @@ function carryOf(ordered: OrderedCarry): {
 }
 
 /** `words` with its first letter in capitals, to open a line. */
+/**
+ * The end of the millisecond `ordered`'s steer was put in, which its
+ * name floors, for what the session writes of that carry to say: its
+ * node read the carry's start before it put the steer, so this is
+ * after it whatever either clock does since. Nothing where the steer's
+ * name gave no time, or one later than `asked`, which no node's is.
+ */
+function stampOf(ordered: OrderedCarry, asked: number): Date | undefined {
+	return ordered.put !== undefined && ordered.put.getTime() <= asked
+		? new Date(ordered.put.getTime() + 1)
+		: undefined;
+}
+
 function opening(words: string): string {
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -177,8 +190,12 @@ export interface OrderedCarryHost {
 	 * release, or, once carried, while the session closes.
 	 */
 	readonly hold: (to: string) => DoorsHeld;
-	/** Carry its work for the machine `to`, settling once it is carried. */
-	readonly carry: (to: string) => Promise<void>;
+	/**
+	 * Carry its work for the machine `to`, settling once it is carried,
+	 * its done file saying `at` where one is given, else when it is
+	 * written.
+	 */
+	readonly carry: (to: string, at?: Date) => Promise<void>;
 	/**
 	 * Say why it refused where mycelium reads it, in this machine's
 	 * handover beside its done file, whoever chose the carry. Stamped
@@ -335,11 +352,9 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 		// or is named later than now, which no node's steer is, is stamped
 		// as it is asked for, so no name can date a refusal ahead.
 		const asked = now();
-		const stamped = ordered.put !== undefined && ordered.put.getTime() <= asked;
-		const at =
-			stamped && ordered.put
-				? new Date(ordered.put.getTime() + 1)
-				: new Date(asked);
+		const stamp = stampOf(ordered, asked);
+		const stamped = stamp !== undefined;
+		const at = stamp ?? new Date(asked);
 		taken.settled = true;
 		if (taken.ended) owed = { ordered, why };
 		if (underWay === taken) underWay = undefined;
@@ -472,7 +487,7 @@ export function createOrderedCarrying(host: OrderedCarryHost): OrderedCarrying {
 				);
 				noted = stopping;
 			}
-			await host.carry(ordered.to);
+			await host.carry(ordered.to, stampOf(ordered, now()));
 		} catch (error) {
 			if (noted.length > 0) await unsay(ordered, noted);
 			return refuse(
