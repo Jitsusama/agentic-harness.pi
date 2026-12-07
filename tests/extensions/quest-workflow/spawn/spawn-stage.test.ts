@@ -292,6 +292,7 @@ describe("a spawn made from inside a sandbox", () => {
 		"pi --model x\u00a0--no-extensions",
 		"pi\t--model x",
 		"pi --model\tx",
+		"pi\t",
 		"pi --model x\r",
 		"pi\v-c",
 		"pi\f-c",
