@@ -404,6 +404,31 @@ describe("reading which changes a typed line takes a review back from", () => {
 	);
 });
 
+describe("reading a line that says not to review and holds a word that asks beside it", () => {
+	const one = { repo: "shopify/world", number: "1" };
+	const two = { repo: "shopify/world", number: "2" };
+
+	it.each([
+		["don't review Shopify/world#1 yet, I want feedback from Sam first", [one]],
+		["stop the review of Shopify/world#1, the feedback is in", [one]],
+		[
+			"don't review Shopify/world#1, review Shopify/world#2 instead",
+			[one, two],
+		],
+		["review Shopify/world#1 but don't review Shopify/world#2", [one, two]],
+	])("asks for nothing it names and takes each back: %s", (line, back) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+		expect(reviewsTakenBack(line)).toEqual(back);
+	});
+
+	it("still asks where it names one change and then only says what to leave out", () => {
+		const line = "review Shopify/world#1, but don't review the generated files";
+
+		expect(reviewsAskedFor(line)).toEqual([one]);
+		expect(reviewsTakenBack(line)).toEqual([]);
+	});
+});
+
 describe("reading words that ask a review of one change and turn one down of another", () => {
 	it("asks of the one and takes back the other", () => {
 		const words = "review Shopify/world#13\ndon't review Shopify/world#12";
