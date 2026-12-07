@@ -35,6 +35,7 @@ vi.mock(
 
 import rolloverWorkflow, {
 	COMMAND,
+	ROLLED_IN_PROCESS,
 } from "../../../extensions/rollover-workflow/index.ts";
 import spendWorkflow, {
 	COST_READING,
@@ -68,6 +69,7 @@ let events: EventBus;
 let handlers: Map<string, Handler[]>;
 let command: Command | undefined;
 let sent: string[];
+let appended: { type: string; data: unknown }[];
 let spend: number;
 const saved = process.env[ROLLOVER_ENV];
 
@@ -77,6 +79,7 @@ beforeEach(() => {
 	handlers = new Map();
 	command = undefined;
 	sent = [];
+	appended = [];
 	spend = 0;
 	process.env[ROLLOVER_ENV] = "on";
 	const pi = {
@@ -88,6 +91,9 @@ beforeEach(() => {
 			if (name === COMMAND) command = definition;
 		},
 		registerTool: () => {},
+		appendEntry: (type: string, data: unknown) => {
+			appended.push({ type, data });
+		},
 		getThinkingLevel: () => "high",
 		setThinkingLevel: () => {},
 		setModel: async () => true,
@@ -431,6 +437,7 @@ describe("the command", () => {
 		expect(rolledFrom(fresh.getBranch())?.carried).toEqual({
 			"cost-workflow": { spend: 3 },
 		});
+		expect(appended).toEqual([]);
 	});
 
 	it("switches in this process when nothing will start it again", async () => {
@@ -443,6 +450,47 @@ describe("the command", () => {
 		await command?.handler("", ctx);
 
 		expect(switched).toHaveLength(1);
+	});
+
+	it("says in the log it leaves why it switched in this process", async () => {
+		const manager = compacted();
+		events.on(RESTART_ASK, (data) => {
+			if (isRestartAsk(data)) data.why = "background jobs are out";
+		});
+		const { ctx, switched, notices } = commandContext(manager);
+
+		await command?.handler("", ctx);
+
+		expect(appended).toEqual([
+			{
+				type: ROLLED_IN_PROCESS,
+				data: {
+					fresh: switched[0]?.getSessionFile(),
+					why: "background jobs are out",
+				},
+			},
+		]);
+		expect(notices).toEqual([
+			expect.stringMatching(
+				/^Rolled this session .* This process carries on: background jobs are out\.$/,
+			),
+		]);
+	});
+
+	it("says that nothing answered, where nothing could start it again", async () => {
+		const manager = compacted();
+		const { ctx, notices } = commandContext(manager);
+
+		await command?.handler("", ctx);
+
+		expect(appended.map((entry) => entry.data)).toEqual([
+			expect.objectContaining({
+				why: "nothing answered that could start it again",
+			}),
+		]);
+		expect(notices[0]).toMatch(
+			/This process carries on: nothing answered that could start it again\.$/,
+		);
 	});
 
 	it("leaves the session a called-off switch stayed in to run", async () => {
