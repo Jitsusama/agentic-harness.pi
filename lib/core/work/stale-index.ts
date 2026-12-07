@@ -32,7 +32,11 @@
  * writes over whatever stands where the branch adds a file, exiting 0
  * (our own council, 7 December, then tried against git 2.56). So the
  * tree is looked at first, and a bringing up that would do either is
- * refused, as is going on after one git had anything to say of. It
+ * refused, as is going on after one git had anything to say of. The
+ * look reads no file as moved, since git then names only the name it
+ * was moved from, and follows no link on the way to a path, since git
+ * takes such a link away to make a folder there (our own council
+ * again, tried against the same git). It
  * would be the same index after a soft reset forward to the branch,
  * which nobody makes to undo the branch in one commit, so it is read
  * as stale, and the answer says what was done.
@@ -49,7 +53,7 @@
  * nothing staged lets by the very commit it is for.
  */
 
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, type Stats } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { count } from "../../ui/count.ts";
 import { displayPath } from "../../ui/path.ts";
@@ -89,6 +93,14 @@ const MOST_SAID = 400;
 /** How many commits back along the branch an index is looked for. */
 const MOST_BEHIND = 5000;
 
+/**
+ * What git says where it looked, found a file it won't change and
+ * changed nothing: it looks at every file before it writes any. A bad
+ * end with other words, or none, may have come while it wrote.
+ */
+const GIT_CHANGED_NOTHING =
+	/Cannot merge\.|would be (?:overwritten|removed) by|would lose untracked|Cannot update sparse checkout\./;
+
 /** A tree's or a commit's name as git prints one. */
 const AN_OBJECT = /^[0-9a-f]{40,64}$/;
 
@@ -113,12 +125,10 @@ function namedAmong(paths: readonly string[]): string {
 	return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
-/** What stands at `path`: a folder, something else, or nothing that can be seen. */
-function standing(
-	path: string,
-): "folder" | "other" | "nothing" | "under a file" {
+/** What is at `path`, a link there not followed, or why nothing can be seen. */
+function found(path: string): Stats | "nothing" | "under a file" {
 	try {
-		return lstatSync(path).isDirectory() ? "folder" : "other";
+		return lstatSync(path);
 	} catch (error) {
 		const code =
 			typeof error === "object" && error !== null
@@ -130,28 +140,72 @@ function standing(
 	}
 }
 
+/** What stands at `path`: a folder, something else, or nothing that can be seen. */
+function standing(
+	path: string,
+): "folder" | "other" | "nothing" | "under a file" {
+	const there = found(path);
+	if (typeof there === "string") return there;
+	return there.isDirectory() ? "folder" : "other";
+}
+
+/**
+ * The first link on the way to `path` from `top`, named from the
+ * top, or nothing. `known` keeps what each folder asked of answered,
+ * since the files of one folder are asked of one after another.
+ */
+function linkAbove(
+	top: string,
+	path: string,
+	known: Map<string, string | undefined>,
+): string | undefined {
+	const above = dirname(path);
+	if (above === ".") return undefined;
+	if (known.has(above)) return known.get(above);
+	let link = linkAbove(top, above, known);
+	if (link === undefined) {
+		const there = found(resolve(top, above));
+		if (typeof there !== "string" && there.isSymbolicLink()) link = above;
+	}
+	known.set(above, link);
+	return link;
+}
+
 /**
  * What bringing the index at `top` up would put back or write over,
  * where git itself says nothing: of the paths that differ between
  * the index and the branch, the `held` ones that are `gone` from the
- * tree (taken away, or a folder in their place), which would come
- * back, and those the tree holds no file for that have something
- * `inTheWay`, which would be written over. A path under a file is in
- * the way unless that file is one the tree holds, which git judges
- * as any other it holds. A file the branch takes away may be gone
- * here as well, so those are told apart by asking the branch.
+ * tree, which would come back, and those the tree holds no file for
+ * that have something `inTheWay`, which would be written over. A
+ * path under a file is in the way unless that file is one the tree
+ * holds, which git judges as any other it holds. A file the branch
+ * takes away may be gone here as well, so those are told apart by
+ * asking the branch. Beside them, what git does speak of but the
+ * tree's holder can't mend by the way a refusal of git's names: the
+ * `held` ones `turned` to a folder. And the `links` on the way to
+ * any of the paths, which git takes away to make a folder of its own
+ * and a look at the path would follow.
  */
 function atRisk(
 	top: string,
 	differing: readonly string[],
 	held: ReadonlySet<string>,
-): { gone: string[]; inTheWay: string[] } {
+): { gone: string[]; turned: string[]; inTheWay: string[]; links: string[] } {
 	const gone: string[] = [];
+	const turned: string[] = [];
 	const inTheWay: string[] = [];
+	const links = new Set<string>();
+	const known = new Map<string, string | undefined>();
 	for (const path of differing) {
+		const link = linkAbove(top, path, known);
+		if (link !== undefined) {
+			links.add(link);
+			continue;
+		}
 		const there = standing(resolve(top, path));
 		if (held.has(path)) {
-			if (there !== "other") gone.push(path);
+			if (there === "folder") turned.push(path);
+			else if (there !== "other") gone.push(path);
 		} else if (there === "under a file") {
 			let above = dirname(path);
 			while (
@@ -165,7 +219,7 @@ function atRisk(
 			inTheWay.push(path);
 		}
 	}
-	return { gone, inTheWay };
+	return { gone, turned, inTheWay, links: [...links] };
 }
 
 /** What git said, on one line and cut. */
@@ -211,6 +265,9 @@ export async function indexBehind(
 		"diff",
 		"--cached",
 		"--name-only",
+		// A file read as moved is named once, by the name it was moved
+		// from; the name it was moved to is the one git writes.
+		"--no-renames",
 		"-z",
 		"HEAD",
 	);
@@ -308,7 +365,15 @@ export async function indexBehind(
 			? new Set<string>()
 			: await branchLacks(git, top, risk.gone, unread);
 	const gone = risk.gone.filter((path) => !takenAway.has(path));
-	if (gone.length > 0 || risk.inTheWay.length > 0) {
+	// Whatever the branch did with the file: git won't take a folder
+	// away that holds anything, nor say how to go on.
+	const turned = risk.turned;
+	if (
+		gone.length > 0 ||
+		turned.length > 0 ||
+		risk.inTheWay.length > 0 ||
+		risk.links.length > 0
+	) {
 		const is = (paths: readonly string[]) =>
 			paths.length === 1 ? "is" : "are";
 		const stands = (paths: readonly string[]) =>
@@ -323,18 +388,28 @@ export async function indexBehind(
 							`${count(gone.length, "file")} the branch changed ${is(gone)} gone from this tree (${namedAmong(gone)}) and would have come back, your taking away undone.`,
 						]
 					: []),
+				...(turned.length > 0
+					? [
+							`${count(turned.length, "file")} the branch changed ${turned.length === 1 ? "has a folder standing in its place" : "have folders standing in their places"} (${namedAmong(turned)}), which git brings nothing up over.`,
+						]
+					: []),
 				...(risk.inTheWay.length > 0
 					? [
 							`${count(risk.inTheWay.length, "file")} ${stands(risk.inTheWay)} here where the branch has one of its own (${namedAmong(risk.inTheWay)}) and would have been written over.`,
 						]
 					: []),
-				"Nothing was changed, staged or committed.",
-				...(gone.length > 0
+				...(risk.links.length > 0
 					? [
-							"`git checkout-index -- FILE` puts a FILE that is gone back as the index has it; take it away again after the record, against what the branch now has in it.",
+							`${count(risk.links.length, "link")} ${stands(risk.links)} here on the way to a file the branch changed (${namedAmong(risk.links)}) and would have been taken away for a folder of the branch's.`,
 						]
 					: []),
-				...(risk.inTheWay.length > 0
+				"Nothing was changed, staged or committed.",
+				...(gone.length > 0 || turned.length > 0
+					? [
+							`\`git checkout-index -- FILE\` puts a FILE that is gone back as the index has it${turned.length > 0 ? ", once a folder standing in its place is moved out of the tree" : ""}; take it away again after the record, against what the branch now has in it.`,
+						]
+					: []),
+				...(risk.inTheWay.length > 0 || risk.links.length > 0
 					? [
 							"Move what stands in the way out of the tree, and hold it against the branch's own file after the record.",
 						]
@@ -373,6 +448,11 @@ export async function indexBehind(
 	if (up.code === 0) {
 		return {
 			broughtUp: `The index of ${tree} stood ${behind}, so a commit would have undone what the branch has in ${files}. It was brought up to the branch before anything was staged (\`${bring}\`), and every edit here was kept as it was.`,
+		};
+	}
+	if (!GIT_CHANGED_NOTHING.test(up.stderr)) {
+		return {
+			refused: `The index of ${tree} stood ${behind}. Git ended while bringing it up (${saidBy(up)}), so the tree may stand part way between the two, with files of the branch's in it that read as edits of yours. Read \`git status\` there before anything else. Nothing was staged or committed by this record.`,
 		};
 	}
 	return {
