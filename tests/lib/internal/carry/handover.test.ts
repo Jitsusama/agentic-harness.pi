@@ -4,7 +4,14 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,6 +23,7 @@ import {
 	handoverOf,
 	readHandover,
 	SHARE_LARGEST_FILE,
+	sizesIn,
 	underHome,
 	withinHome,
 	writeHandover,
@@ -201,6 +209,24 @@ describe("a handover", () => {
 			const read = readHandover(arrived(said));
 
 			expect(read?.trees.map(flagIn), why).toEqual([undefined, flag]);
+		}
+	});
+});
+
+describe("a done file's sizes", () => {
+	it("leaves a file it can't look at unsized, and still sizes the rest", () => {
+		const stage = mkdtempSync(join(tmpdir(), "handover-sizes-"));
+		writeFileSync(join(stage, "session.jsonl"), "12345");
+		mkdirSync(join(stage, "shut"));
+		writeFileSync(join(stage, "shut", "tree.bundle"), "1");
+		chmodSync(join(stage, "shut"), 0o000);
+
+		try {
+			expect(
+				sizesIn(stage, ["session.jsonl", "shut/tree.bundle", "never.patch"]),
+			).toEqual({ sizes: { "session.jsonl": 5 } });
+		} finally {
+			chmodSync(join(stage, "shut"), 0o700);
 		}
 	});
 });

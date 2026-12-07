@@ -202,15 +202,90 @@ describe("how long an arrival waits for what its done file names", () => {
 	});
 
 	it("takes sizes that are no list by name for none", async () => {
-		const { from, bundle } = await owing(() => ({}));
-		const file = join(from, DONE);
-		const done = JSON.parse(readFileSync(file, "utf8"));
-		writeFileSync(file, JSON.stringify({ ...done, sizes: "all of it" }));
+		for (const sizes of ["all of it", null]) {
+			const { from, bundle } = await owing(() => ({}));
+			const file = join(from, DONE);
+			const done = JSON.parse(readFileSync(file, "utf8"));
+			writeFileSync(file, JSON.stringify({ ...done, sizes }));
 
-		const { said } = await arriveAt(folder(made, "arriving"), from);
+			const { said } = await arriveAt(folder(made, "arriving"), from);
 
-		expect(waits(said), "the done file still reads, unsized").toBe(20);
-		expect(said[0]).toMatchObject({ lacking: [join(from, bundle)] });
+			expect(
+				waits(said),
+				`the done file still reads, unsized, at ${JSON.stringify(sizes)}`,
+			).toBe(20);
+			expect(said[0]).toMatchObject({ lacking: [join(from, bundle)] });
+		}
+	});
+
+	// A second carry of the session takes the earlier done file aside
+	// before it writes its own, so a look may find none between the two.
+	it("goes on waiting for what a done file named where it stops reading for a look, past ten minutes", async () => {
+		const { from, bundle, take, come } = await owing(({ bundle }) => ({
+			[bundle]: 20 * MIB,
+		}));
+		const clock = fakeClock((now) => {
+			if (now === 12 * MINUTE) take(DONE);
+			if (now === 12 * MINUTE + 2000) come(DONE);
+			if (now === 20 * MINUTE) come(bundle);
+		});
+
+		const { whole, said } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			clock,
+		);
+
+		expect(whole, "it came whole, twenty minutes on").toBe(true);
+		expect(
+			said.filter((line) => line.kind === "failed"),
+			"no look gave up",
+		).toEqual([]);
+	});
+
+	it("gives up by what the done file last named where it never reads again, lacking it first", async () => {
+		const { from, bundle, take } = await owing(({ bundle }) => ({
+			[bundle]: 20 * MIB,
+		}));
+		const clock = fakeClock((now) => {
+			if (now === 12 * MINUTE) take(DONE);
+		});
+
+		const { whole, said } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			clock,
+		);
+
+		expect(whole, "an arrival with no done file is not whole").toBe(false);
+		expect(said.at(-1)).toEqual({
+			kind: "failed",
+			why: `No file came to ${from} in 25 minutes, with 20.0 MiB still to come; still lacking ${join(from, DONE)}, ${join(from, bundle)}.`,
+		});
+	});
+
+	it("never comes whole on a done file that is gone, though every file it named came", async () => {
+		const { from, bundle, take, come } = await owing(({ bundle }) => ({
+			[bundle]: 20 * MIB,
+		}));
+		const clock = fakeClock((now) => {
+			if (now === 12 * MINUTE) take(DONE);
+			if (now === 13 * MINUTE) come(bundle);
+		});
+
+		const { whole, said } = await arriveAt(
+			folder(made, "arriving"),
+			from,
+			clock,
+		);
+
+		expect(whole, "the carry that named them may have been taken back").toBe(
+			false,
+		);
+		expect(said.at(-1)).toMatchObject({
+			kind: "failed",
+			why: expect.stringContaining(`still lacking ${join(from, DONE)}.`),
+		});
 	});
 
 	it("waits four hours at the most, however much it lacks", async () => {
