@@ -76,7 +76,10 @@ still has, and after a push the session reads again, which asks
 nothing of them. A change whose host says no head can be held to
 no read, so an ask posts nothing on it. A later line that says not
 to review a change ("don't review", "stop the review") settles
-every ask of it made before, with nothing posted. The ask is one
+every ask of it made before, with nothing posted, and one that
+names no change settles every ask there is; a line that asks and
+only says what to leave out ("review it, but don't review the
+generated files") still asks. The ask is one
 the process heard itself, never one read from the session's log,
 and it lapses after a day. The words a session was started with
 are no ask: whoever started pi wrote them, and any session can
@@ -91,7 +94,9 @@ session's window, a line the person then types there that says to
 post, as "post them", "yes post it", "send those" or "go ahead",
 lets that draft be published as it was shown, with the verdict it
 was shown with, once. They name no change and no verdict. One line
-reaches every draft shown before it. As each review goes they are
+reaches every draft shown before it. A line that says not to, as
+"don't post them yet" or "do not send those", opens nothing,
+whatever else it says. As each review goes they are
 told in their window which change it goes on, with which verdict
 and on which line of theirs, and the tool's answer says the same.
 

@@ -404,6 +404,19 @@ describe("reading which changes a typed line takes a review back from", () => {
 	);
 });
 
+describe("reading words that ask a review of one change and turn one down of another", () => {
+	it("asks of the one and takes back the other", () => {
+		const words = "review Shopify/world#13\ndon't review Shopify/world#12";
+
+		expect(reviewsAskedFor(words)).toEqual([
+			{ repo: "shopify/world", number: "13" },
+		]);
+		expect(reviewsTakenBack(words)).toEqual([
+			{ repo: "shopify/world", number: "12" },
+		]);
+	});
+});
+
 describe("telling whether a typed line takes back every review asked for", () => {
 	it.each([
 		"stop the review",

@@ -33,7 +33,8 @@
  * sessions posting unasked, so where they asked for a review of a
  * change themselves, that ask is the word. {@link reviewsAskedFor}
  * says which changes a line asks a review of, {@link reviewsTakenBack}
- * which it says not to review, {@link isNamed} whether a change is one
+ * which it says not to review, {@link takesEveryReviewBack} whether it
+ * says so of all of them, {@link isNamed} whether a change is one
  * of them and {@link changeKey} which change it is however spelled;
  * whose line counts, and what the ask is held to, is the caller's
  * (extensions/review-integration/asked.ts).
@@ -43,17 +44,32 @@
 const SAYS_TO_POST = /\b(?:post|send|publish|submit|ship)\b|\bgo\s+ahead\b/i;
 
 /**
- * Whether what the person typed holds a word that says to post: "post
- * them", "yes post it", "send those", "go ahead". The word alone is
- * heard, as a whole word and outside a quoted line, so that a line
- * typed about something else opens nothing. Whether a line that holds
- * one is a question, or says not to, is for whoever reads it to tell,
- * as a person would: no list of words here turns one down.
+ * Words that say not to post: "don't", "do not" or "never", then a
+ * word that says to post, with at most two words between and nothing
+ * but words, so "don't post them yet" and "do not just send it" are
+ * heard and "don't wait, post them" is not.
+ */
+const SAYS_NOT_TO_POST =
+	/\b(?:don['\u2019]?t|do\s+not|never)\s+(?:\w+\s+){0,2}?(?:post|send|publish|submit|ship|go\s+ahead)\b/i;
+
+/**
+ * Whether what the person typed says to post: "post them", "yes post
+ * it", "send those", "go ahead". The word alone is heard, as a whole
+ * word and outside a quoted line, so that a line typed about something
+ * else opens nothing; and nothing is heard where any line says not to
+ * ("don't post them yet"), whatever else is said beside it, since a
+ * post made against his word can't be taken back and a post not made
+ * costs him one more line. Whether a line that holds a word to post is
+ * a question is for whoever reads it to tell, as a person would.
  */
 export function asksToPost(typed: string): boolean {
-	return typed
+	const lines = typed
 		.split("\n")
-		.some((line) => !line.trim().startsWith(">") && SAYS_TO_POST.test(line));
+		.filter((line) => !line.trim().startsWith(">"));
+	return (
+		lines.some((line) => SAYS_TO_POST.test(line)) &&
+		!lines.some((line) => SAYS_NOT_TO_POST.test(line))
+	);
 }
 
 /**
@@ -65,18 +81,23 @@ const ASKS_A_REVIEW = /\breview(?:s|ing)?\b|\bfeedback\b/i;
 /** A word that may stand before "review" where one is turned down. */
 const THE = "(?:(?:a|an|the|that|this|your|any)\\s+)?";
 
+/** What is turned down: a review or feedback, with whatever ends the word. */
+const A_REVIEW = "(?:review\\w*|feedback)";
+
 /**
  * Words that say not to review: "don't", "do not" or "no need to",
  * then "review" or a verb that makes one ("post", "send", "leave",
- * "write") and "review"; or "stop", "cancel", "never mind", "no need
- * for" or "hold off on", then "review". So "don't review", "stop the
- * review" and "do not post a review" are heard, and "don't forget to
- * review it" and "review it, and don't be lazy" are not.
+ * "give", "write") and "review"; or "stop", "cancel", "never mind",
+ * "no need for" or "hold off on", then "review"; "feedback" in place
+ * of "review" too. So "don't review", "stop the review" and "do not
+ * post a review" are heard, and "don't forget to review it" and
+ * "review it, and don't be lazy" are not. Each place it is said is
+ * found, so what a line says beside it can be read.
  */
 const SAYS_NOT_TO_REVIEW = new RegExp(
-	`\\b(?:don['\u2019]?t|do\\s+not|no\\s+need\\s+to)\\s+(?:(?:post|publish|send|submit|leave|do|write|start|continue)\\s+)?${THE}review` +
-		`|\\b(?:stop|cancel|never\\s?mind|no\\s+need\\s+for|hold\\s+off\\s+on)\\s+${THE}review`,
-	"i",
+	`\\b(?:don['\u2019]?t|do\\s+not|no\\s+need\\s+to)\\s+(?:(?:post|publish|send|submit|leave|give|do|write|start|continue)\\s+)?${THE}${A_REVIEW}` +
+		`|\\b(?:stop|cancel|never\\s?mind|no\\s+need\\s+for|hold\\s+off\\s+on)\\s+${THE}${A_REVIEW}`,
+	"gi",
 );
 
 /** A change's page on a host: the host, the repository and the number. */
@@ -112,33 +133,53 @@ function linked(text: string): { named: NamedChange[]; rest: string } {
 	return { named, rest };
 }
 
+/** One line a person typed, outside any quote, as far as a review goes. */
+interface TypedLine {
+	/** Each change it names, by its link or as `owner/name#12`. */
+	named: NamedChange[];
+	/** Whether it asks for a review, past anything it turns down. */
+	asks: boolean;
+	/** Whether it turns a review down and asks for none beside that. */
+	turnsDown: boolean;
+}
+
 /**
- * What a person's typed words name and say, outside any quoted line:
- * each change named once, by its link or as `owner/name#12`, and the
- * words left with every name blanked, since a name's own letters say
- * nothing.
+ * What a person's typed words name and say, line by line, outside any
+ * quoted line. Each name is blanked before the words are read, since
+ * a name's own letters say nothing, and each turning down is too, so
+ * "review it, but don't review the generated files" still asks.
  */
-function read(typed: string): { named: NamedChange[]; said: string[] } {
-	const named = new Map<string, NamedChange>();
-	const said: string[] = [];
+function read(typed: string): TypedLine[] {
+	const lines: TypedLine[] = [];
 	for (const line of typed.split("\n")) {
 		if (line.trim().startsWith(">")) continue;
 		const links = linked(line);
 		const labelled: NamedChange[] = [];
-		said.push(
-			links.rest.replace(
-				CHANGE_LABEL,
-				(_label, repo: string, number: string) => {
-					labelled.push({ repo: repo.toLowerCase(), number });
-					return " ";
-				},
-			),
+		const said = links.rest.replace(
+			CHANGE_LABEL,
+			(_label, repo: string, number: string) => {
+				labelled.push({ repo: repo.toLowerCase(), number });
+				return " ";
+			},
 		);
-		for (const one of [...links.named, ...labelled]) {
-			named.set(`${one.host ?? ""} ${one.repo}#${one.number}`, one);
-		}
+		const beside = said.replace(SAYS_NOT_TO_REVIEW, " ");
+		const asks = ASKS_A_REVIEW.test(beside);
+		lines.push({
+			named: [...links.named, ...labelled],
+			asks,
+			turnsDown: beside !== said && !asks,
+		});
 	}
-	return { named: [...named.values()], said };
+	return lines;
+}
+
+/** Each change `lines` name, once. */
+function namedIn(lines: readonly TypedLine[]): NamedChange[] {
+	const named = new Map<string, NamedChange>();
+	for (const one of lines.flatMap((line) => line.named)) {
+		named.set(`${one.host ?? ""} ${one.repo}#${one.number}`, one);
+	}
+	return [...named.values()];
 }
 
 /**
@@ -147,26 +188,36 @@ function read(typed: string): { named: NamedChange[]; said: string[] } {
  * a word that asks for a review ("review", "feedback"), all outside a
  * quoted line. None where they name no change, or ask for no review:
  * a link alone is something to read, and a review of nothing named
- * reaches nothing. None either where they say not to review
- * ({@link reviewsTakenBack}).
+ * reaches nothing. A line that only turns a review down
+ * ({@link reviewsTakenBack}) asks for none of what it names.
  */
 export function reviewsAskedFor(typed: string): NamedChange[] {
-	const { named, said } = read(typed);
-	if (!said.some((line) => ASKS_A_REVIEW.test(line))) return [];
-	return said.some((line) => SAYS_NOT_TO_REVIEW.test(line)) ? [] : named;
+	const lines = read(typed);
+	if (!lines.some((line) => line.asks)) return [];
+	return namedIn(lines.filter((line) => !line.turnsDown));
 }
 
 /**
  * The changes a person's typed words take a review back from: each
- * change they name where they say not to review ("don't review",
- * "stop the review", "do not post a review"), all outside a quoted
- * line. Read narrowly, by the turning-down word standing right before
- * "review", so that words on how to review turn nothing down; a line
- * that turns a review down some other way is for whoever reads it.
+ * change named in a line that says not to review ("don't review",
+ * "stop the review", "do not post a review") and asks for none beside
+ * that, outside a quoted line. Read narrowly, by the turning-down word
+ * standing right before "review", so that words on how to review turn
+ * nothing down; a line that turns a review down some other way is for
+ * whoever reads it.
  */
 export function reviewsTakenBack(typed: string): NamedChange[] {
-	const { named, said } = read(typed);
-	return said.some((line) => SAYS_NOT_TO_REVIEW.test(line)) ? named : [];
+	return namedIn(read(typed).filter((line) => line.turnsDown));
+}
+
+/**
+ * Whether a person's typed words take back every review asked for: a
+ * line says not to review, and no such line names a change, as "stop
+ * the review" and "don't review it after all" do.
+ */
+export function takesEveryReviewBack(typed: string): boolean {
+	const down = read(typed).filter((line) => line.turnsDown);
+	return down.length > 0 && namedIn(down).length === 0;
 }
 
 /**
