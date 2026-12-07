@@ -571,6 +571,54 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		]);
 	});
 
+	// Git looks at everything before it writes anything, and says which
+	// file stopped it. One that ends badly with other words, or none,
+	// may have ended while it wrote.
+	it.each([
+		{
+			how: "git died writing a file",
+			code: 128,
+			stderr: "fatal: unable to write file in/a.txt: No space left on device\n",
+			said: "fatal: unable to write file in/a.txt: No space left on device",
+		},
+		{ how: "git was killed", code: 137, stderr: "", said: "git exit 137" },
+	])(
+		"says it may stand part way where $how, and names no way out",
+		async ({ code, stderr, said: gitSaid }) => {
+			const { exec } = fakeExec([
+				...twoBehind,
+				{ when: ["read-tree"], code, stderr },
+			]);
+
+			const said = refusal(await indexBehind(exec, "/trees/one"));
+
+			expect(said).toContain(
+				`Git ended while bringing it up (${gitSaid}), so the tree may stand part way between the two`,
+			);
+			expect(said).toContain("Read `git status` there before anything else.");
+			expect(said).toContain("Nothing was staged or committed by this record.");
+			expect(said).not.toContain("Nothing was changed");
+			expect(commandsIn(said)).toEqual(["git status"]);
+		},
+	);
+
+	it.each([
+		"error: Entry 'in/a.txt' would be overwritten by merge. Cannot merge.",
+		"error: Untracked working tree file 'in/new.txt' would be overwritten by merge.",
+		"error: Updating 'in/deep' would lose untracked files in it",
+		"error: Entry 'in/a.txt' not uptodate. Cannot update sparse checkout.",
+		"error: Working tree file 'in/a.txt' would be removed by sparse checkout update.",
+	])("reads %s as git changing nothing", async (stderr) => {
+		const { exec } = fakeExec([
+			...twoBehind,
+			{ when: ["read-tree"], code: 128, stderr: `${stderr}\n` },
+		]);
+
+		expect(refusal(await indexBehind(exec, "/trees/one"))).toContain(
+			"Nothing was changed, staged or committed.",
+		);
+	});
+
 	it("refuses, bringing nothing up, where the index can't be written as a tree", async () => {
 		const { exec, calls } = fakeExec([
 			staged("out/theirs.ts"),
