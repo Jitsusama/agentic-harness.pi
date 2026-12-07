@@ -143,17 +143,14 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		const state = heard(ctx);
 		// Asked of every input, heard or not, so the first is told from
 		// the second.
-		if (isStartPrompt(state, event.text)) {
-			// What a session was started for may be a review the person
-			// asked for (asked.ts); a subagent's words are its parent's.
-			if (!process.env.SUBAGENT_RUN_ID) noteAsk(ctx, event.text, "start");
-			return;
-		}
+		// Whoever started pi wrote these, which any session can do: they
+		// are no word of the person's to post, and no ask of theirs.
+		if (isStartPrompt(state, event.text)) return;
 		if (!hasPersonsWindow(ctx) || !isPersonsOwnText(event.text)) return;
 		const text = event.text.trim();
 		// A command is said to pi, not to the session.
 		if (text.startsWith("/") || text.startsWith("!")) return;
-		noteAsk(ctx, text, "typed");
+		noteAsk(ctx, text);
 		state.last = {
 			text,
 			asks: asksToPost(text),

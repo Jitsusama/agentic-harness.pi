@@ -126,7 +126,7 @@ beforeEach(() => {
 	// with no words on its command line.
 	for (const kept of [
 		"pi:review-shown-and-typed",
-		"pi:review-asked",
+		"pi:review-asked:2",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
@@ -466,7 +466,9 @@ describe("the head a review they asked for is posted on", () => {
 
 describe("a read of the change that the ask is held to", () => {
 	it("is one that read its diff: a read that fails is no read", async () => {
-		const { hears, reads, drafts, publishes, posts } = session([232], {
+		// Laid over the change's own answers, which hold the same key.
+		const { hears, reads, drafts, publishes, posts } = session([], {
+			...answered(232),
 			"pr diff 232": { code: 1, stderr: "the diff is gone" },
 		});
 		hears(`review ${link(232)}`);

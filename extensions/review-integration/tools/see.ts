@@ -226,13 +226,18 @@ async function seeDiff(
 	ctx: ExtensionContext,
 ): Promise<Answer> {
 	// The head first, so a push while the diff is fetched leaves the
-	// session having read an older head than it holds, never a newer.
-	if (bound.target.kind === "change") {
-		const read = await bound.proposal().catch(() => null);
-		noteRead(ctx, bound.target.change, read?.headCommit);
-	}
+	// session having read an older head than it holds, never a newer;
+	// and noted only once the diff has come, since a read that failed
+	// read nothing.
+	const before =
+		bound.target.kind === "change"
+			? await bound.proposal().catch(() => null)
+			: null;
 	const diff = await bound.diff();
 	const model = await bound.diffModel();
+	if (bound.target.kind === "change") {
+		noteRead(ctx, bound.target.change, before?.url, before?.headCommit);
+	}
 	return say(
 		citeListing(openSessionStore(ctx), {
 			view: diff,

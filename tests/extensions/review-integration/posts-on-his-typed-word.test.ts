@@ -116,7 +116,7 @@ beforeEach(() => {
 	for (const kept of [
 		"pi:review-typed-words",
 		"pi:review-shown-and-typed",
-		"pi:review-asked",
+		"pi:review-asked:2",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
