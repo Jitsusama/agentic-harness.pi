@@ -202,10 +202,15 @@ const LEFT_OUT = "...";
  * and what's between can be its message (a Rust panic's below where it
  * panicked) or a cause in a chain. Where the first and the last alone
  * don't fit, each is cut to a share of `most` (bothCut). So no line is
- * left out unmarked, and neither end is lost to the other.
+ * left out unmarked, and neither end is lost to the other. With
+ * `opening`, only the lines that open with it once cleaned are kept, as
+ * the lines a program says to the person among its other output.
  */
-export function shownLines(text: string, most: number): string {
-	const lines = unescaped(text).split(LINE_ENDS).flatMap(redrawn);
+export function shownLines(text: string, most: number, opening = ""): string {
+	const lines = unescaped(text)
+		.split(LINE_ENDS)
+		.flatMap(redrawn)
+		.filter((line) => line.startsWith(opening));
 	const whole = lines.join(BETWEEN_LINES);
 	const first = lines[0];
 	const last = lines.at(-1);

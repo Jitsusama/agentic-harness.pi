@@ -169,7 +169,7 @@ describe("sharing a quest through mycelium", () => {
 			code: 0,
 			stdout: "{}\n",
 			stderr:
-				"sent 3 files\n\u001b[2mmycelium: QEST-1 was taken back from tern here at 06:00Z, and that holds no longer.\u001b[0m\n  mycelium: tern holds it now.\nwarning: mycelium: no line of its own\n",
+				"sent 3 files\nmyceliumd: its node was asked\n\u001b[2mmycelium: QEST-1 was taken back from tern here at 06:00Z, and that holds no longer.\u001b[0m\n  mycelium: tern holds it now.\nwarning: mycelium: no line of its own\n",
 		}));
 
 		expect(await share("QEST-1", "tern")).toEqual({
