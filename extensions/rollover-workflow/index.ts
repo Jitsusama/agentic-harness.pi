@@ -14,7 +14,8 @@
  * gives back the memory a pi gathers as it runs. One with background
  * jobs out, or that its holder can't start again, switches logs in this
  * process: the job host parks its jobs for the fresh session, which
- * carries the conversation on (see extensions/job-workflow/lifecycle.ts).
+ * carries the conversation on (see extensions/job-workflow/lifecycle.ts),
+ * and the log left says why as its last entry (`ROLLED_IN_PROCESS`).
  * Only a session somebody sits at rolls over; a
  * subagent or a print run is short. It rolls over by itself only when
  * `PI_ROLLOVER=on` or the switch file asks it to, while a rolled session
@@ -234,18 +235,33 @@ async function switchToRolled(
 	const restart: RestartAsk = { session: left, sessionFile: path };
 	pi.events.emit(RESTART_ASK, restart);
 	if (restart.restarting) return `${said} ${STARTING_AGAIN}`;
+	// Written where a reader of the logs finds it afterwards: the screen's
+	// words go with the window, and the answer on the bus with this call.
+	const why = restart.why ?? NOTHING_ANSWERED;
+	pi.appendEntry(ROLLED_IN_PROCESS, { fresh: path, why });
+	const stayed = `${said} This process carries on: ${why}.`;
 	let cancelled = true;
 	try {
 		({ cancelled } = await ctx.switchSession(path, {
 			withSession: async (fresh) => {
-				fresh.ui.notify(said, "info");
+				fresh.ui.notify(stayed, "info");
 			},
 		}));
 	} finally {
 		if (cancelled) stayInSession(left);
 	}
-	return cancelled ? "Not rolled over: the switch was called off." : said;
+	return cancelled ? "Not rolled over: the switch was called off." : stayed;
 }
+
+/**
+ * The custom entry the log a roll leaves gets when the roll switched
+ * logs in its own process: the fresh log's path, and why nothing
+ * started it again in a new one.
+ */
+export const ROLLED_IN_PROCESS = "rolled-in-process";
+
+/** Why, where nothing on the bus answered a roll's ask to start again. */
+const NOTHING_ANSWERED = "nothing answered that could start it again";
 
 /** Said once a rolled session's holder will start it again on its fresh log. */
 export const STARTING_AGAIN =

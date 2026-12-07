@@ -169,6 +169,13 @@ carry of the session's work is under way, since a switch would leave
 the carry a stale context to read and close through
 (`lib/internal/carry/under-way.ts`).
 
+A roll asks to be started again on its fresh log in a new process,
+which gives back the memory the old one gathered, and switches logs
+in its own process when nothing will start it. One that switched says
+why as the last entry of the log it leaves, `rolled-in-process`,
+holding the fresh log's path and the reason: what held the start
+again, or that nothing answered. The screen says the same.
+
 ## Carrying State Over
 
 An extension that keeps a figure in memory rather than in the log
