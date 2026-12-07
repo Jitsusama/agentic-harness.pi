@@ -900,6 +900,21 @@ export function readParked(
 }
 
 /**
+ * The sessions a park marker names, whatever boot wrote it: whom to
+ * ask `isParked` of, for the cost of one listing.
+ */
+export function parkedSessions(folder: string = parkFolder()): string[] {
+	try {
+		return readdirSync(join(folder, "parked"))
+			.filter((name) => name.endsWith(".json"))
+			.map((name) => name.slice(0, -".json".length));
+	} catch {
+		// No folder of markers is nothing parked.
+		return [];
+	}
+}
+
+/**
  * Every session parked with this quest loaded, as markers from this
  * boot say, in the order of their names.
  */
