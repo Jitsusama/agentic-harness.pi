@@ -1,68 +1,40 @@
 /**
- * Which quote holds each place of a word bash expands, such as a
- * default's text: a `<(...)` is a file only where none does, and
- * between quotes it is letters, whatever stands past it.
+ * A word bash expands, such as a default's text, read with no word
+ * of which quote holds what. Bash makes a file of a `<(...)` only
+ * where no quote holds it, and between quotes it is letters, a
+ * `$(...)` in a comment of it run all the same; and a quote written
+ * inside a `$(...)` or a backtick pair is that one's own. Which of
+ * them holds a place can't be told without reading as bash reads,
+ * to the letter: each walk that tried was wrong one way, and where
+ * it was wrong a call was read as nothing. So nothing is guessed:
+ * each `<(...)`, `$(...)` and backtick pair is read as what bash
+ * may run, wherever it stands, and the reading goes on through its
+ * inside letter by letter, as bash does where it is letters. A wrong
+ * reading costs a question, and none hides a call.
  */
 
-import { closing, pastJoins } from "./cloud-shell-ends.ts";
-
-/** No quote holds the place, a double quote does, or a single one. */
-export type Held = 0 | 1 | 2;
-
-/**
- * What holds each place of `text`. A `$(...)` is passed whole, its
- * quotes being its own, and takes what held the place it opens at.
- */
-export function quoted(text: string, asBash?: boolean): Held[] {
-	const held: Held[] = new Array<Held>(text.length).fill(0);
-	let double = false;
-	// A `$'...'` keeps a backslash's meaning; a `'...'` has none.
-	let single: "plain" | "ansi" | undefined;
-	for (let i = 0; i < text.length; i++) {
-		const c = text[i];
-		held[i] = single ? 2 : double ? 1 : 0;
-		if (single) {
-			if (c === "'") single = undefined;
-			else if (c === "\\" && single === "ansi") i += 1;
-		} else if (c === "\\") i += 1;
-		else if (c === '"') double = !double;
-		else if (c === "$" && text[pastJoins(text, i + 1)] === "(") {
-			const end = closing(text, pastJoins(text, i + 1), asBash);
-			held.fill(double ? 1 : 0, i, end + 1);
-			i = end;
-		} else if (!double && c === "'") single = "plain";
-		else if (!double && c === "$" && text[i + 1] === "'") {
-			single = "ansi";
-			i += 1;
-		}
-	}
-	return held;
-}
+import { pastJoins } from "./cloud-shell-ends.ts";
 
 /**
  * Where the `(` of a `<(` or a `>(` at `at` stands, bash making a
- * file of it: -1 where a quote holds it, or it opens none.
+ * file of it where no quote holds it: -1 where it opens none.
  */
-export function fileAt(
-	held: Held[] | undefined,
-	text: string,
-	at: number,
-): number {
-	if (held?.[at] !== 0 || !/[<>]/.test(text[at] ?? "")) return -1;
+export function fileAt(text: string, at: number): number {
+	if (!/[<>]/.test(text[at] ?? "")) return -1;
 	const open = pastJoins(text, at + 1);
 	return text[open] === "(" ? open : -1;
 }
 
 /**
- * Where the reading goes on from a `$` at `at` whose `$(...)`, if it
- * opens one, ends at `end`: past it, or through it letter by letter
- * where a single quote holds the `$`, since one of its own quotes
- * may be the one that ends that.
+ * Where the reading goes on from a `$` or a backtick at `at` whose
+ * `$(...)` or pair, if it opens one, ends at `end`: past it, or with
+ * `through` on through its inside, since one of its own quotes may
+ * be the word's, and what it holds then stands outside it.
  */
 export function onFrom(
-	held: Held[] | undefined,
+	through: boolean,
 	at: number,
 	end: number | undefined,
 ): number {
-	return held?.[at] === 2 ? at : (end ?? at);
+	return through ? at : (end ?? at);
 }

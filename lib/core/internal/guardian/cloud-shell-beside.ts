@@ -86,8 +86,11 @@ export const UNREAD = {
 /** The readings made beside a text's own, where each ends a guess. */
 type Kind = "braces" | "bracket" | "joined";
 
-/** How far each kind of reading has got in a text, by depth. */
-type Marks = Record<Kind, number[]>;
+/**
+ * How far each kind of reading has got in a text, by depth; and in
+ * `read`, where each stretch of it read as a script starts and ends.
+ */
+type Marks = Record<Kind, number[]> & { read: Map<number, number> };
 
 /**
  * Where a text stands in the one it was cut from, and how far the
@@ -123,6 +126,7 @@ export interface Past {
 	readonly alone: boolean;
 	readonly first: number;
 	readonly kept?: Kept;
+	readonly walked?: boolean;
 }
 
 /**
@@ -139,7 +143,45 @@ interface Kept {
 }
 
 /** No reading made yet. */
-const none = (): Marks => ({ braces: [], bracket: [], joined: [] });
+const none = (): Marks => ({
+	braces: [],
+	bracket: [],
+	joined: [],
+	read: new Map(),
+});
+
+/** How deep scripts within scripts are read before the rest is left. */
+export const DEEPEST = 8;
+
+/** The most a reading of the lines below a name reads inside them. */
+const MOST_WORK = 250_000;
+
+/**
+ * Starts the reading of `script` from `depth`, the part of its text
+ * that `past` starts at, and says what ends it; nothing where it
+ * isn't read. One past {@link DEEPEST}, or inside the lines below a
+ * name once those read {@link MOST_WORK} (where it was given no
+ * `starts` to fill), is left unread. One walked to ({@link within})
+ * that was read before, from any depth, is read no more: a default
+ * is read through letter by letter (`cloud-shell-quoted.ts`), where
+ * a bracket inside another comes up again, and what that reading
+ * left unread for its depth is a bracket the walk comes to itself.
+ * What ends a reading keeps where its stretch starts and ends.
+ */
+export function begun(
+	reading: Reading,
+	past: Past,
+	script: string,
+	depth: number,
+	starts: unknown,
+): (() => void) | undefined {
+	const spent = !starts && (reading.work ?? 0) > MOST_WORK;
+	if (depth > DEEPEST || spent) return undefined;
+	const [start, end] = [past.at, past.at + script.length];
+	const read = past.marks.read;
+	if (past.walked && (read.get(start) ?? -1) >= end) return undefined;
+	return () => read.set(start, end);
+}
 
 /** The record of a script cut from no other, with nothing read yet. */
 export function nonePast(alone = false): Past {
@@ -147,9 +189,12 @@ export function nonePast(alone = false): Past {
 	return { at: 0, marks: none(), texts: new Map(), plain, alone, first: 0 };
 }
 
-/** The record of the part of `past`'s text that starts at `from`. */
-export function within(past: Past, from: number): Past {
-	return { ...past, at: past.at + from, kept: undefined };
+/**
+ * The record of the part of `past`'s text that starts at `from`;
+ * `walked` where its reader goes on through it letter by letter.
+ */
+export function within(past: Past, from: number, walked = false): Past {
+	return { ...past, at: past.at + from, kept: undefined, walked };
 }
 
 /**

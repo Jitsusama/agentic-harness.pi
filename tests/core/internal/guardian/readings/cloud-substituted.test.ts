@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { shellCommands } from "../../../../../lib/core/internal/guardian/cloud-shell.ts";
+import {
+	nonePast,
+	within,
+} from "../../../../../lib/core/internal/guardian/cloud-shell-beside.ts";
 import {
 	shellAsMain,
 	shellReadings,
@@ -344,8 +349,49 @@ describe("a command the gate asked about before", () => {
 		],
 		["a `$( )` that holds a quote", `echo \${x:-$(: "'" \\')<(${DELETE})}`],
 		["a single quote a `$(` stands in", `echo \${x:-'$(a '<(${DELETE})')'}`],
+		[
+			"a backtick pair whose comment holds a quote",
+			`echo \${x:-\`: # it's\`<(${DELETE})}`,
+		],
+		["a `$$` before a quote", `echo \${x:-$$'\\'<(${DELETE})}`],
+		[
+			"a `$( )` whose comment holds a `)` and a quote",
+			`echo \${x:-$(: # ) it's\n)<(${DELETE})}`,
+		],
+		["a quoted backtick", `echo \${x:-'\`'<(${DELETE})'\`'}`],
 	])("is asked about in a `<( )` past %s", (_what, command) => {
 		expect(grave(command)).not.toEqual([]);
+	});
+
+	// bash 5.3.20 ran neither `a` nor `b` a second time, and no delete.
+	it("is none between two backtick pairs of a default", () => {
+		expect(grave(`echo \${x:-\`a\` ${DELETE} \`b\`}`)).toEqual([]);
+	});
+
+	// A default is read on through each bracket, so how deep one
+	// stands in the others doesn't end the reading.
+	it.each(["$(", "<("])(
+		"is asked about twelve deep in a default's `%s`, each read once",
+		(open) => {
+			const nest = (depth: number): string =>
+				depth > 12 ? DELETE : `a${depth} ${open}${nest(depth + 1)})`;
+			const command = `echo \${x:-${open}${nest(1)})}`;
+			expect(grave(command)).toHaveLength(1);
+			const first = said(command)[0]?.map((one) => one.split(" ")[0]);
+			expect(first?.filter((name) => name === "a9")).toEqual(["a9"]);
+			expect(first?.filter((name) => name === "gcloud")).toEqual(["gcloud"]);
+		},
+	);
+
+	// Only a default's walk leaves out a stretch read before: any other
+	// reader that asks for one twice is answered twice, as it always was.
+	it("is read again wherever no walk through a default asks for it", () => {
+		const whole = nonePast();
+		const read = (walked: boolean) =>
+			shellCommands(DELETE, 1, undefined, undefined, within(whole, 5, walked));
+		expect(read(false)).toHaveLength(1);
+		expect(read(false)).toHaveLength(1);
+		expect(read(true)).toEqual([]);
 	});
 
 	it("is asked about once where a `$( )` alone holds it", () => {
