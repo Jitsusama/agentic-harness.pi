@@ -283,7 +283,7 @@ describe("a prompt passed as the process started", () => {
 // conversation 2.1 MB of its kept view (a 68 MB log, 7,068 call entries).
 describe("timing entries in a kept view", () => {
 	it("stay behind with the turns they time, while other state is kept", () => {
-		// Loading it names both types as staying behind, for the whole
+		// Loading it names all three types as staying behind, for the whole
 		// process, which keptView reads when given no set of its own.
 		stub();
 		const at = "2026-11-12T07:00:00.000Z";
@@ -306,7 +306,8 @@ describe("timing entries in a kept view", () => {
 			message("a0000001", null),
 			custom("a0000002", "a0000001", TYPED_ENTRY),
 			custom("a0000003", "a0000002", CALL_ENTRY),
-			custom("a0000004", "a0000003", "some-state"),
+			custom("a0000007", "a0000003", START_PROMPT_ENTRY),
+			custom("a0000004", "a0000007", "some-state"),
 			message("a0000005", "a0000004"),
 			{
 				type: "compaction",
