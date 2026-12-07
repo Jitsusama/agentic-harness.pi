@@ -235,9 +235,12 @@ export function createHanding(m: MeshState) {
 	 * Messages in full, carrying whatever glances are waiting. A turn
 	 * takes whatever waits to act with it, since it is the turn they
 	 * were waiting for. A session its person paused gets them without
-	 * a turn, to read once resumed. `worded` is how each message reads to
-	 * the model, where that is not as it was sent; the screen and the
-	 * record keep it as sent.
+	 * a turn, to read once resumed. `worded` is how each of `heeded`
+	 * reads to the model, where that is not as it was sent: what rides
+	 * along was never handed before, so it reads as sent. The turn's
+	 * details, from which the screen draws its one line a message, keep
+	 * every message as sent; its content, which the model reads and the
+	 * expanded view shows, is as worded.
 	 */
 	const note = (
 		heeded: readonly Heeded[],
@@ -246,7 +249,8 @@ export function createHanding(m: MeshState) {
 		worded: (message: Message) => Message = (message) => message,
 	) => {
 		const turn = asked && !m.pausing.paused;
-		const all = turn ? [...heeded, ...unstopped(m.acts?.take() ?? [])] : heeded;
+		const riding = turn ? unstopped(m.acts?.take() ?? []) : [];
+		const all = [...heeded, ...riding];
 		if (all.length === 0) return;
 		const messages = all.map(({ message }) => message);
 		if (turn) m.leasing.answering(messages);
@@ -258,7 +262,14 @@ export function createHanding(m: MeshState) {
 			}
 		}
 		const carried = m.glances.take();
-		const content = noted(messages.map(worded), carried, m.peer?.addresses);
+		const content = noted(
+			[
+				...heeded.map(({ message }) => worded(message)),
+				...riding.map(({ message }) => message),
+			],
+			carried,
+			m.peer?.addresses,
+		);
 		// What asked for a turn, or answers this peer, shows on a quiet
 		// screen though a pause held its turn back.
 		const forThisPeer =

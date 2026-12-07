@@ -433,12 +433,12 @@ describe("a question's words, handed again", () => {
 	});
 
 	it("are cut at a line's end as at a word's", () => {
-		const long = question({ text: "a line of it\n".repeat(120) });
+		const long = question({ text: "abcde\n".repeat(300) });
 
 		const { head, tail } = parts(shortAgain(long).text);
 
-		expect(head.endsWith("a line of it"), head.slice(-16)).toBe(true);
-		expect(tail.startsWith("a line of it"), tail.slice(0, 16)).toBe(true);
+		expect(head.endsWith("abcde\nabcde"), head.slice(-16)).toBe(true);
+		expect(tail.startsWith("abcde\nabcde"), tail.slice(0, 16)).toBe(true);
 	});
 
 	it("are cut at the limit itself, where no word ends near it", () => {
