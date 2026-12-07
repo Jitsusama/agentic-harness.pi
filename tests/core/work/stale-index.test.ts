@@ -578,6 +578,23 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		expect(asked(calls, "read-tree")).toHaveLength(1);
 	});
 
+	// Git's names and the folder's are each read as text, and two
+	// names that aren't text read alike.
+	it("refuses a folder holding a name that may not be the one git has", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in", "dir"), { recursive: true });
+		writeFileSync(join(made, "in", "dir", "\ufffd.ts"), "mine\n");
+		const { exec, calls } = fakeExec([
+			...oneBehind(made, ["in/dir/\ufffd.ts"], ["in/dir"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain('one of its own ("in/dir")');
+		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
 	it("throws where git can't say what the branch has of the files that are gone", async () => {
 		const { exec } = fakeExec([
 			...oneBehind("/trees/one", ["in/a.ts"], []).slice(0, -1),

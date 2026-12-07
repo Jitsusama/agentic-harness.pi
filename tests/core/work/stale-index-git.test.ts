@@ -14,6 +14,7 @@ import {
 	readdirSync,
 	readFileSync,
 	renameSync,
+	rmdirSync,
 	rmSync,
 	symlinkSync,
 	utimesSync,
@@ -87,10 +88,13 @@ describe("a sparse tree whose branch moved under its index", () => {
 	 * 151 files of main so). The tree then holds one edit, unstaged:
 	 * `apart` from what the newer changed, in `in/mine.txt`; `meeting`
 	 * it in another line of `in/a.txt`; or `clashing` in the same line.
+	 * With `submodule`, the older commit has one there, not filled:
+	 * at `in/sub`, which the newer made a folder, or at `in/nest/sub`.
 	 */
 	async function sparse(
 		moved: boolean,
 		edit: "apart" | "meeting" | "clashing" = "apart",
+		submodule?: "in/sub" | "in/nest/sub",
 	): Promise<string> {
 		const dir = await freshRepo("stale-index");
 		repo = dir;
@@ -112,6 +116,16 @@ describe("a sparse tree whose branch moved under its index", () => {
 		writeFileSync(join(dir, "in", "nest", "deep", "n.txt"), "nested\n");
 		writeFileSync(join(dir, "out", "b.txt"), "one\n");
 		await git(dir, "add", "-A");
+		if (submodule !== undefined) {
+			mkdirSync(join(dir, submodule));
+			await git(
+				dir,
+				"update-index",
+				"--add",
+				"--cacheinfo",
+				`160000,${"1".repeat(40)},${submodule}`,
+			);
+		}
 		await git(dir, "commit", "-q", "-m", "older");
 		const older = await git(dir, "rev-parse", "HEAD");
 		writeFileSync(join(dir, "in", "a.txt"), "one\ntwo\nTHREE\n");
@@ -126,6 +140,12 @@ describe("a sparse tree whose branch moved under its index", () => {
 		rmSync(join(dir, "in", "alias"));
 		mkdirSync(join(dir, "in", "alias"));
 		writeFileSync(join(dir, "in", "alias", "z.txt"), "under it\n");
+		if (submodule !== undefined) {
+			await git(dir, "rm", "-q", "--cached", submodule);
+		}
+		if (submodule === "in/sub") {
+			writeFileSync(join(dir, "in", "sub", "a.c"), "the branch's\n");
+		}
 		rmSync(join(dir, "in", "nest"), { recursive: true });
 		writeFileSync(join(dir, "in", "nest"), "a file now\n");
 		writeFileSync(join(dir, "in", "gen", "f.txt"), "two\n");
@@ -387,6 +407,99 @@ describe("a sparse tree whose branch moved under its index", () => {
 				expect(readFileSync(mine, "utf8")).toBe("mine\n");
 			},
 		);
+
+		// Our own council, each tried against git 2.56: git lists a file
+		// only meant to be added as one it holds, then keeps the folder
+		// and leaves the branch's file out of the index, exit 0, so a
+		// commit would take the branch's file away.
+		it("brings up no folder the branch made a file while a file only meant to be added stands in it", async () => {
+			const dir = await sparse(true);
+			const mine = join(dir, "in", "nest", "deep", "mine.txt");
+			writeFileSync(mine, "mine\n");
+			await git(dir, "add", "-N", "in/nest/deep/mine.txt");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain('one of its own ("in/nest")');
+			expect(readFileSync(mine, "utf8")).toBe("mine\n");
+		});
+
+		// Git holds no submodule's entry against what stands at it: it
+		// warns that it can't take the folder away, exits 0 and takes
+		// the folder the entry is in away, the seat's file with it.
+		it("takes away no folder the branch made a file while a file stands in it where the tree holds a submodule", async () => {
+			const dir = await sparse(true, "apart", "in/nest/sub");
+			const mine = join(dir, "in", "nest", "sub");
+			rmdirSync(mine);
+			writeFileSync(mine, "mine\n");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain('one of its own ("in/nest")');
+			expect(readFileSync(mine, "utf8")).toBe("mine\n");
+		});
+
+		// And it takes a link there away for the branch's folder, exit 0.
+		it("takes away no link standing where the tree holds a submodule, which the branch made a folder", async () => {
+			const dir = await sparse(true, "apart", "in/sub");
+			const aside = elsewhere();
+			try {
+				rmdirSync(join(dir, "in", "sub"));
+				symlinkSync(aside, join(dir, "in", "sub"));
+
+				// Git's status refuses to read a link there, so none is read.
+				const said = refusal(await indexBehind(real, dir));
+
+				expect(said).toContain(
+					'1 link stands here on the way to a file the branch changed ("in/sub")',
+				);
+				expect(said).toContain("Nothing was changed, staged or committed.");
+				expect(
+					lstatSync(join(dir, "in", "sub")).isSymbolicLink(),
+					"the link still stands",
+				).toBe(true);
+			} finally {
+				rmSync(aside, { recursive: true, force: true });
+			}
+		});
+
+		// Git's to judge, and it refuses: an edit to a file the tree
+		// holds is the one thing a folder of held files can still lose.
+		it("leaves to git a folder the branch made a file whose held file was edited, which git refuses", async () => {
+			const dir = await sparse(true);
+			const edited = join(dir, "in", "nest", "deep", "n.txt");
+			appendFileSync(edited, "my edit\n");
+
+			const said = refusal(await indexBehind(real, dir));
+
+			expect(said).toContain(
+				"Entry 'in/nest/deep/n.txt' not uptodate. Cannot merge.",
+			);
+			expect(said).toContain("Nothing was changed, staged or committed.");
+			expect(readFileSync(edited, "utf8")).toBe("nested\nmy edit\n");
+		});
+
+		it("leaves to git a link the tree holds that was pointed elsewhere, which git refuses", async () => {
+			const dir = await sparse(true);
+			const aside = elsewhere();
+			try {
+				writeFileSync(join(aside, "z.txt"), "mine\n");
+				rmSync(join(dir, "in", "alias"));
+				symlinkSync(aside, join(dir, "in", "alias"));
+
+				const said = refusal(await indexBehind(real, dir));
+
+				expect(said).toContain("Entry 'in/alias' not uptodate. Cannot merge.");
+				expect(said).toContain("Nothing was changed, staged or committed.");
+				expect(
+					lstatSync(join(dir, "in", "alias")).isSymbolicLink(),
+					"the link still stands",
+				).toBe(true);
+				expect(readFileSync(join(aside, "z.txt"), "utf8")).toBe("mine\n");
+			} finally {
+				rmSync(aside, { recursive: true, force: true });
+			}
+		});
 
 		it.skipIf(process.getuid?.() === 0)(
 			"takes away no folder the branch made a file that it can't list the files of",
