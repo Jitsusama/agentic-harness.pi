@@ -4,9 +4,9 @@
  * as the parity suite does, and what differs on every run told apart
  * from what differs in substance.
  */
+import { estimateTokens } from "@earendil-works/pi-coding-agent";
 import { ANSWER_FIRST_MESSAGE } from "../../../extensions/job-workflow/answer-first.ts";
 import { PARK_WOKE } from "../../../extensions/park-workflow/woke.ts";
-import { estimatedTokens } from "../../../lib/compaction/selection/units.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	alignedEvents,
@@ -120,15 +120,21 @@ function isCountedAnswer(entry: Readonly<Record<string, unknown>>): boolean {
  *
  * Its tokens are the last counted answer's, as the provider counted
  * them, and an estimate of what was said since. So each wake said
- * since the last counted answer adds its words' estimate, and one an
- * answer came after adds nothing: the soak's provider counts every
+ * since the last counted answer adds pi's own estimate of it, and one
+ * an answer came after adds nothing: the soak's provider counts every
  * request the same.
  *
  * The soak keeps no recent tokens, so pi keeps from the last thing
  * said and drops the rest: from the last answer on plain pi, and from
  * the wake where a wake was said after it, which drops that answer.
  * So a wake that is the last thing said adds one message dropped
- * untagged, never its own entry, which that count leaves out.
+ * untagged, never its own entry, which that count leaves out. The
+ * soak's answers all have words to tag; one with none before a wake
+ * would be allowed here and add nothing there.
+ *
+ * A compaction leaves a summary and what it kept, with no counted
+ * answer a wake follows, so one straight after it is allowed nothing:
+ * the soak's script never types one, and a person reads what it says.
  */
 function wakesBeforeEach(
 	hosted: readonly Readonly<Record<string, unknown>>[],
@@ -139,12 +145,19 @@ function wakesBeforeEach(
 	for (const entry of hosted) {
 		if (entry.type === "compaction") {
 			each.push({ messages, tokens });
-			// What a wake had it drop is dropped: the next starts from here.
+			// What a wake added is in the summary now: the next starts from here.
 			messages = 0;
+			tokens = 0;
 		} else if (saysWake(entry)) {
 			messages = 1;
 			if (typeof entry.content === "string")
-				tokens += estimatedTokens(entry.content);
+				tokens += estimateTokens({
+					role: "custom",
+					customType: PARK_WOKE,
+					content: entry.content,
+					display: false,
+					timestamp: 0,
+				});
 		} else if (entry.type === "message") {
 			messages = 0;
 			if (isCountedAnswer(entry)) tokens = 0;
