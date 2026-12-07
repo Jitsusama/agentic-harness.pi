@@ -398,6 +398,7 @@ export function curlUnreadSaid(words: readonly string[]): string | undefined {
 		method: `gives curl a method (${unread}) with a blank in it, or one the shell may fill in, which curl sends as written`,
 		length: `gives curl a body's length or coding (${unread}) that isn't curl's own count`,
 		made: `gives curl a header (${unread}) the shell may fill in to say a body's length or coding`,
+		spread: `gives curl ${unread} or a default the shell makes words of, one of which may open as an option does`,
 	};
 	return said[why];
 }

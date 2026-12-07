@@ -383,6 +383,11 @@ describe("a curl call that isn't read as curl takes it", () => {
 			["--header", "Content-${e}Length: 5", project],
 			"gives curl a header (--header) the shell may fill in to say a body's length or coding",
 		],
+		// Each letter is written but one, which the shell may fill in.
+		[
+			["-H", "Content-Lengt[h]: 5", project],
+			"gives curl a header (-H) the shell may fill in to say a body's length or coding",
+		],
 		[
 			["-H", "Content-Length: $n", "-H", "Content-Length: 5", project],
 			"gives curl a body's length or coding (-H) that isn't curl's own count",
@@ -495,5 +500,86 @@ describe("a curl call with a great many words past `--`", () => {
 		expect(isCurlRead(words), "each an address").toBe(true);
 		expect(isCurlRead([...words, "-XDELETE"]), "the last too").toBe(true);
 		expect(isCurlUnread(words), "and each read for sure").toBe(false);
+	});
+});
+
+// The seventh round, F24: bash hands curl `-X DELETE` for
+// `{-X,DELETE}`, and the word was read as an address. bash 5.3 made
+// each of these the words said beside it.
+describe("a curl call with a word the shell makes more words of", () => {
+	it.each([
+		// `-X DELETE`
+		"{-X,DELETE}",
+		// `-XDELETE -s`
+		"{-XDELETE,-s}",
+		// `-XDELETE`, the empty item being no word
+		"{,-XDELETE}",
+		// `-H a -XDELETE`: a value's list shifts each word past it
+		"-H {a,-XDELETE}",
+		// `-XDELETE` where `x` is unset, quoted or not
+		"${x:--XDELETE}",
+		// `-H a -XDELETE` where `x` is unset and no quote stands round it
+		"-H ${x:-a -XDELETE}",
+		// `-XDELETE a-XDELETE`, and `a-XDELETE -XDELETE`
+		"{,a}-XDELETE",
+		"{a,}-XDELETE",
+		// `ab -XDELETE` where `x` is unset: a default's last blank parts
+		// the word, past a `}`, in a list after it, and in a list's item.
+		"a${x:-b }-XDELETE",
+		"a{b,${x:-c }}-XDELETE",
+		"a${x:-b }{c,-XDELETE}",
+		"a{${x:-b },c}-XDELETE",
+		"a${x/b/ -XDELETE}",
+	])("is a grave change where one may open as an option does: %s", (word) => {
+		const command = `curl ${word} ${project}`;
+
+		expect(judge(command)?.grave).toEqual([command]);
+	});
+
+	// In quotes the list is curl's, which takes the item for an
+	// address; the quotes are gone by the time the word is read.
+	it("is one for a list in quotes too, which curl would take for addresses", () => {
+		expect(judge(`curl '{${project},-XDELETE}'`)?.grave).toHaveLength(1);
+	});
+
+	// `-XDELETE`: a `$"…"` inside a `${` is handed on as `$-XDELETE`.
+	it("is one for a quote bash reads inside a default", () => {
+		const command = `curl "\${x:-$"-XDELETE"}" ${project}`;
+
+		expect(judge(command)?.grave).toHaveLength(1);
+		expect(judge(`curl "$-XDELETE" ${project}`)).toBeNull();
+	});
+
+	it("says why", () => {
+		expect(curlUnreadSaid(["{-X,DELETE}", project])).toBe(
+			"gives curl a list or a default the shell makes words of, one of which may open as an option does",
+		);
+	});
+
+	it.each([
+		`-H "X-Range: {a,b}"`,
+		`-H "Authorization: Bearer \${TOKEN:-none}"`,
+		`-o "\${OUT:-out.json}"`,
+		`-H 'X-Json: {"a":-1,"b":-2}'`,
+		`-H "X-Dash: $A-$B"`,
+		"-A a{-b,-c}",
+		// `a a-XDELETE b b-XDELETE`
+		"{a,b}{,-XDELETE}",
+		"a{,-XDELETE}",
+		"a{,b}-XDELETE",
+		// A default's blank parts no word past the item it stands in,
+		// nor one with a letter after it.
+		"a{b${x:-c },-XDELETE}",
+		"a${x:-b c}-XDELETE",
+		// A blank in a list is a quoted one, which parts no word.
+		`-H 'X-Set: {a, -b}'`,
+		`-H 'X-List: {a,b} -c'`,
+	])("is none where no item may open a word with a `-`: %s", (words) => {
+		expect(judge(`curl ${words} ${project}`)).toBeNull();
+	});
+
+	it("is none for an address written past a variable, as one is every day", () => {
+		expect(judge(`curl "$HOST-internal.example.com/acme-prod"`)).toBeNull();
+		expect(judge(`curl ${CRM}/v3/projects/{acme-dev,acme-test}`)).toBeNull();
 	});
 });

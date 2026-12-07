@@ -620,10 +620,17 @@ gets past. It also misses:
   wherever the letters written, in the name or inside
   what fills it (`${x:-Content-Length: 0}`), may lie in
   one of the two names, and says so apart from a length
-  written. What fills is read as far as it may reach,
-  to the word's end where nothing closes it, and never
-  short, so a header beside one (`Content-${KIND}Type`)
-  is held too. A header whose name plain variables fill
+  written. What fills is read as far as it may reach:
+  a `}` may close any `{` before it, since a quote may
+  have kept one as written, and a `${` nothing closes
+  is held whatever is written, since bash reads on past
+  the word's end for its `}`
+  (`"${x:+"a b"}Content-Length: 0"`); so a header beside
+  one (`Content-${KIND}Type`) is held too, and a `[` or
+  a `{` nothing closes is a letter as written. A header
+  that may open with an `@` the shell leaves first
+  (`"$e@headers"`, `${x:-@headers}`) is held as a file
+  of headers. A header whose name plain variables fill
   in whole (`-H "$AUTH"`, `-H "$a$b"`) is read as it
   stands, and so is a method filled in whole
   (`-X "$METHOD"`, `-X "${METHOD:-PATCH}"`). A
@@ -631,7 +638,18 @@ gets past. It also misses:
   shells make of it, as a written `$` before a quoted
   word, which fills nothing in, so
   `-H $'Accept-Encoding: gzip'` reads as the plain
-  quotes do. Such a call is
+  quotes do. A list or a default the shell makes words
+  of, one of which may open with a `-` (`{-X,DELETE}`,
+  which bash hands curl as `-X DELETE`;
+  `${x:--XDELETE}`; `-H {a,-XDELETE}`), is asked about
+  as a word that is no option of curl's is, since the
+  words curl gets aren't the ones written: so is a `-`
+  past a default that ends in a blank
+  (`a${x:-b }-XDELETE`, which bash parts there), and one
+  a `$` stands before inside a `${`, where a `$"..."`
+  is read with its quotes gone; a `-` past a
+  plain variable (`"$HOST-internal"`) is read as it
+  stands. Such a call is
   held to reach every production project wherever a word of
   it may name a host of Google's, a piece of a word past a
   blank or a line's end among them, since the second request

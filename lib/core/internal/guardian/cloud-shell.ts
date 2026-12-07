@@ -265,6 +265,7 @@ class Reader {
 		const name = this.fills < 0 ? "" : this.text.slice(this.fills + 1);
 		if (/^\w+$/.test(name))
 			this.text = `${this.text.slice(0, this.fills)}\${${name}}`;
+		this.fills = -1;
 	}
 
 	private add(text: string, length: number): void {

@@ -207,6 +207,15 @@ describe("a `$'...'`, read once more as bash has it", () => {
 		expect(commands(`echo $$(${DELETE})`)).toContain(DELETE);
 	});
 
+	// A quote ends a variable's name once: a `$` a quote kept as
+	// written names none, however many quotes follow it.
+	it("ends a name at the quote after it, and names none for a `$` alone", () => {
+		const words = commands(`echo "$"'ab''c' "$a"'b''c'`);
+
+		expect(words).toContain("echo $abc ${a}bc");
+		expect(words.join()).not.toContain("${ab}");
+	});
+
 	// Bash says `aAbA`.
 	it("has a backslash's every form read as bash reads it", () => {
 		expect(said(String.raw`echo $'a\x41b\101'`)[1]).toEqual(["echo aAbA"]);
