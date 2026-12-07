@@ -30,7 +30,12 @@
  * one the node of the machine it left chose (`node@<that machine>`), it
  * then tells the session, by a steer from this machine's pi-carry, who
  * carried it and why (lib/internal/carry/ordered.ts), so it never takes
- * the carry for its person's. It exits 1 when a tree was refused,
+ * the carry for its person's. Where it doesn't come whole it leaves why,
+ * and the files it lacked, in the handover as `<session>.arrival.json`
+ * (lib/internal/carry/arrival-record.ts); on a worker it also puts in
+ * the quest's outbox, which its node takes home, that it is under way
+ * and then how it ended, whole or not, for the window the session left
+ * (lib/internal/carry/arrival-home.ts). It exits 1 when a tree was refused,
  * the done file never came or it was stopped while waiting for it, so
  * `pi-carry arrive ... && exec pi --session <id>` starts nothing half
  * arrived.
@@ -72,7 +77,10 @@ import {
 } from "../lib/core/quest/config.ts";
 import { createTreeMemory } from "../lib/core/work/memory.ts";
 import { onRoom } from "../lib/internal/away/room.ts";
-import { sayArrivalHome } from "../lib/internal/carry/arrival-home.ts";
+import {
+	sayArrivalHome,
+	sayArriving,
+} from "../lib/internal/carry/arrival-home.ts";
 import {
 	leaveArrival,
 	recordArrival,
@@ -294,6 +302,18 @@ if (arriving) {
 		said.push(line);
 		say(line);
 	};
+	// On a worker, home is told this arrival is under way before it is
+	// told how it ended: one started again for the same carry would
+	// otherwise be given up on at home for the first one's end.
+	if (onRoom()) {
+		try {
+			sayArriving(scratch, session, new Date().toISOString());
+		} catch (error) {
+			process.stderr.write(
+				`pi-carry: couldn't say home that this arrival is under way: ${messageOf(error)}\n`,
+			);
+		}
+	}
 	const whole = await arrive({
 		exec,
 		from: handover,

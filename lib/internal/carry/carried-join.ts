@@ -28,9 +28,12 @@ const LONGEST_PAUSE_MS = 15_000;
 /** The most files an arrival lacked that the window names; the rest it counts. */
 const MOST_LACKING_NAMED = 5;
 
-/** Up to five of `names` as one phrase, the rest counted. */
+/**
+ * Up to five of `names` as one phrase, each in quotes, since they are
+ * another machine's words and not this window's, and the rest counted.
+ */
 function namedFew(names: readonly string[]): string {
-	const shown = names.slice(0, MOST_LACKING_NAMED);
+	const shown = names.slice(0, MOST_LACKING_NAMED).map((name) => `"${name}"`);
 	const more = names.length - shown.length;
 	const all = more > 0 ? [...shown, `${more} more`] : shown;
 	const last = all[all.length - 1] ?? "";
@@ -91,7 +94,7 @@ export async function arrivalOf(
 		if (ended !== undefined && !ended.whole) {
 			const lacked =
 				ended.lacking.length > 0
-					? ` It still lacked ${namedFew(ended.lacking)}.`
+					? ` It said it still lacked ${namedFew(ended.lacking)}.`
 					: "";
 			return {
 				gaveUp: `${to} says the session arrived there and didn't come whole: "${ended.why}"${lacked} So this window can't join it; \`mycelium sessions\` says where it is.`,
