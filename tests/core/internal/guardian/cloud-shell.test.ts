@@ -610,6 +610,8 @@ describe("a pattern's list in a word", () => {
 		);
 
 		expect(judged?.projects).toEqual(["acme-prod"]);
-		expect(judged?.grave).toHaveLength(1);
+		expect(judged?.grave).toContain(
+			"curl -H @(x) -X DELETE https://cloudresourcemanager.googleapis.com/v3/projects/acme-prod",
+		);
 	});
 });
