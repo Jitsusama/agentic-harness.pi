@@ -5,7 +5,13 @@
  * exit. The idle clock parks no seat there.
  */
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus, type EventBus } from "@earendil-works/pi-coding-agent";
@@ -21,6 +27,7 @@ import {
 } from "../../../extensions/park-workflow/watch.ts";
 import { installHost } from "../../../lib/core/session/index.ts";
 import {
+	type HolderSteers,
 	isParking,
 	NAMED_PARK_AFTER_MS,
 	PARK_ASK,
@@ -485,21 +492,66 @@ describe("a room's seat parking as its person asks", () => {
 			JSON.stringify({ pid: process.pid + 1 }),
 		);
 		writeFileSync(join(folder, "fresh.jsonl"), "");
-		const watched = watching({
-			...ROOM,
-			PI_PARK: "on",
-			MYCELIUM_WAKE: join(folder, "held.wake"),
-			MYCELIUM_AGAIN: join(folder, "held.again"),
+		const restarts: string[] = [];
+		const watched = watch(session(), events, {
+			env: {
+				...ROOM,
+				PI_PARK: "on",
+				MYCELIUM_WAKE: join(folder, "held.wake"),
+				MYCELIUM_AGAIN: join(folder, "held.again"),
+			},
+			args: [],
+			switchPath: parkSwitch(folder),
+			folder,
+			now: () => 1_000,
+			exitWith: (code) => exits.push(code),
+			restartWith: (file) => restarts.push(file),
+			setExitCode: (code) => exits.push(code),
+			clock: false,
+			say: (line) => said.push(line),
+			keepOwn,
 		});
 
 		expect(watched.restartInto(join(folder, "fresh.jsonl"), true)).toBe(
 			"its holder would start it on the log it left",
 		);
-		expect(existsSync(join(folder, "held.again")), "the hold's file").toBe(
-			false,
-		);
+		expect(
+			["held.again", "held.wake"].filter((file) =>
+				existsSync(join(folder, file)),
+			),
+			"the hold's files",
+		).toEqual([]);
+		expect(restarts, "no restart was made").toEqual([]);
 		expect(exits).toEqual([]);
 	});
+
+	// The hold's steers file lies in the node's own folder of holds, which
+	// a room's seat can't write; its node wakes the hold for a steer itself.
+	it.each([
+		["writes", false],
+		["rewrites", true],
+	])(
+		"%s no steers file its hold names, parking through its node",
+		async (_what, stood) => {
+			const steers = join(folder, "held.steers");
+			if (stood) writeFileSync(steers, "{}");
+			events.on(PARKING, (data) => {
+				(data as { steers?: HolderSteers }).steers = {
+					inboxes: ["/state/steer/85PKB2"],
+					wakes: { acts: ["close"], talk: true, resumeWithWords: true },
+				};
+			});
+			watching({ ...ROOM, MYCELIUM_STEERS: steers });
+
+			ask();
+			await until("it to exit as parked", () => exits.length > 0);
+
+			expect(existsSync(steers), "the file as it stood").toBe(stood);
+			expect(stood ? readFileSync(steers, "utf8") : "", "what it held").toBe(
+				stood ? "{}" : "",
+			);
+		},
+	);
 
 	it("asks its node once where the clock's park of a seat the switch names is refused, not at every look", async () => {
 		writeFileSync(parkSwitch(folder), `${SESSION}\n`);
