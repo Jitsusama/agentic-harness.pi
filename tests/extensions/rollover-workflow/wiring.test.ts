@@ -8,6 +8,7 @@
  */
 
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -459,7 +460,7 @@ describe("the command", () => {
 		expect(switched).toHaveLength(1);
 	});
 
-	it("says in the log it leaves why it switched in this process", async () => {
+	it("says in its fresh log why it switched in this process", async () => {
 		const manager = compacted();
 		events.on(RESTART_ASK, (data) => {
 			if (isRestartAsk(data)) data.why = "background jobs are out";
@@ -513,6 +514,26 @@ describe("the command", () => {
 		).toEqual([]);
 	});
 
+	it("is left behind by the next roll, a record of this one alone", async () => {
+		const manager = compacted();
+		const first = commandContext(manager);
+		await command?.handler("", first.ctx);
+		const fresh = first.switched[0] as SessionManager;
+		const kept = fresh.appendMessage(user("later"));
+		fresh.appendMessage(assistant(1));
+		fresh.appendCompaction("later work", kept, 100);
+		events.on(RESTART_ASK, (data) => {
+			if (isRestartAsk(data)) data.why = "its person is at its window";
+		});
+		const second = commandContext(fresh);
+
+		await command?.handler("", second.ctx);
+
+		expect(keptProcess(second.switched[0]?.getSessionFile())).toEqual([
+			{ why: "its person is at its window" },
+		]);
+	});
+
 	it("says that nothing answered, where what answered gave no words", async () => {
 		const manager = compacted();
 		events.on(RESTART_ASK, (data) => {
@@ -525,6 +546,23 @@ describe("the command", () => {
 		expect(keptProcess(switched[0]?.getSessionFile())).toEqual([
 			{ why: "nothing answered that could start it again" },
 		]);
+	});
+
+	it("switches all the same where the reason can't be written", async () => {
+		const manager = compacted();
+		events.on(RESTART_ASK, (data) => {
+			// A worker can't add to a file it may only read; root can, and
+			// then this case shows only that the roll went on.
+			if (isRestartAsk(data)) chmodSync(data.sessionFile, 0o444);
+		});
+		const { ctx, switched, notices } = commandContext(manager);
+
+		await command?.handler("", ctx);
+
+		expect(switched).toHaveLength(1);
+		expect(notices[0]).toMatch(
+			/This process carries on: nothing answered that could start it again\.$/,
+		);
 	});
 
 	it("leaves no word of it in the log a called-off switch stays in", async () => {
