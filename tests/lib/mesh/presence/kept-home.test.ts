@@ -196,6 +196,21 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 		});
 	});
 
+	it("says no word of the step it is on where nothing waits on its person", () => {
+		loaded("documents: home\n");
+		const at = around();
+		const peer = localPeer(at);
+
+		peer.setBusy(true);
+		peer.setStep("quest", "tick the errand for Robin");
+
+		expect(at.presences.of(session), "it says the step").toMatchObject({
+			step: "quest",
+		});
+		const row = written();
+		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
+	});
+
 	it("says them as any session on a quest with no mark", () => {
 		loaded("");
 		const at = around();
@@ -206,6 +221,19 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			strip: { now: { text: "Robin's errand" } },
 			landings: [{ what: "Asked Robin" }],
 			events: [{ title: "the errand, sooner" }],
+			wants: { said: "Shall Robin go sooner?" },
+		});
+	});
+
+	it("says them for a quest whose README is not on this machine, which no mark can be read from", () => {
+		loaded("documents: home\n");
+		rmSync(join(root, "quests", HOME, "README.md"));
+		const at = around();
+
+		saysItsOwn(localPeer(at));
+
+		expect(at.presences.of(session)).toMatchObject({
+			strip: { now: { text: "Robin's errand" } },
 			wants: { said: "Shall Robin go sooner?" },
 		});
 	});

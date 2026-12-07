@@ -114,6 +114,32 @@ describe("an ending", () => {
 		]);
 	});
 
+	it("says only ids for one kept home that this session is not on", async () => {
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const run = (params: Parameters<typeof handle>[3]) =>
+			handle(state, pi, fakeCtx(), params);
+		succeeded(await run({ action: "create", title: "Sending Robin" }));
+		const id = state.questId ?? "";
+		const readme = join(state.questDir ?? "", "README.md");
+		writeFileSync(
+			readme,
+			readFileSync(readme, "utf8").replace(
+				"\nkind:",
+				"\ndocuments: home\nkind:",
+			),
+		);
+		succeeded(await run({ action: "unload" }));
+		succeeded(await run({ action: "create", title: "Another Errand" }));
+		expect(state.questId, "it is on the other quest").not.toBe(id);
+
+		succeeded(await run({ action: "conclude", id }));
+
+		const endings = said.filter(([channel]) => channel === QUEST_CONCLUDED);
+		expect(endings.map(([, event]) => event)).toEqual([
+			{ how: "concluded", ids: [id], said: `Concluded ${id}.` },
+		]);
+	});
+
 	it("takes what the quest had waiting on the person with it", async () => {
 		vi.stubEnv("XDG_STATE_HOME", join(tmpRoot, "state"));
 		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });

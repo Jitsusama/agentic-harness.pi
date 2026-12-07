@@ -20,6 +20,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { splitFrontMatter } from "./frontmatter.ts";
 
 /** The key, where no letter, digit, `_` or `-` runs into it, and what follows its colon. */
 const KEY = /(?<![\p{L}\p{N}_-])["']?documents["']?[ \t]*:([\s\S]*)$/iu;
@@ -48,8 +49,19 @@ export function keepsDocumentsHome(front: string): boolean {
 /** A line with nothing on it but blanks and a byte-order mark. */
 const BLANK = /^[\uFEFF \t]*$/;
 
-/** Whether `text`, a quest's README, keeps the quest's documents home. */
+/**
+ * Whether `text`, a quest's README, keeps the quest's documents home:
+ * by its node's reading of where the front matter lies, or by this
+ * package's own, which also reads one whose opening is set in.
+ */
 export function readmeKeepsHome(text: string): boolean {
+	return (
+		keptAsItsNodeReads(text) ||
+		keepsDocumentsHome(splitFrontMatter(text)?.fmText ?? "")
+	);
+}
+
+function keptAsItsNodeReads(text: string): boolean {
 	if (text.includes("\u0000")) return true;
 	const lines = text.split(LINE_END);
 	const opens = lines.findIndex((line) => !BLANK.test(line));
