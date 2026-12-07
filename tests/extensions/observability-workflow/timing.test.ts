@@ -5,13 +5,24 @@
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	CALL_ENTRY,
 	START_PROMPT_ENTRY,
 	TYPED_ENTRY,
 	timeCalls,
 } from "../../../extensions/observability-workflow/timing.ts";
+import {
+	type Host,
+	installHost,
+	releaseSession,
+	withSession,
+} from "../../../lib/core/session/index.ts";
+import {
+	firstPromptHandedOn,
+	noteFirstPrompt,
+	runStarted,
+} from "../../../lib/internal/session/first-prompt.ts";
 import {
 	type Entry,
 	keptView,
@@ -21,9 +32,10 @@ type Handler = (event: unknown) => Promise<unknown>;
 
 /**
  * Just pi's events and appendEntry, with every entry appended, in a
- * process started with `argv` after its program's name.
+ * process started with `argv` after its program's name, or with what
+ * this process itself was started with.
  */
-function stub(argv: readonly string[] = []) {
+function stub(argv: readonly string[] | "the process's own" = []) {
 	const handlers = new Map<string, Handler[]>();
 	const entries: { type: string; data: unknown }[] = [];
 	const pi = {
@@ -40,7 +52,8 @@ function stub(argv: readonly string[] = []) {
 			answers.push(await handler(data));
 		return answers;
 	};
-	timeCalls(pi as unknown as ExtensionAPI, argv);
+	if (argv === "the process's own") timeCalls(pi as unknown as ExtensionAPI);
+	else timeCalls(pi as unknown as ExtensionAPI, argv);
 	return { entries, fire };
 }
 
@@ -75,7 +88,21 @@ function assistant(
 	};
 }
 
+const launched = process.argv;
+
+beforeEach(() => {
+	// What a start's prompts have passed, and whether a run has started,
+	// are kept for the process: each case begins as a pi just started.
+	for (const kept of [
+		"agentic-harness.pi/first-prompt",
+		"agentic-harness.pi/start-prompts-left",
+	]) {
+		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];
+	}
+});
+
 afterEach(() => {
+	process.argv = launched;
 	vi.useRealTimers();
 });
 
@@ -244,12 +271,96 @@ describe("a prompt passed as the process started", () => {
 
 	it("is looked for no more once the person has typed a line of their own", async () => {
 		vi.useFakeTimers({ now: new Date(at) });
+		const { entries, fire } = stub(["do the work", "then say so"]);
+
+		await fire("input", line("do the work"));
+		await fire("input", line("hello"));
+		await fire("input", line("then say so"));
+
+		expect(entries).toEqual([started(11), typed(5), typed(11)]);
+	});
+
+	it("is the first line pi sends on, whatever a file's text made of its words, and each one after it", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		const { entries, fire } = stub(["@brief.md", "do the work", "then say so"]);
+
+		await fire("input", line("The brief.\ndo the work"));
+		await fire("input", line("then say so"));
+		await fire("input", line("then say so"));
+
+		expect(entries).toEqual([started(22), started(11), typed(11)]);
+	});
+
+	it("is a file's text passed alone, which no word of the command line matches", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		const { entries, fire } = stub(["@brief.md"]);
+
+		await fire("input", line("The brief."));
+		await fire("input", line("go on"));
+
+		expect(entries).toEqual([started(10), typed(5)]);
+	});
+
+	it("is read as pi reads its command line, so a flag's value is no prompt", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		const { entries, fire } = stub(["--name", "a seat", "do the work"]);
+
+		await fire("input", line("do the work"));
+		await fire("input", line("a seat"));
+
+		expect(entries).toEqual([started(11), typed(6)]);
+	});
+
+	it("is read from the process's own command line where none is given", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		process.argv = [...launched.slice(0, 2), "do the work"];
+		const { entries, fire } = stub("the process's own");
+
+		await fire("input", line("do the work"));
+		await fire("input", line("keep it"));
+
+		expect(entries).toEqual([started(11), typed(7)]);
+	});
+
+	it("is not looked for again by a reload, which loads this anew in the same process", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		const first = stub(["do the work"]);
+		await first.fire("input", line("do the work"));
+
+		const again = stub(["do the work"]);
+		await again.fire("input", line("do the work"));
+
+		expect([...first.entries, ...again.entries]).toEqual([
+			started(11),
+			typed(11),
+		]);
+	});
+
+	it("is none where this is first loaded once a run has started, as by a reload onto it", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		runStarted();
 		const { entries, fire } = stub(["do the work"]);
 
-		await fire("input", line("hello"));
 		await fire("input", line("do the work"));
 
-		expect(entries).toEqual([typed(5), typed(11)]);
+		expect(entries).toEqual([typed(11)]);
+	});
+
+	it("is still to come after a line from elsewhere, or one queued, in other words", async () => {
+		vi.useFakeTimers({ now: new Date(at) });
+		const { entries, fire } = stub(["do the work", "then say so"]);
+
+		await fire("input", line("do the work"));
+		await fire("input", { type: "input", text: "hello", source: "rpc" });
+		await fire("input", line("wait", "followUp"));
+		await fire("input", line("then say so"));
+
+		expect(entries).toEqual([
+			started(11),
+			{ type: TYPED_ENTRY, data: { v: 1, at, source: "rpc", chars: 5 } },
+			typed(4, "followUp"),
+			started(11),
+		]);
 	});
 
 	it("is never a line queued under a run, which leaves the start's still to come", async () => {
@@ -268,13 +379,90 @@ describe("a prompt passed as the process started", () => {
 		const { entries, fire } = stub(["do the work"]);
 
 		await fire("input", { type: "input", text: "do the work", source: "rpc" });
+		await fire("input", line("do the work"));
 
 		expect(entries).toEqual([
 			{
 				type: TYPED_ENTRY,
 				data: { v: 1, at, source: "rpc", chars: 11 },
 			},
+			started(11),
 		]);
+	});
+
+	// A host is one process for many conversations, so its command line
+	// is no conversation's: it hands each its first words itself, over
+	// RPC and queued behind whatever run the conversation carried.
+	describe("in a hosted conversation", () => {
+		let removeHost: () => void;
+		const words = (text: string) => ({
+			type: "input",
+			text,
+			source: "rpc",
+			streamingBehavior: "followUp",
+		});
+		const sent = (chars: number) => ({
+			type: TYPED_ENTRY,
+			data: { v: 1, at, source: "rpc", queued: "followUp", chars },
+		});
+
+		beforeEach(() => {
+			const host: Host = {
+				kind: "pi-durable",
+				key: "timing-hosted",
+				owner: { pid: process.pid, startedAt: 1000 },
+				holds: () => "idle",
+				env: () => {
+					throw new Error("timing needs no environment");
+				},
+				hints: () => ({}),
+				close: (id) => releaseSession(id),
+				stamp: () => {},
+			};
+			removeHost = installHost(host);
+		});
+		afterEach(() => {
+			releaseSession("a");
+			removeHost();
+		});
+
+		it("is the first words its host hands on, and nothing a client sends once they are handed on", async () => {
+			vi.useFakeTimers({ now: new Date(at) });
+			const { entries, fire } = stub([]);
+
+			await withSession("a", async () => {
+				noteFirstPrompt("do the work");
+				await fire("input", words("do the work"));
+				firstPromptHandedOn();
+				await fire("input", words("do the work"));
+			});
+
+			expect(entries).toEqual([started(11), sent(11)]);
+		});
+
+		it("is nothing sent to a conversation opened with no words", async () => {
+			vi.useFakeTimers({ now: new Date(at) });
+			const { entries, fire } = stub([]);
+
+			await withSession("a", async () => {
+				noteFirstPrompt(undefined);
+				await fire("input", words("hello"));
+			});
+
+			expect(entries).toEqual([sent(5)]);
+		});
+
+		it("is never a line typed in its window, in the host's own command line's words or while first words wait", async () => {
+			vi.useFakeTimers({ now: new Date(at) });
+			const { entries, fire } = stub(["do the work"]);
+
+			await withSession("a", async () => {
+				noteFirstPrompt("go");
+				await fire("input", line("do the work"));
+			});
+
+			expect(entries).toEqual([typed(11)]);
+		});
 	});
 });
 
