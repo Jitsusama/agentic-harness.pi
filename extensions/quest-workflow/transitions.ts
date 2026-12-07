@@ -32,6 +32,7 @@ import {
 import { questKeepsHome } from "../../lib/internal/quest/documents/kept-home.ts";
 import { sayConcluded } from "../../lib/internal/quest/fields/concluded.ts";
 import { setJournalSession } from "../../lib/internal/quest/fields/structural-journal.ts";
+import { saySessionQuest } from "../../lib/internal/quest/sessions/session-quest.ts";
 import { sayLanded, sayUnlanded } from "../../lib/internal/session/landings.ts";
 import { askSigning } from "../../lib/internal/session/signing.ts";
 import type { QuestPriority } from "../../lib/quest/index.ts";
@@ -154,9 +155,16 @@ export async function handle(
 			const here = await turns.runExclusive(
 				async () => {
 					const actedOn = targetsOf(state, params);
-					// Read before it ends: a sealed quest is put down.
-					const kept = keepsHome(state, actedOn);
+					// Read before it ends: a sealed quest is put down. Only an
+					// ending says anything past this session, so only one reads it.
+					const kept = ends(params) && keepsHome(state, actedOn);
+					const was = state.questId;
 					const result = await dispatch(state, pi, ctx, params, signal);
+					// Said before anything else of this call, so whoever tells of
+					// it reads the quest the session is on now.
+					if (state.questId !== was && pi.events) {
+						saySessionQuest(pi.events, state.questId);
+					}
 					tellConcluded(pi, params, actedOn, result, kept);
 					tellLanded(pi, params, result);
 					return result;
@@ -318,7 +326,7 @@ function tellConcluded(
 	result: QuestResult,
 	kept: boolean,
 ): void {
-	if (params.action !== "conclude" && params.action !== "retire") return;
+	if (!ends(params)) return;
 	if (!result.ok || params.dryRun === true || !pi.events) return;
 	const how = params.action === "conclude" ? "concluded" : "retired";
 	sayConcluded(pi.events, {
@@ -330,6 +338,11 @@ function tellConcluded(
 			? `${how === "concluded" ? "Concluded" : "Retired"} ${ids.join(", ")}.`
 			: result.message,
 	});
+}
+
+/** Whether a call concludes or retires something. */
+function ends(params: QuestToolParams): boolean {
+	return params.action === "conclude" || params.action === "retire";
 }
 
 /**

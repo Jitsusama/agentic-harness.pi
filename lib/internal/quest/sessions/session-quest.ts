@@ -1,0 +1,29 @@
+/**
+ * The quest a session is on, said on pi's event bus as a quest call
+ * changes it, so an extension that is not the quest workflow can read
+ * the new quest at once without importing it.
+ *
+ * The mesh hears it and reads its work again. What a quest's README
+ * marks was read only at the minute's look around, so the first words
+ * a session said on a quest that keeps its documents home went onto
+ * its row whole, and the words it said in the minute after putting one
+ * down were held as that quest's (the council on #2964).
+ */
+
+import type { EventBus } from "@earendil-works/pi-coding-agent";
+
+/** Said on the bus when the quest a session is on changes. */
+export const SESSION_QUEST_CHANGED = "quest:session-quest:v1";
+
+/** Say that the session is on `quest` now, or on none. */
+export function saySessionQuest(bus: EventBus, quest: string | null): void {
+	bus.emit(SESSION_QUEST_CHANGED, { quest });
+}
+
+/** Hear each change of the session's quest. Returns a disposer. */
+export function onSessionQuest(
+	bus: EventBus,
+	listener: () => void,
+): () => void {
+	return bus.on(SESSION_QUEST_CHANGED, () => listener());
+}
