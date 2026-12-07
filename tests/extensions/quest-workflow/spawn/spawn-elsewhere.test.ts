@@ -440,6 +440,29 @@ describe("a spawn on another machine", () => {
 		);
 	});
 
+	it("says what mycelium said to the person as it shared the quest, read-only or not", async () => {
+		const said =
+			"mycelium: QEST-1 was taken back from equilibrius here at 06:00Z, and that holds no longer.";
+		const whole = await spawnHeld(
+			spawnOn("equilibrius", fakeDriver("kitty")),
+			node().start,
+			sharing({ ok: true, said }).share,
+		);
+		const toRead = await spawnHeld(
+			spawnOn("equilibrius", fakeDriver("kitty")),
+			node().start,
+			sharing({ ok: true, readOnly: true, said }).share,
+		);
+
+		expect(whole.ok && whole.message).toContain(
+			` As its quest was shared there, mycelium said: ${said}`,
+		);
+		expect(toRead.ok && toRead.message).toContain("to read only");
+		expect(toRead.ok && toRead.message).toContain(
+			` As its quest was shared there, mycelium said: ${said}`,
+		);
+	});
+
 	it("carries its first words in the start, since a file here names nothing there", async () => {
 		const kitty = fakeDriver("kitty");
 		const { commands, start } = node();

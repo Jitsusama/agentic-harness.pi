@@ -161,7 +161,37 @@ describe("sharing a quest through mycelium", () => {
 		]);
 	});
 
-	// `--write` grants the same and sends the quest's whole scratch
+	// A share that works may still say something to the person on its
+	// stderr, as that a taking back of the quest from that machine holds
+	// no longer (7 December), and a spawn dropped it unread.
+	it("keeps what a share that worked said to the person: its stderr's lines that open mycelium:", async () => {
+		const share = shareThrough(async () => ({
+			code: 0,
+			stdout: "{}\n",
+			stderr:
+				"sent 3 files\n\u001b[2mmycelium: QEST-1 was taken back from tern here at 06:00Z, and that holds no longer.\u001b[0m\n  mycelium: tern holds it now.\nwarning: mycelium: no line of its own\n",
+		}));
+
+		expect(await share("QEST-1", "tern")).toEqual({
+			ok: true,
+			said: "mycelium: QEST-1 was taken back from tern here at 06:00Z, and that holds no longer. / mycelium: tern holds it now.",
+		});
+	});
+
+	it("keeps it beside a share given to read alone, cut where it runs long", async () => {
+		const share = shareThrough(async (_program, args) =>
+			args.includes("--seat")
+				? SEAT_REFUSED
+				: { code: 0, stdout: "{}\n", stderr: `mycelium: ${"a".repeat(700)}\n` },
+		);
+
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+			said: `mycelium: ${"a".repeat(590)}...`,
+		});
+	});
+
 	// with it, so an older mycelium is asked for the bare share instead.
 	// The refusal is a room's mycelium's own, read on 5 December.
 	it("gives it to read alone where mycelium doesn't know --seat, never asking --write, and says so", async () => {
