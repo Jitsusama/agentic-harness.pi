@@ -45,6 +45,7 @@ import {
 	tallyReceptions,
 } from "../../../lib/core/review/index.ts";
 import { count } from "../../../lib/ui/count.ts";
+import { noteRead } from "../asked.ts";
 import {
 	CHECKS_POLL_MS,
 	type ChecksReading,
@@ -224,6 +225,12 @@ async function seeDiff(
 	bound: BoundTarget,
 	ctx: ExtensionContext,
 ): Promise<Answer> {
+	// The head first, so a push while the diff is fetched leaves the
+	// session having read an older head than it holds, never a newer.
+	if (bound.target.kind === "change") {
+		const read = await bound.proposal().catch(() => null);
+		noteRead(ctx, bound.target.change, read?.headCommit);
+	}
 	const diff = await bound.diff();
 	const model = await bound.diffModel();
 	return say(
