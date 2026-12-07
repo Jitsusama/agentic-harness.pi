@@ -47,6 +47,25 @@ describe("the code a session's presence says it runs", () => {
 		expect(presence()).not.toHaveProperty("code");
 	});
 
+	it("is its own, where another session's was said after it before the peer was made", async () => {
+		await startSession(noNode(), {}, [], undefined, undefined, (emit) => {
+			emit("session:code:v1", {
+				session,
+				code: { runs: "aaaa", follow: "following", at: noon },
+			});
+			emit("session:code:v1", {
+				session: "another",
+				code: { runs: "bbbb", follow: "cannot", at: noon },
+			});
+		});
+
+		expect(presence()?.code).toEqual({
+			runs: "aaaa",
+			follow: "following",
+			since,
+		});
+	});
+
 	it("follows what is said after, for its own session alone", async () => {
 		const { emit } = await startSession(noNode());
 		expect(presence()).not.toHaveProperty("code");

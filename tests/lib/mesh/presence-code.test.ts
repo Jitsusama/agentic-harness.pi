@@ -81,6 +81,22 @@ describe("what code a session runs, as its presence says it", () => {
 		});
 	});
 
+	it("is held to one line of a presence's length as it is read from disk, secrets out of sight", () => {
+		const token = `ghp_${"a1B2".repeat(9)}`;
+
+		const read = codeSaid({
+			runs: `aaaa\n${"b".repeat(CODE_CHARS * 2)}`,
+			follow: "cannot",
+			why: `its holder said\nno, with ${token} ${"c".repeat(CODE_CHARS * 2)}`,
+			since,
+		});
+
+		expect(read.code?.runs).toBe(`aaaa ${"b".repeat(CODE_CHARS - 5)}...`);
+		expect(read.code?.why).toMatch(/^its holder said no, with .+ c+\.\.\.$/);
+		expect([...(read.code?.why ?? "")]).toHaveLength(CODE_CHARS + 3);
+		expect(JSON.stringify(read)).not.toContain(token);
+	});
+
 	it("reads nothing from what is no code, and leaves out what is no state or reason", () => {
 		expect(codeSaid(undefined)).toEqual({});
 		expect(codeSaid("aaaa")).toEqual({});

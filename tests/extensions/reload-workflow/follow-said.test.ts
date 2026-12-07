@@ -13,7 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { follow, HELD_MS } from "../../../extensions/reload-workflow/follow.ts";
+import {
+	follow,
+	HELD_MS,
+	stopFollowing,
+} from "../../../extensions/reload-workflow/follow.ts";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
@@ -87,6 +91,7 @@ async function started({
 	logGone = false,
 	extensions = "/nonexistent/extensions",
 	startedAt = Date.now(),
+	env = {},
 	answer,
 }: {
 	current?: boolean;
@@ -98,6 +103,7 @@ async function started({
 	logGone?: boolean;
 	extensions?: string;
 	startedAt?: number;
+	env?: NodeJS.ProcessEnv;
 	answer?: (ask: RestartAsk) => void;
 } = {}) {
 	const install = mkdtempSync(join(tmpdir(), "install-"));
@@ -146,7 +152,7 @@ async function started({
 			root: current ? now : was,
 			install: swapped ? join(install, "elsewhere", "versions", "cccc") : now,
 		}),
-		{ env: {}, quietMs: QUIET_MS, spreadMs: 0, extensions, startedAt },
+		{ env, quietMs: QUIET_MS, spreadMs: 0, extensions, startedAt },
 	);
 	return { follower, said, times };
 }
@@ -182,6 +188,58 @@ describe("what a session says of its code", () => {
 		} finally {
 			uninstall();
 		}
+	});
+
+	it("is the version alone on a room's seat, whose room follows for it", async () => {
+		const { follower, said } = await started({
+			env: { MYCELIUM_WORKER_SOCKET: "/run/the-node/worker.sock" },
+			idle: false,
+		});
+
+		follower?.consider();
+
+		await quietFor(QUIET_MS, 4);
+		expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+	});
+
+	it("is that it waits, running a tree, from its start", async () => {
+		const { said } = await started({ swapped: true });
+
+		expect(said).toEqual([
+			{
+				session: SESSION,
+				runs: "aaaa",
+				follow: "waiting",
+				why: "it runs a tree",
+			},
+		]);
+	});
+
+	it("is one reason where two hold together, said once however often it looks", async () => {
+		const { follower, said } = await started({ swapped: true });
+
+		holdForMove(SESSION, "background");
+		follower?.consider();
+		follower?.consider();
+		follower?.consider();
+
+		await quietFor(QUIET_MS, 4);
+		expect(said.map((one) => one.why)).toEqual([
+			"it runs a tree",
+			"a move waits",
+		]);
+	});
+
+	it("is nothing more from a follower that was stopped, whose replacement speaks for the session", async () => {
+		const { follower, said } = await started({ idle: false });
+
+		stopFollowing({} as never);
+		follower?.consider();
+
+		await quietFor(QUIET_MS, 4);
+		expect(said).toEqual([
+			{ session: SESSION, runs: "aaaa", follow: "following" },
+		]);
 	});
 
 	it("is that it waits once its install is heard to have moved, while its run goes on", async () => {

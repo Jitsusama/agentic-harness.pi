@@ -89,6 +89,19 @@ describe("what code a session runs, in its presence", () => {
 		expect(at.presences.of(session)).not.toHaveProperty("code");
 	});
 
+	it("stays while the session is parked, saying what it last ran", () => {
+		const at = surroundingsAt(root);
+		const peer = localPeer(at);
+		peer.setCode({ runs: "aaaa", follow: "following", at: noon });
+
+		peer.park();
+		peer.end();
+
+		expect(at.presences.of(session)).toMatchObject({
+			code: { runs: "aaaa", follow: "following" },
+		});
+	});
+
 	it("is not carried by a peer made again, which is told it anew", () => {
 		const at = surroundingsAt(root);
 		localPeer(at).setCode({ runs: "aaaa", follow: "following", at: noon });
