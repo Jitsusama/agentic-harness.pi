@@ -5,7 +5,7 @@
  * was the same from the start helps nobody.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type Change,
 	type ChangeRef,
@@ -102,7 +102,18 @@ function stacked(posted: string[], ids: readonly string[]): void {
 	);
 }
 
+const started = process.argv;
+
+beforeEach(() => {
+	// As a pi just started with no words on its command line, so the
+	// first line a case types is no start prompt.
+	delete (globalThis as Record<symbol, unknown>)[
+		Symbol.for("pi:review-typed-words")
+	];
+	process.argv = started.slice(0, 2);
+});
 afterEach(() => {
+	process.argv = started;
 	clearReviewProviders();
 	clearTargetBindings();
 });
@@ -185,7 +196,7 @@ describe("publishing across a stack", () => {
 				text: "publish your review on https://stacked.example/6",
 				source: "interactive",
 			},
-			HEADLESS,
+			{ ...HEADLESS, hasUI: true, ui: { notify: () => {} } },
 		);
 
 		const sent = await call({ action: "publish-stack", change: "stk#5" });

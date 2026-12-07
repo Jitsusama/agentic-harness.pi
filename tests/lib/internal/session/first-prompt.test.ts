@@ -3,8 +3,8 @@ import {
 	FIRST_PROMPT_MS,
 	firstPromptPending,
 	givesFirstPrompt,
-	isStartWords,
 	runStarted,
+	startPrompts,
 } from "../../../../lib/internal/session/first-prompt.ts";
 
 beforeEach(() => {
@@ -14,32 +14,19 @@ beforeEach(() => {
 });
 
 describe("pi's first prompt", () => {
-	it("is told from a line typed since, by the words its command line gave", () => {
-		const args = ["--session", "01a1", "--", "Carry on", "Then stop"];
+	it("is said with the words that follow it, as the command line gives them", () => {
 		expect(
-			isStartWords("Carry on", args),
-			"the first words on the command line are start words",
-		).toBe(true);
+			startPrompts(["--session", "01a1", "--", "Carry on", "Then stop"]),
+		).toEqual({ first: true, later: ["Then stop"] });
+		expect(startPrompts(["Carry on"])).toEqual({ first: true, later: [] });
 		expect(
-			isStartWords("a file's text\nCarry on", args),
-			"the first words after a file's text are start words",
-		).toBe(true);
-		expect(
-			isStartWords("Then stop", args),
-			"later words on the command line are start words",
-		).toBe(true);
-		expect(
-			isStartWords("And Then stop", args),
-			"later words are start words only whole",
-		).toBe(false);
-		expect(
-			isStartWords("Carry on with the next one", args),
-			"a line typed since is not start words",
-		).toBe(false);
-		expect(
-			isStartWords("Carry on", ["--session", "01a1"]),
-			"a command line with no words gives no start words",
-		).toBe(false);
+			startPrompts(["@brief.md"]),
+			"a file given alone is a first prompt too",
+		).toEqual({ first: true, later: [] });
+		expect(startPrompts(["--session", "01a1"])).toEqual({
+			first: false,
+			later: [],
+		});
 	});
 
 	it("is given by words on the command line, as pi's parser reads them", () => {

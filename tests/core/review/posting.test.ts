@@ -19,7 +19,7 @@ import {
 	actingOn,
 	type PostingFacts,
 	postingOn,
-	wordsToPost,
+	typedWords,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -199,14 +199,16 @@ describe("posting in the person's name on a change", () => {
 	});
 });
 
-describe("a word to post in what the person typed", () => {
+describe("what the person typed about posting on a change", () => {
 	const LINK = "https://github.com/Shopify/world/pull/31";
+	const ASKS = { says: "post", approves: false, requestsChanges: false };
 
-	it("is a line holding one and naming a change, by its link or its owner, name and number", () => {
+	it("is a line that asks for a post and names a change, by its link or its owner, name and number", () => {
 		expect(
-			wordsToPost(`post your review on ${LINK}, and on Shopify/world#32.`),
+			typedWords(`post your review on ${LINK}, and on Shopify/world#32.`),
 		).toEqual([
 			{
+				...ASKS,
 				line: `post your review on ${LINK}, and on Shopify/world#32.`,
 				names: [LINK, "Shopify/world#32"],
 			},
@@ -219,40 +221,83 @@ describe("a word to post in what the person typed", () => {
 		"comment on Shopify/world#31",
 		"reply on Shopify/world#31",
 		"respond to them on Shopify/world#31",
-		"approve Shopify/world#31",
 		"leave a quality review on Shopify/world#31",
-		"request changes on Shopify/world#31",
-	])("reads %j as one", (line) => {
-		expect(wordsToPost(line)).toEqual([{ line, names: ["Shopify/world#31"] }]);
+		"please post on Shopify/world#31",
+		"ok, go ahead and post on Shopify/world#31",
+		"you can post your review on Shopify/world#31 now",
+		"give Shopify/world#31 a careful look and then leave a review",
+	])("reads %j as asking for a post", (line) => {
+		expect(typedWords(line)).toEqual([
+			{ ...ASKS, line, names: ["Shopify/world#31"] },
+		]);
+	});
+
+	it("says which of them ask to approve or to request changes, which a word to post alone does not", () => {
+		expect(typedWords("approve Shopify/world#31")).toMatchObject([
+			{ says: "post", approves: true, requestsChanges: false },
+		]);
+		expect(typedWords("request changes on Shopify/world#31")).toMatchObject([
+			{ says: "post", approves: false, requestsChanges: true },
+		]);
+		expect(
+			typedWords("post an approving review on Shopify/world#31"),
+		).toMatchObject([{ says: "post", approves: false }]);
 	});
 
 	it.each([
 		["names no change", "post your review when it is ready"],
 		["names one by a bare number", "post your review on #31"],
 		["asks only for a look", `review ${LINK} and tell me what you think`],
-		["says not to", `don't post anything on ${LINK}`],
-		["asks to be shown first", `before you post on ${LINK}, show me the draft`],
-		["says never", `never comment on ${LINK}`],
-		["is quoted from another", `> post your review on ${LINK}`],
+		["asks only for a draft", `draft a comment on ${LINK}`],
+		["asks a question", `should I approve ${LINK}?`],
+		["asks by its mark alone", `approve ${LINK}?`],
+		["asks what was said", "did anyone reply on Shopify/world#31 yet?"],
+		[
+			"speaks of a comment",
+			"what does the top comment on Shopify/world#31 say",
+		],
+		["says he will himself", "I'll post my review on Shopify/world#31 myself"],
+		["denies asking", "i didnt ask you to comment on Shopify/world#31"],
+		["advises against", "you shouldnt approve Shopify/world#31"],
+		["puts it off", `post on ${LINK} once I've read the draft`],
+		["makes it wait on a check", `post on ${LINK} if CI is green`],
+		["narrows it", `only post on ${LINK} if CI is green`],
+		["says it of a merge", "post-merge cleanup for Shopify/world#31"],
+		["quotes another", `morgan said "please approve ${LINK}"`],
+		["is quoted from another", `> ok, post your review on ${LINK}`],
 		[
 			"has its only such word inside the link",
 			"look at https://host.example/reply/31",
 		],
 		[
 			"runs past what a typed instruction does",
-			`post on ${LINK} ${"and ".repeat(120)}`,
+			`post on ${LINK} ${"again ".repeat(80)}`,
 		],
-	])("is not a line that %s", (_why, line) => {
-		expect(wordsToPost(line)).toEqual([]);
+	])("is nothing for a line that %s", (_why, line) => {
+		expect(typedWords(line)).toEqual([]);
 	});
 
-	it("takes the word and the name only together, on one line of several", () => {
+	it.each([
+		`don't post on ${LINK}`,
+		`do not comment on ${LINK} yet`,
+		`never approve ${LINK}`,
+		`stop, leave ${LINK} alone`,
+		`hold off on ${LINK}`,
+		`wait for me before posting on ${LINK}`,
+		`ok, cancel the review on ${LINK}`,
+	])("reads %j as taking a word back", (line) => {
+		expect(typedWords(line)).toMatchObject([{ says: "stop", names: [LINK] }]);
+	});
+
+	it("takes the asking and the name only together, on one line of several", () => {
 		expect(
-			wordsToPost(`Have a look at ${LINK}\nthen post what you found`),
+			typedWords(`Have a look at ${LINK}\nthen post what you found`),
 		).toEqual([]);
 		expect(
-			wordsToPost(`First read it.\nThen post your review on ${LINK}`),
-		).toEqual([{ line: `Then post your review on ${LINK}`, names: [LINK] }]);
+			typedWords(`First read it.\nThen post your review on ${LINK}`),
+		).toEqual([
+			{ ...ASKS, line: `Then post your review on ${LINK}`, names: [LINK] },
+		]);
 	});
 });
 
