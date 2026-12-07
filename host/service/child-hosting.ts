@@ -35,6 +35,8 @@ import type { ChildEnding } from "./child-watch.ts";
 import { type HeldChildren, heldChildren, passedOn } from "./children.ts";
 import { type ControlReply, hostRefusal } from "./dispatch.ts";
 import type { ControlRequest } from "./protocol.ts";
+import { hostRoot } from "./rollout.ts";
+import { spareHeldBy } from "./spare.ts";
 import { versionsMove } from "./what-starts.ts";
 
 /**
@@ -226,6 +228,7 @@ export function hostChildren(options: {
 }): HostedChildren {
 	const routes = heldChildren();
 	const { roster, policy, report } = options;
+	const moves = versionsMove();
 	const supervisor: ChildSupervisor = childSupervisor({
 		key: options.key,
 		folder: options.folder,
@@ -235,7 +238,9 @@ export function hostChildren(options: {
 		report,
 		...(options.say ? { say: options.say } : {}),
 		spares: () => policy.spares?.() ?? false,
-		spareMoved: versionsMove(),
+		spareMoved: moves,
+		// Its own code moved on: a host that follows its install restarts.
+		spareHeld: spareHeldBy(() => moves(hostRoot())),
 		ended: (sessionId, why, busy, elsewhere, ending) => {
 			// A stale child's ending touches nothing of the child that runs its
 			// conversation now: not the marks asked of that one, and not its
