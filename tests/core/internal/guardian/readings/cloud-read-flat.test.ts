@@ -93,6 +93,167 @@ describe("a script nine scripts deep", () => {
 		).not.toBeNull();
 	});
 
+	// A mark that stands inside one command ended it where it was
+	// read flat, so the delete past the mark was a command of its
+	// own with no program, and was let by. Each row was asked about
+	// eight deep, where bash's own reading finds it.
+	it.each([
+		// Said twice nine deep, once with the redirection's word left.
+		[
+			"a redirection before its verb",
+			"gcloud >/dev/null projects delete acme-prod",
+			2,
+		],
+		[
+			"a redirection after it",
+			"gcloud projects delete acme-prod >/dev/null",
+			2,
+		],
+		[
+			"a joined descriptor before its verb",
+			"gcloud 2>&1 projects delete acme-prod",
+		],
+		[
+			"a substitution in a flag before its verb",
+			"gcloud --account=$(cat who) projects delete acme-prod",
+		],
+		[
+			"a bracket in a quoted flag before its verb",
+			"gcloud --format='value(name)' projects delete acme-prod",
+		],
+		[
+			"backticks in a flag before its verb",
+			"gcloud --account=`cat who` projects delete acme-prod",
+		],
+		[
+			"its program spelled by a code",
+			"$'\\x67cloud' projects delete acme-prod",
+		],
+		[
+			"its program spelled by an octal code",
+			"$'\\147cloud' projects delete acme-prod",
+		],
+		// The quote of codes was paired from the first `$'` met, so one
+		// a quote held before it left the real one as it was written.
+		[
+			"its program spelled by a code after a quoted dollar quote",
+			`: "$'"; $'\\x67cloud' projects delete acme-prod`,
+		],
+		[
+			"its program spelled by a code after a string a NUL ends",
+			"$'g\\0xyz'cloud projects delete acme-prod",
+		],
+		// A redirection's word stood where the verb is looked for, so
+		// the fix held for gcloud alone.
+		[
+			"another program's redirection before its verb",
+			"kubectl 2>/dev/null delete ns prod --context gke_acme-prod_us_c",
+		],
+		[
+			"a third program's redirection before its verb",
+			"terraform >/dev/null destroy -var project=acme-prod",
+		],
+		["a mark behind a backslash", "gcloud \\> projects delete acme-prod"],
+		["an or before it", "false || gcloud projects delete acme-prod"],
+	])("is asked about a delete with %s", (_what, script, times = 1) => {
+		expect(judgeProductionCloud(within(script, 8), LISTED)?.grave).toHaveLength(
+			1,
+		);
+		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			times,
+		);
+	});
+
+	// The reading that takes a redirection away stood in place of the
+	// one that leaves its word, so what that word held was lost: a
+	// name bash fills, a script a shell is fed, a verb glued to a
+	// closing, a word a backslash joins. Each is said as often as the
+	// wordings that hold it.
+	it.each([
+		[
+			"a redirection to a quoted name before its verb",
+			'kubectl >"${LOG}" delete ns prod --context gke_acme-prod_us_c',
+			1,
+		],
+		[
+			"a redirection to a name before its verb",
+			"kubectl >${LOG} delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"a mark behind a backslash glued to its program",
+			"eval gcloud\\>/dev/null projects delete acme-prod",
+			1,
+		],
+		[
+			"a script a shell is fed by a here-string",
+			'bash <<<"gcloud >/dev/null projects delete acme-prod"',
+			2,
+		],
+		[
+			"a script with a bracket fed by a here-string",
+			`bash <<<'gcloud --format="value(name)" projects delete acme-prod'`,
+			1,
+		],
+		[
+			"its verb glued to a closing",
+			"kubectl 2>&-delete ns prod --context gke_acme-prod_us_c",
+			1,
+		],
+		[
+			"its program glued to a closing",
+			"2>&-gcloud projects delete acme-prod",
+			1,
+		],
+		[
+			"a NUL's code in a double quote before it",
+			`: "$'" "a\\0b"; $'\\x67cloud' projects delete acme-prod`,
+			1,
+		],
+		[
+			"a NUL's code before a shell handed its code",
+			`printf "a\\0b"; bash -c "\\$'\\\\x67cloud' projects delete acme-prod"`,
+			2,
+		],
+		[
+			"its project's number before a redirection",
+			"gcloud projects delete 111122223333>/dev/null",
+			3,
+		],
+	])("finds nine deep a delete with %s", (_what, script, times) => {
+		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			times,
+		);
+	});
+
+	// Two deletes were said as one, since a command was said once
+	// however often one reading held it.
+	it("counts a delete said twice as two", () => {
+		const script = within(`${DELETE}; ${DELETE}`, 9);
+
+		expect(judgeProductionCloud(script, LISTED)?.grave).toHaveLength(2);
+	});
+
+	// What a pipe feeds was read as fed by none, so a call that
+	// takes its body from the pipe was no write at all.
+	it("is asked about a call whose body a pipe feeds", () => {
+		const call =
+			"echo '{}' | http https://compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances/i/stop";
+
+		expect(judgeProductionCloud(within(call, 8), LISTED)).not.toBeNull();
+		expect(judgeProductionCloud(within(call, 9), LISTED)).not.toBeNull();
+	});
+
+	// The quote of codes was read only as the flat text's own shell
+	// reads it, so one written through one more quote stayed as written.
+	it("is asked about a program spelled by a code through one more quote", () => {
+		const script = `bash -c "\\$'\\\\x67cloud' projects delete acme-prod"`;
+
+		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			2,
+		);
+	});
+
 	// An eval kept as a word had its command read again as a script,
 	// and that one again: ten of them cost twelve seconds and found
 	// the one delete 1,925,812 times.
@@ -137,11 +298,19 @@ describe("a text read flat", () => {
 	});
 
 	it("says a command once however many readings find it", () => {
-		expect(flat("echo hello; echo hello")).toEqual(["echo hello"]);
+		expect(flat(`"echo" hello`)).toEqual(["echo hello", "echo", "hello"]);
+	});
+
+	it("says a command as often as one reading holds it", () => {
+		expect(flat("echo hello; echo hello")).toEqual([
+			"echo hello",
+			"echo hello",
+		]);
+		expect(flat(`a; "a"; a`)).toEqual(["a", "a", "a"]);
 	});
 
 	it("ends a command at each bracket, backtick, pipe and redirection", () => {
-		expect(flat("a (b) {c} `d` | e & f ; g < h > i")).toEqual([
+		expect(flat("a (b) {c} `d` | e & f ; g < h > i").slice(0, 9)).toEqual([
 			"a",
 			"b",
 			"c",
@@ -154,8 +323,78 @@ describe("a text read flat", () => {
 		]);
 	});
 
+	it("reads each bracket that may stand inside one command as a blank too", () => {
+		expect(flat("a (b) {c} `d` | e & f ; g < h > i").slice(9)).toEqual([
+			"a b c d",
+			"g h i",
+		]);
+	});
+
+	it("reads a redirection as gone with its number and the word it names", () => {
+		expect(flat("a 2>&1 b >>c &>d <&3 e > f").at(-1)).toEqual("a b e");
+		expect(flat("a1>b c2 >d").at(-1)).toEqual("a1 c2");
+	});
+
+	it("reads a mark behind a backslash as no mark", () => {
+		expect(flat("a \\> b").at(-1)).toEqual("a b");
+		// And as an end still, in the reading that takes each for one.
+		expect(flat("a \\> b")).toContain("b");
+	});
+
+	it("says what a pipe feeds as fed, a pipe of errors too", () => {
+		const fed = (script: string) =>
+			readFlat(script).map((one) => [one.words[0]?.text, one.piped]);
+
+		expect(fed("a | b |& c; d")).toEqual([
+			["a", false],
+			["b", true],
+			["c", true],
+			["d", false],
+		]);
+	});
+
+	it("says what follows an or as fed by none", () => {
+		const fed = (script: string) =>
+			readFlat(script).map((one) => [one.words[0]?.text, one.piped]);
+
+		expect(fed("a || b")).toEqual([
+			["a", false],
+			["b", false],
+		]);
+	});
+
+	it("reads a code wherever it stands, past a stray quote of codes", () => {
+		expect(flat(`"$'" $'\\x67cloud'`)).toContain("gcloud");
+		expect(flat("\\\\\\\\x67cloud")).toContain("gcloud");
+	});
+
+	it("ends a string of codes at its NUL", () => {
+		expect(flat("$'g\\0xyz'cloud")).toContain("gcloud");
+		expect(flat("$'\\0'$'\\x67cloud'")).toContain("gcloud");
+		// Past a stray quote of codes, where only the reading through
+		// every code meets it, and where no quote follows the NUL.
+		expect(flat(`"$'" $'g\\0xyz'cloud`)).toContain("gcloud");
+		expect(flat("x\\0; \\x67cloud")).toContain("gcloud");
+	});
+
+	it("reads a quote of codes as bash reads it, beside as it stands", () => {
+		expect(flat("$'\\x67cloud' x")).toEqual([
+			"x67cloud x",
+			"x67cloud",
+			"x",
+			"gcloud x",
+			"gcloud",
+		]);
+	});
+
 	it("ends a command at a default and keeps a plain name in its word", () => {
-		expect(flat("a ${x:-b c} ${y}d")).toEqual(["a", "b c ${y}d", "b c d"]);
+		expect(flat("a ${x:-b c} ${y}d")).toEqual([
+			"a",
+			"b c ${y}d",
+			"b c d",
+			"a b c ${y}d",
+			"a b c d",
+		]);
 	});
 
 	it("reads a dollar before a quote as nothing", () => {
@@ -164,5 +403,37 @@ describe("a text read flat", () => {
 
 	it("reads an eval as no word", () => {
 		expect(flat("eval eval a b; eval; c eval d")).toEqual(["a b", "c d"]);
+	});
+
+	// A text whose marks are blanks holds each quote's script among
+	// its words already, so it is read one quote way and not three.
+	it("costs a text whose marks are blanks one quote way", () => {
+		const budget = { left: 1000 };
+
+		readFlat("a >b c; d", budget);
+
+		expect(budget.left).toBe(951);
+	});
+
+	// A run of backslashes was walked again from each one in it, and
+	// a run of NULs each walked the rest for a quote: 80,000
+	// backslashes took ten seconds before anything was spent, and
+	// a million and a half NULs half a minute.
+	it("walks a long run of backslashes or of NULs once", () => {
+		const began = Date.now();
+
+		readFlat(`: ${"\\".repeat(400_000)}`);
+		readFlat("\\0".repeat(1_500_000));
+
+		expect(Date.now() - began).toBeLessThan(10_000);
+	}, 30_000);
+
+	it("reads a NUL's code outside a string of codes as gone alone", () => {
+		expect(flat(`"a\\0b" 'x'`)).toContain("ab x");
+	});
+
+	it("leaves a here-string's word and takes a closing alone", () => {
+		expect(flat("a <<<b c")).toEqual(["a", "b c", "a b c"]);
+		expect(flat("a 2>&-b")).toContain("a b");
 	});
 });
