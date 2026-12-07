@@ -978,7 +978,9 @@ export function wrapFor(
 			const workerSocket = served
 				? undefined
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
-			const nixAgents = agentsNixDoor(sandbox.nixDoors);
+			// A session's fence on a room reaches the room's door: builds
+			// are what a room is for.
+			const nixAgents = agentsNixDoor(sandbox.nixDoors, { room: true });
 			const naming = (sandbox.grants ?? machineGrants)(
 				grantPlace(home, runtimeDir),
 			);
@@ -1130,7 +1132,8 @@ export function wrapFor(
 				? undefined
 				: fencedWorkerSocket(place.env, sandbox.workerSockets);
 			const runtimeDir = fenceRuntimeDir(place.env);
-			const nixAgents = agentsNixDoor(sandbox.nixDoors);
+			// A strict session's own command never reaches a room's door.
+			const nixAgents = agentsNixDoor(sandbox.nixDoors, { room: false });
 			const rules = strictRules({
 				home,
 				env: place.env,

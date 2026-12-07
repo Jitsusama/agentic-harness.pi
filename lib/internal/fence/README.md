@@ -76,8 +76,10 @@ would miss what another binds over it.
   reaches Nix through: nix-offload's door for agents' builds where
   the machine lends builders, so they build on a lent builder; a
   cloud room's own door for its worker, where every folder above it
-  is root's alone to write; else the Nix daemon's door for sandboxes
-  in the runtime folder.
+  is root's alone to write, for a session's fence and for a strict
+  run whose starter asked for it (`pi-fence --kind strict
+  --nix-door`), never for a strict session; else the Nix daemon's
+  door for sandboxes in the runtime folder.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only

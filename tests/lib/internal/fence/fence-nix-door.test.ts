@@ -3,7 +3,8 @@
  * cloud room's for its worker: let through, and named as Nix's store
  * inside, only where a socket this account owns stands at its path,
  * and for a room's only under folders root alone may write; the
- * sandboxes' door serves everywhere else.
+ * sandboxes' door serves everywhere else. A strict command reaches a
+ * room's only where what started pi-fence asked for it.
  */
 
 import {
@@ -28,7 +29,10 @@ import {
 	nixDoorDisk,
 	ROOM_NIX_DOOR,
 } from "../../../../lib/internal/fence/fence-nix-door.ts";
-import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
+import {
+	fenceRunAsked,
+	fenceRunText,
+} from "../../../../lib/internal/fence/fence-run.ts";
 import { wrapFor } from "../../../../lib/internal/sandbox/sandbox.ts";
 
 const place = { home: "/home/someone", runtimeDir: "/run/user/1000" };
@@ -41,6 +45,11 @@ const doorAt = (door: string): NixDoorDisk => ({
 /** A machine with no door of its own. */
 const none: NixDoorDisk = { ownSocket: () => false, rootsAlone: () => true };
 
+/** A caller that takes a room's door where no agents' door stands. */
+const ROOMS_TOO = { room: true };
+/** A caller that takes the agents' door alone. */
+const AGENTS_ALONE = { room: false };
+
 /** The sockets a fence's rules let a command reach. */
 function sockets(rules: readonly string[]): string[] {
 	return rules.flatMap((rule, at) =>
@@ -50,16 +59,37 @@ function sockets(rules: readonly string[]): string[] {
 
 describe("the machine's own Nix door", () => {
 	it("is the agents' door only where a socket this account owns stands at its path", () => {
-		expect(agentsNixDoor(doorAt(AGENTS_NIX_DOOR))).toBe(AGENTS_NIX_DOOR);
-		expect(agentsNixDoor(none)).toBeUndefined();
+		for (const take of [ROOMS_TOO, AGENTS_ALONE]) {
+			expect(agentsNixDoor(doorAt(AGENTS_NIX_DOOR), take)).toBe(
+				AGENTS_NIX_DOOR,
+			);
+			expect(agentsNixDoor(none, take)).toBeUndefined();
+		}
+	});
+
+	// The security desk, 7 December: a room's door is for a run sent
+	// to build there, never for a strict session, so a caller says
+	// whether it takes one.
+	it("is no room's door for a caller that takes the agents' alone", () => {
+		expect(agentsNixDoor(doorAt(ROOM_NIX_DOOR), AGENTS_ALONE)).toBeUndefined();
+		expect(
+			agentsNixDoor(
+				{ ownSocket: () => true, rootsAlone: () => true },
+				AGENTS_ALONE,
+			),
+			"the agents' door, where a machine has both",
+		).toBe(AGENTS_NIX_DOOR);
 	});
 
 	// 5 December: a command the node ran on a room reached no Nix, so the
 	// merge gate asked of one couldn't bring the hosts' runtime.
 	it("is a cloud room's own door where no agents' door stands", () => {
-		expect(agentsNixDoor(doorAt(ROOM_NIX_DOOR))).toBe(ROOM_NIX_DOOR);
+		expect(agentsNixDoor(doorAt(ROOM_NIX_DOOR), ROOMS_TOO)).toBe(ROOM_NIX_DOOR);
 		expect(
-			agentsNixDoor({ ownSocket: () => true, rootsAlone: () => true }),
+			agentsNixDoor(
+				{ ownSocket: () => true, rootsAlone: () => true },
+				ROOMS_TOO,
+			),
 			"the agents' door first, where a machine has both",
 		).toBe(AGENTS_NIX_DOOR);
 	});
@@ -77,17 +107,22 @@ describe("the machine's own Nix door", () => {
 			},
 		});
 
-		expect(agentsNixDoor(under("/run/nix-untrusted"))).toBeUndefined();
-		expect(agentsNixDoor(under("/run"))).toBeUndefined();
-		expect(agentsNixDoor(under("/"))).toBeUndefined();
+		expect(
+			agentsNixDoor(under("/run/nix-untrusted"), ROOMS_TOO),
+		).toBeUndefined();
+		expect(agentsNixDoor(under("/run"), ROOMS_TOO)).toBeUndefined();
+		expect(agentsNixDoor(under("/"), ROOMS_TOO)).toBeUndefined();
 		expect(new Set(asked), "every folder above it is read").toEqual(
 			new Set(["/run/nix-untrusted", "/run", "/"]),
 		);
 		expect(
-			agentsNixDoor({
-				ownSocket: (path) => path === AGENTS_NIX_DOOR,
-				rootsAlone: () => false,
-			}),
+			agentsNixDoor(
+				{
+					ownSocket: (path) => path === AGENTS_NIX_DOOR,
+					rootsAlone: () => false,
+				},
+				ROOMS_TOO,
+			),
 			"the agents' door stands in /run itself and asks nothing more",
 		).toBe(AGENTS_NIX_DOOR);
 	});
@@ -138,8 +173,9 @@ describe("the machine's own Nix door", () => {
 	});
 
 	// Council 000019, A: a strict command, from a shell or from pi-fence,
-	// reaches the machine's own door alone where it serves (council
-	// 000193, B), a room's as the agents' (council 000027).
+	// reaches the agents' door alone where it serves (council 000193,
+	// B). A room's it reaches only from a pi-fence whose starter asked
+	// for it (the security desk, 7 December).
 	describe("a strict command", () => {
 		let home: string;
 		let cwd: string;
@@ -158,9 +194,14 @@ describe("the machine's own Nix door", () => {
 				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
 				home,
 			)?.("nix build") ?? "";
-		const fenceRun = (nixDoors: NixDoorDisk) => {
+		const fenceRun = (nixDoors: NixDoorDisk, nixDoor = false) => {
 			const made = fenceRunText(
-				{ kind: "strict", folder: cwd, words: ["nix", "build"] },
+				{
+					kind: "strict",
+					folder: cwd,
+					words: ["nix", "build"],
+					...(nixDoor ? { nixDoor } : {}),
+				},
 				{
 					env: { XDG_RUNTIME_DIR: join(home, "run") },
 					home,
@@ -177,28 +218,105 @@ describe("the machine's own Nix door", () => {
 			return "text" in made ? made.text : JSON.stringify(made);
 		};
 
-		for (const [by, made] of [
-			["a shell", shell],
-			["pi-fence", fenceRun],
+		const asked = (nixDoors: NixDoorDisk) => fenceRun(nixDoors, true);
+
+		for (const [by, made, whose, door] of [
+			["a shell", shell, "the agents'", AGENTS_NIX_DOOR],
+			["pi-fence", fenceRun, "the agents'", AGENTS_NIX_DOOR],
+			["pi-fence asked for a room's", asked, "the agents'", AGENTS_NIX_DOOR],
+			["pi-fence asked for a room's", asked, "a room's", ROOM_NIX_DOOR],
 		] as const) {
-			for (const [whose, door] of [
-				["the agents'", AGENTS_NIX_DOOR],
-				["a room's", ROOM_NIX_DOOR],
-			] as const) {
-				it(`from ${by} names ${whose} door to Nix where it serves, and only there`, () => {
-					const through = made(doorAt(door));
-					expect(through).toContain(`NIX_REMOTE=unix://${door}`);
-					expect(through, "Landlock is told of it").toContain(door);
-					// Landlock's rule, however deep its quoting; a bind may still lay it.
-					expect(through).not.toMatch(
-						/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
-					);
-					expect(made(none)).toMatch(
-						/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
-					);
-					expect(made(none)).not.toContain(door);
-				});
-			}
+			it(`from ${by} names ${whose} door to Nix where it serves, and only there`, () => {
+				const through = made(doorAt(door));
+				expect(through).toContain(`NIX_REMOTE=unix://${door}`);
+				expect(through, "Landlock is told of it").toContain(door);
+				// Landlock's rule, however deep its quoting; a bind may still lay it.
+				expect(through).not.toMatch(
+					/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
+				);
+				expect(made(none)).toMatch(
+					/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/,
+				);
+				expect(made(none)).not.toContain(door);
+			});
+		}
+
+		// The security desk, 7 December: since 5 December a room's door
+		// went through every strict fence by its kind, a strict
+		// session's among them.
+		for (const [by, made] of [
+			["a strict session's own shell", shell],
+			["pi-fence by its kind alone", fenceRun],
+		] as const) {
+			it(`from ${by} reaches no room's door, and is pointed at the sandboxes'`, () => {
+				const through = made(doorAt(ROOM_NIX_DOOR));
+
+				expect(through).not.toContain(ROOM_NIX_DOOR);
+				expect(through).toContain(
+					`NIX_REMOTE=unix://${join(home, "run", "nix-untrusted.sock")}`,
+				);
+				expect(through).toMatch(/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/);
+			});
+		}
+	});
+
+	describe("the word that asks for a room's door", () => {
+		it("is taken before --, where a run's own words can't put it", () => {
+			expect(
+				fenceRunAsked(
+					["--kind", "strict", "--nix-door", "--", "nix", "build"],
+					"/work",
+				),
+			).toEqual({
+				kind: "strict",
+				folder: "/work",
+				words: ["nix", "build"],
+				nixDoor: true,
+			});
+		});
+
+		it("is the program's own after --, and asks for nothing", () => {
+			expect(
+				fenceRunAsked(["--kind", "strict", "--", "nix", "--nix-door"], "/work"),
+			).toEqual({
+				kind: "strict",
+				folder: "/work",
+				words: ["nix", "--nix-door"],
+			});
+		});
+
+		it("is refused with the fence kind, which reaches a room's door by itself", () => {
+			expect(
+				fenceRunAsked(["--kind", "fence", "--nix-door", "--", "nix"], "/work"),
+			).toEqual({
+				wrong: expect.stringContaining(
+					"--nix-door goes with --kind strict alone",
+				),
+			});
+		});
+	});
+
+	// A fenced session on a room builds there: its door stays.
+	it("hands a fenced command's Landlock a room's door, and names it as Nix's", () => {
+		const home = realpathSync(mkdtempSync(join(tmpdir(), "nix-door-home-")));
+		try {
+			const cwd = join(home, "project");
+			mkdirSync(cwd);
+			const wrapped = wrapFor(
+				{
+					kind: "fence",
+					bwrap: "/fenced/bwrap",
+					landrun: "/fenced/landrun",
+					nixDoors: doorAt(ROOM_NIX_DOOR),
+				},
+				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
+				home,
+			)?.("nix build");
+
+			expect(wrapped).toContain(`'--unix' '${ROOM_NIX_DOOR}'`);
+			expect(wrapped).toContain(`NIX_REMOTE=unix://${ROOM_NIX_DOOR}`);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
 		}
 	});
 

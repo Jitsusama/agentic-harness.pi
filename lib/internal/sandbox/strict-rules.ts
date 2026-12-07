@@ -154,9 +154,9 @@ export interface SandboxPlace {
 	/** The node's worker socket, the one of its sockets a command may reach. */
 	readonly workerSocket?: string;
 	/**
-	 * nix-offload's door for agents' builds, or a cloud room's own door,
-	 * when the machine has one, which Nix is reached through in place of
-	 * the sandboxes' door
+	 * nix-offload's door for agents' builds, when the machine has one,
+	 * or a cloud room's own door for a run asked to reach it, which
+	 * Nix is reached through in place of the sandboxes' door
 	 * (`../fence/fence-nix-door.ts`).
 	 */
 	readonly nixAgents?: string;
@@ -502,9 +502,9 @@ export function strictRules(place: SandboxPlace): Rule[] {
 
 /**
  * The doors to Nix a strict command may reach, the one it is pointed at
- * first: nix-offload's door for agents' builds, or a cloud room's own,
- * where the machine has one, which alone it reaches then, else the
- * sandboxes' door in the runtime folder.
+ * first: nix-offload's door for agents' builds, or a cloud room's own
+ * for a run asked to reach it, where the machine has one, which alone
+ * it reaches then, else the sandboxes' door in the runtime folder.
  */
 function nixSockets(place: SandboxPlace): string[] {
 	if (place.nixAgents) return [place.nixAgents];
