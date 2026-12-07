@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	CarryNotWhole,
 	carryAway,
+	carryQuestTrees,
 } from "../../../../lib/internal/carry/carry-away.ts";
 import { readHandover } from "../../../../lib/internal/carry/handover.ts";
 import { stagingOf } from "../../../../lib/internal/carry/stage.ts";
@@ -115,6 +116,51 @@ describe("carrying a session's work away", () => {
 			await git(tree, "status", "--porcelain"),
 			"and the tree's own index and files are as they were",
 		).toBe(statusBefore);
+	});
+
+	it("says in its done file the bytes of each file it names", async () => {
+		const { home, tree, into } = await homeWithTree();
+		await git(tree, "checkout", "-q", "-b", "topic");
+		await commit(tree, "work.txt", "unpushed\n");
+		writeFileSync(join(tree, "README.md"), "changed, never committed\n");
+		const sessionFile = join(folder(made, "sessions"), "2026-11-07_s-1.jsonl");
+		writeFileSync(sessionFile, '{"type":"session","id":"s-1"}\n');
+
+		const carried = await carryAway({
+			exec,
+			into,
+			home,
+			quest: QUEST,
+			session: { id: "s-1", cwd: tree, file: sessionFile },
+			trees: [tree],
+		});
+
+		const done = readHandover(carried.file);
+		const names = [
+			done?.sessionFile,
+			done?.trees[0]?.bundle,
+			done?.trees[0]?.patch,
+		].flatMap((name) => (name === undefined ? [] : [name]));
+		expect(names, "a session file, a bundle and a patch").toHaveLength(3);
+		expect(done?.sizes).toEqual(
+			Object.fromEntries(
+				names.map((name) => [name, statSync(join(into, name)).size]),
+			),
+		);
+	});
+
+	it("says the bytes of each file in the done file of a quest's own trees too", async () => {
+		const { home, tree, into } = await homeWithTree();
+		await git(tree, "checkout", "-q", "-b", "topic");
+		await commit(tree, "work.txt", "unpushed\n");
+
+		const { file } = await carryQuestTrees(exec, [tree], into, home, QUEST);
+
+		const done = readHandover(file ?? "-");
+		const bundle = done?.trees[0]?.bundle ?? "-";
+		expect(done?.sizes).toEqual({
+			[bundle]: statSync(join(into, bundle)).size,
+		});
 	});
 
 	it("bundles nothing for a tree a remote has whole, naming where its head is", async () => {
