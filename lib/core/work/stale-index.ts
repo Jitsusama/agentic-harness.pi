@@ -25,8 +25,14 @@
  * through holds nothing staged by hand: it stands behind the branch
  * and nothing else. That one is brought up as a checkout moves a tree
  * with edits in it (`git read-tree -m -u OLDER HEAD`), which keeps
- * every edit and changes nothing where an edit is to a file the branch
- * changed too; there the refusal names the way that keeps both. It
+ * every edit to a file that stands and changes nothing where such an
+ * edit is to a file the branch changed too; there the refusal names
+ * the way that keeps both. Git protects nothing else: it takes a file
+ * that is gone for one up to date and writes the branch's over it, and
+ * writes over whatever stands where the branch adds a file, exiting 0
+ * (our own council, 7 December, then tried against git 2.56). So the
+ * tree is looked at first, and a bringing up that would do either is
+ * refused, as is going on after one git had anything to say of. It
  * would be the same index after a soft reset forward to the branch,
  * which nobody makes to undo the branch in one commit, so it is read
  * as stale, and the answer says what was done.
@@ -43,8 +49,8 @@
  * nothing staged lets by the very commit it is for.
  */
 
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, lstatSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { count } from "../../ui/count.ts";
 import { displayPath } from "../../ui/path.ts";
 import { EXIT_ABORTED, type Exec, type ExecResult } from "../exec/index.ts";
@@ -88,7 +94,7 @@ const AN_OBJECT = /^[0-9a-f]{40,64}$/;
 
 /** What a look at a tree's index found, where it isn't as its branch has it. */
 export type IndexFound =
-	/** Why nothing is recorded; nothing was changed. */
+	/** Why nothing is recorded, and what was changed, if anything was. */
 	| { readonly refused: string }
 	/** It stood behind its branch and was brought up, edits kept: what to say of that. */
 	| { readonly broughtUp: string };
@@ -98,6 +104,68 @@ function named(path: string): string {
 	return JSON.stringify(
 		path.length > MOST_OF_A_NAME ? `${path.slice(0, MOST_OF_A_NAME)}...` : path,
 	);
+}
+
+/** Up to {@link MOST_NAMED} of `paths` by name, and how many more. */
+function namedAmong(paths: readonly string[]): string {
+	const more = paths.length - MOST_NAMED;
+	const shown = paths.slice(0, MOST_NAMED).map(named).join(", ");
+	return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+/** What stands at `path`: a folder, something else, or nothing that can be seen. */
+function standing(
+	path: string,
+): "folder" | "other" | "nothing" | "under a file" {
+	try {
+		return lstatSync(path).isDirectory() ? "folder" : "other";
+	} catch (error) {
+		const code =
+			typeof error === "object" && error !== null
+				? Reflect.get(error, "code")
+				: undefined;
+		if (code === "ENOENT") return "nothing";
+		if (code === "ENOTDIR") return "under a file";
+		throw error;
+	}
+}
+
+/**
+ * What bringing the index at `top` up would put back or write over,
+ * where git itself says nothing: of the paths that differ between
+ * the index and the branch, the `held` ones that are `gone` from the
+ * tree (taken away, or a folder in their place), which would come
+ * back, and those the tree holds no file for that have something
+ * `inTheWay`, which would be written over. A path under a file is in
+ * the way unless that file is one the tree holds, which git judges
+ * as any other it holds. A file the branch takes away may be gone
+ * here as well, so those are told apart by asking the branch.
+ */
+function atRisk(
+	top: string,
+	differing: readonly string[],
+	held: ReadonlySet<string>,
+): { gone: string[]; inTheWay: string[] } {
+	const gone: string[] = [];
+	const inTheWay: string[] = [];
+	for (const path of differing) {
+		const there = standing(resolve(top, path));
+		if (held.has(path)) {
+			if (there !== "other") gone.push(path);
+		} else if (there === "under a file") {
+			let above = dirname(path);
+			while (
+				above !== "." &&
+				standing(resolve(top, above)) === "under a file"
+			) {
+				above = dirname(above);
+			}
+			if (!held.has(above)) inTheWay.push(path);
+		} else if (there !== "nothing") {
+			inTheWay.push(path);
+		}
+	}
+	return { gone, inTheWay };
 }
 
 /** What git said, on one line and cut. */
@@ -186,6 +254,7 @@ export async function indexBehind(
 		return undefined;
 	}
 	const unheld: string[] = [];
+	const held = new Set<string>();
 	for (let at = 0; at < staged.length; at += AT_ONCE) {
 		// NUL-separated and literal, so a name git would quote, or one
 		// with a pathspec's magic in it, reads as itself. `S` marks a
@@ -202,6 +271,7 @@ export async function indexBehind(
 		if (listed.code !== 0) throw unread("which files are held", listed);
 		for (const entry of listed.stdout.split("\0")) {
 			if (entry.startsWith("S ")) unheld.push(entry.slice(2));
+			else if (entry.startsWith("H ")) held.add(entry.slice(2));
 		}
 	}
 	if (unheld.length === 0) return undefined;
@@ -214,10 +284,7 @@ export async function indexBehind(
 		),
 	);
 	if (asRefs.some((asked) => asked.code === 0)) return undefined;
-	const more = unheld.length - MOST_NAMED;
-	const shown = unheld.slice(0, MOST_NAMED).map(named).join(", ");
-	const names = more > 0 ? `${shown} and ${more} more` : shown;
-	const files = `${count(unheld.length, "file")} this sparse tree doesn't hold (${names})`;
+	const files = `${count(unheld.length, "file")} this sparse tree doesn't hold (${namedAmong(unheld)})`;
 	const at = await standsAt(git, top, unread);
 	if (at === undefined) {
 		return {
@@ -234,6 +301,48 @@ export async function indexBehind(
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
 	const bring = `git read-tree -m -u ${at.commit} HEAD`;
+	const risk = atRisk(top, staged, held);
+	// A file the branch takes away as well comes back to nothing.
+	const takenAway =
+		risk.gone.length === 0
+			? new Set<string>()
+			: await branchLacks(git, top, risk.gone, unread);
+	const gone = risk.gone.filter((path) => !takenAway.has(path));
+	if (gone.length > 0 || risk.inTheWay.length > 0) {
+		const is = (paths: readonly string[]) =>
+			paths.length === 1 ? "is" : "are";
+		const stands = (paths: readonly string[]) =>
+			paths.length === 1 ? "stands" : "stand";
+		return {
+			refused: [
+				`The index of ${tree} changes ${files}, and no edit here makes such a change.`,
+				`It stands ${behind}, and a commit would undo what the branch has there.`,
+				"It wasn't brought up, since git would have gone on with no word where it puts a file back or writes over one:",
+				...(gone.length > 0
+					? [
+							`${count(gone.length, "file")} the branch changed ${is(gone)} gone from this tree (${namedAmong(gone)}) and would have come back, your taking away undone.`,
+						]
+					: []),
+				...(risk.inTheWay.length > 0
+					? [
+							`${count(risk.inTheWay.length, "file")} ${stands(risk.inTheWay)} here where the branch has one of its own (${namedAmong(risk.inTheWay)}) and would have been written over.`,
+						]
+					: []),
+				"Nothing was changed, staged or committed.",
+				...(gone.length > 0
+					? [
+							"`git checkout-index -- FILE` puts a FILE that is gone back as the index has it; take it away again after the record, against what the branch now has in it.",
+						]
+					: []),
+				...(risk.inTheWay.length > 0
+					? [
+							"Move what stands in the way out of the tree, and hold it against the branch's own file after the record.",
+						]
+					: []),
+				"Then record again, which brings the index up.",
+			].join(" "),
+		};
+	}
 	// Git holds a file's time against the index's, and takes one written
 	// again with the words it had for an edit until told to look again.
 	// Whatever it answers, the bringing up is what is judged.
@@ -254,10 +363,16 @@ export async function indexBehind(
 			`Stopped while bringing the index of ${tree} up to its branch, so it may stand part way: read \`git status\` there before anything else. Nothing was staged or committed by this record.`,
 		);
 	}
-	if (up.code === 0) {
-		const said = up.stderr.trim() === "" ? "" : ` Git said: ${saidBy(up)}`;
+	if (up.code === 0 && up.stderr.trim() !== "") {
+		// Git exits 0 from a bringing up it wrote over a file in, saying
+		// only that it wouldn't: nothing it says here is a footnote.
 		return {
-			broughtUp: `The index of ${tree} stood ${behind}, so a commit would have undone what the branch has in ${files}. It was brought up to the branch before anything was staged (\`${bring}\`), and every edit here was kept as it was.${said}`,
+			refused: `The index of ${tree} stood ${behind}, and was brought up to its branch, and git said of it: ${saidBy(up)}. Read \`git status\` there before anything else, since a file here may have been written over. Nothing was staged or committed by this record.`,
+		};
+	}
+	if (up.code === 0) {
+		return {
+			broughtUp: `The index of ${tree} stood ${behind}, so a commit would have undone what the branch has in ${files}. It was brought up to the branch before anything was staged (\`${bring}\`), and every edit here was kept as it was.`,
 		};
 	}
 	return {
@@ -270,6 +385,36 @@ export async function indexBehind(
 			"Run them from the tree's top. Mend what the last marks, then record again.",
 		].join(" "),
 	};
+}
+
+/**
+ * Which of `paths` the branch's head has no file at, asked in one git
+ * a chunk: `ls-tree` names those it has.
+ */
+async function branchLacks(
+	git: (at: string, ...args: string[]) => Promise<ExecResult>,
+	top: string,
+	paths: readonly string[],
+	unread: (what: string, result: ExecResult) => Error,
+): Promise<Set<string>> {
+	const lacks = new Set(paths);
+	for (let at = 0; at < paths.length; at += AT_ONCE) {
+		const has = await git(
+			top,
+			"--literal-pathspecs",
+			"ls-tree",
+			"-r",
+			"-z",
+			"--name-only",
+			"--full-tree",
+			"HEAD",
+			"--",
+			...paths.slice(at, at + AT_ONCE),
+		);
+		if (has.code !== 0) throw unread("what the branch has", has);
+		for (const path of has.stdout.split("\0")) lacks.delete(path);
+	}
+	return lacks;
 }
 
 /**
