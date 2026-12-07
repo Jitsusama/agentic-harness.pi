@@ -3,10 +3,18 @@
  * tied to the cell that asked, or why nothing started.
  */
 
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sproutFrom } from "../../../extensions/mesh-workflow/tools/sprout.ts";
 import type { Ran, RunProgram } from "../../../lib/mesh/sprout.ts";
+import { WORKER_SOCKET_VARIABLE } from "../../../lib/mesh/worker-socket.ts";
 import { startSession } from "./support/mesh.ts";
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
 /** A runner that answers `ran` and keeps the arguments it was given. */
 function answering(ran: Ran): { run: RunProgram; args: (readonly string[])[] } {
@@ -38,6 +46,32 @@ const SPROUTED = JSON.stringify({
 
 /** A worker's seat, which names each start it asks as `name`. */
 const seat = (name = "sprout-17-4bca") => ({ worker: true, name: () => name });
+
+/**
+ * Calls the tool itself with a `mycelium` on its path that answers
+ * `stdout`, and gives back what it said and the arguments mycelium got.
+ */
+async function called(
+	stdout: string,
+	params: Record<string, string>,
+): Promise<{ text: string; args: string[] }> {
+	const bin = mkdtempSync(join(tmpdir(), "sprout-bin-"));
+	const asked = join(bin, "asked");
+	writeFileSync(
+		join(bin, "mycelium"),
+		`#!/bin/sh\nprintf '%s\\n' "$@" > '${asked}'\nprintf '%s\\n' '${stdout}'\n`,
+		{ mode: 0o755 },
+	);
+	vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+	const started = await startSession();
+	const answer = await started.tools
+		.get("mesh_sprout")
+		?.execute("call-1", params, undefined, undefined, { cwd: bin });
+	return {
+		text: answer?.content.map((part) => part.text).join("") ?? "",
+		args: readFileSync(asked, "utf8").trim().split("\n"),
+	};
+}
 
 /** The text an answer says. */
 const said = (answer: Awaited<ReturnType<typeof sproutFrom>>): string =>
@@ -119,7 +153,7 @@ describe("mesh_sprout", () => {
 			"build the reef",
 		]);
 		expect(said(answer)).toBe(
-			"Sprouted on skiff, held there as 221afaaf: a lane of its own makes its quest, or joins a live one already holding the work, and starts on it. Its node ties it to this session's cell itself. It runs in no window, and nothing here opens it: it joins the mesh as it starts, where it is reached like any peer.",
+			"Sprouted on skiff, held there as 221afaaf: a lane of its own starts on the work, begun from this session's cell as its node has it. It runs in no window, and nothing here opens it: it is reached over the mesh once it joins, like any peer.",
 		);
 		expect(answer.details).toEqual({
 			sprouted: { machine: "skiff", held: "221afaaf" },
@@ -177,6 +211,54 @@ describe("mesh_sprout", () => {
 		expect(answer.details).toEqual({
 			sprouted: { machine: "skiff", held: "221afaaf" },
 		});
+	});
+
+	it("gives a start no name off a worker's seat, where mycelium takes none", async () => {
+		const { run, args } = answering({ code: 0, stdout: STARTED, stderr: "" });
+		const answer = await sproutFrom(
+			{ words: "tea", machine: "skiff", name: "sprout-9-aaaa" },
+			"/",
+			"42P0R4",
+			run,
+		);
+		expect(args[0]?.join(" ")).not.toMatch(/--once|sprout-9-aaaa/u);
+		expect(answer.details).not.toHaveProperty("name");
+	});
+
+	// The tool itself, since what decides how it asks is the session's
+	// own environment: a node reached through the worker socket.
+	it("asks as a worker's session where its node is reached through the worker socket", async () => {
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, "/run/mycelium/worker.sock");
+
+		const { text, args } = await called(SPROUTED, {
+			words: "build the reef",
+			folder: "areas/reef",
+			machine: "skiff",
+		});
+
+		expect(args.slice(0, 5)).toEqual([
+			"sprout",
+			"-o",
+			"json",
+			"--in=areas/reef",
+			"--on=skiff",
+		]);
+		expect(args[5]).toMatch(/^--once=sprout-\d+-[0-9a-f]{8}$/u);
+		expect(args.slice(6)).toEqual(["--", "build the reef"]);
+		expect(text).toMatch(/^Sprouted on skiff, held there as 221afaaf: /u);
+	});
+
+	it("asks as a session at its own node where no worker socket is named", async () => {
+		vi.stubEnv(WORKER_SOCKET_VARIABLE, "");
+
+		const { text, args } = await called(STARTED, {
+			words: "build the reef",
+			machine: "skiff",
+		});
+
+		expect(args.filter((arg) => arg.startsWith("--once"))).toEqual([]);
+		expect(args.filter((arg) => arg.startsWith("--from="))).toHaveLength(1);
+		expect(text).toMatch(/^Sprouted on skiff in /u);
 	});
 
 	it("says what its name is for where a conversation reads the tool", async () => {

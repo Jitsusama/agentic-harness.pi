@@ -490,14 +490,52 @@ describe("sprouting", () => {
 		});
 	});
 
-	it("reads a lane's answer with no hold as one it can't read, which may have begun", async () => {
+	it.each([
+		["hold", { machine: "skiff" }],
+		["machine", { held: "221afaaf" }],
+	])(
+		"reads a lane's answer with no %s as one it can't read, which may have begun",
+		async (_missing, lane) => {
+			const { run } = answering({
+				code: 0,
+				stdout: JSON.stringify({ Ok: { Sprouted: lane } }),
+				stderr: "",
+			});
+			const answer = await sprout({ words: "tea" }, "/", run);
+			expect(answer).toMatchObject({ ok: false, mayLand: true });
+		},
+	);
+
+	it.each([
+		["a signal ended", null],
+		["failed", 1],
+	])(
+		"keeps the lane a run that %s had already said it began",
+		async (_how, code) => {
+			const { run } = answering({
+				code,
+				stdout: `${SPROUTED}\n`,
+				stderr: "mycelium: the link dropped as it closed\n",
+			});
+			const answer = await sprout({ words: "tea", worker: true }, "/", run);
+			expect(answer).toEqual({
+				ok: true,
+				sprouted: { machine: "skiff", held: "221afaaf" },
+			});
+		},
+	);
+
+	it("keeps what mycelium said of the name it asked under when its turn was stopped", async () => {
 		const { run } = answering({
-			code: 0,
-			stdout: JSON.stringify({ Ok: { Sprouted: { machine: "skiff" } } }),
-			stderr: "",
+			code: null,
+			stdout: "",
+			stderr: NAMED_ITSELF,
+			stopped: true,
 		});
-		const answer = await sprout({ words: "tea" }, "/", run);
-		expect(answer).toMatchObject({ ok: false, mayLand: true });
+		const answer = await sprout({ words: "tea", worker: true }, "/", run);
+		expect(!answer.ok && answer.reason).toBe(
+			`the turn was stopped before mycelium sprout answered (${NAMED_ITSELF.trim()}), so look for it on the mesh before asking again, since another ask begins a second lane`,
+		);
 	});
 
 	// A machine beside a worker's cuts a tree of its own before the lane
