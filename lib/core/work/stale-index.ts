@@ -53,7 +53,7 @@
  * nothing staged lets by the very commit it is for.
  */
 
-import { existsSync, lstatSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, readdirSync, type Stats } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { count } from "../../ui/count.ts";
 import { displayPath } from "../../ui/path.ts";
@@ -203,9 +203,14 @@ function linkAbove(
  *
  * Left to git, which loses nothing there: a file among the `skipped`,
  * where it writes nothing; a link the tree holds and all below it; a
- * folder a held file stands in; and a name that is the same file here
- * as one the tree holds under another case, as on a file system that
- * folds case.
+ * folder no file stands in but ones the tree holds; and a name that
+ * is the same file here as one the tree holds under another case, as
+ * on a file system that folds case.
+ *
+ * A folder with a file in it the tree doesn't hold is not left to
+ * git: under a sparse checkout git says it "would lose untracked
+ * files", exits 0 and takes the folder away with the file, and one
+ * it ignores goes with no word (tried against git 2.56).
  */
 function atRisk(
 	top: string,
@@ -213,18 +218,21 @@ function atRisk(
 	held: ReadonlySet<string>,
 	skipped: ReadonlySet<string>,
 ): { gone: string[]; turned: string[]; inTheWay: string[]; links: string[] } {
-	const heldFolders = new Set<string>();
 	const heldFolded = new Map<string, string>();
-	for (const path of held) {
-		heldFolded.set(path.toLowerCase(), path);
-		for (
-			let above = dirname(path);
-			above !== "." && !heldFolders.has(above);
-			above = dirname(above)
-		) {
-			heldFolders.add(above);
+	for (const path of held) heldFolded.set(path.toLowerCase(), path);
+	const holdsOnlyHeld = (path: string): boolean => {
+		try {
+			return readdirSync(resolve(top, path), { withFileTypes: true }).every(
+				(entry) => {
+					const below = `${path}/${entry.name}`;
+					return entry.isDirectory() ? holdsOnlyHeld(below) : held.has(below);
+				},
+			);
+		} catch {
+			// A folder that can't be read may hold anything.
+			return false;
 		}
-	}
+	};
 	const sameAsHeld = (path: string): boolean => {
 		const twin = heldFolded.get(path.toLowerCase());
 		if (twin === undefined) return false;
@@ -262,7 +270,7 @@ function atRisk(
 			}
 			if (!held.has(above)) inTheWay.push(path);
 		} else if (there === "folder") {
-			if (!heldFolders.has(path)) inTheWay.push(path);
+			if (!holdsOnlyHeld(path)) inTheWay.push(path);
 		} else if (there === "other" && !sameAsHeld(path)) inTheWay.push(path);
 	}
 	return { gone, turned, inTheWay, links: [...links] };

@@ -6,6 +6,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import {
 	appendFileSync,
+	chmodSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -373,6 +374,23 @@ describe("a sparse tree whose branch moved under its index", () => {
 
 				expect(said).toContain('one of its own ("in/nest")');
 				expect(readFileSync(mine, "utf8")).toBe("mine\n");
+			},
+		);
+
+		it.skipIf(process.getuid?.() === 0)(
+			"takes away no folder the branch made a file that it can't list the files of",
+			async () => {
+				const dir = await sparse(true);
+				const shut = join(dir, "in", "nest", "deep");
+				// Passed through and not listed: the file it holds is seen.
+				chmodSync(shut, 0o111);
+				try {
+					const said = refusal(await indexBehind(real, dir));
+
+					expect(said).toContain('one of its own ("in/nest")');
+				} finally {
+					chmodSync(shut, 0o755);
+				}
 			},
 		);
 
