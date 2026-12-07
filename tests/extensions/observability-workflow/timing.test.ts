@@ -28,7 +28,10 @@ import {
 	keptView,
 } from "../../../lib/internal/session/rollover.ts";
 
-type Handler = (event: unknown) => Promise<unknown>;
+type Handler = (event: unknown, ctx: unknown) => Promise<unknown>;
+
+/** The context pi hands each hook: conversation "a"'s. */
+const CTX = { sessionManager: { getSessionId: () => "a" } };
 
 /**
  * Just pi's events and appendEntry, with every entry appended, in a
@@ -49,7 +52,7 @@ function stub(argv: readonly string[] | "the process's own" = []) {
 	const fire = async (event: string, data: unknown) => {
 		const answers: unknown[] = [];
 		for (const handler of handlers.get(event) ?? [])
-			answers.push(await handler(data));
+			answers.push(await handler(data, CTX));
 		return answers;
 	};
 	if (argv === "the process's own") timeCalls(pi as unknown as ExtensionAPI);
@@ -430,12 +433,12 @@ describe("a prompt passed as the process started", () => {
 			vi.useFakeTimers({ now: new Date(at) });
 			const { entries, fire } = stub([]);
 
-			await withSession("a", async () => {
-				noteFirstPrompt("do the work");
-				await fire("input", words("do the work"));
-				firstPromptHandedOn();
-				await fire("input", words("do the work"));
-			});
+			// pi calls an input hook outside the host's wrapping of its
+			// conversation, so the hook knows its conversation by its context.
+			withSession("a", () => noteFirstPrompt("do the work"));
+			await fire("input", words("do the work"));
+			withSession("a", () => firstPromptHandedOn());
+			await fire("input", words("do the work"));
 
 			expect(entries).toEqual([started(11), sent(11)]);
 		});
@@ -444,10 +447,8 @@ describe("a prompt passed as the process started", () => {
 			vi.useFakeTimers({ now: new Date(at) });
 			const { entries, fire } = stub([]);
 
-			await withSession("a", async () => {
-				noteFirstPrompt(undefined);
-				await fire("input", words("hello"));
-			});
+			withSession("a", () => noteFirstPrompt(undefined));
+			await fire("input", words("hello"));
 
 			expect(entries).toEqual([sent(5)]);
 		});
@@ -456,12 +457,25 @@ describe("a prompt passed as the process started", () => {
 			vi.useFakeTimers({ now: new Date(at) });
 			const { entries, fire } = stub(["do the work"]);
 
-			await withSession("a", async () => {
-				noteFirstPrompt("go");
-				await fire("input", line("do the work"));
-			});
+			withSession("a", () => noteFirstPrompt("go"));
+			await fire("input", line("do the work"));
 
 			expect(entries).toEqual([typed(11)]);
+		});
+
+		it("is another conversation's first words to none but that one", async () => {
+			vi.useFakeTimers({ now: new Date(at) });
+			const { entries, fire } = stub([]);
+
+			withSession("b", () => noteFirstPrompt("do the work"));
+			withSession("a", () => noteFirstPrompt(undefined));
+			try {
+				await fire("input", words("do the work"));
+			} finally {
+				releaseSession("b");
+			}
+
+			expect(entries).toEqual([sent(11)]);
 		});
 	});
 });
