@@ -19,6 +19,7 @@ import { createServer, type Server } from "node:net";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveStartup } from "../../../../extensions/quest-workflow/lifecycle.ts";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
 import {
@@ -107,6 +108,10 @@ afterEach(() => {
 		else process.env[key] = value;
 	}
 	rmSync(tmpRoot, { recursive: true, force: true });
+	delete (globalThis as Record<symbol, unknown>)[
+		Symbol.for("pi:quest-started-on")
+	];
+	vi.unstubAllEnvs();
 	envGuard.leave();
 });
 
@@ -122,6 +127,34 @@ async function quest(title: string) {
 		run: (params: Parameters<typeof handle>[3]) =>
 			handle(state, fakePi(), fakeCtx(), params),
 	};
+}
+
+/** A session started on a quest of its own, as a spawn starts one. */
+async function started(title: string) {
+	const made = await quest(title);
+	resolveStartup(made.state, fakePi(), fakeCtx(), {
+		questId: made.id,
+		orchestrate: false,
+		firstWordsToken: undefined,
+	});
+	return made;
+}
+
+/**
+ * A mycelium on the PATH that refuses whatever it is asked; the answer
+ * reads what it was asked, or nothing where it never ran.
+ */
+function refusingMycelium(): () => string | undefined {
+	const bin = join(tmpRoot, "bin");
+	const asked = join(tmpRoot, "mycelium-asked");
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, "mycelium"),
+		`#!/bin/sh\necho "$@" >> "${asked}"\necho "refused by the test" >&2\nexit 1\n`,
+		{ mode: 0o755 },
+	);
+	vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+	return () => (existsSync(asked) ? readFileSync(asked, "utf8") : undefined);
 }
 
 function needsIn(dir: string): unknown {
@@ -641,7 +674,10 @@ describe("the fence a whole spawn tells the realm's node", () => {
 	 * there what it is asked to start, or answering a start with the line
 	 * `startsWith`, keeping each ask.
 	 */
-	async function nodeHere(startsWith?: string | "gone"): Promise<unknown[]> {
+	async function nodeHere(
+		startsWith?: string | "gone",
+		placedOn: string = here,
+	): Promise<unknown[]> {
 		const asked: unknown[] = [];
 		mkdirSync(join(tmpRoot, "mycelium"));
 		server = createServer((client) => {
@@ -666,7 +702,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 								attach: ["mycelium", "attach", "c97b4852"],
 							},
 						}
-					: { Placement: { placed: { machine: here, passed: [] } } };
+					: { Placement: { placed: { machine: placedOn, passed: [] } } };
 				client.write(`${JSON.stringify({ Ok: answer })}\n`);
 			});
 		});
@@ -812,9 +848,26 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		).not.toContain("name host attended");
 	});
 
-	it("gives another machine no quest but the one it has loaded, from inside a sandbox", async () => {
-		const mine = await quest("Alpha");
+	it("gives another machine no quest a session loaded itself, from inside a sandbox", async () => {
+		const { id, run } = await quest("Alpha");
+		const shared = refusingMycelium();
+		process.env.PI_SANDBOX = "fence";
+
+		const result = refused(
+			await run({ action: "spawn-tab", id, machine: "elsewhere" }),
+		);
+
+		expect(result.guidance).toContain(
+			`a spawn onto elsewhere gives that machine quest ${id}, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session was started on, and this one was started on none`,
+		);
+		expect(shared(), "mycelium was asked to share").toBeUndefined();
+		expect(spawned, "a terminal was asked to start something").toBeUndefined();
+	});
+
+	it("gives another machine no quest but the one it was started on, from inside a sandbox", async () => {
+		const mine = await started("Alpha");
 		const other = await quest("Beta");
+		const shared = refusingMycelium();
 		process.env.PI_SANDBOX = "fence";
 
 		const result = refused(
@@ -828,26 +881,73 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		expect(result.guidance).toContain(
 			`Nothing was started: this session's commands run in the fence sandbox, and a spawn onto elsewhere gives that machine quest ${other.id}, outside the sandbox.`,
 		);
+		expect(result.guidance).toContain(
+			`only the quest this session was started on, which is ${mine.id}.`,
+		);
+		expect(shared(), "mycelium was asked to share").toBeUndefined();
 		expect(spawned, "a terminal was asked to start something").toBeUndefined();
 	});
 
-	it("still asks for its own loaded quest on another machine from inside a sandbox", async () => {
-		const { id, run } = await quest("Alpha");
+	it("gives another machine no quest a session started on another loads, from inside a sandbox", async () => {
+		const mine = await started("Alpha");
+		const other = await quest("Beta");
+		succeeded(await mine.run({ action: "load", id: other.id }));
+		const shared = refusingMycelium();
+		process.env.PI_SANDBOX = "fence";
+
+		const result = refused(
+			await mine.run({
+				action: "spawn-tab",
+				id: other.id,
+				machine: "elsewhere",
+			}),
+		);
+
+		expect(result.guidance).toContain(
+			`only the quest this session was started on, which is ${mine.id}.`,
+		);
+		expect(shared(), "mycelium was asked to share").toBeUndefined();
+	});
+
+	it("gives another machine no quest but its own where the node places the spawn there, from inside a sandbox", async () => {
+		const mine = await started("Alpha");
+		const other = await quest("Beta");
+		const shared = refusingMycelium();
+		await nodeHere(undefined, "elsewhere");
+		process.env.PI_SANDBOX = "fence";
+
+		const result = refused(
+			await mine.run({ action: "spawn-tab", id: other.id }),
+		);
+
+		expect(result.guidance).toContain(
+			`a spawn onto elsewhere gives that machine quest ${other.id}, outside the sandbox.`,
+		);
+		expect(shared(), "mycelium was asked to share").toBeUndefined();
+	});
+
+	it("still gives the quest it was started on to another machine from inside a sandbox", async () => {
+		const { id, run } = await started("Alpha");
+		const shared = refusingMycelium();
 		process.env.PI_SANDBOX = "fence";
 
 		const result = refused(
 			await run({ action: "spawn-tab", id, machine: "elsewhere" }),
 		);
 
+		expect(shared(), "what mycelium was asked").toContain(
+			`share ${id} --to elsewhere`,
+		);
 		expect(
 			result.guidance,
-			"refused by the node, not the sandbox",
+			"refused by the share, not the sandbox",
 		).not.toContain("gives that machine quest");
 	});
 
 	it("starts another quest on this machine from inside a sandbox, where nothing is given away", async () => {
-		const mine = await quest("Alpha");
+		const mine = await started("Alpha");
 		const other = await quest("Beta");
+		const shared = refusingMycelium();
 		process.env.PI_SANDBOX = "fence";
 
 		const result = refused(
@@ -858,6 +958,7 @@ describe("the fence a whole spawn tells the realm's node", () => {
 			result.guidance,
 			"refused by the node, not the sandbox",
 		).not.toContain("gives that machine quest");
+		expect(shared(), "mycelium was asked to share").toBeUndefined();
 	});
 
 	it("gives another machine any quest from a session in no sandbox", async () => {

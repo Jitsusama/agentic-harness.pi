@@ -439,8 +439,9 @@ shipped and tested.
   a reopened one gets only that, and any other is left to the
   fence's stage. From inside a sandbox a spawn that lands on
   another machine is refused unless it is for the quest the session
-  has loaded, since landing there gives that machine the quest, from
-  outside the sandbox. From inside a sandbox a spawn starts pi alone,
+  was started on (`sessions/started-on.ts`; never the one it has
+  loaded, which is its own to move), since landing there gives that
+  machine the quest, from outside the sandbox. From inside a sandbox a spawn starts pi alone,
   by its name and no path, on one plain line, with no word but
   its model, its thinking level and the session it carries on:
   any other command is refused, since a command word runs outside every
