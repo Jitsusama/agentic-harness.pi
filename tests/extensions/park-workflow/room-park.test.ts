@@ -5,7 +5,7 @@
  * exit. The idle clock parks no seat there.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus, type EventBus } from "@earendil-works/pi-coding-agent";
@@ -22,6 +22,7 @@ import {
 import { installHost } from "../../../lib/core/session/index.ts";
 import {
 	isParking,
+	NAMED_PARK_AFTER_MS,
 	PARK_ASK,
 	PARK_NOW_ASK,
 	PARK_UNDONE,
@@ -454,12 +455,54 @@ describe("a room's seat parking as its person asks", () => {
 		expect(ended).toEqual([]);
 	});
 
-	it("keeps to its holder where one named it a wake file, asking its node nothing", () => {
-		watching({ ...ROOM, MYCELIUM_WAKE: join(folder, "wake") });
+	it("keeps to its holder where its record names this very pi, asking its node nothing", () => {
+		writeFileSync(
+			join(folder, "held.json"),
+			JSON.stringify({ pid: process.pid }),
+		);
+		watching({ ...ROOM, MYCELIUM_WAKE: join(folder, "held.wake") });
 
 		ask();
 
 		expect(kept).toEqual([]);
+	});
+
+	// Room C, 7 December: its hold named a wake file and ran the seat
+	// through the room's fence program, pid 2 in a pid space of its own,
+	// so the holder's record never named it and no seat there parked.
+	it("parks through its node where a holder named it a wake file but runs it through another program", async () => {
+		writeFileSync(
+			join(folder, "held.json"),
+			JSON.stringify({ pid: process.pid + 1 }),
+		);
+		watching({
+			...ROOM,
+			MYCELIUM_WAKE: join(folder, "held.wake"),
+			MYCELIUM_AGAIN: join(folder, "held.again"),
+			MYCELIUM_PARKED: join(folder, "held.parked"),
+		});
+
+		expect(ask()).toEqual({ session: SESSION, parked: true });
+		await until("it to exit as parked", () => exits.length > 0);
+
+		expect(kept, "its node was asked once").toHaveLength(1);
+		expect(exits).toEqual([PARKED_EXIT]);
+		expect(readParked(SESSION, folder)?.wake, "its node wakes it").toBe("");
+		expect(
+			[".wake", ".again", ".parked"].filter((file) =>
+				existsSync(join(folder, `held${file}`)),
+			),
+			"its holder's own files, which it may not even reach",
+		).toEqual([]);
+	});
+
+	it("parks through its node where the wake file's record can't be read at all", async () => {
+		watching({ ...ROOM, MYCELIUM_WAKE: join(folder, "held.wake") });
+
+		expect(ask()).toEqual({ session: SESSION, parked: true });
+		await until("it to exit as parked", () => exits.length > 0);
+
+		expect(kept, "its node was asked once").toHaveLength(1);
 	});
 
 	it("checks without asking its node, and refuses what holds any park", () => {
@@ -503,8 +546,33 @@ describe("a room's seat parking as its person asks", () => {
 		expect(kept).toEqual([]);
 	});
 
-	it("is never parked by the idle clock, whatever the switch says", () => {
-		writeFileSync(parkSwitch(folder), `on\n${SESSION}\n`);
+	it("is parked by the idle clock where the switch names it, which proves a wake on one seat", async () => {
+		writeFileSync(parkSwitch(folder), `${SESSION}\n`);
+		let at = 1_000;
+		const watched = watch(session(), events, {
+			env: ROOM,
+			args: [],
+			switchPath: parkSwitch(folder),
+			folder,
+			now: () => at,
+			exitWith: (code) => exits.push(code),
+			clock: false,
+			keepOwn,
+		});
+
+		at += NAMED_PARK_AFTER_MS - 1;
+		watched.look();
+		expect(kept, "short of a named session's wait").toEqual([]);
+
+		at += 1;
+		expect(watched.look(), "once it is due").toBeUndefined();
+		await until("it to exit as parked", () => exits.length > 0);
+		expect(kept, "its node was asked once").toHaveLength(1);
+		expect(exits).toEqual([PARKED_EXIT]);
+	});
+
+	it("is never parked by the idle clock where the switch only says on", () => {
+		writeFileSync(parkSwitch(folder), "on\n");
 		let at = 1_000;
 		const watched = watch(session(), events, {
 			env: ROOM,
