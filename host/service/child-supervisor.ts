@@ -726,6 +726,19 @@ export function childSupervisor(options: {
 	 * first; and it holds its turn until it is warm, or for as long as any
 	 * start may, so its cold build counts against the few let through.
 	 */
+	/**
+	 * Why no spare starts for now. A host that can't be asked holds none,
+	 * and is reported: counted as a spare lost, three would give spares up.
+	 */
+	async function spareHeldNow(): Promise<string | undefined> {
+		try {
+			return await options.spareHeld?.();
+		} catch (error) {
+			options.report(error);
+			return undefined;
+		}
+	}
+
 	function keepSpare(): void {
 		if (closing || !spareDue || spare || startingSpare || sparesGivenUp) return;
 		if (!options.spares?.()) return;
@@ -742,15 +755,6 @@ export function childSupervisor(options: {
 			startingSpare = false;
 		};
 		void (async () => {
-			const held = await options.spareHeld?.();
-			if (held !== undefined) {
-				if (held !== spareHeldSaid)
-					options.say?.(
-						`${options.key}: starts no warm spare for now, since ${held}`,
-					);
-				spareHeldSaid = held;
-				return;
-			}
 			giveBack = await gate.turn({
 				ahead: false,
 				by: Number.POSITIVE_INFINITY,
@@ -760,6 +764,16 @@ export function childSupervisor(options: {
 			});
 			// Wanted no longer, or given up, while it waited its turn.
 			if (sparesGivenUp || !options.spares?.()) return;
+			// Asked at its turn, not before its wait: an install that moved
+			// while it waited holds it as one that moved before.
+			const held = await spareHeldNow();
+			if (held !== spareHeldSaid && held !== undefined)
+				options.say?.(
+					`${options.key}: starts no warm spare for now, since ${held}`,
+				);
+			// Forgotten once nothing holds, so a later hold is said again.
+			spareHeldSaid = held;
+			if (held !== undefined) return;
 			stillWatching();
 			inUse.add(slot.unit);
 			slotUsed = true;

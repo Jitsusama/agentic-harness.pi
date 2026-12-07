@@ -100,7 +100,9 @@ export async function warmVersion(
  * host warmed one in 6.7 s, nine seconds before it restarted, in the
  * minute a release already loads. Held from the first ask that reads
  * so, for `withinMs` and no longer, and afresh once the install reads
- * as the host's own again.
+ * as the host's own again. What moved is the whole reason it gives: a
+ * host nothing restarts, as one run by hand, is held too, and no
+ * restart is promised of it.
  */
 export function spareHeldBy(
 	moved: () => Promise<string | undefined>,
@@ -115,9 +117,7 @@ export function spareHeldBy(
 			return undefined;
 		}
 		since ??= now();
-		return now() - since < withinMs
-			? `it restarts once settled, as ${why}`
-			: undefined;
+		return now() - since < withinMs ? why : undefined;
 	};
 }
 

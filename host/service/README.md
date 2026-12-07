@@ -568,8 +568,8 @@ input pipeline or screen. No unit or running host is installed yet.
   on code a fresh start would no longer run. A host whose install has
   moved on from its own code restarts once settled, and the host that
   follows stops any spare it finds, so for five minutes from reading
-  the move it starts none, said once as "starts no warm spare for
-  now"; one still running after that, held for its person, keeps a
+  the move it starts none, said once for each hold as "starts no warm
+  spare for now"; one still running after that, held for its person, keeps a
   spare again.
   One that leaves untaken is let go and replaced, whether the check or
   a take finds it gone, and one with no warm mark 120 s after its start

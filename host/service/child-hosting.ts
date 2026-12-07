@@ -239,7 +239,7 @@ export function hostChildren(options: {
 		...(options.say ? { say: options.say } : {}),
 		spares: () => policy.spares?.() ?? false,
 		spareMoved: moves,
-		// Its own code moved on, the host restarts once settled.
+		// Its own code moved on: a host that follows its install restarts.
 		spareHeld: spareHeldBy(() => moves(hostRoot())),
 		ended: (sessionId, why, busy, elsewhere, ending) => {
 			// A stale child's ending touches nothing of the child that runs its
