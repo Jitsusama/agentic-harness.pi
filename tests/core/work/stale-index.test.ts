@@ -2,6 +2,9 @@
  * A commit whose index changes files the sparse tree doesn't hold is
  * one no edit there made: the index stands behind the branch, and is
  * brought up to it where that keeps every edit.
+ *
+ * Long because each refusal's words, and each call git is asked,
+ * are pinned here against a git that answers as told.
  */
 
 import {
@@ -73,6 +76,9 @@ const commits = (...pairs: [string, string][]) => ({
 	stdout: pairs.map(([commit, tree]) => `${commit} ${tree}\n`).join(""),
 });
 
+/** No file is only meant to be added. */
+const noneMeant = { when: ["diff-files"] };
+
 /** An index two commits behind a branch whose commits are b, c and a. */
 const twoBehind = [
 	staged("out/theirs.ts"),
@@ -84,6 +90,7 @@ const twoBehind = [
 		[object("c"), object("2")],
 		[object("a"), object("1")],
 	),
+	noneMeant,
 ];
 
 /** The arguments of each call among `calls` that names `word`. */
@@ -144,6 +151,38 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		expect(refusal(await indexBehind(exec, "/trees/one"))).toContain(
 			'("out/a.ts", "out/b.ts", "out/c.ts", "out/d.ts", "out/e.ts")',
 		);
+	});
+
+	// Read as text it is another name, which git holds nothing under.
+	it("refuses where a name that isn't text is staged, since whether the tree holds it can't be asked", async () => {
+		const { exec, calls } = fakeExec([
+			staged("in/caf\ufffd.txt"),
+			idle,
+			{ when: ["ls-files"] },
+			written(object("9")),
+			commits([object("b"), object("3")], [object("a"), object("1")]),
+		]);
+
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			"changes 1 file whose name isn't text, so whether this tree holds it can't be asked (\"in/caf\ufffd.txt\"), and no edit",
+		);
+		// A setting can hide a submodule from a diff, and git holds
+		// nothing against what stands at one.
+		expect(asked(calls, "--cached")).toEqual([
+			[
+				"-C",
+				"/trees/one",
+				"diff",
+				"--cached",
+				"--name-only",
+				"--no-renames",
+				"--ignore-submodules=dirty",
+				"-z",
+				"HEAD",
+			],
+		]);
 	});
 
 	it("says a name as data: quoted, its odd characters escaped, a long one cut", async () => {
@@ -465,6 +504,7 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		),
 		written(object("1")),
 		commits([object("b"), object("2")], [object("a"), object("1")]),
+		noneMeant,
 		{
 			when: ["ls-tree"],
 			stdout: has.map((path) => `${path}\0`).join(""),
@@ -599,6 +639,56 @@ describe("an index that would commit files the tree doesn't hold", () => {
 
 		expect(said).toContain('one of its own ("in/dir/\ufffd.ts", "in/dir")');
 		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
+	it("brings nothing up where the branch changed a name that isn't text", async () => {
+		const { exec, calls } = fakeExec([
+			...oneBehind("/trees/one", [], ["in/caf\ufffd.txt"]),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			"1 file the branch changed has a name that isn't text (\"in/caf\ufffd.txt\"), so what stands there can't be looked at.",
+		);
+		expect(said).toContain(
+			"Cut a fresh tree at the branch and make your edits again there.",
+		);
+		expect(said).not.toContain("Then record again");
+		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
+	// Git lists a file only meant to be added as one it holds, and
+	// holds nothing of it: `diff-files` reads only those as added.
+	it("refuses a file only meant to be added that stands where the branch has one", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in"));
+		writeFileSync(join(made, "in", "a.ts"), "mine\n");
+		const { exec, calls } = fakeExec([
+			{ when: ["diff-files"], stdout: "in/a.ts\0" },
+			...oneBehind(made, ["in/a.ts"], []),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain('one of its own ("in/a.ts")');
+		expect(asked(calls, "diff-files")).toEqual([
+			["-C", made, "diff-files", "--name-only", "--diff-filter=A", "-z"],
+		]);
+		expect(asked(calls, "read-tree")).toEqual([]);
+	});
+
+	it("throws where git can't say which files are only meant to be added", async () => {
+		const { exec } = fakeExec([
+			{ when: ["diff-files"], code: 128, stderr: "fatal: bad index" },
+			...oneBehind("/trees/one", [], []),
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			"Couldn't read which files are only meant to be added of /trees/one (git exit 128: fatal: bad index)",
+		);
 	});
 
 	it("throws where git can't say what the branch has of the files that are gone", async () => {
