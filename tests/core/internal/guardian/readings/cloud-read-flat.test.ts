@@ -93,6 +93,66 @@ describe("a script nine scripts deep", () => {
 		).not.toBeNull();
 	});
 
+	// A mark that stands inside one command ended it where it was
+	// read flat, so the delete past the mark was a command of its
+	// own with no program, and was let by. Each row was asked about
+	// eight deep, where bash's own reading finds it.
+	it.each([
+		[
+			"a redirection before its verb",
+			"gcloud >/dev/null projects delete acme-prod",
+		],
+		[
+			"a joined descriptor before its verb",
+			"gcloud 2>&1 projects delete acme-prod",
+		],
+		[
+			"a substitution in a flag before its verb",
+			"gcloud --account=$(cat who) projects delete acme-prod",
+		],
+		[
+			"a bracket in a quoted flag before its verb",
+			"gcloud --format='value(name)' projects delete acme-prod",
+		],
+		[
+			"backticks in a flag before its verb",
+			"gcloud --account=`cat who` projects delete acme-prod",
+		],
+		[
+			"its program spelled by a code",
+			"$'\\x67cloud' projects delete acme-prod",
+		],
+		[
+			"its program spelled by an octal code",
+			"$'\\147cloud' projects delete acme-prod",
+		],
+	])("is asked about a delete with %s", (_what, script) => {
+		expect(judgeProductionCloud(within(script, 8), LISTED)?.grave).toHaveLength(
+			1,
+		);
+		expect(judgeProductionCloud(within(script, 9), LISTED)?.grave).toHaveLength(
+			1,
+		);
+	});
+
+	// Two deletes were said as one, since a command was said once
+	// however often one reading held it.
+	it("counts a delete said twice as two", () => {
+		const script = within(`${DELETE}; ${DELETE}`, 9);
+
+		expect(judgeProductionCloud(script, LISTED)?.grave).toHaveLength(2);
+	});
+
+	// What a pipe feeds was read as fed by none, so a call that
+	// takes its body from the pipe was no write at all.
+	it("is asked about a call whose body a pipe feeds", () => {
+		const call =
+			"echo '{}' | http https://compute.googleapis.com/compute/v1/projects/acme-prod/zones/z/instances/i/stop";
+
+		expect(judgeProductionCloud(within(call, 8), LISTED)).not.toBeNull();
+		expect(judgeProductionCloud(within(call, 9), LISTED)).not.toBeNull();
+	});
+
 	// An eval kept as a word had its command read again as a script,
 	// and that one again: ten of them cost twelve seconds and found
 	// the one delete 1,925,812 times.
@@ -137,11 +197,19 @@ describe("a text read flat", () => {
 	});
 
 	it("says a command once however many readings find it", () => {
-		expect(flat("echo hello; echo hello")).toEqual(["echo hello"]);
+		expect(flat(`"echo" hello`)).toEqual(["echo hello", "echo", "hello"]);
+	});
+
+	it("says a command as often as one reading holds it", () => {
+		expect(flat("echo hello; echo hello")).toEqual([
+			"echo hello",
+			"echo hello",
+		]);
+		expect(flat(`a; "a"; a`)).toEqual(["a", "a", "a"]);
 	});
 
 	it("ends a command at each bracket, backtick, pipe and redirection", () => {
-		expect(flat("a (b) {c} `d` | e & f ; g < h > i")).toEqual([
+		expect(flat("a (b) {c} `d` | e & f ; g < h > i").slice(0, 9)).toEqual([
 			"a",
 			"b",
 			"c",
@@ -154,8 +222,44 @@ describe("a text read flat", () => {
 		]);
 	});
 
+	it("reads each mark that may stand inside one command as a blank too", () => {
+		expect(flat("a (b) {c} `d` | e & f ; g < h > i").slice(9)).toEqual([
+			"a b c d",
+			"g h i",
+		]);
+		expect(flat("a 2>&1 b >>c &>d <&3 e").at(-1)).toEqual("a 2 1 b c d 3 e");
+	});
+
+	it("says what a pipe feeds as fed, a pipe of errors too", () => {
+		const fed = (script: string) =>
+			readFlat(script).map((one) => [one.words[0]?.text, one.piped]);
+
+		expect(fed("a | b |& c; d")).toEqual([
+			["a", false],
+			["b", true],
+			["c", true],
+			["d", false],
+		]);
+	});
+
+	it("reads a quote of codes as bash reads it, beside as it stands", () => {
+		expect(flat("$'\\x67cloud' x")).toEqual([
+			"x67cloud x",
+			"x67cloud",
+			"x",
+			"gcloud x",
+			"gcloud",
+		]);
+	});
+
 	it("ends a command at a default and keeps a plain name in its word", () => {
-		expect(flat("a ${x:-b c} ${y}d")).toEqual(["a", "b c ${y}d", "b c d"]);
+		expect(flat("a ${x:-b c} ${y}d")).toEqual([
+			"a",
+			"b c ${y}d",
+			"b c d",
+			"a b c ${y}d",
+			"a b c d",
+		]);
 	});
 
 	it("reads a dollar before a quote as nothing", () => {
@@ -164,5 +268,15 @@ describe("a text read flat", () => {
 
 	it("reads an eval as no word", () => {
 		expect(flat("eval eval a b; eval; c eval d")).toEqual(["a b", "c d"]);
+	});
+
+	// A text whose marks are blanks holds each quote's script among
+	// its words already, so it is read one quote way and not three.
+	it("costs a text whose marks are blanks one quote way", () => {
+		const budget = { left: 1000 };
+
+		readFlat("a >b c; d", budget);
+
+		expect(budget.left).toBe(960);
 	});
 });

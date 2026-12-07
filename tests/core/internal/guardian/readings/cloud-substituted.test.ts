@@ -400,17 +400,19 @@ describe("a command the gate asked about before", () => {
 
 	// A default is read on through each bracket, so how deep one
 	// stands in the others doesn't end the reading. What stands past
-	// the eighth is read flat as well, so it is said once more.
+	// the eighth is read flat as well, so it is said once more, and
+	// once again as the one command it would be were each bracket
+	// there a blank: the delete is found among that one's words.
 	it.each(["$(", "<("])(
 		"is asked about twelve deep in a default's `%s`, each read twice",
 		(open) => {
 			const nest = (depth: number): string =>
 				depth > 12 ? DELETE : `a${depth} ${open}${nest(depth + 1)})`;
 			const command = `echo \${x:-${open}${nest(1)})}`;
-			expect(grave(command)).toHaveLength(2);
+			expect(grave(command)).toHaveLength(3);
 			const first = said(command)[0]?.map((one) => one.split(" ")[0]);
 			expect(first?.filter((name) => name === "a8")).toEqual(["a8"]);
-			expect(first?.filter((name) => name === "a9")).toEqual(["a9", "a9"]);
+			expect(first?.filter((name) => name === "a9")).toHaveLength(3);
 			expect(first?.filter((name) => name === "gcloud")).toEqual([
 				"gcloud",
 				"gcloud",

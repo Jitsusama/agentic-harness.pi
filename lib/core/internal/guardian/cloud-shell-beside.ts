@@ -6,6 +6,7 @@
  * a group inside a `${ command; }`.
  */
 
+import { ansiDecoded } from "../../../internal/pineapple/ansi-escapes.ts";
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
 import type { ShellCommand } from "./cloud-shell-hands.ts";
 
@@ -190,10 +191,50 @@ export const DEEPEST = 8;
  */
 const FLAT_ENDS = /\$\{\w+\}|\$\{\w*[^\w}\s]{0,2}|[(){`|&;<>]|\}/g;
 
-/** What one of {@link FLAT_ENDS} is read as: itself, nothing or an end. */
-function flatEnd(met: string): string {
+/**
+ * What one of {@link FLAT_ENDS} is read as: itself, nothing, an end,
+ * or with `gaps` a blank where it may stand inside one command, as a
+ * bracket, a backtick and a default's opening do. A pipe is an end
+ * that marks what follows it as fed.
+ */
+function flatEnd(met: string, gaps: boolean): string {
 	if (met === "}") return "";
-	return met.endsWith("}") ? met : "\n";
+	if (met.endsWith("}")) return met;
+	if (met === "|") return "\n|";
+	return gaps && met !== "&" && met !== ";" ? " " : "\n";
+}
+
+/** A redirection's mark with what joins it, which stands inside one command. */
+const FLAT_REDIRECTS = /&?[<>]+[&|]?/g;
+
+/** A `$'...'`, whose backslashes' forms bash reads as letters. */
+const FLAT_DOLLAR_QUOTE = /\$'((?:[^'\\]|\\.)*)'/gs;
+
+/**
+ * Each text `script` is read flat as, none twice, and whether its
+ * marks were read as blanks: its marks as ends, with the names bash
+ * fills kept and gone; the same with the marks that stand inside
+ * one command read as blanks, since `gcloud >/dev/null projects
+ * delete` is one command; and all of them again with each `$'...'`
+ * read as bash reads it.
+ */
+function flatTexts(script: string): [string, boolean][] {
+	const decoded = script.replace(FLAT_DOLLAR_QUOTE, (whole, text: string) =>
+		text.includes("\\") ? `'${ansiDecoded(text)}'` : whole,
+	);
+	const texts: [string, boolean][] = [];
+	for (const text of [script, decoded]) {
+		const plain = text.replace(/\\\n?/g, "").replace(/\|&/g, "|");
+		for (const gaps of [false, true]) {
+			const cut = (gaps ? plain.replace(FLAT_REDIRECTS, " ") : plain)
+				.replace(FLAT_ENDS, (met) => flatEnd(met, gaps))
+				.replace(/\$(?=['"])/g, "");
+			for (const one of [cut, cut.replace(FLAT_FILLED, "")]) {
+				if (texts.every(([had]) => had !== one)) texts.push([one, gaps]);
+			}
+		}
+	}
+	return texts;
 }
 
 /** How a `"` and a `'` are read in a text read flat: as nothing, or as an end. */
@@ -224,25 +265,29 @@ const FLAT_FILLED = /\$\{\w+\}|\$\w+|\$[@*]/g;
  * which is the side to err on nine scripts deep.
  */
 export function readFlat(script: string, budget?: ReadBudget): ShellCommand[] {
-	const cut = script
-		.replace(/\\\n?/g, "")
-		.replace(FLAT_ENDS, flatEnd)
-		.replace(/\$(?=['"])/g, "");
 	const found: ShellCommand[] = [];
-	const said = new Set<string>();
-	for (const kept of [cut, cut.replace(FLAT_FILLED, "")]) {
-		for (const [double, single] of FLAT_QUOTES) {
+	const said = new Map<string, number>();
+	for (const [kept, gaps] of flatTexts(script)) {
+		// One whose marks are blanks holds each quote's script among
+		// its words already, where a program is found as in any command.
+		for (const [double, single] of gaps ? [FLAT_QUOTES[0]] : FLAT_QUOTES) {
 			spend(budget, kept.length + 1);
 			const text = kept.replaceAll('"', double).replaceAll("'", single);
+			const here = new Map<string, number>();
 			for (const line of text.split("\n")) {
+				const piped = line.startsWith("|");
 				const texts = line
+					.replace(/^\|+/, "")
 					.split(/\s+/)
 					.filter((word) => word !== "" && word !== "eval");
-				const whole = texts.join(" ");
-				if (texts.length === 0 || said.has(whole)) continue;
-				said.add(whole);
+				if (texts.length === 0) continue;
+				const whole = `${piped ? "|" : ""}${texts.join(" ")}`;
+				const times = (here.get(whole) ?? 0) + 1;
+				here.set(whole, times);
+				if (times <= (said.get(whole) ?? 0)) continue;
+				said.set(whole, times);
 				const words = texts.map((one) => ({ text: one, quoted: false }));
-				found.push({ words, piped: false });
+				found.push({ words, piped });
 			}
 		}
 	}
