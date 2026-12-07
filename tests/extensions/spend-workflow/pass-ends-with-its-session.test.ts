@@ -276,6 +276,34 @@ describe("a lease held through a long pass", () => {
 		}
 	});
 
+	it("tells its holder once the lease reads as another's, though its file is numbered as its own was", () => {
+		// Some filesystems hand a file made just after one was removed the
+		// same inode: on a cloud room a lease taken over read as still
+		// held, its old holder kept renewing it and then removed it.
+		vi.useFakeTimers();
+		try {
+			const lost = vi.fn();
+			const release = claimLease(
+				scratch,
+				Date.now(),
+				30 * 60_000,
+				10,
+				60 * 60_000,
+				lost,
+			);
+			const lease = join(scratch, "ledger-pass.lease");
+			writeFileSync(lease, String(process.ppid));
+			vi.advanceTimersByTime(15);
+			expect(lost, "times its holder was told to stop").toHaveBeenCalledOnce();
+			release?.();
+			expect(readFileSync(lease, "utf8"), "left to its new holder").toBe(
+				String(process.ppid),
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	// A live pid on a lease stamped a day ahead held every pass off the
 	// ledger, the tool's, the keepers' and the measure's, with nothing to
 	// override it.
