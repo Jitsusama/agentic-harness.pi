@@ -363,7 +363,9 @@ describe("a range nothing hosts", () => {
 			},
 		};
 
-		expect(await postingFor(unhosted as never)).toEqual({ may: true });
+		expect(await postingFor(unhosted as never, HEADLESS)).toEqual({
+			may: true,
+		});
 	});
 });
 

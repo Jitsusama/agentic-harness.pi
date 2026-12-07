@@ -44,6 +44,28 @@ export function givesFirstPrompt(args: readonly string[]): boolean {
 	}
 }
 
+/**
+ * What these command-line words start pi with, which it submits
+ * through the same door as a typed line: whether a first prompt, made
+ * of any file's text and the first message, and the messages after
+ * it, each submitted whole.
+ */
+export function startPrompts(args: readonly string[] = process.argv.slice(2)): {
+	first: boolean;
+	later: readonly string[];
+} {
+	try {
+		const { messages, fileArgs } = parseArgs([...args]);
+		return {
+			first: messages.length > 0 || fileArgs.length > 0,
+			later: messages.slice(1),
+		};
+	} catch {
+		// Words pi's parser can't read: pi refuses them itself, with no prompt.
+		return { first: false, later: [] };
+	}
+}
+
 /** Whether the conversation's first prompt is still to become a run. */
 export function firstPromptPending(
 	args: readonly string[] = process.argv.slice(2),

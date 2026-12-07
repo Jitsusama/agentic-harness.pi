@@ -7,7 +7,7 @@ and every conversation's harness. These are the integration checks E1
 to E8 of the keying design, and the ground they stand on.
 
 Many entries because each case starts a whole host in a seal of its
-own, so each is a file the process lane runs alone, and a split into
+own, or for E33 a plain pi alone, so each is a file the process lane runs alone, and a split into
 folders would only part cases that share the seal in `support/`.
 
 sealed-host.test.ts proves that ground on a fake engine: two
@@ -371,6 +371,19 @@ whose run it carried is told nothing more of the restart. The other,
 whose log is given a dead job while no host runs, since every job the
 scripted model starts carries, is told of that job alone, never that
 nothing resumed it.
+
+guards-counted.test.ts is E33, the one case here that starts no host.
+It is here for the seal, the scripted model and the terminal pi, which
+live in `support/`. A plain pi in a terminal is told to stash, the
+harness's stash guard refuses the command, and /guards, typed in the
+same window, opens on that one refusal, in every guard's sum and
+beside the guard's name as the one that reported most. Nothing seeds
+the tally, so the count on the screen crossed the guard, its report,
+the day file under the seal's state folder and the panel. The merge
+gate runs this suite for a change to what a host runs or its cases
+drive, and the guards command, the tally and the stash guard are not
+among those. A change to them runs E33 by hand, on the host's pi:
+`pnpm exec vitest run tests/host/end-to-end/guards-counted.test.ts`.
 
 Each seal serves a realm of its own, since a host starting reaps what a
 dead host under its key left running. A seal goes under the run's temp

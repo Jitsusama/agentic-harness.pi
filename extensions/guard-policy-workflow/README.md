@@ -82,8 +82,9 @@ each on a line of its own. The panel opens, before the first guard,
 on the same for every guard together and on the five guards that
 made most reports in the week, of any kind, those this session
 declares none of among them, with how many more guards it leaves
-out. What the counts say is wrapped at the panel's width, never cut. Where the tally began inside that week it says the first
-day counted, and where this session can't write the tally, as a pi
+out. What the counts say is wrapped at the panel's width, never
+cut. Where the tally began inside that week it says the first day
+counted, and where this session can't write the tally, as a pi
 started inside the fence can't, it says that its guards are not
 counted. Those
 counts are of every session on the machine, not only the one
@@ -109,6 +110,11 @@ so each is counted whatever that guard's mode, and its row in the
 tally carries a mode that did not decide it. Sections given beside
 a body, and an edit whose current description has no sections to
 keep, are the call's shape and are not counted.
+
+A post refused on a change the person did not write is counted as
+refused under the guard of the tool that would have posted,
+`review-say` or `review-publish`, whatever that guard's mode. One
+the person's own typed word let go is counted there as let through.
 
 In a shared host, overrides, redirect memory, reports and last outcomes
 belong to the conversation. Turning guards off in one does not change

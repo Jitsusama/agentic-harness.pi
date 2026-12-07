@@ -37,6 +37,8 @@
  *   itself, so only a Stop ends it;
  * - told `fenced`, it has bash print whether the command may gain
  *   privileges, and the mount namespace it runs in;
+ * - told `stash`, it has bash stash the folder's work, which the
+ *   harness's stash guard refuses;
  * - told `linger`, it has bash run, in the background from the start, a
  *   command that ends by itself a while after the turn does;
  * - told `carry`, it has bash run, in the background from the start, a
@@ -110,6 +112,12 @@ export const FENCED = "fenced";
  */
 const FENCING =
 	'grep \'^NoNewPrivs:\' /proc/self/status; echo "mounts: $(readlink /proc/self/ns/mnt)"; echo "at: $(date +%s%N)"';
+
+/** What a conversation is told to try a command a guard refuses. */
+export const STASH = "stash";
+
+/** What bash is asked to run for `stash`, and the stash guard refuses. */
+export const STASHING = "git stash";
 
 /**
  * What bash runs for `dawdle`: a follow of a file nothing writes, which
@@ -435,6 +443,8 @@ function answer(faux: Faux, messages: readonly Said[]): unknown {
 		return toolCall(faux, "bash", { command: DAWDLING });
 	if (toldTo(words, FENCED))
 		return toolCall(faux, "bash", { command: FENCING });
+	if (toldTo(words, STASH))
+		return toolCall(faux, "bash", { command: STASHING });
 	if (toldTo(words, GO_AWAY))
 		return toolCall(faux, "away", { goal: AWAY_GOAL });
 	if (toldTo(words, WAIT_A_WHILE))
