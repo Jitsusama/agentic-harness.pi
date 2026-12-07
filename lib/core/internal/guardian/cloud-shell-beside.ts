@@ -75,13 +75,32 @@ export interface Reading {
 	more?: boolean;
 	/**
 	 * Whether a `"` that a `${` holds inside double quotes ends no word
-	 * (`heldTo`): a reading of its own, made beside the others.
+	 * (`heldTo`): each such reading is made beside one that holds none.
 	 */
 	readonly kept?: boolean;
-	/** Where each reading of a text says that one may hold such a `"`. */
-	readonly seen?: { held: boolean };
-	/** How many `${` in double quotes it found no end of. */
-	open?: number;
+	/** Whether a `{` after a `$$` opens nothing in it, as in bash. */
+	readonly numbered?: boolean;
+	/** What each reading of a text says of the `${` in its double quotes. */
+	readonly seen?: Seen;
+}
+
+/** What the readings of one text have met of the `${` double quotes hold. */
+export interface Seen {
+	/** Whether one may hold a `"`. */
+	held: boolean;
+	/** Whether a `$$` stands before one's `{`. */
+	numbered: boolean;
+}
+
+/**
+ * What one reader of a text has looked up of it for the `${` in its
+ * double quotes, each once: where the next `"` stands from each
+ * place, and where each `${` ends, a quote read as a letter and as
+ * one (`parameterEnd`'s `known`).
+ */
+export interface Looked {
+	quote?: Int32Array;
+	ends?: readonly [Map<number, number>, Map<number, number>];
 }
 
 /** A reading that has met nothing yet. */
