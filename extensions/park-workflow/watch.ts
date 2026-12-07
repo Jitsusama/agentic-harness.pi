@@ -62,6 +62,7 @@ import {
 	switchOff,
 	tellHolderSteers,
 	WAKE_ENV,
+	type Wake,
 	whyNotPark,
 	writeAwake,
 	writeParked,
@@ -458,6 +459,8 @@ export interface WatchOptions {
 	 * within the hour, for its log to say (spoke.ts).
 	 */
 	readonly judged?: (at: number) => void;
+	/** Told, as it starts, the wake it noted where a park just ended (woke.ts). */
+	readonly woke?: (wake: Wake) => void;
 	/**
 	 * Say a line in its window, from within its exit or as a park its
 	 * node refused goes on; stdout unless given.
@@ -584,7 +587,7 @@ export function watch(
 	if (marker) {
 		try {
 			const host = hosted()?.key;
-			noteWake(
+			const wake = noteWake(
 				session,
 				{
 					parkedAt: marker.parkedAt,
@@ -595,9 +598,10 @@ export function watch(
 				folder,
 				now,
 			);
+			options.woke?.(wake);
 		} catch {
-			// A wake it couldn't note is one fewer counted, never a start
-			// that fails with its marker still saying it is parked.
+			// A wake it couldn't note or say is one fewer counted, never a
+			// start that fails with its marker still saying it is parked.
 		}
 	}
 	clearParked(session, folder);

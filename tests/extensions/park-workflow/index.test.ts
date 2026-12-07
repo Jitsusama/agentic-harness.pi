@@ -324,6 +324,7 @@ describe("park workflow as it loads", () => {
 		[60_000, "1 minute"],
 		[89 * 60_000, "89 minutes"],
 		[3 * 3_600_000 + 40 * 60_000, "4 hours"],
+		[30 * 3_600_000, "30 hours"],
 		[49 * 3_600_000, "2 days"],
 	])("says a rest of %s ms as %s", async (restedMs, rested) => {
 		vi.useFakeTimers({

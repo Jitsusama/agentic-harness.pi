@@ -352,7 +352,11 @@ there. The holder looks once a
 second, deletes the file and starts the `pi --session` command in the
 same window; a key typed in the window wakes it too. The session
 deletes its marker as it starts, and says on pi's bus that it woke
-(`session:woken:v1`). Once the mesh has caught up, that starts a turn
+(`session:woken:v1`). It says so in its window too, in a message
+its log keeps and its model reads (`park-woke`,
+[`woke.ts`](woke.ts)): that it was parked, whether asked to or after
+how long idle, and how long it rested. That message starts no turn.
+Once the mesh has caught up, that starts a turn
 over the mesh notes no turn has read yet, so a key that woke it is
 not left waiting for the person to type something (on 2026-11-07
 Joel had to type "." into three woken orchestrators). A first prompt
