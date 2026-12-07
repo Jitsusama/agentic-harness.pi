@@ -65,10 +65,10 @@ import {
 import {
 	feedsAShell,
 	type Heredoc,
+	handedBy,
 	runsItsFile,
 	type ShellCommand,
 	type ShellWord,
-	scriptsWithin,
 } from "./cloud-shell-hands.ts";
 import { fileAt, heldTo, mayOpen, onFrom } from "./cloud-shell-quoted.ts";
 
@@ -121,23 +121,20 @@ export function shellCommands(
 	reader.fed = fed;
 	reader.read();
 	const found: ShellCommand[] = [];
-	for (const command of reader.commands) {
+	for (const [at, command] of reader.commands.entries()) {
 		found.push(command);
 		// Main looked through each anew, and paid for it as before.
 		const plain = past.plain.get(command);
 		if (reading.asMain) spend(budget, plain ?? 0);
 		if (plain !== undefined) continue;
 		const from = budget?.left ?? 0;
-		let hands = false;
-		const handed = (text: string) => {
-			hands = true;
+		const handed = (text: string, deeper = 0) => {
 			const whole = handedOn(past, text, depth);
-			return shellCommands(text, depth + 1, budget, reading, whole);
+			return shellCommands(text, depth + 1 + deeper, budget, reading, whole);
 		};
-		const within = scriptsWithin(command, budget, handed, reading.asMain);
-		for (const one of within) found.push(one);
-		if (!hands && depth > 0)
-			past.plain.set(command, from - (budget?.left ?? 0));
+		const on = handedBy(command, budget, handed, reading, reader, at, depth);
+		for (const one of on ?? []) found.push(one);
+		if (!on && depth > 0) past.plain.set(command, from - (budget?.left ?? 0));
 	}
 	keep(past, depth, found, came - (budget?.left ?? 0));
 	ends();

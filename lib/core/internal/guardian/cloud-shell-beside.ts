@@ -446,7 +446,7 @@ export class Group {
  * Whether two commands are judged alike: a pipe feeds both or
  * neither, and their words are the same, each quoted alike.
  */
-function alike(one: ShellCommand, other: ShellCommand): boolean {
+export function alike(one: ShellCommand, other: ShellCommand): boolean {
 	if (one.piped !== other.piped) return false;
 	if (one.words.length !== other.words.length) return false;
 	return one.words.every((word, nth) => {
