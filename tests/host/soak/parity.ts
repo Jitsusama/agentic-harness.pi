@@ -5,6 +5,7 @@
  * from what differs in substance.
  */
 import { ANSWER_FIRST_MESSAGE } from "../../../extensions/job-workflow/answer-first.ts";
+import { PARK_WOKE } from "../../../extensions/park-workflow/woke.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import {
 	alignedEvents,
@@ -19,6 +20,8 @@ export interface Parity {
 	readonly entries: { readonly hosted: number; readonly plain: number };
 	/** How many lines typed into a run each side recorded (recordsTypedLine). */
 	readonly typedLines: { readonly hosted: number; readonly plain: number };
+	/** How many times each side said it woke from a park (saysWake). */
+	readonly wakesSaid: { readonly hosted: number; readonly plain: number };
 	readonly differences: number;
 	/** How many differ at each place, its entry's index left out. */
 	readonly where: Readonly<Record<string, number>>;
@@ -67,6 +70,20 @@ function recordsTypedLine(entry: Readonly<Record<string, unknown>>): boolean {
 	return entry.type === "custom" && entry.customType === ANSWER_FIRST_MESSAGE;
 }
 
+/**
+ * Whether an entry is what a session says as it starts again after a
+ * park (park-workflow's woke.ts). The soak parks every hosted
+ * conversation at a checkpoint and wakes it again, so the hosted log
+ * holds one for each wake that started it by the time the log is read;
+ * plain pi is never parked, and holds none. Left out of the hosted
+ * side alone, restarted or not, so one plain pi wrote is a difference
+ * in substance, and counted on both for the soak to hold the hosted
+ * side to its wakes.
+ */
+function saysWake(entry: Readonly<Record<string, unknown>>): boolean {
+	return entry.type === "custom_message" && entry.customType === PARK_WOKE;
+}
+
 /** Where a message's words are, whether said whole or as a part. */
 const MESSAGE_TEXT = /\.message\.content(\[\d+\]\.text)?$/;
 
@@ -109,8 +126,9 @@ const FIRST_DIFFERENCES = 10;
  * restart cut mid-turn is `restarted`: the host keeps its own records of
  * the restart and the turn it carried on, which plain pi, never
  * restarted, has none of, so both sides' custom entries are left out and
- * its messages alone compared. The record of a line typed into a run is
- * left out of the hosted side always (recordsTypedLine).
+ * its messages alone compared. The record of a line typed into a run
+ * (recordsTypedLine) and what a session says as it wakes (saysWake) are
+ * left out of the hosted side always.
  */
 export function parityOf(
 	hosted: readonly Record<string, unknown>[],
@@ -124,11 +142,13 @@ export function parityOf(
 	const comparable = (
 		log: readonly Record<string, unknown>[],
 		folders: readonly string[],
-		typesItsSteers = false,
+		isHosted = false,
 	) => {
-		const kept = restarted
-			? log.filter((entry) => entry.type !== "custom")
-			: log.filter((entry) => !typesItsSteers || !recordsTypedLine(entry));
+		const own = (entry: Readonly<Record<string, unknown>>) =>
+			isHosted && (recordsTypedLine(entry) || saysWake(entry));
+		const kept = log.filter(
+			(entry) => !own(entry) && !(restarted && entry.type === "custom"),
+		);
 		const labelled = normalise(
 			kept.map(withoutPlace),
 			folders.map((folder): readonly [string, string] => [folder, "<root>"]),
@@ -160,6 +180,10 @@ export function parityOf(
 		typedLines: {
 			hosted: hosted.filter(recordsTypedLine).length,
 			plain: plain.filter(recordsTypedLine).length,
+		},
+		wakesSaid: {
+			hosted: hosted.filter(saysWake).length,
+			plain: plain.filter(saysWake).length,
 		},
 		differences: found.length,
 		where,

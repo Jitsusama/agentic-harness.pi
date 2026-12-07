@@ -80,8 +80,10 @@ describe.skipIf(!packageDir)(
 					{ hosted: 1, plain: 0 },
 				]);
 				// Each checkpoint parks both, and one woken says so as it starts
-				// again (park-workflow's woke.ts); how many did by the time its
-				// record is read is the run's. Plain pi never parks.
+				// again (park-workflow's woke.ts). The mesh wakes the second at the
+				// first and its next key is left to wake it at the last, so it says
+				// one; a window wakes the first, then the mesh as the run ends, whose
+				// word may come after its record is read. Plain pi never parks.
 				expect(
 					isRecord(report) && Array.isArray(report.parity)
 						? report.parity.map((one) =>
@@ -91,7 +93,7 @@ describe.skipIf(!packageDir)(
 					"each hosted wake said is counted, and neither of plain pi's says one",
 				).toMatchObject([
 					{ hosted: expect.any(Number), plain: 0 },
-					{ hosted: expect.any(Number), plain: 0 },
+					{ hosted: 1, plain: 0 },
 				]);
 				expect(
 					isRecord(report) ? report.toldToAnswerFirst : undefined,
