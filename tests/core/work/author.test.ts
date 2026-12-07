@@ -159,6 +159,63 @@ describe("moving a tree onto a branch", () => {
 		]);
 	});
 
+	// Git reads a start point twice, once for the files and the index
+	// and once, by its name, for the branch. In a store other sessions
+	// fetch into, a fetch between the two left a branch at the new
+	// commit over an index at the old, and the next commit undid 151
+	// files of main (7 December).
+	it("starts the branch from the commit its start names, read once", async () => {
+		const commit = "9b4e9e1a3700bf1c2d3e4f5a6b7c8d9e0f1a2b3c";
+		const { exec, calls } = fakeExec([
+			{
+				when: ["rev-parse", "refs/remotes/origin/main^{commit}"],
+				stdout: `${commit}\n`,
+			},
+			...noRemoteHasIt,
+		]);
+		const author = createGitAuthor({ exec });
+
+		await author.branch("/trees/one", "topic/fix", {
+			from: "refs/remotes/origin/main",
+		});
+
+		expect(checkout(calls)).toEqual([
+			"-C",
+			"/trees/one",
+			"checkout",
+			"-b",
+			"topic/fix",
+			commit,
+		]);
+		expect(
+			calls
+				.map((call) => call.args.slice(2))
+				.filter(([verb]) => verb === "branch"),
+			"its upstream, as a start named by a remote's branch gives",
+		).toEqual([
+			[
+				"branch",
+				"-q",
+				"--set-upstream-to=refs/remotes/origin/main",
+				"topic/fix",
+			],
+		]);
+	});
+
+	it("sets no upstream for a start that is no remote's branch", async () => {
+		const commit = "9b4e9e1a3700bf1c2d3e4f5a6b7c8d9e0f1a2b3c";
+		const { exec, calls } = fakeExec([
+			{ when: ["rev-parse", "jules/base^{commit}"], stdout: `${commit}\n` },
+			...noRemoteHasIt,
+		]);
+		const author = createGitAuthor({ exec });
+
+		await author.branch("/trees/one", "topic/fix", { from: "jules/base" });
+
+		expect(checkout(calls)?.at(-1)).toBe(commit);
+		expect(calls.filter((call) => call.args.includes("branch"))).toEqual([]);
+	});
+
 	// The refusal has to happen before git is called, or an unsafe
 	// name reaches a command line and the check was decoration.
 	it("refuses an unsafe branch name without calling git", async () => {

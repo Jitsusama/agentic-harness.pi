@@ -139,6 +139,38 @@ describe("recording through the work tool", () => {
 		expect(await git(repo, "diff", "--cached", "--name-only")).toBe("");
 	});
 
+	// A seat's first commit on a branch undid 151 files of main on
+	// 7 December: its index stood at the commit the branch was started
+	// from, and the branch at a newer one.
+	it("commits nothing where the index changes a file the sparse tree doesn't hold", async () => {
+		mkdirSync(join(repo, "in"));
+		mkdirSync(join(repo, "out"));
+		writeFileSync(join(repo, "in", "a.txt"), "one\n");
+		writeFileSync(join(repo, "out", "b.txt"), "one\n");
+		await git(repo, "add", "-A");
+		await git(repo, "commit", "-q", "-m", "older");
+		const older = await git(repo, "rev-parse", "HEAD");
+		writeFileSync(join(repo, "out", "b.txt"), "two\n");
+		await git(repo, "commit", "-q", "-am", "newer");
+		const newer = await git(repo, "rev-parse", "HEAD");
+		await git(repo, "sparse-checkout", "set", "--cone", "in");
+		await git(repo, "checkout", "-q", "-b", "topic", older);
+		await git(repo, "update-ref", "refs/heads/topic", newer);
+		writeFileSync(join(repo, "in", "a.txt"), "mine\n");
+
+		const answer = await workTool()({
+			action: "record",
+			tree: repo,
+			subject: "feat(in): say mine",
+			paths: ["in/a.txt"],
+		});
+
+		expect(answer.content[0]?.text).toContain(
+			"changes 1 file this sparse tree doesn't hold (out/b.txt)",
+		);
+		expect(await git(repo, "rev-parse", "HEAD")).toBe(newer);
+	});
+
 	it("records the paths named, and counts only what it committed", async () => {
 		workBesideTarget();
 
