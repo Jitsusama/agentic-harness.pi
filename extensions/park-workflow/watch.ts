@@ -558,7 +558,9 @@ export function watch(
 	// file a room's hold names is not this pi's to write or to name.
 	const room = keptByNode(env, pid);
 	const wake = room ? "" : (env[WAKE_ENV] ?? "");
-	const again = env[AGAIN_ENV] ?? "";
+	// Nor is the again file: a restart asked there is refused as it was
+	// before a room's hold named one, since only its node starts it again.
+	const again = room ? "" : (env[AGAIN_ENV] ?? "");
 	const args = options.args ?? process.argv.slice(2);
 	const session = ctx.sessionManager.getSessionId();
 	const folder = options.folder;
@@ -823,6 +825,9 @@ export function watch(
 			// A watch stopped meanwhile says nothing more of this session.
 			if (stopped) return;
 			refusal = messageOf(error);
+			// Held as any failed park is, so the clock that parks a seat the
+			// switch names asks its node again half an hour on, not each look.
+			failed = { at: now(), error };
 			tell(`It wasn't parked, and goes on here: ${refusal}.`);
 			note(roomWaits());
 			return;
