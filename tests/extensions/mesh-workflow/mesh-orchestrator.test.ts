@@ -16,6 +16,7 @@ import { createPresences } from "../../../lib/mesh/presence.ts";
 import { folderTransport } from "../../../lib/mesh/transport.ts";
 import { SAID_BY_THE_MESH } from "../../../lib/mesh/unanswered.ts";
 import {
+	caughtUp,
 	fixture,
 	fromElsewhere,
 	onQuest,
@@ -205,6 +206,7 @@ describe("an orchestrator", () => {
 	it("refuses, as an orchestrator, to park while a session it leads is at work", async () => {
 		leading();
 		const { emit } = await startSession();
+		await caughtUp(emit);
 		const ask = { session, refusals: [] as string[] };
 
 		emit(PARK_ASK, ask);
@@ -258,6 +260,7 @@ describe("an orchestrator", () => {
 		publish("session-l2", false);
 		publish("session-gone", true);
 		const { emit } = await startSession();
+		await caughtUp(emit);
 		const ask = { session, refusals: [] as string[] };
 
 		emit(PARK_ASK, ask);

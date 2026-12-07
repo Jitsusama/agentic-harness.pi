@@ -75,7 +75,40 @@ otherwise, since a chain no panel will read needs no splitting.
 lands in, which is all its refusal ever asked for.
 
 `/guards` lists every guard with its class, mode, where the mode
-came from and what it last did.
+came from and what it last did. Under a guard that reported in the
+last week it says how often it refused, fixed, was overridden or
+let a call through, over the last 24 hours and the last seven days,
+each on a line of its own. The panel opens, before the first guard,
+on the same for every guard together and on the five guards that
+made most reports in the week, of any kind, those this session
+declares none of among them, with how many more guards it leaves
+out. What the counts say is wrapped at the panel's width, never cut. Where the tally began inside that week it says the first
+day counted, and where this session can't write the tally, as a pi
+started inside the fence can't, it says that its guards are not
+counted. Those
+counts are of every session on the machine, not only the one
+asked: each report is also added, as it is made, to a tally kept
+a file a day under the package's state folder
+(`guard-policy-workflow/tally`), holding the guard, what became of
+the call, the mode the guard was under, the session and the time,
+never the call itself. The folder and its files are the account's
+alone to read. A day's file goes after thirty days. A
+refusal that makes no report is not counted.
+
+A commit message `work record` turns back is counted under the
+guard that holds the form on the shell's road: `commit` for the
+commit format, the subject's length included, and `prose` for the
+prose. The tool refuses these by itself, whatever those guards'
+modes.
+
+A proposal `review_offer` turns back is counted under the guard
+that holds the form it broke: `sections` for the description's
+shape or a section left out, `titles` for the title, `prose` for
+the prose, one for each it broke. The tool refuses these by itself,
+so each is counted whatever that guard's mode, and its row in the
+tally carries a mode that did not decide it. Sections given beside
+a body, and an edit whose current description has no sections to
+keep, are the call's shape and are not counted.
 
 In a shared host, overrides, redirect memory, reports and last outcomes
 belong to the conversation. Turning guards off in one does not change

@@ -107,3 +107,13 @@ export function unreadWriteRefusal(
 		? `Writing ${path} would replace it whole, and this conversation hasn't read it, so what it holds would be lost unseen. Read it first, or change it with edit.`
 		: `${path} has changed since this conversation last read or wrote it, so writing it whole would lose what changed. Read it again first, or change it with edit.`;
 }
+
+/**
+ * The refusal of an unseen write over a file the agent fence hides from
+ * a read, such as a key or a registry token. Nothing of it is kept, and
+ * it says not to read it, since reading puts the secret in the context
+ * and the session's log, which writing over it unread never does.
+ */
+export function hiddenWriteRefusal(path: string): string {
+	return `${path} is a file the agent fence keeps out of reach, such as a key or a token, so no copy of what it holds is kept, and writing it whole would lose that for good. Don't read it to get past this: that puts the secret in this conversation.`;
+}

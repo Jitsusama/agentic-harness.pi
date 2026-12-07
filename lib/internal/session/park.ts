@@ -583,6 +583,12 @@ export interface ParkAsk {
 	 * does, since that start would hold up the person's next line.
 	 */
 	readonly goesOn?: boolean;
+	/**
+	 * Asked ahead of a park that may come once a run settles, parking
+	 * nothing: what holds a park only for a moment, as a message heard
+	 * and not yet handed over does, doesn't refuse it.
+	 */
+	readonly check?: boolean;
 }
 
 /** What {@link PARKING} carries. */
