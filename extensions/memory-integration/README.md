@@ -13,7 +13,13 @@ time you resume the quest.
   `memory_edit` amends or invalidates a fact.
 - A prompt contributor rehydrates the active scope's facts
   into the resident system prompt through the coordinator, so
-  resuming a quest brings its facts back automatically. Because
+  resuming a quest brings its facts back automatically: the
+  twelve kept last, newest first, with a line saying how many
+  older ones are kept and the limit at which a recall reads them
+  all. A start counts as no recall. On
+  7 December it did, and since the most recalled lead a recall,
+  the first twelve a quest kept led every later start, and a fact
+  kept after them never reached one. Because
   the resident block is frozen per session, a mid-session
   retain does not change it; the agent reaches new facts
   through `memory_recall`.

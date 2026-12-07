@@ -56,9 +56,23 @@ beforeEach(() => {
 
 /** Where `needle` sits on a screen: its row and the column of its first cell. */
 function cellOf(screen: readonly string[], needle: string) {
-	for (const [row, line] of screen.entries()) {
-		const column = stripTerminalSequences(line).indexOf(needle);
+	const rows = screen.map((line) => stripTerminalSequences(line));
+	for (const [row, line] of rows.entries()) {
+		const column = line.indexOf(needle);
 		if (column >= 0) return { x: column, y: row };
+	}
+	// Broken across two rows itself, as a path under a longer temp folder
+	// breaks its last words: where its first piece ends a row.
+	for (const [row, line] of rows.entries()) {
+		const drawn = line.trimEnd();
+		const below = (rows[row + 1] ?? "").trimStart();
+		for (let cut = needle.length - 1; cut > 0; cut--) {
+			if (
+				drawn.endsWith(needle.slice(0, cut)) &&
+				below.startsWith(needle.slice(cut))
+			)
+				return { x: drawn.length - cut, y: row };
+		}
 	}
 	throw new Error(`${needle} is not on the screen:\n${screen.join("\n")}`);
 }
@@ -94,6 +108,20 @@ describe("a click on what pi's components draw", () => {
 			pathToFileURL(deep).href,
 		);
 		expect(clickOn(screen, "bottom", width)).toBe(pathToFileURL(deep).href);
+	});
+
+	it("opens a broken path from its last row, whatever word starts the row below", () => {
+		// Broken so its last row is short, as the last row of a word is.
+		const size = [30, 31, 32, 33, 34].find(
+			(each) => deep.length % each >= 8 && deep.length % each <= each - 3,
+		);
+		if (size === undefined) throw new Error("no width leaves a short last row");
+		const rows = deep.match(new RegExp(`.{1,${size}}`, "g")) ?? [];
+		const screen = [...rows, "just now."];
+
+		expect(clickOn(screen, deep.slice(-8), size + 1)).toBe(
+			pathToFileURL(deep).href,
+		);
 	});
 
 	it("opens a path broken across rows of a narrow column, which it checks", () => {
@@ -139,6 +167,19 @@ describe("a click on what pi's components draw", () => {
 		).render(width);
 		expect(clickOn(screen, "first", width)).toBe("https://example.com/first");
 		expect(clickOn(screen, "second", width)).toBe("https://example.com/second");
+	});
+
+	it("opens a short row as itself under a row that reaches the edge, with text below", () => {
+		// Tokens one to a row: the row above is no word this row ends.
+		const width = 40;
+		const screen = [
+			"https://example.com/some/long/page/here",
+			"#959",
+			"merged",
+		];
+		expect(clickOn(screen, "959", width)).toBe(
+			"https://github.com/Jitsusama/agentic-harness.pi/issues/959",
+		);
 	});
 
 	it("counts wide characters as the two cells they take", () => {

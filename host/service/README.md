@@ -323,6 +323,13 @@ input pipeline or screen. No unit or running host is installed yet.
 - viewer.ts: adapts V's persistent Terminal without reproducing its
   parser, and tells the engine of each key and resize a viewer sends,
   so the quiet collection waits 30 s after one.
+- window-back.ts: windowsComeBack, which answers an attach inside
+  the minute after a restarting host said, for a window it passed on,
+  that it restarts (restarting-tail.ts), on a conversation parked in
+  this process, without asking the backend, so the window views it
+  parked as it left it and nothing wakes: such a window dials again
+  by itself, and that is no person asking. Any other attach wakes it
+  as ever.
 - protocol.ts: strict v1 control requests, replies and viewer input.
   A close, release, drain or heap snapshot may name its caller (`by`),
   for the journal.

@@ -18,6 +18,14 @@ const MAX_PENDING_INPUT_BYTES = 1024 * 1024;
 const ESCAPE_TIMEOUT_MS = 50;
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
+/** How many windows a restarting host dropped a terminal remembers. */
+const MOST_LEFT = 32;
+/**
+ * How long after its host said it restarts a window dialling again is
+ * one coming back: longer than a child alone keeps a parked
+ * conversation, so a window that never dials again is soon forgotten.
+ */
+const BACK_WITHIN_MS = 60_000;
 /** The largest draft sent to edit, as JSON, well inside a 1 MiB frame. */
 const MAX_EDIT_BYTES = 1000 * 1024;
 
@@ -90,10 +98,12 @@ export interface Attachment {
 	 */
 	edited(id: string, text?: string): void;
 	/**
-	 * Its client says it is about to go because the person closed its
-	 * window, so its leaving, if it leaves none behind, is a close.
+	 * Why it is about to go. "closed": its client says the person closed
+	 * its window, so its leaving, if it leaves none behind, is a close.
+	 * "restarting": the host that passed it on restarts, so the window
+	 * dials again by itself and is one coming back.
 	 */
-	leave(why: "closed"): void;
+	leave(why: "closed" | "restarting"): void;
 	detach(): void;
 }
 
@@ -109,6 +119,8 @@ interface JoinedViewer {
 	quitting: ((holds: boolean) => void) | undefined;
 	/** Set once its client said its window was closed, before it went. */
 	closing: boolean;
+	/** Whether its host said it restarts, so its window is coming back. */
+	back: boolean;
 	/** Which viewer of this terminal it is, counting from one, and when it joined. */
 	readonly number: number;
 	readonly joined: Date;
@@ -196,6 +208,15 @@ export class ViewerTerminal implements Terminal {
 	private closedLast: boolean | undefined;
 	/** While its conversation is parked: who to tell of a key, and the keys held for its next screen. */
 	private sleeping: Sleeping | undefined;
+	/**
+	 * The windows whose host said it restarts as each went, with the
+	 * name each gave ("" for none, as the client gives) and when, oldest
+	 * first: one for each that dropped, until a join by that name takes
+	 * one, a window by it is closed or its minute passes. Never one
+	 * whose link ended with no word, as a shut window's does: one opened
+	 * after is a person's.
+	 */
+	private left: { readonly window: string; readonly ended: number }[] = [];
 
 	private currentSession: string;
 	private readonly repaint: () => void;
@@ -256,6 +277,7 @@ export class ViewerTerminal implements Terminal {
 			editing: undefined,
 			quitting: undefined,
 			closing: false,
+			back: false,
 			number: ++this.joins,
 			joined: new Date(),
 		};
@@ -285,6 +307,9 @@ export class ViewerTerminal implements Terminal {
 			throw new Error("Viewer output failed", { cause: error });
 		}
 		this.viewers.add(viewer);
+		const left = this.stillLeft();
+		const back = left.findIndex((one) => one.window === (sink.window ?? ""));
+		if (back >= 0) left.splice(back, 1);
 		this.viewed?.(this.viewers.size);
 		this.saidClosed(false);
 		this.redraw();
@@ -309,8 +334,9 @@ export class ViewerTerminal implements Terminal {
 				this.redraw();
 			},
 			edited: (id, text) => this.edited(viewer, id, text),
-			leave: () => {
-				viewer.closing = true;
+			leave: (why) => {
+				if (why === "closed") viewer.closing = true;
+				else viewer.back = true;
 			},
 			detach: () => this.remove(viewer),
 		};
@@ -549,6 +575,27 @@ export class ViewerTerminal implements Terminal {
 	}
 
 	/**
+	 * Whether `window` is one coming back to a parked conversation: its
+	 * host said it restarts as the window went, inside the last minute,
+	 * and it hasn't joined since, so its attach is its client dialling
+	 * again, not its person asking for the conversation. Never while the
+	 * conversation runs, where a join wakes nothing.
+	 */
+	returning(window: string | undefined): boolean {
+		return (
+			this.sleeping !== undefined &&
+			this.stillLeft().some((one) => one.window === (window ?? ""))
+		);
+	}
+
+	// One past its minute is forgotten, never standing in for a later one.
+	private stillLeft(): typeof this.left {
+		const since = Date.now() - BACK_WITHIN_MS;
+		this.left = this.left.filter((one) => one.ended >= since);
+		return this.left;
+	}
+
+	/**
 	 * The screen its conversation woke into has started: give it every key
 	 * held while it slept, each as its viewer typed it.
 	 */
@@ -686,11 +733,21 @@ export class ViewerTerminal implements Terminal {
 		if (!this.viewers.delete(viewer)) return;
 		this.viewed?.(this.viewers.size);
 		if (this.viewers.size === 0 && viewer.closing) this.saidClosed(true);
+		const window = viewer.sink.window ?? "";
+		if (viewer.closing)
+			this.left = this.left.filter((one) => one.window !== window);
+		else if (viewer.back) this.comingBack(window);
 		if (this.lastTyped === viewer) this.lastTyped = undefined;
 		viewer.stdin.destroy();
 		this.cancelEdit(viewer);
 		this.cancelQuit(viewer);
 		this.redraw();
+	}
+
+	// The oldest is forgotten past the bound.
+	private comingBack(window: string): void {
+		this.left.push({ window, ended: Date.now() });
+		if (this.left.length > MOST_LEFT) this.left.shift();
 	}
 
 	// Tell the close listener only what changed, so a host that writes it

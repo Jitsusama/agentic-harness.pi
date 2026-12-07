@@ -46,12 +46,31 @@ export interface RecallQuery {
 	readonly limit?: number;
 }
 
+/** What a session's start is shown of a scope's facts. */
+export interface NewestFacts {
+	/** The newest of them, newest first. */
+	readonly facts: readonly Fact[];
+	/** How many older ones are kept and not among them. */
+	readonly older: number;
+}
+
 /** The memory store's public surface. */
 export interface MemoryStore {
 	/** Store a durable fact and return it. */
 	retain(input: RetainInput): Promise<Fact>;
 	/** Recall active facts for a scope, bumping their recall stats. */
 	recall(query: RecallQuery): Promise<Fact[]>;
+	/**
+	 * The newest active facts of a scope and of the global one, the last
+	 * kept first whatever the clock said, and no more than `limit`, with
+	 * how many older ones are kept past them. For a session's start,
+	 * where nobody asked for them: it
+	 * leaves their recall stats alone. On 7 December a quest's first
+	 * twelve facts, shown once at a start, led every later start, since
+	 * showing them had counted as a recall and the most recalled led; a
+	 * fact kept after them never reached a start.
+	 */
+	newest(scope: Scope, limit: number): Promise<NewestFacts>;
 	/**
 	 * Every active fact in exactly this scope, oldest first, for
 	 * carrying them elsewhere; it leaves their recall stats alone,

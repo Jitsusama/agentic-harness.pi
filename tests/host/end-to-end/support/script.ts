@@ -22,6 +22,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
 /** Which script(1) the PATH holds: util-linux's, or the BSD one a Mac ships. */
 export type ScriptKind = "util-linux" | "bsd";
@@ -86,6 +87,15 @@ const BEHIND_A_PIPE = [
 ].join(" && ");
 
 /**
+ * The bash that runs the line: a Mac's own, where BSD's script is, and
+ * the PATH's where there is no /bin/bash, as on a cloud room, whose run
+ * of this file's cases failed for it on main (7 December).
+ */
+function bash(): string {
+	return existsSync("/bin/bash") ? "/bin/bash" : "bash";
+}
+
+/**
  * How to start script(1) of `kind` running `command` in a terminal of
  * its own, from node's stdio: util-linux's as it is, and BSD's behind a
  * pipe, as its own pid.
@@ -93,7 +103,7 @@ const BEHIND_A_PIPE = [
 export function scriptLaunch(kind: ScriptKind, command: string): Launch {
 	const args = scriptWords(kind, command);
 	if (kind === "util-linux") return { file: "script", args };
-	return { file: "/bin/bash", args: ["-c", BEHIND_A_PIPE, "script", ...args] };
+	return { file: bash(), args: ["-c", BEHIND_A_PIPE, "script", ...args] };
 }
 
 /** How to start the PATH's script(1), refusing when it holds none. */

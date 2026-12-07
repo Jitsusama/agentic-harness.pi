@@ -529,6 +529,75 @@ describe("serveHost", () => {
 		}
 	});
 
+	it("asks its engine nothing for the attach of a window its viewer says is coming back, and wakes it for any other", async () => {
+		const first = await serveHost({
+			...places(),
+			engine: async (h) => engine(h),
+		});
+		const reply = await opened(first.path, "a");
+		if (!reply.ok) throw new Error(reply.error.message);
+		const { sessionId } = parseOpenResult(reply.result);
+		await first.stop();
+
+		const resumes: string[] = [];
+		const said: string[] = [];
+		const second = await serveHost({
+			...places(),
+			say: (line) => said.push(line),
+			engine: async (h) => {
+				const plain = engine(h);
+				return {
+					...plain,
+					restsParked: () => true,
+					resume: async (entry) => {
+						resumes.push(entry.sessionId);
+						await plain.resume(entry);
+					},
+				};
+			},
+			viewer: () => ({
+				attach: () => ({ input() {}, resize() {}, detach() {} }),
+				returning: (request) => request.window === "back",
+			}),
+		});
+		/** Attach as `window`, done once the host has answered it. */
+		const attach = async (window: string) => {
+			const socket = createConnection(second.path);
+			let heard = "";
+			const answered = new Promise<void>((resolve) =>
+				socket.on("data", (chunk) => {
+					heard += String(chunk);
+					if (heard.includes('"id":"view"')) resolve();
+				}),
+			);
+			socket.write(
+				`${JSON.stringify({ v: 1, id: "view", op: "attach", sessionId, rows: 20, columns: 80, window })}\n`,
+			);
+			await answered;
+			socket.destroy();
+			return heard;
+		};
+		try {
+			expect(await attach("back"), "its window is answered").toContain(
+				'"ok":true',
+			);
+			expect(resumes, "and nothing was built for it").toEqual([]);
+			expect(
+				said.filter((line) => line.includes("its window came back")),
+				"the journal says why",
+			).toHaveLength(1);
+
+			expect(await attach("new"), "another window is answered").toContain(
+				'"ok":true',
+			);
+			expect(resumes, "and its conversation was woken for it").toEqual([
+				sessionId,
+			]);
+		} finally {
+			await second.stop();
+		}
+	});
+
 	it("listens before it resumes, listing one it has yet to resume as parked until it has", async () => {
 		const first = await serveHost({
 			...places(),

@@ -15,6 +15,7 @@ import type {
 	Fact,
 	FactStatus,
 	MemoryStore,
+	NewestFacts,
 	RecallQuery,
 	RetainInput,
 	Scope,
@@ -123,6 +124,24 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 					last_recalled_at: Date.now(),
 				}),
 			);
+		},
+
+		async newest(scope: Scope, limit: number): Promise<NewestFacts> {
+			// The global scope asked for twice is still asked for once.
+			const scopes = [serializeScope(scope), "global"];
+			const where = "status = 'active' AND scope IN (?, ?)";
+			const rows = await db.all<FactRow>(
+				`SELECT * FROM facts WHERE ${where} ORDER BY id DESC LIMIT ?`,
+				[...scopes, limit],
+			);
+			const [kept] = await db.all<{ count: number }>(
+				`SELECT COUNT(*) AS count FROM facts WHERE ${where}`,
+				scopes,
+			);
+			return {
+				facts: rows.map(rowToFact),
+				older: Math.max(0, (kept?.count ?? 0) - rows.length),
+			};
 		},
 
 		async active(scope: Scope): Promise<Fact[]> {
