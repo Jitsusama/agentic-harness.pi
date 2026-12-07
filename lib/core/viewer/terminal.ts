@@ -18,8 +18,15 @@ const MAX_PENDING_INPUT_BYTES = 1024 * 1024;
 const ESCAPE_TIMEOUT_MS = 50;
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
-/** How many windows that left with no word of a close a terminal remembers. */
+/** How many windows whose links ended with no word of a close a terminal remembers. */
 const MOST_LEFT = 32;
+/**
+ * How long after its link ended a window dialling again is one coming
+ * back: longer than a child alone keeps a parked conversation, and far
+ * shorter than a person takes to shut a window and open it again on a
+ * conversation that parked meanwhile.
+ */
+const BACK_WITHIN_MS = 60_000;
 /** The largest draft sent to edit, as JSON, well inside a 1 MiB frame. */
 const MAX_EDIT_BYTES = 1000 * 1024;
 
@@ -199,11 +206,13 @@ export class ViewerTerminal implements Terminal {
 	/** While its conversation is parked: who to tell of a key, and the keys held for its next screen. */
 	private sleeping: Sleeping | undefined;
 	/**
-	 * The windows whose viewers left with no word that their person closed
-	 * them, as a dropped link or a host stopping leaves one, by the name
-	 * each gave ("" for none), newest last, until one by that name joins.
+	 * When the link of each window ended with no word that its person
+	 * closed it, as a dropped link or a host stopping ends one, by the
+	 * name each gave ("" for none, as the client gives), newest last,
+	 * until one by that name joins or is closed. Never one the host let
+	 * go itself: its person brings that one back.
 	 */
-	private readonly left = new Set<string>();
+	private readonly left = new Map<string, number>();
 
 	private currentSession: string;
 	private readonly repaint: () => void;
@@ -321,7 +330,7 @@ export class ViewerTerminal implements Terminal {
 			leave: () => {
 				viewer.closing = true;
 			},
-			detach: () => this.remove(viewer),
+			detach: () => this.remove(viewer, true),
 		};
 	}
 
@@ -558,14 +567,21 @@ export class ViewerTerminal implements Terminal {
 	}
 
 	/**
-	 * Whether `window` is one coming back to a parked conversation: it
-	 * left with no word that its person closed it and hasn't joined
-	 * since, so its attach is its client dialling again, not its person
-	 * asking for the conversation. Never while the conversation runs,
-	 * where a join wakes nothing.
+	 * Whether `window` is one coming back to a parked conversation: its
+	 * link ended with no word that its person closed it, inside the last
+	 * minute, and it hasn't joined since, so its attach is its client
+	 * dialling again, not its person asking for the conversation. A name
+	 * proves no more than that: the client gives none, so any window
+	 * opened inside that minute reads as the one that went. Never while
+	 * the conversation runs, where a join wakes nothing.
 	 */
 	returning(window: string | undefined): boolean {
-		return this.sleeping !== undefined && this.left.has(window ?? "");
+		const ended = this.left.get(window ?? "");
+		return (
+			this.sleeping !== undefined &&
+			ended !== undefined &&
+			Date.now() - ended <= BACK_WITHIN_MS
+		);
 	}
 
 	/**
@@ -702,11 +718,13 @@ export class ViewerTerminal implements Terminal {
 		}
 	}
 
-	private remove(viewer: JoinedViewer): void {
+	/** Lets `viewer` go, `dropped` where its link ended and the host didn't choose it. */
+	private remove(viewer: JoinedViewer, dropped = false): void {
 		if (!this.viewers.delete(viewer)) return;
 		this.viewed?.(this.viewers.size);
 		if (this.viewers.size === 0 && viewer.closing) this.saidClosed(true);
-		if (!viewer.closing) this.leftUnsaid(viewer.sink.window ?? "");
+		if (viewer.closing) this.left.delete(viewer.sink.window ?? "");
+		else if (dropped) this.leftUnsaid(viewer.sink.window ?? "");
 		if (this.lastTyped === viewer) this.lastTyped = undefined;
 		viewer.stdin.destroy();
 		this.cancelEdit(viewer);
@@ -716,8 +734,9 @@ export class ViewerTerminal implements Terminal {
 
 	// The oldest is forgotten past the bound; a join took its own name out.
 	private leftUnsaid(window: string): void {
-		this.left.add(window);
-		const [oldest] = this.left;
+		this.left.delete(window);
+		this.left.set(window, Date.now());
+		const [oldest] = this.left.keys();
 		if (this.left.size > MOST_LEFT && oldest !== undefined)
 			this.left.delete(oldest);
 	}
