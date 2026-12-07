@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { stateDir } from "../../paths.ts";
 import { writeWhole } from "../../write-whole.ts";
 import { recentJourney } from "../documents/journey.ts";
+import { questKeepsHome } from "../documents/kept-home.ts";
 
 /** Where sessions say what they are doing, one file each. */
 export function doingFolder(): string {
@@ -61,6 +62,9 @@ export function doingNow(source: DoingSource): Omit<Doing, "at"> | undefined {
 	const { questDir, documentId, documentKind, currentItem } = source;
 	if (documentKind !== "plan" || !documentId || !questDir) return undefined;
 	if (currentItem === undefined) return undefined;
+	// An item and a choice are its documents' own words, which a quest
+	// that keeps them home says to no other machine.
+	if (questKeepsHome(questDir)) return undefined;
 	const numbered = NUMBERED.exec(currentItem);
 	const chose = newestChoice(questDir);
 	return {

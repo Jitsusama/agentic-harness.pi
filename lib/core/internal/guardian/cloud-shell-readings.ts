@@ -18,7 +18,11 @@ import {
 	shellCommands,
 	UNREAD,
 } from "./cloud-shell.ts";
-import { nonePast, type ShellReading } from "./cloud-shell-beside.ts";
+import {
+	nonePast,
+	type Seen,
+	type ShellReading,
+} from "./cloud-shell-beside.ts";
 import { mayJoin } from "./cloud-shell-ends.ts";
 
 /** Main's, that has met nothing yet ({@link shellAsMain}). */
@@ -164,8 +168,54 @@ function readingsOf(script: string, budget?: ReadBudget): Readings {
 	return made;
 }
 
+/** How a text's readings take a `"` that a `${` in double quotes holds. */
+type Held = Pick<Reading, "seen" | "kept" | "numbered">;
+
 /**
- * The readings of `script`. Bash joins a line a lone backslash ends
+ * The readings of `script`. Bash matches each quote written inside
+ * a `${` that double quotes hold, so a `"` there ends no word; and
+ * which `"` it matches can't be told without reading as bash does.
+ * So every reading is made with none held, as each was before one
+ * was, and where one of them says a `${` may hold a `"` every
+ * reading is made again with each held ({@link readingsJoined} with
+ * `kept`): all that a line with a held quote is read with, a bracket
+ * ended sooner or held farther and the lines below a name among
+ * them. Those stand last, with the readings main never made, and
+ * take no place, name or sum of one made before: they are paid from
+ * a sum of their own as large as the budget came, as those that
+ * join a heredoc's name are, and a text's own that this sum can't
+ * pay for stops the judgement as it does read from the budget. Where
+ * a `$$`
+ * stands before a `{` they are made a third time, with that brace
+ * taken for a `${`, as they were once made: bash opens nothing
+ * there, and no line asked about is to go unasked.
+ */
+function readingsMade(script: string, budget?: ReadBudget): Readings {
+	const seen: Seen = { held: false, numbered: false };
+	const came = budget && { left: budget.left };
+	const made = readingsJoined(script, budget, { seen });
+	if (!seen.held) return made;
+	const held = (seen.numbered ? [true, false] : [true]).map((numbered) => {
+		const how = { seen, kept: true, numbered };
+		return readingsJoined(script, came && { ...came }, how);
+	});
+	const all = held.flatMap((one) => [
+		...one.found,
+		...one.asBash,
+		...one.sooner,
+	]);
+	return {
+		...made,
+		sooner: [...made.sooner, ...all],
+		late: [...made.late, ...all],
+		parted: made.parted || held.some((one) => one.parted),
+		partedAsBash: made.partedAsBash || held.some((one) => one.partedAsBash),
+	};
+}
+
+/**
+ * {@link readingsMade}'s, each made as `held` says. Bash joins a line
+ * a lone backslash ends
  * to the next before it reads a heredoc's name, and main did not:
  * it named none there and read the lines below as commands. So
  * where a name may be so joined main's readings are made as they
@@ -174,11 +224,15 @@ function readingsOf(script: string, budget?: ReadBudget): Readings {
  * came: what bash runs is read no less, and nothing main read has a
  * place taken.
  */
-function readingsMade(script: string, budget?: ReadBudget): Readings {
-	if (!mayJoin(script)) return readingsNamed(script, budget, false);
+function readingsJoined(
+	script: string,
+	budget: ReadBudget | undefined,
+	held: Held,
+): Readings {
+	if (!mayJoin(script)) return readingsNamed(script, budget, false, held);
 	const came = budget && { left: budget.left };
-	const mains = readingsNamed(script, budget, true);
-	const ours = readingsNamed(script, came, false);
+	const mains = readingsNamed(script, budget, true, held);
+	const ours = readingsNamed(script, came, false, held);
 	const all = [...ours.found, ...ours.asBash, ...ours.sooner];
 	const [sooner, late] = [mains.sooner, mains.late].map((those) => [
 		...those,
@@ -187,14 +241,14 @@ function readingsMade(script: string, budget?: ReadBudget): Readings {
 	return { ...mains, sooner, late };
 }
 
-/** {@link readingsMade}'s, a heredoc's name `unjoined` or as bash has it. */
+/** {@link readingsJoined}'s, a heredoc's name `unjoined` or as bash has it. */
 function readingsNamed(
 	script: string,
 	budget: ReadBudget | undefined,
 	unjoined: boolean,
+	held: Held,
 ): Readings {
-	const seen = { held: false };
-	const unread: Reading = { ...UNREAD, unjoined, seen };
+	const unread: Reading = { ...UNREAD, unjoined, ...held };
 	// Asked for before a reading spends, to be as large as they may be.
 	sumAsBash(budget);
 	const came = budget && { left: budget.left };
@@ -296,12 +350,13 @@ function readingsNamed(
 	const parted = first.parted === true;
 	const both = { asBash, sooner, late, partedAsBash };
 	// Where a `${` in double quotes may hold a `"`, the whole is read
-	// with it held, as bash, a quote read as one and as a letter:
-	// beside every reading made before, and last of all.
+	// with it held, as bash, a quote read as one and as a letter,
+	// whether or not a dollar-quoted string was met: beside every
+	// reading made with none held, and last of them.
 	const heldToo = (): void => {
-		if (!seen.held) return;
+		if (!held.seen?.held || held.kept) return;
 		const kept = [true, false].flatMap((quotes) =>
-			beside({ ...more, quotes, kept: true }),
+			beside({ ...more, quotes, kept: true, numbered: true }),
 		);
 		for (const last of [sooner, late]) last.push(...kept);
 	};

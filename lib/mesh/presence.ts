@@ -561,6 +561,13 @@ export interface PeerWork {
 	readonly lineage?: Lineage;
 	/** The folders it works in with others (see Presence). */
 	readonly shares?: readonly Share[];
+	/**
+	 * Its quest keeps its documents home, so its presence says the
+	 * quest's id alone: no title, summary or window title, nothing its
+	 * README declares in words, and nothing of what it is doing, which
+	 * is a line of its plan and of its Journey.
+	 */
+	readonly home?: true;
 }
 
 /** Where a cell's work came from, in the node's own field names. */
@@ -600,6 +607,14 @@ export function workOf(
 			owns: [...new Set([...runsIn, ...here])],
 			scopes: scopesOf({ questChain: [], repositories: runsIn }),
 			orchestration: {},
+			// A quest whose README stands and can't be read may be one kept
+			// home, as its node takes it to be, and its session is named
+			// after it. One with no README here is not: a room that has not
+			// been brought a quest's folder yet would otherwise say nothing
+			// of what its seats do or ask.
+			...(quest && existsSync(join(records.quests, quest, "README.md"))
+				? { home: true as const }
+				: {}),
 		};
 	}
 	const read = frontMatterReader(records, quest, parsed.frontMatter);
@@ -641,12 +656,20 @@ export function workOf(
 			? {}
 			: questShared(quest, parsed.title)),
 		...(parsed.frontMatter.hears ? { hears: parsed.frontMatter.hears } : {}),
-		...standingAtTop(parsed.frontMatter._extra?.["stands-at-top"]),
-		...subjectsSaid(declaredSubjects(parsed.frontMatter._extra?.subjects)),
-		// A sealed quest serves nobody now, as it shares nothing.
-		...(isSealedStatus(parsed.frontMatter.status)
-			? {}
-			: servesSaid(servedFrom(parsed.frontMatter._extra?.serves))),
+		// A quest kept home says none of what its README declares in its
+		// own words: where it stands at the top, its subjects, what it serves.
+		...(parsed.home
+			? { home: true as const }
+			: {
+					...standingAtTop(parsed.frontMatter._extra?.["stands-at-top"]),
+					...subjectsSaid(
+						declaredSubjects(parsed.frontMatter._extra?.subjects),
+					),
+					// A sealed quest serves nobody now, as it shares nothing.
+					...(isSealedStatus(parsed.frontMatter.status)
+						? {}
+						: servesSaid(servedFrom(parsed.frontMatter._extra?.serves))),
+				}),
 		...lineageSaid(splitFromOf(parsed.frontMatter._extra?.[SPLIT_FROM])),
 	};
 }

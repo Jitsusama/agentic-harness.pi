@@ -24,12 +24,15 @@ import {
 	createMutex,
 } from "../../lib/internal/process/async-mutex.ts";
 import {
+	discoverQuests,
 	questsWalked,
 	readyQuests,
 	signingGaveUp,
 } from "../../lib/internal/quest/discovery/discovery.ts";
+import { questKeepsHome } from "../../lib/internal/quest/documents/kept-home.ts";
 import { sayConcluded } from "../../lib/internal/quest/fields/concluded.ts";
 import { setJournalSession } from "../../lib/internal/quest/fields/structural-journal.ts";
+import { saySessionQuest } from "../../lib/internal/quest/sessions/session-quest.ts";
 import { sayLanded, sayUnlanded } from "../../lib/internal/session/landings.ts";
 import { askSigning } from "../../lib/internal/session/signing.ts";
 import type { QuestPriority } from "../../lib/quest/index.ts";
@@ -152,8 +155,17 @@ export async function handle(
 			const here = await turns.runExclusive(
 				async () => {
 					const actedOn = targetsOf(state, params);
+					// Read before it ends: a sealed quest is put down. Only an
+					// ending says anything past this session, so only one reads it.
+					const kept = ends(params) && keepsHome(state, actedOn);
+					const was = state.questId;
 					const result = await dispatch(state, pi, ctx, params, signal);
-					tellConcluded(pi, params, actedOn, result);
+					// Said before anything else of this call, so whoever tells of
+					// it reads the quest the session is on now.
+					if (state.questId !== was && pi.events) {
+						saySessionQuest(pi.events, state.questId);
+					}
+					tellConcluded(pi, params, actedOn, result, kept);
 					tellLanded(pi, params, result);
 					return result;
 				},
@@ -312,13 +324,38 @@ function tellConcluded(
 	params: QuestToolParams,
 	ids: readonly string[],
 	result: QuestResult,
+	kept: boolean,
 ): void {
-	if (params.action !== "conclude" && params.action !== "retire") return;
+	if (!ends(params)) return;
 	if (!result.ok || params.dryRun === true || !pi.events) return;
+	const how = params.action === "conclude" ? "concluded" : "retired";
 	sayConcluded(pi.events, {
-		how: params.action === "conclude" ? "concluded" : "retired",
+		how,
 		ids,
-		said: result.message,
+		// The answer names titles, and this goes to whoever is above the
+		// quest, on any machine: a quest kept home says its ids alone.
+		said: kept
+			? `${how === "concluded" ? "Concluded" : "Retired"} ${ids.join(", ")}.`
+			: result.message,
+	});
+}
+
+/** Whether a call concludes or retires something. */
+function ends(params: QuestToolParams): boolean {
+	return params.action === "conclude" || params.action === "retire";
+}
+
+/**
+ * Whether the loaded quest, or any quest among `ids`, keeps its
+ * documents home (kept-home.ts), so what is said of its ending past
+ * this session names ids alone.
+ */
+function keepsHome(state: QuestState, ids: readonly string[]): boolean {
+	if (state.questDir && questKeepsHome(state.questDir)) return true;
+	const { index } = discoverQuests(state.questsRoot);
+	return ids.some((id) => {
+		const dir = index.quests.get(id)?.dir;
+		return dir !== undefined && questKeepsHome(dir);
 	});
 }
 

@@ -759,6 +759,14 @@ export function parkAfterMs(
 		: undefined;
 }
 
+/** Whether a line of the switch at `switchPath` holds `session`'s id. */
+export function switchNames(
+	session: string,
+	switchPath: string = parkSwitch(),
+): boolean {
+	return switchLines(switchPath).includes(session);
+}
+
 function switchLines(path: string): string[] {
 	try {
 		return readFileSync(path, "utf8")

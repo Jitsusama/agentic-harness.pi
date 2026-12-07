@@ -23,6 +23,7 @@ import {
 	refreshStart,
 } from "../../../lib/core/work/fresh-start.ts";
 import type { WorkHistory } from "../../../lib/core/work/history.ts";
+import { indexBehind } from "../../../lib/core/work/stale-index.ts";
 import { reportGuard } from "../../../lib/guardian/report.ts";
 import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
 import { sessionGateDeps } from "../../../lib/internal/guardian/session-deps.ts";
@@ -111,6 +112,13 @@ export async function record(
 		return refuse(`${GLYPH.refused} ${swept}`);
 	}
 	await author.stage(found.path, paths);
+	// No edit in a sparse tree changes a file the tree doesn't hold, so
+	// an index that does stands behind its branch, and the commit would
+	// undo what the branch has there (stale-index.ts).
+	const behind = await indexBehind(exec, found.path);
+	if (behind !== undefined) {
+		return refuse(`${GLYPH.refused} ${behind}`);
+	}
 	await author.commit(found.path, {
 		subject: asked.subject,
 		...(message.body ? { body: message.body } : {}),

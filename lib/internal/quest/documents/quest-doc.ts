@@ -32,6 +32,7 @@ import {
 } from "../creation/id.ts";
 import { parseQuestFrontMatter } from "./frontmatter.ts";
 import { journeyEntriesFrom } from "./journey.ts";
+import { readmeKeepsHome } from "./kept-home.ts";
 
 const SECTION_HEADERS = {
 	summary: /^##\s+(?:[\u{1F300}-\u{1FFFF}]\s+)?Summary\s*$/u,
@@ -73,6 +74,11 @@ export interface ShownReadme {
 	readonly title: string;
 	/** The quest's title and the start of its summary. */
 	readonly worksOn: string;
+	/**
+	 * Its README keeps its documents home (kept-home.ts), so the title
+	 * and what it works on are its id alone.
+	 */
+	readonly home: boolean;
 }
 
 /**
@@ -85,9 +91,11 @@ export function shownReadme(text: string): ShownReadme | undefined {
 	const parsed = parseQuestFrontMatter(text);
 	if (!parsed) return undefined;
 	const { frontMatter, body } = parsed;
-	const title = headingOf(body);
-	const worksOn = worksOnOf(title, body);
-	return structuredClone({ frontMatter, title, worksOn });
+	// Said where every machine reads, so a quest kept home says its id.
+	const home = readmeKeepsHome(text);
+	const title = home ? frontMatter.id : headingOf(body);
+	const worksOn = home ? frontMatter.id : worksOnOf(title, body);
+	return structuredClone({ frontMatter, title, worksOn, home });
 }
 
 /**

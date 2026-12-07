@@ -25,8 +25,14 @@
  * A window opened from a shell under some pi's holder inherits its
  * variables, so only the holder's record naming this process lets it
  * write that holder a wake. Should the session not arrive in time it says
- * why and waits for a key typed after that, so the window isn't gone
- * before the person reads it: keys typed while it waited answer nothing.
+ * why. Under its own holder it then names the join for that machine
+ * as what the holder starts next (never by a note, which is stale by
+ * then) and exits as a park with no wake, so the window stays and a
+ * wake looks again: on 7 December a hub's arrival
+ * took longer than this look, in a hold nobody watched, where no key
+ * comes. Under none it waits for a key typed after that, so the window
+ * isn't gone before the person reads it: keys typed while it waited
+ * answer nothing.
  * It never starts plain pi: the log here is of a session that
  * runs elsewhere now. Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
@@ -37,12 +43,15 @@ import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import {
 	arrivalOf,
+	gaveUpSays,
 	keysWhileWaiting,
 } from "../lib/internal/carry/carried-join.ts";
 import {
 	carriedNoteTo,
 	joinableMachine,
 } from "../lib/internal/session/carried-note.ts";
+import { nameRestart } from "../lib/internal/session/hand-over.ts";
+import { carriedJoinWords } from "../lib/internal/session/host-holds.ts";
 import {
 	AGAIN_ENV,
 	heldDirectly,
@@ -93,7 +102,14 @@ const arrival = await arrivalOf(
 	to,
 );
 if ("gaveUp" in arrival) {
-	say(`${arrival.gaveUp} Press any key to close this window.`);
+	const parks =
+		held && nameRestart({ wake, again }, carriedJoinWords(session, to)).told;
+	say(gaveUpSays(arrival.gaveUp, parks));
+	if (parks) {
+		keys.release();
+		sayParked(process.env, process.pid);
+		process.exit(PARKED_EXIT);
+	}
 	await keys.next();
 	keys.release();
 	process.exit(0);

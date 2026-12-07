@@ -33,12 +33,14 @@ import {
 	handedOn,
 	keep,
 	keptAt,
+	type Looked,
 	mark,
 	nonePast,
 	type Past,
 	paidAt,
 	putBefore,
 	type Reading,
+	readFlat,
 	saidIn,
 	UNREAD,
 	unread,
@@ -104,9 +106,8 @@ export function shellCommands(
 	fed?: "pipe" | "shell",
 ): ShellCommand[] {
 	const ends = begun(reading, past, script, depth, starts);
-	if (!ends) return [];
-	// A text read from this depth before is said as it was read then, for
-	// its commands' cost; main read it anew, so pays what that first cost.
+	if (!ends) return depth > DEEPEST ? readFlat(script, budget) : [];
+	// A text read here before is said as it was; main pays what that first cost.
 	const before = keptAt(past, depth);
 	const came = budget?.left ?? 0;
 	let cost = script.length + 1;
@@ -177,6 +178,8 @@ class Reader {
 	private readonly group = new Group();
 	/** Where the script stands, and how far the readings beside got. */
 	private readonly past: Past;
+	/** What it looked up of the `${` in its double quotes (`heldTo`). */
+	private readonly looked: Looked = {};
 	/** Where to say each line it came to between two commands. */
 	starts: Set<number> | undefined;
 	/** How the script is fed ({@link shellCommands}). */
@@ -394,10 +397,10 @@ class Reader {
 	private doubleQuoted(): void {
 		const s = this.script;
 		let [i, held] = [this.at + 1, -1];
-		const kept = this.reading.kept === true;
-		while (i < s.length && (s[i] !== '"' || (kept && i < held))) {
+		const { reading, looked } = this;
+		while (i < s.length && (s[i] !== '"' || i < held)) {
 			const ran = s[i] === "$" ? this.ran(s, i, this.past) : undefined;
-			if (s[i] === "$" && i > held) held = heldTo(this.reading, s, i);
+			if (s[i] === "$" && i > held) held = heldTo(reading, s, i, looked);
 			if (s[i] === "\\" && i + 1 < s.length) {
 				this.text += backslashed(s[i + 1] ?? "", this.reading.asBash);
 				i += 2;

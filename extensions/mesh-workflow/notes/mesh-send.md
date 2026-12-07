@@ -9,6 +9,14 @@ address no session in this realm goes by, there or ended,
 is left out and said, and a send left with nowhere to go is
 refused, since realms are kept apart and nobody would read
 it; an answer still goes to whoever wrote what it answers.
+So does a send to an address that spoke in this realm within
+the hour, unless the node has kept its session as gone for
+two minutes since: a presence can be missing for a moment
+while its session lives, so such a send is written and said
+as read once that peer is back, and by nobody if it has
+ended. An answer to a question is held to the same two
+minutes. Words that crossed in from another realm don't
+count.
 With `realm`, it goes into that realm through the node
 instead, if the node has a flow there (see Flow in [the map](../README.md)): refused
 here, naming the realms it may send to, when it has none,

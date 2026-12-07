@@ -13,11 +13,8 @@
  * reading costs a question, and none hides a call.
  */
 
-import type { Reading } from "./cloud-shell-beside.ts";
+import type { Looked, Reading } from "./cloud-shell-beside.ts";
 import { parameterEnd, pastJoins } from "./cloud-shell-ends.ts";
-
-/** The most `${` in double quotes one reading looks for the end of in vain. */
-const MOST_OPEN = 16;
 
 /** Whether the `$` at `at` ends a `$$`, which bash takes whole: no `${`. */
 function endsOwnNumber(text: string, at: number): boolean {
@@ -28,31 +25,57 @@ function endsOwnNumber(text: string, at: number): boolean {
 	return (at - from - ((from - slashes) % 2)) % 2 === 1;
 }
 
+/** Where the next `"` of `text` stands from each place: its length past the last. */
+function quotesOf(text: string): Int32Array {
+	const next = new Int32Array(text.length + 1).fill(text.length);
+	for (let i = text.length - 1; i >= 0; i--)
+		next[i] = text[i] === '"' ? i : (next[i + 1] ?? i);
+	return next;
+}
+
 /**
  * Where the `${` at `at` of `text` ends, double quotes holding it:
  * bash matches each quote written inside one, so a `"` there ends no
  * word, and a script after the word is run. Which `"` bash matches
  * can't be told here (a backtick pair, a `$(...)` or a comment inside
- * has quotes of its own), so no reading made before is ended by it:
- * each ends the word at its next `"` as ever, and only says in
- * `seen` that a `"` stands before an end, with a quote read as one
- * or as a letter. The whole is then read again `kept`, beside them,
- * the `"` held to that end as the reading has a quote. -1 where it
- * opens none or nothing closes it, and past {@link MOST_OPEN} found
- * unclosed, the text's end being looked for each time.
+ * has quotes of its own), so the text is read both ways, whole. A
+ * reading that is not `kept` holds nothing: it ends the word at its
+ * next `"` as ever, and only says in `seen` that a `"` stands before
+ * an end, with a quote read as one or as a letter, or that a `$$`
+ * stands before the `{`. Each reading is then made again `kept`,
+ * beside those, the `"` held to the end found as the reading has a
+ * quote, and `torn` where one is so held. -1 where it opens none or
+ * nothing closes it, and in a `numbered` reading after a `$$`. What
+ * is looked up of the text is kept in `looked`, so each `${` is
+ * looked through once however far off it ends.
  */
-export function heldTo(reading: Reading, text: string, at: number): number {
+export function heldTo(
+	reading: Reading,
+	text: string,
+	at: number,
+	looked: Looked,
+): number {
 	const seen = reading.seen;
-	if (!seen || text[at + 1] !== "{" || endsOwnNumber(text, at)) return -1;
-	if ((reading.open ?? 0) >= MOST_OPEN) return -1;
-	const ends = (reading.kept ? [reading.quotes] : [false, true]).map((quotes) =>
-		parameterEnd(text, at, quotes),
-	);
-	const closed = ends.filter((end) => end < text.length);
-	if (closed.some((end) => text.slice(at, end).includes('"'))) seen.held = true;
-	// Past the nearer end no `${` inside is looked through again.
-	if (closed.length === ends.length) return Math.min(...closed);
-	reading.open = (reading.open ?? 0) + 1;
+	if (!seen || text[at + 1] !== "{") return -1;
+	const numbered = endsOwnNumber(text, at);
+	if (numbered) seen.numbered = true;
+	looked.ends ??= [new Map(), new Map()];
+	looked.quote ??= quotesOf(text);
+	const [letters, quotes] = looked.ends;
+	const quote = looked.quote[at] ?? text.length;
+	if (reading.kept) {
+		if (numbered && reading.numbered) return -1;
+		// A kept reading looks one way alone, so one memo holds its ends.
+		const end = parameterEnd(text, at, reading.quotes, letters);
+		if (end >= text.length) return -1;
+		if (quote < end) reading.torn = true;
+		return end;
+	}
+	const ends = [
+		parameterEnd(text, at, false, letters),
+		parameterEnd(text, at, true, quotes),
+	];
+	if (ends.some((end) => quote < end && end < text.length)) seen.held = true;
 	return -1;
 }
 

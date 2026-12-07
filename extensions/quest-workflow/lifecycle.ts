@@ -48,7 +48,7 @@ import {
 import { sproutSeedFrom } from "../../lib/internal/quest/sessions/sprout-seed.ts";
 import { firstPromptPending } from "../../lib/internal/session/first-prompt.ts";
 import { getLastEntry } from "../../lib/internal/session/state.ts";
-import { sessionNameFor, shortNameOf } from "./render.ts";
+import { questSessionName } from "./render.ts";
 import { readRecord } from "./sessions/records.ts";
 import { noteStartedOn } from "./sessions/started-on.ts";
 import type { QuestState } from "./state.ts";
@@ -154,10 +154,7 @@ export function loadQuest(
 	state.documentTitle = null;
 	state.documentStage = "idle";
 	refreshProgress(state);
-	const sessionName = sessionNameFor(
-		entry.doc.title ?? null,
-		shortNameOf(entry.doc.frontMatter),
-	);
+	const sessionName = questSessionName(entry.dir, entry.doc);
 	if (sessionName) pi.setSessionName?.(sessionName);
 	// Whatever loads a quest, the session is on one again by somebody's word.
 	leftOnPurpose.delete(state);

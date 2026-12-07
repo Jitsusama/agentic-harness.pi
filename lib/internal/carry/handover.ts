@@ -16,6 +16,7 @@
  * field is checked before git or the disk is given it.
  */
 
+import { statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Needed } from "../../core/work/carry.ts";
 import { readPlain } from "../../core/work/plain-file.ts";
@@ -71,6 +72,48 @@ export interface Handover {
 	readonly fence?: FenceKind;
 	/** Its quest's remembered facts; absent from older harnesses and from trees no session held. */
 	readonly notes?: readonly CarriedNote[];
+	/**
+	 * The bytes of each file beside the done file that it names, by name,
+	 * so the machine arriving knows how much is still to come; absent
+	 * from older harnesses. It is not judged with the rest, so a size
+	 * that is no count of bytes never turns the done file away: read each
+	 * through {@link sizeIn}, which takes such a one for none.
+	 */
+	readonly sizes?: unknown;
+}
+
+/**
+ * A done file's `sizes` for the files `names` as they stand in
+ * `folder`, or nothing where it names none. A file that can't be
+ * looked at is left unsized rather than stopping the carry.
+ */
+export function sizesIn(
+	folder: string,
+	names: readonly string[],
+): { readonly sizes?: Readonly<Record<string, number>> } {
+	const sized = names.flatMap((name): [string, number][] => {
+		try {
+			const at = statSync(join(folder, name), { throwIfNoEntry: false });
+			return at === undefined ? [] : [[name, at.size]];
+		} catch {
+			// One it may not look at: unsized, as one that isn't there.
+			return [];
+		}
+	});
+	return sized.length === 0 ? {} : { sizes: Object.fromEntries(sized) };
+}
+
+/**
+ * The bytes `handover` says its file `name` holds, or nothing where
+ * it says none for it that is a count of bytes.
+ */
+export function sizeIn(handover: Handover, name: string): number | undefined {
+	const { sizes } = handover;
+	if (typeof sizes !== "object" || sizes === null) return undefined;
+	const size: unknown = (sizes as Record<string, unknown>)[name];
+	return typeof size === "number" && Number.isSafeInteger(size) && size >= 0
+		? size
+		: undefined;
 }
 
 const DONE = ".done.json";

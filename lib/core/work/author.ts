@@ -354,12 +354,44 @@ export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 						`${safe} as where it starts.`,
 				);
 			}
+			// Git reads a start point twice: once for the files and the
+			// index, and once more, by its name, for the branch. In a store
+			// other sessions fetch into, a fetch between the two left a
+			// branch at the new commit over an index at the old, and the
+			// next commit undid 151 files of main (7 December;
+			// stale-index.ts). So the start is read once, here, and git is
+			// handed the commit. A start that names no commit goes to git
+			// by its name, for git's own refusal.
+			const read =
+				from === undefined
+					? undefined
+					: await deps.exec("git", [
+							"-C",
+							treePath,
+							"rev-parse",
+							"--verify",
+							"--quiet",
+							`${from}^{commit}`,
+						]);
+			const commit = read?.code === 0 ? read.stdout.trim() : "";
+			const start = commit !== "" ? commit : from;
 			await run(
 				deps.exec,
 				"git",
-				["-C", treePath, "checkout", "-b", safe, ...(from ? [from] : [])],
+				["-C", treePath, "checkout", "-b", safe, ...(start ? [start] : [])],
 				`Making ${safe} in ${displayPath(treePath)}`,
 			);
+			// The upstream a remote's branch, named, would have given.
+			if (commit !== "" && from?.startsWith("refs/remotes/")) {
+				await deps.exec("git", [
+					"-C",
+					treePath,
+					"branch",
+					"-q",
+					`--set-upstream-to=${from}`,
+					safe,
+				]);
+			}
 		},
 	};
 }

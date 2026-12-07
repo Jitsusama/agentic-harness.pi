@@ -77,7 +77,9 @@ export function peersNamed(
  * be an address nobody goes by, which reads as a refusal of what was
  * written. On 1 December an answer written to a cloud lane whose
  * presence hadn't reached optimus told its sender no peer went by it,
- * and the sender took the send for refused.
+ * and the sender took the send for refused. `lately` are those taken
+ * as heard because they spoke within the hour, said with their own
+ * line.
  */
 export function reach(
 	message: Message,
@@ -86,6 +88,7 @@ export function reach(
 	read: Reader,
 	refusal: Refusal,
 	known: readonly string[] = [],
+	lately: readonly string[] = [],
 ): { notes: string[]; reached: string[]; gone: string[] } {
 	const everyone = standing.present;
 	const reaching = everyone
@@ -102,7 +105,12 @@ export function reach(
 		.map((group) => group.slice(1));
 	const unheard = unheardOf(addressed, standing);
 	const unknown = unheard
-		.filter((group) => !known.includes(group))
+		.filter((group) => !known.includes(group) && !lately.includes(group))
+		.map((group) => group.slice(1));
+	// Heard from within the hour: its presence may only be missing for
+	// a moment (send.ts, knownLately).
+	const spoke = unheard
+		.filter((group) => !known.includes(group) && lately.includes(group))
 		.map((group) => group.slice(1));
 	// The crossing mirror's sender never has a presence, and its hold
 	// ends as it is answered, so it is never waited back for.
@@ -151,7 +159,10 @@ export function reach(
 			? `No peer goes by ${unknown.join(", ")}; one never will if the address is wrong.`
 			: "",
 		unseen.length > 0
-			? `It is written to ${unseen.join(", ")}, which sent what this answers but shows no presence here now, so it is read only once ${unseen.length === 1 ? "that peer is" : "they are"} back.`
+			? `It is written to ${unseen.join(", ")}, which sent what this answers but shows no presence here now, so it is read only once ${unseen.length === 1 ? "that peer is back, and by nobody if it has ended" : "they are back, and by none of them that has ended"}.`
+			: "",
+		spoke.length > 0
+			? `It is written to ${spoke.join(", ")}, which ${spoke.length === 1 ? "shows" : "show"} no presence here now but spoke within the hour, so it is read once ${spoke.length === 1 ? "that peer is back, and by nobody if it has ended" : "they are back, and by none of them that has ended"}.`
 			: "",
 		waiting.length > 0
 			? `${waiting.join(" and ")} ${waiting.length === 1 ? "is waiting on its person, so it" : "are waiting on their people, so they"} may be slow to take this up.`

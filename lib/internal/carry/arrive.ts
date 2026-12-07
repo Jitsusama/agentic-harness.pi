@@ -6,7 +6,9 @@
  * mycelium starts `pi-carry arrive ... && exec pi --session <id>` on the
  * machine a quest goes to, so nothing may start half arrived. The share
  * may land after the start, so the done file, and every file it names,
- * is waited for, saying so every half minute. Each tree is then put in
+ * is waited for, saying so every half minute: ten minutes for the done
+ * file, and for what it names as long as the bytes it says are still to
+ * come may take. Each tree is then put in
  * place as [`arrive-tree.ts`](arrive-tree.ts) says, cloned or fetched,
  * and refused, never written over, where something of its own stands.
  *
@@ -17,7 +19,7 @@
  */
 
 import { existsSync, mkdirSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { Exec } from "../../core/exec/index.ts";
 import { reasonWords } from "../../core/exec/spawn.ts";
 import type { FenceKind } from "../../mesh/presence.ts";
@@ -33,6 +35,7 @@ import {
 	type HandedTree,
 	type Handover,
 	readHandover,
+	sizeIn,
 	underHome,
 } from "./handover.ts";
 import { messageOf } from "./message.ts";
@@ -40,8 +43,28 @@ import type { CarriedNote } from "./notes.ts";
 import { isReadForm, type Placing, placeSession } from "./place-session.ts";
 import { type Stopwatch, type Timed, timedAct } from "./timings.ts";
 
-/** How long a done file is waited for: the share may land late. */
+/**
+ * How long a done file is waited for: the share may land late. The
+ * files it names are waited for no less.
+ */
 export const ARRIVAL_WAIT_MS = 10 * 60_000;
+
+/**
+ * How long the files a done file names are given from when the last of
+ * them came, before the bytes still to come are counted in.
+ */
+export const STILL_WAIT_MS = 5 * 60_000;
+
+/**
+ * The slowest a file is taken to cross, a MiB a minute, as the time a
+ * byte still to come is given. On 7 December a room took a hub's 31 MB
+ * session file at under 5 MB a minute, another record crossing beside
+ * it, and its arrival gave up at ten minutes with the file on its way.
+ */
+const SLOWEST_MS_A_BYTE = 60_000 / (1024 * 1024);
+
+/** The longest an arrival waits for its files, whatever it lacks. */
+export const LONGEST_WAIT_MS = 4 * 60 * 60_000;
 
 /** How often waiting says it still waits. */
 export const WAITING_SAID_MS = 30_000;
@@ -62,6 +85,11 @@ export type ArrivalLine =
 			readonly file: string;
 			readonly waited: number;
 			readonly lacking: readonly string[];
+			/**
+			 * The bytes still to come of the files it lacks, where the done
+			 * file sizes any of them.
+			 */
+			readonly owed?: number;
 	  }
 	| TreeLine
 	| { readonly kind: "failed"; readonly why: string }
@@ -328,7 +356,13 @@ function liesWithin(path: string, folder: string): boolean {
 
 /**
  * The done file, once it and every file it names are here, or nothing
- * once {@link ARRIVAL_WAIT_MS} has passed without them.
+ * once the wait for them has passed. The done file is given
+ * {@link ARRIVAL_WAIT_MS}. The files it names are given that at the
+ * least, and otherwise {@link STILL_WAIT_MS} and a minute for each MiB
+ * the done file says is still to come, counted from when the done file
+ * was first read or one of them last came. So a large file crossing
+ * slowly is waited for, and a share that stopped is not waited on for
+ * long; never past {@link LONGEST_WAIT_MS}.
  */
 async function waitForHandover(
 	arriving: Arriving,
@@ -337,6 +371,17 @@ async function waitForHandover(
 	const file = doneFileOf(from, session);
 	const start = clock.now();
 	let saidAt: number | undefined;
+	// When the done file was first read, or a file it names last came.
+	let came = start;
+	let lacked: readonly string[] | undefined;
+	// The done file as it last read, and when. A look that can't read
+	// it goes on by this one for LOST_LOOK_MS: a second carry of the
+	// session takes the earlier done file aside before it writes its
+	// own, and past ten minutes one such look would end a wait that had
+	// half an hour left. Longer gone, it is a carry taken back, and the
+	// wait is the one for a done file that never came.
+	let last: Handover | undefined;
+	let lastAt = start;
 	for (;;) {
 		if (signal?.aborted) {
 			say({
@@ -345,40 +390,123 @@ async function waitForHandover(
 			});
 			return undefined;
 		}
-		const handover = readHandover(file);
-		const lacking =
-			handover === undefined
-				? [file]
-				: namedFiles(handover, from).filter((one) => !existsSync(one));
-		if (handover !== undefined && lacking.length === 0) return handover;
-		const waited = clock.now() - start;
-		if (waited >= ARRIVAL_WAIT_MS) {
+		const read = readHandover(file);
+		const now = clock.now();
+		if (read !== undefined) {
+			last = read;
+			lastAt = now;
+		} else if (now - lastAt > LOST_LOOK_MS) {
+			last = undefined;
+		}
+		const handover = last;
+		const names =
+			handover === undefined ? undefined : lackingIn(handover, from);
+		// Whole only by a done file that reads now: one gone since may be
+		// a carry taken back.
+		if (read !== undefined && names?.length === 0) return read;
+		if (
+			names !== undefined &&
+			(lacked === undefined || lacked.some((one) => !names.includes(one)))
+		) {
+			came = now;
+		}
+		lacked = names;
+		const owed =
+			handover === undefined || names === undefined
+				? undefined
+				: owedFor(handover, names);
+		const lacking = [
+			...(read === undefined ? [file] : []),
+			...(names ?? []).map((name) => join(from, name)),
+		];
+		const until =
+			names === undefined
+				? start + ARRIVAL_WAIT_MS
+				: Math.min(
+						start + LONGEST_WAIT_MS,
+						Math.max(
+							start + ARRIVAL_WAIT_MS,
+							came + STILL_WAIT_MS + (owed ?? 0) * SLOWEST_MS_A_BYTE,
+						),
+					);
+		if (now >= until) {
+			const gaveUp =
+				owed === undefined
+					? `Nothing whole came to ${file} in ${minutes(now - start)} minutes`
+					: now - start >= LONGEST_WAIT_MS
+						? `Waited ${minutes(now - start)} minutes, the most an arrival waits, with ${mib(owed)} MiB still to come`
+						: `No file came to ${from} in ${minutes(now - came)} minutes, with ${mib(owed)} MiB still to come`;
 			say({
 				kind: "failed",
-				why: `Nothing whole came to ${file} in ${ARRIVAL_WAIT_MS / 60_000} minutes; still lacking ${lacking.join(", ")}.`,
+				why: `${gaveUp}; still lacking ${lacking.join(", ")}.`,
 			});
 			return undefined;
 		}
-		if (saidAt === undefined || clock.now() - saidAt >= WAITING_SAID_MS) {
-			saidAt = clock.now();
+		if (saidAt === undefined || now - saidAt >= WAITING_SAID_MS) {
+			saidAt = now;
 			say({
 				kind: "waiting",
 				file,
-				waited: Math.round(waited / 1000),
+				waited: Math.round((now - start) / 1000),
 				lacking,
+				...(owed === undefined ? {} : { owed }),
 			});
 		}
 		await clock.sleep(LOOK_MS);
 	}
 }
 
-/** Every file beside the done file that it names. */
-function namedFiles(handover: Handover, from: string): string[] {
+/**
+ * How long a done file that stopped reading still stands for what it
+ * named: the swap a second carry makes lasts seconds.
+ */
+const LOST_LOOK_MS = 60_000;
+
+/** Whole minutes in `ms`. */
+function minutes(ms: number): number {
+	return Math.floor(ms / 60_000);
+}
+
+/** `bytes` in MiB, to one place. */
+function mib(bytes: number): string {
+	return (bytes / (1024 * 1024)).toFixed(1);
+}
+
+/**
+ * The bytes `handover` says are still to come of the files `names`,
+ * or nothing where it sizes none of them.
+ */
+function owedFor(
+	handover: Handover,
+	names: readonly string[],
+): number | undefined {
+	const sizes = names.flatMap((name) => {
+		const size = sizeIn(handover, name);
+		return size === undefined ? [] : [size];
+	});
+	return sizes.length === 0
+		? undefined
+		: sizes.reduce((sum, size) => sum + size, 0);
+}
+
+/**
+ * What `session`'s arrival from `from` still lacks, by name: its done
+ * file where that isn't there or doesn't hold up, and otherwise each
+ * file it names that isn't.
+ */
+export function lackingOf(from: string, session: string): string[] {
+	const file = doneFileOf(from, session);
+	const handover = readHandover(file);
+	return handover === undefined ? [basename(file)] : lackingIn(handover, from);
+}
+
+/** Each file `handover` names that isn't in `from`, by name. */
+function lackingIn(handover: Handover, from: string): string[] {
 	return [
 		...(handover.sessionFile === undefined ? [] : [handover.sessionFile]),
 		...handover.trees.flatMap((tree) => [
 			...(tree.bundle === undefined ? [] : [tree.bundle]),
 			...(tree.patch === undefined ? [] : [tree.patch]),
 		]),
-	].map((name) => join(from, name));
+	].filter((name) => !existsSync(join(from, name)));
 }

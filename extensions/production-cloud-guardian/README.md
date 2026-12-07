@@ -418,12 +418,18 @@ What it doesn't do:
 - **A grant's one change is counted among the cloud calls it
   finds.** What else the granted words run rides on the one yes:
   another program in a script it opens (`psql`, `rm`), a cloud
-  program run there by a path outside a `bin` folder, a call in
-  a script more than eight scripts deep, which no reading
-  opens, and a script handed over in a flag it doesn't open, an instance's
+  program run there by a path outside a `bin` folder, and a
+  script handed over in a flag it doesn't open, an instance's
   `--metadata=startup-script=` or a service's `--args`, which
   changes what it changes later as the machine's or the
   service's own account. The person reads the words they grant.
+- **Past eight scripts deep it reads flat.** A script within a
+  script is opened eight deep. The ninth is read once with no
+  quote paired: each bracket, backtick, pipe, redirection and
+  quote may end a command, a name bash fills may hold nothing,
+  and an `eval` is no word. So it finds more there than bash
+  runs, a call that is only said among them, and a grant counts
+  each as a change.
 - **It doesn't know when a grant was laid, and bounds no line's
   stay in the file.** A yes said more than seven days ahead
   stops the whole list, but only until its day is seven days

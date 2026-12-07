@@ -58,9 +58,11 @@ import {
 	SESSION_WOKEN,
 	STEERS_ENV,
 	sayParked,
+	switchNames,
 	switchOff,
 	tellHolderSteers,
 	WAKE_ENV,
+	type Wake,
 	whyNotPark,
 	writeAwake,
 	writeParked,
@@ -237,7 +239,9 @@ export type Parkable = Pick<
 /**
  * Why the idle clock parks no seat its room's node keeps: nothing but
  * a steer wakes one there yet, so a mesh message to it would wait
- * (KP0L6A's bound, 6 December, lifted on KP0L6A's word alone).
+ * (KP0L6A's bound, 6 December, lifted on KP0L6A's word alone). A
+ * seat the switch names by its session id is the one exception, as
+ * off a room: that is how a wake is proved on one seat.
  */
 export const ROOM_PARKS_ASKED =
 	"on a room only its person's Park parks it, since no message would wake it there yet";
@@ -261,21 +265,33 @@ export const ROOM_KEEPS_NONE =
 const QUIT_ENDS_WITHIN_MS = 2_000;
 
 /**
- * Whether its room's node keeps this session's hold, where no holder
- * named a wake file: a room tells its sessions a worker socket, and
- * its node names what a wake starts and marks the hold parked when
- * asked (lib/mesh/own-hold.ts). Never a conversation in a host, whose
- * hold is the host's, nor a pi a seat's command started, which
- * inherits the socket: its node finds the hold by the asker's
- * forebears, so its park would name and mark the seat's.
+ * Whether this session is a seat on a room: a room tells its sessions
+ * a worker socket. Never a conversation in a host, whose hold is the
+ * host's, nor a pi a seat's command started, which inherits the
+ * socket: its node finds the hold by the asker's forebears, so its
+ * park would name and mark the seat's.
  */
-function keptByNode(env: NodeJS.ProcessEnv): boolean {
+function onRoom(env: NodeJS.ProcessEnv): boolean {
 	return (
-		!env[WAKE_ENV] &&
 		!env[CALL_VARIABLE] &&
 		workerSocket(env) !== undefined &&
 		hosted() === undefined
 	);
+}
+
+/**
+ * Whether its room's node keeps this session's hold: its node names
+ * what a wake starts and marks the hold parked when asked
+ * (lib/mesh/own-hold.ts). So on a room, unless a holder named a wake
+ * file and runs this very pi, `pid`, itself. A room's hold names one
+ * too, and runs its seat through the room's fence program, in a pid
+ * space of its own, where the holder's record can never name it and
+ * may not be readable: on 7 December no seat on a proof room could
+ * park for that.
+ */
+function keptByNode(env: NodeJS.ProcessEnv, pid: number): boolean {
+	const wake = env[WAKE_ENV];
+	return onRoom(env) && !(wake && heldDirectly(wake, pid));
 }
 
 /**
@@ -291,7 +307,7 @@ export function mayPark(
 	env: NodeJS.ProcessEnv = process.env,
 ): boolean {
 	if (hosted() && !parkingHost()) return false;
-	return isPersons(ctx, env) && (Boolean(env[WAKE_ENV]) || keptByNode(env));
+	return isPersons(ctx, env) && (Boolean(env[WAKE_ENV]) || onRoom(env));
 }
 
 /** Whether a session is one its person sees, rather than a subagent. */
@@ -316,7 +332,7 @@ export function noteNeverParks(
 ): boolean {
 	if (!isPersons(ctx, env)) return false;
 	const inHost = hosted() !== undefined && !parkingHost();
-	if (!inHost && (env[WAKE_ENV] || keptByNode(env))) return false;
+	if (!inHost && (env[WAKE_ENV] || onRoom(env))) return false;
 	// A session that never watches never sweeps, so it clears what dead
 	// sessions left as it says its own.
 	clearOutlivedAwake(folder);
@@ -443,6 +459,8 @@ export interface WatchOptions {
 	 * within the hour, for its log to say (spoke.ts).
 	 */
 	readonly judged?: (at: number) => void;
+	/** Told, as it starts, the wake it noted where a park just ended (woke.ts). */
+	readonly woke?: (wake: Wake) => void;
 	/**
 	 * Say a line in its window, from within its exit or as a park its
 	 * node refused goes on; stdout unless given.
@@ -538,10 +556,14 @@ export function watch(
 	const now = options.now ?? Date.now;
 	const startedAt = options.startedAt ?? now() - process.uptime() * 1000;
 	const env = options.env ?? process.env;
-	const wake = env[WAKE_ENV] ?? "";
-	const again = env[AGAIN_ENV] ?? "";
-	// Kept by its room's node, which wakes its hold itself: no wake file.
-	const room = keptByNode(env);
+	const pid = options.pid ?? process.pid;
+	// Kept by its room's node, which wakes its hold itself: the wake
+	// file a room's hold names is not this pi's to write or to name.
+	const room = keptByNode(env, pid);
+	const wake = room ? "" : (env[WAKE_ENV] ?? "");
+	// Nor is the again file: a restart asked there is refused as it was
+	// before a room's hold named one, since only its node starts it again.
+	const again = room ? "" : (env[AGAIN_ENV] ?? "");
 	const args = options.args ?? process.argv.slice(2);
 	const session = ctx.sessionManager.getSessionId();
 	const folder = options.folder;
@@ -565,7 +587,7 @@ export function watch(
 	if (marker) {
 		try {
 			const host = hosted()?.key;
-			noteWake(
+			const wake = noteWake(
 				session,
 				{
 					parkedAt: marker.parkedAt,
@@ -576,9 +598,10 @@ export function watch(
 				folder,
 				now,
 			);
+			options.woke?.(wake);
 		} catch {
-			// A wake it couldn't note is one fewer counted, never a start
-			// that fails with its marker still saying it is parked.
+			// A wake it couldn't note or say is one fewer counted, never a
+			// start that fails with its marker still saying it is parked.
 		}
 	}
 	clearParked(session, folder);
@@ -654,7 +677,7 @@ export function watch(
 		if (wake === "") return "no holder would wake it";
 		// A host holds its conversations itself, in its own process.
 		if (parkingHost()) return undefined;
-		if (!heldDirectly(wake, options.pid ?? process.pid)) {
+		if (!heldDirectly(wake, pid)) {
 			return "its holder runs it through another program";
 		}
 		return undefined;
@@ -806,6 +829,9 @@ export function watch(
 			// A watch stopped meanwhile says nothing more of this session.
 			if (stopped) return;
 			refusal = messageOf(error);
+			// Held as any failed park is, so the clock that parks a seat the
+			// switch names asks its node again half an hour on, not each look.
+			failed = { at: now(), error };
 			tell(`It wasn't parked, and goes on here: ${refusal}.`);
 			note(roomWaits());
 			return;
@@ -874,7 +900,11 @@ export function watch(
 		if (parked) return "parking already";
 		// Its hold is marked already: nothing is asked again, of anyone.
 		if (owed !== undefined) return check ? undefined : settle(asked);
-		if (room && !asked) return roomWaits();
+		// The switch naming this very seat parks it on the clock, as off
+		// a room; `on` alone parks none there.
+		if (room && !asked && !switchNames(session, options.switchPath)) {
+			return roomWaits();
+		}
 		if (room && env[KEEPS_SESSIONS_ENV] !== "1") return ROOM_KEEPS_NONE;
 		// A drain or a roll waits on this park to restart its host, so a
 		// failure holds only the clock's own tries.
@@ -1021,8 +1051,10 @@ export function watch(
 			...(room ? {} : { wake }),
 		};
 		bus.emit(PARKING, parking);
-		// A host watches its conversations' inboxes itself (host/engine).
-		if (!parkingHost()) tellSteers(env[STEERS_ENV] ?? "", parking);
+		// A host watches its conversations' inboxes itself (host/engine),
+		// and a room's node wakes its hold for a steer itself: the file its
+		// hold names lies in the node's own folder, which a seat can't write.
+		if (!parkingHost() && !room) tellSteers(env[STEERS_ENV] ?? "", parking);
 		const marker: Parked = {
 			session,
 			sessionFile,

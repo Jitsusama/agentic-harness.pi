@@ -26,7 +26,7 @@ import {
 	windowTitle,
 } from "../../lib/mesh/presence.ts";
 import type { WindowPlace } from "../../lib/terminal/index.ts";
-import { sessionNameFor, shortNameOf } from "./render.ts";
+import { questSessionName } from "./render.ts";
 
 /** The window titles presence last gave, newest first. */
 function titlesOf(presences: readonly Presence[]): string[] {
@@ -91,12 +91,7 @@ export function handedPlaceFor(
 	const read = (id: string) => index.quests.get(id)?.doc.frontMatter;
 	const by = orchestrationOf(questId, read).by;
 	const workspace = windowWorkspaceOf(questId, read);
-	const title = entry
-		? sessionNameFor(
-				entry.doc.title ?? null,
-				shortNameOf(entry.doc.frontMatter),
-			)
-		: undefined;
+	const title = entry ? questSessionName(entry.dir, entry.doc) : undefined;
 	return {
 		...(by ? { orchestratedBy: questAddress(by) } : {}),
 		...(workspace ? { workspace: questAddress(workspace) } : {}),

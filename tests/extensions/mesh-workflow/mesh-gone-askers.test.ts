@@ -12,6 +12,11 @@ import { fromElsewhere, goneFrom, peer, startSession } from "./support/mesh.ts";
 
 describe("a question from an asker gone elsewhere", () => {
 	const later = () => vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1000);
+	// Past the two minutes a going is kept before an answer is refused.
+	const keptGone = () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(Date.now() + 3 * 60 * 1000);
+	};
 	afterEach(() => vi.useRealTimers());
 	const start = (ctx: Record<string, unknown> = {}) =>
 		startSession(
@@ -47,13 +52,13 @@ describe("a question from an asker gone elsewhere", () => {
 		const question = asked();
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		goneFrom("room-a", "ZQ7K2M", Date.parse(question.at) + 1000);
+		keptGone();
 		const answer = await tools
 			.get("mesh_send")
 			?.execute("call-1", { intent: "fyi", text: "yes", re: question.id });
 		expect(answer?.content[0]?.text, "refused").toMatch(/^Not sent: /);
 		peer("01a2-zq7k2m", ["ZQ7K2M"], []);
 
-		vi.useFakeTimers({ toFake: ["Date"] });
 		later();
 
 		await vi.waitFor(() => expect(sent).toHaveLength(2));
@@ -73,8 +78,8 @@ describe("a question from an asker gone elsewhere", () => {
 			expect(answer?.content[0]?.text, "refused").toMatch(/^Not sent: /);
 			goneFrom("room-a", "ZQ7K2M", 0);
 		};
+		keptGone();
 		await refused("call-1");
-		vi.useFakeTimers({ toFake: ["Date"] });
 		for (const [call, count] of [
 			["call-2", 2],
 			["call-3", 3],

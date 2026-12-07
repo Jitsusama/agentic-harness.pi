@@ -52,8 +52,8 @@ describe("the most changes any one reading of a command holds", () => {
 	);
 
 	// Stated in the door's README: a call more than eight scripts deep
-	// is opened by no reading, so it is in no count.
-	it("counts a change eight scripts deep, and none a script deeper", () => {
+	// is read flat, so it is in the count however deep it stands.
+	it("counts a change eight scripts deep, and a script deeper", () => {
 		const handed = (script: string) =>
 			`eval "${script.replace(/[\\"$`]/g, "\\$&")}"`;
 		const deep = (evals: number) => {
@@ -64,7 +64,8 @@ describe("the most changes any one reading of a command holds", () => {
 			return [...SSH.split(" "), `--command=${script}`];
 		};
 		expect(mostCloudChanges(shellTextOf(deep(7)))).toBe(2);
-		expect(mostCloudChanges(shellTextOf(deep(8)))).toBe(1);
+		expect(mostCloudChanges(shellTextOf(deep(8)))).toBe(2);
+		expect(mostCloudChanges(shellTextOf(deep(12)))).toBe(2);
 	});
 
 	it("says no count where only its reading as bash was cut short", () => {

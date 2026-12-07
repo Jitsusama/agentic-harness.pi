@@ -25,6 +25,7 @@ import {
 	PARKED_ENV,
 	parkSwitch,
 	WAKE_ENV,
+	writeParked,
 } from "../../../lib/internal/session/park.ts";
 import { fakePi } from "../../support/fake-pi.ts";
 import { installTestHost } from "../../support/session-host.ts";
@@ -264,6 +265,101 @@ describe("park workflow as it loads", () => {
 		await say("session_shutdown");
 
 		expect(spoken(pi)).toEqual([]);
+	});
+
+	/** This session's marker, as a park left it at `parkedAt`. */
+	const parkedAt = (parkedAt: string, afterMs?: number) =>
+		writeParked({
+			session: SESSION,
+			sessionFile: join(folder, "session.jsonl"),
+			cwd: folder,
+			addresses: [],
+			parkedAt,
+			...(afterMs === undefined ? {} : { afterMs }),
+			pid: 2,
+			wake: "",
+		});
+	/** The kind a wake's message is kept under in the session's log. */
+	const PARK_WOKE = "park-woke";
+	const wakes = (pi: ReturnType<typeof fakePi>) =>
+		pi.recorded.sent.filter((message) => message.customType === PARK_WOKE);
+
+	// A proof room, 7 December: woken by its node, the seat answered that
+	// nothing it was shown or kept named a park or a wake.
+	it.each([
+		[120_000, "after 2 minutes idle"],
+		[0, "as it was asked to"],
+		[undefined, "after sitting idle"],
+	])(
+		"says in its window and its log that it woke from a park of %s ms, and how long it rested",
+		async (afterMs, how) => {
+			vi.useFakeTimers({
+				toFake: ["Date"],
+				now: Date.parse("2026-12-07T05:21:01.000Z"),
+			});
+			try {
+				parkedAt("2026-12-07T05:12:39.000Z", afterMs);
+
+				const { pi } = await started();
+
+				expect(wakes(pi)).toEqual([
+					expect.objectContaining({
+						display: true,
+						content: `This session was parked ${how} and rested 8 minutes before it was started again just now. Anything sent to it meanwhile follows.`,
+						details: {
+							parkedAt: "2026-12-07T05:12:39.000Z",
+							wokeAt: "2026-12-07T05:21:01.000Z",
+							restedMs: 502_000,
+						},
+					}),
+				]);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it.each([
+		[20_000, "under a minute"],
+		[60_000, "1 minute"],
+		[89 * 60_000, "89 minutes"],
+		[3 * 3_600_000 + 40 * 60_000, "4 hours"],
+		[30 * 3_600_000, "30 hours"],
+		[49 * 3_600_000, "2 days"],
+	])("says a rest of %s ms as %s", async (restedMs, rested) => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: Date.parse("2026-12-07T05:21:01.000Z"),
+		});
+		try {
+			parkedAt(new Date(Date.now() - restedMs).toISOString(), 0);
+
+			const { pi } = await started();
+
+			expect(wakes(pi).map((message) => message.content)).toEqual([
+				`This session was parked as it was asked to and rested ${rested} before it was started again just now. Anything sent to it meanwhile follows.`,
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("starts no turn for the wake it says, which what woke it does", async () => {
+		parkedAt("2026-12-07T05:12:39.000Z");
+
+		const { pi } = await started();
+
+		expect(
+			pi.recorded.sentWith
+				.filter(({ message }) => message.customType === PARK_WOKE)
+				.map(({ options }) => options?.triggerTurn),
+		).toEqual([false]);
+	});
+
+	it("says nothing of a wake on a start that found it awake", async () => {
+		const { pi } = await started();
+
+		expect(wakes(pi)).toEqual([]);
 	});
 
 	// One-writer's hand-over may have said a real park for this window.

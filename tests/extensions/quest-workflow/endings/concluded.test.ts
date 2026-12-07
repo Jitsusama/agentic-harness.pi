@@ -2,7 +2,13 @@
  * An ending said on pi's bus, for the mesh to tell the orchestrator.
  */
 
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,6 +86,58 @@ describe("an ending", () => {
 			ids: [planId],
 			said: expect.stringContaining(planId),
 		});
+	});
+
+	it("says only ids for a quest that keeps its documents home, whose answer names its title", async () => {
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const run = (params: Parameters<typeof handle>[3]) =>
+			handle(state, pi, fakeCtx(), params);
+		succeeded(await run({ action: "create", title: "Sending Robin" }));
+		const id = state.questId ?? "";
+		const readme = join(state.questDir ?? "", "README.md");
+		writeFileSync(
+			readme,
+			readFileSync(readme, "utf8").replace(
+				"\nkind:",
+				"\ndocuments: home\nkind:",
+			),
+		);
+
+		const answer = succeeded(await run({ action: "conclude", id }));
+
+		expect(answer.message, "its own window still reads the title").toContain(
+			"Robin",
+		);
+		const endings = said.filter(([channel]) => channel === QUEST_CONCLUDED);
+		expect(endings.map(([, event]) => event)).toEqual([
+			{ how: "concluded", ids: [id], said: `Concluded ${id}.` },
+		]);
+	});
+
+	it("says only ids for one kept home that this session is not on", async () => {
+		const state = createQuestState({ questsRoot: join(tmpRoot, "quests") });
+		const run = (params: Parameters<typeof handle>[3]) =>
+			handle(state, pi, fakeCtx(), params);
+		succeeded(await run({ action: "create", title: "Sending Robin" }));
+		const id = state.questId ?? "";
+		const readme = join(state.questDir ?? "", "README.md");
+		writeFileSync(
+			readme,
+			readFileSync(readme, "utf8").replace(
+				"\nkind:",
+				"\ndocuments: home\nkind:",
+			),
+		);
+		succeeded(await run({ action: "unload" }));
+		succeeded(await run({ action: "create", title: "Another Errand" }));
+		expect(state.questId, "it is on the other quest").not.toBe(id);
+
+		succeeded(await run({ action: "conclude", id }));
+
+		const endings = said.filter(([channel]) => channel === QUEST_CONCLUDED);
+		expect(endings.map(([, event]) => event)).toEqual([
+			{ how: "concluded", ids: [id], said: `Concluded ${id}.` },
+		]);
 	});
 
 	it("takes what the quest had waiting on the person with it", async () => {
