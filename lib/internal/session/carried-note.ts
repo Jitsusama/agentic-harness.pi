@@ -83,9 +83,7 @@ function notOwnFolder(folder: string): string | undefined {
 	const at = lstatSync(folder, { throwIfNoEntry: false });
 	if (at === undefined) return `${folder} isn't there`;
 	const own = process.getuid?.() ?? at.uid;
-	return at.isDirectory() &&
-		at.uid === own &&
-		(at.mode & OTHERS_WRITE) === 0
+	return at.isDirectory() && at.uid === own && (at.mode & OTHERS_WRITE) === 0
 		? undefined
 		: `${folder} isn't a folder of this account's own`;
 }
