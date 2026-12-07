@@ -14,6 +14,7 @@
 
 import type { NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
+import type { ArrivalSaid } from "./arrival-home.ts";
 
 /** How long a carried session may take to arrive before the window gives up. */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
@@ -23,6 +24,21 @@ const FIRST_PAUSE_MS = 1000;
 
 /** The longest wait between looks. */
 const LONGEST_PAUSE_MS = 15_000;
+
+/** The most files an arrival lacked that the window names; the rest it counts. */
+const MOST_LACKING_NAMED = 5;
+
+/**
+ * Up to five of `names` as one phrase, each in quotes, since they are
+ * another machine's words and not this window's, and the rest counted.
+ */
+function namedFew(names: readonly string[]): string {
+	const shown = names.slice(0, MOST_LACKING_NAMED).map((name) => `"${name}"`);
+	const more = names.length - shown.length;
+	const all = more > 0 ? [...shown, `${more} more`] : shown;
+	const last = all[all.length - 1] ?? "";
+	return all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${last}` : last;
+}
 
 /** What looking for a carried session's arrival needs. */
 export interface ArrivalLooking {
@@ -34,6 +50,11 @@ export interface ArrivalLooking {
 	readonly now: () => number;
 	/** Wait `ms` before looking again. */
 	readonly pause: (ms: number) => Promise<void>;
+	/**
+	 * What the machine it went to said home of how its arrival ended
+	 * since this carry, where it said anything that counts.
+	 */
+	readonly ended?: () => ArrivalSaid | undefined;
 }
 
 /** Where looking for an arrival came to: its words, or why it gave up. */
@@ -44,7 +65,11 @@ export type Arrival =
 /**
  * Looks for `session` arrived on `to` until it has words to join it by,
  * saying once that the window waits for it, and giving up, saying why,
- * after `waitMs`.
+ * after `waitMs`, or at the look that finds the machine it went to
+ * said its arrival didn't come whole: no row comes of that arrival, and
+ * on 7 December a window waited its twenty minutes on one. What that
+ * machine said is quoted as its claim. A row with words is joined
+ * whatever was said, and a word that it came whole changes nothing.
  */
 export async function arrivalOf(
 	looking: ArrivalLooking,
@@ -65,6 +90,16 @@ export async function arrivalOf(
 				row.attach !== undefined,
 		);
 		if (there?.attach !== undefined) return { attach: there.attach };
+		const ended = looking.ended?.();
+		if (ended !== undefined && !ended.whole) {
+			const lacked =
+				ended.lacking.length > 0
+					? ` It said it still lacked ${namedFew(ended.lacking)}.`
+					: "";
+			return {
+				gaveUp: `${to} says the session arrived there and didn't come whole: "${ended.why}"${lacked} So this window can't join it; \`mycelium sessions\` says where it is.`,
+			};
+		}
 		if (looking.now() - began >= waitMs) {
 			const minutes = Math.max(1, Math.round(waitMs / 60_000));
 			return {
