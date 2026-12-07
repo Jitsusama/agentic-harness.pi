@@ -142,33 +142,93 @@ describe("recording through the work tool", () => {
 	// A seat's first commit on a branch undid 151 files of main on
 	// 7 December: its index stood at the commit the branch was started
 	// from, and the branch at a newer one.
-	it("commits nothing where the index changes a file the sparse tree doesn't hold", async () => {
+	/**
+	 * The repo sparse on `in/`, its branch at the newer of two commits
+	 * and its index at the older, the newer having changed `out/b.txt`
+	 * and `in/theirs.txt`; answers the newer.
+	 */
+	async function behindItsBranch(): Promise<string> {
 		mkdirSync(join(repo, "in"));
 		mkdirSync(join(repo, "out"));
 		writeFileSync(join(repo, "in", "a.txt"), "one\n");
+		writeFileSync(join(repo, "in", "theirs.txt"), "one\n");
 		writeFileSync(join(repo, "out", "b.txt"), "one\n");
 		await git(repo, "add", "-A");
 		await git(repo, "commit", "-q", "-m", "older");
 		const older = await git(repo, "rev-parse", "HEAD");
+		writeFileSync(join(repo, "in", "theirs.txt"), "two\n");
 		writeFileSync(join(repo, "out", "b.txt"), "two\n");
 		await git(repo, "commit", "-q", "-am", "newer");
 		const newer = await git(repo, "rev-parse", "HEAD");
 		await git(repo, "sparse-checkout", "set", "--cone", "in");
 		await git(repo, "checkout", "-q", "-b", "topic", older);
 		await git(repo, "update-ref", "refs/heads/topic", newer);
+		return newer;
+	}
+
+	it("brings an index that stands behind its branch up to it, and records the tree's own edit alone", async () => {
+		const newer = await behindItsBranch();
 		writeFileSync(join(repo, "in", "a.txt"), "mine\n");
 
 		const answer = await workTool()({
 			action: "record",
 			tree: repo,
 			subject: "feat(in): say mine",
-			paths: ["in/a.txt"],
+		});
+
+		expect(answer.content[0]?.text).toContain("Recorded 1 path");
+		expect(answer.content[0]?.text).toContain(
+			"stood 1 commit behind its branch",
+		);
+		expect(answer.content[0]?.text).toContain(
+			'1 file this sparse tree doesn\'t hold ("out/b.txt")',
+		);
+		expect(await git(repo, "rev-parse", "HEAD~1")).toBe(newer);
+		expect(await git(repo, "diff", "--name-only", "HEAD~1", "HEAD")).toBe(
+			"in/a.txt",
+		);
+		expect(await git(repo, "status", "--porcelain")).toBe("");
+	});
+
+	it("says the tree is clean, and that its index was brought up, where that was all there was", async () => {
+		const newer = await behindItsBranch();
+
+		const answer = await workTool()({
+			action: "record",
+			tree: repo,
+			subject: "feat(in): say nothing",
+		});
+
+		expect(answer.content[0]?.text).toContain("the tree is clean");
+		expect(answer.content[0]?.text).toContain(
+			"stood 1 commit behind its branch",
+		);
+		expect(await git(repo, "rev-parse", "HEAD")).toBe(newer);
+		expect(await git(repo, "status", "--porcelain")).toBe("");
+	});
+
+	it("commits and stages nothing where the tree's edit is to a file the branch changed too", async () => {
+		const newer = await behindItsBranch();
+		writeFileSync(join(repo, "in", "theirs.txt"), "mine\n");
+
+		const answer = await workTool()({
+			action: "record",
+			tree: repo,
+			subject: "feat(in): say mine",
+			paths: ["in/theirs.txt"],
 		});
 
 		expect(answer.content[0]?.text).toContain(
-			"changes 1 file this sparse tree doesn't hold (out/b.txt)",
+			'changes 1 file this sparse tree doesn\'t hold ("out/b.txt")',
+		);
+		expect(answer.content[0]?.text).toContain(
+			"Nothing was changed, staged or committed.",
 		);
 		expect(await git(repo, "rev-parse", "HEAD")).toBe(newer);
+		expect(
+			await git(repo, "diff", "--name-only"),
+			"its own edit is left unstaged, apart from what the index was behind by",
+		).toBe("in/theirs.txt");
 	});
 
 	it("records the paths named, and counts only what it committed", async () => {
