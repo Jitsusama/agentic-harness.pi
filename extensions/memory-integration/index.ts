@@ -94,15 +94,17 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 			// write says reaches no agent from here, so it isn't spent.
 			await sharing.share(store, ctx, false);
 			const view = await sharing.read(store, ctx);
-			const facts = await store.recall({
-				scope: resolveScope(ctx),
-				limit: REHYDRATE_LIMIT,
-			});
+			// The newest, and no recall counted: nobody asked for them, and
+			// a start that counted as one kept showing what it had shown.
+			const { facts, older } = await store.newest(
+				resolveScope(ctx),
+				REHYDRATE_LIMIT,
+			);
 			const blocks: string[] = [];
 			if (facts.length > 0) {
 				const lines = facts.map((f) => `- ${f.text}`).join("\n");
 				blocks.push(
-					`Facts retained from earlier work on this quest or project:\n${lines}`,
+					`Facts retained from earlier work on this quest or project, newest first:\n${lines}${olderKept(older)}`,
 				);
 			}
 			const theirs = view === undefined ? undefined : residentNotes(view);
@@ -360,6 +362,14 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 
 /** How a quest's scope opens, as `serializeScope` writes it. */
 const QUEST_SCOPE = "quest:";
+
+/** The line saying how many older facts a start doesn't show, or nothing. */
+function olderKept(older: number): string {
+	if (older === 0) return "";
+	return older === 1
+		? "\n1 older fact is kept and not shown here: read it with memory_recall."
+		: `\n${older} older facts are kept and not shown here: read them with memory_recall.`;
+}
 
 /**
  * A recall's limit as a whole number of at least one, or undefined
