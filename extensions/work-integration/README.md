@@ -659,7 +659,8 @@ once every file it names is in place:
              "head": "<commit>", "bundle": "<file>", "needs": [...],
              "patch": "<file>"}],
   "fence": "none" | "fence" | "strict",
-  "notes": [{"text": "...", "tags": [...], "source": "..."}]
+  "notes": [{"text": "...", "tags": [...], "source": "..."}],
+  "at": "2026-12-07T12:00:00.124Z"
 }
 ```
 
@@ -676,7 +677,12 @@ git can't read as a tree of its own is refused; the rest still go.
 `fence` is how the session's commands were fenced (its
 `PI_SANDBOX`), and `notes` are its quest's remembered facts,
 which live in each machine's own memory store; older harnesses
-leave both out. The quest's own done file holds trees only.
+leave both out. `at` is when the file was written, by its
+writer's clock, for the node that ordered a carry to tell this
+carry's done file from an earlier one's; an ordered carry says no
+time before its order's steer's millisecond plus one. Nothing in
+the harness reads it, and older harnesses leave it out. The
+quest's own done file holds trees and `at` only.
 
 `pi-carry arrive` runs on the machine the quest went to, before
 `pi --session <id>`. It waits up to ten minutes for the done file,
