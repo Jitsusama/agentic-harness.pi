@@ -563,8 +563,9 @@ export interface PeerWork {
 	readonly shares?: readonly Share[];
 	/**
 	 * Its quest keeps its documents home, so its presence says the
-	 * quest's id alone: no title, summary, declared subject or window
-	 * title, which names the session after the quest.
+	 * quest's id alone: no title, summary or window title, nothing its
+	 * README declares in words, and nothing of what it is doing, which
+	 * is a line of its plan and of its Journey.
 	 */
 	readonly home?: true;
 }
@@ -650,15 +651,20 @@ export function workOf(
 			? {}
 			: questShared(quest, parsed.title)),
 		...(parsed.frontMatter.hears ? { hears: parsed.frontMatter.hears } : {}),
-		...standingAtTop(parsed.frontMatter._extra?.["stands-at-top"]),
-		// A quest kept home declares its subjects in its own words.
+		// A quest kept home says none of what its README declares in its
+		// own words: where it stands at the top, its subjects, what it serves.
 		...(parsed.home
 			? { home: true as const }
-			: subjectsSaid(declaredSubjects(parsed.frontMatter._extra?.subjects))),
-		// A sealed quest serves nobody now, as it shares nothing.
-		...(isSealedStatus(parsed.frontMatter.status)
-			? {}
-			: servesSaid(servedFrom(parsed.frontMatter._extra?.serves))),
+			: {
+					...standingAtTop(parsed.frontMatter._extra?.["stands-at-top"]),
+					...subjectsSaid(
+						declaredSubjects(parsed.frontMatter._extra?.subjects),
+					),
+					// A sealed quest serves nobody now, as it shares nothing.
+					...(isSealedStatus(parsed.frontMatter.status)
+						? {}
+						: servesSaid(servedFrom(parsed.frontMatter._extra?.serves))),
+				}),
 		...lineageSaid(splitFromOf(parsed.frontMatter._extra?.[SPLIT_FROM])),
 	};
 }

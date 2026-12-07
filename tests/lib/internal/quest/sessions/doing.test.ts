@@ -75,6 +75,13 @@ describe("what a session is doing", () => {
 		expect(doingNow(kept)).toBeUndefined();
 	});
 
+	it("says nothing for a quest whose README can't be read, which may keep them home", () => {
+		const unread = plan("251. Ask about the errand");
+		rmSync(join(dir, "README.md"));
+
+		expect(doingNow(unread)).toBeUndefined();
+	});
+
 	it("says nothing without a focused plan, or with every item done", () => {
 		expect(
 			doingNow({ ...plan("1. x"), documentKind: "research" }),

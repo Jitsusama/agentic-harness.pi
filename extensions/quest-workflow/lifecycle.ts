@@ -39,6 +39,7 @@ import {
 import { questIdForCwd } from "../../lib/internal/quest/discovery/resolve-cwd.ts";
 import { appendJourneyByPath } from "../../lib/internal/quest/documents/append-journey.ts";
 import { appendHarnessLog } from "../../lib/internal/quest/documents/harness-log.ts";
+import { questKeepsHome } from "../../lib/internal/quest/documents/kept-home.ts";
 import { mutateQuestFrontMatter } from "../../lib/internal/quest/fields/mutate.ts";
 import { takeFirstWords } from "../../lib/internal/quest/sessions/first-words.ts";
 import {
@@ -154,10 +155,15 @@ export function loadQuest(
 	state.documentTitle = null;
 	state.documentStage = "idle";
 	refreshProgress(state);
-	const sessionName = sessionNameFor(
-		entry.doc.title ?? null,
-		shortNameOf(entry.doc.frontMatter),
-	);
+	// A session's name is read past its window: on its presence, in a
+	// carry's handover. On a quest that keeps its documents home it is
+	// the quest's id, never its title or short name.
+	const sessionName = questKeepsHome(entry.dir)
+		? entry.doc.frontMatter.id
+		: sessionNameFor(
+				entry.doc.title ?? null,
+				shortNameOf(entry.doc.frontMatter),
+			);
 	if (sessionName) pi.setSessionName?.(sessionName);
 	// Whatever loads a quest, the session is on one again by somebody's word.
 	leftOnPurpose.delete(state);

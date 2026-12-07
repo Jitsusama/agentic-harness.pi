@@ -37,6 +37,10 @@ describe("whether a front matter keeps its quest's documents home", () => {
 		["nothing, in another case", "documents: Null"],
 		["nothing, the short way", "documents: ~"],
 		["a key with no word", "documents:"],
+		[
+			"nothing, its line ended by a carriage return",
+			"documents: null\rrank: 1",
+		],
 		["a key with no word and a sibling below", "documents:\nrank: 1"],
 		["a note at the margin before its word", "documents:\n# why\n  home"],
 		["a key that only ends alike", "my_documents: home"],
@@ -48,15 +52,17 @@ describe("whether a front matter keeps its quest's documents home", () => {
 
 describe("whether a README keeps its quest's documents home", () => {
 	it("reads the mark in its front matter", () => {
-		expect(readmeKeepsHome("---\nid: Q\ndocuments: home\n---\n# T\n")).toBe(
-			true,
-		);
+		expect(
+			readmeKeepsHome("---\nid: Q\ndocuments: home\n---\n# T\n"),
+			"kept home",
+		).toBe(true);
 	});
 
 	it("reads none in its body", () => {
-		expect(readmeKeepsHome("---\nid: Q\n---\n# T\n\ndocuments: home\n")).toBe(
-			false,
-		);
+		expect(
+			readmeKeepsHome("---\nid: Q\n---\n# T\n\ndocuments: home\n"),
+			"kept home",
+		).toBe(false);
 	});
 
 	it.each([
@@ -64,10 +70,10 @@ describe("whether a README keeps its quest's documents home", () => {
 		["a NUL byte", "---\nid: Q\n---\n# T\u0000\n"],
 		["nothing at all", ""],
 	])("keeps them for %s, as its node does", (_what, text) => {
-		expect(readmeKeepsHome(text)).toBe(true);
+		expect(readmeKeepsHome(text), "kept home").toBe(true);
 	});
 
 	it("keeps none for a text with no front matter", () => {
-		expect(readmeKeepsHome("# T\n\nwords\n")).toBe(false);
+		expect(readmeKeepsHome("# T\n\nwords\n"), "kept home").toBe(false);
 	});
 });
