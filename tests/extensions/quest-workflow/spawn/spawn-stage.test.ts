@@ -3,6 +3,7 @@ import {
 	claimRunning,
 	insideSandbox,
 	placementFence,
+	refusedAway,
 	refusedInside,
 	runsPi,
 	spawnFenced,
@@ -334,6 +335,28 @@ describe("a spawn made from inside a sandbox", () => {
 	it("reads the fence for a stray value, as the session's own commands do", () => {
 		expect(insideSandbox({ PI_SANDBOX: "" })).toBe("fence");
 		expect(insideSandbox({ PI_SANDBOX: "fenc" })).toBe("fence");
+	});
+
+	it("lets a spawner in a sandbox give another machine only the quest it has loaded", () => {
+		const other = { questId: "QEST-B", loaded: "QEST-A", away: "a-room" };
+		expect(refusedAway("fence", other)).toBe(
+			"Nothing was started: this session's commands run in the fence sandbox, and a spawn onto a-room gives that machine quest QEST-B, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session has loaded, which is QEST-A. Start it on this machine, or from a session that has the quest loaded.",
+		);
+		expect(
+			refusedAway("strict", { ...other, loaded: undefined }),
+			"a session with no quest loaded",
+		).toContain(
+			"in the strict sandbox, and a spawn onto a-room gives that machine quest QEST-B, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session has loaded, and it has none loaded.",
+		);
+		expect(
+			refusedAway("fence", { ...other, questId: "QEST-A" }),
+			"its own loaded quest",
+		).toBeUndefined();
+		expect(
+			refusedAway("fence", { ...other, away: undefined }),
+			"a spawn that lands here gives nothing away",
+		).toBeUndefined();
+		expect(refusedAway(undefined, other), "a spawner in none").toBeUndefined();
 	});
 
 	it("refuses nothing of a spawner in no sandbox", () => {
