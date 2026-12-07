@@ -38,11 +38,10 @@
  * (lib/internal/session/code.ts), for its presence: as it starts, once
  * a move is heard, with each reason it waits for, and that it cannot
  * follow where only a start again would bring it up. A session that
- * follows nothing says the version alone.
+ * follows nothing says the version alone, as does a room's seat.
  */
 
-import { lstatSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
 	type ExtensionAPI,
 	type ExtensionContext,
@@ -78,10 +77,7 @@ import {
 	type Loaded,
 	runsOf,
 } from "../../lib/internal/reload/loaded.ts";
-import {
-	type PackageSettings,
-	sourceOf,
-} from "../../lib/internal/reload/settings.ts";
+import type { PackageSettings } from "../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
 	giveTurnBack,
@@ -96,6 +92,7 @@ import {
 	RESTART_ASK,
 	type RestartAsk,
 } from "../../lib/internal/session/park.ts";
+import { workerSocket } from "../../lib/mesh/worker-socket.ts";
 import { codeTeller } from "./code-said.ts";
 import {
 	hostedReloadAsker,
@@ -104,6 +101,7 @@ import {
 	retellHostedReload,
 } from "./hosted.ts";
 import { canonical } from "./lifecycle.ts";
+import { installedRoots } from "./roots.ts";
 import { COMMAND, RELOAD_ARG, RESTART_ARG } from "./transitions.ts";
 
 /**
@@ -176,34 +174,6 @@ export function isSubagent(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * Every installed package root the personal settings name. A root that
- * is a link is kept as the link, since the link is what moves.
- */
-function installedRoots(settings: PackageSettings): string[] {
-	const roots = new Set<string>();
-	let entries: ReturnType<PackageSettings["read"]>;
-	try {
-		entries = settings.read();
-	} catch {
-		// Settings pi couldn't read: nothing is known yet, and the follower
-		// reads them again while it knows no install.
-		return [];
-	}
-	for (const entry of entries) {
-		try {
-			const root = settings.rootOf(sourceOf(entry));
-			if (root === undefined) continue;
-			roots.add(
-				lstatSync(root).isSymbolicLink() ? resolve(root) : canonical(root),
-			);
-		} catch {
-			// An entry pi cannot place is not one to follow.
-		}
-	}
-	return [...roots];
-}
-
-/**
  * Follow the installs this session runs. Returns nothing when this
  * session does not follow, which the caller reads as nothing to ask.
  * A conversation of a host that can't reload one never follows, since
@@ -246,10 +216,16 @@ export async function follow(
 			return undefined;
 		}
 	})();
-	// What this session runs and whether it follows, said for its presence.
-	const { tell, following } = codeTeller(pi.events, sessionId, () =>
-		runsOf(running()),
-	);
+	// What this session runs and whether it follows, said for its presence:
+	// the version alone on a room's seat, since its room follows for it
+	// (room.ts) and tells nothing yet.
+	const {
+		tell,
+		following,
+		stop: quiet,
+	} = codeTeller(pi.events, sessionId, () => runsOf(running()), {
+		versionAlone: workerSocket(env) !== undefined,
+	});
 	if (inHost && !hostReloads()) {
 		tell();
 		return undefined;
@@ -263,7 +239,9 @@ export async function follow(
 		tell();
 		return undefined;
 	}
-	tell("following");
+	// One that runs a tree follows no install, from its start.
+	if (isSwapped(running())) tell("waiting", "it runs a tree");
+	else tell("following");
 
 	// The first HEAD seen of each root that moved, so a second move
 	// before the reload says everything since the code that runs. Kept
@@ -434,8 +412,11 @@ export async function follow(
 				// Reloaded, the runtime it started gives the turn back, and so
 				// does this one, in case that one follows nothing.
 				if (reloaded) settle(asked + 1);
-				if (!(reloaded || carried() || moveNow() !== undefined))
+				if (!(reloaded || carried() || moveNow() !== undefined)) {
 					retryAt = Date.now() + HELD_MS;
+					// The host's own words stay in its notice; these are the follower's.
+					tell("waiting", "its host could not reload it");
+				}
 				return reloaded;
 			}
 			return handOn(reason);
@@ -715,11 +696,15 @@ export async function follow(
 		}
 		const now = runningNow();
 		const swapped = isSwapped(now);
+		// Each is logged; its presence is told the last alone, so two that
+		// hold together aren't said in turn at every look.
+		const last = (later?: string) => (later === undefined ? "waiting" : null);
 		if (swapped) {
-			sayWhy("it runs a tree", { root: now.root, install: now.install });
+			const tree = { root: now.root, install: now.install };
+			sayWhy("it runs a tree", tree, last(carrying ?? moving));
 		}
 		if (carrying !== undefined) {
-			sayWhy("its work is being carried", { to: carrying });
+			sayWhy("its work is being carried", { to: carrying }, last(moving));
 		}
 		if (moving !== undefined) sayWhy("a move waits", { to: moving });
 		const moment = whenToReload({
@@ -780,6 +765,7 @@ export async function follow(
 	look.unref?.();
 	stopper = () => {
 		stopped = true;
+		quiet();
 		unwatch();
 		clearInterval(look);
 		if (recheck) clearTimeout(recheck);

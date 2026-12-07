@@ -19,6 +19,7 @@ import {
 	stopFollowing,
 } from "../../../extensions/reload-workflow/follow.ts";
 import { installHost, withSession } from "../../../lib/core/session/index.ts";
+import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
@@ -228,6 +229,45 @@ describe("what a session says of its code", () => {
 			"it runs a tree",
 			"a move waits",
 		]);
+	});
+
+	it("is the tree again, once the move that waited beside it has gone", async () => {
+		const { follower, said } = await started({ swapped: true });
+
+		holdForMove(SESSION, "background");
+		follower?.consider();
+		letMoveGo(SESSION);
+		follower?.consider();
+		follower?.consider();
+
+		await quietFor(QUIET_MS, 4);
+		expect(said.map((one) => one.why)).toEqual([
+			"it runs a tree",
+			"a move waits",
+			"it runs a tree",
+		]);
+	});
+
+	it("is the move alone while its work is carried and a move waits, then the carry", async () => {
+		const { follower, said } = await started({ idle: false });
+		const carry = holdForCarry(SESSION, "another-machine");
+		try {
+			holdForMove(SESSION, "background");
+			follower?.consider();
+			follower?.consider();
+			letMoveGo(SESSION);
+			follower?.consider();
+
+			await quietFor(QUIET_MS, 4);
+			expect(said.map((one) => one.why)).toEqual([
+				undefined,
+				"its install moved",
+				"a move waits",
+				"its work is being carried",
+			]);
+		} finally {
+			carry.release();
+		}
 	});
 
 	it("is nothing more from a follower that was stopped, whose replacement speaks for the session", async () => {

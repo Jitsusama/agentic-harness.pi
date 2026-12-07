@@ -200,14 +200,13 @@ export function onBus(m: MeshState, f: Handing) {
 
 	// What code it runs and whether it follows its install, as the
 	// follower says it, held in its presence so who runs what is counted
-	// there; kept until the peer is made and taken only for its own
-	// session, as its strip is.
+	// there; kept for each session that said one until the peer is made,
+	// which takes its own, so another's said after can't replace it.
 	if (m.pi.events) {
 		onCode(m.pi.events, (said) => {
-			m.code = said;
-			if (m.peer && said.session === m.peer.session) {
-				m.peer.setCode(said.code);
-			}
+			m.codes ??= new Map();
+			m.codes.set(said.session, said.code);
+			if (said.session === m.peer?.session) m.peer.setCode(said.code);
 		});
 	}
 

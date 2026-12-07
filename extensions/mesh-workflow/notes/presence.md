@@ -35,7 +35,8 @@ follows its install, as the reload workflow's follower says
 them over the bus (`lib/mesh/presence-code.ts`): `runs`, the
 version, a commit or the name of the folder it was loaded
 from; `follow`, one of `following`, `waiting` and `cannot`,
-missing from a session that follows nothing; `why` it waits
+missing from a session that follows nothing and from a room's
+seat, whose room follows for it; `why` it waits
 or cannot; and `since` when it has stood so. Who runs what is
 counted from these, one small read a session, where it was
 once read out of the end of each log. It is held as a strip's

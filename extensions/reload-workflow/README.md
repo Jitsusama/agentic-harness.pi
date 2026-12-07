@@ -112,9 +112,16 @@ loads the install and the install is `main`.
     (`lib/internal/session/code.ts`): `following` as it starts,
     `waiting` once a move is heard and with each reason as it comes to
     hold, and `cannot` where its extension links moved and nothing
-    starts it again. A session that follows nothing says its version
-    alone. On 7 December eleven sessions could not take a release, and
-    which they were was read out of the end of each one's log.
+    starts it again. Where several reasons hold in one look it says
+    the last alone, so the time a reason has stood stays true. One
+    that runs a tree says `waiting` from its start, and a hosted one
+    whose host failed its reload says that. `cannot` is also said of
+    a refusal that passes by itself, as its person being at its
+    window: the reason says which. A session that follows nothing
+    says its version alone, and so does a room's seat, whose room
+    follows for it and tells nothing yet. On 7 December eleven
+    sessions could not take a release, and which they were was read
+    out of the end of each one's log.
 - **A room's seat follows the harness its node lays.** On a room, a
   worker machine, pi's settings name no package: the launcher reads
   the node's harness link once, as a session starts, and hands pi that
