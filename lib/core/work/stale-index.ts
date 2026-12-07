@@ -1,6 +1,6 @@
 /**
  * Whether a tree's index would commit changes to files its sparse
- * checkout doesn't hold.
+ * checkout doesn't hold, and what is done about it.
  *
  * A sparse tree's index names every file of the repository, and a
  * commit records the index. On 7 December a seat started a branch with
@@ -15,60 +15,252 @@
  * `work branch` now starts a branch from the commit it read once
  * (author.ts). This is the net under it, for a tree whose branch was
  * made some other way: no edit in a sparse tree changes a file the
- * tree doesn't hold, so an index that does is behind its branch, and
- * `work record` refuses to commit it. A merge, a pick, a revert or a
- * rebase under way brings in such files of its own and is let by. It
- * is a net and no proof: where main moved only inside the tree's cone,
- * or only added files outside it, nothing here shows.
+ * tree doesn't hold, so `work record` looks before it stages anything.
+ * A merge, a squash, a pick, a revert or a rebase under way brings in
+ * such files of its own and is let by, known by what git leaves
+ * standing for it: a file, or where refs are kept in a reftable a ref
+ * asked by its exact name, never a tag or a branch of that name.
+ *
+ * An index that is, whole, the tree of a commit the branch came
+ * through holds nothing staged by hand: it stands behind the branch
+ * and nothing else. That one is brought up as a checkout moves a tree
+ * with edits in it (`git read-tree -m -u OLDER HEAD`), which keeps
+ * every edit to a file that stands and changes nothing where such an
+ * edit is to a file the branch changed too; there the refusal names
+ * the way that keeps both. Git protects nothing else: it takes a file
+ * that is gone for one up to date and writes the branch's over it, and
+ * writes over whatever stands where the branch adds a file, exiting 0
+ * (our own council, 7 December, then tried against git 2.56). So the
+ * tree is looked at first, and a bringing up that would do either is
+ * refused, as is going on after one git had anything to say of. It
+ * would be the same index after a soft reset forward to the branch,
+ * which nobody makes to undo the branch in one commit, so it is read
+ * as stale, and the answer says what was done.
+ *
+ * Any other index holds something staged by hand, and no commit says
+ * which part: it is refused, with no way out that a reset is part of.
+ * Our own council found the way out first named here, a patch of what
+ * is unstaged and a hard reset, dropped every edit already staged, and
+ * that the package's own guard refuses a hard reset besides.
+ *
+ * It is a net and no proof: where main moved only inside the tree's
+ * cone, or only added files outside it, nothing here shows. Where git
+ * can't be read it throws, since a net that reads a failed git as
+ * nothing staged lets by the very commit it is for.
  */
 
+import { existsSync, lstatSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { count } from "../../ui/count.ts";
 import { displayPath } from "../../ui/path.ts";
-import { EXIT_ABORTED, type Exec } from "../exec/index.ts";
+import { EXIT_ABORTED, type Exec, type ExecResult } from "../exec/index.ts";
 
-/** What stands while a commit that brings in files of its own is under way. */
-const UNDER_WAY = [
+/**
+ * What git leaves standing in its folder while a commit that brings
+ * in files of its own is under way: the first two always as files,
+ * the next three as files where refs are files, the last two as
+ * folders while a rebase runs.
+ */
+const LEFT_STANDING = [
 	"MERGE_HEAD",
+	"SQUASH_MSG",
 	"CHERRY_PICK_HEAD",
 	"REVERT_HEAD",
 	"REBASE_HEAD",
+	"rebase-merge",
+	"rebase-apply",
 ];
+
+/** The three of those a reftable keeps as refs, where no file shows. */
+const LEFT_AS_REFS = ["CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"];
 
 /** The most paths one `ls-files` is asked about. */
 const AT_ONCE = 200;
 
-/** The most files the refusal names; the rest it counts. */
+/** The most files named; the rest are counted. */
 const MOST_NAMED = 5;
 
+/** The most of one file's name that is said. */
+const MOST_OF_A_NAME = 120;
+
+/** The most of what git said that is said on. */
+const MOST_SAID = 400;
+
+/** How many commits back along the branch an index is looked for. */
+const MOST_BEHIND = 5000;
+
+/** A tree's or a commit's name as git prints one. */
+const AN_OBJECT = /^[0-9a-f]{40,64}$/;
+
+/** What a look at a tree's index found, where it isn't as its branch has it. */
+export type IndexFound =
+	/** Why nothing is recorded, and what was changed, if anything was. */
+	| { readonly refused: string }
+	/** It stood behind its branch and was brought up, edits kept: what to say of that. */
+	| { readonly broughtUp: string };
+
+/** A file's name as it is said: quoted as data, and cut. */
+function named(path: string): string {
+	return JSON.stringify(
+		path.length > MOST_OF_A_NAME ? `${path.slice(0, MOST_OF_A_NAME)}...` : path,
+	);
+}
+
+/** Up to {@link MOST_NAMED} of `paths` by name, and how many more. */
+function namedAmong(paths: readonly string[]): string {
+	const more = paths.length - MOST_NAMED;
+	const shown = paths.slice(0, MOST_NAMED).map(named).join(", ");
+	return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+/** What stands at `path`: a folder, something else, or nothing that can be seen. */
+function standing(
+	path: string,
+): "folder" | "other" | "nothing" | "under a file" {
+	try {
+		return lstatSync(path).isDirectory() ? "folder" : "other";
+	} catch (error) {
+		const code =
+			typeof error === "object" && error !== null
+				? Reflect.get(error, "code")
+				: undefined;
+		if (code === "ENOENT") return "nothing";
+		if (code === "ENOTDIR") return "under a file";
+		throw error;
+	}
+}
+
 /**
- * Why the index of the tree at `treePath` isn't committed as it
- * stands, or nothing: it changes files the sparse checkout skips, with
- * no merge, pick, revert or rebase under way. Nothing, too, where git
- * can't hold the index against HEAD, as before a first commit, which
- * is the commit's own to say. A stopped git throws.
+ * What bringing the index at `top` up would put back or write over,
+ * where git itself says nothing: of the paths that differ between
+ * the index and the branch, the `held` ones that are `gone` from the
+ * tree (taken away, or a folder in their place), which would come
+ * back, and those the tree holds no file for that have something
+ * `inTheWay`, which would be written over. A path under a file is in
+ * the way unless that file is one the tree holds, which git judges
+ * as any other it holds. A file the branch takes away may be gone
+ * here as well, so those are told apart by asking the branch.
+ */
+function atRisk(
+	top: string,
+	differing: readonly string[],
+	held: ReadonlySet<string>,
+): { gone: string[]; inTheWay: string[] } {
+	const gone: string[] = [];
+	const inTheWay: string[] = [];
+	for (const path of differing) {
+		const there = standing(resolve(top, path));
+		if (held.has(path)) {
+			if (there !== "other") gone.push(path);
+		} else if (there === "under a file") {
+			let above = dirname(path);
+			while (
+				above !== "." &&
+				standing(resolve(top, above)) === "under a file"
+			) {
+				above = dirname(above);
+			}
+			if (!held.has(above)) inTheWay.push(path);
+		} else if (there !== "nothing") {
+			inTheWay.push(path);
+		}
+	}
+	return { gone, inTheWay };
+}
+
+/** What git said, on one line and cut. */
+function saidBy(result: ExecResult): string {
+	const lines = result.stderr
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "");
+	return (lines.join(" / ") || `git exit ${result.code}`).slice(0, MOST_SAID);
+}
+
+/**
+ * What stands in the way of committing the index of the tree at
+ * `treePath` as it is, or nothing: it changes files the sparse
+ * checkout skips, with no merge, squash, pick, revert or rebase under
+ * way. Asked before a record stages anything. An index that is the
+ * tree of an older commit of the branch is brought up to the branch
+ * here, the tree's edits kept, and the answer says so; one that git
+ * won't bring up, or that is no commit's tree, is refused. Nothing,
+ * too, before a first commit, where there is no HEAD to hold the
+ * index against. Throws where git was stopped or can't be read.
  */
 export async function indexBehind(
 	exec: Exec,
 	treePath: string,
-): Promise<string | undefined> {
-	const git = async (...args: string[]) => {
-		const result = await exec("git", ["-C", treePath, ...args]);
+): Promise<IndexFound | undefined> {
+	const tree = displayPath(treePath);
+	const git = async (at: string, ...args: string[]) => {
+		const result = await exec("git", ["-C", at, ...args]);
 		if (result.code === EXIT_ABORTED) {
 			throw new Error(
-				`Stopped while reading what ${displayPath(treePath)} would commit; nothing was committed.`,
+				`Stopped while reading what ${tree} would commit; nothing was staged or committed.`,
 			);
 		}
 		return result;
 	};
-	const differs = await git("diff", "--cached", "--name-only", "-z", "HEAD");
-	if (differs.code !== 0) return undefined;
+	const unread = (what: string, result: ExecResult) =>
+		new Error(
+			`Couldn't read ${what} of ${tree} (git exit ${result.code}: ${(result.stderr.trim() || "it said nothing").slice(0, MOST_SAID)}), so whether its index stands behind its branch isn't known, and nothing was staged or committed.`,
+		);
+	const differs = await git(
+		treePath,
+		"diff",
+		"--cached",
+		"--name-only",
+		"-z",
+		"HEAD",
+	);
+	if (differs.code !== 0) {
+		// Before a first commit there is nothing for an index to be
+		// behind: git runs here, and says there is no HEAD. A git that
+		// couldn't be started says neither, and is no such answer.
+		const runs = await git(treePath, "rev-parse", "--is-inside-work-tree");
+		const head = await git(
+			treePath,
+			"rev-parse",
+			"--verify",
+			"--quiet",
+			"HEAD^{commit}",
+		);
+		if (
+			runs.code === 0 &&
+			runs.stdout.trim() === "true" &&
+			head.code === 1 &&
+			head.stdout.trim() === ""
+		) {
+			return undefined;
+		}
+		throw unread("what is staged", differs);
+	}
 	const staged = differs.stdout.split("\0").filter((path) => path !== "");
+	if (staged.length === 0) return undefined;
+	// Git names what is staged from the tree's top, wherever it is asked,
+	// and names what it leaves standing from where it is asked.
+	const where = await git(
+		treePath,
+		"rev-parse",
+		"--show-toplevel",
+		...LEFT_STANDING.flatMap((name) => ["--git-path", name]),
+	);
+	const [top, ...standing] = where.stdout
+		.split("\n")
+		.filter((line) => line !== "");
+	if (where.code !== 0 || top === undefined) throw unread("the top", where);
+	if (standing.some((path) => existsSync(resolve(treePath, path)))) {
+		return undefined;
+	}
 	const unheld: string[] = [];
+	const held = new Set<string>();
 	for (let at = 0; at < staged.length; at += AT_ONCE) {
 		// NUL-separated and literal, so a name git would quote, or one
 		// with a pathspec's magic in it, reads as itself. `S` marks a
 		// file the sparse checkout skips.
 		const listed = await git(
+			top,
 			"--literal-pathspecs",
 			"ls-files",
 			"-t",
@@ -76,20 +268,181 @@ export async function indexBehind(
 			"--",
 			...staged.slice(at, at + AT_ONCE),
 		);
-		if (listed.code !== 0) continue;
+		if (listed.code !== 0) throw unread("which files are held", listed);
 		for (const entry of listed.stdout.split("\0")) {
 			if (entry.startsWith("S ")) unheld.push(entry.slice(2));
+			else if (entry.startsWith("H ")) held.add(entry.slice(2));
 		}
 	}
 	if (unheld.length === 0) return undefined;
-	for (const ref of UNDER_WAY) {
-		const stands = await git("rev-parse", "--verify", "--quiet", ref);
-		if (stands.code === 0) return undefined;
+	// Asked only now, since it costs a git each: `show-ref --verify`
+	// answers for the exact name alone, where `rev-parse` would take a
+	// tag or a branch of that name for it.
+	const asRefs = await Promise.all(
+		LEFT_AS_REFS.map((name) =>
+			git(top, "show-ref", "--verify", "--quiet", "--", name),
+		),
+	);
+	if (asRefs.some((asked) => asked.code === 0)) return undefined;
+	const files = `${count(unheld.length, "file")} this sparse tree doesn't hold (${namedAmong(unheld)})`;
+	const at = await standsAt(git, top, unread);
+	if (at === undefined) {
+		return {
+			refused: [
+				`The index of ${tree} changes ${files}, and no edit here makes such a change.`,
+				`It is the tree of none of the last ${MOST_BEHIND} commits of its branch, so it isn't simply behind it: something is staged here by hand, as \`git add\`, a pick without its commit or a soft reset leave it, or a command stopped midway.`,
+				"Nothing of this record was staged or committed.",
+				"If you staged those files yourself, commit with git.",
+				"If you staged only edits of your own, its index may stand behind its branch as well, as when the branch was started from a ref a fetch moved meanwhile, and a commit would undo what the branch has in those files: `git diff --cached --stat HEAD` shows all that a commit would change.",
+				"No reset is a way out of that: a hard one drops your edits, and any other leaves what the branch changed inside the tree reading as edits of yours that undo it.",
+				"Cut a fresh tree at the branch and make your edits again there.",
+			].join(" "),
+		};
 	}
-	const more = unheld.length - MOST_NAMED;
-	const named =
-		more > 0
-			? `${unheld.slice(0, MOST_NAMED).join(", ")} and ${more} more`
-			: unheld.join(", ");
-	return `The index of ${displayPath(treePath)} changes ${count(unheld.length, "file")} this sparse tree doesn't hold (${named}), which no edit here made: its index stands behind its branch, as when the branch was started from a ref a fetch moved meanwhile. Nothing was committed, since the commit would undo what the branch has there. Copy your own changed files aside, run \`git reset --hard HEAD\` in the tree, put them back and record again.`;
+	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
+	const bring = `git read-tree -m -u ${at.commit} HEAD`;
+	const risk = atRisk(top, staged, held);
+	// A file the branch takes away as well comes back to nothing.
+	const takenAway =
+		risk.gone.length === 0
+			? new Set<string>()
+			: await branchLacks(git, top, risk.gone, unread);
+	const gone = risk.gone.filter((path) => !takenAway.has(path));
+	if (gone.length > 0 || risk.inTheWay.length > 0) {
+		const is = (paths: readonly string[]) =>
+			paths.length === 1 ? "is" : "are";
+		const stands = (paths: readonly string[]) =>
+			paths.length === 1 ? "stands" : "stand";
+		return {
+			refused: [
+				`The index of ${tree} changes ${files}, and no edit here makes such a change.`,
+				`It stands ${behind}, and a commit would undo what the branch has there.`,
+				"It wasn't brought up, since git would have gone on with no word where it puts a file back or writes over one:",
+				...(gone.length > 0
+					? [
+							`${count(gone.length, "file")} the branch changed ${is(gone)} gone from this tree (${namedAmong(gone)}) and would have come back, your taking away undone.`,
+						]
+					: []),
+				...(risk.inTheWay.length > 0
+					? [
+							`${count(risk.inTheWay.length, "file")} ${stands(risk.inTheWay)} here where the branch has one of its own (${namedAmong(risk.inTheWay)}) and would have been written over.`,
+						]
+					: []),
+				"Nothing was changed, staged or committed.",
+				...(gone.length > 0
+					? [
+							"`git checkout-index -- FILE` puts a FILE that is gone back as the index has it; take it away again after the record, against what the branch now has in it.",
+						]
+					: []),
+				...(risk.inTheWay.length > 0
+					? [
+							"Move what stands in the way out of the tree, and hold it against the branch's own file after the record.",
+						]
+					: []),
+				"Then record again, which brings the index up.",
+			].join(" "),
+		};
+	}
+	// Git holds a file's time against the index's, and takes one written
+	// again with the words it had for an edit until told to look again.
+	// Whatever it answers, the bringing up is what is judged.
+	await git(top, "update-index", "-q", "--refresh");
+	// As a checkout moves a tree with edits in it: every edit is kept,
+	// and nothing is changed where one is to a file the branch changed.
+	const up = await exec("git", [
+		"-C",
+		top,
+		"read-tree",
+		"-m",
+		"-u",
+		at.commit,
+		"HEAD",
+	]);
+	if (up.code === EXIT_ABORTED) {
+		throw new Error(
+			`Stopped while bringing the index of ${tree} up to its branch, so it may stand part way: read \`git status\` there before anything else. Nothing was staged or committed by this record.`,
+		);
+	}
+	if (up.code === 0 && up.stderr.trim() !== "") {
+		// Git exits 0 from a bringing up it wrote over a file in, saying
+		// only that it wouldn't: nothing it says here is a footnote.
+		return {
+			refused: `The index of ${tree} stood ${behind}, and was brought up to its branch, and git said of it: ${saidBy(up)}. Read \`git status\` there before anything else, since a file here may have been written over. Nothing was staged or committed by this record.`,
+		};
+	}
+	if (up.code === 0) {
+		return {
+			broughtUp: `The index of ${tree} stood ${behind}, so a commit would have undone what the branch has in ${files}. It was brought up to the branch before anything was staged (\`${bring}\`), and every edit here was kept as it was.`,
+		};
+	}
+	return {
+		refused: [
+			`The index of ${tree} changes ${files}, and no edit here makes such a change.`,
+			`It stands ${behind}, and a commit would undo what the branch has there.`,
+			`Git wouldn't bring it up as it stands (${saidBy(up)}), as it won't where an edit here is to a file the branch changed too.`,
+			"Nothing was changed, staged or committed.",
+			`To bring it up and keep both, with PATCH a file outside the tree: \`git diff-files -p --binary > PATCH\` saves your edits, none of which is staged; \`git apply -R PATCH\` takes them out of the tree's files; \`git update-index -q --refresh\` has git look at those files again; \`${bring}\` brings the index and the files up to the branch; \`git apply --3way PATCH\` puts your edits back over the branch's own lines and marks each place the two meet.`,
+			"Run them from the tree's top. Mend what the last marks, then record again.",
+		].join(" "),
+	};
+}
+
+/**
+ * Which of `paths` the branch's head has no file at, asked in one git
+ * a chunk: `ls-tree` names those it has.
+ */
+async function branchLacks(
+	git: (at: string, ...args: string[]) => Promise<ExecResult>,
+	top: string,
+	paths: readonly string[],
+	unread: (what: string, result: ExecResult) => Error,
+): Promise<Set<string>> {
+	const lacks = new Set(paths);
+	for (let at = 0; at < paths.length; at += AT_ONCE) {
+		const has = await git(
+			top,
+			"--literal-pathspecs",
+			"ls-tree",
+			"-r",
+			"-z",
+			"--name-only",
+			"--full-tree",
+			"HEAD",
+			"--",
+			...paths.slice(at, at + AT_ONCE),
+		);
+		if (has.code !== 0) throw unread("what the branch has", has);
+		for (const path of has.stdout.split("\0")) lacks.delete(path);
+	}
+	return lacks;
+}
+
+/**
+ * The commit whose tree the index at `top` is, whole, and how many
+ * commits behind the branch's head it is, looking back along the
+ * branch's first parents; nothing where the index is no such tree,
+ * as one with anything staged by hand is, or can't be written as one.
+ */
+async function standsAt(
+	git: (at: string, ...args: string[]) => Promise<ExecResult>,
+	top: string,
+	unread: (what: string, result: ExecResult) => Error,
+): Promise<{ commit: string; behind: number } | undefined> {
+	const written = await git(top, "write-tree");
+	const tree = written.stdout.trim();
+	if (written.code !== 0 || !AN_OBJECT.test(tree)) return undefined;
+	const log = await git(
+		top,
+		"log",
+		"--first-parent",
+		"-n",
+		String(MOST_BEHIND),
+		"--format=%H %T",
+		"HEAD",
+	);
+	if (log.code !== 0) throw unread("the commits", log);
+	const lines = log.stdout.split("\n");
+	const behind = lines.findIndex((line) => line.endsWith(` ${tree}`));
+	const commit = behind > 0 ? (lines[behind]?.split(" ")[0] ?? "") : "";
+	return AN_OBJECT.test(commit) ? { commit, behind } : undefined;
 }
