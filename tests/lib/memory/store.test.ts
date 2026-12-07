@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../../../lib/core/internal/sqlite/db.ts";
 import type { MemoryStore, Scope } from "../../../lib/memory/index.ts";
 import { openMemoryStore } from "../../../lib/memory/store.ts";
@@ -133,6 +133,23 @@ describe("memory store", () => {
 			"second",
 		]);
 		expect(start.older).toBe(1);
+	});
+
+	it("hands them in the order they were kept, whatever the clock said as each was", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(Date.parse("2026-12-07T12:00:00Z"));
+			await store.retain({ scope: quest, text: "kept first" });
+			// A clock stepped back, as one set right after running fast is.
+			vi.setSystemTime(Date.parse("2026-12-07T11:00:00Z"));
+			await store.retain({ scope: quest, text: "kept second" });
+
+			const start = await store.newest(quest, 1);
+
+			expect(start.facts.map((fact) => fact.text)).toEqual(["kept second"]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("hands the global scope's own facts once", async () => {

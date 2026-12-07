@@ -378,7 +378,7 @@ describe("the resident prompt, on a quest with a record here", () => {
 					.map((nth) => `- fact ${nth}`)
 					.join(
 						"\n",
-					)}\n2 older facts are kept and not shown here: read them with memory_recall.`,
+					)}\n2 older facts are kept and not shown here: memory_recall with limit 14 reads them all, and with a query those that match.`,
 			].join("\n\n"),
 		);
 	});
@@ -389,8 +389,24 @@ describe("the resident prompt, on a quest with a record here", () => {
 		}
 
 		expect(await createFrozenResidentPrompt().assemble(ctx)).toContain(
-			"\n1 older fact is kept and not shown here: read it with memory_recall.",
+			"\n1 older fact is kept and not shown here: memory_recall with limit 13 reads it.",
 		);
+	});
+
+	it("names the limit at which a recall reads them all, past what a bare recall hands", async () => {
+		const names = Array.from(
+			{ length: 25 },
+			(_, nth) => `fact-${String(nth + 1).padStart(2, "0")}`,
+		);
+		for (const text of names) await run("memory_retain", { text });
+
+		const prompt = await createFrozenResidentPrompt().assemble(ctx);
+		const all = await run("memory_recall", { limit: 25 });
+
+		expect(prompt).toContain(
+			"\n13 older facts are kept and not shown here: memory_recall with limit 25 reads them all, and with a query those that match.",
+		);
+		expect(names.filter((name) => !all.includes(name))).toEqual([]);
 	});
 
 	it("counts no recall of what a start shows, so what leads a recall is its askers' doing alone", async () => {
