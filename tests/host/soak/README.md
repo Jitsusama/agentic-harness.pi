@@ -185,7 +185,10 @@ It prints a line a checkpoint and the report as one JSON line after
   each window's wake, from its attach to the host's answer, which waits
   for the whole wake, and from there to its first drawing, with the bytes
   its log held. A mesh wake goes untimed: the host lists a waking
-  conversation idle before it has loaded. Under `--burst`, `burstWakes`
+  conversation idle before it has loaded. The last checkpoint's is
+  waited on by what the conversation says as it wakes, so the logs
+  read next hold every wake the run asked for, and one never said is
+  a fault. Under `--burst`, `burstWakes`
   times every window's wake the same way, all opened at once, and
   `afterBurst` weighs the host once all have woken, its loop figures
   covering the burst alone: the bar asks each wake to answer within 5 s

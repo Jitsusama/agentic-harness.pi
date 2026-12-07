@@ -83,17 +83,19 @@ describe.skipIf(!packageDir)(
 				// again (park-workflow's woke.ts). The mesh wakes the second at the
 				// first and its next key is left to wake it at the last, so it says
 				// one; a window wakes the first, then the mesh as the run ends, whose
-				// word may come after its record is read: one or two, never fewer
-				// or more. Plain pi never parks.
+				// word the soak waits on before it reads the logs, so it says two.
+				// Plain pi never parks. A fresh host that gave a starved child up
+				// rests it as parked, which could say one more: the label says
+				// what the restart held.
 				expect(
 					isRecord(report) && Array.isArray(report.parity)
 						? report.parity.map((one) =>
 								isRecord(one) ? one.wakesSaid : undefined,
 							)
 						: undefined,
-					"each hosted wake said is counted, and neither of plain pi's says one",
+					`each hosted wake said is counted, and neither of plain pi's says one; the restart held ${JSON.stringify(isRecord(report) ? report.restartMid : undefined)}`,
 				).toMatchObject([
-					{ hosted: expect.toBeOneOf([1, 2]), plain: 0 },
+					{ hosted: 2, plain: 0 },
 					{ hosted: 1, plain: 0 },
 				]);
 				expect(

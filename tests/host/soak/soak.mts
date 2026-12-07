@@ -92,6 +92,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { PARK_WOKE } from "../../../extensions/park-workflow/woke.ts";
 import { PROSE_CLASSIFIER_ENV } from "../../../lib/classifier/jev.ts";
 import { isRecord } from "../../../lib/internal/record.ts";
 import { LOADED_MESSAGE } from "../../../lib/internal/reload/loaded.ts";
@@ -1104,7 +1105,11 @@ async function windowWake(
  * Wake a parked conversation by the mesh, or leave it for its next key,
  * by which checkpoint this is; one a window wakes woke already. A mesh
  * wake goes untimed: the host lists a waking conversation idle before it
- * has loaded, so nothing outside it says when the wake ends.
+ * has loaded, so nothing outside it says when the wake ends. Its log
+ * does, by what it says as it wakes, which the last checkpoint's wake
+ * is waited on for: no key follows it, and the logs are read next, so
+ * each holds every wake its run asked for. An earlier one isn't waited
+ * on, since a key typed while it still loads is part of what is run.
  */
 async function wake(
 	host: ScreenHost,
@@ -1116,12 +1121,16 @@ async function wake(
 	const how = wakeOf(one, checkpoint);
 	if (how === "key") byKey.add(one.sessionId);
 	if (how !== "mesh") return;
+	const from = sizeOf(one.file);
 	if (!askWake(one.sessionId, `soak-${checkpoint}`, parkFolder))
 		fault(`${one.sessionId} had no marker to wake it by`);
 	await tried(
 		host.idle(one.sessionId, TURN_MS),
 		`${one.sessionId} didn't wake by the mesh`,
 	);
+	if (checkpoint !== checkpoints - 1) return;
+	if (!(await logged(one.file, from, PARK_WOKE, TURN_MS)))
+		fault(`${one.sessionId} woke by the mesh and never said so`);
 }
 
 /**
