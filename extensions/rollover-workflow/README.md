@@ -169,6 +169,15 @@ carry of the session's work is under way, since a switch would leave
 the carry a stale context to read and close through
 (`lib/internal/carry/under-way.ts`).
 
+A roll asks to be started again on its fresh log in a new process,
+which gives back the memory the old one gathered, and switches logs
+in its own process when nothing will start it. One that switched says
+why in the fresh log, as the entry after its record,
+`rolled-in-process`: what held the start again, on one line, or that
+nothing answered. The screen says the same. The fresh log rather than
+the one left, since a write to that one would make it the newest in
+its folder, which pi's continue opens.
+
 ## Carrying State Over
 
 An extension that keeps a figure in memory rather than in the log

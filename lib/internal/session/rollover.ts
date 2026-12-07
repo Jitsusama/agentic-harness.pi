@@ -43,6 +43,7 @@
 import { constants as bufferLimits } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import {
+	appendFileSync,
 	closeSync,
 	constants,
 	fstatSync,
@@ -495,6 +496,31 @@ export function rollOver(
 		parentSession: options.parentSession,
 	};
 	return { header, entries, record };
+}
+
+/**
+ * Add a custom entry to the end of a fresh log just written at `path`,
+ * after its record, before anything has opened it. For what is known
+ * only once the log is on disk and must be read from it afterwards:
+ * the old runtime's own append would go to the log left, and make that
+ * one the newest in its folder, which pi's continue opens.
+ */
+export function noteInRolled(
+	path: string,
+	rolled: Rolled,
+	customType: string,
+	data: unknown,
+	now: Date = new Date(),
+): void {
+	const entry: Entry = {
+		type: "custom",
+		id: freshId(new Set(rolled.entries.map((kept) => kept.id))),
+		parentId: rolled.entries.at(-1)?.id ?? null,
+		timestamp: now.toISOString(),
+		customType,
+		data,
+	};
+	appendFileSync(path, `${JSON.stringify(entry)}\n`, "utf8");
 }
 
 /** How much of a parent log is read at once. */
