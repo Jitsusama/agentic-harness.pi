@@ -55,6 +55,17 @@ loads the install and the install is `main`.
     reloaded within about 2 minutes, idle ones too, and load average
     reached 127. A run ending reloads at once, since runs end at
     their own times.
+    One session on the machine reloads at a time
+    (`lib/internal/reload/turn.ts`): on 7 December 26 sessions on
+    one machine reloaded inside four minutes of a release, 9 of them
+    in one minute, while the person at its keys was being slowed. A
+    session whose turn has not come keeps the code it runs, and asks
+    again within ten seconds once idle and at its next run's end.
+    The turn is free again once the runtime its holder's reload
+    started has run ten seconds, once its holder's process has gone
+    (a start through its holder keeps it into the new process),
+    or two minutes after it was taken. A reload somebody asked for
+    takes no turn.
     Background work is no reason to wait: it keeps running
     through a reload, and their results arrive in the reloaded
     session (see [job-workflow](../job-workflow/#through-a-reload)).
