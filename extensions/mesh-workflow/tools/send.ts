@@ -8,7 +8,7 @@ import type { Crossed } from "../../../lib/mesh/flow.ts";
 import {
 	GONE_FOR_MS,
 	type GoneElsewhere,
-	wentAfter,
+	goneSince,
 } from "../../../lib/mesh/gone-elsewhere.ts";
 import {
 	ALL,
@@ -1024,9 +1024,15 @@ interface AskerGone {
 /**
  * The asker's address, when the send names it and it went by a session
  * on a linked machine that has gone: no presence here holds it, live or
- * ended, and the node let it go after the asker spoke. An asker that
- * spoke since is another session on the address, its presence not yet
- * here, so it is answered as before, as one whose time can't be read is.
+ * ended, and the node let it go after the asker spoke and has kept it
+ * gone for two minutes. An asker that spoke since is another session on
+ * the address, its presence not yet here, so it is answered as before,
+ * as one whose time can't be read is. So is one the node was told went
+ * a moment ago: a presence that blinks is told gone each time, and a
+ * plain send to it is written in that very gap (our own council on the
+ * send, 7 December). And so is one that spoke in this realm since the
+ * node let it go: an answer goes wherever a plain send to the same
+ * address goes.
  */
 function goneAsker(
 	at: Local,
@@ -1038,7 +1044,8 @@ function goneAsker(
 	if (!unbarred.includes(to)) return [];
 	if (unheardOf([to], standing).length === 0) return [];
 	const gone = at.goneElsewhere?.(asker.from);
-	return gone && wentAfter(gone, asker.at) ? [{ to, gone }] : [];
+	if (!gone || !goneSince(gone, asker.at)) return [];
+	return knownLately(at, [to], Date.now()).length > 0 ? [] : [{ to, gone }];
 }
 
 /** Why a send leaves out an asker that has gone from a linked machine. */
