@@ -77,7 +77,7 @@ import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { offloadHidden } from "./fence-grant-folder.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
-import { agentsNixDoor } from "./fence-nix-door.ts";
+import { agentsNixDoor, noNixDoorBecause } from "./fence-nix-door.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
 import type { OwnFolders } from "./fence-own.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
@@ -161,7 +161,10 @@ Options:
                  was shared; otherwise a work tree runs
                  only for the session holding it
   --nix-door     with strict: reach a cloud room's own door
-                 to Nix, which strict otherwise never does
+                 to Nix, which strict otherwise never does;
+                 where none is taken the run goes on, and
+                 one line on stderr says why, before the
+                 command's own
   --help         say this
 
 It exits with the command's status, 126 when it refuses
@@ -297,7 +300,12 @@ function censusAsked(
 
 /** The text that runs what was asked and the folder it runs in, or why it can't run. */
 type FenceRunMade =
-	| { readonly folder: string; readonly text: string }
+	| {
+			readonly folder: string;
+			readonly text: string;
+			/** What its starter is told beside the run, on stderr. */
+			readonly note?: string;
+	  }
 	| { readonly refused: string };
 
 /** Where a fenced run takes its machine from; tests give their own. */
@@ -480,12 +488,22 @@ export function fenceRunText(
 		),
 		...(nest?.hidden ?? []),
 	];
-	return strictText(sandbox.bwrap, root, inner, command, {
+	const made = strictText(sandbox.bwrap, root, inner, command, {
 		home,
 		runtimeDir,
 		folder,
 		...(nest ? { journal: nest.journal } : {}),
 	});
+	// A starter that asked for a room's door and wasn't given it is
+	// told so, and why: its build would fail much later on a socket a
+	// room lacks, in words that send its reader to the launcher.
+	// Said of the door this run took, never of the disk read again.
+	return ask.nixDoor !== true || nixAgents !== undefined || "refused" in made
+		? made
+		: {
+				...made,
+				note: `--nix-door was asked for and no door of the machine's to Nix was taken: ${noNixDoorBecause(sandbox.nixDoors)}. The run goes on by the sandboxes' door alone; where the machine has none, as a cloud room has none, a build in it fails.`,
+			};
 }
 
 /**
