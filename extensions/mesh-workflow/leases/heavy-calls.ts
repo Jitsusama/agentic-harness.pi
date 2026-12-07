@@ -36,9 +36,13 @@ import {
 
 /**
  * How a bash call says it handed its command to the background, in
- * this code's words or older code's.
+ * this code's words or older code's: the opening of what it answers,
+ * and a job's name. Found anywhere in the answer, a command that
+ * printed these words, as one reading this file does, claimed heavy
+ * work for a job that never was, held until it lapsed.
  */
-const HANDED_OFF = /in the background as job (\S+)|as background command (\S+)/;
+const HANDED_OFF =
+	/^(?:Running|Still running after [^\n]*?, so it now runs|Moved after [^\n]*?: it now runs) (?:in the background as job|as background command) (\w+)\./;
 
 /** The longest a background command's subject runs, so it stays a line. */
 const SUBJECT_MOST = 80;
@@ -242,7 +246,7 @@ function handedOffAs(content: readonly unknown[]): string | undefined {
 			continue;
 		}
 		const handed = HANDED_OFF.exec(String((part as { text?: unknown }).text));
-		if (handed) return handed[1] ?? handed[2];
+		if (handed) return handed[1];
 	}
 	return undefined;
 }
