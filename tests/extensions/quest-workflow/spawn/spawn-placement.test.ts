@@ -250,12 +250,16 @@ describe("sharing a quest through mycelium", () => {
 		});
 	});
 
-	it("takes a lift whose time is no time for none, and quotes the stderr as before", async () => {
+	// A line that names a lift did lift one, whatever it says of when:
+	// read as none, it was said nowhere, and the person never learned
+	// that a machine he took the quest back from is served it again.
+	it("takes a lift whose time doesn't read for a lift at a time unsaid, and quotes no stderr beside it", async () => {
 		const times = [
 			'"soon"',
 			"5",
-			"null",
+			"true",
 			'"2026-12-07T06:00:00Z and more"',
+			'"at 2026-12-07T06:00:00Z"',
 			'"2026-12-07T06:00:00Z\\u001b[2J"',
 			'"2026-12-07 06:00"',
 			'"2026-12T06:00:00Z"',
@@ -269,9 +273,42 @@ describe("sharing a quest through mycelium", () => {
 
 			expect(await share("QEST-1", "tern"), time).toEqual({
 				ok: true,
+				lifted: "",
+			});
+		}
+	});
+
+	it("takes a lift said as null or false for none, and quotes the stderr as before", async () => {
+		for (const none of ["null", "false"]) {
+			const share = shareThrough(async () => ({
+				code: 0,
+				stdout: `{"quest":"QEST-1","lifted_taking_back":${none}}\n`,
+				stderr: "mycelium: that taking back holds no longer.\n",
+			}));
+
+			expect(await share("QEST-1", "tern"), none).toEqual({
+				ok: true,
 				said: "mycelium: that taking back holds no longer.",
 			});
 		}
+	});
+
+	it("keeps a lift the first share's line said through the share made again to read alone", async () => {
+		const lifted = "2026-12-07T06:00:00Z";
+		const share = shareThrough(async (_program, args) =>
+			args.includes("--seat")
+				? {
+						...SEAT_REFUSED,
+						stdout: `{"quest":"QEST-1","lifted_taking_back":"${lifted}"}\n`,
+					}
+				: SHARED,
+		);
+
+		expect(await share("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+			lifted,
+		});
 	});
 
 	// A line is mycelium's own by how the program wrote it: words after
