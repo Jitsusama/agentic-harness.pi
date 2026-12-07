@@ -24,6 +24,7 @@ import {
 	postingOn,
 	reviewsAskedFor,
 	reviewsTakenBack,
+	takesEveryReviewBack,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -229,6 +230,58 @@ describe("whether what the person typed says to post", () => {
 	])("hears no word to post in %j", (typed) => {
 		expect(asksToPost(typed), typed).toBe(false);
 	});
+
+	it.each([
+		"don't post them yet",
+		"Do not send those",
+		"please don\u2019t post it",
+		"never publish that one",
+		"don't go ahead",
+		"do not just submit it",
+		"post the first.\ndon't post the second",
+		"I don't want you to post them yet",
+		"I don't think you should send that",
+		"do not under any circumstances whatsoever post them",
+		"do not, under any circumstances, post it",
+		"post them. Actually don't.",
+		"please don't\npost them yet",
+		"let's not post them yet",
+		"not ready to send those",
+		"you shouldn't post that",
+		"I didn't say to post",
+		"can't ship this yet",
+		"we cannot publish that",
+		"don`t post them",
+		"don;t post them",
+		"do *not* post them",
+		"do not re-send it",
+		"don't auto-publish",
+	])("hears %j as saying not to", (typed) => {
+		expect(asksToPost(typed), typed).toBe(false);
+	});
+
+	it.each([
+		"don't wait, post them",
+		"post them, and don't worry about the nits",
+		"don't forget to post them",
+		"don't hesitate to send those",
+		"don't wait to post them",
+		"why don't you just post it",
+		"why not post them now",
+		"never mind, just send it",
+		"never mind go ahead",
+		"I don't care, just post them",
+		"don't be shy, post them",
+		"don't be shy just post them",
+		"not what I would have said but post them",
+		"I wasn't going to say much: post them",
+		"do not ask me again and again and again, just go ahead and post",
+	])(
+		"hears %j as saying to, the turning down being of something else",
+		(typed) => {
+			expect(asksToPost(typed), typed).toBe(true);
+		},
+	);
 });
 
 describe("whether a change may be acted on in the person's name, beyond its conversation", () => {
@@ -348,6 +401,8 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"no need for a review of Shopify/world#12",
 		"do not post a review on Shopify/world#12",
 		"hold off on that review of Shopify/world#12",
+		"Don't leave feedback on Shopify/world#12",
+		"no need to give feedback on Shopify/world#12",
 		"don\u2019t review Shopify/world#12",
 	])("takes back each change named in: %s", (line) => {
 		expect(reviewsTakenBack(line)).toEqual(twelve);
@@ -359,6 +414,7 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"don't forget to review Shopify/world#12",
 		"don't forget to leave a quality review on Shopify/world#12",
 		"stop what you are doing and review Shopify/world#12",
+		"review Shopify/world#12\ndon't post a review of the vendored half",
 		"see Shopify/world#12",
 		"> don't review Shopify/world#12",
 	])("takes none back in: %s", (line) => {
@@ -374,6 +430,122 @@ describe("reading which changes a typed line takes a review back from", () => {
 			expect(reviewsAskedFor(line)).toEqual(twelve);
 		},
 	);
+});
+
+describe("reading a line that says not to review and holds a word that asks beside it", () => {
+	const one = { repo: "shopify/world", number: "1" };
+	const two = { repo: "shopify/world", number: "2" };
+
+	it.each([
+		["don't review Shopify/world#1 yet, I want feedback from Sam first", [one]],
+		["stop the review of Shopify/world#1, the feedback is in", [one]],
+		[
+			"don't review Shopify/world#1, review Shopify/world#2 instead",
+			[one, two],
+		],
+		["review Shopify/world#1 but don't review Shopify/world#2", [one, two]],
+		[
+			"review Shopify/world#1, on second thought don't review the changes",
+			[one],
+		],
+		[
+			"review Shopify/world#1 - actually don't review the diff yet, wait for my push",
+			[one],
+		],
+		["review Shopify/world#1, sorry, do not review the patch", [one]],
+		["review Shopify/world#1, stop the review of the work for now", [one]],
+		["review Shopify/world#1, cancel the review for the time being", [one]],
+		["review Shopify/world#1, never mind the review for the moment", [one]],
+		["review Shopify/world#1, but don't review the generated files", [one]],
+		["review Shopify/world#1, but don't post it yet", [one]],
+		[
+			"review Shopify/world#1 but do not post the review until I have read it",
+			[one],
+		],
+		["feedback on Shopify/world#1 please, I don't want you to post it", [one]],
+	])("asks for nothing it names and takes each back: %s", (line, back) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+		expect(reviewsTakenBack(line)).toEqual(back);
+	});
+
+	it("still asks where it says not to wait or forget to post it", () => {
+		const line = "review Shopify/world#1, and don't forget to post it";
+
+		expect(reviewsAskedFor(line)).toEqual([one]);
+	});
+});
+
+describe("reading words of several lines where one turns a review down", () => {
+	it.each([
+		"review Shopify/world#1\ndon't post it yet",
+		"review Shopify/world#1\nbut do not post anything until I say",
+		"review Shopify/world#1\nactually, don't review it after all",
+		"please review Shopify/world#1.\nOn reflection, stop the review.",
+		"review Shopify/world#1\ndon't review the generated files",
+		"see Shopify/world#1\nreview it, but don't post it yet",
+		"stop the review\nreview Shopify/world#1",
+	])(
+		"asks for nothing where a line turns down and names no change: %j",
+		(words) => {
+			expect(takesEveryReviewBack(words), words).toBe(true);
+			expect(reviewsAskedFor(words)).toEqual([]);
+		},
+	);
+
+	it.each([
+		"review Shopify/world#1\ndon't review Shopify/world#1",
+		"don't review Shopify/world#1\nok, review https://github.com/Shopify/world/pull/1",
+	])("asks for no change a line of them turns down by name: %j", (words) => {
+		expect(reviewsAskedFor(words)).toEqual([]);
+		expect(reviewsTakenBack(words)).toHaveLength(1);
+	});
+});
+
+describe("reading words where the only word of a review turns one down", () => {
+	it("asks for no change another line only names", () => {
+		const words = "see Shopify/world#1\ndon't review Shopify/world#2";
+
+		expect(reviewsAskedFor(words)).toEqual([]);
+	});
+});
+
+describe("reading words that ask a review of one change and turn one down of another", () => {
+	it("asks of the one and takes back the other", () => {
+		const words = "review Shopify/world#13\ndon't review Shopify/world#12";
+
+		expect(reviewsAskedFor(words)).toEqual([
+			{ repo: "shopify/world", number: "13" },
+		]);
+		expect(reviewsTakenBack(words)).toEqual([
+			{ repo: "shopify/world", number: "12" },
+		]);
+	});
+});
+
+describe("telling whether a typed line takes back every review asked for", () => {
+	it.each([
+		"stop the review",
+		"don't review it after all",
+		"never mind the review, I will do it myself",
+		"hold off on that feedback",
+		"don't post them yet",
+		"do not send it until I say",
+		"don't review the generated files",
+		"review it, but don't review the lock file",
+		"don't review Shopify/world#12\nstop the review",
+	])("does where it turns a review down and names no change: %s", (line) => {
+		expect(takesEveryReviewBack(line), line).toBe(true);
+	});
+
+	it.each([
+		"don't review Shopify/world#12 after all",
+		"review it, and don't be lazy",
+		"review Shopify/world#12, but don't review the generated files",
+		"> stop the review",
+		"looks good",
+	])("does not in: %s", (line) => {
+		expect(takesEveryReviewBack(line), line).toBe(false);
+	});
 });
 
 describe("saying which change a label and a page are, however spelled", () => {
