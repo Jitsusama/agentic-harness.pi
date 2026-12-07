@@ -447,7 +447,9 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			"Git wouldn't bring it up as it stands (error: Entry 'in/a.txt' not uptodate. Cannot merge.)",
 		);
 		expect(said).toContain("Nothing was changed, staged or committed.");
-		expect(said).toContain("Mend what it marks, then record again.");
+		expect(said).toContain(
+			"Run them from the tree's top. Mend what the last marks, then record again.",
+		);
 		expect(commandsIn(said)).toEqual([
 			"git diff-files -p --binary > PATCH",
 			"git apply -R PATCH",

@@ -234,6 +234,10 @@ export async function indexBehind(
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
 	const bring = `git read-tree -m -u ${at.commit} HEAD`;
+	// Git holds a file's time against the index's, and takes one written
+	// again with the words it had for an edit until told to look again.
+	// Whatever it answers, the bringing up is what is judged.
+	await git(top, "update-index", "-q", "--refresh");
 	// As a checkout moves a tree with edits in it: every edit is kept,
 	// and nothing is changed where one is to a file the branch changed.
 	const up = await exec("git", [
@@ -262,8 +266,8 @@ export async function indexBehind(
 			`It stands ${behind}, and a commit would undo what the branch has there.`,
 			`Git wouldn't bring it up as it stands (${saidBy(up)}), as it won't where an edit here is to a file the branch changed too.`,
 			"Nothing was changed, staged or committed.",
-			`To bring it up and keep both, with PATCH a file outside the tree: \`git diff-files -p --binary > PATCH\` saves your edits, none of which is staged; \`git apply -R PATCH\` takes them out of the tree's files; \`${bring}\` brings the index and the files up to the branch; \`git apply --3way PATCH\` puts your edits back over the branch's own lines and marks each place the two meet.`,
-			"Mend what it marks, then record again.",
+			`To bring it up and keep both, with PATCH a file outside the tree: \`git diff-files -p --binary > PATCH\` saves your edits, none of which is staged; \`git apply -R PATCH\` takes them out of the tree's files; \`git update-index -q --refresh\` has git look at those files again; \`${bring}\` brings the index and the files up to the branch; \`git apply --3way PATCH\` puts your edits back over the branch's own lines and marks each place the two meet.`,
+			"Run them from the tree's top. Mend what the last marks, then record again.",
 		].join(" "),
 	};
 }
