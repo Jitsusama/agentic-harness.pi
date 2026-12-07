@@ -297,6 +297,76 @@ describe("a review the person asked for, typed in the session's window", () => {
 		);
 	});
 
+	it("is used by a send that failed, since it may have landed", async () => {
+		const { hears, reviews, publishes, posts } = session([215], {
+			"--method POST repos/Shopify/world/pulls/215/reviews": {
+				code: 1,
+				stderr: "HTTP 422",
+			},
+		});
+		hears(`review ${link(215)}`);
+		await reviews(215);
+
+		expect(await publishes(215)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("posts one review where two publishes of one change, spelled two ways, ask at once", async () => {
+		const own = answered(216);
+		const { stub, hears, reads, drafts, publishes, posts } = session([], {
+			...own,
+			"shopify/world/pulls/216": own["Shopify/world/pulls/216"],
+		});
+		const respelled = (params: object) =>
+			toolNamed(stub, "review_draft").execute(
+				"x",
+				{ change: "shopify/world#216", ...params },
+				undefined,
+				undefined,
+				WINDOW,
+			);
+		hears(`review ${link(216)}`);
+		await reads(216);
+		await drafts(216);
+		await respelled({
+			action: "verdict",
+			verdict: "approve",
+			body: "Fine at the deep end too.",
+		});
+
+		await Promise.all([publishes(216), respelled({ action: "publish" })]);
+
+		expect(posts()).toBe(1);
+	});
+
+	it("holds a read to the change however it is spelled: read by its link, posted by its label", async () => {
+		const own = answered(217);
+		const { stub, hears, reads, posts } = session([], {
+			...own,
+			"shopify/world/pulls/217": own["Shopify/world/pulls/217"],
+		});
+		const respelled = async (params: object) => {
+			const answer = (await toolNamed(stub, "review_draft").execute(
+				"x",
+				{ change: "shopify/world#217", ...params },
+				undefined,
+				undefined,
+				WINDOW,
+			)) as { content: { text: string }[] };
+			return answer.content.map((part) => part.text).join("\n");
+		};
+		hears(`review ${link(217)}`);
+		await reads(217);
+		await respelled({
+			action: "verdict",
+			verdict: "comment",
+			body: "Fine at the deep end too.",
+		});
+
+		expect(await respelled({ action: "publish" })).toContain(ASKED);
+		expect(posts()).toBe(1);
+	});
+
 	it("posts nothing outside the review: a remark sent by itself is still refused", async () => {
 		const { hears, reads, call, posts } = session([208]);
 		hears(`review ${link(208)}`);
@@ -349,6 +419,25 @@ describe("what is no ask of theirs for a review of this change", () => {
 
 		expect(await reviews(224)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
+	});
+
+	it("is an ask they took back without naming it: every ask standing is settled", async () => {
+		const { hears, reviews, posts } = session([228]);
+		hears(`review ${link(228)}`);
+		hears("stop the review");
+
+		expect(await reviews(228)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("stands again once they ask anew after taking one back", async () => {
+		const { hears, reviews, posts } = session([229]);
+		hears(`review ${link(229)}`);
+		hears(`don't review ${link(229)} after all`);
+		hears(`ok, review ${link(229)} now`);
+
+		expect(await reviews(229)).toContain(ASKED);
+		expect(posts()).toBe(1);
 	});
 
 	it.each([

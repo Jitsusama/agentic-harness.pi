@@ -24,6 +24,7 @@ import {
 	postingOn,
 	reviewsAskedFor,
 	reviewsTakenBack,
+	takesEveryReviewBack,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -229,6 +230,28 @@ describe("whether what the person typed says to post", () => {
 	])("hears no word to post in %j", (typed) => {
 		expect(asksToPost(typed), typed).toBe(false);
 	});
+
+	it.each([
+		"don't post them yet",
+		"Do not send those",
+		"please don\u2019t post it",
+		"never publish that one",
+		"don't go ahead",
+		"do not just submit it",
+		"post the first.\ndon't post the second",
+	])("hears %j as saying not to", (typed) => {
+		expect(asksToPost(typed), typed).toBe(false);
+	});
+
+	it.each([
+		"don't wait, post them",
+		"post them, and don't worry about the nits",
+	])(
+		"hears %j as saying to, the turning down being of something else",
+		(typed) => {
+			expect(asksToPost(typed), typed).toBe(true);
+		},
+	);
 });
 
 describe("whether a change may be acted on in the person's name, beyond its conversation", () => {
@@ -348,6 +371,8 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"no need for a review of Shopify/world#12",
 		"do not post a review on Shopify/world#12",
 		"hold off on that review of Shopify/world#12",
+		"Don't leave feedback on Shopify/world#12",
+		"no need to give feedback on Shopify/world#12",
 		"don\u2019t review Shopify/world#12",
 	])("takes back each change named in: %s", (line) => {
 		expect(reviewsTakenBack(line)).toEqual(twelve);
@@ -359,6 +384,8 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"don't forget to review Shopify/world#12",
 		"don't forget to leave a quality review on Shopify/world#12",
 		"stop what you are doing and review Shopify/world#12",
+		"review Shopify/world#12, but don't review the generated files",
+		"review Shopify/world#12\ndon't post a review of the vendored half",
 		"see Shopify/world#12",
 		"> don't review Shopify/world#12",
 	])("takes none back in: %s", (line) => {
@@ -368,12 +395,34 @@ describe("reading which changes a typed line takes a review back from", () => {
 	it.each([
 		"review Shopify/world#12, and don't be lazy about it",
 		"don't forget to review Shopify/world#12",
+		"review Shopify/world#12, but don't review the generated files",
 	])(
 		"leaves an ask standing where the words turn no review down: %s",
 		(line) => {
 			expect(reviewsAskedFor(line)).toEqual(twelve);
 		},
 	);
+});
+
+describe("telling whether a typed line takes back every review asked for", () => {
+	it.each([
+		"stop the review",
+		"don't review it after all",
+		"never mind the review, I will do it myself",
+		"hold off on that feedback",
+	])("does where it turns a review down and names no change: %s", (line) => {
+		expect(takesEveryReviewBack(line), line).toBe(true);
+	});
+
+	it.each([
+		"don't review Shopify/world#12 after all",
+		"review it, and don't be lazy",
+		"review Shopify/world#12, but don't review the generated files",
+		"> stop the review",
+		"looks good",
+	])("does not in: %s", (line) => {
+		expect(takesEveryReviewBack(line), line).toBe(false);
+	});
 });
 
 describe("saying which change a label and a page are, however spelled", () => {
