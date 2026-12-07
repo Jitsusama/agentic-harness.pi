@@ -48,6 +48,18 @@ export function runsItsFile(words: readonly ShellWord[]): boolean {
 	return feedsAShell(words) || words.some(runs);
 }
 
+/** Each command's words as one text, made once: some hold thousands. */
+const WORDED = new WeakMap<ShellCommand, string>();
+
+/** A command as its words say it, to tell one said again by. */
+function worded(one: ShellCommand): string {
+	const made = WORDED.get(one);
+	if (made !== undefined) return made;
+	const text = `${one.piped}\n${one.words.map((w) => `${w.quoted}\t${w.text}`).join("\n")}`;
+	WORDED.set(one, text);
+	return text;
+}
+
 /**
  * The scripts a command hands to another shell: a shell's `-c` string,
  * `eval`'s words, and a runner's quoted word, as `watch 'gcloud ...'`.
@@ -66,6 +78,11 @@ export function scriptsWithin(
 		for (const within of handed(script)) found.push(within);
 	};
 	const words = command.words;
+	// What an `eval` among these words found: the words after a later
+	// one end the words after the first, so what a later one finds
+	// again is said once. Said each time, ten in a row found one
+	// command a thousand times, each read on by whoever asked.
+	const evalled = new Set<string>();
 	let runner = false;
 	// Whether nothing but the shell's own words stands before a word,
 	// so the word is the command's own: kept as the words go by, so no
@@ -94,12 +111,12 @@ export function scriptsWithin(
 			}
 		}
 		if (name === "eval") {
-			read(
-				words
-					.slice(at + 1)
-					.map((w) => w.text)
-					.join(" "),
+			const rest = words.slice(at + 1).map((w) => w.text);
+			const fresh = handed(rest.join(" ")).filter(
+				(one) => !evalled.has(worded(one)),
 			);
+			for (const one of fresh) found.push(one);
+			for (const one of fresh) evalled.add(worded(one));
 		}
 		// `trap 'script' EXIT` runs its first word when the signal comes.
 		if (name === "trap" && !asMain && leads) {
@@ -111,6 +128,62 @@ export function scriptsWithin(
 		if (RUNNERS.has(name)) runner = true;
 	}
 	return found;
+}
+
+/** What each command of a reading has said it hands on, so far. */
+const SAID = new WeakMap<object, WeakMap<ShellCommand, ShellCommand[]>>();
+
+/** A reader's commands as a set, made once. */
+const HELD = new WeakMap<readonly ShellCommand[], Set<ShellCommand>>();
+
+/**
+ * What a command hands on, as {@link scriptsWithin} reads it, or
+ * nothing where it hands no script on. A reader is passed the
+ * commands of the scripts inside it, each already opened there and
+ * said with what it handed on. It opens each again, since a script
+ * is read for more from a reader higher up; but where all a command
+ * said before stands among this reader's own, it says only what it
+ * had not said, each as often as it now stands more than before.
+ * Said again each time, ten `eval`s seven `$( )` deep said one
+ * command forty thousand times.
+ */
+export function handedBy(
+	command: ShellCommand,
+	budget: ReadBudget | undefined,
+	handed: (script: string) => readonly ShellCommand[],
+	reading: { readonly asMain?: boolean },
+	reader: { readonly commands: readonly ShellCommand[] },
+): readonly ShellCommand[] | undefined {
+	let hands = false;
+	const found = scriptsWithin(
+		command,
+		budget,
+		(script) => {
+			hands = true;
+			return handed(script);
+		},
+		reading.asMain,
+	);
+	if (!hands) return undefined;
+	const said = SAID.get(reading) ?? new WeakMap<ShellCommand, ShellCommand[]>();
+	SAID.set(reading, said);
+	const held = HELD.get(reader.commands) ?? new Set(reader.commands);
+	HELD.set(reader.commands, held);
+	const before = said.get(command) ?? [];
+	if (!before.every((one) => held.has(one))) {
+		said.set(command, found);
+		return found;
+	}
+	const times = new Map<string, number>();
+	for (const one of before)
+		times.set(worded(one), (times.get(worded(one)) ?? 0) + 1);
+	const fresh = found.filter((one) => {
+		const left = times.get(worded(one)) ?? 0;
+		times.set(worded(one), left - 1);
+		return left < 1;
+	});
+	said.set(command, [...before, ...fresh]);
+	return fresh;
 }
 
 /**

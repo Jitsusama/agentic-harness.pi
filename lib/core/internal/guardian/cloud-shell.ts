@@ -65,10 +65,10 @@ import {
 import {
 	feedsAShell,
 	type Heredoc,
+	handedBy,
 	runsItsFile,
 	type ShellCommand,
 	type ShellWord,
-	scriptsWithin,
 } from "./cloud-shell-hands.ts";
 import { fileAt, heldTo, mayOpen, onFrom } from "./cloud-shell-quoted.ts";
 
@@ -128,15 +128,13 @@ export function shellCommands(
 		if (reading.asMain) spend(budget, plain ?? 0);
 		if (plain !== undefined) continue;
 		const from = budget?.left ?? 0;
-		let hands = false;
 		const handed = (text: string) => {
-			hands = true;
 			const whole = handedOn(past, text, depth);
 			return shellCommands(text, depth + 1, budget, reading, whole);
 		};
-		const within = scriptsWithin(command, budget, handed, reading.asMain);
-		for (const one of within) found.push(one);
-		if (!hands && depth > 0)
+		const within = handedBy(command, budget, handed, reading, reader);
+		for (const one of within ?? []) found.push(one);
+		if (!within && depth > 0)
 			past.plain.set(command, from - (budget?.left ?? 0));
 	}
 	keep(past, depth, found, came - (budget?.left ?? 0));
