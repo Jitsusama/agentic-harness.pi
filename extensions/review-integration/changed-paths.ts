@@ -68,3 +68,24 @@ export async function touchedPaths(bound: BoundTarget): Promise<string[]> {
 	}
 	return [...paths];
 }
+
+/**
+ * Every path `bound`'s change touched, as {@link touchedPaths} says
+ * them, or nothing where that can't be vouched for whole: one of its
+ * files shows no path, as one whose name git quotes does in a change
+ * with no `---` and `+++` pair. A diff that couldn't be read, or that
+ * holds no file, says none. What lifts a rule for a change that stays
+ * inside some folders reads this, since a file left out may lie
+ * outside them.
+ */
+export async function everyTouchedPath(
+	bound: BoundTarget,
+): Promise<string[] | undefined> {
+	const paths = new Set<string>();
+	for (const file of await changedFiles(bound)) {
+		if (!file.oldPath && !file.newPath) return undefined;
+		if (file.oldPath) paths.add(file.oldPath);
+		if (file.newPath) paths.add(file.newPath);
+	}
+	return [...paths];
+}

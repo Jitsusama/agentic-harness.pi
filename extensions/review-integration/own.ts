@@ -24,8 +24,12 @@
  * file lies under them is their own, a moved file by both its places.
  * That is read from the diff of a change already put up, so it lifts
  * the wait for marking one ready and not for proposing one, which
- * goes up as a draft; a change whose files can't be read, or that
- * touches none, waits.
+ * goes up as a draft; a change whose files can't all be read, or
+ * that touches none, waits.
+ *
+ * A list that doesn't read lifts nothing, and a wait where it was
+ * meant to would puzzle whoever wrote it, so the wait says so
+ * ({@link withOwnListUnread}).
  */
 
 import type { BoundTarget } from "../../lib/core/review/index.ts";
@@ -50,7 +54,7 @@ function same(one: string, other: string): boolean {
  */
 export async function isOwnRepository(
 	bound: BoundTarget,
-	touched?: () => Promise<string[]>,
+	touched?: () => Promise<string[] | undefined>,
 ): Promise<boolean> {
 	const key = bound.repo.key;
 	const name = nameOf(key);
@@ -60,7 +64,8 @@ export async function isOwnRepository(
 	);
 	if (listed.some((own) => own.paths === undefined)) return true;
 	if (touched !== undefined && listed.length > 0) {
-		const paths = await touched();
+		// Nothing where one file's place can't be vouched for.
+		const paths = (await touched()) ?? [];
 		const under = (folders: string[]) =>
 			paths.every((path) => folders.some((folder) => within(path, folder)));
 		if (paths.length > 0 && listed.some((own) => under(own.paths ?? []))) {
@@ -71,4 +76,17 @@ export async function isOwnRepository(
 	if (!owner || !repo || more.length > 0) return false;
 	const who = await signedInTo(bound);
 	return who.id !== undefined && same(who.id, owner);
+}
+
+/**
+ * `waits`, a wait for a council, with why the person's list of their
+ * own repositories lifted nothing where it didn't read: without it a
+ * corner listed with a slip waits like any other and nothing says why.
+ */
+export async function withOwnListUnread(waits: string): Promise<string> {
+	const { problems } = await loadReviewConfig();
+	const unread = problems.find((problem) => problem.startsWith("review.own "));
+	return unread === undefined
+		? waits
+		: `${waits} Note: ${unread} It was read as none, so nothing it lists is read as the person's own.`;
 }
