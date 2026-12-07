@@ -28,6 +28,7 @@ import {
 	WAITING_ENTRY,
 } from "../../../extensions/reload-workflow/follow.ts";
 import { holdForCarry } from "../../../lib/internal/carry/under-way.ts";
+import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
 import {
@@ -62,6 +63,8 @@ afterEach(async () => {
 	for (const repo of repos.splice(0)) disposeRepo(repo);
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });
+	// A turn one case's reload took is not the next case's to wait on.
+	rmSync(stateDir("reload-turns"), { recursive: true, force: true });
 });
 
 const dirs: string[] = [];

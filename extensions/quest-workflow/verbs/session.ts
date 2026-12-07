@@ -114,6 +114,7 @@ import {
 	claimRunning,
 	insideSandbox,
 	placementFence,
+	refusedAway,
 	refusedInside,
 	runsPi,
 	spawnFence,
@@ -454,6 +455,13 @@ async function spawnNaming(
 	// landing here is settled first rather than started beside itself
 	// (restartsHere, below), and its claim is none as any reopen's is.
 	const heldOn = machine;
+	// From inside a sandbox only the session's own quest is given away.
+	const away = refusedAway(inside, {
+		questId: questIdForSpawn,
+		loaded: state.questId ?? undefined,
+		away: landsHere ? undefined : machine,
+	});
+	if (away !== undefined) return refuse(away);
 	// Named before the session starts, so it starts drawing on it, once
 	// where it runs is settled: a reopen runs where its session ran, below.
 	// Only for this machine: its providers know its folders, not another's.

@@ -6,7 +6,7 @@
  * leaves the others following.
  */
 
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -30,6 +30,7 @@ import {
 	type CarryHold,
 	holdForCarry,
 } from "../../../lib/internal/carry/under-way.ts";
+import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import type { ReloadLanded } from "../../../lib/internal/reload/slot.ts";
 import {
@@ -102,7 +103,15 @@ async function start(id: string): Promise<Conversation> {
 			conversation.ctx as never,
 			settingsFor(install),
 			() => ({ root: install, install }),
-			{ env: {}, quietMs: QUIET_MS, spreadMs: 0 },
+			// One conversation reloads at a time, so the second asks again
+			// shortly after the first has settled.
+			{
+				env: {},
+				quietMs: QUIET_MS,
+				spreadMs: 0,
+				settleMs: 0,
+				turnRetryMs: 10,
+			},
 		),
 	);
 	conversations.set(id, conversation);
@@ -144,6 +153,8 @@ afterEach(() => {
 	closeAll();
 	uninstall();
 	disposeRepo(install);
+	// A turn one case's reload took is not the next case's to wait on.
+	rmSync(stateDir("reload-turns"), { recursive: true, force: true });
 });
 
 it("reloads each conversation through its host, saying the move was its own", async () => {
@@ -171,6 +182,44 @@ it("reloads each conversation through its host, saying the move was its own", as
 		[],
 		[],
 	]);
+});
+
+it("reloads one conversation at a time, the next once the first has landed", async () => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const landing = runner;
+	runner = async (id) => {
+		await held;
+		await landing(id);
+	};
+	await start("a");
+	await start("b");
+
+	await land("feat: something to try");
+	await until("one conversation asks", () => asked.length > 0);
+	await quietFor(QUIET_MS, 4);
+	expect(asked, "while the first is still reloading").toHaveLength(1);
+
+	release();
+	await until("the other asks", () => asked.length === 2);
+	expect(asked.map(([id]) => id).sort()).toEqual(["a", "b"]);
+});
+
+it("gives the turn back at once when its host fails the reload", async () => {
+	runner = async (id) => {
+		if (asked.length === 1) throw new Error(`the host could not reload ${id}`);
+	};
+	await start("a");
+	await start("b");
+
+	await land("feat: something to try");
+
+	await until("the other conversation asks", () => asked.length === 2);
+	expect(new Set(asked.map(([id]) => id)), "each asked once").toEqual(
+		new Set(["a", "b"]),
+	);
 });
 
 it("names a second move in the landing while its host still holds the reload", async () => {

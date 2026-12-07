@@ -270,6 +270,32 @@ function barePi(command: string | undefined): boolean {
 }
 
 /**
+ * Why a spawn asked from `inside` a sandbox may not land on another
+ * machine, or nothing where it may. A spawn that lands away gives that
+ * machine the quest first, through mycelium, from pi's own process:
+ * outside the sandbox and as the person's account. So from inside one
+ * only the quest the session has `loaded` goes, and a session could
+ * otherwise give any quest to any machine it names.
+ */
+export function refusedAway(
+	inside: DeclaredFence | undefined,
+	spawn: {
+		readonly questId: string;
+		readonly loaded: string | undefined;
+		/** The machine it lands on, where that is not this one. */
+		readonly away: string | undefined;
+	},
+): string | undefined {
+	if (inside === undefined || spawn.away === undefined) return undefined;
+	if (spawn.questId === spawn.loaded) return undefined;
+	const has =
+		spawn.loaded === undefined
+			? "and it has none loaded"
+			: `which is ${spawn.loaded}`;
+	return `Nothing was started: this session's commands run in the ${inside} sandbox, and a spawn onto ${spawn.away} gives that machine quest ${spawn.questId}, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session has loaded, ${has}. Start it on this machine, or from a session that has the quest loaded.`;
+}
+
+/**
  * Why a spawn asked from `inside` a sandbox is refused, or nothing
  * where it may start: from inside one a spawn starts pi alone, with no
  * word but its model, its thinking level and the session it carries
