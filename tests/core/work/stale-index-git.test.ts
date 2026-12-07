@@ -5,6 +5,8 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import {
+	appendFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -70,7 +72,8 @@ describe("a sparse tree whose branch moved under its index", () => {
 	/**
 	 * A repo sparse on `in/`, on a branch `topic` cut at the older of
 	 * two commits, where the newer changed `out/b.txt` and the last
-	 * line of `in/a.txt` and added `in/new.txt`. With `moved`, the
+	 * line of `in/a.txt`, added `in/new.txt` and `in/deep/x.txt`, and
+	 * took `in/dropped.txt` away. With `moved`, the
 	 * branch stands at the newer and the index at the older, which is
 	 * what `git checkout -b NEW START` leaves when a fetch moves START
 	 * between its two reads of it (a seat's commit on 7 December undid
@@ -88,12 +91,16 @@ describe("a sparse tree whose branch moved under its index", () => {
 		mkdirSync(join(dir, "out"));
 		writeFileSync(join(dir, "in", "a.txt"), "one\ntwo\nthree\n");
 		writeFileSync(join(dir, "in", "mine.txt"), "mine\n");
+		writeFileSync(join(dir, "in", "dropped.txt"), "dropped\n");
 		writeFileSync(join(dir, "out", "b.txt"), "one\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "older");
 		const older = await git(dir, "rev-parse", "HEAD");
 		writeFileSync(join(dir, "in", "a.txt"), "one\ntwo\nTHREE\n");
 		writeFileSync(join(dir, "in", "new.txt"), "new\n");
+		mkdirSync(join(dir, "in", "deep"));
+		writeFileSync(join(dir, "in", "deep", "x.txt"), "deep\n");
+		rmSync(join(dir, "in", "dropped.txt"));
 		writeFileSync(join(dir, "out", "b.txt"), "two\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "newer");
@@ -173,6 +180,116 @@ describe("a sparse tree whose branch moved under its index", () => {
 		expect(readFileSync(join(dir, "in", "a.txt"), "utf8")).toBe(
 			"one\ntwo\nTHREE\n",
 		);
+		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
+	});
+
+	// Our own council, 7 December: git's read-tree takes a file that is
+	// gone for one up to date and writes the branch's over it, and writes
+	// over an untracked file where the branch adds one, exiting 0 each
+	// time. Tried against git 2.56: the deletion was undone and the
+	// untracked file's words were gone, under "every edit was kept".
+	describe("where bringing it up would write over what stands here, or put back what is gone", () => {
+		/** Refused with nothing changed: what was said. */
+		async function refusedUntouched(dir: string): Promise<string> {
+			const before = await git(dir, "status", "--porcelain");
+			const said = refusal(await indexBehind(real, dir));
+			expect(said).toContain("It stands 1 commit behind its branch");
+			expect(said).toContain("It wasn't brought up");
+			expect(said).toContain("Nothing was changed, staged or committed.");
+			expect(await git(dir, "status", "--porcelain")).toBe(before);
+			return said;
+		}
+
+		it("puts no file back that the tree took away and the branch changed, and its way out brings it up", async () => {
+			const dir = await sparse(true);
+			rmSync(join(dir, "in", "a.txt"));
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain(
+				'1 file the branch changed is gone from this tree ("in/a.txt") and would have come back',
+			);
+			expect(existsSync(join(dir, "in", "a.txt"))).toEqual(false);
+			const [putBack, ...others] = commandsIn(said);
+			expect(putBack).toBe("git checkout-index -- FILE");
+			expect(others).toEqual([]);
+			await git(dir, "checkout-index", "--", "in/a.txt");
+			broughtUp(await indexBehind(real, dir));
+			expect(readFileSync(join(dir, "in", "a.txt"), "utf8")).toBe(
+				"one\ntwo\nTHREE\n",
+			);
+		});
+
+		it.each([
+			{ how: "untracked", ignored: false },
+			{ how: "ignored", ignored: true },
+		])(
+			"writes over no $how file that stands where the branch adds one",
+			async ({ ignored }) => {
+				const dir = await sparse(true);
+				if (ignored) {
+					appendFileSync(join(dir, ".git", "info", "exclude"), "in/new.txt\n");
+				}
+				writeFileSync(join(dir, "in", "new.txt"), "mine\n");
+
+				const said = await refusedUntouched(dir);
+
+				expect(said).toContain(
+					'1 file stands here where the branch has one of its own ("in/new.txt") and would have been written over',
+				);
+				expect(readFileSync(join(dir, "in", "new.txt"), "utf8")).toBe("mine\n");
+				expect(commandsIn(said)).toEqual([]);
+			},
+		);
+
+		it("writes over no folder that stands where the branch adds a file", async () => {
+			const dir = await sparse(true);
+			mkdirSync(join(dir, "in", "new.txt"));
+			writeFileSync(join(dir, "in", "new.txt", "mine.txt"), "mine\n");
+
+			expect(await refusedUntouched(dir)).toContain('("in/new.txt")');
+			expect(readFileSync(join(dir, "in", "new.txt", "mine.txt"), "utf8")).toBe(
+				"mine\n",
+			);
+		});
+
+		it("writes over no file that stands where the branch adds a folder", async () => {
+			const dir = await sparse(true);
+			writeFileSync(join(dir, "in", "deep"), "mine\n");
+
+			expect(await refusedUntouched(dir)).toContain('("in/deep/x.txt")');
+			expect(readFileSync(join(dir, "in", "deep"), "utf8")).toBe("mine\n");
+		});
+
+		it("names both kinds where both stand in the way", async () => {
+			const dir = await sparse(true);
+			rmSync(join(dir, "in", "a.txt"));
+			writeFileSync(join(dir, "in", "new.txt"), "mine\n");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain('gone from this tree ("in/a.txt")');
+			expect(said).toContain('one of its own ("in/new.txt")');
+		});
+	});
+
+	it("leaves a file the tree took away gone where the branch didn't change it", async () => {
+		const dir = await sparse(true);
+		rmSync(join(dir, "in", "mine.txt"));
+
+		broughtUp(await indexBehind(real, dir));
+
+		expect(existsSync(join(dir, "in", "mine.txt"))).toEqual(false);
+		expect(await git(dir, "status", "--porcelain")).toBe("D in/mine.txt");
+	});
+
+	it("brings it up where a file the branch took away is gone from the tree as well", async () => {
+		const dir = await sparse(true);
+		rmSync(join(dir, "in", "dropped.txt"));
+
+		broughtUp(await indexBehind(real, dir));
+
+		expect(existsSync(join(dir, "in", "dropped.txt"))).toEqual(false);
 		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
 	});
 

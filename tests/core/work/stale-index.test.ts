@@ -410,7 +410,10 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		);
 	});
 
-	it("says on what git said of a bringing up that worked", async () => {
+	// Git exits 0 from a bringing up it had something to say of, as
+	// where it wrote over a file it said it wouldn't: what it said is
+	// then no footnote to a record that goes on.
+	it("stops, staging nothing, where git spoke of a bringing up that worked", async () => {
 		const { exec } = fakeExec([
 			...twoBehind,
 			{
@@ -420,9 +423,15 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			},
 		]);
 
-		expect(broughtUp(await indexBehind(exec, "/trees/one"))).toContain(
-			"kept as it was. Git said: error: Path 'in/new.txt' already present; will not overwrite with sparse update.",
+		const said = refusal(await indexBehind(exec, "/trees/one"));
+
+		expect(said).toContain(
+			"was brought up to its branch, and git said of it: error: Path 'in/new.txt' already present; will not overwrite with sparse update.",
 		);
+		expect(said).toContain(
+			"Read `git status` there before anything else, since a file here may have been written over.",
+		);
+		expect(said).toContain("Nothing was staged or committed by this record.");
 	});
 
 	it("refuses where git won't bring it up, naming the way that keeps the edit and the branch's lines", async () => {
