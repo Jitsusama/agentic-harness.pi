@@ -438,8 +438,8 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 	// bus hands a handler the event and nothing else, and which session
 	// this is only comes with the context.
 	pi.on("session_start", async (event, ctx) => {
-		// What the person typed about posting was said to the session
-		// that heard it: a new one, a resumed one or a fork has heard none.
+		// What the person was shown and typed was shown and said to the
+		// session that heard it: a new one, a resumed one or a fork has none.
 		if (event.reason !== "startup" && event.reason !== "reload") {
 			forgetTypedWords(ctx);
 		}

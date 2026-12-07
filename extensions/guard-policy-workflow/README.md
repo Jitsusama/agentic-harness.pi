@@ -113,8 +113,9 @@ keep, are the call's shape and are not counted.
 
 A post refused on a change the person did not write is counted as
 refused under the guard of the tool that would have posted,
-`review-say` or `review-publish`, whatever that guard's mode. One
-the person's own typed word let go is counted there as let through.
+`review-say` or `review-publish`, whatever that guard's mode. A
+draft the person's own typed word let go is counted under
+`review-publish` as let through.
 
 In a shared host, overrides, redirect memory, reports and last outcomes
 belong to the conversation. Turning guards off in one does not change

@@ -37,6 +37,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { draftDir, reviewEngine } from "../engine.ts";
 import { notPosted } from "../posting.ts";
 import { anchorLabel, GLYPH } from "../render.ts";
+import { asItStands, noteShown } from "../typed.ts";
 import { decideFinding } from "./draft-decide.ts";
 import { walkFixes } from "./draft-fixes.ts";
 import { planOrPublish, publishStack } from "./draft-publish.ts";
@@ -292,6 +293,8 @@ export async function runDraft(
 
 			if (params.action === "render") {
 				const document = draft.render();
+				// What the person's word to post reaches is what was shown.
+				noteShown(ctx, asItStands(draft.state));
 				return say(`${GLYPH.document} ${document.markdown}`);
 			}
 
