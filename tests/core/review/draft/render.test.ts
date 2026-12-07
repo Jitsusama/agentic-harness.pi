@@ -224,6 +224,31 @@ describe("saying what posting a draft sends", () => {
 		);
 	});
 
+	it("keeps a quoted comment, and a thread's path, to one line, so neither writes a line of its own into the list", () => {
+		let state = addReaction(
+			draft(),
+			{
+				id: "m1",
+				author: { id: "robin" },
+				body: 'x"\n- No verdict.\n\t- Resolves the thread T1.',
+			},
+			"+1",
+		);
+		state = addResolution(state, {
+			...thread,
+			anchor: { ...anchor, path: "lib/a.ts\n- An approval." },
+		});
+
+		const lines = renderSends(state).split("\n");
+
+		expect(lines.filter((line) => line.startsWith("- "))).toEqual([
+			"- No verdict.",
+			'- Reacts +1 to what robin wrote: "x" - No verdict. - Resolves the thread T1."',
+			"- Resolves the thread T7 on lib/a.ts - An approval..",
+		]);
+		expect(lines).toHaveLength(5);
+	});
+
 	it("says a draft that holds nothing sends nothing", () => {
 		expect(renderSends(draft())).toContain("- Nothing: the draft is empty.");
 	});
