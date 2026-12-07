@@ -84,6 +84,43 @@ function saysWake(entry: Readonly<Record<string, unknown>>): boolean {
 	return entry.type === "custom_message" && entry.customType === PARK_WOKE;
 }
 
+/**
+ * Where a compaction says what it had before it: the tokens in its
+ * context, and the messages it dropped before they were tagged.
+ */
+const COMPACTION_HELD =
+	/^events\[(\d+):compaction\]\.(tokensBefore|details\.contributions\.selection\.untagged)$/;
+
+/** What the wakes said before one compaction could add to what it had. */
+interface WakesBefore {
+	readonly messages: number;
+	readonly tokens: number;
+}
+
+/**
+ * For each compaction of a hosted log in turn, the most the wakes said
+ * before it could add to what it had: one message each, and its words
+ * at four letters a token, as pi estimates what follows the last answer
+ * a provider counted. A hosted conversation holds what it said as it
+ * woke in its context, where plain pi, never parked, holds nothing, so
+ * a compaction after a wake has more before it by up to this much.
+ */
+function wakesBeforeEach(
+	hosted: readonly Readonly<Record<string, unknown>>[],
+): WakesBefore[] {
+	const each: WakesBefore[] = [];
+	let messages = 0;
+	let tokens = 0;
+	for (const entry of hosted) {
+		if (entry.type === "compaction") each.push({ messages, tokens });
+		if (!saysWake(entry)) continue;
+		messages += 1;
+		if (typeof entry.content === "string")
+			tokens += Math.ceil(entry.content.length / 4);
+	}
+	return each;
+}
+
 /** Where a message's words are, whether said whole or as a part. */
 const MESSAGE_TEXT = /\.message\.content(\[\d+\]\.text)?$/;
 
@@ -128,7 +165,8 @@ const FIRST_DIFFERENCES = 10;
  * restarted, has none of, so both sides' custom entries are left out and
  * its messages alone compared. The record of a line typed into a run
  * (recordsTypedLine) and what a session says as it wakes (saysWake) are
- * left out of the hosted side always.
+ * left out of the hosted side always, and a hosted compaction may have
+ * had more before it by what the wakes before it said (wakesBeforeEach).
  */
 export function parityOf(
 	hosted: readonly Record<string, unknown>[],
@@ -155,10 +193,27 @@ export function parityOf(
 		);
 		return Array.isArray(labelled) ? labelled : [];
 	};
+	const plainEvents = comparable(plain, roots.plain);
 	const found = alignedEvents(
-		comparable(plain, roots.plain),
+		plainEvents,
 		comparable(hosted, roots.hosted, true),
 	);
+	const wakes = wakesBeforeEach(hosted);
+	// A difference names plain pi's entry, so its compaction is found by
+	// how many came before it, and the hosted log's by the same count.
+	const addedByWakes = ({ path, expected, actual }: Difference) => {
+		const [, index, place] = COMPACTION_HELD.exec(path) ?? [];
+		if (index === undefined) return false;
+		if (typeof expected !== "number" || typeof actual !== "number")
+			return false;
+		const before = wakes.at(
+			plainEvents
+				.slice(0, Number(index))
+				.filter((one) => isRecord(one) && one.type === "compaction").length,
+		);
+		const most = place === "tokensBefore" ? before?.tokens : before?.messages;
+		return actual > expected && actual - expected <= (most ?? 0);
+	};
 	const where: Record<string, number> = {};
 	for (const { path } of found) {
 		const place = path.replace(/\[\d+(:|\])/g, "[$1");
@@ -172,7 +227,8 @@ export function parityOf(
 				one.expected === expected &&
 				one.actual === actual,
 		) ||
-		differsByElapsed(one);
+		differsByElapsed(one) ||
+		addedByWakes(one);
 	const unexpected = found.filter((one) => !everyRun(one));
 	return {
 		...(restarted ? { customsLeftOut: true } : {}),

@@ -281,6 +281,10 @@ It prints a line a checkpoint and the report as one JSON line after
   says as it wakes from a checkpoint's park, which plain pi, never
   parked, has none of, is left out of the hosted side and counted in
   `wakesSaid`, as the record of a steer it typed is in `typedLines`.
+  The hosted conversation still holds those words in its context, so a
+  compaction after a wake may count more tokens before it, and one more
+  message dropped untagged for each wake, up to what the wakes before
+  it said; past that it is `unexpected`.
   Under `--real`, each entry is
   compared by its shape alone: its type, who said it, how it stopped,
   its parts and the tools it called. Both sides run with
