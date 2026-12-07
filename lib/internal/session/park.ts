@@ -38,10 +38,13 @@
  * rather than at a running peer's next look, a minute on.
  *
  * A rollover can also have a session start again at once on its fresh
- * log ({@link RESTART_ASK}): the same exit, holding to the same rules
- * but for the idle time, with the command naming the fresh log and the
- * wake written before it goes, so the holder starts it again as soon as
- * it has. It writes no marker, since it is never parked for long.
+ * log ({@link RESTART_ASK}), as a session whose extension links moved
+ * asks for itself: the same exit, held by all that holds a park but
+ * the idle time and parking being on, with the command naming the
+ * fresh log and the wake written before it goes, so the holder starts
+ * it again as soon as it has. It writes no marker, since it is never
+ * parked for long. `PI_PARK=off` and a line `stay` in the switch
+ * ({@link switchStays}) hold one nobody asked for by hand.
  *
  * Off unless the switch, or `PI_PARK`, turns it on, and only where a
  * holder said where its wake file is, since a session that parks where
@@ -522,7 +525,8 @@ export interface RestartAsk {
 	readonly sessionFile: string;
 	/**
 	 * Its person asked for it (`/harness restart`), at a moment they
-	 * chose, so their being at its window doesn't hold it back.
+	 * chose, so their being at its window doesn't hold it back, nor
+	 * `PI_PARK=off`, nor the switch's `stay`.
 	 */
 	readonly asked?: boolean;
 	restarting?: boolean;
@@ -729,6 +733,28 @@ export function switchOff(switchPath: string = parkSwitch()): boolean {
 		// may say off, so it is taken as off, the kill switch failing shut.
 		// A switch rewritten in place can read empty for a moment: it is
 		// only as atomic as whoever writes it.
+		return !(
+			error instanceof Error &&
+			"code" in error &&
+			error.code === "ENOENT"
+		);
+	}
+}
+
+/**
+ * Whether the switch at `switchPath` holds the line `stay`, which
+ * holds every start again in place that nobody asked for by hand: the
+ * one thing a person can write while sessions run to keep them on the
+ * code they run, `PI_PARK` being fixed as a process starts. It turns
+ * no park on or off. A switch that stands and can't be read is taken
+ * to say it, failing shut as {@link switchOff} does.
+ */
+export function switchStays(switchPath: string = parkSwitch()): boolean {
+	try {
+		return readFileSync(switchPath, "utf8")
+			.split("\n")
+			.some((line) => line.trim() === "stay");
+	} catch (error) {
 		return !(
 			error instanceof Error &&
 			"code" in error &&

@@ -478,8 +478,12 @@ shipped and tested.
   for `--write`, which sends the quest's whole scratch. Where
   the share lifted a taking back of the quest from that
   machine, as the node's line says, the answer says so and
-  when it was made, and so does the quest's journal; an older
-  node's words to the person on its stderr are quoted instead.
+  when it was made, and so does the quest's journal. Where the
+  line gives no time for a lift, as an older node's gives none,
+  mycelium's words to the person on its stderr are quoted, and
+  so is why a share failed: each between two marks drawn after
+  the words were read, so nothing in them reads as the answer's
+  own.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what

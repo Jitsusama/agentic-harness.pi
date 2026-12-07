@@ -48,6 +48,8 @@ import {
 	holdingFileStem,
 	isCurrent,
 	type Lease,
+	leaseWords,
+	RUN_KINDS,
 } from "./lease.ts";
 
 /** The folder beside the node's leases where a room's hands keep theirs. */
@@ -194,11 +196,87 @@ export function leasesLeftToNode(board: Board, at: LeftToNode): LeftBoard {
 	};
 }
 
+/** A lease's length as the node counts it, its line's end with it. */
+const lengthOf = (lease: Lease) => Buffer.byteLength(JSON.stringify(lease)) + 1;
+
+/**
+ * Half of a character, standing with no other half: written as an
+ * escape the node's reader refuses, and the whole line with it, so no
+ * change of leases reaches the node while one stands.
+ */
+const HALF_A_CHARACTER = /\p{Cs}/gu;
+
+/** `text` with each half of a character said as the mark for one unread. */
+const whole = (text: string) => text.replace(HALF_A_CHARACTER, "\ufffd");
+
+/** A lease in words the node's reader takes, whatever wrote it. */
+function readable(lease: Lease): Lease {
+	return {
+		...lease,
+		subject: whole(lease.subject),
+		...(lease.why !== undefined ? { why: whole(lease.why) } : {}),
+		...(lease.checkout !== undefined
+			? { checkout: whole(lease.checkout) }
+			: {}),
+	};
+}
+
+/**
+ * A session's own lease as the node keeps one: as it is where it fits,
+ * with its reason cut as one is said to a peer where that makes it fit,
+ * and otherwise nothing. Its subject is never cut, since a subject is
+ * what a lease claims and what it is given back by.
+ */
+function fitted(lease: Lease): Lease | undefined {
+	if (lengthOf(lease) <= LEASE_MOST_BYTES) return lease;
+	if (lease.why === undefined) return undefined;
+	const cut: Lease = { ...lease, why: leaseWords(lease.why) };
+	return lengthOf(cut) <= LEASE_MOST_BYTES ? cut : undefined;
+}
+
+/**
+ * Those of a session's `own` leases a list has room for, in their
+ * order: the node keeps {@link SAID_MOST} of one connection and
+ * {@link SAID_MOST_BYTES} in all, and refuses a list past either.
+ * What outlives a run is kept first, then the newest, since a run's
+ * leases go when it ends and one long run of edits reaches the bounds.
+ */
+function withinTheList(own: readonly Lease[]): {
+	said: Lease[];
+	bytes: number;
+} {
+	const byWorth = own
+		.map((lease, at) => ({ lease, at }))
+		.sort(
+			(one, other) =>
+				Number(RUN_KINDS.has(one.lease.kind)) -
+					Number(RUN_KINDS.has(other.lease.kind)) ||
+				Date.parse(other.lease.since) - Date.parse(one.lease.since) ||
+				one.at - other.at,
+		);
+	const kept = new Set<number>();
+	// The list's two brackets, so the whole is counted as it is written.
+	let bytes = 2;
+	for (const { lease, at } of byWorth) {
+		const size = lengthOf(lease);
+		if (kept.size >= SAID_MOST || bytes + size > SAID_MOST_BYTES) continue;
+		kept.add(at);
+		bytes += size;
+	}
+	return { said: own.filter((_, at) => kept.has(at)), bytes };
+}
+
 /**
  * What a session says to its node where the node keeps the folder: the
  * leases it holds, then each current lease of its hands marked with the
  * hand it is of, as far as the node's bounds reach. The session's own
  * are never cut for a hand's. Nothing before its own are known.
+ *
+ * One of its own longer than the node keeps a lease is said with its
+ * reason cut, or left out where it is too long even so: the node
+ * refuses a whole list for one lease in it, and then keeps none. Its
+ * lapsed ones are left unsaid, and of the rest as many as the list has
+ * room for. No lease is said with half a character in its words.
  */
 export function saidWithHands(
 	own: readonly Lease[] | undefined,
@@ -206,16 +284,21 @@ export function saidWithHands(
 	now: number = Date.now(),
 ): readonly Lease[] | undefined {
 	if (own === undefined) return undefined;
-	const said: Lease[] = [...own];
-	let bytes = Buffer.byteLength(JSON.stringify(said));
+	const room = withinTheList(
+		own
+			.filter((lease) => isCurrent(lease, now))
+			.flatMap((lease) => fitted(readable(lease)) ?? []),
+	);
+	const said = room.said;
+	let bytes = room.bytes;
 	const inOrder = [...hands].sort((one, other) =>
 		one.session.localeCompare(other.session),
 	);
 	for (const hand of inOrder) {
 		for (const lease of hand.leases) {
 			if (!isCurrent(lease, now)) continue;
-			const marked: Lease = { ...lease, hand: hand.session };
-			const size = Buffer.byteLength(JSON.stringify(marked)) + 1;
+			const marked: Lease = { ...readable(lease), hand: whole(hand.session) };
+			const size = lengthOf(marked);
 			if (said.length >= SAID_MOST || size > LEASE_MOST_BYTES) continue;
 			if (bytes + size > SAID_MOST_BYTES) continue;
 			said.push(marked);

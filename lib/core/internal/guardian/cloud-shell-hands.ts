@@ -5,6 +5,7 @@
  */
 
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
+import { alike } from "./cloud-shell-beside.ts";
 import { type HeredocNaming, RUNNERS } from "./cloud-shell-ends.ts";
 
 /** One word of a command, as the shell would hand it over. */
@@ -56,15 +57,28 @@ export function runsItsFile(words: readonly ShellWord[]): boolean {
 export function scriptsWithin(
 	command: ShellCommand,
 	budget: ReadBudget | undefined,
-	handed: (script: string) => readonly ShellCommand[],
+	handed: (script: string, deeper?: number) => readonly ShellCommand[],
 	asMain = false,
 ): ShellCommand[] {
 	const found: ShellCommand[] = [];
 	// One at a time: a script may hold more commands than a call takes
 	// as arguments.
 	const read = (script: string) => {
+		evalled = 0;
 		for (const within of handed(script)) found.push(within);
 	};
+	// How many of the last found an `eval` among these words said,
+	// with nothing said between, and how many an `eval` these words
+	// held so far. The words after a later `eval` end the words after
+	// the one before, which bash runs one script deeper, so they are
+	// read from there: as the one before had them read, down to where
+	// a script is read flat. What that finds is left out only where
+	// it is the end of what stands, each alike and in its place, so
+	// nothing found moves or goes. Said again each time, ten in a row
+	// found one command a thousand times, each read on by whoever
+	// asked.
+	let evalled = 0;
+	let evals = 0;
 	const words = command.words;
 	let runner = false;
 	// Whether nothing but the shell's own words stands before a word,
@@ -94,12 +108,17 @@ export function scriptsWithin(
 			}
 		}
 		if (name === "eval") {
-			read(
-				words
-					.slice(at + 1)
-					.map((w) => w.text)
-					.join(" "),
-			);
+			const rest = words.slice(at + 1).map((w) => w.text);
+			const said = handed(rest.join(" "), evals);
+			evals += 1;
+			const from = found.length - said.length;
+			const stands =
+				said.length <= evalled &&
+				said.every((one, nth) => alike(one, found[from + nth] ?? one));
+			if (!stands) {
+				for (const one of said) found.push(one);
+				evalled += said.length;
+			}
 		}
 		// `trap 'script' EXIT` runs its first word when the signal comes.
 		if (name === "trap" && !asMain && leads) {
@@ -110,6 +129,64 @@ export function scriptsWithin(
 		if (word.quoted && runner) read(word.text);
 		if (RUNNERS.has(name)) runner = true;
 	}
+	return found;
+}
+
+/** What a command handed on, and the depth of the reader that first opened it. */
+interface Said {
+	readonly found: readonly ShellCommand[];
+	readonly depth: number;
+}
+
+/** What each command of a reading handed on, as it stands after it. */
+const SAID = new WeakMap<object, WeakMap<ShellCommand, Said>>();
+
+/**
+ * What a command hands on, as {@link scriptsWithin} reads it, or
+ * nothing where it hands no script on. A reader is passed the
+ * commands of the scripts inside it, each opened there already and
+ * followed by what it handed on, and opens each again, since a
+ * script is read for more from higher up. It is read then from as
+ * deep as it was first, which is as deep as bash runs it, so the
+ * same words are found but for what a higher reader reads beside
+ * them. What that finds is left out only where the very commands it
+ * handed on before stand next after it among the reader's own, as
+ * many, each alike and in its place: a command worded the same that
+ * came another way is no such one. Said again each time, ten
+ * `eval`s seven `$( )` deep said one command forty thousand times.
+ */
+export function handedBy(
+	command: ShellCommand,
+	budget: ReadBudget | undefined,
+	handed: (script: string, deeper?: number) => readonly ShellCommand[],
+	reading: { readonly asMain?: boolean },
+	reader: { readonly commands: readonly ShellCommand[] },
+	at: number,
+	depth: number,
+): readonly ShellCommand[] | undefined {
+	const said = SAID.get(reading) ?? new WeakMap<ShellCommand, Said>();
+	SAID.set(reading, said);
+	const before = said.get(command);
+	const sunk = Math.max(0, (before?.depth ?? depth) - depth);
+	let hands = false;
+	const found = scriptsWithin(
+		command,
+		budget,
+		(script, deeper = 0) => {
+			hands = true;
+			return handed(script, deeper + sunk);
+		},
+		reading.asMain,
+	);
+	if (!hands) return undefined;
+	const stands =
+		before?.found.length === found.length &&
+		before.found.every(
+			(one, nth) =>
+				one === reader.commands[at + 1 + nth] && alike(one, found[nth] ?? one),
+		);
+	if (stands) return [];
+	said.set(command, { found, depth: depth + sunk });
 	return found;
 }
 
