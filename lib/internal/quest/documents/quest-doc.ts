@@ -30,9 +30,9 @@ import {
 	findIdsWithRelation,
 	type IdMention,
 } from "../creation/id.ts";
-import { parseQuestFrontMatter, splitFrontMatter } from "./frontmatter.ts";
+import { parseQuestFrontMatter } from "./frontmatter.ts";
 import { journeyEntriesFrom } from "./journey.ts";
-import { keepsDocumentsHome } from "./kept-home.ts";
+import { readmeKeepsHome } from "./kept-home.ts";
 
 const SECTION_HEADERS = {
 	summary: /^##\s+(?:[\u{1F300}-\u{1FFFF}]\s+)?Summary\s*$/u,
@@ -92,7 +92,7 @@ export function shownReadme(text: string): ShownReadme | undefined {
 	if (!parsed) return undefined;
 	const { frontMatter, body } = parsed;
 	// Said where every machine reads, so a quest kept home says its id.
-	const home = keepsDocumentsHome(splitFrontMatter(text)?.fmText ?? "");
+	const home = readmeKeepsHome(text);
 	const title = home ? frontMatter.id : headingOf(body);
 	const worksOn = home ? frontMatter.id : worksOnOf(title, body);
 	return structuredClone({ frontMatter, title, worksOn, home });

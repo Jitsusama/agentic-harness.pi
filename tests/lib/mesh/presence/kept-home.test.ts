@@ -47,15 +47,28 @@ function loaded(front: string, body = ""): void {
 	mkdirSync(join(root, "quests", HOME), { recursive: true });
 	writeFileSync(
 		join(root, "quests", HOME, "README.md"),
-		`---\nid: ${HOME}\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-12-03\nupdated: 2026-12-03\nsubjects: [errand]\n${front}---\n# ${TITLE}\n\n## 📜 Summary\n\nWhy it should go sooner.\n${body}`,
+		`---\nid: ${HOME}\nkind: quest\nparent: null\nstatus: active\npriority: active\nrank: 1\nstarted: 2026-12-03\nupdated: 2026-12-03\nsubjects: [errand]\nstands-at-top: {name: The Robin File, keywords: [errand]}\nserves:\n  - cell: IKQ63G\n    need: the errand for Robin\n    since: 2026-12-03T11:00:00Z\n    id: 01a1af3c-26bc-7b80-990f-37848859ff67\n${front}---\n# ${TITLE}\n\n## 📜 Summary\n\nWhy it should go sooner.\n${body}`,
 	);
 	mkdirSync(join(questSharesRoot(), HOME), { recursive: true });
+	// What the quest workflow said it is doing, were it to say any.
+	mkdirSync(join(root, "doing"), { recursive: true });
+	writeFileSync(
+		join(root, "doing", `${session}.json`),
+		JSON.stringify({
+			plan: "PLAN-20261203-AAAAAA",
+			next: "Ask about the errand",
+			chose: "Robin goes sooner",
+			at: "2026-12-03T12:00:00.000Z",
+		}),
+	);
 }
 
 /** This session's peer, its window titled as its quest names the session. */
 function published() {
+	const around = surroundingsAt(root);
 	const at = {
-		...surroundingsAt(root),
+		...around,
+		records: { ...around.records, doing: join(root, "doing") },
 		title: () => windowTitle(TITLE, root),
 	};
 	localPeer(at);
@@ -127,6 +140,9 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			worksOn: `${TITLE}: Why it should go sooner.`,
 			questInfo: { id: HOME, title: TITLE },
 			title: windowTitle(TITLE, root),
+			doing: { chose: "Robin goes sooner" },
+			standsAtTop: { name: "The Robin File" },
+			serves: [{ need: "the errand for Robin" }],
 		});
 	});
 
