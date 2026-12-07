@@ -54,6 +54,29 @@ describe("a room's ask that nests to more reading than is read", () => {
 	});
 });
 
+// A word a server reads from its numbers is judged with its braces
+// escaped, as curl takes them, and read again as they are for the
+// project it may name: so it is read as they are within the budget
+// too, where a row of `eval` in braces is words to bash.
+describe("a room's ask that nests only as a server reads it", () => {
+	const numbered = (evals: number) =>
+		encodeURIComponent(`"\${ ${"eval ".repeat(evals)}x; }"`);
+
+	it("is refused unseen as unread, though as written it is one cheap call", () => {
+		const argv = ["gsutil", "ls", "eval", numbered(30)];
+
+		expect(saidAhead(argv, JUDGED, "SECRET")).toEqual(COSTS_MORE);
+		expect(reachesProduction(argv, JUDGED, "SECRET")).toEqual(COSTS_MORE);
+	});
+
+	it("is let by where the same words nest a few deep", () => {
+		const argv = ["gsutil", "ls", "eval", numbered(4)];
+
+		expect(saidAhead(argv, JUDGED, "SECRET")).toBeUndefined();
+		expect(reachesProduction(argv, JUDGED, "SECRET")).toBeUndefined();
+	});
+});
+
 describe("whether a command changes production, within what is read", () => {
 	it("is yes for a change, no for a read, and neither where unread", () => {
 		expect(changeWithin(commandOf(DELETE), JUDGED)).toEqual(true);

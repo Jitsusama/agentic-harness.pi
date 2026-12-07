@@ -574,14 +574,19 @@ function changesProduction(
 	judged: CloudJudgement,
 	given: string,
 ): boolean | undefined {
-	const read = asAServerReads(argv, given).map((words) =>
+	const served = asAServerReads(argv, given);
+	const read = served.map((words) =>
 		words.map((word) => word.replace(/[{}[\]]/g, "\\$&")),
 	);
 	for (const each of [argv, ...read]) {
 		const change = changeWithin(commandOf(each), judged);
 		if (change !== false) return change;
 	}
-	return false;
+	// Each is read again below with its braces as they are, and with
+	// no budget: so it is read so here first, for its cost alone.
+	const costs = (each: readonly string[]) =>
+		changeWithin(commandOf(each), judged) === undefined;
+	return served.some(costs) ? undefined : false;
 }
 
 /**

@@ -82,6 +82,17 @@ export function tallied<Found>(reads: () => Found): {
 }
 
 /**
+ * Tells the caller reading now that `count` readings ran out under
+ * what it is handed: readings kept from an earlier making, said
+ * again as they were made, are still without what was left out of
+ * them then, and {@link tallied} heard of it only that once.
+ */
+export function ranOutBefore(count: number): void {
+	const tally = TALLIES.getStore();
+	if (tally !== undefined) tally.ranOut += count;
+}
+
+/**
  * What `reads` finds paid for from a sum of its own, as large as what
  * is left of `budget`, and what it cost; nothing where that sum ran
  * out. What is read beside a text's own reading is paid for so: the
