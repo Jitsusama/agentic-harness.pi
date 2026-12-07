@@ -455,16 +455,83 @@ describe("a room's seat parking as its person asks", () => {
 		expect(ended).toEqual([]);
 	});
 
-	it("keeps to its holder where its record names this very pi, asking its node nothing", () => {
+	it("keeps to its holder where its record names this very pi, asking its node nothing", async () => {
 		writeFileSync(
 			join(folder, "held.json"),
 			JSON.stringify({ pid: process.pid }),
 		);
-		watching({ ...ROOM, MYCELIUM_WAKE: join(folder, "held.wake") });
+		watching({
+			...ROOM,
+			PI_PARK: "on",
+			MYCELIUM_WAKE: join(folder, "held.wake"),
+			MYCELIUM_AGAIN: join(folder, "held.again"),
+		});
 
-		ask();
+		expect(ask()).toEqual({ session: SESSION, parked: true });
+		await until("it to exit as parked", () => exits.length > 0);
 
 		expect(kept).toEqual([]);
+		expect(readParked(SESSION, folder)?.wake, "its holder wakes it").toBe(
+			join(folder, "held.wake"),
+		);
+		expect(existsSync(join(folder, "held.again")), "its holder is told").toBe(
+			true,
+		);
+	});
+
+	it("refuses a restart on a room whose hold names an again file, writing none of the hold's files", () => {
+		writeFileSync(
+			join(folder, "held.json"),
+			JSON.stringify({ pid: process.pid + 1 }),
+		);
+		writeFileSync(join(folder, "fresh.jsonl"), "");
+		const watched = watching({
+			...ROOM,
+			PI_PARK: "on",
+			MYCELIUM_WAKE: join(folder, "held.wake"),
+			MYCELIUM_AGAIN: join(folder, "held.again"),
+		});
+
+		expect(watched.restartInto(join(folder, "fresh.jsonl"), true)).toBe(
+			"its holder would start it on the log it left",
+		);
+		expect(existsSync(join(folder, "held.again")), "the hold's file").toBe(
+			false,
+		);
+		expect(exits).toEqual([]);
+	});
+
+	it("asks its node once where the clock's park of a seat the switch names is refused, not at every look", async () => {
+		writeFileSync(parkSwitch(folder), `${SESSION}\n`);
+		node = async () => {
+			throw new Error("its node wouldn't name what a wake starts it with");
+		};
+		let at = 1_000;
+		const watched = watch(session(), events, {
+			env: ROOM,
+			args: [],
+			switchPath: parkSwitch(folder),
+			folder,
+			now: () => at,
+			exitWith: (code) => exits.push(code),
+			clock: false,
+			say: (line) => said.push(line),
+			keepOwn,
+		});
+		at += NAMED_PARK_AFTER_MS;
+		watched.look();
+		await until("it to say why it goes on", () => said.length > 0);
+
+		at += 60_000;
+		const why = watched.look();
+		await quietFor(5, 4);
+
+		expect(why).toContain(
+			"its last park failed, so it tries again half an hour on: its node wouldn't name what a wake starts it with",
+		);
+		expect(kept, "its node was asked once").toHaveLength(1);
+		expect(said, "its window was told once").toHaveLength(1);
+		expect(exits).toEqual([]);
 	});
 
 	// Room C, 7 December: its hold named a wake file and ran the seat
