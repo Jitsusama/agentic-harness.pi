@@ -399,7 +399,8 @@ describe("a curl call a second request may ride behind", () => {
 	])(
 		"is one where a header says a body's length that isn't curl's own: %s",
 		(command) => {
-			expect(judge(command)?.grave).toHaveLength(1);
+			// Said once for each reading that finds it: one call.
+			expect(new Set(judge(command)?.grave).size).toBe(1);
 			expect(judge(command)?.projects).toEqual(EVERY);
 		},
 	);
@@ -459,7 +460,9 @@ describe("a curl call a second request may ride behind", () => {
 		`"\${x:-$'@h'}"`,
 		`"\${x:-$"@h"}"`,
 	])("is one for a file of headers the shell may name: %s", (header) => {
-		expect(judge(`curl -H ${header} ${project}`)?.grave).toHaveLength(1);
+		const found = judge(`curl -H ${header} ${project}`)?.grave;
+		// Said once for each reading that finds it: one call.
+		expect(new Set(found).size).toBe(1);
 	});
 
 	// A name a quote ends is handed on in braces, which curl spreads.
@@ -622,7 +625,8 @@ describe("a curl call a second request may ride behind", () => {
 	])(
 		"is a grave change to every production project with a blank in a method: %s",
 		(command) => {
-			expect(judge(command)?.grave).toHaveLength(1);
+			// Said once for each reading that finds it: one call.
+			expect(new Set(judge(command)?.grave).size).toBe(1);
 			expect(judge(command)?.projects).toEqual(EVERY);
 		},
 	);

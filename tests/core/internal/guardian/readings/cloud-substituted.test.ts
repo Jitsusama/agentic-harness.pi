@@ -363,9 +363,39 @@ describe("a command the gate asked about before", () => {
 		expect(grave(command)).not.toEqual([]);
 	});
 
-	// bash 5.3.20 ran neither `a` nor `b` a second time, and no delete.
-	it("is none between two backtick pairs of a default", () => {
-		expect(grave(`echo \${x:-\`a\` ${DELETE} \`b\`}`)).toEqual([]);
+	// bash 5.3.20 ran each. A backtick a quote or a comment holds is a
+	// letter to bash, and paired with the next it took the real pair's
+	// opener for its end, so the pair was read as nothing. No backtick
+	// of a default is paired by guess: each is read on to the next.
+	it.each([
+		["a quoted backtick", `echo \${x:-'\`' \`${DELETE}\`}`],
+		["a `$'` that holds a backtick", `echo \${x:-$'\`' \`${DELETE}\`}`],
+		[
+			"a `$( )` that holds a quoted backtick",
+			`echo \${x:-$(echo '\`') \`${DELETE}\`}`,
+		],
+		[
+			"a `$( )` whose comment holds a backtick",
+			`echo \${x:-$(echo # \`\n) \`${DELETE}\`}`,
+		],
+		[
+			"a `<( )` that holds a quoted backtick",
+			`echo \${x:-<(echo '\`') \`${DELETE}\`}`,
+		],
+		[
+			"a quoted backtick, another pair after it",
+			`echo \${x:-$(echo '\`') \`${DELETE}\` \`echo b\`}`,
+		],
+	])("is asked about in a backtick pair past %s", (_what, command) => {
+		expect(grave(command)).not.toEqual([]);
+	});
+
+	// bash 5.3.20 ran `a` and `b` and no delete: the cost of pairing
+	// none by guess, since the first may be a letter and the second
+	// open the pair that runs it.
+	it("is asked about between two backtick pairs of a default", () => {
+		expect(grave(`echo \${x:-\`a\` ${DELETE} \`b\`}`)).not.toEqual([]);
+		expect(grave(`echo "\${x:-\`a\` ${DELETE} \`b\`}"`)).toEqual([]);
 	});
 
 	// A default is read on through each bracket, so how deep one

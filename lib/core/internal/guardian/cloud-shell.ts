@@ -68,7 +68,7 @@ import {
 	type ShellWord,
 	scriptsWithin,
 } from "./cloud-shell-hands.ts";
-import { fileAt, onFrom } from "./cloud-shell-quoted.ts";
+import { fileAt, heldTo, mayOpen, onFrom } from "./cloud-shell-quoted.ts";
 
 export {
 	lengthOf,
@@ -393,9 +393,10 @@ class Reader {
 
 	private doubleQuoted(): void {
 		const s = this.script;
-		let i = this.at + 1;
-		while (i < s.length && s[i] !== '"') {
+		let [i, held] = [this.at + 1, -1];
+		while (i < s.length && (s[i] !== '"' || i < held)) {
 			const ran = s[i] === "$" ? this.ran(s, i, this.past) : undefined;
+			if (s[i] === "$" && i > held) held = heldTo(this.reading, s, i);
 			if (s[i] === "\\" && i + 1 < s.length) {
 				this.text += backslashed(s[i + 1] ?? "", this.reading.asBash);
 				i += 2;
@@ -409,7 +410,8 @@ class Reader {
 				i = end + 1;
 			} else {
 				if (s[i] === "$") this.fills = this.text.length;
-				this.text += s[i];
+				// Bash takes a held `"` off, as the readers of a word expect.
+				if (s[i] !== '"') this.text += s[i];
 				i += 1;
 			}
 		}
@@ -575,7 +577,7 @@ class Reader {
 			if (text[i] === "\\") i += 1;
 			else if (text[i] === "$")
 				i = onFrom(files, i, this.ran(text, i, past, skip, files));
-			else if (text[i] === "`" && i !== shut) {
+			else if (text[i] === "`" && mayOpen(text, i, shut, files)) {
 				shut = backtickEnd(text, i);
 				this.ticks(text.slice(i + 1, shut));
 				i = onFrom(files, i, shut);

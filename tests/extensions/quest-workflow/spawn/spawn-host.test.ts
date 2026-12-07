@@ -781,6 +781,72 @@ describe("spawn into a host", () => {
 		]);
 	});
 
+	it("adopts a session with no record of a fence into its spawner's sandbox, from inside one", async () => {
+		vi.stubEnv("PI_SANDBOX", "fence");
+		try {
+			await serveHost("home", "background");
+			const resumed = randomUUID();
+			const { state, id } = await questWithSession(resumed, 60 * 60 * 1000);
+			answer = async () => ({
+				...identityFor(received[0] as ControlRequest),
+				sessionId: resumed,
+			});
+
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				host: "background",
+			});
+
+			expect(result, said(result)).toMatchObject({ ok: true });
+			expect(received, "the adopt lacks the spawner's sandbox").toEqual([
+				expect.objectContaining({
+					op: "adopt",
+					env: { PI_SANDBOX: "fence", PI_FENCE_DECLARED: "1" },
+				}),
+			]);
+			expect(said(result)).toContain("It is handed the fence sandbox");
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it.each([
+		["strict", "fence", "strict"],
+		["fence", "strict", "strict"],
+		["off", "fence", "fence"],
+		["fence", "fence", "fence"],
+	])(
+		"adopts a session whose record kept %s, from inside %s, as %s",
+		async (kept, inside, adopted) => {
+			vi.stubEnv("PI_SANDBOX", inside);
+			try {
+				const { resumed, state, id } = await recordedWith({
+					PI_SANDBOX: kept,
+					PI_SPAWNER: "kept",
+				});
+				answer = async () => ({
+					...identityFor(received[0] as ControlRequest),
+					sessionId: resumed,
+				});
+
+				await handle(state, fakePi(), fakeCtx("spawner"), {
+					action: "spawn",
+					id,
+					host: "background",
+				});
+
+				expect(received).toHaveLength(1);
+				expect(received[0], "the stricter of the two").toMatchObject({
+					op: "adopt",
+					env: { PI_SANDBOX: adopted, PI_SPAWNER: "kept" },
+				});
+			} finally {
+				vi.unstubAllEnvs();
+			}
+		},
+	);
+
 	it("adopts without its mark in a host too old for it, as an open is opened", async () => {
 		const { resumed, state, id } = await recordedWith({
 			PI_SANDBOX: "fence",

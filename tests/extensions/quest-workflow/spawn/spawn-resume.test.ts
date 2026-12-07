@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createQuestState } from "../../../../extensions/quest-workflow/state.ts";
 import { handle } from "../../../../extensions/quest-workflow/transitions.ts";
+import { withFence } from "../../../../extensions/quest-workflow/verbs/session.ts";
 import { rosterDir, rosterPath } from "../../../../lib/core/session/roster.ts";
 import { stateDir } from "../../../../lib/internal/paths.ts";
 import { tickedOwnerNow } from "../../../../lib/internal/process-ticks.ts";
@@ -168,6 +169,84 @@ describe("spawn resume", () => {
 		if (!result.ok) throw new Error("expected ok");
 		expect(result.message).toContain("Resuming idle session idle-1");
 		expect(result.message).toContain("ago");
+	});
+
+	it.each(["hosted", "running", "woken"])(
+		"says its sandbox was handed to nothing for a session only reached (%s)",
+		(how) => {
+			const reached = {
+				ok: true,
+				message: "Reached.",
+				details: { how },
+			} as const;
+
+			const said = withFence(
+				reached,
+				{ kind: "none", from: "default" },
+				"fence",
+			);
+
+			expect(said.ok && said.message).toBe(
+				"Reached. Nothing was started, so this session's fence sandbox was handed to nothing: the session runs as it was started.",
+			);
+		},
+	);
+
+	it("says nothing of a sandbox handed for a spawner in none", () => {
+		const reached = {
+			ok: true,
+			message: "Reached.",
+			details: { how: "running" },
+		} as const;
+
+		const said = withFence(
+			reached,
+			{ kind: "none", from: "default" },
+			undefined,
+		);
+
+		expect(said.ok && said.message).toBe(
+			"Reached. It runs unfenced, declared by nobody.",
+		);
+	});
+
+	it("says the sandbox it handed a session a host started or adopted", () => {
+		const started = {
+			ok: true,
+			message: "Adopted.",
+			details: { how: "host" },
+		} as const;
+
+		const said = withFence(started, { kind: "none", from: "default" }, "fence");
+
+		expect(said.ok && said.message).toContain(
+			"Adopted. It is handed the fence sandbox",
+		);
+	});
+
+	it("says nothing of a sandbox for a session a host keeps, found before anything is handed", async () => {
+		const state = buildState();
+		const ctx = fakeCtx(tmpRoot, "spawner");
+		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
+		const kept = "01a1be5c-fff0-70a1-9301-f505d5634bf7";
+		await handle(state, fakePi(), ctx, {
+			action: "session-attach",
+			sessionId: kept,
+		});
+		writeLog(kept, 60 * 60 * 1000);
+		keepOnRoster("work-background", kept);
+		process.env.PI_SANDBOX = "fence";
+
+		const result = await handle(state, fakePi(), ctx, {
+			action: "spawn-tab",
+			id: state.questId as string,
+		});
+
+		expect(result).toMatchObject({ ok: true, details: { how: "hosted" } });
+		if (!result.ok) throw new Error("expected ok");
+		expect(result.message, "nothing was started to hand it to").not.toContain(
+			"handed",
+		);
 	});
 
 	it("opens nothing for a session a host keeps and says how to reach it", async () => {
