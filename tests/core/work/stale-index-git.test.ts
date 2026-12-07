@@ -7,11 +7,14 @@ import { execFile, execFileSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -73,8 +76,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 	 * A repo sparse on `in/`, on a branch `topic` cut at the older of
 	 * two commits, where the newer changed `out/b.txt` and the last
 	 * line of `in/a.txt`, added `in/new.txt` and `in/deep/x.txt`,
-	 * took `in/dropped.txt` away and made the file `in/turned` a
-	 * folder. With `moved`, the
+	 * took `in/dropped.txt` away, made the file `in/turned` a
+	 * folder and moved `in/was.txt` to `in/now.txt`, its words as
+	 * they were. With `moved`, the
 	 * branch stands at the newer and the index at the older, which is
 	 * what `git checkout -b NEW START` leaves when a fetch moves START
 	 * between its two reads of it (a seat's commit on 7 December undid
@@ -94,6 +98,7 @@ describe("a sparse tree whose branch moved under its index", () => {
 		writeFileSync(join(dir, "in", "mine.txt"), "mine\n");
 		writeFileSync(join(dir, "in", "dropped.txt"), "dropped\n");
 		writeFileSync(join(dir, "in", "turned"), "a file\n");
+		writeFileSync(join(dir, "in", "was.txt"), "moved as it was\n");
 		writeFileSync(join(dir, "out", "b.txt"), "one\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "older");
@@ -106,6 +111,7 @@ describe("a sparse tree whose branch moved under its index", () => {
 		rmSync(join(dir, "in", "turned"));
 		mkdirSync(join(dir, "in", "turned"));
 		writeFileSync(join(dir, "in", "turned", "y.txt"), "a folder\n");
+		renameSync(join(dir, "in", "was.txt"), join(dir, "in", "now.txt"));
 		writeFileSync(join(dir, "out", "b.txt"), "two\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "newer");
@@ -172,6 +178,10 @@ describe("a sparse tree whose branch moved under its index", () => {
 		expect(readFileSync(join(dir, "in", "mine.txt"), "utf8")).toBe(
 			"mine, edited\n",
 		);
+		expect(readFileSync(join(dir, "in", "now.txt"), "utf8")).toBe(
+			"moved as it was\n",
+		);
+		expect(existsSync(join(dir, "in", "was.txt"))).toEqual(false);
 		expect(readdirSync(dir)).not.toContain("out");
 		expect(await git(dir, "status", "--porcelain")).toBe("M in/mine.txt");
 		expect(await indexBehind(real, dir)).toBeUndefined();
@@ -267,9 +277,114 @@ describe("a sparse tree whose branch moved under its index", () => {
 			rmSync(join(dir, "in", "a.txt"));
 			mkdirSync(join(dir, "in", "a.txt"));
 
-			expect(await refusedUntouched(dir)).toContain(
-				'gone from this tree ("in/a.txt")',
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain(
+				'1 file the branch changed has a folder standing in its place ("in/a.txt"), which git brings nothing up over.',
 			);
+			expect(said).not.toContain("gone from this tree");
+			expect(commandsIn(said)).toEqual(["git checkout-index -- FILE"]);
+			expect(said).toContain(
+				"once a folder standing in its place is moved out of the tree",
+			);
+			rmSync(join(dir, "in", "a.txt"), { recursive: true });
+			await git(dir, "checkout-index", "--", "in/a.txt");
+			broughtUp(await indexBehind(real, dir));
+			expect(readFileSync(join(dir, "in", "a.txt"), "utf8")).toBe(
+				"one\ntwo\nTHREE\n",
+			);
+		});
+
+		// Tried against git 2.56: it won't take the folder away ("would
+		// lose untracked files in it"), and names no way to go on.
+		it("says the same of a folder in the place of a file the branch took away", async () => {
+			const dir = await sparse(true);
+			rmSync(join(dir, "in", "dropped.txt"));
+			mkdirSync(join(dir, "in", "dropped.txt"));
+			writeFileSync(join(dir, "in", "dropped.txt", "note"), "mine\n");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain(
+				'has a folder standing in its place ("in/dropped.txt")',
+			);
+			rmSync(join(dir, "in", "dropped.txt"), { recursive: true });
+			broughtUp(await indexBehind(real, dir));
+			expect(existsSync(join(dir, "in", "dropped.txt"))).toEqual(false);
+		});
+
+		// Git names one side of a file it reads as moved, the index's,
+		// unless told to read no moves: the name the branch moved it to
+		// is the one it writes. Our own council found the look blind to
+		// it; tried against git 2.56, the file there was written over.
+		it("writes over no file that stands at the name the branch moved one to", async () => {
+			const dir = await sparse(true);
+			writeFileSync(join(dir, "in", "now.txt"), "mine\n");
+
+			const said = await refusedUntouched(dir);
+
+			expect(said).toContain(
+				'1 file stands here where the branch has one of its own ("in/now.txt") and would have been written over',
+			);
+			expect(readFileSync(join(dir, "in", "now.txt"), "utf8")).toBe("mine\n");
+			expect(readFileSync(join(dir, "in", "was.txt"), "utf8")).toBe(
+				"moved as it was\n",
+			);
+		});
+
+		/** A folder outside every tree, for a link to lead to. */
+		function elsewhere(): string {
+			return mkdtempSync(join(tmpdir(), "stale-index-elsewhere-"));
+		}
+
+		// A look at a path follows a link above it, and git doesn't: it
+		// takes the link away to make the folder. Tried against git
+		// 2.56, which exits 0 from both.
+		it("takes away no link that stands where the branch adds a folder", async () => {
+			const dir = await sparse(true);
+			const aside = elsewhere();
+			try {
+				symlinkSync(aside, join(dir, "in", "deep"));
+
+				const said = await refusedUntouched(dir);
+
+				expect(said).toContain(
+					'1 link stands here on the way to a file the branch changed ("in/deep") and would have been taken away for a folder of the branch\'s.',
+				);
+				expect(said).toContain("Move what stands in the way out of the tree");
+				expect(
+					lstatSync(join(dir, "in", "deep")).isSymbolicLink(),
+					"the link still stands",
+				).toBe(true);
+				expect(readdirSync(aside)).toEqual([]);
+			} finally {
+				rmSync(aside, { recursive: true, force: true });
+			}
+		});
+
+		it("takes away no link that stands in the place of a folder the tree holds", async () => {
+			const dir = await sparse(true);
+			const aside = elsewhere();
+			try {
+				renameSync(join(dir, "in"), aside);
+				symlinkSync(aside, join(dir, "in"));
+
+				const said = await refusedUntouched(dir);
+
+				expect(said).toContain(
+					'1 link stands here on the way to a file the branch changed ("in")',
+				);
+				expect(said).not.toContain("gone from this tree");
+				expect(
+					lstatSync(join(dir, "in")).isSymbolicLink(),
+					"the link still stands",
+				).toBe(true);
+				expect(readFileSync(join(aside, "a.txt"), "utf8")).toBe(
+					"one\ntwo\nthree\n",
+				);
+			} finally {
+				rmSync(aside, { recursive: true, force: true });
+			}
 		});
 
 		it("writes over no file that stands where the branch adds a folder", async () => {
