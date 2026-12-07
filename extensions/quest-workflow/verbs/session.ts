@@ -62,6 +62,7 @@ import {
 import { offerReopen } from "../first-turn-watch.ts";
 import { buildSessionSnapshot } from "../liveness.ts";
 import { getQuestEntry } from "../lookup.ts";
+import { startedOn } from "../sessions/started-on.ts";
 import type { QuestState } from "../state.ts";
 import { terminalOptions } from "../terminal.ts";
 import { trustPromptNote, trustPromptWaits } from "../trust-prompt.ts";
@@ -455,10 +456,11 @@ async function spawnNaming(
 	// landing here is settled first rather than started beside itself
 	// (restartsHere, below), and its claim is none as any reopen's is.
 	const heldOn = machine;
-	// From inside a sandbox only the session's own quest is given away.
+	// From inside a sandbox only the quest this pi was started on is
+	// given away: the one it has loaded is its own to move.
 	const away = refusedAway(inside, {
 		questId: questIdForSpawn,
-		loaded: state.questId ?? undefined,
+		started: startedOn(ctx),
 		away: landsHere ? undefined : machine,
 	});
 	if (away !== undefined) return refuse(away);

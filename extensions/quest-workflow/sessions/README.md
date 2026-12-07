@@ -21,5 +21,7 @@ of every session is here.
   audit, the dead sessions and the repair plan.
 - `sprout-start.ts`: a sprout's start, which makes its quest from the
   seed the node handed it, waiting on its link's page.
+- `started-on.ts`: the quest a session's start named, kept once for
+  the life of its pi, which a spawn from inside a sandbox is held to.
 - `first-read.ts`: the necromass a session with no turns yet is told
   first, the newest a cell on its quest left as it ended.
