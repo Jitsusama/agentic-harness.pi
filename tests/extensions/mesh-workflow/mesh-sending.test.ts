@@ -418,6 +418,32 @@ describe("sending", () => {
 		);
 	});
 
+	it("passes over words that crossed in for ones the address said here before them", async () => {
+		spokeAt("ZQ7K2M", Date.now() - 2000);
+		spokeAt("ZQ7K2M", Date.now() - 1000, { fromRealm: "work" });
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
+	it("judges a going the node kept by the latest of the address's words", async () => {
+		const now = Date.now();
+		spokeAt("ZQ7K2M", now - 10 * 60 * 1000);
+		goneFrom("room-a", "ZQ7K2M", now - 5 * 60 * 1000);
+		spokeAt("ZQ7K2M", now - 60 * 1000);
+		const { tools } = await startSession();
+
+		const answer = await send(tools, "zq7k2m", "fyi", "the seat's line");
+
+		expect(answer).toContain(
+			"It is written to ZQ7K2M, which shows no presence",
+		);
+	});
+
 	it("counts no words stamped ahead of this machine's clock", async () => {
 		spokeAt("ZQ7K2M", Date.now() + 10 * 60 * 1000);
 		const { tools } = await startSession();
