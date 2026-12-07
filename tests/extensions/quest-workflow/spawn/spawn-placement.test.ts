@@ -355,6 +355,33 @@ describe("sharing a quest through mycelium", () => {
 		});
 	});
 
+	it("takes the later share's time where both gave one, and keeps a lift at no time that reads where that is all either said", async () => {
+		const line = (made: string) =>
+			`{"quest":"QEST-1","lifted_taking_back":${made}}\n`;
+		const shares = (first: string, second: string) =>
+			shareThrough(async (_program, args) =>
+				args.includes("--seat")
+					? { ...SEAT_REFUSED, stdout: first }
+					: { code: 0, stdout: second, stderr: "" },
+			);
+		const both = shares(
+			line('"2026-12-07T06:00:00Z"'),
+			line('"2026-12-07T07:00:00Z"'),
+		);
+		const firstAlone = shares(line('"soon"'), "{}\n");
+
+		expect(await both("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+			lifted: "2026-12-07T07:00:00Z",
+		});
+		expect(await firstAlone("QEST-1", "tern", true)).toEqual({
+			ok: true,
+			readOnly: true,
+			lifted: "",
+		});
+	});
+
 	it("keeps a lift the first share's line said through the share made again to read alone", async () => {
 		const lifted = "2026-12-07T06:00:00Z";
 		const share = shareThrough(async (_program, args) =>
