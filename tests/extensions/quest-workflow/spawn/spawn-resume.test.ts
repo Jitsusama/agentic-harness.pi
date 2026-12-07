@@ -170,6 +170,34 @@ describe("spawn resume", () => {
 		expect(result.message).toContain("ago");
 	});
 
+	it("says no sandbox was handed to a session a host keeps, reached from inside one", async () => {
+		const state = buildState();
+		const ctx = fakeCtx(tmpRoot, "spawner");
+		await handle(state, fakePi(), ctx, { action: "create", title: "Alpha" });
+		const kept = "01a1be5c-fff0-70a1-9301-f505d5634bf7";
+		await handle(state, fakePi(), ctx, {
+			action: "session-attach",
+			sessionId: kept,
+		});
+		writeLog(kept, 60 * 60 * 1000);
+		keepOnRoster("work-background", kept);
+		process.env.PI_SANDBOX = "fence";
+
+		const result = await handle(state, fakePi(), ctx, {
+			action: "spawn-tab",
+			id: state.questId as string,
+		});
+
+		expect(result).toMatchObject({ ok: true, details: { how: "hosted" } });
+		if (!result.ok) throw new Error("expected ok");
+		expect(result.message, "nothing was started to hand it to").not.toContain(
+			"It is handed",
+		);
+		expect(result.message).toContain(
+			"Nothing was started, so this session's fence sandbox was handed to nothing: the session runs as it was started.",
+		);
+	});
+
 	it("opens nothing for a session a host keeps and says how to reach it", async () => {
 		const state = buildState();
 		const ctx = fakeCtx(tmpRoot, "spawner");
