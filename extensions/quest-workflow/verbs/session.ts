@@ -112,7 +112,9 @@ import {
 import { modelWords, spawnModelOf } from "./spawn-model.ts";
 import {
 	claimRunning,
+	insideSandbox,
 	placementFence,
+	refusedInside,
 	runsPi,
 	spawnFence,
 	spawnFenced,
@@ -337,10 +339,16 @@ async function spawnNaming(
 	const named = params.machine?.trim() || undefined;
 	// The fence it tells the node it runs in: the call's, else the quest's,
 	// else what it runs.
+	const parent = sessionEnv(ctx).snapshot();
+	// A session in a sandbox starts nothing outside one: pi alone, which
+	// is handed the sandbox below.
+	const inside = insideSandbox(parent);
+	const outside = refusedInside(inside, params.command);
+	if (outside !== undefined) return refuse(outside);
 	const declared = spawnFence({
 		fence: params.fence,
 		quest: fm._extra?.fence,
-		parent: sessionEnv(ctx).snapshot(),
+		parent,
 	});
 	if (!declared.ok) return refuse(declared.refusal);
 	let fence = declared.declaration;
@@ -461,12 +469,17 @@ async function spawnNaming(
 	const { command: asks, dryRun } = params; // a reopen isn't staged
 	const stage = { questId: questIdForSpawn, resuming, command: asks, dryRun };
 	const staged = stagedSpawn(stage);
-	const started = spawnFenced(fence, {
-		...stage,
-		listed: staged !== undefined,
-		held: heldOn !== undefined,
-		here: machine === undefined || isThisMachine(machine),
-	});
+	const started = spawnFenced(
+		fence,
+		{
+			...stage,
+			listed: staged !== undefined,
+			held: heldOn !== undefined,
+			here: machine === undefined || isThisMachine(machine),
+		},
+		process.platform,
+		inside,
+	);
 	fence = started.claim;
 	said.fence = fence;
 	const { sandbox } = started;

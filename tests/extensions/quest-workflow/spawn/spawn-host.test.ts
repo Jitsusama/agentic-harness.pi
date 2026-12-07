@@ -356,6 +356,52 @@ describe("spawn into a host", () => {
 		).not.toHaveBeenCalled();
 	});
 
+	it("hands a fresh session its spawner's sandbox, though spawns have not joined the stage", async () => {
+		vi.stubEnv("PI_SANDBOX", "fence");
+		try {
+			await serveHost("home", "background");
+			const { state, id } = await questNamed("Alpha");
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				host: "background",
+			});
+			expect(result, said(result)).toMatchObject({ ok: true });
+			const [open] = received;
+			if (open?.op !== "open") throw new Error("expected an open");
+			expect(open.env, "the open lacks the spawner's sandbox").toEqual({
+				PI_SANDBOX: "fence",
+				PI_FENCE_DECLARED: "1",
+			});
+			expect(
+				result.ok && result.details?.fence,
+				"it claims none, which is less than it runs",
+			).toEqual({ kind: "none", from: "default" });
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("starts nothing from inside a sandbox for a command that is not pi alone", async () => {
+		vi.stubEnv("PI_SANDBOX", "fence");
+		try {
+			await serveHost("home", "background");
+			const { state, id } = await questNamed("Alpha");
+			const result = await handle(state, fakePi(), fakeCtx("spawner"), {
+				action: "spawn",
+				id,
+				command: "gh pr review 12 --approve",
+			});
+			expect(result.ok, said(result)).toBe(false);
+			expect(said(result)).toContain(
+				"Nothing was started: this session's commands run in the fence sandbox",
+			);
+			expect(received, "something was asked of the host").toEqual([]);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("opens a max session's spawn at the default level in a host too old for max", async () => {
 		await serveHost("home", "background");
 		answer = async (request) => {
