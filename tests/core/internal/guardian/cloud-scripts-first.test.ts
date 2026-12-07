@@ -485,19 +485,21 @@ describe("what main's reading as bash found, where the other readings spent thei
 	it("names a file unread where main's sum for such readings ran out on it", () => {
 		// Main read it as bash for its steps and again to judge it, from
 		// one sum the second ended. Each is paid from a sum of its own
-		// here, and the two are reckoned together.
-		const found = judged("bash evals.sh", 9_000);
+		// here, and the two are reckoned together. Each `eval` among a
+		// command's words is read once, so a sum main's reading spent
+		// reads the file whole here: the sums that run out are smaller.
+		const found = judged("bash evals.sh", 6_000);
 
 		expect(found?.grave).toContain(DELETE);
 		expect(found?.grave).toContain(byWords("evals.sh"));
 		expect(found?.unread).toEqual(["evals.sh"]);
-		expect(judged("bash evals.sh", 6_000)?.grave).toEqual([
+		expect(judged("bash evals.sh", 3_000)?.grave).toEqual([
 			byWords("evals.sh"),
 		]);
 	});
 
 	it("names no file so that was never read as bash", () => {
-		const found = judged("bash evals.sh; bash harmless.sh", 9_000);
+		const found = judged("bash evals.sh; bash harmless.sh", 6_000);
 
 		expect(found?.grave).toContain(byWords("evals.sh"));
 		expect(found?.grave).not.toContain(byWords("harmless.sh"));
