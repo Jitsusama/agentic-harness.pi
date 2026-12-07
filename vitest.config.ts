@@ -137,6 +137,7 @@ const PROCESS_TESTS = [
 	"tests/host/soak/soak-burst.test.ts",
 	"tests/host/soak/soak-mid.test.ts",
 	"tests/host/soak/soak-door.test.ts",
+	"tests/host/soak/soak-woken.test.ts",
 	"tests/host/end-to-end/sealed-host.test.ts",
 	"tests/host/end-to-end/killed-busy.test.ts",
 	"tests/host/end-to-end/listed-busy.test.ts",

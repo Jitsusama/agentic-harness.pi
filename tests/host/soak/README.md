@@ -76,8 +76,9 @@ host adds, and records that drift from plain pi's.
   with no parking; `soak-parked.test.ts` parks and wakes them in turn,
   `soak-burst.test.ts` wakes them in a burst and through a restart,
   `soak-mid.test.ts` takes two of ten turns, every kind, through a
-  restart mid-run, and `soak-door.test.ts` goes through the real-model
-  slice's door; all in `pnpm test:host`, a file each so a lender runs
+  restart mid-run, `soak-door.test.ts` goes through the real-model
+  slice's door, and `soak-woken.test.ts` types a compaction straight
+  after a wake; all in `pnpm test:host`, a file each so a lender runs
   them side by side.
 - `soaked.ts`: what those files share, a soak run as a process of its own
   and read back.
@@ -187,8 +188,9 @@ It prints a line a checkpoint and the report as one JSON line after
   its log held. A mesh wake goes untimed: the host lists a waking
   conversation idle before it has loaded. The last checkpoint's is
   waited on by what the conversation says as it wakes, so the logs
-  read next hold every wake the run asked for, and one never said is
-  a fault. Under `--burst`, `burstWakes`
+  read next hold it, and that one never said is a fault. No other
+  wake is held to its word here: `wakesSaid` counts them, and the
+  cases that know their run hold the count. Under `--burst`, `burstWakes`
   times every window's wake the same way, all opened at once, and
   `afterBurst` weighs the host once all have woken, its loop figures
   covering the burst alone: the bar asks each wake to answer within 5 s
@@ -290,7 +292,11 @@ It prints a line a checkpoint and the report as one JSON line after
   last thing said before it is also what pi keeps from, the soak
   keeping no recent tokens, so the answer before the wake is dropped
   where plain pi keeps it: one more message dropped untagged. Just
-  those are allowed; any other count is `unexpected`.
+  those are allowed; any other count that differs is `unexpected`,
+  as is any at a compaction typed straight after another. What a
+  reload under `--reload-wave` says to the model is in the hosted
+  context too and isn't allowed for, so a compaction that is the
+  first key after the wave's checkpoint is still reported.
   Under `--real`, each entry is
   compared by its shape alone: its type, who said it, how it stopped,
   its parts and the tools it called. Both sides run with
