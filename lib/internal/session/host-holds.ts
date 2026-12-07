@@ -332,6 +332,26 @@ export function carriedViewingOf(sessionId: string): CarriedViewing {
 	};
 }
 
+/**
+ * The words that look again for `session` carried to `to`, which a
+ * carried join that gave up names as what its holder starts once the
+ * window is woken. That may be hours on, so they name the script
+ * through the install's link, as {@link carriedViewingOf} does, and the
+ * machine itself: a note is fresh only around the carry's close, and a
+ * join told to read one later would find nothing carried and close.
+ */
+export function carriedJoinWords(session: string, to: string): string[] {
+	return [
+		process.execPath,
+		JOIN_QUIET,
+		lastingPath(CARRIED_JOIN_SCRIPT),
+		"--session",
+		session,
+		"--to",
+		to,
+	];
+}
+
 /** Writes a parked conversation's wake file, naming what asked; throws where it can't. */
 export type WakeWriter = (file: string, sessionId: string, by: string) => void;
 

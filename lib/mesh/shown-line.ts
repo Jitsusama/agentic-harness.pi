@@ -18,11 +18,18 @@
 import { drawsAsNothing } from "../internal/unseen.ts";
 
 /**
- * What ends a line in what mycelium writes, Unicode's own ends too: the
- * next line (U+0085) and the line and paragraph separators. A carriage
- * return alone ends no line: it draws the line again in place (REDRAW).
+ * What ends a line as a program writes it. A carriage return alone
+ * ends no line: it draws the line again in place (REDRAW).
  */
-const LINE_ENDS = /\r?\n|\u0085|\u2028|\u2029/u;
+const WRITTEN_ENDS = /\r?\n/u;
+
+/**
+ * Unicode's own line ends, which a terminal breaks at too: the next
+ * line (U+0085) and the line and paragraph separators. No program ends
+ * a line of its own with one, so one inside a line came with words the
+ * line holds, as a peer's it relays.
+ */
+const INNER_ENDS = /\u0085|\u2028|\u2029/u;
 
 /** What draws a line again in place, as a progress bar does. */
 const REDRAW = "\r";
@@ -204,13 +211,23 @@ const LEFT_OUT = "...";
  * don't fit, each is cut to a share of `most` (bothCut). So no line is
  * left out unmarked, and neither end is lost to the other. With
  * `opening`, only the lines that open with it once cleaned are kept, as
- * the lines a program says to the person among its other output.
+ * the lines a program says to the person among its other output. A line
+ * is judged there as the program wrote it: what follows a Unicode line
+ * end inside it is shown as lines of its own, but rides with the line
+ * it is in and opens nothing, so words a line relays never read as a
+ * line the program said itself. What a line draws again in place is
+ * still judged as drawn, since a program draws its own lines so.
  */
 export function shownLines(text: string, most: number, opening = ""): string {
 	const lines = unescaped(text)
-		.split(LINE_ENDS)
-		.flatMap(redrawn)
-		.filter((line) => line.startsWith(opening));
+		.split(WRITTEN_ENDS)
+		.flatMap((written) => {
+			const [first = "", ...inner] = written.split(INNER_ENDS);
+			const opened = redrawn(first).filter((line) => line.startsWith(opening));
+			return opening !== "" && opened.length === 0
+				? []
+				: [...opened, ...inner.flatMap(redrawn)];
+		});
 	const whole = lines.join(BETWEEN_LINES);
 	const first = lines[0];
 	const last = lines.at(-1);

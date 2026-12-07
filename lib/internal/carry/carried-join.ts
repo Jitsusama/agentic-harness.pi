@@ -83,6 +83,21 @@ export async function arrivalOf(
 }
 
 /**
+ * What a window whose look gave up, saying `gaveUp`, says after it.
+ * Where its holder `parks` it, the window stays and the join is what
+ * a wake starts, so it looks again: an arrival may take longer than one
+ * look, and a hold nobody watches gets no key. Its holder says what
+ * wakes it; a Ctrl-C stops a look, which is how such a window is
+ * closed. Where none does, a key closes it, once the person has read
+ * why.
+ */
+export function gaveUpSays(gaveUp: string, parks: boolean): string {
+	return parks
+		? `${gaveUp} This window looks for it again once it is woken; Ctrl-C while it looks closes it.`
+		: `${gaveUp} Press any key to close this window.`;
+}
+
+/**
  * Whether two names name one machine: mycelium may say `kestrel.local`
  * where a carry was asked for `kestrel`, so each is read by its name
  * before the first dot, in any case.
