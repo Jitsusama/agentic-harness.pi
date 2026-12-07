@@ -12,8 +12,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
-import { afterEach, describe, expect, it } from "vitest";
-import { follow } from "../../../extensions/reload-workflow/follow.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { follow, HELD_MS } from "../../../extensions/reload-workflow/follow.ts";
+import { installHost, withSession } from "../../../lib/core/session/index.ts";
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import { reloadSlot } from "../../../lib/internal/reload/slot.ts";
@@ -27,6 +28,7 @@ import {
 	RESTART_ASK,
 	type RestartAsk,
 } from "../../../lib/internal/session/park.ts";
+import { sessionHost } from "../../support/session-host.ts";
 import { quietFor, until } from "../../support/until.ts";
 
 const QUIET_MS = 40;
@@ -81,6 +83,8 @@ async function started({
 	noLog = false,
 	// Its context throws as it is asked whether it is idle, as a stale one does.
 	stale = false,
+	// Its context throws as its log is asked for, as a stale one does.
+	logGone = false,
 	extensions = "/nonexistent/extensions",
 	startedAt = Date.now(),
 	answer,
@@ -91,6 +95,7 @@ async function started({
 	swapped?: boolean;
 	noLog?: boolean;
 	stale?: boolean;
+	logGone?: boolean;
 	extensions?: string;
 	startedAt?: number;
 	answer?: (ask: RestartAsk) => void;
@@ -126,7 +131,10 @@ async function started({
 		},
 		sessionManager: {
 			getSessionId: () => SESSION,
-			getSessionFile: () => (noLog ? undefined : "/logs/the-session.jsonl"),
+			getSessionFile: () => {
+				if (logGone) throw new Error("This extension ctx is stale.");
+				return noLog ? undefined : "/logs/the-session.jsonl";
+			},
 		},
 		ui: { notify: () => {} },
 	};
@@ -160,6 +168,20 @@ describe("what a session says of its code", () => {
 
 		expect(follower).toBeUndefined();
 		expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+	});
+
+	it("is the version alone in a host that reloads no one conversation, where none follows", async () => {
+		const uninstall = installHost(
+			sessionHost({ pid: process.pid, startedAt: Date.now() }).host,
+		);
+		try {
+			const { follower, said } = await withSession("a", () => started());
+
+			expect(follower).toBeUndefined();
+			expect(said).toEqual([{ session: SESSION, runs: "aaaa" }]);
+		} finally {
+			uninstall();
+		}
 	});
 
 	it("is that it waits once its install is heard to have moved, while its run goes on", async () => {
@@ -203,6 +225,39 @@ describe("what a session says of its code", () => {
 				why: "its extension links moved (the-proxy), and it can't start again: parking is off",
 			},
 		]);
+	});
+
+	it("is that it cannot follow again, once refused again after another reason held", async () => {
+		// Only the date is played: the follower asks again after its hold.
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			const { follower, said } = await started({
+				...movedLinks(),
+				answer: (ask) => {
+					ask.why = "parking is off";
+				},
+			});
+			const last = () => said.at(-1)?.follow;
+
+			follower?.consider();
+			await until("it says it cannot", () => last() === "cannot");
+			reloadSlot().request = { reason: "asked", by: "agent" };
+			follower?.consider();
+			reloadSlot().request = undefined;
+			vi.setSystemTime(Date.now() + HELD_MS + 1);
+			follower?.consider();
+			await until("it says it cannot again", () => last() === "cannot");
+
+			expect(said.map((one) => one.follow)).toEqual([
+				"following",
+				"waiting",
+				"cannot",
+				"waiting",
+				"cannot",
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("is that it cannot follow where its links moved and it has no log to start on", async () => {
@@ -263,6 +318,21 @@ describe("what a session says of its code", () => {
 		follower?.consider();
 
 		await quietFor(QUIET_MS, 4);
+		expect(said.map((one) => one.why)).toEqual([
+			undefined,
+			"its install moved",
+		]);
+	});
+
+	it("is nothing more where its context goes as its log is asked for", async () => {
+		const { follower, said } = await started({
+			...movedLinks(),
+			logGone: true,
+		});
+
+		follower?.consider();
+
+		await quietFor(QUIET_MS, 8);
 		expect(said.map((one) => one.why)).toEqual([
 			undefined,
 			"its install moved",
