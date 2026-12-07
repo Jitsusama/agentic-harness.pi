@@ -29,6 +29,7 @@ import {
 	type Reaction,
 	type ReviewDraft,
 	type ReviewTarget,
+	renderSends,
 	resumeDraft,
 	targetKey,
 	type Verdict,
@@ -293,9 +294,15 @@ export async function runDraft(
 
 			if (params.action === "render") {
 				const document = draft.render();
-				// What the person's word to post reaches is what was shown.
-				noteShown(ctx, asItStands(draft.state));
-				return say(`${GLYPH.document} ${document.markdown}`);
+				// What the person's word to post reaches is what was shown:
+				// what a publish sends, first, where a window that paints
+				// only the top of a long answer still holds it; the document;
+				// and the head it was shown against.
+				const read = await bound?.proposal().catch(() => null);
+				noteShown(ctx, asItStands(draft.state, read?.headCommit));
+				return say(
+					`${GLYPH.document} ${renderSends(draft.state)}\n\n${document.markdown}`,
+				);
 			}
 
 			if (

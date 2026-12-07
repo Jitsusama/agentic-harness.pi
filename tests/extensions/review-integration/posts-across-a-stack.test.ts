@@ -109,6 +109,7 @@ beforeEach(() => {
 	// first line a case types is no start prompt.
 	for (const kept of [
 		"pi:review-typed-words",
+		"pi:review-shown-and-typed",
 		"agentic-harness.pi/first-prompt",
 	]) {
 		delete (globalThis as Record<symbol, unknown>)[Symbol.for(kept)];

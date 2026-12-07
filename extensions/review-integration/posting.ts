@@ -38,7 +38,12 @@ import { reportGuard } from "../../lib/guardian/report.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
-import { type DraftAsShown, type TypedGrant, typedGrant } from "./typed.ts";
+import {
+	asItStands,
+	type Marked,
+	type TypedGrant,
+	typedGrant,
+} from "./typed.ts";
 
 /** Whether a session may post on a change here, and what let it. */
 export type PostingHere =
@@ -76,8 +81,8 @@ export function withWord(answer: Answer, word: string | undefined): Answer {
 export interface Asking {
 	/** The change as the caller already read it, which saves asking again. */
 	read?: Change;
-	/** The draft it would publish, as it stands, where it publishes one. */
-	draft?: DraftAsShown;
+	/** The draft it would publish, where it publishes one. */
+	draft?: Marked;
 }
 
 /** What a refusal says of the way a review still goes, by what it lacks. */
@@ -87,7 +92,7 @@ const STILL = {
 	showing:
 		"Or show the person this draft with review_draft render: once they then say, typed in this session's window, to post it, it goes as shown.",
 	"showing again":
-		"The draft has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+		"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
 };
 
@@ -141,10 +146,11 @@ export async function postingFor(
 	const listed = await byTheList(bound, proposal);
 	if (listed.may) return listed;
 	// What goes on the person's word is a draft the tool showed them.
-	const draft = asking.draft;
-	if (draft === undefined) {
+	if (asking.draft === undefined) {
 		return { may: false, why: `${listed.why} ${STILL.draft}` };
 	}
+	// As it stands on the head just read, which is the head it goes on.
+	const draft = asItStands(asking.draft, proposal.headCommit);
 	const typed = typedGrant(session, bound.target.change, draft);
 	if ("done" in typed) return { may: true, granted: typed };
 	return { may: false, why: `${listed.why} ${STILL[typed.lacks]}` };
