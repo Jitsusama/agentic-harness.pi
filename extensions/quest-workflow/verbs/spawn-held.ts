@@ -138,6 +138,12 @@ export interface HeldSpawn {
 	 * itself.
 	 */
 	readonly madeBy?: string;
+	/**
+	 * Says a line in the quest's journal, where the person reads it: that
+	 * sharing the quest lifted a taking back of his. Absent, it is said
+	 * in the answer alone.
+	 */
+	readonly journal?: (line: string) => void;
 	readonly layout?: TerminalLayout;
 	readonly options: OpenOptions;
 }
@@ -309,14 +315,32 @@ const askToStart: PlaceOnNode = (needs, fence) =>
  * the home line for one seat that day (KP0L6A [c85a3cbc]). `readOnly`
  * says a mycelium from before `share --seat` gave it to read alone,
  * or, on a share that failed, that only such a share could be asked.
+ * `lifted` says the share lifted a taking back of the quest from that
+ * machine, and is when that taking back was made, as the node says it
+ * on the share's own line whatever came of the share after: a person's
+ * taking back is no ban on a later spawn, so it must be said where he
+ * reads it (the security desk, 7 December), which is the spawn's answer
+ * and the quest's journal. `said` is what a share that worked said to
+ * the person on its stderr, quoted only where its line says no lift, as
+ * an older node's does.
  */
 export type ShareQuest = (
 	questId: string,
 	machine: string,
 	seated?: boolean,
 ) => Promise<
-	| { readonly ok: true; readonly readOnly?: true }
-	| { readonly ok: false; reason: string; readonly readOnly?: true }
+	| {
+			readonly ok: true;
+			readonly readOnly?: true;
+			readonly said?: string;
+			readonly lifted?: string;
+	  }
+	| {
+			readonly ok: false;
+			reason: string;
+			readonly readOnly?: true;
+			readonly lifted?: string;
+	  }
 >;
 
 /**
@@ -333,6 +357,15 @@ const READ_ONLY_TOLD =
 /** The most characters quoted of why a quest couldn't be shared. */
 const MOST_SHARE_SAID = 200;
 
+/**
+ * What opens a line mycelium says to the person, on its stderr, beside
+ * its progress and its answer.
+ */
+const SAID_TO_PERSON = "mycelium: ";
+
+/** The most characters quoted of what a share that worked said. */
+const MOST_SHARE_TOLD = 600;
+
 /** The most characters quoted of why the node placed a spawn nowhere. */
 const MOST_PLACE_SAID = 500;
 
@@ -347,27 +380,48 @@ const SHARE_PATIENCE_MS = 60_000;
 const SHARE_LANDING_S = 20;
 
 /**
- * Whether mycelium's answer says the quest was given and is still
- * landing: its record, which is what the session loads, is there or on
- * its way, so the spawn counts it as shared.
+ * A time as the node writes one (RFC 3339), whole, so nothing else a
+ * line holds there is ever said as when a taking back was made.
  */
-function stillLanding(stdout: string): boolean {
+const A_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)$/;
+
+/** What mycelium's own line on stdout says of a share. */
+interface ShareLine {
+	/**
+	 * The quest was given and is still landing: its record, which is
+	 * what the session loads, is there or on its way, so the spawn
+	 * counts it as shared.
+	 */
+	readonly behind: boolean;
+	/**
+	 * When the taking back this share lifted was made
+	 * (`lifted_taking_back`, from 7 December's node on), said whatever
+	 * came of the share after, since the gift stands either way.
+	 */
+	readonly lifted?: string;
+}
+
+/** What mycelium's answer on `stdout` says of the share, read line by line. */
+function shareLine(stdout: string): ShareLine {
+	let behind = false;
+	let lifted: string | undefined;
 	for (const line of stdout.split("\n")) {
 		try {
 			const said: unknown = JSON.parse(line);
+			if (typeof said !== "object" || said === null) continue;
+			if ("reason" in said && said.reason === "behind") behind = true;
 			if (
-				typeof said === "object" &&
-				said !== null &&
-				"reason" in said &&
-				said.reason === "behind"
+				"lifted_taking_back" in said &&
+				typeof said.lifted_taking_back === "string" &&
+				A_TIME.test(said.lifted_taking_back)
 			) {
-				return true;
+				lifted = said.lifted_taking_back;
 			}
 		} catch {
 			// A line that isn't JSON is words, which the reason quotes instead.
 		}
 	}
-	return false;
+	return lifted === undefined ? { behind } : { behind, lifted };
 }
 
 /** Shares `questId` through mycelium, saying why when it couldn't. */
@@ -392,8 +446,24 @@ export function shareThrough(exec: Exec): ShareQuest {
 			SEAT_UNKNOWN.test(stripVTControlCharacters(answer.stderr));
 		if (readOnly) answer = await exec("mycelium", words);
 		const { code, stdout, stderr } = answer;
-		if (code === 0 || stillLanding(stdout)) {
-			return readOnly ? { ok: true, readOnly: true } : { ok: true };
+		// Read before the exit is, since a share that lifted a taking back
+		// says so whatever came of it after.
+		const line = shareLine(stdout);
+		const lifted = line.lifted === undefined ? {} : { lifted: line.lifted };
+		if (code === 0 || line.behind) {
+			// Its stderr is quoted only where its line says no lift, as an
+			// older node's, and never for one still landing, which says there
+			// only how far it got.
+			const said =
+				code === 0 && line.lifted === undefined
+					? shownLines(stderr, MOST_SHARE_TOLD, SAID_TO_PERSON)
+					: "";
+			return {
+				ok: true,
+				...(readOnly ? { readOnly: true as const } : {}),
+				...(said ? { said } : {}),
+				...lifted,
+			};
 		}
 		// Quoted as it shows, since what share relays may be a peer's: its
 		// stderr's lines, cause and hint both, else its stdout's, else that
@@ -402,7 +472,7 @@ export function shareThrough(exec: Exec): ShareQuest {
 			shownLines(stderr, MOST_SHARE_SAID) ||
 			shownLines(stdout, MOST_SHARE_SAID);
 		// A failed share's hint names the share this mycelium can run.
-		const asked = readOnly ? { readOnly } : {};
+		const asked = { ...(readOnly ? { readOnly } : {}), ...lifted };
 		if (said) return { ok: false, reason: said, ...asked };
 		const wrote = stderr.trim() || stdout.trim();
 		return {
@@ -1120,14 +1190,34 @@ export async function spawnHeld(
 	}
 	// Its record and scratch go first, so the session finds its quest as it
 	// loads; one that can't be shared still starts, and says so.
-	const shared = here
-		? { ok: true as const }
+	const shared: Awaited<ReturnType<ShareQuest>> = here
+		? { ok: true }
 		: await share(asked.questId, asked.machine, onRoom);
+	if (shared.lifted !== undefined) {
+		try {
+			asked.journal?.(
+				`Starting a session on ${asked.machine} shared this quest there, which lifted the taking back of it from ${asked.machine} made at ${shared.lifted}: ${asked.machine} is served it again.`,
+			);
+		} catch {
+			// A journal that can't be written leaves the answer to say it.
+		}
+	}
+	// The lift in the spawn's own words where the share's line said it;
+	// else what the share said to the person, ended with a mark, since it
+	// may relay a peer's words and the spawn's own go on after it.
+	const sharedSaid =
+		shared.lifted !== undefined
+			? ` Sharing it lifted the taking back of ${asked.questId} from ${asked.machine} made at ${shared.lifted}, so ${asked.machine} is served it again.`
+			: shared.ok && shared.said
+				? ` As its quest was shared there, mycelium said: ${shared.said} (Here mycelium's words end.)`
+				: "";
 	const unshared = shared.ok
-		? shared.readOnly
-			? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
-			: ""
-		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.`;
+		? `${
+				shared.readOnly
+					? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
+					: ""
+			}${sharedSaid}`
+		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.${sharedSaid}`;
 	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
 			command,

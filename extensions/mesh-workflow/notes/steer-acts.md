@@ -64,7 +64,9 @@ In place of words ([Steer](steer.md)), a steer may carry an
   to 20 minutes for the session to arrive on that machine, then
   runs the words the node gives to join it there, so the window
   shows the session where it runs now. One that doesn't arrive
-  in time is said, and the window waits for a key. A close that
+  in time is said; the window then parks under its holder and
+  looks again once woken, or waits for a key where no holder
+  runs the join itself. A close that
   fails takes the join back and the window draws again; a pi no
   holder runs itself closes as before. A host's conversation
   leaves a carried note naming the machine instead

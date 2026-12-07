@@ -31,6 +31,7 @@ import {
 	QUEST_KIND_MARK,
 	QUEST_STATUS_MARK,
 } from "../../lib/internal/quest/discovery/quest-marks.ts";
+import { questKeepsHome } from "../../lib/internal/quest/documents/kept-home.ts";
 import type {
 	DocumentKind,
 	QuestKind,
@@ -117,6 +118,25 @@ function truncateTrailer(source: string, limit: number): string {
  * overflow onto a second line.
  */
 const WIDGET_INDENT_COLS = 1;
+
+/**
+ * The name a session takes from the quest in `dir`, and the one its
+ * window is placed by: its short name or title, or its id alone where
+ * the quest keeps its documents home, since a session's name is read
+ * past its window, on its presence and in a carry's handover.
+ */
+export function questSessionName(
+	dir: string,
+	doc: {
+		readonly title?: string | null | undefined;
+		readonly frontMatter: Parameters<typeof shortNameOf>[0] & {
+			readonly id: string;
+		};
+	},
+): string | undefined {
+	if (questKeepsHome(dir)) return doc.frontMatter.id;
+	return sessionNameFor(doc.title ?? null, shortNameOf(doc.frontMatter));
+}
 
 /**
  * A quest's short name. Core's parser, which `findQuestEntry` uses until

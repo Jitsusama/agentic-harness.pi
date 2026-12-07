@@ -475,7 +475,11 @@ shipped and tested.
   of its record comes home and no more than a read share's
   files go out; a mycelium that doesn't know the word shares
   it to read alone, and the answer says so. It is never asked
-  for `--write`, which sends the quest's whole scratch.
+  for `--write`, which sends the quest's whole scratch. Where
+  the share lifted a taking back of the quest from that
+  machine, as the node's line says, the answer says so and
+  when it was made, and so does the quest's journal; an older
+  node's words to the person on its stderr are quoted instead.
 - **What a quest's model calls draw on**: `budget` with `ref`
   names a quest's budget (`none` for the session's default,
   `inherit` to take its own away), and without `ref` says what

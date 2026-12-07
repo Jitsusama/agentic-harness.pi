@@ -20,6 +20,7 @@ import type { TickedOwner } from "../../../../lib/internal/process-ticks.ts";
 import {
 	ATTACH_FAILED_ENV,
 	attachWords,
+	carriedJoinWords,
 	carriedViewingOf,
 	conversationsIn,
 	heldByHost,
@@ -444,6 +445,22 @@ describe("viewing a hosted conversation in a window", () => {
 		expect(note).toMatch(new RegExp(`/pi-carried/${open}\\.json$`));
 		expect(words.slice(-4)).toEqual(["--session", open, "--noted", note]);
 		expect(words[2]).toMatch(/\/scripts\/carried-join\.ts$/);
+	});
+
+	// A window parked on a join that gave up may be woken hours on: by
+	// then a join told to read a note finds the note stale and closes,
+	// and one named by its own version's folder may find it removed.
+	it("names the join a parked window looks again by: through the install's link, by its machine and never by a note", () => {
+		const words = carriedJoinWords(open, "kestrel");
+
+		expect(words.slice(0, 2)).toEqual([
+			process.execPath,
+			"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+		]);
+		expect(words[2], "the script a note's join names").toBe(
+			carriedViewingOf(open).join[2],
+		);
+		expect(words.slice(3)).toEqual(["--session", open, "--to", "kestrel"]);
 	});
 
 	it("keeps the session's id beside --session, as the node finds it", () => {

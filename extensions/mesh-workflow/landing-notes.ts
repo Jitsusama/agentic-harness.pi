@@ -56,9 +56,15 @@ export function tellRepository(
 	const group = repositoryOf(landing);
 	if (!group) return undefined;
 	if (peer.landings.some((one) => one.ref === landing.ref)) return undefined;
+	// A quest kept home says none of its session's words: the change's
+	// reference and page are the repository's own, and say enough.
 	const said = [
-		`${peer.signature} landed ${landing.ref}, ${quoted(landing.what)}.`,
-		...(landing.person ? [`For the person: ${quoted(landing.person)}.`] : []),
+		peer.keepsHome
+			? `${peer.signature} landed ${landing.ref}.`
+			: `${peer.signature} landed ${landing.ref}, ${quoted(landing.what)}.`,
+		...(landing.person && !peer.keepsHome
+			? [`For the person: ${quoted(landing.person)}.`]
+			: []),
 		...(landing.url ? [landing.url] : []),
 		`Said by the mesh; feedback to ${peer.signature}.`,
 	];

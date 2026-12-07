@@ -607,9 +607,14 @@ export function workOf(
 			owns: [...new Set([...runsIn, ...here])],
 			scopes: scopesOf({ questChain: [], repositories: runsIn }),
 			orchestration: {},
-			// A quest whose README can't be read may be one kept home, as
-			// its node takes it to be, and its session is named after it.
-			...(quest ? { home: true as const } : {}),
+			// A quest whose README stands and can't be read may be one kept
+			// home, as its node takes it to be, and its session is named
+			// after it. One with no README here is not: a room that has not
+			// been brought a quest's folder yet would otherwise say nothing
+			// of what its seats do or ask.
+			...(quest && existsSync(join(records.quests, quest, "README.md"))
+				? { home: true as const }
+				: {}),
 		};
 	}
 	const read = frontMatterReader(records, quest, parsed.frontMatter);
