@@ -18,7 +18,9 @@
  *
  * - The draft was shown by the tool, in a window: a render in a
  *   session with none, or in a subagent, shows nobody anything. A
- *   draft that has changed since is shown again first.
+ *   draft that has changed since is shown again first, and so is one
+ *   whose change has taken commits since. The render names the
+ *   verdict and everything else a publish sends.
  * - The line is the last thing he typed here, came after the showing,
  *   and holds a word that says to post. A later line of his without
  *   one closes it; whether a line with one is a question or says not
@@ -97,7 +99,10 @@ interface Heard {
 
 /** What `session` has heard and shown, kept for its life in this process. */
 function heard(session: ExtensionContext): Heard {
-	return sessionSlot<Heard>("pi:review-typed-words", session, () => ({
+	// Named anew with its shape: a session reloaded from a build that
+	// kept another record under an old name starts this one empty, and
+	// never reads that one as this.
+	return sessionSlot<Heard>("pi:review-shown-and-typed", session, () => ({
 		shown: new Map(),
 		order: 0,
 	}));
@@ -168,16 +173,28 @@ export interface DraftAsShown {
 	readonly verdict?: Verdict;
 }
 
-/** The draft `state` describes, as it stands now. */
-export function asItStands(state: {
+/** What of a draft its mark covers. */
+export interface Marked {
 	id: string;
 	items: readonly unknown[];
 	verdict?: Verdict;
 	summary?: string;
-}): DraftAsShown {
+}
+
+/**
+ * The draft `state` describes, as it stands now on a change whose
+ * head commit is `head`, where its host says one: a review shown
+ * against one head isn't the review of the commits pushed after.
+ */
+export function asItStands(state: Marked, head?: string): DraftAsShown {
 	const mark = createHash("sha256")
 		.update(
-			JSON.stringify([state.items, state.verdict ?? null, state.summary ?? ""]),
+			JSON.stringify([
+				state.items,
+				state.verdict ?? null,
+				state.summary ?? "",
+				head ?? null,
+			]),
 		)
 		.digest("hex");
 	return {

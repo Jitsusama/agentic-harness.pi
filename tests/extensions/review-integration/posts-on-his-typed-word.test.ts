@@ -66,7 +66,7 @@ const session = (pulls: number[], more: object = {}) => {
 	// come before the change's.
 	const stub = activate({
 		...more,
-		...Object.assign({}, ...pulls.map(answered)),
+		...Object.assign({}, ...pulls.map((pull) => answered(pull))),
 		"api user": { stdout: JSON.stringify({ login: "joel", name: "Joel" }) },
 	});
 	const hears = (text: string, source = "interactive", ctx: object = WINDOW) =>
@@ -314,7 +314,7 @@ describe("what his line does not reach", () => {
 
 		expect(changed).toMatch(REFUSED);
 		expect(changed).toContain(
-			"The draft has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+			"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
 		);
 		expect(reshown).toContain("the person has typed nothing since");
 		expect(posted).toContain("Posted an approval on Shopify/world#72");
@@ -375,7 +375,7 @@ describe("what his line does not reach", () => {
 		expect(posts()).toBe(1);
 	});
 
-	it("is shown with its verdict, which the remarks alone don't say", async () => {
+	it("is shown with its verdict first, which the remarks alone don't say", async () => {
 		const { drafts, shows } = session([88]);
 		await drafts(88, "request-changes");
 
@@ -384,6 +384,9 @@ describe("what his line does not reach", () => {
 		expect(shown).toContain("Looks fine in the shallow end.");
 		expect(shown).toContain("## What Posting This Sends");
 		expect(shown).toContain("- A request for changes.");
+		expect(shown.indexOf("- A request for changes.")).toBeLessThan(
+			shown.indexOf("Looks fine in the shallow end."),
+		);
 	});
 
 	it("is shown and posted in a session reloaded from the build before, whose record under the old name has another shape", async () => {

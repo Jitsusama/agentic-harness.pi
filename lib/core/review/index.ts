@@ -299,7 +299,7 @@ export type {
 } from "./draft/publish.ts";
 export { publishPlan, STOPPED_BEFORE_SENT } from "./draft/publish.ts";
 export type { RenderOptions, ReviewDocument } from "./draft/render.ts";
-export { renderDraft } from "./draft/render.ts";
+export { renderDraft, renderSends } from "./draft/render.ts";
 export type {
 	DraftItem,
 	DraftState,

@@ -195,15 +195,15 @@ describe("saying what posting a draft sends", () => {
 		expect(renderSends(state)).toContain("- No verdict.");
 	});
 
-	it("counts the remarks and replies the document above it holds", () => {
+	it("counts the remarks and replies the document under it holds", () => {
 		let state = addFinding(draft(), { anchor, body: "this leaks" });
 		state = addFinding(state, { anchor, body: "and this shadows" });
 		state = addReply(state, thread, "agreed");
 
 		const sends = renderSends(state);
 
-		expect(sends).toContain("- 2 remarks, as written above.");
-		expect(sends).toContain("- 1 reply, as written above.");
+		expect(sends).toContain("- 2 remarks, as written below.");
+		expect(sends).toContain("- 1 reply, as written below.");
 	});
 
 	it("names each thread it resolves or reopens, and each reaction, which the document leaves out", () => {
