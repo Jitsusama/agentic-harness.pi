@@ -13,6 +13,7 @@ import {
 } from "../../../lib/classifier/jev.ts";
 import type { ConcludedEvent } from "../../../lib/internal/quest/fields/concluded.ts";
 import type { createReloadHold } from "../../../lib/internal/reload/hold.ts";
+import type { CodeSaid } from "../../../lib/internal/session/code.ts";
 import type { SessionEvent } from "../../../lib/internal/session/events.ts";
 import type { Landing } from "../../../lib/internal/session/landings.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
@@ -330,6 +331,11 @@ export interface MeshState {
 	 * is made, which takes it only where it is its own session's.
 	 */
 	strip?: StripSaid;
+	/**
+	 * What the session runs as last said on the bus, and whose: held
+	 * until the peer is made, as the strip is.
+	 */
+	code?: CodeSaid;
 	readonly unlanded: Landing[];
 	readonly undone: SessionEvent[];
 	/** What this session proposed before its peer was made, kept once it is. */

@@ -7,6 +7,7 @@
 import { carryUnderWay } from "../../../lib/internal/carry/under-way.ts";
 import { onConcluded } from "../../../lib/internal/quest/fields/concluded.ts";
 import { onSessionQuest } from "../../../lib/internal/quest/sessions/session-quest.ts";
+import { onCode } from "../../../lib/internal/session/code.ts";
 import { onDid } from "../../../lib/internal/session/events.ts";
 import {
 	onClosed,
@@ -193,6 +194,19 @@ export function onBus(m: MeshState, f: Handing) {
 			m.strip = said;
 			if (m.peer && said.session === m.peer.session) {
 				m.peer.setStrip(said.strip);
+			}
+		});
+	}
+
+	// What code it runs and whether it follows its install, as the
+	// follower says it, held in its presence so who runs what is counted
+	// there; kept until the peer is made and taken only for its own
+	// session, as its strip is.
+	if (m.pi.events) {
+		onCode(m.pi.events, (said) => {
+			m.code = said;
+			if (m.peer && said.session === m.peer.session) {
+				m.peer.setCode(said.code);
 			}
 		});
 	}

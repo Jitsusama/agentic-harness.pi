@@ -33,6 +33,7 @@ export function pickUpKept(
 ): void {
 	for (const want of m.wanting.values()) peer.want(want);
 	if (m.strip?.session === peer.session) peer.setStrip(m.strip.strip);
+	if (m.code?.session === peer.session) peer.setCode(m.code.code);
 	// A move asked before a reload goes on waiting for the session.
 	if (peer.moving) m.moving.look();
 	// Read from the log pi holds, so the cutover need read no log.

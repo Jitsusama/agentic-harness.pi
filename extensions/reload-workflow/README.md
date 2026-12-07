@@ -108,6 +108,13 @@ loads the install and the install is `main`.
     couldn't read, as when thirty sessions start at once, is read
     again rather than taken for a tree: on 30 October three idle
     sessions stayed six hours on the code the restore loaded.
+  - What it runs and whether it follows is said for its presence too
+    (`lib/internal/session/code.ts`): `following` as it starts,
+    `waiting` once a move is heard and with each reason as it comes to
+    hold, and `cannot` where its extension links moved and nothing
+    starts it again. A session that follows nothing says its version
+    alone. On 7 December eleven sessions could not take a release, and
+    which they were was read out of the end of each one's log.
 - **A room's seat follows the harness its node lays.** On a room, a
   worker machine, pi's settings name no package: the launcher reads
   the node's harness link once, as a session starts, and hands pi that

@@ -86,6 +86,7 @@ import {
 import { homeNodeSocket } from "./node.ts";
 import { watchSessions } from "./node-watch.ts";
 import { oneLine } from "./one-line.ts";
+import { type Code, codeSaid } from "./presence-code.ts";
 import { questShared, type Share, sharesSaid } from "./presence-shares.ts";
 import { type Strip, stripSaid } from "./presence-strip.ts";
 import {
@@ -359,6 +360,16 @@ export interface Presence {
 	 * (presence-strip.ts). Missing while it says no line.
 	 */
 	readonly strip?: Strip;
+	/**
+	 * What code it runs and whether it follows its install, as its
+	 * harness says: the version, then `following`, `waiting` or
+	 * `cannot` with why and since when (presence-code.ts), so who runs
+	 * what is counted from presences rather than read out of each log.
+	 * Said as of its last publish: a parked session runs nothing until
+	 * it is woken. Missing once it has ended, and from a peer whose
+	 * harness doesn't say.
+	 */
+	readonly code?: Code;
 	/**
 	 * While a move its person asked waits for it to be free: where to,
 	 * since when, and what holds it now (lib/internal/session/move.ts).
@@ -1293,6 +1304,7 @@ export function presenceFrom(value: unknown): Presence | undefined {
 		...(isUsage(one.usage) ? { usage: one.usage } : {}),
 		...waitsSaid(one.waits),
 		...stripSaid(one.strip),
+		...codeSaid(one.code),
 		...(movingFrom(one.moving) ? { moving: movingFrom(one.moving) } : {}),
 		...(moveOffFrom(one.moveOff) ? { moveOff: moveOffFrom(one.moveOff) } : {}),
 		...(typeof one.driven === "boolean" ? { driven: one.driven } : {}),
