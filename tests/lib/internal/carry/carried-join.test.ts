@@ -112,7 +112,7 @@ describe("a carried session's arrival", () => {
 		const gaveUp = "It hadn't arrived on kestrel after 20 minutes.";
 
 		expect(gaveUpSays(gaveUp, true)).toBe(
-			`${gaveUp} This window looks for it again once a key or a message wakes it.`,
+			`${gaveUp} This window looks for it again once it is woken; Ctrl-C while it looks closes it.`,
 		);
 		expect(gaveUpSays(gaveUp, false)).toBe(
 			`${gaveUp} Press any key to close this window.`,
