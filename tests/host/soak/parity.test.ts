@@ -271,6 +271,50 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 		).toBe(0);
 	});
 
+	it("expects a compaction after a wake to count what the wake said, and no more", () => {
+		const woke = {
+			type: "custom_message",
+			customType: "park-woke",
+			content: "w".repeat(145),
+			display: true,
+		};
+		const counted = (tokensBefore: number, untagged: number) => ({
+			...compacted("a1b2c3d4"),
+			tokensBefore,
+			details: { contributions: { selection: { untagged } } },
+		});
+		const plain = [counted(110, 27)];
+
+		expect(
+			parityOf([woke, counted(147, 28)], plain, roots).unexpected,
+			"a wake's 145 letters, 37 tokens, and its one message",
+		).toBe(0);
+		expect(
+			parityOf([woke, counted(147, 28)], plain, roots, true).unexpected,
+			"after a restart cut it",
+		).toBe(0);
+		expect(
+			parityOf(
+				[counted(110, 27), woke, counted(147, 28)],
+				[...plain, ...plain],
+				roots,
+			).unexpected,
+			"the second compaction, the wake before it alone",
+		).toBe(0);
+		expect(
+			parityOf([counted(147, 28), woke], plain, roots).unexpected,
+			"a wake said after it",
+		).toBe(2);
+		expect(
+			parityOf([woke, counted(148, 29)], plain, roots).unexpected,
+			"more than the wake said",
+		).toBe(2);
+		expect(
+			parityOf([woke, counted(109, 26)], plain, roots).unexpected,
+			"fewer than plain pi's",
+		).toBe(2);
+	});
+
 	it("compares a restarted conversation's messages alone, and says so", () => {
 		const echo = entry("assistant", "heard, ack c1-t5.", 3);
 		const restarted = parityOf([cutOff, echo], [echo], roots, true);
