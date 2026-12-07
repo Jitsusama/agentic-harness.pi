@@ -61,9 +61,10 @@ export interface MemoryStore {
 	/** Recall active facts for a scope, bumping their recall stats. */
 	recall(query: RecallQuery): Promise<Fact[]>;
 	/**
-	 * The newest active facts of a scope and of the global one, newest
-	 * first and no more than `limit`, with how many older ones are kept
-	 * past them. For a session's start, where nobody asked for them: it
+	 * The newest active facts of a scope and of the global one, the last
+	 * kept first whatever the clock said, and no more than `limit`, with
+	 * how many older ones are kept past them. For a session's start,
+	 * where nobody asked for them: it
 	 * leaves their recall stats alone. On 7 December a quest's first
 	 * twelve facts, shown once at a start, led every later start, since
 	 * showing them had counted as a recall and the most recalled led; a

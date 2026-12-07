@@ -104,7 +104,7 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 			if (facts.length > 0) {
 				const lines = facts.map((f) => `- ${f.text}`).join("\n");
 				blocks.push(
-					`Facts retained from earlier work on this quest or project, newest first:\n${lines}${olderKept(older)}`,
+					`Facts retained from earlier work on this quest or project, newest first:\n${lines}${olderKept(older, facts.length + older)}`,
 				);
 			}
 			const theirs = view === undefined ? undefined : residentNotes(view);
@@ -363,12 +363,16 @@ export default function memoryIntegration(pi: ExtensionAPI) {
 /** How a quest's scope opens, as `serializeScope` writes it. */
 const QUEST_SCOPE = "quest:";
 
-/** The line saying how many older facts a start doesn't show, or nothing. */
-function olderKept(older: number): string {
+/**
+ * The line saying how many older facts a start doesn't show, of `kept`
+ * in all, or nothing. It names the limit that reads them all, since a
+ * recall given none hands twenty, the most recalled first.
+ */
+function olderKept(older: number, kept: number): string {
 	if (older === 0) return "";
 	return older === 1
-		? "\n1 older fact is kept and not shown here: read it with memory_recall."
-		: `\n${older} older facts are kept and not shown here: read them with memory_recall.`;
+		? `\n1 older fact is kept and not shown here: memory_recall with limit ${kept} reads it.`
+		: `\n${older} older facts are kept and not shown here: memory_recall with limit ${kept} reads them all, and with a query those that match.`;
 }
 
 /**

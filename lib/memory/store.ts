@@ -131,7 +131,7 @@ export async function openMemoryStore(dbPath: string): Promise<MemoryStore> {
 			const scopes = [serializeScope(scope), "global"];
 			const where = "status = 'active' AND scope IN (?, ?)";
 			const rows = await db.all<FactRow>(
-				`SELECT * FROM facts WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ?`,
+				`SELECT * FROM facts WHERE ${where} ORDER BY id DESC LIMIT ?`,
 				[...scopes, limit],
 			);
 			const [kept] = await db.all<{ count: number }>(
