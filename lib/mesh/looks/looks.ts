@@ -53,10 +53,8 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-	readSettledOff,
-	type Stamped,
-} from "../../internal/files/stamped-read.ts";
+import { readSettledOff } from "../../internal/files/settled-read.ts";
+import type { Stamped } from "../../internal/files/stamped-read.ts";
 import type { GivenAnswer } from "../../internal/session/wants.ts";
 import { writeWhole } from "../../internal/write-whole.ts";
 import { sessionAddress } from "../address.ts";
@@ -1100,8 +1098,9 @@ export function looksIn(dir: string): Look[] {
 /**
  * Each folder's look files as a listing off the thread last parsed
  * them, by path, each kept while its file is the one it was read from.
- * Kept for the life of the module, as a mirror's listing is: one
- * small parse a look, and a folder gone forgets its own.
+ * Kept for the life of the module, as a mirror's listing is, and not
+ * of the process, so a reload that reads a look another way reads
+ * each again: one small parse a look, and a folder gone forgets its own.
  */
 const listedLooks = new Map<string, Map<string, Stamped<Look>>>();
 
@@ -1117,7 +1116,9 @@ const listedLooks = new Map<string, Map<string, Stamped<Look>>>();
  * (`readSettledOff`): the folder is listed and each file's stat asked,
  * and no more. On 7 December 69 sessions at home read 1,061 look files
  * 1,218 times a second, and none had been written. A file whose read
- * fails is read again at the next listing, as it always was.
+ * fails is read again at the next listing, as it always was. The looks
+ * answered are shared with every later listing, which their readonly
+ * fields keep safe.
  */
 export async function looksListed(dir: string): Promise<Look[]> {
 	let names: string[];
