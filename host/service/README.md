@@ -565,7 +565,12 @@ input pipeline or screen. No unit or running host is installed yet.
   warm spare" in the journal; a spare still warming is passed over,
   and one whose version its install has moved on from is passed over
   and stopped, said as "passed over a warm spare", so no wake lands
-  on code a fresh start would no longer run.
+  on code a fresh start would no longer run. A host whose install has
+  moved on from its own code restarts once settled, and the host that
+  follows stops any spare it finds, so for five minutes from reading
+  the move it starts none, said once as "starts no warm spare for
+  now"; one still running after that, held for its person, keeps a
+  spare again.
   One that leaves untaken is let go and replaced, whether the check or
   a take finds it gone, and one with no warm mark 120 s after its start
   is stopped, said as "stopped a spare that never warmed"; one seen

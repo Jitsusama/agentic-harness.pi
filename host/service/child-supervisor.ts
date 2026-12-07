@@ -51,7 +51,8 @@
  * starts a moment after each take. A spare that leaves untaken is let
  * go and replaced, unless spares keep leaving soon after they start,
  * when the host keeps none until it restarts; a host taking up its last
- * one's slots stops any spare it finds, since its code may be old.
+ * one's slots stops any spare it finds, since its code may be old, so a
+ * host about to restart starts none.
  *
  * Long because starting, watching, leaving and adopting each read and
  * change the same slots, routes and waits (`inUse`, `ranIn`, `leaving`,
@@ -554,6 +555,11 @@ export function childSupervisor(options: {
 	 * version is taken as it stands.
 	 */
 	spareMoved?: (version: string) => Promise<string | undefined>;
+	/**
+	 * Why the host starts no spare for now, as one about to restart says,
+	 * since the host that follows would stop it unused; none while it may.
+	 */
+	spareHeld?: () => Promise<string | undefined>;
 	/** For tests: SPARE_AFTER_MS, SPARE_CHECK_MS and SPARE_WARM_WITHIN_MS. */
 	spareAfterMs?: number;
 	spareCheckMs?: number;
@@ -699,6 +705,8 @@ export function childSupervisor(options: {
 	// host has given spares up for it.
 	let sparesLost = 0;
 	let sparesGivenUp = false;
+	// Why the last spare due wasn't started, said once for each reason.
+	let spareHeldSaid: string | undefined;
 	// Whether a spare may start now: not before the adopt has settled, nor
 	// within SPARE_AFTER_MS of a take, so none builds beside a start.
 	let spareDue = false;
@@ -734,6 +742,15 @@ export function childSupervisor(options: {
 			startingSpare = false;
 		};
 		void (async () => {
+			const held = await options.spareHeld?.();
+			if (held !== undefined) {
+				if (held !== spareHeldSaid)
+					options.say?.(
+						`${options.key}: starts no warm spare for now, since ${held}`,
+					);
+				spareHeldSaid = held;
+				return;
+			}
 			giveBack = await gate.turn({
 				ahead: false,
 				by: Number.POSITIVE_INFINITY,
