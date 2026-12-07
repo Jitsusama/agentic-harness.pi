@@ -374,11 +374,14 @@ async function waitForHandover(
 	// When the done file was first read, or a file it names last came.
 	let came = start;
 	let lacked: readonly string[] | undefined;
-	// The done file as it last read. A look that can't read it goes on
-	// by this one: a second carry of the session takes the earlier done
-	// file aside before it writes its own, and past ten minutes one such
-	// look would end a wait that had half an hour left.
+	// The done file as it last read, and when. A look that can't read
+	// it goes on by this one for LOST_LOOK_MS: a second carry of the
+	// session takes the earlier done file aside before it writes its
+	// own, and past ten minutes one such look would end a wait that had
+	// half an hour left. Longer gone, it is a carry taken back, and the
+	// wait is the one for a done file that never came.
 	let last: Handover | undefined;
+	let lastAt = start;
 	for (;;) {
 		if (signal?.aborted) {
 			say({
@@ -388,14 +391,19 @@ async function waitForHandover(
 			return undefined;
 		}
 		const read = readHandover(file);
-		last = read ?? last;
+		const now = clock.now();
+		if (read !== undefined) {
+			last = read;
+			lastAt = now;
+		} else if (now - lastAt > LOST_LOOK_MS) {
+			last = undefined;
+		}
 		const handover = last;
 		const names =
 			handover === undefined ? undefined : lackingIn(handover, from);
 		// Whole only by a done file that reads now: one gone since may be
 		// a carry taken back.
 		if (read !== undefined && names?.length === 0) return read;
-		const now = clock.now();
 		if (
 			names !== undefined &&
 			(lacked === undefined || lacked.some((one) => !names.includes(one)))
@@ -447,6 +455,12 @@ async function waitForHandover(
 		await clock.sleep(LOOK_MS);
 	}
 }
+
+/**
+ * How long a done file that stopped reading still stands for what it
+ * named: the swap a second carry makes lasts seconds.
+ */
+const LOST_LOOK_MS = 60_000;
 
 /** Whole minutes in `ms`. */
 function minutes(ms: number): number {

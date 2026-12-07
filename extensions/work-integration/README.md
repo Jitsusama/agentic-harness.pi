@@ -687,7 +687,8 @@ which a newer harness writes) says how much is still to come, five
 minutes and a minute for each MiB of it, counted from the last file
 that came and never past four hours; the waiting line then carries
 `owed`, those bytes. A look that can't read a done file it read
-before goes on by what that one named. Then each tree is
+before goes on by what that one named for a minute, and after
+that as an arrival with no done file. Then each tree is
 cloned where nothing is, or fetched where it stands with that
 origin and nothing changed, given what it needs from the remotes
 named, the bundle's commits, its branch at its head and its patch;
