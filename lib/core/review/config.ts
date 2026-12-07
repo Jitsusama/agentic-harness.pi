@@ -64,6 +64,12 @@ export interface ReviewConfig {
 	 * (posting.ts); nobody's but their own where left out.
 	 */
 	posting?: ListedAuthor[];
+	/**
+	 * The repositories that are the person's own beyond those their
+	 * account owns, where a change asks nobody else's review: each as
+	 * `owner/name` or as the key a provider gives it.
+	 */
+	own?: string[];
 }
 
 /** What parsing the section produced, and anything wrong with it. */
@@ -189,6 +195,23 @@ function readScope(value: unknown): string[] | undefined | false {
 	return scope;
 }
 
+/**
+ * The repositories the person lists as their own, read whole or not
+ * at all: one entry that is no name leaves none, since a list half
+ * read would lift a rule from a repository nobody can see was meant.
+ */
+function readOwn(value: unknown, problems: string[]): string[] {
+	if (value === undefined) return [];
+	if (
+		!Array.isArray(value) ||
+		value.some((entry) => typeof entry !== "string" || entry.trim() === "")
+	) {
+		problems.push("review.own should be a list of repository names.");
+		return [];
+	}
+	return value.map((entry: string) => entry.trim());
+}
+
 /** The list of authors whose changes are posted on, as the section says it. */
 /** The keys an entry of the posting list takes. */
 const ENTRY_KEYS = ["author", "repos", "paths"];
@@ -265,11 +288,13 @@ export function parseReviewSection(section: unknown): LoadedReviewConfig {
 	const repos = readRepoMappings(section.repos, problems);
 	const references = readReferenceMappings(section.references, problems);
 	const posting = readPosting(section.posting, problems);
+	const own = readOwn(section.own, problems);
 	return {
 		config: {
 			...(repos.length > 0 ? { repos } : {}),
 			...(references.length > 0 ? { references } : {}),
 			...(posting.length > 0 ? { posting } : {}),
+			...(own.length > 0 ? { own } : {}),
 		},
 		problems,
 	};

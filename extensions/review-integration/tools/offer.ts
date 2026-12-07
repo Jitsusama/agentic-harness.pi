@@ -44,6 +44,7 @@ import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayClosed } from "../../../lib/internal/session/landings.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
 import { gateRunner } from "../merge-gate.ts";
+import { isOwnRepository } from "../own.ts";
 import { actingFor } from "../posting.ts";
 import { GLYPH } from "../render.ts";
 import { councilFirst, OWN_REVIEW_FIRST } from "../reviewed-first.ts";
@@ -400,7 +401,8 @@ export async function runOffer(
 			case "ready":
 			case "unready": {
 				const wanted = params.action === "unready";
-				if (!wanted) {
+				// In the person's own repository nobody else is asked to look.
+				if (!wanted && !(await isOwnRepository(bound))) {
 					const waits = await heldForCouncil(
 						bound,
 						change,

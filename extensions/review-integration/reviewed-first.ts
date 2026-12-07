@@ -10,7 +10,10 @@
  * beside it, its findings as the next change), so nobody waits on a
  * round to end. A draft goes up without
  * one, since nobody is asked to look at a draft, unless reviewers are
- * named with it.
+ * named with it. Nor is one owed in a repository of the person's own
+ * (own.ts), where nobody else is asked: there a change is opened or
+ * marked ready unread and a council reads it after its merge; the
+ * tools ask that before they ask this.
  *
  * The commits are read from the checkout: a range from the change's
  * base to its head, each as the remote has it when it does, since what

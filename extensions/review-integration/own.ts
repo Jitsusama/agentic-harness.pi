@@ -1,0 +1,49 @@
+/**
+ * Whether a repository is the person's own, where a change asks
+ * nobody else's review.
+ *
+ * The rule that holds a change until a council of ours has read it
+ * (reviewed-first.ts) is Joel's of 17 November: "we must run our own
+ * reviews on everything before asking for reviews from others". In a
+ * repository of his own nobody else is asked: on 6 December he ended
+ * the rounds that stood before a merge there ("WHY ... DO WE HAVE
+ * GATES AND TRAINS?! WE WERE SUPPOSED TO ABOLISH THOSE!"), so the
+ * writer merges once its checks pass and a council reads the change
+ * after, its findings the next change. Marking a change ready, or
+ * proposing it for review, there waits for no round. Naming reviewers
+ * asks other people wherever the change lives, and still waits.
+ *
+ * Which repositories are his own is told by program, never by a name
+ * written here: one whose owner is the account signed in to its host,
+ * as a personal repository is; or one the person lists under
+ * `review.own` in the package config, as `owner/name` or as the key a
+ * provider gives it, for a repository an organisation holds for them.
+ */
+
+import type { BoundTarget } from "../../lib/core/review/index.ts";
+import { loadReviewConfig } from "./config.ts";
+import { signedInTo } from "./posting.ts";
+
+/** A repository's name as its host has it: its key less the provider. */
+function nameOf(key: string): string {
+	return key.slice(key.indexOf(":") + 1);
+}
+
+/** Whether two names a host gave are one, as hosts read them in any case. */
+function same(one: string, other: string): boolean {
+	return one.toLowerCase() === other.toLowerCase();
+}
+
+/** Whether `bound`'s repository is the signed-in person's own. */
+export async function isOwnRepository(bound: BoundTarget): Promise<boolean> {
+	const key = bound.repo.key;
+	const name = nameOf(key);
+	const { config } = await loadReviewConfig();
+	if ((config.own ?? []).some((own) => same(own, key) || same(own, name))) {
+		return true;
+	}
+	const [owner, repo, ...more] = name.split("/");
+	if (!owner || !repo || more.length > 0) return false;
+	const who = await signedInTo(bound);
+	return who.id !== undefined && same(who.id, owner);
+}
