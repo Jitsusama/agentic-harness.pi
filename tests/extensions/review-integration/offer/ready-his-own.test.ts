@@ -176,6 +176,74 @@ describe("marking ready, unread, in a repository listed as their own under some 
 		expect(await offer({ action: "ready" })).toContain(HELD);
 	});
 
+	it("waits where one file's path can't be read, since it may lie outside them", async () => {
+		listing(CORNER);
+		const { offer } = unread("Shopify/world", {
+			"pr diff 31": {
+				stdout: [
+					touching("home/their-corner/a.nix")["pr diff 31"]?.stdout,
+					// A name git quotes, in a change with no --- and +++ pair.
+					'diff --git "a/areas/core/caf\\303\\251.bin" "b/areas/core/caf\\303\\251.bin"',
+					"index 1111111..2222222 100644",
+					'Binary files "a/areas/core/caf\\303\\251.bin" and "b/areas/core/caf\\303\\251.bin" differ',
+					"",
+				].join("\n"),
+			},
+		});
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("waits where the change moves a file in from outside them", async () => {
+		listing(CORNER);
+		const { offer } = unread("Shopify/world", {
+			"pr diff 31": {
+				stdout: [
+					"diff --git a/areas/core/x.rb b/home/their-corner/x.rb",
+					"similarity index 100%",
+					"rename from areas/core/x.rb",
+					"rename to home/their-corner/x.rb",
+					"",
+				].join("\n"),
+			},
+		});
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("waits for a lookalike folder where the corner is listed with no slash after it", async () => {
+		listing([{ repo: "shopify/world", paths: ["home/their-corner"] }]);
+		const { offer } = unread(
+			"Shopify/world",
+			touching("home/their-corner-too/a.nix"),
+		);
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("waits where the change touches no file at all", async () => {
+		listing(CORNER);
+		const { offer } = unread("Shopify/world", { "pr diff 31": { stdout: "" } });
+
+		expect(await offer({ action: "ready" })).toContain(HELD);
+	});
+
+	it("says, beside the wait, that the list didn't read, so nobody wonders why a listed corner waits", async () => {
+		listing([...CORNER, { repo: "shopify/world" }]);
+		const { offer } = unread(
+			"Shopify/world",
+			touching("home/their-corner/a.nix"),
+		);
+
+		const waits = await offer({ action: "ready" });
+
+		expect(waits).toContain(HELD);
+		expect(waits).toContain(
+			"review.own should be a list of repositories, each a name or",
+		);
+		expect(waits).toContain("so nothing it lists is read as the person's own.");
+	});
+
 	it("waits where the change's files can't be read, or it touches none", async () => {
 		listing(CORNER);
 		const { offer } = unread("Shopify/world", {
