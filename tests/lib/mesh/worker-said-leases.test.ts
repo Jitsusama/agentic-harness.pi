@@ -361,6 +361,20 @@ describe("what a session says where the node keeps the folder", () => {
 		expect(said.filter((one) => one.hand !== undefined)).toHaveLength(64);
 	});
 
+	it("counts a hand's share beside what outlives a run of the session's own, not within it", () => {
+		const held = Array.from({ length: 100 }, (_, n) => lease(`held-${n}`));
+		const theirs = Array.from({ length: 300 }, (_, n) => lease(`theirs-${n}`));
+		const changes = Array.from({ length: 250 }, (_, n) =>
+			lease(`file-${n}`, { kind: "change" }),
+		);
+
+		const said =
+			saidWithHands([...held, ...changes], [hand(HAND, ...theirs)], NOW) ?? [];
+
+		expect(said.slice(0, 192)).toEqual([...held, ...changes.slice(0, 92)]);
+		expect(said.filter((one) => one.hand !== undefined)).toHaveLength(64);
+	});
+
 	it("counts the hand a lease is marked with against the length the node keeps", () => {
 		const bare = sized("qemu", 4096);
 		const marked = sized("qemu", 4096 - MARK);

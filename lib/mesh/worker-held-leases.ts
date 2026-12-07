@@ -196,6 +196,15 @@ export function leasesLeftToNode(board: Board, at: LeftToNode): LeftBoard {
 	};
 }
 
+/** The worth of a hand's lease that outlives a run. */
+const HANDS_AHEAD = 1;
+
+/**
+ * The part of each of the node's bounds a hand's leases that outlive a
+ * run may take ahead of the session's own run's: one in this many.
+ */
+const HANDS_SHARE = 4;
+
 /** A lease's length as the node counts it, its line's end with it. */
 const lengthOf = (lease: Lease) => Buffer.byteLength(JSON.stringify(lease)) + 1;
 
@@ -210,15 +219,16 @@ const HALF_A_CHARACTER = /\p{Cs}/gu;
 const whole = (text: string) => text.replace(HALF_A_CHARACTER, "\ufffd");
 
 /**
- * A lease in words the node's reader takes, whatever wrote it. Its
- * end is left as it is: one that reads as no time is lapsed, and so
- * never said.
+ * A lease in words the node's reader takes, whatever wrote it, its
+ * end too: one that reads as no time is lapsed and never said, but
+ * one can read as a time and hold half a character all the same.
  */
 function readable(lease: Lease): Lease {
 	return {
 		...lease,
 		subject: whole(lease.subject),
 		since: whole(lease.since),
+		until: whole(lease.until),
 		...(lease.hand !== undefined ? { hand: whole(lease.hand) } : {}),
 		...(lease.why !== undefined ? { why: whole(lease.why) } : {}),
 		...(lease.checkout !== undefined
@@ -251,6 +261,12 @@ function fitted(lease: Lease): Lease | undefined {
  * own and then its hands'. Among each, those that end last: renewing
  * a lease moves its end and never its start, so by its start the file
  * a run edits longest went first.
+ *
+ * A hand's are kept ahead of the session's own run's only to a
+ * {@link HANDS_SHARE} of each bound, and past it after them: a hand's
+ * leases are whatever its folder holds under the session's name, and
+ * every lane of a room writes that folder, so what is laid there can't
+ * leave the session's own edits and answers told to nobody.
  */
 function withinTheList(
 	own: readonly Lease[],
@@ -259,23 +275,39 @@ function withinTheList(
 	const all = [...own, ...hands];
 	const worth = (lease: Lease, at: number) =>
 		2 * Number(RUN_KINDS.has(lease.kind)) + Number(at >= own.length);
-	const byWorth = all
-		.map((lease, at) => ({ lease, at }))
+	const byEnd = all
+		.map((lease, at) => ({ lease, at, worth: worth(lease, at) }))
 		.sort(
 			(one, other) =>
-				worth(one.lease, one.at) - worth(other.lease, other.at) ||
 				Date.parse(other.lease.until) - Date.parse(one.lease.until) ||
 				Date.parse(other.lease.since) - Date.parse(one.lease.since) ||
 				one.at - other.at,
 		);
+	const ahead = byEnd.filter((one) => one.worth < HANDS_AHEAD);
+	const hands1 = byEnd.filter((one) => one.worth === HANDS_AHEAD);
+	const after = byEnd.filter((one) => one.worth > HANDS_AHEAD);
 	const kept = new Set<number>();
 	let bytes = 0;
-	for (const { lease, at } of byWorth) {
-		const size = lengthOf(lease);
-		if (kept.size >= SAID_MOST || bytes + size > SAID_MOST_BYTES) continue;
-		kept.add(at);
-		bytes += size;
-	}
+	/** Keep each of `some` the bounds still have room for; the rest. */
+	const fill = (some: typeof byEnd, most: number, mostBytes: number) =>
+		some.filter(({ lease, at }) => {
+			const size = lengthOf(lease);
+			if (kept.size >= most || bytes + size > mostBytes) return true;
+			kept.add(at);
+			bytes += size;
+			return false;
+		});
+	fill(ahead, SAID_MOST, SAID_MOST_BYTES);
+	const past = fill(
+		hands1,
+		Math.min(SAID_MOST, kept.size + SAID_MOST / HANDS_SHARE),
+		Math.min(SAID_MOST_BYTES, bytes + SAID_MOST_BYTES / HANDS_SHARE),
+	);
+	const run = after.filter((one) => one.at < own.length);
+	const theirs = after.filter((one) => one.at >= own.length);
+	fill(run, SAID_MOST, SAID_MOST_BYTES);
+	fill(past, SAID_MOST, SAID_MOST_BYTES);
+	fill(theirs, SAID_MOST, SAID_MOST_BYTES);
 	return all.filter((_, at) => kept.has(at));
 }
 
