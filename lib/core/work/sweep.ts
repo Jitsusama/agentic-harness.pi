@@ -288,6 +288,14 @@ export interface SweepDeps extends UseSigns {
 	 */
 	stopsJudgingAt?: number;
 	/**
+	 * Why the sweep should take nothing more now, or nothing: asked before
+	 * every take, as `stopsJudgingAt` is, and once it answers the run
+	 * ends as one its moment stopped does, logged and stamped, the next
+	 * going on from what is left. For an act of the machine that waits on
+	 * a quiet disk (`sweep-armed.ts`); never asked by default.
+	 */
+	standsDownFor?: () => string | undefined;
+	/**
 	 * Milliseconds on a clock that stands still while the machine sleeps,
 	 * as the sweep lock's freshness counts, so a suspend or a clock set
 	 * back neither spends `idleWithinMs` nor stretches it;
@@ -459,6 +467,11 @@ export interface SweepOutcome {
 	 */
 	idlePast?: true;
 	/**
+	 * What `standsDownFor` answered, when it did: why the run took nothing
+	 * more, its leavings counted as for `stopsJudgingAt`.
+	 */
+	stoodDownFor?: string;
+	/**
 	 * How many ended worktrees it left unjudged or untaken when
 	 * `stopsJudgingAt` came, each kept for the next run.
 	 */
@@ -551,8 +564,16 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 	// Each phase that takes trees by the hundred asks this before each
 	// take, so a run given a moment ends inside its unit wherever the
 	// backlog lies.
-	const past = () =>
-		deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt;
+	const past = () => {
+		if (deps.stopsJudgingAt !== undefined && awake() >= deps.stopsJudgingAt) {
+			return true;
+		}
+		// Once stood down a run stays so: the next goes on from what is left.
+		const why = outcome.stoodDownFor ?? deps.standsDownFor?.();
+		if (why === undefined) return false;
+		outcome.stoodDownFor = why;
+		return true;
+	};
 	const resting = restingSince(deps.lockPath, now, deps.restMs);
 	if (resting !== undefined) return { ...outcome, rested: resting };
 	let release = sweepLock(deps.lockPath, deps.lockFresh);
@@ -581,6 +602,14 @@ export async function sweepEndedTrees(deps: SweepDeps): Promise<SweepOutcome> {
 		now = deps.now?.() ?? Date.now();
 	}
 	try {
+		// Asked once its turn is won, before anything is asked, read or
+		// removed: a run that begins under an armed act does none of its
+		// work, the takes that ask nothing of its moment included.
+		const armed = deps.standsDownFor?.();
+		if (armed !== undefined) {
+			outcome.stoodDownFor = armed;
+			return outcome;
+		}
 		// Asked at once, before any wait, so a conversation that closes
 		// while the sweep runs has already said what its quests hold.
 		const ask = async () =>
@@ -1835,7 +1864,10 @@ async function sweepRepository(
 function leftForTheNextRun(tree: HeldTree, outcome: SweepOutcome): void {
 	outcome.kept.push({
 		path: tree.path,
-		why: "the run stopped judging to end inside its unit, so the next run judges it",
+		why:
+			outcome.stoodDownFor === undefined
+				? "the run stopped judging to end inside its unit, so the next run judges it"
+				: `the run stood down for ${outcome.stoodDownFor}, so the next run judges it`,
 	});
 	outcome.endedLeft = (outcome.endedLeft ?? 0) + 1;
 }

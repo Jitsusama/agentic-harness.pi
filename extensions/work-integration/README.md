@@ -438,6 +438,21 @@ December its journal held nothing of runs 80 minutes long. The line
 says how long it waited its turn, where it did, and that its moment
 stopped it with what that left, so a run cut short doesn't read as
 one that finished.
+A sweep stands down for an act the machine has armed, a switch to a
+new build or a node's take of one, which waits on a quiet disk: on 6
+December a switch waited twice in one evening on a pass. Whoever arms
+the act lays a file named armed in the integration folder under the
+user's runtime folder, or where `PI_SWEEP_ARMED` names, and it counts
+for two hours from its writing. A sweep asks before every take, and
+once the file stands takes nothing more: it ends logged and stamped,
+its line saying `stood down for an armed switch` with the file's why
+and what that left for the next run, each tree it left kept for that
+reason. A run that wins its turn under one does nothing at all, and no
+run that stood down saves the statuses it remembered. The outside
+runner doesn't start under one, says so in its journal, and leaves no
+stamp. Whoever lays the file takes it away once the act is live or
+stood down; a file dated more than a minute ahead counts for nothing,
+and only a plain file of a line's length is read for its why.
 Each tree in its `taken` says `why`, given where it was taken and
 saying only what that rule read: that every session its record named
 had ended and what holds its commits, which provider judged it, that

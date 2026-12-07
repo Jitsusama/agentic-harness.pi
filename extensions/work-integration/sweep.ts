@@ -41,6 +41,7 @@ import {
 	type SweepOutcome,
 	sweepEndedTrees,
 } from "../../lib/core/work/sweep.ts";
+import { armedAct } from "../../lib/core/work/sweep-armed.ts";
 import { sweepLine } from "../../lib/core/work/sweep-line.ts";
 import { sweptOutsideSince } from "../../lib/core/work/sweep-rest.ts";
 import { machineBooted } from "../../lib/internal/machine/booted.ts";
@@ -273,6 +274,12 @@ export interface SweepAsks {
 	 */
 	stopsJudgingAt?: number;
 	/**
+	 * Why the sweep should take nothing more now, asked before every take;
+	 * by default the act the machine has armed, read from this process's
+	 * environment (`sweep-armed.ts`).
+	 */
+	standsDownFor?: () => string | undefined;
+	/**
 	 * Waited on once between idle takes, before the next is judged or
 	 * taken; nothing by default.
 	 * Given, it marks a runner that paces its removals, the only one that
@@ -346,6 +353,8 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...(asks.stopsJudgingAt === undefined
 				? {}
 				: { stopsJudgingAt: asks.stopsJudgingAt }),
+			standsDownFor:
+				asks.standsDownFor ?? (() => armedAct(process.env, Date.now())),
 			...(asks.betweenIdleTakes === undefined
 				? {}
 				: { betweenIdleTakes: asks.betweenIdleTakes }),
@@ -368,8 +377,14 @@ export async function sweepAndLog(asks: SweepAsks): Promise<SweepEnd> {
 			...useSigns(),
 		});
 		// Only a sweep that asked saves: one that rested or found another
-		// running asked nothing, and its save would empty the memory.
-		if (outcome.rested === undefined && outcome.skipped === undefined) {
+		// running asked nothing, and its save would empty the memory. One
+		// that stood down asked of few trees or none, and its save would
+		// drop the rest, to be asked again by the run after the act.
+		if (
+			outcome.rested === undefined &&
+			outcome.skipped === undefined &&
+			outcome.stoodDownFor === undefined
+		) {
 			statuses.save(outcome.refused.map((tree) => tree.path));
 		}
 		// A sweep that rested did nothing, and the one before it said what
@@ -850,6 +865,9 @@ function said(outcome: SweepOutcome): Record<string, unknown> {
 			? {}
 			: { endedLeft: outcome.endedLeft }),
 		...(outcome.idlePast ? { idlePast: true } : {}),
+		...(outcome.stoodDownFor === undefined
+			? {}
+			: { stoodDownFor: outcome.stoodDownFor }),
 		...(outcome.othersLeft === undefined
 			? {}
 			: { othersLeft: outcome.othersLeft }),

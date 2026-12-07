@@ -61,6 +61,7 @@ const seen = vi.hoisted(() => ({
 	left: undefined as number | undefined,
 	idleMs: undefined as number | undefined,
 	stopped: false,
+	stoodDown: undefined as string | undefined,
 	waitedMs: undefined as number | undefined,
 	fails: undefined as string | undefined,
 	claims: [] as SweepClaims[],
@@ -69,6 +70,7 @@ const seen = vi.hoisted(() => ({
 	idleWithin: [] as (number | undefined)[],
 	othersFirst: [] as (number | undefined)[],
 	stopsJudgingAt: [] as (number | undefined)[],
+	standsDownFor: [] as (undefined | (() => string | undefined))[],
 	betweenIdleTakes: [] as (undefined | (() => Promise<void>))[],
 	treesDirs: [] as (string | undefined)[],
 	execs: [] as Exec[],
@@ -98,6 +100,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		idleWithinMs?: number;
 		othersFirstWithinMs?: number;
 		stopsJudgingAt?: number;
+		standsDownFor?: () => string | undefined;
 		betweenIdleTakes?: () => Promise<void>;
 		treesDir?: string;
 		exec: Exec;
@@ -113,6 +116,7 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 		seen.idleWithin.push(deps.idleWithinMs);
 		seen.othersFirst.push(deps.othersFirstWithinMs);
 		seen.stopsJudgingAt.push(deps.stopsJudgingAt);
+		seen.standsDownFor.push(deps.standsDownFor);
 		seen.betweenIdleTakes.push(deps.betweenIdleTakes);
 		seen.treesDirs.push(deps.treesDir);
 		seen.execs.push(deps.exec);
@@ -156,6 +160,10 @@ vi.mock("../../lib/core/work/sweep.ts", () => ({
 			...(seen.stopped
 				? { endedLeft: 4, othersLeft: 2, idlePast: true as const }
 				: {}),
+			// As a run that stood down for an armed act, with what it left.
+			...(seen.stoodDown === undefined
+				? {}
+				: { stoodDownFor: seen.stoodDown, endedLeft: 3 }),
 			...(seen.waitedMs === undefined ? {} : { waitedMs: seen.waitedMs }),
 		};
 	},
@@ -183,6 +191,7 @@ beforeEach(() => {
 	seen.left = undefined;
 	seen.idleMs = undefined;
 	seen.stopped = false;
+	seen.stoodDown = undefined;
 	seen.waitedMs = undefined;
 	seen.fails = undefined;
 	seen.claims.length = 0;
@@ -192,6 +201,7 @@ beforeEach(() => {
 	seen.idleWithin.length = 0;
 	seen.othersFirst.length = 0;
 	seen.stopsJudgingAt.length = 0;
+	seen.standsDownFor.length = 0;
 	seen.betweenIdleTakes.length = 0;
 	seen.treesDirs.length = 0;
 	seen.execs.length = 0;
@@ -723,6 +733,68 @@ it("logs what a run its moment stopped left for the next, stamped as a run that 
 	expect(logLines()[0], "the line it logged").toEqual(
 		expect.objectContaining({ endedLeft: 4, othersLeft: 2, idlePast: true }),
 	);
+});
+
+// On 6 December a switch waited twice in one evening on a pass that
+// read the disk for most of an hour.
+it("doesn't sweep while an act is armed, saying which, and leaves no stamp", async () => {
+	const armed = join(root, "armed");
+	writeFileSync(armed, "switch 1796598316 the day's fixes\n");
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: { PI_SWEEP_ARMED: armed } });
+
+	expect(ran.end, "how its sweep ended").toBe("skipped");
+	expect(exitCodeOf(ran), "the code the run exits with").toBe(0);
+	expect(seen.claims, "the sweeps it started").toHaveLength(0);
+	expect(stamp(), "the stamp it left").toBeUndefined();
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({
+			stoodDownFor: "an armed switch (the day's fixes)",
+		}),
+	);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		"pi-sweep: didn't sweep: stood down for an armed switch (the day's fixes); a run after it sweeps\n",
+	]);
+});
+
+it("logs and says what a run stood down for mid-pass, stamped as a run that ran", async () => {
+	// The next run goes on from what is left, so the hosts needn't sweep.
+	seen.stoodDown = "an armed switch (the day's fixes)";
+	const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
+	const ran = await sweepOutside({ env: {} });
+
+	expect(ran.end, "how its sweep ended").toBe("ran");
+	expect(stamp(), "the stamp it left").toEqual({ judged: ["git-worktree"] });
+	expect(logLines()[0], "the line it logged").toEqual(
+		expect.objectContaining({
+			stoodDownFor: "an armed switch (the day's fixes)",
+			endedLeft: 3,
+		}),
+	);
+	expect(
+		said.mock.calls.map(([line]) => String(line)),
+		"what it said",
+	).toEqual([
+		expect.stringMatching(
+			/^pi-sweep: sweep ran in \d+ s: took 1 tree, kept 0, stood down for an armed switch \(the day's fixes\), leaving 3 ended trees\n$/,
+		),
+	]);
+});
+
+it("has its sweep ask, before each take, whether an act has been armed since", async () => {
+	const armed = join(root, "armed");
+
+	await sweepOutside({ env: { PI_SWEEP_ARMED: armed } });
+
+	const asks = seen.standsDownFor[0];
+	expect(asks?.(), "with nothing armed").toBeUndefined();
+	writeFileSync(armed, "take 1796598316 a new node\n");
+	expect(asks?.(), "once a take is armed").toBe("an armed take (a new node)");
 });
 
 it("leaves no stamp after a sweep that left idle snapshots unjudged", async () => {
