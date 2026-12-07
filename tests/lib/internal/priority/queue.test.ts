@@ -670,6 +670,9 @@ describe("the kind of heavy work a command runs", () => {
 	});
 
 	it("says the step that does the work, past the variables it sets", () => {
+		expect(whatOf(`cargo test ${"x".repeat(105)}${"😀".repeat(9)}`)).toBe(
+			`cargo test ${"x".repeat(105)}😀...`,
+		);
 		expect(whatOf('cd core && RUST_LOG=debug A="x y" cargo test -p a')).toBe(
 			"cargo test -p a",
 		);
