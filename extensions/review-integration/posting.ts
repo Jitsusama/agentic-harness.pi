@@ -18,9 +18,10 @@
  * two answers, so a list changed or another account signed in holds
  * from the next call.
  *
- * Where the list refuses, a draft the person was shown may still go
- * on their own typed word (typed.ts): asked last, so their own change
- * and a listed author's use no word up.
+ * Where the list refuses, a review the person asked for themselves
+ * still goes, on that ask (asked.ts), and a draft they were shown on
+ * their own typed word (typed.ts): asked last, so their own change and
+ * a listed author's use neither up.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -35,6 +36,8 @@ import {
 	postingOn,
 } from "../../lib/core/review/posting.ts";
 import { reportGuard } from "../../lib/guardian/report.ts";
+import { isRecord } from "../../lib/internal/record.ts";
+import { askedGrant, isAsked } from "./asked.ts";
 import { touchedPaths } from "./changed-paths.ts";
 import { loadReviewConfig } from "./config.ts";
 import { type Answer, messageOf, refuse } from "./tools/shared.ts";
@@ -49,10 +52,15 @@ import {
 export type PostingHere =
 	| {
 			readonly may: true;
-			/** The person's typed word, where only that lets the post go. */
+			/** The person's ask or typed word, where only that lets the post go. */
 			readonly granted?: TypedGrant;
 	  }
-	| { readonly may: false; readonly why: string };
+	| {
+			readonly may: false;
+			readonly why: string;
+			/** The person asked for a review of it, which a draft's publish goes on. */
+			readonly asked?: true;
+	  };
 
 /**
  * Refuse a post, counted under `guard`, the guard of the tool that
@@ -93,6 +101,8 @@ const STILL = {
 		"Or show the person this draft with review_draft render: once they then say, typed in this session's window, to post it, it goes as shown.",
 	"showing again":
 		"The draft, or the change it is on, has changed since the person was shown it: show it again with review_draft render, and it goes once they then say to post it.",
+	asked:
+		"The person asked for a review of this change, and that posts on their ask: put what there is to say in a draft with review_draft and publish that.",
 	word: "The draft was shown, and the person has typed nothing since that says to post it: it goes, as shown, once they do, in this session's window.",
 };
 
@@ -146,14 +156,33 @@ export async function postingFor(
 	const listed = await byTheList(bound, proposal);
 	if (listed.may) return listed;
 	// What goes on the person's word is a draft the tool showed them.
+	const change = bound.target.change;
 	if (asking.draft === undefined) {
-		return { may: false, why: `${listed.why} ${STILL.draft}` };
+		return isAsked(session, change, proposal.url)
+			? { may: false, why: `${listed.why} ${STILL.asked}`, asked: true }
+			: { may: false, why: `${listed.why} ${STILL.draft}` };
 	}
+	// The person's own ask for a review of this change is their word.
+	const ask = askedGrant(session, {
+		change,
+		...(proposal.url === undefined ? {} : { url: proposal.url }),
+		...(proposal.headCommit === undefined ? {} : { head: proposal.headCommit }),
+		...(asking.draft.verdict === undefined
+			? {}
+			: { verdict: asking.draft.verdict }),
+		remarks: asking.draft.items.filter(
+			(item) => isRecord(item) && item.kind === "finding",
+		).length,
+	});
+	if (ask !== undefined && "done" in ask) return { may: true, granted: ask };
 	// As it stands on the head just read, which is the head it goes on.
 	const draft = asItStands(asking.draft, proposal.headCommit);
-	const typed = typedGrant(session, bound.target.change, draft);
+	const typed = typedGrant(session, change, draft);
 	if ("done" in typed) return { may: true, granted: typed };
-	return { may: false, why: `${listed.why} ${STILL[typed.lacks]}` };
+	return {
+		may: false,
+		why: `${listed.why} ${ask?.unread ?? STILL[typed.lacks]}`,
+	};
 }
 
 /** {@link postingFor}'s answer by whose change it is and the list alone. */
@@ -253,7 +282,9 @@ export async function notPosted(
 	if (!bound) return undefined;
 	try {
 		const posting = await postingFor(bound, session, read ? { read } : {});
-		return posting.may ? undefined : posting.why;
+		// A review the person asked for is written toward a publish that
+		// goes, so a read of its change says no refusal.
+		return posting.may || posting.asked ? undefined : posting.why;
 	} catch {
 		// Unjudged, the read says what it always said.
 		return undefined;

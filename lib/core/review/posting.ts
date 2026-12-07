@@ -28,6 +28,14 @@
  * {@link asksToPost} says whether what a person typed says to post;
  * what that reaches, and whose typing counts, is the caller's
  * (extensions/review-integration/typed.ts).
+ *
+ * And before any of that, the person's own ask: the rule came of
+ * sessions posting unasked, so where they asked for a review of a
+ * change themselves, that ask is the word. {@link reviewsAskedFor}
+ * says which changes a line asks a review of, and {@link isNamed}
+ * whether a change is one of them; whose line counts, and what the
+ * ask is held to, is the caller's
+ * (extensions/review-integration/asked.ts).
  */
 
 /** A word that says to post, as a person says it to another. */
@@ -45,6 +53,98 @@ export function asksToPost(typed: string): boolean {
 	return typed
 		.split("\n")
 		.some((line) => !line.trim().startsWith(">") && SAYS_TO_POST.test(line));
+}
+
+/** A word that asks for a review, as a person says it to another. */
+const ASKS_A_REVIEW = /\breview(?:s|ed|ing)?\b|\bfeedback\b/i;
+
+/** A change's page on a host: the host, the repository and the number. */
+const CHANGE_LINK =
+	/https?:\/\/([^\s/]+)\/([^\s?#]+?)\/(?:-\/)?(?:pull|pulls|merge_requests|pull-requests)\/(\d+)[^\s]*/gi;
+
+/** A change as its host labels it: `owner/name#12`. */
+const CHANGE_LABEL = /(?<![\w./-])([\w.-]+\/[\w.-]+)#(\d+)\b/g;
+
+/** A change a person named, by its link or as its host labels it. */
+export interface NamedChange {
+	/** The host its link named, in small letters; none for a label. */
+	host?: string;
+	/** Its repository as the host names it, in small letters. */
+	repo: string;
+	number: string;
+}
+
+/** The changes `text` links to, and `text` with each link blanked. */
+function linked(text: string): { named: NamedChange[]; rest: string } {
+	const named: NamedChange[] = [];
+	const rest = text.replace(
+		CHANGE_LINK,
+		(_link, host: string, repo: string, number: string) => {
+			named.push({
+				host: host.toLowerCase(),
+				repo: repo.toLowerCase(),
+				number,
+			});
+			return " ";
+		},
+	);
+	return { named, rest };
+}
+
+/**
+ * The changes a person's typed words ask a review of: each change the
+ * words name, by its link or as `owner/name#12`, where they also hold
+ * a word that asks for a review ("review", "feedback"), all outside a
+ * quoted line. None where they name no change, or ask for no review:
+ * a link alone is something to read, and a review of nothing named
+ * reaches nothing. As with a word to post, whether the words say not
+ * to is for whoever reads them to tell.
+ */
+export function reviewsAskedFor(typed: string): NamedChange[] {
+	const lines = typed
+		.split("\n")
+		.filter((line) => !line.trim().startsWith(">"))
+		.map(linked);
+	// A link's own letters ask for nothing.
+	if (!lines.some((line) => ASKS_A_REVIEW.test(line.rest))) return [];
+	const named = new Map<string, NamedChange>();
+	for (const line of lines) {
+		const labelled = [...line.rest.matchAll(CHANGE_LABEL)].map(
+			(found): NamedChange => ({
+				repo: (found[1] ?? "").toLowerCase(),
+				number: found[2] ?? "",
+			}),
+		);
+		for (const one of [...line.named, ...labelled]) {
+			named.set(`${one.host ?? ""} ${one.repo}#${one.number}`, one);
+		}
+	}
+	return [...named.values()];
+}
+
+/**
+ * Whether `change`, by its label and its page, is the change `named`:
+ * the same repository, in any case, and number, read from a label of
+ * the form `owner/name#12` or else from its page, and the same host
+ * where both a link and a page say one.
+ */
+export function isNamed(
+	named: NamedChange,
+	change: { label: string; url?: string },
+): boolean {
+	const page =
+		change.url === undefined ? undefined : linked(change.url).named[0];
+	const label = /^([^#\s]+)#(\d+)$/.exec(change.label.trim());
+	const here =
+		label === null
+			? page
+			: { repo: (label[1] ?? "").toLowerCase(), number: label[2] ?? "" };
+	if (here?.repo !== named.repo || here.number !== named.number) return false;
+	return (
+		named.host === undefined ||
+		page?.host === undefined ||
+		named.host === page.host
+	);
 }
 
 /** An author whose changes the person lets his sessions post on. */

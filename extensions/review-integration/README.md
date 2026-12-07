@@ -59,8 +59,28 @@ the change, it can't be told from the person's own and nothing
 is posted; the refusal carries the host's own reason, so a
 passing fault isn't read as the rule.
 
-One thing more lets a review go there: the person's own typed word
-(`typed.ts`). Once `review_draft` has rendered a draft in the
+The rule is there to stop a session posting with no word from the
+person, so their own ask for a review is that word (`asked.ts`). A
+line they type in the session's window that names a change, by its
+link or as `owner/name#12`, and asks for a review of it ("review",
+"feedback") lets that session publish its review of that change
+when it is ready: any verdict, no showing first and no second word.
+They are told in their window what is going and, after, the
+verdict, how many remarks and the link. The program holds it to
+the change named and no other; to one review for each ask, so a
+remark sent with `review_say` still goes on none; and to the head
+the session read, so a review posts only once `review_see diff`
+has read the change at the head it still has, and after a push the
+session reads again, which asks nothing of them. The ask is one the
+process heard itself, never one read from the session's log, and
+it lapses after a day. The words a session was started with count
+the same way, outside a subagent: a cell started for a review the
+person asked for elsewhere has only those, and what posts then
+tells the session to tell them.
+
+For a review they did not ask for by name, one thing more lets it
+go there: the person's own typed word (`typed.ts`). Once
+`review_draft` has rendered a draft in the
 session's window, a line the person then types there that says to
 post, as "post them", "yes post it", "send those" or "go ahead",
 lets that draft be published as it was shown, with the verdict it
