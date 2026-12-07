@@ -194,8 +194,8 @@ describe("the machine's own Nix door", () => {
 				{ cwd, env: { XDG_RUNTIME_DIR: join(home, "run") } },
 				home,
 			)?.("nix build") ?? "";
-		const fenceRun = (nixDoors: NixDoorDisk, nixDoor = false) => {
-			const made = fenceRunText(
+		const run = (nixDoors: NixDoorDisk, nixDoor: boolean) =>
+			fenceRunText(
 				{
 					kind: "strict",
 					folder: cwd,
@@ -215,7 +215,15 @@ describe("the machine's own Nix door", () => {
 					},
 				},
 			);
+		const fenceRun = (nixDoors: NixDoorDisk, nixDoor = false) => {
+			const made = run(nixDoors, nixDoor);
 			return "text" in made ? made.text : JSON.stringify(made);
+		};
+		/** What pi-fence is to say beside running it, if anything. */
+		const noted = (nixDoors: NixDoorDisk, nixDoor = true) => {
+			const made = run(nixDoors, nixDoor);
+			if (!("text" in made)) return JSON.stringify(made);
+			return "note" in made ? made.note : undefined;
 		};
 
 		const asked = (nixDoors: NixDoorDisk) => fenceRun(nixDoors, true);
@@ -258,6 +266,38 @@ describe("the machine's own Nix door", () => {
 				expect(through).toMatch(/--unix[\s'\\]+[^\s'\\]*nix-untrusted\.sock/);
 			});
 		}
+
+		// Our own council: a launcher that said the word and wasn't
+		// given the door was told nothing, and its build failed minutes
+		// later on a socket a room lacks.
+		it.each([
+			[
+				"no socket of this account's stands there",
+				none,
+				`no socket of this account's stands at ${ROOM_NIX_DOOR}`,
+			],
+			[
+				"a folder above it is not root's alone",
+				{
+					...doorAt(ROOM_NIX_DOOR),
+					rootsAlone: (folder: string) => folder !== "/run/nix-untrusted",
+				},
+				"/run/nix-untrusted is not root's alone to write",
+			],
+		])(
+			"from pi-fence says that the door asked for was not taken where %s",
+			(_where, nixDoors, why) => {
+				expect(noted(nixDoors)).toBe(
+					`--nix-door was asked for and no door to Nix was taken: ${why}. The run has the sandboxes' door alone, which a cloud room lacks.`,
+				);
+			},
+		);
+
+		it("from pi-fence says nothing where a door was taken, or none was asked for", () => {
+			expect(noted(doorAt(ROOM_NIX_DOOR))).toBeUndefined();
+			expect(noted(doorAt(AGENTS_NIX_DOOR))).toBeUndefined();
+			expect(noted(none, false)).toBeUndefined();
+		});
 	});
 
 	describe("the word that asks for a room's door", () => {
