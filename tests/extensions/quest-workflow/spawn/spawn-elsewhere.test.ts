@@ -456,11 +456,11 @@ describe("a spawn on another machine", () => {
 		);
 
 		expect(whole.ok && whole.message).toContain(
-			` As its quest was shared there, mycelium said: ${said}`,
+			` As its quest was shared there, mycelium said, between two marks drawn after its words were read: [mark m1] ${said} [mark m1]`,
 		);
 		expect(toRead.ok && toRead.message).toContain("to read only");
 		expect(toRead.ok && toRead.message).toContain(
-			` As its quest was shared there, mycelium said: ${said}`,
+			` As its quest was shared there, mycelium said, between two marks drawn after its words were read: [mark m1] ${said} [mark m1]`,
 		);
 	});
 

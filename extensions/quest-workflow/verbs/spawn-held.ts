@@ -35,6 +35,7 @@
  * by step, each piece would carry the others' state across files.
  */
 
+import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, posix, relative, resolve } from "node:path";
@@ -145,6 +146,11 @@ export interface HeldSpawn {
 	 * the answer alone.
 	 */
 	readonly journal?: (line: string) => boolean;
+	/**
+	 * Draws what the marks around a quote of mycelium's words are made
+	 * of; twelve random hex digits unless a test names its own.
+	 */
+	readonly mark?: () => string;
 	readonly layout?: TerminalLayout;
 	readonly options: OpenOptions;
 }
@@ -388,32 +394,23 @@ const SHARE_LANDING_S = 20;
  */
 const A_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?(Z|[+-]\d\d:\d\d)$/;
 
-/** What ends the words of mycelium's a spawn quotes, before its own go on. */
-const WORDS_END = "(Here mycelium's words end.)";
+/** How a spawn says that what follows of mycelium's stands between two marks. */
+const BETWEEN_MARKS = "between two marks drawn after its words were read";
 
 /**
- * {@link WORDS_END} as words may hold it: in any case, with any space
- * between its words, any one character for its apostrophe, and with
- * or without its full stop.
+ * `said`, which is mycelium's and may relay a peer's words, between
+ * two of one mark, so it ends where the spawn ends it and the spawn's
+ * own words go on after. The mark is drawn by `draw` once the words
+ * are in hand, and drawn longer while they hold it: a mark known
+ * before the words were read can be written into them, as our own
+ * council wrote the fixed one this had, inside another and in other
+ * letters, and what follows it then reads as the spawn's.
  */
-const A_WORDS_END = /\(\s*here\s+mycelium\S?s\s+words\s+end\s*\.?\s*\)/giu;
-
-/**
- * `said` with every {@link WORDS_END} taken out, so words that hold the
- * mark themselves, as a peer's relayed ones may, end where the spawn
- * ends them and nowhere before. Taken out until none is left, since
- * the two halves of a mark written around another meet once the inner
- * one is gone. A mark in letters that only look the same is not known
- * for one: this keeps an honest reader right, and proves nothing.
- */
-function unmarked(said: string): string {
-	let left = said;
-	for (;;) {
-		const next = left.replace(A_WORDS_END, " ");
-		if (next === left) break;
-		left = next;
-	}
-	return left.replace(/ {2,}/g, " ").trim();
+function betweenMarks(said: string, draw: () => string): string {
+	let drawn = draw();
+	while (said.includes(`[mark ${drawn}]`)) drawn += draw();
+	const mark = `[mark ${drawn}]`;
+	return `${mark} ${said} ${mark}`;
 }
 
 /**
@@ -1273,15 +1270,16 @@ export async function spawnHeld(
 		}
 	}
 	// The lift in the spawn's own words where the share's line said it;
-	// then what the share said to the person, ended with a mark, since it
+	// then what the share said to the person, between two marks, since it
 	// may relay a peer's words and the spawn's own go on after it.
+	const draw = asked.mark ?? (() => randomBytes(6).toString("hex"));
 	const liftSaid =
 		shared.lifted !== undefined
 			? ` Sharing it lifted the taking back of ${asked.questId} from ${asked.machine} ${madeAt(shared.lifted)}, so ${asked.machine} is served it again.${noted === false ? " That could not be written in the quest's journal, so it is said here alone." : ""}`
 			: "";
 	const sharedSaid =
 		shared.ok && shared.said
-			? `${liftSaid} As its quest was shared there, mycelium said: ${unmarked(shared.said)} ${WORDS_END}`
+			? `${liftSaid} As its quest was shared there, mycelium said, ${BETWEEN_MARKS}: ${betweenMarks(shared.said, draw)}`
 			: liftSaid;
 	const unshared = shared.ok
 		? `${
@@ -1289,7 +1287,7 @@ export async function spawnHeld(
 					? ` Its quest was shared there to read only, since this machine's mycelium has no share --seat, so what the session writes of its record stays on ${asked.machine}.`
 					: ""
 			}${sharedSaid}`
-		: ` Its quest wasn't shared there (${shared.reason}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.${sharedSaid}`;
+		: ` Its quest wasn't shared there, mycelium saying why ${BETWEEN_MARKS} (${betweenMarks(shared.reason, draw)}), so it starts without the quest's record; run mycelium share ${asked.questId} --to ${asked.machine} --wait${shared.readOnly ? "" : writing} to give it one.${sharedSaid}`;
 	const words = (command: string, firstText = asked.firstText) =>
 		heldWords(
 			command,
