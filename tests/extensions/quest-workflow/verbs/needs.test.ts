@@ -812,6 +812,56 @@ describe("the fence a whole spawn tells the realm's node", () => {
 		).not.toContain("name host attended");
 	});
 
+	it("gives another machine no quest but the one it has loaded, from inside a sandbox", async () => {
+		const mine = await quest("Alpha");
+		const other = await quest("Beta");
+		process.env.PI_SANDBOX = "fence";
+
+		const result = refused(
+			await mine.run({
+				action: "spawn-tab",
+				id: other.id,
+				machine: "elsewhere",
+			}),
+		);
+
+		expect(result.guidance).toContain(
+			`Nothing was started: this session's commands run in the fence sandbox, and a spawn onto elsewhere gives that machine quest ${other.id}, outside the sandbox.`,
+		);
+		expect(spawned, "a terminal was asked to start something").toBeUndefined();
+	});
+
+	it("still asks for its own loaded quest on another machine from inside a sandbox", async () => {
+		const { id, run } = await quest("Alpha");
+		process.env.PI_SANDBOX = "fence";
+
+		const result = refused(
+			await run({ action: "spawn-tab", id, machine: "elsewhere" }),
+		);
+
+		expect(
+			result.guidance,
+			"refused by the node, not the sandbox",
+		).not.toContain("gives that machine quest");
+	});
+
+	it("gives another machine any quest from a session in no sandbox", async () => {
+		const mine = await quest("Alpha");
+		const other = await quest("Beta");
+
+		const result = refused(
+			await mine.run({
+				action: "spawn-tab",
+				id: other.id,
+				machine: "elsewhere",
+			}),
+		);
+
+		expect(result.guidance, "refused by the node, not a sandbox").not.toContain(
+			"gives that machine quest",
+		);
+	});
+
 	// Council 000024, E: only a start the node placed may fall back; one
 	// named here was asked for held, so no node to ask refuses it.
 	it("opens no window for a start named here that no node was there to take", async () => {
