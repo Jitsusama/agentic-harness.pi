@@ -146,6 +146,12 @@ import {
 import { isRecord } from "../../lib/internal/record.ts";
 import { contextUsageOf } from "../../lib/internal/session/context-usage.ts";
 import { ROLLOVER_CARRY } from "../../lib/internal/session/rollover.ts";
+import {
+	isStillReturned,
+	STILL_MOMENT,
+	STILL_RETURNED,
+	type StillMoment,
+} from "../../lib/internal/session/still.ts";
 import { onTurnEnd } from "../../lib/internal/session/turn-end.ts";
 import { ceilingTokens } from "./context-ceiling.ts";
 import { conversationProvider } from "./conversation.ts";
@@ -350,6 +356,21 @@ function say(line: string): void {
 /** The starts after which a compaction's owed run is still this session's. */
 const OWING_STARTS: ReadonlySet<string> = new Set(["startup", "reload"]);
 
+/**
+ * Whether a start is a rollover's switch into its fresh log, in its own
+ * process: pi calls it a resume, as it does a log a person chose, but
+ * this one comes from the log the fresh log names as its parent, and
+ * the run a compaction cut there is still this session's.
+ */
+function rolledInto(
+	event: { reason: string; previousSessionFile?: string },
+	ctx: ExtensionContext,
+): boolean {
+	if (event.reason !== "resume" || !event.previousSessionFile) return false;
+	const parent = ctx.sessionManager.getHeader()?.parentSession;
+	return parent === event.previousSessionFile;
+}
+
 function enabled(): boolean {
 	return process.env.PI_COMPACTION_POLICY !== "off";
 }
@@ -436,6 +457,9 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	// so its own landing is left to its onComplete rather than resumed
 	// from the log too: pi awaits the work item's end between the two.
 	let askOpen = false;
+	// The session whose still moment something took, until it replaces
+	// this runtime or gives the moment back (lib/internal/session/still.ts).
+	let stillHeld: string | undefined;
 	// When a prompt that starts a run of its own last began, which pi
 	// says before it is busy (see waitingRun).
 	let runPromptAt = Number.NEGATIVE_INFINITY;
@@ -459,6 +483,34 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	// The turn that paid the first prompt stays in the parent log.
 	pi.events.on(ROLLOVER_CARRY, (data) =>
 		carryFirstPrompt(data, firstTurnTokens),
+	);
+
+	/**
+	 * Offer the still moment a landed compaction makes, before the run it
+	 * cut is resumed, and answer whether something took it. Not offered
+	 * while messages wait to go: pi's compaction left them queued, and a
+	 * runtime replaced now would drop them.
+	 */
+	const stillTaken = (ctx: ExtensionContext): boolean => {
+		if (ctx.hasPendingMessages()) return false;
+		const moment: StillMoment = {
+			session: ctx.sessionManager.getSessionId(),
+		};
+		pi.events.emit(STILL_MOMENT, moment);
+		if (moment.taken === undefined) return false;
+		stillHeld = moment.session;
+		return true;
+	};
+	// What took the moment replaced nothing, so the run it kept waiting
+	// is resumed here after all, as its asker would have.
+	pi.events.on(
+		STILL_RETURNED,
+		whileCurrent((data: unknown) => {
+			if (!isStillReturned(data) || data.session !== stillHeld) return;
+			stillHeld = undefined;
+			settleAsk(pi, true, "asker");
+			resumeRun(pi, RESUME_TEXT);
+		}),
 	);
 
 	// Declared before warming, whose end hands the idle session to it.
@@ -572,6 +624,9 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 			onComplete: whileCurrent(() => {
 				askOpen = false;
 				if (owed()) {
+					// Taken, the ask stays unsettled in the log, which the
+					// runtime that comes next resumes from.
+					if (stillTaken(ctx)) return;
 					settleAsk(pi, true, "asker");
 					resumeRun(pi, RESUME_TEXT);
 				} else {
@@ -683,9 +738,10 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		idle.cancel();
 		// A fork, a /resume or a new session is somebody choosing a log, not
 		// a runtime coming back to its own: none of them owes a run.
-		startOwing = OWING_STARTS.has(event.reason)
-			? { ctx, reason: event.reason }
-			: undefined;
+		startOwing =
+			OWING_STARTS.has(event.reason) || rolledInto(event, ctx)
+				? { ctx, reason: event.reason }
+				: undefined;
 		// Seeded from the session's own log, not from this process: a resumed
 		// session's first turn here is its whole resumed context, which read
 		// as the fixed prompt made nothing look droppable.
@@ -803,6 +859,8 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async () => {
 		idle.cancel();
+		// Whatever comes next reads the log, as any start does.
+		stillHeld = undefined;
 	});
 
 	pi.on("session_compact", async (event, ctx) => {

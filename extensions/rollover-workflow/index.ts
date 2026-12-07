@@ -48,6 +48,7 @@ import type {
 import { hosted, sessionEnv } from "../../lib/core/session/index.ts";
 import { stoppingFromOutside } from "../../lib/internal/away/state.ts";
 import { carryUnderWay } from "../../lib/internal/carry/under-way.ts";
+import { whileCurrent } from "../../lib/internal/errors/stale.ts";
 import { formatSize } from "../../lib/internal/quest/workspace/footprint.ts";
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
@@ -83,9 +84,17 @@ import {
 	rolloverAsked,
 	writeRolled,
 } from "../../lib/internal/session/rollover.ts";
+import {
+	isStillMoment,
+	STILL_MOMENT,
+	STILL_RETURNED,
+} from "../../lib/internal/session/still.ts";
 
 /** The command that rolls the session over. */
 export const COMMAND = "rollover";
+
+/** What a roll writes into the still moment it takes. */
+const TAKEN_BY_ROLL = "a rollover";
 
 /**
  * Why a hosted conversation never rolls over. Rolling switches the
@@ -596,6 +605,10 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 	// A compaction has made the log's history dead weight; the next still
 	// moment hands the rollover to the command, which can switch logs.
 	let due = false;
+	// The session the roll is due for, and the one whose still moment
+	// the roll took and has yet to use (lib/internal/session/still.ts).
+	let dueFor: string | undefined;
+	let took: string | undefined;
 
 	const dispatch = () => {
 		due = false;
@@ -610,6 +623,7 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 		// moment the roll waited for, and restarted this extension; the log
 		// still says what was due.
 		due = event.reason === "reload" && compacted(ctx) && wantsRoll(ctx);
+		dueFor = ctx.sessionManager.getSessionId();
 		restoreLostBuiltIns(pi, ctx);
 		await restoreCarriedModel(pi, ctx, event.reason);
 	});
@@ -636,6 +650,7 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 	pi.on("session_compact", async (_event, ctx) => {
 		if (!wantsRoll(ctx)) return;
 		due = true;
+		dueFor = ctx.sessionManager.getSessionId();
 		// A compaction asked for between runs has no settle to wait for.
 		let idle = false;
 		try {
@@ -651,11 +666,42 @@ export default function rolloverWorkflow(pi: ExtensionAPI) {
 		dispatch();
 	});
 
+	// pi stops a run before it compacts, so the settle a compaction gives
+	// is an aborted one, and the run is resumed as the compaction lands:
+	// a session nobody is at never gives another. The compaction's own
+	// end is the still moment such a session has.
+	pi.events.on(STILL_MOMENT, (data) => {
+		if (!isStillMoment(data) || data.taken !== undefined) return;
+		if (!due || data.session !== dueFor || !still()) return;
+		try {
+			dispatch();
+		} catch {
+			// Not sent, so the moment is left and the roll is still due.
+			due = true;
+			return;
+		}
+		took = data.session;
+		data.taken = TAKEN_BY_ROLL;
+	});
+
 	pi.registerCommand(COMMAND, {
 		description:
 			"Carry on in a fresh log holding only what the model still sees, with this one as its parent.",
 		handler: async (_args, ctx) => {
-			const said = await rollOverNow(pi, ctx);
+			const held = took;
+			took = undefined;
+			let said: string | undefined;
+			try {
+				said = await rollOverNow(pi, ctx);
+			} finally {
+				// A roll that replaced nothing gives back the moment it took,
+				// so the run that moment kept waiting is resumed here.
+				if (held !== undefined && !said?.startsWith("Rolled")) {
+					whileCurrent(() =>
+						pi.events.emit(STILL_RETURNED, { session: held }),
+					)();
+				}
+			}
 			// A successful switch said it in the fresh session already.
 			if (!said.startsWith("Rolled")) ctx.ui.notify(said, "info");
 		},
