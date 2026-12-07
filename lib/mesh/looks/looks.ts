@@ -1117,8 +1117,9 @@ const listedLooks = new Map<string, Map<string, Stamped<Look>>>();
  * and no more. On 7 December 69 sessions at home read 1,061 look files
  * 1,218 times a second, and none had been written. A file whose read
  * fails is read again at the next listing, as it always was. The looks
- * answered are shared with every later listing, which their readonly
- * fields keep safe.
+ * answered are shared with every later listing, in a host every
+ * conversation's, so each is frozen through as it is read: none can
+ * change one under the rest.
  */
 export async function looksListed(dir: string): Promise<Look[]> {
 	let names: string[];
@@ -1148,7 +1149,14 @@ export async function looksListed(dir: string): Promise<Look[]> {
 
 /** The look the file at `path` holds, read off the thread; it throws when unread. */
 async function lookRead(path: string): Promise<Look | undefined> {
-	return lookFrom(await readFile(path, "utf8"));
+	return frozenThrough(lookFrom(await readFile(path, "utf8")));
+}
+
+/** `value` with every part of it frozen, as parsed JSON has no cycles. */
+function frozenThrough<T>(value: T): T {
+	if (typeof value !== "object" || value === null) return value;
+	for (const part of Object.values(value)) frozenThrough(part);
+	return Object.freeze(value);
 }
 
 /**

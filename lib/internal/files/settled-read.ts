@@ -12,6 +12,12 @@
  * life, so nothing would. A file written lately is therefore read at
  * each ask until it has stood, and only then kept.
  *
+ * How long it has stood is this machine's clock against the file's
+ * time, so the two must be one clock's, as a local disk's are. Where
+ * the file's runs ahead nothing is kept until this one catches up;
+ * where it runs behind by the wait or more, a file is kept as soon as
+ * it is read, and the rule guards nothing.
+ *
  * Apart from `stamped-read.ts` because a pi host's own program loads
  * that, and restarts when it changes; nothing a host loads reads this.
  */
@@ -31,12 +37,19 @@ export const SETTLED_MS = 2000;
  * while its stamp stays as it was, once it has stood {@link SETTLED_MS}
  * unwritten; a file gone is forgotten. A `read` that throws keeps
  * nothing and throws on, so the next ask reads the file again.
+ *
+ * The clock is asked before the file is: a write the read can't have
+ * seen then lands after a time the file had already stood to, so in a
+ * later tick of the disk's clock, and moves the stamp. Asked once the
+ * read was back, a thread held up meanwhile would count that wait as
+ * the file's standing (the council on #3000, 7 December).
  */
 export async function readSettledOff<T>(
 	kept: Map<string, Stamped<T>>,
 	path: string,
 	read: (path: string) => Promise<T | undefined>,
 ): Promise<T | undefined> {
+	const asked = Date.now();
 	let found: Stats;
 	try {
 		found = await stat(path);
@@ -50,9 +63,6 @@ export async function readSettledOff<T>(
 	if (was?.stamp === stamp) return was.value;
 	kept.delete(path);
 	const value = await read(path);
-	// Asked after the read: a write since the stat either moved the
-	// stamp, or came so close to the last that this still counts as lately.
-	if (Date.now() - found.mtimeMs >= SETTLED_MS)
-		kept.set(path, { stamp, value });
+	if (asked - found.mtimeMs >= SETTLED_MS) kept.set(path, { stamp, value });
 	return value;
 }
