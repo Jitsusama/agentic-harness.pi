@@ -40,7 +40,7 @@ import {
 	planNarration,
 	proseComplaint,
 } from "../render.ts";
-import type { TypedGrant } from "../typed.ts";
+import { asItStands, type TypedGrant } from "../typed.ts";
 import { publishTabs } from "./publish-gate.ts";
 import { type Answer, hostedChange, refuse, say } from "./shared.ts";
 
@@ -64,12 +64,11 @@ export async function planOrPublish(
 	}
 	// Before the plan is read or anything gated: what may not be posted
 	// is not planned either, and the draft stays whole for a render.
-	// Only a publish claims a typed word; a plan asks whether one stands.
+	// A plan asks as a publish does, and tries no send, so it leaves the
+	// person's word whole; only a publish refused is counted.
 	const posts = action !== "plan";
-	const verdict = draft.state.verdict;
 	const posting = await postingFor(bound, ctx, {
-		posts,
-		...(verdict === undefined ? {} : { verdict }),
+		draft: asItStands(draft.state),
 	});
 	if (!posting.may) {
 		return posts
@@ -95,7 +94,7 @@ export async function planOrPublish(
 			},
 		});
 	} finally {
-		word = granted.done(GUARDS.reviewPublish.name, ctx, landed);
+		word = granted.done(GUARDS.reviewPublish.name, landed);
 	}
 	return withWord(answer, word);
 }
@@ -269,7 +268,7 @@ export async function publishStack(
 		return await publishEach(pi, bound, store, ctx, signal, granted);
 	} finally {
 		for (const word of granted.values()) {
-			word.done(GUARDS.reviewPublish.name, ctx, 0);
+			word.done(GUARDS.reviewPublish.name, 0);
 		}
 	}
 }
@@ -321,10 +320,8 @@ async function publishEach(
 		}
 		// Asked of each change with something to send, before any is
 		// gated or sent: a stack's changes can be by different authors.
-		const verdict = one.state.verdict;
 		const posting = await postingFor(at, ctx, {
-			posts: true,
-			...(verdict === undefined ? {} : { verdict }),
+			draft: asItStands(one.state),
 		});
 		if (!posting.may) {
 			return postRefused(
@@ -413,7 +410,6 @@ async function publishEach(
 					.get(one.ref)
 					?.done(
 						GUARDS.reviewPublish.name,
-						ctx,
 						one.outcome.outcomes.filter((entry) => entry.ok).length,
 					);
 				granted.delete(one.ref);
