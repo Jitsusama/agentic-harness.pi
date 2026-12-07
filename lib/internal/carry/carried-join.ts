@@ -14,6 +14,7 @@
 
 import type { NodeSession } from "../../mesh/node.ts";
 import { count } from "../../ui/count.ts";
+import type { ArrivalSaid } from "./arrival-home.ts";
 
 /** How long a carried session may take to arrive before the window gives up. */
 export const ARRIVAL_WAIT_MS = 20 * 60_000;
@@ -34,6 +35,11 @@ export interface ArrivalLooking {
 	readonly now: () => number;
 	/** Wait `ms` before looking again. */
 	readonly pause: (ms: number) => Promise<void>;
+	/**
+	 * What the machine it went to said home of how its arrival ended
+	 * since this carry, where it said anything that counts.
+	 */
+	readonly ended?: () => ArrivalSaid | undefined;
 }
 
 /** Where looking for an arrival came to: its words, or why it gave up. */
