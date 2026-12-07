@@ -113,6 +113,7 @@ describe("bus names are declared by a library, not an extension", () => {
 			"session:change-authored-ask:v1",
 			"session:change-closed:v1",
 			"session:changes-proposed:v1",
+			"session:code:v1",
 			"session:did:v1",
 			"session:landed:v1",
 			"session:no-model:v1",

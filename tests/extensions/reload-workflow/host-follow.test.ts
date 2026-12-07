@@ -33,6 +33,7 @@ import {
 import { stateDir } from "../../../lib/internal/paths.ts";
 import type { PackageSettings } from "../../../lib/internal/reload/settings.ts";
 import type { ReloadLanded } from "../../../lib/internal/reload/slot.ts";
+import { onCode } from "../../../lib/internal/session/code.ts";
 import {
 	holdForMove,
 	letMoveGo,
@@ -51,6 +52,8 @@ interface Conversation {
 	readonly prompted: string[];
 	/** What the follower wrote to the session's log. */
 	readonly entries: unknown[];
+	/** What the follower said of its code, each as `follow: why`. */
+	readonly said: string[];
 	busy: boolean;
 	follower?: Follower;
 }
@@ -79,10 +82,16 @@ async function start(id: string): Promise<Conversation> {
 	const notices: string[] = [];
 	const prompted: string[] = [];
 	const entries: unknown[] = [];
+	const said: string[] = [];
+	const events = createEventBus();
+	onCode(events, ({ code }) => {
+		said.push([code.follow, code.why].filter(Boolean).join(": "));
+	});
 	const conversation: Conversation = {
 		notices,
 		prompted,
 		entries,
+		said,
 		busy: false,
 		ctx: {
 			// No screen: a background conversation follows too.
@@ -93,7 +102,7 @@ async function start(id: string): Promise<Conversation> {
 		},
 	};
 	const pi = {
-		events: createEventBus(),
+		events,
 		sendUserMessage: (text: string) => prompted.push(text),
 		appendEntry: (_type: string, data: unknown) => entries.push(data),
 	};
@@ -263,6 +272,26 @@ it("waits for a busy conversation's run to end", async () => {
 	await until("the reload is asked for", () => asked.length === 1);
 	expect(asked).toEqual([
 		["a", { reason: "feat: something to try", yieldsToMove: true }],
+	]);
+});
+
+it("tells its presence that it follows, then that its host could not reload it", async () => {
+	runner = async () => {
+		throw new Error("runner busy");
+	};
+	const a = await start("a");
+	const first = [...a.said];
+
+	await land("feat: something to try");
+	await until("the failure is said", () => a.notices.length > 0);
+	a.follower?.consider();
+	await quietFor(QUIET_MS, 4);
+
+	expect(first).toEqual(["following"]);
+	expect(a.said).toEqual([
+		"following",
+		"waiting: its install moved",
+		"waiting: its host could not reload it",
 	]);
 });
 

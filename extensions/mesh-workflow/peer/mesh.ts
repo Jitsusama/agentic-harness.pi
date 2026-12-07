@@ -13,6 +13,7 @@ import {
 } from "../../../lib/classifier/jev.ts";
 import type { ConcludedEvent } from "../../../lib/internal/quest/fields/concluded.ts";
 import type { createReloadHold } from "../../../lib/internal/reload/hold.ts";
+import type { SaidCode } from "../../../lib/internal/session/code.ts";
 import type { SessionEvent } from "../../../lib/internal/session/events.ts";
 import type { Landing } from "../../../lib/internal/session/landings.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
@@ -330,6 +331,12 @@ export interface MeshState {
 	 * is made, which takes it only where it is its own session's.
 	 */
 	strip?: StripSaid;
+	/**
+	 * What each session runs as last said on the bus, by session: held
+	 * until the peer is made, which takes its own. A process comes to
+	 * few sessions, one more at each rollover, so none is dropped.
+	 */
+	codes?: Map<string, SaidCode>;
 	readonly unlanded: Landing[];
 	readonly undone: SessionEvent[];
 	/** What this session proposed before its peer was made, kept once it is. */

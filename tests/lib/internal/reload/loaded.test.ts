@@ -15,6 +15,7 @@ import {
 	isSwapped,
 	lastingPath,
 	readLoaded,
+	runsOf,
 } from "../../../../lib/internal/reload/loaded.ts";
 import { disposeRepo, freshRepo, git } from "../../../support/git-fixture.ts";
 import { watchSpawns } from "../../../support/spawns.ts";
@@ -101,6 +102,16 @@ describe("saying which code runs", () => {
 	it("writes the home directory as ~", () => {
 		expect(homely("/home/joel/src/x", "/home/joel")).toBe("~/src/x");
 		expect(homely("/home/joelle/x", "/home/joel")).toBe("/home/joelle/x");
+	});
+});
+
+describe("the version that runs, in one word", () => {
+	it("is a checkout's commit, whole", () => {
+		expect(runsOf({ root: "/work/harness", head: SHA })).toBe(SHA);
+	});
+
+	it("is the name of the folder it was loaded from where it is no checkout, as an install names a version by its commit", () => {
+		expect(runsOf({ root: `/opt/harness/versions/${SHA}` })).toBe(SHA);
 	});
 });
 

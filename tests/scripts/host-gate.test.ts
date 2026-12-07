@@ -442,9 +442,28 @@ describe("host-gate.sh", () => {
 		},
 	);
 
-	it("lets a change to an extension no host case drives merge without a run", async () => {
+	// A host loads every extension, and its parity cases compare what each
+	// one's hooks leave in a hosted conversation with what they leave in pi.
+	it.each([
+		"extensions/mermaid-widget/index.ts",
+		"extensions/observability-workflow/timing.ts",
+	])(
+		"refuses a change to %s, an extension no host case is written for, with no run",
+		async (file) => {
+			const on = await harness();
+			const sha = await change(on, file);
+
+			const answered = await gate(on, sha);
+
+			expect(answered.code).toBe(1);
+			expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+		},
+	);
+
+	it("lets a change to a library no host's program reaches merge without a run, though extensions load it", async () => {
 		const on = await harness();
-		const sha = await change(on, "extensions/mermaid-widget/index.ts");
+		await hostOnMain(on);
+		const sha = await change(on, "lib/internal/files/unread-write.ts");
 
 		const answered = await gate(on, sha);
 
@@ -454,7 +473,11 @@ describe("host-gate.sh", () => {
 		});
 	});
 
-	it.each(["extensions/park-workflow/README.md", "host/README.md"])(
+	it.each([
+		"extensions/park-workflow/README.md",
+		"extensions/mermaid-widget/README.md",
+		"host/README.md",
+	])(
 		"lets a change to %s, a README nothing a host runs reads, merge without a run",
 		async (file) => {
 			const on = await harness();
@@ -485,18 +508,19 @@ describe("host-gate.sh", () => {
 		);
 	});
 
-	it.each(["host/engine/prompt.md", "host/engine/NOT-README.md"])(
-		"still refuses %s, other markdown under the host, which a host could read",
-		async (file) => {
-			const on = await harness();
-			const sha = await change(on, file);
+	it.each([
+		"host/engine/prompt.md",
+		"host/engine/NOT-README.md",
+		"extensions/mermaid-widget/notes/shapes.md",
+	])("still refuses %s, other markdown a host could read", async (file) => {
+		const on = await harness();
+		const sha = await change(on, file);
 
-			const answered = await gate(on, sha);
+		const answered = await gate(on, sha);
 
-			expect(answered.code).toBe(1);
-			expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
-		},
-	);
+		expect(answered.code).toBe(1);
+		expect(answered.said).toContain(`nothing ran test:host at ${sha}`);
+	});
 
 	// The host tests load under the process lane's setup, the scripts'
 	// loader among it, so a change there alone shapes how test:host runs.
