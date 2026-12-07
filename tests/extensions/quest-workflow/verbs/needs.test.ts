@@ -157,6 +157,21 @@ function refusingMycelium(): () => string | undefined {
 	return () => (existsSync(asked) ? readFileSync(asked, "utf8") : undefined);
 }
 
+/**
+ * A mycelium on the PATH whose share says, on its own line, that it
+ * lifted a taking back made at `at`.
+ */
+function liftingMycelium(at: string): void {
+	const bin = join(tmpRoot, "bin");
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, "mycelium"),
+		`#!/bin/sh\necho '{"held":true,"lifted_taking_back":"${at}"}'\nexit 0\n`,
+		{ mode: 0o755 },
+	);
+	vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+}
+
 function needsIn(dir: string): unknown {
 	const readme = readFileSync(join(dir, "README.md"), "utf8");
 	const parsed = parseQuestFrontMatter(readme);
@@ -942,6 +957,19 @@ describe("the fence a whole spawn tells the realm's node", () => {
 			result.guidance,
 			"refused by the share, not the sandbox",
 		).not.toContain("gives that machine quest");
+	});
+
+	// The journal is where the person reads it later, with no answer
+	// beside it, so the verb must hand the spawn its quest's journal.
+	it("writes in the quest's journal that a spawn's share lifted a taking back", async () => {
+		const { id, dir, run } = await quest("Alpha");
+		liftingMycelium("2026-12-07T06:00:00Z");
+
+		await run({ action: "spawn-tab", id, machine: "elsewhere" });
+
+		expect(journeyOf(dir)).toContain(
+			"A spawn onto elsewhere asked mycelium to share this quest there, which lifted the taking back of it from elsewhere made at 2026-12-07T06:00:00Z: elsewhere is served it again.",
+		);
 	});
 
 	it("starts another quest on this machine from inside a sandbox, where nothing is given away", async () => {
