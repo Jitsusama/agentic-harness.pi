@@ -55,7 +55,7 @@ import type { HolderSteers, WakingSteers } from "../internal/session/park.ts";
 import { isAddressShaped } from "./address.ts";
 import { attend } from "./attention.ts";
 import { asksEach, type Message, reaches } from "./message.ts";
-import type { Presence } from "./presence.ts";
+import type { Presence, Presences } from "./presence.ts";
 import { inboxOf, inWrittenOrder, type Steer, waitingSteers } from "./steer.ts";
 import { type HeldBy, heldAfter } from "./steer-held.ts";
 import { isFromPerson, ORDERED_CARRY } from "./steer-who.ts";
@@ -473,6 +473,26 @@ export function wakeParked(
 		}
 	}
 	return woken;
+}
+
+/**
+ * The presences a landing is judged against before every one is read
+ * (`wakeForCarriedIn`): those of the sessions `markers` names, a
+ * stat each, where reading all costs the disk. Where every presence
+ * is answered from memory, as a host's are, no `markers` are given
+ * and all are taken: a listing there would be a read of the disk on
+ * the thread every conversation shares, to save nothing. A marker is
+ * named for its session as a presence file is, so one finds the other.
+ */
+export function parkedAmong(
+	presences: Pick<Presences, "of" | "all">,
+	markers: (() => readonly string[]) | undefined,
+): readonly Presence[] {
+	if (markers === undefined) return presences.all();
+	return markers().flatMap((session) => {
+		const one = presences.of(session);
+		return one === undefined ? [] : [one];
+	});
 }
 
 /**
