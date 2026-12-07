@@ -707,7 +707,19 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 	// An address with no presence at this instant that this mesh heard
 	// from lately is written to.
 	const lately = knownLately(at, nowhere, Date.now());
-	const unheard = nowhere.filter((group) => !lately.includes(group));
+	let unheard = nowhere.filter((group) => !lately.includes(group));
+	// A node that keeps the presence folder takes a file away and makes
+	// it again while its session lives (7 December: seats on a loaded
+	// room were refused sends to hubs listed in the same minute), so
+	// there a send looks again before it calls an address nobody's.
+	for (
+		let look = 0;
+		unheard.length > 0 && at.lookAgain !== undefined && look < LOOKS_AGAIN;
+		look++
+	) {
+		await at.lookAgain();
+		unheard = unheardOf(unheard, await peers(at), known);
+	}
 	// No peer can join a group longer than one may run, nor any part of
 	// it, so what is written there would be read by nobody, ever.
 	const tooLong = unbarred.filter(
@@ -736,10 +748,15 @@ export async function send(at: Local, params: SendParams): Promise<Answer> {
 			...(tooLong.length > 0 ? [tooLongText] : []),
 			...(askerGone.length > 0 ? [goneText(askerGone)] : []),
 		];
-		return answer(`Not sent: ${why.join(" And ")}`, {
-			sent: false,
-			refused: [...unheard, ...tooLong, ...askerGone.map(({ to }) => to)],
-		} satisfies SendDetails);
+		// The tool's error, not its plain answer: a seat that reads past
+		// an answer loses the line it thought it sent.
+		return {
+			...answer(`Not sent: ${why.join(" And ")}`, {
+				sent: false,
+				refused: [...unheard, ...tooLong, ...askerGone.map(({ to }) => to)],
+			} satisfies SendDetails),
+			isError: true,
+		};
 	}
 	if (unheard.length > 0) {
 		notes.push(
@@ -948,6 +965,13 @@ const SPOKE_LATELY_MS = 60 * 60 * 1000;
  * was ahead.
  */
 const SPOKE_AHEAD_MS = 60 * 1000;
+
+/**
+ * How many more times a send looks for an address no presence names
+ * before it refuses, where a node keeps the presence folder: with the
+ * wait between looks (`lookAgain`), a little over a second in all.
+ */
+const LOOKS_AGAIN = 4;
 
 /** How many of an address's latest messages are read to find one of its own. */
 const MOST_READ_FOR_SPEECH = 8;

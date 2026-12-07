@@ -5,6 +5,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	askWakeForMessage,
 	isParked,
@@ -19,6 +20,7 @@ import { nodeSocket, servedAt, tiesAt } from "../../../lib/mesh/node.ts";
 import { wakeParked } from "../../../lib/mesh/parked.ts";
 import { questEnded } from "../../../lib/mesh/presence.ts";
 import { answeredBy } from "../../../lib/mesh/thread.ts";
+import { workerSocket } from "../../../lib/mesh/worker-socket.ts";
 import {
 	liveProbes,
 	PROBE_WITHIN_MS,
@@ -31,6 +33,9 @@ import { type Local, registerTools } from "../tools.ts";
 import type { Hearing } from "./hearing.ts";
 import type { MeshState } from "./mesh.ts";
 import type { Waits } from "./waits.ts";
+
+/** How long a send waits before it looks again for an address no presence names. */
+const LOOK_AGAIN_MS = 300;
 
 /** Register the mesh tools over this peer. */
 export function registerLocal(m: MeshState, f: Waits & Hearing) {
@@ -84,6 +89,9 @@ export function registerLocal(m: MeshState, f: Waits & Hearing) {
 						const claims = m.paths.claims;
 						return claims ? goneElsewhere(address, claims) : undefined;
 					},
+					...(workerSocket(m.env) !== undefined
+						? { lookAgain: () => delay(LOOK_AGAIN_MS) }
+						: {}),
 					refused: (id) => m.owing.refused(id),
 					asWrittenOff: m.asWrittenOff,
 					sent: (message) => {

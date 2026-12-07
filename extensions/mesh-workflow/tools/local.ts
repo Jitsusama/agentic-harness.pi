@@ -111,6 +111,13 @@ export interface Local {
 	 */
 	readonly goneElsewhere?: (address: string) => GoneElsewhere | undefined;
 	/**
+	 * Wait a moment before a send looks again for an address no presence
+	 * names. Given only where a node keeps the presence folder, which
+	 * takes a file away and makes it again while its session lives;
+	 * without it a send looks once.
+	 */
+	readonly lookAgain?: () => Promise<void>;
+	/**
 	 * An answer to the question with this id was refused, its asker gone,
 	 * so that asking of it is not counted (lib/mesh/owed.ts).
 	 */
@@ -146,7 +153,10 @@ export type EndProcess = (
 	by: string,
 ) => Promise<"ended" | "gone" | "unsure">;
 
-export type Answer = ReturnType<typeof answer>;
+export type Answer = ReturnType<typeof answer> & {
+	/** Set where the call failed, so pi reports the tool's error and not its answer. */
+	readonly isError?: true;
+};
 
 /**
  * Every peer, answering only to its own addresses, sorted by whether
