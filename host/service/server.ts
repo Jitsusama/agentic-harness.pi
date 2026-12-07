@@ -77,6 +77,8 @@ export interface ViewerBridge {
 		request: Extract<ControlRequest, { op: "attach" }>,
 		sink: ViewerSink,
 	): ViewerConnection;
+	/** Whether this attach's window is coming back to one parked here (window-back.ts). */
+	returning?(request: Extract<ControlRequest, { op: "attach" }>): boolean;
 }
 
 /** A window's attach passed on to the child running its conversation. */

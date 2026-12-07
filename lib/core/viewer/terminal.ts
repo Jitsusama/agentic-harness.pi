@@ -18,6 +18,8 @@ const MAX_PENDING_INPUT_BYTES = 1024 * 1024;
 const ESCAPE_TIMEOUT_MS = 50;
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
+/** How many windows that left with no word of a close a terminal remembers. */
+const MOST_LEFT = 32;
 /** The largest draft sent to edit, as JSON, well inside a 1 MiB frame. */
 const MAX_EDIT_BYTES = 1000 * 1024;
 
@@ -196,6 +198,12 @@ export class ViewerTerminal implements Terminal {
 	private closedLast: boolean | undefined;
 	/** While its conversation is parked: who to tell of a key, and the keys held for its next screen. */
 	private sleeping: Sleeping | undefined;
+	/**
+	 * The windows whose viewers left with no word that their person closed
+	 * them, as a dropped link or a host stopping leaves one, by the name
+	 * each gave ("" for none), newest last, until one by that name joins.
+	 */
+	private readonly left = new Set<string>();
 
 	private currentSession: string;
 	private readonly repaint: () => void;
@@ -285,6 +293,7 @@ export class ViewerTerminal implements Terminal {
 			throw new Error("Viewer output failed", { cause: error });
 		}
 		this.viewers.add(viewer);
+		this.left.delete(sink.window ?? "");
 		this.viewed?.(this.viewers.size);
 		this.saidClosed(false);
 		this.redraw();
@@ -549,6 +558,17 @@ export class ViewerTerminal implements Terminal {
 	}
 
 	/**
+	 * Whether `window` is one coming back to a parked conversation: it
+	 * left with no word that its person closed it and hasn't joined
+	 * since, so its attach is its client dialling again, not its person
+	 * asking for the conversation. Never while the conversation runs,
+	 * where a join wakes nothing.
+	 */
+	returning(window: string | undefined): boolean {
+		return this.sleeping !== undefined && this.left.has(window ?? "");
+	}
+
+	/**
 	 * The screen its conversation woke into has started: give it every key
 	 * held while it slept, each as its viewer typed it.
 	 */
@@ -686,11 +706,20 @@ export class ViewerTerminal implements Terminal {
 		if (!this.viewers.delete(viewer)) return;
 		this.viewed?.(this.viewers.size);
 		if (this.viewers.size === 0 && viewer.closing) this.saidClosed(true);
+		if (!viewer.closing) this.leftUnsaid(viewer.sink.window ?? "");
 		if (this.lastTyped === viewer) this.lastTyped = undefined;
 		viewer.stdin.destroy();
 		this.cancelEdit(viewer);
 		this.cancelQuit(viewer);
 		this.redraw();
+	}
+
+	// The oldest is forgotten past the bound; a join took its own name out.
+	private leftUnsaid(window: string): void {
+		this.left.add(window);
+		const [oldest] = this.left;
+		if (this.left.size > MOST_LEFT && oldest !== undefined)
+			this.left.delete(oldest);
 	}
 
 	// Tell the close listener only what changed, so a host that writes it

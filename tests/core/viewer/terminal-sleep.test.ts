@@ -283,4 +283,15 @@ describe("a window coming back to a parked conversation", () => {
 		expect(terminal.returning("w1"), "the second is kept").toBe(true);
 		expect(terminal.returning("w32"), "the last is kept").toBe(true);
 	});
+
+	it("counts one that left again as the newest", () => {
+		const { terminal } = parkable();
+		for (let n = 0; n < 32; n += 1) terminal.attach(named(`w${n}`)).detach();
+		terminal.attach(named("w0")).detach();
+		terminal.attach(named("w32")).detach();
+		park(terminal);
+
+		expect(terminal.returning("w0"), "it left last but one").toBe(true);
+		expect(terminal.returning("w1"), "the oldest now, forgotten").toBe(false);
+	});
 });
