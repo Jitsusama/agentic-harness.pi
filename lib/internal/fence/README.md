@@ -82,7 +82,9 @@ would miss what another binds over it.
   door for sandboxes in the runtime folder. A strict run's nest
   hides the folder of a room's door from the programs it starts
   unless the run took that door, so one of them is answered "No
-  such file or directory" there.
+  such file or directory" there. A starter that asked for the
+  door and wasn't given it is told so on stderr, with which check
+  kept it, and the run goes on without.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only

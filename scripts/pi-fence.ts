@@ -94,5 +94,6 @@ if ("refused" in made) {
 	process.stderr.write(`pi-fence: ${made.refused}\n`);
 	process.exit(REFUSED);
 }
+if (made.note !== undefined) process.stderr.write(`pi-fence: ${made.note}\n`);
 // What ends pi-fence ends the command too (lib/internal/fence/fence-child.ts).
 endAs(await runForwarding(made.text, made.folder));

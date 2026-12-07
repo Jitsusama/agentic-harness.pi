@@ -77,7 +77,7 @@ import { dockerHoldsCredentials } from "./fence-docker.ts";
 import { offloadHidden } from "./fence-grant-folder.ts";
 import { repositoryHomes } from "./fence-home.ts";
 import { layNest, NEST_JOURNAL_FD } from "./fence-nest.ts";
-import { agentsNixDoor } from "./fence-nix-door.ts";
+import { agentsNixDoor, noNixDoorBecause } from "./fence-nix-door.ts";
 import { fenceNpmrc } from "./fence-npmrc.ts";
 import type { OwnFolders } from "./fence-own.ts";
 import { fenceRuntimeDir } from "./fence-runtime-dir.ts";
@@ -297,7 +297,12 @@ function censusAsked(
 
 /** The text that runs what was asked and the folder it runs in, or why it can't run. */
 type FenceRunMade =
-	| { readonly folder: string; readonly text: string }
+	| {
+			readonly folder: string;
+			readonly text: string;
+			/** What its starter is told beside the run, on stderr. */
+			readonly note?: string;
+	  }
 	| { readonly refused: string };
 
 /** Where a fenced run takes its machine from; tests give their own. */
@@ -480,12 +485,23 @@ export function fenceRunText(
 		),
 		...(nest?.hidden ?? []),
 	];
-	return strictText(sandbox.bwrap, root, inner, command, {
+	const made = strictText(sandbox.bwrap, root, inner, command, {
 		home,
 		runtimeDir,
 		folder,
 		...(nest ? { journal: nest.journal } : {}),
 	});
+	// A starter that asked for a room's door and wasn't given it is
+	// told so, and why: its build would fail much later on a socket a
+	// room lacks, in words that send its reader to the launcher.
+	const why =
+		ask.nixDoor === true ? noNixDoorBecause(sandbox.nixDoors) : undefined;
+	return why === undefined || "refused" in made
+		? made
+		: {
+				...made,
+				note: `--nix-door was asked for and no door to Nix was taken: ${why}. The run has the sandboxes' door alone, which a cloud room lacks.`,
+			};
 }
 
 /**

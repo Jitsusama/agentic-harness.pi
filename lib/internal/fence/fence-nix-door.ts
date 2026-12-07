@@ -127,6 +127,24 @@ export interface NixDoorsTaken {
 }
 
 /**
+ * Why a caller that takes a room's door is given none, in a phrase, or
+ * nothing where it is given one. With none `given`, the disk as it is.
+ */
+export function noNixDoorBecause(
+	given: NixDoorDisk | undefined,
+): string | undefined {
+	const disk = given ?? NIX_DOOR_DISK;
+	if (agentsNixDoor(disk, { room: true }) !== undefined) return undefined;
+	if (!disk.ownSocket(ROOM_NIX_DOOR)) {
+		return `no socket of this account's stands at ${ROOM_NIX_DOOR}`;
+	}
+	const open = foldersAbove(ROOM_NIX_DOOR).find(
+		(folder) => !disk.rootsAlone(folder),
+	);
+	return `${open} is not root's alone to write`;
+}
+
+/**
  * The door a fenced or strict command reaches Nix through in place of
  * the sandboxes': the agents' door, else a room's for a caller that
  * `take`s one, or none where the machine has neither, something else
