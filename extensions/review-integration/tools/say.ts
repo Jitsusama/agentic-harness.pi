@@ -25,8 +25,10 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import type { BoundTarget } from "../../../lib/core/review/index.ts";
 import { sessionCwd } from "../../../lib/core/session/index.ts";
-import { actingFor, postingFor } from "../posting.ts";
+import { GUARDS } from "../../../lib/internal/guardian/guards.ts";
+import { actingFor, postingFor, postRefused, withWord } from "../posting.ts";
 import { MERGE_COMMAND, noteQueued } from "../queued.ts";
+import type { TypedGrant } from "../typed.ts";
 import { batchRefusal, runBatch, type SayItem } from "./batch.ts";
 import type { SayParams } from "./say-tool.ts";
 import {
@@ -58,6 +60,15 @@ export async function saySomething(
 ): Promise<Answer> {
 	// Held outside the try so a failure can say which provider was asked.
 	let bound: BoundTarget | undefined;
+	// The typed word this call goes on, where only that lets it post,
+	// held from the asking until the call is over however it ends.
+	let granted: TypedGrant | undefined;
+	let landed = 0;
+	const settled = () => {
+		const word = granted?.done(GUARDS.reviewSay.name, ctx, landed);
+		granted = undefined;
+		return word;
+	};
 	try {
 		bound = await boundFor(pi, params, sessionCwd(ctx));
 		const conversation = bound.conversation;
@@ -69,9 +80,13 @@ export async function saySomething(
 		}
 
 		// Before anything is read or gated: on a change the person did not
-		// write, by an author not on their list, nothing is said at all.
-		const posting = await postingFor(bound);
-		if (!posting.may) return refuse(posting.why);
+		// write, by an author not on their list, nothing is said at all,
+		// but for the one post their own typed word lets go.
+		const posting = await postingFor(bound, ctx, { posts: true });
+		if (!posting.may) {
+			return postRefused(GUARDS.reviewSay.name, change.label, posting.why);
+		}
+		granted = posting.granted;
 
 		const cannot = batchRefusal(params as Record<string, unknown>);
 		if (cannot) return refuse(cannot);
@@ -101,14 +116,21 @@ export async function saySomething(
 			? await threadsOf(bound)
 			: [];
 
-		const answer = await runBatch(
+		const posted = await runBatch(
 			ctx,
 			bound,
 			conversation,
 			change,
 			threads,
 			items,
+			{
+				sending: () => granted?.sending(),
+				sent: () => {
+					landed += 1;
+				},
+			},
 		);
+		const answer = withWord(posted, settled());
 		// A `/merge` comment sends the change to World's queue, which
 		// merges it later, so it is watched until it lands (queued.ts).
 		if (!isRefusal(answer.details) && items.some(asksToMerge)) {
@@ -116,6 +138,9 @@ export async function saySomething(
 		}
 		return answer;
 	} catch (error) {
-		return refuseFailure(error, bound);
+		return withWord(refuseFailure(error, bound), settled());
+	} finally {
+		// A call that ended before its batch gives the word back.
+		settled();
 	}
 }

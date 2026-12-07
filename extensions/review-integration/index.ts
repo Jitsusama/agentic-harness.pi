@@ -63,6 +63,7 @@ import {
 	registerSayTool,
 	registerSeeTool,
 } from "./tools.ts";
+import { forgetTypedWords, hearTypedWords } from "./typed.ts";
 import { forgetWorkLayer, watchForWorkLayer } from "./work.ts";
 
 /** The hidden message telling a session of its own open rounds. */
@@ -387,6 +388,7 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 	registerAskTool(stoppable);
 	registerDraftTool(stoppable);
 	registerOfferTool(stoppable);
+	hearTypedWords(pi);
 
 	const api: ReviewSubstrateApi = {
 		registerProvider(provider: ReviewProvider) {
@@ -436,6 +438,11 @@ export default function reviewIntegration(pi: ExtensionAPI) {
 	// bus hands a handler the event and nothing else, and which session
 	// this is only comes with the context.
 	pi.on("session_start", async (event, ctx) => {
+		// What the person typed about posting was said to the session
+		// that heard it: a new one, a resumed one or a fork has heard none.
+		if (event.reason !== "startup" && event.reason !== "reload") {
+			forgetTypedWords(ctx);
+		}
 		// Which session this is, from the only thing that knows. What a
 		// session has attached is scoped by it, and a session that cannot
 		// say who it is shares a directory with every other one.

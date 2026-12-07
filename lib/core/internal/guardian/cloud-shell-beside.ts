@@ -6,7 +6,7 @@
  * a group inside a `${ command; }`.
  */
 
-import type { ShellCommand } from "./cloud-shell.ts";
+import type { ShellCommand } from "./cloud-shell-hands.ts";
 
 /**
  * One way a script is read: `all` the simple commands it runs, in
@@ -344,6 +344,37 @@ export function saidIn(
 	found: readonly ShellCommand[],
 ): boolean {
 	return unsaid(added, found, alike).length === 0;
+}
+
+/** The most read line by line below a name, by what reading each cost. */
+const MOST_BELOW = 25_000;
+
+/**
+ * Reads what stands below a name bash may read otherwise: bash ends the body
+ * at a line not known here and reads on from the next as commands, so `read`
+ * is handed it from each line that no reading of it before came to between
+ * two commands, the first with it, and adds each line it comes to. Past
+ * {@link MOST_BELOW} only the whole is read. Below a name inside it nothing
+ * is read so again: each line there is one of these.
+ */
+export function below(
+	reading: Reading,
+	body: string,
+	read: (text: string, came: Set<number>) => void,
+): void {
+	const starts = new Set<number>();
+	let sum = reading.below ?? 0;
+	reading.below = undefined;
+	for (let at = 0; at >= 0; at = body.indexOf("\n", at) + 1 || -1) {
+		const size = body.length - at;
+		if (starts.has(at) || (at > 0 && sum + size > MOST_BELOW)) continue;
+		const did = reading.work ?? 0;
+		const came = new Set<number>();
+		read(body.slice(at), came);
+		sum += (reading.work ?? 0) - did;
+		for (const one of came) starts.add(at + one);
+	}
+	reading.below = sum;
 }
 
 /**

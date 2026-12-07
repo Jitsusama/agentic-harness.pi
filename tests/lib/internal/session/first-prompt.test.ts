@@ -4,6 +4,7 @@ import {
 	firstPromptPending,
 	givesFirstPrompt,
 	runStarted,
+	startPrompts,
 } from "../../../../lib/internal/session/first-prompt.ts";
 
 beforeEach(() => {
@@ -13,6 +14,21 @@ beforeEach(() => {
 });
 
 describe("pi's first prompt", () => {
+	it("is said with the words that follow it, as the command line gives them", () => {
+		expect(
+			startPrompts(["--session", "01a1", "--", "Carry on", "Then stop"]),
+		).toEqual({ first: true, later: ["Then stop"] });
+		expect(startPrompts(["Carry on"])).toEqual({ first: true, later: [] });
+		expect(
+			startPrompts(["@brief.md"]),
+			"a file given alone is a first prompt too",
+		).toEqual({ first: true, later: [] });
+		expect(startPrompts(["--session", "01a1"])).toEqual({
+			first: false,
+			later: [],
+		});
+	});
+
 	it("is given by words on the command line, as pi's parser reads them", () => {
 		expect(
 			givesFirstPrompt(["--session", "01a1", "--", "Carry on"]),

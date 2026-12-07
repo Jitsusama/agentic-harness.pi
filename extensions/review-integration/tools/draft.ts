@@ -170,7 +170,7 @@ export async function runDraft(
 			const begun = isEmpty(reopened);
 			const answer = await act(reopened);
 			if (!begun || isEmpty(reopened)) return answer;
-			const unposted = await notPosted(bound);
+			const unposted = await notPosted(bound, ctx);
 			return unposted ? withLine(answer, unposted) : answer;
 		});
 	} catch (error) {
@@ -182,7 +182,7 @@ export async function runDraft(
 			if (params.action === "open" || params.action === "show") {
 				// Said as the draft opens, so it is written for the person
 				// alone from its first line, not toward a publish.
-				const unposted = await notPosted(bound);
+				const unposted = await notPosted(bound, ctx);
 				const lines = draftLines(draft);
 				return say(
 					unposted ? `${lines}\n${GLYPH.refused} ${unposted}` : lines,

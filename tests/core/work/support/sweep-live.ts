@@ -154,7 +154,7 @@ export async function setUp() {
 	}
 
 	const sweep = (
-		claims: SweepClaims = [],
+		claims: SweepDeps["claims"] = [],
 		wentWithFinishedWork?: (gitDir: string) => boolean,
 		signs: Partial<
 			Pick<
@@ -167,6 +167,7 @@ export async function setUp() {
 				| "betweenIdleTakes"
 				| "awake"
 				| "stopsJudgingAt"
+				| "standsDownFor"
 				| "exec"
 			>
 		> = {},

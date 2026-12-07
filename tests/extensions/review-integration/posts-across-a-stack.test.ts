@@ -5,7 +5,7 @@
  * was the same from the start helps nobody.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type Change,
 	type ChangeRef,
@@ -68,7 +68,9 @@ function stacked(posted: string[], ids: readonly string[]): void {
 			id: "stacked",
 			priority: 1,
 			claimReference: (input) => {
-				const id = /^stk#(\d+)$/.exec(input)?.[1];
+				const id = /^(?:stk#|https:\/\/stacked\.example\/)(\d+)$/.exec(
+					input,
+				)?.[1];
 				return id === undefined ? null : refOf(id);
 			},
 			// Enough of a host's say for a verdict to plan as one review.
@@ -100,7 +102,18 @@ function stacked(posted: string[], ids: readonly string[]): void {
 	);
 }
 
+const started = process.argv;
+
+beforeEach(() => {
+	// As a pi just started with no words on its command line, so the
+	// first line a case types is no start prompt.
+	delete (globalThis as Record<symbol, unknown>)[
+		Symbol.for("pi:review-typed-words")
+	];
+	process.argv = started.slice(0, 2);
+});
 afterEach(() => {
+	process.argv = started;
 	clearReviewProviders();
 	clearTargetBindings();
 });
@@ -156,5 +169,48 @@ describe("publishing across a stack", () => {
 		})) as { content: { text: string }[] };
 
 		expect(posted, answer.content[0]?.text).toEqual(["3"]);
+	});
+
+	it("sends another's too where the person typed to publish on it, said back under its change", async () => {
+		const posted: string[] = [];
+		const stub = activate();
+		stacked(posted, ["5", "6"]);
+		const draft = toolNamed(stub, "review_draft");
+		const call = async (params: object) =>
+			(
+				(await draft.execute("x", params, undefined, undefined, HEADLESS)) as {
+					content: { text: string }[];
+				}
+			).content[0]?.text;
+		for (const change of ["stk#5", "stk#6"]) {
+			await call({
+				action: "verdict",
+				change,
+				verdict: "comment",
+				body: "Looks fine overall.",
+			});
+		}
+		stub.lifecycle.get("input")?.(
+			{
+				type: "input",
+				text: "publish your review on https://stacked.example/6",
+				source: "interactive",
+			},
+			{ ...HEADLESS, hasUI: true, ui: { notify: () => {} } },
+		);
+
+		const sent = await call({ action: "publish-stack", change: "stk#5" });
+		await call({
+			action: "verdict",
+			change: "stk#6",
+			verdict: "comment",
+			body: "One more thing.",
+		});
+		const again = await call({ action: "publish-stack", change: "stk#5" });
+
+		expect(posted, sent).toEqual(["5", "6"]);
+		expect(sent).toContain("Posted on stk#6 because the person typed");
+		expect(sent).not.toContain("Posted on stk#5 because");
+		expect(again).toMatch(/^⊘ topic-6: morgan wrote this change/);
 	});
 });
