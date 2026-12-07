@@ -209,3 +209,35 @@ export function cutShort(budget: ReadBudget | undefined): number {
 	const sum = sumAsBash(budget);
 	return sum !== undefined && paysAsBash(sum) ? sum.cut : 0;
 }
+
+/**
+ * The most reading one command's own words are given where a guard
+ * judges them as they stand: a session's, before it runs them, and a
+ * room's ask, before a person is shown it. Words that nest cost far
+ * more than their length (a row of `eval` doubles with each), and
+ * past this a guard says it has not read them whole rather than
+ * reading on: about a second of reading.
+ */
+export const MOST_OWN_READING = 6_000_000;
+
+/** What {@link readWithin} came to: what was found, or that not all was read. */
+export type Within<Found> =
+	| { readonly found: Found }
+	| { readonly unread: true };
+
+/**
+ * What `reads` finds given `most` to read, or that it was not read
+ * whole: its budget ran out, or a reading under it was left out
+ * where its own sum ran out, one as bash or one beside
+ * ({@link tallied} counts both). Either may hold the one call a
+ * caller judges by, so neither is read as nothing found.
+ */
+export function readWithin<Found>(
+	most: number,
+	reads: (budget: ReadBudget) => Found,
+): Within<Found> {
+	const budget: ReadBudget = { left: most };
+	const { found, ranOut } = tallied(() => withinBudget(() => reads(budget)));
+	// Nothing ran out, so what was found is what `reads` gave.
+	return ranOut > 0 ? { unread: true } : { found: found as Found };
+}

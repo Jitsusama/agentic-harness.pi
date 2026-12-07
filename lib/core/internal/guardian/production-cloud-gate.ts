@@ -319,8 +319,11 @@ export interface CloudCallFound {
  * program that runs is given from one named where nothing that runs is
  * known to read it, which this gate's silence says nothing of.
  */
-export function cloudCallsFound(command: string): CloudCallFound[] {
-	return cloudCalls(command).map((call) => ({
+export function cloudCallsFound(
+	command: string,
+	budget?: ReadBudget,
+): CloudCallFound[] {
+	return cloudCalls(command, budget).map((call) => ({
 		program: call.program,
 		named: call.named,
 		words: call.words,

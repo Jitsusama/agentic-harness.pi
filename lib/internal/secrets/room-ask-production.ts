@@ -46,7 +46,6 @@ import {
 	type CloudJudgement,
 	cloudCallReads,
 	cloudCallsFound,
-	judgeProductionCloud,
 	namedProjects,
 	type ProductionProject,
 	takesNoValue,
@@ -65,12 +64,10 @@ import {
 } from "./room-ask-plain.ts";
 import { fetched } from "./room-ask-programs.ts";
 import { asAServerReads, asReadEachWay } from "./room-ask-readings.ts";
+import { COSTS_MORE, changeWithin, commandOf } from "./room-ask-within.ts";
 
 /** The most namings of a production project one command is tried for. */
 const MOST_NAMINGS = 32;
-
-/** A word a shell reads as it is written, with no quoting. */
-const BARE_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
 /** Where a word holds a name: the word, and the name's letters' places. */
 interface Named {
@@ -98,20 +95,6 @@ function readPast(text: string): { char: string; from: number }[] {
 		read.push({ char: plain ? char.toLowerCase() : " ", from });
 	}
 	return read;
-}
-
-/**
- * The command a shell would run as `argv`: each word as it is, or
- * inside single quotes where a shell would read it as anything else.
- * So the guard reads the words the daemon will run, and a word that is
- * a script for `sh -c` is still read as one.
- */
-function commandOf(argv: readonly string[]): string {
-	return argv
-		.map((word) =>
-			BARE_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`,
-		)
-		.join(" ");
 }
 
 /** The words with one naming's letters written over, all else as it was. */
@@ -554,7 +537,10 @@ function changeSaid(
 	judged: CloudJudgement,
 	given: string,
 ): string | undefined {
-	if (!changesProduction(argv, judged, given)) return undefined;
+	const changes = changesProduction(argv, judged, given);
+	// Unread for its cost, nothing more is read of it: said so, alone.
+	if (changes === undefined) return COSTS_MORE;
+	if (!changes) return undefined;
 	const unread = unreadSaid(cloudCallsFound(commandOf(argv)));
 	if (unread) return `${CHANGES}; ${unread}`;
 	const names = eachNamedAbove(oneCall(argv, given));
@@ -563,7 +549,7 @@ function changeSaid(
 		(words, name) => words.map((each) => asAFile(each, name)),
 		argv,
 	);
-	if (changesProduction(asFiles, judged, given)) return CHANGES;
+	if (changesProduction(asFiles, judged, given) !== false) return CHANGES;
 	const each = inARow(names);
 	return names.length === 1
 		? `${CHANGES}; if ${each} is a file of its own, that is written with ./ before it`
@@ -579,19 +565,23 @@ function changeSaid(
  * address needs those two escaped, so they are not refused where
  * it is written (room-ask-sends.ts; the first round on #2820). A
  * brace or a bracket a server reads from its number is no list or
- * range to curl, and is handed to the guard as itself.
+ * range to curl, and is handed to the guard as itself. Nothing
+ * where the first of them that isn't found to change none costs
+ * more to read than is read (room-ask-within.ts).
  */
 function changesProduction(
 	argv: readonly string[],
 	judged: CloudJudgement,
 	given: string,
-): boolean {
+): boolean | undefined {
 	const read = asAServerReads(argv, given).map((words) =>
 		words.map((word) => word.replace(/[{}[\]]/g, "\\$&")),
 	);
-	return [argv, ...read].some(
-		(each) => judgeProductionCloud(commandOf(each), judged) !== null,
-	);
+	for (const each of [argv, ...read]) {
+		const change = changeWithin(commandOf(each), judged);
+		if (change !== false) return change;
+	}
+	return false;
 }
 
 /**
@@ -635,7 +625,7 @@ function sentToProduction(
 	if (one && method === "OPTIONS") return undefined;
 	const body = method === "POST" ? ["-d", "x"] : [];
 	const asSent = commandOf(["curl", "-X", method, ...body, ...addresses]);
-	return judgeProductionCloud(asSent, judged, named) ? CHANGES : undefined;
+	return changeWithin(asSent, judged, named) !== false ? CHANGES : undefined;
 }
 
 /**
