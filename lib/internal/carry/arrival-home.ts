@@ -93,6 +93,13 @@ export function sayArrivalHome(
 	writeWhole(file, `${JSON.stringify(ended)}\n`);
 }
 
+/** Puts that `session`'s arrival is under way. Not built yet. */
+export function sayArriving(
+	_scratch: string,
+	_session: string,
+	_at: string,
+): void {}
+
 /** What a worker said home of an arrival, as this machine says it on. */
 export type ArrivalSaid =
 	| { readonly whole: true }

@@ -93,7 +93,7 @@ describe("carried-join, looking for a session carried to another machine", () =>
 				{ timeout: 20_000, interval: 50 },
 			);
 			expect(said).toContain(
-				'kestrel says the session arrived there and didn\'t come whole: "No file came in 25 minutes." It still lacked 2026-12-06_session.jsonl.',
+				'kestrel says the session arrived there and didn\'t come whole: "No file came in 25 minutes." It said it still lacked "2026-12-06_session.jsonl".',
 			);
 			expect(said, "no wait was said").not.toContain("once it arrives");
 			joining.stdin.write("q");

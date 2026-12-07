@@ -21,11 +21,21 @@ afterEach(() => removeAll(made));
 /**
  * Starts an arrival with no done file to find, stops it once it says
  * it waits, and answers the quest's scratch it ran in. `more` is added
- * to its environment.
+ * to its environment, and `waiting` is run on that scratch while it waits.
  */
-async function stoppedWaiting(more: Record<string, string>): Promise<string> {
+async function stoppedWaiting(
+	more: Record<string, string>,
+	waiting?: (scratch: string) => void,
+): Promise<string> {
 	const home = folder(made, "arriving");
 	const cache = folder(made, "cache");
+	const scratch = join(
+		cache,
+		"pi",
+		"agentic-harness.pi",
+		"quest-workspace",
+		QUEST,
+	);
 	const arriving = spawn(
 		"node",
 		[
@@ -64,12 +74,13 @@ async function stoppedWaiting(more: Record<string, string>): Promise<string> {
 			() => expect(said, "it waits for the done file").toContain('"waiting"'),
 			{ timeout: 20_000, interval: 50 },
 		);
+		waiting?.(scratch);
 		arriving.kill("SIGTERM");
 		await ended;
 	} finally {
 		arriving.kill("SIGKILL");
 	}
-	return join(cache, "pi", "agentic-harness.pi", "quest-workspace", QUEST);
+	return scratch;
 }
 
 const LEFT = {
@@ -104,8 +115,23 @@ describe("pi-carry, arriving", () => {
 		timeout: 30_000,
 	}, async () => {
 		// any time: a node process starts, says it waits, and is stopped.
-		const scratch = await stoppedWaiting({
-			MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock",
+		let underWay: unknown;
+		const scratch = await stoppedWaiting(
+			{ MYCELIUM_WORKER_SOCKET: "/run/mycelium/work-worker.sock" },
+			(at) => {
+				underWay = JSON.parse(
+					readFileSync(
+						join(at, "handover", "outbox", `${SESSION}.arrival.json`),
+						"utf8",
+					),
+				);
+			},
+		);
+
+		expect(underWay, "while it waited, home read no word of it").toEqual({
+			session: SESSION,
+			at: LEFT.at,
+			arriving: true,
 		});
 
 		const home = readFileSync(

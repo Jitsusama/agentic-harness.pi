@@ -3,6 +3,7 @@
  * home reads of it once its node took it.
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -18,6 +19,7 @@ import {
 	arrivalHomeOf,
 	arrivalSaidHome,
 	sayArrivalHome,
+	sayArriving,
 } from "../../../../lib/internal/carry/arrival-home.ts";
 import {
 	arrivalLeftOf,
@@ -96,6 +98,19 @@ describe("how an arrival on a worker ended, put in its node's outbox", () => {
 		expect(
 			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")),
 		).toEqual({ session: SESSION, at: AT, whole: true });
+	});
+
+	// Our own council on this, 7 December: an arrival started again for
+	// the same carry left the first one's word standing while it ran.
+	it("puts that an arrival is under way over the word before it", () => {
+		const scratch = folder(made, "scratch");
+		sayArrivalHome(scratch, SESSION, NOT_WHOLE, LACKING);
+
+		sayArriving(scratch, SESSION, AT);
+
+		expect(
+			JSON.parse(readFileSync(arrivalHomeOf(scratch, SESSION), "utf8")),
+		).toEqual({ session: SESSION, at: AT, arriving: true });
 	});
 
 	it("puts nothing under a name a node takes no file home by", () => {
@@ -211,14 +226,68 @@ describe("what a worker said home of an arrival", () => {
 		expect(ask(workspaces)).toEqual({ whole: true });
 	});
 
-	it("reads nothing stamped at or before the carry's done file, as a carry before this one left it", () => {
+	it("reads nothing stamped more than a minute before the carry's done file, as a carry before this one left it", () => {
 		const workspaces = folder(made, "workspaces");
 		const scratch = carried(workspaces);
 
-		for (const before of [0, 1000, 60 * 60_000]) {
+		for (const before of [61_000, 60 * 60_000]) {
 			taken(scratch, { ...WORD, at: new Date(CARRIED - before).toISOString() });
 			expect(ask(workspaces), `${before} ms before`).toBeUndefined();
 		}
+	});
+
+	// A room's clock and this one's are two clocks, and an arrival may
+	// fail seconds after its done file landed.
+	it("reads one stamped within a minute before the done file, as a worker's clock running behind stamps it", () => {
+		const workspaces = folder(made, "workspaces");
+		taken(carried(workspaces), {
+			...WORD,
+			at: new Date(CARRIED - 59_000).toISOString(),
+		});
+
+		expect(ask(workspaces)).toHaveProperty("whole", false);
+	});
+
+	it("reads nothing a quest's folder holds from before the session's newest carry, under any quest", () => {
+		const workspaces = folder(made, "workspaces");
+		taken(carried(workspaces, "QEST-20261107-OLDER1"), {
+			...WORD,
+			at: new Date(CARRIED + 60_000).toISOString(),
+		});
+		carried(workspaces, "QEST-20261107-NEWER1", CARRIED + 5 * 60_000);
+
+		expect(ask(workspaces)).toBeUndefined();
+	});
+
+	it("reads an arrival under way as no word, though an older one elsewhere said not whole", () => {
+		const workspaces = folder(made, "workspaces");
+		taken(carried(workspaces, "QEST-20261107-OLDER1"), {
+			...WORD,
+			at: new Date(CARRIED + 60_000).toISOString(),
+		});
+		taken(carried(workspaces, "QEST-20261107-NEWER1"), {
+			session: SESSION,
+			at: new Date(CARRIED + 120_000).toISOString(),
+			arriving: true,
+		});
+
+		expect(ask(workspaces)).toBeUndefined();
+	});
+
+	it("finds the folder of the machine it went to by its name before the first dot, in any case", () => {
+		const workspaces = folder(made, "workspaces");
+		taken(carried(workspaces), WORD, "Kestrel.local");
+
+		expect(ask(workspaces)).toHaveProperty("whole", false);
+	});
+
+	it("reads nothing from a pipe, and doesn't wait on one", () => {
+		const workspaces = folder(made, "workspaces");
+		const from = join(carried(workspaces), "outbox.from-kestrel");
+		mkdirSync(from);
+		execFileSync("mkfifo", [join(from, `${SESSION}.arrival.json`)]);
+
+		expect(ask(workspaces)).toBeUndefined();
 	});
 
 	it("reads nothing where this machine wrote no done file for the session", () => {

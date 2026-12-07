@@ -265,7 +265,7 @@ describe("a carried session the machine it went to said didn't come whole", () =
 		};
 
 		expect(await arrivalOf(look, "01a1", "kestrel")).toEqual({
-			gaveUp: `${SAYS} It still lacked a.jsonl and b.bundle. ${CANT}`,
+			gaveUp: `${SAYS} It said it still lacked "a.jsonl" and "b.bundle". ${CANT}`,
 		});
 		expect(look.pauses, "no wait").toEqual([]);
 		expect(look.said, "nothing said of a wait").toEqual([]);
@@ -279,12 +279,14 @@ describe("a carried session the machine it went to said didn't come whole", () =
 		};
 
 		expect(await says([])).toBe(`${SAYS} ${CANT}`);
-		expect(await says(["a"])).toBe(`${SAYS} It still lacked a. ${CANT}`);
+		expect(await says(["a"])).toBe(
+			`${SAYS} It said it still lacked "a". ${CANT}`,
+		);
 		expect(await says(["a", "b", "c", "d", "e"])).toBe(
-			`${SAYS} It still lacked a, b, c, d and e. ${CANT}`,
+			`${SAYS} It said it still lacked "a", "b", "c", "d" and "e". ${CANT}`,
 		);
 		expect(await says(["a", "b", "c", "d", "e", "f", "g", "h"])).toBe(
-			`${SAYS} It still lacked a, b, c, d, e and 3 more. ${CANT}`,
+			`${SAYS} It said it still lacked "a", "b", "c", "d", "e" and 3 more. ${CANT}`,
 		);
 	});
 
