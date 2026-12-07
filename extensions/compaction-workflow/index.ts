@@ -82,6 +82,13 @@
  * later. An idle compaction asks with no run going on, so it resumes
  * only a run begun after its ask, which its abort cut.
  *
+ * A landed compaction is the one still moment a session nobody is at
+ * has, so it is offered on the bus (`STILL_MOMENT`) before a run is
+ * resumed, and as pi rests where none was cut. What takes it replaces
+ * the runtime, a rollover for one; the resume is then left unsettled
+ * in the log for the runtime that comes next, or sent here after all
+ * if the moment comes back (`STILL_RETURNED`).
+ *
  * Completed turns only: a turn whose request failed is where pi
  * retries, and compacting there aborts the run it was about to retry.
  * One that was stopped is somebody pressing Escape. Neither triggers a
@@ -486,20 +493,18 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	);
 
 	/**
-	 * Offer the still moment a landed compaction makes, before the run it
-	 * cut is resumed, and answer whether something took it. Not offered
-	 * while messages wait to go: pi's compaction left them queued, and a
+	 * Offer the still moment a landed compaction makes, and answer the
+	 * session something took it for, or nothing. Not offered while
+	 * messages wait to go: pi's compaction left them queued, and a
 	 * runtime replaced now would drop them.
 	 */
-	const stillTaken = (ctx: ExtensionContext): boolean => {
-		if (ctx.hasPendingMessages()) return false;
+	const stillTaken = (ctx: ExtensionContext): string | undefined => {
+		if (ctx.hasPendingMessages()) return undefined;
 		const moment: StillMoment = {
 			session: ctx.sessionManager.getSessionId(),
 		};
 		pi.events.emit(STILL_MOMENT, moment);
-		if (moment.taken === undefined) return false;
-		stillHeld = moment.session;
-		return true;
+		return moment.taken === undefined ? undefined : moment.session;
 	};
 	// What took the moment replaced nothing, so the run it kept waiting
 	// is resumed here after all, as its asker would have.
@@ -626,13 +631,18 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 				if (owed()) {
 					// Taken, the ask stays unsettled in the log, which the
 					// runtime that comes next resumes from.
-					if (stillTaken(ctx)) return;
+					stillHeld = stillTaken(ctx);
+					if (stillHeld !== undefined) return;
 					settleAsk(pi, true, "asker");
 					resumeRun(pi, RESUME_TEXT);
 				} else {
 					// Settled once the waiting run is decided, so a reload before
 					// then leaves the landing for its successor to answer.
-					waitingRun(ctx, WAITING_TEXT, ask.at, "asker");
+					// With no run cut and none to start, nothing waits on this
+					// moment: it is offered with nothing held for its return.
+					waitingRun(ctx, WAITING_TEXT, ask.at, "asker", () => {
+						stillTaken(ctx);
+					});
 				}
 			}),
 			onError: whileCurrent((error: Error) => {
@@ -672,12 +682,15 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 	 * a run is idle until its input handlers and its auth check are done,
 	 * so one begun since the ask (`since`) counts as that run. pi busy past
 	 * the wait is a run going, which delivers them, so it is not said.
+	 * `rests` is called instead where pi rests with nothing waiting and
+	 * no prompt begun since.
 	 */
 	function waitingRun(
 		ctx: ExtensionContext,
 		text: string,
 		since: number,
 		by?: SettledBy,
+		rests?: () => void,
 	): void {
 		const settle = () => {
 			if (by) settleAsk(pi, false, by);
@@ -685,9 +698,11 @@ export default function compactionWorkflow(pi: ExtensionAPI) {
 		whenIdle(
 			ctx,
 			() => {
-				const waiting = ctx.hasPendingMessages() && runPromptAt < since;
+				const unprompted = runPromptAt < since;
+				const waiting = ctx.hasPendingMessages() && unprompted;
 				settle();
 				if (waiting) resumeRun(pi, text);
+				else if (unprompted) rests?.();
 			},
 			{ firstLookMs: WAITING_SETTLES_MS, busy: settle },
 		);

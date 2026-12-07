@@ -25,9 +25,16 @@ the provider's prompt cache carries on too.
 ## When
 
 - **By itself,** at the first still moment after a compaction of a log
-  of 32 MB or more: the run has settled, you did not stop it and no
-  reload is waiting. A compaction you ask for between runs rolls over
-  at once.
+  of 32 MB or more, with no reload waiting. That is the compaction's
+  own end, before the run it cut is resumed, or as pi rests where it
+  cut none; or, where messages waited to go then, the next run that
+  ends without your stopping it. The compaction's end counts because a
+  session nobody is at ends no run by itself: pi stops the run before
+  it compacts and the run is resumed as the compaction lands. On 7
+  December one such session had ended none in 29 hours and compacted
+  32 times in a day without rolling. A roll that takes that moment and
+  then replaces nothing gives it back, and the run resumes (see
+  `lib/internal/session/still.ts`).
 - **Background work runs on through it.** The job host parks it for
   the fresh session, as it does across a reload, and the fresh session
   says each result. Rollovers used to wait for no job to be running,

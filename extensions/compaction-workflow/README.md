@@ -312,6 +312,20 @@ the run it owes. An ask counts only for the first compaction after it,
 landing within 15 minutes, and only for an hour after that; a fork, a
 `/resume` or a new session owes nothing.
 
+A landed compaction is also the one still moment a session nobody is
+at ever has, since the run is resumed as it lands. So before a run is
+resumed, and as pi rests where none was cut, the workflow says a still
+moment on the bus (`session:still-moment:v1`), unless messages wait
+to go, which a runtime replaced now would drop. What will replace the
+runtime now, as a rollover that is due does, writes itself into the
+moment. The workflow then sends no resume and settles nothing, so the
+log still says the run is owed and the runtime that comes next resumes
+it: a new process, or the fresh log a rollover switched to in this
+one, whose start owes as a reload's does when it comes from the log
+the fresh one names as its parent. What took the moment and replaced
+nothing says so (`session:still-returned:v1`), and the run resumes
+here.
+
 That message is sent as a user message, opening with the header every
 turn the harness starts carries, `[Automated message, no human input:
 ...]`, so neither the model nor the cost ledger nor a compaction's
