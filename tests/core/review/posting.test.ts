@@ -18,8 +18,12 @@ import { parseReviewSection } from "../../../lib/core/review/config.ts";
 import {
 	actingOn,
 	asksToPost,
+	changeKey,
+	isNamed,
 	type PostingFacts,
 	postingOn,
+	reviewsAskedFor,
+	reviewsTakenBack,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -263,6 +267,171 @@ describe("whether a change may be acted on in the person's name, beyond its conv
 
 /** Parse a `review` section holding just this list. */
 const read = (authors: unknown) => parseReviewSection({ posting: { authors } });
+
+describe("reading which changes a typed line asks a review of", () => {
+	const world = (number: string, host = "github.com") => ({
+		host,
+		repo: "shopify/world",
+		number,
+	});
+
+	it("takes a change by its link, whatever follows the number", () => {
+		expect(
+			reviewsAskedFor(
+				"leave a quality review on https://github.com/Shopify/world/pull/12/files#diff-1",
+			),
+		).toEqual([world("12")]);
+	});
+
+	it("takes a change as its host labels it, with no host to hold it to", () => {
+		expect(reviewsAskedFor("Review Shopify/world#12, please.")).toEqual([
+			{ repo: "shopify/world", number: "12" },
+		]);
+	});
+
+	it("takes each change the lines name, once, where any line asks for a review", () => {
+		expect(
+			reviewsAskedFor(
+				[
+					"give me feedback on each:",
+					"https://github.com/Shopify/world/pull/12",
+					"https://delta.example/shop/world/pull/2634735",
+					"https://github.com/Shopify/world/pull/12",
+				].join("\n"),
+			),
+		).toEqual([
+			world("12"),
+			{ host: "delta.example", repo: "shop/world", number: "2634735" },
+		]);
+	});
+
+	it.each([
+		["names a change and asks for no review", "see Shopify/world#12"],
+		["asks for a review and names no change", "review it"],
+		["asks and names only in a quoted line", "> review Shopify/world#12"],
+		["holds review only inside another word", "preview Shopify/world#12"],
+		[
+			"names an issue, which is no change",
+			"review https://github.com/Shopify/world/issues/12",
+		],
+		[
+			"holds the word only in a link's own letters",
+			"see https://github.com/Shopify/review/pull/12",
+		],
+		["holds the word only in a label's own letters", "see Shopify/review#12"],
+		["says a review is done", "I reviewed Shopify/world#12 yesterday"],
+		["says not to review it", "don't review Shopify/world#12 after all"],
+		["says to stop", "stop reviewing Shopify/world#12"],
+		[
+			"says not to post the review",
+			"Do not post a review on Shopify/world#12 yet",
+		],
+	])("takes none from a line that %s", (_what, line) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+	});
+
+	it("leaves a quoted line's change out of an ask made outside it", () => {
+		expect(
+			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
+		).toEqual([{ repo: "shopify/world", number: "13" }]);
+	});
+});
+
+describe("reading which changes a typed line takes a review back from", () => {
+	const twelve = [{ repo: "shopify/world", number: "12" }];
+
+	it.each([
+		"don't review Shopify/world#12 after all",
+		"Stop the review of Shopify/world#12",
+		"cancel that review: Shopify/world#12",
+		"never mind the review of Shopify/world#12",
+		"no need for a review of Shopify/world#12",
+		"do not post a review on Shopify/world#12",
+		"hold off on that review of Shopify/world#12",
+		"don\u2019t review Shopify/world#12",
+	])("takes back each change named in: %s", (line) => {
+		expect(reviewsTakenBack(line)).toEqual(twelve);
+	});
+
+	it.each([
+		"review Shopify/world#12, and don't be lazy about it",
+		"review Shopify/world#12. Don't hold back",
+		"don't forget to review Shopify/world#12",
+		"don't forget to leave a quality review on Shopify/world#12",
+		"stop what you are doing and review Shopify/world#12",
+		"see Shopify/world#12",
+		"> don't review Shopify/world#12",
+	])("takes none back in: %s", (line) => {
+		expect(reviewsTakenBack(line)).toEqual([]);
+	});
+
+	it.each([
+		"review Shopify/world#12, and don't be lazy about it",
+		"don't forget to review Shopify/world#12",
+	])(
+		"leaves an ask standing where the words turn no review down: %s",
+		(line) => {
+			expect(reviewsAskedFor(line)).toEqual(twelve);
+		},
+	);
+});
+
+describe("saying which change a label and a page are, however spelled", () => {
+	it("is one key for a link, a label and another case of either", () => {
+		const page = "https://github.com/Shopify/world/pull/12";
+		const keys = [
+			changeKey({ label: "Shopify/world#12", url: page }),
+			changeKey({ label: "shopify/WORLD#12" }),
+			changeKey({ label: "change 12", url: page }),
+		];
+
+		expect(new Set(keys)).toEqual(new Set(["shopify/world#12"]));
+	});
+
+	it("is none where neither the label nor a page says which", () => {
+		expect(changeKey({ label: "change 12" })).toBeUndefined();
+	});
+});
+
+describe("telling whether a change is the one a line named", () => {
+	const named = { host: "github.com", repo: "shopify/world", number: "12" };
+	const change = {
+		label: "Shopify/world#12",
+		url: "https://github.com/Shopify/world/pull/12",
+	};
+
+	it("is, by its label in any case and its host", () => {
+		expect(isNamed(named, change), "the same change").toBe(true);
+	});
+
+	it.each([
+		["another number", { ...change, label: "Shopify/world#13" }],
+		["another repository", { ...change, label: "Shopify/else#12" }],
+		[
+			"another host",
+			{ ...change, url: "https://example.test/Shopify/world/pull/12" },
+		],
+	])("is not, with %s", (_what, other) => {
+		expect(isNamed(named, other), "another change").toBe(false);
+	});
+
+	it("is, with no host on either side to compare", () => {
+		const { host: _host, ...bare } = named;
+
+		expect(isNamed(bare, change), "named by label").toBe(true);
+		expect(isNamed(named, { label: change.label }), "no page").toBe(true);
+	});
+
+	it("is, by its page where its label is in no such form", () => {
+		expect(
+			isNamed(named, { label: "change 12", url: change.url }),
+			"read from the page",
+		).toBe(true);
+		expect(isNamed(named, { label: "change 12" }), "nothing to go on").toBe(
+			false,
+		);
+	});
+});
 
 const OWN_UNREAD =
 	'review.own should be a list of repositories, each a name or { "repo", "paths" } with paths to keep it to.';

@@ -50,6 +50,10 @@
  * forgotten, with what was shown, when the session becomes another or
  * pi starts again. A remark sent outside a draft was shown to nobody
  * and goes on no line.
+ *
+ * The same hearing keeps a line that asks for a review of a change he
+ * names, which posts that review with no showing and no word here
+ * (asked.ts): this is the way for a review he did not ask for by name.
  */
 
 import { createHash } from "node:crypto";
@@ -64,6 +68,7 @@ import { reportGuard } from "../../lib/guardian/report.ts";
 import { isPersonsOwnText } from "../../lib/internal/session/driven.ts";
 import { startPrompts } from "../../lib/internal/session/first-prompt.ts";
 import { firstPromptSlot } from "../../lib/internal/session/first-prompt-slot.ts";
+import { forgetAsks, hasPersonsWindow, noteAsk } from "./asked.ts";
 
 /** How long a typed word stands: a working day's review, not a week's. */
 const TYPED_FOR_MS = 12 * 60 * 60 * 1000;
@@ -131,11 +136,6 @@ function isStartPrompt(state: Heard, text: string): boolean {
 	return true;
 }
 
-/** Whether a window here is a person's: one to show in and type in. */
-function hasPersonsWindow(ctx: ExtensionContext): boolean {
-	return ctx.hasUI && !process.env.SUBAGENT_RUN_ID;
-}
-
 /** Keep the last thing the person types to a session. */
 export function hearTypedWords(pi: ExtensionAPI): void {
 	pi.on("input", (event, ctx) => {
@@ -143,11 +143,14 @@ export function hearTypedWords(pi: ExtensionAPI): void {
 		const state = heard(ctx);
 		// Asked of every input, heard or not, so the first is told from
 		// the second.
+		// Whoever started pi wrote these, which any session can do: they
+		// are no word of the person's to post, and no ask of theirs.
 		if (isStartPrompt(state, event.text)) return;
 		if (!hasPersonsWindow(ctx) || !isPersonsOwnText(event.text)) return;
 		const text = event.text.trim();
 		// A command is said to pi, not to the session.
 		if (text.startsWith("/") || text.startsWith("!")) return;
+		noteAsk(ctx, text);
 		state.last = {
 			text,
 			asks: asksToPost(text),
@@ -163,6 +166,7 @@ export function forgetTypedWords(session: ExtensionContext): void {
 	const state = heard(session);
 	state.shown.clear();
 	delete state.last;
+	forgetAsks(session);
 }
 
 /** A draft as it stands: which, and a mark of all a publish would send. */

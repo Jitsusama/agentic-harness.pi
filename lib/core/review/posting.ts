@@ -28,6 +28,15 @@
  * {@link asksToPost} says whether what a person typed says to post;
  * what that reaches, and whose typing counts, is the caller's
  * (extensions/review-integration/typed.ts).
+ *
+ * And before any of that, the person's own ask: the rule came of
+ * sessions posting unasked, so where they asked for a review of a
+ * change themselves, that ask is the word. {@link reviewsAskedFor}
+ * says which changes a line asks a review of, {@link reviewsTakenBack}
+ * which it says not to review, {@link isNamed} whether a change is one
+ * of them and {@link changeKey} which change it is however spelled;
+ * whose line counts, and what the ask is held to, is the caller's
+ * (extensions/review-integration/asked.ts).
  */
 
 /** A word that says to post, as a person says it to another. */
@@ -45,6 +54,169 @@ export function asksToPost(typed: string): boolean {
 	return typed
 		.split("\n")
 		.some((line) => !line.trim().startsWith(">") && SAYS_TO_POST.test(line));
+}
+
+/**
+ * A word that asks for a review, as a person says it to another. Not
+ * "reviewed": a review said to be done asks for none.
+ */
+const ASKS_A_REVIEW = /\breview(?:s|ing)?\b|\bfeedback\b/i;
+
+/** A word that may stand before "review" where one is turned down. */
+const THE = "(?:(?:a|an|the|that|this|your|any)\\s+)?";
+
+/**
+ * Words that say not to review: "don't", "do not" or "no need to",
+ * then "review" or a verb that makes one ("post", "send", "leave",
+ * "write") and "review"; or "stop", "cancel", "never mind", "no need
+ * for" or "hold off on", then "review". So "don't review", "stop the
+ * review" and "do not post a review" are heard, and "don't forget to
+ * review it" and "review it, and don't be lazy" are not.
+ */
+const SAYS_NOT_TO_REVIEW = new RegExp(
+	`\\b(?:don['\u2019]?t|do\\s+not|no\\s+need\\s+to)\\s+(?:(?:post|publish|send|submit|leave|do|write|start|continue)\\s+)?${THE}review` +
+		`|\\b(?:stop|cancel|never\\s?mind|no\\s+need\\s+for|hold\\s+off\\s+on)\\s+${THE}review`,
+	"i",
+);
+
+/** A change's page on a host: the host, the repository and the number. */
+const CHANGE_LINK =
+	/https?:\/\/([^\s/]+)\/([^\s?#]+?)\/(?:-\/)?(?:pull|pulls|merge_requests|pull-requests)\/(\d+)[^\s]*/gi;
+
+/** A change as its host labels it: `owner/name#12`. */
+const CHANGE_LABEL = /(?<![\w./-])([\w.-]+\/[\w.-]+)#(\d+)\b/g;
+
+/** A change a person named, by its link or as its host labels it. */
+export interface NamedChange {
+	/** The host its link named, in small letters; none for a label. */
+	host?: string;
+	/** Its repository as the host names it, in small letters. */
+	repo: string;
+	number: string;
+}
+
+/** The changes `text` links to, and `text` with each link blanked. */
+function linked(text: string): { named: NamedChange[]; rest: string } {
+	const named: NamedChange[] = [];
+	const rest = text.replace(
+		CHANGE_LINK,
+		(_link, host: string, repo: string, number: string) => {
+			named.push({
+				host: host.toLowerCase(),
+				repo: repo.toLowerCase(),
+				number,
+			});
+			return " ";
+		},
+	);
+	return { named, rest };
+}
+
+/**
+ * What a person's typed words name and say, outside any quoted line:
+ * each change named once, by its link or as `owner/name#12`, and the
+ * words left with every name blanked, since a name's own letters say
+ * nothing.
+ */
+function read(typed: string): { named: NamedChange[]; said: string[] } {
+	const named = new Map<string, NamedChange>();
+	const said: string[] = [];
+	for (const line of typed.split("\n")) {
+		if (line.trim().startsWith(">")) continue;
+		const links = linked(line);
+		const labelled: NamedChange[] = [];
+		said.push(
+			links.rest.replace(
+				CHANGE_LABEL,
+				(_label, repo: string, number: string) => {
+					labelled.push({ repo: repo.toLowerCase(), number });
+					return " ";
+				},
+			),
+		);
+		for (const one of [...links.named, ...labelled]) {
+			named.set(`${one.host ?? ""} ${one.repo}#${one.number}`, one);
+		}
+	}
+	return { named: [...named.values()], said };
+}
+
+/**
+ * The changes a person's typed words ask a review of: each change the
+ * words name, by its link or as `owner/name#12`, where they also hold
+ * a word that asks for a review ("review", "feedback"), all outside a
+ * quoted line. None where they name no change, or ask for no review:
+ * a link alone is something to read, and a review of nothing named
+ * reaches nothing. None either where they say not to review
+ * ({@link reviewsTakenBack}).
+ */
+export function reviewsAskedFor(typed: string): NamedChange[] {
+	const { named, said } = read(typed);
+	if (!said.some((line) => ASKS_A_REVIEW.test(line))) return [];
+	return said.some((line) => SAYS_NOT_TO_REVIEW.test(line)) ? [] : named;
+}
+
+/**
+ * The changes a person's typed words take a review back from: each
+ * change they name where they say not to review ("don't review",
+ * "stop the review", "do not post a review"), all outside a quoted
+ * line. Read narrowly, by the turning-down word standing right before
+ * "review", so that words on how to review turn nothing down; a line
+ * that turns a review down some other way is for whoever reads it.
+ */
+export function reviewsTakenBack(typed: string): NamedChange[] {
+	const { named, said } = read(typed);
+	return said.some((line) => SAYS_NOT_TO_REVIEW.test(line)) ? named : [];
+}
+
+/**
+ * Which change a label and a page are, however either is spelled: its
+ * repository in small letters and its number, read as {@link isNamed}
+ * reads them, or nothing where neither says. No host is in it, so two
+ * hosts' changes of one name share a key: what is kept by it errs
+ * toward one change, never toward two.
+ */
+export function changeKey(change: {
+	label: string;
+	url?: string;
+}): string | undefined {
+	const here = spelled(change);
+	return here === undefined ? undefined : `${here.repo}#${here.number}`;
+}
+
+/** The change a label of the form `owner/name#12`, or else a page, names. */
+function spelled(change: {
+	label: string;
+	url?: string;
+}): NamedChange | undefined {
+	const label = /^([^#\s]+)#(\d+)$/.exec(change.label.trim());
+	if (label === null) return pageOf(change.url);
+	return { repo: (label[1] ?? "").toLowerCase(), number: label[2] ?? "" };
+}
+
+/** The change a page's link names, where there is a page and it names one. */
+function pageOf(url: string | undefined): NamedChange | undefined {
+	return url === undefined ? undefined : linked(url).named[0];
+}
+
+/**
+ * Whether `change`, by its label and its page, is the change `named`:
+ * the same repository, in any case, and number, read from a label of
+ * the form `owner/name#12` or else from its page, and the same host
+ * where both a link and a page say one.
+ */
+export function isNamed(
+	named: NamedChange,
+	change: { label: string; url?: string },
+): boolean {
+	const page = pageOf(change.url);
+	const here = spelled(change);
+	if (here?.repo !== named.repo || here.number !== named.number) return false;
+	return (
+		named.host === undefined ||
+		page?.host === undefined ||
+		named.host === page.host
+	);
 }
 
 /** An author whose changes the person lets his sessions post on. */

@@ -301,6 +301,53 @@ describe("a command the gate asked about before", () => {
 		expect(said("a 2>&-|b")).toEqual([["a", "b"]]);
 	});
 
+	// bash 5.3.20 ran the delete in each row of these two tables, with
+	// a stand-in for gcloud: between quotes a `<(` is letters, and what
+	// stands past it in the word is run.
+	it.each([
+		["double quotes", `echo \${x:-"<(# $(${DELETE}))"}`],
+		["quotes past an escaped one", `echo \${x:-"\\"<(# $(${DELETE}))"}`],
+		["single quotes", `echo \${x:-'<(# '$(${DELETE})}`],
+		["a `$'...'`", `echo \${x:-$'<(# '$(${DELETE})}`],
+		["a `$'...'` past its own quote", `echo \${x:-$'\\'<(# '$(${DELETE})}`],
+		["a default's default's quotes", `echo \${x:-\${y:-"<(# $(${DELETE}))"}}`],
+		["a pattern's list's quotes", `echo @("<(# $(${DELETE}))")`],
+		["a backslash in quotes", `echo \${x:-"\\<(# $(${DELETE}))"}`],
+		["a backslash", `echo \${x:-\\<(# $(${DELETE}))}`],
+		[
+			"quotes past a `$( )` whose comment holds one",
+			`echo \${x:-"$(: # it's\n) <(# $(${DELETE}))"}`,
+		],
+	])("is asked about past a `<(` that %s hold", (_what, command) => {
+		expect(grave(command)).not.toEqual([]);
+	});
+
+	it.each([
+		["a quoted double quote", `echo \${x:-'"'<(${DELETE})}`],
+		["a quoted backslash", `echo \${x:-'\\'<(${DELETE})}`],
+		["a double-quoted piece", `echo \${x:-"a"<(${DELETE})"b"}`],
+		[
+			"a quoted `$( )` that quotes one",
+			`echo \${x:-"$(echo 'a"b')"<(${DELETE})}`,
+		],
+		["a joined one", `echo \${x:-"$\\\n(echo 'a"b')"<(${DELETE})}`],
+		["one that holds a `$'...'`", `echo \${x:-"$(echo $'\\'')"<(${DELETE})}`],
+		[
+			"a `#` past a `$( )` whose comment holds one",
+			`echo \${x:-$(: # it's\n) #<(${DELETE})}`,
+		],
+		["a double-quoted apostrophe", `echo \${x:-"it's"<(${DELETE})}`],
+		["a double-quoted `$'`", `echo \${x:-"a$'"<(${DELETE})}`],
+		[
+			"a `$( )` whose comment holds a quote",
+			`echo \${x:-$(: # it's\n)<(${DELETE})}`,
+		],
+		["a `$( )` that holds a quote", `echo \${x:-$(: "'" \\')<(${DELETE})}`],
+		["a single quote a `$(` stands in", `echo \${x:-'$(a '<(${DELETE})')'}`],
+	])("is asked about in a `<( )` past %s", (_what, command) => {
+		expect(grave(command)).not.toEqual([]);
+	});
+
 	it("is asked about once where a `$( )` alone holds it", () => {
 		expect(grave(`echo $(${DELETE})`)).toHaveLength(1);
 	});
