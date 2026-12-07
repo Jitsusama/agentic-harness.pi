@@ -10,6 +10,7 @@
 
 // How long a message heard may take to judge.
 import { JUDGE_MS } from "../../../lib/classifier/jev.ts";
+import { hosted } from "../../../lib/core/session/index.ts";
 import { singleFlight } from "../../../lib/internal/process/single-flight.ts";
 import { lastRun, restingLine } from "../../../lib/internal/session/ending.ts";
 import { firstPromptPending } from "../../../lib/internal/session/first-prompt.ts";
@@ -18,6 +19,7 @@ import {
 	askWake,
 	askWakeForMessage,
 	isParked,
+	parkedSessions,
 } from "../../../lib/internal/session/park.ts";
 import { settledWithin } from "../../../lib/internal/settled.ts";
 import { heldElsewhereIn, sessionAddress } from "../../../lib/mesh/address.ts";
@@ -54,7 +56,11 @@ import {
 import { answeredByName, namedAmong } from "../../../lib/mesh/named-answer.ts";
 import { nodeSocket, servedAt } from "../../../lib/mesh/node.ts";
 import { ASK_AGAIN_MS } from "../../../lib/mesh/owed.ts";
-import { wakeForCarriedIn, wakeSteered } from "../../../lib/mesh/parked.ts";
+import {
+	parkedAmong,
+	wakeForCarriedIn,
+	wakeSteered,
+} from "../../../lib/mesh/parked.ts";
 import {
 	joinRefused,
 	MOST_GROUPS,
@@ -1074,8 +1080,14 @@ export function createHearing(m: MeshState, f: Handing) {
 		try {
 			wakeForCarriedIn(
 				message,
+				// A plain pi lists the markers and stats each parked peer's
+				// file; a host answers every presence from memory.
+				parkedAmong(
+					m.presences,
+					hosted() === undefined ? () => parkedSessions() : undefined,
+				),
 				// Kept parses, a stat a file (a host's mirror on a host).
-				m.presences.all(),
+				() => m.presences.all(),
 				(id) => m.transport.read(id),
 				isParked,
 				askWakeOnce,
