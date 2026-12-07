@@ -323,6 +323,13 @@ input pipeline or screen. No unit or running host is installed yet.
 - viewer.ts: adapts V's persistent Terminal without reproducing its
   parser, and tells the engine of each key and resize a viewer sends,
   so the quiet collection waits 30 s after one.
+- window-back.ts: windowsComeBack, which answers an attach inside
+  the minute after a restarting host said, for a window it passed on,
+  that it restarts (restarting-tail.ts), on a conversation parked in
+  this process, without asking the backend, so the window views it
+  parked as it left it and nothing wakes: such a window dials again
+  by itself, and that is no person asking. Any other attach wakes it
+  as ever.
 - protocol.ts: strict v1 control requests, replies and viewer input.
   A close, release, drain or heap snapshot may name its caller (`by`),
   for the journal.
@@ -558,7 +565,12 @@ input pipeline or screen. No unit or running host is installed yet.
   warm spare" in the journal; a spare still warming is passed over,
   and one whose version its install has moved on from is passed over
   and stopped, said as "passed over a warm spare", so no wake lands
-  on code a fresh start would no longer run.
+  on code a fresh start would no longer run. A host whose install has
+  moved on from its own code restarts once settled, and the host that
+  follows stops any spare it finds, so for five minutes from reading
+  the move it starts none, said once for each hold as "starts no warm
+  spare for now"; one still running after that, held for its person, keeps a
+  spare again.
   One that leaves untaken is let go and replaced, whether the check or
   a take finds it gone, and one with no warm mark 120 s after its start
   is stopped, said as "stopped a spare that never warmed"; one seen

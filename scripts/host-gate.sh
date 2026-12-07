@@ -84,13 +84,19 @@ generations=${HOST_GATE_GENERATIONS:-/nix/var/nix/profiles}
 # are the two modules that say which pid namespace a process is in, which
 # the setup pins for every case in the lane.
 hosted='^(host/|lib/ui/|lib/core/session/|lib/core/viewer/|lib/internal/record\.ts$|lib/core/internal/keyring/(secrets\.ts|store\.ts|keychain\.ts|secret-service\.ts|secret-service-call\.mjs)$|tests/host/|tests/setup/(pi-install|xdg-sandbox|held-session|temp-root|scripts-as-text|pid-namespace)\.ts$|lib/internal/process/(pid-namespace|process-global)\.ts$|tests/support/memory-secret-store\.ts$|lib/internal/stripped-source(-start|-sweep|-comments)?\.mjs$|scripts/pi-host|scripts/host-|scripts/spawn-decide\.ts$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.ts$)'
-# The extensions whose tools and turns the host cases drive, and the
-# libraries under them: background jobs, tool_search's loadout, the mesh,
-# parking, quests, reloads, stored results, spend and subagents. A host
-# loads every extension, but pnpm check's load check already proves the
-# rest load; only these have behaviour a host case would catch. #1441
-# changed subagent-workflow and merged with no run, breaking 3 cases.
-driven='^(extensions/(job|loadout|mesh|park|quest|reload|result-store|spend|subagent)-workflow/|lib/(mesh|jobs|subagent)/|lib/internal/(session|reload|quest)/)'
+# Every extension, since a host loads every one and its parity cases
+# compare what each one's hooks leave in a hosted conversation with what
+# they leave in pi; and the libraries under the extensions whose tools
+# and turns the host cases drive: background jobs, the mesh, subagents,
+# sessions, reloads and quests. #1441 changed subagent-workflow and
+# merged with no run, breaking 3 cases. Until 7 December only nine
+# extensions counted, the rest left to pnpm check's load check, which
+# proves they load: that day a change to another one's input hook
+# passed it, and the hook threw in a real host on every prompt sent
+# over RPC, failing five parity cases once they were run by hand.
+# A library only extensions load is still left to pnpm check, unless
+# the host's own walk reaches it, further down.
+driven='^(extensions/|lib/(mesh|jobs|subagent)/|lib/internal/(session|reload|quest)/)'
 # A folder's README, which says what the folder holds for a person and
 # which nothing a host runs reads. Counting one asked a whole run, over an
 # hour on a lender, of a change to prose alone: #1973 and #2002 on 22

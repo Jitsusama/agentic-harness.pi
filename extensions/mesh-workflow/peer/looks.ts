@@ -216,9 +216,10 @@ export function tellLooksExpired(
  * changes the rest point at, the looks of sessions `presences` and the
  * census show ended resolve, opened looks are stamped, and what was
  * seen or is past its time leaves, the agent told what expired. The list is read once off the
- * thread, since a host runs every conversation's clock on one, and a
- * step reads it again, at once, only when it has something to write,
- * so it never writes over what another session changed meanwhile.
+ * thread, since a host runs every conversation's clock on one, each
+ * look's file only when it has changed since the tick before read it,
+ * and a step reads it again, at once, only when it has something to
+ * write, so it never writes over what another session changed meanwhile.
  * Whether a look's quest ended is still read on the thread: a stat of
  * its README each tick, kept parsed while it stands. A tick whose
  * session went while it read, as `stands` says, changes nothing, since

@@ -30,7 +30,18 @@ it was said, as the standing widget says them over the bus
 line of 200 characters, with the mark of a cut after a longer
 one, and a time with its zone. A line's secrets are scrubbed
 as it is said, and a strip said for another session is not
-taken.
+taken. Its `code` is what its harness runs and whether it
+follows its install, as the reload workflow's follower says
+them over the bus (`lib/mesh/presence-code.ts`): `runs`, the
+version, a commit or the name of the folder it was loaded
+from; `follow`, one of `following`, `waiting` and `cannot`,
+missing from a session that follows nothing and from a room's
+seat, whose room follows for it; `why` it waits
+or cannot; and `since` when it has stood so. Who runs what is
+counted from these, one small read a session, where it was
+once read out of the end of each log. It is held as a strip's
+line is, said as of the session's last publish, so a parked
+session's is what it ran, and gone once the session ends.
 A parked peer is taken as there while its
 marker stands, so what is sent to it waits on disk, and a
 message that would give it a turn wakes it through its

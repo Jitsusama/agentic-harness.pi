@@ -195,7 +195,8 @@ eight hours old as if they were current. So a pi also keeps it:
   machine write at a time: the keeper's, the tool's or the daily
   measure's. Its holder marks it fresh every five minutes for up to two
   hours. A lease whose pid has gone, or one unmarked for half an hour,
-  is taken over. A tool call that finds it held answers from the ledger
+  is taken over. It holds its holder's pid and then a word that claim
+  alone wrote, by which a holder tells its own lease from a later one. A tool call that finds it held answers from the ledger
   as it stands and says so; the measure waits up to ten minutes first.
 - A pass stops before its next log, or within the one it reads before
   writing any of it, when its session ends, keeping the watermarks of

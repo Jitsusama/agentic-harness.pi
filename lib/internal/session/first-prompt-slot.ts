@@ -6,7 +6,11 @@
  * whether that prompt is still on its way.
  */
 
-import { hosted, sessionSlot } from "../../core/session/index.ts";
+import {
+	hosted,
+	type SessionRef,
+	sessionSlot,
+} from "../../core/session/index.ts";
 
 /** What the conversation has seen of its first prompt, across reloads. */
 export interface FirstPromptSlot {
@@ -15,9 +19,13 @@ export interface FirstPromptSlot {
 	hasInitialWords?: boolean;
 }
 
-/** The current conversation's record, made on first use. */
-export function firstPromptSlot(): FirstPromptSlot {
-	return sessionSlot("agentic-harness.pi/first-prompt", undefined, () => ({
+/**
+ * A conversation's record, made on first use: the one `session` names,
+ * else the one whose hook or tool the host is running. A hook pi calls
+ * outside that wrapping, as it does an input hook, names its own.
+ */
+export function firstPromptSlot(session?: SessionRef): FirstPromptSlot {
+	return sessionSlot("agentic-harness.pi/first-prompt", session, () => ({
 		ran: false,
 	}));
 }

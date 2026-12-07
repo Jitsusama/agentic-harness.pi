@@ -529,6 +529,8 @@ interface Clocks {
 	spares?: () => boolean;
 	/** Why a spare's version no longer fits, as its install would say. */
 	spareMoved?: (version: string) => Promise<string | undefined>;
+	/** Why the host starts no spare for now, as one about to restart says. */
+	spareHeld?: () => Promise<string | undefined>;
 }
 
 function supervise(clocks: Clocks = {}): ChildSupervisor {

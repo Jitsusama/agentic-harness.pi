@@ -38,7 +38,7 @@ import {
 	parseControl,
 	parseViewer,
 } from "./protocol.ts";
-import { RESTARTING_LINE, restartingTail } from "./restarting-tail.ts";
+import { leftToJoinAgain, restartingTail } from "./restarting-tail.ts";
 
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const SOCKET_MODE = 0o600;
@@ -56,8 +56,8 @@ export interface ViewerConnection {
 	resize(rows: number, columns: number): void;
 	/** The client's answer to an edit it was sent; one it wasn't is dropped. */
 	edited?(id: string, text?: string): void;
-	/** The client says why it is about to go: its window was closed. */
-	leave?(why: "closed"): void;
+	/** Why it is about to go: its window was closed, or its host restarts. */
+	leave?(why: "closed" | "restarting"): void;
 	detach(): void;
 }
 
@@ -77,6 +77,8 @@ export interface ViewerBridge {
 		request: Extract<ControlRequest, { op: "attach" }>,
 		sink: ViewerSink,
 	): ViewerConnection;
+	/** Whether this attach's window is coming back to one parked here (window-back.ts). */
+	returning?(request: Extract<ControlRequest, { op: "attach" }>): boolean;
 }
 
 /** A window's attach passed on to the child running its conversation. */
@@ -367,13 +369,7 @@ export async function listenControl(options: {
 			let atEdge = false;
 			const tail = restartingTail();
 			let leaving = false;
-			const leave = () => {
-				if (open()) {
-					socket.write(RESTARTING_LINE);
-					socket.end();
-				}
-				child.destroy();
-			};
+			const leave = () => leftToJoinAgain(open() ? socket : undefined, child);
 			// Before the child answers, the answer comes first and then this.
 			passing.set(socket, () => {
 				leaving = true;

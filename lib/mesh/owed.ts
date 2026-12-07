@@ -10,7 +10,8 @@
  * - The peer asked owes an answer until it sends one (`re` set to the
  *   question). Unpaid {@link ASK_AGAIN_MS} after it was last handed
  *   over, it is handed again, at most {@link MOST_ASKED_AGAIN} times
- *   and only within {@link OWED_FOR_MS} of being asked. Its session is
+ *   and only within {@link OWED_FOR_MS} of being asked, by its opening
+ *   and its end where it is long ({@link shortAgain}). Its session is
  *   asked only once its run has ended: pi gives a busy session what it
  *   was handed one at a time, so a reminder queued meanwhile arrived
  *   after the answer it asked for.
@@ -46,6 +47,74 @@ export const MOST_TAKEN_BACK = 2;
 
 /** How long after it was asked a question is still owed. */
 export const OWED_FOR_MS = 60 * 60 * 1000;
+
+/**
+ * The most of a question's words handed again. It was handed whole
+ * when it was first put, so handing the rest again only spends its
+ * reader's turn: on 7 December a cell was handed about forty-five long
+ * questions again in one message, sixty thousand characters it had
+ * been handed already.
+ */
+export const AGAIN_TEXT_CHARS = 400;
+
+/** How much of that is a question's opening; the rest is its end. */
+const AGAIN_HEAD_CHARS = 240;
+
+/**
+ * The longest question handed again whole. A cut must leave out more
+ * than its own line says, or the question comes back longer than it
+ * was sent: the line is some hundred and fifty characters.
+ */
+export const AGAIN_WHOLE_CHARS = AGAIN_TEXT_CHARS + 200;
+
+/** How far from a limit a word's end, or its start, is looked for. */
+const WORD_END_WITHIN = 40;
+
+/**
+ * The opening of `text` kept when it is handed again: stopped at a
+ * word's end where one is near the limit, and never on the first half
+ * of a character, which a strict reader of the session refuses.
+ */
+function openingOf(text: string): string {
+	const upTo = text.slice(0, AGAIN_HEAD_CHARS);
+	const wordEnd = upTo.search(/\s+\S*$/);
+	return wordEnd >= AGAIN_HEAD_CHARS - WORD_END_WITHIN
+		? upTo.slice(0, wordEnd)
+		: upTo.replace(/[\uD800-\uDBFF]$/, "");
+}
+
+/**
+ * The end of `text` kept beside its opening, begun at a word's start
+ * where one is near the limit, and never on the second half of a
+ * character.
+ */
+function endOf(text: string): string {
+	const from = text.slice(AGAIN_HEAD_CHARS - AGAIN_TEXT_CHARS);
+	const wordStart = from.search(/\s/);
+	return wordStart >= 0 && wordStart < WORD_END_WITHIN
+		? from.slice(wordStart).trimStart()
+		: from.replace(/^[\uDC00-\uDFFF]/, "");
+}
+
+/**
+ * A question as it is handed again: itself where its words are within
+ * {@link AGAIN_WHOLE_CHARS}, and otherwise its opening and its end,
+ * where the ask most often is, {@link AGAIN_TEXT_CHARS} of it between
+ * them, around a line saying how much was cut and how the whole is
+ * read. The line stands in the sender's words, so a cut inside a code
+ * fence reads as part of the fence.
+ */
+export function shortAgain(message: Message): Message {
+	const { text } = message;
+	if (text.length <= AGAIN_WHOLE_CHARS) return message;
+	const opening = openingOf(text);
+	const end = endOf(text);
+	const cut = text.length - opening.length - end.length;
+	return {
+		...message,
+		text: `${opening}\n[${cut} characters cut here. You were handed the whole of this when it was first put: session_recall with this message's id as its query finds it.]\n${end}`,
+	};
+}
 
 /**
  * Whether a message owes its sender an answer: a question, from

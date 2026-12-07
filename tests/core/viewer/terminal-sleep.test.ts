@@ -206,3 +206,186 @@ describe("a parked conversation's terminal", () => {
 		expect(terminal.isAsleep(), "a closed terminal is not parked").toBe(false);
 	});
 });
+
+// On 7 December a host's restart dropped the windows viewing three
+// parked conversations, each dialled again at once, and each attach
+// woke its conversation as a person opening it would: three whole
+// runtimes built in one fifteen seconds for nobody.
+describe("a window coming back to a parked conversation", () => {
+	const named = (window?: string) => ({
+		...viewer(),
+		...(window === undefined ? {} : { window }),
+	});
+	/** A window joins, and its host says it restarts as its link ends. */
+	const dropped = (terminal: ViewerTerminal, window?: string) => {
+		const joined = terminal.attach(named(window));
+		joined.leave("restarting");
+		joined.detach();
+	};
+	const DROPPED = Date.parse("2026-12-07T17:55:00Z");
+	const clockAt = (at: number) => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(at);
+	};
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("is one whose host said it restarts as its link ended, before the park or during it", () => {
+		const { terminal } = parkable();
+		dropped(terminal, "before");
+		const during = terminal.attach(named("during"));
+		park(terminal);
+		during.leave("restarting");
+		during.detach();
+
+		expect(terminal.returning("before"), "dropped before it parked").toBe(true);
+		expect(terminal.returning("during"), "dropped while it was parked").toBe(
+			true,
+		);
+		expect(terminal.returning("other"), "a window it never saw").toBe(false);
+		expect(terminal.returning(undefined), "a window naming none").toBe(false);
+	});
+
+	// Our own council and a pool room's host gate, with the client as it
+	// is: it names no window and says no close, so a window opened on a
+	// parked conversation after another was shut read as that one coming
+	// back, and its person's ask woke nothing.
+	it.each([
+		["one that named itself", "w1"],
+		["one naming none, as the client is", undefined],
+	])(
+		"is not %s whose link ended with no word, as a shut window's does",
+		(_which, name) => {
+			const { terminal } = parkable();
+			terminal.attach(named(name)).detach();
+			park(terminal);
+
+			expect(
+				terminal.returning(name),
+				"a window opened on it now is its person asking",
+			).toBe(false);
+		},
+	);
+
+	it("is not one its person closed, whatever its host said before", () => {
+		const { terminal } = parkable();
+		const first = terminal.attach(named("w1"));
+		const one = terminal.attach(named("w1"));
+		first.leave("restarting");
+		first.detach();
+		one.leave("closed");
+		one.detach();
+		park(terminal);
+
+		expect(
+			terminal.returning("w1"),
+			"its person closed it, so opening it again asks for the conversation",
+		).toBe(false);
+	});
+
+	it("is not one the host let go itself, as for its person's Ctrl+Z", () => {
+		const terminal = new ViewerTerminal("a", () => {});
+		terminals.push(terminal);
+		terminal.start(
+			(data) => {
+				if (data === "\x1a") terminal.suspendViewer();
+			},
+			() => {},
+		);
+		const stopping = {
+			...named("w1"),
+			features: ["suspend"],
+			suspend: vi.fn(),
+		};
+		const attached = terminal.attach(stopping);
+		attached.input("\x1a");
+		expect(stopping.suspend, "it was let go to stop").toHaveBeenCalledOnce();
+		attached.detach();
+		park(terminal);
+
+		expect(
+			terminal.returning("w1"),
+			"its person brings it back, which asks for the conversation",
+		).toBe(false);
+	});
+
+	it("is none while the conversation runs, where a join wakes nothing", () => {
+		const { terminal } = parkable();
+		dropped(terminal, "w1");
+
+		expect(terminal.returning("w1"), "nothing is parked").toBe(false);
+	});
+
+	it.each([
+		["one that named itself", "w1"],
+		["one naming none", undefined],
+	])("is %s only inside the minute after its link ended", (_which, name) => {
+		clockAt(DROPPED);
+		const { terminal } = parkable();
+		dropped(terminal, name);
+		park(terminal);
+
+		vi.setSystemTime(DROPPED + 60_000);
+		expect(terminal.returning(name), "a minute on, to the millisecond").toBe(
+			true,
+		);
+		vi.setSystemTime(DROPPED + 60_001);
+		expect(
+			terminal.returning(name),
+			"past the minute, a window opened is its person asking",
+		).toBe(false);
+	});
+
+	it("is one for each that dropped and no more, each join taking one", () => {
+		const { terminal } = parkable();
+		for (const window of [terminal.attach(named()), terminal.attach(named())]) {
+			window.leave("restarting");
+			window.detach();
+		}
+		park(terminal);
+
+		terminal.attach(named());
+		expect(terminal.returning(undefined), "the second of two").toBe(true);
+		const second = terminal.attach(named());
+		expect(terminal.returning(undefined), "both are here").toBe(false);
+		second.leave("restarting");
+		second.detach();
+		expect(terminal.returning(undefined), "dropped again").toBe(true);
+	});
+
+	it("forgets one past its minute, so a stale one never stands in for a fresh one", () => {
+		clockAt(DROPPED);
+		const { terminal } = parkable();
+		// Two windows dropped, and only one dialled again.
+		for (const window of [terminal.attach(named()), terminal.attach(named())]) {
+			window.leave("restarting");
+			window.detach();
+		}
+		const stayed = terminal.attach(named());
+		park(terminal);
+
+		// Past the minute a second restart drops it, and it dials again.
+		vi.setSystemTime(DROPPED + 60_001);
+		stayed.leave("restarting");
+		stayed.detach();
+		terminal.attach(named());
+
+		expect(
+			terminal.returning(undefined),
+			"the one that came back was the one that just dropped",
+		).toBe(false);
+	});
+
+	it("remembers the last 32 that dropped, and no more", () => {
+		const { terminal } = parkable();
+		for (let n = 0; n <= 32; n += 1) dropped(terminal, `w${n}`);
+		park(terminal);
+
+		expect(terminal.returning("w0"), "the first of 33 is forgotten").toBe(
+			false,
+		);
+		expect(terminal.returning("w1"), "the second is kept").toBe(true);
+		expect(terminal.returning("w32"), "the last is kept").toBe(true);
+	});
+});

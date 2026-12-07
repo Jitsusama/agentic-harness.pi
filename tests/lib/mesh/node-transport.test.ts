@@ -106,6 +106,10 @@ describe("a transport the node says arrivals to", () => {
 			transport.read("1793046604647-WCJQSG-7-00000001")?.text,
 			"read from what the node said",
 		).toBe("over the socket");
+		expect(
+			transport.readNow("1793046604647-WCJQSG-7-00000001"),
+			"read so too by a reader told what couldn't be read now",
+		).toMatchObject({ text: "over the socket" });
 	});
 
 	it("stops hearing by the folder once the node takes the watch", async () => {

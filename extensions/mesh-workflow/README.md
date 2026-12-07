@@ -297,7 +297,18 @@ Under `$XDG_STATE_HOME/pi/agentic-harness.pi/mesh-workflow/`:
   before it catches up, so what lands between the two is not
   missed, and looks in the folder again once a minute and as
   each run ends for anything its watcher never reported, since
-  the kernel drops watch events when its queue fills. On a
+  the kernel drops watch events when its queue fills. A file
+  that look reads as no message, one torn or waiting to cross
+  into another realm, it reads again only once the file's
+  inode, ctime or size has changed, so one caught half written
+  is still taken once it is whole, one refused is read once
+  its mode lets it be, and one it couldn't read for a passing
+  reason is read again at the next. One the catch-up
+  held as couldn't be read now is let go once a look reads it
+  as no message, its file gone since. The minute's tick is
+  passed over when a look ended within half a minute before
+  it, so a look that holds the thread past its minute is never
+  followed at once by another. On a
   machine whose node names a worker socket, as a cloud room's
   does, a session writes no file of a message it sends: it
   stamps the message, holds it in memory for its own reads and

@@ -13,6 +13,7 @@ import {
 } from "../../../lib/classifier/jev.ts";
 import type { ConcludedEvent } from "../../../lib/internal/quest/fields/concluded.ts";
 import type { createReloadHold } from "../../../lib/internal/reload/hold.ts";
+import type { SaidCode } from "../../../lib/internal/session/code.ts";
 import type { SessionEvent } from "../../../lib/internal/session/events.ts";
 import type { Landing } from "../../../lib/internal/session/landings.ts";
 import type { NoModelEvent } from "../../../lib/internal/session/no-model.ts";
@@ -28,12 +29,13 @@ import type {
 	OwnLeases,
 } from "../../../lib/mesh/lease.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
+import type { Unread } from "../../../lib/mesh/message-file.ts";
 import type { createAwaiting, createOwing } from "../../../lib/mesh/owed.ts";
 import type { Peer } from "../../../lib/mesh/peer.ts";
 import type { createPresences, Presence } from "../../../lib/mesh/presence.ts";
 import type { createReadFront } from "../../../lib/mesh/reading.ts";
 import type { sweeper } from "../../../lib/mesh/retention.ts";
-import type { Transport, Unread } from "../../../lib/mesh/transport.ts";
+import type { Transport } from "../../../lib/mesh/transport.ts";
 import type { Want, WantKind } from "../../../lib/mesh/want.ts";
 import type { WorkerLink } from "../../../lib/mesh/worker-link.ts";
 import type { Acts, Settling } from "../acts.ts";
@@ -285,15 +287,18 @@ export interface MeshState {
 	hostKey: string | undefined;
 	// Reads a message under a receptor's name as nothing.
 	readonly transport: Transport;
-	// Reads one as it lies, for the readers that ask the node to vouch.
-	readonly asWritten: (id: string) => Message | undefined;
-	// The same, read off the thread, for mesh_read.
+	// Reads one as it lies, off the thread, for mesh_read, which asks the
+	// node to vouch.
 	readonly asWrittenOff: (id: string) => Promise<Message | undefined>;
 	// The same off the thread, or why it couldn't be read now, for a
 	// start's catch-up, which holds what it couldn't read.
 	readonly asWrittenOffNow: (
 		id: string,
 	) => Promise<Message | Unread | undefined>;
+	// The same on the thread, for a message as it lands and the minute's
+	// look, which keeps what it read as no message and never one it
+	// couldn't read.
+	readonly asWrittenNow: (id: string) => Message | Unread | undefined;
 	readonly presences: ReturnType<typeof createPresences>;
 	// Whether the machine's node keeps the presence folder, so a session
 	// writes nothing there (lib/mesh/worker-presences.ts).
@@ -326,6 +331,12 @@ export interface MeshState {
 	 * is made, which takes it only where it is its own session's.
 	 */
 	strip?: StripSaid;
+	/**
+	 * What each session runs as last said on the bus, by session: held
+	 * until the peer is made, which takes its own. A process comes to
+	 * few sessions, one more at each rollover, so none is dropped.
+	 */
+	codes?: Map<string, SaidCode>;
 	readonly unlanded: Landing[];
 	readonly undone: SessionEvent[];
 	/** What this session proposed before its peer was made, kept once it is. */

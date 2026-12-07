@@ -34,6 +34,7 @@ import type { Orchestration } from "../internal/quest/fields/orchestration.ts";
 import type { Served } from "../internal/quest/fields/serves.ts";
 import { type Doing, readDoing } from "../internal/quest/sessions/doing.ts";
 import { scrubSecrets } from "../internal/secrets/secrets.ts";
+import type { SaidCode } from "../internal/session/code.ts";
 import { recentEvents, type SessionEvent } from "../internal/session/events.ts";
 import {
 	type Landing,
@@ -78,6 +79,7 @@ import {
 	type StandsAtTop,
 	workOf,
 } from "./presence.ts";
+import { type Code, codeToSay } from "./presence-code.ts";
 import type { Share } from "./presence-shares.ts";
 import { type Strip, stripToSay } from "./presence-strip.ts";
 import { heldTreesOf } from "./scope.ts";
@@ -283,6 +285,11 @@ export interface Peer {
 	 * (see Presence's `strip`).
 	 */
 	setStrip(strip: SaidStrip): void;
+	/**
+	 * Say what code it runs and whether it follows its install, at once,
+	 * in place of what it said before (see Presence's `code`).
+	 */
+	setCode(code: SaidCode): void;
 	/**
 	 * Join a canonical group; answers whether it was new and is in force.
 	 * One it may not join (`joinRefused`) is not joined, and answers false
@@ -802,6 +809,9 @@ export function localPeer(at: Surroundings): Peer {
 	// Never carried either: whoever keeps the strip says it again as the
 	// session starts (lib/internal/session/strip.ts).
 	let strip: Strip | undefined;
+	// Never carried either: the code that loads says what it is as the
+	// session starts (lib/internal/session/code.ts).
+	let code: Code | undefined;
 	// The joined groups in force: its scopes go first, as its work puts
 	// it there, and those past the room are set aside, still its choice.
 	const inForce = () => joinedWithin(scopes, joined);
@@ -863,6 +873,8 @@ export function localPeer(at: Surroundings): Peer {
 			// An ended session runs nothing, whatever its job host last said.
 			...(waits.length > 0 && !ended ? { waits } : {}),
 			...(Object.keys(lines).length > 0 ? { strip: lines } : {}),
+			// An ended session runs nothing, whatever it last said.
+			...(code && !ended ? { code } : {}),
 			...listed(
 				"landings",
 				landings.filter((landing) => !kept(landing.at)),
@@ -1150,6 +1162,10 @@ export function localPeer(at: Surroundings): Peer {
 		},
 		setStrip(next) {
 			strip = stripToSay(next);
+			publish();
+		},
+		setCode(next) {
+			code = codeToSay(next);
 			publish();
 		},
 		get yieldedTo() {

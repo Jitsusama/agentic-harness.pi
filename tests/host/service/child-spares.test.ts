@@ -35,6 +35,13 @@ const SPARE_CHECK_MS = 50;
 const SETTLED_MS = 600;
 
 /** A supervisor keeping spares while `wanted` says so. */
+/** Why a host's install says it moved, as its own words. */
+const MOVED = "the install's two changes the host's own code";
+
+/** Each time the host said it starts no spare for now. */
+const holdsSaid = () =>
+	said.filter((line) => line.includes("starts no warm spare"));
+
 function keepingSpares(wanted: () => boolean = () => true): void {
 	superviseAgain({
 		clocks: {
@@ -389,6 +396,107 @@ describe("a warm spare", () => {
 			).toBe(false),
 		);
 		expect(units.started).toEqual([spare]);
+	});
+
+	it("is started by no host about to restart, which says why once, and again once it isn't", async () => {
+		let held: string | undefined = MOVED;
+		superviseAgain({
+			clocks: {
+				spares: () => true,
+				spareAfterMs: SPARE_AFTER_MS,
+				spareCheckMs: SPARE_CHECK_MS,
+				spareHeld: async () => held,
+			},
+		});
+		await supervisor.adopt();
+		// A fixed wait: nothing starting is the claim, so no event marks its
+		// end; past several spare checks, a spare kept would have started.
+		await pause(SETTLED_MS);
+
+		expect(units.started).toEqual([]);
+		expect(
+			said.filter((line) => line.includes("starts no warm spare")),
+			"what the host said of the spare it didn't start",
+		).toEqual([`${key}: starts no warm spare for now, since ${MOVED}`]);
+
+		held = undefined;
+
+		await vi.waitFor(() => expect(units.started).toHaveLength(1));
+		expect(reported).toEqual([]);
+	});
+
+	it("is said again by a host held a second time for the same reason", async () => {
+		let held: string | undefined = MOVED;
+		superviseAgain({
+			clocks: {
+				spares: () => true,
+				spareAfterMs: SPARE_AFTER_MS,
+				spareCheckMs: SPARE_CHECK_MS,
+				spareHeld: async () => held,
+			},
+		});
+		// The one spare it starts between its holds leaves, so another is due.
+		units.traitsOf = () => ({ spareLeaves: true });
+		await supervisor.adopt();
+		await vi.waitFor(() => expect(holdsSaid()).toHaveLength(1));
+
+		held = undefined;
+		await vi.waitFor(() => expect(units.started).toHaveLength(1));
+		held = MOVED;
+
+		await vi.waitFor(() => expect(holdsSaid()).toHaveLength(2));
+		expect(units.started).toHaveLength(1);
+	});
+
+	it("is not started by a host that came to be about to restart while it waited its turn", async () => {
+		let held: string | undefined;
+		const after = 200;
+		superviseAgain({
+			clocks: {
+				spares: () => true,
+				spareAfterMs: after,
+				spareCheckMs: SPARE_CHECK_MS,
+				spareHeld: async () => held,
+			},
+		});
+		roster.held = [entry(a), entry(b)];
+		const listen = deferred();
+		units.traitsOf = () => ({ listensWhen: listen.promise });
+		await supervisor.adopt();
+		const resumes = [supervisor.resume(entry(a)), supervisor.resume(entry(b))];
+		await vi.waitFor(() => expect(units.started).toHaveLength(2));
+		// A fixed wait: the spare reaching the gate starts nothing, so no
+		// event marks it; past its wait after the adopt, it waits its turn.
+		await pause(after * 2);
+
+		held = MOVED;
+		units.traitsOf = undefined;
+		listen.settle();
+		await Promise.all(resumes);
+
+		await vi.waitFor(() => expect(holdsSaid()).toHaveLength(1));
+		expect(units.started).toHaveLength(2);
+	});
+
+	it("is started all the same where the host can't be asked, which is reported", async () => {
+		const unread = new Error("the host's own code can't be read");
+		superviseAgain({
+			clocks: {
+				spares: () => true,
+				spareAfterMs: SPARE_AFTER_MS,
+				spareCheckMs: SPARE_CHECK_MS,
+				spareHeld: async () => {
+					throw unread;
+				},
+			},
+		});
+		await supervisor.adopt();
+
+		await vi.waitFor(() => expect(units.started).toHaveLength(1));
+		expect(reported).toEqual([unread]);
+		expect(said.filter((line) => line.includes("keeps no warm spare"))).toEqual(
+			[],
+		);
 	});
 
 	it("left untaken is stopped as its host stops, since no next host wants it", async () => {

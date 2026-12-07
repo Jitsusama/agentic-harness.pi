@@ -41,6 +41,14 @@ export const TAKE_WITHIN_MS = 60_000;
 /** How long, in ms, a warm spare waits untaken before a fresh one replaces it. */
 export const UNTAKEN_WITHIN_MS = 60 * 60_000;
 
+/**
+ * How long, in ms, a host that read its install moved starts no spare.
+ * It restarts once settled, 34 s after the move on 7 December; one
+ * still running past this is held for its person, whose wakes still
+ * want a spare.
+ */
+export const SPARE_HELD_MS = 5 * 60_000;
+
 /** How often, in ms, a spare looks again at its install and its size. */
 export const SPARE_LOOK_MS = 60_000;
 
@@ -83,6 +91,34 @@ export async function warmVersion(
 		if (isMissing(error)) return undefined;
 		throw error;
 	}
+}
+
+/**
+ * Why a host starts no spare for now: `moved` says its install has
+ * gone on to other host code, so it restarts once settled, and the
+ * host that follows stops any spare this one warmed. On 7 December a
+ * host warmed one in 6.7 s, nine seconds before it restarted, in the
+ * minute a release already loads. Held from the first ask that reads
+ * so, for `withinMs` and no longer, and afresh once the install reads
+ * as the host's own again. What moved is the whole reason it gives: a
+ * host nothing restarts, as one run by hand, is held too, and no
+ * restart is promised of it.
+ */
+export function spareHeldBy(
+	moved: () => Promise<string | undefined>,
+	withinMs: number = SPARE_HELD_MS,
+	now: () => number = Date.now,
+): () => Promise<string | undefined> {
+	let since: number | undefined;
+	return async () => {
+		const why = await moved();
+		if (why === undefined) {
+			since = undefined;
+			return undefined;
+		}
+		since ??= now();
+		return now() - since < withinMs ? why : undefined;
+	};
 }
 
 /** Whether `slotFile` holds a spare's `{"spare": true}`, read as it stands now. */

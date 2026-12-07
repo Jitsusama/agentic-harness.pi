@@ -58,6 +58,15 @@ export function installOfVersion(root: string): string | undefined {
 }
 
 /**
+ * The version `loaded` is, in one word: its commit where it is a
+ * checkout, and else the name of the folder it was loaded from, which
+ * an install names by its commit.
+ */
+export function runsOf(loaded: Pick<Loaded, "root" | "head">): string {
+	return loaded.head ?? basename(loaded.root);
+}
+
+/**
  * A path to `file` that outlives the version it sits in: the same file
  * through the install's `current` link, for a file in an installed
  * version that the link's version also holds; `file` itself otherwise.

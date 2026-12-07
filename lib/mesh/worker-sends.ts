@@ -137,6 +137,7 @@ export function createWorkerSends(local: Transport): WorkerSends {
 				const before = sent.get(id)?.message;
 				return (await local.readOffNow(id)) ?? before;
 			},
+			readNow: (id) => local.readNow(id) ?? sent.get(id)?.message,
 		}),
 	};
 }

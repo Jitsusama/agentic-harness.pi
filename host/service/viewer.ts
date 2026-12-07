@@ -19,6 +19,14 @@ export function terminalBridge(
 				...sink,
 			});
 		},
+		returning: (request) => {
+			try {
+				return lookup(request.sessionId).returning(request.window);
+			} catch {
+				// No terminal here: nothing is parked in this process for it.
+				return false;
+			}
+		},
 	};
 }
 
@@ -31,6 +39,7 @@ export function noticingInput(
 	noticed: () => void,
 ): ViewerBridge {
 	return {
+		returning: (request) => bridge.returning?.(request) ?? false,
 		attach: (request, sink) => {
 			const connection = bridge.attach(request, sink);
 			return {
