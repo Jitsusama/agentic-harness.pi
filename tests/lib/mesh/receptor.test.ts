@@ -11,7 +11,7 @@ import {
 	unvouched,
 	vouchedOnly,
 } from "../../../lib/mesh/receptor.ts";
-import type { Transport } from "../../../lib/mesh/transport.ts";
+import type { Transport, Unread } from "../../../lib/mesh/transport.ts";
 
 /** What a receptor says, as its node words it. */
 const SIGNAL = "github: 3 asked of you, up from 1; 5 today";
@@ -434,6 +434,32 @@ describe("heedingNoReceptor", () => {
 			(await asWrittenOff("9-copy"))?.id,
 			"the vouching read off the thread lost it, or took the id it claims",
 		).toBe("9-copy");
+	});
+
+	it("reads the same for a reader told what couldn't be read now", () => {
+		const unread = { unreadFor: "EMFILE" };
+		const held = new Map<string, Message | Unread>([
+			["9-copy", from("github@kestrel", "1-signal")],
+			["2-plain", from("WCJQSG", "2-plain")],
+			["3-unread", unread],
+		]);
+		const folder = { readNow: (id: string) => held.get(id) } as Transport;
+		const { transport, asWrittenNow } = heedingNoReceptor(folder);
+		expect(
+			transport.readNow("9-copy"),
+			"a plain read took a receptor's name",
+		).toBe(undefined);
+		expect(transport.readNow("2-plain"), "a plain message went").toBe(
+			held.get("2-plain"),
+		);
+		expect(
+			[transport.readNow("3-unread"), asWrittenNow("3-unread")],
+			"why one couldn't be read now was lost",
+		).toEqual([unread, unread]);
+		expect(
+			asWrittenNow("9-copy"),
+			"the vouching read lost it, or took the id it claims",
+		).toMatchObject({ id: "9-copy" });
 	});
 });
 

@@ -243,7 +243,9 @@ export function unvouched(from: string, id: string, why: Unvouched): string {
  * the readers that vouch for what they show (delivery, and mesh_read
  * off the thread as `asWrittenOff`); `asWrittenOffNow` reads it so off
  * the thread too, or says why its file couldn't be read now, for a
- * start's catch-up, which holds what it couldn't read.
+ * start's catch-up, which holds what it couldn't read, and
+ * `asWrittenNow` on the thread, for the minute's look, which keeps
+ * what it read as no message.
  */
 export function heedingNoReceptor(transport: Transport): {
 	readonly transport: Transport;
@@ -252,6 +254,7 @@ export function heedingNoReceptor(transport: Transport): {
 	readonly asWrittenOffNow: (
 		id: string,
 	) => Promise<Message | Unread | undefined>;
+	readonly asWrittenNow: (id: string) => Message | Unread | undefined;
 } {
 	// Read under the file's own name, whatever id it says inside, so one
 	// copying a real signal into a new file is asked after by the name it
@@ -269,11 +272,19 @@ export function heedingNoReceptor(transport: Transport): {
 				const read = await transport.readOffNow(id);
 				return isUnread(read) ? read : heeded(read);
 			},
+			readNow: (id) => {
+				const read = transport.readNow(id);
+				return isUnread(read) ? read : heeded(read);
+			},
 		},
 		asWritten: (id) => underItsName(transport.read(id), id),
 		asWrittenOff: async (id) => underItsName(await transport.readOff(id), id),
 		asWrittenOffNow: async (id) => {
 			const read = await transport.readOffNow(id);
+			return isUnread(read) ? read : underItsName(read, id);
+		},
+		asWrittenNow: (id) => {
+			const read = transport.readNow(id);
 			return isUnread(read) ? read : underItsName(read, id);
 		},
 	};

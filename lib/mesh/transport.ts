@@ -39,6 +39,7 @@ import {
 } from "node:fs";
 import { type FileHandle, open, opendir } from "node:fs/promises";
 import { join } from "node:path";
+import { stampOf } from "../internal/files/stamped-read.ts";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
 import { type Draft, ENVELOPE, type Message, messageFrom } from "./message.ts";
@@ -92,6 +93,29 @@ export interface Transport {
 	 * rather than pass by a message it couldn't read.
 	 */
 	readOffNow(id: string): Promise<Message | Unread | undefined>;
+	/**
+	 * One message on the thread, as {@link read} answers, or what kept
+	 * its file from being read now, as {@link readOffNow} answers off it,
+	 * for a reader that keeps what it read as no message, and must not
+	 * keep so a file it couldn't read.
+	 */
+	readNow(id: string): Message | Unread | undefined;
+	/**
+	 * How an id is filed now: the inode, mtime and size of its file at
+	 * the top or, with none there, in its day's folder, empty where
+	 * neither holds one, or nothing when that can't be told now. A file
+	 * renamed into place has another inode, and one written on another
+	 * mtime or size, so a reader that looks again on a clock reads again
+	 * only an id filed otherwise than it was. Asked before the read it
+	 * is kept beside, never after: a file written on between the two is
+	 * then filed otherwise than kept, and read again. The day's folder
+	 * is not asked after beside a file at the top, which halves what a
+	 * look over thousands costs: a settle files a message in its day
+	 * only by taking the top's away, so a day's file changing under one
+	 * at the top that stays as it was, which would read as filed as it
+	 * was, is written by nothing here.
+	 */
+	filedAs(id: string): string | undefined;
 	/** The last id handed to a peer under any of these addresses. */
 	lastRead(addresses: readonly string[]): string | undefined;
 	/** Note that a peer under this address has been handed this id. */
@@ -394,28 +418,66 @@ function unreadOrNone(error: unknown): Unread | undefined {
  */
 const OPENED_AT_ONCE = constants.O_RDONLY | constants.O_NONBLOCK;
 
-/**
- * A message read from a file, or nothing when it will not read. Read
- * from the file opened, and only from a file alone: a pipe so named
- * would hold the thread, and every conversation a host holds on it,
- * until something wrote to it.
- */
+/** A message read from a file, or nothing when it will not read. */
 function readMessage(path: string): Message | undefined {
+	const read = readMessageNow(path);
+	return isUnread(read) ? undefined : read;
+}
+
+/**
+ * A message read from a file, or nothing where none lies in it, or why
+ * it couldn't be read now, for a passing reason, so its reader doesn't
+ * take the file for one that holds no message. Read from the file
+ * opened, and only from a file alone: a pipe so named would hold the
+ * thread, and every conversation a host holds on it, until something
+ * wrote to it.
+ */
+function readMessageNow(path: string): Message | Unread | undefined {
 	let opened: number;
 	try {
 		opened = openSync(path, OPENED_AT_ONCE);
-	} catch {
-		// Gone, or not to be opened: nothing to read.
-		return undefined;
+	} catch (error) {
+		return unreadOrNone(error);
 	}
 	try {
 		if (!fstatSync(opened).isFile()) return undefined;
 		return messageFrom(JSON.parse(readFileSync(opened, "utf8")));
-	} catch {
-		// Torn or not a message: nothing to read.
-		return undefined;
+	} catch (error) {
+		return unreadOrNone(error);
 	} finally {
 		closeSync(opened);
+	}
+}
+
+/**
+ * The message an id names, at the top or in its day's folder, or why
+ * it couldn't be read now in either, or nothing: on the thread, what
+ * {@link readOffEither} answers off it.
+ */
+function readEither(dir: string, id: string): Message | Unread | undefined {
+	const top = readMessageNow(join(dir, `${id}.json`));
+	if (top !== undefined && !isUnread(top)) return top;
+	const day = dayOf(id);
+	const settled =
+		day === undefined
+			? undefined
+			: readMessageNow(join(dir, day, `${id}.json`));
+	if (settled !== undefined && !isUnread(settled)) return settled;
+	// Unread in either place, a message may still lie there.
+	return isUnread(top) ? top : settled;
+}
+
+/**
+ * How one path is filed: its file's inode, mtime and size, empty where
+ * no file lies there, or nothing when that can't be told now.
+ */
+function filedAt(path: string): string | undefined {
+	try {
+		const found = statSync(path, { throwIfNoEntry: false });
+		return found === undefined ? "" : stampOf(found);
+	} catch {
+		// Untold, its reader reads the file rather than pass it by.
+		return undefined;
 	}
 }
 
@@ -519,19 +581,21 @@ export function folderTransport(dir: string): Transport {
 		listAllIds: async () => (await listedFrom(dir, "")).ids,
 		listFromDayOf: (id) => listedFrom(dir, dayOf(id) ?? ""),
 		read(id) {
-			const day = dayOf(id);
-			return (
-				readMessage(join(dir, `${id}.json`)) ??
-				(day === undefined
-					? undefined
-					: readMessage(join(dir, day, `${id}.json`)))
-			);
+			const read = readEither(dir, id);
+			return isUnread(read) ? undefined : read;
 		},
 		async readOff(id) {
 			const read = await readOffEither(dir, id);
 			return isUnread(read) ? undefined : read;
 		},
 		readOffNow: (id) => readOffEither(dir, id),
+		readNow: (id) => readEither(dir, id),
+		filedAs(id) {
+			const top = filedAt(join(dir, `${id}.json`));
+			if (top !== "") return top;
+			const day = dayOf(id);
+			return day === undefined ? "" : filedAt(join(dir, day, `${id}.json`));
+		},
 		lastRead,
 		markRead(address, id) {
 			// Only ever forward, so a late watcher event for an older message

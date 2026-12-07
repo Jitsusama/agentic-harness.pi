@@ -610,12 +610,15 @@ export function createHearing(m: MeshState, f: Handing) {
 		return !(m.caughtUpFrom !== undefined && dayBefore(id, m.caughtUpFrom));
 	};
 
-	/** A message as it lands, read on the thread, as one alone is. */
-	const take = (id: string): Message | undefined => {
+	/**
+	 * A message as it lands, read on the thread, as one alone is, or by
+	 * `how`, as a look reads it.
+	 */
+	const take = (id: string, how = m.asWritten): Message | undefined => {
 		if (!claim(id)) return undefined;
 		// As it lies, since route asks the node to vouch for one under a
 		// receptor's name; until then it ends no hold and answers nothing.
-		const read = m.asWritten(id);
+		const read = how(id);
 		const one = taken(id, read);
 		// Held on the front by the catch-up while its file couldn't be read:
 		// read at last and not this peer's, it is let go, or it would keep
@@ -632,9 +635,13 @@ export function createHearing(m: MeshState, f: Handing) {
 	 * behind it and the next start catches up on it, and named in
 	 * `untaken` with why.
 	 */
-	const takeHolding = (id: string, untaken: Untaken[]): Message | undefined => {
+	const takeHolding = (
+		id: string,
+		untaken: Untaken[],
+		how = m.asWritten,
+	): Message | undefined => {
 		try {
-			return take(id);
+			return take(id, how);
 		} catch (error) {
 			m.front.taken(id);
 			untaken.push({ id, why: errorText(error) });
@@ -648,6 +655,35 @@ export function createHearing(m: MeshState, f: Handing) {
 
 	// A look asked for while the start caught up, owed once it is done.
 	let lookPassedOver = false;
+
+	// What a look read as no message, by id, with how it was filed then.
+	// Such an id is unseen again, so that one caught half written is
+	// taken once it is whole; but one torn for good, waiting to cross to
+	// another realm, or held unread and gone since stays so, and every
+	// session read each again at every look: 12,300 files in 20 s on a
+	// host on 7 December, against 31 new. Kept across a start in this
+	// runtime, since it says what a file holds, whoever reads it.
+	const noMessage = new Map<string, string>();
+
+	/** Whether a look read this id as no message, filed then as it is now. */
+	const stillNoMessage = (id: string): boolean => {
+		const filed = noMessage.get(id);
+		return filed !== undefined && filed === m.transport.filedAs(id);
+	};
+
+	/**
+	 * A message as a look reads it, as it lies. One read as no message is
+	 * kept so by how it was filed just before the read, never after:
+	 * written on meanwhile, it is then filed otherwise than kept, and the
+	 * next look reads it again. One that couldn't be read now, for a
+	 * passing reason, says nothing of its file and is never kept so.
+	 */
+	const readByALook = (id: string): Message | undefined => {
+		const filed = m.transport.filedAs(id);
+		const read = m.asWrittenNow(id);
+		if (read === undefined && filed !== undefined) noMessage.set(id, filed);
+		return isUnread(read) ? undefined : read;
+	};
 
 	/**
 	 * What reaches this peer since `since`, listed and read off the
@@ -1134,12 +1170,20 @@ export function createHearing(m: MeshState, f: Handing) {
 		// day's folder is never listed at the top, and unread again it would
 		// keep the marker behind it until the next start.
 		const listed = await m.transport.listIds();
+		const looked = new Set([...listed, ...heldUnread]);
 		const missed: Message[] = [];
 		const untaken: Untaken[] = [];
-		for (const id of [...new Set([...listed, ...heldUnread])].sort()) {
-			if (m.seen.has(id)) continue;
-			const one = takeHolding(id, untaken);
+		for (const id of [...looked].sort()) {
+			// Read as no message by a look before, and filed as it was then:
+			// a stat, where every look read and parsed the file again.
+			if (m.seen.has(id) || stillNoMessage(id)) continue;
+			const one = takeHolding(id, untaken, readByALook);
 			if (one !== undefined) missed.push(one);
+		}
+		// Forgotten once it reads as a message, or is looked at no longer,
+		// moved to its day's folder or let go of.
+		for (const id of noMessage.keys()) {
+			if (m.seen.has(id) || !looked.has(id)) noMessage.delete(id);
 		}
 		if (missed.length > 0) void route(missed);
 		if (untaken.length > 0) sayUntaken(untaken, "looking for missed messages");

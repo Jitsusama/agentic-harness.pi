@@ -4,12 +4,14 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+	appendFileSync,
 	chmodSync,
 	Dir,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -201,8 +203,68 @@ describe("the folder transport", () => {
 			await expect(transport.readOff(sent.id)).resolves.toBeUndefined();
 			await expect(transport.readOffNow("2-X-1")).resolves.toBeUndefined();
 			await expect(transport.readOffNow("3-X-1")).resolves.toBeUndefined();
+			expect(transport.readNow(sent.id), "never to be read").toBeUndefined();
+			expect(transport.readNow("2-X-1"), "torn").toBeUndefined();
+			expect(transport.readNow("3-X-1"), "not there").toBeUndefined();
 		},
 	);
+
+	it("reads a message on the thread for a reader that keeps what holds none, at the top or in its day's folder", () => {
+		const transport = folderTransport(dir);
+		const sent = transport.send(draft());
+		const settled = transport.send(draft({ text: "settled" }));
+		const day = join(dir, dayOf(settled.id) ?? "");
+		mkdirSync(day);
+		renameSync(
+			join(dir, `${settled.id}.json`),
+			join(day, `${settled.id}.json`),
+		);
+
+		expect(transport.readNow(sent.id)).toEqual(sent);
+		expect(transport.readNow(settled.id)).toEqual(settled);
+	});
+
+	it("says an id is filed as it was until its file is written on, replaced or gone", () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const file = join(dir, `${id}.json`);
+		const none = transport.filedAs(id);
+		writeFileSync(file, '{"v":1,');
+		const torn = transport.filedAs(id);
+		const tornAgain = transport.filedAs(id);
+		appendFileSync(file, '"id":');
+		const writtenOn = transport.filedAs(id);
+		writeFileSync(join(dir, "staged"), '{"v":1,"id":');
+		renameSync(join(dir, "staged"), file);
+		const replaced = transport.filedAs(id);
+		rmSync(file);
+
+		expect(none, "with no file, told all the same").toBeDefined();
+		expect(tornAgain, "a file as it was").toBe(torn);
+		expect(
+			new Set([none, torn, writtenOn, replaced]).size,
+			"each of no file, a file, it written on, and another of its size in its place",
+		).toBe(4);
+		expect(transport.filedAs(id), "gone again").toBe(none);
+	});
+
+	it("says an id is filed by its file in its day's folder only with none at the top", () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const day = join(dir, dayOf(id) ?? "");
+		const none = transport.filedAs(id);
+		mkdirSync(day);
+		writeFileSync(join(day, `${id}.json`), "{torn");
+		const settled = transport.filedAs(id);
+		writeFileSync(join(dir, `${id}.json`), "{torn at the top");
+		const top = transport.filedAs(id);
+		appendFileSync(join(day, `${id}.json`), " again");
+
+		expect(settled, "in its day's folder alone").not.toBe(none);
+		expect(top, "at the top too").not.toBe(settled);
+		expect(transport.filedAs(id), "its day's written on").toBe(top);
+		expect(transport.filedAs("no-time"), "an id with no day").toBe(none);
+	});
 
 	// A pipe so named held its read off the thread until something wrote
 	// to it, and with it a start's catch-up, for the session.

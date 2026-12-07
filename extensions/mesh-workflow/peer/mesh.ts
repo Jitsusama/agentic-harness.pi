@@ -294,6 +294,9 @@ export interface MeshState {
 	readonly asWrittenOffNow: (
 		id: string,
 	) => Promise<Message | Unread | undefined>;
+	// The same on the thread, for the minute's look, which keeps what it
+	// read as no message and never one it couldn't read.
+	readonly asWrittenNow: (id: string) => Message | Unread | undefined;
 	readonly presences: ReturnType<typeof createPresences>;
 	// Whether the machine's node keeps the presence folder, so a session
 	// writes nothing there (lib/mesh/worker-presences.ts).
