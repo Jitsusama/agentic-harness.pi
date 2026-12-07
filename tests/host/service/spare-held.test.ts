@@ -1,10 +1,11 @@
 /** A host about to restart starts no spare, for a while and no longer. */
 import { describe, expect, it } from "vitest";
-import { spareHeldBy } from "../../../host/service/spare.ts";
+import { SPARE_HELD_MS, spareHeldBy } from "../../../host/service/spare.ts";
 
 const MOVED = "the install's two changes the host's own code";
-const HELD = `it restarts once settled, as ${MOVED}`;
-const LIMIT_MS = 300_000;
+// What moved is the whole reason: a host nothing restarts is held too.
+const HELD = MOVED;
+const LIMIT_MS = 90_000;
 
 describe("a host whose install moved to other host code", () => {
 	it("starts no spare from when it first reads so, and only until its limit", async () => {
@@ -43,5 +44,21 @@ describe("a host whose install moved to other host code", () => {
 		moved = MOVED;
 		now = LIMIT_MS + 6_000;
 		expect(await held()).toBe(HELD);
+	});
+
+	it("is held five minutes where no limit is said", async () => {
+		let now = 0;
+		const held = spareHeldBy(
+			async () => MOVED,
+			undefined,
+			() => now,
+		);
+
+		expect(SPARE_HELD_MS).toBe(5 * 60_000);
+		expect(await held()).toBe(HELD);
+		now = SPARE_HELD_MS - 1;
+		expect(await held()).toBe(HELD);
+		now = SPARE_HELD_MS;
+		expect(await held()).toBeUndefined();
 	});
 });
