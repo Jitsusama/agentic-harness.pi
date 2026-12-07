@@ -91,8 +91,8 @@ export interface CarryingPlaces {
 	readonly timing?: HoldTiming;
 	/** The harness this session runs, this package's own by default. */
 	readonly root?: string;
-	/** The time its done file says, as an ordered carry hands its order's. */
-	readonly at?: Date;
+	/** A time its done file says none before, as an ordered carry hands its order's. */
+	readonly notBefore?: Date;
 	/**
 	 * Whether its caller already judged the code it runs before touching
 	 * its run, as a person's Carry and an ordered one do, so the carry
@@ -256,7 +256,7 @@ async function carryWatched(
 		// refused tree throws first and the carry is refused, saying why.
 		whole: true,
 		watch,
-		...(places.at === undefined ? {} : { at: places.at }),
+		...(places.notBefore === undefined ? {} : { notBefore: places.notBefore }),
 	});
 }
 

@@ -76,11 +76,13 @@ export interface Handover {
 	 * When it was written, as `Date.toISOString` says it, for the node
 	 * that ordered the carry to tell this carry's done file from an
 	 * earlier one's: the file's change time is stamped by a kernel up to
-	 * a tick behind the clock. An ordered carry says its order's steer's
-	 * millisecond plus one, as its refusal would (ordered.ts), which is
-	 * after the start its node read before it put the steer; any other
-	 * says its writer's clock. Absent from older harnesses, and not
-	 * judged with the rest: nothing here reads it.
+	 * a tick behind the clock. It is the writer's clock as the file is
+	 * written, so a carry its node began since reads it as its own, the
+	 * session having left; and for an ordered carry never before its
+	 * order's steer's millisecond plus one (the mesh workflow's
+	 * ordered-carry.ts), which is after the start its node read before
+	 * it put the steer, whatever the clock did since. Absent from older
+	 * harnesses, and not judged with the rest: nothing here reads it.
 	 */
 	readonly at?: unknown;
 	/**
