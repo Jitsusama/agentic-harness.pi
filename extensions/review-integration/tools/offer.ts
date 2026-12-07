@@ -42,10 +42,10 @@ import { PR_SHAPE } from "../../../lib/core/sections/sanctioned.ts";
 import { usesDepth } from "../../../lib/core/sections/shape.ts";
 import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayClosed } from "../../../lib/internal/session/landings.ts";
-import { touchedPaths } from "../changed-paths.ts";
+import { everyTouchedPath } from "../changed-paths.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
 import { gateRunner } from "../merge-gate.ts";
-import { isOwnRepository } from "../own.ts";
+import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { actingFor } from "../posting.ts";
 import { GLYPH } from "../render.ts";
 import { councilFirst, OWN_REVIEW_FIRST } from "../reviewed-first.ts";
@@ -405,7 +405,7 @@ export async function runOffer(
 				// In the person's own repository, or their own corner of one,
 				// nobody else is asked to look.
 				const here = bound;
-				const own = () => isOwnRepository(here, () => touchedPaths(here));
+				const own = () => isOwnRepository(here, () => everyTouchedPath(here));
 				if (!wanted && !(await own())) {
 					const waits = await heldForCouncil(
 						bound,
@@ -414,7 +414,7 @@ export async function runOffer(
 						ctx,
 						"marked ready",
 					);
-					if (waits) return refuse(waits);
+					if (waits) return refuse(await withOwnListUnread(waits));
 				}
 				const decision = await confirmWrite(
 					ctx,

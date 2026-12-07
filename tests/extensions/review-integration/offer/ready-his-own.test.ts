@@ -244,6 +244,22 @@ describe("marking ready, unread, in a repository listed as their own under some 
 		expect(waits).toContain("so nothing it lists is read as the person's own.");
 	});
 
+	it("says nothing of the list beside a wait where it read and another part of the config didn't", async () => {
+		mkdirSync(dirname(packageConfigPath()), { recursive: true });
+		writeFileSync(
+			packageConfigPath(),
+			JSON.stringify({
+				sections: { review: { posting: "nobody", own: CORNER } },
+			}),
+		);
+		const { offer } = unread("Shopify/world", touching("areas/core/x.rb"));
+
+		const waits = await offer({ action: "ready" });
+
+		expect(waits).toContain(HELD);
+		expect(waits).not.toContain("Note:");
+	});
+
 	it("waits where the change's files can't be read, or it touches none", async () => {
 		listing(CORNER);
 		const { offer } = unread("Shopify/world", {

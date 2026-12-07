@@ -22,7 +22,7 @@ import { sessionCwd, sessionKeyOf } from "../../../lib/core/session/index.ts";
 import { sayProposed } from "../../../lib/internal/session/landings.ts";
 import { count } from "../../../lib/ui/count.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
-import { isOwnRepository } from "../own.ts";
+import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { actingForEach } from "../posting.ts";
 import { GLYPH, proposalLine } from "../render.ts";
 import { councilFirst } from "../reviewed-first.ts";
@@ -156,7 +156,7 @@ export async function proposeStack(
 				},
 				"proposed for review",
 			);
-			if (waits) return refuse(waits);
+			if (waits) return refuse(await withOwnListUnread(waits));
 		}
 	}
 

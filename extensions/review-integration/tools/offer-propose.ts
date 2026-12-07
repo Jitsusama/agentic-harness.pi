@@ -16,7 +16,7 @@ import { sessionCwd } from "../../../lib/core/session/index.ts";
 import { sayDid } from "../../../lib/internal/session/events.ts";
 import { sayProposed } from "../../../lib/internal/session/landings.ts";
 import { REVIEW_COMMANDS, reviewExec } from "../commands.ts";
-import { isOwnRepository } from "../own.ts";
+import { isOwnRepository, withOwnListUnread } from "../own.ts";
 import { GLYPH, proposalLine } from "../render.ts";
 import { councilFirst } from "../reviewed-first.ts";
 import { checkoutFacts } from "./offer-checkout.ts";
@@ -76,7 +76,7 @@ export async function propose(
 			},
 			"proposed for review",
 		);
-		if (waits) return refuse(waits);
+		if (waits) return refuse(await withOwnListUnread(waits));
 	}
 
 	const decision = await confirmWrite(

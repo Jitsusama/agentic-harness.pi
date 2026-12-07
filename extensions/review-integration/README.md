@@ -466,7 +466,9 @@ person's own corner of one an organisation holds. Then `ready`
 waits for no council only where every file the change touches, a
 moved file's old place too, lies under them; a change that
 touches anything else asks other people and waits, as does one
-whose files can't be read. Proposing there still waits unless it
+whose files can't all be read: a diff refused or late, or a file
+that shows no path. A list that doesn't read lifts nothing, and
+the wait then says so. Proposing there still waits unless it
 is a draft, since only a change already put up is read against
 paths.
 
