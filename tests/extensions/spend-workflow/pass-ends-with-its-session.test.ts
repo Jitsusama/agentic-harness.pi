@@ -357,7 +357,9 @@ describe("a lease held through a long pass", () => {
 		const release = claimLease(scratch);
 		try {
 			expect(release, "the lease was taken over").toBeDefined();
-			expect(readFileSync(lease, "utf8")).toBe(String(process.pid));
+			expect(Number.parseInt(readFileSync(lease, "utf8"), 10)).toBe(
+				process.pid,
+			);
 		} finally {
 			release?.();
 		}

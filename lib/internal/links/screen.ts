@@ -76,7 +76,8 @@ interface Row {
 /**
  * The texts a click at cell (`x`, `y`) may be read in, the likeliest
  * first: the word broken across rows when the click is in one, then
- * the clicked row alone. Nothing when the cell is blank.
+ * the clicked row alone, then the row as the last of a word the rows
+ * above began. Nothing when the cell is blank.
  */
 export function textsAtClick(
 	screen: readonly string[],
@@ -102,12 +103,14 @@ export function textsAtClick(
 	if (index < clicked.lead || index >= clicked.firstEnd) return [alone];
 
 	// The clicked row read as a full row of a broken word, or as its
-	// last where nothing below carries it on.
+	// last where nothing below carries it on; then alone.
 	const texts: ClickedText[] = [];
 	const asFull = broken(undefined);
 	if (asFull) texts.push(asFull);
+	texts.push(alone);
 	// And as its last row where a word below starts in its column and
 	// the row above runs further: the short row is no full one then.
+	// Read last, so a row that names a place by itself opens as that.
 	const before = rowAt(y - 1);
 	const after = rowAt(y + 1);
 	if (
@@ -119,7 +122,7 @@ export function textsAtClick(
 		const asLast = broken(before.endColumn);
 		if (asLast) texts.push(asLast);
 	}
-	return [...texts, alone];
+	return texts;
 
 	/**
 	 * The word broken across the rows around the click, each full row
