@@ -679,9 +679,15 @@ which live in each machine's own memory store; older harnesses
 leave both out. The quest's own done file holds trees only.
 
 `pi-carry arrive` runs on the machine the quest went to, before
-`pi --session <id>`. It waits up to ten minutes for the done file
-and every file it names, since the share may land late, saying
-`{"kind": "waiting", ...}` each half minute. Then each tree is
+`pi --session <id>`. It waits up to ten minutes for the done file,
+since the share may land late, saying `{"kind": "waiting", ...}`
+each half minute. The files the done file names are given ten
+minutes at the least, and where its `sizes` (bytes by file name,
+which a newer harness writes) says how much is still to come, five
+minutes and a minute for each MiB of it, counted from the last file
+that came and never past four hours; the waiting line then carries
+`owed`, those bytes. A look that can't read a done file it read
+before goes on by what that one named. Then each tree is
 cloned where nothing is, or fetched where it stands with that
 origin and nothing changed, given what it needs from the remotes
 named, the bundle's commits, its branch at its head and its patch;
@@ -709,7 +715,12 @@ needs comes from there one branch at a time. Only with no twin is
 the origin cloned whole. A tree cloned here takes the sparse
 checkout it left in. Each arrival writes every line it said, and
 whether it came whole, to `arrivals/<session>.json` in the quest's
-scratch, since a held start's output ends with its hold.
+scratch, since a held start's output ends with its hold. One that
+isn't whole also leaves `<session>.arrival.json` beside the done
+file (`{"session", "at", "whole": false, "why", "lacking"}`: each
+tree refused and the last failure said, and the files still lacking
+by name), for the machine the session left; one that came whole
+takes it away. Neither is done through a handover that is a link.
 
 `pi-carry settle` lets the old place go, on the machine the session
 left. The node runs it once the arrival is confirmed and the carry

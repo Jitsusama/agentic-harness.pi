@@ -374,6 +374,11 @@ async function waitForHandover(
 	// When the done file was first read, or a file it names last came.
 	let came = start;
 	let lacked: readonly string[] | undefined;
+	// The done file as it last read. A look that can't read it goes on
+	// by this one: a second carry of the session takes the earlier done
+	// file aside before it writes its own, and past ten minutes one such
+	// look would end a wait that had half an hour left.
+	let last: Handover | undefined;
 	for (;;) {
 		if (signal?.aborted) {
 			say({
@@ -382,10 +387,14 @@ async function waitForHandover(
 			});
 			return undefined;
 		}
-		const handover = readHandover(file);
+		const read = readHandover(file);
+		last = read ?? last;
+		const handover = last;
 		const names =
 			handover === undefined ? undefined : lackingIn(handover, from);
-		if (handover !== undefined && names?.length === 0) return handover;
+		// Whole only by a done file that reads now: one gone since may be
+		// a carry taken back.
+		if (read !== undefined && names?.length === 0) return read;
 		const now = clock.now();
 		if (
 			names !== undefined &&
@@ -398,8 +407,10 @@ async function waitForHandover(
 			handover === undefined || names === undefined
 				? undefined
 				: owedFor(handover, names);
-		const lacking =
-			names === undefined ? [file] : names.map((name) => join(from, name));
+		const lacking = [
+			...(read === undefined ? [file] : []),
+			...(names ?? []).map((name) => join(from, name)),
+		];
 		const until =
 			names === undefined
 				? start + ARRIVAL_WAIT_MS

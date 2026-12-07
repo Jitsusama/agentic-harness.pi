@@ -92,8 +92,13 @@ export function sizesIn(
 	names: readonly string[],
 ): { readonly sizes?: Readonly<Record<string, number>> } {
 	const sized = names.flatMap((name): [string, number][] => {
-		const at = statSync(join(folder, name), { throwIfNoEntry: false });
-		return at === undefined ? [] : [[name, at.size]];
+		try {
+			const at = statSync(join(folder, name), { throwIfNoEntry: false });
+			return at === undefined ? [] : [[name, at.size]];
+		} catch {
+			// One it may not look at: unsized, as one that isn't there.
+			return [];
+		}
 	});
 	return sized.length === 0 ? {} : { sizes: Object.fromEntries(sized) };
 }
