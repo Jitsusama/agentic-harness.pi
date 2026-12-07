@@ -337,20 +337,20 @@ describe("a spawn made from inside a sandbox", () => {
 		expect(insideSandbox({ PI_SANDBOX: "fenc" })).toBe("fence");
 	});
 
-	it("lets a spawner in a sandbox give another machine only the quest it has loaded", () => {
-		const other = { questId: "QEST-B", loaded: "QEST-A", away: "a-room" };
+	it("lets a spawner in a sandbox give another machine only the quest it was started on", () => {
+		const other = { questId: "QEST-B", started: "QEST-A", away: "a-room" };
 		expect(refusedAway("fence", other)).toBe(
-			"Nothing was started: this session's commands run in the fence sandbox, and a spawn onto a-room gives that machine quest QEST-B, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session has loaded, which is QEST-A. Start it on this machine, or from a session that has the quest loaded.",
+			"Nothing was started: this session's commands run in the fence sandbox, and a spawn onto a-room gives that machine quest QEST-B, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session was started on, which is QEST-A. Start it on this machine, or from a session started on that quest.",
 		);
 		expect(
-			refusedAway("strict", { ...other, loaded: undefined }),
-			"a session with no quest loaded",
+			refusedAway("strict", { ...other, started: undefined }),
+			"a session started on no quest",
 		).toContain(
-			"in the strict sandbox, and a spawn onto a-room gives that machine quest QEST-B, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session has loaded, and it has none loaded.",
+			"in the strict sandbox, and a spawn onto a-room gives that machine quest QEST-B, outside the sandbox. From inside a sandbox a spawn gives another machine only the quest this session was started on, and this one was started on none: a pi a person starts bare, and one started again, reopened or adopted since, is started on none.",
 		);
 		expect(
 			refusedAway("fence", { ...other, questId: "QEST-A" }),
-			"its own loaded quest",
+			"the quest it was started on",
 		).toBeUndefined();
 		expect(
 			refusedAway("fence", { ...other, away: undefined }),
