@@ -93,6 +93,12 @@ export interface Carrying {
 	/** The largest session file that goes as it is; `SHARE_LARGEST_FILE` unless a test names one. */
 	readonly largestFile?: number;
 	/**
+	 * A time its done file says none before (handover.ts's `at`), as
+	 * an ordered carry hands its order's: it says the clock's as it is
+	 * written, or this where the clock stands before it.
+	 */
+	readonly notBefore?: Date;
+	/**
 	 * Carry all or nothing: when any tree is refused, put nothing in the
 	 * handover and throw naming each, so the session stays where it is
 	 * with all its work. A session carrying itself asks this; `pi-carry`
@@ -185,7 +191,7 @@ async function carryAll(
 	if (carrying.whole && trees.some((one) => one.kind === "refused")) {
 		throw new CarryNotWhole(trees);
 	}
-	const handover: Handover = {
+	const said: Handover = {
 		session: session.id,
 		quest: carrying.quest,
 		cwd: withinHome(session.cwd, home),
@@ -202,6 +208,7 @@ async function carryAll(
 			...filesOf(trees),
 		]),
 	};
+	let handover = said;
 	return {
 		// Placing is the done step's, so its time and any failure land there.
 		file: await watch.step("done", () => {
@@ -221,7 +228,9 @@ async function carryAll(
 					],
 				);
 			}
-			return stage.placeLast((folder) => writeHandover(folder, handover));
+			const written = { ...said, at: writtenAt(carrying.notBefore) };
+			handover = written;
+			return stage.placeLast((folder) => writeHandover(folder, written));
 		}),
 		handover,
 		trees,
@@ -304,6 +313,16 @@ export interface QuestTreesCarried {
 }
 
 /**
+ * When a done file being written says it was: the clock's time, or
+ * `notBefore` where that is a time and the clock stands before it.
+ */
+function writtenAt(notBefore?: Date): string {
+	const now = Date.now();
+	const least = notBefore?.getTime() ?? now;
+	return new Date(least > now ? least : now).toISOString();
+}
+
+/**
  * Carries each tree at `paths` into `into` under `quest`'s own done
  * file, says what became of each, and writes that done file last, as a
  * session's carry does: the quest's earlier done file and what it names
@@ -367,6 +386,7 @@ export async function carryQuestTrees(
 					quest,
 					cwd: "~",
 					trees: handed,
+					at: writtenAt(),
 					...sizes,
 				}),
 			);

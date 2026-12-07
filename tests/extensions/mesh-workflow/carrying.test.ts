@@ -178,6 +178,23 @@ describe("carrying a steered session's work", () => {
 		]);
 	});
 
+	it("says in its done file no time before the one the carry was handed", async () => {
+		const home = folder(made, "home");
+		loaded("s-stamped", QUEST);
+		const file = join(folder(made, "sessions"), "2026-11-07_s-stamped.jsonl");
+		writeFileSync(file, '{"type":"session","id":"s-stamped"}\n');
+
+		const done = await carryThisSession(
+			session("s-stamped", home, file),
+			"penelope",
+			{ home, notBefore: new Date("2286-11-20T17:46:39.999Z") },
+		);
+
+		expect(JSON.parse(readFileSync(done, "utf8")).at).toBe(
+			"2286-11-20T17:46:39.999Z",
+		);
+	});
+
 	it("times a carry that fails gathering its notes, saying it failed there", async () => {
 		const home = folder(made, "home");
 		loaded("s-gather", QUEST);

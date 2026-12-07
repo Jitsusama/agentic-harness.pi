@@ -114,6 +114,7 @@ const PROCESS_TESTS = [
 	"tests/scripts/merge-gate.test.ts",
 	"tests/scripts/pi-carry.test.ts",
 	"tests/scripts/pi-carry-gave-up.test.ts",
+	"tests/scripts/carried-join-not-whole.test.ts",
 	"tests/scripts/pi-fence.test.ts",
 	"tests/scripts/pi-fence-nest.test.ts",
 	"tests/scripts/pi-host.test.ts",
