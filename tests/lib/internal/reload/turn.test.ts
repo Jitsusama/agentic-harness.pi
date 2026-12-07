@@ -203,7 +203,7 @@ describe("a reload's turn on the machine", () => {
 			import.meta.url,
 		).href;
 		const script = `const { takeTurn } = await import(${JSON.stringify(module)});
-const [folder, at, session] = process.argv.slice(2);
+const [folder, at, session] = process.argv.slice(1);
 while (Date.now() < Number(at)) {}
 console.log(takeTurn(session, { folder, now: 5, alive: () => true }));`;
 		const start = Date.now() + 1_500;

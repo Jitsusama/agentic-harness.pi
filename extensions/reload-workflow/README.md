@@ -62,7 +62,8 @@ loads the install and the install is `main`.
     session whose turn has not come keeps the code it runs, and asks
     again within ten seconds once idle and at its next run's end.
     The turn is free again once the runtime its holder's reload
-    started has run ten seconds, once its holder's process has gone,
+    started has run ten seconds, once its holder's process has gone
+    (a start through its holder keeps it into the new process),
     or two minutes after it was taken. A reload somebody asked for
     takes no turn.
     Background work is no reason to wait: it keeps running

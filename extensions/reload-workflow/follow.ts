@@ -78,6 +78,7 @@ import {
 import { reloadSlot } from "../../lib/internal/reload/slot.ts";
 import {
 	giveTurnBack,
+	passTurnOn,
 	SETTLE_MS,
 	TURN_RETRY_MS,
 	takeTurn,
@@ -270,17 +271,25 @@ export async function follow(
 	const place = spreadOf(holder, spreadMs);
 	// A runtime a reload started keeps its session's turn through its
 	// first moments, which cost the most, then gives it back; one that
-	// holds none gives nothing back.
-	const settle = () => {
-		const settling = setTimeout(() => giveTurnBack(holder), settleMs);
+	// holds none gives nothing back. Only a turn taken before `since`
+	// goes: one this runtime takes later is its next reload's.
+	const settle = (since: number) => {
+		const settling = setTimeout(
+			() => giveTurnBack(holder, undefined, 1, since - 1),
+			settleMs,
+		);
 		settling.unref?.();
 	};
-	settle();
+	settle(Date.now());
+	// Set as the follower is stopped, after which it asks for no turn
+	// and arms no look of its own.
+	let stopped = false;
 	/**
 	 * Take this session's turn to reload, or say once that another
 	 * session has it and look again shortly.
 	 */
 	const turnTaken = (): boolean => {
+		if (stopped) return false;
 		if (takeTurn(holder)) return true;
 		sayWhy("another session on this machine is reloading");
 		if (recheck) clearTimeout(recheck);
@@ -343,6 +352,29 @@ export async function follow(
 		if (dispatching) return;
 		dispatching = true;
 		try {
+			// A reload already with its host takes no second turn.
+			if (inHost && hostedReloadAsker(ctx) !== undefined) return;
+			// The turn comes before git is asked, so a session that waits
+			// for one forks nothing each time it looks.
+			if (!turnTaken()) return;
+			// Kept only by a reload or a start that was truly handed on.
+			let handed = false;
+			try {
+				handed = await handOver();
+			} finally {
+				if (!handed) giveTurnBack(holder);
+			}
+		} finally {
+			dispatching = false;
+		}
+	};
+
+	/**
+	 * Hand this session's reload on, under the turn it holds: to its host,
+	 * to its own prompt, or as a start to its holder; whether it was.
+	 */
+	const handOver = async (): Promise<boolean> => {
+		{
 			const reason = await reasonNow().catch(() => "the install moved");
 			// A move asked while git was is waited on as any is, by the next
 			// look: the move restarts the session on current code anyway.
@@ -351,18 +383,19 @@ export async function follow(
 			const waiting = moveNow();
 			if (waiting !== undefined) {
 				sayWhy(MOVE_TAKEN_AS_ASKED, { to: waiting });
-				return;
+				return false;
 			}
 			// The host waits for the run to end and reloads this conversation
 			// alone; its new runtime says it landed, as plain pi's does.
 			if (inHost) {
-				if (hostedReloadAsker(ctx) !== undefined) return;
+				// Asked for while git was: that one's own, and it takes no turn.
+				if (hostedReloadAsker(ctx) !== undefined) return false;
 				// A carry begun while git was asked is waited on as any is, by
 				// the next look, not taken for a host that failed: the host
 				// refuses a reload under one.
 				const carried = () =>
 					sessionId !== undefined && carryUnderWay(sessionId) !== undefined;
-				if (carried()) return;
+				if (carried()) return false;
 				// A move taken during the run holds the host's reload off too, as
 				// the run ends, and is waited on as any is. What the host said is
 				// kept in the log: the follower asks again once the move lets go,
@@ -373,7 +406,7 @@ export async function follow(
 					sayWhy(MOVE_TOOK_HOSTS, { to, why });
 					return true;
 				};
-				if (!turnTaken()) return;
+				const asked = Date.now();
 				const reloaded = await reloadThroughHost(
 					ctx,
 					{ reason, by: "self" },
@@ -382,22 +415,12 @@ export async function follow(
 				);
 				// Reloaded, the runtime it started gives the turn back, and so
 				// does this one, in case that one follows nothing.
-				if (reloaded) settle();
-				else giveTurnBack(holder);
+				if (reloaded) settle(asked + 1);
 				if (!(reloaded || carried() || moveNow() !== undefined))
 					retryAt = Date.now() + HELD_MS;
-				return;
+				return reloaded;
 			}
-			if (!turnTaken()) return;
-			// Kept only by a reload or a start that was truly handed on.
-			let handed = false;
-			try {
-				handed = handOn(reason);
-			} finally {
-				if (!handed) giveTurnBack(holder);
-			}
-		} finally {
-			dispatching = false;
+			return handOn(reason);
 		}
 	};
 
@@ -487,6 +510,8 @@ export async function follow(
 		pi.events.emit(RESTART_ASK, ask);
 		if (ask.restarting === true) {
 			startingAgain = true;
+			// The process ends and another starts: the turn outlives it.
+			passTurnOn(holder);
 			try {
 				pi.appendEntry(RESTARTING_ENTRY, {
 					links,
@@ -717,6 +742,7 @@ export async function follow(
 	const look = setInterval(() => consider(), RECHECK_MS);
 	look.unref?.();
 	stopper = () => {
+		stopped = true;
 		unwatch();
 		clearInterval(look);
 		if (recheck) clearTimeout(recheck);
