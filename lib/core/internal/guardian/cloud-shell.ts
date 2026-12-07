@@ -26,7 +26,9 @@
 import { type ReadBudget, spend } from "./cloud-read-budget.ts";
 import {
 	apart,
+	begun,
 	below,
+	DEEPEST,
 	Group,
 	handedOn,
 	keep,
@@ -66,7 +68,7 @@ import {
 	type ShellWord,
 	scriptsWithin,
 } from "./cloud-shell-hands.ts";
-import { fileAt, onFrom, quoted } from "./cloud-shell-quoted.ts";
+import { fileAt, onFrom } from "./cloud-shell-quoted.ts";
 
 export {
 	lengthOf,
@@ -87,12 +89,6 @@ export {
 	type ShellWord,
 } from "./cloud-shell-hands.ts";
 
-/** How deep scripts within scripts are read before the rest is left. */
-const DEEPEST = 8;
-
-/** The most a reading of the lines below a name reads inside them. */
-const MOST_WORK = 250_000;
-
 /**
  * Every simple command one `reading` of `script` finds, in order;
  * `fed` where a pipe feeds its first command, as it does the inside
@@ -107,12 +103,10 @@ export function shellCommands(
 	starts?: Set<number>,
 	fed?: "pipe" | "shell",
 ): ShellCommand[] {
-	// A reading of the lines below a name reads no text inside past this.
-	const spent = !starts && (reading.work ?? 0) > MOST_WORK;
-	if (depth > DEEPEST || spent) return [];
-	// A text read from this depth before is said as it was read then,
-	// and paid for by its commands. Main read it anew, so its reading
-	// pays what that cost the first time.
+	const ends = begun(reading, past, script, depth, starts);
+	if (!ends) return [];
+	// A text read from this depth before is said as it was read then, for
+	// its commands' cost; main read it anew, so pays what that first cost.
 	const before = keptAt(past, depth);
 	const came = budget?.left ?? 0;
 	let cost = script.length + 1;
@@ -145,6 +139,7 @@ export function shellCommands(
 			past.plain.set(command, from - (budget?.left ?? 0));
 	}
 	keep(past, depth, found, came - (budget?.left ?? 0));
+	ends();
 	return found;
 }
 
@@ -453,6 +448,7 @@ class Reader {
 		at: number,
 		past: Past,
 		skip = 0,
+		walks = false,
 	): number | undefined {
 		// Past each line a backslash ends, which bash joins first.
 		const open = pastJoins(text, at + 1);
@@ -472,7 +468,7 @@ class Reader {
 		if (may < shut) this.reading.soon = true;
 		const end = this.reading.sooner ? Math.min(may, shut) : shut;
 		const before = this.commands.length;
-		this.inner(text.slice(open + 1, end), within(past, open + 1));
+		this.inner(text.slice(open + 1, end), within(past, open + 1, walks));
 		// What is read beside the text's own starts here.
 		const beside = joined ? before : this.commands.length;
 		// As far as bash may hold it: with `less` only as far as main's
@@ -563,10 +559,9 @@ class Reader {
 	}
 
 	/**
-	 * Reads each `$(...)` and backtick pair of `text` no backslash
-	 * keeps, and each `${ command; }` past `skip`, read for theirs
-	 * before it; with `files`, each `<(...)` and `>(...)` too, which
-	 * bash runs in a word no double quote holds.
+	 * Reads each `$(...)` and backtick pair of `text` no backslash keeps,
+	 * and each `${ command; }` past `skip`, read for theirs before it; with
+	 * `files`, each `<(...)` too, and on through each (`cloud-shell-quoted.ts`).
 	 */
 	private substitutions(
 		text: string,
@@ -574,20 +569,19 @@ class Reader {
 		skip = 0,
 		files = false,
 	): void {
-		const held = files ? quoted(text, this.reading.asBash) : undefined;
+		let shut = -1;
 		for (let i = 0; i < text.length; i++) {
-			const open = fileAt(held, text, i);
+			const open = files ? fileAt(text, i) : -1;
 			if (text[i] === "\\") i += 1;
 			else if (text[i] === "$")
-				i = onFrom(held, i, this.ran(text, i, past, skip));
-			else if (text[i] === "`") {
-				const end = backtickEnd(text, i);
-				this.ticks(text.slice(i + 1, end));
-				i = end;
+				i = onFrom(files, i, this.ran(text, i, past, skip, files));
+			else if (text[i] === "`" && i !== shut) {
+				shut = backtickEnd(text, i);
+				this.ticks(text.slice(i + 1, shut));
+				i = onFrom(files, i, shut);
 			} else if (open > 0) {
 				const end = closing(text, open, this.reading.asBash);
-				this.inner(text.slice(open + 1, end), within(past, open + 1));
-				i = end;
+				this.inner(text.slice(open + 1, end), within(past, open + 1, true));
 			}
 		}
 	}
