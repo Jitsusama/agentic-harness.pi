@@ -421,11 +421,65 @@ describe("reading a line that says not to review and holds a word that asks besi
 		expect(reviewsTakenBack(line)).toEqual(back);
 	});
 
-	it("still asks where it names one change and then only says what to leave out", () => {
-		const line = "review Shopify/world#1, but don't review the generated files";
+	it.each([
+		"review Shopify/world#1, but don't review the generated files",
+		"feedback on Shopify/world#1 please, but don't leave feedback on the generated files",
+		"review Shopify/world#1, no need to review any vendored code, and don't review the lock file",
+		"review Shopify/world#1 \uFFFC but don't review the generated files",
+	])(
+		"still asks where it asks first of the one change it names and then only says what to leave out: %s",
+		(line) => {
+			expect(reviewsAskedFor(line)).toEqual([one]);
+			expect(reviewsTakenBack(line)).toEqual([]);
+		},
+	);
 
-		expect(reviewsAskedFor(line)).toEqual([one]);
-		expect(reviewsTakenBack(line)).toEqual([]);
+	it.each([
+		[
+			"asks nothing before it",
+			"Shopify/world#1: don't review the generated files",
+			[one],
+		],
+		[
+			"names two changes before it",
+			"review Shopify/world#1 and Shopify/world#2, but don't review the generated files",
+			[one, two],
+		],
+		[
+			"names a change after it",
+			"review Shopify/world#1, but don't review the tests in Shopify/world#2",
+			[one, two],
+		],
+		[
+			"leaves nothing out",
+			"review Shopify/world#1, but don't review yet",
+			[one],
+		],
+		[
+			"leaves nothing out the second time",
+			"review Shopify/world#1, but don't review the generated files. Actually don't review it",
+			[one],
+		],
+		[
+			"turns down the change itself",
+			"review Shopify/world#1? No, don't review the change",
+			[one],
+		],
+		[
+			"turns down the pull itself",
+			"review Shopify/world#1, or rather do not review the PR",
+			[one],
+		],
+	])("takes back what it names where it %s", (_what, line, back) => {
+		expect(reviewsAskedFor(line)).toEqual([]);
+		expect(reviewsTakenBack(line)).toEqual(back);
+	});
+
+	it("takes nothing back where it names no change, asks first and only says what to leave out", () => {
+		const line = "review it, but don't review the generated files";
+
+		expect(takesEveryReviewBack(line), line).toBe(false);
+		expect(reviewsAskedFor(`see Shopify/world#1\n${line}`)).toEqual([one]);
 	});
 });
 

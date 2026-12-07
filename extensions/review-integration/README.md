@@ -77,9 +77,11 @@ nothing of them. A change whose host says no head can be held to
 no read, so an ask posts nothing on it. A later line that says not
 to review a change ("don't review", "stop the review") settles
 every ask of it made before, with nothing posted, and one that
-names no change settles every ask there is; a line that asks and
+names no change settles every ask there is. A line that says not
+to review asks for nothing it names, whatever else it says, but
+for one that asks first, of the one change it names, and then
 only says what to leave out ("review it, but don't review the
-generated files") still asks. The ask is one
+generated files"). The ask is one
 the process heard itself, never one read from the session's log,
 and it lapses after a day. The words a session was started with
 are no ask: whoever started pi wrote them, and any session can
