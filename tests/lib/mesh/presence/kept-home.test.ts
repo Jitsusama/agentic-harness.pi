@@ -104,6 +104,8 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 		["set in", "  documents: home\n"],
 		["said on the line below", "documents:\n  home\n"],
 		["as a list", "documents:\n  - home\n"],
+		["as a list set in no further than its key", "documents:\n- home\n"],
+		["quoted as nothing, which is a word", 'documents: "null"\n'],
 		["with a word nobody defined", "documents: elsewhere\n"],
 	])("reads the mark %s as its node does", (_how, front) => {
 		loaded(front);
@@ -126,6 +128,15 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			questInfo: { id: HOME, title: TITLE },
 			title: windowTitle(TITLE, root),
 		});
+	});
+
+	it("says no window title where its quest's README can't be read as one", () => {
+		loaded("rank: [\n");
+
+		const said = published();
+
+		expect(said?.questInfo, "it reads as no quest").toBeUndefined();
+		expect(said?.title).toBeUndefined();
 	});
 
 	it("reads no mark in the README's body", () => {

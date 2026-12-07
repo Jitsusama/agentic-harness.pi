@@ -682,6 +682,7 @@ export function localPeer(at: Surroundings): Peer {
 	let quest: string | undefined;
 	let questInfo: QuestInfo | undefined;
 	let standsAtTop: StandsAtTop | undefined;
+	let home = false;
 	let subjects: readonly string[] = [];
 	let serves: readonly Served[] = [];
 	let lineage: Lineage | undefined;
@@ -806,7 +807,8 @@ export function localPeer(at: Surroundings): Peer {
 			...held(),
 			...(at.owner ? { owner: at.owner } : {}),
 			...(at.hosted ? { hosted: at.hosted } : {}),
-			...titled(at.title?.()),
+			// A quest kept home names its session, so its window says it.
+			...(home ? {} : titled(at.title?.())),
 			...(at.terminal ? { terminal: at.terminal } : {}),
 			...roles,
 			...(signsSince ? { signsSince: signsSince.since } : {}),
@@ -926,6 +928,7 @@ export function localPeer(at: Surroundings): Peer {
 		quest = work.quest;
 		workspace = work.workspace;
 		questInfo = work.questInfo;
+		home = work.home === true;
 		standsAtTop = work.standsAtTop;
 		// Owned by the work it does now: the quest it signs for, unless it
 		// yielded that to another live peer, and its session's own address,

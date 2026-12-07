@@ -561,6 +561,12 @@ export interface PeerWork {
 	readonly lineage?: Lineage;
 	/** The folders it works in with others (see Presence). */
 	readonly shares?: readonly Share[];
+	/**
+	 * Its quest keeps its documents home, so its presence says the
+	 * quest's id alone: no title, summary, declared subject or window
+	 * title, which names the session after the quest.
+	 */
+	readonly home?: true;
 }
 
 /** Where a cell's work came from, in the node's own field names. */
@@ -600,6 +606,9 @@ export function workOf(
 			owns: [...new Set([...runsIn, ...here])],
 			scopes: scopesOf({ questChain: [], repositories: runsIn }),
 			orchestration: {},
+			// A quest whose README can't be read may be one kept home, as
+			// its node takes it to be, and its session is named after it.
+			...(quest ? { home: true as const } : {}),
 		};
 	}
 	const read = frontMatterReader(records, quest, parsed.frontMatter);
@@ -642,7 +651,10 @@ export function workOf(
 			: questShared(quest, parsed.title)),
 		...(parsed.frontMatter.hears ? { hears: parsed.frontMatter.hears } : {}),
 		...standingAtTop(parsed.frontMatter._extra?.["stands-at-top"]),
-		...subjectsSaid(declaredSubjects(parsed.frontMatter._extra?.subjects)),
+		// A quest kept home declares its subjects in its own words.
+		...(parsed.home
+			? { home: true as const }
+			: subjectsSaid(declaredSubjects(parsed.frontMatter._extra?.subjects))),
 		// A sealed quest serves nobody now, as it shares nothing.
 		...(isSealedStatus(parsed.frontMatter.status)
 			? {}
