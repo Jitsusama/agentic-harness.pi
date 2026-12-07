@@ -308,7 +308,7 @@ describe("moving a tree onto a branch", () => {
 	it("sets no upstream for a start that is no remote's branch", async () => {
 		const commit = "9b4e9e1a3700bf1c2d3e4f5a6b7c8d9e0f1a2b3c";
 		const { exec, calls } = fakeExec([
-			{ when: ["rev-parse", "jules/base^{commit}"], stdout: `${commit}\n` },
+			...startAt("jules/base", commit, "refs/heads/jules/base"),
 			...noRemoteHasIt,
 		]);
 		const author = createGitAuthor({ exec });
@@ -316,7 +316,7 @@ describe("moving a tree onto a branch", () => {
 		await author.branch("/trees/one", "topic/fix", { from: "jules/base" });
 
 		expect(checkout(calls)?.at(-1)).toBe(commit);
-		expect(calls.filter((call) => call.args.includes("branch"))).toEqual([]);
+		expect(branchCalls(calls)).toEqual([]);
 	});
 
 	// The refusal has to happen before git is called, or an unsafe

@@ -35,12 +35,15 @@ export interface WorkAuthor {
 	stage(treePath: string, paths?: readonly string[]): Promise<void>;
 	/** Record what is staged. */
 	commit(treePath: string, message: CommitMessage): Promise<void>;
-	/** Create a branch and check it out. */
+	/**
+	 * Create a branch and check it out. Answers what went undone once
+	 * the branch stood, to be said on, or nothing.
+	 */
 	branch(
 		treePath: string,
 		name: string,
 		options?: BranchOptions,
-	): Promise<void>;
+	): Promise<string | undefined>;
 }
 
 /**
@@ -361,7 +364,8 @@ export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 			// next commit undid 151 files of main (7 December;
 			// stale-index.ts). So the start is read once, here, and git is
 			// handed the commit. A start that names no commit goes to git
-			// by its name, for git's own refusal.
+			// by its name, for git's own refusal; a read that failed any
+			// other way makes no branch, since the name is what may move.
 			const read =
 				from === undefined
 					? undefined
@@ -374,6 +378,15 @@ export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 							`${from}^{commit}`,
 						]);
 			const commit = read?.code === 0 ? read.stdout.trim() : "";
+			if (
+				read !== undefined &&
+				commit === "" &&
+				!(read.code === 1 && read.stdout.trim() === "")
+			) {
+				throw new Error(
+					`Reading where ${from} stands in ${displayPath(treePath)} failed (git exit ${read.code}: ${read.stderr.trim() || "it said nothing"}). No branch was made.`,
+				);
+			}
 			const start = commit !== "" ? commit : from;
 			await run(
 				deps.exec,
@@ -381,17 +394,27 @@ export function createGitAuthor(deps: { exec: Exec }): WorkAuthor {
 				["-C", treePath, "checkout", "-b", safe, ...(start ? [start] : [])],
 				`Making ${safe} in ${displayPath(treePath)}`,
 			);
-			// The upstream a remote's branch, named, would have given.
-			if (commit !== "" && from?.startsWith("refs/remotes/")) {
-				await deps.exec("git", [
-					"-C",
-					treePath,
-					"branch",
-					"-q",
-					`--set-upstream-to=${from}`,
-					safe,
-				]);
-			}
+			if (commit === "" || from === undefined) return undefined;
+			// The upstream a remote's branch, named long or short, would
+			// have given, unless the repository says a new branch gets
+			// none. Its other settings for this (always, inherit, simple)
+			// are not followed: a remote's branch is tracked, nothing else.
+			const git = (...args: string[]) =>
+				deps.exec("git", ["-C", treePath, ...args]);
+			const full = await git("rev-parse", "--symbolic-full-name", from);
+			const upstream = full.code === 0 ? full.stdout.trim() : "";
+			if (!upstream.startsWith("refs/remotes/")) return undefined;
+			const setting = await git("config", "--get", "branch.autoSetupMerge");
+			if (setting.stdout.trim().toLowerCase() === "false") return undefined;
+			const set = await git(
+				"branch",
+				"-q",
+				`--set-upstream-to=${upstream}`,
+				safe,
+			);
+			return set.code === 0
+				? undefined
+				: `Its upstream couldn't be set to ${from} (${set.stderr.trim().split("\n")[0] || `git exit ${set.code}`}); \`git branch --set-upstream-to=${from} ${safe}\` sets it.`;
 		},
 	};
 }

@@ -111,14 +111,16 @@ export async function record(
 	if (swept !== undefined) {
 		return refuse(`${GLYPH.refused} ${swept}`);
 	}
-	await author.stage(found.path, paths);
 	// No edit in a sparse tree changes a file the tree doesn't hold, so
 	// an index that does stands behind its branch, and the commit would
-	// undo what the branch has there (stale-index.ts).
+	// undo what the branch has there (stale-index.ts). Asked before
+	// anything is staged, so the tree's own edits stay apart from what
+	// the index is behind by, and the way out can keep them.
 	const behind = await indexBehind(exec, found.path);
 	if (behind !== undefined) {
 		return refuse(`${GLYPH.refused} ${behind}`);
 	}
+	await author.stage(found.path, paths);
 	await author.commit(found.path, {
 		subject: asked.subject,
 		...(message.body ? { body: message.body } : {}),
@@ -201,9 +203,10 @@ export async function makeBranch(
 			].join("\n"),
 		);
 	}
+	let undone: string | undefined;
 	try {
 		if (repointed === undefined) {
-			await author.branch(
+			undone = await author.branch(
 				found.path,
 				name,
 				fresh ? { from: fresh.start } : undefined,
@@ -243,6 +246,7 @@ export async function makeBranch(
 			`${GLYPH.tree} ${found.identity.key} is on ${name}${where}.`,
 			...(stale ? [`   ${stale}`] : []),
 			...(lately ? [`   ${lately}`] : []),
+			...(undone ? [`   ${undone}`] : []),
 			...(naming.length === 0
 				? []
 				: [`   Against the convention: ${naming.join("; ")}.`]),

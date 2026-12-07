@@ -206,9 +206,9 @@ describe("refreshing a start point before branching", () => {
 			from: "origin/main",
 		});
 
-		expect(await git(behind, "config", "--get-regexp", "^branch\\.")).toBe(
-			"branch.autosetupmerge false",
-		);
+		expect(
+			await git(behind, "config", "--get-regexp", "^branch\\."),
+		).not.toContain("jg/topic");
 	});
 
 	it("says where the upstream couldn't be set, the branch standing", async () => {
@@ -226,7 +226,7 @@ describe("refreshing a start point before branching", () => {
 		expect(await git(behind, "rev-parse", "jg/topic")).toBe(now);
 		expect(answer.content[0]?.text).toContain("is on jg/topic");
 		expect(answer.content[0]?.text).toContain(
-			"Its upstream couldn't be set to origin/main",
+			"Its upstream couldn't be set to refs/remotes/origin/main (error: could not lock config file .git/config: File exists); `git branch --set-upstream-to=refs/remotes/origin/main jg/topic` sets it.",
 		);
 	});
 

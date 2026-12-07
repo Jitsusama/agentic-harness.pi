@@ -227,6 +227,26 @@ describe("an index that would commit files the tree doesn't hold", () => {
 		},
 	);
 
+	it("asks git where each of those files would stand, for this tree", async () => {
+		const { exec, calls } = fakeExec([
+			staged("out/theirs.ts"),
+			idle,
+			listed(["S", "out/theirs.ts"]),
+		]);
+
+		await indexBehind(exec, "/trees/one");
+
+		expect(
+			calls.find((call) => call.args.includes("--show-toplevel"))?.args,
+		).toEqual([
+			"-C",
+			"/trees/one",
+			"rev-parse",
+			"--show-toplevel",
+			...UNDER_WAY.flatMap((name) => ["--git-path", name]),
+		]);
+	});
+
 	it("asks from the tree's top, where git names what is staged from", async () => {
 		const { exec, calls } = fakeExec([
 			staged("out/theirs.ts"),
