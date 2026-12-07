@@ -25,8 +25,9 @@
  * A window opened from a shell under some pi's holder inherits its
  * variables, so only the holder's record naming this process lets it
  * write that holder a wake. Should the session not arrive in time it says
- * why and waits for a key, so the window isn't gone before the person
- * reads it. It never starts plain pi: the log here is of a session that
+ * why and waits for a key typed after that, so the window isn't gone
+ * before the person reads it: keys typed while it waited answer nothing.
+ * It never starts plain pi: the log here is of a session that
  * runs elsewhere now. Its words are read by later versions than the one
  * that wrote them, as host-join's are: keep every flag above accepted.
  */
@@ -34,7 +35,10 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import { arrivalOf } from "../lib/internal/carry/carried-join.ts";
+import {
+	arrivalOf,
+	keysWhileWaiting,
+} from "../lib/internal/carry/carried-join.ts";
 import { carriedNoteTo } from "../lib/internal/session/carried-note.ts";
 import {
 	AGAIN_ENV,
@@ -67,6 +71,9 @@ const again = process.env[AGAIN_ENV] ?? "";
 const held = wake !== "" && again !== "" && heldDirectly(wake, process.pid);
 const say = (line: string) => process.stdout.write(`\r\n${line}\r\n`);
 const socket = nodeSocket();
+// A Ctrl-C ends the wait with the code a shell gives one.
+const SIGINT_EXIT = 130;
+const keys = keysWhileWaiting(process.stdin, () => process.exit(SIGINT_EXIT));
 const arrival = await arrivalOf(
 	{
 		sessions: () => nodeSessionsAt(socket),
@@ -79,11 +86,11 @@ const arrival = await arrivalOf(
 );
 if ("gaveUp" in arrival) {
 	say(`${arrival.gaveUp} Press any key to close this window.`);
-	process.stdin.setRawMode?.(true);
-	process.stdin.resume();
-	await new Promise((pressed) => process.stdin.once("data", pressed));
+	await keys.next();
+	keys.release();
 	process.exit(0);
 }
+keys.release();
 if (held) {
 	writeFileSync(again, JSON.stringify(arrival.attach));
 	writeFileSync(

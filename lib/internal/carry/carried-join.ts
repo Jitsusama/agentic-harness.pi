@@ -91,3 +91,61 @@ export function sameMachine(one: string, other: string): boolean {
 	const short = (name: string) => name.split(".")[0]?.toLowerCase() ?? "";
 	return short(one) !== "" && short(one) === short(other);
 }
+
+/** What a terminal in raw mode reads for a Ctrl-C. */
+const CTRL_C = "\u0003";
+
+/** The window's keyboard, as a terminal's stdin gives it. */
+export interface KeyInput {
+	setRawMode?(raw: boolean): unknown;
+	resume(): unknown;
+	pause(): unknown;
+	on(event: "data", listener: (chunk: unknown) => void): unknown;
+	off(event: "data", listener: (chunk: unknown) => void): unknown;
+}
+
+/** The keys a window takes while it waits for an arrival. */
+export interface WaitingKeys {
+	/** The first key typed from now on, after any typed while it waited. */
+	readonly next: () => Promise<void>;
+	/** Gives the keyboard back as it was, for what the window runs next. */
+	readonly release: () => void;
+}
+
+/**
+ * Takes every key typed into `input` while the window waits, so none
+ * typed in that wait closes the give-up line before it is read: only a
+ * key typed once `next` is asked answers it. A Ctrl-C still stops the
+ * wait (`interrupt`), as it did before the keyboard was taken. Released,
+ * the keyboard is left as it was, for the join the window runs.
+ */
+export function keysWhileWaiting(
+	input: KeyInput,
+	interrupt: () => void,
+): WaitingKeys {
+	// Any other key typed before the give-up line is shown answers nothing.
+	const swallow = (chunk: unknown) => {
+		if (String(chunk).includes(CTRL_C)) interrupt();
+	};
+	input.setRawMode?.(true);
+	input.on("data", swallow);
+	input.resume();
+	const release = () => {
+		input.off("data", swallow);
+		input.pause();
+		input.setRawMode?.(false);
+	};
+	return {
+		next: () => {
+			input.off("data", swallow);
+			return new Promise<void>((pressed) => {
+				const once = () => {
+					input.off("data", once);
+					pressed();
+				};
+				input.on("data", once);
+			});
+		},
+		release,
+	};
+}
