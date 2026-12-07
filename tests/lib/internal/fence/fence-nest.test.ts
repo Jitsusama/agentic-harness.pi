@@ -27,6 +27,11 @@ import {
 	nestedProgram,
 	nestSocket,
 } from "../../../../lib/internal/fence/fence-nest.ts";
+import {
+	AGENTS_NIX_DOOR,
+	type NixDoorDisk,
+	ROOM_NIX_DOOR,
+} from "../../../../lib/internal/fence/fence-nix-door.ts";
 import { fenceRunText } from "../../../../lib/internal/fence/fence-run.ts";
 
 /**
@@ -310,6 +315,90 @@ describe("a strict run laying the nest", () => {
 		expect(NEST_HIDES, "what a nest hides where it lies").toContain(
 			"/run/gcloud-door",
 		);
+	});
+
+	// Our own council: only Landlock shut a room's door to Nix in a
+	// strict run, and a nested program runs outside Landlock.
+	it("hides a room's door to Nix whole, which a strict run reaches only on a word", () => {
+		expect(NEST_HIDES, "what a nest hides where it lies").toContain(
+			"/run/nix-untrusted",
+		);
+	});
+
+	it("leaves the folder of the door its run took unhidden, and hides any other's", () => {
+		const folder = join(own, "doors");
+		mkdirSync(folder);
+		const hidden = (nixDoor?: string) => {
+			const nest = layNest({ read: [], write: [], nest: true }, runtime, {
+				journal,
+				hide: [folder],
+				...(nixDoor === undefined ? {} : { nixDoor }),
+			});
+			if (nest === undefined || "refused" in nest) throw new Error("no nest");
+			return nest.hidden;
+		};
+
+		expect(hidden()).toEqual(["--tmpfs", folder]);
+		expect(hidden(join(own, "elsewhere", "worker.sock"))).toEqual([
+			"--tmpfs",
+			folder,
+		]);
+		expect(hidden(join(folder, "worker.sock"))).toEqual([]);
+		// A door one folder above what is hidden is no door in it.
+		expect(hidden(join(own, "worker.sock"))).toEqual(["--tmpfs", folder]);
+		// Nor is one in a folder below it.
+		expect(hidden(join(folder, "deeper", "worker.sock"))).toEqual([
+			"--tmpfs",
+			folder,
+		]);
+	});
+
+	// Our own council: the nest follows the door the run took, never
+	// the one it asked for, and a door taken in a folder above what is
+	// hidden, as the agents' door at home is, uncovers nothing.
+	it("hides a room's door from a nested program unless its run took that door", () => {
+		const rooms: NixDoorDisk = {
+			ownSocket: (path) => path === ROOM_NIX_DOOR,
+			rootsAlone: () => true,
+		};
+		const hidden = (nixDoor: boolean, nixDoors: NixDoorDisk = rooms) => {
+			const made = fenceRunText(
+				{
+					kind: "strict",
+					folder: work,
+					words: ["true"],
+					...(nixDoor ? { nixDoor } : {}),
+				},
+				{
+					env: { XDG_RUNTIME_DIR: runtime },
+					home,
+					sandbox: { ...laid(true), nixDoors },
+					// A room's door stands on no machine these cases run on.
+					nest: { journal, standing: () => "folder" },
+				},
+			);
+			if (!("text" in made)) throw new Error(JSON.stringify(made));
+			const args = argsOf(made.text);
+			return args.filter((_, at) => args[at - 1] === "--tmpfs");
+		};
+
+		expect(hidden(false)).toContain("/run/nix-untrusted");
+		expect(hidden(true)).not.toContain("/run/nix-untrusted");
+		expect(hidden(true)).toContain("/run/gcloud-door");
+		// Asked for, and not given: its folder is not root's alone.
+		expect(
+			hidden(true, {
+				...rooms,
+				rootsAlone: (folder) => folder !== "/run/nix-untrusted",
+			}),
+		).toContain("/run/nix-untrusted");
+		// The agents' door stands in the folder the others are below.
+		const agents = hidden(true, {
+			ownSocket: (path) => path === AGENTS_NIX_DOOR,
+			rootsAlone: () => true,
+		});
+		expect(agents).toContain("/run/nix-untrusted");
+		expect(agents).toContain("/run/gcloud-door");
 	});
 
 	it("lays none without a runtime folder to put its socket in", () => {

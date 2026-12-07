@@ -79,7 +79,10 @@ would miss what another binds over it.
   is root's alone to write, for a session's fence and for a strict
   run whose starter asked for it (`pi-fence --kind strict
   --nix-door`), never for a strict session; else the Nix daemon's
-  door for sandboxes in the runtime folder.
+  door for sandboxes in the runtime folder. A strict run's nest
+  hides the folder of a room's door from the programs it starts
+  unless the run took that door, so one of them is answered "No
+  such file or directory" there.
 - **`fence-gpu.ts`**: the GPU's render nodes, bound into every
   fence's /dev, and never a card node.
 - **`fence-git-root.ts`**: a worktree's shared git folder, read-only
