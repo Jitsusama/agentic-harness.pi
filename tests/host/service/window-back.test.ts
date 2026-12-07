@@ -59,7 +59,7 @@ describe("a window's attach, before the backend hears it", () => {
 			"nothing asked the backend to wake it",
 		).not.toHaveBeenCalled();
 		expect(said).toEqual([
-			`${sessionAddress(S)} (${S}): its window came back, so it views it parked as it left it; a key wakes it`,
+			`${sessionAddress(S)} (${S}): its window dialled again inside a minute of its link ending, so it joins it as it stands and nothing wakes; a key wakes one parked`,
 		]);
 	});
 

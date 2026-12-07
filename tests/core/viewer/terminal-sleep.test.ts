@@ -217,7 +217,16 @@ describe("a window coming back to a parked conversation", () => {
 		...(window === undefined ? {} : { window }),
 	});
 
-	it("is one that left with no word that its person closed it, before the park or during it", () => {
+	const DROPPED = Date.parse("2026-12-07T17:55:00Z");
+	const dropsAt = (at: number) => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(at);
+	};
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("is one whose link ended with no word that its person closed it, before the park or during it", () => {
 		const { terminal } = parkable();
 		terminal.attach(named("before")).detach();
 		const during = terminal.attach(named("during"));
@@ -230,6 +239,68 @@ describe("a window coming back to a parked conversation", () => {
 		);
 		expect(terminal.returning("other"), "a window it never saw").toBe(false);
 		expect(terminal.returning(undefined), "a window naming none").toBe(false);
+	});
+
+	// Our own council, and the client as it is: a window's client names
+	// no window and says no close, so a window opened on a parked
+	// conversation days after another's link ended read as that one
+	// coming back, and its person's ask woke nothing.
+	it.each([
+		["one that named itself", "w1"],
+		["one naming none, as the client is", undefined],
+	])("is %s only inside the minute after its link ended", (_which, name) => {
+		dropsAt(DROPPED);
+		const { terminal } = parkable();
+		terminal.attach(named(name)).detach();
+		park(terminal);
+
+		vi.setSystemTime(DROPPED + 60_000);
+		expect(terminal.returning(name), "a minute on, to the millisecond").toBe(
+			true,
+		);
+		vi.setSystemTime(DROPPED + 60_001);
+		expect(
+			terminal.returning(name),
+			"past the minute, a window opened is its person asking",
+		).toBe(false);
+	});
+
+	it("is not one the host let go itself, as for its person's Ctrl+Z", () => {
+		const terminal = new ViewerTerminal("a", () => {});
+		terminals.push(terminal);
+		terminal.start(
+			(data) => {
+				if (data === "\x1a") terminal.suspendViewer();
+			},
+			() => {},
+		);
+		const stopping = {
+			...named("w1"),
+			features: ["suspend"],
+			suspend: vi.fn(),
+		};
+		const attached = terminal.attach(stopping);
+		attached.input("\x1a");
+		expect(stopping.suspend, "it was let go to stop").toHaveBeenCalledOnce();
+		attached.detach();
+		park(terminal);
+
+		expect(
+			terminal.returning("w1"),
+			"its person brings it back, which asks for the conversation",
+		).toBe(false);
+	});
+
+	it("is not one another by its name closed since", () => {
+		const { terminal } = parkable();
+		const first = terminal.attach(named("w1"));
+		const second = terminal.attach(named("w1"));
+		first.detach();
+		second.leave("closed");
+		second.detach();
+		park(terminal);
+
+		expect(terminal.returning("w1"), "its person closed the last").toBe(false);
 	});
 
 	it("is not one its person closed", () => {
