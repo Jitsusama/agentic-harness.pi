@@ -11,11 +11,6 @@
  * names them, and where its entry holds, a repository and the paths a
  * change must stay inside. An entry that doesn't read is said and
  * dropped, never read as wider than it was written.
- *
- * Long because what a typed line says is pinned by tables of plain
- * lines, one a row, and a line heard wrongly posts in his name: the
- * rows are the reading's whole account, kept beside the rules they
- * open.
  */
 
 import { describe, expect, it } from "vitest";
@@ -419,7 +414,6 @@ describe("reading which changes a typed line takes a review back from", () => {
 		"don't forget to review Shopify/world#12",
 		"don't forget to leave a quality review on Shopify/world#12",
 		"stop what you are doing and review Shopify/world#12",
-		"review Shopify/world#12, but don't review the generated files",
 		"review Shopify/world#12\ndon't post a review of the vendored half",
 		"see Shopify/world#12",
 		"> don't review Shopify/world#12",
@@ -430,7 +424,6 @@ describe("reading which changes a typed line takes a review back from", () => {
 	it.each([
 		"review Shopify/world#12, and don't be lazy about it",
 		"don't forget to review Shopify/world#12",
-		"review Shopify/world#12, but don't review the generated files",
 	])(
 		"leaves an ask standing where the words turn no review down: %s",
 		(line) => {
@@ -451,128 +444,60 @@ describe("reading a line that says not to review and holds a word that asks besi
 			[one, two],
 		],
 		["review Shopify/world#1 but don't review Shopify/world#2", [one, two]],
+		[
+			"review Shopify/world#1, on second thought don't review the changes",
+			[one],
+		],
+		[
+			"review Shopify/world#1 - actually don't review the diff yet, wait for my push",
+			[one],
+		],
+		["review Shopify/world#1, sorry, do not review the patch", [one]],
+		["review Shopify/world#1, stop the review of the work for now", [one]],
+		["review Shopify/world#1, cancel the review for the time being", [one]],
+		["review Shopify/world#1, never mind the review for the moment", [one]],
+		["review Shopify/world#1, but don't review the generated files", [one]],
+		["review Shopify/world#1, but don't post it yet", [one]],
+		[
+			"review Shopify/world#1 but do not post the review until I have read it",
+			[one],
+		],
+		["feedback on Shopify/world#1 please, I don't want you to post it", [one]],
 	])("asks for nothing it names and takes each back: %s", (line, back) => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 		expect(reviewsTakenBack(line)).toEqual(back);
 	});
-
-	it.each([
-		"review Shopify/world#1, but don't review the generated files",
-		"feedback on Shopify/world#1 please, but don't leave feedback on the generated files",
-		"review Shopify/world#1, no need to review any vendored code, and don't review the lock file",
-		"review Shopify/world#1 \uFFFC but don't review the generated files",
-	])(
-		"still asks where it asks first of the one change it names and then only says what to leave out: %s",
-		(line) => {
-			expect(reviewsAskedFor(line)).toEqual([one]);
-			expect(reviewsTakenBack(line)).toEqual([]);
-		},
-	);
-
-	it.each([
-		[
-			"asks nothing before it",
-			"Shopify/world#1: don't review the generated files",
-			[one],
-		],
-		[
-			"names two changes before it",
-			"review Shopify/world#1 and Shopify/world#2, but don't review the generated files",
-			[one, two],
-		],
-		[
-			"names a change after it",
-			"review Shopify/world#1, but don't review the tests in Shopify/world#2",
-			[one, two],
-		],
-		[
-			"leaves nothing out",
-			"review Shopify/world#1, but don't review yet",
-			[one],
-		],
-		[
-			"leaves nothing out the second time",
-			"review Shopify/world#1, but don't review the generated files. Actually don't review it",
-			[one],
-		],
-		[
-			"turns down the change itself",
-			"review Shopify/world#1? No, don't review the change",
-			[one],
-		],
-		[
-			"turns down the pull itself",
-			"review Shopify/world#1, or rather do not review the PR",
-			[one],
-		],
-	])("takes back what it names where it %s", (_what, line, back) => {
-		expect(reviewsAskedFor(line)).toEqual([]);
-		expect(reviewsTakenBack(line)).toEqual(back);
-	});
-
-	it.each([
-		[
-			"says not to post it yet",
-			"review Shopify/world#1, but don't post it yet",
-			[one],
-		],
-		[
-			"says not to post the review",
-			"review Shopify/world#1 but do not post the review until I have read it",
-			[one],
-		],
-		[
-			"says they don't want it posted",
-			"feedback on Shopify/world#1 please, I don't want you to post it",
-			[one],
-		],
-		[
-			"says what to leave out and not to send it",
-			"review Shopify/world#1, but don't review the generated files, and don't send it yet",
-			[one],
-		],
-	])(
-		"asks for no review it could post where a line that asks also %s",
-		(_what, line, back) => {
-			expect(reviewsAskedFor(line)).toEqual([]);
-			expect(reviewsTakenBack(line)).toEqual(back);
-		},
-	);
 
 	it("still asks where it says not to wait or forget to post it", () => {
 		const line = "review Shopify/world#1, and don't forget to post it";
 
 		expect(reviewsAskedFor(line)).toEqual([one]);
 	});
+});
 
+describe("reading words of several lines where one turns a review down", () => {
 	it.each([
-		"don't review the generated files",
-		"no need to review the lock file",
-		"don't post a review of the vendored half",
+		"review Shopify/world#1\ndon't post it yet",
+		"review Shopify/world#1\nbut do not post anything until I say",
+		"review Shopify/world#1\nactually, don't review it after all",
+		"please review Shopify/world#1.\nOn reflection, stop the review.",
+		"review Shopify/world#1\ndon't review the generated files",
+		"see Shopify/world#1\nreview it, but don't post it yet",
+		"stop the review\nreview Shopify/world#1",
 	])(
-		"neither asks nor takes anything back where a line of its own only says what to leave out: %s",
-		(line) => {
-			expect(takesEveryReviewBack(line), line).toBe(false);
-			expect(reviewsAskedFor(`review Shopify/world#1\n${line}`)).toEqual([one]);
-			expect(reviewsTakenBack(`review Shopify/world#1\n${line}`)).toEqual([]);
+		"asks for nothing where a line turns down and names no change: %j",
+		(words) => {
+			expect(takesEveryReviewBack(words), words).toBe(true);
+			expect(reviewsAskedFor(words)).toEqual([]);
 		},
 	);
 
 	it.each([
-		"review it, but don't post it yet",
-		"don't review the generated files",
-	])(
-		"makes no ask of a change named on another line that asks for no review: %s",
-		(line) => {
-			expect(reviewsAskedFor(`see Shopify/world#1\n${line}`)).toEqual([]);
-		},
-	);
-
-	it("takes nothing back where it names no change, asks first and only says what to leave out", () => {
-		const line = "review it, but don't review the generated files";
-
-		expect(takesEveryReviewBack(line), line).toBe(false);
-		expect(reviewsAskedFor(`see Shopify/world#1\n${line}`)).toEqual([one]);
+		"review Shopify/world#1\ndon't review Shopify/world#1",
+		"don't review Shopify/world#1\nok, review https://github.com/Shopify/world/pull/1",
+	])("asks for no change a line of them turns down by name: %j", (words) => {
+		expect(reviewsAskedFor(words)).toEqual([]);
+		expect(reviewsTakenBack(words)).toHaveLength(1);
 	});
 });
 
@@ -597,6 +522,8 @@ describe("telling whether a typed line takes back every review asked for", () =>
 		"hold off on that feedback",
 		"don't post them yet",
 		"do not send it until I say",
+		"don't review the generated files",
+		"review it, but don't review the lock file",
 		"don't review Shopify/world#12\nstop the review",
 	])("does where it turns a review down and names no change: %s", (line) => {
 		expect(takesEveryReviewBack(line), line).toBe(true);
