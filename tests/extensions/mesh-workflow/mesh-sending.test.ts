@@ -332,7 +332,7 @@ describe("sending", () => {
 
 		expect(answer).toContain("Sent as 7M6JKG");
 		expect(answer).toContain(
-			"It is written to ZQ7K2M, which shows no presence here now but spoke within the hour, so it is read once that peer is back.",
+			"It is written to ZQ7K2M, which shows no presence here now but spoke within the hour, so it is read once that peer is back, and by nobody if it has ended.",
 		);
 		expect(answer).not.toContain("No peer goes by");
 		const transport = folderTransport(join(fixture.paths.mesh, "messages"));
@@ -443,6 +443,61 @@ describe("sending", () => {
 			"It is written to ZQ7K2M, which shows no presence",
 		);
 	});
+
+	it.each([
+		[59 * 60 * 1000, "It is written to ZQ7K2M, which shows no presence"],
+		[61 * 60 * 1000, "Not sent: no session in this realm goes by ZQ7K2M"],
+		[-30 * 1000, "It is written to ZQ7K2M, which shows no presence"],
+		[-90 * 1000, "Not sent: no session in this realm goes by ZQ7K2M"],
+	])(
+		"counts words within the hour and no more than a minute ahead: %i ms ago",
+		async (ago, says) => {
+			spokeAt("ZQ7K2M", Date.now() - ago);
+			const { tools } = await startSession();
+
+			expect(await send(tools, "zq7k2m", "fyi", "the seat's line")).toContain(
+				says,
+			);
+		},
+	);
+
+	it.each([
+		[110_000, "It is written to ZQ7K2M, which shows no presence"],
+		[130_000, "Not sent: no session in this realm goes by ZQ7K2M"],
+	])(
+		"holds a going the node kept to two minutes: %i ms",
+		async (kept, says) => {
+			const now = Date.now();
+			spokeAt("ZQ7K2M", now - 10 * 60 * 1000);
+			goneFrom("room-a", "ZQ7K2M", now - kept);
+			const { tools } = await startSession();
+
+			expect(await send(tools, "zq7k2m", "fyi", "the seat's line")).toContain(
+				says,
+			);
+		},
+	);
+
+	// The bound on what one send reads: an address's own words under
+	// eight newer files that don't count are not looked for.
+	it.each([
+		[7, "It is written to ZQ7K2M, which shows no presence"],
+		[8, "Not sent: no session in this realm goes by ZQ7K2M"],
+	])(
+		"reads the eight latest files that name an address and no more: %i newer that crossed in",
+		async (newer, says) => {
+			const now = Date.now();
+			spokeAt("ZQ7K2M", now - 60_000);
+			for (let at = 1; at <= newer; at++) {
+				spokeAt("ZQ7K2M", now - 60_000 + at * 1000, { fromRealm: "work" });
+			}
+			const { tools } = await startSession();
+
+			expect(await send(tools, "zq7k2m", "fyi", "the seat's line")).toContain(
+				says,
+			);
+		},
+	);
 
 	it("counts no words stamped ahead of this machine's clock", async () => {
 		spokeAt("ZQ7K2M", Date.now() + 10 * 60 * 1000);
@@ -573,8 +628,13 @@ describe("sending", () => {
 		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
 		mkdirSync(join(fixture.root, "claims"));
 		const { tools } = await startSession();
-		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
-		goneFrom("room-a", "ZQ7K2M", Date.parse(asked.at) + 1000);
+		// Asked ten minutes ago, and kept gone for five: past the grace a
+		// presence that blinks is given.
+		const now = Date.now();
+		const asked = {
+			id: spokeAt("ZQ7K2M", now - 10 * 60 * 1000, { intent: "question" }),
+		};
+		goneFrom("room-a", "ZQ7K2M", now - 5 * 60 * 1000);
 
 		const alone = await tools
 			.get("mesh_send")
@@ -620,6 +680,45 @@ describe("sending", () => {
 			.get("mesh_send")
 			?.execute("call-3", { intent: "fyi", text: "yes, now", re: asked.id });
 		expect(again?.content[0]?.text).toContain("It goes to ZQ7K2M;");
+	});
+
+	// Our own council on the send, 7 December: a presence that blinks is
+	// told gone each time, and an answer to its question was refused in
+	// the very gap a plain send is now written in.
+	it("answers an asker the node was told went only a moment ago, as a presence that blinked", async () => {
+		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
+		mkdirSync(join(fixture.root, "claims"));
+		const { tools } = await startSession();
+		const asked = fromElsewhere({ from: "ZQ7K2M", intent: "question" });
+		goneFrom("room-a", "ZQ7K2M", Date.parse(asked.at) + 1);
+
+		const sent = await tools
+			.get("mesh_send")
+			?.execute("call-1", { intent: "fyi", text: "yes", re: asked.id });
+
+		expect(sent?.content[0]?.text).toContain(
+			"It is written to ZQ7K2M, which sent what this answers",
+		);
+	});
+
+	it.each([
+		[110_000, "It is written to ZQ7K2M, which sent what this answers"],
+		[130_000, "Not sent: no session answers to ZQ7K2M now"],
+	])("holds an asker gone to two minutes kept: %i ms", async (kept, says) => {
+		fixture.paths = { ...fixture.paths, claims: join(fixture.root, "claims") };
+		mkdirSync(join(fixture.root, "claims"));
+		const { tools } = await startSession();
+		const now = Date.now();
+		const asked = spokeAt("ZQ7K2M", now - 10 * 60 * 1000, {
+			intent: "question",
+		});
+		goneFrom("room-a", "ZQ7K2M", now - kept);
+
+		const sent = await tools
+			.get("mesh_send")
+			?.execute("call-1", { intent: "fyi", text: "yes", re: asked });
+
+		expect(sent?.content[0]?.text).toContain(says);
 	});
 
 	it("answers an asker that spoke after the node let its address go", async () => {
