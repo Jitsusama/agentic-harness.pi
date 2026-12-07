@@ -4,7 +4,7 @@
  * brought up to it where that keeps every edit.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -432,6 +432,109 @@ describe("an index that would commit files the tree doesn't hold", () => {
 			"Read `git status` there before anything else, since a file here may have been written over.",
 		);
 		expect(said).toContain("Nothing was staged or committed by this record.");
+	});
+
+	/**
+	 * An index one commit behind, in a tree at `top`, where the branch
+	 * changed `held` files the tree holds and added `added` ones, and
+	 * its head has a file at each of `has`.
+	 */
+	const oneBehind = (
+		top: string,
+		held: string[],
+		added: string[],
+		has: string[] = held,
+	) => [
+		staged("out/theirs.ts", ...held, ...added),
+		stands(top),
+		listed(
+			["S", "out/theirs.ts"],
+			...held.map((path): [string, string] => ["H", path]),
+		),
+		written(object("1")),
+		commits([object("b"), object("2")], [object("a"), object("1")]),
+		{
+			when: ["ls-tree"],
+			stdout: has.map((path) => `${path}\0`).join(""),
+		},
+	];
+
+	it("counts and names what is gone and what stands in the way, and brings nothing up", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in"));
+		writeFileSync(join(made, "in", "new.ts"), "mine\n");
+		writeFileSync(join(made, "in", "newer.ts"), "mine\n");
+		const { exec, calls } = fakeExec([
+			...oneBehind(
+				made,
+				["in/a.ts", "in/b.ts"],
+				["in/new.ts", "in/newer.ts", "in/none.ts"],
+			),
+			{ when: ["read-tree"] },
+		]);
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain(
+			'2 files the branch changed are gone from this tree ("in/a.ts", "in/b.ts") and would have come back',
+		);
+		expect(said).toContain(
+			'2 files stand here where the branch has one of its own ("in/new.ts", "in/newer.ts") and would have been written over',
+		);
+		expect(asked(calls, "read-tree")).toEqual([]);
+		expect(asked(calls, "update-index")).toEqual([]);
+		expect(asked(calls, "ls-tree")).toEqual([
+			[
+				"-C",
+				made,
+				"--literal-pathspecs",
+				"ls-tree",
+				"-r",
+				"-z",
+				"--name-only",
+				"--full-tree",
+				"HEAD",
+				"--",
+				"in/a.ts",
+				"in/b.ts",
+			],
+		]);
+	});
+
+	it("names only the way out for what stands in the way, where nothing is gone", async () => {
+		made = mkdtempSync(join(tmpdir(), "at-risk-"));
+		mkdirSync(join(made, "in"));
+		writeFileSync(join(made, "in", "new.ts"), "mine\n");
+		const { exec, calls } = fakeExec(oneBehind(made, [], ["in/new.ts"]));
+
+		const said = refusal(await indexBehind(exec, made));
+
+		expect(said).toContain("Move what stands in the way out of the tree");
+		expect(said).not.toContain("checkout-index");
+		expect(said).not.toContain("gone from this tree");
+		expect(asked(calls, "ls-tree"), "nothing gone to ask of").toEqual([]);
+	});
+
+	it("brings it up where every file that is gone is one the branch took away", async () => {
+		const { exec, calls } = fakeExec([
+			...oneBehind("/trees/one", ["in/a.ts"], [], []),
+			{ when: ["read-tree"] },
+		]);
+
+		broughtUp(await indexBehind(exec, "/trees/one"));
+
+		expect(asked(calls, "read-tree")).toHaveLength(1);
+	});
+
+	it("throws where git can't say what the branch has of the files that are gone", async () => {
+		const { exec } = fakeExec([
+			...oneBehind("/trees/one", ["in/a.ts"], []).slice(0, -1),
+			{ when: ["ls-tree"], code: 128, stderr: "fatal: bad object HEAD" },
+		]);
+
+		await expect(indexBehind(exec, "/trees/one")).rejects.toThrow(
+			"Couldn't read what the branch has of /trees/one (git exit 128: fatal: bad object HEAD)",
+		);
 	});
 
 	it("refuses where git won't bring it up, naming the way that keeps the edit and the branch's lines", async () => {

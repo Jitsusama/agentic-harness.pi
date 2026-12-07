@@ -72,8 +72,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 	/**
 	 * A repo sparse on `in/`, on a branch `topic` cut at the older of
 	 * two commits, where the newer changed `out/b.txt` and the last
-	 * line of `in/a.txt`, added `in/new.txt` and `in/deep/x.txt`, and
-	 * took `in/dropped.txt` away. With `moved`, the
+	 * line of `in/a.txt`, added `in/new.txt` and `in/deep/x.txt`,
+	 * took `in/dropped.txt` away and made the file `in/turned` a
+	 * folder. With `moved`, the
 	 * branch stands at the newer and the index at the older, which is
 	 * what `git checkout -b NEW START` leaves when a fetch moves START
 	 * between its two reads of it (a seat's commit on 7 December undid
@@ -92,6 +93,7 @@ describe("a sparse tree whose branch moved under its index", () => {
 		writeFileSync(join(dir, "in", "a.txt"), "one\ntwo\nthree\n");
 		writeFileSync(join(dir, "in", "mine.txt"), "mine\n");
 		writeFileSync(join(dir, "in", "dropped.txt"), "dropped\n");
+		writeFileSync(join(dir, "in", "turned"), "a file\n");
 		writeFileSync(join(dir, "out", "b.txt"), "one\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "older");
@@ -101,6 +103,9 @@ describe("a sparse tree whose branch moved under its index", () => {
 		mkdirSync(join(dir, "in", "deep"));
 		writeFileSync(join(dir, "in", "deep", "x.txt"), "deep\n");
 		rmSync(join(dir, "in", "dropped.txt"));
+		rmSync(join(dir, "in", "turned"));
+		mkdirSync(join(dir, "in", "turned"));
+		writeFileSync(join(dir, "in", "turned", "y.txt"), "a folder\n");
 		writeFileSync(join(dir, "out", "b.txt"), "two\n");
 		await git(dir, "add", "-A");
 		await git(dir, "commit", "-q", "-m", "newer");
@@ -160,6 +165,10 @@ describe("a sparse tree whose branch moved under its index", () => {
 			"one\ntwo\nTHREE\n",
 		);
 		expect(readFileSync(join(dir, "in", "new.txt"), "utf8")).toBe("new\n");
+		expect(
+			readFileSync(join(dir, "in", "turned", "y.txt"), "utf8"),
+			"a file the tree holds, which the branch made a folder, is in nobody's way",
+		).toBe("a folder\n");
 		expect(readFileSync(join(dir, "in", "mine.txt"), "utf8")).toBe(
 			"mine, edited\n",
 		);
@@ -250,6 +259,16 @@ describe("a sparse tree whose branch moved under its index", () => {
 			expect(await refusedUntouched(dir)).toContain('("in/new.txt")');
 			expect(readFileSync(join(dir, "in", "new.txt", "mine.txt"), "utf8")).toBe(
 				"mine\n",
+			);
+		});
+
+		it("puts no file back where a folder now stands in the place of one the branch changed", async () => {
+			const dir = await sparse(true);
+			rmSync(join(dir, "in", "a.txt"));
+			mkdirSync(join(dir, "in", "a.txt"));
+
+			expect(await refusedUntouched(dir)).toContain(
+				'gone from this tree ("in/a.txt")',
 			);
 		});
 
