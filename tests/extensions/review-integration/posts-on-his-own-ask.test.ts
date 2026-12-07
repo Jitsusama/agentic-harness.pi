@@ -239,6 +239,64 @@ describe("a review the person asked for, typed in the session's window", () => {
 		expect(posts()).toBe(2);
 	});
 
+	it("posts one review however many lines asked before it: the post settles each", async () => {
+		const { hears, reviews, drafts, publishes, posts } = session([212]);
+		hears(`review ${link(212)}`);
+		hears(`how is the review of ${link(212)} going?`);
+		await reviews(212);
+		await drafts(212, "approve");
+
+		expect(await publishes(212)).toMatch(REFUSED);
+		expect(posts()).toBe(1);
+	});
+
+	it("posts one review whichever way the change is spelled to the tool", async () => {
+		const own = answered(213);
+		const { stub, hears, reviews, posts } = session([], {
+			...own,
+			"shopify/world/pulls/213": own["Shopify/world/pulls/213"],
+		});
+		hears(`review ${link(213)}`);
+		await reviews(213);
+		const respelled = async (tool: string, params: object) => {
+			const answer = (await toolNamed(stub, tool).execute(
+				"x",
+				{ change: "shopify/world#213", ...params },
+				undefined,
+				undefined,
+				WINDOW,
+			)) as { content: { text: string }[] };
+			return answer.content.map((part) => part.text).join("\n");
+		};
+		await respelled("review_see", { action: "diff" });
+		await respelled("review_draft", {
+			action: "verdict",
+			verdict: "approve",
+			body: "Fine at the deep end too.",
+		});
+
+		const second = await respelled("review_draft", { action: "publish" });
+
+		expect(second).toMatch(/^⊘ morgan wrote this change/);
+		expect(posts()).toBe(1);
+	});
+
+	it("tells their window when the send fails, so a posting said is not left standing", async () => {
+		const { hears, reviews } = session([214], {
+			"--method POST repos/Shopify/world/pulls/214/reviews": {
+				code: 1,
+				stderr: "HTTP 422",
+			},
+		});
+		hears(`review ${link(214)}`);
+
+		await reviews(214);
+
+		expect(told.at(-1)).toBe(
+			"Nothing of the review on Shopify/world#214 is known to have posted: its send failed.",
+		);
+	});
+
 	it("posts nothing outside the review: a remark sent by itself is still refused", async () => {
 		const { hears, reads, call, posts } = session([208]);
 		hears(`review ${link(208)}`);
@@ -281,6 +339,15 @@ describe("what is no ask of theirs for a review of this change", () => {
 		hears("review https://example.test/Shopify/world/pull/222");
 
 		expect(await reviews(222)).toMatch(REFUSED);
+		expect(posts()).toBe(0);
+	});
+
+	it("is an ask they took back: a later line that says not to review it settles the ask", async () => {
+		const { hears, reviews, posts } = session([224]);
+		hears(`review ${link(224)}`);
+		hears(`don't review ${link(224)} after all`);
+
+		expect(await reviews(224)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
 	});
 
@@ -397,6 +464,44 @@ describe("the head a review they asked for is posted on", () => {
 	});
 });
 
+describe("a read of the change that the ask is held to", () => {
+	it("is one that read its diff: a read that fails is no read", async () => {
+		const { hears, reads, drafts, publishes, posts } = session([232], {
+			"pr diff 232": { code: 1, stderr: "the diff is gone" },
+		});
+		hears(`review ${link(232)}`);
+		await reads(232).catch(() => undefined);
+		await drafts(232);
+
+		const unread = await publishes(232);
+
+		expect(unread).toMatch(REFUSED);
+		expect(unread).toContain(
+			"this session has not read its diff with review_see.",
+		);
+		expect(posts()).toBe(0);
+	});
+
+	it("is at a head its host says: where the host says none, the ask posts nothing", async () => {
+		const own = answered(233);
+		const record = own["Shopify/world/pulls/233"] as { stdout: string };
+		record.stdout = JSON.stringify({
+			...JSON.parse(record.stdout),
+			head: { ref: "topic" },
+		});
+		const { hears, reviews, posts } = session([], own);
+		hears(`review ${link(233)}`);
+
+		const headless = await reviews(233);
+
+		expect(headless).toMatch(REFUSED);
+		expect(headless).toContain(
+			"The person asked for a review of this change, and that ask is held to the head this session read: its host says no head for it, so the ask posts nothing here. Show the draft with review_draft render, and it goes once they say to post it.",
+		);
+		expect(posts()).toBe(0);
+	});
+});
+
 describe("a session reloaded from the build before", () => {
 	it("hears an ask and posts on it, though the record that build kept has another shape", async () => {
 		(globalThis as Record<symbol, unknown>)[
@@ -411,32 +516,13 @@ describe("a session reloaded from the build before", () => {
 });
 
 describe("the words a session was started with", () => {
-	it("are an ask where they name a change and ask for a review of it, said so in what posts", async () => {
+	it("are no ask of theirs: whoever started pi wrote them, and only a line typed here is heard", async () => {
 		const { hears, reviews, posts } = session([240]);
 		const words = `Joel asked: leave a quality review on ${link(240)}`;
 		process.argv = [...started.slice(0, 2), words];
 		hears(words);
 
-		const posted = await reviews(240);
-
-		expect(posted).toContain(
-			"Posted a review on Shopify/world#240 because this session was started with words asking for a review of it.",
-		);
-		expect(posted).toContain("Tell the person what posted");
-		expect(told[0]).toBe(
-			"Posting a review on Shopify/world#240, because this session was started with words asking for a review of it",
-		);
-		expect(posts()).toBe(1);
-	});
-
-	it("are none in a subagent, which its parent started", async () => {
-		const { hears, reviews, posts } = session([241]);
-		const words = `review ${link(241)}`;
-		process.argv = [...started.slice(0, 2), words];
-		vi.stubEnv("SUBAGENT_RUN_ID", "run-1");
-		hears(words);
-
-		expect(await reviews(241)).toMatch(REFUSED);
+		expect(await reviews(240)).toMatch(REFUSED);
 		expect(posts()).toBe(0);
 	});
 });

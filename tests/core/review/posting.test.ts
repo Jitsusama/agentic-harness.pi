@@ -18,10 +18,12 @@ import { parseReviewSection } from "../../../lib/core/review/config.ts";
 import {
 	actingOn,
 	asksToPost,
+	changeKey,
 	isNamed,
 	type PostingFacts,
 	postingOn,
 	reviewsAskedFor,
+	reviewsTakenBack,
 } from "../../../lib/core/review/posting.ts";
 
 /** A change by `author` in World, touching `paths`, read as joel. */
@@ -316,6 +318,14 @@ describe("reading which changes a typed line asks a review of", () => {
 			"holds the word only in a link's own letters",
 			"see https://github.com/Shopify/review/pull/12",
 		],
+		["holds the word only in a label's own letters", "see Shopify/review#12"],
+		["says a review is done", "I reviewed Shopify/world#12 yesterday"],
+		["says not to review it", "don't review Shopify/world#12 after all"],
+		["says to stop", "stop reviewing Shopify/world#12"],
+		[
+			"says not to post the review",
+			"Do not post a review on Shopify/world#12 yet",
+		],
 	])("takes none from a line that %s", (_what, line) => {
 		expect(reviewsAskedFor(line)).toEqual([]);
 	});
@@ -324,6 +334,54 @@ describe("reading which changes a typed line asks a review of", () => {
 		expect(
 			reviewsAskedFor("> Shopify/world#12\nreview Shopify/world#13"),
 		).toEqual([{ repo: "shopify/world", number: "13" }]);
+	});
+});
+
+describe("reading which changes a typed line takes a review back from", () => {
+	const twelve = [{ repo: "shopify/world", number: "12" }];
+
+	it.each([
+		"don't review Shopify/world#12 after all",
+		"Stop the review of Shopify/world#12",
+		"cancel that review: Shopify/world#12",
+		"never mind the review of Shopify/world#12",
+		"no need for a review of Shopify/world#12",
+		"do not post a review on Shopify/world#12",
+		"don\u2019t review Shopify/world#12",
+	])("takes back each change named in: %s", (line) => {
+		expect(reviewsTakenBack(line)).toEqual(twelve);
+	});
+
+	it.each([
+		"review Shopify/world#12, and don't be lazy about it",
+		"review Shopify/world#12. Don't hold back",
+		"see Shopify/world#12",
+		"> don't review Shopify/world#12",
+	])("takes none back in: %s", (line) => {
+		expect(reviewsTakenBack(line)).toEqual([]);
+	});
+
+	it("leaves an ask standing where the words only say how to review", () => {
+		expect(
+			reviewsAskedFor("review Shopify/world#12, and don't be lazy about it"),
+		).toEqual(twelve);
+	});
+});
+
+describe("saying which change a label and a page are, however spelled", () => {
+	it("is one key for a link, a label and another case of either", () => {
+		const page = "https://github.com/Shopify/world/pull/12";
+		const keys = [
+			changeKey({ label: "Shopify/world#12", url: page }),
+			changeKey({ label: "shopify/WORLD#12" }),
+			changeKey({ label: "change 12", url: page }),
+		];
+
+		expect(new Set(keys)).toEqual(new Set(["shopify/world#12"]));
+	});
+
+	it("is none where neither the label nor a page says which", () => {
+		expect(changeKey({ label: "change 12" })).toBeUndefined();
 	});
 });
 
