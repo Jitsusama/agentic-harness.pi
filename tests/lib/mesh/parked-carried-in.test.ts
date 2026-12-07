@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { MOST_HOLD_MS } from "../../../lib/mesh/lease.ts";
 import type { Message } from "../../../lib/mesh/message.ts";
-import { wakeForCarriedIn } from "../../../lib/mesh/parked.ts";
+import { parkedAmong, wakeForCarriedIn } from "../../../lib/mesh/parked.ts";
 import type { Presence } from "../../../lib/mesh/presence.ts";
 
 const parked: Presence = {
@@ -133,6 +133,22 @@ describe("waking a parked peer for a message carried in", () => {
 		expect(judged(new Date().toISOString())).toEqual(["s-parked"]);
 	});
 
+	it("wakes it for a finding from a session it leads on another machine", () => {
+		// Who leads the sender is read from every presence, never from
+		// the parked ones alone, which a sender elsewhere is never among.
+		const led: Presence = { ...elsewhere, orchestratedBy: "85PKB2" };
+		const woken = wakeForCarriedIn(
+			message({ intent: "finding" }),
+			[parked],
+			() => [parked, led],
+			nothing,
+			(session) => session === "s-parked",
+			() => undefined,
+			unread,
+		);
+		expect(woken).toEqual(["s-parked"]);
+	});
+
 	it("lets an fyi from another machine wait, as its sender's would", () => {
 		const asked: string[] = [];
 		wakeForCarriedIn(
@@ -152,18 +168,24 @@ describe("waking a parked peer for a message carried in", () => {
 	// presence, a stat of each and a parse of each one rewritten
 	// since, which was the most an idle session did.
 	describe("reads every presence only where the message reaches a parked peer", () => {
-		/** Who was woken for a message to `to`, and how often all were read. */
-		function judged(to: string[], sleeping: readonly Presence[] = [parked]) {
+		/**
+		 * Who was woken for a message to `to`, and how often all were
+		 * read, on a machine where a marker names each of `marked`.
+		 */
+		function judged(to: string[], marked: readonly Presence[] = [parked]) {
 			let read = 0;
 			const woken = wakeForCarriedIn(
 				message({ to }),
-				sleeping,
+				marked,
 				() => {
 					read += 1;
-					return [parked, elsewhere];
+					return [...marked, elsewhere];
 				},
 				nothing,
-				() => true,
+				(session) =>
+					marked.some(
+						(one) => one.state === "parked" && one.session === session,
+					),
 				() => undefined,
 				unread,
 			);
@@ -190,5 +212,49 @@ describe("waking a parked peer for a message carried in", () => {
 		it("reads them for a message to a group a parked peer is in", () => {
 			expect(judged(["#quest/wcjqsg"]).read).toEqual(1);
 		});
+	});
+});
+
+describe("the presences a landing is judged against first", () => {
+	const other: Presence = {
+		...parked,
+		session: "s-other",
+		addresses: ["WCJQSG"],
+		state: "listening",
+	};
+
+	/** A machine's presences, counting each way they are asked. */
+	function presences(known: readonly Presence[]) {
+		const asked: { of: string[]; all: number } = { of: [], all: 0 };
+		return {
+			asked,
+			of(session: string) {
+				asked.of.push(session);
+				return known.find((one) => one.session === session);
+			},
+			all() {
+				asked.all += 1;
+				return [...known];
+			},
+		};
+	}
+
+	it("reads those of the sessions a marker names, and no other", () => {
+		const here = presences([parked, other]);
+		expect(parkedAmong(here, () => ["s-parked"])).toEqual([parked]);
+		expect(here.asked).toEqual({ of: ["s-parked"], all: 0 });
+	});
+
+	it("passes over a marker whose session has no presence", () => {
+		const here = presences([other]);
+		expect(parkedAmong(here, () => ["s-parked", "s-other"])).toEqual([other]);
+	});
+
+	// A host answers every presence from memory, and a listing of the
+	// markers there would be a read of the disk on its thread.
+	it("takes all of them where no markers are to be listed", () => {
+		const here = presences([parked, other]);
+		expect(parkedAmong(here, undefined)).toEqual([parked, other]);
+		expect(here.asked).toEqual({ of: [], all: 1 });
 	});
 });
