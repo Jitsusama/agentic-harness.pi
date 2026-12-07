@@ -501,6 +501,14 @@ describe("reading words of several lines where one turns a review down", () => {
 	});
 });
 
+describe("reading words where the only word of a review turns one down", () => {
+	it("asks for no change another line only names", () => {
+		const words = "see Shopify/world#1\ndon't review Shopify/world#2";
+
+		expect(reviewsAskedFor(words)).toEqual([]);
+	});
+});
+
 describe("reading words that ask a review of one change and turn one down of another", () => {
 	it("asks of the one and takes back the other", () => {
 		const words = "review Shopify/world#13\ndon't review Shopify/world#12";
