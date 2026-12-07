@@ -85,7 +85,11 @@ function linkAbove(
  * the branch has an empty file of its name, git leaves the index
  * as it was with no word, whatever stands there and whatever git
  * was told to assume of it. A diff against the branch reads such
- * an entry as none, so one listed where that diff has none is one.
+ * an entry as none, so one listed where that diff has none is one,
+ * `onlyMeant`: where the branch has a file of its name it is
+ * refused as `meant` before anything is looked at, under whatever
+ * mark git lists it, since with the skip bit on it git lists it as
+ * one the tree doesn't hold and does the same.
  * What git does with such an entry doesn't turn on what stands: with
  * its file gone, or its folder, or the skip bit on it, the branch's
  * file is left out all the same. So a path the branch made a file
@@ -128,6 +132,7 @@ export function atRisk(
 	modules: ReadonlySet<string>,
 	listed: ReadonlySet<string>,
 	named: ReadonlySet<string>,
+	onlyMeant: ReadonlySet<string>,
 ): {
 	gone: string[];
 	turned: string[];
@@ -135,6 +140,7 @@ export function atRisk(
 	links: string[];
 	filled: string[];
 	below: string[];
+	meant: string[];
 } {
 	const listsOnlyNamed = (path: string): boolean => {
 		const under = `${path}/`;
@@ -161,9 +167,14 @@ export function atRisk(
 	const inTheWay: string[] = [];
 	const filled: string[] = [];
 	const below: string[] = [];
+	const meant: string[] = [];
 	const links = new Set<string>();
 	const known = new Map<string, string | undefined>();
 	for (const path of differing) {
+		if (onlyMeant.has(path)) {
+			meant.push(path);
+			continue;
+		}
 		const link = linkAbove(top, path, known);
 		if (link !== undefined) {
 			if (!sure.has(link)) links.add(link);
@@ -195,5 +206,5 @@ export function atRisk(
 		else if (!listsOnlyNamed(path)) below.push(path);
 		else if (there === "folder" && !holdsOnlyHeld(path)) inTheWay.push(path);
 	}
-	return { gone, turned, inTheWay, links: [...links], filled, below };
+	return { gone, turned, inTheWay, links: [...links], filled, below, meant };
 }

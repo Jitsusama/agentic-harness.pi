@@ -369,7 +369,7 @@ export async function indexBehind(
 		};
 	}
 	const behind = `${count(at.behind, "commit")} behind its branch, at ${at.commit.slice(0, 12)}, as when a branch is started from a ref a fetch moved meanwhile`;
-	const bring = `git read-tree -m -u ${at.commit} HEAD`;
+	const bring = `git read-tree -m -u --no-recurse-submodules ${at.commit} HEAD`;
 	// A file only meant to be added is listed as one the tree holds,
 	// and git holds nothing of it. This diff reads such an entry as
 	// none, said outright rather than left to git's own choice, so
@@ -392,6 +392,11 @@ export async function indexBehind(
 	}
 	// (An entry below a file of the branch's is in no commit of it, so
 	// none of `named` that matters is among these.)
+	// One of them that the index lists all the same is only meant to
+	// be added, under whatever mark git lists it.
+	const onlyMeant = new Set(
+		meant.stdout.split("\0").filter((path) => inIndex.has(path)),
+	);
 	for (const path of meant.stdout.split("\0")) sure.delete(path);
 	// A submodule the branch moved on is one the branch has as a
 	// submodule too. One it made a file or a link is looked at as any
@@ -420,7 +425,16 @@ export async function indexBehind(
 			if (!still.has(path)) modules.delete(path);
 		}
 	}
-	const risk = atRisk(top, staged, held, sure, modules, inIndex, named);
+	const risk = atRisk(
+		top,
+		staged,
+		held,
+		sure,
+		modules,
+		inIndex,
+		named,
+		onlyMeant,
+	);
 	const is = (paths: readonly string[]) => (paths.length === 1 ? "is" : "are");
 	// A file the branch takes away as well comes back to nothing.
 	const takenAway =
@@ -438,6 +452,7 @@ export async function indexBehind(
 		risk.links.length > 0 ||
 		risk.filled.length > 0 ||
 		risk.below.length > 0 ||
+		risk.meant.length > 0 ||
 		unnamed.length > 0
 	) {
 		const stands = (paths: readonly string[]) =>
@@ -472,6 +487,11 @@ export async function indexBehind(
 							`${count(risk.below.length, "file")} of the branch's ${risk.below.length === 1 ? "has an entry of this index below its name" : "have entries of this index below their names"} (${namedAmong(risk.below)}) that git doesn't hold against the tree, as one only meant to be added, a submodule's or one whose name isn't text, so the branch's file could have been left out of the index, for a commit to take away.`,
 						]
 					: []),
+				...(risk.meant.length > 0
+					? [
+							`${count(risk.meant.length, "file")} of the branch's ${is(risk.meant)} only meant to be added in this index (${namedAmong(risk.meant)}), which git holds no words of, so the branch's file could have been left out of the index, for a commit to take away.`,
+						]
+					: []),
 				...(risk.filled.length > 0
 					? [
 							`${count(risk.filled.length, "submodule")} the branch moved on ${is(risk.filled)} checked out here (${namedAmong(risk.filled)}), which git brings nothing up in, so the record's staging would have put ${risk.filled.length === 1 ? "it back where it stands" : "them back where they stand"}, the branch's move undone.`,
@@ -494,8 +514,11 @@ export async function indexBehind(
 						]
 					: []),
 				...(risk.below.length > 0
+					? ["`git ls-files -- NAME/` lists what the index holds below a NAME."]
+					: []),
+				...(risk.below.length > 0 || risk.meant.length > 0
 					? [
-							"`git ls-files -- NAME/` lists what the index holds below a NAME, and `git rm --cached -- FILE` takes a FILE out of the index and leaves it standing.",
+							"`git rm --cached --sparse -- FILE` takes a FILE out of the index and leaves it standing.",
 						]
 					: []),
 				...(risk.filled.length > 0
@@ -521,6 +544,9 @@ export async function indexBehind(
 		"read-tree",
 		"-m",
 		"-u",
+		// Whatever the tree's settings say: told to go into submodules,
+		// git writes over what stands in one's folder, at exit 0.
+		"--no-recurse-submodules",
 		at.commit,
 		"HEAD",
 	]);
