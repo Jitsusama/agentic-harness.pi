@@ -1,7 +1,7 @@
 /**
  * A send to an address no presence names looks again before it refuses,
- * on a machine whose node keeps the presence folder, and a refusal that
- * stands is the tool's error.
+ * on a machine whose node keeps the presence folder, and a send that
+ * was not sent is the tool's error.
  *
  * On 7 December seats on a loaded room were refused sends to hubs that
  * were listed in the same minute: the room's node took a presence file
@@ -11,7 +11,7 @@
  */
 
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	agreed,
 	dir,
@@ -22,28 +22,43 @@ import { noNode, peer, startSession } from "./support/mesh.ts";
 
 useStandInNode();
 
-const room = () => ({
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
+const linked = () => ({
 	...noNode(),
 	MYCELIUM_WORKER_SOCKET: join(dir, "worker.sock"),
 });
 
+/** A session on a room: linked to a node, which keeps its folders. */
+async function onARoom() {
+	await node(agreed());
+	vi.spyOn(process, "getuid").mockReturnValue((process.getuid?.() ?? 0) + 1);
+	return startSession(linked());
+}
+
 type Tools = Awaited<ReturnType<typeof startSession>>["tools"];
 
-/** A send's whole answer, its error mark with it. */
-async function sent(tools: Tools, to: string) {
+/** A send's whole answer, its error mark and how long it took with it. */
+async function sent(tools: Tools, to: string, over: object = {}) {
+	const began = Date.now();
 	const answer = await tools
 		.get("mesh_send")
-		?.execute("call-1", { to, intent: "fyi", text: "the line" });
+		?.execute("call-1", { to, intent: "fyi", text: "the line", ...over });
 	return {
 		text: answer?.content[0]?.text ?? "",
 		isError: answer === undefined ? undefined : Reflect.get(answer, "isError"),
+		took: Date.now() - began,
 	};
 }
 
+const NOBODY =
+	"Not sent: no session in this realm goes by ZQ7K2M, there or ended.";
+
 describe("a send to an address no presence names", () => {
-	it("is written on a room where the presence shows again a moment on", async () => {
-		await node(agreed());
-		const { tools } = await startSession(room());
+	it("is written on a room where the presence shows again a moment on, as to any peer there", async () => {
+		const { tools } = await onARoom();
 		// A fixed time: the presence must be missing as the send first
 		// looks and there before it gives up, a second and more on.
 		setTimeout(() => peer("other-session", ["XP2B6K"], []), 200);
@@ -52,33 +67,88 @@ describe("a send to an address no presence names", () => {
 
 		expect(answer.text).not.toContain("Not sent");
 		expect(answer.text).toContain("XP2B6K");
+		expect(answer.text).not.toContain("No peer goes by");
 		expect(answer.isError).not.toEqual(true);
 	});
 
-	it("is refused as the tool's error on a room, once it has looked again", async () => {
-		await node(agreed());
-		const { tools } = await startSession(room());
-		const began = Date.now();
+	it("is refused on a room once it has looked again", async () => {
+		const { tools } = await onARoom();
 
 		const answer = await sent(tools, "ZQ7K2M");
 
-		expect(answer.text).toContain(
-			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
-		);
-		expect(answer.isError).toEqual(true);
-		expect(Date.now() - began).toBeGreaterThanOrEqual(1000);
+		expect(answer.text).toContain(NOBODY);
+		expect(answer.took).toBeGreaterThanOrEqual(1000);
 	});
 
-	it("is refused at once, as the tool's error, where the folder is the sessions' own", async () => {
+	// A second is far more than a send takes and less than the looks do.
+	it("is refused at once where the folder is the sessions' own", async () => {
 		const { tools } = await startSession(noNode());
-		const began = Date.now();
 
 		const answer = await sent(tools, "ZQ7K2M");
 
-		expect(answer.text).toContain(
-			"Not sent: no session in this realm goes by ZQ7K2M, there or ended.",
-		);
-		expect(answer.isError).toEqual(true);
-		expect(Date.now() - began).toBeLessThan(1000);
+		expect(answer.text).toContain(NOBODY);
+		expect(answer.took).toBeLessThan(1000);
+	});
+
+	// A worker socket alone doesn't say the node keeps the folder: no
+	// presence blinks in one the session writes itself.
+	it("is refused at once where a node is linked and the folder is still the session's own", async () => {
+		await node(agreed());
+		const { tools } = await startSession(linked());
+
+		const answer = await sent(tools, "ZQ7K2M");
+
+		expect(answer.text).toContain(NOBODY);
+		expect(answer.took).toBeLessThan(1000);
+	});
+});
+
+describe("a send on a room to an address that is there", () => {
+	it("waits for nothing", async () => {
+		const { tools } = await onARoom();
+		peer("other-session", ["XP2B6K"], []);
+
+		const answer = await sent(tools, "XP2B6K");
+
+		expect(answer.text).not.toContain("Not sent");
+		expect(answer.took).toBeLessThan(1000);
+	});
+});
+
+describe("a send that was not sent", () => {
+	it.each([
+		["an address nobody goes by", "ZQ7K2M", {}, NOBODY],
+		[
+			"a group longer than one may run",
+			`#${"g".repeat(300)}`,
+			{},
+			"Not sent: ",
+		],
+		[
+			"a realm the node has no flow to",
+			"XP2B6K",
+			{ realm: "elsewhere" },
+			"Not sent: this realm's node has no flow to elsewhere",
+		],
+	])(
+		"is the tool's error, not its answer: %s",
+		async (_how, to, over, said) => {
+			const { tools } = await startSession(noNode());
+
+			const answer = await sent(tools, to, over);
+
+			expect(answer.text).toContain(said);
+			expect(answer.isError).toEqual(true);
+		},
+	);
+
+	it("is no error where it was sent", async () => {
+		const { tools } = await startSession(noNode());
+		peer("other-session", ["XP2B6K"], []);
+
+		const answer = await sent(tools, "XP2B6K");
+
+		expect(answer.text).toContain("Sent as");
+		expect(answer.isError).not.toEqual(true);
 	});
 });
