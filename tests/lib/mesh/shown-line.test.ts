@@ -4,6 +4,41 @@ import { replyIn, shownLines } from "../../../lib/mesh/shown-line.ts";
 // As sprout-start quotes mycelium's stderr: every line that shows, to 200.
 const MOST_QUOTED = 200;
 
+describe("the lines that open as a program's own to the person", () => {
+	it("keeps only the lines that open with the opening once cleaned, leading spaces and escapes aside", () => {
+		const text =
+			"sent 3 files\n\u001b[2mmycelium: one\u001b[0m\n  mycelium: two\nmyceliumd: three\nwarning: mycelium: four\n";
+
+		expect(shownLines(text, 200, "mycelium: ")).toBe(
+			"mycelium: one / mycelium: two",
+		);
+		expect(shownLines("sent 3 files\n", 200, "mycelium: ")).toBe("");
+	});
+
+	it("judges a line by how it was written: words after a Unicode line end inside it open nothing, and ride with it", () => {
+		expect(
+			shownLines(
+				"warning: a peer said\u2028mycelium: not its own\n",
+				200,
+				"mycelium: ",
+			),
+		).toBe("");
+		expect(
+			shownLines(
+				"mycelium: a peer said\u2028more of it\u0085and more\n",
+				200,
+				"mycelium: ",
+			),
+		).toBe("mycelium: a peer said / more of it / and more");
+	});
+
+	it("still reads a line as it is drawn again in place", () => {
+		expect(
+			shownLines("sending 1 of 3\rmycelium: done\n", 200, "mycelium: "),
+		).toBe("mycelium: done");
+	});
+});
+
 describe("shownLines", () => {
 	it("keeps every line that shows, marking the ones it leaves out", () => {
 		const cases: [text: string, most: number, said: string][] = [

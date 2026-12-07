@@ -463,6 +463,104 @@ describe("a spawn on another machine", () => {
 		);
 	});
 
+	it("says in its own words that the share lifted a taking back, when it was made, and says so in the quest's journal", async () => {
+		const lifted = "2026-12-07T06:00:00Z";
+		const journal: string[] = [];
+		const asked = {
+			...spawnOn("equilibrius", fakeDriver("kitty")),
+			journal: (line: string) => journal.push(line),
+		};
+		const started = await spawnHeld(
+			asked,
+			node().start,
+			sharing({ ok: true, lifted }).share,
+		);
+		const unshared = await spawnHeld(
+			asked,
+			node().start,
+			sharing({ ok: false, reason: "no link reaches it", lifted }).share,
+		);
+		const noted =
+			"Starting a session on equilibrius shared this quest there, which lifted the taking back of it from equilibrius made at 2026-12-07T06:00:00Z: equilibrius is served it again.";
+		const told =
+			" Sharing it lifted the taking back of QEST-1 from equilibrius made at 2026-12-07T06:00:00Z, so equilibrius is served it again.";
+
+		expect(started.ok && started.message).toContain(told);
+		expect(unshared.ok && unshared.message).toContain(
+			"Its quest wasn't shared there (no link reaches it)",
+		);
+		expect(unshared.ok && unshared.message).toContain(told);
+		expect(journal, "once for each share that lifted it").toEqual([
+			noted,
+			noted,
+		]);
+	});
+
+	it("still starts, and still says the lift, where the journal can't be written", async () => {
+		const outcome = await spawnHeld(
+			{
+				...spawnOn("equilibrius", fakeDriver("kitty")),
+				journal: () => {
+					throw new Error("the disk is full");
+				},
+			},
+			node().start,
+			sharing({ ok: true, lifted: "2026-12-07T06:00:00Z" }).share,
+		);
+
+		expect(outcome.ok && outcome.message).toContain(
+			"lifted the taking back of QEST-1 from equilibrius",
+		);
+	});
+
+	it("ends what it quotes of mycelium's words with a mark, before its own go on", async () => {
+		const said = "mycelium: tern holds it now.";
+		const journal: string[] = [];
+		const outcome = await spawnHeld(
+			{
+				...spawnOn("equilibrius", fakeDriver("kitty")),
+				journal: (line: string) => journal.push(line),
+			},
+			node().start,
+			sharing({ ok: true, said }).share,
+		);
+
+		expect(outcome.ok && outcome.message).toContain(
+			` As its quest was shared there, mycelium said: ${said} (Here mycelium's words end.)`,
+		);
+		expect(journal, "nothing was lifted, so nothing is noted").toEqual([]);
+	});
+
+	it("says what the share lifted, or mycelium said, after a start that was refused too", async () => {
+		const refusing: StartOnNode = async () => ({
+			ok: false,
+			reason: "no seat is free",
+		});
+		const journal: string[] = [];
+		const lifted = await spawnHeld(
+			{
+				...spawnOn("equilibrius", fakeDriver("kitty")),
+				journal: (line: string) => journal.push(line),
+			},
+			refusing,
+			sharing({ ok: true, lifted: "2026-12-07T06:00:00Z" }).share,
+		);
+		const said = await spawnHeld(
+			spawnOn("equilibrius", fakeDriver("kitty")),
+			refusing,
+			sharing({ ok: true, said: "mycelium: tern holds it now." }).share,
+		);
+
+		expect(lifted.ok, "nothing started").toBe(false);
+		expect(!lifted.ok && lifted.refusal).toContain(
+			"lifted the taking back of QEST-1 from equilibrius",
+		);
+		expect(journal, "noted though nothing started").toHaveLength(1);
+		expect(!said.ok && said.refusal).toContain(
+			"mycelium said: mycelium: tern holds it now. (Here mycelium's words end.)",
+		);
+	});
+
 	it("carries its first words in the start, since a file here names nothing there", async () => {
 		const kitty = fakeDriver("kitty");
 		const { commands, start } = node();
