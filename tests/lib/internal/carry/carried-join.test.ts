@@ -4,10 +4,12 @@
  * row gives, and gives up, saying why, once it waited its whole wait.
  * The clock here moves only when the look pauses, so nothing waits.
  */
+import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import {
 	ARRIVAL_WAIT_MS,
 	arrivalOf,
+	keysWhileWaiting,
 	sameMachine,
 } from "../../../../lib/internal/carry/carried-join.ts";
 import type { NodeSession } from "../../../../lib/mesh/node.ts";
@@ -114,5 +116,119 @@ describe("a carried session's arrival", () => {
 			false,
 		);
 		expect(sameMachine("", ".local"), "no name before the dot").toBe(false);
+	});
+});
+
+/**
+ * A terminal's keyboard that says how it was left. As a real one does,
+ * it keeps what is typed while nobody reads it, and gives it to the
+ * first reader once it flows: a key typed in the wait is never lost
+ * merely because nothing listened then.
+ */
+function keyboard(found: { isRaw?: boolean } = {}) {
+	const typed = new EventEmitter();
+	const raw: boolean[] = [];
+	const kept: Buffer[] = [];
+	let flowing = false;
+	const give = () => {
+		while (flowing && typed.listenerCount("data") > 0 && kept.length > 0) {
+			typed.emit("data", kept.shift());
+		}
+	};
+	return {
+		raw,
+		flowing: () => flowing,
+		type: (key: string) => {
+			kept.push(Buffer.from(key));
+			give();
+		},
+		listeners: () => typed.listenerCount("data"),
+		input: {
+			...found,
+			setRawMode: (on: boolean) => raw.push(on),
+			resume: () => {
+				flowing = true;
+				give();
+			},
+			pause: () => {
+				flowing = false;
+			},
+			on: (event: "data", listener: (chunk: unknown) => void) => {
+				typed.on(event, listener);
+				give();
+			},
+			off: (event: "data", listener: (chunk: unknown) => void) =>
+				typed.off(event, listener),
+		},
+	};
+}
+
+/** Says whether `pending` has settled, once the turn its settling queued has run. */
+function watched(pending: Promise<void>): () => Promise<boolean> {
+	let done = false;
+	pending.then(() => {
+		done = true;
+	});
+	return async () => {
+		await Promise.resolve();
+		return done;
+	};
+}
+
+describe("the keys a waiting window takes", () => {
+	it("lets no key typed while it waited close the give-up line", async () => {
+		const keys = keyboard();
+		const waiting = keysWhileWaiting(keys.input, () => undefined);
+		keys.type("q");
+		keys.type("\r");
+
+		const settled = watched(waiting.next());
+
+		expect(await settled(), "keys typed in the wait answer nothing").toBe(
+			false,
+		);
+		keys.type(" ");
+		expect(await settled(), "a key typed after the line closes it").toBe(true);
+	});
+
+	it("still stops the wait on a Ctrl-C or a Ctrl-\\", () => {
+		const keys = keyboard();
+		let stopped = 0;
+		keysWhileWaiting(keys.input, () => {
+			stopped += 1;
+		});
+
+		keys.type("x");
+		expect(stopped, "another key stops nothing").toBe(0);
+		keys.type("\u0003");
+		expect(stopped, "a Ctrl-C stops the wait").toBe(1);
+		keys.type("\u001c");
+		expect(stopped, "a Ctrl-\\ stops it too").toBe(2);
+	});
+
+	it("leaves a keyboard found raw raw", () => {
+		const keys = keyboard({ isRaw: true });
+
+		keysWhileWaiting(keys.input, () => undefined).release();
+
+		expect(keys.raw, "raw while waiting, and raw again after").toEqual([
+			true,
+			true,
+		]);
+	});
+
+	it("gives the keyboard back as it was for the join", () => {
+		const keys = keyboard();
+		const waiting = keysWhileWaiting(keys.input, () => undefined);
+		expect(keys.flowing(), "it reads keys while it waits").toBe(true);
+
+		waiting.release();
+
+		expect(keys.raw, "raw while waiting, then cooked again").toEqual([
+			true,
+			false,
+		]);
+		expect(keys.flowing(), "it reads no key the join should have").toBe(false);
+		expect(keys.listeners(), "no key is taken after").toBe(0);
 	});
 });
