@@ -367,10 +367,18 @@ const packageDir = hostPackageDir();
 if (!packageDir) throw new Error(hostPiMissing());
 const out = values.out ?? join(process.cwd(), "soak-out");
 mkdirSync(out, { recursive: true });
+const say = (line: string) =>
+	process.stdout.write(`soak ${new Date().toISOString()} ${line}\n`);
 const faults: string[] = [];
+/**
+ * Keep a fault for the report, and say it as it happens: a run stopped
+ * for running long writes no report, and what it said is all its case
+ * has to show why.
+ */
 const fault = (what: string) => {
 	faults.push(what);
 	appendFileSync(join(out, "faults.log"), `${what}\n`);
+	say(`fault: ${what.replace(/\s*\n\s*/g, " ")}`);
 	if (faults.length > MOST_FAULTS)
 		throw new Error(`more than ${MOST_FAULTS} faults: ${faults.join("; ")}`);
 };
@@ -383,8 +391,6 @@ const extensionsThere = (side: string, sealed: Seal, when: string) => {
 	const missing = missingFault(side, join(sealed.home, ".pi", "agent"), when);
 	if (missing) fault(missing);
 };
-const say = (line: string) =>
-	process.stdout.write(`soak ${new Date().toISOString()} ${line}\n`);
 /** When each hosted turn's prompt was typed and its answer drawn, by tag. */
 const typedAt = new Map<string, Typed>();
 const profiles = {

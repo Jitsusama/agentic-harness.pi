@@ -1,10 +1,10 @@
 /**
  * The soak with a compaction typed straight after a wake: one
- * conversation of 28 turns and two checkpoints, whose fourteenth turn,
- * the first key after a window wakes it, is its compaction. The hosted
- * conversation holds what it said as it woke and plain pi holds nothing,
- * so pi's own compaction counts more on the hosted side, and this holds
- * what the parity allows for it to what pi does.
+ * conversation of 28 turns and two checkpoints, whose fifteenth turn,
+ * c0-t14, the first key after a window wakes it, is its compaction.
+ * The hosted conversation holds what it said as it woke and plain pi
+ * holds nothing, so pi's own compaction counts more on the hosted side,
+ * and this holds what the parity allows for it to what pi does.
  */
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../../../lib/internal/record.ts";
@@ -25,6 +25,16 @@ describe.skipIf(!packageDir)(
 					faults: [],
 					kinds: { compact: 1 },
 				});
+				// The script's own shape, which the rest stands on: the first
+				// checkpoint falls before the compaction's turn, and a window is
+				// what wakes the conversation from it.
+				expect(
+					isRecord(report) ? report.checkpoints : undefined,
+					"a window wakes it with fourteen turns done, the compaction next",
+				).toMatchObject([
+					{ turnsDone: 14, windowWakes: [{ conversation: 0 }] },
+					{ turnsDone: 28 },
+				]);
 				const [parity] =
 					isRecord(report) && Array.isArray(report.parity) ? report.parity : [];
 				// A window wakes it at the first checkpoint and the mesh as the run

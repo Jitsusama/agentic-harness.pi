@@ -3,7 +3,7 @@
  * one host and through plain pi, with no parking, so a change that breaks
  * the soak is found by test:host rather than on the night a week's run is
  * due. Its other cases are files of their own beside it (soak-parked,
- * soak-burst, soak-mid and soak-door), so a parallel host lane runs them
+ * soak-burst, soak-mid, soak-door and soak-woken), so a parallel host lane runs them
  * side by side. A week's run goes on a lent builder by hand, as README.md
  * says.
  */

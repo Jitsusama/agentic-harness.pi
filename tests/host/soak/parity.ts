@@ -120,9 +120,11 @@ function isCountedAnswer(entry: Readonly<Record<string, unknown>>): boolean {
  *
  * Its tokens are the last counted answer's, as the provider counted
  * them, and an estimate of what was said since. So each wake said
- * since the last counted answer adds pi's own estimate of it, and one
- * an answer came after adds nothing: the soak's provider counts every
- * request the same.
+ * since the last counted answer adds pi's estimate of it, and one an
+ * answer came after adds nothing: the soak's provider counts every
+ * request the same. The estimate is the tree's pi's, where the host's
+ * pi does the compacting: both take a message of words alone as a
+ * quarter of its letters, and soak-woken.test.ts fails if they part.
  *
  * The soak keeps no recent tokens, so pi keeps from the last thing
  * said and drops the rest: from the last answer on plain pi, and from
