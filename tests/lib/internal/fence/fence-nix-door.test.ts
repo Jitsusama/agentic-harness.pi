@@ -296,7 +296,7 @@ describe("the machine's own Nix door", () => {
 				`/run ${NOT_ROOTS}`,
 			],
 		])(
-			"from pi-fence says that the door asked for was not taken where %s",
+			"hands pi-fence the note that the door asked for was not taken where %s",
 			(_where, nixDoors, why) => {
 				expect(noted(nixDoors)).toBe(
 					`--nix-door was asked for and no door of the machine's to Nix was taken: ${why}. The run goes on by the sandboxes' door alone; where the machine has none, as a cloud room has none, a build in it fails.`,
@@ -306,7 +306,7 @@ describe("the machine's own Nix door", () => {
 
 		// Our own council: the note is said of the door this run took,
 		// never of the disk read a second time.
-		it("from pi-fence says nothing of a door it took that is gone a moment later", () => {
+		it("hands pi-fence no note of a door it took that is gone a moment later", () => {
 			let reads = 0;
 			const gone: NixDoorDisk = {
 				ownSocket: (path) => path === ROOM_NIX_DOOR && ++reads === 1,
@@ -318,7 +318,7 @@ describe("the machine's own Nix door", () => {
 			expect(noted(gone)).toBeUndefined();
 		});
 
-		it("from pi-fence says so of a door it didn't take whose checks pass a moment later", () => {
+		it("hands pi-fence the note of a door it didn't take whose checks pass a moment later", () => {
 			let reads = 0;
 			const late: NixDoorDisk = {
 				...doorAt(ROOM_NIX_DOOR),
@@ -330,7 +330,7 @@ describe("the machine's own Nix door", () => {
 			);
 		});
 
-		it("from pi-fence says nothing where a door was taken, or none was asked for", () => {
+		it("hands pi-fence no note where a door was taken, or none was asked for", () => {
 			expect(noted(doorAt(ROOM_NIX_DOOR))).toBeUndefined();
 			expect(noted(doorAt(AGENTS_NIX_DOOR))).toBeUndefined();
 			expect(noted(none, false)).toBeUndefined();
