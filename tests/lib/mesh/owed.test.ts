@@ -410,6 +410,16 @@ describe("a question's words, handed again", () => {
 		expect(rest).toContain("Cut here. 1 more character was handed");
 	});
 
+	it("stop at the limit itself, where the last word ends far before it", () => {
+		const long = question({
+			text: `abcde ${"a".repeat(AGAIN_TEXT_CHARS)}`,
+		});
+
+		const [kept] = shortAgain(long).text.split("\n");
+
+		expect(kept).toBe(long.text.slice(0, AGAIN_TEXT_CHARS));
+	});
+
 	it("keep everything else of the message", () => {
 		const long = question({ text: words(200), re: "an-earlier-one" });
 
