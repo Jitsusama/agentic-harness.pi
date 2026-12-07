@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { questSharesRoot } from "../../../../lib/internal/quest/workspace/workspace-root.ts";
-import { localPeer } from "../../../../lib/mesh/peer.ts";
+import type { Landing } from "../../../../lib/internal/session/landings.ts";
+import { localPeer, type Surroundings } from "../../../../lib/mesh/peer.ts";
 import { windowTitle } from "../../../../lib/mesh/presence.ts";
 import { session, surroundingsAt } from "./support/presences.ts";
 
@@ -64,13 +65,37 @@ function loaded(front: string, body = ""): void {
 }
 
 /** This session's surroundings, its window titled as `named` says. */
-function around(named: () => string = () => TITLE) {
+function around(
+	named: () => string = () => TITLE,
+	over: Partial<Surroundings> = {},
+) {
 	const about = surroundingsAt(root);
 	return {
 		...about,
 		records: { ...about.records, doing: join(root, "doing") },
 		title: () => windowTitle(named(), root),
+		...over,
 	};
+}
+
+/** A landing history that keeps what it is handed, as the machine's does. */
+function history() {
+	const kept: Landing[] = [];
+	return {
+		kept,
+		keeper: {
+			landed: (landing: Landing) => {
+				kept.push(landing);
+			},
+			unlanded: () => {},
+		},
+	};
+}
+
+/** The session put down its quest, and its peer read that. */
+function putDown(peer: ReturnType<typeof localPeer>): void {
+	writeFileSync(join(root, "sessions", `${session}.json`), "{}");
+	peer.refresh();
 }
 
 /** This session's peer, its window titled as its quest names the session. */
@@ -80,10 +105,16 @@ function published() {
 	return at.presences.of(session);
 }
 
-/** What the session says of itself in its own words, each holding one of the quest's. */
-function saysItsOwn(peer: ReturnType<typeof localPeer>): void {
-	const now = new Date().toISOString();
-	peer.setStrip({ now: { text: "Robin's errand", at: Date.now() } });
+/**
+ * What the session says of itself in its own words, each holding one of
+ * the quest's, stamped `when` as the peer's own clock reads.
+ */
+function saysItsOwn(
+	peer: ReturnType<typeof localPeer>,
+	when = Date.now(),
+): void {
+	const now = new Date(when).toISOString();
+	peer.setStrip({ now: { text: "Robin's errand", at: when } });
 	peer.landed({ at: now, ref: "PLAN-20261203-AAAAAA#3", what: "Asked Robin" });
 	peer.did({
 		at: now,
@@ -96,6 +127,19 @@ function saysItsOwn(peer: ReturnType<typeof localPeer>): void {
 		kind: "question",
 		since: now,
 		said: "Shall Robin go sooner?",
+		// As a run ending on questions says it whole, and as the ask tool
+		// says its choices.
+		asked: "The errand waits.\n\nShall Robin go sooner?",
+		ask: {
+			choices: [
+				{
+					value: "sooner",
+					label: "Send Robin sooner",
+					description: "The errand is done by Friday",
+				},
+			],
+			recommended: "sooner",
+		},
 	});
 	peer.setBusy(true);
 	peer.setStep("quest", "tick the errand for Robin");
@@ -194,6 +238,55 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			wanting: [{ kind: "question", said: `kept home with ${HOME}` }],
 			step: "quest",
 		});
+		const want = at.presences.of(session)?.wants;
+		expect(want, "nor the whole of what it asked").not.toHaveProperty("asked");
+		expect(want, "nor the choices it offered").not.toHaveProperty("ask");
+	});
+
+	it("keeps what it lands out of the machine's landing history, which the node serves whole", () => {
+		loaded("documents: home\n");
+		const { kept, keeper } = history();
+
+		saysItsOwn(localPeer(around(undefined, { history: keeper })));
+
+		expect(kept).toEqual([]);
+	});
+
+	it("keeps what a quest with no mark lands in the machine's landing history", () => {
+		loaded("");
+		const { kept, keeper } = history();
+
+		saysItsOwn(localPeer(around(undefined, { history: keeper })));
+
+		expect(kept).toMatchObject([{ what: "Asked Robin" }]);
+	});
+
+	it("names none of the areas its changes led, which the history keeps by its quest", () => {
+		loaded("documents: home\n");
+		const at = around(undefined, { ledAreas: () => ["sooner"] });
+
+		localPeer(at);
+
+		expect(at.presences.of(session)?.subjects ?? []).not.toContain("sooner");
+	});
+
+	it("names the areas a quest with no mark led", () => {
+		loaded("");
+		const at = around(undefined, { ledAreas: () => ["sooner"] });
+
+		localPeer(at);
+
+		expect(at.presences.of(session)?.subjects).toContain("sooner");
+	});
+
+	it("says whether its quest keeps its words home, for what tells of its landings", () => {
+		loaded("documents: home\n");
+		const kept = localPeer(around());
+		expect(kept.keepsHome, "on a quest kept home").toBe(true);
+
+		putDown(kept);
+
+		expect(kept.keepsHome, "once it is put down").toBe(false);
 	});
 
 	it("says no word of the step it is on where nothing waits on its person", () => {
@@ -221,7 +314,11 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			strip: { now: { text: "Robin's errand" } },
 			landings: [{ what: "Asked Robin" }],
 			events: [{ title: "the errand, sooner" }],
-			wants: { said: "Shall Robin go sooner?" },
+			wants: {
+				said: "Shall Robin go sooner?",
+				asked: expect.stringContaining("errand"),
+				ask: { choices: [{ label: "Send Robin sooner" }] },
+			},
 		});
 	});
 
@@ -253,6 +350,61 @@ describe("this session's peer on a quest that keeps its documents home", () => {
 			at.presences.of(session)?.quest,
 			"the quest is down",
 		).toBeUndefined();
+		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
+	});
+
+	it("says no word of the step it was on when the quest is put down mid-run", () => {
+		loaded("documents: home\n");
+		const at = around();
+		const peer = localPeer(at);
+		peer.setBusy(true);
+		peer.setStep("quest", "tick the errand for Robin");
+
+		putDown(peer);
+
+		expect(at.presences.of(session), "it still says the step").toMatchObject({
+			step: "quest",
+		});
+		const row = written();
+		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
+	});
+
+	it("says what the session says after the quest is put down, and still none of what it said on it", () => {
+		loaded("documents: home\n");
+		let clock = Date.now();
+		const stamp = () => new Date(clock).toISOString();
+		const at = around(undefined, { now: () => clock });
+		const peer = localPeer(at);
+		saysItsOwn(peer, clock);
+		peer.setBusy(false);
+		putDown(peer);
+
+		// Past the second a strip's time is said to.
+		clock += 5000;
+		peer.setStrip({ now: { text: "Reading the mail", at: clock } });
+		peer.landed({ at: stamp(), ref: "notes#12", what: "Filed the mail" });
+		peer.did({ at: stamp(), kind: "stage", where: "notes", title: "the mail" });
+		peer.want({
+			id: `question@${stamp()}`,
+			kind: "question",
+			since: stamp(),
+			said: "Which letter first?",
+			asked: "Two came.\n\nWhich letter first?",
+		});
+		peer.setBusy(true);
+		peer.setStep("read", "the first letter");
+
+		expect(at.presences.of(session)).toMatchObject({
+			strip: { now: { text: "Reading the mail" } },
+			landings: [{ what: "Filed the mail" }],
+			events: [{ title: "the mail" }],
+			wants: {
+				said: "Which letter first?",
+				asked: "Two came.\n\nWhich letter first?",
+			},
+			stepDetail: { detail: "Which letter first?" },
+		});
+		const row = written();
 		expect(ITS_WORDS.filter((word) => row.includes(word))).toEqual([]);
 	});
 
