@@ -70,6 +70,8 @@ Start here. Find the row, make the call.
 | Keep a finding, in your own words | `review_draft decide settle:promote` |
 | Drop a finding | `review_draft decide settle:dismiss` |
 | Keep a finding as work, not a remark | `review_draft decide settle:fix` |
+| Mark a finding you already fixed | `review_draft decide settle:fix commit:...` |
+| Decide many findings at once | `review_draft decide findings:[...]` |
 | Take every unresolved thread as work | `review_draft take-threads` |
 | Get the next thing to fix | `review_draft fix-next` |
 | Record a fix that landed | `review_draft fix-done commit:...` |
@@ -962,6 +964,17 @@ its own words unless you supply better ones. Dismissing drops it
 and says so. Nothing reaches the change until the draft is
 published, so a finding you never decide is a finding nobody
 ever reads.
+
+Many go in one call, each entry with its own verdict; one that can't
+be decided says why on its own line and the rest still are. A `fix`
+given the commit that already fixed it is recorded as fixed at once,
+with no `fix-next` and `fix-done` between:
+
+```
+review_draft decide findings:[
+  {finding:3, settle:"fix", commit:"abc1234"},
+  {finding:4, settle:"dismiss", body:"as designed"}]
+```
 
 Finding numbers climb and are never reused, even after the list
 is cleared, because people refer to findings by number out loud

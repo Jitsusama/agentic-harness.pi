@@ -13,6 +13,9 @@ import { renderAnswer, renderInvocation } from "./view.ts";
 
 const draftModule = loadOnce(() => import("./draft.ts"));
 
+/** The most findings one `decide` settles. */
+export const DECIDES_MOST = 300;
+
 /** What `review_draft` takes. */
 const DRAFT_PARAMETERS = Type.Object({
 	action: Type.Union(
@@ -125,7 +128,7 @@ const DRAFT_PARAMETERS = Type.Object({
 	commit: Type.Optional(
 		Type.String({
 			description:
-				"For fix-done: the commit that landed the fix. Required, since a fix recorded without one cannot be checked.",
+				"For fix-done: the commit that landed the fix. Required, since a fix recorded without one cannot be checked. For decide with settle fix: the commit that already fixed the finding, which records it fixed in one step.",
 		}),
 	),
 	item: Type.Optional(
@@ -145,6 +148,25 @@ const DRAFT_PARAMETERS = Type.Object({
 			{
 				description:
 					"For decide: promote puts the finding into this draft as a remark, dismiss drops it, fix queues it as work to do rather than something to say. Pass body with promote to say it in your own words, or with fix to note how you mean to fix it.",
+			},
+		),
+	),
+	findings: Type.Optional(
+		Type.Array(
+			Type.Object({
+				finding: Type.Number(),
+				settle: Type.Union([
+					Type.Literal("promote"),
+					Type.Literal("dismiss"),
+					Type.Literal("fix"),
+				]),
+				body: Type.Optional(Type.String()),
+				commit: Type.Optional(Type.String()),
+			}),
+			{
+				maxItems: DECIDES_MOST,
+				description:
+					"For decide: many findings in one call, in place of finding and settle, each entry with its [F#] number, its own settle and, where wanted, body and commit. One that can't be decided says why on its own line and the rest still are.",
 			},
 		),
 	),
