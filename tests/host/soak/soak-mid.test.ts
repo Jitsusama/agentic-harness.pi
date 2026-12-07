@@ -79,6 +79,20 @@ describe.skipIf(!packageDir)(
 					{ hosted: 1, plain: 0 },
 					{ hosted: 1, plain: 0 },
 				]);
+				// Each checkpoint parks both, and one woken says so as it starts
+				// again (park-workflow's woke.ts); how many did by the time its
+				// record is read is the run's. Plain pi never parks.
+				expect(
+					isRecord(report) && Array.isArray(report.parity)
+						? report.parity.map((one) =>
+								isRecord(one) ? one.wakesSaid : undefined,
+							)
+						: undefined,
+					"each hosted wake said is counted, and neither of plain pi's says one",
+				).toMatchObject([
+					{ hosted: expect.any(Number), plain: 0 },
+					{ hosted: expect.any(Number), plain: 0 },
+				]);
 				expect(
 					isRecord(report) ? report.toldToAnswerFirst : undefined,
 					"each hosted steer reached the model with that word behind it",
