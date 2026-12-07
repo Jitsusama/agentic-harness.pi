@@ -1160,12 +1160,123 @@ describe("starting again on a fresh log", () => {
 		expect(asked()).not.toHaveProperty("why");
 	});
 
-	it("stays while parking is off, or where its holder would start the log it left", () => {
+	// 7 December [a10f592b]: after one release 19 sessions on a machine
+	// where parking was off kept code whose links had moved, each saying
+	// it couldn't start again. A start again is no park: it is back at
+	// once, and nothing has to wake it.
+	it.each([
+		{ how: "no switch stands", line: undefined },
+		{ how: "the switch is empty", line: "" },
+		{ how: "the switch says off", line: "off\n" },
+	])("starts again where parking is off, since $how", ({ line }) => {
 		rmSync(parkSwitch(folder));
-		const off = restarting();
-		expect(asked()).toMatchObject({ why: "parking is off" });
-		off.stop();
-		writeFileSync(parkSwitch(folder), "on\n");
+		if (line !== undefined) writeFileSync(parkSwitch(folder), line);
+		restarting();
+
+		expect(asked()).toMatchObject({ restarting: true });
+		expect(restarts).toEqual([fresh()]);
+		expect(shutdowns).toBe(1);
+	});
+
+	it.each([
+		{ how: "no switch stands", line: undefined },
+		{ how: "the switch says off", line: "off\n" },
+	])(
+		"starts again where its person asked and parking is off, since $how",
+		({ line }) => {
+			rmSync(parkSwitch(folder));
+			if (line !== undefined) writeFileSync(parkSwitch(folder), line);
+			const watched = restarting();
+			watched.present();
+
+			expect(asked(true)).toMatchObject({ restarting: true });
+			expect(restarts).toEqual([fresh()]);
+		},
+	);
+
+	// Our own council, 7 December: PI_PARK is fixed as a process starts,
+	// so with the switch no longer read nothing a person could write
+	// while sessions ran held one on the code it ran.
+	it.each([
+		{
+			how: "says stay",
+			write: () => writeFileSync(parkSwitch(folder), "stay\n"),
+		},
+		{
+			how: "says stay beside what else it says",
+			write: () => writeFileSync(parkSwitch(folder), "on\n stay \noff\n"),
+		},
+		{
+			how: "stands and can't be read",
+			write: () => {
+				rmSync(parkSwitch(folder));
+				mkdirSync(parkSwitch(folder));
+			},
+		},
+	])(
+		"stays where the switch $how, written while it runs, until its person asks",
+		({ write }) => {
+			restarting();
+			write();
+
+			expect(asked()).toMatchObject({
+				why: "the park switch holds every start again nobody asked for by hand",
+			});
+			expect(restarts).toEqual([]);
+			expect(shutdowns).toBe(0);
+			expect(asked(true), "the one they asked for goes").toMatchObject({
+				restarting: true,
+			});
+		},
+	);
+
+	it("stays in a host with parking off, which ends none of its conversations", () => {
+		rmSync(parkSwitch(folder));
+		restarting();
+		const host = installTestHost();
+		try {
+			expect(asked()).toMatchObject({ why: HOST_PARKS });
+			expect(asked(true)).toMatchObject({ why: HOST_PARKS });
+			expect(restarts).toEqual([]);
+			expect(shutdowns).toBe(0);
+		} finally {
+			host.dispose();
+		}
+	});
+
+	it("stays where PI_PARK says off, as it stays through a drain, until its person asks", () => {
+		restarting({ ...holder(), PI_PARK: "off" });
+
+		expect(asked()).toMatchObject({
+			why: "PI_PARK=off keeps it as it runs",
+		});
+		expect(restarts).toEqual([]);
+		expect(shutdowns).toBe(0);
+		expect(asked(true), "the one they asked for goes").toMatchObject({
+			restarting: true,
+		});
+		expect(restarts).toEqual([fresh()]);
+	});
+
+	it("stays, with parking off, for all else that holds a start again", () => {
+		rmSync(parkSwitch(folder));
+		const { MYCELIUM_AGAIN } = holder();
+		const unwoken = restarting({ MYCELIUM_AGAIN });
+		expect(asked()).toMatchObject({ why: "no holder would wake it" });
+		unwoken.stop();
+		const watched = restarting();
+		typed = "half a thought";
+		expect(asked()).toMatchObject({ why: "text is typed and unsent" });
+		typed = "";
+		watched.present();
+		expect(asked()).toMatchObject({
+			why: "its person was at its window in the last ten minutes",
+		});
+		expect(restarts).toEqual([]);
+		expect(shutdowns).toBe(0);
+	});
+
+	it("stays where its holder would start the log it left, or a flag would be dropped", () => {
 		const { MYCELIUM_WAKE } = holder();
 		const bare = restarting({ MYCELIUM_WAKE });
 		expect(asked()).toMatchObject({
