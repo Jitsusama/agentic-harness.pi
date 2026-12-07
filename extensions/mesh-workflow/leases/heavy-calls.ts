@@ -51,10 +51,12 @@ const BACKGROUND_MS = MOST_HOLD_MS;
  * commands share a claim and none is told another runs the same.
  */
 function backgroundSubject(jobId: string, command: string): string {
-	const subject = `background ${bareJob(jobId)}: ${firstWords(command)}`;
-	return subject.length > SUBJECT_MOST
-		? `${subject.slice(0, SUBJECT_MOST - 3)}...`
-		: subject;
+	// Cut between characters: half of one is an escape a node's reader
+	// refuses, and the whole line of leases with it.
+	const each = [...`background ${bareJob(jobId)}: ${firstWords(command)}`];
+	return each.length > SUBJECT_MOST
+		? `${each.slice(0, SUBJECT_MOST - 3).join("")}...`
+		: each.join("");
 }
 
 /** A job's id as the job host names it, without the sentence's stop. */

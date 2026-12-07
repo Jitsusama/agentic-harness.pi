@@ -181,6 +181,21 @@ describe("a command handed to the background", () => {
 		expect(taken.take.why).toBe(`./say.sh ${"x".repeat(111)}...`);
 	});
 
+	it("cuts a subject between characters, never through one", () => {
+		const { events, calls } = tracked();
+		calls.called("1", `./say.sh ${"x".repeat(52)}${"😀".repeat(20)}`);
+
+		calls.answered("1", text(BACKGROUND));
+
+		const [taken] = events;
+		if (taken === undefined || !("take" in taken)) {
+			throw new Error("the command claimed nothing");
+		}
+		expect(taken.take.subject).toBe(
+			`background j7: ./say.sh ${"x".repeat(52)}😀...`,
+		);
+	});
+
 	it("claims a background command taken up through a restart until it ends", () => {
 		const { events, calls } = tracked();
 
