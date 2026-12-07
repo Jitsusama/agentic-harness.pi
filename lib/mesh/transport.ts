@@ -22,13 +22,9 @@
 
 import { randomBytes } from "node:crypto";
 import {
-	closeSync,
-	constants,
 	type Dir,
 	existsSync,
-	fstatSync,
 	mkdirSync,
-	openSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
@@ -37,11 +33,19 @@ import {
 	statSync,
 	watch,
 } from "node:fs";
-import { type FileHandle, open, opendir } from "node:fs/promises";
+import { opendir } from "node:fs/promises";
 import { join } from "node:path";
 import { processGlobal } from "../internal/process/process-global.ts";
 import { clearWriting, writeWhole } from "../internal/write-whole.ts";
-import { type Draft, ENVELOPE, type Message, messageFrom } from "./message.ts";
+import { type Draft, ENVELOPE, type Message } from "./message.ts";
+import {
+	filedAt,
+	isUnread,
+	readMessage,
+	readMessageNow,
+	readMessageOff,
+	type Unread,
+} from "./message-file.ts";
 import { omniRefusal } from "./omni.ts";
 import { sentBy } from "./thread.ts";
 import type { TidyKind } from "./worker-tidies.ts";
@@ -92,6 +96,31 @@ export interface Transport {
 	 * rather than pass by a message it couldn't read.
 	 */
 	readOffNow(id: string): Promise<Message | Unread | undefined>;
+	/**
+	 * One message on the thread, as {@link read} answers, or what kept
+	 * its file from being read now, as {@link readOffNow} answers off it,
+	 * for a reader that keeps what it read as no message, and must not
+	 * keep so a file it couldn't read.
+	 */
+	readNow(id: string): Message | Unread | undefined;
+	/**
+	 * How an id is filed now: the inode, ctime and size of its file at
+	 * the top or, with none there, in its day's folder, empty where
+	 * neither holds one, or nothing when that can't be told now. A file
+	 * renamed into place has another inode, and one written on, or
+	 * whose mode or owner changed, which lets a file refused before be
+	 * read, another ctime or size, so a reader that looks again on a
+	 * clock reads again only an id filed otherwise than it was. Asked
+	 * before the read it
+	 * is kept beside, never after: a file written on between the two is
+	 * then filed otherwise than kept, and read again. The day's folder
+	 * is not asked after beside a file at the top, which halves what a
+	 * look over thousands costs: a settle files a message in its day
+	 * only by taking the top's away, so a day's file changing under one
+	 * at the top that stays as it was, which would read as filed as it
+	 * was, is written by nothing here.
+	 */
+	filedAs(id: string): string | undefined;
 	/** The last id handed to a peer under any of these addresses. */
 	lastRead(addresses: readonly string[]): string | undefined;
 	/** Note that a peer under this address has been handed this id. */
@@ -330,121 +359,21 @@ export async function readEachOff<Read>(
 }
 
 /**
- * What kept a message file from being read now, though a message may
- * lie in it: a read failing for a passing reason ({@link PASSING}), as a
- * full table of open files fails one.
+ * The message an id names, at the top or in its day's folder, or why
+ * it couldn't be read now in either, or nothing: on the thread, what
+ * {@link readOffEither} answers off it.
  */
-export interface Unread {
-	/** The error's code, as the system named it. */
-	readonly unreadFor: string;
-}
-
-/** Whether a read off the thread found a file it couldn't read now. */
-export function isUnread(read: Message | Unread | undefined): read is Unread {
-	return read !== undefined && "unreadFor" in read;
-}
-
-/**
- * The codes that say a file couldn't be read now but may be soon: the
- * process or the system had no file left to open, or no memory, or the
- * read was interrupted or busy, or the disk failed to give it back. A
- * disk's fault is held too: the marker kept behind it a while costs
- * less than a message lost for good to a read that failed once. Any
- * other, a file gone or one never to be read, as a refused permission,
- * says no message lies there: held, one never read would keep every
- * catching-up peer's marker behind it at each start until the folder's
- * week let it go.
- */
-const PASSING = new Set([
-	"EIO",
-	"EMFILE",
-	"ENFILE",
-	"ENOMEM",
-	"EAGAIN",
-	"EINTR",
-	"EBUSY",
-	"ETIMEDOUT",
-]);
-
-/** The code a system error carries, or nothing for any other throw. */
-function codeOf(error: unknown): string | undefined {
-	return error instanceof Error &&
-		"code" in error &&
-		typeof error.code === "string"
-		? error.code
-		: undefined;
-}
-
-/**
- * Why a file couldn't be read now ({@link PASSING}), or nothing where
- * no message lies in it: one gone or never to be read, or torn or not a
- * message, which throws with no code.
- */
-function unreadOrNone(error: unknown): Unread | undefined {
-	const code = codeOf(error);
-	return code !== undefined && PASSING.has(code)
-		? { unreadFor: code }
-		: undefined;
-}
-
-/**
- * How a message file is opened: without waiting, so a pipe or a device
- * under a message's name opens at once, to be refused, rather than
- * holding its reader until something writes to it.
- */
-const OPENED_AT_ONCE = constants.O_RDONLY | constants.O_NONBLOCK;
-
-/**
- * A message read from a file, or nothing when it will not read. Read
- * from the file opened, and only from a file alone: a pipe so named
- * would hold the thread, and every conversation a host holds on it,
- * until something wrote to it.
- */
-function readMessage(path: string): Message | undefined {
-	let opened: number;
-	try {
-		opened = openSync(path, OPENED_AT_ONCE);
-	} catch {
-		// Gone, or not to be opened: nothing to read.
-		return undefined;
-	}
-	try {
-		if (!fstatSync(opened).isFile()) return undefined;
-		return messageFrom(JSON.parse(readFileSync(opened, "utf8")));
-	} catch {
-		// Torn or not a message: nothing to read.
-		return undefined;
-	} finally {
-		closeSync(opened);
-	}
-}
-
-/**
- * A message read from a file off the thread, as {@link readMessage}
- * reads it: from the file opened, and only from a file alone, since a
- * pipe so named would hold a start's catch-up until written to. One
- * that couldn't be read now, for a passing reason, says
- * why, so its reader can hold it rather than let it go.
- */
-async function readMessageOff(
-	path: string,
-): Promise<Message | Unread | undefined> {
-	let opened: FileHandle;
-	try {
-		opened = await open(path, OPENED_AT_ONCE);
-	} catch (error) {
-		return unreadOrNone(error);
-	}
-	try {
-		if (!(await opened.stat()).isFile()) return undefined;
-		return messageFrom(JSON.parse(await opened.readFile("utf8")));
-	} catch (error) {
-		return unreadOrNone(error);
-	} finally {
-		await opened.close().catch(() => {
-			// Closed already: nothing is left open either way.
-		});
-	}
+function readEither(dir: string, id: string): Message | Unread | undefined {
+	const top = readMessageNow(join(dir, `${id}.json`));
+	if (top !== undefined && !isUnread(top)) return top;
+	const day = dayOf(id);
+	const settled =
+		day === undefined
+			? undefined
+			: readMessageNow(join(dir, day, `${id}.json`));
+	if (settled !== undefined && !isUnread(settled)) return settled;
+	// Unread in either place, a message may still lie there.
+	return isUnread(top) ? top : settled;
 }
 
 /**
@@ -519,19 +448,21 @@ export function folderTransport(dir: string): Transport {
 		listAllIds: async () => (await listedFrom(dir, "")).ids,
 		listFromDayOf: (id) => listedFrom(dir, dayOf(id) ?? ""),
 		read(id) {
-			const day = dayOf(id);
-			return (
-				readMessage(join(dir, `${id}.json`)) ??
-				(day === undefined
-					? undefined
-					: readMessage(join(dir, day, `${id}.json`)))
-			);
+			const read = readEither(dir, id);
+			return isUnread(read) ? undefined : read;
 		},
 		async readOff(id) {
 			const read = await readOffEither(dir, id);
 			return isUnread(read) ? undefined : read;
 		},
 		readOffNow: (id) => readOffEither(dir, id),
+		readNow: (id) => readEither(dir, id),
+		filedAs(id) {
+			const top = filedAt(join(dir, `${id}.json`));
+			if (top !== "") return top;
+			const day = dayOf(id);
+			return day === undefined ? "" : filedAt(join(dir, day, `${id}.json`));
+		},
 		lastRead,
 		markRead(address, id) {
 			// Only ever forward, so a late watcher event for an older message

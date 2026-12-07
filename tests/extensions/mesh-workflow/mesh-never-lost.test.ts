@@ -11,12 +11,14 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import {
+	chmodSync,
 	closeSync,
 	constants,
 	existsSync,
 	mkdirSync,
 	openSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -55,6 +57,9 @@ const watching = vi.hoisted(() => ({
 const listing = vi.hoisted(() => ({
 	dirs: undefined as string[] | undefined,
 	off: undefined as string[] | undefined,
+	// When each of those off the thread was listed, by the clock that
+	// never runs back.
+	at: undefined as number[] | undefined,
 }));
 // The files opened to be read, on the thread and off it, while a test
 // keeps a list of them.
@@ -68,6 +73,18 @@ const reading = vi.hoisted(() => ({
 		| undefined,
 	// The files read off the thread that have been closed again.
 	closed: undefined as string[] | undefined,
+	// A file whose next read on the thread is followed by this, as it is
+	// closed: what another process does to it just after it is read.
+	closing: undefined as { name: string; after: () => void } | undefined,
+	// The descriptor that file was opened as, while it is read.
+	closingAs: undefined as number | undefined,
+	// A file that can't be asked after, by name, while set.
+	untold: undefined as string | undefined,
+	// A file whose first open on the thread holds the thread this long,
+	// and when that ended, by the clock that never runs back.
+	slow: undefined as
+		| { name: string; ms: number; ended: number | undefined }
+		| undefined,
 }));
 // A read off the thread held until a test lets it on: the first open of
 // the file at this path, which says so as it is held, and, let on, says
@@ -118,8 +135,36 @@ vi.mock("node:fs", async (importOriginal) => {
 					code: failing.code,
 				});
 			}
-			return fs.openSync(...args);
+			const slow = reading.slow;
+			if (slow?.ended === undefined && slow && path.endsWith(slow.name)) {
+				const until = performance.now() + slow.ms;
+				// Spun rather than slept: only a thread held shows what a look
+				// that holds it past its clock's tick is followed by.
+				let now = performance.now();
+				while (now < until) now = performance.now();
+				slow.ended = now;
+			}
+			const opened = fs.openSync(...args);
+			if (reading.closing && path.endsWith(reading.closing.name)) {
+				reading.closingAs = opened;
+			}
+			return opened;
 		}) as typeof fs.openSync,
+		statSync: ((...args: Parameters<typeof fs.statSync>) => {
+			const path = String(args[0]);
+			if (reading.untold !== undefined && path.endsWith(reading.untold)) {
+				throw Object.assign(new Error(`EACCES: ${path}`), { code: "EACCES" });
+			}
+			return fs.statSync(...args);
+		}) as typeof fs.statSync,
+		closeSync: ((...args: Parameters<typeof fs.closeSync>) => {
+			fs.closeSync(...args);
+			const closing = reading.closing;
+			if (!closing || args[0] !== reading.closingAs) return;
+			reading.closing = undefined;
+			reading.closingAs = undefined;
+			closing.after();
+		}) as typeof fs.closeSync,
 		watch: ((...args: Parameters<typeof fs.watch>) => {
 			if (basename(String(args[0])) === "messages") watching.messages += 1;
 			watching.armed?.();
@@ -133,6 +178,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 		...fs,
 		opendir: (async (...args: Parameters<typeof fs.opendir>) => {
 			listing.off?.push(String(args[0]));
+			listing.at?.push(performance.now());
 			if (!holding.dir || String(args[0]) !== holding.dir) {
 				return fs.opendir(...args);
 			}
@@ -290,10 +336,15 @@ beforeEach(() => {
 	watching.messages = 0;
 	listing.dirs = undefined;
 	listing.off = undefined;
+	listing.at = undefined;
 	reading.files = undefined;
 	reading.off = undefined;
 	reading.failing = undefined;
 	reading.closed = undefined;
+	reading.closing = undefined;
+	reading.closingAs = undefined;
+	reading.untold = undefined;
+	reading.slow = undefined;
 	holding.names = undefined;
 	holding.path = undefined;
 });
@@ -312,6 +363,36 @@ function deafen(): void {
 			"the mesh armed its messages folder's watcher through this file's fake of node:fs; none means the transport loaded before the fake, or never watched",
 		).toBeGreaterThan(0);
 	});
+}
+
+/** Every message text handed over in full, once per handing. */
+const handed = (sent: Sent[]) =>
+	sent.flatMap(
+		({ message }) =>
+			(message.details as Delivered | undefined)?.messages.map(
+				(one) => one.text,
+			) ?? [],
+	);
+
+/**
+ * The message files opened to be read, on the thread or off it, by a
+ * look asked for as a run ends, by name: a message `landing` lands for
+ * it with the watcher deaf, and the look is over once that is handed
+ * over, since it reads every id before it hands any.
+ */
+async function readByALook(
+	{ sent, fire }: Awaited<ReturnType<typeof startSession>>,
+	landing: string,
+): Promise<string[]> {
+	reading.files = [];
+	reading.off = [];
+	fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: landing });
+	await fire("agent_end");
+	await vi.waitFor(() => expect(handed(sent)).toContain(landing));
+	const read = [...reading.files, ...reading.off].map((file) => basename(file));
+	reading.files = undefined;
+	reading.off = undefined;
+	return read;
 }
 
 describe("a session switched out", () => {
@@ -419,15 +500,6 @@ describe("a message never lost", () => {
 		);
 		return id;
 	};
-
-	/** Every message text handed over in full, once per handing. */
-	const handed = (sent: Sent[]) =>
-		sent.flatMap(
-			({ message }) =>
-				(message.details as Delivered | undefined)?.messages.map(
-					(one) => one.text,
-				) ?? [],
-		);
 
 	it("is caught up on without listing the days before the peer last read", async () => {
 		// Listing every day's folder at each start took 325 ms of a wake on
@@ -1725,6 +1797,213 @@ describe("a message never lost", () => {
 		);
 	});
 
+	it("is looked for without reading again a file that held no message", async () => {
+		// One read as no message was unseen again, so every look read it
+		// again for as long as it lay at the top: on 7 December a host's
+		// sessions read 12,300 such files in 20 s, against 31 new ones.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		// Caught up, so what follows is the looks' alone.
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const dir = join(fixture.paths.mesh, "messages");
+		const at = Date.now() - 1000;
+		const torn = `${at}-TESTER-1-c0ffee00`;
+		writeFileSync(join(dir, `${torn}.json`), '{"v":1,"id":');
+		const crossing = `${at}-TESTER-1-c0ffee01`;
+		writeFileSync(
+			join(dir, `${crossing}.json`),
+			JSON.stringify({
+				v: 1,
+				id: crossing,
+				at: new Date(at).toISOString(),
+				from: "TESTER",
+				to: ["@7M6JKG"],
+				intent: "fyi",
+				text: "waiting to cross",
+				pid: 7,
+				forRealm: "work",
+			}),
+		);
+		const files = [`${torn}.json`, `${crossing}.json`];
+		const first = await readByALook(started, "first look?");
+
+		const second = await readByALook(started, "second look?");
+
+		expect(
+			files.filter((file) => first.includes(file)),
+			"each read by the look that found it",
+		).toEqual(files);
+		expect(
+			second.filter((file) => files.includes(file)),
+			"read again by the next look, their files as they were",
+		).toEqual([]);
+	});
+
+	it("lets go one held unread once a look finds its file gone, reading for it no more", async () => {
+		// Held by the catch-up as couldn't be read now, one whose file went
+		// since was read for at every look, and kept the marker behind it,
+		// for the rest of the session.
+		deafen();
+		const now = Date.now();
+		const { floor, marker } = markedTwoDaysBack(now);
+		const yesterday = settled(now - day, "7M6JKG: yesterday?");
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "lately?" });
+		reading.failing = { name: `${yesterday}.json`, code: "EMFILE" };
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["lately?"]));
+		reading.failing = undefined;
+		rmSync(join(dayFolder(now - day), `${yesterday}.json`));
+		const first = await readByALook(started, "first look?");
+
+		const second = await readByALook(started, "second look?");
+
+		expect(first, "read for by the look that found it gone").toContain(
+			`${yesterday}.json`,
+		);
+		expect(second, "read for again by the next look, still gone").not.toContain(
+			`${yesterday}.json`,
+		);
+		await vi.waitFor(() =>
+			expect(marker(), "the marker, behind the one gone no longer").not.toBe(
+				floor,
+			),
+		);
+	});
+
+	it("is read again at the next look when how its file is filed couldn't be told", async () => {
+		// Kept as no message with nothing to tell its file by, one could
+		// never be seen to change.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const torn = `${Date.now() - 1000}-TESTER-1-c0ffee00.json`;
+		writeFileSync(join(fixture.paths.mesh, "messages", torn), '{"v":1,"id":');
+		reading.untold = torn;
+		const first = await readByALook(started, "first look?");
+		reading.untold = undefined;
+
+		const second = await readByALook(started, "second look?");
+		const third = await readByALook(started, "third look?");
+
+		expect(
+			[first, second, third].map((read) => read.includes(torn)),
+			"read by each look, until one could tell how it was filed",
+		).toEqual([true, true, false]);
+	});
+
+	it("is read by the next look once a change of its mode alone lets it be read", async () => {
+		// Refused as it was opened, one reads as no message, and a change
+		// of mode moves neither its inode, its mtime nor its size: kept by
+		// those alone, it was passed by at every look after.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const refused = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "let in yet?",
+		});
+		reading.failing = {
+			name: `${refused.id}.json`,
+			code: "EACCES",
+			onThread: true,
+		};
+		await readByALook(started, "first look?");
+		reading.failing = undefined;
+		// The kernel stamps a change by its clock's tick, 4 ms at its
+		// coarsest: one made within the tick the file was written in would
+		// read as none, which no writer here does and a test might.
+		await new Promise((go) => setTimeout(go, 20));
+		chmodSync(
+			join(fixture.paths.mesh, "messages", `${refused.id}.json`),
+			0o644,
+		);
+
+		await started.fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(started.sent)).toContain("let in yet?"),
+		);
+	});
+
+	it("is not looked for again at once by a tick the look before it ran through", async () => {
+		// A tick that came due while a look held the thread was met the
+		// moment that look ended, so a look taking longer than its minute
+		// began the next as it ended, and the thread was never let go.
+		deafen();
+		const every = 200;
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession(
+			{},
+			{ isIdle: () => true },
+			[],
+			undefined,
+			undefined,
+			undefined,
+			every,
+		);
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const dir = join(fixture.paths.mesh, "messages");
+		const id = `${Date.now() - 1000}-TESTER-1-c0ffee00`;
+		reading.slow = { name: `${id}.json`, ms: every * 1.5, ended: undefined };
+		listing.off = [];
+		listing.at = [];
+		writeFileSync(join(dir, `${id}.json`), '{"v":1,"id":');
+		const ended = await vi.waitFor(() => {
+			if (reading.slow?.ended === undefined) throw new Error("not read yet");
+			return reading.slow.ended;
+		});
+
+		const next = await vi.waitFor(
+			() => {
+				const at = listing.at?.find(
+					(when, n) => when > ended && listing.off?.[n] === dir,
+				);
+				if (at === undefined) throw new Error("not looked for again yet");
+				return at;
+			},
+			{ timeout: 3000 },
+		);
+
+		expect(
+			next - ended,
+			"how long after the look that ran through a tick the next began, in ms",
+		).toBeGreaterThanOrEqual(every / 2);
+	});
+
+	it("is read again at the next look when its file couldn't be read now", async () => {
+		// A read that failed for a passing reason says nothing of the file:
+		// kept as no message, it would be passed by for good, never heard.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const unread = fromElsewhere({
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "still there?",
+		});
+		reading.failing = {
+			name: `${unread.id}.json`,
+			code: "EMFILE",
+			onThread: true,
+		};
+		await readByALook(started, "first look?");
+		expect(handed(started.sent), "unread, it is not handed over").not.toContain(
+			"still there?",
+		);
+		reading.failing = undefined;
+
+		await started.fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(started.sent)).toContain("still there?"),
+		);
+	});
+
 	it("is looked for again as a run ends", async () => {
 		deafen();
 		const { sent, fire } = await startSession();
@@ -1869,6 +2148,74 @@ describe("a message caught half written", () => {
 			expect(sent.map((one) => one.message.content).join()).toContain(
 				"written at last",
 			),
+		);
+	});
+	it("is taken by the next look once it reads, when the watcher never reports it", async () => {
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		// Caught up, so what follows is the looks' alone.
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const dir = join(fixture.paths.mesh, "messages");
+		const id = `${Date.now() - 1000}-TESTER-1-c0ffee00`;
+		const whole = JSON.stringify({
+			v: 1,
+			id,
+			at: new Date().toISOString(),
+			from: "TESTER",
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "written at last",
+			pid: process.pid + 1,
+		});
+		writeFileSync(join(dir, `${id}.json`), whole.slice(0, 20));
+		const first = await readByALook(started, "first look?");
+		writeFileSync(join(dir, `${id}.json`), whole);
+
+		await started.fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(started.sent)).toContain("written at last"),
+		);
+		expect(first, "read while half written, by the look before").toContain(
+			`${id}.json`,
+		);
+	});
+
+	it("is taken by the next look when it is made whole just as a look has read it", async () => {
+		// Kept by how it was filed once read, rather than just before, one
+		// made whole between the two would be kept as no message by the
+		// whole file's stamp, and passed by at every look after.
+		deafen();
+		fromElsewhere({ to: ["@7M6JKG"], intent: "question", text: "ready?" });
+		const started = await startSession({}, { isIdle: () => true });
+		await vi.waitFor(() => expect(handed(started.sent)).toEqual(["ready?"]));
+		const dir = join(fixture.paths.mesh, "messages");
+		const id = `${Date.now() - 1000}-TESTER-1-c0ffee00`;
+		const whole = JSON.stringify({
+			v: 1,
+			id,
+			at: new Date().toISOString(),
+			from: "TESTER",
+			to: ["@7M6JKG"],
+			intent: "question",
+			text: "whole as it was read",
+			pid: process.pid + 1,
+		});
+		writeFileSync(join(dir, `${id}.json`), whole.slice(0, 20));
+		reading.closing = {
+			name: `${id}.json`,
+			after: () => writeFileSync(join(dir, `${id}.json`), whole),
+		};
+		await readByALook(started, "first look?");
+		expect(handed(started.sent), "read half written").not.toContain(
+			"whole as it was read",
+		);
+
+		await started.fire("agent_end");
+
+		await vi.waitFor(() =>
+			expect(handed(started.sent)).toContain("whole as it was read"),
 		);
 	});
 });

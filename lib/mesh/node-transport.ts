@@ -96,6 +96,7 @@ export function nodeTransport(
 		read: (id) => kept.get(id) ?? folder.read(id),
 		readOff: async (id) => kept.get(id) ?? folder.readOff(id),
 		readOffNow: async (id) => kept.get(id) ?? folder.readOffNow(id),
+		readNow: (id) => kept.get(id) ?? folder.readNow(id),
 		watch(arrived) {
 			// Watched by the folder first, so what lands before the node takes
 			// over is heard; a folder that can't be watched throws, as before.

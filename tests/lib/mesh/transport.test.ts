@@ -4,12 +4,14 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+	appendFileSync,
 	chmodSync,
 	Dir,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -27,6 +29,33 @@ import {
 
 let dir: string;
 
+// The files whose open on the thread fails, by path, with the code each
+// fails with, and those that can't be asked after: a full table of open
+// files fails whichever place it meets, which no real folder shows.
+const refusing = vi.hoisted(() => ({
+	opens: new Map<string, string>(),
+	stats: new Set<string>(),
+}));
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs")>();
+	const failed = (code: string, path: string) =>
+		Object.assign(new Error(`${code}: ${path}`), { code });
+	return {
+		...fs,
+		openSync: ((...args: Parameters<typeof fs.openSync>) => {
+			const code = refusing.opens.get(String(args[0]));
+			if (code !== undefined) throw failed(code, String(args[0]));
+			return fs.openSync(...args);
+		}) as typeof fs.openSync,
+		statSync: ((...args: Parameters<typeof fs.statSync>) => {
+			if (refusing.stats.has(String(args[0]))) {
+				throw failed("EACCES", String(args[0]));
+			}
+			return fs.statSync(...args);
+		}) as typeof fs.statSync,
+	};
+});
+
 /** A wall clock that stands still, so every id falls in one millisecond. */
 const FROZEN_MS = 1_800_000_000_000;
 
@@ -40,6 +69,8 @@ async function loadedAgain(): Promise<Transport> {
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "mesh-transport-"));
+	refusing.opens.clear();
+	refusing.stats.clear();
 });
 
 afterEach(() => {
@@ -201,8 +232,139 @@ describe("the folder transport", () => {
 			await expect(transport.readOff(sent.id)).resolves.toBeUndefined();
 			await expect(transport.readOffNow("2-X-1")).resolves.toBeUndefined();
 			await expect(transport.readOffNow("3-X-1")).resolves.toBeUndefined();
+			expect(transport.readNow(sent.id), "never to be read").toBeUndefined();
+			expect(transport.readNow("2-X-1"), "torn").toBeUndefined();
+			expect(transport.readNow("3-X-1"), "not there").toBeUndefined();
 		},
 	);
+
+	it("reads a message on the thread for a reader that keeps what holds none, at the top or in its day's folder", () => {
+		const transport = folderTransport(dir);
+		const sent = transport.send(draft());
+		const settled = transport.send(draft({ text: "settled" }));
+		const day = join(dir, dayOf(settled.id) ?? "");
+		mkdirSync(day);
+		renameSync(
+			join(dir, `${settled.id}.json`),
+			join(day, `${settled.id}.json`),
+		);
+
+		expect(transport.readNow(sent.id)).toEqual(sent);
+		expect(transport.readNow(settled.id)).toEqual(settled);
+	});
+
+	it("says why an id couldn't be read now when either of its places couldn't, unless the other holds it", () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const top = join(dir, `${id}.json`);
+		const day = join(dir, dayOf(id) ?? "");
+		const settled = join(day, `${id}.json`);
+		const whole = { ...transport.send(draft()), id };
+		mkdirSync(day);
+		const unread = { unreadFor: "EMFILE" };
+
+		refusing.opens.set(top, "EMFILE");
+		const atTheTopAlone = transport.readNow(id);
+		writeFileSync(settled, JSON.stringify(whole));
+		const heldByItsDay = transport.readNow(id);
+		refusing.opens.clear();
+		refusing.opens.set(settled, "EMFILE");
+		const inItsDayAlone = transport.readNow(id);
+		writeFileSync(top, "{torn");
+		const tornAtTheTop = transport.readNow(id);
+		writeFileSync(top, JSON.stringify(whole));
+		const heldByTheTop = transport.readNow(id);
+
+		expect(atTheTopAlone, "unread at the top, none in its day").toEqual(unread);
+		expect(heldByItsDay, "unread at the top, whole in its day").toEqual(whole);
+		expect(inItsDayAlone, "none at the top, unread in its day").toEqual(unread);
+		expect(tornAtTheTop, "torn at the top, unread in its day").toEqual(unread);
+		expect(heldByTheTop, "whole at the top, unread in its day").toEqual(whole);
+		expect(transport.read(id), "a plain read, told nothing of why").toEqual(
+			whole,
+		);
+	});
+
+	it("says an id is filed as it was until its file is written on, replaced or gone", () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const file = join(dir, `${id}.json`);
+		const none = transport.filedAs(id);
+		writeFileSync(file, '{"v":1,');
+		const torn = transport.filedAs(id);
+		const tornAgain = transport.filedAs(id);
+		appendFileSync(file, '"id":');
+		const writtenOn = transport.filedAs(id);
+		writeFileSync(join(dir, "staged"), '{"v":1,"id":');
+		renameSync(join(dir, "staged"), file);
+		const replaced = transport.filedAs(id);
+		rmSync(file);
+
+		expect(none, "with no file, told all the same").toBeDefined();
+		expect(tornAgain, "a file as it was").toBe(torn);
+		expect(
+			new Set([none, torn, writtenOn, replaced]).size,
+			"each of no file, a file, it written on, and another of its size in its place",
+		).toBe(4);
+		expect(transport.filedAs(id), "gone again").toBe(none);
+	});
+
+	it("says an id is filed otherwise once its mode changes, or it is written over at its own size", async () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const file = join(dir, `${id}.json`);
+		writeFileSync(file, "{torn", { mode: 0o600 });
+		const written = transport.filedAs(id);
+		// The kernel stamps a change by its clock's tick, 4 ms at its
+		// coarsest: a change within the tick of the one before it leaves the
+		// file's ctime where it was.
+		const aTick = () => new Promise((go) => setTimeout(go, 20));
+		await aTick();
+		chmodSync(file, 0o640);
+		const letBeRead = transport.filedAs(id);
+		await aTick();
+		writeFileSync(file, "[torn");
+		const writtenOver = transport.filedAs(id);
+
+		expect(
+			new Set([written, letBeRead, writtenOver]).size,
+			"each of a file, its mode changed, and it written over at its own size",
+		).toBe(3);
+	});
+
+	it("can't tell how an id is filed when its file can't be asked after", () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const day = join(dir, dayOf(id) ?? "");
+		mkdirSync(day);
+		writeFileSync(join(day, `${id}.json`), "{torn");
+
+		refusing.stats.add(join(dir, `${id}.json`));
+		const atTheTop = transport.filedAs(id);
+		refusing.stats.clear();
+		refusing.stats.add(join(day, `${id}.json`));
+		const inItsDay = transport.filedAs(id);
+
+		expect([atTheTop, inItsDay]).toEqual([undefined, undefined]);
+	});
+
+	it("says an id is filed by its file in its day's folder only with none at the top", () => {
+		const transport = folderTransport(dir);
+		const id = "1800000000000-X-1-aaaaaaaa";
+		const day = join(dir, dayOf(id) ?? "");
+		const none = transport.filedAs(id);
+		mkdirSync(day);
+		writeFileSync(join(day, `${id}.json`), "{torn");
+		const settled = transport.filedAs(id);
+		writeFileSync(join(dir, `${id}.json`), "{torn at the top");
+		const top = transport.filedAs(id);
+		appendFileSync(join(day, `${id}.json`), " again");
+
+		expect(settled, "in its day's folder alone").not.toBe(none);
+		expect(top, "at the top too").not.toBe(settled);
+		expect(transport.filedAs(id), "its day's written on").toBe(top);
+		expect(transport.filedAs("no-time"), "an id with no day").toBe(none);
+	});
 
 	// A pipe so named held its read off the thread until something wrote
 	// to it, and with it a start's catch-up, for the session.
