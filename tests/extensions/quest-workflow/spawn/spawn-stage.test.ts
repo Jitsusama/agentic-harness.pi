@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	claimRunning,
+	insideSandbox,
 	placementFence,
 	refusedInside,
 	runsPi,
@@ -201,9 +202,10 @@ describe("the fence a started spawn claims and is handed", () => {
 // of 7 December).
 describe("a spawn made from inside a sandbox", () => {
 	const here = { questId: "QEST-1", listed: false, held: false, here: true };
+	const none = { kind: "none", from: "default" } as const;
 
 	it("is handed the fence its spawner runs in where nobody declared one, whatever the stage says, and claims none", () => {
-		expect(spawnFenced(unfenced, here, "linux", "fence")).toEqual({
+		expect(spawnFenced(none, here, "linux", "fence")).toEqual({
 			claim: unfenced,
 			sandbox: "fence",
 		});
@@ -221,15 +223,29 @@ describe("a spawn made from inside a sandbox", () => {
 		).toBe("fence");
 	});
 
-	it("hands a reopen nothing still, since it keeps its own", () => {
+	it("hands a reopen its spawner's too, and nothing declared for it", () => {
 		expect(
-			spawnFenced(unfenced, { ...here, resuming: session }, "linux", "fence")
+			spawnFenced(none, { ...here, resuming: session }, "linux", "fence")
 				.sandbox,
+			"a picked session",
+		).toBe("fence");
+		expect(
+			spawnFenced(
+				none,
+				{ ...here, command: `pi --session ${session}` },
+				"linux",
+				"strict",
+			).sandbox,
+			"a command that reopens",
+		).toBe("strict");
+		expect(
+			spawnFenced(declared, { ...here, resuming: session }, "linux").sandbox,
+			"a spawner in no sandbox",
 		).toBeUndefined();
 	});
 
 	it("is handed nothing by a spawner in no sandbox", () => {
-		expect(spawnFenced(unfenced, here, "linux").sandbox).toBeUndefined();
+		expect(spawnFenced(none, here, "linux").sandbox).toBeUndefined();
 	});
 
 	it.each([
@@ -241,7 +257,7 @@ describe("a spawn made from inside a sandbox", () => {
 		`pi --session ${session}`,
 		"pi --session-id=019a0000-0000-7000-8000-000000000002",
 		"pi -c",
-		"/nix/store/abc-pi/bin/pi --continue",
+		"pi --continue",
 	])("starts pi named bare, which keeps the sandbox: %j", (command) => {
 		expect(refusedInside("fence", command)).toBeUndefined();
 		expect(refusedInside("strict", command)).toBeUndefined();
@@ -251,6 +267,11 @@ describe("a spawn made from inside a sandbox", () => {
 		"gh pr review 12 --approve",
 		"dt api pulls/12/reviews --input review.json",
 		"bash",
+		"/tmp/mine/pi",
+		"./pi --continue",
+		"pi --session",
+		"pi --model $(id)",
+		"pi --thinking=high;id",
 		"pi -e /tmp/mine.ts",
 		"pi --extension /tmp/mine.ts",
 		"pi --no-extensions",
@@ -265,6 +286,14 @@ describe("a spawn made from inside a sandbox", () => {
 		expect(refusedInside("strict", command)).toContain(
 			"run in the strict sandbox",
 		);
+	});
+
+	it("reads the sandbox a session's own commands run in from what it was started with", () => {
+		const unstaged = { XDG_STATE_HOME: "/nowhere/at/all" };
+		expect(insideSandbox({ ...unstaged, PI_SANDBOX: "fence" })).toBe("fence");
+		expect(insideSandbox({ ...unstaged, PI_SANDBOX: "strict" })).toBe("strict");
+		expect(insideSandbox({ ...unstaged, PI_SANDBOX: "off" })).toBeUndefined();
+		expect(insideSandbox(unstaged)).toBeUndefined();
 	});
 
 	it("refuses nothing of a spawner in no sandbox", () => {
