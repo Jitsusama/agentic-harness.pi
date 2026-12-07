@@ -135,6 +135,10 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 		...entry("assistant", [], 1),
 		message: { role: "assistant", stopReason: "aborted", errorMessage },
 	});
+	const failed = (errorMessage: string) => ({
+		...entry("assistant", [], 1),
+		message: { role: "assistant", stopReason: "error", errorMessage },
+	});
 	const compacted = (firstKeptEntryId: string) => ({
 		type: "compaction",
 		summary: summaryOf("c0-t14"),
@@ -317,6 +321,35 @@ describe("a soak's parity, past what each mode and restart writes", () => {
 			),
 			"a wake before an answer cut off, which no provider counted",
 		).toBe(0);
+		expect(
+			unexpected(
+				[...turn, woke, steer, failed("overloaded"), counted(147, 27)],
+				[...turn, steer, failed("overloaded"), counted(110, 27)],
+			),
+			"a wake before an answer that failed, which no provider counted",
+		).toBe(0);
+		expect(
+			unexpected(
+				[...turn, woke, steer, aborted("Operation aborted"), counted(147, 28)],
+				[...turn, steer, aborted("Request aborted"), counted(110, 27)],
+			),
+			"a message more where the wake was not the last thing said",
+		).toBe(1);
+		expect(
+			unexpected([...turn, woke, woke, counted(184, 28)]),
+			"two wakes: both said, and the one answer dropped",
+		).toBe(0);
+		expect(
+			unexpected([...turn, woke, woke, counted(147, 29)]),
+			"two wakes counted as one, and a message for each",
+		).toBe(2);
+		expect(
+			unexpected(
+				[...turn, woke, counted(147, 28), counted(147, 28)],
+				[...plain, counted(110, 27)],
+			),
+			"a compaction straight after one, which holds no answer the wake follows",
+		).toBe(2);
 		expect(
 			unexpected([woke, ...turn, counted(147, 28)]),
 			"a wake an answer came after",
