@@ -14,6 +14,7 @@ import { createPresences } from "../../../../lib/mesh/presence.ts";
 import {
 	REFUSES_ROOMS_CHARS,
 	refusesRoomsSaid,
+	roomsRefusedOf,
 } from "../../../../lib/mesh/presence-rooms.ts";
 
 let root: string;
@@ -177,6 +178,53 @@ describe("what a peer's presence says of rooms", () => {
 			"what the records say: nothing refuses",
 		).toBeUndefined();
 		peer.dispose();
+	});
+});
+
+// Judging a tree looks at the disk, and a presence is published often,
+// so the same trees are judged again only once half a minute has passed.
+describe("what a session says of rooms, asked again and again", () => {
+	it("judges the same trees once, and again half a minute on", async () => {
+		const tree = treeAt("src", "app");
+		record("app", tree, [session]);
+		const clock = { at: 1_000 };
+		const cut = join(root, "cut");
+		const now = () => clock.at;
+		const says = roomsRefusedOf(session, cut, undefined, leaving(), now);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		// Gone from this machine, it is no longer a tree a carry would take.
+		rmSync(tree, { recursive: true });
+		clock.at += 29_000;
+		const soon = says();
+		clock.at += 2_000;
+
+		expect(first, "judged").toEqual({
+			refusesRooms: "it holds ~/src/app, which no room takes",
+		});
+		expect(soon, "not judged again yet").toEqual(first);
+		expect(says(), "judged again").toEqual({});
+	});
+
+	it("judges at once the trees that changed", async () => {
+		record("app", treeAt("src", "app"), [session]);
+		const cut = join(root, "cut");
+		const now = () => 1_000;
+		const says = roomsRefusedOf(session, cut, undefined, leaving(), now);
+		says();
+		await whenRefreshed(cut);
+		const first = says();
+		record("lib", treeAt("src", "lib"), [session]);
+		says();
+		await whenRefreshed(cut);
+
+		expect(first).toEqual({
+			refusesRooms: "it holds ~/src/app, which no room takes",
+		});
+		expect(says()).toEqual({
+			refusesRooms: "it holds ~/src/app and 1 more, which no room takes",
+		});
 	});
 });
 

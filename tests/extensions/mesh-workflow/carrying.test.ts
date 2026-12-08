@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	type CarriedContext,
 	carryThisSession,
+	lookUnderHold,
 	untakenBy,
 } from "../../../extensions/mesh-workflow/carrying.ts";
 import { createTreeMemory } from "../../../lib/core/work/memory.ts";
@@ -46,7 +47,14 @@ afterEach(() => {
 	// A carried hold stays until its session's close lands, so each test's
 	// lets go here rather than lingering in this process for its quarter
 	// hour (PV3TE0's round 10, F2).
-	for (const id of ["s-carry", "s-closing", "s-judged", "s-stale", "s-whole"])
+	for (const id of [
+		"s-carry",
+		"s-closing",
+		"s-cut",
+		"s-judged",
+		"s-stale",
+		"s-whole",
+	])
 		closeLanded(id);
 	removeAll(made);
 });
@@ -440,6 +448,101 @@ describe("carrying a steered session's work", () => {
 		expect(
 			await untakenBy("s-asked", room, { home, trees: join(home, "trees") }),
 		).toBe(`it holds ~/src/app, which ${room} doesn't take`);
+	});
+
+	// The trees a carry takes are read once its run has wound down, after
+	// the look above: one taken up in between would leave unjudged.
+	it("refuses a carry to a room of a tree taken up while its run wound down, writing no done file", async () => {
+		const room = "v2s-gcp-provider-lane-1";
+		const home = folder(made, "home");
+		const tree = join(home, "src", "late");
+		mkdirSync(tree, { recursive: true });
+		loaded("s-late", QUEST);
+		let looks = 0;
+		const running: CarriedContext = {
+			...session("s-late", home, join(home, "none.jsonl")),
+			// Its run takes the tree up as it ends.
+			isIdle: () => {
+				if (looks++ > 0) return true;
+				createTreeMemory(treeRecordDir()).remember({
+					identity: { key: "app-late", shareable: false },
+					path: tree,
+					providerId: "git",
+					sessions: ["s-late"],
+				});
+				return false;
+			},
+		};
+
+		await expect(
+			carryThisSession(running, room, { home, trees: join(home, "trees") }),
+		).rejects.toThrow(`it holds ~/src/late, which ${room} doesn't take.`);
+
+		expect(looks, "its run was waited on first").toBeGreaterThan(1);
+		const into = handoverOf(questWorkspacesRoot(), QUEST, thisMachine());
+		expect(
+			existsSync(join(into, "s-late.done.json")),
+			"no done file says it left",
+		).toBe(false);
+	});
+
+	it("carries to a room a tree the broker cut, naming it as it lies under home", async () => {
+		const room = "v2s-gcp-provider-lane-1";
+		const home = folder(made, "home");
+		const trees = join(home, "state", "trees");
+		const tree = await cloneAt(await bareOrigin(made), join(trees, "w-cut"));
+		createTreeMemory(treeRecordDir()).remember({
+			identity: { key: "app-cut", shareable: false },
+			path: tree,
+			providerId: "git",
+			sessions: ["s-cut"],
+		});
+		loaded("s-cut", QUEST);
+		const file = join(folder(made, "sessions"), "2026-12-08_s-cut.jsonl");
+		writeFileSync(file, '{"type":"session","id":"s-cut"}\n');
+
+		const done = await carryThisSession(session("s-cut", tree, file), room, {
+			home,
+			trees,
+			notes: async () => [],
+		});
+
+		expect(readHandover(done)?.trees).toMatchObject([
+			{ path: "~/state/trees/w-cut", branch: "main" },
+		]);
+	});
+
+	// A person's Carry looks before it touches anything, and a Park or a
+	// second Carry landing in that wait must find the carry under way.
+	it("holds the session's doors while it looks at what a room takes, and lets them go after", async () => {
+		const room = "v2s-gcp-provider-lane-1";
+		const home = folder(made, "home");
+		const tree = join(home, "src", "app");
+		mkdirSync(tree, { recursive: true });
+		createTreeMemory(treeRecordDir()).remember({
+			identity: { key: "app-look", shareable: false },
+			path: tree,
+			providerId: "git",
+			sessions: ["s-look"],
+		});
+
+		const looking = lookUnderHold("s-look", room, {
+			home,
+			trees: join(home, "trees"),
+		});
+		const during = carryUnderWay("s-look");
+		const said = await looking;
+
+		expect(during, "held while it looks").toBe(room);
+		expect(said).toBe(`it holds ~/src/app, which ${room} doesn't take`);
+		expect(carryUnderWay("s-look"), "let go once it has looked").toBe(
+			undefined,
+		);
+	});
+
+	it("takes no hold to look at a machine that is no room", () => {
+		expect(lookUnderHold("s-look", "penelope")).toBe(undefined);
+		expect(carryUnderWay("s-look")).toBe(undefined);
 	});
 
 	it("carries on where its caller judged its code before ending the run, though the bar has passed since", async () => {

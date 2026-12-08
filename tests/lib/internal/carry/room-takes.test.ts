@@ -14,7 +14,10 @@ import {
 	type LeavingFrom,
 	refusesRooms,
 	roomRefuses,
+	roomRefusesCarry,
 } from "../../../../lib/internal/carry/room-takes.ts";
+import { git } from "../../../support/git-fixture.ts";
+import { bareOrigin, cloneAt, exec, removeAll } from "./support/machines.ts";
 
 const ROOM = "v2s-gcp-provider-lane-1";
 
@@ -107,6 +110,72 @@ describe("a carry to a room", () => {
 describe("a carry to a machine that is no room", () => {
 	it("is never refused for where its trees lie", () => {
 		expect(roomRefuses("laptop", [checkout], here)).toBeUndefined();
+	});
+
+	it("asks git nothing of them", async () => {
+		const asked: string[] = [];
+		const counting: typeof exec = (command, args) => {
+			asked.push(command);
+			return exec(command, args);
+		};
+
+		expect(
+			await roomRefusesCarry("laptop", [checkout], counting, here),
+		).toBeUndefined();
+		expect(asked).toEqual([]);
+	});
+});
+
+// A carry names a room only the trees it takes, and it leaves here a
+// tree gone from this machine or on no branch (carry-away.ts), so
+// neither keeps a session from a room.
+describe("a tree a carry leaves here", () => {
+	const made: string[] = [];
+	afterEach(() => removeAll(made));
+
+	it("is no reason to refuse a room where it is gone from this machine", () => {
+		const gone = join(here.home, "src", "gone");
+
+		expect(roomRefuses(ROOM, [gone], here), "a carry").toBeUndefined();
+		expect(refusesRooms([gone], here), "said from afar").toBeUndefined();
+	});
+
+	it("is no reason to refuse a room where it is on no branch, and is one once it is on a branch", async () => {
+		const tree = await cloneAt(await bareOrigin(made), checkout);
+		await git(tree, "checkout", "-q", "--detach");
+		const detached = await roomRefusesCarry(ROOM, [tree], exec, here);
+		await git(tree, "checkout", "-q", "main");
+
+		expect(detached, "on no branch").toBeUndefined();
+		expect(await roomRefusesCarry(ROOM, [tree], exec, here), "on main").toBe(
+			`it holds ~/src/app, which ${ROOM} doesn't take`,
+		);
+	});
+
+	it("still counts the trees that go beside it", async () => {
+		const tree = await cloneAt(await bareOrigin(made), checkout);
+		await git(tree, "checkout", "-q", "--detach");
+		const other = join(here.home, "src", "lib");
+		mkdirSync(other, { recursive: true });
+
+		expect(await roomRefusesCarry(ROOM, [tree, other], exec, here)).toBe(
+			`it holds ~/src/lib, which ${ROOM} doesn't take`,
+		);
+	});
+});
+
+// A done file names a tree by where it lies under home, and a room
+// puts it there under its own, so one lying outside home has no place
+// a room could be told.
+describe("a tree the broker cut outside home", () => {
+	it("is refused for a room, named as it stands", () => {
+		const outside = { home: here.home, trees: join(root, "state", "trees") };
+		const tree = join(outside.trees, "cut");
+		mkdirSync(tree, { recursive: true });
+
+		expect(roomRefuses(ROOM, [tree], outside)).toBe(
+			`it holds ${tree}, which ${ROOM} doesn't take`,
+		);
 	});
 });
 

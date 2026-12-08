@@ -123,9 +123,20 @@ export function session(
 			},
 			parkable: () => closing.parkable?.(),
 			...(closing.behind === undefined ? {} : { behind: closing.behind }),
+			// As the session's own host looks: under the carry's hold where
+			// there is anything to look at, so the look itself is under way.
 			...(closing.untakenBy === undefined
 				? {}
-				: { untakenBy: closing.untakenBy }),
+				: {
+						untakenBy: (to) => {
+							const looking = closing.untakenBy?.(to);
+							if (looking === undefined) return undefined;
+							underWay = to;
+							return looking.finally(() => {
+								underWay = undefined;
+							});
+						},
+					}),
 			...(closing.heard === undefined ? {} : { heard: closing.heard }),
 		}),
 		did,

@@ -70,30 +70,40 @@ describe("carrying a session to a machine that wouldn't take what it holds", () 
 		expect(one.did).toEqual(["abort", `carry to ${ROOM}`, "close"]);
 	});
 
+	// Only a Carry to a room waits; a second, waiting on nothing, finds it.
 	it("leaves a second Carry, asked while the first looks at what it holds, to the first", async () => {
 		let looked: (() => void) | undefined;
 		const looking = new Promise<void>((done) => {
 			looked = done;
 		});
 		let carried: (() => void) | undefined;
+		const asked: string[] = [];
 		const one = session(
 			true,
 			() =>
 				new Promise<void>((done) => {
 					carried = done;
 				}),
-			{ untakenBy: () => looking.then(() => undefined) },
+			{
+				untakenBy: (to) => {
+					asked.push(to);
+					return to === ROOM ? looking.then(() => undefined) : undefined;
+				},
+			},
 		);
 
 		const first = one.pausing.carry(ROOM, "launcher");
-		const second = one.pausing.carry("penelope", "launcher");
+		await one.pausing.carry("penelope", "launcher");
+		const meanwhile = [...one.did];
 		looked?.();
-		await second;
+		await vi.waitFor(() => expect(carried).toBeDefined());
 
-		expect(one.did, "only the first carries").toEqual([`carry to ${ROOM}`]);
-		expect(one.told.at(-1)).toContain(
+		expect(meanwhile, "the second carries nothing").toEqual([]);
+		expect(asked, "nor looks at what it holds").toEqual([ROOM]);
+		expect(one.told[0]).toContain(
 			`was left to the carry to ${ROOM} already under way`,
 		);
+		expect(one.did, "only the first carries").toEqual([`carry to ${ROOM}`]);
 		carried?.();
 		await first;
 	});

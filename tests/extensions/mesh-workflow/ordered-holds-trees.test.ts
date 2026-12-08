@@ -139,6 +139,23 @@ describe("a session holding a tree a room doesn't take", () => {
 		}
 	});
 
+	// A carry leaves a tree on no branch here (carry-away.ts), so the
+	// room is never asked to take it.
+	it("isn't held from a carry to a room for a tree on no branch, which stays here", async () => {
+		const tree = gitTree();
+		const as = ["-c", "user.name=Test", "-c", "user.email=t@example.com"];
+		const run = (...args: string[]) =>
+			execFileSync("git", ["-C", tree, "-c", "commit.gpgsign=false", ...args]);
+		run(...as, "commit", "-q", "--allow-empty", "-m", "one");
+		run("checkout", "-q", "--detach");
+		reading.trees = [tree];
+		try {
+			expect(await holds(ROOM)).toBeUndefined();
+		} finally {
+			reading.trees = undefined;
+		}
+	});
+
 	it("isn't held from a carry to a machine that is no room", async () => {
 		reading.trees = [gitTree()];
 		try {
